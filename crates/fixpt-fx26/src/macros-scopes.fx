@@ -24,7 +24,7 @@
         k-form k-desc k-seq
         env-within binder-name align nodes-reset! nnodes heads pending pending-node? head-read
         env-empty env-levels env-lookup unplaced node-path macro? makes-desc? scoped-on scoped-apps
-        scoped-whole addr-in?
+        scoped-whole addr-in? exports-nothing?
         (type level levels found rooted pinfo pvars env))
 
 ;;; ------------------------------------------------------------ binding
@@ -133,6 +133,7 @@
                     ;; A use's description: what its own `poly`s bind is the
                     ;; use's, which nothing the template writes can name.
                     ((and (= delta 2) (= (kind-of (node-core t)) 4)) rest)
+                    ((and (= delta 2) (exports-nothing? t)) rest)
                     ((= delta 2) (cons (atm-rib-of n) rest))
                     ((= delta 3) (begin (env-in-rib fail ts) rest))
                     (else rest)))
@@ -193,7 +194,9 @@
 (define levels-of (->* (fails int syn) levels)
   (lambda (fail t s)
     (tagcase (node-kids t)
-      (k-pvar (n) (list (lv-cage n)))
+      ;; Of a type that exports nothing (its members' alike, narrowed):
+      ;; nothing; else what it gives.
+      (k-pvar (n) (if (exports-nothing? t) nil (list (lv-cage n))))
       ;; A ribcage's list by ellipsis: what each element exports.
       (k-seq (x)
         (gathered-levels t (if (and (cage-seq? t) (null? (node-export t)))

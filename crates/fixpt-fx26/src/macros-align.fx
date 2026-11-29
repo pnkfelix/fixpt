@@ -43,7 +43,7 @@
         any-unquotes? constructs? defines? heads-on head-read pending! syntax-sig-read
         syntax-read! unknown-head? heads pending pending-node? uses-syntax-macro?)
 (import nodes-module def-env-top under under-each logic-word? scoped-on scoped-apps scoped-whole
-        addr-in? kid len-kids align-leaf)
+        addr-in? kid len-kids align-leaf pvar-fit pvars-of exports-nothing?)
 
 ;;; ------------------------------------------------------------ aligning
 
@@ -89,7 +89,7 @@
                       (and (= mode 1) (pvar? (syn-symbol s) ps))))
              ;; A pattern's variable where a name or a list may be: the
              ;; name's shape, if one member is a name's.
-             (let ((one (if (= mode 0) (name-fit-of (unfold t)) (the stys nil))))
+             (let ((one (if (= mode 0) (pvar-fit at t root) (the stys nil))))
                (if (null? one)
                    (with-kids at (k-pvar (syn-symbol s)))
                    (fill fail mode ps at (car one) s root))))

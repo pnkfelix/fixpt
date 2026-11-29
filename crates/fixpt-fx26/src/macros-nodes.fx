@@ -19,7 +19,7 @@
         bind-rib bind-cage bind-direct bind-earlier
         ring-rib ring-at s-expr s-bvar s-id s-dvar s-kind
         s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu s-many s-union s-typed
-        ring-shape s-rules s-leaf syn-leaf leaf-said
+        ring-shape s-rules s-leaf syn-leaf leaf-said peel-export bind=?
         addr=? name-in? proper-items desc-word? atm-var atm-rib-of atm-lit marks mark-in
         seq-elem seq-cage? peel ellipsis? ellipsis-of type-form? syntax-entry?
         (type fails addr entries ring rings bind sty stys named hole atm atms marked))
@@ -155,6 +155,111 @@
     (cond ((null? ms) nil)
           ((name-kind? (kind-of (unfold (car ms)))) (cons (car ms) (names-of (cdr ms))))
           (else (names-of (cdr ms))))))
+;; A pattern variable at node `at` of type `t`, from `root`, narrowed by
+;; the clauses before it (`macros.rs`'s `covers_at`, `TODO.md` §319): of a
+;; `oneof`, the members no earlier clause covers there, in a list of one,
+;; if some are and some are not; else the name's member, if one is
+;; (`name-fit-of`). Members left that export alike: the node exports that.
+(define pvar-fit (->* (int sty int) stys)
+  (lambda (at t root)
+    (let* ((u (unfold t)) (ms (tagcase u (s-union (ms) ms) (else y (the stys nil))))
+           (on (and (get earlier-on) (not (null? (get earlier-pats))) (not (null? ms))))
+           (left (if on (uncovered ms (node-path at)) ms)))
+      (if (or (not on) (null? left) (not (some-covered? ms (node-path at))))
+          (name-fit-of u)
+          (list (narrowed at left root))))))
+(define narrowed (->* (int stys int) sty)
+  (lambda (at left root)
+    (let ((b (tagcase (car left)
+               (s-export (x b) (list b))
+               (else y (the (listof bind acyclic) nil)))))
+      (cond ((null? (cdr left)) (car left))
+            ((and (null? (node-export at)) (not (null? b)) (alike-exports? left (car b)))
+             (begin (with-export at (car b) root) (s-union (peeled-each left))))
+            (else (s-union left))))))
+(define alike-exports? (->* (stys bind) bool)
+  (lambda (ms b)
+    (or (null? ms)
+        (and (tagcase (car ms) (s-export (x c) (bind=? c b)) (else y #f))
+             (alike-exports? (cdr ms) b)))))
+(define peeled-each (->* (stys) stys)
+  (lambda (ms) (if (null? ms) nil (cons (peel-export (car ms)) (peeled-each (cdr ms))))))
+(define uncovered (->* (stys addr) stys)
+  (lambda (ms path)
+    (cond ((null? ms) nil)
+          ((covered? (car ms) path (get earlier-pats)) (uncovered (cdr ms) path))
+          (else (cons (car ms) (uncovered (cdr ms) path))))))
+(define some-covered? (->* (stys addr) bool)
+  (lambda (ms path)
+    (and (not (null? ms))
+         (or (covered? (car ms) path (get earlier-pats)) (some-covered? (cdr ms) path)))))
+(define covered? (->* (sty addr syns-a) bool)
+  (lambda (m path ps)
+    (and (not (null? ps))
+         (or (covers-at? (car ps) (car (get earlier-sig)) path m) (covered? m path (cdr ps))))))
+;; Whether pattern `p`, of type `t`, matches every use whose part at `path`
+;; is of `m`, a member of the `oneof` there: all of `m` there, anything
+;; elsewhere. Only through lists, no `oneof` or ellipsis on the way.
+(define covers-at? (->* (syn sty addr sty) bool)
+  (lambda (p t path m)
+    (cond ((null? path) (covers? p m))
+          ((wild? p) #t)
+          (else
+           (let ((u (unfold t)) (parts (if (null? (ellipsis-of p)) (split p) (the syns-a nil))))
+             (tagcase u
+               (s-pair (a d)
+                 (and (not (null? parts))
+                      (if (car path)
+                          (and (covers-at? (car parts) a (cdr path) m) (covers? (nth parts 1) d))
+                          (and (covers? (car parts) a) (covers-at? (nth parts 1) d (cdr path) m)))))
+               (else y #f)))))))
+;; Whether pattern `p` matches all syntax of type `t`: a pattern variable or
+;; `_` anything; `()` all of `()`; a trailmark all of itself; a list all of
+;; a list type its parts cover; a `oneof` each member covered.
+(define covers? (->* (syn sty) bool)
+  (lambda (p t0)
+    (or (wild? p)
+        (let ((t (unfold t0)))
+          (tagcase t
+            (s-union (ms) (all-cover? p ms))
+            (s-nil () (syn-nil? p))
+            (s-mark (n i) (and (syn-symbol? p) (= (mark-now (syn-symbol p)) i)))
+            (s-pair (a d)
+              (let ((parts (split p)))
+                (and (not (null? parts)) (null? (ellipsis-of p))
+                     (covers? (car parts) a) (covers? (nth parts 1) d))))
+            (else y #f))))))
+(define all-cover? (->* (syn stys) bool)
+  (lambda (p ms) (or (null? ms) (and (covers? p (car ms)) (all-cover? p (cdr ms))))))
+(define wild? (->* (syn) bool)
+  (lambda (p) (and (syn-symbol? p) (= (mark-now (syn-symbol p)) 0) (not (ellipsis? p)))))
+;; The clauses before the one being aligned, of one macro: its signature
+;; (in a list of one), their patterns; and whether a clause's pattern is
+;; being aligned now (`macros.fx`'s `pattern-vars`).
+(define-type earlier-state (tupleof stys syns-a))
+(define earlier-sig (ref stys rs) (new nil))
+(define earlier-pats (ref syns-a rs) (new nil))
+(define earlier-on (ref bool rs) (new #f))
+(define earlier-saved (->* () earlier-state)
+  (lambda () (tuple (get earlier-sig) (get earlier-pats))))
+(define earlier-begin! (->* (sty) unit)
+  (lambda (sig) (begin (set earlier-sig (list sig)) (set earlier-pats nil))))
+(define earlier-restore! (->* (earlier-state) unit)
+  (lambda (e) (begin (set earlier-sig (extract e 1)) (set earlier-pats (extract e 2)))))
+(define earlier-on! (->* () unit) (lambda () (set earlier-on #t)))
+;; Root `r` of clause pattern `p` aligned: one more clause before the next.
+(define clause-aligned (->* (int syn) int)
+  (lambda (r p)
+    (begin (set earlier-on #f) (set earlier-pats (append (get earlier-pats) (list p))) r)))
+;; Whether node `t` exports, by its type, nothing.
+(define exports-nothing? (->* (int) bool)
+  (lambda (t)
+    (let ((e (node-export t))) (and (not (null? e)) (bind-empty? (extract (car e) 1))))))
+(define bind-empty? (->* (bind) bool)
+  (lambda (b)
+    (tagcase b
+      (bind-rib (es) (null? es)) (bind-cage (rs) (null? rs)) (bind-direct (as) (null? as))
+      (bind-earlier (as) (null? as)) (else y #f))))
 ;; Whether kind `k` is a name's: `bvar`, `dvar`, `id`, `label`.
 (define name-kind? (->* (int) bool)
   (lambda (k) (or (= k 1) (= k 12) (= k 2) (= k 5))))
@@ -286,7 +391,7 @@
 (define nodes-reset! (->* () unit)
   (lambda ()
     (begin (set nnodes 0) (set desc-roots nil) (set repeated nil) (set seq-depths nil)
-           (set cage-seqs nil) (set pending nil) (set scoped-on #f))))
+           (set cage-seqs nil) (set pending nil) (set scoped-on #f) (set earlier-on #f))))
 ;; The nodes an ellipsis follows, so that each is repeated; and, as a walk
 ;; finds them, each with how many ellipses it is under, itself counted, the
 ;; last found first (`macros.rs`'s `Node::repeated`, `walk`'s `seqs`).
@@ -763,3 +868,38 @@
   (lambda (ks i) (if (= i 0) (car ks) (kid (cdr ks) (- i 1)))))
 (define len-kids (->* ((listof int acyclic)) int)
   (lambda (ks) (if (null? ks) 0 (+ 1 (len-kids (cdr ks))))))
+(define pinfo-at (->* (int (tupleof int env bool int)) pinfo)
+  (lambda (at f)
+    (tuple (node-core at) (env-levels (extract f 2)) (extract f 3) (node-hole at) (extract f 4))))
+(define pvars-of (->* (fails found pvars int) pvars)
+  (lambda (fail fs ps defn)
+    (if (null? fs)
+        ps
+        (let ((at (extract (car fs) 1)))
+          (tagcase (node-kids at)
+            (k-pvar (n)
+              (cond
+                ((and (> (extract (car fs) 4) 0) (not (null? (node-hole at))))
+                 (begin (fail-at fail "a typed part under an ellipsis: not yet" (node-syn at)) ps))
+                ((pvar? n ps)
+                  (begin (fail-at fail (string-append "`" (symbol->string n) "` is a pattern "
+                                                      "variable twice")
+                                  (node-syn at))
+                         ps))
+                (else
+                  (cond
+                    ((and (= defn 1) (not (null? (node-hole at))))
+                      (begin (fail-at fail (string-append "a macro that makes definitions has no "
+                                                          "typed parts, not yet: what each use "
+                                                          "defines is checked where it is")
+                                      (node-syn at))
+                             ps))
+                    ((and (= defn 2) (not (null? (node-hole at))))
+                     (begin (fail-at fail "a macro that makes a description has no typed parts"
+                                     (node-syn at))
+                            ps))
+                    (else
+                      (pvars-of fail (cdr fs)
+                                (append ps (the pvars (list (tuple n (pinfo-at at (car fs))))))
+                                defn))))))
+            (else y (pvars-of fail (cdr fs) ps defn)))))))

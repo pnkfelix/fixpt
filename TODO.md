@@ -9318,7 +9318,7 @@ need two independent: a second seeded hash of the same equality, from
 the same witness, and available to tables a program writes in FX-26 as
 well as to the runtime's.
 
-## 319. Syntax types for literals, and a `match` whose binders are `,x` (the user's, 2026-11-29; step 1 done the same day)
+## 319. Syntax types for literals, and a `match` whose binders are `,x` (the user's, 2026-11-29; steps 1, 2 and 4 done the same day)
 
 The user asked for a typed `match` macro: symbols and other atoms in a
 pattern matched as themselves, `,x` a binder (Racket's quasipatterns, with
@@ -9336,17 +9336,25 @@ an `id` member for the literals overlaps the trailmark (any name may be
    label. Placed as data only; a `oneof` of literals, `()`, trailmarks
    and lists of them is a datum too. Both expanders (`macros.rs`'s
    `Leaf`, `macros-syntax.fx`'s `syn-leaf`); `macros/leaf-*.fx`.
-2. A clause's pattern variable narrowed by the clauses before it: `match`'s
-   last clause, `((_ t a k f) (if (eq? t 'a) k (f)))`, is refused, "`a` is
-   placed where its syntax type is not one the form takes there", its `a`
-   of the whole pattern type, the binder member and pairs too, which the
-   clauses before it took. A member is covered by an earlier clause whose
-   pattern matches all of it there, every other part a pattern variable.
+2. ~~A clause's pattern variable narrowed by the clauses before it~~ (done
+   2026-11-29): `match`'s last clause, `((_ t a k f) (if (eq? t 'a) k
+   (f)))`, was refused, "`a` is placed where its syntax type is not one the
+   form takes there", its `a` of the whole pattern type, the binder member
+   and pairs too, which the clauses before it took. A member of a `oneof`
+   is covered by an earlier clause whose pattern matches all of it there
+   and anything elsewhere (`covers_at`, `covers-at?`: pattern variables,
+   `_`, `()` and trailmarks where the type is just that, lists part by
+   part; no `oneof` or ellipsis on the way); a pattern variable there is
+   of the members left, and exports what they all export alike (a
+   pattern variable whose type exports nothing gives nothing).
+   `macros/narrow-covered.fx`, `narrow-uncovered.fx`.
 3. Named syntax types a program defines and a module exports,
    `(define-syntax-type atom (oneof symbol keyword …))`, the disjointness
    checked where defined; a standard `atom` (or `leaf`) of them; `match`
    rewritten with it.
-4. `match` as a test program on every machine.
+4. ~~`match` as a test program on every machine~~ (done 2026-11-29):
+   `macros/match-quasi.fx`, both expanders, and every machine
+   (`fixpt-cli/tests/match_quasi.rs`); with step 3, rewritten with `atom`.
 
 Considered and set aside, for now: `(firstof …)`, an ordered union whose
 members may overlap, the first that fits a use's. It does not make

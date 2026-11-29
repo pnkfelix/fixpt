@@ -1028,6 +1028,10 @@ struct Aligner<'m> {
     /// parts aligned no further (its expansion is, in its turn); else by
     /// its signature.
     whole: bool,
+    /// A clause's pattern being aligned: its signature, and the patterns
+    /// of the clauses before it, which narrow a pattern variable's type
+    /// (`Macros::covers_at`, `TODO.md` §319).
+    earlier: Option<(&'m Rc<STy>, &'m [Syn])>,
 }
 
 /// How a template reads a list whose head a `(macro σ made)` entry may bind:
@@ -1398,6 +1402,50 @@ impl Macros {
     }
 
     /// The type at `t`, its annotations seen through, not its `mu`s.
+    /// Whether pattern `p`, of type `t`, matches every use whose part at
+    /// `steps` is of `member`, one of the members of the `oneof` there: all
+    /// of `member` there, and anything elsewhere. Only through lists, no
+    /// `oneof` or ellipsis on the way: else not, which narrows nothing.
+    fn covers_at(&self, p: &Syn, t: &Rc<STy>, steps: &[bool], member: &Rc<STy>, interner: &Interner) -> bool {
+        let Some((step, rest)) = steps.split_first() else { return self.covers(p, member, interner) };
+        if self.wildcard(p, interner) {
+            return true;
+        }
+        let STy::Pair(a, d) = &*self.unfold(t) else { return false };
+        let Some((x, y)) = (if ellipsis(p, interner).is_some() { None } else { split(p) }) else { return false };
+        if *step {
+            self.covers_at(&x, a, rest, member, interner) && self.covers(&y, d, interner)
+        } else {
+            self.covers(&x, a, interner) && self.covers_at(&y, d, rest, member, interner)
+        }
+    }
+
+    /// Whether pattern `p` matches all syntax of type `t`: a pattern
+    /// variable or `_` anything; `()` all of `()`; a trailmark all of
+    /// itself; a list all of a list type its parts cover; a `oneof` each
+    /// member covered. Nothing else, an ellipsis none.
+    fn covers(&self, p: &Syn, t: &Rc<STy>, interner: &Interner) -> bool {
+        if self.wildcard(p, interner) {
+            return true;
+        }
+        let t = self.unfold(t);
+        if let STy::Union(ms) = &*t {
+            return ms.iter().all(|m| self.covers(p, m, interner));
+        }
+        match (p.shape(), &*t) {
+            (Shape::Nil, STy::Nil) => true,
+            (Shape::Symbol(n), STy::Mark(_, id)) => self.mark_of(n).is_some_and(|m| m.id == *id),
+            (Shape::List | Shape::Dotted, STy::Pair(a, d)) if ellipsis(p, interner).is_none() => split(p).is_some_and(|(x, y)| self.covers(&x, a, interner) && self.covers(&y, d, interner)),
+            _ => false,
+        }
+    }
+
+    /// Whether pattern `p` is a pattern variable or `_`: no trailmark, no
+    /// `...`.
+    fn wildcard(&self, p: &Syn, interner: &Interner) -> bool {
+        p.sym().is_some_and(|n| self.mark_of(n).is_none() && interner.name(n) != "...")
+    }
+
     fn peel<'a>(&'a self, t: &'a Rc<STy>) -> &'a Rc<STy> {
         match &**t {
             STy::Import(b, _) | STy::Export(b, _) | STy::Many(b) | STy::Typed(b, _) => self.peel(b),
@@ -1990,7 +2038,10 @@ impl Macros {
     /// Each of `w`'s clauses checked against signature `sig`.
     #[allow(clippy::too_many_arguments)]
     fn clauses_fit(&self, w: &Written, sig: &Rc<STy>, defn: bool, desc: bool, poly: &[Syn], interner: &mut Interner, file: Option<&FileScope>) -> R<Vec<Clause>> {
-        w.clauses.iter().map(|c| self.clause(w.name, c, sig, defn, desc, poly, &w.lits, interner, file)).collect()
+        // Each clause's pattern, `_`'s operands, for those after it.
+        let patterns: Vec<Syn> = w.clauses.iter().filter_map(|c| c.list().and_then(|p| p.first().and_then(split)).map(|(_, p)| p)).collect();
+        let earlier = |i: usize| if patterns.len() == w.clauses.len() { &patterns[..i] } else { &patterns[..0] };
+        w.clauses.iter().enumerate().map(|(i, c)| self.clause(w.name, c, sig, defn, desc, poly, &w.lits, earlier(i), interner, file)).collect()
     }
 
     /// A signature of unsigned macro `w`'s clauses' shapes whole, `(oneof
@@ -2243,7 +2294,7 @@ impl Macros {
     /// there, and a reference to a pattern's binder is where no other
     /// pattern binder may shadow it.
     #[allow(clippy::too_many_arguments)]
-    fn clause(&self, name: Sym, c: &Syn, sig: &Rc<STy>, defn: bool, desc: bool, poly: &[Syn], lits: &[Sym], interner: &mut Interner, file: Option<&FileScope>) -> R<Clause> {
+    fn clause(&self, name: Sym, c: &Syn, sig: &Rc<STy>, defn: bool, desc: bool, poly: &[Syn], lits: &[Sym], earlier: &[Syn], interner: &mut Interner, file: Option<&FileScope>) -> R<Clause> {
         let usage = "a clause is `((_ . pattern) template)`";
         let parts = c.list().ok_or_else(|| FxError::at(c.at(), usage))?;
         let [pattern, template] = &parts[..] else {
@@ -2255,7 +2306,7 @@ impl Macros {
         // The pattern, aligned with the signature: each variable's type and
         // declared environment.
         let none = HashMap::default();
-        let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false };
+        let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: Some((sig, earlier)) };
         let root = p.align(sig, &pattern, None, Path::ROOT)?;
         // A `syntax-rules`' literals, each a name the signature has written
         // as it is, `(literal name)`, where the pattern has it; and no other.
@@ -2312,7 +2363,7 @@ impl Macros {
         let scoped = self.uses_syntax_macro(template);
         let mut heads: HashMap<u64, Head> = HashMap::default();
         let (t, root, found, seqs, read) = loop {
-            let mut t = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: scoped.then_some(&heads), pending: Vec::new(), apps: None, whole: false };
+            let mut t = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: scoped.then_some(&heads), pending: Vec::new(), apps: None, whole: false, earlier: None };
             let root = t.align(&made, template, None, Path::ROOT)?;
             let (mut found, mut seqs) = (Vec::new(), Vec::new());
             t.walk(root, &Env::default(), false, 0, &mut found, &mut seqs)?;
@@ -2550,7 +2601,7 @@ impl Macros {
                 && h.sym() == Some(name)
                 && !pvars.contains_key(&name)
             {
-                let mut a = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false };
+                let mut a = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
                 if a.align(sig, &operands, None, Path::ROOT).is_ok() {
                     checked_uses.insert(node.syn.at().start);
                 }
@@ -3049,7 +3100,7 @@ impl Macros {
         let trusted = self.withs.trusted.contains(&s.at());
         if !trusted || self.withs.recheck {
             let none = HashMap::default();
-            let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false };
+            let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
             let fault = if trusted { " (a use a template made, which its macro's definition found fits: a fault in the binding-shape check, not in the program)" } else { "" };
             u.align(&m.sig, &operands, None, Path::ROOT).map_err(|e| FxError::at(e.span, format!("a use of `{}`: {}{fault}", interner.name(name), e.message)))?;
         }
@@ -3095,7 +3146,7 @@ impl Macros {
         let refused = |why: &str| FxError::at(s.at(), format!("a use of `{shown}`: {why}"));
         let (head, operands) = split(s).expect("a list");
         let none = HashMap::default();
-        let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false };
+        let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
         u.align(sig, &operands, None, Path::ROOT).map_err(|e| FxError::at(e.span, format!("a use of `{shown}`: {}", e.message)))?;
         let made = fixpt_read::record_expansion(&shown, s.span(), None, false);
         self.expansion_begun(made, p.def_env.clone());
@@ -3216,7 +3267,7 @@ impl Macros {
     fn contract_renames(&self, sig: &Rc<STy>, operands: &Syn, interner: &mut Interner) -> R<(HashMap<u64, (HashMap<Sym, Sym>, Rc<STy>, Syn)>, HashMap<Sym, Sym>)> {
         let (pattern, parts) = self.contract_pattern(sig, operands, interner)?;
         let none = HashMap::default();
-        let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false };
+        let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
         let root = p.align(sig, &pattern, None, Path::ROOT)?;
         let mut found = Vec::new();
         p.walk(root, &Env::default(), false, 0, &mut found, &mut Vec::new())?;
@@ -3286,7 +3337,7 @@ impl Macros {
         let (pattern, parts) = self.contract_pattern(sig, operands, interner)?;
         let mut said: Vec<(Sym, Ns)> = Vec::new();
         {
-            let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false };
+            let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
             let root = p.align(sig, &pattern, None, Path::ROOT)?;
             p.walk(root, &Env::default(), false, 0, &mut Vec::new(), &mut Vec::new())?;
             if let Some((b, r)) = p.nodes[root].export.clone() {
@@ -3342,7 +3393,7 @@ impl Macros {
     /// `%part:k`, the part `parts[k]`.
     fn contract_pattern(&self, sig: &Rc<STy>, operands: &Syn, interner: &mut Interner) -> R<(Syn, Vec<Syn>)> {
         let none = HashMap::default();
-        let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false };
+        let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
         u.align(sig, operands, None, Path::ROOT)?;
         let leaf = |t: &STy| matches!(t, STy::Expr | STy::Lambda | STy::Bvar | STy::Dvar | STy::Id | STy::Data | STy::Leaf(_) | STy::Type | STy::Label | STy::Kind | STy::Defn | STy::Item);
         let mut leaves: HashSet<u64> = HashSet::default();
@@ -3796,6 +3847,36 @@ impl Aligner<'_> {
                 Mode::Use | Mode::Program => false,
             };
             if pvar {
+                // A pattern's variable where a member is one no use reaching
+                // this clause gives: of the members left. Each a clause
+                // before it matches all of, there, the rest of that clause
+                // matching anything (`covers_at`); the members told apart
+                // by their shapes, a use's part is of no other.
+                if self.mode == Mode::Pattern
+                    && let Some((sig, earlier)) = self.earlier
+                    && !earlier.is_empty()
+                    && let STy::Union(ms) = &*self.m.unfold(t)
+                {
+                    let steps = self.nodes[at].path.steps();
+                    let left: Vec<Rc<STy>> = ms.iter().filter(|m| !earlier.iter().any(|e| self.m.covers_at(e, sig, &steps, m, self.interner))).cloned().collect();
+                    if !left.is_empty() && left.len() < ms.len() {
+                        // Members left that export alike: the part exports
+                        // that, of each.
+                        let alike = match &left[0].as_ref() {
+                            STy::Export(_, b0) => left.iter().all(|m| matches!(&**m, STy::Export(_, b) if bind_same(b, b0))).then(|| b0.clone()),
+                            _ => None,
+                        };
+                        let narrowed = match (&left[..], alike) {
+                            ([one], _) => one.clone(),
+                            (_, Some(b)) if self.nodes[at].export.is_none() => {
+                                self.nodes[at].export = Some((b, root));
+                                Rc::new(STy::Union(left.iter().map(|m| self.m.peel(m).clone()).collect()))
+                            }
+                            _ => Rc::new(STy::Union(left)),
+                        };
+                        return Ok(Some((at, narrowed, s_owned, root)));
+                    }
+                }
                 // A pattern's variable where a name or a list may be: the
                 // name's shape, if one member is a name's.
                 if self.mode == Mode::Pattern
@@ -4316,7 +4397,7 @@ impl Aligner<'_> {
     fn program<'a>(m: &'a Macros, interner: &'a Interner, none: &'a HashMap<Sym, PInfo>, core: &Rc<STy>, s: &Syn, whole: bool, bound: &HashSet<Sym>) -> R<(Aligner<'a>, usize, Found, Vec<(usize, Vec<Sym>)>)> {
         let mut apps: HashSet<Path> = HashSet::default();
         loop {
-            let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(apps), whole };
+            let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(apps), whole, earlier: None };
             let root = a.align(core, s, None, Path::ROOT)?;
             let mut found = Vec::new();
             a.walk(root, &Env::default(), false, 0, &mut found, &mut Vec::new())?;
@@ -5068,6 +5149,7 @@ impl Aligner<'_> {
                 // A use's description: what its own `poly`s bind is the
                 // use's, which nothing the template writes can name.
                 (Delta::Rib, Kids::PVar(_)) if matches!(&*node.core, STy::Type) => {}
+                (Delta::Rib, Kids::PVar(_)) if self.exported(t).export.as_ref().is_some_and(|(b, _)| bind_empty(b)) => {}
                 (Delta::Rib, Kids::PVar(n)) => out.push(Atom::RibOf(*n)),
                 (Delta::Rib, Kids::Seq(..)) => match &self.exported(t).export {
                     Some((Bind::Rib(es), r)) => out.extend(self.gathered(t, self.rib(es, *r, span)?)),
@@ -5091,6 +5173,9 @@ impl Aligner<'_> {
     fn levels_of(&self, t: usize, span: At) -> R<Vec<Level>> {
         let node = &self.nodes[t];
         match (&node.kids, &self.exported(t).export) {
+            // A pattern variable whose type says it exports nothing (its
+            // members' alike, narrowed): nothing; else what it gives.
+            (Kids::PVar(_), Some((b, _))) if bind_empty(b) => Ok(Vec::new()),
             (Kids::PVar(n), _) => Ok(vec![Level::Cage(*n)]),
             (_, Some((b, r))) => Ok(self.gathered_levels(t, self.eval(b, *r, span)?)),
             // A ribcage's list by ellipsis: what each element exports.
@@ -5969,6 +6054,16 @@ fn transformer_word(name: &str) -> bool {
 /// `split` of `s`, which is taken: its rest shared, not copied.
 fn split_owned(s: Syn) -> Option<(Syn, Syn)> {
     s.split()
+}
+
+/// Whether `b` binds nothing: an empty rib or ribcage.
+fn bind_empty(b: &Bind) -> bool {
+    match b {
+        Bind::Rib(es) => es.is_empty(),
+        Bind::Cage(rs) => rs.is_empty(),
+        Bind::Direct(xs) | Bind::Earlier(xs) => xs.is_empty(),
+        Bind::Shape(_) => false,
+    }
 }
 
 /// A list's car and cdr, the cdr a list of the rest (or the tail).
