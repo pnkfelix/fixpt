@@ -9301,6 +9301,15 @@ for room. Not done: step 3, the hash cache; a key type with a type
 variable, given its part's witness (with `polytypic.md`); arrays at a
 frozen region, bloblets, views (`bytes`, `str`) and `datum` as keys.
 
+Constant factors (2026-11-29, the user's, before deciding on step 3): a
+description is walked in place, no list made of it per step, and a symbol
+hashed by the hash it was made with (its field 1, a collection changes it
+not), not its name made again. 2,000,000 lookups of 1000 keys, release
+build, the default machine, best of 5, less 0.04 s of setup: a symbol
+0.27 s to 0.17 s; a product of an `int` and a symbol, made for each
+lookup, 0.60 s to 0.25 s; a ref by identity, for comparison, 0.13 s.
+Step 3 waits on a workload whose large keys are hashed again.
+
 ## 318. Two independent hashes for a key, for cuckoo hashing (the user's, 2026-11-29)
 
 A key's witness (§317) gives one hash. Cuckoo hashing (Pagh and Rodler,

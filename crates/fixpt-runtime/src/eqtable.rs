@@ -79,14 +79,17 @@ fn fold(h: u64, x: u64) -> u64 {
     mix(h.rotate_left(5) ^ x)
 }
 
-/// The list `l`'s elements.
-fn items(heap: &Heap, mut l: Value) -> Vec<Value> {
-    let mut out = Vec::new();
-    while l.is_pair() {
-        out.push(heap.car(l));
+/// Item `i` of list `l`, read in place.
+fn nth(heap: &Heap, mut l: Value, i: usize) -> Value {
+    for _ in 0..i {
         l = heap.cdr(l);
     }
-    out
+    heap.car(l)
+}
+
+/// Compound description `d`'s code, its first item.
+fn code(heap: &Heap, d: Value) -> i64 {
+    heap.car(d).as_fixnum()
 }
 
 /// Whether a key's hash under `d` may hold an address: a part compared by
@@ -95,12 +98,21 @@ fn moves(heap: &Heap, d: Value) -> bool {
     if d.is_fixnum() {
         return d.as_fixnum() == BY_IDENTITY;
     }
-    let parts = items(heap, d);
-    match parts[0].as_fixnum() {
-        PRODUCT => parts[1..].iter().any(|p| moves(heap, *p)),
-        SUM => parts[1..].iter().any(|arm| moves(heap, heap.car(heap.cdr(*arm)))),
-        PAIR => moves(heap, parts[1]) || moves(heap, parts[2]),
-        NAMED => moves(heap, parts[2]),
+    let mut parts = heap.cdr(d);
+    match code(heap, d) {
+        PRODUCT | SUM | PAIR => {
+            while parts.is_pair() {
+                let p = heap.car(parts);
+                // A sum's arm is `(tag d)`.
+                let p = if p.is_pair() && !heap.car(p).is_fixnum() { nth(heap, p, 1) } else { p };
+                if moves(heap, p) {
+                    return true;
+                }
+                parts = heap.cdr(parts);
+            }
+            false
+        }
+        NAMED => moves(heap, nth(heap, d, 2)),
         _ => false,
     }
 }
@@ -112,14 +124,14 @@ fn resolve(heap: &Heap, mut d: Value, names: &mut Vec<(i64, Value)>) -> Value {
         if !d.is_pair() {
             return d;
         }
-        let parts = items(heap, d);
-        match parts[0].as_fixnum() {
+        match code(heap, d) {
             NAMED => {
-                names.push((parts[1].as_fixnum(), parts[2]));
-                d = parts[2];
+                let body = nth(heap, d, 2);
+                names.push((nth(heap, d, 1).as_fixnum(), body));
+                d = body;
             }
             NAME => {
-                let n = parts[1].as_fixnum();
+                let n = nth(heap, d, 1).as_fixnum();
                 d = names.iter().rev().find(|(m, _)| *m == n).expect("a name is bound outside it").1;
             }
             _ => return d,
@@ -140,9 +152,10 @@ fn number_hash(n: &N) -> Option<u64> {
     }
 }
 
-/// A symbol's hash, by its name.
+/// A symbol's hash: the one it was made with, of its name (interned) or
+/// prefix and seed (a gensym), its field 1, which no collection changes.
 fn name_hash(heap: &Heap, sym: Value) -> u64 {
-    heap.symbol_name(sym).bytes().fold(0x5b, |h, x| fold(h, u64::from(x)))
+    heap.obj_ref(sym, 1).as_fixnum() as u64
 }
 
 /// `v`'s hash as `d` describes it.
@@ -153,25 +166,29 @@ fn hash(heap: &Heap, d: Value, v: Value, names: &mut Vec<(i64, Value)>) -> u64 {
         if d.is_fixnum() {
             return fold(h, whole_hash(heap, d.as_fixnum(), v));
         }
-        let parts = items(heap, d);
-        match parts[0].as_fixnum() {
-            PRODUCT if parts.len() == 1 => return h,
+        match code(heap, d) {
             PRODUCT => {
-                let n = parts.len() - 1;
-                for (i, p) in parts[1..n].iter().enumerate() {
-                    h = fold(h, hash(heap, *p, heap.bloblet_value(v, i), names));
+                // Each field but the last; the last in turn, as a loop.
+                let mut parts = heap.cdr(d);
+                if !parts.is_pair() {
+                    return h;
                 }
-                (d, v) = (parts[n], heap.bloblet_value(v, n - 1));
+                let mut i = 0;
+                while heap.cdr(parts).is_pair() {
+                    h = fold(h, hash(heap, heap.car(parts), heap.bloblet_value(v, i), names));
+                    parts = heap.cdr(parts);
+                    i += 1;
+                }
+                (d, v) = (heap.car(parts), heap.bloblet_value(v, i));
             }
             SUM => {
                 let tag = heap.bloblet_value(v, 0);
                 h = fold(h, name_hash(heap, tag));
-                let arm = parts[1..].iter().find(|a| heap.car(**a) == tag).expect("a sum's tag is its type's");
-                (d, v) = (heap.car(heap.cdr(*arm)), heap.bloblet_value(v, 1));
+                (d, v) = (arm(heap, d, tag), heap.bloblet_value(v, 1));
             }
             PAIR if v.is_pair() => {
-                h = fold(h, hash(heap, parts[1], heap.car(v), names));
-                (d, v) = (parts[2], heap.cdr(v));
+                h = fold(h, hash(heap, nth(heap, d, 1), heap.car(v), names));
+                (d, v) = (nth(heap, d, 2), heap.cdr(v));
             }
             PAIR => return fold(h, v.raw()),
             c => unreachable!("no description has code {c}"),
@@ -179,10 +196,24 @@ fn hash(heap: &Heap, d: Value, v: Value, names: &mut Vec<(i64, Value)>) -> u64 {
     }
 }
 
+/// The description of sum description `d`'s arm of `tag`.
+fn arm(heap: &Heap, d: Value, tag: Value) -> Value {
+    let mut arms = heap.cdr(d);
+    while arms.is_pair() {
+        let a = heap.car(arms);
+        if heap.car(a) == tag {
+            return nth(heap, a, 1);
+        }
+        arms = heap.cdr(arms);
+    }
+    unreachable!("a sum's tag is its type's")
+}
+
 /// `v`'s hash, compared whole as code `c` says.
 fn whole_hash(heap: &Heap, c: i64, v: Value) -> u64 {
     match c {
         BY_IDENTITY => v.raw(),
+        BY_VALUE if v.is_fixnum() || v.is_immediate() => v.raw(),
         BY_VALUE => match heap.obj_type(v) {
             Some(ObjType::Symbol) => name_hash(heap, v),
             _ if heap.is_keyword(v) => fold(1, name_hash(heap, heap.keyword_symbol(v))),
@@ -206,31 +237,34 @@ fn same(heap: &Heap, d: Value, a: Value, b: Value, names: &mut Vec<(i64, Value)>
         if d.is_fixnum() {
             return same_whole(heap, d.as_fixnum(), a, b);
         }
-        let parts = items(heap, d);
-        match parts[0].as_fixnum() {
-            PRODUCT if parts.len() == 1 => return true,
+        match code(heap, d) {
             PRODUCT => {
-                let n = parts.len() - 1;
-                for (i, p) in parts[1..n].iter().enumerate() {
-                    if !same(heap, *p, heap.bloblet_value(a, i), heap.bloblet_value(b, i), names) {
+                let mut parts = heap.cdr(d);
+                if !parts.is_pair() {
+                    return true;
+                }
+                let mut i = 0;
+                while heap.cdr(parts).is_pair() {
+                    if !same(heap, heap.car(parts), heap.bloblet_value(a, i), heap.bloblet_value(b, i), names) {
                         return false;
                     }
+                    parts = heap.cdr(parts);
+                    i += 1;
                 }
-                (d, a, b) = (parts[n], heap.bloblet_value(a, n - 1), heap.bloblet_value(b, n - 1));
+                (d, a, b) = (heap.car(parts), heap.bloblet_value(a, i), heap.bloblet_value(b, i));
             }
             SUM => {
                 let tag = heap.bloblet_value(a, 0);
                 if tag != heap.bloblet_value(b, 0) {
                     return false;
                 }
-                let arm = parts[1..].iter().find(|x| heap.car(**x) == tag).expect("a sum's tag is its type's");
-                (d, a, b) = (heap.car(heap.cdr(*arm)), heap.bloblet_value(a, 1), heap.bloblet_value(b, 1));
+                (d, a, b) = (arm(heap, d, tag), heap.bloblet_value(a, 1), heap.bloblet_value(b, 1));
             }
             PAIR if a.is_pair() && b.is_pair() => {
-                if !same(heap, parts[1], heap.car(a), heap.car(b), names) {
+                if !same(heap, nth(heap, d, 1), heap.car(a), heap.car(b), names) {
                     return false;
                 }
-                (d, a, b) = (parts[2], heap.cdr(a), heap.cdr(b));
+                (d, a, b) = (nth(heap, d, 2), heap.cdr(a), heap.cdr(b));
             }
             PAIR => return false,
             c => unreachable!("no description has code {c}"),
@@ -243,7 +277,9 @@ fn same(heap: &Heap, d: Value, a: Value, b: Value, names: &mut Vec<(i64, Value)>
 fn same_whole(heap: &Heap, c: i64, a: Value, b: Value) -> bool {
     match c {
         BY_IDENTITY => false,
-        // Symbols and keywords are interned, and so equal only identical.
+        // Fixnums and the immediates are equal only identical; symbols and
+        // keywords are interned, and so too.
+        BY_VALUE if a.is_fixnum() || b.is_fixnum() || a.is_immediate() || b.is_immediate() => false,
         BY_VALUE => match (N::load(heap, a), N::load(heap, b)) {
             (Some(N::Flo(x)), Some(N::Flo(y))) => x.to_bits() == y.to_bits(),
             (Some(x), Some(y)) => x.is_exact() && y.is_exact() && x.num_eq(&y),
