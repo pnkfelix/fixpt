@@ -1186,6 +1186,7 @@ mod convention;
 pub(crate) mod syscall;
 pub mod ids;
 pub mod infer;
+pub mod keys;
 mod kinds;
 pub mod macros;
 pub mod licence;

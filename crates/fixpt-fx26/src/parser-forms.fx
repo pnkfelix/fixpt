@@ -113,6 +113,7 @@
 ;; `(given g …)`, each a variable, as `(product (1 g) …)`, what a staging
 ;; form's operator is given; with no item `i`, `(product)`.
 (define given-usage string "evidence is given as `(given variable …)`")
+(define reify-usage string "`(reify-… description (given g …))`, the last if any")
 (define given-form (->* (fails syns-a int int int) syn)
   (lambda (fail items i a b)
     (let ((product (mk-symbol "product" a b)))
@@ -703,3 +704,22 @@
     (cond ((null? xs) (list (reverse out)))
           ((syn-symbol? (car xs)) (symbols-of (cdr xs) (cons (syn-symbol (car xs)) out)))
           (else nil))))
+
+;; The shapes `typecase` tests (`check.rs`'s `SHAPES`, those with a
+;; standard predicate), and the predicate of each; `||` if not one.
+(define typecase-predicate (->* (symbol) symbol)
+  (lambda (s)
+    (case s
+      ((int) 'int?) ((char) 'char?) ((bool) 'bool?) ((nil) 'null?) ((pair) 'pair?)
+      ((string) 'string?) ((symbol) 'symbol?) ((procedure) 'procedure?) ((bloblet) 'array?)
+      ((f64) 'f64?) ((f32) 'f32?) ((box) 'ref?) ((sum) 'sum?) ((product) 'product?)
+      ((vector) 'vector?) ((bytevector) 'bytevector?) ((keyword) 'keyword?) ((utf8) 'utf8?)
+      (else '||))))
+(define typecase-usage string "`(typecase expression (shape name body) … (else name body))`")
+(define typecase-needs-else string "a `typecase` needs at least an `else` clause")
+(define typecase-else string
+  "a `typecase` must end with an `else` clause, `(else body)` or `(else name body)`")
+(define typecase-shapes string
+  (string-append "a shape `typecase` tests is one of "
+                 "int, char, bool, nil, pair, string, symbol, procedure, bloblet, "
+                 "f64, f32, box, sum, product, vector, bytevector, keyword, utf8"))

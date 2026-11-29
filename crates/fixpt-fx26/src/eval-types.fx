@@ -71,9 +71,10 @@
   ;; A vector, as a reader makes one in a datum (`datum-list->vector`): its
   ;; elements, in order.
   (o-vec (arrayof val @v))
-  ;; A table by identity (`make-eqtable`): its entries, each a key and its
-  ;; value, the keys told apart by `eq?`.
-  (o-eqt (ref (listof (pairof val val @v) @v) @v))
+  ;; A table (`make-eqtable`): its entries, each a key and its value, and
+  ;; its keys' description, which says how they are told apart (`TODO.md`
+  ;; §317, `fixpt_runtime::eqtable`).
+  (o-eqt (ref (listof (pairof val val @v) @v) @v) val)
   ;; A string made at a region (`(stringof r)`), which may be written; a
   ;; `string` once frozen, as the machines have one object for both.
   (o-mstr (stringof @v))
@@ -154,6 +155,14 @@
    (val efail-expected (subr evals (string) void))
    (val ev-arg (subr (maxeff evals spin) (vals int) val))
    (val ev-eq? (subr pure (val val) bool))
+   (val ev-make-eqt (subr (maxeff (alloc @v) spin) (val) val))
+   (val ev-datum-val (subr (maxeff (alloc @v) spin) (datum) val))
+   (val ev-zero-list? (subr (read @v) (val) bool))
+   (val ev-eqt-ref (subr (maxeff evals spin) (val val val) val))
+   (val ev-eqt-has? (subr (maxeff evals spin) (val val) bool))
+   (val ev-eqt-set! (subr (maxeff evals spin) (val val val) val))
+   (val ev-eqt-delete! (subr (maxeff evals spin) (val val) val))
+   (val ev-eqt-count (subr (maxeff evals spin) (val) int))
    (val ev-poll (subr (maxeff evals spin) () unit))
    (val ev-preempt-set! (subr (maxeff (write @v) (read @globals) spin) (val) unit))
    (val ev-intern (subr (maxeff stores spin) (val) val))

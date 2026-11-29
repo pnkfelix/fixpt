@@ -675,6 +675,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("ref-identity", "(poly ((r region)) (poly ((t type)) (subr pure () (identity (ref t r) r))))"),
     ("array-identity", "(poly ((r region)) (poly ((t type)) (subr pure () (identity (arrayof t r) r))))"),
     ("icell-identity", "(poly ((r region)) (poly ((t type)) (subr pure () (identity (icell t r) r))))"),
+    // `(identity-of T)` (`TODO.md` §317), read as `((proj %identity-of T)
+    // 0)`: the checker puts `T`'s description, the witness at run time, in
+    // its operand, and its region if a part of `T` is compared by identity
+    // (`keys.rs`), at whatever call of it a program writes.
+    ("%identity-of", "(poly ((k type)) (poly ((r region)) (subr pure (datum) (identity k r))))"),
     ("make-eqtable", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (alloc r) ((identity k kr)) (eqtable k v kr r))))"),
     ("eqtable-ref", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (maxeff (read r) (write kr)) ((eqtable k v kr r) k v) v)))"),
     ("eqtable-has?", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (maxeff (read r) (write kr)) ((eqtable k v kr r) k) bool)))"),

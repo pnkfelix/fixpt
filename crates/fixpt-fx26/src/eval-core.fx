@@ -55,7 +55,7 @@
 (define ev-keys keys (product (1 0) (2 0) (3 "")))
 ;; What it uses of the modules it is given.
 (import values apply-val apply1 ev-poll as-bool as-fields as-other as-str as-tag efail
-        efail-expected ev-eq? eval-tag show-val the-unit ev-intern)
+        efail-expected ev-eq? eval-tag show-val the-unit ev-intern ev-datum-val ev-zero-list?)
 (import prims prim! standard)
 (import bloblets ev-bloblet ev-bref ev-blobref ev-flat-tag ev-label-is? ev-views!)
 ;; What it uses of the modules it is given: all of each, hidden.
@@ -272,6 +272,19 @@
           (else (ev-fact-in (cdr fs) a b k kr)))))
 (define ev-fact-at (->* (int int int int) k-datums)
   (lambda (a b k kr) (ev-fact-in (get ev-facts) a b k kr)))
+;; `x`, a quote's constant at `a` `b` `k` `kr`, as values; or, an `(identity-of T)`'s
+;; operand, `(0)` as read, `T`'s description, noted there (`n-keys`, `TODO.md` §317).
+(define ev-quoted (->* (syn int int int int) val)
+  (lambda (x a b k kr)
+    (let ((v (ev-constant x))) (if (ev-zero-list? v) (ev-keys-in (get ev-facts) v a b k kr) v))))
+(define ev-keys-in (->* (k-facts val int int int int) val)
+  (lambda (fs v a b k kr)
+    (cond ((null? fs) v)
+          ((ev-at-is? (extract (car fs) 1) a b k kr)
+           (tagcase (extract (car fs) 2)
+             (n-keys (d) (ev-datum-val d))
+             (else y (ev-keys-in (cdr fs) v a b k kr))))
+          (else (ev-keys-in (cdr fs) v a b k kr)))))
 ;; `(extract v l)`, `a` `b` `k`: a product's field; or, of a blobref, one to
 ;; its field, at the offset the checker found.
 (define ev-extract (->* (val symbol int int int int) val)
@@ -430,7 +443,7 @@
         (e-char (c a b abk abkr) c)
         (e-float (x a b abk abkr) x)
         (e-sym (s a b abk abkr) s)
-        (e-quote (v a b abk abkr) (ev-intern (ev-constant v)))
+        (e-quote (v a b abk abkr) (ev-intern (ev-quoted v a b abk abkr)))
         (e-unit (a b abk abkr) the-unit)
         ;; A closure: the host's procedure of its arguments.
         (e-lambda (ps body a b abk abkr) (lambda ((xs vals)) (eval body (bind ps xs e))))

@@ -71,7 +71,7 @@
         (e-str (s a b abk abkr) (r-const-value g (wcell-string s) tail))
         (e-float (x a b abk abkr) (r-const-value g (wcell-f64 x) tail))
         (e-sym (s a b abk abkr) (r-const-value g (wcell-symbol s) tail))
-        (e-quote (x a b abk abkr) (r-const-value g (c-quote-cell x) tail))
+        (e-quote (x a b abk abkr) (r-const-value g (c-quoted x a b abk abkr) tail))
         (e-unit (a b abk abkr) (r-const-value g (wcell-unit) tail))
         (e-plambda (d body a b abk abkr) (r-exp g body env te tail))
         (e-proj (body ds a b abk abkr) (r-exp g body env te tail))

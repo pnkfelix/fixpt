@@ -2099,6 +2099,18 @@ impl Checker {
             // E (given g …))` is `((proj %reify-effect E) (product (1 g)
             // …))`, the operand where what it is of is noted; `reify-region`
             // and `reify-type` alike.
+            // `(identity-of T)`, how a table compares keys of type `T`
+            // (`TODO.md` §317): `((proj %identity-of T) 0)`, its operand
+            // made `T`'s description where it is checked (`keys.rs`).
+            "identity-of" => {
+                let [_, t] = items else {
+                    return Err(FxError::at(span, "`(identity-of type)`"));
+                };
+                let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
+                let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "%identity-of"), t.clone()]);
+                let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
+                self.parse_exp_syn(&Syn::lst(span, vec![proj, zero]))
+            }
             head @ ("reify-effect" | "reify-region" | "reify-type") => {
                 let head = head.to_string();
                 self.parse_reify_form(span, items, &head)

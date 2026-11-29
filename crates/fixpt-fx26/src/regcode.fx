@@ -716,7 +716,7 @@
         (e-int (n a b abk abkr) (r-known-as (rc-int n)))
         (e-bool (v a b abk abkr) (r-known-as (rc-bool v)))
         (e-char (v a b abk abkr) (r-known-as (rc-char v)))
-        (e-quote (v a b abk abkr) (r-known-as (rc-data (c-quote-cell v))))
+        (e-quote (v a b abk abkr) (r-known-as (rc-data (c-quoted v a b abk abkr))))
         (e-var (n a b abk abkr)
           (let ((l (r-where env n)))
             (if (null? l)

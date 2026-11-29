@@ -24,7 +24,8 @@
 (import values apply-val apply1 as-array as-bool as-bytes ev-preempt-set! as-char as-cont as-f32
         as-f64 as-int as-key as-keyword as-utf8 as-other as-pair as-ref as-str as-sym as-tag efail
         efail-expected as-bytesv as-strv
-        ev-arg as-mstr ev-eq? list->val the-unit val->vals vals->val)
+        ev-arg as-mstr ev-eq? list->val the-unit val->vals vals->val ev-make-eqt ev-eqt-ref
+        ev-eqt-has? ev-eqt-set! ev-eqt-delete! ev-eqt-count)
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include tables) (include check-types))
 
@@ -855,28 +856,6 @@
         nil
         (cons (typecase (car ds) (int n n) (f64 x x) (else (efail "not a number")))
               (ev-numbers (cdr ds))))))
-;; A table by identity's entries, and the one of key `k`, or none.
-(define-type entries (listof (pairof val val @v) @v))
-(define as-eqt (->* (val) (ref entries @v))
-  (lambda (v)
-    (tagcase (as-other v "an eqtable") (o-eqt (es) es) (else y (efail-expected "an eqtable")))))
-(define ev-entry (->* (entries val) entries)
-  (lambda (es k)
-    (cond ((null? es) nil) ((ev-eq? (car (car es)) k) es) (else (ev-entry (cdr es) k)))))
-;; How many entries `es` has, `n` so far.
-(define ev-count-entries (->* (entries int) int)
-  (lambda (es n) (if (null? es) n (ev-count-entries (cdr es) (+ n 1)))))
-(define ev-without (->* (entries val) entries)
-  (lambda (es k)
-    (cond ((null? es) nil)
-          ((ev-eq? (car (car es)) k) (cdr es))
-          (else (cons (car es) (ev-without (cdr es) k))))))
-(define ev-eqt-set! (->* (val val val) val)
-  (lambda (t k v)
-    (let* ((es (as-eqt t)) (e (ev-entry (get es) k)))
-      (begin (if (null? e) (set es (cons (cons k v) (get es))) (set-cdr! (car e) v))
-             the-unit))))
-
 (define* ev-more-prims! (subr (maxeff stores spin) () unit)
   (lambda ()
     (let ((char1 (lambda ((f (subr pure (char) bool)))
@@ -945,27 +924,21 @@
                         (b (the (bytevectorof @v)
                                 (make-bytevector (ev-list-length v 0) (int->u8 0)))))
                    (begin (ev-fill-bytes b v 0) (the val (o-bytes b))))))
-        ;; Tables by identity: each an association list here, by `eq?`.
-        (prim! 'make-eqtable (lambda (xs) (the val (o-eqt (the (ref entries @v) (new nil))))))
-        (prim! 'eqtable-ref
-               (lambda (xs)
-                 (let ((e (ev-entry (get (as-eqt (ev-arg xs 0))) (ev-arg xs 1))))
-                   (if (null? e) (ev-arg xs 2) (cdr (car e))))))
-        (prim! 'eqtable-has?
-               (lambda (xs) (not (null? (ev-entry (get (as-eqt (ev-arg xs 0))) (ev-arg xs 1))))))
+        ;; Tables (`eval-values.fx`), each given its keys' description:
+        ;; `%identity-of`'s operand, that constant (`TODO.md` §317).
+        (prim! 'make-eqtable (lambda (xs) (ev-make-eqt (ev-arg xs 0))))
+        (prim! 'eqtable-ref (lambda (xs) (ev-eqt-ref (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
+        (prim! 'eqtable-has? (lambda (xs) (ev-eqt-has? (ev-arg xs 0) (ev-arg xs 1))))
         (prim! 'eqtable-set! (lambda (xs) (ev-eqt-set! (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
-        (prim! 'eqtable-delete!
-               (lambda (xs)
-                 (let ((es (as-eqt (ev-arg xs 0))))
-                   (begin (set es (ev-without (get es) (ev-arg xs 1))) the-unit))))
-        (prim! 'eqtable-count
-               (lambda (xs) (ev-count-entries (get (as-eqt (ev-arg xs 0))) 0)))
+        (prim! 'eqtable-delete! (lambda (xs) (ev-eqt-delete! (ev-arg xs 0) (ev-arg xs 1))))
+        (prim! 'eqtable-count (lambda (xs) (ev-eqt-count (ev-arg xs 0))))
+        (prim! '%identity-of (lambda (xs) (ev-arg xs 0)))
         ;; What `make-eqtable` is given, which says its keys are compared by
-        ;; identity: nothing to look at here.
-        (prim! 'pair-identity (lambda (xs) the-unit))
-        (prim! 'ref-identity (lambda (xs) the-unit))
-        (prim! 'array-identity (lambda (xs) the-unit))
-        (prim! 'icell-identity (lambda (xs) the-unit))))))
+        ;; identity: the description `0`.
+        (prim! 'pair-identity (lambda (xs) 0))
+        (prim! 'ref-identity (lambda (xs) 0))
+        (prim! 'array-identity (lambda (xs) 0))
+        (prim! 'icell-identity (lambda (xs) 0))))))
 
 ;; The standard names the compilers written in FX-26 use, of machine code
 ;; and words, which the evaluator has none of.

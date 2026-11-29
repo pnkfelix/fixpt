@@ -38,25 +38,10 @@
 (import parser-module case-tree-from case-sort-key case-sort case-entries-length case-exps-length
         case-key-at case-take case-drop case-mid shared-keys shared-pending input-key? shared-key?
         load-cycle in-loaded-as loading-keys (type case-entry case-entries))
+;; What a `typecase` tests, and how it is refused (`parser-forms.fx`).
+(import forms-module typecase-predicate typecase-usage typecase-needs-else typecase-else
+        typecase-shapes reify-usage)
 ;;; ------------------------------------------------------------ expressions
-;; The shapes `typecase` tests (`check.rs`'s `SHAPES`, those with a
-;; standard predicate), and the predicate of each; `||` if not one.
-(define typecase-predicate (->* (symbol) symbol)
-  (lambda (s)
-    (case s
-      ((int) 'int?) ((char) 'char?) ((bool) 'bool?) ((nil) 'null?) ((pair) 'pair?)
-      ((string) 'string?) ((symbol) 'symbol?) ((procedure) 'procedure?) ((bloblet) 'array?)
-      ((f64) 'f64?) ((f32) 'f32?) ((box) 'ref?) ((sum) 'sum?) ((product) 'product?)
-      ((vector) 'vector?) ((bytevector) 'bytevector?) ((keyword) 'keyword?) ((utf8) 'utf8?)
-      (else '||))))
-(define typecase-usage string "`(typecase expression (shape name body) … (else name body))`")
-(define typecase-needs-else string "a `typecase` needs at least an `else` clause")
-(define typecase-else string
-  "a `typecase` must end with an `else` clause, `(else body)` or `(else name body)`")
-(define typecase-shapes string
-  (string-append "a shape `typecase` tests is one of "
-                 "int, char, bool, nil, pair, string, symbol, procedure, bloblet, "
-                 "f64, f32, box, sum, product, vector, bytevector, keyword, utf8"))
 ;; A `case` datum's kind (`TODO.md` §46): 0 an integer, 1 a character, 2
 ;; a string, 3 a symbol, 4 a boolean, and -1 none of these.
 (define case-kind (->* (syn) int)
@@ -267,13 +252,20 @@
                   (stage-form (if (symbol=? head 'stage) '%stage '%session-check)
                               (keep (list e (nth items 3))) items 4 a b))))
         ;; Evidence (`docs/research/eval.md`): `(reify-effect E (given g …))` is
-        ;; `((proj %reify-effect E) (product (1 g) …))`, as `parse.rs`.
-        ((reify-effect reify-region reify-type)
-         (begin (at-least items 2 "`(reify-… description (given g …))`, the last if any" a b)
+        ;; `((proj %reify-effect E) (product (1 g) …))`, as `parse.rs`. And
+        ;; `(identity-of T)` (`TODO.md` §317) is `((proj %identity-of T) '(0))`,
+        ;; its operand made `T`'s description where it is checked.
+        ((reify-effect reify-region reify-type identity-of)
+         (begin (if (symbol=? head 'identity-of)
+                    (arity items 2 "`(identity-of type)`" a b)
+                    (at-least items 2 reify-usage a b))
                 (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))
                                       a b 0 0)
                                (keep (list (nth items 1))) a b 0 0)
-                       (list (parse-exp (given-form pfail-at items 2 a b))) a b 0 0)))
+                       (list (if (symbol=? head 'identity-of)
+                                 (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
+                                 (parse-exp (given-form pfail-at items 2 a b))))
+                       a b 0 0)))
         ;; `(session-commit! s d decision)`: the initializer, which the
         ;; program runs, then what it made recorded, or why not, as `parse.rs`.
         ((session-commit!)

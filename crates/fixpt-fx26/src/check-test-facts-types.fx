@@ -49,6 +49,14 @@
                                spin)
                        (kx k-te)
                        k-te))
+            (val k-identity-of
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
+                               spin)
+                       (kx kxs (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t)
+                                             (read @s) (goto @z) spin)
+                                     (int int int)
+                                     int))
+                       kx))
             (val k-latent-cert
                  (subr (maxeff (alloc @t) (read @globals) (read @t) spin) (kx int) k-named))
             (val k-length-test

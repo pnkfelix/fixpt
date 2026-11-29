@@ -2118,11 +2118,11 @@ prims! {
         let n = rt.heap.flat_array_len(a[0]);
         Ok(Value::fixnum(n as i64))
     });
-    // Identity (PLAN.md Q5): a key kind's dictionary, which says nothing at
-    // run time, and tables keyed by identity, hashed by address
-    // (`crate::eqtable`).
+    // Identity (PLAN.md Q5): a key kind's dictionary, at run time its
+    // keys' description (`crate::eqtable`), here `0`, by identity; and
+    // tables, keyed as their description says (`TODO.md` §317).
     "%fx26-address-identity", 0, Some(0), simple!(|_rt, _a| Ok(Value::fixnum(0)));
-    "%fx26-make-eqtable", 1, Some(1), simple!(|rt, _a| Ok(crate::eqtable::make(&mut rt.heap)));
+    "%fx26-make-eqtable", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::make(&mut rt.heap, a[0])));
     "%fx26-eqtable-ref", 3, Some(3), simple!(|rt, a| Ok(crate::eqtable::get(&mut rt.heap, a[0], a[1], a[2])));
     "%fx26-eqtable-has?", 2, Some(2), simple!(|rt, a| Ok(Value::boolean(crate::eqtable::has(&mut rt.heap, a[0], a[1]))));
     "%fx26-eqtable-count", 1, Some(1), simple!(|rt, a| Ok(Value::fixnum(crate::eqtable::count(&rt.heap, a[0]))));
@@ -3657,6 +3657,10 @@ prims! {
     // The evaluator's (`fx-ast-eval`): the files a session's text loads, for
     // its parser, before it runs the text.
     "%fx26-session-eval-loads", 2, Some(2), reenters!(|rt, a| session_op(rt, "eval-loads", a));
+    // `(identity-of T)` (`TODO.md` §317): its operand, `T`'s keys'
+    // description, a constant the checker put there, which `make-eqtable`
+    // keeps (`crate::eqtable`).
+    "%fx26-identity-of", 1, Some(1), simple!(|_rt, a| Ok(a[0]));
 }
 
 /// A session's fields past those `fixpt-fx26` keeps: its directory (a

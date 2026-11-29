@@ -483,6 +483,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("ref-identity", "%fx26-address-identity", false),
     ("array-identity", "%fx26-address-identity", false),
     ("icell-identity", "%fx26-address-identity", false),
+    ("%identity-of", "%fx26-identity-of", false),
     ("make-eqtable", "%fx26-make-eqtable", false),
     ("eqtable-ref", "%fx26-eqtable-ref", false),
     ("eqtable-has?", "%fx26-eqtable-has?", false),

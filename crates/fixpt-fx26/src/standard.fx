@@ -394,6 +394,7 @@
          (("parse-number") "%fx26-parse-number")
          (("datum-dotted") "append")
          (("ref-identity") "%fx26-address-identity")
+         (("%identity-of") "%fx26-identity-of")
          (("make-eqtable") "%fx26-make-eqtable")
          (("eqtable-has?") "%fx26-eqtable-has?")
          (("eqtable-set!") "%fx26-eqtable-set!")

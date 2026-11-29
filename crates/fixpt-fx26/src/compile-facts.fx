@@ -102,7 +102,16 @@
         (n-call (cv)
           (f 7 (tagcase cv (cv-cellular () 0) (cv-native () 1) (cv-fx () 2) (cv-var (v) 3))))
         (n-staged (fresh names rep d)
-          ((with c-readings fold-text) ((with c-readings fold-text) (f 8 d) fresh) names))))))
+          ((with c-readings fold-text) ((with c-readings fold-text) (f 8 d) fresh) names))
+        (n-keys (d) (c-datum-digest 9 d))))))
+;; A description's (`n-keys`): its integers and symbols, in order.
+(define c-datum-digest (->* (int datum) int)
+  (lambda (h d)
+    (typecase d
+      (int n (c-fold (c-fold h 1) n))
+      (symbol s ((with c-readings fold-text) (c-fold h 2) (symbol->string s)))
+      (pair p (c-datum-digest (c-datum-digest (c-fold h 3) (car p)) (cdr p)))
+      (else (c-fold h 4)))))
 ;; One handoff's keys, each its facts' digests summed, as they come in no
 ;; order: by `k`, and the keys in the order first met.
 (define-type c-key-acc (productof (1 (table int c-key-digests @k)) (2 (ref c-key-digests @k))))
@@ -274,6 +283,18 @@
     (cond ((null? l) nil)
           ((c-at-is? (extract (car l) 1) a b k kr) (the c-staged-list (cons (car l) nil)))
           (else (c-staged-find (cdr l) a b k kr)))))
+;; Each `(identity-of T)`'s operand, few (`n-keys`): its constant, `T`'s
+;; description. A quote's constant at `a` `b` `k` `kr`, `x` or that, as a
+;; constant's cell, made now and interned (as `c-quote-cell` makes one).
+(define c-keys-texts (ref c-keys-list @k) (new nil))
+(define c-quoted (->* (syn int int int int) wcell)
+  (lambda (x a b k kr)
+    (wcell-interned (wcell-datum (c-keys-find (get c-keys-texts) x a b k kr)))))
+(define c-keys-find (->* (c-keys-list syn int int int int) datum)
+  (lambda (l x a b k kr)
+    (cond ((null? l) (exp-quote-datum x))
+          ((c-at-is? (extract (car l) 1) a b k kr) (extract (car l) 2))
+          (else (c-keys-find (cdr l) x a b k kr)))))
 ;; Each `apply` whose list the checker found at `acyclic` (`n-apply-shares`,
 ;; `k-note-apply-shares`). Every other `apply` copies its list.
 (define c-shares-table (ref c-by-at @k) (new (c-new-by-at)))

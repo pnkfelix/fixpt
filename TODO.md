@@ -9275,3 +9275,36 @@ takes constants apart in a word, through a `let` and a join.
 
 Not done: a constant typed more precisely than `datum` whole (its exact
 structure), which only a checker giving quotes sharper types would need.
+
+## 317. Tables keyed by more than identity: by value, and frozen data by structure (Heist's `alibi/ground.fx`, the user's, 2026-11-29; steps 1 and 2 done the same day)
+
+Heist keyed predicates by symbols through buckets of its own, since
+`eqtable` takes only pairs, refs, arrays and i-cells. The user wants
+`eqtable` a general foundation, keys compared so that two keys are one
+entry by the program's values alone, never by what a compiler shared:
+(1) by value, as `eqv?`: `int` (bignums too), floats by their bits,
+`char`, `bool`, `symbol`, `keyword`; (2) frozen data by structure:
+products, sums, frozen lists, strings, `utf8`, equal ones one entry,
+identical ones found without a walk; never procedures. Later (3): each
+hash cached by address, in a weak side table, where it holds no address.
+
+Done, steps 1 and 2, as the user chose (2026-11-29): `(identity-of T)`, a
+form whose witness both checkers derive from `T` (`keys.rs`, `k-identity-of`),
+its witness `T`'s description, a constant `fixpt_runtime::eqtable` reads;
+`docs/fx26.md`, "Identity". A part compared by identity is at the table's
+key region, which its operations write, so never frozen; every such part
+at one region. Each entry keeps its hash; a table is rehashed after a
+collection only if its keys' hashes hold an address. The evaluator's
+tables compare by the description too. The `typecase` constants moved to
+`parser-forms.fx`, and the evaluator's table helpers to `eval-values.fx`,
+for room. Not done: step 3, the hash cache; a key type with a type
+variable, given its part's witness (with `polytypic.md`); arrays at a
+frozen region, bloblets, views (`bytes`, `str`) and `datum` as keys.
+
+## 318. Two independent hashes for a key, for cuckoo hashing (the user's, 2026-11-29)
+
+A key's witness (§317) gives one hash. Cuckoo hashing (Pagh and Rodler,
+2001), and other schemes that probe two places (two-choice hashing),
+need two independent: a second seeded hash of the same equality, from
+the same witness, and available to tables a program writes in FX-26 as
+well as to the runtime's.

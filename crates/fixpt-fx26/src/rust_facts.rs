@@ -9,6 +9,7 @@
 
 use crate::ast::ExpId;
 use crate::check::{Checker, Datum};
+use crate::keys::KeyTok;
 use crate::top::Top;
 use fixpt_heap::{Heap, Value};
 use fixpt_read::FileId;
@@ -28,6 +29,8 @@ enum Noted {
     Datum(Datum),
     /// A sum of no fields, by its constructor's name.
     Tag(&'static str),
+    /// A datum, written out: an `(identity-of T)`'s description.
+    Keys(Vec<crate::keys::KeyTok>),
 }
 
 /// What the checker found of the forms given, as the FX-26 compiler reads it.
@@ -95,6 +98,8 @@ impl FormFacts {
             };
             (place(*e), "n-call", Noted::Tag(cv))
         }));
+        // Each `(identity-of T)`'s operand, its constant `T`'s description.
+        facts.extend(c.facts.keys.iter().filter(|(e, _)| ours(e)).map(|(e, t)| (place(*e), "n-keys", Noted::Keys(t.clone()))));
         // Each `with`'s module's values it names, and their positions.
         let withs = c
             .facts
@@ -159,6 +164,7 @@ impl FormFacts {
                 Noted::None => Vec::new(),
                 Noted::Int(n) => vec![Value::fixnum(*n)],
                 Noted::Tag(name) => vec![sum(heap, name, &[])],
+                Noted::Keys(toks) => vec![datum_of(heap, toks)],
                 // A `k-datum`, `parser-types.fx`'s.
                 Noted::Datum(d) => {
                     let (name, ns) = match *d {
@@ -217,7 +223,28 @@ impl FormFacts {
 
 /// Every name a fact notes, or a tag it holds: what one read back
 /// ([`FormFacts::from_bytes`]) is one of.
-const NAMES: [&str; 10] = ["n-datum", "n-summary", "n-conversion", "n-apply-shares", "n-frozen-define", "n-plain-fx", "n-call", "cv-cellular", "cv-native", "cv-fx"];
+const NAMES: [&str; 11] = ["n-datum", "n-summary", "n-conversion", "n-apply-shares", "n-frozen-define", "n-plain-fx", "n-call", "cv-cellular", "cv-native", "cv-fx", "n-keys"];
+
+/// A description written out (`KeyTok`s), as the datum it is.
+fn datum_of(heap: &mut Heap, toks: &[KeyTok]) -> Value {
+    let mut stack: Vec<Vec<Value>> = vec![Vec::new()];
+    for t in toks {
+        match t {
+            KeyTok::Open => stack.push(Vec::new()),
+            KeyTok::Close => {
+                let items = stack.pop().expect("opened");
+                let l = heap.list_from(&items);
+                stack.last_mut().expect("within one").push(l);
+            }
+            KeyTok::Int(n) => stack.last_mut().expect("within one").push(Value::fixnum(*n)),
+            KeyTok::Sym(s) => {
+                let v = heap.intern(s);
+                stack.last_mut().expect("within one").push(v);
+            }
+        }
+    }
+    stack.pop().and_then(|mut v| v.pop()).expect("one datum")
+}
 
 impl FormFacts {
     /// These as bytes, for the cache of what checking a text found
@@ -238,6 +265,24 @@ impl FormFacts {
                 Noted::Tag(t) => {
                     out.int(2);
                     out.str(t);
+                }
+                Noted::Keys(toks) => {
+                    out.int(4);
+                    out.int(toks.len() as i64);
+                    for t in toks {
+                        match t {
+                            KeyTok::Open => out.int(0),
+                            KeyTok::Close => out.int(1),
+                            KeyTok::Int(n) => {
+                                out.int(2);
+                                out.int(*n);
+                            }
+                            KeyTok::Sym(s) => {
+                                out.int(3);
+                                out.str(s);
+                            }
+                        }
+                    }
                 }
                 Noted::Datum(d) => {
                     out.int(3);
@@ -284,6 +329,17 @@ impl FormFacts {
                 0 => Noted::None,
                 1 => Noted::Int(r.int()?),
                 2 => Noted::Tag(r.name()?),
+                4 => Noted::Keys(
+                    (0..r.count()?)
+                        .map(|_| match r.int()? {
+                            0 => Some(KeyTok::Open),
+                            1 => Some(KeyTok::Close),
+                            2 => Some(KeyTok::Int(r.int()?)),
+                            3 => Some(KeyTok::Sym(r.str()?)),
+                            _ => None,
+                        })
+                        .collect::<Option<Vec<_>>>()?,
+                ),
                 3 => {
                     let (k, a, b) = (r.int()?, r.int()?, r.int()?);
                     Noted::Datum(match k {

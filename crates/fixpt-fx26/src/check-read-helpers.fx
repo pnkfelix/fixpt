@@ -89,7 +89,7 @@
         'blobref-variant! 'vlambda 'stage 'session-check 'session-commit! 'typecase 'reify-type
         'reify-effect 'reify-region 'confirm-length 'confirm-nat 'convention 'extend 'load-input
         'quasiquote 'letregion 'letfreeze 'spawn 'spawn-monitored 'send 'receive 'self 'par 'race
-        'attempt 'attempt-within 'pselect 'icell-get 'icell-put! 'acyclic))
+        'attempt 'attempt-within 'pselect 'icell-get 'icell-put! 'acyclic 'identity-of))
 (define k-no-name symbol '||)
 ;; Whether effect `e` is variable `v` alone.
 (define k-eff-is-var? (->* (k-eff int) bool)

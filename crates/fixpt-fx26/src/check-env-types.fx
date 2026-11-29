@@ -73,7 +73,10 @@
   ;; `reify-…`'s: what it is of, as evidence's rep (`k-reified`). And the
   ;; rep's digest (`readings.fx`'s `fold-rep`; 0 for `#f`): the fact as
   ;; `validate` compares it, the cell being one only the runtime reads.
-  (n-staged string string wcell int))
+  (n-staged string string wcell int)
+  ;; An `(identity-of T)`'s operand: `T`'s description, the constant it is
+  ;; (`k-identity-of`).
+  (n-keys datum))
 ;; Each keyed by the expression (its identity, `k-at`).
 (define-type k-fact (productof (1 k-at) (2 k-noted)))
 (define-type k-facts (listof k-fact acyclic))

@@ -134,10 +134,12 @@ pub const SHAPES: &[(&str, &str)] = &[
     // UTF-8 text, `utf8` (`TODO.md` §306): after it, for the same reason.
     ("utf8", "utf8?"),
 ];
-/// A kind of key that has identity (Q5), generative type 3: `k`, a mutable
-/// object at `r`, which only the standard dictionaries (`pair-identity` and
-/// kin) are made for; nothing at run time.
-pub const IDENTITY: &str = "(identity (k type) (r region)) int";
+/// How a table compares keys `k` at `r` (Q5, `TODO.md` §317), generative
+/// type 3, which only `(identity-of k)` and the standard dictionaries
+/// (`pair-identity` and kin) make: at run time the keys' description, a
+/// datum of integers and symbols (`fixpt_runtime::eqtable`), `0` for a key
+/// by identity: `datum`'s part, which is not yet a name here.
+pub const IDENTITY: &str = "(identity (k type) (r region)) (mu d (oneof int symbol nil (pairof d d acyclic)))";
 /// A table keyed by identity (Q5), generative type 4: keys `k` at `kr`,
 /// values `v`, the table in `r`; to safety's analyses, entries of both in
 /// `r`, and opaque to anything else (`fixpt_runtime::eqtable`).
@@ -930,6 +932,10 @@ pub struct NodeFacts {
     /// first reshaped it (an `extend`'s positions, or none): what a
     /// reshape of it checked again is made onto, not the reshape itself.
     pub reshape_bases: HashMap<ExpId, Option<Vec<Pick>>>,
+    /// Each `(identity-of T)`'s operand, with `T`'s description, the
+    /// constant it is (`keys.rs`), for the compiler written in FX-26
+    /// (`n-keys`); the Rust compilers read it as the quote it was made.
+    pub keys: HashMap<ExpId, Vec<crate::keys::KeyTok>>,
 }
 
 /// The facts the compilers read of each expression (`rust_facts.rs`), but
@@ -2931,7 +2937,7 @@ impl Checker {
     /// there: named only as a call's operator, so that no other name, and
     /// no procedure given one, can call them unchecked (F15, F16).
     pub(crate) fn second_class(&self, s: Sym) -> bool {
-        matches!(self.interner.name(s), "cwcc" | "certify-length" | "certify-acyclic" | "certify-nat" | "native-procedure" | "%stage")
+        matches!(self.interner.name(s), "cwcc" | "certify-length" | "certify-acyclic" | "certify-nat" | "native-procedure" | "%stage" | "%identity-of")
     }
 
     pub(crate) fn named_only_to_call(&self, span: fixpt_read::Span, s: Sym) -> FxError {

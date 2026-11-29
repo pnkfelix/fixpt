@@ -964,6 +964,10 @@ impl Checker {
     /// polymorphic. `expected` is the type the application should have, when
     /// that is known; it helps solve the operator's binders.
     pub(crate) fn synth_app(&mut self, e: ExpId, fun: ExpId, args: &[ExpId], expected: Option<TyId>) -> R<(TyId, Effect)> {
+        // `(identity-of T)`: its operand `T`'s description, and its type, if
+        // a part is compared by identity (`keys.rs`); the caller checks
+        // what it gives against what it expects.
+        let expected = self.identity_of_call(fun, args)?.or(expected);
         let (t, eff) = self.synth_app_split(e, fun, args, expected)?;
         let t = self.array_sized(e, fun, args, t);
         // `native-procedure` (`TODO.md` §97) makes a native closure: the
