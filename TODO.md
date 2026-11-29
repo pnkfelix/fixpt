@@ -9317,3 +9317,50 @@ A key's witness (§317) gives one hash. Cuckoo hashing (Pagh and Rodler,
 need two independent: a second seeded hash of the same equality, from
 the same witness, and available to tables a program writes in FX-26 as
 well as to the runtime's.
+
+## 319. Syntax types for literals, and a `match` whose binders are `,x` (the user's, 2026-11-29; step 1 done the same day)
+
+The user asked for a typed `match` macro: symbols and other atoms in a
+pattern matched as themselves, `,x` a binder (Racket's quasipatterns, with
+no `,(== e)` of a value at run time). Its pattern type is a `oneof` of
+`()`, the literals, `((trailmark unquote) bvar)` exporting `x`, and pairs;
+an `id` member for the literals overlaps the trailmark (any name may be
+`unquote`), and a `data` member everything. Plan, in steps:
+
+1. ~~Syntax types for the reader's kinds of literal~~ (done 2026-11-29):
+   `symbol` (a name no trailmark at the use), `keyword`, `string`, `utf8`,
+   `bytevector`, `char`, `boolean`, `integer` (exact), `real` (inexact);
+   no ratio, which FX-26 does not read (§320). Pairwise disjoint, and
+   disjoint from `()`, lists, lambdas and trailmarks; a symbol overlaps a
+   binder, an `id` and a word, and a keyword, a symbol or an integer a
+   label. Placed as data only; a `oneof` of literals, `()`, trailmarks
+   and lists of them is a datum too. Both expanders (`macros.rs`'s
+   `Leaf`, `macros-syntax.fx`'s `syn-leaf`); `macros/leaf-*.fx`.
+2. A clause's pattern variable narrowed by the clauses before it: `match`'s
+   last clause, `((_ t a k f) (if (eq? t 'a) k (f)))`, is refused, "`a` is
+   placed where its syntax type is not one the form takes there", its `a`
+   of the whole pattern type, the binder member and pairs too, which the
+   clauses before it took. A member is covered by an earlier clause whose
+   pattern matches all of it there, every other part a pattern variable.
+3. Named syntax types a program defines and a module exports,
+   `(define-syntax-type atom (oneof symbol keyword …))`, the disjointness
+   checked where defined; a standard `atom` (or `leaf`) of them; `match`
+   rewritten with it.
+4. `match` as a test program on every machine.
+
+Considered and set aside, for now: `(firstof …)`, an ordered union whose
+members may overlap, the first that fits a use's. It does not make
+`match`'s `(unquote x)` clause one shape: `,(a b)` falls through to the
+pair member, a list whose car is the symbol `unquote`, so `x` is a binder
+or any pattern. It needs, where a template places a part in a `firstof`,
+that the part fits no earlier member (else a template's literal list
+`(unquote y)` would be read back as a binder): a subtraction of syntax
+types, in both expanders. Wanted when a signature truly needs ordered
+overlap.
+
+## 320. A ratio in FX-26 source panics the front end (found 2026-11-29, by §319)
+
+`'1/2` in a program: "internal error: entered unreachable code: an atom
+FX-26 does not read: 1/2" (`heap_syn.rs`'s `view`). The shared reader
+reads an exact ratio in every profile; FX-26 has none. Its profile should
+refuse one where it is read, as a read error at the literal.

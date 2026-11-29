@@ -452,6 +452,8 @@ fn rank(k: &K) -> u8 {
             STy::Id => 3,
             STy::Expr => 6,
             STy::Lambda => 7,
+            // A literal's kind before a datum, which it is one of.
+            STy::Leaf(_) => 5,
             STy::Data => 8,
             _ => 4,
         },
@@ -467,7 +469,7 @@ fn reconcile(a: &K, b: &K) -> bool {
     }
     let (K::Ty(a), K::Ty(b)) = (a, b) else { return false };
     use STy::*;
-    matches!((&**a, &**b), (Bvar, Expr | Id | Lambda) | (Dvar, Type | Expr | Id) | (Label, Expr) | (Id, Expr) | (Expr, Lambda))
+    matches!((&**a, &**b), (Bvar, Expr | Id | Lambda) | (Dvar, Type | Expr | Id) | (Label, Expr) | (Id, Expr) | (Expr, Lambda) | (Leaf(_), Data))
 }
 
 /// One syntax type for a part placed as each of `ks`, and whether some of
@@ -483,7 +485,7 @@ fn combine(ks: &[K]) -> (Option<K>, bool) {
 /// descriptions are not).
 fn scoped(k: &K) -> bool {
     match k {
-        K::Ty(t) => !matches!(&**t, STy::Bvar | STy::Dvar | STy::Data | STy::Type | STy::Label | STy::Kind | STy::Defn),
+        K::Ty(t) => !matches!(&**t, STy::Bvar | STy::Dvar | STy::Data | STy::Leaf(_) | STy::Type | STy::Label | STy::Kind | STy::Defn),
         K::Ref(_) => true,
     }
 }
@@ -492,7 +494,7 @@ fn scoped(k: &K) -> bool {
 /// each time it is placed.
 fn affine(k: &K) -> bool {
     match k {
-        K::Ty(t) => !matches!(&**t, STy::Bvar | STy::Dvar | STy::Id | STy::Label | STy::Data | STy::Type | STy::Kind),
+        K::Ty(t) => !matches!(&**t, STy::Bvar | STy::Dvar | STy::Id | STy::Label | STy::Data | STy::Leaf(_) | STy::Type | STy::Kind),
         K::Ref(_) => true,
     }
 }
@@ -1181,6 +1183,7 @@ impl Macros {
             STy::Dvar => sym("dvar", interner),
             STy::Kind => sym("kind", interner),
             STy::Defn => sym("defn", interner),
+            STy::Leaf(l) => sym(l.name(), interner),
             STy::Rules => unreachable!("no signature's"),
             STy::Nil => Syn::nil(at),
             // A `syntax-rules`' trailmark, inferred as a word its pattern

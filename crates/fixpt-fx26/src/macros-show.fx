@@ -13,7 +13,7 @@
 (import reader-types atom lst dotted (type syn))
 (import parser-module syn-symbol? syn-name mk-list mk-symbol syn-datums syn->datum
         (type syns-a))
-(import types-module show-syn kind-of lowered reserved-sym? s-mark
+(import types-module show-syn kind-of lowered reserved-sym? s-mark s-leaf leaf-name
         s-expr s-bvar s-id s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu
         s-var s-many s-union s-typed s-lambda s-defn s-dvar s-kind bind-rib bind-cage ring-rib
         ring-at syntax-sig-of (type addr entries ring rings bind sty stys))
@@ -34,6 +34,7 @@
         (s-id () (sym "id")) (s-data () (sym "data")) (s-type () (sym "desc"))
         (s-label () (sym "label")) (s-dvar () (sym "dvar")) (s-kind () (sym "kind"))
         (s-defn () (sym "defn")) (s-item () (sym "item")) (s-rules () (sym "rules"))
+        (s-leaf (c) (sym (leaf-name c)))
         (s-nil () (mk-list nil a b))
         ;; A `syntax-rules`' trailmark, inferred as a word its pattern
         ;; writes; a reserved name but the standard trailmarks, a kernel

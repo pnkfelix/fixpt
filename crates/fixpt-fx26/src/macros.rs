@@ -73,6 +73,70 @@ pub(crate) mod shapes;
 pub(crate) mod hygiene;
 pub(crate) mod procedural;
 
+/// The kinds of literal a syntax type names one of, each the reader's
+/// (`fixpt_read::Datum`): a symbol no trailmark at the use, a keyword, a
+/// string, a `utf8`, a bytevector, a character, a boolean, an exact
+/// integer, an inexact real (FX-26 reads no ratio). No two overlap, and none is a
+/// list or `()`; each is a datum. The syntax of a literal, not the value
+/// type of the same name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Leaf {
+    Symbol,
+    Keyword,
+    String,
+    Utf8,
+    Bytevector,
+    Char,
+    Boolean,
+    Integer,
+    Real,
+}
+
+impl Leaf {
+    pub(crate) const ALL: [Leaf; 9] = [Leaf::Symbol, Leaf::Keyword, Leaf::String, Leaf::Utf8, Leaf::Bytevector, Leaf::Char, Leaf::Boolean, Leaf::Integer, Leaf::Real];
+
+    /// Its name, as a signature writes it.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Leaf::Symbol => "symbol",
+            Leaf::Keyword => "keyword",
+            Leaf::String => "string",
+            Leaf::Utf8 => "utf8",
+            Leaf::Bytevector => "bytevector",
+            Leaf::Char => "char",
+            Leaf::Boolean => "boolean",
+            Leaf::Integer => "integer",
+            Leaf::Real => "real",
+        }
+    }
+
+    /// What a refusal calls one: "a symbol", "an integer".
+    pub(crate) fn article(self) -> &'static str {
+        match self {
+            Leaf::Utf8 | Leaf::Integer => "an",
+            _ => "a",
+        }
+    }
+
+    /// The kind of literal `v` is, if it is one: a symbol's whether or not
+    /// a trailmark (the caller's to ask).
+    pub(crate) fn of(v: &V) -> Option<Leaf> {
+        use fixpt_read::Num;
+        Some(match v {
+            V::Symbol(_) => Leaf::Symbol,
+            V::Keyword(_) => Leaf::Keyword,
+            V::Str(_) => Leaf::String,
+            V::Utf8(_) => Leaf::Utf8,
+            V::Bytevector(_) => Leaf::Bytevector,
+            V::Char(_) => Leaf::Char,
+            V::Bool(_) => Leaf::Boolean,
+            V::Number(Num::Int(_) | Num::Big { .. }) => Leaf::Integer,
+            V::Number(Num::Real(_)) => Leaf::Real,
+            V::Number(Num::Ratio(..)) | V::Nil | V::List { .. } | V::Vector(_) => return None,
+        })
+    }
+}
+
 /// A syntax type (Herman's `σ`).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum STy {
@@ -105,6 +169,9 @@ pub(crate) enum STy {
     /// is made.
     Item,
     Nil,
+    /// A literal of one of the reader's kinds, as written in the source:
+    /// one part, no list and no `()` (`TODO.md` §319).
+    Leaf(Leaf),
     /// A kernel form's word, `(literal else)`, matched by name: the
     /// kernel's own signatures', and a reserved name's.
     Literal(Sym),
@@ -1126,7 +1193,10 @@ impl Macros {
                         "dvar" => STy::Dvar,
                         "kind" => STy::Kind,
                         "item" => STy::Item,
-                        other => return Err(bad(&format!("`{other}` is none (`expr`, `bvar`, `id`, `data`, `desc`, `label`, `lambda`, `dvar`, `kind`, `item`, or a `mu`'s variable)"))),
+                        other => match Leaf::ALL.into_iter().find(|l| l.name() == other) {
+                            Some(l) => STy::Leaf(l),
+                            None => return Err(bad(&format!("`{other}` is none (`expr`, `bvar`, `id`, `data`, `desc`, `label`, `lambda`, `dvar`, `kind`, `item`, a literal's kind, `symbol`, `keyword`, `string`, `utf8`, `bytevector`, `char`, `boolean`, `integer` or `real`, or a `mu`'s variable)"))),
+                        },
                     }
                 }
             }
@@ -1374,6 +1444,13 @@ impl Macros {
             (Mark(_, x), Mark(_, y)) => x == y,
             (Mark(..), Id) | (Id, Mark(..)) => true,
             (Mark(..), _) | (_, Mark(..)) => false,
+            // A literal is one of its kind: a symbol may be any name a
+            // binder or a word may be, a keyword a label, and an integer
+            // a program's field by position; never a list or `()`.
+            (Leaf(x), Leaf(y)) => x == y,
+            (Leaf(l), Bvar | Dvar | Id | Literal(_)) | (Bvar | Dvar | Id | Literal(_), Leaf(l)) => *l == self::Leaf::Symbol,
+            (Leaf(l), Label) | (Label, Leaf(l)) => matches!(l, self::Leaf::Symbol | self::Leaf::Keyword | self::Leaf::Integer),
+            (Leaf(_), Lambda | Pair(..) | Nil) | (Lambda | Pair(..) | Nil, Leaf(_)) => false,
             (Literal(_), Expr | Bvar | Dvar) | (Expr | Bvar | Dvar, Literal(_)) => false,
             // A lambda is a list: no name, `()` or label, and any list.
             (Lambda, Literal(_) | Bvar | Dvar | Id | Nil | Label) | (Literal(_) | Bvar | Dvar | Id | Nil | Label, Lambda) => false,
@@ -1462,6 +1539,13 @@ impl Macros {
                 _ => false,
             },
             Nil => shape == Shape::Nil,
+            // A trailmark's name, taken above, is none.
+            Leaf(l) => match shape {
+                Shape::Symbol(_) => *l == self::Leaf::Symbol,
+                Shape::Keyword(_) => *l == self::Leaf::Keyword,
+                Shape::Atom => self::Leaf::of(&syn().view()) == Some(*l),
+                _ => false,
+            },
             Literal(n) => shape.sym() == Some(*n),
             Mark(_, id) => shape.sym().and_then(|n| self.mark_of(n)).is_some_and(|m| m.id == *id),
             Bvar | Dvar => shape.sym().is_some_and(|n| mode == Mode::Program || !reserved(interner.name(n))),
@@ -1499,7 +1583,7 @@ impl Macros {
         match &*self.unfold(t) {
             Union(ms) => ms.iter().any(|m| self.fits_rest(m, rest, tail, span, mode, interner, pvars, depth)),
             Pair(a, d) => depth == 0 || (self.fits_within(a, &x, mode, interner, pvars, depth - 1) && self.fits_rest(d, after, tail, span, mode, interner, pvars, depth - 1)),
-            Nil | Literal(_) | Mark(..) | Bvar | Dvar | Id | Label => false,
+            Nil | Leaf(_) | Literal(_) | Mark(..) | Bvar | Dvar | Id | Label => false,
             Lambda => lambda_shaped(&whole(), interner),
             Expr | Defn | Data | Type | Kind | Item | Rules => true,
             Import(..) | Export(..) | Mu(..) | Many(_) | Typed(..) | Var(_) => unreachable!("unfolded, closed"),
@@ -2299,7 +2383,7 @@ impl Macros {
                     // A typed hole of no effect, `pure`, may be placed any
                     // number of times: running it twice does nothing twice.
                     let pure = info.hole.as_ref().is_some_and(|h| h.pure(interner));
-                    let affine = !info.many && !pure && !matches!(&*info.core, STy::Bvar | STy::Dvar | STy::Id | STy::Label | STy::Data | STy::Type | STy::Kind);
+                    let affine = !info.many && !pure && !matches!(&*info.core, STy::Bvar | STy::Dvar | STy::Id | STy::Label | STy::Data | STy::Leaf(_) | STy::Type | STy::Kind);
                     if affine && depth > info.depth {
                         return Err(FxError::at(span, format!("`{name}` is placed under more ellipses than the pattern has it, so in each repetition, and an expression in it may do something each time it runs: its signature says `(many …)` if it may")));
                     }
@@ -3260,7 +3344,7 @@ impl Macros {
         let none = HashMap::default();
         let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false };
         u.align(sig, operands, None, Path::ROOT)?;
-        let leaf = |t: &STy| matches!(t, STy::Expr | STy::Lambda | STy::Bvar | STy::Dvar | STy::Id | STy::Data | STy::Type | STy::Label | STy::Kind | STy::Defn | STy::Item);
+        let leaf = |t: &STy| matches!(t, STy::Expr | STy::Lambda | STy::Bvar | STy::Dvar | STy::Id | STy::Data | STy::Leaf(_) | STy::Type | STy::Label | STy::Kind | STy::Defn | STy::Item);
         let mut leaves: HashSet<u64> = HashSet::default();
         for n in &u.nodes {
             if n.hole.is_some() {
@@ -3852,6 +3936,21 @@ impl Aligner<'_> {
                 _ => Err(fail(format!("`{}` is not a name that may be bound", self.show(s)))),
             },
             STy::Kind => Ok(None),
+            // A literal of its kind; a symbol no trailmark, which is one
+            // only where its signature writes it.
+            STy::Leaf(l) => {
+                let fits = match shape {
+                    Shape::Symbol(n) => *l == Leaf::Symbol && self.m.mark_of(n).is_none(),
+                    Shape::Keyword(_) => *l == Leaf::Keyword,
+                    Shape::Atom => Leaf::of(&s.view()) == Some(*l),
+                    _ => false,
+                };
+                match shape {
+                    _ if fits => Ok(None),
+                    Shape::Symbol(n) if *l == Leaf::Symbol => Err(fail(format!("`{}` is a trailmark, which is no symbol a literal may be", self.name(n)))),
+                    _ => Err(fail(format!("`{}` is not {} {}", self.show(s), l.article(), l.name()))),
+                }
+            }
             STy::Id => match shape.sym() {
                 Some(n) => {
                     if self.writes() {
@@ -5107,6 +5206,12 @@ impl Aligner<'_> {
             }
             (Expr, Lambda) => true,
             (Data, Data) | (Type, Type) | (Label, Label) | (Kind, Kind) => return Ok(()),
+            // A literal where one of its kind is, or a datum: it binds and
+            // refers to nothing.
+            (Leaf(x), Leaf(y)) if x == y => return Ok(()),
+            (Leaf(_), Data) => return Ok(()),
+            // A datum of literals, `()` and lists of them: a `oneof` too.
+            (Union(_) | Mu(..) | Pair(..), Data) if self.m.sub(have, want, &mut Vec::new()) => return Ok(()),
             // In a macro the template defines, whose own check is the
             // defined macro's, where it is defined.
             (_, Rules) => true,
@@ -5221,6 +5326,9 @@ impl Macros {
             (Import(..) | Export(..), _) | (_, Import(..) | Export(..)) => false,
             (Pair(a1, d1), Pair(a2, d2)) => self.sub(a1, a2, assumed) && self.sub(d1, d2, assumed),
             (Lambda, Expr) => true,
+            // A datum: what binds and refers to nothing, a list of them.
+            (Leaf(_) | Nil | Literal(_) | Mark(..), Data) => true,
+            (Pair(x, y), Data) => self.sub(x, b, assumed) && self.sub(y, b, assumed),
             (x, y) => x == y,
         }
     }

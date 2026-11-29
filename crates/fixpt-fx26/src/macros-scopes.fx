@@ -287,6 +287,9 @@
         ((or (and (= kh 3) (= kw 3)) (and (= kh 4) (= kw 4)) (and (= kh 5) (= kw 5))
              (and (= kh 13) (= kw 13)))
          #u)
+        ;; A literal where one of its kind is, or a datum: a `oneof` of
+        ;; literals, `()` and lists of them too.
+        ((and (or (= kh 17) (= kw 3)) (sub? have want nil)) #u)
         (else
          ;; In a macro the template defines, whose own check is the defined
          ;; macro's, where it is defined.

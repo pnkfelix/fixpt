@@ -19,7 +19,7 @@
         bind-rib bind-cage bind-direct bind-earlier
         ring-rib ring-at s-expr s-bvar s-id s-dvar s-kind
         s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu s-many s-union s-typed
-        ring-shape s-rules
+        ring-shape s-rules s-leaf syn-leaf leaf-said
         addr=? name-in? proper-items desc-word? atm-var atm-rib-of atm-lit marks mark-in
         seq-elem seq-cage? peel ellipsis? ellipsis-of type-form? syntax-entry?
         (type fails addr entries ring rings bind sty stys named hole atm atms marked))
@@ -593,7 +593,19 @@
             (s-expr () (and (or program? (not (reserved-syn? s))) (not (syn-nil? s))))
             (s-lambda () (lambda-shaped? s))
             (s-defn () (not (null? (split s))))
+            ;; A literal of its kind; a trailmark's name, taken above, none.
+            (s-leaf (c) (= (syn-leaf s) c))
             (else y #t))))))))
+;; Literal `s` aligned with a literal's kind `c`: one of that kind, a symbol
+;; no trailmark, which is one only where its signature writes it.
+(define align-leaf (->* (fails syn int) unit)
+  (lambda (fail s c)
+    (cond ((and (= c 0) (syn-symbol? s) (not (= (mark-now (syn-symbol s)) 0)))
+           (fail-at fail (string-append "`" (syn-name s) "` is a trailmark, which is no symbol "
+                                        "a literal may be")
+                    s))
+          ((= (syn-leaf s) c) #u)
+          (else (fail-at fail (string-append "`" (show-syn s) "` is not " (leaf-said c)) s)))))
 (define any-fits? (->* (stys syn int (subr pure (symbol) int) int) bool)
   (lambda (ms s mode pvar? depth)
     (and (not (null? ms))

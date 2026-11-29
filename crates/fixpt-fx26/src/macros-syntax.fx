@@ -6,7 +6,7 @@
 (define parser-module ((proj (load-module "fx26:parser.fx") rs re rm rc rp)))
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type syn))
-(import parser-module syn-symbol? syn-symbol (type syns-a names))
+(import parser-module syn-symbol? syn-symbol syn-name len nth (type syns-a names))
 (define kernel (load-module "fx26:macros-kernel.fx"))
 (define tables (load-module "fx26:table.fx"))
 (import tables make-table table-ref table-set! symbol-hash (type table))
@@ -184,3 +184,60 @@
 ;; Whether `i` is one of `is`.
 (define int-in? (->* (int (listof int acyclic)) bool)
   (lambda (i is) (and (not (null? is)) (or (= i (car is)) (int-in? i (cdr is))))))
+
+;; Whether `s` is a lambda as the checkers take one: a `lambda`, `rlambda`
+;; or `vlambda`, in `plambda`s and `the`s (`macros.rs`'s `lambda_shaped`).
+(define lambda-shaped? (->* (syn) bool)
+  (lambda (s)
+    (let* ((items (proper-items s))
+           (head (if (and (not (null? items)) (syn-symbol? (car items)))
+                     (syn-name (car items))
+                     "")))
+      (cond ((or (string=? head "lambda") (string=? head "rlambda") (string=? head "vlambda")) #t)
+            ((and (or (string=? head "plambda") (string=? head "the")) (= (len items) 3))
+             (lambda-shaped? (nth items 2)))
+            (else #f)))))
+;; A proper list's elements; none if `s` is not one.
+(define proper-items (->* (syn) syns-a)
+  (lambda (s) (tagcase s (lst (items d a b x) items) (else y nil))))
+
+;;; ------------------------------------------------------------ literals
+
+;; The kinds of literal a syntax type names (`macros.rs`'s `Leaf`, `TODO.md`
+;; §319), by number: 0 a symbol, 1 a keyword, 2 a string, 3 a `utf8`, 4 a
+;; bytevector, 5 a character, 6 a boolean, 7 an integer, 8 a real. No two
+;; overlap; none is a list or `()`.
+(define leaf-names (listof string acyclic)
+  (list "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real"))
+;; The number of the kind named `n`, -1 if none is.
+(define leaf-named (->* (string) int) (lambda (n) (leaf-index n leaf-names 0)))
+(define leaf-index (->* (string (listof string acyclic) int) int)
+  (lambda (n ns i)
+    (cond ((null? ns) -1) ((string=? n (car ns)) i) (else (leaf-index n (cdr ns) (+ i 1))))))
+;; Kind `c`'s name, and as a refusal says it: "a symbol", "an integer".
+(define leaf-name (->* (int) string) (lambda (c) (leaf-nth c leaf-names)))
+(define leaf-nth (->* (int (listof string acyclic)) string)
+  (lambda (c ns) (cond ((null? ns) "") ((= c 0) (car ns)) (else (leaf-nth (- c 1) (cdr ns))))))
+(define leaf-said (->* (int) string)
+  (lambda (c) (string-append (if (or (= c 3) (= c 7)) "an " "a ") (leaf-name c))))
+;; The kind of literal `s` is, -1 if none: a symbol's whether or not it is a
+;; trailmark (the caller's to ask).
+(define syn-leaf (->* (syn) int)
+  (lambda (s)
+    (tagcase s
+      (atom (d a b x)
+        (cond ((symbol? d) 0) ((keyword? d) 1) ((string? d) 2) ((utf8? d) 3)
+              ((bytevector? d) 4) ((char? d) 5) ((bool? d) 6) ((int? d) 7) ((f64? d) 8)
+              (else -1)))
+      (else y -1))))
+;; Whether a literal of kind `c` may be of a syntax type of kind `k` too
+;; (`macros-types.fx`'s `kind-of` numbers; `macros.rs`'s `overlap`): a
+;; symbol a binder, a name or a word; a keyword, a symbol or an integer a
+;; label; never `()`, a list, a lambda, a trailmark or a transformer; what
+;; an `expr` or a datum may be, anything.
+(define leaf-meets? (->* (int int) bool)
+  (lambda (c k)
+    (cond ((or (= k 1) (= k 2) (= k 7) (= k 12)) (= c 0))
+          ((= k 5) (or (= c 0) (= c 1) (= c 7)))
+          ((or (= k 6) (= k 8) (= k 10) (= k 15) (= k 16)) #f)
+          (else #t))))

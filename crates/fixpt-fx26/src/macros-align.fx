@@ -20,7 +20,7 @@
         bind-rib bind-cage bind-direct bind-earlier
         ring-rib ring-at s-expr s-bvar s-id s-dvar s-kind
         s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu s-many s-union s-typed
-        s-mark s-rules
+        s-mark s-rules s-leaf
         unfold-mu addr=? name-in? proper-items desc-word? atm-var atm-rib-of atm-lit
         seq-elem seq-cage? peel ellipsis? ellipsis-of
         (type fails addr entries ring rings bind sty stys named hole atm atms))
@@ -43,7 +43,7 @@
         any-unquotes? constructs? defines? heads-on head-read pending! syntax-sig-read
         syntax-read! unknown-head? heads pending pending-node? uses-syntax-macro?)
 (import nodes-module def-env-top under under-each logic-word? scoped-on scoped-apps scoped-whole
-        addr-in? kid len-kids)
+        addr-in? kid len-kids align-leaf)
 
 ;;; ------------------------------------------------------------ aligning
 
@@ -199,8 +199,8 @@
               (said (string-append (shown) " where the trailmark `" (symbol->string n)
                                    "` is written"))))
         (s-bvar () (fill-binder fail mode at s #f))
-        (s-dvar () (fill-binder fail mode at s #t))
-        (s-kind () #u)
+        (s-dvar () (fill-binder fail mode at s #t)) (s-kind () #u)
+        (s-leaf (c) (align-leaf fail s c))
         (s-id ()
           (if (syn-symbol? s)
               (if (writes? mode) (with-kids at (k-ref (syn-symbol s) #f 0)) #u)

@@ -58,7 +58,7 @@
 ;; round and part, of a signature being inferred (`build`), else -1.
 ;; `s-typed`, an `expr` or `bvar` with its type or effect written.
 (define-datatype sty
-  (s-expr) (s-bvar) (s-id) (s-data) (s-type) (s-label) (s-nil)
+  (s-expr) (s-bvar) (s-id) (s-data) (s-type) (s-label) (s-nil) (s-leaf int)
   (s-literal symbol) (s-pair sty sty) (s-import sty bind) (s-export sty bind) (s-mark symbol int)
   (s-mu sty int int) (s-var int) (s-many sty) (s-union (listof sty acyclic)) (s-typed sty hole)
   ;; An expression that is a lambda, where a form wants one (`letrec`).
@@ -159,7 +159,7 @@
 (define affine-kind? (->* (sty) bool)
   (lambda (t)
     (let ((k (kind-of t)))
-      (not (or (= k 1) (= k 2) (= k 5) (= k 3) (= k 4) (= k 12) (= k 13))))))
+      (not (or (= k 1) (= k 2) (= k 5) (= k 3) (= k 4) (= k 12) (= k 13) (= k 17))))))
 
 ;;; ------------------------------------------------------------ syntax
 
@@ -177,6 +177,10 @@
 (define reserved-syn? (with syntax-module reserved-syn?))
 (define name-in? (with syntax-module name-in?))
 (define int-in? (with syntax-module int-in?))
+(define syn-leaf (with syntax-module syn-leaf)) (define leaf-said (with syntax-module leaf-said))
+(define lambda-shaped? (with syntax-module lambda-shaped?))
+(define proper-items (with syntax-module proper-items))
+(define leaf-name (with syntax-module leaf-name))
 
 ;;; ------------------------------------------------------------ reading
 
@@ -471,8 +475,7 @@
                (s-pair (a d) (tagcase d (s-import (r b) #t) (else y #f)))
                (else y #f))
              (rest-imported? (cdr ms))))))
-(define peel-export (->* (sty) sty)
-  (lambda (m) (tagcase m (s-export (c x) c) (else y m))))
+(define peel-export (->* (sty) sty) (lambda (m) (tagcase m (s-export (c x) c) (else y m))))
 ;; A pair's export's entries `es` that are its car's, from the car, onto
 ;; `out`, in a list of one; none if one is neither its car's nor `(D rib)`.
 (define own-entries (->* (entries entries) (listof entries acyclic))
@@ -529,6 +532,8 @@
                     ;; expression is typed.
                     ((desc) (s-type)) ((label) (s-label)) ((dvar) (s-dvar)) ((kind) (s-kind))
                     ((item) (s-item))
+                    ((symbol keyword string utf8 bytevector char boolean integer real)
+                     (s-leaf ((with syntax-module leaf-named) (symbol->string n))))
                     ((type)
                      (begin (fail-at fail (string-append "a syntax type: a part that is a "
                                                          "description is written `desc`, not "
@@ -702,21 +707,6 @@
     (if (= j (string-length s))
         out
         (steps s (+ j 1) (cons (char=? (string-ref s j) #\A) out)))))
-;; Whether `s` is a lambda as the checkers take one: a `lambda`, `rlambda`
-;; or `vlambda`, in `plambda`s and `the`s (`macros.rs`'s `lambda_shaped`).
-(define lambda-shaped? (->* (syn) bool)
-  (lambda (s)
-    (let* ((items (proper-items s))
-           (head (if (and (not (null? items)) (syn-symbol? (car items)))
-                     (syn-name (car items))
-                     "")))
-      (cond ((or (string=? head "lambda") (string=? head "rlambda") (string=? head "vlambda")) #t)
-            ((and (or (string=? head "plambda") (string=? head "the")) (= (len items) 3))
-             (lambda-shaped? (nth items 2)))
-            (else #f)))))
-;; A proper list's elements; none if `s` is not one.
-(define proper-items (->* (syn) syns-a)
-  (lambda (s) (tagcase s (lst (items d a b x) items) (else y nil))))
 
 ;; The kernel's forms' signatures, each by its name, and its definitions'
 ;; (its `begin` of them not its `begin` of expressions), its abbreviations
@@ -847,13 +837,15 @@
       (s-expr () 0) (s-bvar () 1) (s-id () 2) (s-data () 3) (s-type () 4) (s-label () 5)
       (s-nil () 6) (s-literal (n) 7) (s-pair (a d) 8) (s-lambda () 10) (s-defn () 11)
       (s-dvar () 12) (s-kind () 13) (s-item () 14) (s-mark (n i) 15) (s-rules () 16)
-      (else y 9))))
+      (s-leaf (c) 17) (else y 9))))
 ;; Whether `k` is a kind of no parts: one of what `(Expr | Id | Data | Type
 ;; | Label | Bvar | Dvar | Kind | Lambda | Defn)` names in `macros.rs`.
 (define simple-kind? (->* (int) bool) (lambda (k) (or (< k 6) (> k 9))))
 (define literal-of (->* (sty) symbol)
   (lambda (t) (tagcase t (s-literal (n) n) (else y (string->symbol "")))))
 (define mark-of (->* (sty) int) (lambda (t) (tagcase t (s-mark (n i) i) (else y 0))))
+(define leaf-of (->* (sty) int) (lambda (t) (tagcase t (s-leaf (c) c) (else y -1))))
+(define leaf-meets? (with syntax-module leaf-meets?))
 (define overlap-base? (->* (sty sty int) bool)
   (lambda (a b depth)
     (let ((ka (kind-of a)) (kb (kind-of b)))
@@ -863,6 +855,10 @@
         ((and (= ka 15) (= kb 15)) (= (mark-of a) (mark-of b)))
         ((or (and (= ka 15) (= kb 2)) (and (= ka 2) (= kb 15))) #t)
         ((or (= ka 15) (= kb 15)) #f)
+        ;; A literal is one of its kind (`leaf-meets?`).
+        ((and (= ka 17) (= kb 17)) (= (leaf-of a) (leaf-of b)))
+        ((= ka 17) (leaf-meets? (leaf-of a) kb))
+        ((= kb 17) (leaf-meets? (leaf-of b) ka))
         ((and (= ka 7) (or (= kb 0) (binder-kind? kb))) #f)
         ((and (= kb 7) (or (= ka 0) (binder-kind? ka))) #f)
         ;; A lambda is a list: no name, `()` or label, and any list.
@@ -902,6 +898,7 @@
     (tagcase a
       (s-literal (n) (tagcase b (s-literal (m) (symbol=? n m)) (else y #f)))
       (s-mark (n i) (= i (mark-of b)))
+      (s-leaf (c) (= c (leaf-of b)))
       (s-pair (x y) (tagcase b (s-pair (p q) (and (sty=? x p) (sty=? y q))) (else z #f)))
       (s-import (x p) (tagcase b (s-import (y q) (and (sty=? x y) (bind=? p q))) (else z #f)))
       (s-export (x p) (tagcase b (s-export (y q) (and (sty=? x y) (bind=? p q))) (else z #f)))
@@ -984,9 +981,13 @@
     (tagcase a
       (s-import (x p) (tagcase b (s-import (y q) (and (bind=? p q) (sub? x y more))) (else z #f)))
       (s-export (x p) (tagcase b (s-export (y q) (and (bind=? p q) (sub? x y more))) (else z #f)))
+      ;; A datum: what binds and refers to nothing, a list of them.
       (s-pair (a1 d1)
-        (tagcase b (s-pair (a2 d2) (and (sub? a1 a2 more) (sub? d1 d2 more))) (else z #f)))
-      (else y (or (and (= (kind-of a) 10) (= (kind-of b) 0)) (sty=? a b))))))
+        (tagcase b
+          (s-pair (a2 d2) (and (sub? a1 a2 more) (sub? d1 d2 more)))
+          (else z (and (= (kind-of b) 3) (sub? a1 b more) (sub? d1 b more)))))
+      (else y (or (and (= (kind-of a) 10) (= (kind-of b) 0)) (sty=? a b)
+                  (and (= (kind-of b) 3) (int-in? (kind-of a) (list 6 7 15 17))))))))
 (define assumed? (->* (sty sty assumed) bool)
   (lambda (a b xs)
     (and (not (null? xs))

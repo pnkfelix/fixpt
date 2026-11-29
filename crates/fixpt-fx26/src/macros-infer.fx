@@ -441,7 +441,7 @@
       (kd-ty (t)
         (let ((n (kind-of t)))
           (cond ((= n 1) 0) ((= n 12) 1) ((= n 5) 2) ((= n 2) 3) ((= n 0) 6) ((= n 10) 7)
-                ((= n 3) 8) (else 4)))))))
+                ((= n 3) 8) ((= n 17) 5) (else 4)))))))
 ;; Whether a part of syntax type `a` may be placed where `b` is too.
 (define reconcile? (->* (kd kd) bool)
   (lambda (a b)
@@ -453,7 +453,8 @@
                 (let ((x (kind-of t)) (y (kind-of u)))
                   (or (and (= x 1) (or (= y 0) (= y 2) (= y 10)))
                       (and (= x 12) (or (= y 4) (= y 0) (= y 2)))
-                      (and (= x 5) (= y 0)) (and (= x 2) (= y 0)) (and (= x 0) (= y 10)))))
+                      (and (= x 5) (= y 0)) (and (= x 2) (= y 0)) (and (= x 0) (= y 10))
+                      (and (= x 17) (= y 3)))))
               (else z #f)))
           (else y #f)))))
 ;; One syntax type for a part placed as each of `ks` (none if none), and
@@ -479,14 +480,14 @@
       (kd-ref (p) #t)
       (kd-ty (t)
         (let ((n (kind-of t)))
-          (not (or (= n 1) (= n 12) (= n 3) (= n 4) (= n 5) (= n 13) (= n 11))))))))
+          (not (or (= n 1) (= n 12) (= n 3) (= n 4) (= n 5) (= n 13) (= n 11) (= n 17))))))))
 (define affine? (->* (kd) bool)
   (lambda (k)
     (tagcase k
       (kd-ref (p) #t)
       (kd-ty (t)
         (let ((n (kind-of t)))
-          (not (or (= n 1) (= n 12) (= n 2) (= n 5) (= n 3) (= n 4) (= n 13))))))))
+          (not (or (= n 1) (= n 12) (= n 2) (= n 5) (= n 3) (= n 4) (= n 13) (= n 17))))))))
 ;; Whether `t` has an annotation whose addresses are from outside it.
 (define open? (->* (sty) bool)
   (lambda (t)
