@@ -52,7 +52,7 @@ pub(crate) fn total_operation(name: &str) -> bool {
         "string-append", "string-length", "string=?", "string<?", "string<=?", "string>?", "string>=?", "char=?",
         "char<?", "char<=?", "char>?", "char>=?", "char->integer", "char-upcase", "char-downcase", "symbol->string",
         "string->symbol", "gensym", "symbol=?", "symbol->keyword", "keyword->symbol", "int->f64", "int->f32", "f64->string", "f32->string", "f32->f64", "f64->f32",
-        "string-hash", "char-in?", "wcell-nil", "wcell-unit", "wglobal=?",
+        "string-hash", "char-in?", "wcell-nil", "wcell-unit", "wglobal=?", "equal?",
     ];
     // What is lowered to the identity (`wcell-int` and its kin) does nothing.
     if TOTAL.contains(&name) || STANDARD.iter().any(|(n, l, _)| *n == name && *l == "%fx26-identity") {
@@ -484,6 +484,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("array-identity", "%fx26-address-identity", false),
     ("icell-identity", "%fx26-address-identity", false),
     ("%identity-of", "%fx26-identity-of", false),
+    ("equal?", "%fx26-equal?", false),
     ("make-eqtable", "%fx26-make-eqtable", false),
     ("eqtable-ref", "%fx26-eqtable-ref", false),
     ("eqtable-has?", "%fx26-eqtable-has?", false),

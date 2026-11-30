@@ -364,6 +364,75 @@
       ((4) (bytevector=? (as-bytes a) (as-bytes b)))
       (else #f))))
 
+;; `equal?` (`TODO.md` §321; `fixpt_runtime::equal::datum_equal`): two
+;; data, cyclic or not, the same tree. Pairs and vectors part by part, each
+;; two compared taken to be equal from then on, so a cycle is walked once:
+;; pairs in a table by identity (`seen`), each with those taken to be equal
+;; to it, vectors in a list (`done`). Atoms as a table by value compares its
+;; keys (`ev-key-whole?`), strings, `utf8` and bytevectors by contents.
+(hide (define-type twos (listof (pairof val val @v) @v)))
+(hide (define-type pairv (pairof val val @v)))
+(hide (define-type seen-pairs (eqtable pairv (listof pairv @v) @v @v)))
+(define ev-equal? (->* (val val) bool)
+  (lambda (a b)
+    (ev-equal-each (the twos (list (cons a b))) (the twos nil)
+                   (the seen-pairs (make-eqtable (identity-of pairv))))))
+(define ev-equal-each (->* (twos twos seen-pairs) bool)
+  (lambda (work done seen)
+    (if (null? work)
+        #t
+        (let ((a (car (car work))) (b (cdr (car work))) (rest (cdr work)))
+          (cond ((ev-eq? a b) (ev-equal-each rest done seen))
+                ((and (pair? a) (pair? b))
+                 (let ((p (as-pair a)) (q (as-pair b)))
+                   (if (ev-pair-seen? q (eqtable-ref seen p (the (listof pairv @v) nil)))
+                       (ev-equal-each rest done seen)
+                       (let ((more (the twos (cons (cons (car p) (car q))
+                                                   (cons (cons (cdr p) (cdr q)) rest)))))
+                         (begin
+                           (eqtable-set! seen p
+                                         (cons q (eqtable-ref seen p (the (listof pairv @v) nil))))
+                           (ev-equal-each more done seen))))))
+                ((and (ev-vec? a) (ev-vec? b))
+                 (let ((x (ev-vec a)) (y (ev-vec b)))
+                   (cond ((ev-assumed? a b done) (ev-equal-each rest done seen))
+                         ((= (array-length x) (array-length y))
+                          (ev-equal-each (ev-vec-twos x y (- (array-length x) 1) rest)
+                                         (cons (cons a b) done) seen))
+                         (else #f))))
+                ((ev-atoms-equal? a b) (ev-equal-each rest done seen))
+                (else #f))))))
+(define ev-pair-seen? (->* (pairv (listof pairv @v)) bool)
+  (lambda (q qs) (and (not (null? qs)) (or (eq? q (car qs)) (ev-pair-seen? q (cdr qs))))))
+(define ev-assumed? (->* (val val twos) bool)
+  (lambda (a b done)
+    (and (not (null? done))
+         (or (and (ev-eq? a (car (car done))) (ev-eq? b (cdr (car done))))
+             (ev-assumed? a b (cdr done))))))
+(define ev-vec? (->* (val) bool)
+  (lambda (v) (typecase v (sum o (tagcase o (o-vec (xs) #t) (else y #f))) (else #f))))
+(define ev-vec (->* (val) (arrayof val @v))
+  (lambda (v)
+    (tagcase (as-other v "a vector") (o-vec (xs) xs) (else y (efail-expected "a vector")))))
+;; Vectors `x` and `y`'s elements to `i`, two by two, onto `rest`.
+(define ev-vec-twos (->* ((arrayof val @v) (arrayof val @v) int twos) twos)
+  (lambda (x y i rest)
+    (if (< i 0)
+        rest
+        (ev-vec-twos x y (- i 1) (cons (cons (array-ref x i) (array-ref y i)) rest)))))
+(define ev-atoms-equal? (->* (val val) bool)
+  (lambda (a b)
+    (cond ((ev-key-whole? 1 a b) #t)
+          ((and (ev-text? a) (ev-text? b)) (string=? (as-str a) (as-str b)))
+          ((and (utf8? a) (utf8? b)) (utf8=? (as-utf8 a) (as-utf8 b)))
+          ((and (ev-bytes? a) (ev-bytes? b)) (bytevector=? (as-bytes a) (as-bytes b)))
+          (else #f))))
+(define ev-text? (->* (val) bool)
+  (lambda (v)
+    (or (string? v) (typecase v (sum o (tagcase o (o-mstr (m) #t) (else y #f))) (else #f)))))
+(define ev-bytes? (->* (val) bool)
+  (lambda (v) (typecase v (sum o (tagcase o (o-bytes (b) #t) (else y #f))) (else #f))))
+
 ;; The program's scheduler's `preempt` (`fx26:processes.fx`), one of the
 ;; evaluator's values, which this evaluator calls at its own polls: kept
 ;; here, not given to the runtime, whose machines would call it as theirs

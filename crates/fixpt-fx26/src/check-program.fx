@@ -659,7 +659,7 @@
                     (k-caught (prompt k-tag
                                 (begin (k-reset) (set k-broken-began (get k-broken))
                                        (set k-syscall-expanding 0)
-                                       (k-standard standard)
+                                       (k-standard standard k-define-family)
                                        (set k-std-dscope (get k-dscope))
                                        (k-stage-type! rep)
                                        (k-ahead forms)

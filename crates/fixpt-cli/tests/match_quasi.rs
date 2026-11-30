@@ -42,7 +42,7 @@ fn values(machine: &str, name: &str) -> Vec<String> {
 
 #[test]
 fn a_typed_match_runs_on_every_machine() {
-    let want = ["d", "none", "((1 2 3) () (1 mul (2 3)) (3) (outer 1 (mul 2 3)) (x))"];
+    let want = ["d", "none", "((1 2 3) () (1 mul (2 3)) (3) (outer 1 (mul 2 3)) (x) (ok))"];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "macros/match-quasi.fx")))).collect();
     for (m, t) in runs {
         assert_eq!(t.join().expect("ran"), want, "{m}");

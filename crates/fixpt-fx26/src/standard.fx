@@ -156,6 +156,7 @@
          (("assume") "%fx26-assume")
          (("append") "append")
          (("gensym") "%fx26-gensym")
+         (("equal?") "%fx26-equal?")
          (("%sched") "%fx26-sched")
          (else "")))
       ((7)

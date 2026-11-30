@@ -2880,6 +2880,7 @@ impl Checker {
             // Members by shape: of those with a member's shape, the
             // greatest, if one is.
             (Ty::Union(pp), at) => {
+                let lone = !matches!(at, Ty::Union(_));
                 let actual: Vec<TyId> = match at {
                     Ty::Union(aa) => aa,
                     _ => vec![a],
@@ -2888,6 +2889,20 @@ impl Checker {
                     let same: Vec<TyId> = actual.iter().copied().filter(|y| self.shape(*y).is_some() && self.shape(*y) == self.shape(*x)).collect();
                     if let Some(y) = self.greatest_of(&same) {
                         self.unify(*x, y, u, trail);
+                    }
+                }
+                // One actual of no member's shapes, but within one's (a pair
+                // where a member is a list, `nil` or a pair): that member, as
+                // a union actual meets a pattern of its member's shapes above
+                // (`TODO.md` §321: a pair of data at `@r` where `(datumof r)`
+                // is wanted).
+                if lone
+                    && let Some(s) = self.shape(a).filter(|s| *s != 0)
+                    && !pp.iter().any(|x| self.shape(*x) == Some(s))
+                {
+                    let holding: Vec<TyId> = pp.iter().copied().filter(|x| self.shape(*x).is_some_and(|t| t & s == s)).collect();
+                    if let Some(x) = self.greatest_of(&holding) {
+                        self.unify(x, a, u, trail);
                     }
                 }
             }

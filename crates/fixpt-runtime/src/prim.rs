@@ -696,6 +696,8 @@ pub fn never_collects(name: &str) -> bool {
         // UTF-8 text looked at, never made (`TODO.md` §306): its predicate,
         // its lengths, a character and the offset after it, two compared.
         || matches!(name, "%fx26-utf8?" | "%fx26-utf8-length" | "%fx26-utf8-byte-length" | "%fx26-utf8-ref" | "%fx26-utf8-next" | "%fx26-utf8=?")
+        // Two data compared (`TODO.md` §321): read, no heap allocated.
+        || name == "%fx26-equal?"
         // Views read (`TODO.md` §310).
         || matches!(
             name,
@@ -3661,6 +3663,8 @@ prims! {
     // description, a constant the checker put there, which `make-eqtable`
     // keeps (`crate::eqtable`).
     "%fx26-identity-of", 1, Some(1), simple!(|_rt, a| Ok(a[0]));
+    // Two data, cyclic or not, the same tree (`TODO.md` §321).
+    "%fx26-equal?", 2, Some(2), simple!(|rt, a| Ok(Value::boolean(crate::equal::datum_equal(&rt.heap, a[0], a[1]))));
 }
 
 /// A session's fields past those `fixpt-fx26` keeps: its directory (a

@@ -9378,3 +9378,29 @@ overlap.
 FX-26 does not read: 1/2" (`heap_syn.rs`'s `view`). The shared reader
 reads an exact ratio in every profile; FX-26 has none. Its profile should
 refuse one where it is read, as a read error at the literal.
+
+## 321. ~~`equal?`, of data at any region, cyclic or not~~ (the user's, 2026-11-29: "I *want* it to be able to handle cyclic data"; done the same day)
+
+For a typed `match` (§319) whose literals `eq?` compared by identity, so
+that a string, a bignum or a float in a pattern matched none: the
+standard `equal?`, R7RS's, of `(datumof r)` (`check::DATUMOF`, a type
+family of both checkers, `STANDARD_FAMILIES`), each argument at a region
+of its own: a `datum`, frozen data that may be cyclic (`const`), data a
+program may write (`@r`). The same tree: pairs and vectors part by part,
+atoms as a table by value compares its keys (§317), a float by its bits.
+A work stack and a union-find of the compounds compared
+(`fixpt_runtime::equal::structural`), so a cycle is walked once and a
+long list takes no stack; Scheme's `equal?` is now the same walk, its
+atoms by `eqv?`, no longer recursive (a long list overflowed) nor a list
+of the pairs compared past a budget searched whole. The FX-26 evaluator's
+(`eval-values.fx`'s `ev-equal?`), its pairs compared kept in a table by
+identity. And both checkers' unification: one actual of no member's
+shapes but within one's (a pair where a member is a list) meets that
+member (`infer.rs`'s `unify`, `check-infer.fx`), so a pair of data at
+`@r` finds `r`, where it fell back to `acyclic`. `tests/programs/run/
+equal.fx`, `fixpt-cli/tests/equal.rs`; `macros/match-quasi.fx` matches
+by `equal?`.
+
+Not done: `(identity-of datum)`, refused ("a union of more than atoms"),
+so that tables keyed by data and `equal?` share one equality: the
+descriptions have no union told apart by shape (§317).

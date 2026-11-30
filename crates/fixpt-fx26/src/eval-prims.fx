@@ -25,7 +25,7 @@
         as-f64 as-int as-key as-keyword as-utf8 as-other as-pair as-ref as-str as-sym as-tag efail
         efail-expected as-bytesv as-strv
         ev-arg as-mstr ev-eq? list->val the-unit val->vals vals->val ev-make-eqt ev-eqt-ref
-        ev-eqt-has? ev-eqt-set! ev-eqt-delete! ev-eqt-count)
+        ev-eqt-has? ev-eqt-set! ev-eqt-delete! ev-eqt-count ev-equal?)
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include tables) (include check-types))
 
@@ -363,7 +363,8 @@
         (prim! 'utf8-next (lambda (xs) (utf8-next (u xs 0) (n xs 1))))
         (prim! 'utf8-substring (lambda (xs) (utf8-substring (u xs 0) (n xs 1) (n xs 2))))
         (prim! 'utf8-slice (lambda (xs) (utf8-slice (u xs 0) (n xs 1) (n xs 2))))
-        (prim! 'utf8=? (lambda (xs) (utf8=? (u xs 0) (u xs 1))))))))
+        (prim! 'utf8=? (lambda (xs) (utf8=? (u xs 0) (u xs 1))))
+        (prim! 'equal? (lambda (xs) (ev-equal? (ev-arg xs 0) (ev-arg xs 1))))))))
 
 ;; `(sum failed e)`, `e` an `io-error`, as the evaluator's value: a
 ;; product of its kind and detail.

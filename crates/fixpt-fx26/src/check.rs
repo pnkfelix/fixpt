@@ -73,6 +73,13 @@ pub const SESSION_REDEFINITION: &str = "(productof (name string) (old string) (n
 /// what it saw, code after sees the new; nothing is defined; or (not yet)
 /// the definitions that name it checked and run again.
 pub const SESSION_DECISION: &str = "(sumof (shadow unit) (refuse unit) (rerun unit))";
+/// Data at region `r` (`TODO.md` §321): `DATUM`'s union, its pairs at `r`.
+/// `datum` is of `(datumof acyclic)`; frozen data that may be cyclic,
+/// `(datumof const)`; data that may be written, `(datumof @r)`.
+pub const DATUMOF: &str = "(mu d (oneof int f64 char bool string symbol keyword nil (pairof d d r) vector bytevector utf8))";
+/// The standard type families, each its name, its parameters, its body.
+/// In both checkers (`standard_text`), after `STANDARD_TYPES`.
+pub const STANDARD_FAMILIES: [(&str, &str, &str); 1] = [("datumof", "((r region))", DATUMOF)];
 pub const STANDARD_TYPES: [(&str, &str); 5] = [
     ("datum", DATUM),
     ("io-error", IO_ERROR),
@@ -1608,6 +1615,13 @@ impl Checker {
                 let forms = c.read(text).expect("reads");
                 let sym = c.interner.intern(name);
                 c.define_type(sym, &forms[0], forms[0].span()).unwrap_or_else(|e| panic!("`{name}` is wrong: {e}"));
+            });
+        }
+        for (name, params, body) in STANDARD_FAMILIES {
+            c.syn(|c| {
+                let (ps, b) = (c.read(params).expect("reads"), c.read(body).expect("reads"));
+                let sym = c.interner.intern(name);
+                c.define_type_family(sym, &ps[0], &b[0]).unwrap_or_else(|e| panic!("`{name}` is wrong: {e}"));
             });
         }
         for (name, ty) in crate::standard::ENTRIES {

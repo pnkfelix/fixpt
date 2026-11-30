@@ -548,10 +548,18 @@
             (tagcase at (ty-product (pa) (k-unify-parts pp pa kinds solved trail)) (else z #u)))
           (ty-sum (pp)
             (tagcase at (ty-sum (pa) (k-unify-parts pp pa kinds solved trail)) (else z #u)))
-          ;; Members by shape, which no two in a union share.
+          ;; Members by shape, which no two in a union share; one actual
+          ;; of no member's shapes but within one's (a pair where a member
+          ;; is a list), that member (`infer.rs`'s `unify`, TODO.md §321).
           (ty-union (pp)
-            (let ((actual (tagcase at (ty-union (aa) aa) (else z (the k-ids (cons a nil))))))
-              (k-unify-members pp actual kinds solved trail)))
+            (let ((actual (tagcase at (ty-union (aa) aa) (else z (the k-ids (cons a nil)))))
+                  (lone (tagcase at (ty-union (aa) #f) (else z #t))))
+              (begin
+                (k-unify-members pp actual kinds solved trail)
+                (if (and lone (null? (k-same-shape-in a pp)))
+                    (let ((y (k-greatest-of (k-member-holding a pp))))
+                      (if (< y 0) #u (k-unify y a kinds solved trail)))
+                    #u))))
           (ty-bloblet (fp zp r)
             (tagcase at
               (ty-bloblet (fa za s)

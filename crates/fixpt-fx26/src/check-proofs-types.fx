@@ -23,7 +23,13 @@
                                (read @t)
                                (write @t)
                                spin)
-                       (syns-a)
+                       (syns-a
+                        ;; A type family defined (`check-syntax.fx`'s
+                        ;; `k-define-family`).
+                        (subr (maxeff (alloc @t) (goto @z) (read @globals) (read @s) (read @t)
+                                      (write @t) spin)
+                             (symbol syns-a (select parser-types syn))
+                             unit))
                        unit))
             (val k-names-meet?
                  (subr (maxeff (read @globals) spin (read @t)) (k-names k-names) bool))

@@ -66,24 +66,36 @@
     (let ((t (k-ty-fresh t0)))
       (begin (k-bind n t) (set k-std (cons (cons n t) (get k-std)))
              (table-set! (get k-std-table) n t)))))
+;; How a standard type family is defined (`check-syntax.fx`'s
+;; `k-define-family`), which this module is not given.
+(define-type k-family-definer
+  (subr (maxeff (alloc @t) (goto @z) (read @globals) (read @s) (read @t) (write @t) spin)
+        (symbol (listof syn acyclic) syn)
+        unit))
 ;; A standard binding, `(name type)`, or `datum`'s `(define-type name type)`
-;; (`check::DATUM`).
-(define k-standard-binding (->* (syns-a) unit)
-  (lambda (pair)
-    (if (and (syn-symbol? (car pair)) (string=? (syn-name (car pair)) "define-type"))
-        (begin (k-define-type (k-name-of (k-nth pair 1) "a name") (k-nth pair 2) 0 0) #u)
-        (k-bind-std (k-name-of (car pair) "a name") (k-parse-type (k-nth pair 1))))))
+;; (`check::DATUM`), or a family's, `(define-type (name (p kind) …) type)`
+;; (`check::STANDARD_FAMILIES`).
+(define k-standard-binding (->* (syns-a k-family-definer) unit)
+  (lambda (pair def)
+    (cond ((not (and (syn-symbol? (car pair)) (string=? (syn-name (car pair)) "define-type")))
+           (k-bind-std (k-name-of (car pair) "a name") (k-parse-type (k-nth pair 1))))
+          ((syn-symbol? (k-nth pair 1))
+           (begin (k-define-type (k-name-of (k-nth pair 1) "a name") (k-nth pair 2) 0 0) #u))
+          (else
+           (let ((items (k-items (k-nth pair 1) "a type definition")))
+             (def (k-name-of (car items) "a name") (cdr items) (k-nth pair 2)))))))
 ;; The initial environment: `(name type)` for each binding.
-(define k-standard (->* (syns-a) unit)
-  (lambda (entries)
+(define k-standard (->* (syns-a k-family-definer) unit)
+  (lambda (entries def)
     (if (null? entries)
         #u
         (let ((pair (k-items (car entries) "a standard binding")))
           ;; `vsubr`'s declaration first: generative type 0, as in the Rust
           ;; checker (`check::VSUBR`), with no `up-` or `down-`.
           (if (and (syn-symbol? (car pair)) (string=? (syn-name (car pair)) "define-generative"))
-              (begin (k-define-generative (k-nth pair 1) (k-nth pair 2)) (k-standard (cdr entries)))
-              (begin (k-standard-binding pair) (k-standard (cdr entries))))))))
+              (begin (k-define-generative (k-nth pair 1) (k-nth pair 2))
+                     (k-standard (cdr entries) def))
+              (begin (k-standard-binding pair def) (k-standard (cdr entries) def)))))))
 
 ;; `define-type` and `define-effect`.
 ;;; ------------------------------------------------------------ proofs

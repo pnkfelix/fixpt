@@ -680,6 +680,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // its operand, and its region if a part of `T` is compared by identity
     // (`keys.rs`), at whatever call of it a program writes.
     ("%identity-of", "(poly ((k type)) (poly ((r region)) (subr pure (datum) (identity k r))))"),
+    // Two data at any regions, cyclic or not, the same tree (`TODO.md`
+    // §321; `fixpt_runtime::equal::datum_equal`).
+    ("equal?", "(poly ((r region) (s region)) (subr (maxeff (read r) (read s)) ((datumof r) (datumof s)) bool))"),
     ("make-eqtable", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (alloc r) ((identity k kr)) (eqtable k v kr r))))"),
     ("eqtable-ref", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (maxeff (read r) (write kr)) ((eqtable k v kr r) k v) v)))"),
     ("eqtable-has?", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (maxeff (read r) (write kr)) ((eqtable k v kr r) k) bool)))"),
@@ -922,6 +925,7 @@ pub fn standard_text() -> String {
             format!("(define-generative {d} #:seal up-{n} #:unseal down-{n})\n")
         })
         .collect::<String>()
-        + &crate::check::STANDARD_TYPES.iter().map(|(n, t)| format!("(define-type {n} {t})\n")).collect::<String>();
+        + &crate::check::STANDARD_TYPES.iter().map(|(n, t)| format!("(define-type {n} {t})\n")).collect::<String>()
+        + &crate::check::STANDARD_FAMILIES.iter().map(|(n, ps, t)| format!("(define-type ({n} {}) {t})\n", &ps[1..ps.len() - 1])).collect::<String>();
     decl + &ENTRIES.iter().map(|(n, t)| format!("({n} {t})\n")).collect::<String>()
 }

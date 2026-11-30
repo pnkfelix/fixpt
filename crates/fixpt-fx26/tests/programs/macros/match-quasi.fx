@@ -1,4 +1,4 @@
-;; => ((1 2 3) () (1 mul (2 3)) (3) (outer 1 (mul 2 3)) (x))
+;; => ((1 2 3) () (1 mul (2 3)) (3) (outer 1 (mul 2 3)) (x) (ok))
 ;; A typed `match` (`TODO.md` §319): a pattern's literals (`atom`, the
 ;; standard syntax type of any) match themselves, `,x` binds `x` for the
 ;; success branch; its last clause, any literal, quoted, its pattern
@@ -20,7 +20,7 @@
      ((_ t (unquote x) k f) (let ((x t)) k))
      ((_ t (p . r) k f)
       (let ((v t) (g f)) (if (pair? v) (m1 (car v) p (m1 (cdr v) r k g) g) (g))))
-     ((_ t a k f) (if (eq? t 'a) k (f))))))
+     ((_ t a k f) (if (equal? t 'a) k (f))))))
 (define d (the datum '(add 1 (mul 2 3))))
 (define none (lambda () (the (listof datum acyclic) nil)))
 (list (the datum (m1 d (add ,a (mul ,b ,c)) (list a b c) none))
@@ -28,4 +28,7 @@
       (the datum (m1 d (add ,a (,b . ,r)) (list a b r) none))
       (the datum (m1 d (add 1 (mul 2 ,c)) (list c) none))
       (the datum (let ((a 'outer)) (m1 d (add ,b ,c) (list a b c) none)))
-      (the datum (m1 'x ,y (list y) none)))
+      (the datum (m1 'x ,y (list y) none))
+      ;; A string and a float, compared by `equal?`, as `eq?` would not.
+      (the datum (m1 (the datum (list (the datum (string-append "a" "b")) (the datum 2.5)))
+                     ("ab" 2.5) (list 'ok) none)))
