@@ -1903,6 +1903,17 @@ impl Heap {
         Ok((self.word(self.ix(v) + i / 8) >> ((i % 8) * 8)) as u8)
     }
 
+    /// The first `len` bytes of bloblet `v`'s suffix, lent in place, found
+    /// with no look at its header: for a runtime object that keeps its
+    /// suffix's length itself, read on a hot path (`fixpt_runtime::eqtable`'s
+    /// plan). `len` is at most the suffix's, checked in debug builds; in any
+    /// build the bytes are within the heap's memory.
+    #[inline]
+    pub fn bloblet_suffix_prefix(&self, v: Value, len: usize) -> &[u8] {
+        debug_assert!(len <= self.bloblet_head(v).bytes, "{v:?}'s suffix is shorter than {len}");
+        self.mem.bytes(self.ix(v) * 8, len)
+    }
+
     /// The suffix of bloblet `v`, its bytes, lent in place (no copy, no
     /// byte at a time): for reading text and bytes in bulk.
     #[inline]

@@ -97,3 +97,35 @@ fn keys_by_value_and_by_structure_on_every_machine() {
         assert_eq!(t.join().expect("ran"), want, "{m}");
     }
 }
+
+/// Keys whose descriptions name types within named types, as a table's
+/// plan compiles them (`TODO.md` §324, step 4): `programs/run/mapping-plan-shapes.fx`
+/// on each machine, each giving the same values.
+#[test]
+fn keys_of_named_types_within_named_types_on_every_machine() {
+    let want = [
+        "grids",
+        "#u",
+        // Lists of lists: counts, and what a key made again finds.
+        "(4 2 3 0 5)",
+        "bud",
+        "stem",
+        "roses",
+        "#u",
+        // A rose tree, its list of itself within it.
+        "(4 2 3 5 0)",
+        // `eqv?` by the same plan.
+        "(#t #f #t #f)",
+        "cells",
+        "key",
+        "fill!",
+        "found",
+        // A product of a sum and a list, 3000 keys, each found again.
+        "(3000 3000 -1)",
+    ];
+    let runs: Vec<_> =
+        machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "mapping-plan-shapes.fx")))).collect();
+    for (m, t) in runs {
+        assert_eq!(t.join().expect("ran"), want, "{m}");
+    }
+}

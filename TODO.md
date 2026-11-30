@@ -6006,6 +6006,14 @@ and could not unwind past it ("previous frame inner to this frame
 (corrupt stack?)"); a callout's frame, not the race above. Alone, five
 of five passed.
 
+Seen again 2026-11-30, in a release suite (1373 of 1374): the race above,
+gdb's interrupt in `Space::find_hashed` (`Heap::interned`, from
+`sched::state_if_any`); and gdb's call of `fixpt_debug_show` there then
+panicked, `heap.rs:165`, an index of `usize::MAX` (a word read before
+index 0, the heap caught mid-change), aborting the process. A debugger's
+helper called at any instruction wants to refuse a heap it cannot read,
+not panic in it. Alone, five of five passed.
+
 ## 244. Sets keyed by small ints: what the checker's walks need, and bit vectors in the runtime (the user's, 2026-11-11)
 
 The FX-26 checker's type-graph walks (`k-param-sels-from`,
@@ -9562,10 +9570,83 @@ name defined by no item. The FX-26 parser wraps the representation,
 representation with a part by identity, a type of parameters, a module
 parameter's abstract type.
 
+**Step 4, the runtime's part, done (2026-11-30).** Heist's `7-list-keys-*.fx`
+(3,000,000 asks of 500,000 lists of three ints) measured here 1.73 s by a
+mapping, 0.28 s by casing's own buckets. Most of that six times is the
+benchmark's order, not the table: it asks for the gates in the order they
+were made, so casing's arrays, indexed by that order and laid out in it by
+the collector, are read in sequence and the prefetcher hides their misses;
+a hash table's entries are in hash order. Asked in a new order on each
+pass (`j = i * m mod 500000`, `m` ending in 1, a new `m` a pass), casing's
+takes 0.87 s, and the mapping's 1.86 s. Kept in the cache (1,000 gates),
+0.54 s against 0.21 s. What the profile showed, and what was done
+(`eqtable.rs`):
+- every hash and compare walked the description's lists, looked its names
+  up, and allocated a Rust `Vec` for them: now the description is compiled
+  once, when the table is made, to a plan of `u32`s in the table's own
+  bytes (`Compiler`, `Plan`), a name the offset of what it names, a sum's
+  tags in a vector the table traces (field `TAGS`); nothing allocated by
+  a lookup. `eqv?`'s compare uses the same plan, made for the call (a key
+  compared whole, none);
+- reading the plan's bytes read the table's header, a backward scan for a
+  bloblet with no trailer: its length is kept in a field
+  (`Heap::bloblet_suffix_prefix`, which reads no header);
+- each part compared whole (an `int` of a list) was a recursive call: now
+  hashed and compared in line (`part_hash`, `part_same`);
+- a chain could reach two entries a bucket, each a cache miss in a large
+  table: now one; and a bucket found by a mask, not a division.
+After: 1.20 s (in order), 1.64 s (in a new order), 0.31 s (in the cache).
+What is left is the call into the runtime and the ~700 instructions of a
+lookup between the loads that miss: casing's loop, compiled, overlaps its
+misses; a lookup's are one after another. The rest of the gap closes only
+by compiling a key type's hash and compare into the program, the
+compilers' work, not the runtime's: not begun, for the user to weigh.
+The in-order advantage is the layout of an insertion-ordered table (a
+dense array of entries in the order made, buckets holding indices, as
+CPython's dicts since 3.6): a thing to weigh in step 5's design. Test:
+`run/mapping-plan-shapes.fx` (names within names: lists of lists, a rose
+tree; a sum in a product, 3000 keys; every machine,
+`fixpt-cli/tests/eqtable_keys.rs`).
+
 Next, in order:
-4. Structured keys' cost: profile casing's case (Heist's
-   `7-list-keys-*.fx`), then a hash and compare made from the description
-   once per mapping, before compiling them in line.
 5. An insertion-ordered mapping, with a walk (`fold`, `keys`), as its own
    type over the same runtime: its design to the user first.
 Not here: a witness for a type variable (§322, case 3).
+
+## 325. A mapping's probe compiled at its call site, for a key type known there (the user's, 2026-11-30, filed)
+
+The user asked whether §324 step 4's last factor of two could come from
+compilers specializing the mapping operations; filed on the user's word.
+After step 4, a lookup is a call into the runtime that walks the table's
+plan: ~700 instructions between the loads that miss, so a lookup's misses
+come one after another, where casing's compiled loop overlaps them
+(Heist's `7-list-keys-*.fx` in a new order each pass: 1.64 s against
+0.87 s). At nearly every site the key's type, and so its description, is
+known statically (`m : (mapping (listof int acyclic) int @t)`): a compiler
+can make the hash in line (a list of ints, a loop folding fixnums), walk
+the bucket's chain and compare in line, and call the runtime only off the
+hot path. Expected: near casing's own buckets out of order; in order, the
+rest is the layout (§324, step 5).
+
+What it takes, beyond `mapping-lookup`'s `tagcase` rewrite:
+1. The table's layout becomes a contract with compiled code (buckets,
+   entries, the kept hash), read by every compiler alike: the Rust
+   lowering and twins (`cellular.rs`, `regcode.rs`), the FX-26 compilers,
+   and the cell verifier. Settle step 5's layout first, since that is what
+   an inlined probe would read.
+2. One hash, two implementations: a specialized site and the runtime's
+   generic path (a witness passed as a parameter, code generic over `k`)
+   share a table, so they must agree bit for bit. Make the in-line code
+   from the same plan the runtime walks (`eqtable.rs`'s `Compiler`), and
+   cross-test the two on every machine.
+3. Keys with parts compared by identity hash by address: an inlined probe
+   checks the table's collection stamp and calls the runtime to rehash
+   when it is stale.
+4. Only the probe in line (`-ref`, `-has?`, `mapping-lookup`, the found
+   case of `-update!`); a set that adds, and growth, stay runtime calls.
+Not worth doing alone: the hash in line passed to a primitive that walks
+the chain (saves some instructions, keeps the call and its serialized
+misses). Its design, the layout contract and the plan-to-code generator,
+to the user before it is built. Also noted, small: per-shape fast paths in
+the runtime (a list or product of fixnums) would help in the cache, not
+the misses.

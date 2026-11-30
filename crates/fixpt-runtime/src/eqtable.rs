@@ -25,7 +25,8 @@
 //!
 //! A table is a bloblet of kind `eqtable`, its fields the stamp (`#f` for a
 //! table never rehashed), the count, the buckets (which it prints only the
-//! count of) and the description; `buckets` a vector of chains; an entry a
+//! count of), the description, the tags of its plan (the description
+//! compiled, `Compiler`) and the plan's length in bytes, its bytes the plan; `buckets` a vector of chains; an entry a
 //! vector `[key, value, next, hash]`, `next` another entry or `#f`. The type
 //! is opaque to programs (`check::EQTABLE`), so nothing else sees this
 //! layout.
@@ -38,6 +39,8 @@ const STAMP: usize = 1;
 const COUNT: usize = 2;
 const BUCKETS: usize = 3;
 const KEYS: usize = 4;
+const TAGS: usize = 5;
+const PLAN_BYTES: usize = 6;
 const KEY: usize = 0;
 const VALUE: usize = 1;
 const NEXT: usize = 2;
@@ -57,13 +60,23 @@ const NAME: i64 = 10;
 
 /// A new table, with 8 buckets, its keys described by `keys`.
 pub fn make(heap: &mut Heap, keys: Value) -> Value {
+    let (plan, tags) = compile(heap, keys);
     let buckets = heap.make_vector(8, Value::FALSE);
-    let t = heap.make_bloblet(const { fixpt_heap::layout::kind("eqtable") }, 4, 0, false);
+    let tagv = heap.make_vector(tags.len(), Value::FALSE);
+    for (i, tag) in tags.into_iter().enumerate() {
+        heap.obj_set(tagv, i, tag);
+    }
+    let t = heap.make_bloblet(const { fixpt_heap::layout::kind("eqtable") }, 6, plan.len(), false);
+    heap.set_bloblet_slot(t, PLAN_BYTES, Value::fixnum(plan.len() as i64));
+    for (i, b) in plan.into_iter().enumerate() {
+        heap.set_bloblet_byte(t, i, b).expect("a new bloblet's bytes are its maker's");
+    }
     let stamp = if moves(heap, keys) { Value::fixnum(heap.collections() as i64) } else { Value::FALSE };
     heap.set_bloblet_slot(t, STAMP, stamp);
     heap.set_bloblet_slot(t, COUNT, Value::fixnum(0));
     heap.set_bloblet_slot(t, BUCKETS, buckets);
     heap.set_bloblet_slot(t, KEYS, keys);
+    heap.set_bloblet_slot(t, TAGS, tagv);
     t
 }
 
@@ -117,24 +130,246 @@ fn moves(heap: &Heap, d: Value) -> bool {
     }
 }
 
-/// Description `d` with its names (`(9 n d)`) seen so far: a `(10 n)` the
-/// description it names; a `(9 n d)`, `d`, named.
-fn resolve(heap: &Heap, mut d: Value, names: &mut Vec<(i64, Value)>) -> Value {
-    loop {
-        if !d.is_pair() {
-            return d;
+/// A description compiled (`TODO.md` §324, step 4): what a table hashes and
+/// compares its keys by, made once, when the table is, so that neither walks
+/// the description's lists, looks up its names or allocates. A sequence of
+/// `u32`s, each part at an offset: a code compared whole, `0` to `4`, alone;
+/// a product `[5, n, f…]`, `f` its `n` fields' offsets; a sum `[6, n, (t,
+/// a)…]`, `t` its arm's tag's index among the plan's tags and `a` the arm's
+/// offset; a pair `[7, a, d]`, its `car`'s and `cdr`'s. A name, `(9 n d)`,
+/// is the offset `d` is compiled at, and `(10 n)` within `d` that offset, so
+/// a list of ints is `[7, 3, 0, 1]`: a pair whose `cdr` is itself. The tags
+/// are symbols, which a collection may move: a table keeps them in a vector
+/// it traces (field `TAGS`), its plan in its bytes.
+struct Compiler<'h> {
+    heap: &'h Heap,
+    code: Vec<u32>,
+    tags: Vec<Value>,
+    names: Vec<(i64, u32)>,
+}
+
+impl Compiler<'_> {
+    fn here(&self) -> u32 {
+        u32::try_from(self.code.len()).expect("a key's description compiles to fewer than 2^32 words")
+    }
+
+    /// `d` compiled; its offset.
+    fn part(&mut self, d: Value) -> u32 {
+        let heap = self.heap;
+        let at = self.here();
+        if d.is_fixnum() {
+            self.code.push(d.as_fixnum() as u32);
+            return at;
         }
+        let items = || {
+            let mut l = heap.cdr(d);
+            std::iter::from_fn(move || {
+                l.is_pair().then(|| {
+                    let x = heap.car(l);
+                    l = heap.cdr(l);
+                    x
+                })
+            })
+        };
         match code(heap, d) {
+            PRODUCT => {
+                let fields: Vec<Value> = items().collect();
+                self.code.extend([PRODUCT as u32, fields.len() as u32]);
+                self.code.extend(std::iter::repeat_n(0, fields.len()));
+                for (i, f) in fields.into_iter().enumerate() {
+                    let off = self.part(f);
+                    self.code[at as usize + 2 + i] = off;
+                }
+            }
+            SUM => {
+                let arms: Vec<Value> = items().collect();
+                self.code.extend([SUM as u32, arms.len() as u32]);
+                self.code.extend(std::iter::repeat_n(0, 2 * arms.len()));
+                for (i, a) in arms.into_iter().enumerate() {
+                    let t = self.tags.len() as u32;
+                    self.tags.push(heap.car(a));
+                    let off = self.part(nth(heap, a, 1));
+                    self.code[at as usize + 2 + 2 * i] = t;
+                    self.code[at as usize + 3 + 2 * i] = off;
+                }
+            }
+            PAIR => {
+                self.code.extend([PAIR as u32, 0, 0]);
+                let a = self.part(nth(heap, d, 1));
+                let b = self.part(nth(heap, d, 2));
+                self.code[at as usize + 1] = a;
+                self.code[at as usize + 2] = b;
+            }
             NAMED => {
-                let body = nth(heap, d, 2);
-                names.push((nth(heap, d, 1).as_fixnum(), body));
-                d = body;
+                // The body compiles at `at`, so a name within it is `at`;
+                // a body that is itself a name compiles to nothing, and
+                // names nothing within it.
+                self.names.push((nth(heap, d, 1).as_fixnum(), at));
+                let off = self.part(nth(heap, d, 2));
+                self.names.pop();
+                assert!((off as usize) < self.code.len(), "a named description is no bare name");
+                return off;
             }
             NAME => {
                 let n = nth(heap, d, 1).as_fixnum();
-                d = names.iter().rev().find(|(m, _)| *m == n).expect("a name is bound outside it").1;
+                return self.names.iter().rev().find(|(m, _)| *m == n).expect("a name is bound outside it").1;
             }
-            _ => return d,
+            c => unreachable!("no description has code {c}"),
+        }
+        at
+    }
+}
+
+/// Description `d` compiled: its plan's bytes, its tags. The plan starts at
+/// offset 0, or names it.
+fn compile(heap: &Heap, d: Value) -> (Vec<u8>, Vec<Value>) {
+    let mut c = Compiler { heap, code: vec![0], tags: Vec::new(), names: Vec::new() };
+    let start = c.part(d);
+    c.code[0] = start;
+    (c.code.iter().flat_map(|w| w.to_le_bytes()).collect(), c.tags)
+}
+
+/// A compiled description, as read: its words, its tags.
+struct Plan<'h> {
+    code: &'h [u8],
+    tags: Tags<'h>,
+}
+
+/// A plan's tags: a table's vector of them, or, for `same_key`, made for
+/// the call, which collects nothing while they are held.
+enum Tags<'h> {
+    Table(Value),
+    Made(&'h [Value]),
+}
+
+impl Plan<'_> {
+    /// Table `t`'s plan, read with no look at its header.
+    #[inline]
+    fn of(heap: &Heap, t: Value) -> Plan<'_> {
+        let len = heap.bloblet_slot(t, PLAN_BYTES).as_fixnum() as usize;
+        Plan { code: heap.bloblet_suffix_prefix(t, len), tags: Tags::Table(heap.bloblet_slot(t, TAGS)) }
+    }
+
+    /// Tag `i`.
+    fn tag(&self, heap: &Heap, i: u32) -> Value {
+        match self.tags {
+            Tags::Table(v) => heap.obj_ref(v, i as usize),
+            Tags::Made(tags) => tags[i as usize],
+        }
+    }
+
+    #[inline]
+    fn at(&self, i: u32) -> u32 {
+        let i = 4 * i as usize;
+        u32::from_le_bytes(self.code[i..i + 4].try_into().expect("a plan's word is four bytes"))
+    }
+
+    fn start(&self) -> u32 {
+        self.at(0)
+    }
+
+    /// The offset of sum `s`'s arm of `tag`.
+    fn arm(&self, heap: &Heap, s: u32, tag: Value) -> u32 {
+        for i in 0..self.at(s + 1) {
+            if self.tag(heap, self.at(s + 2 + 2 * i)) == tag {
+                return self.at(s + 3 + 2 * i);
+            }
+        }
+        unreachable!("a sum's tag is its type's")
+    }
+
+    /// `v`'s hash as the part at `p` describes it, a part compared whole
+    /// hashed here, with no call: a list's or product's items, mostly.
+    #[inline(always)]
+    fn part_hash(&self, heap: &Heap, p: u32, v: Value) -> u64 {
+        match self.at(p) as i64 {
+            c @ BY_IDENTITY..=BY_BYTEVECTOR => fold(0, whole_hash(heap, c, v)),
+            _ => self.hash(heap, p, v),
+        }
+    }
+
+    /// Whether `a` and `b` are one key as the part at `p` describes them,
+    /// as `part_hash` hashes.
+    #[inline(always)]
+    fn part_same(&self, heap: &Heap, p: u32, a: Value, b: Value) -> bool {
+        a == b
+            || match self.at(p) as i64 {
+                c @ BY_IDENTITY..=BY_BYTEVECTOR => same_whole(heap, c, a, b),
+                _ => self.same(heap, p, a, b),
+            }
+    }
+
+    /// `v`'s hash as the part at `p` describes it.
+    fn hash(&self, heap: &Heap, p: u32, v: Value) -> u64 {
+        let (mut p, mut v, mut h) = (p, v, 0u64);
+        loop {
+            match self.at(p) as i64 {
+                c @ BY_IDENTITY..=BY_BYTEVECTOR => return fold(h, whole_hash(heap, c, v)),
+                PRODUCT => {
+                    // Each field but the last; the last in turn, as a loop.
+                    let n = self.at(p + 1);
+                    if n == 0 {
+                        return h;
+                    }
+                    for i in 0..n - 1 {
+                        h = fold(h, self.part_hash(heap, self.at(p + 2 + i), heap.bloblet_value(v, i as usize)));
+                    }
+                    (p, v) = (self.at(p + 1 + n), heap.bloblet_value(v, n as usize - 1));
+                }
+                SUM => {
+                    let tag = heap.bloblet_value(v, 0);
+                    h = fold(h, name_hash(heap, tag));
+                    (p, v) = (self.arm(heap, p, tag), heap.bloblet_value(v, 1));
+                }
+                PAIR if v.is_pair() => {
+                    h = fold(h, self.part_hash(heap, self.at(p + 1), heap.car(v)));
+                    (p, v) = (self.at(p + 2), heap.cdr(v));
+                }
+                PAIR => return fold(h, v.raw()),
+                c => unreachable!("no plan has code {c}"),
+            }
+        }
+    }
+
+    /// Whether `a` and `b` are one key as the part at `p` describes them.
+    fn same(&self, heap: &Heap, p: u32, a: Value, b: Value) -> bool {
+        let (mut p, mut a, mut b) = (p, a, b);
+        loop {
+            if a == b {
+                return true;
+            }
+            match self.at(p) as i64 {
+                c @ BY_IDENTITY..=BY_BYTEVECTOR => return same_whole(heap, c, a, b),
+                PRODUCT => {
+                    let n = self.at(p + 1);
+                    if n == 0 {
+                        return true;
+                    }
+                    for i in 0..n - 1 {
+                        let i_ = i as usize;
+                        if !self.part_same(heap, self.at(p + 2 + i), heap.bloblet_value(a, i_), heap.bloblet_value(b, i_)) {
+                            return false;
+                        }
+                    }
+                    let last = n as usize - 1;
+                    (p, a, b) = (self.at(p + 1 + n), heap.bloblet_value(a, last), heap.bloblet_value(b, last));
+                }
+                SUM => {
+                    let tag = heap.bloblet_value(a, 0);
+                    if tag != heap.bloblet_value(b, 0) {
+                        return false;
+                    }
+                    (p, a, b) = (self.arm(heap, p, tag), heap.bloblet_value(a, 1), heap.bloblet_value(b, 1));
+                }
+                PAIR if a.is_pair() && b.is_pair() => {
+                    if !self.part_same(heap, self.at(p + 1), heap.car(a), heap.car(b)) {
+                        return false;
+                    }
+                    (p, a, b) = (self.at(p + 2), heap.cdr(a), heap.cdr(b));
+                }
+                PAIR => return false,
+                c => unreachable!("no plan has code {c}"),
+            }
         }
     }
 }
@@ -158,59 +393,17 @@ fn name_hash(heap: &Heap, sym: Value) -> u64 {
     heap.obj_ref(sym, 1).as_fixnum() as u64
 }
 
-/// `v`'s hash as `d` describes it.
-fn hash(heap: &Heap, d: Value, v: Value, names: &mut Vec<(i64, Value)>) -> u64 {
-    let (mut d, mut v, mut h) = (d, v, 0u64);
-    loop {
-        d = resolve(heap, d, names);
-        if d.is_fixnum() {
-            return fold(h, whole_hash(heap, d.as_fixnum(), v));
-        }
-        match code(heap, d) {
-            PRODUCT => {
-                // Each field but the last; the last in turn, as a loop.
-                let mut parts = heap.cdr(d);
-                if !parts.is_pair() {
-                    return h;
-                }
-                let mut i = 0;
-                while heap.cdr(parts).is_pair() {
-                    h = fold(h, hash(heap, heap.car(parts), heap.bloblet_value(v, i), names));
-                    parts = heap.cdr(parts);
-                    i += 1;
-                }
-                (d, v) = (heap.car(parts), heap.bloblet_value(v, i));
-            }
-            SUM => {
-                let tag = heap.bloblet_value(v, 0);
-                h = fold(h, name_hash(heap, tag));
-                (d, v) = (arm(heap, d, tag), heap.bloblet_value(v, 1));
-            }
-            PAIR if v.is_pair() => {
-                h = fold(h, hash(heap, nth(heap, d, 1), heap.car(v), names));
-                (d, v) = (nth(heap, d, 2), heap.cdr(v));
-            }
-            PAIR => return fold(h, v.raw()),
-            c => unreachable!("no description has code {c}"),
-        }
-    }
-}
-
-/// The description of sum description `d`'s arm of `tag`.
-fn arm(heap: &Heap, d: Value, tag: Value) -> Value {
-    let mut arms = heap.cdr(d);
-    while arms.is_pair() {
-        let a = heap.car(arms);
-        if heap.car(a) == tag {
-            return nth(heap, a, 1);
-        }
-        arms = heap.cdr(arms);
-    }
-    unreachable!("a sum's tag is its type's")
-}
-
 /// `v`'s hash, compared whole as code `c` says.
+#[inline]
 fn whole_hash(heap: &Heap, c: i64, v: Value) -> u64 {
+    if c == BY_IDENTITY || (c == BY_VALUE && (v.is_fixnum() || v.is_immediate())) {
+        return v.raw();
+    }
+    whole_hash_boxed(heap, c, v)
+}
+
+/// `whole_hash` of an object compared by value or contents.
+fn whole_hash_boxed(heap: &Heap, c: i64, v: Value) -> u64 {
     match c {
         BY_IDENTITY => v.raw(),
         BY_VALUE if v.is_fixnum() || v.is_immediate() => v.raw(),
@@ -223,52 +416,6 @@ fn whole_hash(heap: &Heap, c: i64, v: Value) -> u64 {
         BY_UTF8 => heap.utf8_text(v).iter().fold(0x58, |h, x| fold(h, u64::from(*x))),
         BY_BYTEVECTOR => (0..heap.bytevector_len(v)).fold(0x59, |h, i| fold(h, u64::from(heap.bytevector_ref(v, i)))),
         c => unreachable!("no description has code {c}"),
-    }
-}
-
-/// Whether `a` and `b` are one key as `d` describes them.
-fn same(heap: &Heap, d: Value, a: Value, b: Value, names: &mut Vec<(i64, Value)>) -> bool {
-    let (mut d, mut a, mut b) = (d, a, b);
-    loop {
-        if a == b {
-            return true;
-        }
-        d = resolve(heap, d, names);
-        if d.is_fixnum() {
-            return same_whole(heap, d.as_fixnum(), a, b);
-        }
-        match code(heap, d) {
-            PRODUCT => {
-                let mut parts = heap.cdr(d);
-                if !parts.is_pair() {
-                    return true;
-                }
-                let mut i = 0;
-                while heap.cdr(parts).is_pair() {
-                    if !same(heap, heap.car(parts), heap.bloblet_value(a, i), heap.bloblet_value(b, i), names) {
-                        return false;
-                    }
-                    parts = heap.cdr(parts);
-                    i += 1;
-                }
-                (d, a, b) = (heap.car(parts), heap.bloblet_value(a, i), heap.bloblet_value(b, i));
-            }
-            SUM => {
-                let tag = heap.bloblet_value(a, 0);
-                if tag != heap.bloblet_value(b, 0) {
-                    return false;
-                }
-                (d, a, b) = (arm(heap, d, tag), heap.bloblet_value(a, 1), heap.bloblet_value(b, 1));
-            }
-            PAIR if a.is_pair() && b.is_pair() => {
-                if !same(heap, nth(heap, d, 1), heap.car(a), heap.car(b), names) {
-                    return false;
-                }
-                (d, a, b) = (nth(heap, d, 2), heap.cdr(a), heap.cdr(b));
-            }
-            PAIR => return false,
-            c => unreachable!("no description has code {c}"),
-        }
     }
 }
 
@@ -299,19 +446,27 @@ fn same_whole(heap: &Heap, c: i64, a: Value, b: Value) -> bool {
 }
 
 /// Whether `a` and `b` are one key as description `keys` says: FX-26's
-/// `eqv?`, which compares as a table of `keys` would.
+/// `eqv?`, which compares as a table of `keys` would, by the same plan.
 pub fn same_key(heap: &Heap, keys: Value, a: Value, b: Value) -> bool {
-    same(heap, keys, a, b, &mut Vec::new())
+    if keys.is_fixnum() {
+        return a == b || same_whole(heap, keys.as_fixnum(), a, b);
+    }
+    let (code, tags) = compile(heap, keys);
+    let plan = Plan { code: &code, tags: Tags::Made(&tags) };
+    plan.same(heap, plan.start(), a, b)
 }
 
 /// `key`'s hash in `t`.
 fn key_hash(heap: &Heap, t: Value, key: Value) -> u64 {
-    hash(heap, heap.bloblet_slot(t, KEYS), key, &mut Vec::new())
+    let plan = Plan::of(heap, t);
+    plan.hash(heap, plan.start(), key)
 }
 
-/// Which of `n` buckets hash `h` is in.
+/// Which of `n` buckets hash `h` is in: `n` is a power of two, 8 doubled
+/// (`make`, `clear`, `set`).
 fn bucket_of(h: u64, n: usize) -> usize {
-    (h % n as u64) as usize
+    debug_assert!(n.is_power_of_two());
+    (h as usize) & (n - 1)
 }
 
 /// An entry's hash, as it is kept: a fixnum's width.
@@ -363,13 +518,13 @@ fn fresh(heap: &mut Heap, t: Value) {
 /// `key`'s hash as kept.
 fn find(heap: &mut Heap, t: Value, key: Value) -> (Option<Value>, Option<Value>, Value) {
     fresh(heap, t);
-    let h = kept(key_hash(heap, t, key));
-    let keys = heap.bloblet_slot(t, KEYS);
+    let plan = Plan::of(heap, t);
+    let h = kept(plan.hash(heap, plan.start(), key));
     let buckets = heap.bloblet_slot(t, BUCKETS);
     let mut before = None;
     let mut e = heap.obj_ref(buckets, bucket_of(h.as_fixnum() as u64, heap.obj_len(buckets)));
     while !e.is_false() {
-        if heap.obj_ref(e, HASH) == h && same(heap, keys, heap.obj_ref(e, KEY), key, &mut Vec::new()) {
+        if heap.obj_ref(e, HASH) == h && plan.same(heap, plan.start(), heap.obj_ref(e, KEY), key) {
             return (Some(e), before, h);
         }
         before = Some(e);
@@ -436,7 +591,9 @@ pub fn count(heap: &Heap, t: Value) -> i64 {
     heap.bloblet_slot(t, COUNT).as_fixnum()
 }
 
-/// `key` given `value` in `t`; the buckets doubled past two entries each.
+/// `key` given `value` in `t`; the buckets doubled past one entry each,
+/// since each step along a chain is a cache miss where a table is large
+/// (`TODO.md` §324, step 4).
 pub fn set(heap: &mut Heap, t: Value, key: Value, value: Value) {
     let (found, _, h) = find(heap, t, key);
     if let Some(e) = found {
@@ -446,7 +603,7 @@ pub fn set(heap: &mut Heap, t: Value, key: Value, value: Value) {
     let n = count(heap, t) + 1;
     heap.set_bloblet_slot(t, COUNT, Value::fixnum(n));
     let size = heap.obj_len(heap.bloblet_slot(t, BUCKETS));
-    if n as usize > 2 * size {
+    if n as usize > size {
         let bigger = heap.make_vector(2 * size, Value::FALSE);
         relink(heap, t, bigger, false);
     }
