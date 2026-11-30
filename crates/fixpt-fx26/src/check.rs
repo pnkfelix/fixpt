@@ -314,6 +314,9 @@ pub struct Generative {
     pub params: Vec<(DVar, Kind)>,
     pub variance: Vec<Variance>,
     pub rep: TyId,
+    /// `#:identity-via-rep` (`TODO.md` §324): its values compare as its
+    /// representation's do (`keys.rs`).
+    pub via_rep: bool,
 }
 
 /// A binding's anchor (`Checker::name_module`), as a module type of it
@@ -427,6 +430,10 @@ pub struct Checker {
     pub(crate) regions_open: std::cell::Cell<bool>,
     /// Every `define-generative`, by number.
     pub(crate) generatives: Vec<Generative>,
+    /// A module's abstract type declared `#:identity-via-rep`, as each
+    /// binding names it (`m..t`, or the module's own while it is checked):
+    /// the type its values compare as (`keys.rs`, `TODO.md` §324).
+    pub(crate) keyed: HashMap<DVar, TyId>,
     /// The generative types whose insides the definition being checked may
     /// see: its own `up-name` and `down-name`.
     pub(crate) transparent: Vec<u32>,
@@ -1482,6 +1489,7 @@ impl Checker {
             fun_apps: HashMap::default(),
             regions_open: std::cell::Cell::new(false),
             generatives: Vec::new(),
+            keyed: HashMap::default(),
             transparent: Vec::new(),
             inside: Vec::new(),
             conversions: Vec::new(),

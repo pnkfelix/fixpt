@@ -293,8 +293,7 @@
           ((not (string=? lop "")) (k-branches-te lop x f args k-synth))
           (else (case op
           (("certify-acyclic") (k-certify x args)) (("certify-length") (k-certify-length x args))
-          (("certify-nat") (k-certify-nat x args k-synth))
-          (("+" "-")
+          (("certify-nat") (k-certify-nat x args k-synth)) (("+" "-")
            (if (k-sc-two? args) (k-nat-arith x op args) (k-synth-app-plain x f args expected)))
           (("cons")
            (let ((r (k-nlist-cons x args expected)))
@@ -963,7 +962,8 @@
              (known (k-vals-known vs (k-unowned (k-named-since named (get k-skolems) nil) ow) a b))
              (popped (set k-skolems named))
              (abs (k-parts-reversed (extract made 1) nil))
-             (t (k-module-type items abs (k-parts-reversed (extract made 2) nil) vs (k-at-of x))))
+             (ds (k-with-keys abs (k-parts-reversed (extract made 2) nil) a b))
+             (t (k-module-type items abs ds vs (k-at-of x))))
         (k-te-masked x (k-members-named t ow a b) (k-union (extract made 4) le)))))
   ;; The same; a module read from a file (`load-module`, M7) seeing only the
   ;; standard environment, what is wrong in it said where it is read.

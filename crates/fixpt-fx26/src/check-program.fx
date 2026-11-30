@@ -32,7 +32,8 @@
        (check-module-rules-types (load-module "fx26:check-module-rules-types.fx"))
        (check-subtype-types (load-module "fx26:check-subtype-types.fx"))
        (reader-types (load-module "fx26:reader-types.fx"))
-       (check-reps-types (load-module "fx26:check-reps-types.fx")))
+       (check-reps-types (load-module "fx26:check-reps-types.fx"))
+       (check-test-facts-types (load-module "fx26:check-test-facts-types.fx")))
   ;; What it is given: the modules of the files before it that it uses.
   (lambda ((check-types (select check-types-types check-types-sig))
            (check-syntax (select check-syntax-types check-syntax-sig))
@@ -59,7 +60,9 @@
            (check-modules-read (select check-modules-read-types check-modules-read-sig))
            (check-print-parts (select check-print-parts-types check-print-parts-sig))
            ;; Its types as reps (`check-reps.fx`).
-           (check-reps (select check-reps-types check-reps-sig)))
+           (check-reps (select check-reps-types check-reps-sig))
+           ;; How keys compare, for `#:identity-via-rep` (`check-program-defs.fx`).
+           (check-test-facts (select check-test-facts-types check-test-facts-sig)))
     ;; Part of it in a file of its own (`check-program-defs.fx`), made of what
     ;; it is given.
     (let ((check-program-defs
@@ -68,7 +71,7 @@
             check-generative check-read-descs check-resolve check-errors check-terminate
             check-print check-letrec check-read check-expect check-modules check-modorder
             check-subst check-synth check-module-rules check-subtype parser check-modules-read
-            check-print-parts)))
+            check-print-parts check-test-facts)))
       (module
 (hide (include check-program-types) (include check-types-types) (include parser-types)
       (include eager-reader-types) (include check-env-types) (include check-resolve-types)

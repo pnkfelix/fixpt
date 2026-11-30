@@ -4,7 +4,7 @@
 //! the same values; and a `tagcase` on the call allocating nothing on each
 //! that compiles (the evaluator written in FX-26 does not), as
 //! `FIXPT_GC_SUMMARY` reports: its entry read in place of the sum. And
-//! `mapping-update!`.
+//! `mapping-update!`; and keys of generative types, `#:identity-via-rep`.
 
 use std::process::Command;
 
@@ -41,9 +41,15 @@ fn path(name: &str) -> String {
 /// What `fixpt --machine machine eval` of program `NAME` says, each line as
 /// far as its type, and the millions of words it allocated.
 fn run(machine: &str, name: &str) -> (Vec<String>, f64) {
+    run_path(machine, &path(name))
+}
+
+/// The same, of the program at `path`.
+fn run_path(machine: &str, path: &str) -> (Vec<String>, f64) {
+    let name = path;
     let out = Command::new(FIXPT)
         .env("FIXPT_GC_SUMMARY", "1")
-        .args(["--machine", machine, "eval", &path(name)])
+        .args(["--machine", machine, "eval", path])
         .output()
         .expect("fixpt runs");
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -74,6 +80,28 @@ fn updates_on_every_machine() {
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || run(m, "mapping-update.fx").0))).collect();
     for (m, t) in runs {
         assert_eq!(t.join().expect("ran"), want, "{m}");
+    }
+}
+
+/// `#:identity-via-rep` (`programs/run/identity-via-rep.fx`): a generative
+/// type keying a mapping at top level, and one through a signature that
+/// says so; and two of a file's module's in a product, `eqv?` on them
+/// (`programs/identity-via-rep/main.fx`, here).
+#[test]
+fn identity_via_rep_on_every_machine() {
+    let main = format!("{}/tests/programs/identity-via-rep/main.fx", env!("CARGO_MANIFEST_DIR"));
+    let runs: Vec<_> = machines()
+        .into_iter()
+        .map(|m| {
+            let main = main.clone();
+            (m, std::thread::spawn(move || [run(m, "identity-via-rep.fx").0, run_path(m, &main).0].concat()))
+        })
+        .collect();
+    for (m, t) in runs {
+        let got = t.join().expect("ran");
+        for want in ["(x none)", "(12 0 1 0)", "40"] {
+            assert!(got.iter().any(|l| l == want), "{m}: no `{want}` in {got:?}");
+        }
     }
 }
 

@@ -482,6 +482,13 @@
    (val k-set-distinct (subr (maxeff (read @globals) spin (read @t) (write @t) (alloc @t))
                              (int) unit))
    (val k-gens (ref (listof k-gen acyclic) @t))
+   (val k-via-gens (ref k-ids @t))
+   (val k-keyed (ref (listof (pairof int int @t) acyclic) @t))
+   (val k-keyed-of (subr kreads (int) int))
+   (val k-keyed-renamed
+        (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
+              (k-parts k-parts k-parts)
+              unit))
    (val k-arrow-parts
         (subr (maxeff (read @globals) spin (read @t)) (int) (listof k-arrow-kind acyclic)))
    (val k-raw (subr (maxeff (read @globals) spin (read @t)) (int) k-ty))

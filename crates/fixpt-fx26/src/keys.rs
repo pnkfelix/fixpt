@@ -15,11 +15,17 @@
 //! What is derived is the description `fixpt_runtime::eqtable` reads, a
 //! constant (its comment says how it is written).
 
-use crate::ast::{D, Exp, ExpId, Region, Ty, TyId};
+use crate::ast::{D, DVar, Exp, ExpId, Region, Ty, TyId};
 use crate::check::Checker;
 use crate::error::{FxError, R};
 use crate::heap_syn::Syn;
 use fixpt_read::{Num, Span, Sym};
+
+/// The prefix of the component of a module's type that says how its
+/// abstract type `t`, declared `#:identity-via-rep`, compares: `%keys-t`, a
+/// transparent component, its representation (`TODO.md` §324). A module
+/// that has it is one without it too, by width.
+pub(crate) const KEYS_PREFIX: &str = "%keys-";
 
 /// A key's description, as `fixpt_runtime::eqtable` reads it.
 enum Desc {
@@ -186,10 +192,69 @@ impl Checker {
                 Ok(Desc::Whole(BY_VALUE))
             }
             Ty::Subr { .. } | Ty::AllOf(_) | Ty::Composable { .. } => refused(self, "a procedure"),
+            // Abstract, declared `#:identity-via-rep`: as its representation.
+            Ty::Var(v) if let Some(&rep) = self.keyed.get(&v) => self.key_desc(rep, whole, walk, span),
+            Ty::Named { which, ref args } if args.is_empty() && self.generatives.get(which as usize).is_some_and(|g| g.via_rep) => {
+                let rep = self.generatives[which as usize].rep;
+                self.key_desc(rep, whole, walk, span)
+            }
             Ty::Var(_) => refused(self, "a type variable"),
             Ty::Named { .. } => refused(self, "abstract, or of no comparison yet"),
             _ => refused(self, "of no comparison yet"),
         }
+    }
+
+    /// The `define-generative` just made, said `#:identity-via-rep`
+    /// (`TODO.md` §324): its values compare as its representation's,
+    /// wherever the type is seen; so its representation must be compared,
+    /// with no part by identity (whose region an importer would write), and
+    /// it must have no parameters (whose own comparisons it would need).
+    pub(crate) fn generative_via_rep(&mut self, span: Span) -> R<()> {
+        let g = self.generatives.len() - 1;
+        if !self.generatives[g].params.is_empty() {
+            return Err(FxError::at(span, "`#:identity-via-rep`: a generative type of parameters, not yet"));
+        }
+        let rep = self.generatives[g].rep;
+        self.via_rep_checked(rep, span)?;
+        self.generatives[g].via_rep = true;
+        Ok(())
+    }
+
+    /// A module's abstract type `name`, its variable `var`, said
+    /// `#:identity-via-rep`: noted as comparing as `rep`, and the component
+    /// its module's type has to say so, `(%keys-name rep)` (`KEYS_PREFIX`),
+    /// which each binding of the module reads (`modules.rs`'s
+    /// `name_module`, `path_opened`).
+    pub(crate) fn abs_via_rep(&mut self, name: Sym, var: DVar, rep: TyId, span: Span) -> R<(Sym, TyId)> {
+        if matches!(self.arena.get(rep), Ty::Lam { .. }) {
+            return Err(FxError::at(span, "`#:identity-via-rep`: a generative type of parameters, not yet"));
+        }
+        self.via_rep_checked(rep, span)?;
+        self.keyed.insert(var, rep);
+        let key = self.interner.intern(&format!("{KEYS_PREFIX}{}", self.interner.name(name)));
+        Ok((key, rep))
+    }
+
+    /// The abstract types `abs` of a module's type, renamed `fresh` for a
+    /// binding of it, its components `descs` already renamed: each one said
+    /// `#:identity-via-rep` noted as comparing as its component says.
+    pub(crate) fn keyed_renamed(&mut self, abs: &[(Sym, DVar)], fresh: &[DVar], descs: &[(Sym, TyId)]) {
+        for ((a, _), w) in abs.iter().zip(fresh) {
+            let key = format!("{KEYS_PREFIX}{}", self.interner.name(*a));
+            if let Some((_, t)) = descs.iter().find(|(d, _)| self.interner.name(*d) == key) {
+                self.keyed.insert(*w, *t);
+            }
+        }
+    }
+
+    /// That `rep` is compared, no part by identity.
+    fn via_rep_checked(&mut self, rep: TyId, span: Span) -> R<()> {
+        let mut walk = Walk { inside: Vec::new(), regions: Vec::new(), what: "#:identity-via-rep" };
+        self.key_desc(rep, rep, &mut walk, span)?;
+        if !walk.regions.is_empty() {
+            return Err(FxError::at(span, "`#:identity-via-rep`: a part compared by identity, not yet (an importer would write its region)"));
+        }
+        Ok(())
     }
 
     /// A part at region `r` compared by identity: `r` noted.

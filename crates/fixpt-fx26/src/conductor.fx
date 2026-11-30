@@ -315,7 +315,7 @@
            check-terminate check-print check-letrec check-read
            check-expect check-modules check-modorder check-subst
            check-synth check-module-rules check-subtype parser-module check-modules-read
-           check-print-parts check-reps))
+           check-print-parts check-reps check-test-facts))
          ;; The object layout, generated from the heap's table.
          (layout (load-module "fx26:layout.fx"))
          ;; The standard operations, generated from the lowering's table.

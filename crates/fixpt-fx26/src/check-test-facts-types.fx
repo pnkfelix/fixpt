@@ -4,7 +4,7 @@
 
 ;; The types these use, from the files that define them.
 (hide (define check-types-types (load-module "fx26:check-types-types.fx")))
-(import check-types-types (type k-cert-len k-props k-size kxs k-te k-specs k-eff))
+(import check-types-types (type k-cert-len k-props k-size kxs k-te k-specs k-eff k-parts))
 (hide (define check-print-types (load-module "fx26:check-print-types.fx")))
 (define-type k-size-fact (select check-print-types k-size-fact))
 ;; What a test shows when it holds, and when not.
@@ -57,6 +57,16 @@
                                      (int int int)
                                      int))
                        k-eff))
+            (val k-generative-via-rep
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
+                               spin)
+                       (int int int)
+                       unit))
+            (val k-with-keys
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
+                               spin)
+                       (k-parts k-parts int int)
+                       k-parts))
             (val k-eqv-keys
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
                                spin)

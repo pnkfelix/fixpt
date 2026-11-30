@@ -8,6 +8,7 @@
 ;; The types it names, from the files that define them.
 (hide (define parser-types ((proj (load-module "fx26:parser-types.fx") @s @e @m @c @p))))
 (define-type exp (select parser-types exp))
+(define-type syn (select parser-types syn))
 (hide (define check-types-types (load-module "fx26:check-types-types.fx")))
 (define-type k-binders (select check-types-types k-binders))
 (hide (define check-modules-types (load-module "fx26:check-modules-types.fx")))
@@ -52,4 +53,6 @@
                  (subr (maxeff (alloc @t) (goto @z) (read @globals) (read @s) (read @t) (write @t)
                                spin)
                        (kx symbol int k-names int int)
-                       unit))))
+                       unit))
+            (val k-via-rep? (subr (maxeff (read @globals) spin) (syn) bool))
+            (val k-via-rep-inner (subr (maxeff (read @globals) spin) (syn) syn))))

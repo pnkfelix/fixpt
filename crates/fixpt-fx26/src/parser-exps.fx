@@ -15,7 +15,7 @@
 (define forms-module ((proj (load-module "fx26:parser-forms.fx") rs re rm rc rp)))
 (import forms-module process-form given-form processes input-items item-form? run-item run-count
         datum-form fresh-name written-relied relied-word? generative-conversions with-module
-        mapping-update-exp session-commit-exp)
+        mapping-update-exp session-commit-exp via-rep-wrapped)
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type data syn))
 (define syn->datum (with parser-module syn->datum))
@@ -804,9 +804,8 @@
                       (name (syn-symbol (if params? (car hs) head)))
                       (up (identity-at (syn-start f) (syn-end f)))
                       (down (identity-at (syn-start f) (syn-end f)))
-                      (ts (if params?
-                              (the syns-a (list (nth parts 2) head))
-                              (one-syn (nth parts 2)))))
+                      (rep (via-rep-wrapped (drop parts 3) (nth parts 2)))
+                      (ts (if params? (the syns-a (list rep head)) (one-syn rep))))
                  (product (1 0)
                           (2 (the names (cons name (generative-conversions pfail-at (drop parts 3)
                                                                            name f))))

@@ -824,6 +824,34 @@
 (define k-std-binding? (subr (maxeff (read @globals) spin (read @t)) (symbol int) bool)
   (lambda (s t) (and (>= t 0) (= (k-std-type s) t))))
 (define k-gens (ref (listof k-gen acyclic) @t) (new nil))
+;; `#:identity-via-rep` (`TODO.md` §324): the generative types so said; and
+;; each module's abstract type so said, as each binding names it, with the
+;; type its values compare as (`k-key-desc`; Rust's `Generative::via_rep`,
+;; `Checker::keyed`).
+(define k-via-gens (ref k-ids @t) (new nil))
+(define k-keyed (ref (listof (pairof int int @t) acyclic) @t) (new nil))
+(define k-keyed-of (subr kreads (int) int)
+  (lambda (v) (k-keyed-in (get k-keyed) v)))
+(define k-keyed-in (subr kreads ((listof (pairof int int @t) acyclic) int) int)
+  (lambda (l v)
+    (cond ((null? l) -1) ((= (car (car l)) v) (cdr (car l))) (else (k-keyed-in (cdr l) v)))))
+;; Of a module's abstract types `abs`, renamed `fresh` for a binding, its
+;; components `ds` renamed too: each said `#:identity-via-rep` noted as
+;; comparing as its component `%keys-t` says (Rust's `keyed_renamed`).
+(define k-keyed-renamed (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
+                              (k-parts k-parts k-parts) unit)
+  (lambda (abs fresh ds)
+    (if (or (null? abs) (null? fresh))
+        #u
+        (let ((t (k-keys-component
+                  ds (string-append "%keys-" (symbol->string (extract (car abs) 1))))))
+          (begin (if (< t 0) #u (set k-keyed (cons (cons (extract (car fresh) 2) t) (get k-keyed))))
+                 (k-keyed-renamed (cdr abs) (cdr fresh) ds))))))
+(define k-keys-component (subr kreads (k-parts string) int)
+  (lambda (ds n)
+    (cond ((null? ds) -1)
+          ((string=? (symbol->string (extract (car ds) 1)) n) (extract (car ds) 2))
+          (else (k-keys-component (cdr ds) n)))))
 (define k-ngens (ref int @t) (new 0))
 (define k-gen-of (subr kreads (int) k-gen)
   (lambda (g) (k-nth (get k-gens) (- (- (get k-ngens) 1) g))))

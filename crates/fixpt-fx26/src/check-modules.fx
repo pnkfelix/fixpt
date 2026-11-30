@@ -174,6 +174,8 @@
             ;; made, at `k-depth`, as each caller makes it.
             (else
              (let* ((r (k-rename-abs (string-append n "..") abs))
+                    (ds1 (k-subst-each ds (extract r 2)))
+                    (keyed (k-keyed-renamed abs (extract r 1) ds1))
                     (vs1 (k-subst-each vs (extract r 2)))
                     (anchor (if holds (k-new-anchor n) -1))
                     ;; Each member a later one names, and what that one says
@@ -185,7 +187,7 @@
                                     (k-path-opened anchor (k-cat3 n "." (symbol->string x)) (list x)
                                                    t)))))
                     (named (k-ty-push
-                            (ty-module (extract r 1) (k-subst-each ds (extract r 2)) vs2))))
+                            (ty-module (extract r 1) ds1 vs2))))
                (begin (if (< anchor 0) #u (k-anchor! named anchor n)) named))))))
       (else y t))))
 (define k-new-anchor (->* (string) int)
@@ -203,7 +205,9 @@
     (tagcase (k-get (k-resolve t))
       (ty-module (abs ds vs)
         (let* ((made (k-path-made anchor path steps abs)) (m (k-path-made-map abs made))
-               (shown (append (k-abs-shown made nil) (k-subst-each ds m)))
+               (ds1 (k-subst-each ds m))
+               (keyed (k-keyed-renamed abs made ds1))
+               (shown (append (k-abs-shown made nil) ds1))
                (vs2 (k-members-closed-by
                      (k-subst-each vs m)
                      (lambda ((x symbol) (t int))

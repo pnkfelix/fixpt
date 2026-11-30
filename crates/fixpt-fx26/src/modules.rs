@@ -540,7 +540,10 @@ impl Checker {
                 self.env.set_ty(base + k, declared[k]);
             }
         }
-        // The values each item has, at its type, in written order.
+        // The values each item has, at its type, in written order; the
+        // components `#:identity-via-rep` makes first, as the checker written
+        // in FX-26 puts them (`k-with-keys`).
+        let mut keys = 0;
         for (i, item) in items.iter().enumerate() {
             if early.contains(&i) {
                 continue;
@@ -548,7 +551,7 @@ impl Checker {
             match item.clone() {
                 // Its representation seen only through its own conversions,
                 // which stay inside the module.
-                ModItem::Abs { name, var, rep, up, down, up_fn, down_fn } => {
+                ModItem::Abs { name, var, rep, up, down, up_fn, down_fn, via_rep } => {
                     // A type constructor's representation is a `dlambda` of
                     // its parameters: its conversions are polymorphic in
                     // them, as FX-91's at a higher kind (`crate::kinds`).
@@ -587,6 +590,10 @@ impl Checker {
                     self.env.push((up, up_t));
                     self.env.push((down, down_t));
                     abs.push((name, var));
+                    if via_rep {
+                        descs.insert(keys, self.abs_via_rep(name, var, rep, span)?);
+                        keys += 1;
+                    }
                 }
                 ModItem::Desc { name, ty } => descs.push((name, self.resolve_selects(ty, span)?)),
                 ModItem::Val { name, .. } if lambdas.iter().any(|(n, _, _, at)| *n == name && *at == i) => {}
@@ -1136,7 +1143,9 @@ impl Checker {
             map.insert(*v, self.var_desc(w));
             fresh.push((*a, w));
         }
-        let descs = descs.iter().map(|(d, x)| (*d, self.subst(*x, &map))).collect();
+        let descs: Vec<(Sym, TyId)> = descs.iter().map(|(d, x)| (*d, self.subst(*x, &map))).collect();
+        let ws: Vec<DVar> = fresh.iter().map(|(_, w)| *w).collect();
+        self.keyed_renamed(&abs, &ws, &descs);
         let vals: Vec<(Sym, TyId)> = vals.iter().map(|(x, y)| (*x, self.subst(*y, &map))).collect();
         // Bound as long as the binding, as its own names are.
         let anchor = holds.then(|| {
@@ -2066,6 +2075,8 @@ impl Checker {
             shown.push((*a, self.arena.ty(Ty::Var(*w))));
         }
         shown.extend(descs.iter().map(|(d, y)| (*d, self.subst(*y, &map))));
+        let renamed: Vec<(Sym, TyId)> = shown[abs.len()..].to_vec();
+        self.keyed_renamed(&abs, &made, &renamed);
         let vals: Vec<(Sym, TyId)> = vals.iter().map(|(y, z)| (*y, self.subst(*z, &map))).collect();
         let vals = self.members_closed_by(&vals, &mut |c, x, t| {
             let mut deeper = steps.to_vec();

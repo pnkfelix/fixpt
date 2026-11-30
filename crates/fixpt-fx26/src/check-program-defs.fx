@@ -38,7 +38,8 @@
        (check-synth-types (load-module "fx26:check-synth-types.fx"))
        (check-module-rules-types (load-module "fx26:check-module-rules-types.fx"))
        (check-subtype-types (load-module "fx26:check-subtype-types.fx"))
-       (reader-types (load-module "fx26:reader-types.fx")))
+       (reader-types (load-module "fx26:reader-types.fx"))
+       (check-test-facts-types (load-module "fx26:check-test-facts-types.fx")))
   ;; What it is given: the modules of the files before it that it uses.
   (lambda ((check-types (select check-types-types check-types-sig))
            (check-syntax (select check-syntax-types check-syntax-sig))
@@ -63,13 +64,15 @@
            (check-subtype (select check-subtype-types check-subtype-sig))
            (parser (select reader-types parser-sig))
            (check-modules-read (select check-modules-read-types check-modules-read-sig))
-           (check-print-parts (select check-print-parts-types check-print-parts-sig)))
+           (check-print-parts (select check-print-parts-types check-print-parts-sig))
+           (check-test-facts (select check-test-facts-types check-test-facts-sig)))
     (module
 (hide (include check-program-types) (include check-types-types) (include parser-types)
       (include eager-reader-types) (include check-env-types) (include check-resolve-types)
       (include check-terminate-types) (include check-subst-types) (include check-print-types))
 ;; The types it uses of the files before it.
 ;; What it uses of the modules it is given: all of each, hidden.
+(hide (define k-generative-via-rep (with check-test-facts k-generative-via-rep)))
 (hide (include check-types) (include check-syntax) (include check-env) (include check-proofs)
       (include check-rules) (include check-generative) (include check-read-descs)
       (include check-errors) (include check-terminate) (include check-print-parts)
@@ -227,12 +230,16 @@
         (let ((n (k-name-of name "expected a name")))
           (begin (k-check-convention form) (k-push-desc n (ds-conv (cv-native))))))
       (t-define-generative (head rep ns a b)
-        (let* ((name (k-define-generative head rep))
+        (let* ((via (k-via-rep? rep))
+               (name (k-define-generative head (if via (k-via-rep-inner rep) rep)))
                (g (- (get k-ngens) 1)))
-          ;; Only its own conversions, which follow, see inside it: named
-          ;; as the form names them (`generative-conversions`).
-          (set k-inside (cons (cons (car (cdr ns)) g)
-                              (cons (cons (car ns) g) (get k-inside))))))
+          (begin
+            ;; Said `#:identity-via-rep` (`TODO.md` §324).
+            (if via (k-generative-via-rep g a b) #u)
+            ;; Only its own conversions, which follow, see inside it: named
+            ;; as the form names them (`generative-conversions`).
+            (set k-inside (cons (cons (car (cdr ns)) g)
+                                (cons (cons (car ns) g) (get k-inside)))))))
       (else y #u))))
 
 (define k-declare-each (->* (k-tops) unit)

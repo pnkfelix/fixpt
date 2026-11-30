@@ -771,7 +771,7 @@ impl Im<'_, '_> {
         let (key, name) = (k.key, self.c.interner.intern(&k.name));
         let which = self.c.generatives.len() as u32;
         let slot = self.c.arena.ty(Ty::Link(None));
-        self.c.generatives.push(crate::check::Generative { name, params, variance, rep: slot });
+        self.c.generatives.push(crate::check::Generative { name, params, variance, rep: slot, via_rep: false });
         self.gens.insert(key, which);
         let rep = self.ty(Self::child(*node.args.get(n + 1).ok_or("a generative type of no representation")?)?)?;
         self.c.arena.set_link(slot, rep);

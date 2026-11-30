@@ -9,7 +9,7 @@
 (define parser-exps-module ((proj (load-module "fx26:parser-exps.fx") rs re rm rc rp)))
 (define parser-module (with parser-exps-module parser-module))
 (define forms-module (with parser-exps-module forms-module))
-(import forms-module generative-conversions)
+(import forms-module generative-conversions via-rep-wrapped)
 (define parser-ids-module (with parser-module parser-ids-module))
 (import parser-ids-module walk-of number-form walk-state walk-count walk-given walk-wrong
         walk-done! (type seen))
@@ -184,7 +184,8 @@
                  (identity (e-lambda (the param-list (cons x nil)) (e-var 'x a b 0 0) a b 0 0))
                  (up (gen-conversion (car convs) (conv rep used) identity a b))
                  (down (gen-conversion (car (cdr convs)) (conv used rep) identity a b)))
-            (list (t-define-generative head rep convs a b) up down))))))
+            (list (t-define-generative head (via-rep-wrapped (drop items 3) rep) convs a b)
+                  up down))))))
 
 ;; Each of `xs`, parsed as a top-level form.
 (define parse-each-top (->* (syns-a) top-list)

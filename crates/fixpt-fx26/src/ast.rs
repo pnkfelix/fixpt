@@ -945,7 +945,10 @@ pub enum ModItem {
     /// and a binder of its type; `up-t` and `down-t`, the module's own,
     /// each made by `(lambda (x) x)` (`up_fn`, `down_fn`, spanning the
     /// form), checked as the identity on `rep` and bound at `t`.
-    Abs { name: Sym, var: DVar, rep: TyId, up: Sym, down: Sym, up_fn: ExpId, down_fn: ExpId },
+    /// With `#:identity-via-rep`, `via_rep` (`TODO.md` §324): its values
+    /// compare as its representation's do, a component of the module's type
+    /// saying how (`keys.rs`'s `KEYS_PREFIX`).
+    Abs { name: Sym, var: DVar, rep: TyId, up: Sym, down: Sym, up_fn: ExpId, down_fn: ExpId, via_rep: bool },
     /// `(define-type d T)`: a transparent description.
     Desc { name: Sym, ty: TyId },
     /// `(define x e)` or `(define x T e)`: a value; with `infer`, `(define*

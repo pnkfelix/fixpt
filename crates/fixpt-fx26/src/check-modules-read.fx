@@ -107,6 +107,23 @@
 ;; a base (> 3); not, and why (-1); or not from a file (0 to 3).
 (define k-items-kind (->* (mod-items) int)
   (lambda (items) (if (null? items) 0 (extract (car items) 1))))
+;; Whether representation `s` is `(%identity-via-rep T)`, and `T`: a
+;; generative type said `#:identity-via-rep` (`TODO.md` §324, the parser's
+;; `via-rep-wrapped`).
+(define k-via-rep? (->* (syn) bool)
+  (lambda (s)
+    (tagcase s
+      (lst (xs d a b xpn)
+        (and (not (null? xs)) (not (null? (cdr xs))) (null? (cdr (cdr xs)))
+             (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '%identity-via-rep)))
+      (else y #f))))
+(define k-via-rep-inner (->* (syn) syn)
+  (lambda (s) (tagcase s (lst (xs d a b xpn) (car (cdr xs))) (else y s))))
+;; Whether `n` is a name `#:identity-via-rep` gives, `%keys-t`.
+(define k-keys-name? (->* (symbol) bool)
+  (lambda (n)
+    (let ((s (symbol->string n)))
+      (and (> (string-length s) 6) (string=? (substring s 0 6) "%keys-")))))
 ;; The names a module's item defines as descriptions (`types`), or as values:
 ;; a generative type's name is one, its two conversions (the names after
 ;; it, `generative-conversions`) values; as the Rust checker's
@@ -496,7 +513,17 @@
   ;; (its head after its representation in `ts`), a type constructor: its
   ;; parameters read, then it, a variable of an arrow kind, and its
   ;; representation a `dlambda` of them (`check-kinds.fx`).
+  ;; Said `#:identity-via-rep` (the parser's `via-rep-wrapped`): read without
+  ;; it, its variable noted as comparing as its representation (`k-keyed`),
+  ;; checked when its module's type is made (`k-with-keys`).
   (k-resolve-abstract (->* (k-names syns-a exp-list) k-item)
+    (lambda (ns ts xs)
+      (if (k-via-rep? (car ts))
+          (let ((it (k-resolve-abstract1 ns (cons (k-via-rep-inner (car ts)) (cdr ts)) xs)))
+            (begin (set k-keyed (cons (cons (extract it 3) (car (extract it 4))) (get k-keyed)))
+                   it))
+          (k-resolve-abstract1 ns ts xs))))
+  (k-resolve-abstract1 (->* (k-names syns-a exp-list) k-item)
     (lambda (ns ts xs)
       (if (null? (cdr ts))
           (let* ((v (k-new-dvar-of (car ns) 2))
@@ -524,6 +551,11 @@
       (let ((k (extract it 1)) (ns (extract it 2)) (ts (extract it 3)) (xs (extract it 4)))
         (cond ((or (< k 0) (> k 3)) (k-item-of k ns -1 nil nil))
               ((= k 0) (k-resolve-abstract ns ts xs))
+              ;; `%keys-t`, what `#:identity-via-rep` gives, defined only by it
+              ;; (as the Rust parser's `parse_module_items`).
+              ((and (= k 1) (k-keys-name? (car ns)))
+               (k-sfail "a name `#:identity-via-rep` gives, `%keys-…`, is defined only by it"
+                        (car ts)))
               ;; `(define-effect e E)`: its types the effect and a mark.
               ((and (= k 1) (not (null? (cdr ts))))
                (let ((e (k-parse-effect (car ts))))

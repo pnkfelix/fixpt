@@ -9546,9 +9546,23 @@ Tests: `run/mapping-update.fx` (every machine: counting; a procedure that
 deletes its key, empties the mapping, sets another; operands in order),
 `datum/mapping-update-*.fx`.
 
+**Step 3, done (2026-11-30).** The user's: a flag, named
+`#:identity-via-rep` ("maybe the name needs changing"), not implied by
+`#:unseal` ("we can control the scope of the binding introduced by
+#:unseal. We cannot similarly control scope of #:identity"); in modules,
+option (c), the comparison in the module's type, static ("Yes"), so that a
+module with it is a subtype of one without. Top level: `Generative::via_rep`,
+`k-via-gens`. Modules: the abstract type's component `(desc %keys-t rep)`
+(`KEYS_PREFIX`), first among its components in both checkers; each binding
+and path renaming it notes its variable (`keyed`, `k-keyed`); a `%keys-`
+name defined by no item. The FX-26 parser wraps the representation,
+`(%identity-via-rep T)`, for the checker to find (`via-rep-wrapped`,
+`k-via-rep?`); the expander's kernel takes the trailing keyword;
+`check-test-facts` given to `check-program-defs`. Refused, for now: a
+representation with a part by identity, a type of parameters, a module
+parameter's abstract type.
+
 Next, in order:
-3. `(define-generative lam int … #:identity name)`: a witness comparing
-   as the representation does, exported as the seal is.
 4. Structured keys' cost: profile casing's case (Heist's
    `7-list-keys-*.fx`), then a hash and compare made from the description
    once per mapping, before compiling them in line.

@@ -171,7 +171,7 @@ fn every_field_placed(c: &Checker) {
         // Each read only for an error inside its span: one a check thrown
         // away left is what the same text did. Cleared by `scratch`.
         waits_spun: _,
-        generatives: _, transparent: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
+        generatives: _, keyed: _, transparent: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
         certified_nats: _, certified_lengths: _, narrowed: _, path_narrowed: _, closure_depth: _, pending_unions: _,
         checked_call: _, skolems: _, to_end_sizes: _, module_vars: _, module_anchors: _, module_paths: _, anchored_vars: _, path_steps: _, path_members: _, abstract_funs: _, effect_selects: _,
         with_effect_fallback: _, subst_keep: _, select_map: _, param_map: _, member_map: _, size_facts: _, operator_at: _,
@@ -2189,8 +2189,11 @@ impl Checker {
                 Ok(Top::DefineConvention { name })
             }
             Some("define-generative") => {
-                let (head, rep, seal, unseal) = self.generative_parts(items, form.span())?;
+                let (head, rep, seal, unseal, via_rep) = self.generative_parts_via(items, form.span())?;
                 let name = self.define_generative(&head, &rep)?;
+                if via_rep {
+                    self.generative_via_rep(form.span())?;
+                }
                 // Only its own conversions, which follow, see inside it.
                 let which = crate::ast::last_id(self.generatives.len(), "generative types");
                 let (seal, unseal) = (seal.sym().expect("a name"), unseal.sym().expect("a name"));
@@ -2856,6 +2859,9 @@ impl Checker {
         self.facts.forget_from(arena.exps());
         // A type read from `->*` goes with the rest: its id may be another's.
         self.arrow_star_tys.retain(|t| arena.has_ty(*t));
+        // So with an abstract type said `#:identity-via-rep`: its variable's
+        // number may be another's after the reset (`keys.rs`).
+        self.keyed.retain(|v, t| arena.has_dvar(*v) && arena.has_ty(*t));
         self.arena.reset(arena);
         self.regions_memo.borrow_mut().clear();
         self.fv_memo.clear();

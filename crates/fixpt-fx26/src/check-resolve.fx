@@ -553,6 +553,7 @@
       (set k-waits-spun nil)
       (k-forget-closed-named)
       (set k-gens nil) (set k-ngens 0) (set k-transparent nil) (set k-inside nil)
+      (set k-via-gens nil) (set k-keyed nil)
       (set k-conversions nil) (k-reset-facts)
       (set k-broken nil) (set k-defs nil) (k-def-names-remade!) (set k-runs nil)
       (set k-last-uses nil)

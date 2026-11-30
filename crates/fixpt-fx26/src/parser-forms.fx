@@ -65,7 +65,7 @@
 ;; messages too.
 (define generative-conversions (->* (fails syns-a symbol syn) names)
   (lambda (fail rest n s)
-    (let ((given (gen-named fail rest '%none '%none s)) (t (symbol->string n)))
+    (let ((given (gen-named fail rest '%none '%none #f s)) (t (symbol->string n)))
       (if (null? given)
           (begin (fail-at-syn fail (string-append "a generative type names its conversions, "
                                                   "`#:seal` and `#:unseal`: as they were, "
@@ -76,14 +76,15 @@
           given))))
 (define gen-usage
   (string-append "`(define-generative name type #:seal name #:unseal name)`, or "
-                 "`(define-generative (name (param kind) …) type …)`"))
+                 "`(define-generative (name (param kind) …) type …)`, "
+                 "`#:identity-via-rep` after"))
 (define keyword-named? (->* (syn symbol) bool)
   (lambda (s k)
     (tagcase s (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) k))) (else y #f))))
 ;; The names `rest`'s pairs give, `seal` and `unseal` so far (`%none` if
-;; not): both, or none.
-(define gen-named (->* (fails syns-a symbol symbol syn) names)
-  (lambda (fail rest seal unseal s)
+;; not): both, or none; `#:identity-via-rep` once, if at all (`via`).
+(define gen-named (->* (fails syns-a symbol symbol bool syn) names)
+  (lambda (fail rest seal unseal via s)
     (cond ((null? rest)
            (cond ((and (symbol=? seal '%none) (symbol=? unseal '%none)) (the names nil))
                  ((or (symbol=? seal '%none) (symbol=? unseal '%none))
@@ -92,13 +93,29 @@
                                                    "not yet")
                                s))
                  (else (the names (list seal unseal)))))
+          ((and (keyword-named? (car rest) 'identity-via-rep) (not via))
+           (gen-named fail (cdr rest) seal unseal #t s))
           ((or (null? (cdr rest)) (not (syn-symbol? (car (cdr rest)))))
            (fail-at-syn fail gen-usage (car rest)))
           ((and (keyword-named? (car rest) 'seal) (symbol=? seal '%none))
-           (gen-named fail (cdr (cdr rest)) (syn-symbol (car (cdr rest))) unseal s))
+           (gen-named fail (cdr (cdr rest)) (syn-symbol (car (cdr rest))) unseal via s))
           ((and (keyword-named? (car rest) 'unseal) (symbol=? unseal '%none))
-           (gen-named fail (cdr (cdr rest)) seal (syn-symbol (car (cdr rest))) s))
+           (gen-named fail (cdr (cdr rest)) seal (syn-symbol (car (cdr rest))) via s))
           (else (fail-at-syn fail gen-usage (car rest))))))
+;; A generative type's representation `rep`, `(%identity-via-rep rep)` if
+;; its parts after it, `rest`, say `#:identity-via-rep` (`TODO.md` §324): so
+;; the checker, which reads the representation, finds it said
+;; (`k-unwrap-via-rep`), as the Rust parser's `generative_parts_via`.
+(define via-rep-wrapped (->* (syns-a syn) syn)
+  (lambda (rest rep)
+    (if (gen-via-rep? rest)
+        (let ((a (syn-start rep)) (b (syn-end rep)))
+          (mk-list (list (mk-symbol "%identity-via-rep" a b) rep) a b))
+        rep)))
+(define gen-via-rep? (->* (syns-a) bool)
+  (lambda (rest)
+    (and (not (null? rest))
+         (or (keyword-named? (car rest) 'identity-via-rep) (gen-via-rep? (cdr rest))))))
 ;; `items` as long as `n`, or at least `n`; else `shape` said, through `fail`.
 (define arity (->* (fails syns-a int string int int) unit)
   (lambda (fail items n shape a b) (if (= (len items) n) #u (fail shape a b))))

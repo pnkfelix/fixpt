@@ -649,6 +649,45 @@
 (define k-identity-writes (->* (k-key-region) k-eff)
   (lambda (rg)
     (if (null? rg) nil (cons (a-write (extract (car rg) 1)) (k-identity-writes (cdr rg))))))
+;; `#:identity-via-rep` (`TODO.md` §324), as Rust's `generative_via_rep`: the
+;; generative type `g` just made, at `a`…`b`, its values compared as its
+;; representation's, wherever the type is seen; so its representation must
+;; be compared, no part by identity, and it of no parameters.
+(define k-generative-via-rep (->* (int int int) unit)
+  (lambda (g a b)
+    (let ((gen (k-gen-of g)))
+      (if (not (null? (extract gen 2)))
+          (k-fail "`#:identity-via-rep`: a generative type of parameters, not yet" a b)
+          (begin (k-via-rep-checked (extract gen 4) a b)
+                 (set k-via-gens (cons g (get k-via-gens))))))))
+;; Components `ds` of a module's type, with `(%keys-t rep)` for each of its
+;; abstract types `abs` said `#:identity-via-rep` (`k-keyed`, noted as its items
+;; were read), each checked, at `a`…`b`: as Rust's `abs_via_rep`.
+(define k-with-keys (->* (k-parts k-parts int int) k-parts)
+  (lambda (abs ds a b)
+    (if (null? abs)
+        ds
+        (let* ((rest (k-with-keys (cdr abs) ds a b)) (r (k-keyed-of (extract (car abs) 2))))
+          (if (< r 0)
+              rest
+              (begin
+                (tagcase (k-get (k-resolve r))
+                  (ty-lam (bs body)
+                    (k-fail "`#:identity-via-rep`: a generative type of parameters, not yet" a b))
+                  (else y (k-via-rep-checked r a b)))
+                (cons (product (1 (string->symbol (string-append "%keys-" (symbol->string
+                                                                           (extract (car abs) 1)))))
+                               (2 r))
+                      rest)))))))
+;; That `rep` is compared, no part by identity.
+(define k-via-rep-checked (->* (int int int) unit)
+  (lambda (rep a b)
+    (let* ((what (set k-key-what "#:identity-via-rep")) (p (k-key-desc rep rep nil nil a b)))
+      (if (null? (extract p 3))
+          #u
+          (k-fail (string-append "`#:identity-via-rep`: a part compared by identity, not yet (an "
+                                 "importer would write its region)")
+                  a b)))))
 ;; A region, and the first part at it compared by identity.
 (define-type k-key-at (productof (1 k-region) (2 int)))
 (define-type k-key-region (listof k-key-at acyclic))
@@ -710,6 +749,9 @@
                                (k-key-identity t r rg a b)))
                    (else y (no "of no comparison yet"))))
                 ((or (= g 14) (= g 8)) (no "of no comparison yet"))
+                ;; Said `#:identity-via-rep`: as its representation.
+                ((and (null? ds) (k-has-id? (get k-via-gens) g))
+                 (k-key-desc (extract (k-gen-of g) 4) whole inside rg a b))
                 (else (no "abstract, or of no comparison yet"))))
         (ty-ref (e r) (k-key-mutable t r whole rg a b))
         (ty-icell (e r) (k-key-mutable t r whole rg a b))
@@ -725,7 +767,10 @@
         (ty-subr (e ps r c sp) (no "a procedure"))
         (ty-allof (ms) (no "a procedure"))
         (ty-comp (x y e r o) (no "a procedure"))
-        (ty-var (v) (no "a type variable"))
+        ;; Abstract, said `#:identity-via-rep`: as its representation.
+        (ty-var (v)
+          (let ((r (k-keyed-of v)))
+            (if (< r 0) (no "a type variable") (k-key-desc r whole inside rg a b))))
         (else y (no "of no comparison yet"))))))
 (define k-key-types (->* (k-parts) k-ids)
   (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 2) (k-key-types (cdr ps))))))
