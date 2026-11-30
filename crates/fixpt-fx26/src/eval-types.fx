@@ -71,7 +71,7 @@
   ;; A vector, as a reader makes one in a datum (`datum-list->vector`): its
   ;; elements, in order.
   (o-vec (arrayof val @v))
-  ;; A table (`make-eqtable`): its entries, each a key and its value, and
+  ;; A mapping (`make-mapping`): its entries, each a key and its value, and
   ;; its keys' description, which says how they are told apart (`TODO.md`
   ;; §317, `fixpt_runtime::eqtable`).
   (o-eqt (ref (listof (pairof val val @v) @v) @v) val)

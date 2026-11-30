@@ -142,16 +142,18 @@ fn a_letfreeze_freezes_its_regions_data() {
 }
 
 /// Identity (PLAN.md Q5):  is pure and takes any two values of a
-/// type, frozen data too, where  means only that they are equal. A table
-/// keyed by identity still writes its keys' region, so that no table is
-/// keyed by frozen data, whose lookups would depend on what was shared.
+/// type, frozen data too, where  means only that they are equal. A mapping
+/// keyed by frozen data compares it by structure, never by identity, so its
+/// lookups never depend on what was shared, and only read (`TODO.md` §324).
 #[test]
-fn eq_takes_frozen_data_but_an_eqtable_does_not() {
+fn eq_and_a_mapping_take_frozen_data() {
     let build = "(letfreeze r (the (pairof int (listof int r) r) (cons 1 nil)))";
     assert_eq!(check(&format!("(let ((xs {build})) (eq? xs xs))")), Ok(vec!["bool ! pure".to_string()]));
     assert_eq!(check("(let ((p (the (pairof int int @h) (cons 1 2)))) (eq? p p))"), Ok(vec!["bool ! pure".to_string()]));
-    let t = "(the (eqtable (pairof int (listof int const) const) int const @t) (make-eqtable (pair-identity)))";
-    assert_eq!(check(&format!("(eqtable-has? {t} {build})")), Err("this writes frozen data, whose region is `const`".to_string()));
+    let key = "(pairof int (listof int const) const)";
+    let t = format!("(the (mapping {key} int @t) (make-mapping (identity-of {key})))");
+    let got = check(&format!("(mapping-has? {t} {build})"));
+    assert!(got.as_ref().is_ok_and(|v| v.iter().all(|l| !l.contains("write"))), "{got:?}");
 }
 
 /// F13 (`docs/research/soundness-findings.md`): a `data` binder is data at a

@@ -600,26 +600,22 @@
 ;; `(identity-of T)` (`TODO.md` §317), read as `((proj %identity-of T) '0)`:
 ;; how a table compares keys of type `T`, a description (`fixpt_runtime::eqtable`
 ;; says how it is written) noted at the operand, for the compilers to make it
-;; the constant there (`n-keys`); and the call's operator `f`, given the region
-;; of the parts compared by identity, if any, so that the table writes it.
-;; Whatever a program writes there. As Rust's `keys.rs`, and alike.
+;; the constant there (`n-keys`), whatever a program writes there; and the
+;; writes of the call, `f`: of each region of a part compared by identity
+;; (`TODO.md` §324), so that no witness compares frozen data so. As Rust's
+;; `keys.rs`, and alike.
 (define-type k-resolver
   (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z) spin)
         (int int int)
         int))
-(define k-identity-of (->* (kx kxs k-resolver) kx)
+(define k-identity-of (->* (kx kxs k-resolver) k-eff)
   (lambda (f args resolve)
     (tagcase f
       (x-proj (body ds a b abk abkr)
-        (if (string=? (k-std-op body) "%identity-of")
-            (k-identity-made f f ds nil args resolve a b)
-            (tagcase body
-              (x-proj (op inner a1 b1 k1 kr1)
-                (if (string=? (k-std-op op) "%identity-of")
-                    (k-identity-made f body inner ds args resolve a b)
-                    f))
-              (else y f))))
-      (else y f))))
+        (if (and (string=? (k-std-op body) "%identity-of") (= (k-length ds) 1))
+            (k-identity-made (car ds) args resolve a b)
+            nil))
+      (else y nil))))
 ;; `(eqv? a b)`, read as `(%eqv? '(0) a b)`, call `x`: its first operand noted the
 ;; description of `k`, the type the call is instantiated at, whatever a program
 ;; wrote there. As Rust's `eqv_keys`.
@@ -634,41 +630,25 @@
       (else y #u))))
 ;; What a description is derived for, as its refusals name it.
 (define k-key-what (ref string @t) (new "identity-of"))
-;; Of `f`, `(proj %identity-of T)` (`inner`, of `ds`) or that given a region
-;; (`given`, none or one): its description noted, and `f` as it should be.
-(define k-identity-made (->* (kx kx k-descs k-descs kxs k-resolver int int) kx)
-  (lambda (f inner ds given args resolve a b)
-    (if (or (null? ds) (not (null? (cdr ds))))
-        f
-        (tagcase (car ds)
-          (dt (t0)
-            (if (not (= (k-length args) 1))
-                (k-fail "`(identity-of type)`" a b)
-                (let* ((t (resolve t0 a b)) (what (set k-key-what "identity-of"))
-                       (p (k-key-desc t t nil nil a b)) (rg (extract p 3)))
-                  (begin
-                    (set k-extracts
-                         (cons (product (1 (k-at-of (car args))) (2 (n-keys (extract p 1))))
-                               (get k-extracts)))
-                    (if (null? rg) f (k-identity-region f inner given (car rg) a b))))))
-          (else y f)))))
-;; `f` given the region `rg` says, of the parts compared by identity.
-(define k-identity-region (->* (kx kx k-descs k-key-at int int) kx)
-  (lambda (f inner given rg a b)
-    (let ((r (extract rg 1)))
-      (if (null? given)
-          (tagcase inner
-            (x-proj (o d2 a2 b2 k2 kr2) (x-proj inner (list (dr r)) a2 b2 k2 kr2))
-            (else y f))
-          (tagcase (car given)
-            (dr (g) (if (k-key-region=? g r) f (k-key-elsewhere (extract rg 2) a b)))
-            (else y f))))))
-;; A region given `(identity-of T)` other than its part `t`'s, compared by identity.
-(define k-key-elsewhere (->* (int int int) void)
-  (lambda (t a b)
-    (k-fail (string-append "`identity-of`: `" ((with check-print k-show-ty) t)
-                           "` is compared by identity, so the table's keys are at its region")
-            a b)))
+;; Of `(proj %identity-of T)`, `d` `T`: its description noted, and the writes
+;; of each region of a part compared by identity.
+(define k-identity-made (->* (k-desc kxs k-resolver int int) k-eff)
+  (lambda (d args resolve a b)
+    (tagcase d
+      (dt (t0)
+        (if (not (= (k-length args) 1))
+            (k-fail "`(identity-of type)`" a b)
+            (let* ((t (resolve t0 a b)) (what (set k-key-what "identity-of"))
+                   (p (k-key-desc t t nil nil a b)))
+              (begin
+                (set k-extracts
+                     (cons (product (1 (k-at-of (car args))) (2 (n-keys (extract p 1))))
+                           (get k-extracts)))
+                (k-identity-writes (extract p 3))))))
+      (else y nil))))
+(define k-identity-writes (->* (k-key-region) k-eff)
+  (lambda (rg)
+    (if (null? rg) nil (cons (a-write (extract (car rg) 1)) (k-identity-writes (cdr rg))))))
 ;; A region, and the first part at it compared by identity.
 (define-type k-key-at (productof (1 k-region) (2 int)))
 (define-type k-key-region (listof k-key-at acyclic))
@@ -766,16 +746,14 @@
     (if (k-key-frozen? r)
         (k-key-refused t whole "of no comparison yet" a b)
         (k-key-identity t r rg a b))))
-;; A part `t` at region `r` compared by identity: `r` every such part's.
+;; A part `t` at region `r` compared by identity: `r` noted among `rg`.
 (define k-key-identity (->* (int k-region k-key-region int int) k-key-part)
   (lambda (t r rg a b)
-    (cond ((null? rg) (k-key-whole 0 (list (product (1 r) (2 t))) a b))
-          ((k-key-region=? (extract (car rg) 1) r) (k-key-whole 0 rg a b))
-          (else (k-fail (string-append "`" (get k-key-what) "`: the parts of a key compared by "
-                                       "identity are at one region, and `"
-                                       ((with check-print k-show-ty) (extract (car rg) 2))
-                                       "` and `" ((with check-print k-show-ty) t) "` are not")
-                        a b)))))
+    (k-key-whole 0 (if (k-key-noted? r rg) rg (cons (product (1 r) (2 t)) rg)) a b)))
+(define k-key-noted? (->* (k-region k-key-region) bool)
+  (lambda (r rg)
+    (and (not (null? rg))
+         (or (k-key-region=? (extract (car rg) 1) r) (k-key-noted? r (cdr rg))))))
 ;; The parts `ts` described in order, inside `inside`.
 (define k-key-all (->* (k-ids int k-ids k-key-region int int) k-key-parts)
   (lambda (ts whole inside rg a b)

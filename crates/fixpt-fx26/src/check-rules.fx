@@ -286,21 +286,21 @@
         (else y (k-fail-at "a lambda" x)))))
   ;;; ------------------------------------------------------------ application
   (k-synth-app (->* (kx kx kxs int) k-te)
-    (lambda (x f0 args expected) (let ((f (k-identity-of f0 args k-resolve-selects)))
+    (lambda (x f args expected) (let ((w (k-identity-of f args k-resolve-selects)))
       (let ((op (begin (k-note-fx-plain-op f) (k-std-op f))) (lop (k-library-op f args)))
         (cond
           ((string=? lop "spawn-process") (k-spawn-te x f args expected k-synth))
           ((not (string=? lop "")) (k-branches-te lop x f args k-synth))
           (else (case op
-          (("certify-acyclic") (k-certify x args))
-          (("certify-length") (k-certify-length x args))
+          (("certify-acyclic") (k-certify x args)) (("certify-length") (k-certify-length x args))
           (("certify-nat") (k-certify-nat x args k-synth))
           (("+" "-")
            (if (k-sc-two? args) (k-nat-arith x op args) (k-synth-app-plain x f args expected)))
           (("cons")
            (let ((r (k-nlist-cons x args expected)))
              (if (null? r) (k-synth-app-plain x f args expected) (car r))))
-          (else (k-path-te x (k-sized x (k-synth-app-plain x f args expected)))))))))))
+          (else (let ((te (k-path-te x (k-sized x (k-synth-app-plain x f args expected)))))
+                  (if (null? w) te (k-te (extract te 1) (k-union w (extract te 2)))))))))))))
   ;; `+` and `-` of naturals: a natural, of a size when both are known. Only what has a type of its
   ;; own is asked for it; anything else is told it is an int, a wrong one named, as for any call.
   (k-nat-arith (->* (kx string kxs) k-te)

@@ -141,16 +141,15 @@ pub const SHAPES: &[(&str, &str)] = &[
     // UTF-8 text, `utf8` (`TODO.md` §306): after it, for the same reason.
     ("utf8", "utf8?"),
 ];
-/// How a table compares keys `k` at `r` (Q5, `TODO.md` §317), generative
-/// type 3, which only `(identity-of k)` and the standard dictionaries
-/// (`pair-identity` and kin) make: at run time the keys' description, a
-/// datum of integers and symbols (`fixpt_runtime::eqtable`), `0` for a key
-/// by identity: `datum`'s part, which is not yet a name here.
-pub const IDENTITY: &str = "(identity (k type) (r region)) (mu d (oneof int symbol nil (pairof d d acyclic)))";
-/// A table keyed by identity (Q5), generative type 4: keys `k` at `kr`,
-/// values `v`, the table in `r`; to safety's analyses, entries of both in
-/// `r`, and opaque to anything else (`fixpt_runtime::eqtable`).
-pub const EQTABLE: &str = "(eqtable (k type) (v type) (kr region) (r region)) (arrayof (pairof k v r) r)";
+/// How a mapping compares keys `k` (Q5, `TODO.md` §317, §324), generative
+/// type 3, which only `(identity-of k)` makes: at run time the keys'
+/// description, a datum of integers and symbols (`fixpt_runtime::eqtable`),
+/// `0` for a part by identity: `datum`'s part, which is not yet a name here.
+pub const IDENTITY: &str = "(identity (k type)) (mu d (oneof int symbol nil (pairof d d acyclic)))";
+/// A mapping (Q5, `TODO.md` §324), generative type 4: keys `k`, values `v`,
+/// the mapping in `r`; to safety's analyses, entries of both in `r`, and
+/// opaque to anything else (`fixpt_runtime::eqtable`).
+pub const MAPPING: &str = "(mapping (k type) (v type) (r region)) (arrayof (pairof k v r) r)";
 /// A suffix ref (`TODO.md` §77), generative type 5: a pointer to a flat `f`
 /// in the suffix of a bloblet of type `b`, its owner, which it keeps alive.
 /// To safety's analyses it is its owner (its regions, its storage); `b`
@@ -1610,7 +1609,7 @@ impl Checker {
             (BYTESOF_INDEX, c.interner.intern("bytes")),
             (STROF_INDEX, c.interner.intern("str")),
         ];
-        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, EQTABLE, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF] {
+        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF] {
             c.syn(|c| {
                 let forms = c.read(decl).expect("reads");
                 c.define_generative(&forms[0], &forms[1]).unwrap_or_else(|e| panic!("`{decl}` is wrong: {e}"));

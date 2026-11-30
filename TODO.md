@@ -9472,3 +9472,56 @@ with `import-with-syntax`) runs: the clause's import path that a
 `syntax-rules` taking one clause off `(_ t (p k) c ...)` accepts is
 `(path #:a #:a)`, where one matching `((p k) ...)` whole accepts `(path
 #:a)`; whether that difference is meant is not yet known either.
+
+## 324. Mappings: the table interface reconsidered (Heist's `docs/requests/fixpt-tables.md`, 2026-11-30; the user's decisions the same day)
+
+Heist's review of `eqtable` as it met it: a lookup typed a write of the
+keys' region, so no table in an `attempt`, `race` or `par`, nor behind a
+reader, and a region made up for every table by value; no key of a
+generative type; no walk, no emptying, a lookup needing a default, no
+update in one step; structured keys some six times an `int`'s cost; the
+name. The user's, the same day: drop the keys' region; no work added to
+a collection ("either do it lazily, or make split tables, or something
+else"); insertion order not paid for by every table ("maybe make a
+subclass of table that maintains that and offers that extended API");
+named `mapping` ("table" is `fx26:table.fx`'s, which the front end and
+Heist use); the order of work mine.
+
+**Step 1, done (2026-11-30).** `(mapping k v r)` and `(identity k)`, the
+keys' region gone; `make-mapping`, `mapping-ref`, `-has?`, `-set!`,
+`-delete!`, `-count`; a lookup `(read r)`. The guard that kept frozen data
+from being compared by identity, a write of the keys' region by every
+operation, moved to where a witness is made: `(identity-of T)` writes the
+region of each part of `T` compared by identity (Rust's `keys.rs`,
+`identity_of_call`, the effect added in `synth_app`; `k-identity-of`, in
+`k-synth-app`), so a region variable there instantiated `const` writes
+frozen data and is refused, by the rule that refused the operations
+(`plambda` bodies are pure, so no witness is made under a `poly` but in a
+procedure, whose call says the write). Found doing it: the old guard was
+needed, not vacuous as Heist thought: `((proj mk const))`, `mk` making
+`(identity-of (pairof int int r))`, gave a witness of frozen pairs by
+identity, which only the first operation refused
+(`regions/identity-of-made-const.fx`). Lifted, its reason gone: the parts
+compared by identity at one region (the one `kr`); now each region is
+written. Retired: `pair-identity`, `ref-identity`, `array-identity`,
+`icell-identity`, `identity-of` of those types the same. The relinking
+after a collection stays lazy, at the first operation after (no work for
+the collector), and a lookup that relinks is still a read: it changes no
+answer, and no two operations run on one heap at once (each runtime
+primitive takes the heap `&mut`; a process has its own heap; tasks switch
+between primitives). `docs/fx26.md`, "Mappings". Tests:
+`regions/mapping-read-only.fx` (a lookup in an `attempt`, behind a reader;
+every machine), `regions/identity-of-*.fx`.
+
+Next, in order:
+2. A lookup with a failure continuation (and a success one), as SRFI
+   125's `hash-table-ref`, so no default is made up and the key is hashed
+   once; `mapping-update!`, one hash; `mapping-clear!`.
+3. `(define-generative lam int … #:identity name)`: a witness comparing
+   as the representation does, exported as the seal is.
+4. Structured keys' cost: profile casing's case (Heist's
+   `7-list-keys-*.fx`), then a hash and compare made from the description
+   once per mapping, before compiling them in line.
+5. An insertion-ordered mapping, with a walk (`fold`, `keys`), as its own
+   type over the same runtime: its design to the user first.
+Not here: a witness for a type variable (§322, case 3).

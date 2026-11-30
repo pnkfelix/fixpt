@@ -34,10 +34,10 @@
       (eqv-by? (identity-of slot) (product (#:name 'x) (#:cell a))
                (product (#:name 'x) (#:cell b))))
 ;; As a table compares its keys: what `eqv?` calls one is one entry.
-(define floats (the (eqtable f64 int @k @t) (make-eqtable (identity-of f64))))
-(begin (eqtable-set! floats nan 1) (eqtable-set! floats (f64/ 0.0 0.0) 2)
-       (eqtable-set! floats (f64-neg 0.0) 3))
-(list (eqtable-count floats) (eqtable-ref floats nan 0))
+(define floats (the (mapping f64 int @t) (make-mapping (identity-of f64))))
+(begin (mapping-set! floats nan 1) (mapping-set! floats (f64/ 0.0 0.0) 2)
+       (mapping-set! floats (f64-neg 0.0) 3))
+(list (mapping-count floats) (mapping-ref floats nan 0))
 ;; `eqv?`, the witness its operands' type: in a procedure of `int`s, of
 ;; strings, of a product with a ref; frozen lists; a ref and another.
 (define same-int? (subr pure (int int) bool) (lambda (x y) (eqv? x y)))

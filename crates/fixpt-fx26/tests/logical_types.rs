@@ -35,7 +35,7 @@ fn every_maker_of_mutable_storage_allocates() {
         ("(listof int @h)", "(list 0)"),
         ("(mark-key int @h)", "(make-continuation-mark-key)"),
         ("(bloblet (fields int) @h)", "(make-bloblet 1 0)"),
-        ("(eqtable (ref int @k) int @k @h)", "(make-eqtable (ref-identity))"),
+        ("(mapping int int @h)", "(make-mapping (identity-of int))"),
     ];
     let mut wrong = Vec::new();
     for (ty, made) in makers {

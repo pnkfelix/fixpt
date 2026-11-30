@@ -233,7 +233,7 @@
       (sum o (typecase b (sum p (ev-other-eq? o p)) (else #f)))
       (else (eq? a b)))))
 
-;; Tables (`make-eqtable`): each an association list here, its keys told
+;; Mappings (`make-mapping`): each an association list here, its keys told
 ;; apart as its keys' description says (`TODO.md` §317; how it is written,
 ;; `fixpt_runtime::eqtable`): equal keys one entry.
 (hide (define-type entries (listof (pairof val val @v) @v)))
@@ -241,10 +241,10 @@
   (lambda (d) (the val (o-eqt (the (ref entries @v) (new nil)) d))))
 (define ev-eqt-entries (->* (val) (ref entries @v))
   (lambda (t)
-    (tagcase (as-other t "an eqtable") (o-eqt (es d) es) (else y (efail-expected "an eqtable")))))
+    (tagcase (as-other t "a mapping") (o-eqt (es d) es) (else y (efail-expected "a mapping")))))
 (define ev-eqt-keys (->* (val) val)
   (lambda (t)
-    (tagcase (as-other t "an eqtable") (o-eqt (es d) d) (else y (efail-expected "an eqtable")))))
+    (tagcase (as-other t "a mapping") (o-eqt (es d) d) (else y (efail-expected "a mapping")))))
 ;; The entries from the one of key `k`, or none.
 (define ev-eqt-entry (->* (val entries val) entries)
   (lambda (d es k)
@@ -374,11 +374,11 @@
 ;; keys (`ev-key-whole?`), strings, `utf8` and bytevectors by contents.
 (hide (define-type twos (listof (pairof val val @v) @v)))
 (hide (define-type pairv (pairof val val @v)))
-(hide (define-type seen-pairs (eqtable pairv (listof pairv @v) @v @v)))
+(hide (define-type seen-pairs (mapping pairv (listof pairv @v) @v)))
 (define ev-equal? (->* (val val) bool)
   (lambda (a b)
     (ev-equal-each (the twos (list (cons a b))) (the twos nil)
-                   (the seen-pairs (make-eqtable (identity-of pairv))))))
+                   (the seen-pairs (make-mapping (identity-of pairv))))))
 (define ev-equal-each (->* (twos twos seen-pairs) bool)
   (lambda (work done seen)
     (if (null? work)
@@ -387,13 +387,13 @@
           (cond ((ev-eq? a b) (ev-equal-each rest done seen))
                 ((and (pair? a) (pair? b))
                  (let ((p (as-pair a)) (q (as-pair b)))
-                   (if (ev-pair-seen? q (eqtable-ref seen p (the (listof pairv @v) nil)))
+                   (if (ev-pair-seen? q (mapping-ref seen p (the (listof pairv @v) nil)))
                        (ev-equal-each rest done seen)
                        (let ((more (the twos (cons (cons (car p) (car q))
                                                    (cons (cons (cdr p) (cdr q)) rest)))))
                          (begin
-                           (eqtable-set! seen p
-                                         (cons q (eqtable-ref seen p (the (listof pairv @v) nil))))
+                           (mapping-set! seen p
+                                         (cons q (mapping-ref seen p (the (listof pairv @v) nil))))
                            (ev-equal-each more done seen))))))
                 ((and (ev-vec? a) (ev-vec? b))
                  (let ((x (ev-vec a)) (y (ev-vec b)))
@@ -646,7 +646,7 @@
       (o-bref (o i) (k-cat3 "#<suffix-ref bloblet +" (int->string i) ">"))
       (o-bytes (b) (k-cat3 "#u8(" (show-bytes b (- (bytevector-length b) 1) "") ")"))
       (o-vec (xs) (k-cat3 "#(" (show-vec xs (- (array-length xs) 1) "") ")"))
-      (o-eqt (es d) "#<eqtable>")
+      (o-eqt (es d) "#<mapping>")
       (o-mstr (m) (k-cat3 "\"" (list->string (string->list m)) "\""))
       (o-bytesv (s)
         (let ((b (the (bytevectorof @v) (bytes->bytevector s))))
