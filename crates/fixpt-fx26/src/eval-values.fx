@@ -317,6 +317,8 @@
                   ((10) (let ((e (ev-key-named names (ev-key-code (ev-key-nth d 1)))))
                           (ev-key-same? e a b names)))
                   (else #f))))))))
+;; `eqv?`: `a` and `b` one key of a table whose keys `d` describes.
+(define ev-eqv? (->* (val val val) bool) (lambda (d a b) (ev-key-same? d a b nil)))
 ;; Two pairs, `(7 a d)`: by their `car`s, then their `cdr`s.
 (define ev-key-pairs? (->* (val (pairof val val @v) (pairof val val @v) key-names) bool)
   (lambda (d p q names)

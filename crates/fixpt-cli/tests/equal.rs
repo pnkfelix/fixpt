@@ -1,6 +1,8 @@
 //! `equal?` (`TODO.md` §321; `programs/run/equal.fx`): two data at any
 //! regions, cyclic or not, the same tree, on each machine FX-26 runs on,
-//! the evaluator written in FX-26 among them, each giving the same values.
+//! the evaluator written in FX-26 among them, each giving the same values;
+//! and `eqv?` (§322; `programs/run/eqv.fx`), two values compared as a table
+//! by `(identity-of T)` compares its keys.
 
 use std::process::Command;
 
@@ -61,6 +63,33 @@ fn data_cyclic_or_not_compare_alike_on_every_machine() {
         "(#t #f)",
     ];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "equal.fx")))).collect();
+    for (m, t) in runs {
+        assert_eq!(t.join().expect("ran"), want, "{m}");
+    }
+}
+
+#[test]
+fn values_compare_as_table_keys_on_every_machine() {
+    let want = [
+        "big",
+        "nan",
+        // Atoms by value: a bignum, floats by their bits, a symbol, a
+        // string and a `utf8` by contents.
+        "(#t #f #t #f #t #t #t #t)",
+        "leaf",
+        "node",
+        // Products, sums and frozen lists by structure.
+        "(#t #f #t #f #t #f)",
+        "a",
+        "b",
+        // Refs by identity, within a product too.
+        "(#f #t #t #f)",
+        "floats",
+        "#u",
+        // A table of floats: the NaNs one entry, -0.0 another.
+        "(2 2)",
+    ];
+    let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "eqv.fx")))).collect();
     for (m, t) in runs {
         assert_eq!(t.join().expect("ran"), want, "{m}");
     }

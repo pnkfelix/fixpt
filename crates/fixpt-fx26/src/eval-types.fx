@@ -164,6 +164,7 @@
    (val ev-eqt-delete! (subr (maxeff evals spin) (val val) val))
    (val ev-eqt-count (subr (maxeff evals spin) (val) int))
    (val ev-equal? (subr (maxeff evals spin) (val val) bool))
+   (val ev-eqv? (subr (maxeff evals spin) (val val val) bool))
    (val ev-poll (subr (maxeff evals spin) () unit))
    (val ev-preempt-set! (subr (maxeff (write @v) (read @globals) spin) (val) unit))
    (val ev-intern (subr (maxeff stores spin) (val) val))

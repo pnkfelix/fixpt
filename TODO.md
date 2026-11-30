@@ -9404,3 +9404,21 @@ by `equal?`.
 Not done: `(identity-of datum)`, refused ("a union of more than atoms"),
 so that tables keyed by data and `equal?` share one equality: the
 descriptions have no union told apart by shape (§317).
+
+## 322. ~~`eqv?`, two values compared as a table compares its keys~~ (the user's, 2026-11-29: "I guess that would just be sugar for something that dispatches to `eq?` or `equal?` based on the (semantic) type of the input"; done the same day)
+
+`(eqv? (identity-of T) a b)`, `(poly ((kr region)) (poly ((k type)) (subr
+pure ((identity k kr) k k) bool)))`: the comparison `(identity-of T)`
+already gave tables (§317), as a procedure: an atom by value, frozen data
+by structure, a mutable object by identity, so equal by the program's
+values alone and one with a table's keys by construction
+(`fixpt_runtime::eqtable::same_key`; the evaluator's `ev-eqv?`, its
+`ev-key-same?`). `eq?` is unchanged: the user's, the same day, "it is
+sort of meant to be a semi-breakage of the abstraction, with the
+guarantee that it is like a single machine instruction".
+`tests/programs/run/eqv.fx`, `fixpt-cli/tests/equal.rs`.
+
+Not done: `(eqv? a b)` with the witness inferred from the operands' type,
+which neither checker elaborates (`identity-of`'s `T` is written). And
+the floats' two zeros and NaNs (bits today, as tables and `equal?`): one
+place now decides for all three, should SameValueZero be chosen.

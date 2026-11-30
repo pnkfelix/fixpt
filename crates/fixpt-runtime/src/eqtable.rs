@@ -298,6 +298,12 @@ fn same_whole(heap: &Heap, c: i64, a: Value, b: Value) -> bool {
     }
 }
 
+/// Whether `a` and `b` are one key as description `keys` says: FX-26's
+/// `eqv?`, which compares as a table of `keys` would.
+pub fn same_key(heap: &Heap, keys: Value, a: Value, b: Value) -> bool {
+    same(heap, keys, a, b, &mut Vec::new())
+}
+
 /// `key`'s hash in `t`.
 fn key_hash(heap: &Heap, t: Value, key: Value) -> u64 {
     hash(heap, heap.bloblet_slot(t, KEYS), key, &mut Vec::new())

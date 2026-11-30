@@ -683,6 +683,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // Two data at any regions, cyclic or not, the same tree (`TODO.md`
     // §321; `fixpt_runtime::equal::datum_equal`).
     ("equal?", "(poly ((r region) (s region)) (subr (maxeff (read r) (read s)) ((datumof r) (datumof s)) bool))"),
+    // Two values one key as a table by `(identity-of T)` has them (`TODO.md`
+    // §322): an atom by value, frozen data by structure, a mutable object
+    // by identity. Pure: what is compared by identity is mutable, whose
+    // identity never changes, and the rest is frozen.
+    ("eqv?", "(poly ((kr region)) (poly ((k type)) (subr pure ((identity k kr) k k) bool)))"),
     ("make-eqtable", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (alloc r) ((identity k kr)) (eqtable k v kr r))))"),
     ("eqtable-ref", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (maxeff (read r) (write kr)) ((eqtable k v kr r) k v) v)))"),
     ("eqtable-has?", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (maxeff (read r) (write kr)) ((eqtable k v kr r) k) bool)))"),

@@ -99,6 +99,7 @@
          (("u64=") "%fx26-u64=")
          (("list") "list")
          (("nat?") "%fx26-nat?")
+         (("eqv?") "%fx26-eqv?")
          (else "")))
       ((5)
        (case n

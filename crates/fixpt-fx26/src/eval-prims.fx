@@ -25,7 +25,7 @@
         as-f64 as-int as-key as-keyword as-utf8 as-other as-pair as-ref as-str as-sym as-tag efail
         efail-expected as-bytesv as-strv
         ev-arg as-mstr ev-eq? list->val the-unit val->vals vals->val ev-make-eqt ev-eqt-ref
-        ev-eqt-has? ev-eqt-set! ev-eqt-delete! ev-eqt-count ev-equal?)
+        ev-eqt-has? ev-eqt-set! ev-eqt-delete! ev-eqt-count ev-equal? ev-eqv?)
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include tables) (include check-types))
 
@@ -934,6 +934,7 @@
         (prim! 'eqtable-delete! (lambda (xs) (ev-eqt-delete! (ev-arg xs 0) (ev-arg xs 1))))
         (prim! 'eqtable-count (lambda (xs) (ev-eqt-count (ev-arg xs 0))))
         (prim! '%identity-of (lambda (xs) (ev-arg xs 0)))
+        (prim! 'eqv? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
         ;; What `make-eqtable` is given, which says its keys are compared by
         ;; identity: the description `0`.
         (prim! 'pair-identity (lambda (xs) 0))
