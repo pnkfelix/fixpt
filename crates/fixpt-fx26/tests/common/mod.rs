@@ -37,7 +37,7 @@ pub fn same_code(h: &Heap, a: Value, b: Value, pairs: &mut HashMap<u64, u64>, wh
     }
     let (na, nb) = (h.bloblet_head(a).fields, h.bloblet_head(b).fields);
     if na != nb {
-        *why = format!("{} fields and {}", na, nb);
+        *why = format!("{}: {} fields and {}", fixpt_runtime::write_value(h, h.bloblet_slot(a, fixpt_heap::layout::cellular::WORD_NAME)), na, nb);
         return false;
     }
     // A register word's places: where each expression's code starts.

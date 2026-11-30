@@ -221,8 +221,9 @@
       (n-call (c) (tagcase y (n-call (d) (k-conv=? c d)) (else z #f)))
       (n-staged (f n r d) (tagcase y (n-staged (g m s e) (and (string=? f g) (string=? n m)))
                           (else z #f)))
-      ;; Of one `T`, whichever member: what it is made of is no member's.
-      (n-keys (d) (tagcase y (n-keys (e) #t) (else z #f))))))
+      ;; A description: the same, so that an `eqv?`'s operands' type, which
+      ;; may be a member's, is one type under every member.
+      (n-keys (d) (tagcase y (n-keys (e) (equal? d e)) (else z #f))))))
 (define k-noted-kind (->* (k-noted) int)
   (lambda (x)
     (tagcase x

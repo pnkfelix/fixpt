@@ -58,6 +58,8 @@ const BY_VALUE: i64 = 1;
 struct Walk {
     inside: Vec<(TyId, bool)>,
     region: Option<(Region, TyId)>,
+    /// What is derived for, as its refusals name it.
+    what: &'static str,
 }
 
 impl Checker {
@@ -83,7 +85,7 @@ impl Checker {
         let [arg] = args else {
             return Err(FxError::at(span, "`(identity-of type)`"));
         };
-        let mut walk = Walk { inside: Vec::new(), region: None };
+        let mut walk = Walk { inside: Vec::new(), region: None, what: "identity-of" };
         let d = self.key_desc(t, t, &mut walk, span)?;
         let datum = self.desc_syn(&d, span);
         let Some(ty) = self.standard_datum() else { unreachable!("`datum` is standard") };
@@ -104,6 +106,23 @@ impl Checker {
         }
     }
 
+    /// A call of `%eqv?`, as `(eqv? a b)` is read, `k` the type it is
+    /// instantiated at: its first operand, `w`, made `k`'s description, a
+    /// constant, whatever a program wrote there. Noted as a code fact, so
+    /// that a body checked again (an `allof`'s, under each member) is so
+    /// only where each check finds it the same.
+    pub(crate) fn eqv_keys(&mut self, w: ExpId, k: TyId, span: Span) -> R<()> {
+        let mut walk = Walk { inside: Vec::new(), region: None, what: "eqv?" };
+        let d = self.key_desc(k, k, &mut walk, span)?;
+        let datum = self.desc_syn(&d, span);
+        let Some(ty) = self.standard_datum() else { unreachable!("`datum` is standard") };
+        self.arena.replace_exp(w, Exp::Quote { datum: crate::heap_syn::Form::new(datum), ty });
+        let mut toks = Vec::new();
+        self.desc_toks(&d, &mut toks);
+        self.facts.keys.insert(w, toks);
+        Ok(())
+    }
+
     /// Whether `e` names the standard `%identity-of`.
     fn is_identity_of(&self, e: ExpId) -> bool {
         self.standard_ref(e).is_some_and(|s| self.interner.name(s) == "%identity-of")
@@ -116,11 +135,12 @@ impl Checker {
             walk.inside[i].1 = true;
             return Ok(Desc::Name(i as i64));
         }
+        let what = walk.what;
         let refused = |c: &Self, why: &str| {
             let (w, p) = (c.show_ty(whole), c.show_ty(t));
             let part = if w == p { String::new() } else { format!(": `{p}` is {why}") };
             let part = if part.is_empty() { format!(", {why}") } else { part };
-            Err(FxError::at(span, format!("`identity-of`: no table compares keys of type `{w}`{part}")))
+            Err(FxError::at(span, format!("`{}`: no table compares keys of type `{w}`{part}", what)))
         };
         let frozen = |r: Region| matches!(r, Region::Frozen(..));
         let whole_by = |c: &mut Self, walk: &mut Walk, r: Region, frozen_by: i64| -> R<Desc> {
@@ -197,7 +217,8 @@ impl Checker {
                 return Err(FxError::at(
                     span,
                     format!(
-                        "`identity-of`: the parts of a key compared by identity are at one region, and `{}` and `{}` are not",
+                        "`{}`: the parts of a key compared by identity are at one region, and `{}` and `{}` are not",
+                        walk.what,
                         self.show_ty(first),
                         self.show_ty(t)
                     ),

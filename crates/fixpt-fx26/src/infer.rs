@@ -1606,6 +1606,13 @@ impl Checker {
         {
             self.facts.apply_shares.insert(e);
         }
+        // `(eqv? a b)`: its operands' type, as instantiated, described in
+        // its first operand (`keys.rs`).
+        if matches!(self.facts.standard_operator.get(&e), Some(s) if self.interner.name(*s) == "%eqv?")
+            && let ([_, k, ..], [w, ..]) = (&params[..], args)
+        {
+            self.eqv_keys(*w, *k, span)?;
+        }
         // Called in its callee's convention, which the compilers read
         // (`NodeFacts::call_conv`), noted at the operator, which every
         // place a compiler makes the call has.

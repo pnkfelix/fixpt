@@ -14,7 +14,8 @@
        (check-types-types (load-module "fx26:check-types-types.fx"))
        (table-types (load-module "fx26:table-types.fx"))
        (layout-types (load-module "fx26:layout-types.fx"))
-       (check-resolve-types (load-module "fx26:check-resolve-types.fx")))
+       (check-resolve-types (load-module "fx26:check-resolve-types.fx"))
+       (eager-reader-types ((proj (load-module "fx26:eager-reader-types.fx") @s @e @m @c))))
   ;; What it is given: the modules of the files before it that it uses.
   (lambda ((layout (select layout-types layout-sig))
            (check-resolve (select check-resolve-types check-resolve-sig))
@@ -25,6 +26,7 @@
     (module
 (hide (include compile-types) (include parser-types) (include check-env-types)
       (include check-types-types))
+(import eager-reader-types atom)
 ;; The types it uses of the files before it.
 (define-type table (select table-types table))
 ;; What it uses of the modules it is given.
@@ -290,6 +292,18 @@
 (define c-quoted (->* (syn int int int int) wcell)
   (lambda (x a b k kr)
     (wcell-interned (wcell-datum (c-keys-find (get c-keys-texts) x a b k kr)))))
+;; `x`, a quote at `a` `b` `k` `kr`, made its constant where that is a
+;; description noted there (`n-keys`): for a body kept to be inlined or
+;; specialized in a later form, whose facts are gone by then
+;; (`c-resolve-extracts`). A description is never a symbol, so its `atom`
+;; reads as itself (`exp-quote-datum`).
+(define c-quote-keyed (->* (syn int int int int) syn)
+  (lambda (x a b k kr) (c-keys-baked (get c-keys-texts) x a b k kr)))
+(define c-keys-baked (->* (c-keys-list syn int int int int) syn)
+  (lambda (l x a b k kr)
+    (cond ((null? l) x)
+          ((c-at-is? (extract (car l) 1) a b k kr) (atom (extract (car l) 2) a b 0))
+          (else (c-keys-baked (cdr l) x a b k kr)))))
 (define c-keys-find (->* (c-keys-list syn int int int int) datum)
   (lambda (l x a b k kr)
     (cond ((null? l) (exp-quote-datum x))

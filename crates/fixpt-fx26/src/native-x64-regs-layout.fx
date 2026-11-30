@@ -424,7 +424,7 @@
       ((577) #t)  ; %fx26-str=?
       ((578) #t)  ; %fx26-str<?
       ((585) #t)  ; %fx26-equal?
-      ((586) #t)  ; %fx26-eqv?
+      ((586) #t)  ; %fx26-eqv-by?
       (else #f))))
 
 ;; The `i`th kind shape test `name` takes a bloblet of (`shape_test`), or -1.

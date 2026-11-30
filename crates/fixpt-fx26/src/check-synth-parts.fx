@@ -108,7 +108,11 @@
              (ty-subr (e ps r cv spc)
                (set k-extracts (cons (product (1 (k-at-of f)) (2 (n-call cv))) (get k-extracts))))
              (else y #u))
-           (k-note-apply-shares x f params))))
+           (k-note-apply-shares x f params)
+           ;; `(eqv? a b)`: its operands' type described (`k-eqv-keys`).
+           (if (and (string=? (k-std-op f) "%eqv?") (= (k-length params) 3))
+               (k-eqv-keys x (car (cdr params)))
+               #u))))
 ;; Note, for the compilers, that the call `x` of `f` (on parameters
 ;; `params`) is `apply` of a list at `acyclic`, which it need not copy: the
 ;; fact `n-apply-shares` (`c-fill-facts`). Every other `apply` copies its

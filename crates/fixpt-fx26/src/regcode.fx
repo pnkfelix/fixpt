@@ -546,7 +546,9 @@
         "%fx26-utf8-next" "%fx26-utf8=?"
         ;; Views read (`TODO.md` §310).
         "%fx26-bytes-length" "%fx26-bytes-u8-ref" "%fx26-bytes=?" "%fx26-str-length"
-        "%fx26-str-ref" "%fx26-str=?" "%fx26-str<?")
+        "%fx26-str-ref" "%fx26-str=?" "%fx26-str<?"
+        ;; Two data compared, or two values as keys (`TODO.md` §321, §322).
+        "%fx26-equal?" "%fx26-eqv-by?")
        #t)
       (else (or (r-eqtable-quick? name) (r-fixed-width-op? name))))))
 ;; Runtime primitive `name` as a call-out, when it is one and `n` = `k`; in line, if it never

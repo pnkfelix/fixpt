@@ -57,6 +57,11 @@
                                      (int int int)
                                      int))
                        kx))
+            (val k-eqv-keys
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
+                               spin)
+                       (kx int)
+                       unit))
             (val k-latent-cert
                  (subr (maxeff (alloc @t) (read @globals) (read @t) spin) (kx int) k-named))
             (val k-length-test

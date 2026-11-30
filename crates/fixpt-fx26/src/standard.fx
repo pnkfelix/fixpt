@@ -99,7 +99,6 @@
          (("u64=") "%fx26-u64=")
          (("list") "list")
          (("nat?") "%fx26-nat?")
-         (("eqv?") "%fx26-eqv?")
          (else "")))
       ((5)
        (case n
@@ -128,6 +127,7 @@
          (("u64>=") "%fx26-u64>=")
          (("zero?") "%fx26-zero?")
          (("error") "%fx26-error")
+         (("%eqv?") "%fx26-eqv-by?")
          (else "")))
       ((6)
        (case n
@@ -208,6 +208,7 @@
          (("reverse") "reverse")
          (("char<=?") "%fx26-char<=?")
          (("char>=?") "%fx26-char>=?")
+         (("eqv-by?") "%fx26-eqv-by?")
          (else "")))
       ((8)
        (case n

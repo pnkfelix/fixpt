@@ -293,7 +293,7 @@
     (let ((n (symbol->string s)))
       (or (string=? n "cwcc") (string=? n "certify-length") (string=? n "certify-acyclic")
           (string=? n "certify-nat") (string=? n "native-procedure") (string=? n "%stage")
-          (string=? n "%identity-of")))))
+          (string=? n "%identity-of") (string=? n "%eqv?")))))
 (define k-operator? (->* (symbol int int int int) bool)
   (lambda (s a b k kr)
     (let ((o (get k-operator)))

@@ -699,7 +699,7 @@ pub fn never_collects(name: &str) -> bool {
         // Two data compared (`TODO.md` §321): read, no heap allocated.
         || name == "%fx26-equal?"
         // Two values compared as a table's keys (`TODO.md` §322): likewise.
-        || name == "%fx26-eqv?"
+        || name == "%fx26-eqv-by?"
         // Views read (`TODO.md` §310).
         || matches!(
             name,
@@ -3668,8 +3668,9 @@ prims! {
     // Two data, cyclic or not, the same tree (`TODO.md` §321).
     "%fx26-equal?", 2, Some(2), simple!(|rt, a| Ok(Value::boolean(crate::equal::datum_equal(&rt.heap, a[0], a[1]))));
     // Two values one key as a table of the description given would have
-    // them (`TODO.md` §322, `crate::eqtable::same_key`).
-    "%fx26-eqv?", 3, Some(3), simple!(|rt, a| Ok(Value::boolean(crate::eqtable::same_key(&rt.heap, a[0], a[1], a[2]))));
+    // them (`TODO.md` §322, `crate::eqtable::same_key`): `eqv-by?`'s and
+    // `eqv?`'s, the description first.
+    "%fx26-eqv-by?", 3, Some(3), simple!(|rt, a| Ok(Value::boolean(crate::eqtable::same_key(&rt.heap, a[0], a[1], a[2]))));
 }
 
 /// A session's fields past those `fixpt-fx26` keeps: its directory (a

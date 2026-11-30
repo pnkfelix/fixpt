@@ -266,6 +266,13 @@
                                  (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
                                  (parse-exp (given-form pfail-at items 2 a b))))
                        a b 0 0)))
+        ;; `(eqv? a b)` (`TODO.md` §322) is `(%eqv? '(0) a b)`, as `parse.rs`.
+        ((eqv?)
+         (begin (arity items 3 "`(eqv? a b)`" a b)
+                (e-app (e-var '%eqv? a b 0 0)
+                       (list (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
+                             (parse-nth items 1) (parse-nth items 2))
+                       a b 0 0)))
         ;; `(session-commit! s d decision)`: the initializer, which the
         ;; program runs, then what it made recorded, or why not, as `parse.rs`.
         ((session-commit!)

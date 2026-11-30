@@ -69,7 +69,7 @@
         c-apply-shares-at c-call-table c-conv-in c-call-conv-at c-call-conv c-datum-in c-datum-at
         c-datum-of c-reshape-index c-index-reshapes! c-with-index c-index-withs! c-with-in c-with-at
         c-with-places-at c-reshape-in c-reshape-of c-reshape-at c-reshaped-at? c-changed?
-        c-keys-texts c-quoted)
+        c-keys-texts c-quoted c-quote-keyed)
 
 ;; Where an expression starting at `at` is, as a word's name says it: the
 ;; position; or, in a module's file (`load-module`, M7), `file:position`,

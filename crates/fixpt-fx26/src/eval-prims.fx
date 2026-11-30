@@ -934,7 +934,8 @@
         (prim! 'eqtable-delete! (lambda (xs) (ev-eqt-delete! (ev-arg xs 0) (ev-arg xs 1))))
         (prim! 'eqtable-count (lambda (xs) (ev-eqt-count (ev-arg xs 0))))
         (prim! '%identity-of (lambda (xs) (ev-arg xs 0)))
-        (prim! 'eqv? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
+        (prim! 'eqv-by? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
+        (prim! '%eqv? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
         ;; What `make-eqtable` is given, which says its keys are compared by
         ;; identity: the description `0`.
         (prim! 'pair-identity (lambda (xs) 0))

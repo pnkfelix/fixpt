@@ -687,7 +687,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // §322): an atom by value, frozen data by structure, a mutable object
     // by identity. Pure: what is compared by identity is mutable, whose
     // identity never changes, and the rest is frozen.
-    ("eqv?", "(poly ((kr region)) (poly ((k type)) (subr pure ((identity k kr) k k) bool)))"),
+    ("eqv-by?", "(poly ((kr region)) (poly ((k type)) (subr pure ((identity k kr) k k) bool)))"),
+    // `(eqv? a b)`, read as `(%eqv? 0 a b)`: the same, its first operand
+    // made the description of the type the call is instantiated at, where
+    // it is checked (`keys.rs`), whatever a program writes there.
+    ("%eqv?", "(poly ((k type)) (subr pure (datum k k) bool))"),
     ("make-eqtable", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (alloc r) ((identity k kr)) (eqtable k v kr r))))"),
     ("eqtable-ref", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (maxeff (read r) (write kr)) ((eqtable k v kr r) k v) v)))"),
     ("eqtable-has?", "(poly ((kr region) (r region)) (poly ((k type) (v type)) (subr (maxeff (read r) (write kr)) ((eqtable k v kr r) k) bool)))"),

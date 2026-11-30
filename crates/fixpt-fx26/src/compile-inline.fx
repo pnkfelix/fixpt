@@ -270,6 +270,8 @@
                   ;; A blobref's field, kept.
                   (else y (e-extract q l d a b abk abkr))))))
         (e-sum (t v a b abk abkr) (e-sum t (c-resolve-extracts v) a b abk abkr))
+        ;; A quote whose constant the checker gave (`n-keys`), made that.
+        (e-quote (v a b abk abkr) (e-quote (c-quote-keyed v a b abk abkr) a b abk abkr))
         (e-tagcase (s arms els got a b abk abkr)
           (e-tagcase (c-resolve-extracts s) (c-resolve-arms arms) (c-resolve-named els)
                      (c-datum-of got a b abk abkr) a b abk abkr))

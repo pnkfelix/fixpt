@@ -349,7 +349,7 @@
       ((575) "%fx26-str-ref") ((576) "%fx26-str-slice") ((577) "%fx26-str=?") ((578) "%fx26-str<?")
       ((579) "%fx26-str->string") ((580) "%fx26-bytes-as-utf8") ((581) "%fx26-stage-directory!")
       ((582) "%fx26-session-directory!") ((583) "%fx26-session-eval-loads")
-      ((584) "%fx26-identity-of") ((585) "%fx26-equal?") ((586) "%fx26-eqv?")
+      ((584) "%fx26-identity-of") ((585) "%fx26-equal?") ((586) "%fx26-eqv-by?")
       (else "?"))))
 
 ;; Whether runtime primitive `n` never collects (`fixpt_runtime::never_collects`).

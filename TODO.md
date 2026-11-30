@@ -9418,7 +9418,27 @@ sort of meant to be a semi-breakage of the abstraction, with the
 guarantee that it is like a single machine instruction".
 `tests/programs/run/eqv.fx`, `fixpt-cli/tests/equal.rs`.
 
-Not done: `(eqv? a b)` with the witness inferred from the operands' type,
-which neither checker elaborates (`identity-of`'s `T` is written). And
-the floats' two zeros and NaNs (bits today, as tables and `equal?`): one
-place now decides for all three, should SameValueZero be chosen.
+The same day, the user's ("Yeah okay add support for case 1"): `(eqv? a
+b)`, the witness the type the call is instantiated at, its operands'.
+The explicit one renamed `eqv-by?`, `eqv?` a form, read as `(%eqv? 0 a
+b)` by both parsers (`'(0)` by the FX-26 one, as for `identity-of`); the
+first operand made the description of the call's `k` where it is checked
+(`keys.rs`'s `eqv_keys`, after the call is instantiated; `k-eqv-keys`,
+from `k-note-call`), noted as a code fact (Rust's `CodeFact::Keys`), so
+that a body checked under each member of an `allof` is compiled once only
+where each finds it the same (the FX-26 checker compared any two
+descriptions alike till now). Refused where `T` is not known: a type
+variable, which a procedure of any `t` takes as a witness instead.
+
+Found by it, and fixed: the FX-26 compiler's body kept to be inlined or
+specialized in a later form (`c-resolve-extracts`) kept a quote as it was
+read, so an `(identity-of T)`'s operand, whose description is a fact of
+its own form's, compiled in the later form as `(0)`: a native-convention
+definition of a lambda (inlined at a call in the next form) gave
+`%fx26-eqv-by?` that, and the runtime's `unreachable!` panicked. Now
+each such quote is made its description (`c-quote-keyed`).
+
+Not done: the floats' two zeros and NaNs (bits today, as tables and
+`equal?`): one place decides for all three, should SameValueZero be
+chosen. Nor case 3, a type variable bounded so that its instantiations
+pass the witness (`(t type #:eqv)`), `Eq t =>` implicit.

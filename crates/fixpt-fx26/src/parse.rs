@@ -2111,6 +2111,17 @@ impl Checker {
                 let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
                 self.parse_exp_syn(&Syn::lst(span, vec![proj, zero]))
             }
+            // `(eqv? a b)`, two values compared as a table of their type
+            // compares its keys (`TODO.md` §322): `(%eqv? 0 a b)`, its first
+            // operand made their type's description where it is checked.
+            "eqv?" => {
+                let [_, x, y] = items else {
+                    return Err(FxError::at(span, "`(eqv? a b)`"));
+                };
+                let op = Syn::named(span, "%eqv?", &mut self.interner);
+                let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
+                self.parse_exp_syn(&Syn::lst(span, vec![op, zero, x.clone(), y.clone()]))
+            }
             head @ ("reify-effect" | "reify-region" | "reify-type") => {
                 let head = head.to_string();
                 self.parse_reify_form(span, items, &head)

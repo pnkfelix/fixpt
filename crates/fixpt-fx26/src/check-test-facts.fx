@@ -620,6 +620,20 @@
                     f))
               (else y f))))
       (else y f))))
+;; `(eqv? a b)`, read as `(%eqv? '(0) a b)`, call `x`: its first operand noted the
+;; description of `k`, the type the call is instantiated at, whatever a program
+;; wrote there. As Rust's `eqv_keys`.
+(define k-eqv-keys (->* (kx int) unit)
+  (lambda (x k)
+    (tagcase x
+      (x-app (f args a b abk abkr)
+        (let ((p (begin (set k-key-what "eqv?") (k-key-desc k k nil nil a b))))
+          (set k-extracts (cons (product (1 (k-at-of (car args)))
+                                         (2 (n-keys (extract p 1))))
+                                (get k-extracts)))))
+      (else y #u))))
+;; What a description is derived for, as its refusals name it.
+(define k-key-what (ref string @t) (new "identity-of"))
 ;; Of `f`, `(proj %identity-of T)` (`inner`, of `ds`) or that given a region
 ;; (`given`, none or one): its description noted, and `f` as it should be.
 (define k-identity-made (->* (kx kx k-descs k-descs kxs k-resolver int int) kx)
@@ -630,7 +644,8 @@
           (dt (t0)
             (if (not (= (k-length args) 1))
                 (k-fail "`(identity-of type)`" a b)
-                (let* ((t (resolve t0 a b)) (p (k-key-desc t t nil nil a b)) (rg (extract p 3)))
+                (let* ((t (resolve t0 a b)) (what (set k-key-what "identity-of"))
+                       (p (k-key-desc t t nil nil a b)) (rg (extract p 3)))
                   (begin
                     (set k-extracts
                          (cons (product (1 (k-at-of (car args))) (2 (n-keys (extract p 1))))
@@ -687,7 +702,7 @@
 (define k-key-refused (->* (int int string int int) void)
   (lambda (t whole why a b)
     (let ((w ((with check-print k-show-ty) whole)) (p ((with check-print k-show-ty) t)))
-      (k-fail (string-append "`identity-of`: no table compares keys of type `" w
+      (k-fail (string-append "`" (get k-key-what) "`: no table compares keys of type `" w
                              (if (string=? w p) (string-append "`, " why)
                                  (string-append "`: `" p "` is " why)))
               a b))))
@@ -756,8 +771,8 @@
   (lambda (t r rg a b)
     (cond ((null? rg) (k-key-whole 0 (list (product (1 r) (2 t))) a b))
           ((k-key-region=? (extract (car rg) 1) r) (k-key-whole 0 rg a b))
-          (else (k-fail (string-append "`identity-of`: the parts of a key compared by identity "
-                                       "are at one region, and `"
+          (else (k-fail (string-append "`" (get k-key-what) "`: the parts of a key compared by "
+                                       "identity are at one region, and `"
                                        ((with check-print k-show-ty) (extract (car rg) 2))
                                        "` and `" ((with check-print k-show-ty) t) "` are not")
                         a b)))))

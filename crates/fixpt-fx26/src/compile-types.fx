@@ -221,6 +221,8 @@
             (val c-staged-at (subr (maxeff (read @globals) spin (read @k)) (exp) c-staged-list))
             (val c-quoted
                  (subr (maxeff (read @globals) spin (read @k)) (syn int int int int) wcell))
+            (val c-quote-keyed
+                 (subr (maxeff (read @globals) spin (read @k)) (syn int int int int) syn))
             (val c-apply-shares-at (subr (maxeff (read @globals) spin (read @k))
                                          (int int int int) bool))
             (val c-with-at
