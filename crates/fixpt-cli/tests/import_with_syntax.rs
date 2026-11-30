@@ -86,6 +86,21 @@ fn a_files_trailmark_is_its_own() {
     }
 }
 
+/// A file's syntax type (`TODO.md` §319), bound as its trailmarks are: an
+/// importer's signature names it, and the file's macros keep it whatever
+/// the importer takes, which names it then by no name.
+#[test]
+fn a_files_syntax_type_is_its_own() {
+    for (name, want) in [("main-stypes.fx", "((y x) (p q)) : "), ("main-stypes-only.fx", "(y x) : ")] {
+        for m in MACHINES {
+            let (out, err) = eval(m, name);
+            assert!(out.lines().last().is_some_and(|l| l.starts_with(want)), "{name} on {m}: {out}{err}");
+        }
+    }
+    let (out, err) = eval(MACHINES[0], "main-stypes-unnamed.fx");
+    assert!(format!("{out}{err}").contains("`two-names` is none"), "{out}{err}");
+}
+
 #[test]
 fn only_and_except_take_macros_and_names_alike() {
     // A file of macros alone: its `include` gives nothing, and is nothing

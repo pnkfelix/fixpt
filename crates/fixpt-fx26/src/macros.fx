@@ -61,6 +61,7 @@
 (import infer-module (type unsigned unsigneds))
 (import files-module written-of signature-of written-names literals-said binder-names names-any?
         said-fail signed-each syntax-names trailmark-form define-trailmark hide-marks!
+        syntax-type-form define-syntax-type
         (type written writtens signed signed-opt))
 (import files-module proper name-in? defines-syntax? for-syntax? head-name load-path without-load
         load-of internal-of
@@ -363,9 +364,12 @@
            (undo (lambda ((m string) (a int) (b int))
                    (begin (set defined before) (fail m a b)))))
       (cond ((not (null? (trailmark-form form))) (define-trailmark fail form))
+            ((not (null? (syntax-type-form form))) (define-syntax-type fail form))
             ((null? (procedural-form form))
              (define-written undo (written-of undo form) file before))
-            (else (define-procedural fail form (def-env-of-file file)))))))
+            ;; A macro of a trailmark's or a syntax type's name hides it.
+            (else (let ((ns (define-procedural fail form (def-env-of-file file))))
+                    (begin (hide-marks! ns) ns)))))))
 ;; Each signature, written, or inferred together for those not written,
 ;; each defined first; then each macro's clauses checked, and defined.
 (define define-written (->* (fails writtens scopes macro-env) names)

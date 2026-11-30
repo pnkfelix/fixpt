@@ -22,6 +22,7 @@
         (effect parses))
 (import types-module fail-at split syn-nil? reserved? reserved-syn? read-sty kind-of syn-keyword?
         keyword-name show-syn marks mark-count no-trailmark proper-items s-export bind-rib
+        syntax-types
         path-usage syntax-sig-of (type fails sty entries))
 (import align-module nnodes node-syn node-core node-kids k-pvar defined mark-now syntax-read!
         syntax-sig-read (type clauses macro-env))
@@ -535,6 +536,10 @@
          (begin (fail-at fail (string-append usage ": a macro's name, not a form's") name) none))
         ((and (= (len rest) 1) (trailmark? (car rest)))
          (begin (fail-at fail "a trailmark is defined alone, by `define-syntax`" at) none))
+        ((and (= (len rest) 1) (syntax-type? (car rest)) (not (= (len (proper (car rest))) 2)))
+         (begin (fail-at fail "`(syntax-type σ)`" (car rest)) none))
+        ((and (= (len rest) 1) (syntax-type? (car rest)))
+         (begin (fail-at fail "a syntax type is defined alone, by `define-syntax`" at) none))
         ((and (= (len rest) 1) (rules? (car rest)))
          (rules-written fail (syn-symbol name) nil (car rest) at))
         ((and (= (len rest) 2) (rules? (nth rest 1)))
@@ -628,6 +633,47 @@
     (cond ((null? ms) nil)
           ((symbol=? n (extract (car ms) 1)) (macros-but n (cdr ms)))
           (else (cons (car ms) (macros-but n (cdr ms)))))))
+;; Whether `s` is `(syntax-type …)`; `form`'s, if it defines one.
+(define syntax-type? (->* (syn) bool) (lambda (s) (string=? (head-name s) "syntax-type")))
+(define syntax-type-form (->* (syn) syns-a)
+  (lambda (form)
+    (let ((items (proper form)))
+      (if (and (= (len items) 3) (string=? (head-name form) "define-syntax")
+               (syntax-type? (nth items 2)))
+          (list (nth items 2))
+          nil))))
+;; Syntax type `form` defined (`macros.rs`'s `Mark::sty`, `TODO.md` §319),
+;; bound as a trailmark is, apart from the macros: its name.
+(define define-syntax-type (->* (fails syn) names)
+  (lambda (fail form)
+    (let* ((name (nth (proper form) 1)) (t (nth (proper form) 2)) (parts (cdr (proper t))))
+      (cond
+        ((or (not (syn-symbol? name)) (reserved-syn? name))
+         (begin (fail-at fail (string-append define-usage ": a macro's name, not a form's") name)
+                nil))
+        ((or (null? parts) (not (null? (cdr parts))))
+         (begin (fail-at fail "`(syntax-type σ)`" t) nil))
+        ((builtin-sty? (syn-name name))
+         (begin (fail-at fail (string-append "`" (syn-name name) "` is a syntax type already, "
+                                             "which a definition does not name again")
+                         form)
+                nil))
+        (else
+         (let ((ty (read-sty fail (car parts) nil nil)))
+           (begin
+             (set defined (macros-but (syn-symbol name) (get defined)))
+             (set mark-count (+ (get mark-count) 1))
+             (set marks (cons (tuple (syn-symbol name) (get mark-count)) (get marks)))
+             (set syntax-types (cons (tuple (get mark-count) ty) (get syntax-types)))
+             (list (syn-symbol name)))))))))
+;; Whether `n` names a syntax type no definition binds (`BUILTIN_STYS`, and
+;; a literal's kinds).
+(define builtin-sty? (->* (string) bool) (lambda (n) (string-in? n builtin-stys)))
+(define builtin-stys (listof string acyclic)
+  (list "expr" "lambda" "bvar" "id" "data" "desc" "type" "label" "dvar" "kind" "item" "defn"
+        "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real"))
+(define string-in? (->* (string (listof string acyclic)) bool)
+  (lambda (n ns) (and (not (null? ns)) (or (string=? n (car ns)) (string-in? n (cdr ns))))))
 ;; Macros `ns` defined: a trailmark of a name of theirs no longer is one.
 (define hide-marks! (->* (names) unit)
   (lambda (ns)

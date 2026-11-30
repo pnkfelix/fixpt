@@ -9318,7 +9318,7 @@ need two independent: a second seeded hash of the same equality, from
 the same witness, and available to tables a program writes in FX-26 as
 well as to the runtime's.
 
-## 319. Syntax types for literals, and a `match` whose binders are `,x` (the user's, 2026-11-29; steps 1, 2 and 4 done the same day)
+## 319. ~~Syntax types for literals, and a `match` whose binders are `,x`~~ (the user's, 2026-11-29; done the same day)
 
 The user asked for a typed `match` macro: symbols and other atoms in a
 pattern matched as themselves, `,x` a binder (Racket's quasipatterns, with
@@ -9348,10 +9348,16 @@ an `id` member for the literals overlaps the trailmark (any name may be
    of the members left, and exports what they all export alike (a
    pattern variable whose type exports nothing gives nothing).
    `macros/narrow-covered.fx`, `narrow-uncovered.fx`.
-3. Named syntax types a program defines and a module exports,
-   `(define-syntax-type atom (oneof symbol keyword …))`, the disjointness
-   checked where defined; a standard `atom` (or `leaf`) of them; `match`
-   rewritten with it.
+3. ~~Named syntax types a program defines and a module exports~~ (done
+   2026-11-29): `(define-syntax name (syntax-type σ))`, bound as a
+   trailmark is, apart from the macros (`Mark::sty`; FX-26's a trailmark's
+   number keyed in `syntax-types`, `trail-in` taking none for a
+   trailmark), so carried into a file's importers as its trailmarks are;
+   `σ` read and its `oneof`s checked where it is defined; a built-in
+   name refused, a macro of its name hiding it (FX-26's procedural ones
+   now hide trailmarks too, as the Rust expander's did). The standard
+   `atom`, a literal of any kind; `macros/match-quasi.fx` written with
+   it. `macros/syntax-type-*.fx`; `import-with-syntax/main-stypes*.fx`.
 4. ~~`match` as a test program on every machine~~ (done 2026-11-29):
    `macros/match-quasi.fx`, both expanders, and every machine
    (`fixpt-cli/tests/match_quasi.rs`); with step 3, rewritten with `atom`.

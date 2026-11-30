@@ -1,13 +1,14 @@
 ;; => ((1 2 3) () (1 mul (2 3)) (3) (outer 1 (mul 2 3)) (x))
-;; A typed `match` (`TODO.md` §319): a pattern's symbols and integers match
-;; themselves, `,x` binds `x` for the success branch; its last clause, any
-;; literal, quoted, its pattern variable narrowed by the clauses before it
-;; to the literals' members, which export nothing.
+;; A typed `match` (`TODO.md` §319): a pattern's literals (`atom`, the
+;; standard syntax type of any) match themselves, `,x` binds `x` for the
+;; success branch; its last clause, any literal, quoted, its pattern
+;; variable narrowed by the clauses before it to `atom`, which exports
+;; nothing.
 (define-syntax unquote (trailmark))
 (define-syntax-rec
   (m1
    (macro/addressed
-     (expr (mu pat (oneof (export () (cage)) (export symbol (cage)) (export integer (cage))
+     (expr (mu pat (oneof (export () (cage)) (export atom (cage))
                           (export ((trailmark unquote) bvar) (cage (rho ((path #:d #:a) var))))
                           (export (pat . (import pat (cage (at (path #:a)))))
                                   (cage (at (path #:d)) (at (path #:a))))))

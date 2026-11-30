@@ -134,17 +134,35 @@
   (lambda (t) (if (refers? t 0) nil (list (subst t 0 (s-nil))))))
 ;; The trailmarks defined (`macros.rs`'s `Mark`), the last first: each name's
 ;; number, 0 where a macro of the name hides one; else the standard ones,
-;; `else` 1 and `=>` 2, which a file sees too.
+;; `else` 1 and `=>` 2, which a file sees too. A syntax type is bound so
+;; too, its number one of `syntax-types`' (the standard `atom`, 3, a
+;; literal of any kind), and is no trailmark (`trail-in`).
 (define-type marked (listof (tupleof symbol int) acyclic))
 (define marks (ref marked rs) (new nil))
-(define mark-count (ref int rs) (new 2))
+(define mark-count (ref int rs) (new 3))
+(define-type typed-marks (listof (tupleof int sty) acyclic))
+(define syntax-types (ref typed-marks rs)
+  (new (list (tuple 3 (s-union (list (s-leaf 0) (s-leaf 1) (s-leaf 2) (s-leaf 3) (s-leaf 4)
+                                     (s-leaf 5) (s-leaf 6) (s-leaf 7) (s-leaf 8)))))))
+(define type-of-id (->* (int typed-marks) stys)
+  (lambda (k ts)
+    (cond ((null? ts) nil)
+          ((= k (extract (car ts) 1)) (list (extract (car ts) 2)))
+          (else (type-of-id k (cdr ts))))))
+;; The syntax type `n` is bound to, in a list of one, if it is one.
+(define type-named (->* (symbol) stys)
+  (lambda (n) (type-of-id (mark-in n (get marks)) (get syntax-types))))
+;; The trailmark `n` is bound to in `ms`, 0 if none: no syntax type of `ts`.
+(define trail-in (->* (symbol marked typed-marks) int)
+  (lambda (n ms ts) (let ((k (mark-in n ms))) (if (null? (type-of-id k ts)) k 0))))
 ;; What is said of a name a macro takes for a trailmark that is none.
 (define no-trailmark (->* (string) string)
   (lambda (n)
     (string-append "`" n "` names no trailmark here: `(define-syntax " n " (trailmark))`")))
 (define mark-in (->* (symbol marked) int)
   (lambda (n ms)
-    (cond ((null? ms) (cond ((symbol=? n 'else) 1) ((symbol=? n '=>) 2) (else 0)))
+    (cond ((null? ms) (cond ((symbol=? n 'else) 1) ((symbol=? n '=>) 2) ((symbol=? n 'atom) 3)
+                            (else 0)))
           ((symbol=? n (extract (car ms) 1)) (extract (car ms) 2))
           (else (mark-in n (cdr ms))))))
 
@@ -181,6 +199,10 @@
 (define lambda-shaped? (with syntax-module lambda-shaped?))
 (define proper-items (with syntax-module proper-items))
 (define leaf-name (with syntax-module leaf-name))
+(define ellipsis? (with syntax-module ellipsis?))
+(define ellipsis-of (with syntax-module ellipsis-of))
+(define keyword-name (with syntax-module keyword-name))
+(define a-or-d? (with syntax-module a-or-d?)) (define steps (with syntax-module steps))
 
 ;;; ------------------------------------------------------------ reading
 
@@ -256,12 +278,13 @@
             (let ((n (nth (proper-items s) 1)))
               (cond ((not (syn-symbol? n))
                      (begin (fail-at fail "a syntax type: `(trailmark name)`" s) (s-nil)))
-                    ((= (mark-in (syn-symbol n) (get marks)) 0)
+                    ((= (trail-in (syn-symbol n) (get marks) (get syntax-types)) 0)
                      (begin (fail-at fail (string-append "a syntax type: "
                                                          (no-trailmark (syn-name n)))
                                      s)
                             (s-nil)))
-                    (else (s-mark (syn-symbol n) (mark-in (syn-symbol n) (get marks)))))))
+                    (else (s-mark (syn-symbol n)
+                                  (trail-in (syn-symbol n) (get marks) (get syntax-types)))))))
            (else (read-pair fail s parts named scope))))))))
 ;; The items of a list type ending in `σ ...`: the last `σ` repeated
 ;; (`macros.rs`'s `seq`), read under its `mu`, after the ones before it,
@@ -501,14 +524,6 @@
       (s-import (b x) (peel b)) (s-export (b x) (peel b)) (s-many (b) (peel b))
       (s-typed (b h) (peel b))
       (else y t))))
-;; Whether `s` is the name `...`.
-(define ellipsis? (->* (syn) bool)
-  (lambda (s) (and (syn-symbol? s) (string=? (syn-name s) "..."))))
-;; `x` of `(x ...)`, a part repeated, in a list of one, if `s` is one.
-(define ellipsis-of (->* (syn) syns-a)
-  (lambda (s)
-    (let ((items (proper-items s)))
-      (if (and (= (len items) 2) (ellipsis? (nth items 1))) (list (car items)) nil))))
 (define read-pair (->* (fails syn syns-a named mu-scope) sty)
   (lambda (fail s parts named scope)
     (s-pair (read-sty fail (car parts) named scope) (read-sty fail (nth parts 1) named scope))))
@@ -523,7 +538,7 @@
       (let ((mu (scope-of n scope)))
         (if (>= mu 0)
             (s-var mu)
-            (let ((t (named-of n named)))
+            (let ((t (if (null? (named-of n named)) (type-named n) (named-of n named))))
               (if (null? t)
                   (case n
                     ((expr) (s-expr)) ((bvar) (s-bvar)) ((id) (s-id)) ((data) (s-data))
@@ -545,7 +560,10 @@
                        (fail-at fail (string-append "a syntax type: `" (symbol->string n) "` is "
                                                     "none (`expr`, `bvar`, `id`, `data`, `desc`, "
                                                     "`label`, `lambda`, `dvar`, `kind`, `item`, "
-                                                    "or a `mu`'s variable)")
+                                                    "a literal's kind, `symbol`, `keyword`, "
+                                                    "`string`, `utf8`, `bytevector`, `char`, "
+                                                    "`boolean`, `integer` or `real`, or a `mu`'s "
+                                                    "variable)")
                                 s)
                        (s-nil))))
                   (car t))))))))
@@ -601,12 +619,6 @@
                  ((or (string=? word "type") (and expr? (string=? word "effect")))
                   (begin (fail-at fail (string-append usage ", each once") k) (tuple ty eff)))
                  (else (begin (fail-at fail usage k) (tuple ty eff))))))))))
-;; A keyword's name.
-(define keyword-name (->* (syn) string)
-  (lambda (s)
-    (tagcase s
-      (atom (d a b x) (if (keyword? d) (symbol->string (keyword->symbol d)) ""))
-      (else y ""))))
 ;; A binding, `(rho (address δ) …)` or `(cage (rho …) (at address) …)`.
 (define bind-usage string
   "a binding is `(rho (address δ) …)` or `(cage (rho …) (at address) …)`")
@@ -696,17 +708,6 @@
           (cond ((string=? k "a") (cons #t (path-steps fail (cdr ks))))
                 ((string=? k "d") (cons #f (path-steps fail (cdr ks))))
                 (else (begin (fail-at fail path-usage (car ks)) (the addr nil))))))))
-(define a-or-d? (->* (string int) bool)
-  (lambda (s i)
-    (or (= i (string-length s))
-        (and (or (char=? (string-ref s i) #\A) (char=? (string-ref s i) #\D))
-             (a-or-d? s (+ i 1))))))
-;; The steps of `s`'s letters, the last first: from `j` on, onto `out`.
-(define steps (->* (string int addr) addr)
-  (lambda (s j out)
-    (if (= j (string-length s))
-        out
-        (steps s (+ j 1) (cons (char=? (string-ref s j) #\A) out)))))
 
 ;; The kernel's forms' signatures, each by its name, and its definitions'
 ;; (its `begin` of them not its `begin` of expressions), its abbreviations
@@ -714,8 +715,7 @@
 ;; read once, the first time.
 (define kernel-read (ref (tupleof named named named) rs)
   (new (tuple (the named nil) (the named nil) (the named nil))))
-(define kernel-sigs (->* (fails) named)
-  (lambda (fail) (extract (kernel-tables fail) 1)))
+(define kernel-sigs (->* (fails) named) (lambda (fail) (extract (kernel-tables fail) 1)))
 (define kernel-definitions (->* (fails) named)
   (lambda (fail) (extract (kernel-tables fail) 2)))
 (define kernel-tables (->* (fails) (tupleof named named named))

@@ -201,6 +201,33 @@
 (define proper-items (->* (syn) syns-a)
   (lambda (s) (tagcase s (lst (items d a b x) items) (else y nil))))
 
+;; Whether `s` is the name `...`.
+(define ellipsis? (->* (syn) bool)
+  (lambda (s) (and (syn-symbol? s) (string=? (syn-name s) "..."))))
+;; `x` of `(x ...)`, a part repeated, in a list of one, if `s` is one.
+(define ellipsis-of (->* (syn) syns-a)
+  (lambda (s)
+    (let ((items (proper-items s)))
+      (if (and (= (len items) 2) (ellipsis? (nth items 1))) (list (car items)) nil))))
+;; A keyword's name.
+(define keyword-name (->* (syn) string)
+  (lambda (s)
+    (tagcase s
+      (atom (d a b x) (if (keyword? d) (symbol->string (keyword->symbol d)) ""))
+      (else y ""))))
+;; Whether `s`'s letters from `i` on are each `A` or `D`.
+(define a-or-d? (->* (string int) bool)
+  (lambda (s i)
+    (or (= i (string-length s))
+        (and (or (char=? (string-ref s i) #\A) (char=? (string-ref s i) #\D))
+             (a-or-d? s (+ i 1))))))
+;; The steps of `s`'s letters, the last first: from `j` on, onto `out`.
+(define steps (->* (string int (listof bool acyclic)) (listof bool acyclic))
+  (lambda (s j out)
+    (if (= j (string-length s))
+        out
+        (steps s (+ j 1) (cons (char=? (string-ref s j) #\A) out)))))
+
 ;;; ------------------------------------------------------------ literals
 
 ;; The kinds of literal a syntax type names (`macros.rs`'s `Leaf`, `TODO.md`

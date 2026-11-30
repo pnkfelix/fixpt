@@ -20,9 +20,10 @@
         ring-rib ring-at s-expr s-bvar s-id s-dvar s-kind
         s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu s-many s-union s-typed
         ring-shape s-rules s-leaf syn-leaf leaf-said peel-export bind=?
-        addr=? name-in? proper-items desc-word? atm-var atm-rib-of atm-lit marks mark-in
+        addr=? name-in? proper-items desc-word? atm-var atm-rib-of atm-lit marks mark-in trail-in
+        syntax-types
         seq-elem seq-cage? peel ellipsis? ellipsis-of type-form? syntax-entry?
-        (type fails addr entries ring rings bind sty stys named hole atm atms marked))
+        (type fails addr entries ring rings bind sty stys named hole atm atms marked typed-marks))
 ;; The environments the walk resolves names in (`macros-env-types.fx`): their
 ;; levels, and one implementation of them, whose `env` is abstract outside
 ;; it (`define-generative`), so that nothing here depends on how it keeps
@@ -463,18 +464,19 @@
 ;; The trailmark name `n` is bound to, where it is read: its number, or 0
 ;; (`macros.rs`'s `mark_of`); and so, `ds` the macros and `ms` the
 ;; trailmarks, for `fits?`, as `pvar-shape`'s are, a trailmark's minus it.
-(define mark-now (->* (symbol) int) (lambda (n) (mark-code n (get defined) (get marks))))
-(define mark-code (->* (symbol macro-env marked) int)
-  (lambda (n ds ms) (if (null? (macro-of n ds)) (mark-in n ms) 0)))
+(define mark-now (->* (symbol) int)
+  (lambda (n) (mark-code n (get defined) (get marks) (get syntax-types))))
+(define mark-code (->* (symbol macro-env marked typed-marks) int)
+  (lambda (n ds ms ts) (if (null? (macro-of n ds)) (trail-in n ms ts) 0)))
 (define union? (->* (sty) bool) (lambda (t) (tagcase t (s-union (ms) #t) (else y #f))))
 ;; Those of `ms` that `s` fits.
 (define fitting (->* (stys syn int pvars) stys)
   (lambda (ms s mode ps)
-    (let ((ds (get defined)) (ks (get marks)))
+    (let ((ds (get defined)) (ks (get marks)) (ts (get syntax-types)))
       (cond ((null? ms) nil)
             ((fits? (car ms) s mode
                     (lambda ((n symbol))
-                      (let ((p (pvar-shape n ps))) (if (> p 0) p (- 0 (mark-code n ds ks))))))
+                      (let ((p (pvar-shape n ps))) (if (> p 0) p (- 0 (mark-code n ds ks ts))))))
              (cons (car ms) (fitting (cdr ms) s mode ps)))
             (else (fitting (cdr ms) s mode ps))))))
 ;; A pattern variable written somewhere inside `s`, in a list of one.

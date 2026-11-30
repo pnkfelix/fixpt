@@ -318,6 +318,10 @@ pub(crate) struct Mark {
     id: usize,
     /// Where it belongs, said where it is used alone.
     said: Option<String>,
+    /// Bound to a syntax type instead, `(define-syntax atom (syntax-type
+    /// σ))` (`TODO.md` §319): no trailmark, a name a signature reads as
+    /// `σ`, carried as a trailmark is, into a file's importers too.
+    sty: Option<Rc<STy>>,
 }
 
 /// The standard environment's trailmarks, `else` and `=>`, and where each
@@ -501,6 +505,10 @@ fn same_syntax(a: &Syn, b: &Syn) -> bool {
         _ => false,
     }
 }
+
+/// The syntax types a signature names that no definition binds, which a
+/// definition does not name again (a literal's kinds besides, `Leaf`).
+const BUILTIN_STYS: [&str; 12] = ["expr", "lambda", "bvar", "id", "data", "desc", "type", "label", "dvar", "kind", "item", "defn"];
 
 const STANDARD_MARKS: [(&str, &str); 2] = [("else", "a `cond`'s, `case`'s or `tagcase`'s last clause's"), ("=>", "a `cond` clause's, before the procedure given the test")];
 
@@ -1095,8 +1103,11 @@ impl Macros {
             kernel_list(&forms, interner, list).iter().for_each(|f| literals_in(f, interner, &mut k.literals));
         }
         for (i, (n, said)) in STANDARD_MARKS.iter().enumerate() {
-            k.marks.insert(interner.intern(n), Rc::new(Mark { id: usize::MAX - i, said: Some(said.to_string()) }));
+            k.marks.insert(interner.intern(n), Rc::new(Mark { id: usize::MAX - i, said: Some(said.to_string()), sty: None }));
         }
+        // The standard environment's syntax type: a literal of any kind.
+        let atom = Rc::new(STy::Union(Leaf::ALL.iter().map(|l| Rc::new(STy::Leaf(*l))).collect()));
+        k.marks.insert(interner.intern("atom"), Rc::new(Mark { id: usize::MAX - STANDARD_MARKS.len(), said: None, sty: Some(atom) }));
         self.k = Rc::new(k);
         Ok(())
     }
@@ -1104,6 +1115,19 @@ impl Macros {
     /// The trailmark `name` is bound to, if it is one: defined, or the
     /// standard environment's, unless a macro of that name hides it.
     pub(crate) fn mark_of(&self, name: Sym) -> Option<&Rc<Mark>> {
+        self.mark_bound(name).filter(|m| m.sty.is_none())
+    }
+
+    /// The syntax type `name` is bound to, if it is one: defined, or the
+    /// standard environment's (`atom`), unless a macro of that name hides
+    /// it.
+    pub(crate) fn syntax_type_of(&self, name: Sym) -> Option<Rc<STy>> {
+        self.mark_bound(name).and_then(|m| m.sty.clone())
+    }
+
+    /// What `name` is bound to apart from the macros: a trailmark or a
+    /// syntax type.
+    fn mark_bound(&self, name: Sym) -> Option<&Rc<Mark>> {
         if self.defined.contains_key(&name) {
             return None;
         }
@@ -1182,6 +1206,8 @@ impl Macros {
                     STy::Var(i)
                 } else if let Some(t) = named.get(n) {
                     return Ok(t.clone());
+                } else if let Some(t) = self.syntax_type_of(*n) {
+                    return Ok(t);
                 } else {
                     match interner.name(*n) {
                         "expr" => STy::Expr,
@@ -1996,10 +2022,12 @@ impl Macros {
             if !taken(name) {
                 continue;
             }
-            // A trailmark of the file's: bound as its macros are.
+            // A trailmark or a syntax type of the file's: bound as its
+            // macros are.
             if let Some(m) = own.withs.marks.get(&name).cloned() {
                 if self.defined.contains_key(&name) || self.withs.marks.contains_key(&name) {
-                    return Err(FxError::at(first, format!("`{shown}` is defined already: a file's trailmark may not be defined again")));
+                    let what = if m.sty.is_some() { "syntax type" } else { "trailmark" };
+                    return Err(FxError::at(first, format!("`{shown}` is defined already: a file's {what} may not be defined again")));
                 }
                 self.withs.marks.insert(name, m);
                 self.defined_at.insert(name, at);
@@ -2091,7 +2119,20 @@ impl Macros {
             static MARKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
             let id = MARKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             self.defined.remove(name);
-            self.withs.marks.insert(*name, Rc::new(Mark { id, said: said.clone() }));
+            self.withs.marks.insert(*name, Rc::new(Mark { id, said: said.clone(), sty: None }));
+            return Ok(vec![*name]);
+        }
+        // A syntax type, bound as a trailmark is.
+        if let [Written { name, sty: Some(t), span, .. }] = ws {
+            let shown = interner.name(*name).to_string();
+            if BUILTIN_STYS.contains(&shown.as_str()) || Leaf::ALL.iter().any(|l| l.name() == shown) {
+                return Err(FxError::at(*span, format!("`{shown}` is a syntax type already, which a definition does not name again")));
+            }
+            let t = self.sty(t, interner, &HashMap::default())?;
+            static TYPES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+            let id = usize::MAX / 2 + TYPES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.defined.remove(name);
+            self.withs.marks.insert(*name, Rc::new(Mark { id, said: None, sty: Some(t) }));
             return Ok(vec![*name]);
         }
         // A macro's `#:trailmarks`, each bound to one where it is defined.
@@ -5487,6 +5528,8 @@ struct Written {
     procedural: Option<(procedural::Style, Syn)>,
     /// A trailmark, `(trailmark ["where it belongs"])`: what it says.
     mark: Option<Option<String>>,
+    /// A syntax type, `(syntax-type σ)`: its `σ`.
+    sty: Option<Syn>,
 }
 
 /// The macros `form` defines: a `define-syntax`'s one, or each of a
@@ -5509,6 +5552,9 @@ fn written(form: &Syn, interner: &Interner) -> R<Vec<Written>> {
             let w = written_one(name, rest, m.at(), rec, interner)?;
             if w.mark.is_some() {
                 return Err(FxError::at(m.at(), "a trailmark is defined alone, by `define-syntax`"));
+            }
+            if w.sty.is_some() {
+                return Err(FxError::at(m.at(), "a syntax type is defined alone, by `define-syntax`"));
             }
             if out.iter().any(|o| o.name == w.name) {
                 return Err(FxError::at(name.at(), format!("`{}` is defined twice in this `define-syntax-rec`", interner.name(w.name))));
@@ -5538,7 +5584,7 @@ fn written_one(name: &Syn, rest: &[Syn], at: At, usage: &str, interner: &Interne
         let [_, code] = &items[..] else {
             return Err(FxError::at(t.at(), format!("`({} procedure)`", interner.name(items[0].sym().expect("a head")))));
         };
-        return Ok(Written { name, sig, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: Some((style, code.clone())), mark: None });
+        return Ok(Written { name, sig, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: Some((style, code.clone())), mark: None, sty: None });
     }
     // A trailmark: `(trailmark)`, or `(trailmark "where it belongs")`.
     if let [t] = rest
@@ -5553,7 +5599,17 @@ fn written_one(name: &Syn, rest: &[Syn], at: At, usage: &str, interner: &Interne
             },
             _ => return Err(FxError::at(t.at(), "`(trailmark)`, or `(trailmark \"where it belongs\")`")),
         };
-        return Ok(Written { name, sig: None, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: None, mark: Some(said) });
+        return Ok(Written { name, sig: None, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: None, mark: Some(said), sty: None });
+    }
+    // A syntax type: `(syntax-type σ)`.
+    if let [t] = rest
+        && let Some(items) = t.list()
+        && items.first().and_then(|h| h.sym()).is_some_and(|h| interner.name(h) == "syntax-type")
+    {
+        let [_, sty] = &items[..] else {
+            return Err(FxError::at(t.at(), "`(syntax-type σ)`"));
+        };
+        return Ok(Written { name, sig: None, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: None, mark: None, sty: Some(*sty) });
     }
     let (sig, rules) = match rest {
         [r] if rules(r) => (None, r),
@@ -5566,7 +5622,7 @@ fn written_one(name: &Syn, rest: &[Syn], at: At, usage: &str, interner: &Interne
     };
     let parts = rules.list().expect("a list");
     let (lits, clauses) = rules_parts(&parts[1..], rules.at(), interner)?;
-    Ok(Written { name, sig, lits, clauses, span: at, procedural: None, mark: None })
+    Ok(Written { name, sig, lits, clauses, span: at, procedural: None, mark: None, sty: None })
 }
 
 /// A `syntax-rules`' parts after its head: the names its `#:trailmarks

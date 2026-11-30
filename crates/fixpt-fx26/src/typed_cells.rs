@@ -768,6 +768,16 @@ impl Verifier<'_> {
         if self.c.subtype(s, t) {
             return Some(true);
         }
+        // A `poly`'s value where no `poly` is wanted (`nil` where a list of
+        // data is): of the type the checker instantiates it at there
+        // (`Checker::instantiate_against`, its bounds, distinctness and
+        // sizes checked), a value of a `poly` being of each instance.
+        if is_poly(self, Some(s)) && !is_poly(self, Some(t))
+            && let Ok(i) = self.c.instantiate_against(s, t, fixpt_read::Span::new(fixpt_read::FileId(0), 0, 0))
+            && self.c.subtype(i, t)
+        {
+            return Some(true);
+        }
         // A module type with abstract types `s`'s does not have: `s`'s
         // value packed at what it has there (`packed_at_witnesses`).
         Some(self.packed_at_witnesses(s, t).is_some_and(|t2| self.c.subtype(s, t2)))
