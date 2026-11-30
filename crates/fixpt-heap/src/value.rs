@@ -89,6 +89,9 @@ const IMM_TEXT: u64 = 11;
 /// A place of the symbols table no symbol has now ([`Value::FREE_PLACE`]):
 /// the heap's alone.
 const IMM_FREE_PLACE: u64 = 12;
+/// What a mapping's lookup gives where its key has no entry
+/// ([`Value::ABSENT`]): the runtime's alone.
+const IMM_ABSENT: u64 = 13;
 
 const IMM_SHIFT: u32 = 3;
 const IMM_MASK: u64 = 0b1_1111;
@@ -247,6 +250,12 @@ impl Value {
     /// What the symbols table holds where a symbol was freed, until a symbol
     /// is given its place again: the heap's alone, in no other word.
     pub(crate) const FREE_PLACE: Value = Value::imm(IMM_FREE_PLACE, 0);
+    /// What a mapping's entry lookup gives where its key has none
+    /// (`fixpt_runtime::eqtable::entry`), read at once by the code a
+    /// `tagcase` on `mapping-lookup` compiles to, or by `mapping-update!`'s:
+    /// the runtime's alone, never a program's value, so never a value a
+    /// mapping holds.
+    pub const ABSENT: Value = Value::imm(IMM_ABSENT, 0);
 
     #[inline(always)]
     pub const fn boolean(b: bool) -> Value {
@@ -383,6 +392,7 @@ impl fmt::Debug for Value {
                 IMM_CALLOUT => write!(f, "#<callout {}>", self.as_callout()),
                 IMM_TEXT => write!(f, "#<text #{}>", self.0 >> IMM_PAYLOAD_SHIFT),
                 IMM_FREE_PLACE => write!(f, "#<free place>"),
+                IMM_ABSENT => write!(f, "#<absent>"),
                 s => write!(f, "#<immediate {s}>"),
             },
             TAG_FORWARD => write!(f, "#<forward @{}>", self.index()),

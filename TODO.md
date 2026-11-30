@@ -9608,9 +9608,40 @@ CPython's dicts since 3.6): a thing to weigh in step 5's design. Test:
 tree; a sum in a product, 3000 keys; every machine,
 `fixpt-cli/tests/eqtable_keys.rs`).
 
+**Step 5, designed (2026-11-30; the user's: "Your recommendations sound
+fine").** (1) Every mapping laid out as CPython's dicts are since 3.6, its
+entries dense in a vector in the order added and an index of `u32` slots,
+if it measures no slower; (2) a mapping's walk order deterministic, a
+function of its operations alone, but not specified; (3) `(ordered-mapping
+k v r)`, a delete keeping the order, given as a mapping by a conversion
+that costs nothing, `ordered-mapping->mapping`, not by subtyping; (4) a
+walk fails if the mapping's entries are added, taken out or moved during
+it.
+
+The layout, done (2026-11-30). `eqtable.rs`: the entries' vector, three
+words each (key, value, kept hash, `#f` a hole); the index a raw object
+the collector does not trace, two slots a word, linear probing, a delete
+by moving back the slots after it (no tombstones); a mapping's delete
+moves its last entry into the place, an ordered one's leaves a hole and
+drops its holes in order once they are half (`ORDERED`, made `#f` until
+the type is); the count of changes, `VERSION`, for walks; a rehash after
+a collection indexes the entries anew in place, allocating nothing, their
+places kept. The entry a `tagcase` on `mapping-lookup` and
+`mapping-update!` read is now the value found, or `Value::ABSENT`, a new
+immediate no program holds, so no compiler changed; `mapping-update!`'s
+write finds its entry by what the lookup noted (the key object, its place,
+the version then), else sets anew. Measured (Heist's `7-list-keys-*.fx`):
+in order 1.20 s to 0.48 s, in a new order each pass 1.64 s to 1.36 s, in
+the cache 0.31 s to 0.28 s (casing's own: 0.27, 0.86, 0.20). Tests:
+`eqtable.rs`'s own, a mapping and an ordered one against a model of the
+order through 20000 operations, and keys by identity through collections.
+
 Next, in order:
-5. An insertion-ordered mapping, with a walk (`fold`, `keys`), as its own
-   type over the same runtime: its design to the user first.
+5. The walk and `ordered-mapping`. Found implementing it: a fold cannot be
+   a form (its loop's types, the accumulator's and `f`'s effect, cannot be
+   written by an expansion), nor a primitive that calls `f` (an escape
+   from `f` cannot leave through one); so, to the user (2026-11-30): lists
+   (`mapping-keys`, `-values`, `mapping->list`) now, a typed form later.
 Not here: a witness for a type variable (§322, case 3).
 
 ## 325. A mapping's probe compiled at its call site, for a key type known there (the user's, 2026-11-30, filed)

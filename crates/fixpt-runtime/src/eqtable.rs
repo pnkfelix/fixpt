@@ -17,34 +17,64 @@
 //! description with a `0` in it) goes stale at one. Such a table is stamped
 //! with the heap's count of collections (minor and major) when its keys
 //! were last hashed; an operation that finds the count moved rehashes every
-//! entry first. That is Larceny's design (`src/Lib/Common/hashtable.sch`)
-//! in its simplest form: one stamp, not a tablet for old keys and one for
-//! young, which would rehash only the young after a minor collection. A
-//! table whose hashes hold no address is never rehashed. Allocation never
-//! collects outside a safepoint, so nothing moves during an operation.
+//! entry first, and indexes them anew, lazily, so no collection does more.
+//! That is Larceny's design (`src/Lib/Common/hashtable.sch`) in its
+//! simplest form: one stamp, not a tablet for old keys and one for young,
+//! which would rehash only the young after a minor collection. A table whose
+//! hashes hold no address is never rehashed. Allocation never collects
+//! outside a safepoint, so nothing moves during an operation.
 //!
-//! A table is a bloblet of kind `eqtable`, its fields the stamp (`#f` for a
-//! table never rehashed), the count, the buckets (which it prints only the
-//! count of), the description, the tags of its plan (the description
-//! compiled, `Compiler`) and the plan's length in bytes, its bytes the plan; `buckets` a vector of chains; an entry a
-//! vector `[key, value, next, hash]`, `next` another entry or `#f`. The type
-//! is opaque to programs (`check::EQTABLE`), so nothing else sees this
-//! layout.
+//! The layout (`TODO.md` §324, step 5) is CPython's since 3.6: the entries
+//! dense, in a vector, in the order they were added, each three words, its
+//! key, value and kept hash (`#f` for a hole); and an index, a raw object
+//! the collector does not trace, of `u32` slots, open addressing with
+//! linear probing, each empty or an entry's number plus one, twice as many
+//! as the entries' places. A walk goes through the entries in their order:
+//! a function of the operations made on the table alone, never of
+//! addresses or collections. A mapping's delete moves its last entry into
+//! the place emptied; an ordered mapping's (`ORDERED`) leaves a hole, and
+//! drops its holes, the order kept, once they are half its entries.
+//!
+//! A table is a bloblet of kind `eqtable`, its fields below, its bytes its
+//! plan (the description compiled, `Compiler`). The type is opaque to
+//! programs (`check::MAPPING`), so nothing else sees this layout.
 
 use crate::num::N;
 use fixpt_heap::{Heap, ObjType, Value};
 use num_traits::ToPrimitive;
 
+/// The heap's count of collections when the hashes were made, or `#f` for
+/// a table whose hashes hold no address.
 const STAMP: usize = 1;
+/// How many keys it has.
 const COUNT: usize = 2;
-const BUCKETS: usize = 3;
+/// The entries' vector.
+const ENTRIES: usize = 3;
+/// The keys' description, and its plan's tags and length in bytes.
 const KEYS: usize = 4;
 const TAGS: usize = 5;
 const PLAN_BYTES: usize = 6;
+/// The index.
+const INDEX: usize = 7;
+/// How many entries' places are taken, holes among them.
+const USED: usize = 8;
+/// The count of changes to which entries are where (`bump`), which a walk
+/// reads.
+const VERSION: usize = 9;
+/// `#t` for an ordered mapping.
+const ORDERED: usize = 10;
+/// The key `entry` found last, its entry's place, and the version then.
+const LAST_KEY: usize = 11;
+const LAST_ENTRY: usize = 12;
+const LAST_VERSION: usize = 13;
+const FIELDS: usize = 13;
+/// An entry's words.
 const KEY: usize = 0;
 const VALUE: usize = 1;
-const NEXT: usize = 2;
-const HASH: usize = 3;
+const HASH: usize = 2;
+const ENTRY_WORDS: usize = 3;
+/// A new table's room.
+const FIRST_CAPACITY: usize = 4;
 
 /// The descriptions' codes (the module's comment).
 const BY_IDENTITY: i64 = 0;
@@ -58,25 +88,28 @@ const PAIR: i64 = 7;
 const NAMED: i64 = 9;
 const NAME: i64 = 10;
 
-/// A new table, with 8 buckets, its keys described by `keys`.
-pub fn make(heap: &mut Heap, keys: Value) -> Value {
+/// A new table, empty, its keys described by `keys`; an ordered mapping
+/// if `ordered`.
+pub fn make(heap: &mut Heap, keys: Value, ordered: bool) -> Value {
     let (plan, tags) = compile(heap, keys);
-    let buckets = heap.make_vector(8, Value::FALSE);
     let tagv = heap.make_vector(tags.len(), Value::FALSE);
     for (i, tag) in tags.into_iter().enumerate() {
         heap.obj_set(tagv, i, tag);
     }
-    let t = heap.make_bloblet(const { fixpt_heap::layout::kind("eqtable") }, 6, plan.len(), false);
-    heap.set_bloblet_slot(t, PLAN_BYTES, Value::fixnum(plan.len() as i64));
+    let t = heap.make_bloblet(const { fixpt_heap::layout::kind("eqtable") }, FIELDS, plan.len(), false);
+    heap.set_bloblet_slot(t, PLAN_BYTES, Value::fixnum((plan.len()) as i64));
     for (i, b) in plan.into_iter().enumerate() {
         heap.set_bloblet_byte(t, i, b).expect("a new bloblet's bytes are its maker's");
     }
     let stamp = if moves(heap, keys) { Value::fixnum(heap.collections() as i64) } else { Value::FALSE };
     heap.set_bloblet_slot(t, STAMP, stamp);
-    heap.set_bloblet_slot(t, COUNT, Value::fixnum(0));
-    heap.set_bloblet_slot(t, BUCKETS, buckets);
     heap.set_bloblet_slot(t, KEYS, keys);
     heap.set_bloblet_slot(t, TAGS, tagv);
+    heap.set_bloblet_slot(t, ORDERED, Value::boolean(ordered));
+    heap.set_bloblet_slot(t, VERSION, Value::fixnum((0) as i64));
+    heap.set_bloblet_slot(t, LAST_ENTRY, Value::fixnum((0) as i64));
+    heap.set_bloblet_slot(t, LAST_VERSION, Value::FALSE);
+    clear(heap, t);
     t
 }
 
@@ -462,174 +495,455 @@ fn key_hash(heap: &Heap, t: Value, key: Value) -> u64 {
     plan.hash(heap, plan.start(), key)
 }
 
-/// Which of `n` buckets hash `h` is in: `n` is a power of two, 8 doubled
-/// (`make`, `clear`, `set`).
-fn bucket_of(h: u64, n: usize) -> usize {
-    debug_assert!(n.is_power_of_two());
-    (h as usize) & (n - 1)
-}
-
 /// An entry's hash, as it is kept: a fixnum's width.
 fn kept(h: u64) -> Value {
     Value::fixnum((h >> 4) as i64)
 }
 
-/// Every entry of `t` linked into `buckets`, by its hash; rehashed first,
-/// if `rehash`, as the keys' addresses stand now.
-fn relink(heap: &mut Heap, t: Value, buckets: Value, rehash: bool) {
-    let old = heap.bloblet_slot(t, BUCKETS);
-    let n = heap.obj_len(buckets);
-    let mut entries = Vec::new();
-    for i in 0..heap.obj_len(old) {
-        let mut e = heap.obj_ref(old, i);
-        while !e.is_false() {
-            entries.push(e);
-            e = heap.obj_ref(e, NEXT);
-        }
-        heap.obj_set(old, i, Value::FALSE);
+/// A kept hash's first slot among an index's `n`, a power of two.
+fn home(h: Value, n: usize) -> usize {
+    debug_assert!(n.is_power_of_two());
+    (h.as_fixnum() as usize) & (n - 1)
+}
+
+/// How many entries `t` has room for, its index twice as many slots.
+fn capacity(heap: &Heap, t: Value) -> usize {
+    heap.obj_len(heap.bloblet_slot(t, ENTRIES)) / ENTRY_WORDS
+}
+
+/// The index: a raw object of `n` slots, two to a word after its length
+/// word, each `0` (empty) or an entry's number plus one.
+fn make_index(heap: &mut Heap, n: usize) -> Value {
+    let words = 1 + n.div_ceil(2);
+    let idx = heap.alloc(ObjType::Bytevector, words, Value::fixnum(0));
+    heap.set_raw_word(idx, 0, (4 * n) as u64);
+    for w in 1..words {
+        heap.set_raw_word(idx, w, 0);
     }
-    for e in entries {
+    idx
+}
+
+fn slots(heap: &Heap, idx: Value) -> usize {
+    heap.raw_word(idx, 0) as usize / 4
+}
+
+#[inline]
+fn slot(heap: &Heap, idx: Value, s: usize) -> u32 {
+    (heap.raw_word(idx, 1 + s / 2) >> (32 * (s & 1))) as u32
+}
+
+fn set_slot(heap: &mut Heap, idx: Value, s: usize, x: u32) {
+    let w = heap.raw_word(idx, 1 + s / 2);
+    let shift = 32 * (s & 1);
+    heap.set_raw_word(idx, 1 + s / 2, (w & !(0xffff_ffff << shift)) | (u64::from(x) << shift));
+}
+
+/// Entry `i`'s key, value and kept hash (`#f` for a hole).
+fn entry_key(heap: &Heap, es: Value, i: usize) -> Value {
+    heap.obj_ref(es, ENTRY_WORDS * i + KEY)
+}
+fn entry_val(heap: &Heap, es: Value, i: usize) -> Value {
+    heap.obj_ref(es, ENTRY_WORDS * i + VALUE)
+}
+fn entry_hash(heap: &Heap, es: Value, i: usize) -> Value {
+    heap.obj_ref(es, ENTRY_WORDS * i + HASH)
+}
+
+fn put_entry(heap: &mut Heap, es: Value, i: usize, key: Value, value: Value, h: Value) {
+    heap.obj_set(es, ENTRY_WORDS * i + KEY, key);
+    heap.obj_set(es, ENTRY_WORDS * i + VALUE, value);
+    heap.obj_set(es, ENTRY_WORDS * i + HASH, h);
+}
+
+/// The slot of index `idx` that names entry `i`, of kept hash `h`.
+fn slot_of(heap: &Heap, idx: Value, h: Value, i: usize) -> usize {
+    let n = slots(heap, idx);
+    let mut s = home(h, n);
+    while slot(heap, idx, s) as usize != i + 1 {
+        debug_assert!(slot(heap, idx, s) != 0, "an entry is in its index");
+        s = (s + 1) & (n - 1);
+    }
+    s
+}
+
+/// Entry `i`, of kept hash `h`, named in index `idx`, at the first empty
+/// slot from its home: no entry already there is equal to it.
+fn index_entry(heap: &mut Heap, idx: Value, h: Value, i: usize) {
+    let n = slots(heap, idx);
+    let mut s = home(h, n);
+    while slot(heap, idx, s) != 0 {
+        s = (s + 1) & (n - 1);
+    }
+    set_slot(heap, idx, s, i as u32 + 1);
+}
+
+/// Slot `s` of index `idx` emptied, the slots after it in its run moved
+/// back where a probe from their homes still finds them (linear probing's
+/// deletion, with no tombstone).
+fn unindex(heap: &mut Heap, es: Value, idx: Value, mut s: usize) {
+    let n = slots(heap, idx);
+    let mut j = s;
+    loop {
+        set_slot(heap, idx, s, 0);
+        loop {
+            j = (j + 1) & (n - 1);
+            let x = slot(heap, idx, j);
+            if x == 0 {
+                return;
+            }
+            let k = home(entry_hash(heap, es, x as usize - 1), n);
+            // Entry `x` may move to `s` if its home is not cyclically in
+            // `(s, j]`.
+            let stays = if s <= j { s < k && k <= j } else { s < k || k <= j };
+            if !stays {
+                set_slot(heap, idx, s, x);
+                s = j;
+                break;
+            }
+        }
+    }
+}
+
+/// `t`'s index made anew from its entries, each rehashed first if
+/// `rehash` (after a collection moved what its hashes hold): its entries
+/// keep their places, so a walk goes on. The index emptied and used again
+/// where it is the size wanted, so a rehash allocates nothing.
+fn reindex(heap: &mut Heap, t: Value, rehash: bool) {
+    let cap = capacity(heap, t);
+    let old = heap.bloblet_slot(t, INDEX);
+    let idx = if old.is_bloblet() && slots(heap, old) == 2 * cap {
+        for w in 1..1 + cap {
+            heap.set_raw_word(old, w, 0);
+        }
+        old
+    } else {
+        make_index(heap, 2 * cap)
+    };
+    let es = heap.bloblet_slot(t, ENTRIES);
+    for i in 0..(heap.bloblet_slot(t, USED).as_fixnum() as usize) {
+        let mut h = entry_hash(heap, es, i);
+        if h.is_false() {
+            continue;
+        }
         if rehash {
-            let h = kept(key_hash(heap, t, heap.obj_ref(e, KEY)));
-            heap.obj_set(e, HASH, h);
+            h = kept(key_hash(heap, t, entry_key(heap, es, i)));
+            heap.obj_set(es, ENTRY_WORDS * i + HASH, h);
         }
-        let b = bucket_of(heap.obj_ref(e, HASH).as_fixnum() as u64, n);
-        let first = heap.obj_ref(buckets, b);
-        heap.obj_set(e, NEXT, first);
-        heap.obj_set(buckets, b, e);
+        index_entry(heap, idx, h, i);
     }
-    heap.set_bloblet_slot(t, BUCKETS, buckets);
-    if !heap.bloblet_slot(t, STAMP).is_false() {
+    heap.set_bloblet_slot(t, INDEX, idx);
+    if rehash {
         heap.set_bloblet_slot(t, STAMP, Value::fixnum(heap.collections() as i64));
     }
 }
 
-/// `t`'s entries rehashed, if a collection may have moved what their
-/// hashes hold.
+/// `t`'s entries made `cap` places, its holes dropped, its entries kept in
+/// order, and indexed anew: when it is full, or an ordered one's holes are
+/// half. Its hashes are current (`fresh`).
+fn rebuild(heap: &mut Heap, t: Value, cap: usize) {
+    let old = heap.bloblet_slot(t, ENTRIES);
+    let es = heap.make_vector(ENTRY_WORDS * cap, Value::FALSE);
+    let mut n = 0;
+    for i in 0..(heap.bloblet_slot(t, USED).as_fixnum() as usize) {
+        let h = entry_hash(heap, old, i);
+        if !h.is_false() {
+            let (k, v) = (entry_key(heap, old, i), entry_val(heap, old, i));
+            put_entry(heap, es, n, k, v, h);
+            n += 1;
+        }
+    }
+    heap.set_bloblet_slot(t, USED, Value::fixnum((n) as i64));
+    heap.set_bloblet_slot(t, ENTRIES, es);
+    bump(heap, t);
+    reindex(heap, t, false);
+}
+
+/// `t`'s index made anew, if a collection may have moved what its hashes
+/// hold.
 fn fresh(heap: &mut Heap, t: Value) {
     let stamp = heap.bloblet_slot(t, STAMP);
     if !stamp.is_false() && stamp != Value::fixnum(heap.collections() as i64) {
-        let buckets = heap.bloblet_slot(t, BUCKETS);
-        relink(heap, t, buckets, true);
+        reindex(heap, t, true);
     }
 }
 
-/// The entry for `key` in `t`, the entry before it in its chain, and
-/// `key`'s hash as kept.
-fn find(heap: &mut Heap, t: Value, key: Value) -> (Option<Value>, Option<Value>, Value) {
+/// `t`'s count of changes to which entries it has where: each an entry
+/// added, taken out or moved; not a value written over another.
+fn bump(heap: &mut Heap, t: Value) {
+    let n = heap.bloblet_slot(t, VERSION).as_fixnum() as usize;
+    heap.set_bloblet_slot(t, VERSION, Value::fixnum(((n + 1) & 0xfff_ffff_ffff) as i64));
+}
+
+/// Where `key` is in `t`: `Ok((entry, slot))`, or `Err(slot)`, the empty
+/// slot its probe ended at; and its hash as kept.
+fn find(heap: &mut Heap, t: Value, key: Value) -> (Result<(usize, usize), usize>, Value) {
     fresh(heap, t);
     let plan = Plan::of(heap, t);
     let h = kept(plan.hash(heap, plan.start(), key));
-    let buckets = heap.bloblet_slot(t, BUCKETS);
-    let mut before = None;
-    let mut e = heap.obj_ref(buckets, bucket_of(h.as_fixnum() as u64, heap.obj_len(buckets)));
-    while !e.is_false() {
-        if heap.obj_ref(e, HASH) == h && plan.same(heap, plan.start(), heap.obj_ref(e, KEY), key) {
-            return (Some(e), before, h);
+    let es = heap.bloblet_slot(t, ENTRIES);
+    let idx = heap.bloblet_slot(t, INDEX);
+    let n = slots(heap, idx);
+    let mut s = home(h, n);
+    loop {
+        let x = slot(heap, idx, s);
+        if x == 0 {
+            return (Err(s), h);
         }
-        before = Some(e);
-        e = heap.obj_ref(e, NEXT);
+        let i = x as usize - 1;
+        if entry_hash(heap, es, i) == h && plan.same(heap, plan.start(), entry_key(heap, es, i), key) {
+            return (Ok((i, s)), h);
+        }
+        s = (s + 1) & (n - 1);
     }
-    (None, before, h)
 }
 
 /// `key`'s value in `t`, or `default`.
 pub fn get(heap: &mut Heap, t: Value, key: Value, default: Value) -> Value {
     match find(heap, t, key).0 {
-        Some(e) => heap.obj_ref(e, VALUE),
-        None => default,
+        Ok((i, _)) => entry_val(heap, heap.bloblet_slot(t, ENTRIES), i),
+        Err(_) => default,
     }
 }
 
-/// The entry for `key` in `t`, or `#f`: what a `tagcase` on `mapping-lookup`
-/// reads in place of the sum it would make (`TODO.md` §324), so that such a
-/// lookup allocates nothing. Its value is read at once, before anything
-/// else runs.
+/// `key`'s value in `t`, or `Value::ABSENT`: what a `tagcase` on
+/// `mapping-lookup` reads in place of the sum it would make, and
+/// `mapping-update!` before its procedure (`TODO.md` §324), so that neither
+/// allocates. It is read at once, before anything else runs. Where it is
+/// found, `t` notes the key and its entry, for `entry_set`.
 pub fn entry(heap: &mut Heap, t: Value, key: Value) -> Value {
-    find(heap, t, key).0.unwrap_or(Value::FALSE)
-}
-
-/// Entry `e`'s value (`entry`).
-pub fn entry_value(heap: &Heap, e: Value) -> Value {
-    heap.obj_ref(e, VALUE)
-}
-
-/// `value` written to entry `e`, if it is still one of `t`'s (in the chain
-/// its hash kept picks, compared by identity: no key hashed or compared),
-/// else `key` given `value` as `set` gives it: `mapping-update!`'s write,
-/// after its procedure, which may have deleted the key or emptied `t`
-/// (`TODO.md` §324).
-pub fn entry_set(heap: &mut Heap, t: Value, e: Value, key: Value, value: Value) {
-    fresh(heap, t);
-    if !e.is_false() {
-        let buckets = heap.bloblet_slot(t, BUCKETS);
-        let h = heap.obj_ref(e, HASH).as_fixnum() as u64;
-        let mut x = heap.obj_ref(buckets, bucket_of(h, heap.obj_len(buckets)));
-        while !x.is_false() {
-            if x == e {
-                heap.obj_set(e, VALUE, value);
-                return;
-            }
-            x = heap.obj_ref(x, NEXT);
+    match find(heap, t, key).0 {
+        Ok((i, _)) => {
+            heap.set_bloblet_slot(t, LAST_KEY, key);
+            heap.set_bloblet_slot(t, LAST_ENTRY, Value::fixnum((i) as i64));
+            let version = heap.bloblet_slot(t, VERSION);
+            heap.set_bloblet_slot(t, LAST_VERSION, version);
+            entry_val(heap, heap.bloblet_slot(t, ENTRIES), i)
         }
+        Err(_) => Value::ABSENT,
+    }
+}
+
+/// `value` written as `key`'s, `e` what `entry` gave for it before
+/// `mapping-update!`'s procedure ran: to the entry `entry` noted, if that
+/// is `key`'s (the same key object noted, and no entry added, taken out or
+/// moved since), with no hash; else as `set` writes it. The procedure may
+/// have deleted the key, emptied `t`, or looked another key up.
+pub fn entry_set(heap: &mut Heap, t: Value, e: Value, key: Value, value: Value) {
+    if e != Value::ABSENT
+        && heap.bloblet_slot(t, LAST_KEY) == key
+        && heap.bloblet_slot(t, LAST_VERSION) == heap.bloblet_slot(t, VERSION)
+    {
+        let i = heap.bloblet_slot(t, LAST_ENTRY).as_fixnum() as usize;
+        let es = heap.bloblet_slot(t, ENTRIES);
+        heap.obj_set(es, ENTRY_WORDS * i + VALUE, value);
+        return;
     }
     set(heap, t, key, value);
 }
 
-/// `t` emptied: new buckets, as `make` gives, its stamp kept.
+/// `t` emptied, as `make` makes it; its stamp kept.
 pub fn clear(heap: &mut Heap, t: Value) {
-    let buckets = heap.make_vector(8, Value::FALSE);
-    heap.set_bloblet_slot(t, BUCKETS, buckets);
-    heap.set_bloblet_slot(t, COUNT, Value::fixnum(0));
+    let es = heap.make_vector(ENTRY_WORDS * FIRST_CAPACITY, Value::FALSE);
+    let idx = make_index(heap, 2 * FIRST_CAPACITY);
+    heap.set_bloblet_slot(t, ENTRIES, es);
+    heap.set_bloblet_slot(t, INDEX, idx);
+    heap.set_bloblet_slot(t, COUNT, Value::fixnum((0) as i64));
+    heap.set_bloblet_slot(t, USED, Value::fixnum((0) as i64));
+    heap.set_bloblet_slot(t, LAST_KEY, Value::FALSE);
+    bump(heap, t);
 }
 
 pub fn has(heap: &mut Heap, t: Value, key: Value) -> bool {
-    find(heap, t, key).0.is_some()
+    find(heap, t, key).0.is_ok()
 }
 
 pub fn count(heap: &Heap, t: Value) -> i64 {
     heap.bloblet_slot(t, COUNT).as_fixnum()
 }
 
-/// `key` given `value` in `t`; the buckets doubled past one entry each,
-/// since each step along a chain is a cache miss where a table is large
-/// (`TODO.md` §324, step 4).
+/// `key` given `value` in `t`, a new key's entry after the last; the
+/// entries made twice the room when full (the holes of an ordered one
+/// dropped in place, if they are half).
 pub fn set(heap: &mut Heap, t: Value, key: Value, value: Value) {
-    let (found, _, h) = find(heap, t, key);
-    if let Some(e) = found {
-        heap.obj_set(e, VALUE, value);
+    let (found, h) = find(heap, t, key);
+    if let Ok((i, _)) = found {
+        let es = heap.bloblet_slot(t, ENTRIES);
+        heap.obj_set(es, ENTRY_WORDS * i + VALUE, value);
         return;
     }
-    let n = count(heap, t) + 1;
-    heap.set_bloblet_slot(t, COUNT, Value::fixnum(n));
-    let size = heap.obj_len(heap.bloblet_slot(t, BUCKETS));
-    if n as usize > size {
-        let bigger = heap.make_vector(2 * size, Value::FALSE);
-        relink(heap, t, bigger, false);
+    let (cap, used, n) = (capacity(heap, t), (heap.bloblet_slot(t, USED).as_fixnum() as usize), (heap.bloblet_slot(t, COUNT).as_fixnum() as usize));
+    if used == cap {
+        rebuild(heap, t, if 2 * n <= cap { cap } else { 2 * cap });
     }
-    let buckets = heap.bloblet_slot(t, BUCKETS);
-    let b = bucket_of(h.as_fixnum() as u64, heap.obj_len(buckets));
-    let e = heap.make_vector(4, Value::FALSE);
-    heap.obj_set(e, KEY, key);
-    heap.obj_set(e, VALUE, value);
-    heap.obj_set(e, HASH, h);
-    let first = heap.obj_ref(buckets, b);
-    heap.obj_set(e, NEXT, first);
-    heap.obj_set(buckets, b, e);
+    let used = heap.bloblet_slot(t, USED).as_fixnum() as usize;
+    let es = heap.bloblet_slot(t, ENTRIES);
+    put_entry(heap, es, used, key, value, h);
+    let idx = heap.bloblet_slot(t, INDEX);
+    index_entry(heap, idx, h, used);
+    heap.set_bloblet_slot(t, USED, Value::fixnum((used + 1) as i64));
+    heap.set_bloblet_slot(t, COUNT, Value::fixnum((n + 1) as i64));
+    bump(heap, t);
 }
 
-/// `key` taken out of `t`, if it is there.
+/// `key` taken out of `t`, if it is there. In a mapping, the last entry
+/// moved to its place, so the entries stay dense; in an ordered one, its
+/// place left a hole, and the holes dropped, the entries kept in order,
+/// once they are more than half.
 pub fn delete(heap: &mut Heap, t: Value, key: Value) {
-    let (Some(e), before, h) = find(heap, t, key) else { return };
-    let next = heap.obj_ref(e, NEXT);
-    match before {
-        Some(b) => heap.obj_set(b, NEXT, next),
-        None => {
-            let buckets = heap.bloblet_slot(t, BUCKETS);
-            let b = bucket_of(h.as_fixnum() as u64, heap.obj_len(buckets));
-            heap.obj_set(buckets, b, next);
+    let (Ok((i, s)), _) = find(heap, t, key) else { return };
+    let es = heap.bloblet_slot(t, ENTRIES);
+    let idx = heap.bloblet_slot(t, INDEX);
+    unindex(heap, es, idx, s);
+    let (used, n) = ((heap.bloblet_slot(t, USED).as_fixnum() as usize), (heap.bloblet_slot(t, COUNT).as_fixnum() as usize) - 1);
+    heap.set_bloblet_slot(t, COUNT, Value::fixnum((n) as i64));
+    bump(heap, t);
+    if heap.bloblet_slot(t, ORDERED).is_false() {
+        let last = used - 1;
+        if i != last {
+            let (k, v, h) = (entry_key(heap, es, last), entry_val(heap, es, last), entry_hash(heap, es, last));
+            let s = slot_of(heap, idx, h, last);
+            set_slot(heap, idx, s, i as u32 + 1);
+            put_entry(heap, es, i, k, v, h);
+        }
+        put_entry(heap, es, last, Value::FALSE, Value::FALSE, Value::FALSE);
+        heap.set_bloblet_slot(t, USED, Value::fixnum((last) as i64));
+    } else {
+        put_entry(heap, es, i, Value::FALSE, Value::FALSE, Value::FALSE);
+        // Holes at the end are no entries' places.
+        let mut used = used;
+        while used > 0 && entry_hash(heap, es, used - 1).is_false() {
+            used -= 1;
+        }
+        heap.set_bloblet_slot(t, USED, Value::fixnum((used) as i64));
+        if 2 * (used - n) > used {
+            let cap = capacity(heap, t);
+            rebuild(heap, t, cap);
         }
     }
-    let n = count(heap, t) - 1;
-    heap.set_bloblet_slot(t, COUNT, Value::fixnum(n));
+}
+
+/// How many places of `t`'s entries a walk looks at, holes among them.
+pub fn places(heap: &Heap, t: Value) -> i64 {
+    heap.bloblet_slot(t, USED).as_fixnum()
+}
+
+/// Entry place `i`'s key and value, or none for a hole or a place past the
+/// last: what a walk reads (`mapping-fold`).
+pub fn place(heap: &Heap, t: Value, i: i64) -> Option<(Value, Value)> {
+    let es = heap.bloblet_slot(t, ENTRIES);
+    let i = usize::try_from(i).ok().filter(|&i| i < (heap.bloblet_slot(t, USED).as_fixnum() as usize))?;
+    (!entry_hash(heap, es, i).is_false()).then(|| (entry_key(heap, es, i), entry_val(heap, es, i)))
+}
+
+/// `t`'s count of changes to which entries are where, which a walk checks
+/// at each step.
+pub fn version(heap: &Heap, t: Value) -> Value {
+    heap.bloblet_slot(t, VERSION)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// xorshift64: the same operations each run.
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+    }
+
+    fn walk(heap: &Heap, t: Value) -> Vec<(Value, Value)> {
+        (0..places(heap, t)).filter_map(|i| place(heap, t, i)).collect()
+    }
+
+    /// A model of a mapping's entries in their order: a new key's last; a
+    /// delete moves the last into its place, or, ordered, keeps the rest.
+    fn model_delete(m: &mut Vec<(i64, i64)>, k: i64, ordered: bool) {
+        if let Some(i) = m.iter().position(|e| e.0 == k) {
+            if ordered {
+                m.remove(i);
+            } else {
+                m.swap_remove(i);
+            }
+        }
+    }
+
+    #[test]
+    fn a_mapping_is_its_model_through_every_operation() {
+        for ordered in [false, true] {
+            let mut heap = Heap::new();
+            let t = make(&mut heap, Value::fixnum(BY_VALUE), ordered);
+            let mut m: Vec<(i64, i64)> = Vec::new();
+            let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+            for step in 0..20000i64 {
+                // Keys from a range that grows and shrinks, so the table
+                // grows, empties, and probes through runs.
+                let range = (1 + (step / 50) % 300) as u64;
+                let k = (rng.next() % range) as i64;
+                let fk = Value::fixnum(k);
+                match rng.next() % 10 {
+                    0..=4 => {
+                        set(&mut heap, t, fk, Value::fixnum(step));
+                        match m.iter_mut().find(|e| e.0 == k) {
+                            Some(e) => e.1 = step,
+                            None => m.push((k, step)),
+                        }
+                    }
+                    5..=7 => {
+                        delete(&mut heap, t, fk);
+                        model_delete(&mut m, k, ordered);
+                    }
+                    8 => {
+                        let want = m.iter().find(|e| e.0 == k).map_or(Value::ABSENT, |e| Value::fixnum(e.1));
+                        assert_eq!(entry(&mut heap, t, fk), want, "step {step}");
+                    }
+                    _ => {}
+                }
+                if step % 4999 == 4998 {
+                    clear(&mut heap, t);
+                    m.clear();
+                }
+                assert_eq!(count(&heap, t), m.len() as i64, "step {step}");
+                for probe in 0..range as i64 {
+                    let want = m.iter().find(|e| e.0 == probe).map_or(Value::FALSE, |e| Value::fixnum(e.1));
+                    assert_eq!(get(&mut heap, t, Value::fixnum(probe), Value::FALSE), want, "step {step}, key {probe}");
+                }
+                let order: Vec<(Value, Value)> = m.iter().map(|&(k, v)| (Value::fixnum(k), Value::fixnum(v))).collect();
+                assert_eq!(walk(&heap, t), order, "ordered {ordered}, step {step}");
+            }
+        }
+    }
+
+    #[test]
+    fn keys_by_identity_are_found_after_collections() {
+        let mut heap = Heap::new();
+        let t = make(&mut heap, Value::fixnum(BY_IDENTITY), false);
+        let mut roots = vec![t];
+        for i in 0..2000 {
+            let k = heap.cons(Value::fixnum(i), Value::NULL);
+            set(&mut heap, roots[0], k, Value::fixnum(i));
+            roots.push(k);
+            if i % 7 == 3 {
+                let gone = roots.swap_remove(1 + (i as usize * 31) % (roots.len() - 1));
+                delete(&mut heap, roots[0], gone);
+            }
+            if i % 97 == 0 {
+                heap.collect(&mut [&mut roots]);
+            } else if i % 13 == 0 {
+                heap.collect_young(&mut [&mut roots]);
+            }
+        }
+        let t = roots[0];
+        assert_eq!(count(&heap, t), roots.len() as i64 - 1);
+        for &k in &roots[1..] {
+            assert_eq!(get(&mut heap, t, k, Value::FALSE), heap.car(k));
+        }
+        // An equal pair is another key.
+        let other = heap.cons(Value::fixnum(5), Value::NULL);
+        assert!(!has(&mut heap, t, other));
+    }
 }

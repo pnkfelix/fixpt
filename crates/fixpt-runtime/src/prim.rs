@@ -1044,13 +1044,13 @@ fn stage_refused(rt: &mut Runtime, why: &str) -> Value {
     stage_failed(rt, "refused", why, 0, 0)
 }
 
-/// What `mapping-lookup` gives of entry `e` (`crate::eqtable::entry`):
-/// `(sum some v)`, or the one `(sum none #u)`, kept in a global made the
-/// first time, so that a lookup that finds nothing allocates nothing.
+/// What `mapping-lookup` gives of entry `e` (`crate::eqtable::entry`: the
+/// value found, or `Value::ABSENT`): `(sum some v)`, or the one `(sum none
+/// #u)`, kept in a global made the first time, so that a lookup that finds
+/// nothing allocates nothing.
 fn mapping_entry_sum(rt: &mut Runtime, e: Value) -> Value {
-    if !e.is_false() {
-        let v = crate::eqtable::entry_value(&rt.heap, e);
-        return fx26_sum(rt, "some", v);
+    if e != Value::ABSENT {
+        return fx26_sum(rt, "some", e);
     }
     let sym = rt.heap.intern("%fx26-mapping-none");
     let none = rt.heap.global_of(sym);
@@ -2151,7 +2151,7 @@ prims! {
     // keys' description (`crate::eqtable`), here `0`, by identity; and
     // tables, keyed as their description says (`TODO.md` §317).
     "%fx26-address-identity", 0, Some(0), simple!(|_rt, _a| Ok(Value::fixnum(0)));
-    "%fx26-make-eqtable", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::make(&mut rt.heap, a[0])));
+    "%fx26-make-eqtable", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::make(&mut rt.heap, a[0], false)));
     "%fx26-eqtable-ref", 3, Some(3), simple!(|rt, a| Ok(crate::eqtable::get(&mut rt.heap, a[0], a[1], a[2])));
     "%fx26-eqtable-has?", 2, Some(2), simple!(|rt, a| Ok(Value::boolean(crate::eqtable::has(&mut rt.heap, a[0], a[1]))));
     "%fx26-eqtable-count", 1, Some(1), simple!(|rt, a| Ok(Value::fixnum(crate::eqtable::count(&rt.heap, a[0]))));
@@ -2165,7 +2165,7 @@ prims! {
     });
     // A mapping's lookup, `(sumof (some v) (none unit))`, every `none` one
     // object (`mapping_none`); and what a `tagcase` on it reads instead, so
-    // that it allocates nothing (`TODO.md` §324): the entry or `#f`, its
+    // that it allocates nothing (`TODO.md` §324): the value found or `Value::ABSENT`, its
     // tag, its payload, and the sum, for an `else` that binds it. And a
     // mapping emptied.
     "%fx26-mapping-lookup", 2, Some(2), simple!(|rt, a| {
@@ -2173,16 +2173,12 @@ prims! {
         Ok(mapping_entry_sum(rt, e))
     });
     "%fx26-mapping-entry", 2, Some(2), simple!(|rt, a| Ok(crate::eqtable::entry(&mut rt.heap, a[0], a[1])));
-    "%fx26-mapping-entry-tag", 1, Some(1), simple!(|rt, a| Ok(rt.heap.intern(if a[0].is_false() { "none" } else { "some" })));
-    "%fx26-mapping-entry-payload", 1, Some(1), simple!(|rt, a| {
-        Ok(if a[0].is_false() { Value::UNIT } else { crate::eqtable::entry_value(&rt.heap, a[0]) })
-    });
+    "%fx26-mapping-entry-tag", 1, Some(1), simple!(|rt, a| Ok(rt.heap.intern(if a[0] == Value::ABSENT { "none" } else { "some" })));
+    "%fx26-mapping-entry-payload", 1, Some(1), simple!(|_rt, a| Ok(if a[0] == Value::ABSENT { Value::UNIT } else { a[0] }));
     "%fx26-mapping-entry-sum", 1, Some(1), simple!(|rt, a| Ok(mapping_entry_sum(rt, a[0])));
     // `mapping-update!`'s parts: an entry's value, or the default; and the
     // new value written to the entry if it is still the mapping's, else set.
-    "%fx26-mapping-entry-value", 2, Some(2), simple!(|rt, a| {
-        Ok(if a[0].is_false() { a[1] } else { crate::eqtable::entry_value(&rt.heap, a[0]) })
-    });
+    "%fx26-mapping-entry-value", 2, Some(2), simple!(|_rt, a| Ok(if a[0] == Value::ABSENT { a[1] } else { a[0] }));
     "%fx26-mapping-entry-set!", 4, Some(4), simple!(|rt, a| {
         crate::eqtable::entry_set(&mut rt.heap, a[0], a[1], a[2], a[3]);
         Ok(Value::UNIT)
