@@ -144,6 +144,11 @@
                                spin)
                        (rgen int exp exp-arms exp-let-bs renv cenv bool r-exper r-primer)
                        unit))
+            (val r-tagcase
+                 (subr (maxeff (alloc @k) (goto @y) (read @globals) (read @k) (read @t) (write @k)
+                               spin)
+                       (rgen exp exp-arms exp-let-bs renv cenv bool r-exper r-primer)
+                       unit))
             (val r-unit
                  (subr (maxeff (alloc @k) (read @globals) spin (read @k) (write @k)) (rgen) unit))
             (val r-add-imm

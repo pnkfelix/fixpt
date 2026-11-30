@@ -275,6 +275,13 @@
   (lambda (t) (ev-count-entries (get (ev-eqt-entries t)) 0)))
 (define ev-count-entries (->* (entries int) int)
   (lambda (es n) (if (null? es) n (ev-count-entries (cdr es) (+ n 1)))))
+;; `k`'s value as `mapping-lookup` gives it, a sum; and `t` emptied (`TODO.md` §324).
+(define ev-eqt-lookup (->* (val val) val)
+  (lambda (t k)
+    (let ((e (ev-eqt-find t k)))
+      (the val (if (null? e) (o-sum 'none the-unit) (o-sum 'some (cdr (car e))))))))
+(define ev-eqt-clear! (->* (val) val)
+  (lambda (t) (let ((es (ev-eqt-entries t))) (begin (set es nil) the-unit))))
 ;; A description, of integers and symbols in lists, as values; and whether
 ;; `v` is `(0)`, what an `(identity-of T)`'s operand is as read.
 (define ev-datum-val (->* (datum) val)

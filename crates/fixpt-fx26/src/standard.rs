@@ -700,6 +700,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("mapping-count", "(poly ((r region)) (poly ((k type) (v type)) (subr (read r) ((mapping k v r)) int)))"),
     ("mapping-set!", "(poly ((r region)) (poly ((k type) (v type)) (subr (maxeff (write r) (alloc r)) ((mapping k v r) k v) unit)))"),
     ("mapping-delete!", "(poly ((r region)) (poly ((k type) (v type)) (subr (write r) ((mapping k v r) k) unit)))"),
+    // `key`'s value, or none (`TODO.md` §324): a sum, frozen, so making it
+    // is pure; a `tagcase` on the call reads the entry in its place, and
+    // allocates nothing (`lower.rs`, the compilers' `tagcase`).
+    ("mapping-lookup", "(poly ((r region)) (poly ((k type) (v type)) (subr (read r) ((mapping k v r) k) (sumof (some v) (none unit)))))"),
+    ("mapping-clear!", "(poly ((r region)) (poly ((k type) (v type)) (subr (write r) ((mapping k v r)) unit)))"),
     // Cellular code (`layout::cellular`), for the compiler written in
     // FX-26. A word is immutable once made, so making one is pure; a word
     // that is not one (`Heap::make_cellular_word`) is an error when run.

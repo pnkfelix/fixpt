@@ -4,7 +4,7 @@
 
 ;; The types these use, from the files that define them.
 (hide (define compile-types (load-module "fx26:compile-types.fx")))
-(import compile-types (type k-at c-params c-this cenv syms))
+(import compile-types (type k-at c-params c-this cenv syms exps c-cases))
 (hide (define parser-types ((proj (load-module "fx26:parser-types.fx") @s @e @m @c @p))))
 (define-type exp (select parser-types exp))
 ;; A small global procedure a call in register code may inline, guarded
@@ -99,4 +99,9 @@
                                spin)
                        (c-params exp cenv syms)
                        c-closing))
-            (val c-flat-label (subr (maxeff (alloc @k) (read @globals) spin) (symbol int) wcell))))
+            (val c-flat-label (subr (maxeff (alloc @k) (read @globals) spin) (symbol int) wcell))
+            (val c-mapping-lookup-args
+                 (subr (maxeff (alloc @k) (read @globals) spin)
+                       (exp c-cases string)
+                       (listof exps acyclic)))
+            (val c-app-op (subr (read @globals) (exp) exp))))

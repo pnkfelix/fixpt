@@ -111,7 +111,8 @@
           (let ((ops (r-args-3 (a-e t) (a-e h) (a-thunk body))))
             (begin (r-call-out g rop-cellular routine-prompt ops env te) (r-done g tail))))
         (e-tagcase (s arms els got a b abk abkr)
-          (if (< (r-datum-operand got a b abk abkr) 0) (r-tagcase g s arms els env te tail)
+          (if (< (r-datum-operand got a b abk abkr) 0)
+              (r-tagcase g s arms els env te tail r-exp r-prim)
               (r-flat-tagcase g (r-datum-operand got a b abk abkr) s arms els env te tail r-exp
                               r-prim)))
         (e-letrec (bs body a b abk abkr)
@@ -827,45 +828,6 @@
         (("set-car!" "set-cdr!")
          (begin (r-prim g what (r-exp-args args) env te) (r-unit g)))
         (else (r-decline)))))
-  ;; `tagcase`: the scrutinee kept; each arm's tag compared, the last's not
-  ;; when there is no `else` (a checked program covers every tag); the value,
-  ;; or its product's members, bound.
-  (r-tagcase (->* (rgen exp exp-arms exp-let-bs renv cenv bool) unit)
-    (lambda (g s arms els env te tail)
-      (let ((regs (get (extract g nreg))) (slots (get (extract g nslot))))
-        (begin
-          (r-exp g s env te #f)
-          (let* ((sc (r-place-value g)) (end (r-new-label g)))
-            (begin
-              (r-arms g arms (null? els) sc end env te tail)
-              (if (null? els)
-                  #u
-                  (let ((n (extract (car els) 1)))
-                    (r-exp g (extract (car els) 2) (r-bind n sc env) (r-local te n) tail)))
-              (r-emit g (r-label end))))
-          (r-restore g regs slots)))))
-  (r-arms (->* (rgen exp-arms bool rloc int renv cenv bool) unit)
-    (lambda (g arms no-else sc end env te tail)
-      (if (null? arms)
-          #u
-          (let* ((arm (car arms)) (last (and no-else (null? (cdr arms)))) (next (r-new-label g))
-                 (regs (get (extract g nreg))) (slots (get (extract g nslot))))
-            (begin
-              (if last
-                  #u
-                  (begin (r-get g sc) (r-opn g rop-field 2)
-                         (r-op2imm g routine-eq (wcell-symbol (extract arm 1)))
-                         (r-emit g (r-branch #t next))))
-              (let* ((bound (if (extract arm 2)
-                                (r-members g sc (extract arm 3) 0 (extract arm 4) (the renv nil))
-                                (begin (r-get g sc) (r-opn g rop-field 3)
-                                       (r-bind (car (extract arm 3)) (r-place-value g) nil))))
-                     (in-order (r-reverse-env bound nil)))
-                (r-exp g (extract arm 4) (r-bind-all in-order env) (r-local-all in-order te) tail))
-              (r-restore g regs slots)
-              (if tail #u (r-emit g (r-branch #f end)))
-              (r-emit g (r-label next))
-              (r-arms g (cdr arms) no-else sc end env te tail))))))
   ;; A tail call of the procedure itself: the new arguments made, then put
   ;; where the parameters are, and back to the start.
   (r-loop (->* (rgen exps renv cenv) unit)

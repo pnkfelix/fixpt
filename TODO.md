@@ -9513,10 +9513,33 @@ between primitives). `docs/fx26.md`, "Mappings". Tests:
 `regions/mapping-read-only.fx` (a lookup in an `attempt`, behind a reader;
 every machine), `regions/identity-of-*.fx`.
 
+**Step 2, in part, done (2026-11-30).** The user's, the same day: a lookup
+returning a sum, "and also make a compiler optimization to inline the
+lookup and rewrite it to the form", "I can live with the code being slower
+when the compiler cannot figure out the inlining". `mapping-lookup`, `(sumof
+(#:some v) (#:none unit))`, every `#:none` one object (a global made once,
+`mapping_entry_sum`); a `tagcase` on the call reads the entry in place of
+the sum (`%fx26-mapping-entry`, `-entry-tag`, `-entry-payload`,
+`-entry-sum`): `lower.rs`'s `TagCase`, `c-tagcase`/`c-arms`, `r-tagcase`/
+`r-arms` (moved to `regcode-helpers.fx`, `regcode-core.fx`'s debt lowered).
+Not where the sum is bound by a `let` first, nor where an arm takes the
+value apart as a tuple (the sum made: correct, slower). `mapping-clear!`.
+Tests: `run/mapping-lookup.fx` (every machine), `mapping-lookup-few`,
+`-many`, `-kept` (`fixpt-cli/tests/mapping_lookup.rs`: 200000 lookups
+allocate what 10 do, by `FIXPT_GC_SUMMARY`, on every machine but the
+evaluator). The Rust compilers that are the FX-26 ones' twins do it
+alike (`cellular.rs`'s `arms`, `regcode.rs`'s `r_tagcase`;
+`mapping_lookup_args`), each finding the standard name as it finds any
+(`rust_compiler.rs` compares them on every test program); the cell
+verifier takes the entry as the sum (`typed_cells.rs`: the lookup's
+certificate noted, its tag and payload the sum's fields 2 and 3).
+
 Next, in order:
-2. A lookup with a failure continuation (and a success one), as SRFI
-   125's `hash-table-ref`, so no default is made up and the key is hashed
-   once; `mapping-update!`, one hash; `mapping-clear!`.
+2. `mapping-update!`, one hash: not yet, a question for the user. Its
+   procedure may change the mapping (its effect is the caller's), so an
+   entry found before the call may be gone after it; done safely, it
+   would note the mapping's changes (a count of them, kept in the mapping)
+   and look up again only if one happened.
 3. `(define-generative lam int … #:identity name)`: a witness comparing
    as the representation does, exported as the seal is.
 4. Structured keys' cost: profile casing's case (Heist's

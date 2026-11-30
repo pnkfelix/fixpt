@@ -652,6 +652,13 @@ pub fn never_collects(name: &str) -> bool {
         // A bytevector's length and a byte of it (`TODO.md` §84).
         || matches!(name, "bytevector-length" | "bytevector-u8-ref")
         || matches!(name, "%fx26-eqtable-has?" | "%fx26-eqtable-count" | "%fx26-eqtable-delete!")
+        // A mapping's lookup, and what a `tagcase` on one reads instead
+        // (`TODO.md` §324): a sum made, or a symbol interned, allocates.
+        || matches!(
+            name,
+            "%fx26-mapping-lookup" | "%fx26-mapping-entry" | "%fx26-mapping-entry-tag" | "%fx26-mapping-entry-payload"
+                | "%fx26-mapping-entry-sum" | "%fx26-mapping-clear!"
+        )
         // A blobref's read, owner, offset and step (`TODO.md` §77): an `f64`
         // read allocates its box, which never collects.
         || matches!(name, "%fx26-suffix-ref-get" | "%suffix-ref-owner" | "%suffix-ref-offset" | "%suffix-ref+" | "%suffix-ref" | "%fx26-suffix-fits")
@@ -1035,6 +1042,24 @@ fn fronts(rt: &Runtime, lists: &[Value]) -> Result<Vec<Value>, Value> {
 
 fn stage_refused(rt: &mut Runtime, why: &str) -> Value {
     stage_failed(rt, "refused", why, 0, 0)
+}
+
+/// What `mapping-lookup` gives of entry `e` (`crate::eqtable::entry`):
+/// `(sum some v)`, or the one `(sum none #u)`, kept in a global made the
+/// first time, so that a lookup that finds nothing allocates nothing.
+fn mapping_entry_sum(rt: &mut Runtime, e: Value) -> Value {
+    if !e.is_false() {
+        let v = crate::eqtable::entry_value(&rt.heap, e);
+        return fx26_sum(rt, "some", v);
+    }
+    let sym = rt.heap.intern("%fx26-mapping-none");
+    let none = rt.heap.global_of(sym);
+    if none != Value::UNBOUND {
+        return none;
+    }
+    let none = fx26_sum(rt, "none", Value::UNIT);
+    rt.heap.set_global_of(sym, none);
+    none
 }
 
 fn fx26_sum(rt: &mut Runtime, tag: &str, v: Value) -> Value {
@@ -2136,6 +2161,25 @@ prims! {
     });
     "%fx26-eqtable-delete!", 2, Some(2), simple!(|rt, a| {
         crate::eqtable::delete(&mut rt.heap, a[0], a[1]);
+        Ok(Value::UNIT)
+    });
+    // A mapping's lookup, `(sumof (some v) (none unit))`, every `none` one
+    // object (`mapping_none`); and what a `tagcase` on it reads instead, so
+    // that it allocates nothing (`TODO.md` §324): the entry or `#f`, its
+    // tag, its payload, and the sum, for an `else` that binds it. And a
+    // mapping emptied.
+    "%fx26-mapping-lookup", 2, Some(2), simple!(|rt, a| {
+        let e = crate::eqtable::entry(&mut rt.heap, a[0], a[1]);
+        Ok(mapping_entry_sum(rt, e))
+    });
+    "%fx26-mapping-entry", 2, Some(2), simple!(|rt, a| Ok(crate::eqtable::entry(&mut rt.heap, a[0], a[1])));
+    "%fx26-mapping-entry-tag", 1, Some(1), simple!(|rt, a| Ok(rt.heap.intern(if a[0].is_false() { "none" } else { "some" })));
+    "%fx26-mapping-entry-payload", 1, Some(1), simple!(|rt, a| {
+        Ok(if a[0].is_false() { Value::UNIT } else { crate::eqtable::entry_value(&rt.heap, a[0]) })
+    });
+    "%fx26-mapping-entry-sum", 1, Some(1), simple!(|rt, a| Ok(mapping_entry_sum(rt, a[0])));
+    "%fx26-mapping-clear!", 1, Some(1), simple!(|rt, a| {
+        crate::eqtable::clear(&mut rt.heap, a[0]);
         Ok(Value::UNIT)
     });
     // A quoted datum made the one object equal to it (`Heap::intern_datum`,

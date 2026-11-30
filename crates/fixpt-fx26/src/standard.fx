@@ -452,6 +452,8 @@
          (("certify-length") "%fx26-first")
          (("string->symbol") "string->symbol")
          (("symbol->string") "symbol->string")
+         (("mapping-lookup") "%fx26-mapping-lookup")
+         (("mapping-clear!") "%fx26-mapping-clear!")
          (("wcell-interned") "%fx26-intern-datum")
          (("wglobal-writes") "%fx26-global-writes")
          (else "")))

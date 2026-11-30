@@ -1,0 +1,93 @@
+//! `mapping-lookup` (`TODO.md` §324; `docs/fx26.md`, "Mappings"): a key's
+//! value or none, a sum, `programs/run/mapping-lookup.fx` on each machine
+//! FX-26 runs on, the evaluator written in FX-26 among them, each giving
+//! the same values; and a `tagcase` on the call allocating nothing on each
+//! that compiles (the evaluator written in FX-26 does not), as
+//! `FIXPT_GC_SUMMARY` reports: its entry read in place of the sum.
+
+use std::process::Command;
+
+const FIXPT: &str = env!("CARGO_BIN_EXE_fixpt");
+
+/// The machines: the stencils only where this build found a nightly
+/// compiler and the native convention's where it is.
+fn machines() -> Vec<&'static str> {
+    let stencils = !fixpt_native::stencil::opt_levels().is_empty();
+    [
+        "rs-scheme-vm",
+        "fx-ast-eval",
+        "fx-cells-rsinterp",
+        "fx-cells-rsinterp-nativecc",
+        "fx-cells-asminterp",
+        "fx-cells-rsjit-cellcc",
+        "fx-cells-fxjit-cellcc",
+        "fx-cells-stencils-cellcc",
+        "fx-regs-rsjit-cellcc",
+        "fx-regs-rsjit-nativecc",
+        "fx-regs-fxjit-cellcc",
+        "fx-regs-fxjit-nativecc",
+    ]
+    .into_iter()
+    .filter(|m| stencils || !m.contains("stencils"))
+    .filter(|m| fixpt_native::NATIVE_CONVENTION_AVAILABLE || !m.ends_with("nativecc"))
+    .collect()
+}
+
+fn path(name: &str) -> String {
+    format!("{}/../fixpt-fx26/tests/programs/run/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+/// What `fixpt --machine machine eval` of program `NAME` says, each line as
+/// far as its type, and the millions of words it allocated.
+fn run(machine: &str, name: &str) -> (Vec<String>, f64) {
+    let out = Command::new(FIXPT)
+        .env("FIXPT_GC_SUMMARY", "1")
+        .args(["--machine", machine, "eval", &path(name)])
+        .output()
+        .expect("fixpt runs");
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let words = text
+        .split(" M words allocated")
+        .next()
+        .and_then(|s| s.rsplit(' ').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("{machine}, {name}: no summary in {text}"));
+    (text.lines().filter(|l| !l.starts_with(';')).map(|l| l.split(" : ").next().unwrap_or(l).to_string()).collect(), words)
+}
+
+#[test]
+fn lookups_on_every_machine() {
+    let want = ["m", "ps", "#u", "look", "tag-of", "xy", "kept", "(10 20 -1 7 0 2 0)", "(found missing)", "(0 -1 0)", "(1 50)"];
+    let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || run(m, "mapping-lookup.fx").0))).collect();
+    for (m, t) in runs {
+        assert_eq!(t.join().expect("ran"), want, "{m}");
+    }
+}
+
+/// 200000 lookups by a `tagcase` on the call allocate what 10 do, to the
+/// summary's tenth of a million words; bound by a `let` first, a sum each
+/// that finds (half of them, some 0.4 M words), which shows the summary
+/// sees a sum made.
+#[test]
+fn a_tagcase_on_a_lookup_allocates_nothing() {
+    let compiling: Vec<_> = machines().into_iter().filter(|m| *m != "fx-ast-eval").collect();
+    let runs: Vec<_> = compiling
+        .into_iter()
+        .map(|m| {
+            (
+                m,
+                std::thread::spawn(move || {
+                    ["mapping-lookup-few.fx", "mapping-lookup-many.fx", "mapping-lookup-kept.fx"].map(|f| run(m, f))
+                }),
+            )
+        })
+        .collect();
+    for (m, t) in runs {
+        let [few, many, kept] = t.join().expect("ran");
+        assert_eq!(few.0.last(), Some(&"30".to_string()), "{m}");
+        assert_eq!(many.0.last(), Some(&"600000".to_string()), "{m}");
+        assert_eq!(kept.0.last(), Some(&"600000".to_string()), "{m}");
+        assert!(many.1 - few.1 < 0.15, "{m}: {} M words allocated by 200000 lookups, {} by 10", many.1, few.1);
+        assert!(kept.1 - few.1 > 0.25, "{m}: {} M words by 200000 kept, {} by 10: the summary missed the sums", kept.1, few.1);
+    }
+}

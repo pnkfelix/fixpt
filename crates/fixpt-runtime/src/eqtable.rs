@@ -386,6 +386,26 @@ pub fn get(heap: &mut Heap, t: Value, key: Value, default: Value) -> Value {
     }
 }
 
+/// The entry for `key` in `t`, or `#f`: what a `tagcase` on `mapping-lookup`
+/// reads in place of the sum it would make (`TODO.md` §324), so that such a
+/// lookup allocates nothing. Its value is read at once, before anything
+/// else runs.
+pub fn entry(heap: &mut Heap, t: Value, key: Value) -> Value {
+    find(heap, t, key).0.unwrap_or(Value::FALSE)
+}
+
+/// Entry `e`'s value (`entry`).
+pub fn entry_value(heap: &Heap, e: Value) -> Value {
+    heap.obj_ref(e, VALUE)
+}
+
+/// `t` emptied: new buckets, as `make` gives, its stamp kept.
+pub fn clear(heap: &mut Heap, t: Value) {
+    let buckets = heap.make_vector(8, Value::FALSE);
+    heap.set_bloblet_slot(t, BUCKETS, buckets);
+    heap.set_bloblet_slot(t, COUNT, Value::fixnum(0));
+}
+
 pub fn has(heap: &mut Heap, t: Value, key: Value) -> bool {
     find(heap, t, key).0.is_some()
 }

@@ -2256,6 +2256,17 @@ impl Verifier<'_> {
             self.out.failed.push(format!("{at}: a closure is used before its free values are all given"));
             return Err(());
         }
+        // A mapping's entry, which a `tagcase` on `mapping-lookup` reads in
+        // place of the sum (`TODO.md` §324), is taken as that sum: its tag
+        // and payload its fields 2 and 3, and the sum it.
+        if name == "prim" && ops[1].as_fixnum() == 1 {
+            match fixpt_runtime::PRIMITIVES.get(ops[0].as_fixnum() as usize).map(|d| d.name) {
+                Some("%fx26-mapping-entry-tag") => return self.step("field", &[Value::fixnum(2)], s, cert, at, entry, here, waiting),
+                Some("%fx26-mapping-entry-payload") => return self.step("field", &[Value::fixnum(3)], s, cert, at, entry, here, waiting),
+                Some("%fx26-mapping-entry-sum") => return Ok(Some(s.clone())),
+                _ => {}
+            }
+        }
         match name {
             "lit" => {
                 let ty = self.lit_type(ops[0]);
@@ -3072,6 +3083,9 @@ impl Verifier<'_> {
                             | ("first-mark", "firstmark")
                             | ("current-marks", "currentmarks")
                             | ("marks-of", "marksof")
+                            // A `tagcase` on a lookup reads the entry, taken
+                            // here as the sum (`TODO.md` §324).
+                            | ("mapping-lookup", "%fx26-mapping-entry")
                     );
                 if !runs {
                     self.out.failed.push(format!("{at}: said to run `{op}`, and runs {pname}"));

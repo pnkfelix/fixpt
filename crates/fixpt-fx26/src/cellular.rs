@@ -597,6 +597,32 @@ impl<'a> Compiler<'a> {
         self.genv_index.get(&n)?.iter().rev().find(|(i, _)| *i < limit).map(|(_, l)| *l)
     }
 
+    /// The standard name `f` names here, if it names one: a name bound
+    /// nowhere here, or `(with #%fx n)` (`c-standard-name`).
+    fn standard_name(&self, f: ExpId, e: &Env) -> Option<String> {
+        match *self.exp_at(f) {
+            Exp::Var(n) if self.where_is(e, n).is_none() => Some(self.name(n).to_string()),
+            Exp::With { module, body } if self.c.is_fx_module(module) || (self.c.is_toplevel_module(module) && self.toplevel(body).is_none()) => {
+                match *self.exp_at(body) {
+                    Exp::Var(n) => Some(self.name(n).to_string()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// `f` without the instantiations and annotations around it (`c-bare-op`).
+    fn bare_op(&self, mut f: ExpId) -> ExpId {
+        loop {
+            match *self.exp_at(f) {
+                Exp::Proj { body, .. } => f = body,
+                Exp::The { exp, .. } => f = exp,
+                _ => return f,
+            }
+        }
+    }
+
     fn where_is(&self, e: &Env, n: Sym) -> Option<Loc> {
         find(e, n).or_else(|| self.global(n, self.genv_limit.unwrap_or(self.genv.len())))
     }
@@ -1244,10 +1270,24 @@ impl<'a> Compiler<'a> {
                 self.flat_arms(&arms, &els, k, e, depth, code, tail, end)?;
                 code.push(Item::Label(end));
             }
+            // On the standard `mapping-lookup`'s call (`TODO.md` §324): the
+            // entry it would make a sum of, or `#f`, in the sum's slot, so
+            // that it allocates nothing (`c-tagcase`).
             Exp::TagCase { scrutinee, arms, els } => {
                 let end = self.fresh();
-                self.exp(scrutinee, e, depth, code, false)?;
-                self.arms(&arms, &els, e, depth, code, tail, end)?;
+                let name = self.standard_name(self.bare_op(app_op(&self.c.arena, scrutinee)), e);
+                let entry = mapping_lookup_args(&self.c.arena, scrutinee, &arms, name.as_deref());
+                match &entry {
+                    Some(args) => {
+                        self.exps(args, e, depth, code)?;
+                        // The verifier takes the entry as the sum the lookup
+                        // gives (`typed_cells`).
+                        self.note_op(scrutinee, "mapping-lookup", code);
+                        self.prim(code, "%fx26-mapping-entry", 2)?;
+                    }
+                    None => self.exp(scrutinee, e, depth, code, false)?,
+                }
+                self.arms(&arms, &els, e, depth, code, tail, end, entry.is_some())?;
                 code.push(Item::Label(end));
             }
         }
@@ -2036,16 +2076,7 @@ impl<'a> Compiler<'a> {
             self.op1(code, if tail { "ttailcall" } else { "tcall" }, Value::fixnum((added.len() + n) as i64));
             return Ok(());
         }
-        let standard = match *self.exp_at(f) {
-            Exp::Var(n) if self.where_is(e, n).is_none() => Some(self.name(n).to_string()),
-            Exp::With { module, body } if self.c.is_fx_module(module) || (self.c.is_toplevel_module(module) && self.toplevel(body).is_none()) => {
-                match *self.exp_at(body) {
-                    Exp::Var(n) => Some(self.name(n).to_string()),
-                    _ => None,
-                }
-            }
-            _ => None,
-        };
+        let standard = self.standard_name(f, e);
         match standard {
             None => {
                 let n = self.exps(args, e, depth, code)?;
@@ -2682,6 +2713,10 @@ impl<'a> Compiler<'a> {
     // --------------------------------------------------------- tagcase
 
     #[allow(clippy::too_many_arguments)]
+    /// A `tagcase`'s arms, the sum in slot `depth`; or, if `entry`, the
+    /// entry `mapping-lookup` would make it of, its tag, payload and sum
+    /// read by primitives (`TODO.md` §324).
+    #[allow(clippy::too_many_arguments)]
     fn arms(
         &mut self,
         arms: &[crate::ast::Arm],
@@ -2691,6 +2726,7 @@ impl<'a> Compiler<'a> {
         code: &mut Vec<Item>,
         tail: bool,
         end: usize,
+        entry: bool,
     ) -> R<()> {
         let Some((arm, rest)) = arms.split_first() else {
             match els {
@@ -2700,6 +2736,15 @@ impl<'a> Compiler<'a> {
                     self.int(code, 0);
                     self.op(code, "field@");
                     self.done(code, tail);
+                }
+                // The sum of the entry, for the name to have, in the slot after it.
+                Some((y, body)) if entry => {
+                    let mut inner = e.clone();
+                    inner.push((*y, Loc::Slot(depth + 1)));
+                    self.op1(code, "slot", Value::fixnum(depth as i64));
+                    self.prim(code, "%fx26-mapping-entry-sum", 1)?;
+                    self.exp(*body, &inner, depth + 2, code, tail)?;
+                    self.unbind(code, depth, 2, tail);
                 }
                 Some((y, body)) => {
                     let mut inner = e.clone();
@@ -2713,14 +2758,22 @@ impl<'a> Compiler<'a> {
         let next = self.fresh();
         // Is the tag this arm's?
         self.op1(code, "slot", Value::fixnum(depth as i64));
-        self.field(code, 2);
+        if entry {
+            self.prim(code, "%fx26-mapping-entry-tag", 1)?;
+        } else {
+            self.field(code, 2);
+        }
         let tag = self.heap.intern(self.c.interner.name(arm.tag));
         self.lit(code, tag);
         self.op(code, "eq");
         code.push(Item::ZBranch(next));
         // The value, or its product's members, as slots after the sum.
         self.op1(code, "slot", Value::fixnum(depth as i64));
-        self.field(code, 3);
+        if entry {
+            self.prim(code, "%fx26-mapping-entry-payload", 1)?;
+        } else {
+            self.field(code, 3);
+        }
         let mut bound = e.clone();
         let n = match &arm.bind {
             ArmBind::Value(x) => {
@@ -2742,7 +2795,7 @@ impl<'a> Compiler<'a> {
             code.push(Item::Branch(end));
         }
         code.push(Item::Label(next));
-        self.arms(rest, els, e, depth, code, tail, end)
+        self.arms(rest, els, e, depth, code, tail, end, entry)
     }
 
     /// A flat sum's arms: the blobref in slot `depth`, its tag, a label,
@@ -3354,6 +3407,29 @@ impl<'a> Compiler<'a> {
 
 /// The runtime primitive a standard operation runs as: as `standard.fx`
 /// says, from the lowering's table.
+/// `s`'s operator, if it is a call; else `s` (`c-app-op`).
+pub(crate) fn app_op(arena: &crate::ast::Arena, s: ExpId) -> ExpId {
+    match arena.exp_at(s) {
+        Exp::App { fun, .. } => *fun,
+        _ => s,
+    }
+}
+
+/// Of `s`, a call of the standard `mapping-lookup` (`name` its operator's
+/// standard name, as the compiler finds it), its arguments, if no arm of
+/// `arms` takes a product apart: a `tagcase` on it reads the entry in place
+/// of the sum (`TODO.md` §324; `c-mapping-lookup-args`).
+pub(crate) fn mapping_lookup_args(arena: &crate::ast::Arena, s: ExpId, arms: &[crate::ast::Arm], name: Option<&str>) -> Option<Vec<ExpId>> {
+    match arena.exp_at(s) {
+        Exp::App { args, .. }
+            if name == Some("mapping-lookup") && args.len() == 2 && arms.iter().all(|a| matches!(a.bind, ArmBind::Value(_))) =>
+        {
+            Some(args.clone())
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn standard_primitive(name: &str) -> Option<&'static str> {
     crate::lower::STANDARD.iter().find(|(fx, _, _)| *fx == name).and_then(|(_, scheme, _)| {
         (*scheme == "%fx26-identity" || fixpt_engine::cellular::runtime_primitive(scheme).is_some()).then_some(*scheme)

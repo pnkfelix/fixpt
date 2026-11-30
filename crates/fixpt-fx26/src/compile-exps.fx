@@ -41,6 +41,34 @@
     (if (= (modulo (quotient k 8) 2) 1)
         (wcell-int (c-digits-value (symbol->string l) 0 0))
         (wcell-symbol l))))
+;; Of `s`, a call of the standard `mapping-lookup` (`name` its operator's
+;; standard name, as the compiler finds it), its arguments, in a list of one,
+;; if no arm of `arms` takes a product apart; else none: a `tagcase` on it
+;; reads the entry in place of the sum (`c-tagcase`, `r-tagcase`; `TODO.md`
+;; §324; the Rust compilers' `mapping_lookup_args`).
+(define c-mapping-lookup-args (->* (exp c-cases string) (listof exps acyclic))
+  (lambda (s arms name)
+    (tagcase s
+      (e-app (f args a b abk abkr)
+        (if (and (string=? name "mapping-lookup") (c-two? args) (not (c-any-fields? arms)))
+            (list args)
+            nil))
+      (else y nil))))
+;; `s`'s operator, if it is a call; else `s`.
+(define c-app-op (->* (exp) exp)
+  (lambda (s) (tagcase s (e-app (f args a b abk abkr) f) (else y s))))
+;; Whether `xs` are two.
+(define c-two? (->* (exps) bool)
+  (lambda (xs) (and (not (null? xs)) (and (not (null? (cdr xs))) (null? (cdr (cdr xs)))))))
+(define c-any-fields? (->* (c-cases) bool)
+  (lambda (arms) (and (not (null? arms)) (or (extract (car arms) 2) (c-any-fields? (cdr arms))))))
+;; `f` without the instantiations and annotations around it.
+(define c-bare-op (->* (exp) exp)
+  (lambda (f)
+    (tagcase f
+      (e-proj (body ds a b abk abkr) (c-bare-op body))
+      (e-the (d body a b abk abkr) (c-bare-op body))
+      (else y f))))
 ;; A label's number, from its digits (`TODO.md` §75: no `string->int` yet).
 (define c-digits-value (->* (string int int) int)
   (lambda (s i n)
@@ -538,15 +566,21 @@
                                3))))))
   ;;; ----------------------------------------------------------------- tagcase
   ;; On a blobref to a flat sum, of layout code `k` (≥ 0, `TODO.md` §77): its
-  ;; tag read once, as a label, into the slot after it.
+  ;; tag read once, as a label, into the slot after it. On the standard
+  ;; `mapping-lookup`'s call (`TODO.md` §324): the entry it would make a sum
+  ;; of, or `#f`, in the sum's slot, so that it allocates nothing; its tag,
+  ;; payload and sum read by primitives (`c-arms`, `ent`).
   (c-tagcase
     (->* (exp c-cases c-binds cenv int code bool int) unit)
     (lambda (s arms els e depth c tail k)
-      (let ((end (c-fresh)))
+      (let* ((end (c-fresh)) (name (c-standard-name (c-bare-op (c-app-op s)) e))
+             (ent (c-mapping-lookup-args s arms name)))
         (begin
-          (c-exp s e depth c #f)
+          (if (null? ent)
+              (c-exp s e depth c #f)
+              (begin (c-exps (car ent) e depth c) (c-prim c "%fx26-mapping-entry" 2)))
           (if (< k 0)
-              (c-arms arms els e depth c tail end)
+              (c-arms arms els e depth c tail end (not (null? ent)))
               (begin (c-op1 c routine-slot (wcell-int depth)) (c-int c k)
                      (c-prim c "%fx26-flat-tag" 2)
                      (c-flat-arms arms els k e depth c tail end)))
@@ -580,27 +614,36 @@
               (c-emit c (i-label next))
               (c-flat-arms (cdr arms) els k e depth c tail end))))))
   (c-arms
-    (->* (c-cases c-binds cenv int code bool int) unit)
-    (lambda (arms els e depth c tail end)
+    (->* (c-cases c-binds cenv int code bool int bool) unit)
+    (lambda (arms els e depth c tail end ent)
       (if (null? arms)
-          (if (null? els)
-              ;; A checked program covers every tag; this is never reached.
-              (begin (c-lit c (wcell-bool #f)) (c-int c 0)
-                     (c-op c routine-field-ref) (c-done c tail))
-              (let ((inner (c-extend (extract (car els) 1) (at-slot depth) e)))
-                (begin (c-exp (extract (car els) 2) inner (+ depth 1) c tail)
-                       (c-unbind c depth 1 tail))))
+          (cond
+            ;; A checked program covers every tag; this is never reached.
+            ((null? els)
+             (begin (c-lit c (wcell-bool #f)) (c-int c 0) (c-op c routine-field-ref)
+                    (c-done c tail)))
+            ;; The sum of the entry, for the name to have, in the slot after it.
+            (ent
+             (let ((inner (c-extend (extract (car els) 1) (at-slot (+ depth 1)) e)))
+               (begin (c-op1 c routine-slot (wcell-int depth))
+                      (c-prim c "%fx26-mapping-entry-sum" 1)
+                      (c-exp (extract (car els) 2) inner (+ depth 2) c tail)
+                      (c-unbind c depth 2 tail))))
+            (else
+             (let ((inner (c-extend (extract (car els) 1) (at-slot depth) e)))
+               (begin (c-exp (extract (car els) 2) inner (+ depth 1) c tail)
+                      (c-unbind c depth 1 tail)))))
           (let* ((arm (car arms)) (next (c-fresh)))
             (begin
               ;; Is the tag this arm's?
               (c-op1 c routine-slot (wcell-int depth))
-              (c-field c 2)
+              (if ent (c-prim c "%fx26-mapping-entry-tag" 1) (c-field c 2))
               (c-lit c (wcell-symbol (extract arm 1)))
               (c-op c routine-eq)
               (c-emit c (i-zbranch next))
               ;; The value, or its product's members, as slots after the sum.
               (c-op1 c routine-slot (wcell-int depth))
-              (c-field c 3)
+              (if ent (c-prim c "%fx26-mapping-entry-payload" 1) (c-field c 3))
               (let ((bound (if (extract arm 2)
                                (c-members (extract arm 3) e depth (+ depth 2) 0 c)
                                (c-extend (car (extract arm 3)) (at-slot (+ depth 1)) e)))
@@ -610,4 +653,4 @@
                   (c-unbind c depth (+ n 1) tail)
                   (if tail #u (c-emit c (i-branch end)))))
               (c-emit c (i-label next))
-              (c-arms (cdr arms) els e depth c tail end))))))))))
+              (c-arms (cdr arms) els e depth c tail end ent))))))))))

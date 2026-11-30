@@ -551,8 +551,12 @@
               (or (starts "%fx26-i32") (starts "%fx26-u32")))
           (or (or (starts "%fx26-i64") (starts "%fx26-u64"))
               (or (or (starts "%fx26-f64") (starts "%fx26-f32")) (starts "%fx26-int->")))))))
-;; Whether `name` is an eqtable's operation of one or two arguments.
+;; Whether `name` is a mapping's operation of one or two arguments (`TODO.md` §324).
 (define r-eqtable-quick? (->* (string) bool)
   (lambda (name)
-    (or (string=? name "%fx26-eqtable-has?")
-        (or (string=? name "%fx26-eqtable-count") (string=? name "%fx26-eqtable-delete!"))))))))
+    (case name
+      (("%fx26-eqtable-has?" "%fx26-eqtable-count" "%fx26-eqtable-delete!" "%fx26-mapping-lookup"
+        "%fx26-mapping-entry" "%fx26-mapping-entry-tag" "%fx26-mapping-entry-payload"
+        "%fx26-mapping-entry-sum" "%fx26-mapping-clear!")
+       #t)
+      (else #f)))))))

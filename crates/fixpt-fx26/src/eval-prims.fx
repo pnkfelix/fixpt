@@ -25,7 +25,8 @@
         as-f64 as-int as-key as-keyword as-utf8 as-other as-pair as-ref as-str as-sym as-tag efail
         efail-expected as-bytesv as-strv
         ev-arg as-mstr ev-eq? list->val the-unit val->vals vals->val ev-make-eqt ev-eqt-ref
-        ev-eqt-has? ev-eqt-set! ev-eqt-delete! ev-eqt-count ev-equal? ev-eqv?)
+        ev-eqt-has? ev-eqt-set! ev-eqt-delete! ev-eqt-count ev-eqt-lookup ev-eqt-clear!
+        ev-equal? ev-eqv?)
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include tables) (include check-types))
 
@@ -933,6 +934,8 @@
         (prim! 'mapping-set! (lambda (xs) (ev-eqt-set! (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
         (prim! 'mapping-delete! (lambda (xs) (ev-eqt-delete! (ev-arg xs 0) (ev-arg xs 1))))
         (prim! 'mapping-count (lambda (xs) (ev-eqt-count (ev-arg xs 0))))
+        (prim! 'mapping-lookup (lambda (xs) (ev-eqt-lookup (ev-arg xs 0) (ev-arg xs 1))))
+        (prim! 'mapping-clear! (lambda (xs) (ev-eqt-clear! (ev-arg xs 0))))
         (prim! '%identity-of (lambda (xs) (ev-arg xs 0)))
         (prim! 'eqv-by? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
         (prim! '%eqv? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))))))

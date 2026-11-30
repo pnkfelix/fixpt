@@ -163,6 +163,8 @@
    (val ev-eqt-set! (subr (maxeff evals spin) (val val val) val))
    (val ev-eqt-delete! (subr (maxeff evals spin) (val val) val))
    (val ev-eqt-count (subr (maxeff evals spin) (val) int))
+   (val ev-eqt-lookup (subr (maxeff evals spin) (val val) val))
+   (val ev-eqt-clear! (subr (maxeff evals spin) (val) val))
    (val ev-equal? (subr (maxeff evals spin) (val val) bool))
    (val ev-eqv? (subr (maxeff evals spin) (val val val) bool))
    (val ev-poll (subr (maxeff evals spin) () unit))

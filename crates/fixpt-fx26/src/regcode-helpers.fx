@@ -543,6 +543,58 @@
             (if tail #u (r-emit g (r-branch #f end)))
             (r-emit g (r-label next))
             (r-flat-arms g k (cdr arms) sc tag end regs0 slots0 env te tail r-exp))))))
+;; `tagcase`: the scrutinee kept; each arm's tag compared, the last's not
+;; when there is no `else` (a checked program covers every tag); the value,
+;; or its product's members, bound. On the standard `mapping-lookup`'s call
+;; (`TODO.md` §324, as `c-tagcase`): the entry it would make a sum of, or
+;; `#f`, kept in the sum's place, so that it allocates nothing; its tag,
+;; payload and sum read by primitives (`ent`).
+(define r-tagcase (->* (rgen exp exp-arms exp-let-bs renv cenv bool r-exper r-primer) unit)
+  (lambda (g s arms els env te tail r-exp r-prim)
+    (let ((regs (get (extract g nreg))) (slots (get (extract g nslot)))
+          (ent (c-mapping-lookup-args s arms (r-standard-name env (c-app-op s)))))
+      (begin
+        (if (null? ent)
+            (r-exp g s env te #f)
+            (r-prim g "%fx26-mapping-entry" (r-exp-args (car ent)) env te))
+        (let* ((sc (r-place-value g)) (end (r-new-label g)) (on (not (null? ent))))
+          (begin
+            (r-arms g arms (null? els) sc end env te tail on r-exp)
+            (if (null? els)
+                #u
+                (let* ((n (extract (car els) 1))
+                       (sum (if on (r-entry-op g sc "%fx26-mapping-entry-sum") #u))
+                       (at (if on (r-place-value g) sc)))
+                  (r-exp g (extract (car els) 2) (r-bind n at env) (r-local te n) tail)))
+            (r-emit g (r-label end))))
+        (r-restore g regs slots)))))
+;; Of entry `sc`, primitive `p`'s value (`r-tagcase`).
+(define r-entry-op (->* (rgen rloc string) unit)
+  (lambda (g sc p) (begin (r-get g sc) (r-opn g rop-prim1 (runtime-primitive p)))))
+(define r-arms (->* (rgen exp-arms bool rloc int renv cenv bool bool r-exper) unit)
+  (lambda (g arms no-else sc end env te tail on r-exp)
+    (if (null? arms)
+        #u
+        (let* ((arm (car arms)) (last (and no-else (null? (cdr arms)))) (next (r-new-label g))
+               (regs (get (extract g nreg))) (slots (get (extract g nslot))))
+          (begin
+            (if last
+                #u
+                (begin (if on (r-entry-op g sc "%fx26-mapping-entry-tag")
+                           (begin (r-get g sc) (r-opn g rop-field 2)))
+                       (r-op2imm g routine-eq (wcell-symbol (extract arm 1)))
+                       (r-emit g (r-branch #t next))))
+            (let* ((bound (if (extract arm 2)
+                              (r-members g sc (extract arm 3) 0 (extract arm 4) (the renv nil))
+                              (begin (if on (r-entry-op g sc "%fx26-mapping-entry-payload")
+                                         (begin (r-get g sc) (r-opn g rop-field 3)))
+                                     (r-bind (car (extract arm 3)) (r-place-value g) nil))))
+                   (in-order (r-reverse-env bound nil)))
+              (r-exp g (extract arm 4) (r-bind-all in-order env) (r-local-all in-order te) tail))
+            (r-restore g regs slots)
+            (if tail #u (r-emit g (r-branch #f end)))
+            (r-emit g (r-label next))
+            (r-arms g (cdr arms) no-else sc end env te tail on r-exp))))))
 ;; Argument `i` of a loop (`r-self-temps`), `x`, kept: where it is already
 ;; if it is the parameter itself, unchanged (no move then); else its value
 ;; kept as `r-place-value` keeps it.

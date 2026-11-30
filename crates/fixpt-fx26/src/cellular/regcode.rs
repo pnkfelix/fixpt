@@ -3091,7 +3091,24 @@ impl Compiler<'_> {
         tail: bool,
     ) -> O<()> {
         let (depth, tdepth, regs, slots) = (env.len(), te.len(), g.next_reg, g.next_slot);
-        self.r_exp(g, scrutinee, env, te, false)?;
+        // On the standard `mapping-lookup`'s call (`TODO.md` §324): the
+        // entry it would make a sum of, or `#f`, kept in the sum's place,
+        // so that it allocates nothing; its tag, payload and sum read by
+        // primitives (`r-tagcase`).
+        let name = self.r_standard_name(env, super::app_op(&self.c.arena, scrutinee));
+        let entry = super::mapping_lookup_args(&self.c.arena, scrutinee, arms, name.as_deref());
+        match &entry {
+            Some(args) => {
+                let args: Vec<Arg> = args.iter().map(|a| Arg::E(*a)).collect();
+                self.r_prim(g, "%fx26-mapping-entry", &args, env, te)?;
+            }
+            None => self.r_exp(g, scrutinee, env, te, false)?,
+        }
+        let entry_op = |g: &mut Gen, name: &str| -> O<()> {
+            let p = fixpt_engine::cellular::runtime_primitive(name)? as i64;
+            g.op("prim1", &[Value::fixnum(p)]);
+            Some(())
+        };
         let place = |g: &mut Gen| -> O<RLoc> {
             Some(if g.leaf {
                 let r = g.reg()?;
@@ -3116,7 +3133,11 @@ impl Compiler<'_> {
             let next = g.label();
             if !last {
                 get(g, sc);
-                g.op("field", &[two()]);
+                if entry.is_some() {
+                    entry_op(g, "%fx26-mapping-entry-tag")?;
+                } else {
+                    g.op("field", &[two()]);
+                }
                 let tag = self.heap.intern(self.c.interner.name(arm.tag));
                 g.op("op2imm", &[eq, tag]);
                 g.items.push(RItem::Branch(true, next));
@@ -3125,7 +3146,11 @@ impl Compiler<'_> {
             match &arm.bind {
                 crate::ast::ArmBind::Value(x) => {
                     get(g, sc);
-                    g.op("field", &[Value::fixnum(3)]);
+                    if entry.is_some() {
+                        entry_op(g, "%fx26-mapping-entry-payload")?;
+                    } else {
+                        g.op("field", &[Value::fixnum(3)]);
+                    }
                     let l = place(g)?;
                     env.push((*x, l));
                     te.push((*x, Loc::Slot(usize::MAX)));
@@ -3156,7 +3181,14 @@ impl Compiler<'_> {
             g.items.push(RItem::Label(next));
         }
         if let Some((y, body)) = els {
-            env.push((y, sc));
+            let at = if entry.is_some() {
+                get(g, sc);
+                entry_op(g, "%fx26-mapping-entry-sum")?;
+                place(g)?
+            } else {
+                sc
+            };
+            env.push((y, at));
             te.push((y, Loc::Slot(usize::MAX)));
             self.r_exp(g, body, env, te, tail)?;
         }
