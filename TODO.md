@@ -9442,3 +9442,33 @@ Not done: the floats' two zeros and NaNs (bits today, as tables and
 `equal?`): one place decides for all three, should SameValueZero be
 chosen. Nor case 3, a type variable bounded so that its instantiations
 pass the witness (`(t type #:eqv)`), `Eq t =>` implicit.
+
+## 323. A standard `unquote` trailmark, imported by the libraries that want it (the user's, 2026-11-30; undecided)
+
+A library that writes a `match` whose binders are `,x` (as `match-quasi.fx`
+does, and as Heist may) defines its own `(define-syntax unquote
+(trailmark))` today, since FX-26 provides none, and `import-with-syntax`
+gives it with the macros. The user's, the same day: "I *think* the
+'right thing' here is for there to be an `unquote` trail marker that fx26
+itself provides, and then macro defining libraries that want to use
+`(unquote x)` import it themselves. But I haven't made up my mind about
+this."
+
+Today a program that imports two libraries, each with its own `unquote`,
+cannot use both (2026-11-30, every machine, both expanders alike): the
+second `import-with-syntax` is refused ("`unquote` is defined already: a
+file's trailmark may not be defined again"); importing it `(except
+unquote)` or `(only m)` loads, but then the program's `,w` is the first
+library's marker, so a use of the second's macro is refused ("`(unquote
+w)` is of none of the shapes this part may have"); and no import renames.
+One standard marker both import would settle it. Questions: whether the standard one
+is bound in every program, as `else` and `=>` are, or only where imported;
+and how it sits beside quasiquote's `,e`, which both parsers read by
+name, not binding (with a library's `unquote` imported, `` `(a ,x b) ``
+still builds a list on every machine, 2026-11-30).
+
+Found while checking that a library's `match` (in its own file, imported
+with `import-with-syntax`) runs: the clause's import path that a
+`syntax-rules` taking one clause off `(_ t (p k) c ...)` accepts is
+`(path #:a #:a)`, where one matching `((p k) ...)` whole accepts `(path
+#:a)`; whether that difference is meant is not yet known either.
