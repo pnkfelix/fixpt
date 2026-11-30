@@ -280,6 +280,13 @@
   (lambda (t k)
     (let ((e (ev-eqt-find t k)))
       (the val (if (null? e) (o-sum 'none the-unit) (o-sum 'some (cdr (car e))))))))
+;; `mapping-update!`'s entry here its lookup's sum (each mapping an association list,
+;; its key found again to set it); its value, or the default.
+(define ev-eqt-entry-value (->* (val val) val)
+  (lambda (e d)
+    (tagcase (as-other e "a mapping's entry")
+      (o-sum (t x) (if (symbol=? t 'some) x d))
+      (else y d))))
 (define ev-eqt-clear! (->* (val) val)
   (lambda (t) (let ((es (ev-eqt-entries t))) (begin (set es nil) the-unit))))
 ;; A description, of integers and symbols in lists, as values; and whether

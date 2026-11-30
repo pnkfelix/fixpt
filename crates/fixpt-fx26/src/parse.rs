@@ -2133,6 +2133,7 @@ impl Checker {
             // (%run) (%session-committed! %session %pending))) (failed %why
             // (sum failed %why))))`).
             "session-commit!" => self.parse_session_commit_form(span, items),
+            "mapping-update!" => self.parse_mapping_update_form(span, items),
             "rlambda" => self.parse_rlambda_form(span, items),
             "plambda" => self.parse_plambda_form(span, items),
             "proj" => self.parse_proj_form(span, items),
@@ -2310,6 +2311,30 @@ impl Checker {
         let go = list(vec![sym(self, "go"), sym(self, "%run"), list(vec![sym(self, "begin"), list(vec![sym(self, "%run")]), committed])]);
         let failed = list(vec![sym(self, "failed"), sym(self, "%why"), list(vec![sym(self, "sum"), sym(self, "failed"), sym(self, "%why")])]);
         let form = list(vec![sym(self, "let"), bs, list(vec![sym(self, "tagcase"), ready, go, failed])]);
+        self.parse_exp_syn(&form)
+    }
+
+    /// `(mapping-update! m k f d)` (`TODO.md` §324): `k`'s value in `m`, or
+    /// `d`, given to `f`, and what it gives written as `k`'s, the key hashed
+    /// once: `(let ((%mapping m) (%key k) (%update f) (%default d)) (let
+    /// ((%entry (%mapping-entry %mapping %key))) (%mapping-entry-set!
+    /// %mapping %entry %key (%update (%mapping-entry-value %entry
+    /// %default)))))`, each operation the standard one, `(with #%fx …)`.
+    fn parse_mapping_update_form(&mut self, span: fixpt_read::Span, items: &[Syn]) -> R<ExpId> {
+        let [_, m, k, f, d] = &items[..] else {
+            return Err(FxError::at(span, "`(mapping-update! mapping key procedure default)`"));
+        };
+        let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
+        let list = |xs: Vec<Syn>| Syn::lst(span, xs);
+        let bind = |p: &mut Self, n: &str, x: &Syn| list(vec![sym(p, n), x.clone()]);
+        let std = |p: &mut Self, n: &str| list(vec![sym(p, "with"), sym(p, "#%fx"), sym(p, n)]);
+        let bs = list(vec![bind(self, "%mapping", m), bind(self, "%key", k), bind(self, "%update", f), bind(self, "%default", d)]);
+        let entry = list(vec![std(self, "%mapping-entry"), sym(self, "%mapping"), sym(self, "%key")]);
+        let value = list(vec![std(self, "%mapping-entry-value"), sym(self, "%entry"), sym(self, "%default")]);
+        let new = list(vec![sym(self, "%update"), value]);
+        let write = list(vec![std(self, "%mapping-entry-set!"), sym(self, "%mapping"), sym(self, "%entry"), sym(self, "%key"), new]);
+        let inner = list(vec![sym(self, "let"), list(vec![list(vec![sym(self, "%entry"), entry])]), write]);
+        let form = list(vec![sym(self, "let"), bs, inner]);
         self.parse_exp_syn(&form)
     }
 

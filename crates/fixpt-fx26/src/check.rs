@@ -150,6 +150,11 @@ pub const IDENTITY: &str = "(identity (k type)) (mu d (oneof int symbol nil (pai
 /// the mapping in `r`; to safety's analyses, entries of both in `r`, and
 /// opaque to anything else (`fixpt_runtime::eqtable`).
 pub const MAPPING: &str = "(mapping (k type) (v type) (r region)) (arrayof (pairof k v r) r)";
+/// A mapping's entry for a key, or none (`TODO.md` §324), generative type
+/// 24: what `mapping-update!` finds before it calls its procedure, and
+/// writes after, if it is still the mapping's; to safety's analyses, as a
+/// mapping, and opaque to anything else (`fixpt_runtime::eqtable::entry`).
+pub const MAPPING_ENTRY: &str = "(mapping-entry (k type) (v type) (r region)) (arrayof (pairof k v r) r)";
 /// A suffix ref (`TODO.md` §77), generative type 5: a pointer to a flat `f`
 /// in the suffix of a bloblet of type `b`, its owner, which it keeps alive.
 /// To safety's analyses it is its owner (its regions, its storage); `b`
@@ -1609,7 +1614,7 @@ impl Checker {
             (BYTESOF_INDEX, c.interner.intern("bytes")),
             (STROF_INDEX, c.interner.intern("str")),
         ];
-        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF] {
+        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY] {
             c.syn(|c| {
                 let forms = c.read(decl).expect("reads");
                 c.define_generative(&forms[0], &forms[1]).unwrap_or_else(|e| panic!("`{decl}` is wrong: {e}"));

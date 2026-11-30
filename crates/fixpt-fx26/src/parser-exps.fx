@@ -14,7 +14,8 @@
 (define parser-module ((proj (load-module "fx26:parser.fx") rs re rm rc rp)))
 (define forms-module ((proj (load-module "fx26:parser-forms.fx") rs re rm rc rp)))
 (import forms-module process-form given-form processes input-items item-form? run-item run-count
-        datum-form fresh-name written-relied relied-word? generative-conversions with-module)
+        datum-form fresh-name written-relied relied-word? generative-conversions with-module
+        mapping-update-exp session-commit-exp)
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type data syn))
 (define syn->datum (with parser-module syn->datum))
@@ -273,27 +274,17 @@
                        (list (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
                              (parse-nth items 1) (parse-nth items 2))
                        a b 0 0)))
+        ;; `(mapping-update! m k f d)` (`TODO.md` §324), as `parse.rs`: `mapping-update-exp`.
+        ((mapping-update!)
+         (begin (arity items 5 "`(mapping-update! mapping key procedure default)`" a b)
+                (mapping-update-exp (parse-nth items 1) (parse-nth items 2) (parse-nth items 3)
+                                    (parse-nth items 4) a b)))
         ;; `(session-commit! s d decision)`: the initializer, which the
         ;; program runs, then what it made recorded, or why not, as `parse.rs`.
         ((session-commit!)
          (begin (arity items 4 "`(session-commit! session pending decision)`" a b)
-                (let* ((v (lambda ((n symbol)) (e-var n a b 0 0)))
-                       (call
-                        (lambda ((f symbol) (xs (listof exp acyclic))) (e-app (v f) xs a b 0 0)))
-                       (ready (call '%session-ready
-                                    (list (v '%session) (v '%pending) (v '%decision))))
-                       (done (call '%session-committed! (list (v '%session) (v '%pending)))))
-                  (e-let (list (product (1 '%session) (2 (parse-nth items 1)))
-                               (product (1 '%pending) (2 (parse-nth items 2)))
-                               (product (1 '%decision) (2 (parse-nth items 3))))
-                         (e-tagcase ready
-                                    (list (product (1 'go) (2 #f) (3 (list '%run))
-                                                   (4
-                                                    (e-begin (list (call '%run nil) done) a b 0 0)))
-                                          (product (1 'failed) (2 #f) (3 (list '%why))
-                                                   (4 (e-sum 'failed (v '%why) a b 0 0))))
-                                    nil nil a b 0 0)
-                         a b 0 0))))
+                (session-commit-exp (parse-nth items 1) (parse-nth items 2) (parse-nth items 3)
+                                    a b)))
         ((rlambda)
          (begin (at-least items 3 "`(rlambda region ((name type) …) body …)`" a b)
                 (let ((r (parse-exp (nth items 1))))

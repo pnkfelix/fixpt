@@ -3,7 +3,8 @@
 //! FX-26 runs on, the evaluator written in FX-26 among them, each giving
 //! the same values; and a `tagcase` on the call allocating nothing on each
 //! that compiles (the evaluator written in FX-26 does not), as
-//! `FIXPT_GC_SUMMARY` reports: its entry read in place of the sum.
+//! `FIXPT_GC_SUMMARY` reports: its entry read in place of the sum. And
+//! `mapping-update!`.
 
 use std::process::Command;
 
@@ -59,6 +60,18 @@ fn run(machine: &str, name: &str) -> (Vec<String>, f64) {
 fn lookups_on_every_machine() {
     let want = ["m", "ps", "#u", "look", "tag-of", "xy", "kept", "(10 20 -1 7 0 2 0)", "(found missing)", "(0 -1 0)", "(1 50)"];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || run(m, "mapping-lookup.fx").0))).collect();
+    for (m, t) in runs {
+        assert_eq!(t.join().expect("ran"), want, "{m}");
+    }
+}
+
+/// `mapping-update!` (`programs/run/mapping-update.fx`): counting; a
+/// procedure that deletes its own key, empties the mapping or sets another
+/// key before its value is written; its operands made once each, in order.
+#[test]
+fn updates_on_every_machine() {
+    let want = ["counts", "add!", "#u", "(3 1 2)", "(30 2)", "(101 -1 1)", "(102 7 2)", "order", "note", "(45 5 4 3 2 1)"];
+    let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || run(m, "mapping-update.fx").0))).collect();
     for (m, t) in runs {
         assert_eq!(t.join().expect("ran"), want, "{m}");
     }

@@ -9534,12 +9534,19 @@ alike (`cellular.rs`'s `arms`, `regcode.rs`'s `r_tagcase`;
 verifier takes the entry as the sum (`typed_cells.rs`: the lookup's
 certificate noted, its tag and payload the sum's fields 2 and 3).
 
+`mapping-update!`, done the same day (the user's: "Keep it", a change
+counter per mapping agreed): no counter needed after all. A form, both
+parsers' (`parse_mapping_update_form`; `mapping-update-exp`, in
+`parser-forms.fx`, with `session-commit!`'s expansion, moved there for
+room), over `%mapping-entry`, `%mapping-entry-value`, `%mapping-entry-set!`
+and `(mapping-entry k v r)` (generative type 24): the entry found before the
+procedure is written after only if it is still in the mapping's chain for
+its kept hash, by identity (`eqtable::entry_set`), else the key set anew.
+Tests: `run/mapping-update.fx` (every machine: counting; a procedure that
+deletes its key, empties the mapping, sets another; operands in order),
+`datum/mapping-update-*.fx`.
+
 Next, in order:
-2. `mapping-update!`, one hash: not yet, a question for the user. Its
-   procedure may change the mapping (its effect is the caller's), so an
-   entry found before the call may be gone after it; done safely, it
-   would note the mapping's changes (a count of them, kept in the mapping)
-   and look up again only if one happened.
 3. `(define-generative lam int … #:identity name)`: a witness comparing
    as the representation does, exported as the seal is.
 4. Structured keys' cost: profile casing's case (Heist's

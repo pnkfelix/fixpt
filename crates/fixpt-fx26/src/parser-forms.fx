@@ -16,10 +16,45 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module syn-symbol? syn-symbol syn-name syn-head syn-start syn-end len nth drop
-        rl-none rl-unknown rl-names
+        rl-none rl-unknown rl-names e-var e-with e-app e-let e-tagcase e-begin e-sum
         (type syns-a exp names relied)
         (effect parses))
 
+;; `(mapping-update! m k f d)` (`TODO.md` §324), its parts parsed, at `a`…`b`: `k`'s value
+;; in `m`, or `d`, given to `f`, and what it gives written as `k`'s, the key hashed once,
+;; each operation the standard one, as `parse.rs`'s `parse_mapping_update_form`.
+(define mapping-update-exp (->* (exp exp exp exp int int) exp)
+  (lambda (m k f d a b)
+    (let* ((v (lambda ((n symbol)) (e-var n a b 0 0)))
+           (std (lambda ((n symbol)) (e-with '#%fx (v n) a b 0 0 (rl-none))))
+           (call (lambda ((f exp) (xs (listof exp acyclic))) (e-app f xs a b 0 0)))
+           (value (call (std '%mapping-entry-value) (list (v '%entry) (v '%default))))
+           (write (call (std '%mapping-entry-set!)
+                        (list (v '%mapping) (v '%entry) (v '%key)
+                              (call (v '%update) (list value))))))
+      (e-let (list (product (1 '%mapping) (2 m)) (product (1 '%key) (2 k))
+                   (product (1 '%update) (2 f)) (product (1 '%default) (2 d)))
+             (e-let (list (product (1 '%entry)
+                                   (2 (call (std '%mapping-entry) (list (v '%mapping) (v '%key))))))
+                    write a b 0 0)
+             a b 0 0))))
+;; `(session-commit! s d decision)`, its parts parsed, at `a`…`b`: the initializer, which
+;; the program runs, then what it made recorded, or why not, as `parse.rs`.
+(define session-commit-exp (->* (exp exp exp int int) exp)
+  (lambda (sess pending decision a b)
+    (let* ((v (lambda ((n symbol)) (e-var n a b 0 0)))
+           (call (lambda ((f symbol) (xs (listof exp acyclic))) (e-app (v f) xs a b 0 0)))
+           (ready (call '%session-ready (list (v '%session) (v '%pending) (v '%decision))))
+           (done (call '%session-committed! (list (v '%session) (v '%pending)))))
+      (e-let (list (product (1 '%session) (2 sess)) (product (1 '%pending) (2 pending))
+                   (product (1 '%decision) (2 decision)))
+             (e-tagcase ready
+                        (list (product (1 'go) (2 #f) (3 (list '%run))
+                                       (4 (e-begin (list (call '%run nil) done) a b 0 0)))
+                              (product (1 'failed) (2 #f) (3 (list '%why))
+                                       (4 (e-sum 'failed (v '%why) a b 0 0))))
+                        nil nil a b 0 0)
+             a b 0 0))))
 ;; How a form here fails: the caller's `pfail-at`, as this file's instance
 ;; of `parser.fx` is not the caller's, and its prompt tag no prompt's.
 (define-type fails (subr parses (string int int) void))

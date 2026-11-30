@@ -657,7 +657,7 @@ pub fn never_collects(name: &str) -> bool {
         || matches!(
             name,
             "%fx26-mapping-lookup" | "%fx26-mapping-entry" | "%fx26-mapping-entry-tag" | "%fx26-mapping-entry-payload"
-                | "%fx26-mapping-entry-sum" | "%fx26-mapping-clear!"
+                | "%fx26-mapping-entry-sum" | "%fx26-mapping-clear!" | "%fx26-mapping-entry-value"
         )
         // A blobref's read, owner, offset and step (`TODO.md` §77): an `f64`
         // read allocates its box, which never collects.
@@ -2178,6 +2178,15 @@ prims! {
         Ok(if a[0].is_false() { Value::UNIT } else { crate::eqtable::entry_value(&rt.heap, a[0]) })
     });
     "%fx26-mapping-entry-sum", 1, Some(1), simple!(|rt, a| Ok(mapping_entry_sum(rt, a[0])));
+    // `mapping-update!`'s parts: an entry's value, or the default; and the
+    // new value written to the entry if it is still the mapping's, else set.
+    "%fx26-mapping-entry-value", 2, Some(2), simple!(|rt, a| {
+        Ok(if a[0].is_false() { a[1] } else { crate::eqtable::entry_value(&rt.heap, a[0]) })
+    });
+    "%fx26-mapping-entry-set!", 4, Some(4), simple!(|rt, a| {
+        crate::eqtable::entry_set(&mut rt.heap, a[0], a[1], a[2], a[3]);
+        Ok(Value::UNIT)
+    });
     "%fx26-mapping-clear!", 1, Some(1), simple!(|rt, a| {
         crate::eqtable::clear(&mut rt.heap, a[0]);
         Ok(Value::UNIT)

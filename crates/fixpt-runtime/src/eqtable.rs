@@ -399,6 +399,28 @@ pub fn entry_value(heap: &Heap, e: Value) -> Value {
     heap.obj_ref(e, VALUE)
 }
 
+/// `value` written to entry `e`, if it is still one of `t`'s (in the chain
+/// its hash kept picks, compared by identity: no key hashed or compared),
+/// else `key` given `value` as `set` gives it: `mapping-update!`'s write,
+/// after its procedure, which may have deleted the key or emptied `t`
+/// (`TODO.md` §324).
+pub fn entry_set(heap: &mut Heap, t: Value, e: Value, key: Value, value: Value) {
+    fresh(heap, t);
+    if !e.is_false() {
+        let buckets = heap.bloblet_slot(t, BUCKETS);
+        let h = heap.obj_ref(e, HASH).as_fixnum() as u64;
+        let mut x = heap.obj_ref(buckets, bucket_of(h, heap.obj_len(buckets)));
+        while !x.is_false() {
+            if x == e {
+                heap.obj_set(e, VALUE, value);
+                return;
+            }
+            x = heap.obj_ref(x, NEXT);
+        }
+    }
+    set(heap, t, key, value);
+}
+
 /// `t` emptied: new buckets, as `make` gives, its stamp kept.
 pub fn clear(heap: &mut Heap, t: Value) {
     let buckets = heap.make_vector(8, Value::FALSE);

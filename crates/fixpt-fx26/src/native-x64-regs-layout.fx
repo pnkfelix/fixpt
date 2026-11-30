@@ -87,40 +87,40 @@
       ((78) "string=?")
       ((164) "%make-bloblet")
       ((166) "%fx26-char-in?")
-      ((316) "%fx26-bitwise-and")
-      ((317) "%fx26-bitwise-ior")
-      ((318) "%fx26-bitwise-xor")
-      ((319) "%fx26-bitwise-not")
-      ((320) "%fx26-arithmetic-shift")
-      ((374) "%fx26-add")
-      ((375) "%fx26-sub")
-      ((376) "%fx26-mul")
-      ((377) "%fx26-quotient")
-      ((378) "%fx26-int-less")
-      ((379) "%fx26-int-eq")
-      ((401) "%fx26-fixnum?")
-      ((404) "%fx26-procedure?")
-      ((405) "%fx26-array?")
-      ((406) "%fx26-f32?")
-      ((407) "%fx26-box?")
-      ((408) "%fx26-sum?")
-      ((409) "%fx26-product?")
-      ((438) "%make-frozen")
-      ((451) "%bloblet-fields")
-      ((454) "%bloblet-set!")
-      ((481) "%make-box")
-      ((504) "%region-cons")
-      ((505) "%region-new")
-      ((509) "%region-closure")
-      ((512) "%symbol-hash")
-      ((566) "%fx26-utf8-length")
-      ((567) "%fx26-utf8-byte-length")
-      ((568) "%fx26-utf8-ref")
-      ((569) "%fx26-utf8-next")
-      ((575) "%fx26-bytes-length")
-      ((576) "%fx26-bytes-u8-ref")
-      ((580) "%fx26-str-length")
-      ((581) "%fx26-str-ref")
+      ((318) "%fx26-bitwise-and")
+      ((319) "%fx26-bitwise-ior")
+      ((320) "%fx26-bitwise-xor")
+      ((321) "%fx26-bitwise-not")
+      ((322) "%fx26-arithmetic-shift")
+      ((376) "%fx26-add")
+      ((377) "%fx26-sub")
+      ((378) "%fx26-mul")
+      ((379) "%fx26-quotient")
+      ((380) "%fx26-int-less")
+      ((381) "%fx26-int-eq")
+      ((403) "%fx26-fixnum?")
+      ((406) "%fx26-procedure?")
+      ((407) "%fx26-array?")
+      ((408) "%fx26-f32?")
+      ((409) "%fx26-box?")
+      ((410) "%fx26-sum?")
+      ((411) "%fx26-product?")
+      ((440) "%make-frozen")
+      ((453) "%bloblet-fields")
+      ((456) "%bloblet-set!")
+      ((483) "%make-box")
+      ((506) "%region-cons")
+      ((507) "%region-new")
+      ((511) "%region-closure")
+      ((514) "%symbol-hash")
+      ((568) "%fx26-utf8-length")
+      ((569) "%fx26-utf8-byte-length")
+      ((570) "%fx26-utf8-ref")
+      ((571) "%fx26-utf8-next")
+      ((577) "%fx26-bytes-length")
+      ((578) "%fx26-bytes-u8-ref")
+      ((582) "%fx26-str-length")
+      ((583) "%fx26-str-ref")
       (else ""))))
 
 ;; The number of the runtime primitive register code names `name`.
@@ -129,53 +129,53 @@
     (case name
       (("string-length") 69)
       (("string-ref") 70)
-      (("%fx26-utf8-length") 566)
-      (("%fx26-utf8-byte-length") 567)
-      (("%fx26-utf8-ref") 568)
-      (("%fx26-utf8-next") 569)
-      (("%fx26-bytes-length") 575)
-      (("%fx26-bytes-u8-ref") 576)
-      (("%fx26-str-length") 580)
-      (("%fx26-str-ref") 581)
-      (("%region-cons") 504)
-      (("%bloblet-fields") 451)
-      (("%bloblet-set!") 454)
+      (("%fx26-utf8-length") 568)
+      (("%fx26-utf8-byte-length") 569)
+      (("%fx26-utf8-ref") 570)
+      (("%fx26-utf8-next") 571)
+      (("%fx26-bytes-length") 577)
+      (("%fx26-bytes-u8-ref") 578)
+      (("%fx26-str-length") 582)
+      (("%fx26-str-ref") 583)
+      (("%region-cons") 506)
+      (("%bloblet-fields") 453)
+      (("%bloblet-set!") 456)
       (("char-whitespace?") 66)
       (("char-numeric?") 65)
-      (("%symbol-hash") 512)
-      (("%fx26-fixnum?") 401)
+      (("%symbol-hash") 514)
+      (("%fx26-fixnum?") 403)
       (("char?") 9)
       (("boolean?") 6)
       (("symbol?") 7)
       (("string?") 8)
       (("pair?") 4)
       (("null?") 5)
-      (("%fx26-bitwise-and") 316)
-      (("%fx26-bitwise-ior") 317)
-      (("%fx26-bitwise-xor") 318)
-      (("%fx26-bitwise-not") 319)
+      (("%fx26-bitwise-and") 318)
+      (("%fx26-bitwise-ior") 319)
+      (("%fx26-bitwise-xor") 320)
+      (("%fx26-bitwise-not") 321)
       (("exact-integer?") 21)
-      (("%fx26-array?") 405)
-      (("%fx26-f32?") 406)
-      (("%fx26-box?") 407)
-      (("%fx26-sum?") 408)
-      (("%fx26-product?") 409)
-      (("%fx26-procedure?") 404)
+      (("%fx26-array?") 407)
+      (("%fx26-f32?") 408)
+      (("%fx26-box?") 409)
+      (("%fx26-sum?") 410)
+      (("%fx26-product?") 411)
+      (("%fx26-procedure?") 406)
       (("%fx26-char-in?") 166)
       (("string=?") 78)
       (("modulo") 34)
-      (("%make-box") 481)
-      (("%region-new") 505)
-      (("%region-closure") 509)
-      (("%make-frozen") 438)
+      (("%make-box") 483)
+      (("%region-new") 507)
+      (("%region-closure") 511)
+      (("%make-frozen") 440)
       (("%make-bloblet") 164)
-      (("%fx26-quotient") 377)
-      (("%fx26-mul") 376)
-      (("%fx26-arithmetic-shift") 320)
-      (("%fx26-add") 374)
-      (("%fx26-sub") 375)
-      (("%fx26-int-less") 378)
-      (("%fx26-int-eq") 379)
+      (("%fx26-quotient") 379)
+      (("%fx26-mul") 378)
+      (("%fx26-arithmetic-shift") 322)
+      (("%fx26-add") 376)
+      (("%fx26-sub") 377)
+      (("%fx26-int-less") 380)
+      (("%fx26-int-eq") 381)
       (else -1))))
 
 ;; Whether runtime primitive `p` never collects (`fixpt_runtime::never_collects`).
@@ -269,168 +269,169 @@
       ((251) #t)  ; %fx26-mapping-entry-tag
       ((252) #t)  ; %fx26-mapping-entry-payload
       ((253) #t)  ; %fx26-mapping-entry-sum
-      ((254) #t)  ; %fx26-mapping-clear!
-      ((257) #t)  ; %fx26-i8+
-      ((258) #t)  ; %fx26-i8-
-      ((259) #t)  ; %fx26-i8*
-      ((260) #t)  ; %fx26-i8-quotient
-      ((261) #t)  ; %fx26-i8-remainder
-      ((262) #t)  ; %fx26-i8-and
-      ((263) #t)  ; %fx26-i8-or
-      ((264) #t)  ; %fx26-i8-xor
-      ((265) #t)  ; %fx26-i8<
-      ((266) #t)  ; %fx26-i8<=
-      ((267) #t)  ; %fx26-i8>
-      ((268) #t)  ; %fx26-i8>=
-      ((269) #t)  ; %fx26-i8=
-      ((270) #t)  ; %fx26-i8-shl
-      ((271) #t)  ; %fx26-i8-shr
-      ((272) #t)  ; %fx26-i8-not
-      ((273) #t)  ; %fx26-int->i8
-      ((274) #t)  ; %fx26-i8->int
-      ((275) #t)  ; %fx26-u8+
-      ((276) #t)  ; %fx26-u8-
-      ((277) #t)  ; %fx26-u8*
-      ((278) #t)  ; %fx26-u8-quotient
-      ((279) #t)  ; %fx26-u8-remainder
-      ((280) #t)  ; %fx26-u8-and
-      ((281) #t)  ; %fx26-u8-or
-      ((282) #t)  ; %fx26-u8-xor
-      ((283) #t)  ; %fx26-u8<
-      ((284) #t)  ; %fx26-u8<=
-      ((285) #t)  ; %fx26-u8>
-      ((286) #t)  ; %fx26-u8>=
-      ((287) #t)  ; %fx26-u8=
-      ((288) #t)  ; %fx26-u8-shl
-      ((289) #t)  ; %fx26-u8-shr
-      ((290) #t)  ; %fx26-u8-not
-      ((291) #t)  ; %fx26-int->u8
-      ((292) #t)  ; %fx26-u8->int
-      ((293) #t)  ; %fx26-i32+
-      ((294) #t)  ; %fx26-i32-
-      ((295) #t)  ; %fx26-i32*
-      ((296) #t)  ; %fx26-i32-quotient
-      ((297) #t)  ; %fx26-i32-remainder
-      ((298) #t)  ; %fx26-i32-and
-      ((299) #t)  ; %fx26-i32-or
-      ((300) #t)  ; %fx26-i32-xor
-      ((301) #t)  ; %fx26-i32<
-      ((302) #t)  ; %fx26-i32<=
-      ((303) #t)  ; %fx26-i32>
-      ((304) #t)  ; %fx26-i32>=
-      ((305) #t)  ; %fx26-i32=
-      ((306) #t)  ; %fx26-i32-shl
-      ((307) #t)  ; %fx26-i32-shr
-      ((308) #t)  ; %fx26-i32-not
-      ((309) #t)  ; %fx26-int->i32
-      ((310) #t)  ; %fx26-i32->int
-      ((311) #t)  ; %fx26-u32+
-      ((312) #t)  ; %fx26-u32-
-      ((313) #t)  ; %fx26-u32*
-      ((314) #t)  ; %fx26-u32-quotient
-      ((315) #t)  ; %fx26-u32-remainder
-      ((320) #t)  ; %fx26-arithmetic-shift
-      ((321) #t)  ; %fx26-u32-and
-      ((322) #t)  ; %fx26-u32-or
-      ((323) #t)  ; %fx26-u32-xor
-      ((324) #t)  ; %fx26-u32<
-      ((325) #t)  ; %fx26-u32<=
-      ((326) #t)  ; %fx26-u32>
-      ((327) #t)  ; %fx26-u32>=
-      ((328) #t)  ; %fx26-u32=
-      ((329) #t)  ; %fx26-u32-shl
-      ((330) #t)  ; %fx26-u32-shr
-      ((331) #t)  ; %fx26-u32-not
-      ((332) #t)  ; %fx26-int->u32
-      ((333) #t)  ; %fx26-u32->int
-      ((334) #t)  ; %fx26-i64+
-      ((335) #t)  ; %fx26-i64-
-      ((336) #t)  ; %fx26-i64*
-      ((337) #t)  ; %fx26-i64-quotient
-      ((338) #t)  ; %fx26-i64-remainder
-      ((339) #t)  ; %fx26-i64-and
-      ((340) #t)  ; %fx26-i64-or
-      ((341) #t)  ; %fx26-i64-xor
-      ((342) #t)  ; %fx26-i64<
-      ((343) #t)  ; %fx26-i64<=
-      ((344) #t)  ; %fx26-i64>
-      ((345) #t)  ; %fx26-i64>=
-      ((346) #t)  ; %fx26-i64=
-      ((347) #t)  ; %fx26-i64-shl
-      ((348) #t)  ; %fx26-i64-shr
-      ((349) #t)  ; %fx26-i64-not
-      ((350) #t)  ; %fx26-int->i64
-      ((351) #t)  ; %fx26-i64->int
-      ((352) #t)  ; %fx26-u64+
-      ((353) #t)  ; %fx26-u64-
-      ((354) #t)  ; %fx26-u64*
-      ((355) #t)  ; %fx26-u64-quotient
-      ((356) #t)  ; %fx26-u64-remainder
-      ((357) #t)  ; %fx26-u64-and
-      ((358) #t)  ; %fx26-u64-or
-      ((359) #t)  ; %fx26-u64-xor
-      ((360) #t)  ; %fx26-u64<
-      ((361) #t)  ; %fx26-u64<=
-      ((362) #t)  ; %fx26-u64>
-      ((363) #t)  ; %fx26-u64>=
-      ((364) #t)  ; %fx26-u64=
-      ((365) #t)  ; %fx26-u64-shl
-      ((366) #t)  ; %fx26-u64-shr
-      ((367) #t)  ; %fx26-u64-not
-      ((368) #t)  ; %fx26-int->u64
-      ((369) #t)  ; %fx26-u64->int
-      ((371) #t)  ; %fx26-string-compare
-      ((372) #t)  ; %fx26-symbol-compare
-      ((376) #t)  ; %fx26-mul
-      ((377) #t)  ; %fx26-quotient
-      ((380) #t)  ; %fx26-remainder
-      ((384) #t)  ; %fx26-char<?
-      ((385) #t)  ; %fx26-char<=?
-      ((386) #t)  ; %fx26-char>?
-      ((387) #t)  ; %fx26-char>=?
-      ((388) #t)  ; %fx26-string<?
-      ((389) #t)  ; %fx26-string<=?
-      ((390) #t)  ; %fx26-string>?
-      ((391) #t)  ; %fx26-string>=?
-      ((404) #t)  ; %fx26-procedure?
-      ((405) #t)  ; %fx26-array?
-      ((406) #t)  ; %fx26-f32?
-      ((407) #t)  ; %fx26-box?
-      ((408) #t)  ; %fx26-sum?
-      ((409) #t)  ; %fx26-product?
-      ((414) #t)  ; %fx26-adapted
-      ((437) #t)  ; %string-hash
-      ((451) #t)  ; %bloblet-fields
-      ((459) #t)  ; %suffix-ref
-      ((460) #t)  ; %fx26-suffix-fits
-      ((462) #t)  ; %suffix-ref+
-      ((463) #t)  ; %suffix-ref-owner
-      ((464) #t)  ; %suffix-ref-offset
-      ((469) #t)  ; %fx26-suffix-ref-length
-      ((470) #t)  ; %fx26-suffix-ref-get
-      ((472) #t)  ; %fx26-blobref-index
-      ((473) #t)  ; %fx26-suffix-ref-set!
-      ((474) #t)  ; %fx26-flat-tag
-      ((475) #t)  ; %fx26-flat-variant!
-      ((476) #t)  ; %fx26-flat-no-arm
-      ((512) #t)  ; %symbol-hash
-      ((528) #t)  ; %fx26-keyword->symbol
-      ((529) #t)  ; %fx26-keyword?
-      ((565) #t)  ; %fx26-utf8?
-      ((566) #t)  ; %fx26-utf8-length
-      ((567) #t)  ; %fx26-utf8-byte-length
-      ((568) #t)  ; %fx26-utf8-ref
-      ((569) #t)  ; %fx26-utf8-next
-      ((571) #t)  ; %fx26-utf8=?
-      ((575) #t)  ; %fx26-bytes-length
-      ((576) #t)  ; %fx26-bytes-u8-ref
-      ((578) #t)  ; %fx26-bytes=?
-      ((580) #t)  ; %fx26-str-length
-      ((581) #t)  ; %fx26-str-ref
-      ((583) #t)  ; %fx26-str=?
-      ((584) #t)  ; %fx26-str<?
-      ((591) #t)  ; %fx26-equal?
-      ((592) #t)  ; %fx26-eqv-by?
+      ((254) #t)  ; %fx26-mapping-entry-value
+      ((256) #t)  ; %fx26-mapping-clear!
+      ((259) #t)  ; %fx26-i8+
+      ((260) #t)  ; %fx26-i8-
+      ((261) #t)  ; %fx26-i8*
+      ((262) #t)  ; %fx26-i8-quotient
+      ((263) #t)  ; %fx26-i8-remainder
+      ((264) #t)  ; %fx26-i8-and
+      ((265) #t)  ; %fx26-i8-or
+      ((266) #t)  ; %fx26-i8-xor
+      ((267) #t)  ; %fx26-i8<
+      ((268) #t)  ; %fx26-i8<=
+      ((269) #t)  ; %fx26-i8>
+      ((270) #t)  ; %fx26-i8>=
+      ((271) #t)  ; %fx26-i8=
+      ((272) #t)  ; %fx26-i8-shl
+      ((273) #t)  ; %fx26-i8-shr
+      ((274) #t)  ; %fx26-i8-not
+      ((275) #t)  ; %fx26-int->i8
+      ((276) #t)  ; %fx26-i8->int
+      ((277) #t)  ; %fx26-u8+
+      ((278) #t)  ; %fx26-u8-
+      ((279) #t)  ; %fx26-u8*
+      ((280) #t)  ; %fx26-u8-quotient
+      ((281) #t)  ; %fx26-u8-remainder
+      ((282) #t)  ; %fx26-u8-and
+      ((283) #t)  ; %fx26-u8-or
+      ((284) #t)  ; %fx26-u8-xor
+      ((285) #t)  ; %fx26-u8<
+      ((286) #t)  ; %fx26-u8<=
+      ((287) #t)  ; %fx26-u8>
+      ((288) #t)  ; %fx26-u8>=
+      ((289) #t)  ; %fx26-u8=
+      ((290) #t)  ; %fx26-u8-shl
+      ((291) #t)  ; %fx26-u8-shr
+      ((292) #t)  ; %fx26-u8-not
+      ((293) #t)  ; %fx26-int->u8
+      ((294) #t)  ; %fx26-u8->int
+      ((295) #t)  ; %fx26-i32+
+      ((296) #t)  ; %fx26-i32-
+      ((297) #t)  ; %fx26-i32*
+      ((298) #t)  ; %fx26-i32-quotient
+      ((299) #t)  ; %fx26-i32-remainder
+      ((300) #t)  ; %fx26-i32-and
+      ((301) #t)  ; %fx26-i32-or
+      ((302) #t)  ; %fx26-i32-xor
+      ((303) #t)  ; %fx26-i32<
+      ((304) #t)  ; %fx26-i32<=
+      ((305) #t)  ; %fx26-i32>
+      ((306) #t)  ; %fx26-i32>=
+      ((307) #t)  ; %fx26-i32=
+      ((308) #t)  ; %fx26-i32-shl
+      ((309) #t)  ; %fx26-i32-shr
+      ((310) #t)  ; %fx26-i32-not
+      ((311) #t)  ; %fx26-int->i32
+      ((312) #t)  ; %fx26-i32->int
+      ((313) #t)  ; %fx26-u32+
+      ((314) #t)  ; %fx26-u32-
+      ((315) #t)  ; %fx26-u32*
+      ((316) #t)  ; %fx26-u32-quotient
+      ((317) #t)  ; %fx26-u32-remainder
+      ((322) #t)  ; %fx26-arithmetic-shift
+      ((323) #t)  ; %fx26-u32-and
+      ((324) #t)  ; %fx26-u32-or
+      ((325) #t)  ; %fx26-u32-xor
+      ((326) #t)  ; %fx26-u32<
+      ((327) #t)  ; %fx26-u32<=
+      ((328) #t)  ; %fx26-u32>
+      ((329) #t)  ; %fx26-u32>=
+      ((330) #t)  ; %fx26-u32=
+      ((331) #t)  ; %fx26-u32-shl
+      ((332) #t)  ; %fx26-u32-shr
+      ((333) #t)  ; %fx26-u32-not
+      ((334) #t)  ; %fx26-int->u32
+      ((335) #t)  ; %fx26-u32->int
+      ((336) #t)  ; %fx26-i64+
+      ((337) #t)  ; %fx26-i64-
+      ((338) #t)  ; %fx26-i64*
+      ((339) #t)  ; %fx26-i64-quotient
+      ((340) #t)  ; %fx26-i64-remainder
+      ((341) #t)  ; %fx26-i64-and
+      ((342) #t)  ; %fx26-i64-or
+      ((343) #t)  ; %fx26-i64-xor
+      ((344) #t)  ; %fx26-i64<
+      ((345) #t)  ; %fx26-i64<=
+      ((346) #t)  ; %fx26-i64>
+      ((347) #t)  ; %fx26-i64>=
+      ((348) #t)  ; %fx26-i64=
+      ((349) #t)  ; %fx26-i64-shl
+      ((350) #t)  ; %fx26-i64-shr
+      ((351) #t)  ; %fx26-i64-not
+      ((352) #t)  ; %fx26-int->i64
+      ((353) #t)  ; %fx26-i64->int
+      ((354) #t)  ; %fx26-u64+
+      ((355) #t)  ; %fx26-u64-
+      ((356) #t)  ; %fx26-u64*
+      ((357) #t)  ; %fx26-u64-quotient
+      ((358) #t)  ; %fx26-u64-remainder
+      ((359) #t)  ; %fx26-u64-and
+      ((360) #t)  ; %fx26-u64-or
+      ((361) #t)  ; %fx26-u64-xor
+      ((362) #t)  ; %fx26-u64<
+      ((363) #t)  ; %fx26-u64<=
+      ((364) #t)  ; %fx26-u64>
+      ((365) #t)  ; %fx26-u64>=
+      ((366) #t)  ; %fx26-u64=
+      ((367) #t)  ; %fx26-u64-shl
+      ((368) #t)  ; %fx26-u64-shr
+      ((369) #t)  ; %fx26-u64-not
+      ((370) #t)  ; %fx26-int->u64
+      ((371) #t)  ; %fx26-u64->int
+      ((373) #t)  ; %fx26-string-compare
+      ((374) #t)  ; %fx26-symbol-compare
+      ((378) #t)  ; %fx26-mul
+      ((379) #t)  ; %fx26-quotient
+      ((382) #t)  ; %fx26-remainder
+      ((386) #t)  ; %fx26-char<?
+      ((387) #t)  ; %fx26-char<=?
+      ((388) #t)  ; %fx26-char>?
+      ((389) #t)  ; %fx26-char>=?
+      ((390) #t)  ; %fx26-string<?
+      ((391) #t)  ; %fx26-string<=?
+      ((392) #t)  ; %fx26-string>?
+      ((393) #t)  ; %fx26-string>=?
+      ((406) #t)  ; %fx26-procedure?
+      ((407) #t)  ; %fx26-array?
+      ((408) #t)  ; %fx26-f32?
+      ((409) #t)  ; %fx26-box?
+      ((410) #t)  ; %fx26-sum?
+      ((411) #t)  ; %fx26-product?
+      ((416) #t)  ; %fx26-adapted
+      ((439) #t)  ; %string-hash
+      ((453) #t)  ; %bloblet-fields
+      ((461) #t)  ; %suffix-ref
+      ((462) #t)  ; %fx26-suffix-fits
+      ((464) #t)  ; %suffix-ref+
+      ((465) #t)  ; %suffix-ref-owner
+      ((466) #t)  ; %suffix-ref-offset
+      ((471) #t)  ; %fx26-suffix-ref-length
+      ((472) #t)  ; %fx26-suffix-ref-get
+      ((474) #t)  ; %fx26-blobref-index
+      ((475) #t)  ; %fx26-suffix-ref-set!
+      ((476) #t)  ; %fx26-flat-tag
+      ((477) #t)  ; %fx26-flat-variant!
+      ((478) #t)  ; %fx26-flat-no-arm
+      ((514) #t)  ; %symbol-hash
+      ((530) #t)  ; %fx26-keyword->symbol
+      ((531) #t)  ; %fx26-keyword?
+      ((567) #t)  ; %fx26-utf8?
+      ((568) #t)  ; %fx26-utf8-length
+      ((569) #t)  ; %fx26-utf8-byte-length
+      ((570) #t)  ; %fx26-utf8-ref
+      ((571) #t)  ; %fx26-utf8-next
+      ((573) #t)  ; %fx26-utf8=?
+      ((577) #t)  ; %fx26-bytes-length
+      ((578) #t)  ; %fx26-bytes-u8-ref
+      ((580) #t)  ; %fx26-bytes=?
+      ((582) #t)  ; %fx26-str-length
+      ((583) #t)  ; %fx26-str-ref
+      ((585) #t)  ; %fx26-str=?
+      ((586) #t)  ; %fx26-str<?
+      ((593) #t)  ; %fx26-equal?
+      ((594) #t)  ; %fx26-eqv-by?
       (else #f))))
 
 ;; The `i`th kind shape test `name` takes a bloblet of (`shape_test`), or -1.

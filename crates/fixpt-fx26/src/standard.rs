@@ -705,6 +705,22 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // allocates nothing (`lower.rs`, the compilers' `tagcase`).
     ("mapping-lookup", "(poly ((r region)) (poly ((k type) (v type)) (subr (read r) ((mapping k v r) k) (sumof (some v) (none unit)))))"),
     ("mapping-clear!", "(poly ((r region)) (poly ((k type) (v type)) (subr (write r) ((mapping k v r)) unit)))"),
+    // What `(mapping-update! m k f d)` is made of (`TODO.md` §324), a form
+    // both parsers read as `(let ((%mapping m) (%key k) (%update f)
+    // (%default d)) (let ((%entry (%mapping-entry %mapping %key)))
+    // (%mapping-entry-set! %mapping %entry %key (%update
+    // (%mapping-entry-value %entry %default)))))`: the key's entry, or none,
+    // found once; its value, or the default; and the new value written to
+    // the entry if it is still the mapping's (found in its chain by its hash
+    // kept, compared by identity), else set as a new key's. So whatever the
+    // procedure does to the mapping, the key ends with its value; and
+    // whatever a program does with these, a mapping's entries stay its own.
+    ("%mapping-entry", "(poly ((r region)) (poly ((k type) (v type)) (subr (read r) ((mapping k v r) k) (mapping-entry k v r))))"),
+    ("%mapping-entry-value", "(poly ((r region)) (poly ((k type) (v type)) (subr (read r) ((mapping-entry k v r) v) v)))"),
+    (
+        "%mapping-entry-set!",
+        "(poly ((r region)) (poly ((k type) (v type)) (subr (maxeff (write r) (alloc r)) ((mapping k v r) (mapping-entry k v r) k v) unit)))",
+    ),
     // Cellular code (`layout::cellular`), for the compiler written in
     // FX-26. A word is immutable once made, so making one is pure; a word
     // that is not one (`Heap::make_cellular_word`) is an error when run.
@@ -929,6 +945,7 @@ pub fn standard_text() -> String {
         crate::check::TYPEBOUND,
         crate::check::BYTESOF,
         crate::check::STROF,
+        crate::check::MAPPING_ENTRY,
     ]
         .iter()
         // Its conversions named as they were (`docs/research/generative-types.md`

@@ -557,6 +557,6 @@
     (case name
       (("%fx26-eqtable-has?" "%fx26-eqtable-count" "%fx26-eqtable-delete!" "%fx26-mapping-lookup"
         "%fx26-mapping-entry" "%fx26-mapping-entry-tag" "%fx26-mapping-entry-payload"
-        "%fx26-mapping-entry-sum" "%fx26-mapping-clear!")
+        "%fx26-mapping-entry-sum" "%fx26-mapping-clear!" "%fx26-mapping-entry-value")
        #t)
       (else #f)))))))

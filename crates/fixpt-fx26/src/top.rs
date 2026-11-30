@@ -3119,7 +3119,7 @@ pub const KEYWORDS: &[&str] = &[
     "confirm-length", "confirm-nat", "convention", "extend", "load-input", "quasiquote", "letregion", "letfreeze",
     "spawn", "spawn-monitored", "send", "receive", "self", "par", "race", "attempt", "attempt-within", "pselect",
     "icell-get", "icell-put!", "acyclic",
-    "identity-of", "eqv?",
+    "identity-of", "eqv?", "mapping-update!",
 ];
 
 /// What `fixpt` says of type abbreviation `name`, which a whole program
