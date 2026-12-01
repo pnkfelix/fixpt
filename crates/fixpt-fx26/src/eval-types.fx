@@ -71,10 +71,15 @@
   ;; A vector, as a reader makes one in a datum (`datum-list->vector`): its
   ;; elements, in order.
   (o-vec (arrayof val @v))
-  ;; A mapping (`make-mapping`): its entries, each a key and its value, and
-  ;; its keys' description, which says how they are told apart (`TODO.md`
-  ;; §317, `fixpt_runtime::eqtable`).
-  (o-eqt (ref (listof (pairof val val @v) @v) @v) val)
+  ;; A mapping (`make-mapping`): its entries, each a key and its value, in
+  ;; the order a walk gives them; its keys' description, which says how they
+  ;; are told apart (`TODO.md` §317, `fixpt_runtime::eqtable`); its count of
+  ;; changes to which entries it has where, and whether it is ordered.
+  (o-eqt (ref (listof (pairof val val @v) @v) @v) val (ref int @v) bool)
+  ;; A walk of a mapping (`mapping-walk`): the mapping, its count of changes
+  ;; when the walk began, and the walk's place, -1 before the first entry,
+  ;; -2 after the last.
+  (o-walk val int (ref int @v))
   ;; A string made at a region (`(stringof r)`), which may be written; a
   ;; `string` once frozen, as the machines have one object for both.
   (o-mstr (stringof @v))
@@ -155,7 +160,11 @@
    (val efail-expected (subr evals (string) void))
    (val ev-arg (subr (maxeff evals spin) (vals int) val))
    (val ev-eq? (subr pure (val val) bool))
-   (val ev-make-eqt (subr (maxeff (alloc @v) spin) (val) val))
+   (val ev-make-eqt (subr (maxeff (alloc @v) spin) (val bool) val))
+   (val ev-walk (subr (maxeff evals spin) (val) val))
+   (val ev-walk-next! (subr (maxeff evals spin) (val) val))
+   (val ev-walk-key (subr (maxeff evals spin) (val) val))
+   (val ev-walk-value (subr (maxeff evals spin) (val) val))
    (val ev-datum-val (subr (maxeff (alloc @v) spin) (datum) val))
    (val ev-zero-list? (subr (read @v) (val) bool))
    (val ev-eqt-ref (subr (maxeff evals spin) (val val val) val))

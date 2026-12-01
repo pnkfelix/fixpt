@@ -670,8 +670,10 @@ fn fresh(heap: &mut Heap, t: Value) {
 /// `t`'s count of changes to which entries it has where: each an entry
 /// added, taken out or moved; not a value written over another.
 fn bump(heap: &mut Heap, t: Value) {
-    let n = heap.bloblet_slot(t, VERSION).as_fixnum() as usize;
-    heap.set_bloblet_slot(t, VERSION, Value::fixnum(((n + 1) & 0xfff_ffff_ffff) as i64));
+    // A fixnum's range: more changes than a program makes in a century, so
+    // no version is ever one a walk saw before.
+    let n = heap.bloblet_slot(t, VERSION).as_fixnum();
+    heap.set_bloblet_slot(t, VERSION, Value::fixnum(n + 1));
 }
 
 /// Where `key` is in `t`: `Ok((entry, slot))`, or `Err(slot)`, the empty
@@ -822,23 +824,67 @@ pub fn delete(heap: &mut Heap, t: Value, key: Value) {
     }
 }
 
-/// How many places of `t`'s entries a walk looks at, holes among them.
-pub fn places(heap: &Heap, t: Value) -> i64 {
-    heap.bloblet_slot(t, USED).as_fixnum()
+/// A walk (`mapping-walk`, `TODO.md` §324): a vector of its mapping, the
+/// mapping's version when it began, and its place, `BEFORE` the first
+/// entry, an entry's, or `AFTER` the last. It holds its mapping, so no
+/// walk's place is read in another mapping; and each step checks the
+/// version, so a walk fails once its mapping gains or loses an entry, or
+/// one is moved, whatever the program does between steps.
+const WALK_MAPPING: usize = 0;
+const WALK_VERSION: usize = 1;
+const WALK_PLACE: usize = 2;
+const WALK_WORDS: usize = 3;
+const BEFORE: i64 = -1;
+const AFTER: i64 = -2;
+
+/// Why a walk's step failed.
+pub const WALK_CHANGED: &str = "mapping-walk: the mapping changed during the walk";
+pub const WALK_NOWHERE: &str = "mapping-walk: the walk is at no entry";
+
+/// A walk of `t`, before its first entry.
+pub fn walk(heap: &mut Heap, t: Value) -> Value {
+    let w = heap.make_vector(WALK_WORDS, Value::FALSE);
+    heap.obj_set(w, WALK_MAPPING, t);
+    let version = heap.bloblet_slot(t, VERSION);
+    heap.obj_set(w, WALK_VERSION, version);
+    heap.obj_set(w, WALK_PLACE, Value::fixnum(BEFORE));
+    w
 }
 
-/// Entry place `i`'s key and value, or none for a hole or a place past the
-/// last: what a walk reads (`mapping-fold`).
-pub fn place(heap: &Heap, t: Value, i: i64) -> Option<(Value, Value)> {
+/// `w`'s mapping, if it has not changed since `w` began.
+fn walked(heap: &Heap, w: Value) -> Result<Value, &'static str> {
+    let t = heap.obj_ref(w, WALK_MAPPING);
+    if heap.obj_ref(w, WALK_VERSION) == heap.bloblet_slot(t, VERSION) { Ok(t) } else { Err(WALK_CHANGED) }
+}
+
+/// `w` moved to its mapping's next entry, the holes passed: whether there
+/// is one. Past the last, it stays there.
+pub fn walk_next(heap: &mut Heap, w: Value) -> Result<bool, &'static str> {
+    let t = walked(heap, w)?;
+    let at = heap.obj_ref(w, WALK_PLACE).as_fixnum();
+    if at == AFTER {
+        return Ok(false);
+    }
+    let (es, used) = (heap.bloblet_slot(t, ENTRIES), heap.bloblet_slot(t, USED).as_fixnum() as usize);
+    let mut i = (at + 1) as usize;
+    while i < used && entry_hash(heap, es, i).is_false() {
+        i += 1;
+    }
+    let found = i < used;
+    heap.obj_set(w, WALK_PLACE, Value::fixnum(if found { i as i64 } else { AFTER }));
+    Ok(found)
+}
+
+/// The key and value of the entry `w` is at.
+pub fn walk_entry(heap: &Heap, w: Value) -> Result<(Value, Value), &'static str> {
+    let t = walked(heap, w)?;
+    let at = heap.obj_ref(w, WALK_PLACE).as_fixnum();
+    if at < 0 {
+        return Err(WALK_NOWHERE);
+    }
+    // The version unchanged, the place the walk found is an entry still.
     let es = heap.bloblet_slot(t, ENTRIES);
-    let i = usize::try_from(i).ok().filter(|&i| i < (heap.bloblet_slot(t, USED).as_fixnum() as usize))?;
-    (!entry_hash(heap, es, i).is_false()).then(|| (entry_key(heap, es, i), entry_val(heap, es, i)))
-}
-
-/// `t`'s count of changes to which entries are where, which a walk checks
-/// at each step.
-pub fn version(heap: &Heap, t: Value) -> Value {
-    heap.bloblet_slot(t, VERSION)
+    Ok((entry_key(heap, es, at as usize), entry_val(heap, es, at as usize)))
 }
 
 #[cfg(test)]
@@ -856,8 +902,15 @@ mod tests {
         }
     }
 
-    fn walk(heap: &Heap, t: Value) -> Vec<(Value, Value)> {
-        (0..places(heap, t)).filter_map(|i| place(heap, t, i)).collect()
+    /// `t`'s entries as a walk gives them.
+    fn entries(heap: &mut Heap, t: Value) -> Vec<(Value, Value)> {
+        let w = walk(heap, t);
+        let mut out = Vec::new();
+        while walk_next(heap, w).expect("unchanged") {
+            out.push(walk_entry(heap, w).expect("at an entry"));
+        }
+        assert_eq!(walk_next(heap, w), Ok(false), "a walk past its last stays there");
+        out
     }
 
     /// A model of a mapping's entries in their order: a new key's last; a
@@ -913,9 +966,38 @@ mod tests {
                     assert_eq!(get(&mut heap, t, Value::fixnum(probe), Value::FALSE), want, "step {step}, key {probe}");
                 }
                 let order: Vec<(Value, Value)> = m.iter().map(|&(k, v)| (Value::fixnum(k), Value::fixnum(v))).collect();
-                assert_eq!(walk(&heap, t), order, "ordered {ordered}, step {step}");
+                assert_eq!(entries(&mut heap, t), order, "ordered {ordered}, step {step}");
             }
         }
+    }
+
+    #[test]
+    fn a_walk_fails_once_its_mapping_gains_or_loses_an_entry() {
+        let mut heap = Heap::new();
+        let t = make(&mut heap, Value::fixnum(BY_VALUE), false);
+        for k in 0..3 {
+            set(&mut heap, t, Value::fixnum(k), Value::fixnum(k));
+        }
+        let w = walk(&mut heap, t);
+        assert_eq!(walk_entry(&heap, w), Err(WALK_NOWHERE));
+        assert_eq!(walk_next(&mut heap, w), Ok(true));
+        // A value written over another is no change; a key added is.
+        set(&mut heap, t, Value::fixnum(0), Value::fixnum(9));
+        assert_eq!(walk_entry(&heap, w), Ok((Value::fixnum(0), Value::fixnum(9))));
+        set(&mut heap, t, Value::fixnum(7), Value::fixnum(7));
+        assert_eq!(walk_next(&mut heap, w), Err(WALK_CHANGED));
+        assert_eq!(walk_entry(&heap, w), Err(WALK_CHANGED));
+        // A key deleted, and one missing deleted (no change).
+        let w = walk(&mut heap, t);
+        delete(&mut heap, t, Value::fixnum(42));
+        assert_eq!(walk_next(&mut heap, w), Ok(true));
+        delete(&mut heap, t, Value::fixnum(1));
+        assert_eq!(walk_next(&mut heap, w), Err(WALK_CHANGED));
+        // Emptied, even when empty.
+        clear(&mut heap, t);
+        let w = walk(&mut heap, t);
+        clear(&mut heap, t);
+        assert_eq!(walk_next(&mut heap, w), Err(WALK_CHANGED));
     }
 
     #[test]

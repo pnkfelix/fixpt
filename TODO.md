@@ -9636,12 +9636,32 @@ the cache 0.31 s to 0.28 s (casing's own: 0.27, 0.86, 0.20). Tests:
 `eqtable.rs`'s own, a mapping and an ordered one against a model of the
 order through 20000 operations, and keys by identity through collections.
 
-Next, in order:
-5. The walk and `ordered-mapping`. Found implementing it: a fold cannot be
-   a form (its loop's types, the accumulator's and `f`'s effect, cannot be
-   written by an expansion), nor a primitive that calls `f` (an escape
-   from `f` cannot leave through one); so, to the user (2026-11-30): lists
-   (`mapping-keys`, `-values`, `mapping->list`) now, a typed form later.
+The walk and `ordered-mapping`, done (2026-11-30; the user's, asked
+whether walk primitives were hard and whether lists could be written with
+them: "Go ahead" on primitives plus a library). Found on the way: a fold
+cannot be a form (its loop's types, the accumulator's and `f`'s effect,
+cannot be written by an expansion), nor a primitive that calls `f` (an
+escape from `f` cannot leave through one); but a polymorphic procedure
+written in FX-26 is instantiated where it is called, effects too, so a
+fold is a library. The primitives: `mapping-walk`, a small vector made in
+a region `g` of the caller's (its mapping, the mapping's version then, its
+place), so that no walk's place is ever read in another mapping, and
+`mapping-walk-next!`, `-key`, `-value`, each failing once the version
+moved (`eqtable::walk`, `walk_next`, `walk_entry`; generative type 25);
+`make-ordered-mapping`, `ordered-mapping->mapping` (generative type 26),
+the latter a primitive that gives its argument, a call, not the identity
+the compilers erase: the cell verifier refused the erased one, an ordered
+mapping where a mapping is typed and no test certifying it (as one does
+`certify-nat`'s); so not free, as designed, but a call that does nothing. The version no longer wraps (a fixnum's range). The
+library, built in, `fx26:mappings.fx` (`STANDARD_MODULES`):
+`mapping-fold`, `-for-each`, `-keys`, `-values`, `mapping->list`. The
+evaluator written in FX-26 keeps each mapping's association list in the
+machines' order (a new key appended; a delete moving the last in, or,
+ordered, keeping the order) and a count of changes bumped where theirs is
+(not as often: they bump it for moves of their own; a walk asks only
+whether it moved). A walk printed is the machines' vector, the
+evaluator's `#<mapping-walk>`: opaque, not compared. `docs/fx26.md`,
+"Walks, and ordered mappings".
 Not here: a witness for a type variable (§322, case 3).
 
 ## 325. A mapping's probe compiled at its call site, for a key type known there (the user's, 2026-11-30, filed)

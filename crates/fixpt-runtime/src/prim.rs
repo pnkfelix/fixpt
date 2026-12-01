@@ -658,6 +658,7 @@ pub fn never_collects(name: &str) -> bool {
             name,
             "%fx26-mapping-lookup" | "%fx26-mapping-entry" | "%fx26-mapping-entry-tag" | "%fx26-mapping-entry-payload"
                 | "%fx26-mapping-entry-sum" | "%fx26-mapping-clear!" | "%fx26-mapping-entry-value"
+                | "%fx26-mapping-walk-next!" | "%fx26-mapping-walk-key" | "%fx26-mapping-walk-value" | "%fx26-ordered-mapping->mapping"
         )
         // A blobref's read, owner, offset and step (`TODO.md` §77): an `f64`
         // read allocates its box, which never collects.
@@ -2186,6 +2187,28 @@ prims! {
     "%fx26-mapping-clear!", 1, Some(1), simple!(|rt, a| {
         crate::eqtable::clear(&mut rt.heap, a[0]);
         Ok(Value::UNIT)
+    });
+    // An ordered mapping (`TODO.md` §324): a mapping whose walks give its
+    // entries in the order their keys were added.
+    "%fx26-make-ordered-eqtable", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::make(&mut rt.heap, a[0], true)));
+    // It as a mapping, the same object: a primitive, not the identity the
+    // compilers erase, so that the cell verifier sees the call and its type
+    // (no test certifies it, as one does `certify-nat`'s).
+    "%fx26-ordered-mapping->mapping", 1, Some(1), simple!(|_rt, a| Ok(a[0]));
+    // A walk of a mapping's entries, and its steps, each failing once the
+    // mapping has gained, lost or moved an entry since the walk began.
+    "%fx26-mapping-walk", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::walk(&mut rt.heap, a[0])));
+    "%fx26-mapping-walk-next!", 1, Some(1), simple!(|rt, a| match crate::eqtable::walk_next(&mut rt.heap, a[0]) {
+        Ok(more) => Ok(Value::boolean(more)),
+        Err(why) => rt.fail(why, &[]),
+    });
+    "%fx26-mapping-walk-key", 1, Some(1), simple!(|rt, a| match crate::eqtable::walk_entry(&rt.heap, a[0]) {
+        Ok((k, _)) => Ok(k),
+        Err(why) => rt.fail(why, &[]),
+    });
+    "%fx26-mapping-walk-value", 1, Some(1), simple!(|rt, a| match crate::eqtable::walk_entry(&rt.heap, a[0]) {
+        Ok((_, v)) => Ok(v),
+        Err(why) => rt.fail(why, &[]),
     });
     // A quoted datum made the one object equal to it (`Heap::intern_datum`,
     // `TODO.md` §51).

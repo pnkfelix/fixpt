@@ -721,6 +721,22 @@ pub const ENTRIES: &[(&str, &str)] = &[
         "%mapping-entry-set!",
         "(poly ((r region)) (poly ((k type) (v type)) (subr (maxeff (write r) (alloc r)) ((mapping k v r) (mapping-entry k v r) k v) unit)))",
     ),
+    // A walk of a mapping's entries (`TODO.md` §324): made before the first,
+    // each `mapping-walk-next!` moving it to the next and saying whether
+    // there was one, the key and value read where it is. In the order the
+    // keys were added for an ordered mapping; for another, the same for the
+    // same operations, on every machine, a delete moving the last entry to
+    // the place emptied. Each step fails once the mapping has gained, lost or
+    // moved an entry since the walk began. What `fx26:mappings.fx`'s folds
+    // are written with.
+    ("mapping-walk", "(poly ((r region) (g region)) (poly ((k type) (v type)) (subr (maxeff (read r) (alloc g)) ((mapping k v r)) (mapping-walk k v r g))))"),
+    ("mapping-walk-next!", "(poly ((r region) (g region)) (poly ((k type) (v type)) (subr (maxeff (read r) (read g) (write g)) ((mapping-walk k v r g)) bool)))"),
+    ("mapping-walk-key", "(poly ((r region) (g region)) (poly ((k type) (v type)) (subr (maxeff (read r) (read g)) ((mapping-walk k v r g)) k)))"),
+    ("mapping-walk-value", "(poly ((r region) (g region)) (poly ((k type) (v type)) (subr (maxeff (read r) (read g)) ((mapping-walk k v r g)) v)))"),
+    // An ordered mapping, and it as a mapping, the same object, for every
+    // other operation.
+    ("make-ordered-mapping", "(poly ((r region)) (poly ((k type) (v type)) (subr (alloc r) ((identity k)) (ordered-mapping k v r))))"),
+    ("ordered-mapping->mapping", "(poly ((r region)) (poly ((k type) (v type)) (subr pure ((ordered-mapping k v r)) (mapping k v r))))"),
     // Cellular code (`layout::cellular`), for the compiler written in
     // FX-26. A word is immutable once made, so making one is pure; a word
     // that is not one (`Heap::make_cellular_word`) is an error when run.
@@ -946,6 +962,8 @@ pub fn standard_text() -> String {
         crate::check::BYTESOF,
         crate::check::STROF,
         crate::check::MAPPING_ENTRY,
+        crate::check::MAPPING_WALK,
+        crate::check::ORDERED_MAPPING,
     ]
         .iter()
         // Its conversions named as they were (`docs/research/generative-types.md`

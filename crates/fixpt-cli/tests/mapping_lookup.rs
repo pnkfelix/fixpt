@@ -132,3 +132,60 @@ fn a_tagcase_on_a_lookup_allocates_nothing() {
         assert!(kept.1 - few.1 > 0.25, "{m}: {} M words by 200000 kept, {} by 10: the summary missed the sums", kept.1, few.1);
     }
 }
+
+/// Walks (`programs/run/mapping-walk.fx`, `fx26:mappings.fx`): the same
+/// order on every machine, a mapping's (a delete moving its last entry to
+/// the place emptied) and an ordered one's (the order its keys were added,
+/// through its holes dropped); and a walk that fails, once its mapping
+/// gains a key mid-walk, and once read before its first step.
+#[test]
+fn walks_on_every_machine() {
+    let want = [
+        "ms",
+        "mapping-fold",
+        "mapping-for-each",
+        "mapping-keys",
+        "mapping-values",
+        "mapping->list",
+        "fill!",
+        "drop!",
+        "m",
+        "#u",
+        "(0 11 2 3 8 5 6 9)",
+        "(0 110 20 30 80 50 60 90)",
+        "((0 . 0) (11 . 110) (2 . 20) (3 . 30) (8 . 80) (5 . 50) (6 . 60) (9 . 90))",
+        "440",
+        "o",
+        "om",
+        "#u",
+        "(0 3 6 9 12 15 18 21 24 27 2)",
+        "(0 30 60 90 120 150 180 210 240 270 -2)",
+        "#u",
+        "((5 . 50))",
+        "#u",
+        "()",
+        "4",
+        "total",
+        "64",
+        "(0 1)",
+    ];
+    let changed = ["ms", "mapping-fold", "m", "filled", "", "! evaluation failed: mapping-walk: the mapping changed during the walk"];
+    let nowhere = ["m", "filled", "", "! evaluation failed: mapping-walk: the walk is at no entry"];
+    let runs: Vec<_> = machines()
+        .into_iter()
+        .map(|m| {
+            (
+                m,
+                std::thread::spawn(move || {
+                    [run(m, "mapping-walk.fx").0, run(m, "mapping-walk-changed.fx").0, run(m, "mapping-walk-nowhere.fx").0]
+                }),
+            )
+        })
+        .collect();
+    for (m, t) in runs {
+        let [walks, c, n] = t.join().expect("ran");
+        assert_eq!(walks, want, "{m}");
+        assert_eq!(c, changed, "{m}");
+        assert_eq!(n, nowhere, "{m}");
+    }
+}

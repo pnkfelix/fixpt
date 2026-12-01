@@ -155,6 +155,15 @@ pub const MAPPING: &str = "(mapping (k type) (v type) (r region)) (arrayof (pair
 /// writes after, if it is still the mapping's; to safety's analyses, as a
 /// mapping, and opaque to anything else (`fixpt_runtime::eqtable::entry`).
 pub const MAPPING_ENTRY: &str = "(mapping-entry (k type) (v type) (r region)) (arrayof (pairof k v r) r)";
+/// A walk of a mapping's entries (`TODO.md` §324), generative type 25: made
+/// in `g`, holding the mapping, in `r`, its version when the walk began, and
+/// where the walk is; to safety's analyses, a pair in `g` of a mapping and an
+/// integer, and opaque to anything else (`fixpt_runtime::eqtable::walk`).
+pub const MAPPING_WALK: &str = "(mapping-walk (k type) (v type) (r region) (g region)) (pairof (arrayof (pairof k v r) r) int g)";
+/// An ordered mapping (`TODO.md` §324), generative type 26: a mapping whose
+/// walks give its entries in the order their keys were added; to safety's
+/// analyses, as a mapping. `ordered-mapping->mapping` gives it as one.
+pub const ORDERED_MAPPING: &str = "(ordered-mapping (k type) (v type) (r region)) (arrayof (pairof k v r) r)";
 /// A suffix ref (`TODO.md` §77), generative type 5: a pointer to a flat `f`
 /// in the suffix of a bloblet of type `b`, its owner, which it keeps alive.
 /// To safety's analyses it is its owner (its regions, its storage); `b`
@@ -1622,7 +1631,7 @@ impl Checker {
             (BYTESOF_INDEX, c.interner.intern("bytes")),
             (STROF_INDEX, c.interner.intern("str")),
         ];
-        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY] {
+        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY, MAPPING_WALK, ORDERED_MAPPING] {
             c.syn(|c| {
                 let forms = c.read(decl).expect("reads");
                 c.define_generative(&forms[0], &forms[1]).unwrap_or_else(|e| panic!("`{decl}` is wrong: {e}"));

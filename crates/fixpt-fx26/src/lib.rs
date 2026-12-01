@@ -1101,9 +1101,11 @@ pub fn built_in_module(path: &str) -> Option<&'static str> {
 /// Libraries written in FX-26 that a program loads by name, `(load-module
 /// "fx26:conditions.fx")`: raising and handling conditions (`TODO.md` §89,
 /// `docs/research/conditions.md`); the scheduler; sessions in the
-/// condition-raising style (`docs/research/eval.md`, "Sessions").
-pub const STANDARD_MODULES: [(&str, &str); 3] = [
+/// condition-raising style (`docs/research/eval.md`, "Sessions"); walks of
+/// a mapping's entries (`TODO.md` §324).
+pub const STANDARD_MODULES: [(&str, &str); 4] = [
     ("conditions.fx", include_str!("conditions.fx")),
+    ("mappings.fx", include_str!("mappings.fx")),
     ("processes.fx", include_str!("processes.fx")),
     ("session-conditions.fx", include_str!("session-conditions.fx")),
 ];

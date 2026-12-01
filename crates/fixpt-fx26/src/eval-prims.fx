@@ -26,7 +26,7 @@
         efail-expected as-bytesv as-strv
         ev-arg as-mstr ev-eq? list->val the-unit val->vals vals->val ev-make-eqt ev-eqt-ref
         ev-eqt-has? ev-eqt-set! ev-eqt-delete! ev-eqt-count ev-eqt-lookup ev-eqt-clear!
-        ev-eqt-entry-value
+        ev-eqt-entry-value ev-walk ev-walk-next! ev-walk-key ev-walk-value
         ev-equal? ev-eqv?)
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include tables) (include check-types))
@@ -929,7 +929,13 @@
                    (begin (ev-fill-bytes b v 0) (the val (o-bytes b))))))
         ;; Mappings (`eval-values.fx`), each given its keys' description:
         ;; `%identity-of`'s operand, that constant (`TODO.md` §317).
-        (prim! 'make-mapping (lambda (xs) (ev-make-eqt (ev-arg xs 0))))
+        (prim! 'make-mapping (lambda (xs) (ev-make-eqt (ev-arg xs 0) #f)))
+        (prim! 'make-ordered-mapping (lambda (xs) (ev-make-eqt (ev-arg xs 0) #t)))
+        (prim! 'ordered-mapping->mapping (lambda (xs) (ev-arg xs 0)))
+        (prim! 'mapping-walk (lambda (xs) (ev-walk (ev-arg xs 0))))
+        (prim! 'mapping-walk-next! (lambda (xs) (ev-walk-next! (ev-arg xs 0))))
+        (prim! 'mapping-walk-key (lambda (xs) (ev-walk-key (ev-arg xs 0))))
+        (prim! 'mapping-walk-value (lambda (xs) (ev-walk-value (ev-arg xs 0))))
         (prim! 'mapping-ref (lambda (xs) (ev-eqt-ref (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
         (prim! 'mapping-has? (lambda (xs) (ev-eqt-has? (ev-arg xs 0) (ev-arg xs 1))))
         (prim! 'mapping-set! (lambda (xs) (ev-eqt-set! (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
