@@ -9719,12 +9719,24 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
      standard operations; the calls found by where they are, a name bound
      on the way hiding the member. `within-module.fx` 0.83 s to 0.44 s
      (`docs/performance.md`, "A module's members inlined").
-   - **Stage 2:** chains. A module item or program definition
-     `(define x (with m f))` or `(import m f)`, `m` a `module` or a
-     `load-module` (a loaded file's members; a `.fasl`'s stamp has its
-     loads' stamps, so a change below makes it stale), followed to a
-     lambda as written; static within a module, behind the existing guard
-     at program top level. `across-modules.fx` (0.83 s) is this.
+   - **Stage 2, at program top level, done (2026-12-01; the user's
+     choice (b), a `.fasl` keeping its members):** a re-export `(define f
+     (with m f))` (or `(import m f)`) of a module's small member inlined
+     behind `f`'s guard, `m` a `module`, a name for one, or a
+     `load-module`: members found from the module's tree (stage 1's
+     test), `(define m g)` keeping `g`'s; noted on the native
+     convention's definitions too (`compile-note-defined!`, which `fixpt
+     run` takes); and a module file's `.fasl` keeping its small members
+     as text read back to the same tree (`fasl_inline.rs`), its load
+     binding them as `%fasl-inlines`, which the compiler keeps
+     (`compile-note-loaded!`). `across-modules.fx` 0.83 s to 0.46 s from
+     source, 0.44 s from its `.fasl` (`docs/performance.md`, "A loaded
+     file's members inlined through re-exports"). Not done: such a chain
+     inside a module file (a file importing another's member and calling
+     it), which would be inlined in the module's code behind a guard on
+     the load's hidden global (a program may define a `%shared:` name
+     again, so not unguarded); and the `.fasl` keeps only a few forms
+     (literals, calls, `if`, `let`, `begin`, `extract`, `the`).
    - **Stage 3:** members naming other members, those references read
      through the slot that holds the module.
 2. **A quoted symbol in a test**: misdiagnosed. The benchmark's chain calls

@@ -3,6 +3,8 @@
 //! each giving the same values: the members inlined into a loop, and the
 //! calls a name bound on the way hides (a parameter, a `let`, a `letrec`,
 //! a `tagcase` arm, a `with` of a module inside) calling what it binds.
+//! And stage 2's `programs/modules/inline-members.fx`, a file's members
+//! re-exported into a program.
 
 use std::process::Command;
 
@@ -34,7 +36,21 @@ fn machines() -> Vec<&'static str> {
 
 #[test]
 fn members_inlined_and_hidden_on_every_machine() {
-    let path = format!("{}/../fixpt-fx26/tests/programs/run/module-members-inlined.fx", env!("CARGO_MANIFEST_DIR"));
+    same_on_every_machine("run/module-members-inlined.fx", "(2047 2 70 700 21 6 15)");
+}
+
+/// A module file's members imported into a program through a name for its
+/// load (stage 2), inlined where it calls them, and one defined again:
+/// `programs/modules/inline-members.fx`, the same on every machine.
+#[test]
+fn reexported_members_inlined_on_every_machine() {
+    same_on_every_machine("modules/inline-members.fx", "(252500 377250 42 0 5 7 10 9)");
+}
+
+/// Program `file` of `tests/programs`, its last value `want` on each
+/// machine.
+fn same_on_every_machine(file: &str, want: &str) {
+    let path = format!("{}/../fixpt-fx26/tests/programs/{file}", env!("CARGO_MANIFEST_DIR"));
     let runs: Vec<_> = machines()
         .into_iter()
         .map(|m| {
@@ -46,6 +62,6 @@ fn members_inlined_and_hidden_on_every_machine() {
         let out = t.join().expect("ran");
         let text = String::from_utf8_lossy(&out.stdout);
         let last = text.lines().last().unwrap_or("").split(" : ").next().unwrap_or("");
-        assert_eq!(last, "(2047 2 70 700 21 6 15)", "{m}: {text}{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(last, want, "{m}: {text}{}", String::from_utf8_lossy(&out.stderr));
     }
 }

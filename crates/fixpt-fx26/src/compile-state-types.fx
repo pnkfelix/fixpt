@@ -38,7 +38,6 @@
                        (listof string @k)))
             (val c-last-word (ref (listof tword @k) @k))
             (val c-prev-word (ref (listof tword @k) @k))
-            (val c-module-members (ref (listof c-inlinables @k) @k))
             (val c-module-values
                  (subr (maxeff (alloc @k) (read @globals) spin) (mod-items) c-mvals))
             (val c-module-slots
@@ -106,11 +105,6 @@
                        unit))
             (val c-scope-name (ref (listof string @k) @k))
             (val c-bind-name (ref (listof symbol @k) @k))
-            (val c-collecting (ref (listof c-inlinables @k) @k))
-            (val c-note-member!
-                 (subr (maxeff (alloc @k) (read @globals) (read @k) (write @k) spin)
-                       (symbol exp cenv)
-                       unit))
             (val c-give-waiting
                  (subr (maxeff (alloc @k)
                                (goto @y)

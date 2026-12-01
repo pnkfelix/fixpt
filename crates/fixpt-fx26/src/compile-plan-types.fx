@@ -9,6 +9,7 @@
 (import compile-types (type k-at c-params syms))
 (hide (define parser-types ((proj (load-module "fx26:parser-types.fx") @s @e @m @c @p))))
 (define-type exp (select parser-types exp))
+(define-type mod-items (select parser-types mod-items))
 (hide (define table-types (load-module "fx26:table-types.fx")))
 (define-type table (select table-types table))
 ;; A global procedure whose parameter (6) is only called, with (7)
@@ -121,4 +122,8 @@
             (val c-member-call
                  (subr (maxeff (alloc @k) (read @globals) spin (read @k))
                        (int int int int symbol syms)
-                       (listof c-inline acyclic)))))
+                       (listof c-inline acyclic)))
+            (val c-module-inlinables
+                 (subr (maxeff (alloc @k) (read @globals) spin (read @k) (write @k))
+                       (mod-items)
+                       c-inlinables))))

@@ -2290,7 +2290,9 @@ impl Fx26Session {
     fn fasl_define_in(&mut self, standard: Option<fixpt_scheme::Handle>, name: Sym, given: crate::syn::Given<'_>, fasl: &std::path::Path) -> R<Result<Option<String>, String>> {
         let shown = self.checker.interner.name(name).to_string();
         let mut state = self.read_state(&standard);
-        let checked = crate::syn::check_only(&mut self.scheme, standard, &mut state, FileId(0), given)?;
+        // The members it keeps to be inlined, the module its load binds as
+        // `%fasl-inlines`, kept by the compiler (`compile-note-loaded!`).
+        let checked = crate::syn::check_only_noting(&mut self.scheme, standard, &mut state, FileId(0), given, "compile-note-loaded!")?;
         self.keep_state(state);
         if let Err(why) = checked {
             return Err(FxError::at(Span::new(FileId(0), 0, 0), format!("the checkers disagree: the Rust checker takes `{shown}`'s definition, and the one written in FX-26 refuses it: {why}")));
@@ -2525,6 +2527,9 @@ impl Fx26Session {
             true => self.checker.fasl_type(name).map_err(|e| format!("`{path}`'s type cannot be kept: {e}")),
             false => Ok(String::new()),
         };
+        // Its members to be inlined where they are called (`fasl_inline.rs`),
+        // their types named by the abbreviations too.
+        let inlines = if made.is_empty() { checking(&mut self.checker, &mut self.scheme, |c| c.fasl_inlines(name)) } else { Vec::new() };
         let used = self.checker.fasl_aliases_end();
         let ty = ty?;
         let aliases = self.checker.fasl_alias_closure(used, &self.checker.fasl_standard_aliases());
@@ -2551,6 +2556,7 @@ impl Fx26Session {
             reps: None,
             rep_aliases: Vec::new(),
             globals: Vec::new(),
+            inlines,
         };
         let (image, globals) = self.released(|s| s.fasl_image(&name, &dep_values)).map_err(|e| format!("`{path}`'s value cannot be kept: {e}"))?;
         header.globals = globals;
@@ -3346,6 +3352,7 @@ impl Fx26Session {
             reps,
             rep_aliases,
             globals: Vec::new(),
+            inlines: Vec::new(),
         };
         let (image, globals) = self.released(|s| s.program_image(&names)).map_err(|e| format!("`{path}`'s definitions cannot be kept: {e}"))?;
         header.globals = globals;
@@ -3704,10 +3711,10 @@ impl Fx26Session {
 
     /// The front end's entry points the Rust side calls by name
     /// (`READER_PREFIX`), each rebound by [`Self::front_end_as_register_code`].
-    pub const FRONT_ENTRIES: [&'static str; 70] = [
+    pub const FRONT_ENTRIES: [&'static str; 71] = [
         "read-text-at", "stale-fasl-answer", "stale-fasl-policy!", "check-program", "check-more", "checked-tops", "checked-extracts", "checked-effects", "check-conv-native!", "checked-withs!", "checked-reshapes!",
         "check-globals-effects!", "check-defer-reruns!", "check-hold-breaks!", "check-lines!", "parse-program", "loaded-files!", "includes-given!", "standard-names!", "check-macro-uses!", "keys-mirrored!", "expansions-made", "macro-source", "run-checked", "run-checked-more", "compile-program", "compile-checked", "compile-registers!", "compile-conv-native!",
-        "compile-global-cell", "compile-new-global", "compile-adopt-globals!", "compile-adopt-broken?", "compile-name-word!", "compile-defining!", "compile-keep-global!", "compile-note-inline!", "compile-forget-globals!", "native-assemble",
+        "compile-global-cell", "compile-new-global", "compile-adopt-globals!", "compile-adopt-broken?", "compile-name-word!", "compile-defining!", "compile-keep-global!", "compile-note-inline!", "compile-note-loaded!", "compile-forget-globals!", "native-assemble",
         "check-built-in!", "check-syscalls!", "checked-settings", "make-stage-check", "make-session-compiler",
         "native-assemble-x64", "native-assemble-x64-regs", "native-adapter-x64", "native-compile-x64-proc",
         "checked-reps", "checked-reps-again", "check-more-typed", "import-types", "check-text-typed",

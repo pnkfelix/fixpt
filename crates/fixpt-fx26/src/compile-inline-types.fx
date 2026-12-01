@@ -18,4 +18,8 @@
                  (subr (maxeff (alloc @k) (read @globals) (read @k) (write @k) spin)
                        (symbol c-params exp)
                        unit))
-            (val c-last-exp (ref (listof exp @k) @k))))
+            (val c-last-exp (ref (listof exp @k) @k))
+            (val compile-note-inline!
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) (write @k) spin)
+                       (symbol)
+                       unit))))

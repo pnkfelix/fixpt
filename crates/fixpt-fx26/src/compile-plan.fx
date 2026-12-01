@@ -223,6 +223,14 @@
   (lambda (items vs e inc)
     (let ((found (p-members vs (p-slots inc (p-slots (c-module-bound items nil) e)))))
       (if (null? found) #u (p-mcalls-items items (the syms nil) found)))))
+;; The members of a top-level module of `items` a call of a re-export
+;; `(define f (with m f))` may inline (`TODO.md` §38, §326): as
+;; `p-note-members!` finds them, in the scope of the globals alone.
+(define c-module-inlinables (->* (mod-items) c-inlinables)
+  (lambda (items)
+    (p-members (c-module-values items)
+               (p-slots (extract (c-note-included! items) 1)
+                        (p-slots (c-module-bound items nil) (the cenv nil))))))
 ;; The calls in `x` of a member of `found` by its name, not bound again in
 ;; `bound` or on the way: the binders as `c-free` has them.
 (define-rec

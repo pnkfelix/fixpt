@@ -197,14 +197,13 @@ pub struct Compiler<'a> {
     member_calls: HashMap<ExpId, usize>,
     /// The word of the lambda compiled last.
     last_word: Value,
-    /// While a top-level `(define m (module …))` is compiled: its members
-    /// that are lambdas naming no other member, each with its word,
-    /// parameters and body, to be inlined, if small, where a re-export
-    /// `(define f (with m f))` is called (`TODO.md` §38).
-    module_members: Option<Vec<(Sym, Value, Vec<Sym>, ExpId)>>,
-    /// Each top-level module's such members, by its global, with how many
-    /// globals their bodies see.
-    modules: Vec<(Sym, usize, Vec<(Sym, Value, Vec<Sym>, ExpId)>)>,
+    /// Each top-level module's members a re-export `(define f (with m f))`
+    /// may inline where it is called (`TODO.md` §38, §326), each with its
+    /// parameters and body, by its global, with how many globals their
+    /// bodies see: a module's (`procs::member_inlines`), or, of `(define m
+    /// g)`, `g`'s (so `(define m (load-module …))`, the file's module its
+    /// hidden global's).
+    modules: Vec<(Sym, usize, Vec<(Sym, Vec<Sym>, ExpId)>)>,
     /// The global procedures a call in register code may specialize at a
     /// lambda argument (`regcode::r_specialize`).
     specials: Vec<Special>,
@@ -403,7 +402,6 @@ impl<'a> Compiler<'a> {
             genv_limit: None,
             inlining: Vec::new(),
             last_word: Value::FALSE,
-            module_members: None,
             modules: Vec::new(),
             specials: Vec::new(),
             spec_copies: HashMap::default(),
@@ -1096,9 +1094,6 @@ impl<'a> Compiler<'a> {
             // (`module_closure`); then the product of its values
             // (`docs/research/first-class-modules.md`).
             Exp::Module(items) => {
-                // Only the outermost module of a top-level definition notes
-                // its members (`module_members`).
-                let mut members = self.module_members.take();
                 let lambdas = self.c.module_lambdas(&items);
                 let is_lambda = |n: Sym, i: usize| lambdas.iter().any(|(m, _, _, at)| *m == n && *at == i);
                 // The included names, in slots after `%include`'s.
@@ -1141,16 +1136,6 @@ impl<'a> Compiler<'a> {
                             let r = self.exp(x, &inner, d, code, false);
                             self.bind_name = None;
                             r?;
-                            // A lambda naming no other member (the checks of
-                            // size are where a re-export is seen, as the FX-26
-                            // compiler's, whose come later in its files).
-                            if matches!(item, crate::ast::ModItem::Val { .. })
-                                && let Some(ms) = members.as_mut()
-                                && let Some((params, body, None)) = self.lambda_of(x)
-                                && self.captured(&params, body, &inner).is_empty()
-                            {
-                                ms.push((n, self.last_word, params, body));
-                            }
                         }
                         inner.push((n, Loc::Slot(d)));
                         // Opened as checking bound it, as a `let`'s is.
@@ -1198,7 +1183,6 @@ impl<'a> Compiler<'a> {
                 self.prim(code, "%make-frozen", 1 + vals.len())?;
                 self.done(code, tail);
                 self.unbind(code, depth, made, tail);
-                self.module_members = members;
             }
             // `with`: the module's values the body names, by position, in
             // slots.
@@ -1561,11 +1545,30 @@ impl<'a> Compiler<'a> {
         let Exp::With { module, body } = *self.exp_at(exp) else { return };
         let Exp::Var(f) = *self.exp_at(body) else { return };
         let Some((_, genv_len, ms)) = self.modules.iter().find(|(m, _, _)| *m == module) else { return };
-        let Some((_, _, params, body)) = ms.iter().find(|(n, _, _, _)| *n == f) else { return };
+        let Some((_, params, body)) = ms.iter().find(|(n, _, _)| *n == f) else { return };
         let (params, body, genv_len) = (params.clone(), *body, *genv_len);
         let stays = self.c.interner.get("stay-cellular").is_some_and(|s| self.mentions(body, s));
         if !stays && self.inline_room(body, INLINE_LIMIT) >= 0 && !self.mentions(body, f) {
             self.inlines.push(Inline { name, params, body, genv_len, member: false });
+        }
+    }
+
+    /// Definition `(define m exp)`: the members a re-export of `m` may
+    /// inline kept by `m` (`modules`), if `exp` is a module, or a global
+    /// kept so, whose value `m` is. As `compile-programs.fx`'s
+    /// `c-keep-members!`.
+    fn keep_members(&mut self, m: Sym, exp: ExpId) {
+        let genv_len = self.genv.len();
+        let found = match self.exp_at(exp).clone() {
+            Exp::Module(items) => (genv_len, self.member_inlines(&items, &Vec::new(), &self.included_names(&items).0.iter().map(|(n, _)| *n).collect::<Vec<_>>())),
+            Exp::Var(g) => match self.modules.iter().find(|(n, _, _)| *n == g) {
+                Some((_, len, ms)) => (*len, ms.clone()),
+                None => return,
+            },
+            _ => return,
+        };
+        if !found.1.is_empty() {
+            self.modules.push((m, found.0, found.1));
         }
     }
 
@@ -3294,17 +3297,10 @@ impl<'a> Compiler<'a> {
                         _ => Vec::new(),
                     };
                     let g = if !recursive {
-                        let is_module = matches!(self.exp_at(*exp), Exp::Module(_));
-                        if is_module {
-                            self.module_members = Some(Vec::new());
-                        }
-                        let genv_len = self.genv.len();
                         self.plan_for(*exp);
                         self.exp(*exp, &Vec::new(), 0, &mut code, false)?;
                         self.form_twins()?;
-                        if let (true, Some(ms)) = (is_module, self.module_members.take()) {
-                            self.modules.push((*name, genv_len, ms));
-                        }
+                        self.keep_members(*name, *exp);
                         let g = self.global_defined(*name, *exp, *assigns);
                         // After its global, which forgets what the name was.
                         self.reexport_inline(*name, *exp);

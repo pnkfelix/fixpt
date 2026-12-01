@@ -864,7 +864,8 @@
              (compile-global-cell (with compile-programs compile-global-cell))
              (compile-checked (with compile-programs compile-checked))
              (compile-program (with compile-programs compile-program))
-             (compile-note-inline! (with compile-inline compile-note-inline!))
+             (compile-note-inline! (with compile-programs compile-note-defined!))
+             (compile-note-loaded! (with compile-programs compile-note-loaded!))
              (compile-registers! (with regcode-entry compile-registers!))
              (compile-conv-native! (with compile compile-conv-native!))
              (check-defer-reruns! (with check-program check-defer-reruns!))
@@ -924,15 +925,12 @@
     (let ((fe (make-front-end)))
       (product (compile (extract fe session-compile)) (global (extract fe compile-new-global))
                (keep (extract fe compile-keep-global!))
-               ;; And its checker (`sessions26.rs`): a step; whether re-runs
-               ;; wait; whether reading a global is an effect; a global's
-               ;; type and users.
+               ;; And its checker (`sessions26.rs`): a step; whether re-runs wait; whether
+               ;; reading a global is an effect; a global's type and users; what the last
+               ;; step runs, by name (a session on the evaluator, which runs their texts).
                (step (extract fe session-step)) (defer (extract fe check-defer-reruns!))
                (globals-effects (extract fe check-globals-effects!))
-               (redefines (extract fe check-redefines))
-               ;; And what the last step runs, by name (a session on the
-               ;; evaluator, which runs their texts).
-               (runs (extract fe checked-run-names))
+               (redefines (extract fe check-redefines)) (runs (extract fe checked-run-names))
                ;; And a name's global, in a list, if it has one: what a phase-1
                ;; namespace's definition made (`phase1.rs`); and the names a file's macro may name.
                (cell (extract fe compile-global-cell)) (names (extract fe standard-names!))))))
@@ -970,6 +968,7 @@
 (define compile-checked (extract front-end-entries compile-checked))
 (define compile-program (extract front-end-entries compile-program))
 (define compile-note-inline! (extract front-end-entries compile-note-inline!))
+(define compile-note-loaded! (extract front-end-entries compile-note-loaded!))
 (define compile-registers! (extract front-end-entries compile-registers!))
 (define compile-conv-native! (extract front-end-entries compile-conv-native!))
 (define check-defer-reruns! (extract front-end-entries check-defer-reruns!))

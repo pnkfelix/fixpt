@@ -215,13 +215,7 @@
                  (c-prim c "%make-frozen" 3) (c-done c tail)))
         (e-tagcase (s arms els got a b abk abkr)
           (c-tagcase s arms els e depth c tail (k-datum-operand (c-datum-of got a b abk abkr))))
-        (e-module (items a b abk abkr)
-          (let ((outer (get c-collecting)))
-            (begin (set c-collecting (get c-module-members))
-                   (set c-module-members nil)
-                   (c-module items e depth c tail)
-                   (set c-module-members (get c-collecting))
-                   (set c-collecting outer))))
+        (e-module (items a b abk abkr) (c-module items e depth c tail))
         (e-with (m body a b abk abkr wrl) (c-with m body a b abk abkr e depth c tail)))))
   ;; A module (`docs/research/first-class-modules.md`): its items made in
   ;; slots in order from `depth`, as a `letrec*`'s (`c-module-make`); then
@@ -258,7 +252,6 @@
                          (begin (set c-bind-name (the (listof symbol @k) (cons n nil)))
                                 (c-exp x e d c #f)
                                 (set c-bind-name nil)
-                                (if (= k 2) (c-note-member! n x e) #u)
                                 (the patches nil))))
                  (waits (c-waits-onto ws d ps))
                  (given (c-give-waiting waits d c))

@@ -404,26 +404,11 @@ impl Compiler<'_> {
     /// of that lambda (`docs/fx26.md`, "Modules"). Each call of one by its
     /// name, free in an item, as `inlines`'s member, in `member_calls`.
     fn note_members(&mut self, items: &[ModItem], e: &Env, pre: &[Sym]) {
-        let mut all = e.clone();
-        all.extend(crate::check::Checker::module_places(items).into_iter().map(|(n, _)| (n, SLOT)));
-        all.extend(pre.iter().map(|n| (*n, SLOT)));
-        let stays = self.c.interner.get("stay-cellular");
         let genv_len = self.genv.len();
         let mut found: Vec<(Sym, usize, usize)> = Vec::new();
-        for item in items {
-            let ModItem::Val { name, init, .. } = item else { continue };
-            let Some((params, body, None)) = self.lambda_of(*init) else { continue };
-            let mut free = Vec::new();
-            self.free(body, &params.iter().rev().copied().collect::<Vec<_>>(), &mut free);
-            if self.inline_room(body, super::INLINE_LIMIT) < 0
-                || free.contains(name)
-                || stays.is_some_and(|s| free.contains(&s))
-                || free.iter().any(|n| !matches!(super::find(&all, *n), None | Some(Loc::Global(_))))
-            {
-                continue;
-            }
-            found.push((*name, params.len(), self.inlines.len()));
-            self.inlines.push(super::Inline { name: *name, params, body, genv_len, member: true });
+        for (name, params, body) in self.member_inlines(items, e, pre) {
+            found.push((name, params.len(), self.inlines.len()));
+            self.inlines.push(super::Inline { name, params, body, genv_len, member: true });
         }
         if found.is_empty() {
             return;
@@ -439,6 +424,35 @@ impl Compiler<'_> {
                 self.member_calls_in(x, &mut Vec::new(), &found);
             }
         }
+    }
+
+    /// Module `items`'s members a call may inline wherever it is, in `e`,
+    /// the module's environment, `pre` its included names: each a lambda
+    /// as written, small (`inline_room`), not calling itself, not staying
+    /// cellular, and naming no name `e` or the module binds (a global or a
+    /// standard operation, only), so its body means the same wherever it
+    /// is put. Its name, parameters and body.
+    pub(super) fn member_inlines(&self, items: &[ModItem], e: &Env, pre: &[Sym]) -> Vec<(Sym, Vec<Sym>, ExpId)> {
+        let mut all = e.clone();
+        all.extend(crate::check::Checker::module_places(items).into_iter().map(|(n, _)| (n, SLOT)));
+        all.extend(pre.iter().map(|n| (*n, SLOT)));
+        let stays = self.c.interner.get("stay-cellular");
+        let mut found = Vec::new();
+        for item in items {
+            let ModItem::Val { name, init, .. } = item else { continue };
+            let Some((params, body, None)) = self.lambda_of(*init) else { continue };
+            let mut free = Vec::new();
+            self.free(body, &params.iter().rev().copied().collect::<Vec<_>>(), &mut free);
+            if self.inline_room(body, super::INLINE_LIMIT) < 0
+                || free.contains(name)
+                || stays.is_some_and(|s| free.contains(&s))
+                || free.iter().any(|n| !matches!(super::find(&all, *n), None | Some(Loc::Global(_))))
+            {
+                continue;
+            }
+            found.push((*name, params, body));
+        }
+        found
     }
 
     /// The calls in `x` of a member of `found` (its name, arity, and place

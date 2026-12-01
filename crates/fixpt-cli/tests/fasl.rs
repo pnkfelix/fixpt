@@ -666,3 +666,53 @@ fn a_clients_fasl_links_what_it_includes() {
     assert!(ok && out.trim() == "23", "{out}{err}");
     assert_eq!(err.lines().filter(|l| l.contains("is read from")).count(), 2, "{err}");
 }
+
+/// A module file's small members kept in its `.fasl` to be inlined where a
+/// program calls them (`TODO.md` §326, stage 2; `fasl_inline.rs`): each a
+/// definition of the forms it writes, read back the same; none naming
+/// another member or making a closure. Read from the `.fasl`, a program's
+/// calls of them through a re-export are inlined (`,inliners`) as they are
+/// read from source.
+#[test]
+fn a_fasl_keeps_small_members_to_inline() {
+    let dir = scratch("inline");
+    copy_dirs(&dir, &["module-files"]);
+    let (ok, out, err) = fixpt(&dir, &["compile-file", "module-files/inline-members.fx"], &[]);
+    assert!(ok, "{out}{err}");
+    let fasl = std::fs::read(dir.join("module-files/inline-members.fasl")).expect("compiled");
+    let kept: Vec<String> = String::from_utf8_lossy(&fasl).lines().filter_map(|l| l.strip_prefix("inline ")).map(str::to_string).collect();
+    assert_eq!(
+        kept,
+        [
+            "(define lit-var (subr pure (int) int) (lambda (l) (arithmetic-shift l -1)))",
+            "(define lit-neg (subr pure (int) int) (lambda (l) (bitwise-xor l 1)))",
+            "(define lit-negative? (subr pure (int) bool) (lambda (l) (= 1 (bitwise-and l 1))))",
+            "(define twice (subr pure (int) int) (lambda ((x int)) (let ((y (+ x x))) y)))",
+            "(define pick (subr pure (int) int) (lambda (n) (if (< n 0) (the int 0) n)))",
+            "(define greet (subr pure () string) (lambda () \"hi \\\"there\\\"\"))",
+        ]
+    );
+    let repl = |envs: &[(&str, &str)]| {
+        use std::io::Write;
+        let mut c = Command::new(FIXPT);
+        c.current_dir(&dir).env_remove("FIXPT_NO_FASL").env_remove("FIXPT_FASL_SAY");
+        for (k, v) in envs {
+            c.env(k, v);
+        }
+        let mut child = c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().expect("fixpt runs");
+        let text = include_str!("programs/inline-members.repl");
+        child.stdin.take().expect("its input").write_all(text.as_bytes()).expect("written");
+        let out = child.wait_with_output().expect("ran");
+        (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
+    };
+    for (envs, read) in [(&[("FIXPT_FASL_SAY", "1")][..], true), (&[("FIXPT_NO_FASL", "1")][..], false)] {
+        let (out, err) = repl(envs);
+        assert_eq!(err.contains("is read from `module-files/inline-members.fasl`"), read, "{out}{err}");
+        for n in ["lit-neg", "pick"] {
+            assert!(out.contains(&format!("; inlining `{n}`: `f`")), "{n}, read from a `.fasl` {read}:\n{out}{err}");
+        }
+        for n in ["flip", "adder"] {
+            assert!(out.contains(&format!("; no global's code inlines `{n}`")), "{n}, read from a `.fasl` {read}:\n{out}{err}");
+        }
+    }
+}

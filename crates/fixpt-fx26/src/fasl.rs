@@ -105,6 +105,9 @@ pub struct Header {
     /// the `i`th named by the image's placeholder `(0 . i)`; and the names
     /// of the keywords it holds ([`Link::Keyword`]), placeholders `(4 . i)`.
     pub globals: Vec<String>,
+    /// A module file's members kept to be inlined where they are called,
+    /// each `(define f T (lambda …))` (`fasl_inline.rs`, `TODO.md` §326).
+    pub inlines: Vec<String>,
 }
 
 /// What a `.fasl`'s file is: a module file, a `load-input` file (its key
@@ -193,8 +196,11 @@ pub struct SharedFile {
     /// The files it loads, in the order it first loads them: each path as
     /// its load wrote it, whether a `load-input`, and its hidden global.
     pub deps: Vec<(String, bool, fixpt_read::Sym)>,
-    /// The type its load is checked at, once checked.
+    /// The type its load is checked at, once checked; and, read from
+    /// source, the expression it is (for the members its `.fasl` keeps to
+    /// be inlined, `fasl_inline.rs`).
     pub ty: Option<crate::ast::TyId>,
+    pub exp: Option<crate::ast::ExpId>,
     /// The `.fasl` it was read from, and the expression its load was.
     pub fasl: Option<(PathBuf, String)>,
 }
@@ -286,6 +292,9 @@ impl Header {
         for g in &self.globals {
             out.push_str(&format!("global {g}\n"));
         }
+        for i in &self.inlines {
+            out.push_str(&format!("inline {i}\n"));
+        }
         if let Some(r) = &self.reps {
             out.push_str(&format!("reps {}\n", hex_bytes(r)));
         }
@@ -329,7 +338,7 @@ impl Header {
             return Err(format!("it does not begin `{MARK}`"));
         }
         let hex = |s: &str| u64::from_str_radix(s, 16).map_err(|_| format!("`{s}` is not a digest"));
-        let mut h = Header { build: 0, arch: String::new(), native: false, cellular: false, kind: Kind::Module, source: 0, stamp: 0, deps: Vec::new(), ty: String::new(), made: String::new(), defs: Vec::new(), aliases: Vec::new(), reps: None, rep_aliases: Vec::new(), globals: Vec::new() };
+        let mut h = Header { build: 0, arch: String::new(), native: false, cellular: false, kind: Kind::Module, source: 0, stamp: 0, deps: Vec::new(), ty: String::new(), made: String::new(), defs: Vec::new(), aliases: Vec::new(), reps: None, rep_aliases: Vec::new(), globals: Vec::new(), inlines: Vec::new() };
         loop {
             let l = line()?;
             let (word, value) = l.split_once(' ').ok_or_else(|| format!("a header line `{l}`"))?;
@@ -386,6 +395,7 @@ impl Header {
                     h.aliases.push((name.to_string(), ty.to_string(), digest));
                 }
                 "global" => h.globals.push(value.to_string()),
+                "inline" => h.inlines.push(value.to_string()),
                 "use" => {
                     let bad = || format!("a header line `{l}`");
                     let (name, rest) = value.split_once(' ').ok_or_else(bad)?;
@@ -992,7 +1002,13 @@ impl crate::check::Checker {
                 return stale(self, &format!("`{}` changed", d.path));
             }
         }
-        let ty = if header.made.is_empty() { format!("(the {} %fasl-value)", header.ty) } else { header.made.clone() };
+        // Its members kept to be inlined, a module bound beside its value
+        // (`fasl_inline.rs`): checked as the rest, never made.
+        let ty = match (header.made.is_empty(), header.inlines.is_empty()) {
+            (true, true) => format!("(the {} %fasl-value)", header.ty),
+            (true, false) => format!("(the {} (let ((%fasl-inlines (module {}))) %fasl-value))", header.ty, header.inlines.join(" ")),
+            (false, _) => header.made.clone(),
+        };
         // Each load named by its route, `%fasl-dep:i.j…`, the global the
         // route reaches from the loads just made (`route_name`).
         let ty = match self.routes_resolved(&ty, &names) {
@@ -1034,7 +1050,7 @@ impl crate::check::Checker {
         if std::env::var_os("FIXPT_FASL_SAY").is_some() {
             self.fasl_notes.push(format!("`{path}` is read from `{}`", fasl.display()));
         }
-        let kept = SharedFile { key: key.to_string(), path: at.to_path_buf(), input, source, stamp: header.stamp, deps, ty: None, fasl: Some((fasl, text)) };
+        let kept = SharedFile { key: key.to_string(), path: at.to_path_buf(), input, source, stamp: header.stamp, deps, ty: None, exp: None, fasl: Some((fasl, text)) };
         self.shared_files.insert(name, kept);
         Ok(Some(e))
     }

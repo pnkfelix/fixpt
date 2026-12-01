@@ -631,3 +631,22 @@ fn a_modules_members_are_inlined_where_another_calls_them() {
     // Hidden by a parameter: called.
     assert!(regs("by-parameter").contains("invoke"), "{rust}");
 }
+
+/// A module's members re-exported through a chain (`TODO.md` §326, stage
+/// 2): `(define m lib)` keeps `lib`'s members, as `(define m (load-module
+/// …))` keeps the file's its hidden global has, and a re-export of `m`'s
+/// is inlined where called, behind the guard of a global's. Both compilers
+/// the same code.
+#[test]
+fn members_reexported_through_a_chain_are_inlined() {
+    let text = include_str!("programs/run/members-reexported-chain.fx");
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let (fx26, rust) = fixpt_fx26::compare::both_compilers(&mut s, text).expect("checks");
+    let (fx26, rust) = (fx26.expect("FX-26 compiles"), rust.expect("Rust compiles"));
+    assert_eq!(fx26, rust);
+    let word = rust.split("\nword run").nth(1).unwrap_or_else(|| panic!("no word run:\n{rust}"));
+    let run = word.split("its register code").nth(1).unwrap_or_else(|| panic!("no register code:\n{word}"));
+    let run = run.split("\nword ").next().unwrap_or(run);
+    assert!(run.contains("global-guard neg") && run.contains("global-guard var"), "{run}");
+    assert!(run.contains("%fx26-bitwise-xor") && run.contains("%fx26-arithmetic-shift"), "{run}");
+}

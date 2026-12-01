@@ -3736,10 +3736,11 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                     }
                 }
                 // The type its load is checked at, for a `.fasl` of it.
-                if let Some((crate::top::Top::Define { ty, .. }, _)) = made.run.first()
+                if let Some((crate::top::Top::Define { ty, exp, .. }, _)) = made.run.first()
                     && let Some(f) = self.shared_files.get_mut(&name)
                 {
                     f.ty = Some(*ty);
+                    f.exp = f.fasl.is_none().then_some(*exp);
                 }
                 self.hoisted.extend(made.hoisted);
                 self.hoisted.extend(made.run);
@@ -3999,7 +4000,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         let deps = self.reading_deps.pop().unwrap_or_default();
         let stamps: Vec<u64> = deps.iter().map(|(_, _, n)| self.shared_files.get(n).map_or(0, |f| f.stamp)).collect();
         let stamp = crate::fasl::stamp(source, &stamps);
-        let file = crate::fasl::SharedFile { key: key.to_string(), path: at.to_path_buf(), input, source, stamp, deps, ty: None, fasl: None };
+        let file = crate::fasl::SharedFile { key: key.to_string(), path: at.to_path_buf(), input, source, stamp, deps, ty: None, exp: None, fasl: None };
         self.shared_files.insert(name, file);
         r
     }

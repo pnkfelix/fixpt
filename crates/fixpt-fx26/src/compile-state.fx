@@ -118,31 +118,6 @@
 
 (define c-prev-word (ref (listof tword @k) @k) (new nil))
 
-;; A top-level `(define m (module …))`'s members that are lambdas naming no
-;; other member, each as a `c-inline`, to be inlined, if small, where a
-;; re-export `(define f (with m f))` is called (`TODO.md` §38), as the Rust
-;; compiler's `module_members`: in `c-module-members` between the
-;; definition and its module, a list of one list; in `c-collecting` while
-;; that module's own items are compiled, a module inside one of them noting
-;; nothing.
-(define c-module-members (ref (listof c-inlinables @k) @k) (new nil))
-(define c-collecting (ref (listof c-inlinables @k) @k) (new nil))
-;; Member `n` noted, its value `x` just compiled where `e` is in scope, if
-;; it is a lambda naming no other member.
-(define c-note-member! (->* (symbol exp cenv) unit)
-  (lambda (n x e)
-    (let ((ms (get c-collecting)) (l (c-lambda-of x)))
-      (if (or (null? ms) (null? l))
-          #u
-          (tagcase (car l)
-            (e-lambda (ps body a b abk abkr)
-              (if (null? (c-lambda-captured ps body e))
-                  (let ((it (product (1 n) (3 ps) (4 body) (5 (c-genv-now)))))
-                    (set c-collecting (the (listof c-inlinables @k)
-                                        (list (the c-inlinables (cons it (car ms)))))))
-                  #u))
-            (else y #u))))))
-
 ;;; ---------------------------------------------------------- modules
 ;;; A module's items are made in slots in order, as a `letrec*`'s
 ;;; (`DONE.md` §37): a typed lambda naming an item not made yet captures it

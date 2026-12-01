@@ -465,6 +465,26 @@ pub fn check_only(scheme: &mut Front, standard: Option<Handle>, state: &mut Stat
     })
 }
 
+/// [`check_only`], and then, if the checker took it, the trees checked
+/// given to entry `note` of the front end (`fasl_define`'s
+/// `compile-note-loaded!`).
+pub fn check_only_noting(scheme: &mut Front, standard: Option<Handle>, state: &mut State, file: FileId, given: Given<'_>, note: &str) -> R<Result<(), String>> {
+    let fail = |m: String| FxError::at(Span::new(file, 0, 0), m);
+    scheme.scope(|s| {
+        let parsed = parse_to_trees_at(s, file, given, state, standard.is_none())?;
+        let (tops, after) = (parsed.tops, parsed.after);
+        let checked = check_in(s, standard, tops).map_err(|e| fail(e.to_string()))?;
+        Ok(match refusal(s, checked) {
+            Some(m) => Err(m),
+            None => {
+                state.at = after.at;
+                crate::entries::call(s, note, &[tops]).map_err(|e| fail(e.to_string()))?;
+                Ok(())
+            }
+        })
+    })
+}
+
 /// Why the checker refused, if its result `checked` is a `k-err`.
 fn refusal(s: &mut Front, checked: Handle) -> Option<String> {
     s.view(|v| {

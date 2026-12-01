@@ -1215,6 +1215,7 @@ mod terminate;
 pub mod cellular;
 pub mod debts;
 pub mod fasl;
+mod fasl_inline;
 pub mod rust_facts;
 pub mod phase1;
 pub mod sessions;

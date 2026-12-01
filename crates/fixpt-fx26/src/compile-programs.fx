@@ -466,18 +466,20 @@
     (cond ((null? ms) ms)
           ((symbol=? (extract (car ms) 1) m) (c-modules-without (cdr ms) m))
           (else (the c-module-list (cons (car ms) (c-modules-without (cdr ms) m)))))))
-;; Whether `x` is a `module` form.
-(define c-module? (->* (exp) bool)
-  (lambda (x) (tagcase x (e-module (items a b abk abkr) #t) (else y #f))))
-;; After `(define m (module …))` is compiled: its members noted, kept by `m`.
-(define c-keep-module! (->* (symbol) unit)
-  (lambda (m)
-    (let ((ms (get c-module-members)))
-      (begin (set c-module-members nil)
-             (if (null? ms)
-                 #u
-                 (let ((entry (product (1 m) (2 (car ms)))))
-                   (set c-modules (the c-module-list (cons entry (get c-modules))))))))))
+;; Definition `(define m x)`: the members a re-export of `m` may inline
+;; kept by `m` (`TODO.md` §38, §326), if `x` is a module, or a global kept
+;; so (as `(define m (load-module …))` is, the file's module its hidden
+;; global's), whose value `m` is.
+(define c-keep-members! (->* (symbol exp) unit)
+  (lambda (m x)
+    (let ((ms (tagcase x
+                (e-module (items a b abk abkr) (c-module-inlinables items))
+                (e-var (g a b abk abkr) (c-members-of (get c-modules) g))
+                (else y nil))))
+      (if (null? ms)
+          #u
+          (let ((entry (product (1 m) (2 ms))))
+            (set c-modules (the c-module-list (cons entry (get c-modules)))))))))
 ;; The members `m`, a top-level module, has noted, or none.
 (define c-members-of (->* (c-module-list symbol) c-inlinables)
   (lambda (ms m)
@@ -510,6 +512,55 @@
           (e-var (f fa fb fafbk fafbkr) (c-alias-inline! n f (c-members-of (get c-modules) m)))
           (else y #u)))
       (else y #u))))
+;; The module a `.fasl`'s load `x` binds as `%fasl-inlines`, its members
+;; kept to be inlined (`fasl_inline.rs`), in a list; none if it binds none.
+(define c-fasl-inlines (->* (exp) (listof exp acyclic))
+  (lambda (x)
+    (tagcase x
+      (e-begin (es a b abk abkr)
+        (cond ((null? es) nil)
+              ((null? (cdr es)) (c-fasl-inlines (car es)))
+              (else (c-fasl-inlines (the exp (e-begin (cdr es) a b abk abkr))))))
+      (e-the (d body a b abk abkr) (c-fasl-inlines body))
+      (e-let (bs body a b abk abkr)
+        (if (and (not (null? bs)) (symbol=? (extract (car bs) 1) '%fasl-inlines))
+            (the (listof exp acyclic) (cons (extract (car bs) 2) nil))
+            nil))
+      (else y nil))))
+;; For a driver that defines a load's hidden global from its `.fasl`
+;; (`session.rs`'s `fasl_define`), its definition `ts` just checked: the
+;; members the `.fasl` keeps to be inlined, kept by the hidden global as a
+;; module's are (`c-keep-members!`), so a re-export of the load inlines
+;; them as it would the file's read from source.
+(define compile-note-loaded! (->* ((listof top acyclic)) unit)
+  (lambda (ts)
+    (if (null? ts)
+        #u
+        (begin
+          (tagcase (car ts)
+            (t-define (n ty x a b)
+              (begin (set c-modules (c-modules-without (get c-modules) n))
+                     (let ((m (c-fasl-inlines x)))
+                       (if (null? m) #u (c-keep-members! n (car m))))))
+            (else y #u))
+          (compile-note-loaded! (cdr ts))))))
+;; For a driver that computes a definition's value itself (the REPL, and
+;; `fixpt run`, in the native convention), right after compiling `(lambda
+;; () init)`: `n`'s definition noted as `c-tops` notes it, a lambda to be
+;; inlined (`compile-note-inline!`), a module's members (`c-keep-members!`),
+;; or a re-export (`c-reexport-inline!`).
+(define compile-note-defined! (->* (symbol) unit)
+  (lambda (n)
+    (begin
+      (compile-note-inline! n)
+      (set c-modules (c-modules-without (get c-modules) n))
+      (let ((x (get c-last-exp)))
+        (if (null? x)
+            #u
+            (tagcase (car x)
+              (e-lambda (ps init a b abk abkr)
+                (begin (c-keep-members! n init) (c-reexport-inline! n init)))
+              (else y #u)))))))
 ;; Each form in turn; the last expression's value is left on the stack.
 (define c-tops (->* ((listof top acyclic) code bool) bool)
   (lambda (ts c has-value)
@@ -527,12 +578,9 @@
                      (if (null? k) nil (the (listof wglobal @k) (cons (car k) nil)))))
               (if (or (null? ty) (null? (c-lambda-of x)))
                   (begin (c-plan-top x)
-                         (if (c-module? x)
-                             (set c-module-members (the (listof c-inlinables @k) (list nil)))
-                             #u)
                          (c-exp x (the cenv nil) 0 c #f)
                          (c-form-twins)
-                         (if (c-module? x) (c-keep-module! n) #u)
+                         (c-keep-members! n x)
                          ;; After its global, which forgets what `n` was.
                          (let ((g (c-push-global n)))
                            (begin (c-reexport-inline! n x)

@@ -1,0 +1,7 @@
+(define lib (load-module "module-files/inline-members.fx"))
+(import lib lit-neg pick flip adder)
+(define f (lambda ((x int)) (+ (lit-neg x) (+ (pick x) (+ (flip x) ((adder x) x))))))
+,inliners lit-neg
+,inliners pick
+,inliners flip
+,inliners adder
