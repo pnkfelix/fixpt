@@ -9701,3 +9701,32 @@ misses). Its design, the layout contract and the plan-to-code generator,
 to the user before it is built. Also noted, small: per-shape fast paths in
 the runtime (a list or product of fixnums) would help in the cache, not
 the misses.
+
+## 326. Heist's `docs/requests/fixpt-style-costs.md`: where the better-styled program is the slower one (2026-11-30; the user's: review it, then "Go ahead")
+
+Five measurements of Heist's (against 799d0ed5), re-run here at 4fbd1a81
+on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
+1. **A module file's small procedures cost a call each** (0.45 s against
+   0.84 s, 300,000,000 calls). Not `define*`: a program's procedures by
+   `define*` are as fast as by `define`, and a module's by `define` as
+   slow; what costs is calling a procedure of a module file, from that
+   file too. Open: find where the two are compiled apart.
+2. **A quoted symbol in a test**: misdiagnosed. The benchmark's chain calls
+   `(string->symbol "=")` (and `"+"`, `"*"`, `"/"`) at each test it
+   reaches; those four hoisted, the quotes left, 0.10 s, as fast as ints
+   (0.63 s before). A quote is a constant (`quote_value`); `'=` reads.
+   For Heist to correct.
+3. **`equal?` of two symbols**: done (2026-11-30). `structural` set up a
+   work stack and cycle classes before it looked, and `datum_atoms` looked
+   for numbers and contents of two symbols. Now two atoms are compared at
+   once, an immediate or a symbol unequal to any other value at once, and
+   the classes kept only after 64 pairs of compounds (which changes no
+   answer: they only add assumptions of equality). `dispatch-by-match.fx`
+   0.98 s to 0.51 s; the symbols-first library 0.35 s, the rest the call
+   out of native code, which compiling `(equal? x 'sym)` as `eq?` would
+   save (exact: a quoted symbol is equal only to itself); not done, every
+   compiler's.
+4. **A table keyed by a list of ints**: out of date. Ported to `mapping`,
+   0.51 s against casing's 0.26 s (their 1.69 s); the rest is §325.
+5. **A procedural macro at start**: +18.7 ms with `.fasl`s, +156 ms from
+   source, as reported. Open: profile a start.
