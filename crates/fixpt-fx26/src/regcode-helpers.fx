@@ -84,7 +84,7 @@
                  (same (and (not (null? rest)) (r-same-exp? (extract (car rest) 1) f)))
                  (under (if same (cdr rest) rest)))
             (begin (set r-unroll-hooks (cons h under))
-                   (the (listof rinline @k) (cons (cons i cell) nil))))))))
+                   (the (listof rinline @k) (cons (cons i (list cell)) nil))))))))
 (define r-wglobals-append (->* (r-wglobals r-wglobals) r-wglobals)
   (lambda (xs ys) (if (null? xs) ys (cons (car xs) (r-wglobals-append (cdr xs) ys)))))
 ;; Each of `args` that is a global holding a constant list, with it, and

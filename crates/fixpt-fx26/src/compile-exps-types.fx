@@ -8,10 +8,11 @@
 (hide (define parser-types ((proj (load-module "fx26:parser-types.fx") @s @e @m @c @p))))
 (define-type exp (select parser-types exp))
 ;; A small global procedure a call in register code may inline, guarded
-;; (`regcode.fx`'s `r-inline`): its name, word, parameters and body, and
+;; (`regcode.fx`'s `r-inline`), or a module's member another member's call
+;; inlines unguarded (`c-member-calls`): its name, parameters and body, and
 ;; the globals as its body saw them.
 (define-type c-inline
-  (productof (1 symbol) (2 tword) (3 c-params) (4 exp) (5 int)))
+  (productof (1 symbol) (3 c-params) (4 exp) (5 int)))
 (define-type c-inlinables (listof c-inline acyclic))
 ;; A value a module's item makes: its name, its expression, the item's kind
 ;; (0 an abstract type's conversion, 2 a definition, 3 a `define-rec`'s

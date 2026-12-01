@@ -164,6 +164,143 @@
 (define c-inline-room (->* (exp int) int)
   (lambda (x n) (c-room x n #f)))
 
+;;; ------------------------------------------- a module's members inlined
+;;; (`TODO.md` §326): a module's member is never redefined, so a call of it
+;;; another member makes is of that lambda, inlined unguarded where it is
+;;; small and names only globals and standard operations, as the Rust
+;;; compiler's `note_members` and `member_calls_in` decide.
+
+;; Each such call, by where it is: its member, in a list. Noted as the
+;; form's plan is made (`p-note-members!`), for that form.
+(define c-member-calls (ref (table k-at (listof c-inline acyclic) @k) @k)
+  (new (make-table c-at-hash c-at=?)))
+;; Call `a`-`b`'s member, of name `n`, in a list, unless its body is being
+;; inlined on the way here (`inlining`).
+(define c-member-call (->* (int int int int symbol syms) (listof c-inline acyclic))
+  (lambda (a b abk abkr n inlining)
+    (if (c-member? inlining n)
+        nil
+        (table-ref (get c-member-calls) (c-span-key a b abk abkr) nil))))
+;; Whether each of `ns` is, in `e`, a global or a standard operation.
+(define p-globals-only? (->* (syms cenv) bool)
+  (lambda (ns e)
+    (or (null? ns)
+        (and (let ((l (c-where e (car ns)))) (or (null? l) (c-global? (car l))))
+             (p-globals-only? (cdr ns) e)))))
+;; The members of `vs` another's calls may inline, in `all`, the module's
+;; scope with its own names: each a definition of a lambda as written,
+;; small, not calling itself, not staying cellular, naming only globals and
+;; standard operations, so its body means the same wherever it is put.
+(define p-members (->* (c-mvals cenv) c-inlinables)
+  (lambda (vs all)
+    (if (null? vs)
+        nil
+        (let* ((v (car vs)) (rest (p-members (cdr vs) all)) (l (c-lambda-of (extract v 2))))
+          (if (or (not (= (extract v 3) 2)) (null? l))
+              rest
+              (tagcase (car l)
+                (e-lambda (ps body a b abk abkr)
+                  (let ((free (c-free body (c-bind-params ps nil) nil)) (n (extract v 1)))
+                    (if (and (>= (c-inline-room body c-inline-limit) 0)
+                             (and (not (c-member? free n))
+                                  (and (not (c-member? free 'stay-cellular))
+                                       (p-globals-only? free all))))
+                        (the c-inlinables
+                          (cons (product (1 n) (3 ps) (4 body) (5 (c-genv-now))) rest))
+                        rest)))
+                (else y rest)))))))
+;; The one of `xs` named `n`, taking `k` arguments, in a list.
+(define p-member-named (->* (c-inlinables symbol int) (listof c-inline acyclic))
+  (lambda (xs n k)
+    (cond ((null? xs) nil)
+          ((and (symbol=? (extract (car xs) 1) n) (= (c-count-params (extract (car xs) 3)) k))
+           (the (listof c-inline acyclic) (cons (car xs) nil)))
+          (else (p-member-named (cdr xs) n k)))))
+;; Module `items`'s members (`vs` its values) another's calls may inline, in
+;; `e`, the module's scope, `inc` its included names: each call of one by
+;; its name, free in an item, noted in `c-member-calls`.
+(define p-note-members! (->* (mod-items c-mvals cenv syms) unit)
+  (lambda (items vs e inc)
+    (let ((found (p-members vs (p-slots inc (p-slots (c-module-bound items nil) e)))))
+      (if (null? found) #u (p-mcalls-items items (the syms nil) found)))))
+;; The calls in `x` of a member of `found` by its name, not bound again in
+;; `bound` or on the way: the binders as `c-free` has them.
+(define-rec
+  (p-mcalls (->* (exp syms c-inlinables) unit)
+    (lambda (x bound found)
+      (tagcase x
+        (e-app (f args a b abk abkr)
+          (begin
+            (tagcase f
+              (e-var (n fa fb fafbk fafbkr)
+                (let ((i (if (c-member? bound n)
+                             (the (listof c-inline acyclic) nil)
+                             (p-member-named found n (c-count-exps args)))))
+                  (if (null? i) #u (table-set! (get c-member-calls) (c-span-key a b abk abkr) i))))
+              (else y #u))
+            (p-mcalls-all args bound found)
+            (p-mcalls f bound found)))
+        (e-lambda (ps body a b abk abkr) (p-mcalls body (c-bind-params ps bound) found))
+        (e-plambda (d body a b abk abkr) (p-mcalls body bound found))
+        (e-letregion (k r i body a b abk abkr) (p-mcalls body (cons r bound) found))
+        (e-rlambda (r l a b abk abkr) (begin (p-mcalls l bound found) (p-mcalls r bound found)))
+        (e-proj (body ds a b abk abkr) (p-mcalls body bound found))
+        (e-the (d body a b abk abkr) (p-mcalls body bound found))
+        (e-convention (cnv body a b abk abkr) (p-mcalls body bound found))
+        (e-if (t th el a b abk abkr)
+          (begin (p-mcalls t bound found) (p-mcalls th bound found) (p-mcalls el bound found)))
+        (e-letrec (bs body a b abk abkr)
+          (let ((inner (c-bind-letrec bs bound)))
+            (begin (p-mcalls-all (c-rec-exps bs) inner found) (p-mcalls body inner found))))
+        (e-let (bs body a b abk abkr)
+          (begin (p-mcalls-all (c-bound-exps bs) bound found)
+                 (p-mcalls body (c-bind-let bs bound) found)))
+        (e-begin (es a b abk abkr) (p-mcalls-all es bound found))
+        (e-prompt (t body h a b abk abkr)
+          (begin (p-mcalls t bound found) (p-mcalls body bound found) (p-mcalls h bound found)))
+        (e-bloblet (op i args got a b abk abkr) (p-mcalls-all args bound found))
+        (e-product (fs a b abk abkr) (p-mcalls-all (c-bound-exps fs) bound found))
+        (e-extract (p l got a b abk abkr) (p-mcalls p bound found))
+        (e-sum (t v a b abk abkr) (p-mcalls v bound found))
+        (e-tagcase (s arms els got a b abk abkr)
+          (begin
+            (p-mcalls s bound found)
+            (p-mcalls-arms arms bound found)
+            (if (null? els)
+                #u
+                (p-mcalls (extract (car els) 2) (cons (extract (car els) 1) bound) found))))
+        (e-module (items a b abk abkr) (p-mcalls-items items (c-module-bound items bound) found))
+        (e-with (m body a b abk abkr wrl)
+          (cond ((or (string=? (symbol->string m) "#%fx")
+                     (string=? (symbol->string m) "#%toplevel"))
+                 #u)
+                ((and (c-included? a b abk abkr) (not (c-member? bound m)))
+                 (p-mcalls body bound found))
+                (else
+                 (let ((ns (c-with-at a b abk abkr)))
+                   (p-mcalls body (if (null? ns) bound (c-names (car ns) bound)) found)))))
+        (else y #u))))
+  (p-mcalls-all (->* (exps syms c-inlinables) unit)
+    (lambda (xs bound found)
+      (if (null? xs)
+          #u
+          (begin (p-mcalls (car xs) bound found) (p-mcalls-all (cdr xs) bound found)))))
+  (p-mcalls-arms (->* (c-cases syms c-inlinables) unit)
+    (lambda (arms bound found)
+      (if (null? arms)
+          #u
+          (begin (p-mcalls (extract (car arms) 4) (c-names (extract (car arms) 3) bound) found)
+                 (p-mcalls-arms (cdr arms) bound found)))))
+  (p-mcalls-items (->* (mod-items syms c-inlinables) unit)
+    (lambda (items bound found)
+      (if (null? items)
+          #u
+          (let ((k (extract (car items) 1)))
+            (begin (if (or (= k 0) (= k 2) (= k 3))
+                       (p-mcalls-all (extract (car items) 4) bound found)
+                       #u)
+                   (p-mcalls-items (cdr items) bound found)))))))
+
 (define c-plan-calls (ref (table int c-calls-at @k) @k) (new (make-table c-int-hash c-int=?)))
 (define c-plan-inlined (ref (table int c-inlined-at @k) @k) (new (make-table c-int-hash c-int=?)))
 ;; The copies its calls make, by the procedure's name and where the
@@ -322,8 +459,9 @@
           (e-sum (t v a b abk abkr) (p-exp v e #f))
           (e-tagcase (s arms els got a b abk abkr) (begin (p-exp s e #f) (p-arms arms els e tail)))
           (e-module (items a b abk abkr)
-            (let ((vs (c-module-values items)))
-              (p-module vs e (c-module-slots vs 0) (extract (c-note-included! items) 1))))
+            (let* ((vs (c-module-values items)) (inc (extract (c-note-included! items) 1)))
+              (begin (p-note-members! items vs e inc)
+                     (p-module vs e (c-module-slots vs 0) inc))))
           (e-with (m body a b abk abkr wrl)
             (let ((ns (c-with-at a b abk abkr)))
               (cond ((c-included? a b abk abkr) (p-exp body e tail))
@@ -337,6 +475,8 @@
     (lambda (f args a b abk abkr e)
       (tagcase f
         (e-var (n fa fb fafbk fafbkr)
+          (if (not (null? (table-ref (get c-member-calls) (c-span-key a b abk abkr) nil)))
+              (p-member-call a b abk abkr n (c-count-exps args))
           (let ((l (c-where e n)))
             (if (or (null? l) (not (c-global? (car l))))
                 #u
@@ -352,8 +492,18 @@
                     (if (or (null? inl) (>= (c-plan-child (get c-plan-now) n k) 0))
                         #u
                         (p-inlined (car inl) k))
-                    (if (null? spl) #u (p-copy-once (car spl) n (car l) e)))))))
+                    (if (null? spl) #u (p-copy-once (car spl) n (car l) e))))))))
         (else y #u))))
+  ;; A module's member called by another (`p-note-members!`), `k`
+  ;; arguments: inlined, unless its body is on the way here.
+  (p-member-call (->* (int int int int symbol int) unit)
+    (lambda (a b abk abkr n k)
+      (let ((inl (c-member-call a b abk abkr n (get c-plan-inlining))))
+        (begin
+          (p-note-call a b abk abkr (product (1 inl) (2 nil)))
+          (if (or (null? inl) (>= (c-plan-child (get c-plan-now) n k) 0))
+              #u
+              (p-inlined (car inl) k))))))
   ;; Call `s`'s copy, of `n`, at global `l`, planned unless it is in this
   ;; context.
   (p-copy-once (->* (c-spec-call symbol loc cenv) unit)
@@ -528,6 +678,7 @@
       (begin (set c-plan-procs (make-table c-at-hash c-at=?))
              (set c-plan-lifts (make-table c-at-hash c-at=?))
              (set c-plan-calls (make-table c-int-hash c-int=?))
+             (set c-member-calls (make-table c-at-hash c-at=?))
              (set c-plan-inlined (make-table c-int-hash c-int=?))
              (set c-plan-copies (make-table c-int-hash c-int=?))
              (set c-plan-copy-order nil)

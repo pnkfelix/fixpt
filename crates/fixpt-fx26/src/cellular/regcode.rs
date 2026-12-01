@@ -736,8 +736,10 @@ impl Compiler<'_> {
                 };
                 // A plain call in tail position, deciding a leaf: nothing
                 // is used after it, so it needs no frame (`r_leaf_tail_call`).
-                let leaves = self.tail_calls_leave && tail && args.len() < REGS && self.r_plain_callee(fun, args.len(), e) && !self.r_collects(fun, e, this, false);
-                args_collect || !(loop_call || inline || leaves || self.r_call_is_free(fun, args.len(), e, tail))
+                // A member's call another makes is inlined, not invoked.
+                let member = self.r_member_inlined(x, fun).is_some();
+                let leaves = self.tail_calls_leave && tail && args.len() < REGS && !member && self.r_plain_callee(fun, args.len(), e) && !self.r_collects(fun, e, this, false);
+                args_collect || !(loop_call || inline || leaves || self.r_member_call_is_free(x, fun, tail) || self.r_call_is_free(fun, args.len(), e, tail))
             }
             // `(with #%fx n)`: as the standard `n` as a value.
             Exp::With { body, .. } if self.r_fx_name(x).is_some() => match *self.exp_at(body) {
@@ -768,8 +770,23 @@ impl Compiler<'_> {
         if tail && self.own_now == Some((name, n)) && self.inlining.is_empty() {
             return true;
         }
-        let Some(k) = self.inlines.iter().position(|i| i.name == name && i.params.len() == n && self.sees(i.genv_len)) else { return false };
+        let Some(k) = self.global_inline(name, n) else { return false };
         let (body, genv_len) = (self.inlines[k].body, self.inlines[k].genv_len);
+        let own: Env = self.inlines[k].params.iter().map(|p| (*p, Loc::Slot(usize::MAX))).collect();
+        let outer = self.genv_limit.replace(genv_len);
+        self.inlining.push(name);
+        let collects = self.r_collects(body, &own, None, tail);
+        self.inlining.pop();
+        self.genv_limit = outer;
+        !collects
+    }
+
+    /// Whether call `x` of `fun`, a module's member another calls
+    /// (`member_calls`), is no call: inlined unguarded, in any version, its
+    /// body making none.
+    fn r_member_call_is_free(&mut self, x: ExpId, fun: ExpId, tail: bool) -> bool {
+        let Some(k) = self.r_member_inlined(x, fun) else { return false };
+        let (name, body, genv_len) = (self.inlines[k].name, self.inlines[k].body, self.inlines[k].genv_len);
         let own: Env = self.inlines[k].params.iter().map(|p| (*p, Loc::Slot(usize::MAX))).collect();
         let outer = self.genv_limit.replace(genv_len);
         self.inlining.push(name);
@@ -787,7 +804,7 @@ impl Compiler<'_> {
         match self.where_is(e, name) {
             None | Some(Loc::Lifted(_) | Loc::Loop | Loc::Pending(_)) => false,
             Some(Loc::Global(_)) => {
-                !self.inlines.iter().any(|i| i.name == name && i.params.len() == n && self.sees(i.genv_len)) && !self.specials.iter().any(|s| s.name == name && s.params.len() == n && self.sees(s.genv_len))
+                self.global_inline(name, n).is_none() && !self.specials.iter().any(|s| s.name == name && s.params.len() == n && self.sees(s.genv_len))
             }
             Some(_) => true,
         }
@@ -1630,7 +1647,7 @@ impl Compiler<'_> {
         // An inlined call: in a fast version, no call, so in a leaf too.
         if self.plan_check {
             let got = super::procs::Called {
-                inline: self.r_inlined(env, f, args.len()).map(|(k, _)| k),
+                inline: self.r_member_inlined(x, f).or_else(|| self.r_inlined(env, f, args.len()).map(|(k, _)| k)),
                 special: self.r_specialized(env, f, args).map(|(k, _, lam)| (k, lam)),
             };
             self.plan_check_call(x, got);
@@ -1642,7 +1659,8 @@ impl Compiler<'_> {
             return self.r_unroll(g, k, cell, known, f, args, env, te, tail);
         }
         if let Some((k, cell)) = self.r_inline_of(x, env, f, args) {
-            if self.assume.is_none() && g.leaf {
+            // Unguarded, a member's makes no call: in a leaf too.
+            if cell.is_some() && self.assume.is_none() && g.leaf {
                 return self.decline("a call in a leaf");
             }
             return self.r_inline(g, k, cell, f, args, env, te, tail);
@@ -1697,16 +1715,29 @@ impl Compiler<'_> {
     /// Call `x` of `f`: the small procedure it is inlined as, and its global's
     /// cell, as the plan decided (step 3), in a planned lambda's own code;
     /// else as `r_inlined` decides here, in an inlined body or a copy.
-    fn r_inline_of(&self, x: ExpId, env: &[(Sym, RLoc)], f: ExpId, args: &[ExpId]) -> O<(usize, Value)> {
+    /// A module's member called by another (`member_calls`) has no global:
+    /// inlined unguarded.
+    fn r_inline_of(&self, x: ExpId, env: &[(Sym, RLoc)], f: ExpId, args: &[ExpId]) -> O<(usize, Option<Value>)> {
         match self.planned_call(x) {
             Some(called) => {
                 let k = called.inline?;
+                if self.inlines[k].member {
+                    return Some((k, None));
+                }
                 let Exp::Var(name) = *self.exp_at(f) else { return None };
                 let Some(RLoc::Global(cell)) = self.r_where(env, name) else { return None };
-                Some((k, cell))
+                Some((k, Some(cell)))
             }
-            None => self.r_inlined(env, f, args.len()),
+            None => self.r_member_inlined(x, f).map(|k| (k, None)).or_else(|| self.r_inlined(env, f, args.len()).map(|(k, c)| (k, Some(c)))),
         }
+    }
+
+    /// Which of `inlines`'s members call `x` of `f` is, when another member
+    /// makes it (`member_calls`) and its body is not being inlined already.
+    pub(super) fn r_member_inlined(&self, x: ExpId, f: ExpId) -> O<usize> {
+        let k = *self.member_calls.get(&x)?;
+        let Exp::Var(name) = *self.exp_at(f) else { return None };
+        (!self.inlining.contains(&name)).then_some(k)
     }
 
     /// The same for the procedure it is specialized as, with the lambda.
@@ -1728,7 +1759,7 @@ impl Compiler<'_> {
         if self.inlining.contains(&name) {
             return None;
         }
-        let k = self.inlines.iter().position(|i| i.name == name && i.params.len() == n && self.sees(i.genv_len))?;
+        let k = self.global_inline(name, n)?;
         Some((k, cell))
     }
 
@@ -1862,7 +1893,7 @@ impl Compiler<'_> {
     /// parameters are the arguments and the globals those it saw; else the
     /// call. A redefinition makes a new closure, of a new word: the call.
     #[allow(clippy::too_many_arguments)]
-    fn r_inline(&mut self, g: &mut Gen, k: usize, cell: Value, f: ExpId, args: &[ExpId], env: &mut Vec<(Sym, RLoc)>, te: &mut Env, tail: bool) -> O<()> {
+    fn r_inline(&mut self, g: &mut Gen, k: usize, cell: Option<Value>, f: ExpId, args: &[ExpId], env: &mut Vec<(Sym, RLoc)>, te: &mut Env, tail: bool) -> O<()> {
         let (regs, slots) = (g.next_reg, g.next_slot);
         let (name, body, genv_len) = (self.inlines[k].name, self.inlines[k].body, self.inlines[k].genv_len);
         let params = self.inlines[k].params.clone();
@@ -1899,8 +1930,13 @@ impl Compiler<'_> {
             own_te.push((*p, Loc::Slot(usize::MAX)));
         }
         let (call, end) = (g.label(), g.label());
-        let assumed = self.r_assume(cell);
-        if !assumed {
+        // A member (no global) is that lambda wherever it is called: no
+        // guard, no call after, nothing assumed.
+        let assumed = match cell {
+            Some(cell) => self.r_assume(cell),
+            None => true,
+        };
+        if let (false, Some(cell)) = (assumed, cell) {
             self.r_guard(g, cell, call);
         }
         let outer = (g.this.take(), self.genv_limit.replace(genv_len));

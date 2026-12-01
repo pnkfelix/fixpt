@@ -477,7 +477,9 @@
               (tagcase (car l)
                 (rl-global (cell)
                   (let ((i (r-inline-named (c-inlines-of n) n k (get c-genv))))
-                    (if (null? i) nil (the (listof rinline @k) (cons (cons (car i) cell) nil)))))
+                    (if (null? i)
+                        nil
+                        (the (listof rinline @k) (cons (cons (car i) (list cell)) nil)))))
                 (else y nil)))))
       (else y nil))))
 ;; The global `f` names here, in a list; none if it names none.
@@ -494,16 +496,26 @@
       (else y nil))))
 ;; Call `f` at `a`-`b`: the small procedure it is inlined as, and its
 ;; global, as the plan decided (step 3), in a planned lambda's own code;
-;; else as `r-inlined` decides here, in an inlined body or a copy.
+;; else as `r-inlined` decides here, in an inlined body or a copy. A
+;; module's member another calls first, with no global (`r-member-inline`).
 (define r-inline-of (->* (int int int int renv exp int) (listof rinline @k))
   (lambda (a b abk abkr env f k)
-    (let ((p (c-planned-call a b abk abkr)))
-      (if (null? p)
-          (r-inlined env f k)
-          (let ((i (extract (car p) 1)) (g (r-global-of env f)))
-            (if (or (null? i) (null? g))
-                nil
-                (the (listof rinline @k) (cons (cons (car i) (car g)) nil))))))))
+    (let ((p (c-planned-call a b abk abkr)) (m (r-member-inline a b abk abkr f)))
+      (cond ((not (null? m)) (the (listof rinline @k) (cons (cons (car m) nil) nil)))
+            ((null? p) (r-inlined env f k))
+            (else
+             (let ((i (extract (car p) 1)) (g (r-global-of env f)))
+               (if (or (null? i) (null? g))
+                   nil
+                   (the (listof rinline @k) (cons (cons (car i) (list (car g))) nil)))))))))
+;; Call `f` at `a`-`b`'s member (`c-member-calls`), in a list, when another
+;; member makes it and its body is not being inlined already. As the Rust
+;; compiler's `r_member_inlined`.
+(define r-member-inline (->* (int int int int exp) (listof c-inline acyclic))
+  (lambda (a b abk abkr f)
+    (tagcase f
+      (e-var (n fa fb fafbk fafbkr) (c-member-call a b abk abkr n (get c-inlining)))
+      (else y nil))))
 ;; The same for the procedure it is specialized as, with the lambda.
 (define r-special-of (->* (int int int int renv exp exps) (listof rspecial @k))
   (lambda (a b abk abkr env f args)
@@ -624,15 +636,24 @@
                  (loop-call (and tail (r-self-call? f args e this)))
                  (inline (r-inline-op? f args e))
                  (n (c-count-exps args))
+                 ;; A member's call another makes is inlined, not invoked.
+                 (m (r-member-inline a b abk abkr f))
                  ;; A plain call in tail position, deciding a leaf: nothing
                  ;; is used after it, so it needs no frame.
                  (leaves (and (get r-tail-calls-leave)
                               (and tail
                                    (and (< n register-regs)
-                                        (and (r-plain-callee? f n e)
-                                             (not (r-collects f e this #f))))))))
+                                        (and (null? m)
+                                             (and (r-plain-callee? f n e)
+                                                  (not (r-collects f e this #f)))))))))
             (or args-collect
-                (not (or loop-call (or inline (or leaves (r-call-is-free? f n e tail))))))))
+                (not (or loop-call
+                         (or inline
+                             (or leaves
+                                 (or (and (not (null? m))
+                                          (not (r-inlined-collects? (car m) (extract (car m) 1)
+                                                                    tail)))
+                                     (r-call-is-free? f n e tail)))))))))
         ;; A `with` only loads fields (`r-with`): as its body. `(with #%fx n)`:
         ;; as the standard `n` as a value.
         (e-with (m body a b abk abkr wrl)

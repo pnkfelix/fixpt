@@ -306,7 +306,7 @@
 ;; `n`'s definition, of `ps` and `body`, the word compiled last: to be
 ;; inlined, as it sees the globals seen now.
 (define c-inline-of (->* (symbol c-params exp) c-inline)
-  (lambda (n ps body) (product (1 n) (2 (car (get c-last-word))) (3 ps) (4 body) (5 (c-genv-now)))))
+  (lambda (n ps body) (product (1 n) (3 ps) (4 body) (5 (c-genv-now)))))
 
 ;; The same, to be specialized: `found` is the place of the parameter it
 ;; only calls, and its arity.

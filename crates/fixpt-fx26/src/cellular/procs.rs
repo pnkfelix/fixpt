@@ -94,6 +94,9 @@ impl Compiler<'_> {
     /// The lifted procedures it would make are counted as the compile will
     /// make them, and forgotten after.
     pub(crate) fn plan_top(&mut self, x: ExpId) -> Plan {
+        // A module's members are inlined in its own form only.
+        self.inlines.retain(|i| !i.member);
+        self.member_calls.clear();
         let mut plan = Plan::default();
         let lifts = self.lifts.len();
         self.plan_exp(x, &Vec::new(), false, &mut plan);
@@ -254,12 +257,24 @@ impl Compiler<'_> {
     /// arguments as it is called with.
     fn plan_call(&mut self, x: ExpId, fun: ExpId, args: &[ExpId], e: &Env, plan: &mut Plan) {
         let Exp::Var(name) = *self.exp_at(fun) else { return };
+        // A module's member, called by another (`note_members`).
+        if let Some(&k) = self.member_calls.get(&x) {
+            let inline = Some(k).filter(|_| !self.plan_inlining.contains(&name));
+            plan.calls.insert(x, Called { inline, special: None });
+            if let Some(k) = inline
+                && !plan.inlined.contains_key(&k)
+            {
+                let sub = self.plan_inlined(k, name);
+                plan.inlined.insert(k, sub);
+            }
+            return;
+        }
         if !matches!(self.where_is(e, name), Some(Loc::Global(_))) {
             return;
         }
         let n = args.len();
         // Not a body being inlined on the way here (`r_inlined`'s guard).
-        let inline = self.inlines.iter().position(|i| i.name == name && i.params.len() == n && self.sees(i.genv_len)).filter(|_| !self.plan_inlining.contains(&name));
+        let inline = self.global_inline(name, n).filter(|_| !self.plan_inlining.contains(&name));
         let special = self.specials.iter().position(|s| s.name == name && s.params.len() == n && self.sees(s.genv_len)).and_then(|k| {
             let lam = args[self.specials[k].param];
             match self.exp_at(lam) {
@@ -380,8 +395,140 @@ impl Compiler<'_> {
         self.plan_exp(body, &inner, tail, plan);
     }
 
+    /// Module `items`'s members that another member's calls may inline,
+    /// unguarded (`TODO.md` §326), in `e`, the module's environment: each a
+    /// lambda as written, small (`inline_room`), not calling itself, not
+    /// staying cellular, and naming no name `e` or the module binds (a
+    /// global or a standard operation, only), so its body means the same
+    /// wherever it is put. A member is never redefined, so a call of it is
+    /// of that lambda (`docs/fx26.md`, "Modules"). Each call of one by its
+    /// name, free in an item, as `inlines`'s member, in `member_calls`.
+    fn note_members(&mut self, items: &[ModItem], e: &Env, pre: &[Sym]) {
+        let mut all = e.clone();
+        all.extend(crate::check::Checker::module_places(items).into_iter().map(|(n, _)| (n, SLOT)));
+        all.extend(pre.iter().map(|n| (*n, SLOT)));
+        let stays = self.c.interner.get("stay-cellular");
+        let genv_len = self.genv.len();
+        let mut found: Vec<(Sym, usize, usize)> = Vec::new();
+        for item in items {
+            let ModItem::Val { name, init, .. } = item else { continue };
+            let Some((params, body, None)) = self.lambda_of(*init) else { continue };
+            let mut free = Vec::new();
+            self.free(body, &params.iter().rev().copied().collect::<Vec<_>>(), &mut free);
+            if self.inline_room(body, super::INLINE_LIMIT) < 0
+                || free.contains(name)
+                || stays.is_some_and(|s| free.contains(&s))
+                || free.iter().any(|n| !matches!(super::find(&all, *n), None | Some(Loc::Global(_))))
+            {
+                continue;
+            }
+            found.push((*name, params.len(), self.inlines.len()));
+            self.inlines.push(super::Inline { name: *name, params, body, genv_len, member: true });
+        }
+        if found.is_empty() {
+            return;
+        }
+        for item in items {
+            let inits: Vec<ExpId> = match item {
+                ModItem::Desc { .. } => Vec::new(),
+                ModItem::Abs { up_fn, down_fn, .. } => vec![*up_fn, *down_fn],
+                ModItem::Val { init, .. } => vec![*init],
+                ModItem::Rec(group) => group.iter().map(|(_, _, x)| *x).collect(),
+            };
+            for x in inits {
+                self.member_calls_in(x, &mut Vec::new(), &found);
+            }
+        }
+    }
+
+    /// The calls in `x` of a member of `found` (its name, arity, and place
+    /// in `inlines`) by its name, not bound again in `bound` or on the way:
+    /// noted in `member_calls`. The binders as `free` has them.
+    fn member_calls_in(&mut self, x: ExpId, bound: &mut Vec<Sym>, found: &[(Sym, usize, usize)]) {
+        let scoped = |c: &mut Self, ns: &[Sym], xs: &[ExpId], bound: &mut Vec<Sym>| {
+            let n = bound.len();
+            bound.extend_from_slice(ns);
+            for y in xs {
+                c.member_calls_in(*y, bound, found);
+            }
+            bound.truncate(n);
+        };
+        match self.exp_at(x).clone() {
+            Exp::App { fun, args } => {
+                if let Exp::Var(f) = *self.exp_at(fun)
+                    && !bound.contains(&f)
+                    && let Some((_, _, k)) = found.iter().find(|(n, a, _)| *n == f && *a == args.len())
+                {
+                    self.member_calls.insert(x, *k);
+                }
+                scoped(self, &[], &args, bound);
+                self.member_calls_in(fun, bound, found);
+            }
+            Exp::Module(items) => {
+                let names: Vec<Sym> = crate::check::Checker::module_places(&items).into_iter().map(|(n, _)| n).collect();
+                let inits: Vec<ExpId> = items
+                    .iter()
+                    .flat_map(|item| match item {
+                        ModItem::Desc { .. } => Vec::new(),
+                        ModItem::Abs { up_fn, down_fn, .. } => vec![*up_fn, *down_fn],
+                        ModItem::Val { init, .. } => vec![*init],
+                        ModItem::Rec(group) => group.iter().map(|(_, _, x)| *x).collect(),
+                    })
+                    .collect();
+                scoped(self, &names, &inits, bound);
+            }
+            Exp::With { module, .. } if self.c.is_named_module(module) => {}
+            Exp::With { module, body } if self.included_withs.contains(&x) && !bound.contains(&module) => self.member_calls_in(body, bound, found),
+            Exp::With { body, .. } => {
+                let names: Vec<Sym> = self.c.facts.with_vals.get(&x).into_iter().flatten().map(|(n, _)| *n).collect();
+                scoped(self, &names, &[body], bound);
+            }
+            Exp::Lambda { params, body } => {
+                let ps: Vec<Sym> = params.iter().map(|(n, _)| *n).collect();
+                scoped(self, &ps, &[body], bound);
+            }
+            Exp::PLambda { body, .. } | Exp::Proj { body, .. } | Exp::The { exp: body, .. } | Exp::Convention { exp: body, .. } => {
+                self.member_calls_in(body, bound, found)
+            }
+            Exp::LetRegion { region, body, .. } => {
+                let r = self.c.arena.dvar_name(region);
+                scoped(self, &[r], &[body], bound);
+            }
+            Exp::RLambda { region, lambda } => scoped(self, &[], &[lambda, region], bound),
+            Exp::If { test, then, els } => scoped(self, &[], &[test, then, els], bound),
+            Exp::Letrec { bindings, body } => {
+                let ns: Vec<Sym> = bindings.iter().map(|(n, _, _)| *n).collect();
+                let mut xs: Vec<ExpId> = bindings.iter().map(|(_, _, i)| *i).collect();
+                xs.push(body);
+                scoped(self, &ns, &xs, bound);
+            }
+            Exp::Let { bindings, body } => {
+                let inits: Vec<ExpId> = bindings.iter().map(|(_, i)| *i).collect();
+                scoped(self, &[], &inits, bound);
+                let ns: Vec<Sym> = bindings.iter().map(|(n, _)| *n).collect();
+                scoped(self, &ns, &[body], bound);
+            }
+            Exp::Begin(items) => scoped(self, &[], &items, bound),
+            Exp::Prompt { tag, body, handler } => scoped(self, &[], &[tag, body, handler], bound),
+            Exp::Bloblet { args, .. } => scoped(self, &[], &args, bound),
+            Exp::Product(fields) => scoped(self, &[], &fields.iter().map(|(_, x)| *x).collect::<Vec<_>>(), bound),
+            Exp::Extract(y, _) | Exp::Sum(_, y) => self.member_calls_in(y, bound, found),
+            Exp::TagCase { scrutinee, arms, els } => {
+                self.member_calls_in(scrutinee, bound, found);
+                for arm in &arms {
+                    scoped(self, &arm.names(), &[arm.body], bound);
+                }
+                if let Some((y, body)) = els {
+                    scoped(self, &[y], &[body], bound);
+                }
+            }
+            Exp::Var(_) | Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => {}
+        }
+    }
+
     /// As `exp`'s module: each item made in order, a lambda naming an item
-    /// not made yet capturing it as a `letrec`'s sibling is.
+    /// not made yet capturing it as a `letrec`'s sibling is. Its members
+    /// another's calls inline noted first (`note_members`).
     fn plan_module(&mut self, items: &[ModItem], e: &Env, plan: &mut Plan) {
         let lambdas = self.c.module_lambdas(items);
         let is_lambda = |n: Sym, i: usize| lambdas.iter().any(|(m, _, _, at)| *m == n && *at == i);
@@ -395,6 +542,7 @@ impl Compiler<'_> {
             }
         }
         let pre = self.note_included(items);
+        self.note_members(items, e, &pre.iter().map(|(n, _)| *n).collect::<Vec<_>>());
         if !pre.is_empty() {
             slots.splice(1..1, pre.iter().map(|(n, _)| (*n, 0)));
         }

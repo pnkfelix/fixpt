@@ -606,3 +606,28 @@ fn constants_are_folded_behind_global_guards() {
 fn registers() -> fixpt_runtime::RunWord {
     if fixpt_native::CELLULAR_AVAILABLE { fixpt_native::cellular::run_word_registers } else { fixpt_engine::cellular::run_word }
 }
+
+/// A module's member called by another, inlined unguarded (`TODO.md`
+/// §326, `programs/run/module-members-inlined.fx`): `run`'s loop calls
+/// `bump` and `twice` and is left with no call but its own, and no guard;
+/// the members a name bound on the way hides are called. Both compilers,
+/// the same code.
+#[test]
+fn a_modules_members_are_inlined_where_another_calls_them() {
+    let text = include_str!("programs/run/module-members-inlined.fx");
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let (fx26, rust) = fixpt_fx26::compare::both_compilers(&mut s, text).expect("checks");
+    let (fx26, rust) = (fx26.expect("FX-26 compiles"), rust.expect("Rust compiles"));
+    assert_eq!(fx26, rust);
+    // A word's register code, by the name it is defined as.
+    let regs = |name: &str| {
+        let word = rust.split(&format!("\nword {name}@")).nth(1).unwrap_or_else(|| panic!("no word {name}:\n{rust}"));
+        let word = word.split("\nword ").next().unwrap_or(word);
+        word.split("its register code").nth(1).unwrap_or_else(|| panic!("{name} has no register code:\n{word}")).to_string()
+    };
+    let run = regs("run");
+    assert!(!run.contains("invoke") && !run.contains("global-guard"), "a call left in `run`:\n{run}");
+    assert!(run.contains("%fx26-mul") && run.contains("int-add 1"), "`twice` and `bump` not in `run`:\n{run}");
+    // Hidden by a parameter: called.
+    assert!(regs("by-parameter").contains("invoke"), "{rust}");
+}

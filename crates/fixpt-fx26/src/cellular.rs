@@ -190,6 +190,11 @@ pub struct Compiler<'a> {
     genv_limit: Option<usize>,
     /// The globals whose bodies are being inlined, which are not again.
     inlining: Vec<Sym>,
+    /// The calls of a module's members that another member makes, each
+    /// inlined as `inlines`'s member it names (`TODO.md` §326): by the
+    /// call, so a name bound again on the way is not taken for the member.
+    /// Noted as the form's plan is made (`plan_module`), for that form.
+    member_calls: HashMap<ExpId, usize>,
     /// The word of the lambda compiled last.
     last_word: Value,
     /// While a top-level `(define m (module …))` is compiled: its members
@@ -349,12 +354,14 @@ struct Spec {
 }
 
 /// A small global procedure a call may inline, guarded, in register code
-/// (`regcode::r_inline`).
+/// (`regcode::r_inline`); or a module's member (`member`), inlined where
+/// another member calls it, unguarded (`member_calls`).
 struct Inline {
     name: Sym,
     params: Vec<Sym>,
     body: ExpId,
     genv_len: usize,
+    member: bool,
 }
 
 /// The most parser-tree nodes a body may have to be inlined.
@@ -391,6 +398,7 @@ impl<'a> Compiler<'a> {
             lifting_added: 0,
             declined: None,
             inlines: Vec::new(),
+            member_calls: HashMap::default(),
             unrolls: Vec::new(),
             genv_limit: None,
             inlining: Vec::new(),
@@ -1557,7 +1565,7 @@ impl<'a> Compiler<'a> {
         let (params, body, genv_len) = (params.clone(), *body, *genv_len);
         let stays = self.c.interner.get("stay-cellular").is_some_and(|s| self.mentions(body, s));
         if !stays && self.inline_room(body, INLINE_LIMIT) >= 0 && !self.mentions(body, f) {
-            self.inlines.push(Inline { name, params, body, genv_len });
+            self.inlines.push(Inline { name, params, body, genv_len, member: false });
         }
     }
 
@@ -3160,7 +3168,7 @@ impl<'a> Compiler<'a> {
                 }
                 // A small procedure noted to be inlined: its body, its
                 // parameters the arguments, in the globals it saw.
-                let k = self.inlines.iter().position(|i| i.name == f && i.params.len() == vs.len() && self.sees(i.genv_len))?;
+                let k = self.global_inline(f, vs.len())?;
                 if depth >= UNROLL_LIMIT {
                     return None;
                 }
@@ -3205,6 +3213,13 @@ impl<'a> Compiler<'a> {
         self.genv_limit.is_none_or(|l| genv_len <= l)
     }
 
+    /// Which of `inlines` a call of global `name` with `n` arguments may
+    /// inline: not a module's member, which only its calls in `member_calls`
+    /// name.
+    pub(super) fn global_inline(&self, name: Sym, n: usize) -> Option<usize> {
+        self.inlines.iter().position(|i| !i.member && i.name == name && i.params.len() == n && self.sees(i.genv_len))
+    }
+
     /// A `global!` of `g` emitted: once it runs, `g` written once more.
     fn wrote(&mut self, g: Value) {
         let n = self.writes_now(g);
@@ -3242,7 +3257,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn global_for(&mut self, n: Sym, assigns: bool) -> Value {
-        self.inlines.retain(|i| i.name != n);
+        self.inlines.retain(|i| i.member || i.name != n);
         self.specials.retain(|i| i.name != n);
         self.unrolls.retain(|i| i.name != n);
         match self.global(n, self.genv.len()) {
@@ -3317,7 +3332,7 @@ impl<'a> Compiler<'a> {
                             && !stays(self, body)
                         {
                             let genv_len = self.genv.len();
-                            self.inlines.push(Inline { name: *name, params, body, genv_len });
+                            self.inlines.push(Inline { name: *name, params, body, genv_len, member: false });
                         } else if let Some((params, body, None)) = self.lambda_of(*exp)
                             && self.inline_room(body, SPECIAL_LIMIT) >= 0
                             && !stays(self, body)
@@ -3342,7 +3357,7 @@ impl<'a> Compiler<'a> {
                             && !stays(self, body)
                         {
                             let genv_len = self.genv.len();
-                            self.unrolls.push(Inline { name: *name, params, body, genv_len });
+                            self.unrolls.push(Inline { name: *name, params, body, genv_len, member: false });
                         }
                         g
                     };

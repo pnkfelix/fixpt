@@ -393,6 +393,12 @@
                  (subr (maxeff (alloc @k) (read @globals) spin (read @k)) (syms symbol) syms))
             (val c-bind-letrec
                  (subr (maxeff (alloc @k) (read @globals) spin (read @k)) (c-recs syms) syms))
+            (val c-bind-let
+                 (subr (maxeff (alloc @k) (read @globals) spin (read @k)) (c-binds syms) syms))
+            (val c-names
+                 (subr (maxeff (alloc @k) (read @globals) spin (read @k)) (names syms) syms))
+            (val c-module-bound
+                 (subr (maxeff (alloc @k) (read @globals) spin (read @k)) (mod-items syms) syms))
             (val c-rec-exps
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (c-recs) exps))
             (val c-calls-only-all

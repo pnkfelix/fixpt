@@ -342,9 +342,9 @@
       (let ((n (c-count-exps args)))
         (cond ;; An inlined call: in a fast version, no call, so in a leaf too.
               ((not (null? (r-inline-or-unroll a b abk abkr env f args n)))
-               (if (and (not (get r-assuming)) (extract g leaf))
-                   (r-decline)
-                   (let ((i (car (r-inline-or-unroll a b abk abkr env f args n))))
+               (let ((i (car (r-inline-or-unroll a b abk abkr env f args n))))
+                 (if (and (not (null? (cdr i))) (and (not (get r-assuming)) (extract g leaf)))
+                     (r-decline)
                      (r-inline g (car i) (cdr i) f args env te tail))))
               ((extract g leaf)
                (if (and tail (< n register-regs) (null? (r-special-of a b abk abkr env f args))
@@ -380,7 +380,7 @@
   ;; was compiled to, the body, in a scope of its own where the parameters
   ;; are the arguments and the globals those it saw; else the call. A
   ;; redefinition makes a new closure, of a new word: the call.
-  (r-inline (->* (rgen c-inline wglobal exp exps renv cenv bool) unit)
+  (r-inline (->* (rgen c-inline (listof wglobal @k) exp exps renv cenv bool) unit)
     (lambda (g i cell f args env te tail)
       (let* ((regs (get (extract g nreg))) (slots (get (extract g nslot)))
              (bound (r-inline-args g (extract i 3) args env te))
@@ -390,7 +390,7 @@
              (outer-ctx (get c-r-plan-ctx))
              ;; The procedure running is not known in the body.
              (h (r-unknowing g)))
-        (let ((assumed (not (r-guards-for g cell f call))))
+        (let ((assumed (or (null? cell) (not (r-guards-for g (car cell) f call)))))
           (begin
             (set c-genv (extract i 5))
             (set c-inlining (cons (extract i 1) outer-inlining))

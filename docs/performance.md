@@ -3088,3 +3088,40 @@ Up to 7, the closure is made inline (from REG1…REGn, `n <= 8` in
 so it runs as cellular code, called through an adapter: some 150 times
 slower. Heist reported the step at 7; it is at 8 here. Pass one table of
 the values rather than many; or, to do, more operands in register code.
+
+## A module's members inlined where another calls them (2026-11-30, Heist's)
+
+Heist's `fixpt-style-costs.md` §1: three one-line procedures and a loop
+calling them, 100,000,000 turns, took 0.44 s as a program's definitions
+and 0.83 s as a module file's, the same with `define` or `define*`. A
+program's top-level procedures are inlined where they are called, behind
+a guard (above, "Guarded inlining"); a module file is one `module`
+expression, whose members are a `letrec*`'s slots, and calls between them
+never reached the inliner.
+
+A member is never redefined (`docs/fx26.md`, "Modules"), so a call of it
+that another member makes is of that lambda: inlined with no guard, no
+call after, and nothing assumed for a fast version. The members so
+inlined are those whose value is a lambda as written, small (as a
+global's), not calling itself, not staying cellular, and naming only
+globals and standard operations, so the body means the same wherever it
+is put. Which calls are a member's is decided by where they are, not by
+name: a walk with `free`'s binders (`note_members`, `member_calls_in`;
+the FX-26 compiler's `p-note-members!`, `p-mcalls`) notes each call by
+its name of a member free in an item, so one a parameter, `let`,
+`letrec`, `tagcase` arm or `with` hides is called. Both compilers, the
+same register code (`register_code.rs`,
+`a_modules_members_are_inlined_where_another_calls_them`); the planner
+notes the calls before the form is planned, and `r_collects` counts an
+inlined member's call as its body, so a loop calling members is a leaf.
+
+| `1-small-procedures/` | before | after |
+| --------------------- | -----: | ----: |
+| `call.fx` (a program) | 0.44 s | 0.46 s |
+| `within-module.fx`    | 0.83 s | 0.44 s |
+| `across-modules.fx`   | 0.80 s | 0.83 s |
+
+`across-modules.fx` imports the members into a program, `(import m
+lit-neg …)` with `m` a `load-module`: a re-export of a loaded file's
+member, which only a module defined in the program is followed through
+now (`TODO.md` §326, stage 2).

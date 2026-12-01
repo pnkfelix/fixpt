@@ -494,7 +494,7 @@
              (if (and (not (c-mentions? body 'stay-cellular))
                       (>= (c-inline-room body c-inline-limit) 0)
                       (not (c-mentions? body f)))
-                 (let ((alias (product (1 n) (2 (extract it 2)) (3 (extract it 3)) (4 body)
+                 (let ((alias (product (1 n) (3 (extract it 3)) (4 body)
                                        (5 (extract it 5)))))
                    (c-note-inline! alias))
                  #u)))

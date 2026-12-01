@@ -117,4 +117,8 @@
             (val c-planned-call
                  (subr (maxeff (alloc @k) (read @globals) spin (read @k))
                        (int int int int)
-                       (listof c-called @k)))))
+                       (listof c-called @k)))
+            (val c-member-call
+                 (subr (maxeff (alloc @k) (read @globals) spin (read @k))
+                       (int int int int symbol syms)
+                       (listof c-inline acyclic)))))

@@ -9709,8 +9709,24 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
 1. **A module file's small procedures cost a call each** (0.45 s against
    0.84 s, 300,000,000 calls). Not `define*`: a program's procedures by
    `define*` are as fast as by `define`, and a module's by `define` as
-   slow; what costs is calling a procedure of a module file, from that
-   file too. Open: find where the two are compiled apart.
+   slow. The inliner, in both compilers, takes top-level definitions; a
+   module file is one `module` expression, its members a `letrec*`'s
+   slots. The user's (2026-11-30, "Go ahead", after asking whether it
+   would do the guard top-level inlining does: no, a member is never
+   redefined; and that it follow re-export and import chains), in stages:
+   - **Stage 1, done (2026-11-30):** a member called by another, inlined
+     unguarded, where it is a small lambda naming only globals and
+     standard operations; the calls found by where they are, a name bound
+     on the way hiding the member. `within-module.fx` 0.83 s to 0.44 s
+     (`docs/performance.md`, "A module's members inlined").
+   - **Stage 2:** chains. A module item or program definition
+     `(define x (with m f))` or `(import m f)`, `m` a `module` or a
+     `load-module` (a loaded file's members; a `.fasl`'s stamp has its
+     loads' stamps, so a change below makes it stale), followed to a
+     lambda as written; static within a module, behind the existing guard
+     at program top level. `across-modules.fx` (0.83 s) is this.
+   - **Stage 3:** members naming other members, those references read
+     through the slot that holds the module.
 2. **A quoted symbol in a test**: misdiagnosed. The benchmark's chain calls
    `(string->symbol "=")` (and `"+"`, `"*"`, `"/"`) at each test it
    reaches; those four hoisted, the quotes left, 0.10 s, as fast as ints
