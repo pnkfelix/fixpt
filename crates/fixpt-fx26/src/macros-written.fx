@@ -30,30 +30,13 @@
 (define datum-text (->* (datum) string)
   (lambda (d)
     (cond ((null? d) "()")
-          ((symbol? d) (symbol->string d))
-          ((keyword? d) (string-append "#:" (symbol->string (keyword->symbol d))))
-          ((string? d) (string-append "\"" (escaped d 0 "") "\""))
-          ((char? d) (char-text d))
+          ;; As the machines write it, by their writer (`%written`): a
+          ;; symbol between bars where it would not read back bare.
+          ((or (symbol? d) (keyword? d) (string? d) (char? d)) (%written d))
           ((int? d) (int->string d))
           ((f64? d) (f64->string d))
           ((bool? d) (if d "#t" "#f"))
           (else "#u"))))
-(define escaped (->* (string int string) string)
-  (lambda (s i out)
-    (if (>= i (string-length s))
-        out
-        (let ((c (string-ref s i)))
-          (escaped s (+ i 1)
-                   (string-append out (cond ((char=? c #\") "\\\"")
-                                            ((char=? c #\\) "\\\\")
-                                            ((char=? c (integer->char 10)) "\\n")
-                                            (else (char->string c)))))))))
-(define char-text (->* (char) string)
-  (lambda (c)
-    (cond ((char=? c #\space) "#\\space")
-          ((char=? c (integer->char 10)) "#\\newline")
-          ((char=? c (integer->char 9)) "#\\tab")
-          (else (string-append "#\\" (char->string c))))))
 
 ;;; ------------------------------------------------------------ phase 1
 

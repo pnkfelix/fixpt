@@ -570,9 +570,28 @@
           (let ((data (extract in data)))
             (case b ((#\|) (atom-loop in (next-char (+ pos 1) data) (+ pos 1) acc 2))
                     ((#\\)
-                     (let ((e (next-char (+ pos 1) data)))
-                       (atom-bar in (next-char (+ pos 2) data) (+ pos 2) (cons e acc))))
-                    (else (atom-bar in (next-char (+ pos 1) data) (+ pos 1) (cons b acc))))))))))
+                     ;; A string's escapes, but for a line's break: `\n`,
+                     ;; `\xHH;`, and `\c` any other `c` itself.
+                     (let* ((e (next-char (+ pos 1) data)) (code (escape-code e)))
+                       (cond ((>= code 0)
+                              (atom-bar in (next-char (+ pos 2) data) (+ pos 2)
+                                        (cons (integer->char code) acc)))
+                             ((char-in? e "xX") (atom-hex in (+ pos 2) nil acc))
+                             (else
+                              (atom-bar in (next-char (+ pos 2) data) (+ pos 2) (cons e acc))))))
+                    (else (atom-bar in (next-char (+ pos 1) data) (+ pos 1) (cons b acc)))))))))
+  ;; Inside `|…|`, `\x` read, its digits so far `digits`, at `pos` the next.
+  (atom-hex (->* (atom-in int chars chars) result)
+    (lambda (in pos digits acc)
+      (let* ((data (extract in data)) (h (next-char pos data)))
+        (cond ((char=? h #\;)
+               (let ((n (parse-nat (acc->string digits) 16)))
+                 (if (< n 0)
+                     (fail (cursor-at h pos data) "bad `\\x` escape")
+                     (atom-bar in (next-char (+ pos 1) data) (+ pos 1)
+                               (cons (integer->char n) acc)))))
+              ((hex-digit? h) (atom-hex in (+ pos 1) (cons h digits) acc))
+              (else (fail (cursor-at h pos data) "expected `;` after `\\x` escape")))))))
 
 (define read-atom-from (->* (cursor int string) result)
   (lambda (cur start prefix)

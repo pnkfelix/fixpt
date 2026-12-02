@@ -253,6 +253,7 @@
          (("string>?") "%fx26-string>?")
          (("acyclic?") "%fx26-acyclic?")
          (("symbol=?") "eq?")
+         (("%written") "%fx26-written")
          (("rep-cell") "%fx26-rep-cell")
          (else "")))
       ((9)

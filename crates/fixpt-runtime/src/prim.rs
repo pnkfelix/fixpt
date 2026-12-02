@@ -3750,6 +3750,13 @@ prims! {
     // (`eqtable::plan_of`, `%keys-plan`, `TODO.md` §325). Last, so
     // that no primitive's number moves.
     "%fx26-keys-plan", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::plan_of(&mut rt.heap, a[0])));
+    // A datum as `write` writes it, as a string: for the evaluator written
+    // in FX-26 (`eval-values.fx`'s `show-val`), so that it and the machines
+    // write a value with one writer.
+    "%fx26-written", 1, Some(1), simple!(|rt, a| {
+        let s = write_value(&rt.heap, a[0]);
+        Ok(rt.heap.make_string(&s))
+    });
 }
 
 /// A session's fields past those `fixpt-fx26` keeps: its directory (a

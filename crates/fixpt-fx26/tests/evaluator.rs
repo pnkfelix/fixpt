@@ -58,6 +58,14 @@ fn test_programs() {
     }
 }
 
+/// An atom with text, written by the evaluator as by the machines: one
+/// writer, theirs (`%written`).
+#[test]
+fn atoms_are_written_as_the_machines_write_them() {
+    let shown = both(include_str!("programs/run/written-atoms.fx"));
+    assert!(shown.starts_with(r#"("a\"b\\c\nd\te\x1;" |a"b\\c\nd\te\x1;| |hey look| xAy |1| || plain #\space"#), "{shown}");
+}
+
 #[test]
 fn errors_stop_the_program() {
     let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");

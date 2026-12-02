@@ -730,11 +730,11 @@
       (o-vec (xs) (k-cat3 "#(" (show-vec xs (- (array-length xs) 1) "") ")"))
       (o-eqt (es d n o) "#<mapping>")
       (o-walk (t n p) "#<mapping-walk>")
-      (o-mstr (m) (k-cat3 "\"" (list->string (string->list m)) "\""))
+      (o-mstr (m) (%written (list->string (string->list m))))
       (o-bytesv (s)
         (let ((b (the (bytevectorof @v) (bytes->bytevector s))))
           (k-cat3 "#u8(" (show-bytes b (- (bytevector-length b) 1) "") ")")))
-      (o-strv (s) (k-cat3 "\"" (str->string s) "\""))
+      (o-strv (s) (%written (str->string s)))
       (o-tag (t) "#<prompt-tag>")
       (o-cont (k) "#<continuation>")
       (o-once (k s) "#<continuation>")
@@ -758,7 +758,7 @@
   (lambda (h u)
     (let ((n (string-length h)))
       (if (and (> n 8) (string=? (substring h 0 8) "literal:") (tag-chars? h 8))
-          (k-cat5 "#L" (substring h 8 n) "\"" (utf8->string u) "\"")
+          (k-cat3 "#L" (substring h 8 n) (%written (utf8->string u)))
           ""))))
 ;; Whether `s`'s characters from `i` are a tag's: ASCII letters, digits and
 ;; `-` (the reader's `tag-chars?`).
@@ -781,12 +781,12 @@
       (typecase v
         (int n (int->string n))
         (bool b (if b "#t" "#f"))
-        (string s (k-cat3 "\"" s "\""))
-        (char c (string-append "#\\" (char->string c)))
-        (symbol s (symbol->string s))
-        (keyword k (string-append "#:" (symbol->string (keyword->symbol k))))
-        ;; As the machines write one (`TODO.md` §306).
-        (utf8 u (k-cat3 "#utf8\"" (utf8->string u) "\""))
+        ;; An atom with text, as the machines write it, by their writer.
+        (string s (%written s))
+        (char c (%written c))
+        (symbol s (%written s))
+        (keyword k (%written k))
+        (utf8 u (%written u))
         (nil z "()")
         (pair p (let ((t (show-tagged p)))
                   (cond ((not (string=? t "")) t)

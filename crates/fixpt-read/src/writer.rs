@@ -247,7 +247,7 @@ fn symbol_needs_bars(name: &str) -> bool {
         return true;
     }
     if name.chars().any(|c| {
-        c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '"' | ';' | '\'' | '`' | ',' | '|' | '\\')
+        c.is_whitespace() || c.is_control() || matches!(c, '(' | ')' | '[' | ']' | '"' | ';' | '\'' | '`' | ',' | '|' | '\\')
     }) {
         return true;
     }
@@ -264,12 +264,20 @@ fn put_symbol(out: &mut String, name: &str) {
         out.push_str(name);
         return;
     }
+    // A string's escapes, which the reader takes inside `|…|` too.
     out.push('|');
     for c in name.chars() {
-        if c == '|' || c == '\\' {
-            out.push('\\');
+        match c {
+            '|' | '\\' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => out.push_str(&format!("\\x{:x};", c as u32)),
+            c => out.push(c),
         }
-        out.push(c);
     }
     out.push('|');
 }

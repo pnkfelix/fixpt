@@ -787,6 +787,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // A key description made its plan, a datum (`TODO.md` §325); anything
     // else as it is.
     ("%keys-plan", "(subr pure (datum) datum)"),
+    // A datum as `write` writes it: the machines' writer, for the
+    // evaluator's (`eval-values.fx`).
+    ("%written", "(subr pure (datum) string)"),
     // A datum as a constant's cell, as it is: a quote's (TODO §229).
     ("wcell-datum", "(subr pure (datum) wcell)"),
     // A lambda-lifted procedure's closure, over nothing, its word to come;

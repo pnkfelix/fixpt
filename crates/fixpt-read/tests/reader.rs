@@ -145,6 +145,17 @@ fn pipe_symbols_escape_everything() {
     assert_eq!(show(SyntaxProfile::SCHEME, "|123|"), "|123|");
 }
 
+/// Inside `|…|`, a string's escapes (R7RS's), but for one before a line
+/// break; and a name written between bars with them reads back.
+#[test]
+fn pipe_symbols_take_a_strings_escapes() {
+    let (forms, interner) = read(SyntaxProfile::SCHEME, r"|x\x41;y| |a\|b| |n\nt\t| |q\z|");
+    let names: Vec<String> = forms.iter().map(|f| interner.name(f.as_symbol().unwrap()).to_string()).collect();
+    assert_eq!(names, ["xAy", "a|b", "n\nt\t", "qz"]);
+    assert_eq!(show(SyntaxProfile::SCHEME, r"|n\nt\t\x1;\\|"), r"|n\nt\t\x1;\\|");
+    assert!(err(SyntaxProfile::SCHEME, r"|a\x4g;|").contains("expected `;`"));
+}
+
 #[test]
 fn string_escapes() {
     let (forms, _) = read(SyntaxProfile::SCHEME, r#" "a\nb\tc\\d\"e\x41;f" "#);
@@ -436,6 +447,9 @@ mod tokenising {
         let t = kinds("(f |a(b|)");
         assert_eq!(t.iter().filter(|(k, _)| *k == TokenKind::Open).count(), 1);
         assert!(t.iter().any(|(k, s)| *k == TokenKind::Symbol && s == "|a(b|"));
+        // An escaped bar does not end it.
+        let t = kinds(r"(f |a\|(b|)");
+        assert_eq!(t.iter().filter(|(k, _)| *k == TokenKind::Open).count(), 1);
 
         // And the string, and the character literal.
         assert_eq!(kinds("\"a ) b\"").len(), 1);

@@ -204,6 +204,17 @@ fn put(
                 out.push_str(&heap.string_to_rust(v));
             }
         }
+        // Written, with `|…|` where it would not read back bare; but `#u`,
+        // which is unit where unit is a symbol (FX-87, the Scheme machine,
+        // `sched.rs`), and which the profiles with unit read back as it.
+        Some(ObjType::Symbol) if write => {
+            let name = heap.symbol_name(v);
+            if name == "#u" {
+                out.push_str(&name);
+            } else {
+                out.push_str(&fixpt_read::escape_symbol(&name));
+            }
+        }
         Some(ObjType::Symbol) => out.push_str(&heap.symbol_name(v)),
         Some(ObjType::Flonum) | Some(ObjType::Bignum) | Some(ObjType::Ratnum) => {
             let n = N::load(heap, v).expect("numeric object");

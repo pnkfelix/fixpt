@@ -608,6 +608,39 @@ impl<'a, B: Build> Reader<'a, B> {
         Ok(s)
     }
 
+    /// The character an escape inside `|…|` stands for, its `\\` read: a
+    /// string's escapes, without its `\\` before a line break: `\\n`,
+    /// `\\xHH;`, and `\\c` any other `c` itself (as the FX-26 reader's
+    /// `atom-bar`).
+    fn bar_escape(&mut self, start: usize) -> ReadResult<char> {
+        let unterminated = |r: &Self| ReadError::truncated(r.span_from(start), "unterminated `|…|` symbol");
+        let e = self.bump().ok_or_else(|| unterminated(self))?;
+        Ok(match e {
+            'n' => '\n',
+            't' => '\t',
+            'r' => '\r',
+            'a' => '\u{7}',
+            'b' => '\u{8}',
+            '0' => '\0',
+            'x' | 'X' => {
+                let mut hex = String::new();
+                loop {
+                    match self.peek() {
+                        Some(';') => break,
+                        Some(c) if c.is_ascii_hexdigit() => hex.push(c),
+                        Some(_) => return Err(ReadError::at(self.here(), "expected `;` after `\\x` escape")),
+                        None => return Err(unterminated(self)),
+                    }
+                    self.bump();
+                }
+                self.bump();
+                let n = u32::from_str_radix(&hex, 16).map_err(|_| ReadError::at(self.span_from(start), "bad `\\x` escape"))?;
+                char::from_u32(n).ok_or_else(|| ReadError::at(self.span_from(start), format!("{n:#x} is not a character")))?
+            }
+            c => c,
+        })
+    }
+
     // ------------------------------------------------------------- `#` syntax
     fn read_hash(&mut self) -> ReadResult<Out<B>> {
         let start = self.pos;
@@ -899,11 +932,7 @@ impl<'a, B: Build> Reader<'a, B> {
                                 ));
                             }
                             Some('|') => break,
-                            Some('\\') => {
-                                if let Some(c) = self.bump() {
-                                    text.push(c)
-                                }
-                            }
+                            Some('\\') => text.push(self.bar_escape(start)?),
                             Some(c) => text.push(c),
                         }
                     }
@@ -1180,6 +1209,8 @@ pub fn tokens(text: &str, profile: SyntaxProfile) -> Vec<Token> {
                     i += 1;
                     if c == '|' {
                         break;
+                    } else if c == '\\' && at(i).is_some() {
+                        i += 1;
                     }
                 }
                 TokenKind::Symbol

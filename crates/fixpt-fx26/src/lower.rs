@@ -536,6 +536,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("wcell-pair", "%fx26-pair-cell", false),
     ("wcell-interned", "%fx26-intern-datum", false),
     ("%keys-plan", "%fx26-keys-plan", false),
+    ("%written", "%fx26-written", false),
     ("wcell-datum", "%fx26-identity", false),
     ("wcell-closure", "%fx26-closure-cell", false),
     ("close-over-word!", "%fx26-close-over-word!", false),

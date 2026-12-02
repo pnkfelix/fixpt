@@ -102,7 +102,7 @@
   (lambda (h u)
     (let ((n (string-length h)))
       (if (and (> n 8) (string=? (substring h 0 8) "literal:") (tag-chars? h 8))
-          (string-append "#L" (substring h 8 n) "\"" (utf8->string u) "\"")
+          (string-append "#L" (substring h 8 n) (%written (utf8->string u)))
           ""))))
 ;; Whether `s`'s characters from `i` are a tag's: ASCII letters, digits and
 ;; `-` (the reader's `tag-chars?`).
@@ -124,13 +124,11 @@
 (define show-datum (->* (datum) string)
   (lambda (d)
     (cond ((null? d) "()")
-          ((symbol? d) (symbol->string d))
-          ((keyword? d) (string-append "#:" (symbol->string (keyword->symbol d))))
-          ((string? d) (string-append "\"" d "\""))
-          ((utf8? d) (string-append "#utf8\"" (string-append (utf8->string d) "\"")))
+          ;; As the machines write it, by their writer (`%written`): a
+          ;; symbol between bars where it would not read back bare.
+          ((or (symbol? d) (keyword? d) (string? d) (utf8? d) (char? d)) (%written d))
           ((bytevector? d)
            (string-append "#u8(" (string-append (show-bytes d (- (bytevector-length d) 1) "") ")")))
-          ((char? d) (string-append "#\\" (char->string d)))
           ((int? d) (int->string d))
           ((f64? d) (f64->string d))
           ((bool? d) (if d "#t" "#f"))
