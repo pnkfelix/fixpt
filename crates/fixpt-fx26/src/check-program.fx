@@ -33,7 +33,8 @@
        (check-subtype-types (load-module "fx26:check-subtype-types.fx"))
        (reader-types (load-module "fx26:reader-types.fx"))
        (check-reps-types (load-module "fx26:check-reps-types.fx"))
-       (check-test-facts-types (load-module "fx26:check-test-facts-types.fx")))
+       (check-test-facts-types (load-module "fx26:check-test-facts-types.fx"))
+       (check-data-types (load-module "fx26:check-data-types.fx")))
   ;; What it is given: the modules of the files before it that it uses.
   (lambda ((check-types (select check-types-types check-types-sig))
            (check-syntax (select check-syntax-types check-syntax-sig))
@@ -62,7 +63,9 @@
            ;; Its types as reps (`check-reps.fx`).
            (check-reps (select check-reps-types check-reps-sig))
            ;; How keys compare, for `#:identity-via-rep` (`check-program-defs.fx`).
-           (check-test-facts (select check-test-facts-types check-test-facts-sig)))
+           (check-test-facts (select check-test-facts-types check-test-facts-sig))
+           ;; What may cross into a process (`k-relied-defined`).
+           (check-data (select check-data-types check-data-sig)))
     ;; Part of it in a file of its own (`check-program-defs.fx`), made of what
     ;; it is given.
     (let ((check-program-defs
@@ -178,6 +181,29 @@
                                                    (k-show-ty (extract (car found) 1)))
                                    (k-top-start form) (k-top-end form))))))))
       (begin (each ns) (kept ns)))))
+;; What a global `k-relied-defined` refuses is, after its name.
+(define k-relied-message string
+  (string-append " is read by a procedure that may cross into a process, "
+                 "so it must hold what may cross, and a "))
+;; Each global `form` defines, `ns`, that a procedure found transmissible
+;; reads (`k-relied`), holding what may cross into a process; else an error
+;; at the definition. So a check that read a global not yet defined (a knot
+;; of cells, `run/icells.fx`) is finished where it is, and one defined is
+;; held to it if defined again (the user's, 2026-12-02; the Rust checker's
+;; `relied_defined`).
+(define k-relied-defined (->* (top k-names) unit)
+  (lambda (form ns)
+    (if (null? ns)
+        #u
+        (let* ((n (car ns)) (t (k-lookup-raw n))
+               (why (if (and (>= t 0) (k-relied? n))
+                        ((with check-data k-untransmissible) t nil nil)
+                        "")))
+          (if (string=? why "")
+              (k-relied-defined form (cdr ns))
+              (k-fail (k-cat5 (k-quote (symbol->string n)) k-relied-message
+                              (k-show-ty t) " is not: " why)
+                      (k-top-start form) (k-top-end form)))))))
 ;; Whether `t` is a procedure, under any `poly`.
 (define k-procedure? (->* (int) bool)
   (lambda (t)
@@ -376,6 +402,7 @@
            (kept (if (get k-show-lines) (k-keep-atree!) #u))
            (lines (k-top-lines form))
            (knot (k-no-reaching-itself form ns))
+           (relied (k-relied-defined form ns))
            (assigns (and (not (null? olds)) (k-fits-old? olds)))
            (recorded (k-record form ns))
            (ran (k-note-run form assigns)))
@@ -660,7 +687,8 @@
   (lambda (standard forms rep)
     (let ((r (let* ((k-at-now (k-now))
                     (k-caught (prompt k-tag
-                                (begin (k-reset) (set k-broken-began (get k-broken))
+                                (begin (k-reset) (set k-relied nil)
+                                       (set k-broken-began (get k-broken))
                                        (set k-syscall-expanding 0)
                                        (k-standard standard k-define-family)
                                        (set k-std-dscope (get k-dscope))
@@ -771,7 +799,7 @@
   (->* (k-tops symbol (bytevectorof @t)) (productof (1 k-result) (2 string) (3 (bytevectorof @t))))
   (lambda (forms n rep)
     (let* ((mark (k-mark)) (defs (k-defs-snapshot)) (broken (get k-broken)) (runs (get k-runs))
-           (uses (get k-last-uses)) (deferring (get k-defer-reruns))
+           (uses (get k-last-uses)) (deferring (get k-defer-reruns)) (relied (get k-relied))
            (r (begin (set k-defer-reruns #t) (check-more-with forms rep)))
            (found (tagcase r (k-ok (ls) (k-lookup n)) (else y -1)))
            (t (if (< found 0) "" (k-show-ty-whole found)))
@@ -779,7 +807,7 @@
            ;; (`docs/research/heap-types.md`, step 4); empty if none.
            (tr (if (< found 0) (the (bytevectorof @t) (make-bytevector 0 0)) (k-try-rep found))))
       (begin (k-unbind-to mark) (k-defs-restore! defs) (set k-broken broken) (set k-runs runs)
-             (set k-last-uses uses) (set k-defer-reruns deferring)
+             (set k-last-uses uses) (set k-defer-reruns deferring) (set k-relied relied)
              (product (1 r) (2 t) (3 tr))))))
 ;; Type `t` as a rep, if a rep takes it and it names no variable; else
 ;; empty.
@@ -804,6 +832,7 @@
 (define k-stage-broken (ref (listof k-break acyclic) @t) (new nil))
 (define k-stage-uses (ref k-names @t) (new nil))
 (define k-stage-dscope (ref k-scope @t) (new nil))
+(define k-stage-relied (ref (listof symbol acyclic) @t) (new nil))
 (define check-staged (->* (syns-a k-tops (bytevectorof @t)) k-result)
   (lambda (standard forms rep)
     (begin
@@ -813,7 +842,7 @@
                  (set k-stage-base (get k-ntys))))
       (set k-stage-mark (k-mark)) (set k-stage-defs (k-defs-snapshot))
       (set k-stage-broken (get k-broken)) (set k-stage-uses (get k-last-uses))
-      (set k-stage-dscope (get k-dscope))
+      (set k-stage-dscope (get k-dscope)) (set k-stage-relied (get k-relied))
       (set k-checking-staged #t)
       (check-more-with forms rep))))
 ;; What the stage `check-staged` checked last bound, undone.
@@ -821,7 +850,8 @@
   (lambda ()
     (begin (k-unbind-to (get k-stage-mark)) (k-defs-restore! (get k-stage-defs))
            (set k-broken (get k-stage-broken)) (set k-runs nil)
-           (set k-last-uses (get k-stage-uses)) (set k-dscope (get k-stage-dscope)))))
+           (set k-last-uses (get k-stage-uses)) (set k-dscope (get k-stage-dscope))
+           (set k-relied (get k-stage-relied)))))
 
 ;; For a driver (a session on the evaluator, `sessions26.rs`): what the
 ;; last check runs (`checked-tops`), each by the first name it defines

@@ -154,7 +154,7 @@ struct Kept {
     hoisted: usize,
     files_read: u32,
     mark: crate::ast::ArenaMark,
-    lens: [usize; 25],
+    lens: [usize; 26],
     scoped: (u32, usize, usize, usize, usize),
     hidden: Option<((usize, usize), (usize, usize))>,
 }
@@ -176,7 +176,7 @@ fn every_field_placed(c: &Checker) {
         checked_call: _, skolems: _, to_end_sizes: _, module_vars: _, module_anchors: _, module_paths: _, anchored_vars: _, path_steps: _, path_members: _, abstract_funs: _, effect_selects: _,
         with_effect_fallback: _, subst_keep: _, select_map: _, param_map: _, member_map: _, size_facts: _, operator_at: _,
         hidden: _, form_began: _, shared_loads: _, shared_files: _, reading_deps: _, loading: _, include_scope: _, run_items: _, with_depth: _, shared_globals: _, staged: _, hoisted: _,
-        loaded: _, in_built_in: _, load_sites: _, files_read: _, load_defs: _, macro_files: _, ahead: _, ahead_filled: _, hazard_modules: _,
+        loaded: _, in_built_in: _, load_sites: _, files_read: _, load_defs: _, macro_files: _, ahead: _, ahead_filled: _, relied: _, hazard_modules: _,
         hazard_items: _, broken: _, defs: _, outdated: _, poly_chain: _, inst_for: _,
         // The macros defined, as the forms are read, before any is checked
         // (`expand_forms`): a form tried and thrown away has defined none.
@@ -451,6 +451,28 @@ impl Checker {
     /// (the user's, 2026-10-31: an exemption for a first definition held
     /// only while every write that could tie a knot to it was checked, and
     /// one was not, `kept_reading`'s).
+    /// Each global `top` defines that a procedure found transmissible reads
+    /// (`relied`), holding what may cross into a process; else an error at
+    /// the definition. So a check that read a global not yet defined (a
+    /// knot of cells, `run/icells.fx`) is finished where it is, and one
+    /// defined is held to it if defined again (the user's, 2026-12-02:
+    /// "Deferring the static check to the end of the definitions that form
+    /// the cycle"; `k-relied-defined`).
+    fn relied_defined(&self, top: &Top, span: fixpt_read::Span) -> R<()> {
+        let group: Vec<(Sym, TyId)> = match top {
+            Top::Define { name, ty, .. } => vec![(*name, *ty)],
+            Top::DefineRec { bindings, .. } => bindings.iter().map(|(n, t, _)| (*n, *t)).collect(),
+            _ => return Ok(()),
+        };
+        for (n, t) in group {
+            if self.relied.borrow().contains(&n) && let Some(why) = self.untransmissible(t) {
+                let n = self.interner.name(n);
+                return Err(FxError::at(span, format!("`{n}` is read by a procedure that may cross into a process, so it must hold what may cross, and a {} is not: {why}", self.show_ty(t))));
+            }
+        }
+        Ok(())
+    }
+
     fn no_reaching_itself(&self, top: &Top, span: fixpt_read::Span) -> R<()> {
         let group: Vec<(Sym, TyId)> = match top {
             Top::Define { name, ty, .. } => vec![(*name, *ty)],
@@ -2163,7 +2185,7 @@ impl Checker {
                     Some("define*") => self.sharing(items, |c| c.define(form.span(), items, true)),
                     _ => self.define_rec(form.span(), items),
                 }?;
-                if let Err(e) = self.no_reaching_itself(&top, form.span()) {
+                if let Err(e) = self.no_reaching_itself(&top, form.span()).and_then(|()| self.relied_defined(&top, form.span())) {
                     self.rollback(mark);
                     return Err(e);
                 }
@@ -2921,6 +2943,7 @@ impl Checker {
                 self.hazard_items.len(),
                 self.loading.len(),
                 self.reading_deps.len(),
+                self.relied.borrow().len(),
             ],
             scoped: (self.expanding, self.closure_depth, self.include_scope, self.with_depth, self.in_built_in),
             hidden: self.hidden,
@@ -2946,7 +2969,8 @@ impl Checker {
         self.load_sites.retain(|f, _| f.0 <= k.files_read + 1000);
         let m = k.mark;
         self.loaded.retain(|e, _| m.has_exp(*e));
-        let [lifetimes, freezing, recursive, knots, spin_why, generatives, transparent, inside, conversions, lemmas, certified, certified_nats, certified_lengths, narrowed, path_narrowed, pending_unions, skolems, effect_selects, size_facts, ahead, ahead_filled, hazard_modules, hazard_items, loading, reading_deps] = k.lens;
+        let [lifetimes, freezing, recursive, knots, spin_why, generatives, transparent, inside, conversions, lemmas, certified, certified_nats, certified_lengths, narrowed, path_narrowed, pending_unions, skolems, effect_selects, size_facts, ahead, ahead_filled, hazard_modules, hazard_items, loading, reading_deps, relied] = k.lens;
+        self.relied.borrow_mut().truncate(relied);
         self.lifetimes.truncate(lifetimes);
         self.freezing.truncate(freezing);
         self.recursive.truncate(recursive);

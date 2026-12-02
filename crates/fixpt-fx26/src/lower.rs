@@ -508,6 +508,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("array-set!", "%fx26-array-set!", false),
     ("array-length", "%fx26-array-length", false),
     ("make-icell", "%fx26-make-icell", false),
+    ("%processes:make-local-icell", "%fx26-make-icell", false),
     ("icell-put!", "%fx26-icell-put!", false),
     ("icell-get", "%fx26-icell-get", false),
     ("flush", "%fx26-flush", false),

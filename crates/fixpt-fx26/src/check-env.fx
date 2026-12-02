@@ -137,7 +137,7 @@
          '%processes:process-output-event '%processes:process-exit-event
          '%processes:process-news-event
          '%processes:self
-         '%processes:spawn-monitored
+         '%processes:spawn-monitored '%processes:make-local-icell
          ;; What a syscall's declaration expands into
          ;; (`docs/research/syscalls.md`).
          '%syscall-require '%syscall0 '%syscall1 '%syscall2 '%syscall3 '%syscall4 '%syscall5
@@ -454,6 +454,26 @@
 ;; Bind `n`, at top level, to a value of type `t`: a global.
 (define k-bind-global (->* (symbol int) unit)
   (lambda (n t) (begin (k-bind n t) (k-note-global n))))
+;; The type of the newest binding of `n` that is a global's, though a local
+;; of its name be bound inside it; -1 if none (the Rust checker's
+;; `global_binding_type`).
+(define k-global-binding-type (->* (symbol) int)
+  (lambda (n) (k-first-flagged (table-ref (get k-env) n nil) (table-ref (get k-global) n nil))))
+(define k-first-flagged (->* (k-stack (listof bool acyclic)) int)
+  (lambda (ts fs)
+    (cond ((or (null? ts) (null? fs)) -1)
+          ((car fs) (car ts))
+          (else (k-first-flagged (cdr ts) (cdr fs))))))
+;; The globals whose binding a procedure found transmissible reads, relied
+;; on to hold what may cross into a process: each definition of one, then
+;; or later, must (`check-program.fx`'s `k-relied-defined`; the Rust
+;; checker's `relied`).
+(define k-relied (ref (listof symbol acyclic) @t) (new nil))
+(define k-relied? (->* (symbol) bool) (lambda (g) (k-in-names? g (get k-relied))))
+(define k-in-names? (->* (symbol (listof symbol acyclic)) bool)
+  (lambda (g gs) (and (not (null? gs)) (or (symbol=? g (car gs)) (k-in-names? g (cdr gs))))))
+(define k-note-relied! (->* (symbol) unit)
+  (lambda (g) (if (k-relied? g) #u (set k-relied (cons g (get k-relied))))))
 ;; Whether the binding `n` names is a global's.
 (define k-global? (->* (symbol) bool)
   (lambda (n) (let ((st (table-ref (get k-global) n nil))) (and (not (null? st)) (car st)))))

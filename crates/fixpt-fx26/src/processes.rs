@@ -356,7 +356,7 @@ impl Checker {
             Ty::Named { which: INBOX_INDEX, args } if matches!(&args[..], [_, D::Region(Region::Var(v))] if bound.contains(v)) => None,
             Ty::Named { which: INBOX_INDEX, .. } => Some("a process's own mailbox, which only it may take from".to_string()),
             Ty::Subr { effect, params, result, .. } => self
-                .crossing_effect(&effect, bound)
+                .crossing_effect(&effect, seen, bound)
                 .map(|a| format!("a procedure that has {}", self.show_effect(&Effect::atom(a))))
                 .or_else(|| params.iter().chain([&result]).find_map(|p| self.untransmissible_in(*p, seen, bound))),
             Ty::Poly { binders, body } => {
@@ -372,14 +372,15 @@ impl Checker {
 
     /// The first atom of `e` that a procedure crossing into a process may
     /// not have, if any: one on a region that is not its own, but for
-    /// sending, filling or awaiting an I-cell, reading globals' bindings or
-    /// frozen data in the heap; any I/O, `spin` and `nondet`; and what is on
-    /// a binder in `bound`, which its caller gives.
-    fn crossing_effect(&self, e: &Effect, bound: &[DVar]) -> Option<Atom> {
+    /// sending, filling or awaiting an I-cell, reading the binding of a
+    /// global of a transmissible type or frozen data in the heap; any I/O,
+    /// `spin` and `nondet`; and what is on a binder in `bound`, which its
+    /// caller gives.
+    fn crossing_effect(&self, e: &Effect, seen: &mut crate::ast::TySet, bound: &[DVar]) -> Option<Atom> {
         e.0.iter().copied().find(|a| {
             !(match *a {
                 Atom::Var(v) => bound.contains(&v),
-                _ => self.crossing_atom(*a) || a.region().is_some_and(|r| matches!(r, Region::Var(v) if bound.contains(&v))),
+                _ => self.crossing_atom_in(*a, seen) || a.region().is_some_and(|r| matches!(r, Region::Var(v) if bound.contains(&v))),
             })
         })
     }
@@ -404,9 +405,28 @@ impl Checker {
     }
 
     pub(crate) fn crossing_atom(&self, a: Atom) -> bool {
+        self.crossing_atom_in(a, &mut Default::default())
+    }
+
+    /// `crossing_atom`, the types `seen` already being found transmissible
+    /// (a procedure that reads its own global's binding, recursive).
+    fn crossing_atom_in(&self, a: Atom, seen: &mut crate::ast::TySet) -> bool {
         match a {
+            // A global's binding, only if what it holds may cross: a
+            // procedure reaching a global no process may hold is no more
+            // transmissible than one holding it (kayak's question, the
+            // user's rule, 2026-12-02). Any global's, `@globals`, never.
+            // One not yet defined is relied on to be, when it is
+            // (`relied_defined`), as one defined is if defined again.
+            Atom::Read(Region::Global(g)) => {
+                if !self.relied.borrow().contains(&g) {
+                    self.relied.borrow_mut().push(g);
+                }
+                self.global_binding_type(g).is_none_or(|t| self.untransmissible_in(t, seen, &mut Vec::new()).is_none())
+            }
+            Atom::Read(Region::Globals) => false,
             Atom::Send(_) | Atom::Init(_) | Atom::Await(_) | Atom::Io(_) | Atom::Spin | Atom::Nondet | Atom::Stage => true,
-            Atom::Read(r) => r.is_globals() || matches!(r, Region::Frozen(None, _)),
+            Atom::Read(r) => matches!(r, Region::Frozen(None, _)),
             Atom::Alloc(r) => matches!(r, Region::Const(_) | Region::Heap),
             // Made in the heap, as an allocation there is.
             Atom::Gensym => true,

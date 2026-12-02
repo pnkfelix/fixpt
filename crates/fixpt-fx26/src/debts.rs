@@ -55,7 +55,7 @@ impl Unit {
 /// Standard operations that are not `pure` but cannot fail: the store's,
 /// the I/O primitives' (a failure a value), control's that always return.
 const FAIL_FREE: &[&str] = &[
-    "new", "get", "set", "make-icell", "write-out", "write-err", "read-line", "read-byte", "stdin-ready?", "terminal-raw",
+    "new", "get", "set", "make-icell", "%processes:make-local-icell", "write-out", "write-err", "read-line", "read-byte", "stdin-ready?", "terminal-raw",
     "terminal-restore", "terminal-size", "read-file", "type-at", "process-start", "process-output", "process-status", "process-write",
     "process-close-input", "process-signal", "process-exit", "process-news", "file-info", "read-symlink", "get-environment-variable", "list-dir", "write-file", "write-file-unflushed", "clock", "args",
     "sleep-until", "exit", "list", "length", "array-length", "bytevector-length", "flatarray-length", "string->list", "int->string",

@@ -38,7 +38,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("rnew", "(poly ((p place) (r region p)) (poly ((t type)) (subr (maxeff (alloc r) (alloc p)) ((place p) t) (ref t r))))"),
     ("rmake-array", "(poly ((p place) (r region p)) (poly ((t type)) (subr (maxeff (alloc r) (alloc p)) ((place p) int t) (arrayof t r))))"),
     ("rmake-string", "(poly ((p place) (r region p)) (subr (maxeff (alloc r) (alloc p)) ((place p) int char) (stringof r)))"),
-    ("rmake-icell", "(poly ((p place) (r region p)) (poly ((t type)) (subr (maxeff (alloc r) (alloc p)) ((place p)) (icell t r))))"),
+    ("rmake-icell", "(poly ((p place) (r region p)) (poly ((t sendable)) (subr (maxeff (alloc r) (alloc p)) ((place p)) (icell t r))))"),
     ("car", "(poly ((r region)) (poly ((t1 type) (t2 type)) (subr (read r) ((oneof nil (pairof t1 t2 r))) t1)))"),
     ("cdr", "(poly ((r region)) (poly ((t1 type) (t2 type)) (subr (read r) ((oneof nil (pairof t1 t2 r))) t2)))"),
     // The identity, which the native convention's compiler declines: a
@@ -656,7 +656,13 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // I-cells: written once, read after (docs/research/recursion-and-initialization.md).
     // A read waits for the write, so it is ordered after writes to the
     // region (`await`), but not after other reads.
-    ("make-icell", "(poly ((r region)) (poly ((t type)) (subr (alloc r) () (icell t r))))"),
+    // An I-cell holds only what may cross into a process, whether or not
+    // it ever does (kayak's docs/requests/fixpt-icell-sendable.md, the
+    // user's, 2026-12-02): so no cell need be shared but of what is.
+    ("make-icell", "(poly ((r region)) (poly ((t sendable)) (subr (alloc r) () (icell t r))))"),
+    // A cell of anything, which never crosses: the scheduler's own (`par`,
+    // `race`, `attempt`) and the evaluator's. Built in only.
+    ("%processes:make-local-icell", "(poly ((r region)) (poly ((t type)) (subr (alloc r) () (icell t r))))"),
     // Every I-cell write of the task's seen by every task (`docs/fx26.md`,
     // "When a write is seen: `flush`"): its own effect, so no compiler
     // drops a call of it, or moves it before a write.

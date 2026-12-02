@@ -725,6 +725,12 @@ pub struct Checker {
     /// each other in any order; and those filled, to check once all are.
     pub(crate) ahead: Vec<(Sym, TyId)>,
     pub(crate) ahead_filled: Vec<(TyId, fixpt_read::Span)>,
+    /// The globals whose binding a procedure found transmissible reads
+    /// (`processes.rs`'s `crossing_atom_in`), relied on to hold what may
+    /// cross: each definition of one, now or later, must (`relied_defined`).
+    /// Noted where transmissibility is asked, which reads the checker
+    /// alone, so in a cell; put back with a form refused.
+    pub(crate) relied: std::cell::RefCell<Vec<Sym>>,
     /// What checking proved about each expression, for lowering to carry.
     pub facts: NodeFacts,
     /// While a module's order is checked (`crate::modorder`): each earlier
@@ -1657,6 +1663,7 @@ impl Checker {
             macro_files: 0,
             base_dir: None,
             ahead: Vec::new(),
+            relied: Default::default(),
             ahead_filled: Vec::new(),
             facts: NodeFacts::default(),
             hazard_modules: Vec::new(),
@@ -2591,6 +2598,12 @@ impl Checker {
     /// (`standard_type`): for the expander written in FX-26.
     pub fn standard_names(&self) -> Vec<String> {
         (0..self.standard_len).map(|i| self.interner.name(self.env[i].0).to_string()).collect()
+    }
+
+    /// The type of the binding of global `s`, the newest, though a local
+    /// of its name be bound inside it.
+    pub(crate) fn global_binding_type(&self, s: Sym) -> Option<TyId> {
+        self.env.positions(s).find(|i| self.global_slots.contains(i)).map(|i| self.env[i].1)
     }
 
     pub fn global_type(&self, s: Sym) -> Option<TyId> {

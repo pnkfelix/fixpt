@@ -252,6 +252,11 @@
    (val k-globals-effects (ref bool @t))
    (val k-checking-staged (ref bool @t))
    (val k-global? (subr (maxeff (read @globals) (read @t) spin) (symbol) bool))
+   (val k-global-binding-type (subr (maxeff (read @globals) (read @t) spin) (symbol) int))
+   (val k-relied (ref (listof symbol acyclic) @t))
+   (val k-relied? (subr (maxeff (read @globals) (read @t) spin) (symbol) bool))
+   (val k-note-relied!
+        (subr (maxeff (read @globals) (read @t) (write @t) (alloc @t) spin) (symbol) unit))
    (val k-fixed? (subr (maxeff (read @globals) (read @t) spin) (symbol) bool))
    (val k-module-vars (ref k-ids @t))
    (val k-bound-depth (subr (maxeff (read @globals) (read @t) spin) (symbol) int))

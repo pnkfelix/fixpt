@@ -554,4 +554,8 @@
        (case n
          (("%macros:expand-procedural") "%fx26-expand-procedural")
          (else "")))
+      ((27)
+       (case n
+         (("%processes:make-local-icell") "%fx26-make-icell")
+         (else "")))
       (else "")))))

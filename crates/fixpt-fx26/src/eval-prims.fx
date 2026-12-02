@@ -245,7 +245,7 @@
       (else y (efail-expected "an i-cell")))))
 
 (define ev-make-icell (->* () val)
-  (lambda () (o-icell (the (icell val @v) (make-icell)))))
+  (lambda () (o-icell (the (icell val @v) (%processes:make-local-icell)))))
 
 ;; What the scheduler (`fx26:processes.fx`, which a program's processes
 ;; and `par` load, and this runs) asks of the runtime, `%sched`'s operation
@@ -648,6 +648,7 @@
       (prim! 'get (lambda (xs) (get (as-ref (ev-arg xs 0)))))
       (prim! 'set (lambda (xs) (begin (set (as-ref (ev-arg xs 0)) (ev-arg xs 1)) the-unit)))
       (prim! 'make-icell (lambda (xs) (ev-make-icell)))
+      (prim! '%processes:make-local-icell (lambda (xs) (ev-make-icell)))
       (prim! 'flush (lambda (xs) (begin (flush) the-unit)))
       (prim! '%sched (lambda (xs) (ev-sched xs)))
       (prim! 'make-array (lambda (xs) (ev-make-array (ev-arg xs 0) (ev-arg xs 1))))

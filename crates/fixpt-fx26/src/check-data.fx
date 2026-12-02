@@ -14,7 +14,8 @@
        (check-expect-types (load-module "fx26:check-expect-types.fx"))
        (check-effects-types (load-module "fx26:check-effects-types.fx"))
        (check-subst-types (load-module "fx26:check-subst-types.fx"))
-       (check-sub-env-types (load-module "fx26:check-sub-env-types.fx")))
+       (check-sub-env-types (load-module "fx26:check-sub-env-types.fx"))
+       (check-env-types (load-module "fx26:check-env-types.fx")))
   ;; What it is given: the modules of the files before it that it uses.
   (lambda ((check-types (select check-types-types check-types-sig))
            (check-print (select check-print-types check-print-sig))
@@ -22,7 +23,8 @@
            (check-effects (select check-effects-types check-effects-sig))
            (check-subst (select check-subst-types check-subst-sig))
            (check-print-parts (select check-print-parts-types check-print-parts-sig))
-           (check-sub-env (select check-sub-env-types check-sub-env-sig)))
+           (check-sub-env (select check-sub-env-types check-sub-env-sig))
+           (check-env (select check-env-types check-env-sig)))
     (module
 
 ;; The types it uses of the files before it.
@@ -34,6 +36,8 @@
 ;; Data, and what a wider bloblet type may forget: `check-sub-env.fx`'s,
 ;; which the subtype test, before this file, asks.
 (import check-sub-env k-data-place k-data-var-place k-is-data? k-is-data-at?)
+;; A global's type, for whether reading its binding may cross.
+(import check-env k-global-binding-type k-note-relied!)
 
 (define k-region-in? (->* (k-regions k-region) bool)
   (lambda (rs q) (and (not (null? rs)) (or (k-region=? (car rs) q) (k-region-in? (cdr rs) q)))))
@@ -154,7 +158,7 @@
                 (ty-icell (x r) (k-untransmissible x seen bound))
                 (ty-named (w ds) (k-named-untransmissible w ds t bound))
                 (ty-subr (e ps res cv spc)
-                  (let ((bad (k-crossing-bad e bound)))
+                  (let ((bad (k-crossing-bad e seen bound)))
                     (if (null? bad)
                         (k-ids-untransmissible (k-snoc ps res) seen bound)
                         (string-append "a procedure that has " (k-show-effect bad)))))
@@ -215,32 +219,45 @@
 
 ;; Whether atom `a` is one a process may have that is seen outside it: a
 ;; send, a fill or an await, I/O, `spin`, `nondet`, `stage`, a gensym
-;; made, a flush, reading globals'
-;; bindings or data frozen in the heap, allocating at a region that is no
-;; place (a constant, or the heap) (the Rust checker's `crossing_atom`).
-(define k-crossing-atom? (->* (k-atom) bool)
-  (lambda (a)
+;; made, a flush, reading the binding of a global of a transmissible type
+;; (never `@globals`, any global's) or data frozen in the heap, allocating
+;; at a region that is no place (a constant, or the heap) (the Rust
+;; checker's `crossing_atom`).
+(define k-crossing-atom? (->* (k-atom) bool) (lambda (a) (k-crossing-atom-in? a nil)))
+;; The same, the types `seen` taken to be transmissible (a procedure that
+;; reads its own global's binding, recursive).
+(define k-crossing-atom-in? (->* (k-atom k-ids) bool)
+  (lambda (a seen)
     (tagcase a
       (a-send (r) #t) (a-init (r) #t) (a-await (r) #t) (a-io (k) #t) (a-spin () #t) (a-nondet () #t)
       (a-stage () #t) (a-gensym () #t) (a-flush () #t)
       (a-read (r)
-        (tagcase r (r-global (g) #t) (r-globals () #t) (r-frozen (p f) (< p 0)) (else y #f)))
+        (tagcase r
+          ;; A global's binding, only if what it holds may cross (kayak's
+          ;; question, the user's rule, 2026-12-02).
+          ;; One not yet defined is relied on to be, when it is
+          ;; (`k-relied-defined`), as one defined is if defined again.
+          (r-global (g)
+            (let ((t (begin (k-note-relied! g) (k-global-binding-type g))))
+              (or (< t 0) (string=? (k-untransmissible t seen nil) ""))))
+          (r-frozen (p f) (< p 0))
+          (else y #f)))
       (a-alloc (r) (tagcase r (r-const (n) #t) (r-heap () #t) (else y #f)))
       (else y #f))))
 ;; The first atom of `e` a procedure crossing into a process may not have,
 ;; alone in an effect; none if none: what is on a binder in `bound`, which
 ;; its caller gives, it may.
-(define k-crossing-bad (->* (k-eff k-ids) k-eff)
-  (lambda (e bound)
+(define k-crossing-bad (->* (k-eff k-ids k-ids) k-eff)
+  (lambda (e seen bound)
     (cond ((null? e) nil)
           ((let ((a (car e)))
              (tagcase a
                (a-var (v) (k-has-id? bound v))
-               (else y (or (k-crossing-atom? a)
+               (else y (or (k-crossing-atom-in? a seen)
                            (tagcase (k-atom-region a)
                              (r-var (v) (and (k-has-region? a) (k-has-id? bound v)))
                              (else z #f))))))
-           (k-crossing-bad (cdr e) bound))
+           (k-crossing-bad (cdr e) seen bound))
           (else (k-one (car e))))))
 
 ;; `sendable` binder `v`, as `m` solves it, takes only what may be sent to a

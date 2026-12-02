@@ -194,7 +194,7 @@
          (check-data
           ((load-input "fx26:check-data.fx")
            check-types check-print check-expect check-effects
-           check-subst check-print-parts check-sub-env))
+           check-subst check-print-parts check-sub-env check-env))
          ;; The checker, bounds on type binders.
          (check-bounds
           ((load-input "fx26:check-bounds.fx")
@@ -315,7 +315,7 @@
            check-terminate check-print check-letrec check-read
            check-expect check-modules check-modorder check-subst
            check-synth check-module-rules check-subtype parser-module check-modules-read
-           check-print-parts check-reps check-test-facts))
+           check-print-parts check-reps check-test-facts check-data))
          ;; The object layout, generated from the heap's table.
          (layout (load-module "fx26:layout.fx"))
          ;; The standard operations, generated from the lowering's table.

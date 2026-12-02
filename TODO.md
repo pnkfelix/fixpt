@@ -10153,3 +10153,47 @@ Test: `fasl.rs`, `an_imported_member_that_reads_a_field_keeps_its_caller_native`
 (`fixpt-cli/tests/programs/member-extract/`): from source and from the
 `.fasl`, no note, nothing on standard output.
 
+
+## 332. kayak's `docs/requests/fixpt-icell-sendable.md`: every I-cell of what may cross, and a procedure reading a global that may not is not transmissible (2026-12-02, the user's decisions)
+
+kayak will run processes on several workers, each with a heap of its own,
+cells and mailboxes in a heap they share. With a cell that never crosses
+free to hold an array, that heap would hold objects written again, and
+need a barrier on every store into them.
+- **Every I-cell holds what is transmissible.** `make-icell` and
+  `rmake-icell` bind `t` as `sendable` (both checkers' standard types).
+  The scheduler's own cells, of anything (`par`, `race`, `attempt`,
+  `attempt-within`), and the evaluator's, are
+  `%processes:make-local-icell`'s, built in only (lowered as
+  `make-icell` is).
+- **A global's binding read crosses only if the global may** (kayak's
+  question 3, the user's rule: "a procedure that reads a non-sendable
+  global is also not sendable"). `(read (globals g))` is a crossing atom
+  only if `g`'s binding (the global's, under any local of its name) holds
+  what is transmissible; `(read @globals)`, any global's, never (the user:
+  variants of `@globals` restricted to sendable globals, "fine to start
+  without"). Before, a process reached a global array through a global
+  procedure, took its length, moved it into a cell (probes, 2026-12-02).
+- **A global not yet defined is relied on, not refused** (the user's:
+  "Deferring the static check to the end of the definitions that form the
+  cycle", lest code be refused "because some of its obligations were not
+  yet evaluatable"). A check that reads `(globals g)` records `g`
+  (`relied`, `k-relied`); each `define`, `define*` or `define-rec` of a
+  relied-on global, then or later, must be transmissible, else an error
+  at it (`relied_defined`, `k-relied-defined`). So `run/icells.fx`'s knot
+  checks, and a global redefined is held to what it was relied on for.
+  Put back with a refused form (`keep`/`put_back`; `check-try`, stages).
+- **Measured** (`fixpt check` over our and kayak's snapshot's 3,664 test
+  programs, before and after): two refused, both kayak's, both the ones
+  its request named (`kc/tasks/icell-kinds.fx`,
+  `kc/heap/tasks-shared-writes-large.fx`); none else; none accepted anew.
+  The same sweep found `fixpt check` panicking on `datumof` (11b93cca).
+- Not yet: a `define-syscall`'s definitions are not checked against the
+  relied-on globals in the Rust checker (the FX-26 checker's go through
+  `k-defining`), so a syscall named like a relied-on global would make
+  the two disagree; a syscall's procedure is transmissible, so neither
+  would refuse.
+Tests: `processes/reads-array-global.fx`, `reads-any-global.fx`,
+`reads-int-global.fx`, `icell-array.fx`, `relied-defined-later.fx`,
+`relied-redefined.fx`; `run/icells.fx`. `docs/fx26.md`, "What a process
+may hold".
