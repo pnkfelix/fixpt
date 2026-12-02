@@ -797,6 +797,7 @@
               ((#\u #\U) (read-bytes start cur))
               ((#\L #\l)
                (if (fx26?) (read-tagged start cur) (unknown-hash cur start (char-string c))))
+              ((#\r) (if (fx26?) (raw-open start (advance cur) 0) (unknown-hash cur start "r")))
               ((#\b #\B #\o #\O #\d #\D #\x #\X #\e #\E #\i #\I) (read-atom-from cur start "#"))
               (else
                (cond ((and (char=? c #\%) (fx26?)) (read-fx-module cur start))
@@ -827,6 +828,37 @@
                             start
                             (cur-pos (cdr r)) 0)
                        (cdr r))))))))
+  ;; FX-26's raw string, `#r"…"`, `#r#"…"#`, …: its text as written, no
+  ;; escape in it, to the first `"` and as many `#` as it opened with (the
+  ;; Rust reader's `read_raw`). `cur` past the `r` and `n` `#`s.
+  (raw-open (->* (int cursor int) result)
+    (lambda (start cur n)
+      (case (cur-char cur)
+        ((#\#) (raw-open start (advance cur) (+ n 1)))
+        ((#\")
+         (let ((data (cur-data cur)) (pos (+ (cur-pos cur) 1)))
+           (raw-run start n data (next-char pos data) pos nil)))
+        (else (fail cur "expected `\"` after `#r` and its `#`s")))))
+  ;; Character `c` at `pos` in hand, the text so far `acc`, newest first.
+  ;; Nothing is read past the closing `#`, which may end the input.
+  (raw-run (->* (int int syns char int chars) result)
+    (lambda (start n data c pos acc)
+      (cond ((not (char=? c #\"))
+             (raw-run start n data (next-char (+ pos 1) data) (+ pos 1) (cons c acc)))
+            ((= n 0) (raw-done start data (+ pos 1) acc))
+            (else (raw-close start n data (next-char (+ pos 1) data) (+ pos 1) 0 acc)))))
+  ;; After a `"` and `k` of the `n` `#`s, `c` at `pos` in hand: the end, or
+  ;; the `"` and those `#`s text.
+  (raw-close (->* (int int syns char int int chars) result)
+    (lambda (start n data c pos k acc)
+      (cond ((not (char=? c #\#)) (raw-run start n data c pos (raw-hashes k (cons #\" acc))))
+            ((= (+ k 1) n) (raw-done start data (+ pos 1) acc))
+            (else (raw-close start n data (next-char (+ pos 1) data) (+ pos 1) (+ k 1) acc)))))
+  (raw-done (->* (int syns int chars) result)
+    (lambda (start data end acc)
+      (cons (atom (acc->string acc) start end 0) (make-cursor nil end data nil))))
+  (raw-hashes (->* (int chars) chars)
+    (lambda (k acc) (if (= k 0) acc (raw-hashes (- k 1) (cons #\# acc)))))
   ;; `#u8(…)`, or FX-26's `#u`, `#utf8"…"` or `#u8"…"`: `cur` at the `u`.
   (read-bytes (->* (int cursor) result)
     (lambda (start cur)

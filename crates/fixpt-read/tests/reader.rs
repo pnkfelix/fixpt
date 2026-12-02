@@ -5,7 +5,7 @@
 //! reason recorded, so a later "simplification" of the profile mechanism has to
 //! argue with the evidence.
 
-use fixpt_read::{Datum, Interner, Num, SourceMap, SyntaxProfile, Syntax, read_string, write_syntax};
+use fixpt_read::{Datum, FormStatus, Interner, Num, SourceMap, SyntaxProfile, Syntax, form_status, read_string, write_syntax};
 
 fn read(profile: SyntaxProfile, text: &str) -> (Vec<Syntax>, Interner) {
     let mut sources = SourceMap::new();
@@ -154,6 +154,18 @@ fn pipe_symbols_take_a_strings_escapes() {
     assert_eq!(names, ["xAy", "a|b", "n\nt\t", "qz"]);
     assert_eq!(show(SyntaxProfile::SCHEME, r"|n\nt\t\x1;\\|"), r"|n\nt\t\x1;\\|");
     assert!(err(SyntaxProfile::SCHEME, r"|a\x4g;|").contains("expected `;`"));
+}
+
+/// FX-26's raw strings (Rust's, the user's, 2026-12-02): the text as
+/// written, no escape in it, closed by `"` and as many `#` as opened.
+#[test]
+fn raw_strings_hold_their_text_as_written() {
+    let (forms, _) = read(SyntaxProfile::FX26, r###"#r"a\nb" #r#"say "hi""# #r##"x"#y"## #r"""###);
+    let texts: Vec<&str> = forms.iter().map(|f| f.as_str().unwrap()).collect();
+    assert_eq!(texts, ["a\\nb", "say \"hi\"", "x\"#y", ""]);
+    let incomplete = |t: &str| matches!(form_status(t, SyntaxProfile::FX26), FormStatus::Incomplete);
+    assert!(incomplete(r#"(f #r#"a" b)"#) && incomplete("#r\"") && !incomplete(r##"#r#"a"#"##));
+    assert!(err(SyntaxProfile::FX26, "#r#x").contains("expected `\"` after `#r`"));
 }
 
 #[test]

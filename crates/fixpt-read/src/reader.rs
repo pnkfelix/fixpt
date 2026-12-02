@@ -659,6 +659,7 @@ impl<'a, B: Build> Reader<'a, B> {
             't' | 'f' | 'T' | 'F' => self.read_boolean(start),
             'u' | 'U' => self.read_u(start),
             'L' | 'l' if self.profile.utf8_literals => self.read_tagged(start),
+            'r' if self.profile.utf8_literals => self.read_raw(start),
             'b' | 'B' | 'o' | 'O' | 'd' | 'D' | 'x' | 'X' | 'e' | 'E' | 'i' | 'I' => {
                 self.pos = start;
                 self.read_atom()
@@ -716,6 +717,31 @@ impl<'a, B: Build> Reader<'a, B> {
         let head = self.atom(head_span, Datum::Symbol(sym));
         let text = self.atom(self.span_from(text_start), Datum::Utf8(text));
         Ok(self.list(self.span_from(start), vec![head, text], None))
+    }
+
+    /// FX-26's raw string, `#r"…"`, `#r#"…"#`, …, `self` at the `r`: its
+    /// text exactly as written, no escape in it, up to the first `"` and as
+    /// many `#` as it opened with (Rust's raw strings; the user's,
+    /// 2026-12-02). A string, as `"…"` is.
+    fn read_raw(&mut self, start: usize) -> ReadResult<Out<B>> {
+        self.bump(); // `r`
+        let mut hashes = 0;
+        while self.peek() == Some('#') {
+            self.bump();
+            hashes += 1;
+        }
+        if self.peek() != Some('"') {
+            return Err(ReadError::at(self.here(), "expected `\"` after `#r` and its `#`s"));
+        }
+        self.bump();
+        let close = format!("\"{}", "#".repeat(hashes));
+        let Some(k) = self.src[self.pos..].find(&close) else {
+            self.pos = self.src.len();
+            return Err(ReadError::truncated(self.span_from(start), format!("unterminated raw string: no `{close}`")));
+        };
+        let text = self.src[self.pos..self.pos + k].to_string();
+        self.pos += k + close.len();
+        Ok(self.atom(self.span_from(start), Datum::Str(text)))
     }
 
     fn read_boolean(&mut self, start: usize) -> ReadResult<Out<B>> {
@@ -1160,6 +1186,26 @@ pub fn tokens(text: &str, profile: SyntaxProfile) -> Vec<Token> {
                         '\\' => i += 1,
                         '"' => break,
                         _ => {}
+                    }
+                }
+                TokenKind::Str
+            }
+            // A raw string, `#r"…"`, `#r#"…"#`: no escape in it.
+            '#' if profile.utf8_literals && at(i + 1) == Some('r') && matches!(at(i + 2), Some('"' | '#')) => {
+                i += 2;
+                let mut hashes = 0;
+                while at(i) == Some('#') {
+                    i += 1;
+                    hashes += 1;
+                }
+                if at(i) == Some('"') {
+                    i += 1;
+                    while let Some(c) = at(i) {
+                        i += 1;
+                        if c == '"' && (0..hashes).all(|k| at(i + k) == Some('#')) {
+                            i += hashes;
+                            break;
+                        }
                     }
                 }
                 TokenKind::Str

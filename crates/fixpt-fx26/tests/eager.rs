@@ -233,6 +233,9 @@ fn it_reads_fx26_as_the_rust_reader_does() {
         include_str!("programs/run/byte-strings.fx"),
         "(h #Limg\"a\\\"b\\n\" #l-x1\"\" (literal:x #utf8\"s\"))",
         include_str!("programs/run/tagged-literals.fx"),
+        r###"(h #r"a\b" #r#"say "hi" \n"# #r##"x"#"## #r"" #r"
+two lines")"###,
+        include_str!("programs/run/raw-strings.fx"),
         include_str!("programs/bidirectional/twice.fx"),
         include_str!("programs/run/marks-of.fx"),
         include_str!("programs/pldi89/c7.fx"),
