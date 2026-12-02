@@ -4,16 +4,15 @@
 //! of, a future version making it qualified; and `qualified`, the mark's
 //! spelling before keywords, refused saying so. Alike by the Rust checker
 //! (`eval`) and on a machine of the front end written in FX-26.
-use std::path::{Path, PathBuf};
+mod scratch;
+
+use scratch::Scratch;
 use std::process::Command;
 
 const FIXPT: &str = env!("CARGO_BIN_EXE_fixpt");
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("marks-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("made");
-    dir
+fn scratch(name: &str) -> Scratch {
+    Scratch::new(&format!("marks-{name}"))
 }
 
 /// `main.fx` run in a directory where `b.fx` is a file over `a.fx` with the

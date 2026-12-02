@@ -10093,3 +10093,23 @@ Tests: `dumps.rs`, `what_a_dump_keeps_is_written_and_found_after_a_resume`
 (`programs/dump/written-after.fx`, `found-after.fx`): each run, dumped,
 resumed, 0.
 
+## 330. `target/debug` grows without bound (the user's, 2026-12-02, filed)
+
+Measured 2026-12-02: `target/debug` 166 GB, of `target`'s 434 GB:
+`deps` 122 GB (17,989 files, 1,599 test executables), `incremental`
+35 GB (2,100 sessions, some 35 a crate), `examples` 3.4 GB. Cargo never
+deletes what a build superseded: a test binary's name carries a hash of
+how it is built (its dependencies, features such as `gc-stress`, flags),
+so a dependency added to a crate names every binary that depends on it
+anew, and the old one stays. `modules`'s test binary has copies from
+2026-10-10 to 2026-12-02, about two every few days; `fixpt`'s, 30
+(4.7 GB). Each is large because the dev profile keeps full debug
+information (`debuginfo=2`). `target/release` is 7.4 GB.
+- To reclaim: `target/debug` removed and built again (minutes, once), or
+  pruned by age (`cargo-sweep`, not installed, or `find` by mtime).
+- To slow it: the test profile's debug information `line-tables-only`
+  (backtraces keep their lines; a debugger sees fewer variables): the
+  user's call.
+- Not this: `target/tmp`, which tests' scratch directories filled
+  (258 GB, cleared the same day), a leak in the tests themselves, fixed.
+

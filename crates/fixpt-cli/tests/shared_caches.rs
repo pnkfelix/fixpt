@@ -9,6 +9,8 @@
 //! both. As the suites' steps go, a release prewarm first, the debug one
 //! compares (some 80 s); a debug prewarm first, a release one (some 12 s).
 
+mod scratch;
+
 use std::path::Path;
 
 const FIXPT: &str = env!("CARGO_BIN_EXE_fixpt");
@@ -19,9 +21,7 @@ fn a_debug_and_a_release_prewarm_make_the_same_caches() {
     let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
     // This profile's prewarm of the same sources, in a cache of its own: its
     // files by name, the same names as the shared cache's.
-    let own = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("shared-caches-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&own);
-    std::fs::create_dir_all(&own).expect("made");
+    let own = scratch::Scratch::new("shared-caches");
     let made_by = |name: &str| std::fs::read_to_string(shared.join(format!("{name}.made-by"))).ok();
     // Nothing of this build's the other profile made (its front end's caches,
     // named for the build): nothing to compare, and no prewarm.

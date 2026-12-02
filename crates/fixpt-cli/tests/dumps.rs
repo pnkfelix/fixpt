@@ -7,17 +7,19 @@
 //! one of its files has changed (one given, or one they load), as is a file
 //! that is no dump. The REPL dumps its session (`,dump IMAGE [START]`).
 
-use std::path::{Path, PathBuf};
+mod scratch;
+
+use scratch::Scratch;
+use std::path::Path;
 use std::process::Command;
 
 const FIXPT: &str = env!("CARGO_BIN_EXE_fixpt");
 const PROGRAMS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/dump");
 
-/// A directory of this test's own, with `tests/programs/dump`'s files in it.
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("dumps-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("made");
+/// A directory of this test's own, with `tests/programs/dump`'s files in
+/// it; removed if the test passes.
+fn scratch(name: &str) -> Scratch {
+    let dir = Scratch::new(&format!("dumps-{name}"));
     for e in std::fs::read_dir(PROGRAMS).expect("the programs").flatten() {
         std::fs::copy(e.path(), dir.join(e.file_name())).expect("copied");
     }

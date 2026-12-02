@@ -6,18 +6,18 @@
 //! same compiled as programs; a stale `.fasl` is said and its source
 //! loaded, and a program's `(compile-file "path")` makes one.
 
+mod scratch;
+
+use scratch::Scratch;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const FIXPT: &str = env!("CARGO_BIN_EXE_fixpt");
 const PROGRAMS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixpt-fx26/tests/programs");
 
-/// A directory of this test's own, empty.
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fasl-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("made");
-    dir
+/// A directory of this test's own, empty; removed if the test passes.
+fn scratch(name: &str) -> Scratch {
+    Scratch::new(&format!("fasl-{name}"))
 }
 
 /// `fixpt ARGS…` in `dir`, with `envs`: whether it succeeded, its output and
@@ -73,7 +73,7 @@ fn every_module_program_gives_the_same_from_fasls() {
     let runs: Vec<_> = chunks
         .into_iter()
         .map(|chunk| {
-            let dir = dir.clone();
+            let dir = dir.to_path_buf();
             std::thread::spawn(move || {
                 let (mut wrong, mut read) = (Vec::new(), 0);
                 for p in chunk {
@@ -114,7 +114,7 @@ fn programs_give_the_same_from_fasls() {
     let runs: Vec<_> = chunks
         .into_iter()
         .map(|chunk| {
-            let dir = dir.clone();
+            let dir = dir.to_path_buf();
             std::thread::spawn(move || {
                 let (mut wrong, mut read) = (Vec::new(), 0);
                 for p in chunk {

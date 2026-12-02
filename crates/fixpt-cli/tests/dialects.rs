@@ -6,6 +6,8 @@
 //! tests assert that the checker really runs — by requiring an inferred type
 //! and effect on the output, and by requiring an ill-typed program to fail.
 
+mod scratch;
+
 use std::process::Command;
 
 const FIXPT: &str = env!("CARGO_BIN_EXE_fixpt");
@@ -231,9 +233,7 @@ fn the_fx26_repl_disassembles_a_polymorphic_value_projected() {
 #[test]
 fn the_fx26_repl_names_where_each_procedure_was_written() {
     use std::io::Write as _;
-    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("disassemble-names-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("made");
+    let dir = scratch::Scratch::new("disassemble-names");
     std::fs::write(dir.join("lib.fx"), ";; a file of one procedure\n(define g (subr pure (int) int) (lambda (x) (+ x 2)))\n").expect("written");
     let mut child = Command::new(FIXPT)
         .arg("repl")
