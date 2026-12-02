@@ -333,9 +333,12 @@ impl Compiler<'_> {
 
     /// Whether a fast version may be worth compiling, asked before it is:
     /// whether, with inlined calls no calls, the body would be a leaf; or it
-    /// mentions its own name, and so may loop.
+    /// mentions its own name, or its name as `this`, and so may loop.
     fn r_fast_may_pay(&mut self, params: &[Sym], body: ExpId, inner: &Env, this: Option<This>, own: Option<(Sym, Value)>) -> bool {
-        if own.is_some_and(|(n, _)| self.mentions(body, n)) {
+        // It may loop: through its own global, or as `this` (a module's
+        // member, a `letrec`'s), which a guard at its start then covers
+        // for every turn (`TODO.md` §326, stage 2).
+        if own.is_some_and(|(n, _)| self.mentions(body, n)) || this.is_some_and(|t| self.mentions(body, t.name)) {
             return true;
         }
         let outer = (self.assume.replace(Vec::new()), std::mem::replace(&mut self.own_now, own.map(|(n, _)| (n, params.len()))));
@@ -782,10 +785,14 @@ impl Compiler<'_> {
     }
 
     /// Whether call `x` of `fun`, a module's member another calls
-    /// (`member_calls`), is no call: inlined unguarded, in any version, its
-    /// body making none.
+    /// (`member_calls`), is no call: inlined, its body making none;
+    /// unguarded, in any version, or behind a guard, in a fast version,
+    /// which assumes it (`r_inline`).
     fn r_member_call_is_free(&mut self, x: ExpId, fun: ExpId, tail: bool) -> bool {
         let Some(k) = self.r_member_inlined(x, fun) else { return false };
+        if self.inlines[k].guard.is_some() && self.assume.is_none() {
+            return false;
+        }
         let (name, body, genv_len) = (self.inlines[k].name, self.inlines[k].body, self.inlines[k].genv_len);
         let own: Env = self.inlines[k].params.iter().map(|p| (*p, Loc::Slot(usize::MAX))).collect();
         let outer = self.genv_limit.replace(genv_len);
@@ -1716,19 +1723,19 @@ impl Compiler<'_> {
     /// cell, as the plan decided (step 3), in a planned lambda's own code;
     /// else as `r_inlined` decides here, in an inlined body or a copy.
     /// A module's member called by another (`member_calls`) has no global:
-    /// inlined unguarded.
+    /// inlined unguarded, or behind its guard, an imported one's.
     fn r_inline_of(&self, x: ExpId, env: &[(Sym, RLoc)], f: ExpId, args: &[ExpId]) -> O<(usize, Option<Value>)> {
         match self.planned_call(x) {
             Some(called) => {
                 let k = called.inline?;
                 if self.inlines[k].member {
-                    return Some((k, None));
+                    return Some((k, self.inlines[k].guard));
                 }
                 let Exp::Var(name) = *self.exp_at(f) else { return None };
                 let Some(RLoc::Global(cell)) = self.r_where(env, name) else { return None };
                 Some((k, Some(cell)))
             }
-            None => self.r_member_inlined(x, f).map(|k| (k, None)).or_else(|| self.r_inlined(env, f, args.len()).map(|(k, c)| (k, Some(c)))),
+            None => self.r_member_inlined(x, f).map(|k| (k, self.inlines[k].guard)).or_else(|| self.r_inlined(env, f, args.len()).map(|(k, c)| (k, Some(c)))),
         }
     }
 
@@ -1931,7 +1938,8 @@ impl Compiler<'_> {
         }
         let (call, end) = (g.label(), g.label());
         // A member (no global) is that lambda wherever it is called: no
-        // guard, no call after, nothing assumed.
+        // guard, no call after, nothing assumed. An imported member's guard
+        // is the global holding its module.
         let assumed = match cell {
             Some(cell) => self.r_assume(cell),
             None => true,
@@ -3351,6 +3359,9 @@ impl Compiler<'_> {
             }
         }
         g.items.push(RItem::Branch(false, start));
+        // A loop, as `this`: a fast version's guards at its start cover
+        // every turn (`r_fast_may_pay`).
+        g.looped = true;
         g.next_reg = regs;
         g.next_slot = slots;
         Some(())

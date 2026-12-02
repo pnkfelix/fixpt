@@ -401,14 +401,20 @@ impl Compiler<'_> {
     /// staying cellular, and naming no name `e` or the module binds (a
     /// global or a standard operation, only), so its body means the same
     /// wherever it is put. A member is never redefined, so a call of it is
-    /// of that lambda (`docs/fx26.md`, "Modules"). Each call of one by its
-    /// name, free in an item, as `inlines`'s member, in `member_calls`.
+    /// of that lambda (`docs/fx26.md`, "Modules"). And a member imported
+    /// from a loaded file's module (`imported_inlines`), behind the guard
+    /// of the global holding that module. Each call of one by its name,
+    /// free in an item, as `inlines`'s member, in `member_calls`.
     fn note_members(&mut self, items: &[ModItem], e: &Env, pre: &[Sym]) {
         let genv_len = self.genv.len();
         let mut found: Vec<(Sym, usize, usize)> = Vec::new();
         for (name, params, body) in self.member_inlines(items, e, pre) {
             found.push((name, params.len(), self.inlines.len()));
-            self.inlines.push(super::Inline { name, params, body, genv_len, member: true });
+            self.inlines.push(super::Inline { name, params, body, genv_len, member: true, guard: None });
+        }
+        for (name, params, body, genv_len, cell) in self.imported_inlines(items, e, pre) {
+            found.push((name, params.len(), self.inlines.len()));
+            self.inlines.push(super::Inline { name, params, body, genv_len, member: true, guard: Some(cell) });
         }
         if found.is_empty() {
             return;
@@ -424,6 +430,52 @@ impl Compiler<'_> {
                 self.member_calls_in(x, &mut Vec::new(), &found);
             }
         }
+    }
+
+    /// Module `items`'s members imported from a loaded file's module
+    /// (`TODO.md` §326, stage 2), in `e`, the module's environment, `pre`
+    /// its included names: each a member `(with m f)`, `m` a global
+    /// holding a module whose member `f` is kept to be inlined (`modules`),
+    /// or an item of `items` that is such a global. A program may define
+    /// that global again, so a call inlines `f` behind its guard, the
+    /// global's cell. Its name here, `f`'s parameters and body, the globals
+    /// as they saw them, and the cell.
+    pub(super) fn imported_inlines(&self, items: &[ModItem], e: &Env, pre: &[Sym]) -> Vec<(Sym, Vec<Sym>, ExpId, usize, Value)> {
+        let peel = |mut x: ExpId| {
+            while let Exp::The { exp, .. } = self.exp_at(x) {
+                x = *exp;
+            }
+            x
+        };
+        // `m`, an item's name, the global its value is, if it is one; else
+        // `m` itself, a name from outside (not one `items` binds, nor an
+        // included one, `pre`).
+        let places = crate::check::Checker::module_places(items);
+        let inside = |m: Sym| places.iter().any(|(n, _)| *n == m) || pre.contains(&m);
+        let global_of = |m: Sym| {
+            if !inside(m) {
+                return Some(m);
+            }
+            items.iter().find_map(|i| match i {
+                ModItem::Val { name, init, .. } if *name == m => match *self.exp_at(peel(*init)) {
+                    Exp::Var(g) if !inside(g) => Some(g),
+                    _ => None,
+                },
+                _ => None,
+            })
+        };
+        let mut found = Vec::new();
+        for item in items {
+            let ModItem::Val { name, init, .. } = item else { continue };
+            let Exp::With { module, body } = *self.exp_at(peel(*init)) else { continue };
+            let Exp::Var(f) = *self.exp_at(body) else { continue };
+            let Some(g) = global_of(module) else { continue };
+            let Some(Loc::Global(cell)) = self.where_is(e, g) else { continue };
+            let Some((_, genv_len, ms)) = self.modules.iter().find(|(n, _, _)| *n == g) else { continue };
+            let Some((_, params, body)) = ms.iter().find(|(n, _, _)| *n == f) else { continue };
+            found.push((*name, params.clone(), *body, *genv_len, cell));
+        }
+        found
     }
 
     /// Module `items`'s members a call may inline wherever it is, in `e`,

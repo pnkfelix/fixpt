@@ -47,6 +47,14 @@ fn reexported_members_inlined_on_every_machine() {
     same_on_every_machine("modules/inline-members.fx", "(252500 377250 42 0 5 7 10 9)");
 }
 
+/// A module file's members called by another module file importing them
+/// (stage 2 in a module file), inlined behind a guard:
+/// `programs/modules/import-members.fx`, the same on every machine.
+#[test]
+fn imported_members_inlined_in_a_module_file_on_every_machine() {
+    same_on_every_machine("modules/import-members.fx", "(252500 7)");
+}
+
 /// Program `file` of `tests/programs`, its last value `want` on each
 /// machine.
 fn same_on_every_machine(file: &str, want: &str) {

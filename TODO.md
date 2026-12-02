@@ -9731,12 +9731,16 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
      binding them as `%fasl-inlines`, which the compiler keeps
      (`compile-note-loaded!`). `across-modules.fx` 0.83 s to 0.46 s from
      source, 0.44 s from its `.fasl` (`docs/performance.md`, "A loaded
-     file's members inlined through re-exports"). Not done: such a chain
-     inside a module file (a file importing another's member and calling
-     it), which would be inlined in the module's code behind a guard on
-     the load's hidden global (a program may define a `%shared:` name
-     again, so not unguarded); and the `.fasl` keeps only a few forms
-     (literals, calls, `if`, `let`, `begin`, `extract`, `the`).
+     file's members inlined through re-exports"). Not done: the `.fasl`
+     keeps only a few forms (literals, calls, `if`, `let`, `begin`,
+     `extract`, `the`).
+   - **Stage 2 in a module file, done (2026-12-02):** a file importing
+     another's member and calling it, inlined behind a guard on the
+     load's hidden global (a program may define a `%shared:` name again);
+     and a body that loops as `this` (a module's member, a `letrec`'s) may
+     have a fast version, its guards at its start. The same loop in a
+     module file 0.82 s to 0.49 s (`docs/performance.md`, "A file's
+     members inlined in another module file").
    - **Stage 3:** members naming other members, those references read
      through the slot that holds the module.
 2. **A quoted symbol in a test**: misdiagnosed. The benchmark's chain calls

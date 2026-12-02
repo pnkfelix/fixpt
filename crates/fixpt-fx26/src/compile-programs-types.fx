@@ -19,6 +19,5 @@
 ;; Each module's literal members, and one module's.
 (define-type c-mconsts (listof r-module-const @k))
 (define-type c-members (listof r-member-const @k))
-;; Each top-level module's members noted (`c-module-members`), by its
-;; global, as the Rust compiler's `modules` (`TODO.md` §38).
-(define-type c-module-list (listof (productof (1 symbol) (2 c-inlinables)) acyclic))
+;; Each top-level module's members noted, by its global (`c-modules`).
+(define-type c-module-list (select compile-exps-types c-module-list))

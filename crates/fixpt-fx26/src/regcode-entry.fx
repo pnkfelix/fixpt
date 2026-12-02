@@ -93,11 +93,12 @@
 
 ;; Whether a fast version may be worth compiling, asked before it is, as the
 ;; Rust compiler's `r_fast_may_pay` says: whether, with inlined calls no
-;; calls, the body would be a leaf; or it mentions its own name, and so may
-;; loop.
+;; calls, the body would be a leaf; or it mentions its own name, or its
+;; name as `this` (a module's member, a `letrec`'s), and so may loop.
 (define r-fast-may-pay? (->* (exp-params exp cenv rthis rowner) bool)
   (lambda (ps body inner this own)
-    (or (and (not (null? own)) (c-mentions? body (extract (car own) 1)))
+    (or (or (and (not (null? own)) (c-mentions? body (extract (car own) 1)))
+            (and (not (null? this)) (c-mentions? body (extract (car this) 1))))
         (let ((outer-assuming (get r-assuming)) (outer-name (get r-own-name)))
           (begin
             (set r-assuming #t)

@@ -354,13 +354,16 @@ struct Spec {
 
 /// A small global procedure a call may inline, guarded, in register code
 /// (`regcode::r_inline`); or a module's member (`member`), inlined where
-/// another member calls it, unguarded (`member_calls`).
+/// another member calls it (`member_calls`): unguarded, or, a member
+/// imported from a loaded file's module, behind the guard of the global
+/// holding that module (`guard`, `TODO.md` §326, stage 2).
 struct Inline {
     name: Sym,
     params: Vec<Sym>,
     body: ExpId,
     genv_len: usize,
     member: bool,
+    guard: Option<Value>,
 }
 
 /// The most parser-tree nodes a body may have to be inlined.
@@ -1549,7 +1552,7 @@ impl<'a> Compiler<'a> {
         let (params, body, genv_len) = (params.clone(), *body, *genv_len);
         let stays = self.c.interner.get("stay-cellular").is_some_and(|s| self.mentions(body, s));
         if !stays && self.inline_room(body, INLINE_LIMIT) >= 0 && !self.mentions(body, f) {
-            self.inlines.push(Inline { name, params, body, genv_len, member: false });
+            self.inlines.push(Inline { name, params, body, genv_len, member: false, guard: None });
         }
     }
 
@@ -3328,7 +3331,7 @@ impl<'a> Compiler<'a> {
                             && !stays(self, body)
                         {
                             let genv_len = self.genv.len();
-                            self.inlines.push(Inline { name: *name, params, body, genv_len, member: false });
+                            self.inlines.push(Inline { name: *name, params, body, genv_len, member: false, guard: None });
                         } else if let Some((params, body, None)) = self.lambda_of(*exp)
                             && self.inline_room(body, SPECIAL_LIMIT) >= 0
                             && !stays(self, body)
@@ -3353,7 +3356,7 @@ impl<'a> Compiler<'a> {
                             && !stays(self, body)
                         {
                             let genv_len = self.genv.len();
-                            self.unrolls.push(Inline { name: *name, params, body, genv_len, member: false });
+                            self.unrolls.push(Inline { name: *name, params, body, genv_len, member: false, guard: None });
                         }
                         g
                     };

@@ -38,7 +38,9 @@
 (define-type rown-name (pairof symbol int @k))
 ;; An inlined call: which of `c-inlines`, and its global.
 ;; A call's inlining: the procedure, and its global to guard, in a list;
-;; none for a module's member, which is unguarded (`c-member-calls`).
+;; none for a module's own member, which is unguarded (`c-member-calls`),
+;; and, for one imported from a loaded file's module, that module's global
+;; (`c-member-guard`).
 (define-type rinline (pairof c-inline (listof wglobal @k) @k))
 ;; Where a body finds its names: in register code, and to the cellular
 ;; compiler.

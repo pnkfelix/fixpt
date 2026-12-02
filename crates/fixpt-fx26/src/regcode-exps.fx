@@ -501,7 +501,8 @@
 (define r-inline-of (->* (int int int int renv exp int) (listof rinline @k))
   (lambda (a b abk abkr env f k)
     (let ((p (c-planned-call a b abk abkr)) (m (r-member-inline a b abk abkr f)))
-      (cond ((not (null? m)) (the (listof rinline @k) (cons (cons (car m) nil) nil)))
+      (cond ((not (null? m))
+             (the (listof rinline @k) (cons (cons (car m) (c-member-guard a b abk abkr)) nil)))
             ((null? p) (r-inlined env f k))
             (else
              (let ((i (extract (car p) 1)) (g (r-global-of env f)))
@@ -651,8 +652,10 @@
                          (or inline
                              (or leaves
                                  (or (and (not (null? m))
-                                          (not (r-inlined-collects? (car m) (extract (car m) 1)
-                                                                    tail)))
+                                          (and (or (get r-assuming)
+                                                   (null? (c-member-guard a b abk abkr)))
+                                               (not (r-inlined-collects? (car m) (extract (car m) 1)
+                                                                         tail))))
                                      (r-call-is-free? f n e tail)))))))))
         ;; A `with` only loads fields (`r-with`): as its body. `(with #%fx n)`:
         ;; as the standard `n` as a value.

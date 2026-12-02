@@ -669,3 +669,24 @@ fn equal_of_a_quoted_symbol_is_eq() {
         assert_eq!(code.matches("%fx26-equal?").count(), 1, "{word}");
     }
 }
+
+/// A module file's members called by another module file importing them
+/// (`TODO.md` §326, stage 2 in a module file): inlined in `run`'s fast
+/// version, the guard on the global holding the other's module at its
+/// start, none in the loop; both compilers the same code.
+#[test]
+fn members_imported_by_a_module_file_are_inlined_behind_a_guard() {
+    let dir = format!("{}/tests/programs/modules", env!("CARGO_MANIFEST_DIR"));
+    let text = include_str!("programs/modules/import-members.fx");
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    s.checker.base_dir = Some(std::path::PathBuf::from(dir));
+    let (fx26, rust) = fixpt_fx26::compare::both_compilers(&mut s, text).expect("checks");
+    let (fx26, rust) = (fx26.expect("FX-26 compiles"), rust.expect("Rust compiles"));
+    assert_eq!(fx26, rust);
+    let word = rust.split("\nword run").nth(1).unwrap_or_else(|| panic!("no word run:\n{rust}"));
+    let run = word.split("its register code").nth(1).unwrap_or_else(|| panic!("no register code:\n{word}"));
+    let run = run.split("\nword ").next().unwrap_or(run);
+    let guard = run.find("global-guard %shared:").unwrap_or_else(|| panic!("no guard:\n{run}"));
+    assert!(guard < run.find("save").unwrap_or(0), "the guard first:\n{run}");
+    assert!(run.contains("%fx26-bitwise-xor") && run.contains("%fx26-arithmetic-shift"), "{run}");
+}

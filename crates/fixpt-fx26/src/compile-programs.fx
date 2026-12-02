@@ -460,7 +460,6 @@
            (set c-defining (the (listof symbol @k) nil))
            (c-record-inline n ps body))))
 
-(define c-modules (ref c-module-list @k) (new nil))
 (define c-modules-without (->* (c-module-list symbol) c-module-list)
   (lambda (ms m)
     (cond ((null? ms) ms)
@@ -480,12 +479,6 @@
           #u
           (let ((entry (product (1 m) (2 ms))))
             (set c-modules (the c-module-list (cons entry (get c-modules)))))))))
-;; The members `m`, a top-level module, has noted, or none.
-(define c-members-of (->* (c-module-list symbol) c-inlinables)
-  (lambda (ms m)
-    (cond ((null? ms) nil)
-          ((symbol=? (extract (car ms) 1) m) (extract (car ms) 2))
-          (else (c-members-of (cdr ms) m)))))
 ;; `n`, a re-export of member `f` of `ms`: inlined where called as `f` is,
 ;; if small, not calling itself and not staying cellular.
 (define c-alias-inline! (->* (symbol symbol c-inlinables) unit)

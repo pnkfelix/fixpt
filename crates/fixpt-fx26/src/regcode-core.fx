@@ -837,7 +837,7 @@
              (made (r-loop-make g args env te)))
         (begin
           (r-loop-move g made 0)
-          (r-emit g (r-branch #f (extract g start)))
+          (r-emit g (r-branch #f (extract g start))) (set r-looped #t)
           (r-restore g regs slots)))))
   (r-loop-make (->* (rgen exps renv cenv) (listof int @k))
     (lambda (g args env te)

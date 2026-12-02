@@ -170,10 +170,35 @@
 ;;; small and names only globals and standard operations, as the Rust
 ;;; compiler's `note_members` and `member_calls_in` decide.
 
+;; Each top-level module's members a re-export, or a member importing
+;; one, may inline, by its global (`compile-programs.fx`'s
+;; `c-keep-members!`).
+(define c-modules (ref c-module-list @k) (new nil))
+;; The members `m`, a top-level module, has noted, or none.
+(define c-members-of (->* (c-module-list symbol) c-inlinables)
+  (lambda (ms m)
+    (cond ((null? ms) nil)
+          ((symbol=? (extract (car ms) 1) m) (extract (car ms) 2))
+          (else (c-members-of (cdr ms) m)))))
 ;; Each such call, by where it is: its member, in a list. Noted as the
 ;; form's plan is made (`p-note-members!`), for that form.
 (define c-member-calls (ref (table k-at (listof c-inline acyclic) @k) @k)
   (new (make-table c-at-hash c-at=?)))
+;; Each call's guard, by where it is, of one of an imported member: the
+;; global holding its module, in a list (`p-imported`).
+(define c-member-guards (ref (table k-at (listof wglobal @k) @k) @k)
+  (new (make-table c-at-hash c-at=?)))
+;; Call `a`-`b`'s guard, in a list: none for a member of its own module.
+(define c-member-guard (->* (int int int int) (listof wglobal @k))
+  (lambda (a b abk abkr) (table-ref (get c-member-guards) (c-span-key a b abk abkr) nil)))
+;; While a module's calls are noted, its imported members, each with its
+;; guard (`p-note-members!`).
+(define p-guarded (ref (listof (pairof c-inline wglobal @k) @k) @k) (new nil))
+(define p-guard-of (->* (c-inline (listof (pairof c-inline wglobal @k) @k)) (listof wglobal @k))
+  (lambda (i gs)
+    (cond ((null? gs) nil)
+          ((eq? (car (car gs)) i) (the (listof wglobal @k) (cons (cdr (car gs)) nil)))
+          (else (p-guard-of i (cdr gs))))))
 ;; Call `a`-`b`'s member, of name `n`, in a list, unless its body is being
 ;; inlined on the way here (`inlining`).
 (define c-member-call (->* (int int int int symbol syms) (listof c-inline acyclic))
@@ -219,10 +244,86 @@
 ;; Module `items`'s members (`vs` its values) another's calls may inline, in
 ;; `e`, the module's scope, `inc` its included names: each call of one by
 ;; its name, free in an item, noted in `c-member-calls`.
+;; And its members imported from a loaded file's module (`p-imported`),
+;; each call of one behind its guard (`c-member-guards`).
 (define p-note-members! (->* (mod-items c-mvals cenv syms) unit)
   (lambda (items vs e inc)
-    (let ((found (p-members vs (p-slots inc (p-slots (c-module-bound items nil) e)))))
-      (if (null? found) #u (p-mcalls-items items (the syms nil) found)))))
+    (let* ((inside (c-module-bound items inc))
+           (imported (p-imported vs vs e inside))
+           (found (p-append (p-members vs (p-slots inside e)) (p-firsts imported))))
+      (if (null? found)
+          #u
+          (begin (set p-guarded imported)
+                 (p-mcalls-items items (the syms nil) found)
+                 (set p-guarded nil))))))
+(define p-append (->* (c-inlinables c-inlinables) c-inlinables)
+  (lambda (xs ys)
+    (if (null? xs) ys (the c-inlinables (cons (car xs) (p-append (cdr xs) ys))))))
+(define p-firsts (->* ((listof (pairof c-inline wglobal @k) @k)) c-inlinables)
+  (lambda (gs) (if (null? gs) nil (the c-inlinables (cons (car (car gs)) (p-firsts (cdr gs)))))))
+;; `x` under its ascriptions.
+(define p-peel (->* (exp) exp)
+  (lambda (x) (tagcase x (e-the (d body a b abk abkr) (p-peel body)) (else y x))))
+;; Of a module's values `all`, those of `vs` imported from a loaded file's
+;; module (`TODO.md` §326, stage 2), in `e`, the module's scope, `inside`
+;; the names it binds and includes: each `(with m f)`, `m` a global
+;; holding a module whose member `f` is kept to be inlined (`c-modules`),
+;; or a value of `all` that is such a global. Each as `f`'s, named here,
+;; and the global, its guard: a program may define it again. As the Rust
+;; compiler's `imported_inlines`.
+(define p-imported
+  (->* (c-mvals c-mvals cenv syms) (listof (pairof c-inline wglobal @k) @k))
+  (lambda (vs all e inside)
+    (if (null? vs)
+        nil
+        (let ((rest (p-imported (cdr vs) all e inside)) (v (car vs)))
+          (if (not (= (extract v 3) 2))
+              rest
+              (tagcase (p-peel (extract v 2))
+                (e-with (m body a b abk abkr wrl)
+                  (tagcase body
+                    (e-var (f fa fb fafbk fafbkr)
+                      (let ((i (p-kept (p-global-of m all inside) f e)))
+                        (if (null? i)
+                            rest
+                            (cons (cons (product (1 (extract v 1)) (3 (extract (car (car i)) 3))
+                                                 (4 (extract (car (car i)) 4))
+                                                 (5 (extract (car (car i)) 5)))
+                                        (cdr (car i)))
+                                  rest))))
+                    (else y rest)))
+                (else y rest)))))))
+;; `m`, a name `inside`, the global its value in `all` is, in a list, if it
+;; is one; else `m` itself, a name from outside.
+(define p-global-of (->* (symbol c-mvals syms) syms)
+  (lambda (m all inside)
+    (cond ((not (c-member? inside m)) (the syms (cons m nil)))
+          ((null? all) nil)
+          ((and (symbol=? (extract (car all) 1) m) (= (extract (car all) 3) 2))
+           (tagcase (p-peel (extract (car all) 2))
+             (e-var (g a b abk abkr) (if (c-member? inside g) nil (the syms (cons g nil))))
+             (else y nil)))
+          (else (p-global-of m (cdr all) inside)))))
+;; Member `f` of global `g` (in a list), kept to be inlined, with `g`'s
+;; cell, if `g` is a global in `e`.
+(define p-kept (->* (syms symbol cenv) (listof (pairof c-inline wglobal @k) @k))
+  (lambda (g f e)
+    (if (null? g)
+        nil
+        (let ((l (c-where e (car g))) (ms (c-members-of (get c-modules) (car g))))
+          (if (null? l)
+              nil
+              (tagcase (car l)
+                (at-global (cell)
+                  (let ((i (p-member-any ms f)))
+                    (if (null? i) nil (cons (cons (car i) cell) nil))))
+                (else y nil)))))))
+;; The one of `xs` named `n`, in a list.
+(define p-member-any (->* (c-inlinables symbol) (listof c-inline acyclic))
+  (lambda (xs n)
+    (cond ((null? xs) nil)
+          ((symbol=? (extract (car xs) 1) n) (the (listof c-inline acyclic) (cons (car xs) nil)))
+          (else (p-member-any (cdr xs) n)))))
 ;; The members of a top-level module of `items` a call of a re-export
 ;; `(define f (with m f))` may inline (`TODO.md` §38, §326): as
 ;; `p-note-members!` finds them, in the scope of the globals alone.
@@ -244,7 +345,11 @@
                 (let ((i (if (c-member? bound n)
                              (the (listof c-inline acyclic) nil)
                              (p-member-named found n (c-count-exps args)))))
-                  (if (null? i) #u (table-set! (get c-member-calls) (c-span-key a b abk abkr) i))))
+                  (if (null? i)
+                      #u
+                      (let ((k (c-span-key a b abk abkr)) (gd (p-guard-of (car i) (get p-guarded))))
+                        (begin (table-set! (get c-member-calls) k i)
+                               (if (null? gd) #u (table-set! (get c-member-guards) k gd)))))))
               (else y #u))
             (p-mcalls-all args bound found)
             (p-mcalls f bound found)))
@@ -687,6 +792,7 @@
              (set c-plan-lifts (make-table c-at-hash c-at=?))
              (set c-plan-calls (make-table c-int-hash c-int=?))
              (set c-member-calls (make-table c-at-hash c-at=?))
+             (set c-member-guards (make-table c-at-hash c-at=?))
              (set c-plan-inlined (make-table c-int-hash c-int=?))
              (set c-plan-copies (make-table c-int-hash c-int=?))
              (set c-plan-copy-order nil)

@@ -47,6 +47,7 @@
 ;; What its clients use of it (`compile-programs.fx`).
 ;; The types it names, from the files that define them.
 (define-type c-inlinables (select compile-exps-types c-inlinables))
+(define-type c-module-list (select compile-exps-types c-module-list))
 ;; The types it names, from the files that define them.
 (define-type exps (select compile-types exps))
 ;; The types it names, from the files that define them.
@@ -123,6 +124,13 @@
                  (subr (maxeff (alloc @k) (read @globals) spin (read @k))
                        (int int int int symbol syms)
                        (listof c-inline acyclic)))
+            (val c-member-guard
+                 (subr (maxeff (alloc @k) (read @globals) spin (read @k))
+                       (int int int int)
+                       (listof wglobal @k)))
+            (val c-modules (ref c-module-list @k))
+            (val c-members-of
+                 (subr (maxeff (read @globals) spin) (c-module-list symbol) c-inlinables))
             (val c-module-inlinables
                  (subr (maxeff (alloc @k) (read @globals) spin (read @k) (write @k))
                        (mod-items)

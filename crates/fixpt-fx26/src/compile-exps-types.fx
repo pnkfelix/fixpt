@@ -14,6 +14,9 @@
 (define-type c-inline
   (productof (1 symbol) (3 c-params) (4 exp) (5 int)))
 (define-type c-inlinables (listof c-inline acyclic))
+;; Each top-level module's members noted (`c-modules`), by its global, as
+;; the Rust compiler's `modules` (`TODO.md` §38).
+(define-type c-module-list (listof (productof (1 symbol) (2 c-inlinables)) acyclic))
 ;; A value a module's item makes: its name, its expression, the item's kind
 ;; (0 an abstract type's conversion, 2 a definition, 3 a `define-rec`'s
 ;; member), and whether it is a typed lambda.
