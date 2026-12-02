@@ -2087,7 +2087,7 @@ impl<'a> Compiler<'a> {
             self.op1(code, if tail { "ttailcall" } else { "tcall" }, Value::fixnum((added.len() + n) as i64));
             return Ok(());
         }
-        let standard = self.standard_name(f, e);
+        let standard = self.standard_name(f, e).map(|s| run_as(&self.c.arena, s, args));
         match standard {
             None => {
                 let n = self.exps(args, e, depth, code)?;
@@ -3424,6 +3424,16 @@ pub(crate) fn app_op(arena: &crate::ast::Arena, s: ExpId) -> ExpId {
         Exp::App { fun, .. } => *fun,
         _ => s,
     }
+}
+
+/// Standard operation `name` as the compilers run it on `args`: `equal?`
+/// of a quoted symbol is `eq?`, exactly, since a symbol is equal to itself
+/// alone and is one object (`TODO.md` §326, 3; `c-run-as`).
+pub(crate) fn run_as(arena: &crate::ast::Arena, name: String, args: &[ExpId]) -> String {
+    if name == "equal?" && args.len() == 2 && args.iter().any(|a| matches!(arena.exp_at(*a), Exp::Symbol(_))) {
+        return "eq?".to_string();
+    }
+    name
 }
 
 /// Of `s`, a call of the standard `mapping-lookup` (`name` its operator's

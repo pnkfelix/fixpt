@@ -80,6 +80,8 @@
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (symbol exp) string))
             (val c-standard-name
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (exp cenv) string))
+            (val c-run-as
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (string exps) string))
             (val c-quote-cell (subr pure (syn) wcell))
             (val c-push-all
                  (subr (maxeff (alloc @k)

@@ -239,7 +239,7 @@
                (let ((o (car (get r-own-now))) (cell (car (r-own-self env f args))))
                  (r-self-guarded g cell (extract o 4) f args env te tail)))
               (else
-               (let ((name (r-standard-name env f)))
+               (let ((name (c-run-as (r-standard-name env f) args)))
                  (if (string=? name "")
                      (r-call g f args a b abk abkr env te tail)
                      (cond ((and tail (and (string=? name "with-mark") (= n 3)))

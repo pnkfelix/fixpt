@@ -9751,9 +9751,12 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
    the classes kept only after 64 pairs of compounds (which changes no
    answer: they only add assumptions of equality). `dispatch-by-match.fx`
    0.98 s to 0.51 s; the symbols-first library 0.35 s, the rest the call
-   out of native code, which compiling `(equal? x 'sym)` as `eq?` would
-   save (exact: a quoted symbol is equal only to itself); not done, every
-   compiler's.
+   out of native code. Then (2026-12-02) `(equal? x 'sym)` compiled as
+   `eq?` by every compiler (exact: a quoted symbol is equal only to
+   itself, and is one object; `cellular::run_as`, `c-run-as`, the
+   lowering's `App`): 0.51 s to 0.26 s, faster than the symbols-first
+   library (`programs/run/equal-symbol.fx`; `register_code.rs`'s
+   `equal_of_a_quoted_symbol_is_eq`).
 4. **A table keyed by a list of ints**: out of date. Ported to `mapping`,
    0.51 s against casing's 0.26 s (their 1.69 s); the rest is §325.
 5. **A procedural macro at start**: +18.7 ms with `.fasl`s, +156 ms from

@@ -379,6 +379,18 @@
       ;; `(with #%fx n)` where `n` is shadowed: the standard `n`.
       (e-with (m body a b abk abkr wrl) (c-fx-name m body))
       (else y ""))))
+;; Standard operation `name` as it runs on `args`: `equal?` of a quoted
+;; symbol is `eq?`, exactly, since a symbol is equal to itself alone and is
+;; one object (`TODO.md` §326, 3; the Rust compilers' `run_as`).
+(define c-run-as (->* (string exps) string)
+  (lambda (name args)
+    (if (and (string=? name "equal?") (and (= (c-count-exps args) 2) (c-sym-among? args)))
+        "eq?"
+        name)))
+(define c-sym-among? (->* (exps) bool)
+  (lambda (xs)
+    (and (not (null? xs))
+         (or (tagcase (car xs) (e-sym (s a b abk abkr) #t) (else y #f)) (c-sym-among? (cdr xs))))))
 
 ;; A quote's constant, `e-quote`'s `x`, as a constant's cell, made now and
 ;; interned (`wcell-interned`): the one object equal to it, at every copy
