@@ -119,6 +119,15 @@ pub struct Kind {
     pub settable: bool,
 }
 
+/// Whether a program may write the suffix of an object of kind `code` in
+/// place, its fields aside: a string's characters (`string-set!`), a
+/// bytevector's bytes (`bytevector-u8-set!`, and a table's index, which is
+/// one). Such an object goes to an image's immutable half only with its
+/// suffix frozen.
+pub fn suffix_written(code: u8) -> bool {
+    code == kind("string") || code == kind("bytevector")
+}
+
 /// Every kind. Codes 1–19 are the object types the system has always had;
 /// `ObjType` in `value.rs` names the same codes. 255 marks a large header's
 /// extension word, never an object.

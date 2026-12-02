@@ -95,8 +95,11 @@ pub const MAGIC: &[u8; 8] = b"FIXPTHP\0";
 /// tables keep 32-bit hashes, a key's words folded FNV-1a's way
 /// (`fixpt_runtime::eqtable`, `TODO.md` §325): an older image's tables
 /// hold hashes no lookup would make now. Version 16's tables' index slots
-/// are a word each, an entry's number and its kept hash.
-pub const VERSION: u32 = 16;
+/// are a word each, an entry's number and its kept hash. Version 17's
+/// metadata says how many times the heap it was made of had moved
+/// (`Heap::move_count`), after its four counts; and its immutable half holds no
+/// string or bytevector whose contents may be written.
+pub const VERSION: u32 = 17;
 const HEADER_BYTES: usize = 32;
 const SECTION_BYTES: usize = 48;
 
@@ -271,7 +274,7 @@ fn dump_with(heap: &Heap, aligned: bool, old_static: bool) -> Vec<u8> {
         (CODE_NATIVE, WRITTEN | RUNS, code_at[1], code_words, &code[1].0, code[1].1.iter().map(|&(s, n)| (code_at[1] + s, n)).collect()),
     ];
     let mut meta = Vec::new();
-    le(&mut meta, &mut [globals.len(), symbols.len(), roots.len(), fixups.len()].into_iter().map(|n| n as u64));
+    le(&mut meta, &mut [globals.len(), symbols.len(), roots.len(), fixups.len()].into_iter().map(|n| n as u64).chain([heap.move_count()]));
     le(&mut meta, &mut globals.iter().chain(&symbols).chain(&roots).map(|v| v.raw()));
     le(&mut meta, &mut fixups.iter().map(|&f| f as u64));
     for (.., free) in &spaces {
@@ -487,6 +490,9 @@ pub struct Parts<'a> {
     pub fixups: Vec<usize>,
     /// The texts its words and roots name, and where its words do.
     pub texts: ImageTexts<'a>,
+    /// What the heap it was made of counted of its moves (`Heap::move_count`):
+    /// a stamp in it is at most this.
+    pub moves: u64,
 }
 
 impl Parts<'_> {
@@ -569,6 +575,7 @@ pub fn parts(bytes: &[u8], check: bool) -> Result<Parts<'_>, ImageError> {
         Ok(ws)
     };
     let counts: Vec<usize> = read(4)?.into_iter().map(|n| n as usize).collect();
+    let moves = read(1)?[0];
     let values = |ws: Vec<u64>| ws.into_iter().map(Value).collect::<Vec<Value>>();
     let globals = values(read(counts[0])?);
     let symbols = values(read(counts[1])?);
@@ -629,17 +636,18 @@ pub fn parts(bytes: &[u8], check: bool) -> Result<Parts<'_>, ImageError> {
     if !texts.places.iter().all(|&f| inside(f)) {
         return Err(ImageError::Malformed("a text's place outside the image".into()));
     }
-    Ok(Parts { words, immutable, statics, globals, symbols, roots, code, base, fixups, texts })
+    Ok(Parts { words, immutable, statics, globals, symbols, roots, code, base, fixups, texts, moves })
 }
 
 fn load_checking(bytes: &[u8], check: bool) -> Result<Heap, ImageError> {
-    let Parts { words, immutable, statics, globals, symbols, roots, code, base, fixups, texts } = parts(bytes, check)?;
+    let Parts { words, immutable, statics, globals, symbols, roots, code, base, fixups, texts, moves } = parts(bytes, check)?;
     let code = code.map(|(w, free)| (words_of(w), free));
-    let heap = Heap::from_image_with_code(words.len() / 8, |w| {
+    let mut heap = Heap::from_image_with_code(words.len() / 8, |w| {
         for (w, b) in w.iter_mut().zip(words.chunks_exact(8)) {
             *w = u64::from_le_bytes(b.try_into().unwrap());
         }
     }, [&words_of(immutable), &words_of(statics)], code, globals, symbols, roots, base, &fixups, &texts).map_err(ImageError::Malformed)?;
+    heap.moved_by_image(moves);
     if check {
         heap.verify().map_err(ImageError::Malformed)?;
     }

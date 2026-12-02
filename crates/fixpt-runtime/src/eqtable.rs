@@ -14,10 +14,12 @@
 //! `(9 0 (7 e (10 0)))`. Nothing frozen holds a cycle, so a walk ends.
 //!
 //! A collection moves objects, so a hash that holds an address (a
-//! description with a `0` in it) goes stale at one. Such a table is stamped
-//! with the heap's count of collections (minor and major) when its keys
-//! were last hashed; an operation that finds the count moved rehashes every
-//! entry first, and indexes them anew, lazily, so no collection does more.
+//! description with a `0` in it) goes stale at one, and so does one in a
+//! heap made of an image or with one spliced in. Such a table is stamped
+//! with the heap's count of moves (`Heap::move_count`: its collections, minor
+//! and major, and past each image's count) when its keys were last hashed;
+//! an operation that finds the count moved rehashes every entry first, and
+//! indexes them anew, lazily, so no collection does more.
 //! That is Larceny's design (`src/Lib/Common/hashtable.sch`) in its
 //! simplest form: one stamp, not a tablet for old keys and one for young,
 //! which would rehash only the young after a minor collection. A table whose
@@ -31,9 +33,10 @@
 //! linear probing, each empty or an entry's number plus one and its kept
 //! hash (`make_index`), twice as many as the entries' places. A walk goes
 //! through the entries in their order: a function of the operations made
-//! on the table alone, never of addresses or collections. A mapping's delete moves its last entry into
-//! the place emptied; an ordered mapping's (`ORDERED`) leaves a hole, and
-//! drops its holes, the order kept, once they are half its entries.
+//! on the table alone, never of addresses or collections. A mapping's
+//! delete moves its last entry into the place emptied; an ordered
+//! mapping's (`ORDERED`) leaves a hole, and drops its holes, the order
+//! kept, once they are half its entries.
 //!
 //! A table is a bloblet of kind `eqtable`, its fields below, its bytes its
 //! plan (the description compiled, `Compiler`). The type is opaque to
@@ -43,7 +46,7 @@ use crate::num::N;
 use fixpt_heap::{Heap, ObjType, Value};
 use num_traits::ToPrimitive;
 
-/// The heap's count of collections when the hashes were made, or `#f` for
+/// The heap's count of moves when the hashes were made, or `#f` for
 /// a table whose hashes hold no address.
 const STAMP: usize = 1;
 /// How many keys it has.
@@ -101,7 +104,7 @@ pub fn make(heap: &mut Heap, keys: Value, ordered: bool) -> Value {
     for (i, b) in plan.into_iter().enumerate() {
         heap.set_bloblet_byte(t, i, b).expect("a new bloblet's bytes are its maker's");
     }
-    let stamp = if moves(heap, keys) { Value::fixnum(heap.collections() as i64) } else { Value::FALSE };
+    let stamp = if moves(heap, keys) { Value::fixnum(heap.move_count() as i64) } else { Value::FALSE };
     heap.set_bloblet_slot(t, STAMP, stamp);
     heap.set_bloblet_slot(t, KEYS, keys);
     heap.set_bloblet_slot(t, TAGS, tagv);
@@ -748,7 +751,7 @@ fn reindex(heap: &mut Heap, t: Value, rehash: bool) {
     }
     heap.set_bloblet_slot(t, INDEX, idx);
     if rehash {
-        heap.set_bloblet_slot(t, STAMP, Value::fixnum(heap.collections() as i64));
+        heap.set_bloblet_slot(t, STAMP, Value::fixnum(heap.move_count() as i64));
     }
 }
 
@@ -777,7 +780,7 @@ fn rebuild(heap: &mut Heap, t: Value, cap: usize) {
 /// hold.
 fn fresh(heap: &mut Heap, t: Value) {
     let stamp = heap.bloblet_slot(t, STAMP);
-    if !stamp.is_false() && stamp != Value::fixnum(heap.collections() as i64) {
+    if !stamp.is_false() && stamp != Value::fixnum(heap.move_count() as i64) {
         reindex(heap, t, true);
     }
 }

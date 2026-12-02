@@ -490,6 +490,13 @@ written in FX-26 and reaching only data that has a `->datum`.
 
 #### F. PolyP: a function over a functor, and why FX-26 fixes the functor
 
+**Stale** (noted 2026-12-02, `TODO.md` §325): what follows says FX-26
+has no kind `type → type`. Higher kinds were built on 2026-10-04
+(`docs/fx26.md`, "Higher kinds"; `higher-kinds.md`), so a functor can now
+be abstracted over, its `fmap` passed as a dictionary. What PolyP has
+and FX-26 still lacks is the type-case over a datatype's structure that
+the compiler instantiates (option (c) of §5).
+
 PolyP writes one `cata` for every regular datatype, by the datatype's
 pattern functor (`FunctorOf d`). From memory, after Jansson and Jeuring:
 

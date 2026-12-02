@@ -54,6 +54,23 @@ fn a_dump_resumes_where_fx26_compiles_natively() {
     assert_eq!((code, out.as_str()), (Some(7), "count 3, args 2\n"), "{err}");
 }
 
+/// What the load left, written or looked up after a resume, as before the
+/// dump (Heist's `fixpt-mapping-in-dump.md`): no write faults in the half
+/// of the image mapped read-only, and a mapping by identity hashes again.
+#[test]
+fn what_a_dump_keeps_is_written_and_found_after_a_resume() {
+    let dir = scratch("kept");
+    for p in ["written-after", "found-after"] {
+        let (code, _, err) = fixpt(&dir, &["run", &format!("{p}.fx")]);
+        assert_eq!(code, Some(0), "{p}, run: {err}");
+        let img = format!("{p}.img");
+        let (code, _, err) = fixpt(&dir, &["dump", &img, &format!("{p}.fx")]);
+        assert_eq!(code, Some(0), "{p}, dump: {err}");
+        let (code, _, err) = fixpt(&dir, &["resume", &img]);
+        assert_eq!(code, Some(0), "{p}, resume: {err}");
+    }
+}
+
 #[test]
 fn a_resumed_program_is_extended_by_more_files() {
     let dir = scratch("more");

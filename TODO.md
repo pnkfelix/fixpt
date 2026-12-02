@@ -9732,8 +9732,9 @@ pays as casing's code does.
    synthesized at instantiation, `None` where it is generic, a site whose
    two checks disagree generic. Generic code keeps the runtime call.
 2. **What is trusted.** A few internal primitives read the table, each
-   bounds-checked and in line: a field of the bloblet, an index slot
-   (`u32`), an entry's words, a symbol's kept hash (field 1). One cast is
+   bounds-checked and in line: a field of the bloblet, an index slot (a
+   word since step 2: an entry's number and its kept hash), an entry's
+   words, a symbol's kept hash (field 1). One cast is
    trusted: an entry's key is a `K`. It holds because `mapping` is opaque
    and only the table's own operations write it. That is one stated
    invariant, not a check per lookup.
@@ -9744,8 +9745,8 @@ pays as casing's code does.
    16777619), with one `fmix32` (MurmurHash3's finalizer) at the end of
    the key, where SplitMix64 now mixes at every part. Every constant fits
    a fixnum and every value is a `u32`, so the generated code never makes
-   a bignum, boxed or not. The index's slots are already `u32`, so no
-   table outgrows it. Measured in FX-26, 3,000,000 lists of three made and
+   a bignum, boxed or not. An index slot's entry number is 32 bits, so no
+   table outgrows a 32-bit hash. Measured in FX-26, 3,000,000 lists of three made and
    hashed: 0.07 s with no hash, 0.11 s with SplitMix64 in `u64` (written
    in the shape that stays raw), 0.11 s with the `u32` hash. The same
    speed, without depending on item 4. The generated hash is the
@@ -9755,7 +9756,7 @@ pays as casing's code does.
    primitive, `%eqtable-hash`, gives the runtime's hash of a key. A test
    compares the two for every shape on every machine (lists, products,
    sums, nesting, symbols, negative ints, bignums, chars). The layout
-   (field numbers, three words an entry, `u32` slots, `home`, linear
+   (field numbers, three words an entry, a slot's word, `home`, linear
    probing) moves from `eqtable.rs`'s constants to `layout.rs` and
    `layout.fx`, where both read it.
 4. **Two things found while measuring** (separate commits, worth
@@ -9791,6 +9792,70 @@ pays as casing's code does.
 8. **Expected.** The plan's walk and the call-out are gone; the misses
    overlap as in casing's loop. 0.30 to 0.35 s against casing's 0.27 s,
    not measured until built.
+
+Settled since, in conversation (2026-12-02): a probe is the whole loop,
+not the first slot in line and the rest a call (simulated: the first slot
+settles 76 to 86% of keys found and 52 to 71% of keys absent, and the
+loop is a few instructions around the first probe's); one probe
+procedure per key type, shared by its sites; the full compare out of
+line, since a kept hash almost never matches another key's.
+
+**A second option, offered beside the first, not in its place** (the
+user's, 2026-12-02: "a procedural macro that the customer invokes",
+"feed the explicit type into the macro", "less magical"): a built-in
+form, expanded natively by both front ends (no phase 1, so none of
+§326 item 5's start), given the key type written out:
+`(define-mapping-ops gates- (listof int acyclic))` binds `gates-ref`,
+`gates-has?` and `gates-lookup`, ordinary definitions in the program's
+module, each typed over `(mapping T v r)` for any `v` and `r`.
+- Checked as any code is: the expansion writes `T` into each binding's
+  type, so a call on a table of another key type is a type error; an
+  alias of `T` at the call is the same type. What is trusted is item 2's
+  primitives, named hygienically, out of the user's reach.
+- The macro derives the key's description from the written type, a third
+  copy of `keys.rs`'s derivation. So that a disagreement fails loudly, not
+  by lookups that miss, the expansion evaluates `(identity-of T)` once,
+  at load, and compares it with the description it used.
+- No code made after checking: the definitions are the module's,
+  compiled, inlined and kept in its `.fasl` as the rest are.
+- Not for a named type it cannot see (a product or sum defined elsewhere
+  must be written out), a region variable (refused), or an abstract key
+  type (`#:identity-via-rep`); `derive` (`docs/research/polytypic.md`)
+  would be the way for those.
+- Opt-in: plain `mapping-ref` keeps the runtime's speed.
+
+**A third option: keys described by dictionaries, PolyP's way** (the
+user's question, 2026-12-02: "is there a way to do this via polytypic
+programming, in the sense of polyp"; not begun).
+- PolyP proper does not fit. It defines a function by cases on a
+  datatype's pattern functor and specializes it to each type. FX-26 lacks
+  the second half: a type-case over a type's structure that the
+  compilers instantiate, `docs/research/polytypic.md`'s option (c), the
+  costliest it weighed (a typing rule in both checkers, effects computed
+  from types, instantiation repeated by both compilers). The first half,
+  abstracting over a functor, exists now: `polytypic.md` §2.5 F
+  (2026-09-29) says FX-26 has no kind `type → type`, which is stale since
+  higher kinds were built (2026-10-04; noted there).
+- What fits is "Generics for the masses" (`polytypic.md` §2.5 C), by
+  `PLAN.md`'s decision 4 (dictionaries and tags over specialization): a
+  combinator per type former, written once in FX-26 (`int-key`,
+  `symbol-key`, `(list-key k)`, `(product-key k …)`, `(sum-key …)`), each
+  making a dictionary of a hash and a compare of its parts'. Either (a) a
+  table library in FX-26 over such a dictionary: checked, nothing
+  trusted, but a type of its own, not `mapping`; or (b) `(identity-of
+  T)` made the dictionary composed by `T`'s structure (`polytypic.md`'s
+  `(derived equal T)`): its tables are `mapping`s, so the dictionary's
+  hash must be the runtime's, with item 3's cross-test.
+- Not known: its speed with nothing specialized. Each part of a key is an
+  indirect call of a closure, the knot through a recursive type costs
+  `spin` and `(read @globals)`, and the compilers specialize one level, at
+  a known lambda; a recursive dictionary unrolled needs a partial
+  evaluator.
+- Measure first: the combinators and a table laid out as casing's, in
+  scratch, Heist's benchmark through `(list-key int-key)`, against
+  casing's own (0.27 s) and `mapping` (0.44 s). Near casing's, this
+  option needs nothing trusted and no compiler's work; near `mapping` or
+  past it, it pays only once the compilers specialize a known dictionary.
 
 **Step 1, done** (2026-12-02): the runtime's hash is item 3's, 32 bits;
 image version 15. Heist's benchmark 0.54 s to 0.51 s.
@@ -9997,4 +10062,34 @@ x64; the cellular machines); then those two in `never_collects`, which
 `-set!` may join, since allocation never collects. Measure first.
 `mapping-lookup` (`%fx26-mapping-entry`, of two) cannot stand in for that
 measurement: its path is slower for reasons of its own (§325, step 2).
+
+## 329. Heist's `docs/requests/fixpt-mapping-in-dump.md`: a mapping by identity in a heap dump (2026-12-02, reported to the user)
+
+Two faults of a mapping by identity, a global of a dumped program
+(`fixpt dump`, `fixpt resume`). Both reproduced on bd090a49; both fixed.
+1. **The first write after a resume, a segmentation fault.** A dump
+   (`Heap::image_split_static`) put an object in the image's immutable
+   half, mapped read-only where it is resumed, if its kind may not have a
+   reference written in it (`layout::settable`): the collector's question.
+   A string's characters and a bytevector's bytes may be written all the
+   same, and a mapping's index is a bytevector. Not the table's alone: a
+   program's own string (`string-set!`) or bytevector
+   (`bytevector-u8-set!`) at a region faulted alike. Heist's patch (its
+   F10) made the index another kind; here the rule is mended instead: an
+   object goes to the immutable half only if neither its fields nor its
+   suffix may be written (`layout::suffix_written`, a frozen suffix
+   aside).
+2. **A key set before the dump not found after it.** A table hashed by
+   address knew its hashes stale by a stamp, the heap's count of
+   collections; an image loaded or spliced, and a graph copied between
+   heaps (as `dump` makes the heap it writes), move every object and
+   counted nothing. Now `Heap::move_count`: the collections, and past the
+   source's count at each image loaded or spliced and each graph copied;
+   an image carries its heap's (version 17). No stamp in an image is then
+   current where it is loaded, and a table rehashes on its first use.
+   `intern_datum`'s table, stamped alike, had the same fault, unreported.
+   `collections()` is as it was, for what reports it.
+Tests: `dumps.rs`, `what_a_dump_keeps_is_written_and_found_after_a_resume`
+(`programs/dump/written-after.fx`, `found-after.fx`): each run, dumped,
+resumed, 0.
 

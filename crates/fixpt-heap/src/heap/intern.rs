@@ -14,8 +14,9 @@
 //! the object and the next entry (or `#f`). Weak: what only the table holds,
 //! a quote in code since redefined, say, is collected, and its entry dropped
 //! (`docs/research/weak-references.md`). A pair's hash is of its parts'
-//! addresses, which a collection moves, so the table is stamped with the
-//! heap's count of collections when it was last hashed, and an intern that
+//! addresses, which a collection moves (and an image loaded, spliced or
+//! copied), so the table is stamped with the heap's count of moves
+//! (`Heap::move_count`) when it was last hashed, and an intern that
 //! finds the count moved relinks every entry still alive first, as an
 //! `eqtable` does (`fixpt_runtime::eqtable`). Allocation never collects
 //! outside a safepoint, so nothing moves during an intern.
@@ -121,7 +122,7 @@ impl Heap {
         }
         let buckets = self.obj_ref(t, BUCKETS);
         let len = self.obj_len(buckets);
-        let current = self.obj_ref(t, STAMP).as_fixnum() == self.collections() as i64;
+        let current = self.obj_ref(t, STAMP).as_fixnum() == self.move_count() as i64;
         let in_bucket = |b: usize| {
             let mut e = self.obj_ref(buckets, b);
             while !e.is_false() {
@@ -175,13 +176,13 @@ impl Heap {
         if self.obj_type(t) != Some(ObjType::Vector) {
             let buckets = self.make_vector(64, Value::FALSE);
             let t = self.make_vector(3, Value::FALSE);
-            self.obj_set(t, STAMP, Value::fixnum(self.collections() as i64));
+            self.obj_set(t, STAMP, Value::fixnum(self.move_count() as i64));
             self.obj_set(t, COUNT, Value::fixnum(0));
             self.obj_set(t, BUCKETS, buckets);
             self.set_global(slot, t);
             return t;
         }
-        if self.obj_ref(t, STAMP).as_fixnum() != self.collections() as i64 {
+        if self.obj_ref(t, STAMP).as_fixnum() != self.move_count() as i64 {
             let n = self.obj_len(self.obj_ref(t, BUCKETS));
             self.interned_relink(t, n);
         }
@@ -210,7 +211,7 @@ impl Heap {
         }
         self.obj_set(t, BUCKETS, buckets);
         self.obj_set(t, COUNT, Value::fixnum(entries.len() as i64));
-        self.obj_set(t, STAMP, Value::fixnum(self.collections() as i64));
+        self.obj_set(t, STAMP, Value::fixnum(self.move_count() as i64));
     }
 
     /// How many data are interned and alive now: for tests and reports.

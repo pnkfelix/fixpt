@@ -559,6 +559,9 @@ pub struct Heap {
     /// collection due is a major one; and, under the stress policy, how
     /// many policy collections were made.
     pub minor_count: u64,
+    /// One more than each image this heap was made of or had spliced in
+    /// said of the heap that made it (`move_count`).
+    image_moves: u64,
     /// The provenances of the places its register words hold
     /// (`crate::provenance`): a major collection lets go those none of the
     /// words it keeps hold.
@@ -710,6 +713,7 @@ impl Heap {
             due_code: false,
             crossing: fixpt_memmgmt::Words::new(young::CARDS / 8).expect("address space for the crossing map"),
             minor_count: 0,
+            image_moves: 0,
             provenance: crate::provenance::Provenance::default(),
             minor_words_copied: 0,
             minor_nanos: 0,
@@ -2192,6 +2196,10 @@ impl Heap {
         redirect: &HashMap<u64, Value>,
     ) -> (Value, HashMap<u64, Value>) {
         use std::collections::hash_map::Entry;
+        // A stamp copied from `from` is of `from`'s count; what is copied is
+        // elsewhere here, so no such stamp, nor this heap's own, is current
+        // after (`move_count`).
+        self.moved_by_image(from.move_count());
         // First every object is made, empty; then the fields are filled in.
         let mut made: HashMap<u64, Value> = given.clone();
         let mut code: Vec<Value> = Vec::new();
@@ -3399,6 +3407,25 @@ impl Heap {
         self.gc_count + self.minor_count
     }
 
+    /// A count that grows whenever what this heap holds may have moved:
+    /// each collection, and each image it was made of or had spliced in,
+    /// counted past the count the heap that made the image had, since an
+    /// image's objects are not where that heap had them (Heist's
+    /// `fixpt-mapping-in-dump.md`). What a table hashed by address stamps
+    /// itself with (`fixpt_runtime::eqtable`, `intern_datum`'s): one whose
+    /// stamp is not this count rehashes before it is read. So no stamp in
+    /// an image is current once it is loaded, whatever the loader's count.
+    #[inline(always)]
+    pub fn move_count(&self) -> u64 {
+        self.collections() + self.image_moves
+    }
+
+    /// An image whose heap's count was `moves` loaded or spliced in: this
+    /// heap's count past it, and past its own.
+    pub fn moved_by_image(&mut self, moves: u64) {
+        self.image_moves += moves + 1;
+    }
+
     /// The semispace's size in words, for reports.
     pub fn semispace_words(&self) -> usize {
         self.semi
@@ -3653,7 +3680,13 @@ impl Heap {
                 let (n, immutable) = if is_header(w) {
                     let main = at + is_extension(w) as usize;
                     let head = read_head(mem, main);
-                    (head.size(), !layout::settable(head.kind) || head.fields_frozen)
+                    // Immutable if neither its fields nor its suffix may be
+                    // written: a string's or a bytevector's characters may
+                    // be, whatever its kind says of its fields (Heist's
+                    // `fixpt-mapping-in-dump.md`: that half is mapped
+                    // read-only where the image is resumed).
+                    let fields = !layout::settable(head.kind) || head.fields_frozen;
+                    (head.size(), fields && (!layout::suffix_written(head.kind) || head.suffix_frozen))
                 } else {
                     (2, false)
                 };

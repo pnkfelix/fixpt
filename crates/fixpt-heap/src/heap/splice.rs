@@ -73,6 +73,8 @@ impl Heap {
     /// `perf` reads that only for code in memory of no file, and names
     /// none of a file's that is no ELF (`TODO.md` §179).
     pub fn splice_image_from(&mut self, img: &Parts, given: &[(Value, Value)], file: Option<&crate::Mapped>, map_code: bool) -> Result<Vec<Value>, String> {
+        // Its stamps and this heap's alike stale (`Heap::move_count`).
+        self.moved_by_image(img.moves);
         let (n, ib) = (img.n_words(), img.base);
         // In place where nothing is in the old space, and each code part
         // holds nothing or what the image's starts with alike (the shared
