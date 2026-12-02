@@ -967,7 +967,7 @@ impl Compiler<'_> {
                 g.done(tail);
             }
             Exp::Quote { datum, .. } => {
-                let v = self.quote_value(&datum);
+                let v = self.quote_at(x, &datum);
                 g.op("const", &[v]);
                 g.done(tail);
             }
@@ -2521,7 +2521,7 @@ impl Compiler<'_> {
                 None if matches!(self.name(n), "nil" | "no-pair") => Some(Value::NULL),
                 _ => None,
             },
-            Exp::Quote { datum, .. } => Some(self.quote_value(&datum)),
+            Exp::Quote { datum, .. } => Some(self.quote_at(x, &datum)),
             Exp::The { exp: body, .. } | Exp::PLambda { body, .. } | Exp::Proj { body, .. } => self.r_const(env, body),
             Exp::Sum(t, v) => {
                 let v = self.r_const(env, v)?;

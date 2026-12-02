@@ -3746,6 +3746,10 @@ prims! {
     // them (`TODO.md` §322, `crate::eqtable::same_key`): `eqv-by?`'s and
     // `eqv?`'s, the description first.
     "%fx26-eqv-by?", 3, Some(3), simple!(|rt, a| Ok(Value::boolean(crate::eqtable::same_key(&rt.heap, a[0], a[1], a[2]))));
+    // A key description made its plan, once, as code is compiled
+    // (`eqtable::plan_of`, `%keys-plan`, `TODO.md` §325). Last, so
+    // that no primitive's number moves.
+    "%fx26-keys-plan", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::plan_of(&mut rt.heap, a[0])));
 }
 
 /// A session's fields past those `fixpt-fx26` keeps: its directory (a

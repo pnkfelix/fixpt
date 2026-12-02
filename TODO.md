@@ -9889,6 +9889,21 @@ each time (`LAST_KEY`, for `mapping-update!`), a young key written into
 an old table. Open: the tag tested in line against `ABSENT`, with no
 call; the found key kept only where `mapping-update!` will read it.
 
+**Step 3, done** (2026-12-02, the user's: the plan made by the
+compilers, "Go with compiler side plan", then a datum, "(c)"): `eqv?`'s
+witness made its plan as the code is compiled, a datum `(BYTES TAGS
+DESCRIPTION)` (`%keys-plan`, `eqtable::plan_of`, which gives back
+anything not a description, the name being standard), so that no call
+compiles it and a body the FX-26 compiler inlines keeps it. Which
+witness is `eqv?`'s is the checkers' fact, `n-eqv-plan` (`eqv_plans`):
+`(identity-of T)`'s is a value a program may show
+(`run/eqtable-keys.fx` prints one), so it stays its description, the
+same on every machine and the evaluator. `eqv?` of two lists of three ints, 3,000,000 times: 0.70 s to 0.24 s,
+in a helper inlined too. Tables still compile their own plan, once each.
+The design space this sits in (the user's: "this sounds like polytypic
+programming"): `docs/research/key-descriptions.md`. Tests:
+`eqtable.rs`'s `a_plan_compares_as_its_description_does`.
+
 Also seen, not part of this: the call-out's own cost (11% here, with a
 `memcpy` at its top) is paid by every primitive called from native code.
 Worth a look on its own.

@@ -7,6 +7,11 @@ benchmark ports and the front end write by hand, and how would it fit
 FX-26's regions, effects, termination checking, two checkers and two
 compilers?
 
+**Revisited** (2026-12-02): `key-descriptions.md` reads the key
+descriptions Fixpt grew since (`identity-of`, tables, `eqv?`) as this
+note's option (b), untyped and internal, and lays out the design space
+again from there.
+
 Sources are listed at the end with URLs and versions. Every one marked
 *read* was fetched or opened for this note (2026-09-29). Those marked
 *abstract* were checked only for their bibliographic details and

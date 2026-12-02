@@ -987,7 +987,7 @@ impl<'a> Compiler<'a> {
                 self.done(code, tail);
             }
             Exp::Quote { datum, .. } => {
-                let v = self.quote_value(&datum);
+                let v = self.quote_at(x, &datum);
                 self.lit(code, v);
                 self.done(code, tail);
             }
@@ -3103,6 +3103,19 @@ impl<'a> Compiler<'a> {
     /// Constant `x`, a quote's (`Exp::Quote`), made now and interned
     /// (`Heap::intern_datum`): the one object equal to it, at every copy of
     /// the quote and every quote of it. As `c-quote-cell`.
+    /// The constant quote `e`, of datum `x`, makes: `eqv?`'s witness (an
+    /// `eqv_plans` fact), a key description no program sees, made its plan,
+    /// a datum, now, once (`fixpt_runtime::eqtable::plan_of`, `TODO.md`
+    /// §325), so that no call compiles it; else the datum.
+    pub(crate) fn quote_at(&mut self, e: ExpId, x: &crate::heap_syn::Form) -> Value {
+        let v = self.quote_value(x);
+        if !self.c.facts.eqv_plans.contains(&e) {
+            return v;
+        }
+        let plan = fixpt_runtime::eqtable::plan_of(self.heap, v);
+        self.heap.intern_datum(plan)
+    }
+
     pub(crate) fn quote_value(&mut self, x: &crate::heap_syn::Form) -> Value {
         let sx = self.c.syn_in(self.heap, |c| crate::sx::datum_sx(x.get(), &c.interner));
         let v = self.datum_value(&sx);

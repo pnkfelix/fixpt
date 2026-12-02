@@ -70,7 +70,7 @@
         c-datum-in c-datum-at
         c-datum-of c-reshape-index c-index-reshapes! c-with-index c-index-withs! c-with-in c-with-at
         c-with-places-at c-reshape-in c-reshape-of c-reshape-at c-reshaped-at? c-changed?
-        c-keys-texts c-quoted c-quote-keyed)
+        c-keys-texts c-plan-ats c-quoted c-quote-keyed)
 
 ;; Where an expression starting at `at` is, as a word's name says it: the
 ;; position; or, in a module's file (`load-module`, M7), `file:position`,
@@ -335,6 +335,7 @@
                 (set c-staged-texts
                      (cons (product (1 at) (2 fr) (3 ns) (4 rp)) (get c-staged-texts))))
               (n-keys (d) (set c-keys-texts (cons (product (1 at) (2 d)) (get c-keys-texts))))
+              (n-eqv-plan () (set c-plan-ats (cons at (get c-plan-ats))))
               (n-call (cv)
                 (let ((k (extract at 3)))
                   (table-set! (get c-call-table) k
@@ -380,6 +381,7 @@
       (set c-convert-table (c-new-by-at))
       (set c-staged-texts nil)
       (set c-keys-texts nil)
+      (set c-plan-ats nil)
       (set c-shares-table (c-new-by-at))
       (set c-frozen-table (c-new-by-at))
       (set c-plain-table (c-new-by-at))

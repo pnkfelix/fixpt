@@ -46,7 +46,7 @@
 (import check-resolve k-at-of k-start k-end)
 (import check-subtype k-subtype)
 (import check-subst k-subst)
-(import check-env-types n-staged n-keys)
+(import check-env-types n-staged n-keys n-eqv-plan)
 ;; A rep's digest, for the fact that holds it (`n-staged`).
 (define readings ((proj (load-module "fx26:readings.fx") @s @e @m @c)))
 (define k-rep-digest (->* ((bytevectorof @t)) int)
@@ -623,10 +623,10 @@
   (lambda (x k)
     (tagcase x
       (x-app (f args a b abk abkr)
-        (let ((p (begin (set k-key-what "eqv?") (k-key-desc k k nil nil a b))))
-          (set k-extracts (cons (product (1 (k-at-of (car args)))
-                                         (2 (n-keys (extract p 1))))
-                                (get k-extracts)))))
+        (let ((p (begin (set k-key-what "eqv?") (k-key-desc k k nil nil a b)))
+              (at (k-at-of (car args))))
+          (set k-extracts (cons (product (1 at) (2 (n-keys (extract p 1))))
+                                (cons (product (1 at) (2 (n-eqv-plan))) (get k-extracts))))))
       (else y #u))))
 ;; What a description is derived for, as its refusals name it.
 (define k-key-what (ref string @t) (new "identity-of"))

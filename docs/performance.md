@@ -3263,3 +3263,29 @@ the first a session makes. Interleaved runs, medians of 20:
 The `.fasl` run before is HEAD with the first fix; with neither, 58 ms
 and 196 ms (Heist's 18.7 ms and 156 ms). What is left from source is the
 transformers' session's copy of the image (~74 ms).
+
+## `eqv?`'s plan made as code is compiled (2026-12-02)
+
+`(eqv? a b)` at a structured type (a frozen list, product or sum) passed
+its type's key description to the runtime, which compiled it to a plan,
+compared once, and let the plan go: at every call, four Rust `Vec`s
+made and freed (`perf`: compiling 19%, the allocator 23%, the compare
+6%). Now the compilers make the plan as they compile the call, a datum,
+`(BYTES TAGS DESCRIPTION)` (`%keys-plan`, `eqtable::plan_of`), kept as
+any constant is, in a `.fasl` and in a body the FX-26 compiler inlines;
+the runtime reads its bytes in place (`TODO.md` §325, step 3).
+
+| 3,000,000 `eqv?` (s) | before | after |
+| --- | ---: | ---: |
+| two lists of three ints, made anew | 0.70 | 0.24 |
+| the same in a helper that is inlined | 0.70 | 0.24 |
+| two ints (no plan: compared whole) | 0.12 | 0.12 |
+
+A first version kept the plan as a bloblet: 0.17 s where `eqv?` was
+written in the loop, but none of the gain where it was in a helper the
+FX-26 compiler inlines, which bakes a kept body's constants back into
+syntax, a datum's. Reading the datum's bytevector a word at a time
+through the heap cost 0.28 s (each read finds the object's header); its
+bytes lent once, as a table's plan is, 0.24 s. What is left: the call-out
+(15%), the program (15%), interpreting the plan (some 17%).
+

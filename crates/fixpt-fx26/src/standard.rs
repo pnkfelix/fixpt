@@ -784,6 +784,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("wcell-pair", "(subr pure (wcell wcell) wcell)"),
     // A constant datum, interned (`Heap::intern_datum`): a quote's.
     ("wcell-interned", "(subr pure (wcell) wcell)"),
+    // A key description made its plan, a datum (`TODO.md` §325); anything
+    // else as it is.
+    ("%keys-plan", "(subr pure (datum) datum)"),
     // A datum as a constant's cell, as it is: a quote's (TODO §229).
     ("wcell-datum", "(subr pure (datum) wcell)"),
     // A lambda-lifted procedure's closure, over nothing, its word to come;

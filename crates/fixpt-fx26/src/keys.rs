@@ -110,6 +110,7 @@ impl Checker {
         let mut toks = Vec::new();
         self.desc_toks(&d, &mut toks);
         self.facts.keys.insert(w, toks);
+        self.facts.eqv_plans.insert(w);
         Ok(())
     }
 

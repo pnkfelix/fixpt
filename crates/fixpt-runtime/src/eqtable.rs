@@ -94,6 +94,8 @@ const NAME: i64 = 10;
 /// A new table, empty, its keys described by `keys`; an ordered mapping
 /// if `ordered`.
 pub fn make(heap: &mut Heap, keys: Value, ordered: bool) -> Value {
+    // A witness made a plan by the compilers (`plan_of`): its description.
+    let keys = description(heap, keys);
     let (plan, tags) = compile(heap, keys);
     let tagv = heap.make_vector(tags.len(), Value::FALSE);
     for (i, tag) in tags.into_iter().enumerate() {
@@ -292,6 +294,15 @@ fn compile(heap: &Heap, d: Value) -> (Vec<u8>, Vec<Value>) {
 struct Plan<'h> {
     code: &'h [u8],
     tags: Tags<'h>,
+}
+
+/// Bytevector `bv`'s bytes, lent in place with no look at its header, as a
+/// table's plan is (`Heap::bloblet_suffix_prefix`): it has no fields, so
+/// its suffix is its length word and then its bytes.
+fn bytevector_bytes(heap: &Heap, bv: Value) -> &[u8] {
+    let len = u64::from_le_bytes(heap.bloblet_suffix_prefix(bv, 8).try_into().expect("a word")) as usize;
+    debug_assert_eq!(len, heap.bytevector_len(bv));
+    &heap.bloblet_suffix_prefix(bv, 8 + len)[8..]
 }
 
 /// A plan's tags: a table's vector of them, or, for `same_key`, made for
@@ -579,11 +590,101 @@ fn same_whole(heap: &Heap, c: i64, a: Value, b: Value) -> bool {
     }
 }
 
-/// Whether `a` and `b` are one key as description `keys` says: FX-26's
-/// `eqv?`, which compares as a table of `keys` would, by the same plan.
+/// Description `keys` compiled once, as a datum (`TODO.md` §325): `(BYTES
+/// TAGS DESCRIPTION)`, the plan's words a bytevector, its sums' tags a
+/// vector, and the description it was made of, which a table keeps. A
+/// description is a fixnum or a list whose first item is a fixnum, so no
+/// plan is one. Made by the compilers of `eqv?`'s witness, which no program
+/// sees (`%keys-plan`; not `identity-of`'s, a value a program may show), so
+/// that it is made as the code is and kept as any constant is, in a
+/// `.fasl`, and in a body inlined; `same_key` reads it in place. A table
+/// given one compiles its description, once. A
+/// description compared whole is its own plan; anything not a description
+/// (the name is a standard one, which a program may call) is given back
+/// as it is.
+pub fn plan_of(heap: &mut Heap, keys: Value) -> Value {
+    if keys.is_fixnum() || is_plan(heap, keys) || !well_formed(heap, keys, &mut Vec::new()) {
+        return keys;
+    }
+    let (plan, tags) = compile(heap, keys);
+    let bytes = heap.make_bytevector(&plan);
+    let tagv = heap.make_vector(tags.len(), Value::FALSE);
+    for (i, tag) in tags.into_iter().enumerate() {
+        heap.obj_set(tagv, i, tag);
+    }
+    // Allocation never collects, so none of these moves meanwhile.
+    let l = heap.cons(keys, Value::NULL);
+    let l = heap.cons(tagv, l);
+    heap.cons(bytes, l)
+}
+
+/// Whether `v` is a plan datum (`plan_of`).
+fn is_plan(heap: &Heap, v: Value) -> bool {
+    v.is_pair() && heap.obj_type(heap.car(v)) == Some(ObjType::Bytevector)
+}
+
+/// Whether `d` is a description `Compiler` compiles: what the checker
+/// writes (`keys.rs`); `names` the names bound around it.
+fn well_formed(heap: &Heap, d: Value, names: &mut Vec<i64>) -> bool {
+    if d.is_fixnum() {
+        return (BY_IDENTITY..=BY_BYTEVECTOR).contains(&d.as_fixnum());
+    }
+    if !d.is_pair() || !heap.car(d).is_fixnum() {
+        return false;
+    }
+    let mut items = Vec::new();
+    let mut l = heap.cdr(d);
+    while l.is_pair() {
+        items.push(heap.car(l));
+        l = heap.cdr(l);
+    }
+    if l != Value::NULL {
+        return false;
+    }
+    match heap.car(d).as_fixnum() {
+        PRODUCT => items.iter().all(|&f| well_formed(heap, f, names)),
+        // An arm, `(tag d)`.
+        SUM => items.iter().all(|&a| {
+            a.is_pair()
+                && heap.cdr(a).is_pair()
+                && heap.cdr(heap.cdr(a)) == Value::NULL
+                && well_formed(heap, heap.car(heap.cdr(a)), names)
+        }),
+        PAIR => items.len() == 2 && items.iter().all(|&p| well_formed(heap, p, names)),
+        NAMED if items.len() == 2 && items[0].is_fixnum() => {
+            // Its body no bare name, as `Compiler` asks.
+            let body = items[1];
+            if body.is_pair() && heap.car(body) == Value::fixnum(NAME) {
+                return false;
+            }
+            names.push(items[0].as_fixnum());
+            let ok = well_formed(heap, body, names);
+            names.pop();
+            ok
+        }
+        NAME => items.len() == 1 && items[0].is_fixnum() && names.contains(&items[0].as_fixnum()),
+        _ => false,
+    }
+}
+
+/// The description `keys` is, or a plan was made of (`plan_of`).
+fn description(heap: &Heap, keys: Value) -> Value {
+    if is_plan(heap, keys) { heap.car(heap.cdr(heap.cdr(keys))) } else { keys }
+}
+
+/// Whether `a` and `b` are one key as description `keys` says, or its plan
+/// (`plan_of`): FX-26's `eqv?`, which compares as a table of `keys` would,
+/// by the same plan. A description not made a plan is compiled for the
+/// call (the evaluator's, which makes none).
 pub fn same_key(heap: &Heap, keys: Value, a: Value, b: Value) -> bool {
     if keys.is_fixnum() {
         return a == b || same_whole(heap, keys.as_fixnum(), a, b);
+    }
+    if is_plan(heap, keys) {
+        let rest = heap.cdr(keys);
+        let plan = Plan { code: bytevector_bytes(heap, heap.car(keys)), tags: Tags::Table(heap.car(rest)) };
+        let shape = plan.shape();
+        return plan.same_key(heap, shape, a, b);
     }
     let (code, tags) = compile(heap, keys);
     let plan = Plan { code: &code, tags: Tags::Made(&tags) };
@@ -1152,5 +1253,77 @@ mod tests {
         // An equal pair is another key.
         let other = heap.cons(Value::fixnum(5), Value::NULL);
         assert!(!has(&mut heap, t, other));
+    }
+
+    /// A description written as the checker writes one.
+    fn desc(heap: &mut Heap, items: &[Value]) -> Value {
+        heap.list_from(items)
+    }
+
+    /// A plan (`plan_of`) compares as its description does, for lists of
+    /// ints, of strings, and a pair of an int and such a list, on keys equal
+    /// and not; a table made of it is as one made of the description; a
+    /// plan of a plan, or of a description compared whole, is itself; and
+    /// what is no description is given back as it is (`%keys-plan` is a
+    /// standard name a program may call).
+    #[test]
+    fn a_plan_compares_as_its_description_does() {
+        let mut heap = Heap::new();
+        let f = Value::fixnum;
+        let name = desc(&mut heap, &[f(NAME), f(0)]);
+        let ints_pair = desc(&mut heap, &[f(PAIR), f(BY_VALUE), name]);
+        let ints = desc(&mut heap, &[f(NAMED), f(0), ints_pair]);
+        let strs_pair = desc(&mut heap, &[f(PAIR), f(BY_STRING), name]);
+        let strs = desc(&mut heap, &[f(NAMED), f(0), strs_pair]);
+        let both = desc(&mut heap, &[f(PAIR), f(BY_VALUE), strs]);
+        let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+        for d in [ints, strs, both] {
+            let p = plan_of(&mut heap, d);
+            assert!(is_plan(&heap, p));
+            assert_eq!(plan_of(&mut heap, p), p, "a plan's plan is itself");
+            assert_eq!(description(&heap, p), d);
+            for _ in 0..300 {
+                let n = (rng.next() % 4) as usize;
+                let mut make = |heap: &mut Heap, xs: &[u64]| -> Value {
+                    let vs: Vec<Value> = xs
+                        .iter()
+                        .map(|&x| if d == ints { f(x as i64 - 2) } else { heap.make_string(&format!("s{x}")) })
+                        .collect();
+                    let l = heap.list_from(&vs);
+                    if d == both { heap.cons(f(xs.len() as i64), l) } else { l }
+                };
+                let xs: Vec<u64> = (0..n).map(|_| rng.next() % 3).collect();
+                let mut ys = xs.clone();
+                if rng.next() % 2 == 0 {
+                    match rng.next() % 3 {
+                        0 if !ys.is_empty() => ys[0] = (ys[0] + 1) % 3,
+                        1 => ys.push(1),
+                        _ => {
+                            ys.pop();
+                        }
+                    }
+                }
+                let (a, b) = (make(&mut heap, &xs), make(&mut heap, &ys));
+                assert_eq!(same_key(&heap, p, a, b), same_key(&heap, d, a, b), "{xs:?} {ys:?}");
+                assert_eq!(same_key(&heap, p, a, b), xs == ys);
+            }
+            // A table of the plan finds a key equal to the one it was given.
+            let t = make(&mut heap, p, false);
+            let k = desc(&mut heap, &[f(1), f(2)]);
+            if d == ints {
+                set(&mut heap, t, k, f(7));
+                let k2 = desc(&mut heap, &[f(1), f(2)]);
+                assert_eq!(get(&mut heap, t, k2, Value::FALSE), f(7));
+            }
+        }
+        assert_eq!(plan_of(&mut heap, f(BY_STRING)), f(BY_STRING));
+        let bare = desc(&mut heap, &[f(NAMED), f(0), name]);
+        let short = desc(&mut heap, &[f(PAIR), f(BY_VALUE)]);
+        let code = desc(&mut heap, &[f(99)]);
+        let s = heap.make_string("x");
+        let text = desc(&mut heap, &[s]);
+        for junk in [name, bare, short, code, text, f(42), Value::NULL] {
+            assert_eq!(plan_of(&mut heap, junk), junk, "no description, given back");
+        }
     }
 }

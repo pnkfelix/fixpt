@@ -224,13 +224,14 @@
       ;; A description: the same, so that an `eqv?`'s operands' type, which
       ;; may be a member's, is one type under every member.
       (n-keys (d) (tagcase y (n-keys (e) (equal? d e)) (else z #f)))
-      (n-equal (k) (tagcase y (n-equal (j) (= k j)) (else z #f))))))
+      (n-equal (k) (tagcase y (n-equal (j) (= k j)) (else z #f)))
+      (n-eqv-plan () (tagcase y (n-eqv-plan () #t) (else z #f))))))
 (define k-noted-kind (->* (k-noted) int)
   (lambda (x)
     (tagcase x
       (n-datum (d) 0) (n-summary (s) 1) (n-conversion (k) 2) (n-apply-shares () 3)
       (n-frozen-define () 4) (n-plain-fx () 5) (n-call (c) 6) (n-staged (f n r d) 7)
-      (n-keys (d) 8) (n-equal (k) 9))))
+      (n-keys (d) 8) (n-equal (k) 9) (n-eqv-plan () 10))))
 ;; Whether a fact of kind `n` may differ between members (`k-facts-in?`).
 (define k-member-free? (->* (int) bool) (lambda (n) (or (= n 7) (= n 9))))
 ;; Whether each of `xs` not skipped is in `ys` alike, of its place and kind;
