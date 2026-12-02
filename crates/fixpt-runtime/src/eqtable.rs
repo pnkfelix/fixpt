@@ -113,16 +113,39 @@ pub fn make(heap: &mut Heap, keys: Value, ordered: bool) -> Value {
     t
 }
 
-/// SplitMix64's finalizer: addresses differ mostly in their middle bits.
-fn mix(mut z: u64) -> u64 {
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^ (z >> 31)
+/// The hash (`TODO.md` §325, the user's: one cheaper for a compiler to
+/// make in line, "a pair of u32's"): a key is a stream of words, each
+/// folded into a `u32` as FNV-1a folds, its low half and then its high;
+/// a string's characters one at a time. MurmurHash3's finalizer mixes the
+/// key's hash once, at its end, so that its low bits, an index's slot,
+/// depend on every bit. Every constant fits a fixnum and every value a
+/// `u32`, so FX-26 code makes the same hash with no bignum
+/// (`%eqtable-hash` gives this one, for the test that they agree).
+const BASIS: u32 = 2_166_136_261;
+const PRIME: u32 = 16_777_619;
+/// The word a list's end is, and what a keyword's symbol is set apart by.
+const END: u64 = 0x6e69_6c00;
+const KEYWORD: u64 = 0x6b77_0000;
+
+/// `h` with one `u32` folded in.
+#[inline(always)]
+fn fold32(h: u32, x: u32) -> u32 {
+    (h ^ x).wrapping_mul(PRIME)
 }
 
-/// `h` with `x` folded in.
-fn fold(h: u64, x: u64) -> u64 {
-    mix(h.rotate_left(5) ^ x)
+/// `h` with word `x` folded in: its low half, then its high.
+#[inline(always)]
+fn fold(h: u32, x: u64) -> u32 {
+    fold32(fold32(h, x as u32), (x >> 32) as u32)
+}
+
+/// MurmurHash3's `fmix32`.
+fn finish(mut h: u32) -> u32 {
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x85eb_ca6b);
+    h ^= h >> 13;
+    h = h.wrapping_mul(0xc2b2_ae35);
+    h ^ (h >> 16)
 }
 
 /// Item `i` of list `l`, read in place.
@@ -311,13 +334,14 @@ impl Plan<'_> {
         unreachable!("a sum's tag is its type's")
     }
 
-    /// `v`'s hash as the part at `p` describes it, a part compared whole
-    /// hashed here, with no call: a list's or product's items, mostly.
+    /// `h` with `v` folded in as the part at `p` describes it, a part
+    /// compared whole folded here, with no call: a list's or product's
+    /// items, mostly.
     #[inline(always)]
-    fn part_hash(&self, heap: &Heap, p: u32, v: Value) -> u64 {
+    fn part_hash(&self, heap: &Heap, p: u32, v: Value, h: u32) -> u32 {
         match self.at(p) as i64 {
-            c @ BY_IDENTITY..=BY_BYTEVECTOR => fold(0, whole_hash(heap, c, v)),
-            _ => self.hash(heap, p, v),
+            c @ BY_IDENTITY..=BY_BYTEVECTOR => whole_hash(heap, c, v, h),
+            _ => self.hash(heap, p, v, h),
         }
     }
 
@@ -332,12 +356,13 @@ impl Plan<'_> {
             }
     }
 
-    /// `v`'s hash as the part at `p` describes it.
-    fn hash(&self, heap: &Heap, p: u32, v: Value) -> u64 {
-        let (mut p, mut v, mut h) = (p, v, 0u64);
+    /// `h` with `v` folded in as the part at `p` describes it: its words in
+    /// order, a compound's parts each in turn, nothing else between them.
+    fn hash(&self, heap: &Heap, p: u32, v: Value, h: u32) -> u32 {
+        let (mut p, mut v, mut h) = (p, v, h);
         loop {
             match self.at(p) as i64 {
-                c @ BY_IDENTITY..=BY_BYTEVECTOR => return fold(h, whole_hash(heap, c, v)),
+                c @ BY_IDENTITY..=BY_BYTEVECTOR => return whole_hash(heap, c, v, h),
                 PRODUCT => {
                     // Each field but the last; the last in turn, as a loop.
                     let n = self.at(p + 1);
@@ -345,7 +370,7 @@ impl Plan<'_> {
                         return h;
                     }
                     for i in 0..n - 1 {
-                        h = fold(h, self.part_hash(heap, self.at(p + 2 + i), heap.bloblet_value(v, i as usize)));
+                        h = self.part_hash(heap, self.at(p + 2 + i), heap.bloblet_value(v, i as usize), h);
                     }
                     (p, v) = (self.at(p + 1 + n), heap.bloblet_value(v, n as usize - 1));
                 }
@@ -355,10 +380,11 @@ impl Plan<'_> {
                     (p, v) = (self.arm(heap, p, tag), heap.bloblet_value(v, 1));
                 }
                 PAIR if v.is_pair() => {
-                    h = fold(h, self.part_hash(heap, self.at(p + 1), heap.car(v)));
+                    h = self.part_hash(heap, self.at(p + 1), heap.car(v), h);
                     (p, v) = (self.at(p + 2), heap.cdr(v));
                 }
-                PAIR => return fold(h, v.raw()),
+                // A list's end: `nil`, the one thing not a pair.
+                PAIR => return fold(h, END),
                 c => unreachable!("no plan has code {c}"),
             }
         }
@@ -407,15 +433,18 @@ impl Plan<'_> {
     }
 }
 
-/// A number's hash, alike for equal numbers of one exactness.
-fn number_hash(n: &N) -> Option<u64> {
+/// `h` with a number folded in, alike for equal numbers of one exactness:
+/// an integer in an `i64` as its word (a fixnum's value, so FX-26 folds a
+/// fixnum with no look at its representation), a larger one by its bytes,
+/// a float by its bits after a word of its own; a ratio is `None`.
+fn number_hash(n: &N, h: u32) -> Option<u32> {
     match n {
-        N::Fix(i) => Some(*i as u64),
+        N::Fix(i) => Some(fold(h, *i as u64)),
         N::Big(b) => Some(match b.to_i64() {
-            Some(i) => i as u64,
-            None => b.to_signed_bytes_le().iter().fold(0x9e37, |h, x| fold(h, u64::from(*x))),
+            Some(i) => fold(h, i as u64),
+            None => b.to_signed_bytes_le().iter().fold(fold(h, 0x9e37), |h, x| fold32(h, u32::from(*x))),
         }),
-        N::Flo(f) => Some(fold(0xf1, f.to_bits())),
+        N::Flo(f) => Some(fold(fold(h, 0xf1), f.to_bits())),
         N::Rat(_) => None,
     }
 }
@@ -426,28 +455,33 @@ fn name_hash(heap: &Heap, sym: Value) -> u64 {
     heap.obj_ref(sym, 1).as_fixnum() as u64
 }
 
-/// `v`'s hash, compared whole as code `c` says.
+/// `h` with `v` folded in, compared whole as code `c` says: a fixnum its
+/// value, another immediate or an object by identity its bits.
 #[inline]
-fn whole_hash(heap: &Heap, c: i64, v: Value) -> u64 {
-    if c == BY_IDENTITY || (c == BY_VALUE && (v.is_fixnum() || v.is_immediate())) {
-        return v.raw();
+fn whole_hash(heap: &Heap, c: i64, v: Value, h: u32) -> u32 {
+    if c == BY_VALUE && v.is_fixnum() {
+        return fold(h, v.as_fixnum() as u64);
     }
-    whole_hash_boxed(heap, c, v)
+    if c == BY_IDENTITY || (c == BY_VALUE && v.is_immediate()) {
+        return fold(h, v.raw());
+    }
+    whole_hash_boxed(heap, c, v, h)
 }
 
 /// `whole_hash` of an object compared by value or contents.
-fn whole_hash_boxed(heap: &Heap, c: i64, v: Value) -> u64 {
+fn whole_hash_boxed(heap: &Heap, c: i64, v: Value, h: u32) -> u32 {
     match c {
-        BY_IDENTITY => v.raw(),
-        BY_VALUE if v.is_fixnum() || v.is_immediate() => v.raw(),
+        BY_IDENTITY => fold(h, v.raw()),
+        BY_VALUE if v.is_fixnum() => fold(h, v.as_fixnum() as u64),
+        BY_VALUE if v.is_immediate() => fold(h, v.raw()),
         BY_VALUE => match heap.obj_type(v) {
-            Some(ObjType::Symbol) => name_hash(heap, v),
-            _ if heap.is_keyword(v) => fold(1, name_hash(heap, heap.keyword_symbol(v))),
-            _ => N::load(heap, v).and_then(|n| number_hash(&n)).unwrap_or(v.raw()),
+            Some(ObjType::Symbol) => fold(h, name_hash(heap, v)),
+            _ if heap.is_keyword(v) => fold(fold(h, KEYWORD), name_hash(heap, heap.keyword_symbol(v))),
+            _ => N::load(heap, v).and_then(|n| number_hash(&n, h)).unwrap_or_else(|| fold(h, v.raw())),
         },
-        BY_STRING => (0..heap.string_len(v)).fold(0x57, |h, i| fold(h, u64::from(heap.string_ref(v, i)))),
-        BY_UTF8 => heap.utf8_text(v).iter().fold(0x58, |h, x| fold(h, u64::from(*x))),
-        BY_BYTEVECTOR => (0..heap.bytevector_len(v)).fold(0x59, |h, i| fold(h, u64::from(heap.bytevector_ref(v, i)))),
+        BY_STRING => (0..heap.string_len(v)).fold(h, |h, i| fold32(h, heap.string_ref(v, i) as u32)),
+        BY_UTF8 => heap.utf8_text(v).iter().fold(h, |h, x| fold32(h, u32::from(*x))),
+        BY_BYTEVECTOR => (0..heap.bytevector_len(v)).fold(h, |h, i| fold32(h, u32::from(heap.bytevector_ref(v, i)))),
         c => unreachable!("no description has code {c}"),
     }
 }
@@ -490,14 +524,14 @@ pub fn same_key(heap: &Heap, keys: Value, a: Value, b: Value) -> bool {
 }
 
 /// `key`'s hash in `t`.
-fn key_hash(heap: &Heap, t: Value, key: Value) -> u64 {
+pub fn key_hash(heap: &Heap, t: Value, key: Value) -> u32 {
     let plan = Plan::of(heap, t);
-    plan.hash(heap, plan.start(), key)
+    finish(plan.hash(heap, plan.start(), key, BASIS))
 }
 
-/// An entry's hash, as it is kept: a fixnum's width.
-fn kept(h: u64) -> Value {
-    Value::fixnum((h >> 4) as i64)
+/// An entry's hash, as it is kept.
+fn kept(h: u32) -> Value {
+    Value::fixnum(i64::from(h))
 }
 
 /// A kept hash's first slot among an index's `n`, a power of two.
@@ -681,7 +715,7 @@ fn bump(heap: &mut Heap, t: Value) {
 fn find(heap: &mut Heap, t: Value, key: Value) -> (Result<(usize, usize), usize>, Value) {
     fresh(heap, t);
     let plan = Plan::of(heap, t);
-    let h = kept(plan.hash(heap, plan.start(), key));
+    let h = kept(finish(plan.hash(heap, plan.start(), key, BASIS)));
     let es = heap.bloblet_slot(t, ENTRIES);
     let idx = heap.bloblet_slot(t, INDEX);
     let n = slots(heap, idx);

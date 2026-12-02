@@ -91,8 +91,11 @@ pub const MAGIC: &[u8; 8] = b"FIXPTHP\0";
 /// Version 11 is a table of sections (`TODO.md` §165). Version 12 has a
 /// section of the texts it names (`Value::text`), and where. Version 13 has
 /// an interned symbol's name a text, not a string. Version 14's symbols
-/// table may have free places (`TODO.md` §292, step 5).
-pub const VERSION: u32 = 14;
+/// table may have free places (`TODO.md` §292, step 5). Version 15's
+/// tables keep 32-bit hashes, a key's words folded FNV-1a's way
+/// (`fixpt_runtime::eqtable`, `TODO.md` §325): an older image's tables
+/// hold hashes no lookup would make now.
+pub const VERSION: u32 = 15;
 const HEADER_BYTES: usize = 32;
 const SECTION_BYTES: usize = 48;
 
