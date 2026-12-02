@@ -94,8 +94,9 @@ pub const MAGIC: &[u8; 8] = b"FIXPTHP\0";
 /// table may have free places (`TODO.md` §292, step 5). Version 15's
 /// tables keep 32-bit hashes, a key's words folded FNV-1a's way
 /// (`fixpt_runtime::eqtable`, `TODO.md` §325): an older image's tables
-/// hold hashes no lookup would make now.
-pub const VERSION: u32 = 15;
+/// hold hashes no lookup would make now. Version 16's tables' index slots
+/// are a word each, an entry's number and its kept hash.
+pub const VERSION: u32 = 16;
 const HEADER_BYTES: usize = 32;
 const SECTION_BYTES: usize = 48;
 

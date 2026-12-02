@@ -27,11 +27,11 @@
 //! The layout (`TODO.md` §324, step 5) is CPython's since 3.6: the entries
 //! dense, in a vector, in the order they were added, each three words, its
 //! key, value and kept hash (`#f` for a hole); and an index, a raw object
-//! the collector does not trace, of `u32` slots, open addressing with
-//! linear probing, each empty or an entry's number plus one, twice as many
-//! as the entries' places. A walk goes through the entries in their order:
-//! a function of the operations made on the table alone, never of
-//! addresses or collections. A mapping's delete moves its last entry into
+//! the collector does not trace, of 64-bit slots, open addressing with
+//! linear probing, each empty or an entry's number plus one and its kept
+//! hash (`make_index`), twice as many as the entries' places. A walk goes
+//! through the entries in their order: a function of the operations made
+//! on the table alone, never of addresses or collections. A mapping's delete moves its last entry into
 //! the place emptied; an ordered mapping's (`ORDERED`) leaves a hole, and
 //! drops its holes, the order kept, once they are half its entries.
 //!
@@ -356,6 +356,59 @@ impl Plan<'_> {
             }
     }
 
+    /// The plan's shape, where it is one of the common two (`Shape`).
+    #[inline]
+    fn shape(&self) -> Shape {
+        let s = self.start();
+        let by_value = |p: u32| self.at(p) as i64 == BY_VALUE;
+        match self.at(s) as i64 {
+            PAIR if by_value(self.at(s + 1)) && self.at(s + 2) == s => Shape::Values,
+            PRODUCT if (0..self.at(s + 1)).all(|i| by_value(self.at(s + 2 + i))) => Shape::Fields(self.at(s + 1) as usize),
+            _ => Shape::Any,
+        }
+    }
+
+    /// `key`'s hash, finished: by its shape's loop where it has one, the
+    /// same hash `hash` makes.
+    #[inline]
+    fn key_hash(&self, heap: &Heap, shape: Shape, key: Value) -> u32 {
+        finish(match shape {
+            Shape::Values => {
+                let (mut v, mut h) = (key, BASIS);
+                while v.is_pair() {
+                    h = whole_hash(heap, BY_VALUE, heap.car(v), h);
+                    v = heap.cdr(v);
+                }
+                fold(h, END)
+            }
+            Shape::Fields(n) => (0..n).fold(BASIS, |h, i| whole_hash(heap, BY_VALUE, heap.bloblet_value(key, i), h)),
+            Shape::Any => self.hash(heap, self.start(), key, BASIS),
+        })
+    }
+
+    /// Whether `a` and `b` are one key, by their shape's loop where it has
+    /// one, as `same` says.
+    #[inline]
+    fn same_key(&self, heap: &Heap, shape: Shape, a: Value, b: Value) -> bool {
+        let one = |x: Value, y: Value| x == y || same_whole(heap, BY_VALUE, x, y);
+        match shape {
+            Shape::Values => {
+                let (mut a, mut b) = (a, b);
+                loop {
+                    if a == b {
+                        return true;
+                    }
+                    if !(a.is_pair() && b.is_pair() && one(heap.car(a), heap.car(b))) {
+                        return false;
+                    }
+                    (a, b) = (heap.cdr(a), heap.cdr(b));
+                }
+            }
+            Shape::Fields(n) => a == b || (0..n).all(|i| one(heap.bloblet_value(a, i), heap.bloblet_value(b, i))),
+            Shape::Any => self.same(heap, self.start(), a, b),
+        }
+    }
+
     /// `h` with `v` folded in as the part at `p` describes it: its words in
     /// order, a compound's parts each in turn, nothing else between them.
     fn hash(&self, heap: &Heap, p: u32, v: Value, h: u32) -> u32 {
@@ -431,6 +484,17 @@ impl Plan<'_> {
             }
         }
     }
+}
+
+/// The two shapes of key most tables have, hashed and compared by loops of
+/// their own, with no look at the plan for each part (`TODO.md` §325): a
+/// list of values compared whole by value (`(listof int acyclic)`), a
+/// product of them.
+#[derive(Clone, Copy)]
+enum Shape {
+    Values,
+    Fields(usize),
+    Any,
 }
 
 /// `h` with a number folded in, alike for equal numbers of one exactness:
@@ -545,31 +609,48 @@ fn capacity(heap: &Heap, t: Value) -> usize {
     heap.obj_len(heap.bloblet_slot(t, ENTRIES)) / ENTRY_WORDS
 }
 
-/// The index: a raw object of `n` slots, two to a word after its length
-/// word, each `0` (empty) or an entry's number plus one.
+/// The index: a raw object of `n` slots, a word each after its length
+/// word, each `0` (empty) or an entry's: its number plus one in the low
+/// half, its kept hash in the high (`TODO.md` §325), so that a probe passes
+/// a slot of another hash without reading its entry, which is elsewhere in
+/// memory where the slot's neighbours are in its cache line.
 fn make_index(heap: &mut Heap, n: usize) -> Value {
-    let words = 1 + n.div_ceil(2);
-    let idx = heap.alloc(ObjType::Bytevector, words, Value::fixnum(0));
-    heap.set_raw_word(idx, 0, (4 * n) as u64);
-    for w in 1..words {
+    let idx = heap.alloc(ObjType::Bytevector, 1 + n, Value::fixnum(0));
+    heap.set_raw_word(idx, 0, (8 * n) as u64);
+    for w in 1..1 + n {
         heap.set_raw_word(idx, w, 0);
     }
     idx
 }
 
 fn slots(heap: &Heap, idx: Value) -> usize {
-    heap.raw_word(idx, 0) as usize / 4
+    heap.raw_word(idx, 0) as usize / 8
 }
 
 #[inline]
-fn slot(heap: &Heap, idx: Value, s: usize) -> u32 {
-    (heap.raw_word(idx, 1 + s / 2) >> (32 * (s & 1))) as u32
+fn slot(heap: &Heap, idx: Value, s: usize) -> u64 {
+    heap.raw_word(idx, 1 + s)
 }
 
-fn set_slot(heap: &mut Heap, idx: Value, s: usize, x: u32) {
-    let w = heap.raw_word(idx, 1 + s / 2);
-    let shift = 32 * (s & 1);
-    heap.set_raw_word(idx, 1 + s / 2, (w & !(0xffff_ffff << shift)) | (u64::from(x) << shift));
+fn set_slot(heap: &mut Heap, idx: Value, s: usize, x: u64) {
+    heap.set_raw_word(idx, 1 + s, x);
+}
+
+/// The slot naming entry `i`, of kept hash `h`.
+fn slot_word(h: Value, i: usize) -> u64 {
+    ((h.as_fixnum() as u64) << 32) | (i as u64 + 1)
+}
+
+/// The entry a full slot names.
+#[inline]
+fn slot_entry(x: u64) -> usize {
+    (x & 0xffff_ffff) as usize - 1
+}
+
+/// The kept hash a full slot holds.
+#[inline]
+fn slot_hash(x: u64) -> Value {
+    Value::fixnum((x >> 32) as i64)
 }
 
 /// Entry `i`'s key, value and kept hash (`#f` for a hole).
@@ -593,7 +674,7 @@ fn put_entry(heap: &mut Heap, es: Value, i: usize, key: Value, value: Value, h: 
 fn slot_of(heap: &Heap, idx: Value, h: Value, i: usize) -> usize {
     let n = slots(heap, idx);
     let mut s = home(h, n);
-    while slot(heap, idx, s) as usize != i + 1 {
+    while slot(heap, idx, s) != slot_word(h, i) {
         debug_assert!(slot(heap, idx, s) != 0, "an entry is in its index");
         s = (s + 1) & (n - 1);
     }
@@ -608,13 +689,13 @@ fn index_entry(heap: &mut Heap, idx: Value, h: Value, i: usize) {
     while slot(heap, idx, s) != 0 {
         s = (s + 1) & (n - 1);
     }
-    set_slot(heap, idx, s, i as u32 + 1);
+    set_slot(heap, idx, s, slot_word(h, i));
 }
 
 /// Slot `s` of index `idx` emptied, the slots after it in its run moved
 /// back where a probe from their homes still finds them (linear probing's
 /// deletion, with no tombstone).
-fn unindex(heap: &mut Heap, es: Value, idx: Value, mut s: usize) {
+fn unindex(heap: &mut Heap, idx: Value, mut s: usize) {
     let n = slots(heap, idx);
     let mut j = s;
     loop {
@@ -625,7 +706,7 @@ fn unindex(heap: &mut Heap, es: Value, idx: Value, mut s: usize) {
             if x == 0 {
                 return;
             }
-            let k = home(entry_hash(heap, es, x as usize - 1), n);
+            let k = home(slot_hash(x), n);
             // Entry `x` may move to `s` if its home is not cyclically in
             // `(s, j]`.
             let stays = if s <= j { s < k && k <= j } else { s < k || k <= j };
@@ -646,7 +727,7 @@ fn reindex(heap: &mut Heap, t: Value, rehash: bool) {
     let cap = capacity(heap, t);
     let old = heap.bloblet_slot(t, INDEX);
     let idx = if old.is_bloblet() && slots(heap, old) == 2 * cap {
-        for w in 1..1 + cap {
+        for w in 1..1 + 2 * cap {
             heap.set_raw_word(old, w, 0);
         }
         old
@@ -715,7 +796,9 @@ fn bump(heap: &mut Heap, t: Value) {
 fn find(heap: &mut Heap, t: Value, key: Value) -> (Result<(usize, usize), usize>, Value) {
     fresh(heap, t);
     let plan = Plan::of(heap, t);
-    let h = kept(finish(plan.hash(heap, plan.start(), key, BASIS)));
+    let shape = plan.shape();
+    let h = kept(plan.key_hash(heap, shape, key));
+    debug_assert_eq!(h, kept(finish(plan.hash(heap, plan.start(), key, BASIS))), "a shape's hash is the plan's");
     let es = heap.bloblet_slot(t, ENTRIES);
     let idx = heap.bloblet_slot(t, INDEX);
     let n = slots(heap, idx);
@@ -725,8 +808,13 @@ fn find(heap: &mut Heap, t: Value, key: Value) -> (Result<(usize, usize), usize>
         if x == 0 {
             return (Err(s), h);
         }
-        let i = x as usize - 1;
-        if entry_hash(heap, es, i) == h && plan.same(heap, plan.start(), entry_key(heap, es, i), key) {
+        let i = slot_entry(x);
+        let found = slot_hash(x) == h && plan.same_key(heap, shape, entry_key(heap, es, i), key);
+        debug_assert!(
+            slot_hash(x) != h || found == plan.same(heap, plan.start(), entry_key(heap, es, i), key),
+            "a shape's compare is the plan's"
+        );
+        if found {
             return (Ok((i, s)), h);
         }
         s = (s + 1) & (n - 1);
@@ -829,7 +917,7 @@ pub fn delete(heap: &mut Heap, t: Value, key: Value) {
     let (Ok((i, s)), _) = find(heap, t, key) else { return };
     let es = heap.bloblet_slot(t, ENTRIES);
     let idx = heap.bloblet_slot(t, INDEX);
-    unindex(heap, es, idx, s);
+    unindex(heap, idx, s);
     let (used, n) = ((heap.bloblet_slot(t, USED).as_fixnum() as usize), (heap.bloblet_slot(t, COUNT).as_fixnum() as usize) - 1);
     heap.set_bloblet_slot(t, COUNT, Value::fixnum((n) as i64));
     bump(heap, t);
@@ -838,7 +926,7 @@ pub fn delete(heap: &mut Heap, t: Value, key: Value) {
         if i != last {
             let (k, v, h) = (entry_key(heap, es, last), entry_val(heap, es, last), entry_hash(heap, es, last));
             let s = slot_of(heap, idx, h, last);
-            set_slot(heap, idx, s, i as u32 + 1);
+            set_slot(heap, idx, s, slot_word(h, i));
             put_entry(heap, es, i, k, v, h);
         }
         put_entry(heap, es, last, Value::FALSE, Value::FALSE, Value::FALSE);

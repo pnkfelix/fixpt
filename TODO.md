@@ -9795,6 +9795,35 @@ pays as casing's code does.
 **Step 1, done** (2026-12-02): the runtime's hash is item 3's, 32 bits;
 image version 15. Heist's benchmark 0.54 s to 0.51 s.
 
+**Step 2, done** (2026-12-02, the user's: option C first, measured, with
+an index slot keeping its hash: "Okay go with that"). Cuckoo hashing was
+considered (the user's question) and not chosen: simulated with these
+keys, a lookup by linear probing touches 1.03 index lines (16 slots to a
+line), cuckoo's 1.29, and an absent key's always 2, where linear
+probing's 1.08; what linear probing wasted was reading an entry for each
+slot passed, to compare its kept hash. Done (`eqtable.rs`):
+- an index slot is a word, its entry's number and its kept hash, so a
+  probe reads only the entry whose hash is the key's (image version 16);
+- a list of values compared whole by value, and a product of them, are
+  hashed and compared by loops of their own (`Shape`), the plan looked at
+  once a lookup; the same hash and answer, checked in a debug build.
+Measured, best of six interleaved, Heist's benchmark (3,000,000 asks of
+500,000 lists of three), asked in order and in a new order each pass:
+0.54 s and 1.36 s on step 1's build, run beside it, 0.44 s and 1.20 s
+after; casing's own, 0.27 s and 1.05 s. Tried and not kept: the
+call-out's copy of its operands made a fixed eight words, not a call of
+`memcpy` (no change). Not done: lookups by the call-out with no
+collection check (§328).
+
+Found: `tagcase` on `mapping-lookup` is slower than `mapping-ref`
+(0.63 s against 0.44 s, the same benchmark). It calls out twice a lookup
+(`%fx26-mapping-entry`, then `%fx26-mapping-entry-tag`), the second
+interning `#:some` or `#:none` each time (`intern_text`, the names'
+`find_hashed`: some 7%), and `entry` stores the key it found in the table
+each time (`LAST_KEY`, for `mapping-update!`), a young key written into
+an old table. Open: the tag tested in line against `ABSENT`, with no
+call; the found key kept only where `mapping-update!` will read it.
+
 Also seen, not part of this: the call-out's own cost (11% here, with a
 `memcpy` at its top) is paid by every primitive called from native code.
 Worth a look on its own.
@@ -9949,3 +9978,23 @@ the shared heap at a collection, not at the write. Done (2026-12-01):
    harmless to `par`, allowed in `race`, `attempt` and processes;
    `Atom::Flush`, `a-flush`, ordered after `gensym`). `%fx26-flush`, a
    no-op under Fixpt's scheduler. Not extended to `send`.
+
+## 328. `mapping-ref` takes three operands; the call-out that skips the collection check takes one or two (the user's, 2026-12-02, filed)
+
+Register code calls a primitive that never collects
+(`fixpt_runtime::never_collects`) by `prim1`, `prim2` and `prim2imm`, or
+`prim3imm` when the third operand is a constant: the registers kept
+around the call, no frames walked, no `collection_due` at the call-out.
+`%fx26-eqtable-ref` (`mapping-ref`) and `%fx26-eqtable-set!` take three
+operands, so they go by the general `prim` call-out. Heist's
+`hashcons-eqtable-big.fx` (as `mapping`) pays `collection_due` there,
+3 to 5% of the run, and part of the call-out's 11%. What a path for
+three would gain is not measured.
+
+What it takes: a `prim3` in register code (the Rust compiler and the one
+written in FX-26) and in every native machine (direct, on arm64 and
+x64; the cellular machines); then those two in `never_collects`, which
+`-set!` may join, since allocation never collects. Measure first.
+`mapping-lookup` (`%fx26-mapping-entry`, of two) cannot stand in for that
+measurement: its path is slower for reasons of its own (§325, step 2).
+
