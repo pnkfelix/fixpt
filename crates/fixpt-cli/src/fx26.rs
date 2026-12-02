@@ -984,6 +984,21 @@ pub fn resume(backend: Backend, image: &str, files: &[String], args: &[String], 
     }
 }
 
+/// What a form of a program run printed (`fixpt run`): its notes, the
+/// lines that begin `; ` (what runs as cellular code, what was defined
+/// again), to standard error, so that standard output is the program's
+/// own (Heist's `fixpt-inlined-member-extract.md`); the rest, a top-level
+/// expression's value, to standard output. The REPL shows both inline.
+fn print_run(printed: &str) {
+    for line in printed.split_inclusive('\n') {
+        if line.starts_with("; ") {
+            eprint!("{line}");
+        } else {
+            print!("{line}");
+        }
+    }
+}
+
 /// `run_files`, in `session`: the files, then `main`.
 fn run_files_in(session: &mut Fx26Session, files: &[String], args: &[String]) -> i32 {
     session.scheme.runtime_unrooted().world.args = args.to_vec();
@@ -1041,7 +1056,7 @@ fn run_files_in(session: &mut Fx26Session, files: &[String], args: &[String]) ->
         for out in outs {
             match out {
                 Ok(out) => {
-                    print!("{}", out.printed);
+                    print_run(&out.printed);
                     if let Err(e) = out.value {
                         return failed_status(session, || e);
                     }
@@ -1069,7 +1084,7 @@ fn run_files_in(session: &mut Fx26Session, files: &[String], args: &[String]) ->
     };
     match session.run(&call[0]) {
         Ok(out) => {
-            print!("{}", out.printed);
+            print_run(&out.printed);
             match out.value {
                 Ok(v) => v.and_then(|v| v.trim().parse::<i128>().ok()).map_or(0, |n| n.rem_euclid(256) as i32),
                 Err(e) => failed_status(session, || e),

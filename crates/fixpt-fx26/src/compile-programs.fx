@@ -468,17 +468,31 @@
 ;; Definition `(define m x)`: the members a re-export of `m` may inline
 ;; kept by `m` (`TODO.md` §38, §326), if `x` is a module, or a global kept
 ;; so (as `(define m (load-module …))` is, the file's module its hidden
-;; global's), whose value `m` is.
+;; global's), whose value `m` is. A module's are kept with each `extract`'s
+;; field resolved now, while the module's facts are this form's: a program
+;; that inlines one later has none of them, and an `extract` unresolved
+;; costs its caller its register code (Heist's
+;; `fixpt-inlined-member-extract.md`).
 (define c-keep-members! (->* (symbol exp) unit)
   (lambda (m x)
     (let ((ms (tagcase x
-                (e-module (items a b abk abkr) (c-module-inlinables items))
+                (e-module (items a b abk abkr) (c-resolved-members (c-module-inlinables items)))
                 (e-var (g a b abk abkr) (c-members-of (get c-modules) g))
                 (else y nil))))
       (if (null? ms)
           #u
           (let ((entry (product (1 m) (2 ms))))
             (set c-modules (the c-module-list (cons entry (get c-modules)))))))))
+;; Each of `ms` with its body's `extract`s resolved (`c-resolve-extracts`).
+(define c-resolved-members (->* (c-inlinables) c-inlinables)
+  (lambda (ms)
+    (if (null? ms)
+        ms
+        (let ((it (car ms)))
+          (the c-inlinables
+            (cons (product (1 (extract it 1)) (3 (extract it 3))
+                           (4 (c-resolve-extracts (extract it 4))) (5 (extract it 5)))
+                  (c-resolved-members (cdr ms))))))))
 ;; `n`, a re-export of member `f` of `ms`: inlined where called as `f` is,
 ;; if small, not calling itself and not staying cellular.
 (define c-alias-inline! (->* (symbol symbol c-inlinables) unit)
@@ -525,7 +539,12 @@
 ;; members the `.fasl` keeps to be inlined, kept by the hidden global as a
 ;; module's are (`c-keep-members!`), so a re-export of the load inlines
 ;; them as it would the file's read from source.
-(define compile-note-loaded! (->* ((listof top acyclic)) unit)
+;; The check's facts `facts`, numbered as `w` says, taken first: the kept
+;; members' `extract`s are resolved by them (`c-keep-members!`), as they
+;; are when a module is compiled from source.
+(define compile-note-loaded! (->* ((listof top acyclic) k-facts numbering) unit)
+  (lambda (ts facts w) (begin (c-set-facts! facts w) (c-note-loaded! ts))))
+(define c-note-loaded! (->* ((listof top acyclic)) unit)
   (lambda (ts)
     (if (null? ts)
         #u
@@ -536,7 +555,7 @@
                      (let ((m (c-fasl-inlines x)))
                        (if (null? m) #u (c-keep-members! n (car m))))))
             (else y #u))
-          (compile-note-loaded! (cdr ts))))))
+          (c-note-loaded! (cdr ts))))))
 ;; For a driver that computes a definition's value itself (the REPL, and
 ;; `fixpt run`, in the native convention), right after compiling `(lambda
 ;; () init)`: `n`'s definition noted as `c-tops` notes it, a lambda to be

@@ -193,7 +193,7 @@ fn a_program_fasl_is_stale_when_what_it_uses_changed() {
     // Compiled after `base.fx`, by a program that runs nothing of it.
     std::fs::write(dir.join("make.fx"), "(compile-file \"prog.fx\" program)\n").expect("written");
     let (ok, out, err) = fixpt(&dir, &["run", "base.fx", "make.fx"], &[]);
-    assert!(ok && out.contains("; compiled `prog.fx` to `") && !out.contains("ran"), "{out}{err}");
+    assert!(ok && err.contains("; compiled `prog.fx` to `") && !out.contains("ran"), "{out}{err}");
     let (ok, out, err) = fixpt(&dir, &["run", "base.fx", "prog.fx"], &[("FIXPT_FASL_SAY", "1")]);
     assert!(ok && out == "ran\n" && err.contains("`prog.fx` is read from `prog.fasl`"), "{out}{err}");
     // `scale` of another type: the code of `twice` is not right for it.
@@ -212,7 +212,7 @@ fn a_program_fasl_is_stale_when_an_abbreviation_it_names_changed() {
     std::fs::write(dir.join("prog.fx"), "(define* get-x (subr pure (pt) int) (lambda (p) (extract p x)))\n(write-out \"ran\\n\")\n").expect("written");
     std::fs::write(dir.join("make.fx"), "(compile-file \"prog.fx\" program)\n").expect("written");
     let (ok, out, err) = fixpt(&dir, &["run", "base.fx", "make.fx"], &[]);
-    assert!(ok && out.contains("; compiled `prog.fx` to `"), "{out}{err}");
+    assert!(ok && err.contains("; compiled `prog.fx` to `"), "{out}{err}");
     let (ok, out, err) = fixpt(&dir, &["run", "base.fx", "prog.fx"], &[("FIXPT_FASL_SAY", "1")]);
     assert!(ok && out == "ran\n" && err.contains("`prog.fx` is read from `prog.fasl`"), "{out}{err}");
     let (ok, out, err) = fixpt(&dir, &["run", "other.fx", "prog.fx"], &[]);
@@ -237,7 +237,7 @@ fn a_program_fasl_tells_apart_abstract_types_of_the_same_name() {
     std::fs::write(dir.join("prog.fx"), "(define* get (subr (read (globals use-t a c)) () int) (lambda () (use-t (with a zero))))\n(write-out \"ran\\n\")\n").expect("written");
     std::fs::write(dir.join("make.fx"), "(compile-file \"prog.fx\" program)\n").expect("written");
     let (ok, out, err) = fixpt(&dir, &["run", "base-a.fx", "make.fx"], &[]);
-    assert!(ok && out.contains("; compiled `prog.fx` to `"), "{out}{err}");
+    assert!(ok && err.contains("; compiled `prog.fx` to `"), "{out}{err}");
     let (ok, out, err) = fixpt(&dir, &["run", "base-a.fx", "prog.fx"], &[("FIXPT_FASL_SAY", "1")]);
     assert!(ok && out == "ran\n" && err.contains("`prog.fx` is read from `prog.fasl`"), "{out}{err}");
     // `use-t` of `c`'s `t`, named as `a`'s is, but another type: only
@@ -381,7 +381,7 @@ fn a_program_compiles_a_file_and_another_machine_reads_its_own() {
     // On the cellular machine written in Rust, its `.fasl`s that machine's.
     let machine = ["--machine", "fx-cells-rsinterp"];
     let (ok, out, err) = fixpt(&dir, &[&machine[..], &["run", "make.fx"]].concat(), &[]);
-    assert!(ok && out.contains("; compiled `lib/b.fx` to `"), "{out}{err}");
+    assert!(ok && err.contains("; compiled `lib/b.fx` to `"), "{out}{err}");
     assert!(dir.join("lib/a.fasl").exists() && dir.join("lib/b.fasl").exists());
     let (ok, out, err) = fixpt(&dir, &[&machine[..], &["eval", "main.fx"]].concat(), &[("FIXPT_FASL_SAY", "1")]);
     assert!(ok && out.contains("41 : int"), "{out}{err}");
@@ -673,6 +673,31 @@ fn a_clients_fasl_links_what_it_includes() {
 /// another member or making a closure. Read from the `.fasl`, a program's
 /// calls of them through a re-export are inlined (`,inliners`) as they are
 /// read from source.
+/// A module's member that reads a field, inlined in a program that imports
+/// it, from source and from the file's `.fasl` (Heist's
+/// `fixpt-inlined-member-extract.md`): its `extract` resolved as the member
+/// was kept, so its caller keeps its register code and runs natively; no
+/// note of cellular code, and nothing on standard output, where a note
+/// was written before and a program's own output is.
+#[test]
+fn an_imported_member_that_reads_a_field_keeps_its_caller_native() {
+    let d = scratch("member-extract");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/member-extract");
+    for f in ["field.fx", "uses-field.fx"] {
+        std::fs::copy(from.join(f), d.join(f)).expect("copied");
+    }
+    for compiled in [false, true] {
+        if compiled {
+            let (ok, out, err) = fixpt(&d, &["compile-file", "field.fx"], &[]);
+            assert!(ok, "{out}{err}");
+        }
+        let (ok, out, err) = fixpt(&d, &["run", "uses-field.fx"], &[]);
+        assert!(ok, "compiled {compiled}: {out}{err}");
+        assert!(!err.contains("cellular code"), "compiled {compiled}: {err}");
+        assert_eq!(out, "", "compiled {compiled}");
+    }
+}
+
 #[test]
 fn a_fasl_keeps_small_members_to_inline() {
     let dir = scratch("inline");

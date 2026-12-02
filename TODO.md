@@ -10128,3 +10128,28 @@ information (`debuginfo=2`). `target/release` is 7.4 GB.
 - Not this: `target/tmp`, which tests' scratch directories filled
   (258 GB, cleared the same day), a leak in the tests themselves, fixed.
 
+## 331. Heist's `docs/requests/fixpt-inlined-member-extract.md`: a module's member that reads a field, inlined, cost its caller its native code (2026-12-02, reported to the user)
+
+A module file's member `(lambda (t) (extract t #:count))`, imported by a
+program and inlined there (§326, stage 2), left `main` with no register
+code, so it ran as cellular code, and `fixpt run` said so on standard
+output. Reproduced on b5226f6e, from source and from the file's `.fasl`.
+- **Cause.** An inlined body's `extract` needs its field, a check's fact,
+  resolved (`c-resolve-extracts`); a top-level procedure's is resolved
+  as it is kept. A module's members were resolved only when a re-export
+  of them was noted, in the importing program's form, whose facts hold
+  nothing of the module's. Now `c-keep-members!` resolves them as it
+  keeps them, while the module's form is the one compiled. For a module
+  file read from its `.fasl`, the driver checked the kept members but
+  gave the compiler only the trees: `check_only_noting` now passes the
+  check's facts and numbering too, and `compile-note-loaded!` takes them
+  first (`c-set-facts!`), as `compile-checked` does.
+- **The note's stream.** `fixpt run` writes a form's notes, the lines
+  that begin `; ` (cellular code, a file compiled, a name defined
+  again), to standard error, and a top-level value to standard output
+  (`print_run`); the REPL shows both, inline, as before. `fasl.rs`'s
+  tests that read `; compiled …` of a run read it there.
+Test: `fasl.rs`, `an_imported_member_that_reads_a_field_keeps_its_caller_native`
+(`fixpt-cli/tests/programs/member-extract/`): from source and from the
+`.fasl`, no note, nothing on standard output.
+

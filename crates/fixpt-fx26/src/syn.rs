@@ -467,7 +467,9 @@ pub fn check_only(scheme: &mut Front, standard: Option<Handle>, state: &mut Stat
 
 /// [`check_only`], and then, if the checker took it, the trees checked
 /// given to entry `note` of the front end (`fasl_define`'s
-/// `compile-note-loaded!`).
+/// `compile-note-loaded!`), with what checking found and how the trees
+/// are numbered, as `compile-checked` is given them: what the compiler
+/// keeps of them may read the check's facts (an `extract`'s field).
 pub fn check_only_noting(scheme: &mut Front, standard: Option<Handle>, state: &mut State, file: FileId, given: Given<'_>, note: &str) -> R<Result<(), String>> {
     let fail = |m: String| FxError::at(Span::new(file, 0, 0), m);
     scheme.scope(|s| {
@@ -478,7 +480,9 @@ pub fn check_only_noting(scheme: &mut Front, standard: Option<Handle>, state: &m
             Some(m) => Err(m),
             None => {
                 state.at = after.at;
-                crate::entries::call(s, note, &[tops]).map_err(|e| fail(e.to_string()))?;
+                let facts = crate::entries::call(s, "checked-extracts", &[]).map_err(|e| fail(e.to_string()))?;
+                let own = own_numbering(s).map_err(fail)?;
+                crate::entries::call(s, note, &[tops, facts, own]).map_err(|e| fail(e.to_string()))?;
                 Ok(())
             }
         })
