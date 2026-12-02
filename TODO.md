@@ -9753,7 +9753,18 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
    `(string->symbol "=")` (and `"+"`, `"*"`, `"/"`) at each test it
    reaches; those four hoisted, the quotes left, 0.10 s, as fast as ints
    (0.63 s before). A quote is a constant (`quote_value`); `'=` reads.
-   For Heist to correct.
+   For Heist to correct. Then (2026-12-02, the user's: code generators
+   write it) every compiler makes `(string->symbol "name")` of a literal
+   as the quote `'name` (`cellular::symbol_literal`, `c-symbol-literal`,
+   the register compilers' and the lowering's): `b-dispatch-symbol.fx`
+   0.61 s to 0.11 s, as the hoisted one (`programs/run/string-symbol.fx`;
+   `register_code.rs`'s `a_literal_strings_symbol_is_its_quote`). 41 such
+   calls in Kayak's code, 137 in Heist's tree. Not done (the user's: not
+   for now): the number parses on a literal (`parse-nat`, pure, a fixnum,
+   exact to fold; `parse-number` and `string->f64`, whose list is fresh at
+   a region that may be written, the parse alone, or the whole a constant
+   where the checker instantiated the region frozen); neither Kayak nor
+   Heist calls one on a literal.
 3. **`equal?` of two symbols**: done (2026-11-30). `structural` set up a
    work stack and cycle classes before it looked, and `datum_atoms` looked
    for numbers and contents of two symbols. Now two atoms are compared at

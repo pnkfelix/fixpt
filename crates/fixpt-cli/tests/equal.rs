@@ -114,3 +114,16 @@ fn equal_runs_as_its_operands_types_say_on_every_machine() {
         assert_eq!(t.join().expect("ran"), want, "{m}");
     }
 }
+
+/// `(string->symbol "name")` of a literal, made as the quote `'name`
+/// (`TODO.md` §326, 2; `programs/run/string-symbol.fx`): the symbol one
+/// made at run time is, a name written with bars and the empty one too, and
+/// a program's own `string->symbol` still called, on every machine.
+#[test]
+fn literal_string_symbols_are_their_quotes_on_every_machine() {
+    let want = ["b", "op-of", "made", "(1 2 3 0 1 1 0 1)"];
+    let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "string-symbol.fx")))).collect();
+    for (m, t) in runs {
+        assert_eq!(t.join().expect("ran"), want, "{m}");
+    }
+}

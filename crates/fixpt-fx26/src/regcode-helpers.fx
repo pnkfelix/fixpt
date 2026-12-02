@@ -154,10 +154,16 @@
     (cond ((null? cs) any)
           ((r-assume (car cs)) (r-guard-all g (cdr cs) call any))
           (else (begin (r-guard g (car cs) call) (r-guard-all g (cdr cs) call #t))))))
-;; The operand an identity leaves, `x` of `x + 0`, `0 + x`, `x - 0`, `x * 1`
-;; or `1 * x`, in a list, if `name` applied to `args` is one. As the Rust
-;; compiler's `r_identity_arg`.
+;; What the call is, in a list, if `name` applied to `args` is one of these:
+;; the quote `(string->symbol "name")` is (`c-symbol-literal`); or the operand
+;; an identity leaves, `x` of `x + 0`, `0 + x`, `x - 0`, `x * 1` or `1 * x`. As
+;; the Rust compiler's `symbol_literal` and `r_identity_arg`.
 (define r-identity-arg (->* (renv string exps) (listof exp @k))
+  (lambda (env name args)
+    (if (not (null? (c-symbol-literal name args)))
+        (c-symbol-literal name args)
+        (r-identity-op env name args))))
+(define r-identity-op (->* (renv string exps) (listof exp @k))
   (lambda (env name args)
     (if (or (not (= (c-count-exps args) 2))
             (not (or (string=? name "+") (or (string=? name "-") (string=? name "*")))))

@@ -2091,6 +2091,13 @@ impl<'a> Compiler<'a> {
             return Ok(());
         }
         let standard = self.standard_name(f, e).map(|s| run_as(self.c, x, s, args));
+        // `(string->symbol "name")`: the quote `'name`.
+        if let Some(t) = standard.as_deref().and_then(|s| symbol_literal(self.c, s, args)) {
+            let v = self.heap.intern(&t);
+            self.lit(code, v);
+            self.done(code, tail);
+            return Ok(());
+        }
         match standard {
             None => {
                 let n = self.exps(args, e, depth, code)?;
@@ -3429,6 +3436,20 @@ pub(crate) fn app_op(arena: &crate::ast::Arena, s: ExpId) -> ExpId {
     match arena.exp_at(s) {
         Exp::App { fun, .. } => *fun,
         _ => s,
+    }
+}
+
+/// The name of the symbol `name` applied to `args` makes, if it is
+/// `(string->symbol "name")` (`TODO.md` §326, 2; `c-symbol-literal`): a
+/// string's symbol is the interned one of its name, a quote's, and a
+/// literal's text never changes, so the call is that quote, made once.
+pub(crate) fn symbol_literal(c: &Checker, name: &str, args: &[ExpId]) -> Option<String> {
+    match (name, args) {
+        ("string->symbol", [a]) => match c.arena.exp_at(*a) {
+            Exp::Str(t) => Some(t.clone()),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

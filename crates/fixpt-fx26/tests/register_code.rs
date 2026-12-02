@@ -718,3 +718,24 @@ fn equal_runs_as_its_operands_types_say() {
         }
     }
 }
+
+/// `(string->symbol "name")` of a literal is the quote `'name` (`TODO.md`
+/// §326, 2): `op-of` calls no `string->symbol`, in cellular and register
+/// code; `made`, of a string made at run time, does; both compilers the
+/// same code.
+#[test]
+fn a_literal_strings_symbol_is_its_quote() {
+    let text = include_str!("programs/run/string-symbol.fx");
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let (fx26, rust) = fixpt_fx26::compare::both_compilers(&mut s, text).expect("checks");
+    let (fx26, rust) = (fx26.expect("FX-26 compiles"), rust.expect("Rust compiles"));
+    assert_eq!(fx26, rust);
+    for (name, calls) in [("op-of", false), ("made", true)] {
+        let word = rust.split(&format!("\nword {name}")).nth(1).unwrap_or_else(|| panic!("no word {name}:\n{rust}"));
+        let word = word.split("\nword ").next().unwrap_or(word);
+        let (cells, regs) = word.split_once("its register code").unwrap_or_else(|| panic!("no register code:\n{word}"));
+        for code in [cells, regs] {
+            assert_eq!(code.contains("prim string->symbol"), calls, "{name}:\n{word}");
+        }
+    }
+}

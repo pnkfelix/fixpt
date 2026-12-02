@@ -395,6 +395,18 @@
 ;; The same of the call `x`.
 (define c-run-as-of (->* (string exps exp) string)
   (lambda (name args x) (c-run-as name args (exp-start x) (exp-end x) (exp-kth x) (exp-reading x))))
+;; `(string->symbol "name")`, `name` applied to `args`: the quote `'name`, at
+;; the string's place, in a list (`TODO.md` §326, 2; the Rust compilers'
+;; `symbol_literal`), which each compiler makes as it makes a quote: a
+;; string's symbol is the interned one of its name, and a literal's text
+;; never changes. Else nil.
+(define c-symbol-literal (->* (string exps) (listof exp @k))
+  (lambda (name args)
+    (if (and (string=? name "string->symbol") (= (c-count-exps args) 1))
+        (tagcase (car args)
+          (e-str (v a b abk abkr) (cons (e-sym (string->symbol v) a b abk abkr) nil))
+          (else y nil))
+        nil)))
 ;; The standard operation of the checker's code `k` (`n-equal`).
 (define c-equal-name (->* (int) string)
   (lambda (k)

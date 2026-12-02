@@ -3228,3 +3228,15 @@ A loop of 20,000,000 comparisons of two globals (`scratchpad` copies):
 `string=?`'s loop, the same code in both builds, is 0.19 s or 0.21 s by
 where its strings land in the heap: one string allocated before them
 moves the old build's to 0.22 s.
+
+## `(string->symbol "name")` as the quote (2026-12-02)
+
+`TODO.md` §326, 2. Heist's dispatch chain, as a code generator writes it,
+called `(string->symbol "=")` (and `"+"`, `"*"`, `"/"`) at each test it
+reached: each a call out to intern the string. Every compiler now makes
+`string->symbol` of a literal string the quote of its name, a constant.
+
+| Heist's `2-symbol-tests/` (scratch copies) | before | after  |
+| ------------------------------------------ | -----: | -----: |
+| `b-dispatch-symbol.fx`                     | 0.61 s | 0.11 s |
+| `b-dispatch-symbol-hoisted.fx` (by hand)   | 0.11 s | 0.11 s |

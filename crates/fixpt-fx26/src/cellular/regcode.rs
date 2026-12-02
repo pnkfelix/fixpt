@@ -1505,6 +1505,13 @@ impl Compiler<'_> {
             return self.r_self_guarded(g, cell, start, f, args, env, te, tail);
         }
         if let Some(name) = self.r_standard_name(env, f).map(|s| super::run_as(self.c, x, s, args)) {
+            // `(string->symbol "name")`: the quote `'name` (`symbol_literal`).
+            if let Some(t) = super::symbol_literal(self.c, &name, args) {
+                let v = self.heap.intern(&t);
+                g.op("const", &[v]);
+                g.done(tail);
+                return Some(());
+            }
             // `x + 0`, `0 + x`, `x - 0`, `x * 1`, `1 * x`: `x`.
             if let Some(x) = self.r_identity_arg(env, &name, args) {
                 return self.r_exp(g, x, env, te, tail);

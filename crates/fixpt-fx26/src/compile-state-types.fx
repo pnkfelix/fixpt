@@ -84,6 +84,10 @@
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
                        (string exps int int int int)
                        string))
+            (val c-symbol-literal
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
+                       (string exps)
+                       (listof exp @k)))
             (val c-run-as-of
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (string exps exp) string))
             (val c-quote-cell (subr pure (syn) wcell))

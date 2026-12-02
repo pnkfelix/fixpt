@@ -793,6 +793,11 @@ impl Lowerer<'_> {
                 Sx::call("lambda", [Sx::List(ps), self.body(&names, body)])
             }
             Exp::App { fun, args } => {
+                // `(string->symbol "name")`: the quote `'name`
+                // (`cellular::symbol_literal`).
+                if let Some(t) = self.c.facts.standard_operator.get(&e).and_then(|s| crate::cellular::symbol_literal(self.c, self.c.interner.name(*s), &args)) {
+                    return Sx::quote(Sx::sym(&t));
+                }
                 // `equal?` as its operands say it runs (`cellular::run_as`):
                 // `eq?`, `=`, `string=?` and so on, as each is lowered.
                 let run_as = self.c.facts.standard_operator.get(&e).and_then(|s| {
