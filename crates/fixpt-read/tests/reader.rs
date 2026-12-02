@@ -166,6 +166,8 @@ fn raw_strings_hold_their_text_as_written() {
     let incomplete = |t: &str| matches!(form_status(t, SyntaxProfile::FX26), FormStatus::Incomplete);
     assert!(incomplete(r#"(f #r#"a" b)"#) && incomplete("#r\"") && !incomplete(r##"#r#"a"#"##));
     assert!(err(SyntaxProfile::FX26, "#r#x").contains("expected `\"` after `#r`"));
+    let (forms, _) = read(SyntaxProfile::FX26, r###"#utf8r##"a "# \n"## #utf8r"""###);
+    assert!(matches!(&forms[0].datum, Datum::Utf8(t) if t == "a \"# \\n") && matches!(&forms[1].datum, Datum::Utf8(t) if t.is_empty()));
 }
 
 #[test]

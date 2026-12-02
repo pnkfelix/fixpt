@@ -234,7 +234,7 @@ fn it_reads_fx26_as_the_rust_reader_does() {
         "(h #Limg\"a\\\"b\\n\" #l-x1\"\" (literal:x #utf8\"s\"))",
         include_str!("programs/run/tagged-literals.fx"),
         r###"(h #r"a\b" #r#"say "hi" \n"# #r##"x"#"## #r"" #r"
-two lines")"###,
+two lines" #utf8r##"a "# \n"## #utf8r"")"###,
         include_str!("programs/run/raw-strings.fx"),
         include_str!("programs/bidirectional/twice.fx"),
         include_str!("programs/run/marks-of.fx"),

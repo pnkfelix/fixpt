@@ -857,6 +857,18 @@
   (raw-done (->* (int syns int chars) result)
     (lambda (start data end acc)
       (cons (atom (acc->string acc) start end 0) (make-cursor nil end data nil))))
+  ;; A string read from `start`, `r`, its text made a `utf8`.
+  (utf8-of (->* (int result) result)
+    (lambda (start r)
+      (tagcase (car r)
+        (atom (d a b xpn) (if (string? d) (atom-at (string->utf8 d) start (cdr r)) r))
+        (else x r))))
+  ;; Whether `word` is `utf8r` and `#`s.
+  (raw-utf8-word? (->* (string) bool)
+    (lambda (word)
+      (and (>= (string-length word) 5) (string=? (substring word 0 5) "utf8r")
+           (string=? (substring word 5 (string-length word))
+                     (list->string (raw-hashes (- (string-length word) 5) nil))))))
   (raw-hashes (->* (int chars) chars)
     (lambda (k acc) (if (= k 0) acc (raw-hashes (- k 1) (cons #\# acc)))))
   ;; `#u8(…)`, or FX-26's `#u`, `#utf8"…"` or `#u8"…"`: `cur` at the `u`.
@@ -866,16 +878,16 @@
         (cond ((and (string-ci=? word "u") (fx26?))
                ;; FX-26's unit value, beside `#u8(`.
                (atom-at (string->symbol "#u") start cur))
+              ((and (raw-utf8-word? word) (fx26?))
+               ;; UTF-8 text written raw, `#utf8r##"…"##`: the word ends at
+               ;; the `"`, its `#`s in it.
+               (if (char=? (cur-char cur) #\")
+                   (utf8-of start (raw-open start cur (- (string-length word) 5)))
+                   (fail cur "expected `\"` after `#utf8r` and its `#`s")))
               ((and (string=? word "utf8") (fx26?))
                ;; UTF-8 text, a string's escapes.
                (if (char=? (cur-char cur) #\")
-                   (let ((r (read-string (advance cur) start #f)))
-                     (tagcase (car r)
-                       (atom (d a b xpn)
-                         (if (string? d)
-                             (atom-at (string->utf8 d) start (cdr r))
-                             (fail cur "expected `\"` after `#utf8`")))
-                       (else x (fail cur "expected `\"` after `#utf8`"))))
+                   (utf8-of start (read-string (advance cur) start #f))
                    (fail cur "expected `\"` after `#utf8`")))
               ((not (string-ci=? word "u8")) (unknown-hash cur start word))
               ;; A bytevector written as text, SRFI 207's `#u8"…"`.

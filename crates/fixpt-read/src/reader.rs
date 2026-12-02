@@ -725,13 +725,20 @@ impl<'a, B: Build> Reader<'a, B> {
     /// 2026-12-02). A string, as `"…"` is.
     fn read_raw(&mut self, start: usize) -> ReadResult<Out<B>> {
         self.bump(); // `r`
+        let text = self.read_raw_text(start, "#r")?;
+        Ok(self.atom(self.span_from(start), Datum::Str(text)))
+    }
+
+    /// A raw string's text, `self` past its `#r` (or `#utf8r`, `what`), at
+    /// its `#`s or its `"`.
+    fn read_raw_text(&mut self, start: usize, what: &str) -> ReadResult<String> {
         let mut hashes = 0;
         while self.peek() == Some('#') {
             self.bump();
             hashes += 1;
         }
         if self.peek() != Some('"') {
-            return Err(ReadError::at(self.here(), "expected `\"` after `#r` and its `#`s"));
+            return Err(ReadError::at(self.here(), format!("expected `\"` after `{what}` and its `#`s")));
         }
         self.bump();
         let close = format!("\"{}", "#".repeat(hashes));
@@ -741,7 +748,7 @@ impl<'a, B: Build> Reader<'a, B> {
         };
         let text = self.src[self.pos..self.pos + k].to_string();
         self.pos += k + close.len();
-        Ok(self.atom(self.span_from(start), Datum::Str(text)))
+        Ok(text)
     }
 
     fn read_boolean(&mut self, start: usize) -> ReadResult<Out<B>> {
@@ -789,7 +796,12 @@ impl<'a, B: Build> Reader<'a, B> {
     }
 
     fn read_bytevector(&mut self, start: usize) -> ReadResult<Out<B>> {
-        let word = self.take_while(|c, _| c == 'u' || c == 'U' || c == 't' || c == 'f' || c.is_ascii_digit());
+        let word = self.take_while(|c, _| matches!(c, 'u' | 'U' | 't' | 'f' | 'r') || c.is_ascii_digit());
+        // `#utf8r"…"`, `#utf8r#"…"#`, …: UTF-8 text written raw, as `#r"…"`.
+        if word == "utf8r" && self.profile.utf8_literals {
+            let text = self.read_raw_text(start, "#utf8r")?;
+            return Ok(self.atom(self.span_from(start), Datum::Utf8(text)));
+        }
         // `#utf8"…"`, UTF-8 text: a string's escapes, of FX-26's profile.
         if word == "utf8" && self.profile.utf8_literals {
             if self.peek() != Some('"') {
@@ -1133,6 +1145,13 @@ pub fn tokens(text: &str, profile: SyntaxProfile) -> Vec<Token> {
     let at = |i: usize| bytes.get(i).map(|(_, c)| *c);
     let offset = |i: usize| bytes.get(i).map_or(text.len(), |(o, _)| *o);
 
+    // How many characters after `#` at `i` open a raw string, `r` or
+    // `utf8r`, before its `#`s or `"`.
+    let raw_prefix = |i: usize| {
+        ["r", "utf8r"].iter().map(|p| (p.len(), p)).find_map(|(n, p)| {
+            ((1..=n).filter_map(|k| at(i + k)).eq(p.chars()) && matches!(at(i + 1 + n), Some('"' | '#'))).then_some(n)
+        })
+    };
     let bracket_is_paren = profile.brackets != Brackets::SymbolChars;
     let is_delim = |c: char| match c {
         c if c.is_whitespace() => true,
@@ -1190,9 +1209,9 @@ pub fn tokens(text: &str, profile: SyntaxProfile) -> Vec<Token> {
                 }
                 TokenKind::Str
             }
-            // A raw string, `#r"…"`, `#r#"…"#`: no escape in it.
-            '#' if profile.utf8_literals && at(i + 1) == Some('r') && matches!(at(i + 2), Some('"' | '#')) => {
-                i += 2;
+            // A raw string, `#r"…"`, `#r#"…"#`, or `#utf8r"…"`: no escape in it.
+            '#' if profile.utf8_literals && let Some(n) = raw_prefix(i) => {
+                i += 1 + n;
                 let mut hashes = 0;
                 while at(i) == Some('#') {
                     i += 1;
