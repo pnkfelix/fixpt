@@ -3240,3 +3240,26 @@ reached: each a call out to intern the string. Every compiler now makes
 | ------------------------------------------ | -----: | -----: |
 | `b-dispatch-symbol.fx`                     | 0.61 s | 0.11 s |
 | `b-dispatch-symbol-hoisted.fx` (by hand)   | 0.11 s | 0.11 s |
+
+## A procedural macro's start (2026-12-02)
+
+`TODO.md` §326, 5: Heist's file that defines one `er-macro-transformer`
+(and uses it nowhere) cost +18.7 ms to load from a `.fasl`, +156 ms from
+source. Each phase-1 namespace is a front end of its own made again
+(`make-session-compiler`), its checker begun in the standard environment
+and the prelude compiled, ~19 ms; and from source the Rust checker
+defines the transformer in the transformers' session, which loads the
+native front end's image again, copied (its heap not at `FIXED_BASE`).
+The session made a namespace only to let it go (now `phase1_ready`); and
+one namespace is now made ahead and kept in the image (81.2 to 85.1 MB),
+the first a session makes. Interleaved runs, medians of 20:
+
+| `5-procedural-macro/` (scratch copies) | before | after    |
+| -------------------------------------- | -----: | -------: |
+| `er-drv.fx` from `.fasl`s              | 57 ms  | 42 ms    |
+| `er-drv.fx` from source                | 182 ms | 153 ms   |
+| `plain-drv.fx` (no macro), either      | 38 ms  | 38 ms    |
+
+The `.fasl` run before is HEAD with the first fix; with neither, 58 ms
+and 196 ms (Heist's 18.7 ms and 156 ms). What is left from source is the
+transformers' session's copy of the image (~74 ms).

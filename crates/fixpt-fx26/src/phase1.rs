@@ -44,6 +44,15 @@ const MORE: i64 = 1;
 const CURRENT: &str = "%phase1:current";
 /// The global listing the expansion's namespaces of phase-1 forms.
 const ALL: &str = "%phase1:current:all";
+/// A namespace made ahead (`TODO.md` §326, 5): made where the native front
+/// end's image is saved and kept in it, `(front-end . mode)`, the mode of
+/// the facts' keys it was made under (`ids::mode`); loaded with the image
+/// into this global, and the first namespace a session makes, if made under
+/// this process's mode, is it ([`Phase1::made_at`]): once, a namespace
+/// being written as it is used. `#f` once taken, or if there is none.
+const READY: &str = "%phase1:ready";
+/// Where the namespace to be saved is made ([`made_to_save`]).
+const SAVING: &str = "%phase1:saving";
 
 /// A phase-1 form, `begin-for-syntax`'s: its text, and the directory of
 /// the file it is written in, a relative path a load of it names is from:
@@ -143,6 +152,14 @@ thread_local! {
     static MADE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// The expander written in FX-26's calls answered in a namespace.
     static CALLED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Of the namespaces made on this thread, those that were made ahead.
+    static TAKEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many of the namespaces this thread made were made ahead, read back
+/// with the front end's image ([`READY`]): for tests.
+pub fn taken() -> u64 {
+    TAKEN.with(|t| t.get())
 }
 
 /// How many of the expander written in FX-26's transformers' calls this
@@ -289,11 +306,29 @@ impl Phase1 {
         Ok(name)
     }
 
-    /// A namespace made at global `global`.
+    /// A namespace made at global `global`: the one made ahead, if this
+    /// runtime has it ([`READY`]), else made now ([`Phase1::build_at`]).
+    /// The same either way: a namespace sees nothing of phase 0, and the one
+    /// made ahead was made of the same front end, standard environment,
+    /// prelude and mode, the image's.
     fn made_at(rt: &mut Runtime, global: String) -> Result<Phase1, String> {
+        if let Some(fe) = take_ready(rt) {
+            MADE.with(|m| m.set(m.get() + 1));
+            TAKEN.with(|t| t.set(t.get() + 1));
+            set_global(rt, &global, fe);
+            return Ok(Phase1 { global });
+        }
+        let p = Phase1::build_at(rt, global)?;
+        MADE.with(|m| m.set(m.get() + 1));
+        Ok(p)
+    }
+
+    /// A namespace made now at global `global`: a front end of its own
+    /// (`make-session-compiler`), its checker begun in the standard
+    /// environment, and the prelude defined.
+    fn build_at(rt: &mut Runtime, global: String) -> Result<Phase1, String> {
         let make = crate::stage::global(rt, MAKE).ok_or("phase 1 needs the front end compiled")?;
         let fe = fixpt_runtime::prim::call_front_end(rt, make, &[])?;
-        MADE.with(|m| m.set(m.get() + 1));
         let p = Phase1 { global };
         let sym = rt.heap.intern(&p.global);
         let slot = rt.heap.symbol_ref(sym);
@@ -405,6 +440,64 @@ impl Phase1 {
         }
         on_cellular(rt, |rt| fixpt_engine::cellular::run_word(rt, payload, &[])).map(|_| ()).map_err(|e| (e, None))
     }
+}
+
+/// `value` made global `name`'s.
+fn set_global(rt: &mut Runtime, name: &str, value: Value) {
+    let sym = rt.heap.intern(name);
+    let slot = rt.heap.symbol_ref(sym);
+    rt.heap.set_global_at(&slot, value);
+}
+
+/// The namespace made ahead ([`READY`]), taken, if this runtime has one
+/// made under this process's mode, and one could be made here: not inside
+/// a call-out from native code, where its front end, native, cannot be
+/// entered (`TODO.md` §312). There it is left for later, and making one
+/// fails as ever, so that a transformer runs apart, in the transformers'
+/// cellular session (`run_transformer`, `procedural::with_session`).
+fn take_ready(rt: &mut Runtime) -> Option<Value> {
+    if fixpt_native::direct::machine_in_use() {
+        return None;
+    }
+    let ready = crate::stage::global(rt, READY).filter(|v| v.is_pair())?;
+    if rt.heap.cdr(ready) != Value::fixnum(crate::ids::mode() as i64) {
+        return None;
+    }
+    let fe = rt.heap.car(ready);
+    set_global(rt, READY, Value::FALSE);
+    Some(fe)
+}
+
+/// A namespace made at [`SAVING`], for the native front end's image: not
+/// counted, nor any expansion's. What [`saving`] then gives.
+pub(crate) fn made_to_save(rt: &mut Runtime) -> Result<(), String> {
+    let p = Phase1::build_at(rt, SAVING.to_string())?;
+    let fe = p.front_end(rt);
+    let ready = rt.heap.cons(fe, Value::fixnum(crate::ids::mode() as i64));
+    set_global(rt, SAVING, ready);
+    Ok(())
+}
+
+/// The namespace [`made_to_save`] made, `(front-end . mode)`, if it was:
+/// what the image keeps.
+pub(crate) fn saving(heap: &fixpt_heap::Heap) -> Value {
+    heap.interned(SAVING).map_or(Value::FALSE, |s| heap.global_of(s))
+}
+
+/// After the image is saved: the namespace made to save made the session's
+/// own, as one read back with the image is ([`ready`]).
+pub(crate) fn saved(rt: &mut Runtime) {
+    let v = crate::stage::global(rt, SAVING).unwrap_or(Value::FALSE);
+    set_global(rt, READY, v);
+    set_global(rt, SAVING, Value::FALSE);
+}
+
+/// `ready`, what an image read back kept, `(front-end . mode)` or `#f`, as
+/// the namespace made ahead of `heap`'s runtime ([`READY`]).
+pub(crate) fn ready(heap: &mut fixpt_heap::Heap, ready: Value) {
+    let sym = heap.intern(READY);
+    let slot = heap.symbol_ref(sym);
+    heap.set_global_at(&slot, ready);
 }
 
 /// `loads` as the step takes them (`session-step`'s `given`): a list of

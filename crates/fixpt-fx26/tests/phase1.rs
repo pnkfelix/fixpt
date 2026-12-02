@@ -163,3 +163,31 @@ fn both_checkers_call_their_transformers_in_one_namespace() {
         assert_eq!(fixpt_fx26::phase1::made(), made + 1, "{name}: one namespace for both");
     }
 }
+
+/// A namespace made ahead, where the native front end's image is saved, and
+/// kept in it (`TODO.md` §326, 5): the first a session makes is it, once;
+/// the next is made then. Each defines and calls a transformer alike, so
+/// that the one made ahead is as one made now. Without a cache there is
+/// no image, and none made ahead.
+#[test]
+fn the_first_namespace_is_the_one_made_ahead_and_the_next_is_made() {
+    let mut s = session();
+    let before = fixpt_fx26::phase1::taken();
+    let one = s.phase1().unwrap_or_else(|e| panic!("phase 1: {e}"));
+    let after_one = fixpt_fx26::phase1::taken();
+    let two = s.phase1().unwrap_or_else(|e| panic!("phase 1: {e}"));
+    assert_eq!(fixpt_fx26::phase1::taken(), after_one, "made ahead, taken once");
+    if fixpt_fx26::fasl::cache_dir().is_some() {
+        assert_eq!(after_one, before + 1, "the first, made ahead");
+    }
+    let rt = s.scheme.runtime_unrooted();
+    for p in [&one, &two] {
+        p.define(rt, "inc", SC, "(lambda (form env) `(+ ,(car (cdr form)) 1))").unwrap_or_else(|e| panic!("defined: {e}"));
+        let form = use_of(rt, "inc");
+        let env = rt.heap.intern("%env:use");
+        let out = p.call(rt, "inc", &[form, env]).unwrap_or_else(|e| panic!("called: {e}"));
+        assert_eq!(fixpt_runtime::write_value(&rt.heap, out), "(+ 5 1)");
+    }
+    one.end(rt);
+    two.end(rt);
+}

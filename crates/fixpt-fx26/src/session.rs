@@ -641,14 +641,16 @@ fn save_front_end(heap: &fixpt_heap::Heap, w: fixpt_heap::Value, path: &std::pat
 fn save_native_front_end(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fixpt_heap::Value, path: &std::path::Path, key: u64) {
     let mut bytes = key.to_le_bytes().to_vec();
     bytes.resize(CACHE_IMAGE_AT, 0);
-    bytes.extend(native_image(heap, pieces, standard, fixpt_heap::Value::FALSE));
+    bytes.extend(native_image(heap, pieces, standard, fixpt_heap::Value::FALSE, crate::phase1::saving(heap)));
     write_cache(path, &bytes);
 }
 
 /// The image of what [`save_native_front_end`] keeps: `pieces` and their
-/// native code, the adapter, `standard`, and, if not `#f`, `start` (a
-/// dump's, `dump_image`), copied out of `heap` into a heap of their own.
-fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fixpt_heap::Value, start: fixpt_heap::Value) -> Vec<u8> {
+/// native code, the adapter, `standard`, `start` (a dump's, `dump_image`,
+/// or `#f`), and `ready` (a phase-1 namespace made ahead, `(front-end .
+/// mode)`, `phase1::READY`, or `#f`), copied out of `heap` into a heap of
+/// their own: its root `(pieces codes adapter standard start ready)`.
+fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fixpt_heap::Value, start: fixpt_heap::Value, ready: fixpt_heap::Value) -> Vec<u8> {
     use fixpt_heap::Value;
     let mut alone = fixpt_heap::Heap::new();
     // The shared stub first, where a session's heap has it when the image
@@ -656,7 +658,7 @@ fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fi
     alone.foreign_stub();
     // Its native code, and its words, but not the code a cellular machine
     // compiled of them (`TODO.md` §210): it is not what runs.
-    let let_go = heap.word_codes_let_go(&[pieces, start, standard]);
+    let let_go = heap.word_codes_let_go(&[pieces, start, standard, ready]);
     let (copy, mut made) = alone.copy_graph_with(heap, pieces, |_| false, &let_go);
     // The start, with the pieces' objects it shares, which `made` maps.
     let start = if start == Value::FALSE {
@@ -665,6 +667,17 @@ fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fi
         let (s, more) = alone.copy_graph_with(heap, start, |_| false, &made.clone());
         made.extend(more);
         s
+    };
+    // The namespace made ahead, likewise: the front end it is made of is
+    // the pieces'.
+    let ready = if ready == Value::FALSE {
+        ready
+    } else {
+        let mut given = made.clone();
+        given.extend(let_go.iter().map(|(k, v)| (*k, *v)));
+        let (r, more) = alone.copy_graph_with(heap, ready, |_| false, &given);
+        made.extend(more);
+        r
     };
     let adapter = heap.adapter_code().filter(|a| made.contains_key(&a.raw()));
     // In the order of their copies, which the graph alone decides: `made`
@@ -687,10 +700,8 @@ fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fi
     // The standard environment as the reader written in FX-26 reads it
     // (`standard26`): the same at every start, read once (`TODO.md` §177).
     let (standard, _) = alone.copy_graph_with(heap, standard, |_| false, &let_go);
-    let mut rest = Value::NULL;
-    if start != Value::FALSE {
-        rest = alone.cons(start, rest);
-    }
+    let rest = alone.cons(ready, Value::NULL);
+    let rest = alone.cons(start, rest);
     let rest = alone.cons(standard, rest);
     let rest = alone.cons(adapter, rest);
     let rest = alone.cons(codes, rest);
@@ -762,10 +773,15 @@ fn load_native_front_end_keeping(k: &NativeKeeping, heap: &mut fixpt_heap::Heap,
         if mine.is_none() && theirs != Value::FALSE {
             heap.set_adapter_code(theirs);
         }
-        // What follows the standard environment: a dump's start.
+        // What follows the standard environment: a dump's start, `#f` if
+        // none; then a phase-1 namespace made ahead, the runtime's
+        // (`phase1::READY`), `#f` if none.
         let rest = heap.cdr(heap.cdr(heap.cdr(root)));
         if rest.is_pair() && heap.cdr(rest).is_pair() {
             kept = heap.car(heap.cdr(rest));
+            let after = heap.cdr(heap.cdr(rest));
+            let ready = if after.is_pair() { heap.car(after) } else { Value::FALSE };
+            crate::phase1::ready(heap, ready);
         }
         (heap.car(root), standard_of(heap, root), list(heap, heap.car(heap.cdr(root))))
     };
@@ -897,7 +913,7 @@ fn dump_bytes(heap: &mut fixpt_heap::Heap, standard: fixpt_heap::Value, start: f
     let pieces = heap.make_frozen(fixpt_heap::layout::kind("product"), &entries);
     let (standard, start) = (heap.root_at(base), heap.root_at(base + 1));
     heap.pop_roots_to(base);
-    header.extend(native_image(heap, pieces, standard, start));
+    header.extend(native_image(heap, pieces, standard, start, fixpt_heap::Value::FALSE));
     Ok(header)
 }
 
@@ -3903,11 +3919,15 @@ impl Fx26Session {
         self.define_entries(entries, native, prefix)?;
         if let (Some((path, key)), Some(_)) = (&cache, &keeping) {
             let standard = self.standard26().map_err(|e| e.message)?;
+            // A phase-1 namespace made ahead, kept with it (`TODO.md` §326,
+            // 5): none if it cannot be made, each then made when wanted.
+            let _ = crate::phase1::made_to_save(self.scheme.runtime_unrooted());
             self.scheme.make(|m| {
                 let (p, st) = (m.get(made), m.get(standard));
                 save_native_front_end(m.heap(), p, st, path, *key);
                 fixpt_heap::Value::NULL
             });
+            crate::phase1::saved(self.scheme.runtime_unrooted());
         }
         self.scheme.replace(made, |_| fixpt_heap::Value::NULL);
         Ok(())
