@@ -9797,7 +9797,27 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
 4. **A table keyed by a list of ints**: out of date. Ported to `mapping`,
    0.51 s against casing's 0.26 s (their 1.69 s); the rest is §325.
 5. **A procedural macro at start**: +18.7 ms with `.fasl`s, +156 ms from
-   source, as reported. Open: profile a start.
+   source, as reported. Profiled (2026-12-02, the user's: "Profile
+   procedural macro startup now"; Heist's `er-drv.fx`, a file defining one
+   `er-macro-transformer` and using it nowhere): from a `.fasl`, the
+   main session's phase-1 namespace (~13 ms: `make-session-compiler`, a
+   whole front end made again, ~6; its checker begun in the standard
+   environment, ~7; the prelude, ~6, by an instrumented build) and the
+   transformer (~3). From source, ~112 ms more: the Rust checker,
+   checking the loaded file inside a lending of the heap, defines the
+   transformer in the transformers' session (`macros/procedural.rs`), a
+   session of its own: its front end's cellular image loaded again (~64
+   ms: a second heap is not at `FIXED_BASE`, so the image is copied and
+   every reference moved, not spliced in place), its namespaces (~26 ms),
+   and at exit its heap unmapped (~14 ms; forgetting it instead only
+   moved that into the kernel's unmapping at exit: no gain, so not kept).
+   Done: that session made a namespace and let it go as it started
+   (`phase1()…end`), only to have its front end loaded and the standard
+   environment read; now `phase1_ready`, ~9 ms. Open, each a design for
+   the user: a namespace made at prewarm and kept in the image (~13 ms a
+   run; what of the namespace's globals and state can be spliced); the
+   second front end's load (a second fixed base, or the transformers in
+   the main session's heap: ~64 to ~112 ms from source).
 
 ## 327. kayak's `docs/requests/fixpt-icell-flush.md`: I-cell writes seen late, and `(flush)` (2026-12-01; the user's: "All your choices sound good")
 

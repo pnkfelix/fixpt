@@ -3581,9 +3581,16 @@ impl Fx26Session {
     /// front end loaded and the standard environment read first, as the
     /// namespace's front end is made of the one and given the other.
     pub fn phase1(&mut self) -> R<crate::phase1::Phase1> {
+        self.phase1_ready()?;
+        crate::phase1::Phase1::new(self.scheme.runtime_unrooted()).map_err(|e| FxError::at(Span::new(FileId(0), 0, 0), e))
+    }
+
+    /// What a phase-1 namespace is made of, ready in this session's
+    /// runtime: the front end loaded and the standard environment read.
+    pub(crate) fn phase1_ready(&mut self) -> R<()> {
         self.own_pieces()?;
         self.standard26()?;
-        crate::phase1::Phase1::new(self.scheme.runtime_unrooted()).map_err(|e| FxError::at(Span::new(FileId(0), 0, 0), e))
+        Ok(())
     }
 
     /// What `stage` checks and compiles with, as this program's forms are

@@ -143,8 +143,10 @@ fn with_session_refused<T>(forms: &[crate::phase1::Form], f: impl FnOnce(&mut fi
                         made.native_keeping = None;
                     }
                     // Its front end loaded and the standard environment read,
-                    // which each namespace is made of.
-                    made.phase1().map_err(|e| refused(format!("the transformers' namespace: {}", e.message)))?.end(made.scheme.runtime_unrooted());
+                    // which each namespace is made of; no namespace made yet
+                    // (one made and let go here cost ~19 ms a session,
+                    // `TODO.md` §326, 5): `with_forms`, below, makes each.
+                    made.phase1_ready().map_err(|e| refused(format!("the transformers' namespace: {}", e.message)))?;
                     Ok(made)
                 })();
                 crate::syn::set_load_base(asker);
