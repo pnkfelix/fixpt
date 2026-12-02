@@ -76,7 +76,11 @@
   (n-staged string string wcell int)
   ;; An `(identity-of T)`'s operand: `T`'s description, the constant it is
   ;; (`k-identity-of`).
-  (n-keys datum))
+  (n-keys datum)
+  ;; An `equal?`: what its operands' types say it runs as (`k-equal-as`;
+  ;; the Rust checker's `EqualAs`), 0 itself. Not compared between an
+  ;; `allof`'s members: where two differ, the compiler runs it as itself.
+  (n-equal int))
 ;; Each keyed by the expression (its identity, `k-at`).
 (define-type k-fact (productof (1 k-at) (2 k-noted)))
 (define-type k-facts (listof k-fact acyclic))

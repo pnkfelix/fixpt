@@ -564,7 +564,10 @@ impl Checker {
             for i in 0..j {
                 let ((fi, si), (fj, sj)) = (&found[i], &found[j]);
                 let both = |k: &(ExpId, u8)| !si.contains(&k.0) && !sj.contains(&k.0);
-                let differs = fi.keys().chain(fj.keys()).any(|k| both(k) && fi.get(k) != fj.get(k));
+                // What an `equal?` runs as aside: each member's kept, the
+                // call `equal?` where they differ (`NodeFacts::note_equal`).
+                let compared = |k: &(ExpId, u8)| k.1 != crate::check::EQUAL_AS_KIND;
+                let differs = fi.keys().chain(fj.keys()).any(|k| both(k) && compared(k) && fi.get(k) != fj.get(k));
                 if differs {
                     return Err(FxError::at(
                         self.arena.span_of(e),
@@ -1130,7 +1133,12 @@ impl Checker {
             eff = eff.union(&x);
         }
         let span = self.arena.span_of(e);
-        if let Some(j) = (1..found.len()).find(|j| found[*j] != found[0]) {
+        // What an `equal?` runs as aside (`NodeFacts::note_equal`).
+        let alike = |x: &HashMap<(ExpId, u8), crate::check::CodeFact>, y: &HashMap<(ExpId, u8), crate::check::CodeFact>| {
+            let compared = |k: &&(ExpId, u8)| k.1 != crate::check::EQUAL_AS_KIND;
+            x.keys().filter(compared).count() == y.keys().filter(compared).count() && x.iter().filter(|(k, _)| compared(k)).all(|(k, v)| y.get(k) == Some(v))
+        };
+        if let Some(j) = (1..found.len()).find(|j| !alike(&found[*j], &found[0])) {
             let by = match split {
                 Split::Var(v, _) => format!("`{}`'s", self.interner.name(v)),
                 Split::Arg(i, _) => format!("argument {}'s", i + 1),
@@ -1420,6 +1428,16 @@ impl Checker {
             let (inst, cached) = self.instantiate(e, ft, args, expected, span)?;
             if self.record_operands && self.facts.standard_operator.contains_key(&e) {
                 self.facts.operand_types.insert(e, cached.iter().map(|c| c.as_ref().map(|(t, _)| *t)).collect());
+            }
+            // `equal?`: what its operands' types say it runs as; itself
+            // where they were not synthesised, so that no other check's
+            // finding is kept alone.
+            if matches!(self.facts.standard_operator.get(&e), Some(s) if self.interner.name(*s) == "equal?") {
+                let k = match &cached[..] {
+                    [Some((x, _)), Some((y, _))] => self.equal_as(*x, *y),
+                    _ => None,
+                };
+                self.facts.note_equal(e, k);
             }
             self.no_knot(inst, span)?;
             ft = inst;

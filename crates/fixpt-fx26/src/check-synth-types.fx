@@ -105,7 +105,7 @@
                                (read @t)
                                (write @t)
                                spin)
-                       (kx kx int k-ids)
+                       (kx kx int k-ids k-done)
                        unit))
             (val k-note-apply-shares
                  (subr (maxeff (alloc @t)

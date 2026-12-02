@@ -223,19 +223,24 @@
                           (else z #f)))
       ;; A description: the same, so that an `eqv?`'s operands' type, which
       ;; may be a member's, is one type under every member.
-      (n-keys (d) (tagcase y (n-keys (e) (equal? d e)) (else z #f))))))
+      (n-keys (d) (tagcase y (n-keys (e) (equal? d e)) (else z #f)))
+      (n-equal (k) (tagcase y (n-equal (j) (= k j)) (else z #f))))))
 (define k-noted-kind (->* (k-noted) int)
   (lambda (x)
     (tagcase x
       (n-datum (d) 0) (n-summary (s) 1) (n-conversion (k) 2) (n-apply-shares () 3)
       (n-frozen-define () 4) (n-plain-fx () 5) (n-call (c) 6) (n-staged (f n r d) 7)
-      (n-keys (d) 8))))
+      (n-keys (d) 8) (n-equal (k) 9))))
+;; Whether a fact of kind `n` may differ between members (`k-facts-in?`).
+(define k-member-free? (->* (int) bool) (lambda (n) (or (= n 7) (= n 9))))
 ;; Whether each of `xs` not skipped is in `ys` alike, of its place and kind;
-;; a `stage`'s, which the Rust checker does not compare, aside.
+;; a `stage`'s, which the Rust checker does not compare, aside, and what an
+;; `equal?` runs as, which each member keeps (`c-fill-facts`).
 (define k-facts-in? (->* (k-facts k-facts k-spans) bool)
   (lambda (xs ys skip)
     (or (null? xs)
-        (and (or (k-skipped? (extract (car xs) 1) skip) (= (k-noted-kind (extract (car xs) 2)) 7)
+        (and (or (k-skipped? (extract (car xs) 1) skip)
+                 (k-member-free? (k-noted-kind (extract (car xs) 2)))
                  (k-fact-among? (car xs) ys))
              (k-facts-in? (cdr xs) ys skip)))))
 (define k-fact-among? (->* (k-fact k-facts) bool)
@@ -586,7 +591,7 @@
                           (k-tes-shown ts))
                   (k-start x) (k-end x))
           (let* ((m0 (car fits))
-                 (noted (k-note-call x f m0 (k-subr-params m0)))
+                 (noted (k-note-call x f m0 (k-subr-params m0) done))
                  (adapted (k-allof-adapted args ts 0 fits))
                  (fe (k-allof-lambda-args args ts 0 fits check (extract rf 2)))
                  (res (k-results-met x m0 (cdr fits) (k-subr-result m0) (k-fresh-of fits nil)))

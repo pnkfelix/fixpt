@@ -3204,3 +3204,27 @@ Tests: `register_code.rs`,
 before the frame is made, both compilers the same code);
 `programs/modules/import-members.fx` on every machine
 (`module_members.rs`).
+
+## `equal?` as its operands' types say (2026-12-02)
+
+`TODO.md` §326, 3, the user's question: a typed program says what its
+`equal?` compares, so it need not ask at run time. `equal?` always called
+out of native code to the runtime's walk; `=` of fixnums is in line, and
+`string=?` compiles to native code that compares the strings itself. Now
+each checker notes, of each `equal?`, what its operands' types say it runs
+as (`eq?`, `=`, `string=?`, `utf8=?`, `bytevector=?`; `docs/fx26.md`), and
+every compiler runs it so. And the runtime's walk, where it is still
+called, compares two strings a word at a time (`Heap::string_cmp`), as
+`string=?` does, not a character each looked up.
+
+A loop of 20,000,000 comparisons of two globals (`scratchpad` copies):
+
+| operands                          | `equal?` before | after  | the specific one |
+| --------------------------------- | --------------: | -----: | ---------------: |
+| two `int`s                        | 1.12 s          | 0.07 s | `=`: 0.06 s      |
+| two `string`s, 11 characters      | 3.57 s          | 0.21 s | `string=?`: 0.19–0.21 s |
+| the same, the runtime's walk only | 3.57 s          | 1.95 s |                  |
+
+`string=?`'s loop, the same code in both builds, is 0.19 s or 0.21 s by
+where its strings land in the heap: one string allocated before them
+moves the old build's to 0.22 s.

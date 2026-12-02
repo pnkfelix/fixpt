@@ -105,7 +105,8 @@
           (f 7 (tagcase cv (cv-cellular () 0) (cv-native () 1) (cv-fx () 2) (cv-var (v) 3))))
         (n-staged (fresh names rep d)
           ((with c-readings fold-text) ((with c-readings fold-text) (f 8 d) fresh) names))
-        (n-keys (d) (c-datum-digest 9 d))))))
+        (n-keys (d) (c-datum-digest 9 d))
+        (n-equal (k) (f 11 k))))))
 ;; A description's (`n-keys`): its integers and symbols, in order.
 (define c-datum-digest (->* (int datum) int)
   (lambda (h d)
@@ -322,6 +323,13 @@
 ;; Whether the definition's value `a` `b` `k` is such a list.
 (define c-frozen-define-at (->* (int int int int) bool)
   (lambda (a b k kr) (>= (c-noted-at (get c-frozen-table) a b k kr -1) 0)))
+
+;; What each `equal?` runs as (`n-equal`, `k-note-equal`), by the
+;; checker's codes: where two checks of it found two, 0, itself
+;; (`c-fill-facts`).
+(define c-equal-table (ref c-by-at @k) (new (c-new-by-at)))
+(define c-equal-at (->* (int int int int) int)
+  (lambda (a b k kr) (c-noted-at (get c-equal-table) a b k kr 0)))
 
 ;; Whether the `apply` `a` `b` `k` may give its list itself.
 (define c-apply-shares-at (->* (int int int int) bool)

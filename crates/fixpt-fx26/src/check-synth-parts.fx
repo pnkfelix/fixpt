@@ -100,19 +100,67 @@
         #u)))
 ;; Note, for the compilers, call `x` of `f`, of type `ft` (on parameters
 ;; `params`): its callee's convention, which the call is compiled in, noted
-;; at `f` (`n-call`; the Rust checker's `call_convs`); and whether it is `apply` of a
-;; list at `acyclic` (below).
-(define k-note-call (->* (kx kx int k-ids) unit)
-  (lambda (x f ft params)
+;; at `f` (`n-call`; the Rust checker's `call_convs`); whether it is `apply` of a
+;; list at `acyclic` (below); and, of `equal?`, what it runs as (`k-note-equal`),
+;; its operands' types those synthesized (`done`).
+(define k-note-call (->* (kx kx int k-ids k-done) unit)
+  (lambda (x f ft params done)
     (begin (tagcase (k-get (k-resolve ft))
              (ty-subr (e ps r cv spc)
                (set k-extracts (cons (product (1 (k-at-of f)) (2 (n-call cv))) (get k-extracts))))
              (else y #u))
            (k-note-apply-shares x f params)
+           (k-note-equal x f done)
            ;; `(eqv? a b)`: its operands' type described (`k-eqv-keys`).
            (if (and (string=? (k-std-op f) "%eqv?") (= (k-length params) 3))
                (k-eqv-keys x (car (cdr params)))
                #u))))
+;; Note, for the compilers, what the call `x` of `f`, if `equal?`, runs as
+;; (`n-equal`; the Rust checker's `equal_as`), by its operands' types as
+;; synthesized (`done`): 0, itself, where either was not.
+(define k-note-equal (->* (kx kx k-done) unit)
+  (lambda (x f done)
+    (let ((ts (extract done 1)))
+      (if (and (string=? (k-std-op f) "equal?") (= (array-length ts) 2))
+          (let ((k (k-equal-as (array-ref ts 0) (array-ref ts 1))))
+            (set k-extracts (cons (product (1 (k-at-of x)) (2 (n-equal k))) (get k-extracts))))
+          #u))))
+;; What `equal?` of values of types `x` and `y` runs as (the Rust checker's
+;; `Checker::equal_as`, its codes): 1, `eq?`, where every value of one is an
+;; atom equal to itself alone; else both's kind, 2 `=`, 3 `string=?`, 4
+;; `utf8=?`, 5 `bytevector=?`; else 0, itself.
+(define k-equal-as (->* (int int) int)
+  (lambda (x y)
+    (if (or (< x 0) (< y 0))
+        0
+        (let ((kx (k-equal-kind x)) (ky (k-equal-kind y)))
+          (cond ((or (= kx 1) (= ky 1)) 1) ((= kx ky) kx) (else 0))))))
+;; Of what kind every value of type `t` is, as `k-equal-as` compares them:
+;; `i8` to `u32` are fixnums, `i64` and `u64` may be bignums; a `string` is
+;; a whole buffer (generative type 14, `stringof`), never a view; 8 is
+;; `bytevectorof`.
+(define k-equal-kind (->* (int) int)
+  (lambda (t)
+    (tagcase (k-get (k-resolve t))
+      (ty-base (s)
+        (let ((n (symbol->string s)))
+          (cond ((or (string=? n "symbol") (string=? n "bool") (string=? n "char")
+                     (string=? n "unit") (string=? n "i8") (string=? n "u8")
+                     (string=? n "i32") (string=? n "u32"))
+                 1)
+                ((or (string=? n "int") (string=? n "i64") (string=? n "u64")) 2)
+                ((string=? n "utf8") 4)
+                ((string=? n "string") 3)
+                ((string=? n "bytevector") 5)
+                (else 0))))
+      (ty-nil () 1)
+      (ty-false () 1)
+      (ty-nat (z) 2)
+      (ty-named (g ds) (cond ((= g 14) 3) ((= g 8) 5) (else 0)))
+      (ty-union (ms) (if (k-all-eq-kind? ms) 1 0))
+      (else y 0))))
+(define k-all-eq-kind? (->* (k-ids) bool)
+  (lambda (ms) (or (null? ms) (and (= (k-equal-kind (car ms)) 1) (k-all-eq-kind? (cdr ms))))))
 ;; Note, for the compilers, that the call `x` of `f` (on parameters
 ;; `params`) is `apply` of a list at `acyclic`, which it need not copy: the
 ;; fact `n-apply-shares` (`c-fill-facts`). Every other `apply` copies its

@@ -66,7 +66,8 @@
         c-noted-at c-noted-of c-note! c-new-by-at c-fact-table c-lifts c-lift-count c-lifted
         c-lifting-added c-summary-table c-convert-table c-conversion-at c-staged-texts c-staged-at
         c-staged-find c-shares-table c-frozen-table c-plain-table c-plain-fx-at c-frozen-define-at
-        c-apply-shares-at c-call-table c-conv-in c-call-conv-at c-call-conv c-datum-in c-datum-at
+        c-apply-shares-at c-equal-table c-equal-at c-call-table c-conv-in c-call-conv-at c-call-conv
+        c-datum-in c-datum-at
         c-datum-of c-reshape-index c-index-reshapes! c-with-index c-index-withs! c-with-in c-with-at
         c-with-places-at c-reshape-in c-reshape-of c-reshape-at c-reshaped-at? c-changed?
         c-keys-texts c-quoted c-quote-keyed)
@@ -322,6 +323,11 @@
                                 (cons (product (1 at) (2 d))
                                       (table-ref (get c-fact-table) k nil))))))
               (n-apply-shares () (c-note! (get c-shares-table) at 0))
+              ;; Each member's of an `allof`: where two differ, itself.
+              (n-equal (k)
+                (let ((known (c-noted-at (get c-equal-table) (extract at 1) (extract at 2)
+                                         (extract at 3) (extract at 4) -1)))
+                  (c-note! (get c-equal-table) at (if (or (< known 0) (= known k)) k 0))))
               (n-frozen-define () (c-note! (get c-frozen-table) at 0))
               (n-plain-fx () (c-note! (get c-plain-table) at 0))
               (n-conversion (code) (c-note! (get c-convert-table) at code))

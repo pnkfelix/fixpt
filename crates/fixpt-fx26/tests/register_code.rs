@@ -690,3 +690,31 @@ fn members_imported_by_a_module_file_are_inlined_behind_a_guard() {
     assert!(guard < run.find("save").unwrap_or(0), "the guard first:\n{run}");
     assert!(run.contains("%fx26-bitwise-xor") && run.contains("%fx26-arithmetic-shift"), "{run}");
 }
+
+/// `equal?` as its operands' types say it runs (`TODO.md` §326, 3): each
+/// word of `equal-kinds.fx` compares as its types say, in cellular and
+/// register code, and only those whose operands' types say nothing (an
+/// `int` and a datum; an `allof` whose members find two) call the
+/// runtime's `equal?`; both compilers the same code.
+#[test]
+fn equal_runs_as_its_operands_types_say() {
+    let text = include_str!("programs/run/equal-kinds.fx");
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let (fx26, rust) = fixpt_fx26::compare::both_compilers(&mut s, text).expect("checks");
+    let (fx26, rust) = (fx26.expect("FX-26 compiles"), rust.expect("Rust compiles"));
+    assert_eq!(fx26, rust);
+    let ops = [
+        ("syms", "eq"), ("ints", "int-eq"), ("strs", "string=?"), ("texts", "%fx26-utf8=?"), ("bvs", "%fx26-bytevector=?"),
+        ("opt", "eq"), ("small", "eq"), ("lit", "eq"), ("wide", "%fx26-equal?"), ("both", "%fx26-equal?"),
+    ];
+    for (name, op) in ops {
+        let word = rust.split(&format!("\nword {name}")).nth(1).unwrap_or_else(|| panic!("no word {name}:\n{rust}"));
+        let word = word.split("\nword ").next().unwrap_or(word);
+        let (cells, regs) = word.split_once("its register code").unwrap_or_else(|| panic!("no register code:\n{word}"));
+        for code in [cells, regs] {
+            let has = |o: &str| code.lines().any(|l| l.split_whitespace().any(|w| w == o));
+            assert!(has(op), "{name} has no {op}:\n{word}");
+            assert_eq!(has("%fx26-equal?"), op == "%fx26-equal?", "{name}:\n{word}");
+        }
+    }
+}

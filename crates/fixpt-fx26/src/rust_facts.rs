@@ -87,6 +87,8 @@ impl FormFacts {
         facts.extend(c.facts.apply_shares.iter().filter(|e| ours(e)).map(|e| (place(*e), "n-apply-shares", Noted::None)));
         // Each definition's value that is a list nothing writes.
         facts.extend(c.facts.frozen_defines.iter().filter(|e| ours(e)).map(|e| (place(*e), "n-frozen-define", Noted::None)));
+        // Each `equal?`, what it runs as, `0` itself (`k-note-equal`).
+        facts.extend(c.facts.equal_as.iter().filter(|(e, _)| ours(e)).map(|(e, k)| (place(*e), "n-equal", Noted::Int(k.map_or(0, |k| k as i64)))));
         // Each `(with #%fx n)` that is the plain `n` (`k-synth-fx`).
         facts.extend(c.facts.fx_plain.keys().filter(|e| ours(e)).map(|e| (place(*e), "n-plain-fx", Noted::None)));
         // Each call's convention, a `k-conv` (`k-note-call`).
@@ -223,7 +225,7 @@ impl FormFacts {
 
 /// Every name a fact notes, or a tag it holds: what one read back
 /// ([`FormFacts::from_bytes`]) is one of.
-const NAMES: [&str; 11] = ["n-datum", "n-summary", "n-conversion", "n-apply-shares", "n-frozen-define", "n-plain-fx", "n-call", "cv-cellular", "cv-native", "cv-fx", "n-keys"];
+const NAMES: [&str; 12] = ["n-datum", "n-summary", "n-conversion", "n-apply-shares", "n-frozen-define", "n-plain-fx", "n-call", "cv-cellular", "cv-native", "cv-fx", "n-keys", "n-equal"];
 
 /// A description written out (`KeyTok`s), as the datum it is.
 fn datum_of(heap: &mut Heap, toks: &[KeyTok]) -> Value {

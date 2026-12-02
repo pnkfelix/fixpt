@@ -939,6 +939,12 @@ pub struct NodeFacts {
     /// (`Compiler::exp_at`), as the FX-26 compiler, given the fact -502,
     /// does (`c-plain-fx`; `TODO.md` §46).
     pub fx_plain: HashMap<ExpId, ExpId>,
+    /// Each `equal?` whose operands' types say how their values compare
+    /// (`TODO.md` §326, 3): the comparison it runs as (`EqualAs`). Where
+    /// two checks of it find two, the call is `equal?`: a body checked
+    /// under each member of an `allof` keeps what every member found
+    /// (`NodeFacts::note_equal`). `None`: as `equal?`.
+    pub equal_as: HashMap<ExpId, Option<EqualAs>>,
     /// Each `with`'s module's values its body names, each with its
     /// position in the module, in order: what lowering and the compilers
     /// bind.
@@ -980,6 +986,45 @@ pub(crate) enum CodeFact {
     WithVals(Vec<(Sym, usize)>),
     Reshaped(Vec<Pick>),
     Keys(Vec<crate::keys::KeyTok>),
+    EqualAs(Option<EqualAs>),
+}
+
+/// What an `equal?` runs as, by its operands' types (`TODO.md` §326, 3):
+/// where every value of one operand's type is a fixnum, a character, a
+/// boolean, unit, `nil` or a symbol, each one object equal to itself
+/// alone, `eq?`; where both are `int`s, `=` (by value, bignums too, as
+/// `equal?` compares exact numbers); both strings, `string=?`; both
+/// `utf8`, `utf8=?`; both bytevectors, `bytevector=?` (by contents, as
+/// `equal?` compares them). A `string` is a whole buffer, never a view
+/// (`VIEWS`: the view's type is above it). As the FX-26 checker's
+/// `k-equal-as` finds it; its code, `n-equal`'s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EqualAs {
+    Eq = 1,
+    Int = 2,
+    String = 3,
+    Utf8 = 4,
+    Bytevector = 5,
+}
+
+impl EqualAs {
+    /// The standard operation `equal?` runs as, of `k` (`None`: itself).
+    pub fn name_of(k: Option<EqualAs>) -> &'static str {
+        k.map_or("equal?", EqualAs::name)
+    }
+    /// The standard operation it is.
+    pub fn name(self) -> &'static str {
+        match self {
+            EqualAs::Eq => "eq?",
+            EqualAs::Int => "=",
+            EqualAs::String => "string=?",
+            EqualAs::Utf8 => "utf8=?",
+            EqualAs::Bytevector => "bytevector=?",
+        }
+    }
+    pub fn of_code(k: i64) -> Option<EqualAs> {
+        [EqualAs::Eq, EqualAs::Int, EqualAs::String, EqualAs::Utf8, EqualAs::Bytevector].into_iter().find(|x| *x as i64 == k)
+    }
 }
 
 impl NodeFacts {
@@ -995,6 +1040,7 @@ impl NodeFacts {
         out.extend(self.with_vals.iter().map(|(e, v)| ((*e, 6), CodeFact::WithVals(v.clone()))));
         out.extend(self.reshaped.iter().map(|(e, v)| ((*e, 7), CodeFact::Reshaped(v.clone()))));
         out.extend(self.keys.iter().map(|(e, k)| ((*e, 8), CodeFact::Keys(k.clone()))));
+        out.extend(self.equal_as.iter().map(|(e, k)| ((*e, EQUAL_AS_KIND), CodeFact::EqualAs(*k))));
         out
     }
 
@@ -1011,6 +1057,7 @@ impl NodeFacts {
             reshaped: self.reshaped.clone(),
             reshape_bases: self.reshape_bases.clone(),
             keys: self.keys.clone(),
+            equal_as: self.equal_as.clone(),
         }
     }
 
@@ -1027,6 +1074,7 @@ impl NodeFacts {
         s.reshaped.retain(|x, _| !inside(*x));
         s.reshape_bases.retain(|x, _| !inside(*x));
         s.keys.retain(|x, _| !inside(*x));
+        s.equal_as.retain(|x, _| !inside(*x));
         s
     }
 
@@ -1034,7 +1082,7 @@ impl NodeFacts {
         let s = saved.clone();
         (self.datum, self.converted, self.apply_shares, self.frozen_defines) = (s.datum, s.converted, s.apply_shares, s.frozen_defines);
         (self.fx_plain, self.call_convs, self.with_vals, self.reshaped) = (s.fx_plain, s.call_convs, s.with_vals, s.reshaped);
-        (self.reshape_bases, self.keys) = (s.reshape_bases, s.keys);
+        (self.reshape_bases, self.keys, self.equal_as) = (s.reshape_bases, s.keys, s.equal_as);
     }
 }
 
@@ -1072,7 +1120,18 @@ impl NodeFacts {
             CodeFact::WithVals(v) => _ = self.with_vals.insert(e, v),
             CodeFact::Reshaped(v) => _ = self.reshaped.insert(e, v),
             CodeFact::Keys(k) => _ = self.keys.insert(e, k),
+            CodeFact::EqualAs(k) => self.note_equal(e, k),
         }
+    }
+
+    /// `equal?` `e` found to run as `k` (`None`: as itself), with what
+    /// was found of it before: where two differ, as itself, for good.
+    pub(crate) fn note_equal(&mut self, e: ExpId, k: Option<EqualAs>) {
+        let met = match self.equal_as.get(&e) {
+            Some(j) if *j != k => None,
+            _ => k,
+        };
+        self.equal_as.insert(e, met);
     }
 }
 
@@ -1089,7 +1148,13 @@ pub(crate) struct CodeSaved {
     reshaped: HashMap<ExpId, Vec<Pick>>,
     reshape_bases: HashMap<ExpId, Option<Vec<Pick>>>,
     keys: HashMap<ExpId, Vec<crate::keys::KeyTok>>,
+    equal_as: HashMap<ExpId, Option<EqualAs>>,
 }
+
+/// The kind of code fact `equal_as`'s are (`NodeFacts::code_facts`): one
+/// two members of an `allof` may find otherwise, each keeping what it
+/// found, as `note_equal` puts them together; not compared.
+pub(crate) const EQUAL_AS_KIND: u8 = 9;
 
 /// Where a reshaped module's value is taken from (`NodeFacts::reshaped`;
 /// the front end written in FX-26's `k-pick`).
@@ -1164,6 +1229,7 @@ impl NodeFacts {
         self.call_convs.retain(|e, _| e.0 < first);
         self.frozen_defines.retain(|e| e.0 < first);
         self.fx_plain.retain(|e, _| e.0 < first);
+        self.equal_as.retain(|e, _| e.0 < first);
     }
 
     /// What the compilers give `%fx26-convert` for `e`'s conversion: its
@@ -5017,6 +5083,44 @@ impl Checker {
         match h {
             Some(h) if h == g || views_related(g, h) => Ty::Named { which: g, args: vec![D::Region(Region::Frozen(None, false))] },
             _ => t,
+        }
+    }
+
+    /// What `equal?` of values of types `x` and `y` runs as (`EqualAs`),
+    /// or `None`, itself: `eq?` where every value of one is an atom equal
+    /// to itself alone, else the comparison of both's kind.
+    pub(crate) fn equal_as(&self, x: TyId, y: TyId) -> Option<EqualAs> {
+        let (kx, ky) = (self.equal_kind(x), self.equal_kind(y));
+        match (kx, ky) {
+            (Some(EqualAs::Eq), _) | (_, Some(EqualAs::Eq)) => Some(EqualAs::Eq),
+            (Some(a), Some(b)) if a == b => Some(a),
+            _ => None,
+        }
+    }
+
+    /// Of what kind every value of type `t` is, as `equal_as` compares
+    /// them: `Eq`, atoms; or one of the others; or `None`, any other or
+    /// not known (a variable, an abstract type).
+    fn equal_kind(&self, t: TyId) -> Option<EqualAs> {
+        let named = |g: u32| match g {
+            STRINGOF_INDEX => Some(EqualAs::String),
+            BYTEVECTOROF_INDEX => Some(EqualAs::Bytevector),
+            _ => None,
+        };
+        match self.arena.get(self.arena.resolve(t)) {
+            Ty::Base(s) => match self.interner.name(*s) {
+                // `i8` to `u32` are fixnums at run time (`docs/fx26.md`);
+                // `i64` and `u64` may be bignums, `int`s.
+                "symbol" | "bool" | "char" | "unit" | "i8" | "u8" | "i32" | "u32" => Some(EqualAs::Eq),
+                "int" | "i64" | "u64" => Some(EqualAs::Int),
+                "utf8" => Some(EqualAs::Utf8),
+                _ => self.arena.base_frozen(*s).and_then(named),
+            },
+            Ty::Nil | Ty::False => Some(EqualAs::Eq),
+            Ty::Nat(_) => Some(EqualAs::Int),
+            Ty::Named { which, .. } => named(*which),
+            Ty::Union(ms) => ms.iter().all(|m| self.equal_kind(*m) == Some(EqualAs::Eq)).then_some(EqualAs::Eq),
+            _ => None,
         }
     }
 

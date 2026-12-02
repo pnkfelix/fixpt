@@ -196,9 +196,10 @@ fn contents(heap: &Heap, a: Value, b: Value) -> bool {
         };
     }
     match (heap.obj_type(a), heap.obj_type(b)) {
+        // A word of two characters at a time, as `string=?` compares them
+        // (`Heap::string_cmp`), not each looked up apart.
         (Some(ObjType::String), Some(ObjType::String)) => {
-            let n = heap.string_len(a);
-            n == heap.string_len(b) && (0..n).all(|i| heap.string_ref(a, i) == heap.string_ref(b, i))
+            heap.string_len(a) == heap.string_len(b) && heap.string_cmp(a, b) == std::cmp::Ordering::Equal
         }
         (Some(ObjType::Bytevector), Some(ObjType::Bytevector)) => {
             let n = heap.bytevector_len(a);

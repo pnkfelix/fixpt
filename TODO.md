@@ -9742,7 +9742,13 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
      module file 0.82 s to 0.49 s (`docs/performance.md`, "A file's
      members inlined in another module file").
    - **Stage 3:** members naming other members, those references read
-     through the slot that holds the module.
+     through the slot that holds the module. Measured first (2026-12-02,
+     the user's): of the members compiled, those small and not calling
+     themselves that name only other members, Heist's programs 0 of 7,
+     Kayak's own code (`kc`, `stage`, `kfx`) 14 (most in small tests), our
+     front end 410 of 6859 (501 inlined now; 5765 too big). Not built: a
+     count of the calls into those 410 from outside their modules, while
+     the checker runs, would decide.
 2. **A quoted symbol in a test**: misdiagnosed. The benchmark's chain calls
    `(string->symbol "=")` (and `"+"`, `"*"`, `"/"`) at each test it
    reaches; those four hoisted, the quotes left, 0.10 s, as fast as ints
@@ -9760,7 +9766,23 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
    itself, and is one object; `cellular::run_as`, `c-run-as`, the
    lowering's `App`): 0.51 s to 0.26 s, faster than the symbols-first
    library (`programs/run/equal-symbol.fx`; `register_code.rs`'s
-   `equal_of_a_quoted_symbol_is_eq`).
+   `equal_of_a_quoted_symbol_is_eq`). Then (2026-12-02, the user's: "do
+   that") by its operands' types, in both checkers (`NodeFacts::equal_as`,
+   `k-note-equal`; to the FX-26 compiler `n-equal`): `eq?` where one's
+   values are all atoms equal to themselves alone (`symbol`, `bool`,
+   `char`, `unit`, `i8` to `u32`, `nil`, `false`, unions of them), and a
+   literal integer, character, boolean or unit; `=` of two `int`s;
+   `string=?`, `utf8=?`, `bytevector=?` of two of those. What two checks
+   of one call find otherwise (an `allof`'s members, a split) makes it
+   `equal?`, never an error. `equal?` of two `int`s 1.12 s to 0.07 s, of
+   two strings 3.57 s to 0.21 s (`docs/performance.md`); and the runtime's
+   `equal?` compares strings a word at a time (3.6 s to 1.95 s where it
+   is still called). `programs/run/equal-kinds.fx` (every machine:
+   `equal.rs`), `register_code.rs`'s `equal_runs_as_its_operands_types_say`.
+   Open: of a string and a wider type (a datum), the string's comparison
+   behind a test of the other's tag; an `f64`'s by its bits (not `f64=`,
+   which is numeric: `0.0` and `-0.0`, NaN); a constant string's length
+   tested in line first.
 4. **A table keyed by a list of ints**: out of date. Ported to `mapping`,
    0.51 s against casing's 0.26 s (their 1.69 s); the rest is §325.
 5. **A procedural macro at start**: +18.7 ms with `.fasl`s, +156 ms from
