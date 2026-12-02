@@ -20,6 +20,7 @@
 (import check-types-types r-const r-var r-frozen r-heap r-global r-globals a-read a-write
         a-alloc a-goto a-comefrom a-await a-spin a-io a-init a-send a-receive a-nondet a-stage
         a-gensym a-var a-app tm-param tm-length tm-lit pr-shape pr-acyclic pr-nat pr-length pr-rel
+        a-flush
         cv-cellular cv-native cv-fx cv-var sz-finite sz-lin dr de dt dz dc df ty-base ty-void ty-var
         ty-subr ty-poly ty-ref ty-pair ty-tag ty-comp ty-markkey ty-product ty-sum ty-array ty-icell
         ty-place ty-bloblet ty-link ty-named ty-nlist ty-nat ty-module ty-select ty-param ty-member
@@ -179,6 +180,7 @@
                    (a-nondet () (tagcase y (a-nondet () #t) (else z #f)))
                    (a-stage () (tagcase y (a-stage () #t) (else z #f)))
                    (a-gensym () (tagcase y (a-gensym () #t) (else z #f)))
+                   (a-flush () (tagcase y (a-flush () #t) (else z #f)))
                    (a-var (v) (tagcase y (a-var (w) (= v w)) (else z #f)))
                    (a-app (f ds)
                      (tagcase y (a-app (g es) (and (= f g) (descs ds es))) (else z #f))))))

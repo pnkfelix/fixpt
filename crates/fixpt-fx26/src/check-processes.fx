@@ -497,6 +497,7 @@
         (else y #f)))))
 (define k-harmless? (->* (k-atom) bool)
   (lambda (a) (tagcase a (a-alloc (r) #t) (a-gensym () #t) (a-spin () #t) (a-nondet () #t)
+                         (a-flush () #t)
                          (else y #f))))
 
 ;;; ------------------------------------------------------------ #%fx

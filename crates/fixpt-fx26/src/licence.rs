@@ -49,6 +49,9 @@ pub fn unlicensed(effect: &Effect, owned: &[Region]) -> Option<Atom> {
         Atom::Alloc(_) => false,
         // A gensym made by a speculative run is seen by no one else.
         Atom::Gensym => false,
+        // What it makes seen is the run's own writes, which the licence
+        // covers already.
+        Atom::Flush => false,
         // Reading globals, which it defined itself, is seen by no one else.
         Atom::Read(r) if r.is_globals() => false,
         Atom::Read(r) | Atom::Write(r) | Atom::Goto(r) | Atom::Comefrom(r) | Atom::Await(r) | Atom::Init(r) => !owned.contains(&r),

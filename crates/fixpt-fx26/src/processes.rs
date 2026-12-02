@@ -410,6 +410,8 @@ impl Checker {
             Atom::Alloc(r) => matches!(r, Region::Const(_) | Region::Heap),
             // Made in the heap, as an allocation there is.
             Atom::Gensym => true,
+            // Its own task's writes seen, which a process may do.
+            Atom::Flush => true,
             _ => false,
         }
     }
@@ -761,7 +763,7 @@ impl Checker {
 
     fn interferes(&self, a: Atom, b: Atom) -> bool {
         let unknown = |a: Atom| matches!(a, Atom::Var(_) | Atom::App(_));
-        let harmless = |a: Atom| matches!(a, Atom::Alloc(_) | Atom::Gensym | Atom::Spin | Atom::Nondet);
+        let harmless = |a: Atom| matches!(a, Atom::Alloc(_) | Atom::Gensym | Atom::Spin | Atom::Nondet | Atom::Flush);
         if unknown(a) {
             return !harmless(b);
         }

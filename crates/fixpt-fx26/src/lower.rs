@@ -510,6 +510,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("make-icell", "%fx26-make-icell", false),
     ("icell-put!", "%fx26-icell-put!", false),
     ("icell-get", "%fx26-icell-get", false),
+    ("flush", "%fx26-flush", false),
     ("make-word", "%make-word", false),
     ("set-register-twin", "%set-register-twin", false),
     ("set-register-twin-at", "%set-register-twin", false),

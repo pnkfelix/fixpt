@@ -648,6 +648,7 @@
       (prim! 'get (lambda (xs) (get (as-ref (ev-arg xs 0)))))
       (prim! 'set (lambda (xs) (begin (set (as-ref (ev-arg xs 0)) (ev-arg xs 1)) the-unit)))
       (prim! 'make-icell (lambda (xs) (ev-make-icell)))
+      (prim! 'flush (lambda (xs) (begin (flush) the-unit)))
       (prim! '%sched (lambda (xs) (ev-sched xs)))
       (prim! 'make-array (lambda (xs) (ev-make-array (ev-arg xs 0) (ev-arg xs 1))))
       (prim! 'array-ref (lambda (xs) (array-ref (as-array (ev-arg xs 0)) (as-int (ev-arg xs 1)))))

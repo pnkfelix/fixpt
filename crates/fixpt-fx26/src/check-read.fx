@@ -30,7 +30,7 @@
 (hide (include check-read-types) (include eager-reader-types) (include parser-types))
 ;; The types it uses of the files before it.
 (import check-types-types a-alloc a-await a-comefrom a-goto a-read a-spin a-io a-init a-send
-        a-receive a-nondet a-stage a-gensym a-var a-write de ds-eff ds-region ds-var r-const
+        a-receive a-nondet a-stage a-gensym a-flush a-var a-write de ds-eff ds-region ds-var r-const
         r-frozen r-global r-globals r-heap r-var ty-lam
         (type k-atom k-binders k-eff k-names k-ids k-region k-regions k-items k-withins)
         (effect checks kbuilds kreads kstate))
@@ -359,6 +359,7 @@
                   (("nondet") (k-one (a-nondet)))
                   (("stage") (k-one (a-stage)))
                   (("gensym") (k-one (a-gensym)))
+                  (("flush") (k-one (a-flush)))
                   ;; As a type name is read (`k-type-by-withs`).
                   (else
                    (let* ((r (k-withs-reading sym)) (withs (extract r 1))

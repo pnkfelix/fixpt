@@ -236,6 +236,7 @@ fn the_interference_table_both_checkers() {
         ("await", "(icell-get cx)"),
         ("send", "(send ax 1)"),
         ("io", "(write-out \"x\")"),
+        ("flush", "(flush)"),
     ];
     let clash = |a: &str, b: &str| {
         let pair = |x: &str, y: &str| (a == x && b == y) || (a == y && b == x);

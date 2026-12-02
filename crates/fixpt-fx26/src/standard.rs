@@ -657,6 +657,10 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // A read waits for the write, so it is ordered after writes to the
     // region (`await`), but not after other reads.
     ("make-icell", "(poly ((r region)) (poly ((t type)) (subr (alloc r) () (icell t r))))"),
+    // Every I-cell write of the task's seen by every task (`docs/fx26.md`,
+    // "When a write is seen: `flush`"): its own effect, so no compiler
+    // drops a call of it, or moves it before a write.
+    ("flush", "(subr flush () unit)"),
     ("icell-put!", "(poly ((r region)) (poly ((t type)) (subr (init r) ((icell t r) t) unit)))"),
     ("icell-get", "(poly ((r region)) (poly ((t type)) (subr (await r) ((icell t r)) t)))"),
     // Identity (PLAN.md Q5, `docs/fx26.md`, "Identity"): whether two values

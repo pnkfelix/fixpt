@@ -105,22 +105,22 @@
       ((415) "%fx26-box?")
       ((416) "%fx26-sum?")
       ((417) "%fx26-product?")
-      ((446) "%make-frozen")
-      ((459) "%bloblet-fields")
-      ((462) "%bloblet-set!")
-      ((489) "%make-box")
-      ((512) "%region-cons")
-      ((513) "%region-new")
-      ((517) "%region-closure")
-      ((520) "%symbol-hash")
-      ((574) "%fx26-utf8-length")
-      ((575) "%fx26-utf8-byte-length")
-      ((576) "%fx26-utf8-ref")
-      ((577) "%fx26-utf8-next")
-      ((583) "%fx26-bytes-length")
-      ((584) "%fx26-bytes-u8-ref")
-      ((588) "%fx26-str-length")
-      ((589) "%fx26-str-ref")
+      ((447) "%make-frozen")
+      ((460) "%bloblet-fields")
+      ((463) "%bloblet-set!")
+      ((490) "%make-box")
+      ((513) "%region-cons")
+      ((514) "%region-new")
+      ((518) "%region-closure")
+      ((521) "%symbol-hash")
+      ((575) "%fx26-utf8-length")
+      ((576) "%fx26-utf8-byte-length")
+      ((577) "%fx26-utf8-ref")
+      ((578) "%fx26-utf8-next")
+      ((584) "%fx26-bytes-length")
+      ((585) "%fx26-bytes-u8-ref")
+      ((589) "%fx26-str-length")
+      ((590) "%fx26-str-ref")
       (else ""))))
 
 ;; The number of the runtime primitive register code names `name`.
@@ -129,20 +129,20 @@
     (case name
       (("string-length") 69)
       (("string-ref") 70)
-      (("%fx26-utf8-length") 574)
-      (("%fx26-utf8-byte-length") 575)
-      (("%fx26-utf8-ref") 576)
-      (("%fx26-utf8-next") 577)
-      (("%fx26-bytes-length") 583)
-      (("%fx26-bytes-u8-ref") 584)
-      (("%fx26-str-length") 588)
-      (("%fx26-str-ref") 589)
-      (("%region-cons") 512)
-      (("%bloblet-fields") 459)
-      (("%bloblet-set!") 462)
+      (("%fx26-utf8-length") 575)
+      (("%fx26-utf8-byte-length") 576)
+      (("%fx26-utf8-ref") 577)
+      (("%fx26-utf8-next") 578)
+      (("%fx26-bytes-length") 584)
+      (("%fx26-bytes-u8-ref") 585)
+      (("%fx26-str-length") 589)
+      (("%fx26-str-ref") 590)
+      (("%region-cons") 513)
+      (("%bloblet-fields") 460)
+      (("%bloblet-set!") 463)
       (("char-whitespace?") 66)
       (("char-numeric?") 65)
-      (("%symbol-hash") 520)
+      (("%symbol-hash") 521)
       (("%fx26-fixnum?") 409)
       (("char?") 9)
       (("boolean?") 6)
@@ -164,10 +164,10 @@
       (("%fx26-char-in?") 166)
       (("string=?") 78)
       (("modulo") 34)
-      (("%make-box") 489)
-      (("%region-new") 513)
-      (("%region-closure") 517)
-      (("%make-frozen") 446)
+      (("%make-box") 490)
+      (("%region-new") 514)
+      (("%region-closure") 518)
+      (("%make-frozen") 447)
       (("%make-bloblet") 164)
       (("%fx26-quotient") 385)
       (("%fx26-mul") 384)
@@ -404,38 +404,38 @@
       ((416) #t)  ; %fx26-sum?
       ((417) #t)  ; %fx26-product?
       ((422) #t)  ; %fx26-adapted
-      ((445) #t)  ; %string-hash
-      ((459) #t)  ; %bloblet-fields
-      ((467) #t)  ; %suffix-ref
-      ((468) #t)  ; %fx26-suffix-fits
-      ((470) #t)  ; %suffix-ref+
-      ((471) #t)  ; %suffix-ref-owner
-      ((472) #t)  ; %suffix-ref-offset
-      ((477) #t)  ; %fx26-suffix-ref-length
-      ((478) #t)  ; %fx26-suffix-ref-get
-      ((480) #t)  ; %fx26-blobref-index
-      ((481) #t)  ; %fx26-suffix-ref-set!
-      ((482) #t)  ; %fx26-flat-tag
-      ((483) #t)  ; %fx26-flat-variant!
-      ((484) #t)  ; %fx26-flat-no-arm
-      ((520) #t)  ; %symbol-hash
-      ((536) #t)  ; %fx26-keyword->symbol
-      ((537) #t)  ; %fx26-keyword?
-      ((573) #t)  ; %fx26-utf8?
-      ((574) #t)  ; %fx26-utf8-length
-      ((575) #t)  ; %fx26-utf8-byte-length
-      ((576) #t)  ; %fx26-utf8-ref
-      ((577) #t)  ; %fx26-utf8-next
-      ((579) #t)  ; %fx26-utf8=?
-      ((583) #t)  ; %fx26-bytes-length
-      ((584) #t)  ; %fx26-bytes-u8-ref
-      ((586) #t)  ; %fx26-bytes=?
-      ((588) #t)  ; %fx26-str-length
-      ((589) #t)  ; %fx26-str-ref
-      ((591) #t)  ; %fx26-str=?
-      ((592) #t)  ; %fx26-str<?
-      ((599) #t)  ; %fx26-equal?
-      ((600) #t)  ; %fx26-eqv-by?
+      ((446) #t)  ; %string-hash
+      ((460) #t)  ; %bloblet-fields
+      ((468) #t)  ; %suffix-ref
+      ((469) #t)  ; %fx26-suffix-fits
+      ((471) #t)  ; %suffix-ref+
+      ((472) #t)  ; %suffix-ref-owner
+      ((473) #t)  ; %suffix-ref-offset
+      ((478) #t)  ; %fx26-suffix-ref-length
+      ((479) #t)  ; %fx26-suffix-ref-get
+      ((481) #t)  ; %fx26-blobref-index
+      ((482) #t)  ; %fx26-suffix-ref-set!
+      ((483) #t)  ; %fx26-flat-tag
+      ((484) #t)  ; %fx26-flat-variant!
+      ((485) #t)  ; %fx26-flat-no-arm
+      ((521) #t)  ; %symbol-hash
+      ((537) #t)  ; %fx26-keyword->symbol
+      ((538) #t)  ; %fx26-keyword?
+      ((574) #t)  ; %fx26-utf8?
+      ((575) #t)  ; %fx26-utf8-length
+      ((576) #t)  ; %fx26-utf8-byte-length
+      ((577) #t)  ; %fx26-utf8-ref
+      ((578) #t)  ; %fx26-utf8-next
+      ((580) #t)  ; %fx26-utf8=?
+      ((584) #t)  ; %fx26-bytes-length
+      ((585) #t)  ; %fx26-bytes-u8-ref
+      ((587) #t)  ; %fx26-bytes=?
+      ((589) #t)  ; %fx26-str-length
+      ((590) #t)  ; %fx26-str-ref
+      ((592) #t)  ; %fx26-str=?
+      ((593) #t)  ; %fx26-str<?
+      ((600) #t)  ; %fx26-equal?
+      ((601) #t)  ; %fx26-eqv-by?
       (else #f))))
 
 ;; The `i`th kind shape test `name` takes a bloblet of (`shape_test`), or -1.

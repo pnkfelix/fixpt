@@ -43,6 +43,8 @@
   (a-stage)
   ;; What makes a symbol equal to itself alone, a gensym (`TODO.md` §292).
   (a-gensym)
+  ;; What makes its task's I-cell writes seen by every task (`(flush)`).
+  (a-flush)
   (a-var int)
   ;; `(e d …)`: a description function to an effect, a variable, applied
   ;; to descriptions, none a type (`check-kinds.fx`): an unknown effect, as

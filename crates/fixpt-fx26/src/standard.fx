@@ -128,6 +128,7 @@
          (("zero?") "%fx26-zero?")
          (("error") "%fx26-error")
          (("%eqv?") "%fx26-eqv-by?")
+         (("flush") "%fx26-flush")
          (else "")))
       ((6)
        (case n

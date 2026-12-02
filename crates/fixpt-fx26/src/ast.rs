@@ -260,6 +260,11 @@ pub enum Atom {
     /// an unused one dropped, reordered freely), but of no region, so
     /// nothing masks it, as `spin`.
     Gensym,
+    /// Makes every I-cell write of its task seen by every task (`(flush)`,
+    /// `docs/fx26.md`, "When a write is seen"; kayak's request,
+    /// `TODO.md` §327). No region, so nothing masks it, as `spin`;
+    /// against `par` it interferes with nothing.
+    Flush,
     /// An effect variable.
     Var(DVar),
     /// `(e d …)`: a description function to an effect, a variable, applied
@@ -336,7 +341,7 @@ impl Atom {
             | Atom::Init(r)
             | Atom::Send(r)
             | Atom::Receive(r) => Some(r),
-            Atom::Var(_) | Atom::Spin | Atom::Io(_) | Atom::Nondet | Atom::Stage | Atom::Gensym | Atom::App(_) => None,
+            Atom::Var(_) | Atom::Spin | Atom::Io(_) | Atom::Nondet | Atom::Stage | Atom::Gensym | Atom::Flush | Atom::App(_) => None,
         }
     }
 }

@@ -2589,6 +2589,9 @@ prims! {
         }
         Ok(rt.heap.bloblet_slot(a[0], crate::sched::ICELL_VALUE))
     });
+    // FX-26's `flush` (`docs/fx26.md`, "When a write is seen: `flush`"):
+    // every I-cell write is seen by every task once made, here, so nothing.
+    "%fx26-flush", 0, Some(0), simple!(|rt, _a| { let _ = &rt; Ok(Value::UNIT) });
     // What FX-26's processes and `par` need (`sched`): operation `a[0]` on
     // `a[1]` and `a[2]`. Only the scheduler, `fx26:processes.fx`, calls it.
     "%fx26-sched", 3, Some(3), simple!(|rt, a| {

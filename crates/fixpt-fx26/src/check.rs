@@ -5822,7 +5822,7 @@ impl Checker {
                         vs.insert(v);
                     }
                 }
-                Atom::Spin | Atom::Io(_) | Atom::Nondet | Atom::Stage | Atom::Gensym => {}
+                Atom::Spin | Atom::Io(_) | Atom::Nondet | Atom::Stage | Atom::Gensym | Atom::Flush => {}
             }
         }
     }
@@ -5905,6 +5905,7 @@ pub(crate) fn subst_effect(e: &Effect, map: &HashMap<DVar, D>, arena: &crate::as
             Atom::Nondet => Effect::atom(Atom::Nondet),
             Atom::Stage => Effect::atom(Atom::Stage),
             Atom::Gensym => Effect::atom(Atom::Gensym),
+            Atom::Flush => Effect::atom(Atom::Flush),
             // An effect function applied: given what it is substituted by,
             // reduced if that is a `dlambda`.
             Atom::App(n) => {
@@ -6639,6 +6640,7 @@ impl BinderEnv {
                     Atom::Nondet => Atom::Nondet,
                     Atom::Stage => Atom::Stage,
                     Atom::Gensym => Atom::Gensym,
+                    Atom::Flush => Atom::Flush,
                     Atom::Spin => Atom::Spin,
                     Atom::Io(k) => Atom::Io(k),
                     // Its variable, and what it was given, as named here.

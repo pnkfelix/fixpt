@@ -9758,3 +9758,23 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
    0.51 s against casing's 0.26 s (their 1.69 s); the rest is §325.
 5. **A procedural macro at start**: +18.7 ms with `.fasl`s, +156 ms from
    source, as reported. Open: profile a start.
+
+## 327. kayak's `docs/requests/fixpt-icell-flush.md`: I-cell writes seen late, and `(flush)` (2026-12-01; the user's: "All your choices sound good")
+
+kayak's runtime (M:N, a heap per worker) would move an I-cell's value into
+the shared heap at a collection, not at the write. Done (2026-12-01):
+`docs/fx26.md`, "When a write is seen: `flush`".
+1. **Late visibility**, accepted, with what kayak's wording lacked: at a
+   top-level form's end and before a deadlock, flush and run what woke
+   until nothing changes; a writer's writes seen within a bounded time.
+2. **A cell written twice**: not "either writer" (a failure in a
+   `spawn-monitored` process is seen, so which fails is observable, and
+   two tasks could see two values). The writer whose value is not kept
+   fails, by its next flush; every reader sees the value kept. Fixpt's
+   eager error at the second `icell-put!` is within it.
+3. **`flush`**: a standard procedure, `(subr flush () unit)` (not a form,
+   as kayak asked: the user's, 2026-12-01; it needs nothing of the
+   scheduler), its effect a new atom `flush` (no region, never masked,
+   harmless to `par`, allowed in `race`, `attempt` and processes;
+   `Atom::Flush`, `a-flush`, ordered after `gensym`). `%fx26-flush`, a
+   no-op under Fixpt's scheduler. Not extended to `send`.

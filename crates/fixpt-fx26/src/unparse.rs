@@ -174,6 +174,7 @@ impl Checker {
             Atom::Nondet => return "nondet".to_string(),
             Atom::Stage => return "stage".to_string(),
             Atom::Gensym => return "gensym".to_string(),
+            Atom::Flush => return "flush".to_string(),
             Atom::Io(k) => return format!("(io {})", k.name()),
             Atom::App(n) => {
                 let (head, args) = self.arena.effect_apps.parts(n);
