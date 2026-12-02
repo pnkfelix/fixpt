@@ -1723,9 +1723,10 @@ impl Checker {
         }
         for (name, params, body) in STANDARD_FAMILIES {
             c.syn(|c| {
-                let (ps, b) = (c.read(params).expect("reads"), c.read(body).expect("reads"));
+                let ps = c.read(params).expect("reads");
                 let sym = c.interner.intern(name);
-                c.define_type_family(sym, &ps[0], &b[0]).unwrap_or_else(|e| panic!("`{name}` is wrong: {e}"));
+                let body = crate::parse::FamilyBody::Text(body);
+                c.define_type_family(sym, &ps[0], body).unwrap_or_else(|e| panic!("`{name}` is wrong: {e}"));
             });
         }
         for (name, ty) in crate::standard::ENTRIES {

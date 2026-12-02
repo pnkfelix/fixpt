@@ -2208,7 +2208,7 @@ impl Checker {
                 if let Some([n, params @ ..]) = name.list().as_deref() {
                     let n = self.binder_name(n)?;
                     let params = Syn::lst(name.span(), params.to_vec());
-                    self.define_type_family(n, &params, def)?;
+                    self.define_type_family(n, &params, crate::parse::FamilyBody::Kept(crate::heap_syn::Kept::new(*def)))?;
                     return Ok(Top::DefineTypeFamily { name: n });
                 }
                 // `(define-type name (dlambda …))`: a name for a description
@@ -2814,7 +2814,11 @@ impl Checker {
                 DScope::Rec(t) => ("type", format!("{n} = {}", self.show_definition(*t))),
                 DScope::Abbrev { params, body } => {
                     let ps: Vec<String> = params.iter().map(|(p, k)| format!("({} {})", self.interner.name(*p), self.show_kind(*k))).collect();
-                    ("family", format!("({n} {}) = {}", ps.join(" "), self.syn_ref(|c| body.get().written(&c.interner))))
+                    let text = match body {
+                        crate::parse::FamilyBody::Kept(k) => self.syn_ref(|c| k.get().written(&c.interner)),
+                        crate::parse::FamilyBody::Text(t) => t.to_string(),
+                    };
+                    ("family", format!("({n} {}) = {text}", ps.join(" ")))
                 }
                 DScope::Eff(e) => ("effect", format!("{n} = {}", self.show_effect(e))),
                 DScope::Generative(g) => {

@@ -17,6 +17,17 @@ use fixpt_read::Sym;
 const FIXNUM_MAX: i64 = (1 << 60) - 1;
 const FIXNUM_MIN: i64 = -(1 << 60);
 
+/// A type family's body: syntax held in the table it was read in, or, a
+/// standard family's (`check::STANDARD_FAMILIES`), its text, read where it
+/// is used, in whatever table that checker's syntax is then held (a checker
+/// may take a table of its own after the standard ones are defined:
+/// `Checker::own_kept`).
+#[derive(Clone, Debug)]
+pub enum FamilyBody {
+    Kept(crate::heap_syn::Kept),
+    Text(&'static str),
+}
+
 /// What a description name means where it is used.
 #[derive(Clone, Debug)]
 pub enum DScope {
@@ -26,7 +37,7 @@ pub enum DScope {
     /// A name bound by `define-type` with parameters: a type abbreviation
     /// with holes, expanded at each use by parsing its body with the
     /// parameters bound to the descriptions given.
-    Abbrev { params: Vec<(Sym, Kind)>, body: crate::heap_syn::Kept },
+    Abbrev { params: Vec<(Sym, Kind)>, body: FamilyBody },
     /// A region given for an abbreviation's region parameter.
     Region(Region),
     /// A size given for an abbreviation's size parameter.
@@ -933,7 +944,10 @@ impl Checker {
         let items = self.items(s, "a type")?.to_vec();
         if let Some(head) = items.first().and_then(|h| h.sym()) {
             match found {
-                Some(DScope::Abbrev { params, body }) => return self.expand_abbrev(s, head, &params, &body.get(), &items[1..]),
+                Some(DScope::Abbrev { params, body }) => {
+                    let body = self.family_body(&body)?;
+                    return self.expand_abbrev(s, head, &params, &body, &items[1..]);
+                }
                 Some(DScope::Generative(g)) => return self.apply_generative(s, g, &items[1..]),
                 Some(DScope::Var(v, Kind::Arrow(_))) => {
                     let f = self.arena.ty(Ty::Var(v));
@@ -1542,7 +1556,15 @@ impl Checker {
 
     /// `(define-type (name (param kind) …) type)`: bind a parametric
     /// abbreviation. Nothing is parsed until it is used.
-    pub(crate) fn define_type_family(&mut self, name: Sym, params: &Syn, body: &Syn) -> R<()> {
+    /// A family's body, as syntax in the table now held.
+    pub(crate) fn family_body(&mut self, body: &FamilyBody) -> R<Syn> {
+        match body {
+            FamilyBody::Kept(k) => Ok(k.get()),
+            FamilyBody::Text(t) => Ok(self.read_plain(t)?[0]),
+        }
+    }
+
+    pub(crate) fn define_type_family(&mut self, name: Sym, params: &Syn, body: FamilyBody) -> R<()> {
         let mut ps = Vec::new();
         for p in self.items(params, "`(name kind)`")?.to_vec() {
             let pair = self.items(&p, "`(name kind)`")?.to_vec();
@@ -1552,7 +1574,7 @@ impl Checker {
             let n = n.sym().ok_or_else(|| FxError::at(n.span(), "a parameter's name"))?;
             ps.push((n, self.parse_kind(k)?));
         }
-        self.dscope.push((name, DScope::Abbrev { params: ps, body: crate::heap_syn::Kept::new(*body) }));
+        self.dscope.push((name, DScope::Abbrev { params: ps, body }));
         Ok(())
     }
 

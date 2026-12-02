@@ -127,3 +127,15 @@ fn literal_string_symbols_are_their_quotes_on_every_machine() {
         assert_eq!(t.join().expect("ran"), want, "{m}");
     }
 }
+
+/// Both checkers check `equal?`'s program, `datumof` and all: the standard
+/// family's body read in the table of the checker `fixpt check` makes (a
+/// table of its own: `Checker::own_kept`), where it once was syntax held in
+/// the table the standard ones were defined in, and the check panicked.
+#[test]
+fn both_checkers_check_it() {
+    let path = format!("{}/../fixpt-fx26/tests/programs/run/equal.fx", env!("CARGO_MANIFEST_DIR"));
+    let out = Command::new(FIXPT).args(["check", &path]).output().expect("fixpt runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && text.contains("; both checkers agree"), "{text}{}", String::from_utf8_lossy(&out.stderr));
+}
