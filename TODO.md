@@ -10299,3 +10299,53 @@ Tests: `processes/worker-adopt-turn.fx` (a monitored adoption that does
 not fail), `processes/worker-adopt-relay.fx` (one that fails reaches
 `RELAY`), every machine. Not run here: the way between two workers, which
 is kayak's. `docs/fx26.md`, "A runtime with workers".
+
+## 335. Heist's `docs/fx26-surprises.md` reviewed: what is Fixpt's (the user's, 2026-12-03: "Yes" to filing it)
+
+Every refusal its open entries quote was run again on 4372677f, from
+copies in scratch: each as quoted (7's `e6b-fused`, 43's `mods/v5` and
+44's bare `if` in other words), nothing newly accepted. Fixpt's, none
+filed before:
+1. **Entry 49, second half: a `.fasl` that depends on whether its
+   dependencies' `.fasl`s were current.** After edits to kit, Heist's
+   compile without `--force` left vault "`main` runs as cellular code"
+   and four tests timing out; `--force` twice, the sources the same, all
+   pass. A stale build taken without a word is a correctness matter.
+   **Settled (2026-12-03): §331's fault, fixed, not the `.fasl`s.** On
+   copies of kit, front and vault, `vault.fx -- --outline` of an empty
+   world: on b92fccc7 (built from `git archive` in scratch) `main` runs
+   as cellular code ("`main` makes a closure of `main/serve@33657` has
+   no register code", Heist's words) every way: every `.fasl` fresh,
+   kit's alone made again after a change (front's then stale, loaded
+   from source), front's made while kit's were stale, and with no
+   `.fasl` at all (`FIXPT_NO_FASL`). On 4372677f, no note in any of the
+   four, and each stale `.fasl` is said and its source loaded. So
+   freshness never mattered; it was entry 48's fault (§331, b7396c3a),
+   met in a bigger program. Nothing to do.
+2. **Entry 30: a module file loaded at phase 0, refused at phase 1**
+   when a macro of a file it imports names a standard procedure (`null?`
+   "is neither a value the file defines nor a standard binding"). Every
+   Heist module file imports `kit/macros.fx`, so none loads at phase 1.
+   Repro `heist/docs/fx26-surprises/phase1-macro/`.
+3. **Entry 43: a bundle of modules through a file with parameters**:
+   typed, then "`high` gives no value `all`" at its first use. Repro
+   `heist/docs/survey-fx26-features/ratfink/mods/main2.fx`.
+4. **Entry 50: an effect named through a module parameter** is left a
+   variable in another file's type. Repro
+   `heist/docs/fx26-surprises/effect-alias-through-parameter/user.fx`
+   (`fixpt check --module`).
+5. **Entry 37: a macro imported without a mark its patterns use** is
+   taken and matches nothing, at run time. With §323.
+6. **Entry 51: `flatarrayof` is slower than `(arrayof int)`.** Heist's
+   loop (50,000,000 writes and reads, best of three, start included):
+   `(arrayof int)` 0.38 s, `flatarrayof i32` 0.48, `i64` 0.53,
+   `blobref-index` 0.64 (4 KB; at 16 MB 0.43, 0.49, 0.55, 0.66). It is
+   what the entry asks for, missed by Heist; it should be at an array's
+   cost. Not profiled (the `int->i32` conversions are a guess). Scratch
+   `flat51/`.
+7. **Entry 46: docs.** `fx26.md` says `par`'s branches "may run at
+   once"; it should say that Fixpt's runtime runs them as tasks of one
+   scheduler on one thread, so no speedup is to be had here.
+Said back to Heist (for their file, not written there): 41's gap is its
+hash's locality (§325), 51 has `flatarrayof`, 46 is one thread, 26's and
+39's "Stands" contradict their fixes.
