@@ -9890,6 +9890,13 @@ best of three, all native, each giving casing's answer:
   its own. Options 1 and 2 could still take off what instructions the
   plan's walk and the call-out cost, but on this benchmark the misses are
   most of it; not worth their mechanism until a benchmark shows it.
+- Heist's `kit/tables.fx` (`htable`, the user's pointer, 2026-12-03) is
+  this option already: generic in key, value, effect and region, its hash
+  and compare kept in the table, casing's layout and hash. On a copy:
+  0.30 s in order, 1.19 to 1.22 s in a new order; `mapping` 0.42 s and
+  1.22 s beside it. Its header's "0.43 s against 0.27 s" was its hash's
+  locality, before step 2. (A difference first seen between starting at
+  16 places and at 1024 was a suite running beside the timings: none.)
 
 **Step 1, done** (2026-12-02): the runtime's hash is item 3's, 32 bits;
 image version 15. Heist's benchmark 0.54 s to 0.51 s.
