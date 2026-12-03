@@ -9857,6 +9857,40 @@ programming, in the sense of polyp"; not begun).
   option needs nothing trusted and no compiler's work; near `mapping` or
   past it, it pays only once the compilers specialize a known dictionary.
 
+**The third option measured** (2026-12-03, the user's choice of it over
+options 1 and 2: "measure dictionaries"). In scratch
+(`scratchpad/style/dict/`): `kd`, a product of a hash and a compare;
+`int-key`, `(list-key d)`; a table library polymorphic in its key, laid
+out as casing's (buckets, chains), given a `kd`. Heist's benchmark, 3,000,000
+asks of 500,000 lists of three, in order and in a new order each pass,
+best of three, all native, each giving casing's answer:
+
+| table                                          | in order | new order |
+| ---------------------------------------------- | -------: | --------: |
+| casing's own, its hash (`h*31+x`)              | 0.26 s   | 1.00 s    |
+| casing's, its hash and compare from a `kd`     | 0.33 s   | 1.08 s    |
+| the library, a vector a field                  | 0.31 s   | 1.25 s    |
+| the library, an entry's hash, chain and value together | 0.30 s | 1.11 s |
+| the same, the runtime's hash (FNV-1a, `fmix32`) | 0.50 s  | 1.26 s    |
+| casing's own, the runtime's hash               | 0.42 s   | 1.24 s    |
+| `mapping`                                      | 0.41 s   | 1.19 s    |
+
+- A dictionary costs 0.07 to 0.08 s here, in either order; the hash
+  through it, alone, 0.12 s against 0.11 s in line: the indirect calls are
+  cheap, and nothing is boxed (`u32`s cross them raw).
+- **The gap to casing is its hash, not the call or the plan.** `h*31+x`
+  sends consecutive keys to neighbouring buckets, and the benchmark asks
+  consecutive keys: locality a mixing hash gives up. Casing's own table
+  with the runtime's hash is `mapping`'s speed. So `mapping` is already at
+  par with code written by hand with the same hash, and §325's expected
+  gain (0.30 to 0.35 s) was measured against a hash `mapping` should not
+  take (clustered keys under linear probing).
+- So option 3 buys no speed: with a hash as good as `mapping`'s, a library
+  over a dictionary is `mapping`'s speed or a little slower, and a type of
+  its own. Options 1 and 2 could still take off what instructions the
+  plan's walk and the call-out cost, but on this benchmark the misses are
+  most of it; not worth their mechanism until a benchmark shows it.
+
 **Step 1, done** (2026-12-02): the runtime's hash is item 3's, 32 bits;
 image version 15. Heist's benchmark 0.54 s to 0.51 s.
 
