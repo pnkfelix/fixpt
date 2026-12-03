@@ -66,20 +66,36 @@
         (some t t)
         (none u (let ((t (the tag (make-continuation-prompt-tag))))
                   (begin ((proj %sched tag unit unit) 13 t #u) t))))))
+  ;; Failure `f`, if it is one, handled: its handler called with its
+  ;; message, then the tasks its group's failure cancelled reaped.
+  (define handle-failure (subr any (failure) unit)
+    (lambda (f) (if (pair? f) (begin ((cdr f) (car f)) (reap)) #u)))
   ;; Task `t`, run under the scheduler's prompt, until it ends, waits, or
   ;; is preempted; the runtime told, so that the first task is not
   ;; preempted meanwhile (`fixpt_runtime::sched::preempt_due`).
   ;; A task of a monitored group that fails aborts to the prompt, the
-  ;; failure kept (`sched::task_failed`): its handler called here with the
-  ;; message, before the first task may be preempted again.
+  ;; failure kept (`sched::task_failed`): handled here
+  ;; (`handle-failure`), before the first task may be preempted again.
   (define run-task (subr any (thunk) unit)
     (lambda (t)
       (begin
         ((proj %sched int unit unit) 29 1 #u)
         (prompt (the-tag) (t) (lambda ((u unit)) u))
-        (let ((f ((proj %sched unit unit failure) 37 #u #u)))
-          (if (pair? f) (begin ((cdr f) (car f)) (reap)) #u))
+        (handle-failure ((proj %sched unit unit failure) 37 #u #u))
         ((proj %sched int unit unit) 29 -1 #u))))
+  ;; A failure relayed to this worker from the one that ran its placed
+  ;; process (58: kayak's `docs/requests/fixpt-sched-monitored.md`), if
+  ;; there is one, handled as `run-task` handles one, not preempted
+  ;; meanwhile. Fixpt's runtime places nothing, so has none.
+  (define relayed (subr any () unit)
+    (lambda ()
+      (let ((f ((proj %sched unit unit failure) 58 #u #u)))
+        (if (pair? f)
+            (begin
+              ((proj %sched int unit unit) 29 1 #u)
+              (handle-failure f)
+              ((proj %sched int unit unit) 29 -1 #u))
+            #u))))
   ;; Every task that can run, run, until none can.
   (define drain (subr any () unit)
     (lambda ()
@@ -156,8 +172,10 @@
                          ;; task preempted is parked and popped again, so
                          ;; one that spins would otherwise keep a deadline,
                          ;; the input or a process's news from ever being
-                         ;; seen (`TODO.md` §270).
-                         (let ((t (begin ((proj %sched unit unit bool) 30 #u #u) (pop-any))))
+                         ;; seen (`TODO.md` §270); and a failure relayed.
+                         (let ((t (begin ((proj %sched unit unit bool) 30 #u #u)
+                                         (relayed)
+                                         (pop-any))))
                            (cond ((procedure? t) (begin (run-task t) (go)))
                                  (((proj %sched unit unit bool) 21 #u #u) (go))
                                  ;; Preempted since it looked, it may have
@@ -474,11 +492,21 @@
 ;;; part. Named by no program; Fixpt's runtime places nothing, so never
 ;;; calls them.
 ;; Task `t`, which a spawn offered the runtime (`placed?`), forked here as
-;; the spawn would have: in the monitored group `h` handles, if `h` is one.
-;; Nothing run yet.
-(define %adopt (subr any (thunk (oneof false handler)) unit)
-  (lambda (t h) (begin (if (procedure? h) (fork-group t h) (fork t)) #u)))
-;; One turn: the deadlines due fired (30), every queued task run (`drain`),
+;; the spawn would have: if `monitored`, in a monitored group whose own
+;; handler stays where the process was spawned, on another worker, so that
+;; its handler here hands the failure's message to the runtime (57), which
+;; takes it there (`relayed`; kayak's
+;; `docs/requests/fixpt-sched-monitored.md`, 2026-12-03). Nothing run yet.
+(define %adopt (subr any (thunk bool) unit)
+  (lambda (t monitored)
+    (begin
+      (if monitored
+          (fork-group t (the handler
+                          (lambda ((m string)) ((proj %sched string unit unit) 57 m #u))))
+          (fork t))
+      #u)))
+;; One turn: the deadlines due fired (30), a failure relayed handled
+;; (`relayed`), every queued task run (`drain`),
 ;; then at most one parked, one preempted, as the first task runs one when
 ;; it is preempted (`preempt`). `drain` runs none parked, so without it a
 ;; process preempted as it spins would never run again on a worker that
@@ -488,5 +516,6 @@
   (lambda ()
     (begin
       ((proj %sched unit unit bool) 30 #u #u)
+      (relayed)
       (drain)
       (let ((t (pop-any))) (if (procedure? t) (run-task t) #u)))))

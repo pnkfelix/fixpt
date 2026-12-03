@@ -154,6 +154,15 @@ pub mod op {
     /// workers (kayak's `docs/requests/fixpt-sched-workers.md`). This one,
     /// with one, never: the spawn forks it here.
     pub const PLACE: i64 = 56;
+    /// A placed monitored process's failure, message `a`, handed back
+    /// toward the worker that spawned it, whose handler runs there
+    /// (kayak's `docs/requests/fixpt-sched-monitored.md`). This runtime
+    /// places nothing, so a relay here is a fault: it fails.
+    pub const RELAY: i64 = 57;
+    /// A failure relayed to this worker, `(message . handler)`, for the
+    /// scheduler to handle as `run-task` handles one; else `#f`. This
+    /// runtime, with one worker, has none.
+    pub const TAKE_RELAYED: i64 = 58;
 }
 
 /// The state's vector, made if there is none yet.
@@ -311,7 +320,8 @@ pub fn run_op(rt: &mut Runtime, n: i64, a: Value, b: Value) -> Outcome<Value> {
             let t = crate::prim::fixed_in(rt, a, crate::prim::Width::I64)? as i64;
             return Ok(if n == op::TIMER_DUE { Value::boolean(crate::world::clock_ns() >= t) } else { timer_add(rt, t, b) });
         }
-        op::PLACE => return Ok(Value::FALSE),
+        op::PLACE | op::TAKE_RELAYED => return Ok(Value::FALSE),
+        op::RELAY => return rt.fail("%fx26-sched: a failure relayed, and no worker to take it", &[a]),
         op::DEADLINE_AFTER => {
             let ms = crate::prim::fixed_in(rt, a, crate::prim::Width::I64)? as i64;
             let t = crate::world::clock_ns().saturating_add(ms.max(0).saturating_mul(1_000_000));

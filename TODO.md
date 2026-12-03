@@ -10272,3 +10272,30 @@ what a program means:
 Test: `processes/worker-adopt-turn.fx` (every machine). Not tested: a
 parked task run by `%turn` (preemption is by time). `docs/fx26.md`, "A
 runtime with workers".
+
+## 334. kayak's `docs/requests/fixpt-sched-monitored.md`: a placed monitored process's failure relayed to where it was spawned (2026-12-03, the user's: "Go ahead")
+
+On §333's hooks; nothing of what a program means changes.
+- **`%adopt`** now `(subr any (thunk bool) unit)`: told whether the
+  process is monitored, not given its handler, which stays where it was
+  spawned. A monitored one is forked in a group whose handler hands the
+  failure's message to the runtime (`%sched`'s operation 57,
+  `sched::op::RELAY`).
+- **`relayed`**: a failure the runtime brought back (58, `TAKE_RELAYED`:
+  `(message . handler)` or `#f`) handled as `run-task` handles one
+  (`handle-failure`, which `run-task` now calls too: the handler, then
+  `reap`), with preemption held off around it (29), as in `run-task`
+  (Fixpt's change to kayak's draft). Called once a round in `main-wait`,
+  after operation 30, and in `%turn`. Not in `preempt` (kayak's question
+  2): FX-26 leaves when a monitor's message arrives to the schedule.
+- **Fixpt's runtime**: `TAKE_RELAYED` answers `#f`; `RELAY` fails ("a
+  failure relayed, and no worker to take it"), since it places nothing
+  (Fixpt's change: a fault, not a failure dropped).
+- **Asked of kayak's runtime**: a worker waiting in `main-wait` (operation
+  21, when nothing can run) must count a failure relayed to it as
+  something to wait for, or a supervisor that waits for its `on-fail`
+  message is reported deadlocked.
+Tests: `processes/worker-adopt-turn.fx` (a monitored adoption that does
+not fail), `processes/worker-adopt-relay.fx` (one that fails reaches
+`RELAY`), every machine. Not run here: the way between two workers, which
+is kayak's. `docs/fx26.md`, "A runtime with workers".
