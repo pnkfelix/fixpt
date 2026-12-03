@@ -1504,7 +1504,7 @@ impl Compiler<'_> {
         {
             return self.r_self_guarded(g, cell, start, f, args, env, te, tail);
         }
-        if let Some(name) = self.r_standard_name(env, f).map(|s| super::run_as(self.c, x, s, args)) {
+        if let Some((name, args)) = self.r_standard_name(env, f).map(|s| super::run_as(self.c, x, s, args)) {
             // `(string->symbol "name")`: the quote `'name` (`symbol_literal`).
             if let Some(t) = super::symbol_literal(self.c, &name, args) {
                 let v = self.heap.intern(&t);

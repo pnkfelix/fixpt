@@ -90,6 +90,12 @@
                        (listof exp @k)))
             (val c-run-as-of
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (string exps exp) string))
+            (val c-run-args
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
+                       (string exps int int int int)
+                       exps))
+            (val c-run-args-of
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (string exps exp) exps))
             (val c-quote-cell (subr pure (syn) wcell))
             (val c-push-all
                  (subr (maxeff (alloc @k)

@@ -386,15 +386,28 @@
 ;; integer that is a fixnum, tested here (`c-fixnum?`: the parsers write a
 ;; larger one as arithmetic, but that is theirs to keep, not this rule's to
 ;; assume); else what its operands' types say it runs as (`c-equal-at`, the
-;; checker's `n-equal`).
+;; checker's `n-equal`). And `(eqv? a b)`, read `(%eqv? w a b)`, as its
+;; witness's description says, on `a` and `b` alone (`c-run-args`).
 (define c-run-as (->* (string exps int int int int) string)
   (lambda (name args a b k kr)
-    (cond ((not (and (string=? name "equal?") (= (c-count-exps args) 2))) name)
+    (cond ((c-eqv-ran? name args a b k kr) (c-equal-name (c-equal-at a b k kr)))
+          ((not (and (string=? name "equal?") (= (c-count-exps args) 2))) name)
           ((c-atom-among? args) "eq?")
           (else (c-equal-name (c-equal-at a b k kr))))))
+;; The operands `name`, called on `args` at `a` `b` `k` `kr`, runs on, as
+;; `c-run-as` says it runs: an `eqv?`'s run as another, its witness, a
+;; constant, left out.
+(define c-run-args (->* (string exps int int int int) exps)
+  (lambda (name args a b k kr) (if (c-eqv-ran? name args a b k kr) (cdr args) args)))
+(define c-eqv-ran? (->* (string exps int int int int) bool)
+  (lambda (name args a b k kr)
+    (and (string=? name "%eqv?") (and (= (c-count-exps args) 3) (> (c-equal-at a b k kr) 0)))))
 ;; The same of the call `x`.
 (define c-run-as-of (->* (string exps exp) string)
   (lambda (name args x) (c-run-as name args (exp-start x) (exp-end x) (exp-kth x) (exp-reading x))))
+(define c-run-args-of (->* (string exps exp) exps)
+  (lambda (name args x)
+    (c-run-args name args (exp-start x) (exp-end x) (exp-kth x) (exp-reading x))))
 ;; `(string->symbol "name")`, `name` applied to `args`: the quote `'name`, at
 ;; the string's place, in a list (`TODO.md` §326, 2; the Rust compilers'
 ;; `symbol_literal`), which each compiler makes as it makes a quote: a

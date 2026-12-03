@@ -115,6 +115,20 @@ fn equal_runs_as_its_operands_types_say_on_every_machine() {
     }
 }
 
+/// `eqv?` as its witness's description says it runs (`TODO.md` §326, 3;
+/// `programs/run/eqv-kinds.fx`): `eq?`, `=`, `string=?`, `utf8=?`,
+/// `bytevector=?`, or itself, each giving what `eqv?` would, on every
+/// machine.
+#[test]
+fn eqv_runs_as_its_witness_says_on_every_machine() {
+    let mut want: Vec<String> = ["b", "syms", "ints", "strs", "texts", "bvs", "opt", "refs", "flos", "lists", "both", "big", "s1", "v1", "r1"].map(String::from).to_vec();
+    want.push("(1 0 1 1 0 1 0 1 0 1 0 1 1 0 1 0 0 1 1 0 1 0)".to_string());
+    let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "eqv-kinds.fx")))).collect();
+    for (m, t) in runs {
+        assert_eq!(t.join().expect("ran"), want, "{m}");
+    }
+}
+
 /// `(string->symbol "name")` of a literal, made as the quote `'name`
 /// (`TODO.md` §326, 2; `programs/run/string-symbol.fx`): the symbol one
 /// made at run time is, a name written with bars and the empty one too, and

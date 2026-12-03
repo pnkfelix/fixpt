@@ -1633,7 +1633,7 @@ impl Checker {
         if matches!(self.facts.standard_operator.get(&e), Some(s) if self.interner.name(*s) == "%eqv?")
             && let ([_, k, ..], [w, ..]) = (&params[..], args)
         {
-            self.eqv_keys(*w, *k, span)?;
+            self.eqv_keys(e, *w, *k, span)?;
         }
         // Called in its callee's convention, which the compilers read
         // (`NodeFacts::call_conv`), noted at the operator, which every

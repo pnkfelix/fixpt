@@ -3229,6 +3229,19 @@ A loop of 20,000,000 comparisons of two globals (`scratchpad` copies):
 where its strings land in the heap: one string allocated before them
 moves the old build's to 0.22 s.
 
+Then `eqv?` as its witness says (the same day): the same loop, `(eqv? x1
+y1)` against `(eqv-by? (identity-of T) x1 y1)`, which still calls the
+runtime (one build):
+
+| operands                     | `eqv-by?` | `eqv?` |
+| ---------------------------- | --------: | -----: |
+| two `int`s                   | 1.03 s    | 0.08 s |
+| two `string`s, 11 characters | 3.1 s     | 0.23 s |
+
+The runtime's key comparison (tables, `eqv-by?`) then compared strings a
+word at a time (`Heap::string_cmp`), not a character each looked up:
+`eqv-by?` of the strings 3.1 s to 1.22–1.32 s.
+
 ## `(string->symbol "name")` as the quote (2026-12-02)
 
 `TODO.md` §326, 2. Heist's dispatch chain, as a code generator writes it,

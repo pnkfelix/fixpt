@@ -239,7 +239,8 @@
                (let ((o (car (get r-own-now))) (cell (car (r-own-self env f args))))
                  (r-self-guarded g cell (extract o 4) f args env te tail)))
               (else
-               (let ((name (c-run-as (r-standard-name env f) args a b abk abkr)))
+               (let* ((std (r-standard-name env f)) (name (c-run-as std args a b abk abkr))
+                      (args (c-run-args std args a b abk abkr)))
                  (if (string=? name "")
                      (r-call g f args a b abk abkr env te tail)
                      (cond ((and tail (and (string=? name "with-mark") (= n 3)))
@@ -268,8 +269,7 @@
                             (r-split-app env name args)
                             (the rsplits nil)))
                  (core (if (null? split) (the maybe-exp nil) (extract (car split) 1)))
-                 ;; (Asked only where it can matter, and a literal first:
-                 ;; what is known is looked up, and that costs.)
+                 ;; (Asked only where it can matter, a literal first: a lookup costs.)
                  (literal (r-literal? x))
                  (commutes (or (= r routine-int-add) (or (= r routine-eq) (= r routine-int-eq))))
                  (free-x (and swap (r-free-operand? env x)))

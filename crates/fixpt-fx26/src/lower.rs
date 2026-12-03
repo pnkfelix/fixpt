@@ -801,15 +801,20 @@ impl Lowerer<'_> {
                 if let Some(t) = self.c.facts.standard_operator.get(&e).and_then(|s| crate::cellular::symbol_literal(self.c, self.c.interner.name(*s), &args)) {
                     return Sx::quote(Sx::sym(&t));
                 }
-                // `equal?` as its operands say it runs (`cellular::run_as`):
-                // `eq?`, `=`, `string=?` and so on, as each is lowered.
+                // `equal?` and `eqv?` as their operands say they run
+                // (`cellular::run_as`): `eq?`, `=`, `string=?` and so on,
+                // as each is lowered, `eqv?`'s witness left out.
                 let run_as = self.c.facts.standard_operator.get(&e).and_then(|s| {
                     let name = self.c.interner.name(*s).to_string();
-                    let ran = if name == "equal?" { crate::cellular::run_as(self.c, e, name, &args) } else { name };
-                    (ran != "equal?" && self.c.interner.name(*s) == "equal?").then_some(ran)
+                    let ran = matches!(name.as_str(), "equal?" | "%eqv?").then(|| crate::cellular::run_as(self.c, e, name.clone(), &args));
+                    ran.filter(|(r, _)| *r != name)
                 });
-                let lowered = run_as.and_then(|n| STANDARD.iter().find(|(m, _, _)| *m == n).map(|(_, l, _)| Sx::sym(*l)));
-                let mut parts = vec![lowered.unwrap_or_else(|| self.go(fun))];
+                let lowered = run_as.as_ref().and_then(|(n, ran)| STANDARD.iter().find(|(m, _, _)| m == n).map(|(_, l, _)| (Sx::sym(*l), ran.to_vec())));
+                let (head, args) = match lowered {
+                    Some((l, ran)) => (l, ran),
+                    None => (self.go(fun), args),
+                };
+                let mut parts = vec![head];
                 parts.extend(args.iter().map(|a| self.go(*a)));
                 Sx::List(parts)
             }

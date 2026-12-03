@@ -719,6 +719,34 @@ fn equal_runs_as_its_operands_types_say() {
     }
 }
 
+/// `eqv?` runs as its witness's description says (`TODO.md` §326, 3):
+/// `eq?`, `=`, `string=?`, `utf8=?`, `bytevector=?`, its witness left out;
+/// of floats, frozen lists and an `allof` whose members find two, the
+/// runtime's `eqv-by?`; both compilers the same code.
+#[test]
+fn eqv_runs_as_its_witness_says() {
+    let text = include_str!("programs/run/eqv-kinds.fx");
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let (fx26, rust) = fixpt_fx26::compare::both_compilers(&mut s, text).expect("checks");
+    let (fx26, rust) = (fx26.expect("FX-26 compiles"), rust.expect("Rust compiles"));
+    assert_eq!(fx26, rust);
+    let by = "%fx26-eqv-by?";
+    let ops = [
+        ("syms", "eq"), ("ints", "int-eq"), ("strs", "string=?"), ("texts", "%fx26-utf8=?"), ("bvs", "%fx26-bytevector=?"),
+        ("opt", "eq"), ("refs", "eq"), ("flos", by), ("lists", by), ("both", by),
+    ];
+    for (name, op) in ops {
+        let word = rust.split(&format!("\nword {name}")).nth(1).unwrap_or_else(|| panic!("no word {name}:\n{rust}"));
+        let word = word.split("\nword ").next().unwrap_or(word);
+        let (cells, regs) = word.split_once("its register code").unwrap_or_else(|| panic!("no register code:\n{word}"));
+        for code in [cells, regs] {
+            let has = |o: &str| code.lines().any(|l| l.split_whitespace().any(|w| w == o));
+            assert!(has(op), "{name} has no {op}:\n{word}");
+            assert_eq!(has(by), op == by, "{name}:\n{word}");
+        }
+    }
+}
+
 /// `(string->symbol "name")` of a literal is the quote `'name` (`TODO.md`
 /// §326, 2): `op-of` calls no `string->symbol`, in cellular and register
 /// code; `made`, of a string made at run time, does; both compilers the

@@ -111,9 +111,10 @@
              (else y #u))
            (k-note-apply-shares x f params)
            (k-note-equal x f done)
-           ;; `(eqv? a b)`: its operands' type described (`k-eqv-keys`).
+           ;; `(eqv? a b)`: its operands' type described (`k-eqv-keys`), and
+           ;; what it runs as (`k-note-eqv`).
            (if (and (string=? (k-std-op f) "%eqv?") (= (k-length params) 3))
-               (k-eqv-keys x (car (cdr params)))
+               (k-note-eqv x (car (cdr params)) (k-eqv-keys x (car (cdr params))))
                #u))))
 ;; Note, for the compilers, what the call `x` of `f`, if `equal?`, runs as
 ;; (`n-equal`; the Rust checker's `equal_as`), by its operands' types as
@@ -125,6 +126,18 @@
           (let ((k (k-equal-as (array-ref ts 0) (array-ref ts 1))))
             (set k-extracts (cons (product (1 (k-at-of x)) (2 (n-equal k))) (get k-extracts))))
           #u))))
+;; Note, for the compilers, what the `eqv?` call `x`, at type `k`, its
+;; witness compared whole by code `c` (-1: a compound), runs as (`n-equal`;
+;; the Rust checker's `eqv_as`): by identity, 1, `eq?`; by value, `eq?` of
+;; atoms, `=` of integers (`k-equal-kind`), else itself; a string's, a
+;; `utf8`'s, a bytevector's contents, 3 to 5; a compound, 0, itself.
+(define k-note-eqv (->* (kx int int) unit)
+  (lambda (x k c)
+    (let ((j (cond ((= c 0) 1)
+                   ((= c 1) (let ((n (k-equal-kind k))) (if (< n 3) n 0)))
+                   ((and (>= c 2) (<= c 4)) (+ c 1))
+                   (else 0))))
+      (set k-extracts (cons (product (1 (k-at-of x)) (2 (n-equal j))) (get k-extracts))))))
 ;; What `equal?` of values of types `x` and `y` runs as (the Rust checker's
 ;; `Checker::equal_as`, its codes): 1, `eq?`, where every value of one is an
 ;; atom equal to itself alone; else both's kind, 2 `=`, 3 `string=?`, 4

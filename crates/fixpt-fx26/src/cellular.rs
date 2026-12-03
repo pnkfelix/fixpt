@@ -9,7 +9,7 @@
 //! `tailcall`. A variable is resolved once: to a slot, a free value, a
 //! global's cell, or, for `letrec`'s, a box in a slot or free value.
 
-use crate::ast::{ArmBind, BlobletOp, Conv, Exp, ExpId, ModItem, TyId};
+use crate::ast::{ArmBind, BlobletOp, Conv, Exp, ExpId, ModItem, Region, Ty, TyId};
 use fixpt_hash::HashMap;
 use crate::check::{Checker, Datum};
 use crate::top::Top;
@@ -2090,7 +2090,10 @@ impl<'a> Compiler<'a> {
             self.op1(code, if tail { "ttailcall" } else { "tcall" }, Value::fixnum((added.len() + n) as i64));
             return Ok(());
         }
-        let standard = self.standard_name(f, e).map(|s| run_as(self.c, x, s, args));
+        let (standard, args) = match self.standard_name(f, e).map(|s| run_as(self.c, x, s, args)) {
+            Some((s, ran)) => (Some(s), ran),
+            None => (None, args),
+        };
         // `(string->symbol "name")`: the quote `'name`.
         if let Some(t) = standard.as_deref().and_then(|s| symbol_literal(self.c, s, args)) {
             let v = self.heap.intern(&t);
@@ -2515,10 +2518,32 @@ impl<'a> Compiler<'a> {
             // `equal?` as `utf8=?`), one of no binders: at its own type.
             let own = self.c.interner.get(name).and_then(|s| self.c.standard_type(s)).is_some_and(|t| self.c.binders_of(t).0.is_empty());
             let inst = if own { Vec::new() } else { self.c.facts.insts.get(&x).cloned().unwrap_or_default() };
+            let inst = self.eqv_run_inst(x, name).unwrap_or(inst);
             self.ops.push((name.to_string(), inst));
             self.fact_of.insert((true, self.ops.len() - 1), (x, Fact::Insts));
             code.push(Item::Op(self.ops.len() - 1));
         }
+    }
+
+    /// Of an `eqv?` `x`, instantiated at `(k)`, run as `string=?` or
+    /// `bytevector=?` (`run_as`), of two regions: both `k`'s, a `string`'s
+    /// `const` (`Checker::string_as_named`). (As `eq?`, `(t)` is `(k)`.)
+    fn eqv_run_inst(&self, x: ExpId, name: &str) -> Option<Vec<crate::ast::D>> {
+        use crate::ast::D;
+        let checked = self.c.facts.standard_operator.get(&x)?;
+        if self.c.interner.name(*checked) != "%eqv?" || !matches!(name, "string=?" | "bytevector=?") {
+            return None;
+        }
+        let Some([D::Type(k)]) = self.c.facts.insts.get(&x).map(|v| &v[..]) else { return None };
+        let r = match self.c.arena.get(*k) {
+            Ty::Named { args, .. } => match args.first() {
+                Some(D::Region(r)) => *r,
+                _ => return None,
+            },
+            Ty::Base(_) => Region::Frozen(None, false),
+            _ => return None,
+        };
+        Some(vec![D::Region(r), D::Region(r)])
     }
 
     /// A standard operation, open-coded: a routine, or a runtime primitive,
@@ -3472,19 +3497,29 @@ pub(crate) fn symbol_literal(c: &Checker, name: &str, args: &[ExpId]) -> Option<
 /// symbol, a character, a boolean, unit, or an integer that is a fixnum,
 /// tested here (the parsers write a larger one as arithmetic, but that is
 /// theirs to keep, not this rule's to assume); else what its operands'
-/// types say it runs as (`NodeFacts::equal_as`).
-pub(crate) fn run_as(c: &Checker, x: ExpId, name: String, args: &[ExpId]) -> String {
+/// types say it runs as (`NodeFacts::equal_as`). And `(eqv? a b)`, read
+/// `(%eqv? w a b)`, as its witness's description says, on `a` and `b`
+/// alone (`w` a constant: nothing is lost not making it). With the
+/// operands it runs on.
+pub(crate) fn run_as<'a>(c: &Checker, x: ExpId, name: String, args: &'a [ExpId]) -> (String, &'a [ExpId]) {
+    if name == "%eqv?"
+        && let [_, ab @ ..] = args
+        && ab.len() == 2
+        && let Some(Some(k)) = c.facts.equal_as.get(&x)
+    {
+        return (k.name().to_string(), ab);
+    }
     if name != "equal?" || args.len() != 2 {
-        return name;
+        return (name, args);
     }
     let atom = |a: &ExpId| match c.arena.exp_at(*a) {
         Exp::Int(n) => fixpt_heap::Value::try_fixnum(*n).is_some(),
         x => matches!(x, Exp::Symbol(_) | Exp::Char(_) | Exp::Bool(_) | Exp::Unit),
     };
     if args.iter().any(atom) {
-        return "eq?".to_string();
+        return ("eq?".to_string(), args);
     }
-    crate::check::EqualAs::name_of(c.facts.equal_as.get(&x).copied().flatten()).to_string()
+    (crate::check::EqualAs::name_of(c.facts.equal_as.get(&x).copied().flatten()).to_string(), args)
 }
 
 /// Of `s`, a call of the standard `mapping-lookup` (`name` its operator's

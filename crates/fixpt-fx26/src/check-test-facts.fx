@@ -618,16 +618,18 @@
       (else y nil))))
 ;; `(eqv? a b)`, read as `(%eqv? '(0) a b)`, call `x`: its first operand noted the
 ;; description of `k`, the type the call is instantiated at, whatever a program
-;; wrote there. As Rust's `eqv_keys`.
-(define k-eqv-keys (->* (kx int) unit)
+;; wrote there; the code it compares whole by, -1 a compound's. As Rust's `eqv_keys`.
+(define k-eqv-keys (->* (kx int) int)
   (lambda (x k)
     (tagcase x
       (x-app (f args a b abk abkr)
         (let ((p (begin (set k-key-what "eqv?") (k-key-desc k k nil nil a b)))
               (at (k-at-of (car args))))
-          (set k-extracts (cons (product (1 at) (2 (n-keys (extract p 1))))
-                                (cons (product (1 at) (2 (n-eqv-plan))) (get k-extracts))))))
-      (else y #u))))
+          (begin
+            (set k-extracts (cons (product (1 at) (2 (n-keys (extract p 1))))
+                                  (cons (product (1 at) (2 (n-eqv-plan))) (get k-extracts))))
+            (extract p 4))))
+      (else y -1))))
 ;; What a description is derived for, as its refusals name it.
 (define k-key-what (ref string @t) (new "identity-of"))
 ;; Of `(proj %identity-of T)`, `d` `T`: its description noted, and the writes

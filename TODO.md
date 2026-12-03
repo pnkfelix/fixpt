@@ -9996,6 +9996,17 @@ on a copy (Heist's `run.sh` deletes and writes `.fasl`s in its own tree):
    `equal?` compares strings a word at a time (3.6 s to 1.95 s where it
    is still called). `programs/run/equal-kinds.fx` (every machine:
    `equal.rs`), `register_code.rs`'s `equal_runs_as_its_operands_types_say`.
+   Then (2026-12-02, the user's "Okay" to generalizing it) `eqv?` by its
+   witness's description (`Checker::eqv_as`, `k-note-eqv`, the same
+   `n-equal` fact; `run_as` and `c-run-args` leave the witness out): by
+   identity, `eq?`; by value, `eq?` of atoms and `=` of integers; contents,
+   `string=?`, `utf8=?`, `bytevector=?`; else itself. A certificate's
+   `string=?` of a call checked as `eqv?` takes both regions from its type
+   (`eqv_run_inst`). A loop of 20,000,000: of `int`s 1.03 s to 0.08 s, of
+   strings 3.1 s to 0.23 s; and the runtime's key comparison, which tables
+   and `eqv-by?` call, compares strings a word at a time and bytevectors as
+   slices (3.1 s to 1.25 s). `programs/run/eqv-kinds.fx` (`equal.rs`),
+   `register_code.rs`'s `eqv_runs_as_its_witness_says`.
    Open: of a string and a wider type (a datum), the string's comparison
    behind a test of the other's tag; an `f64`'s by its bits (not `f64=`,
    which is numeric: `0.0` and `-0.0`, NaN); a constant string's length

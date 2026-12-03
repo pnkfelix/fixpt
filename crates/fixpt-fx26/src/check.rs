@@ -949,7 +949,9 @@ pub struct NodeFacts {
     /// (`TODO.md` §326, 3): the comparison it runs as (`EqualAs`). Where
     /// two checks of it find two, the call is `equal?`: a body checked
     /// under each member of an `allof` keeps what every member found
-    /// (`NodeFacts::note_equal`). `None`: as `equal?`.
+    /// (`NodeFacts::note_equal`). `None`: as `equal?`. Each `eqv?` too, as
+    /// its witness's description says (`Checker::eqv_as`): `None`, as
+    /// itself.
     pub equal_as: HashMap<ExpId, Option<EqualAs>>,
     /// Each `with`'s module's values its body names, each with its
     /// position in the module, in order: what lowering and the compilers
@@ -5126,7 +5128,7 @@ impl Checker {
     /// Of what kind every value of type `t` is, as `equal_as` compares
     /// them: `Eq`, atoms; or one of the others; or `None`, any other or
     /// not known (a variable, an abstract type).
-    fn equal_kind(&self, t: TyId) -> Option<EqualAs> {
+    pub(crate) fn equal_kind(&self, t: TyId) -> Option<EqualAs> {
         let named = |g: u32| match g {
             STRINGOF_INDEX => Some(EqualAs::String),
             BYTEVECTOROF_INDEX => Some(EqualAs::Bytevector),

@@ -577,15 +577,10 @@ fn same_whole(heap: &Heap, c: i64, a: Value, b: Value) -> bool {
             (Some(x), Some(y)) => x.is_exact() && y.is_exact() && x.num_eq(&y),
             _ => false,
         },
-        BY_STRING => {
-            let n = heap.string_len(a);
-            n == heap.string_len(b) && (0..n).all(|i| heap.string_ref(a, i) == heap.string_ref(b, i))
-        }
+        // A word at a time, as `string=?` and `equal?` compare them.
+        BY_STRING => heap.string_cmp(a, b).is_eq(),
         BY_UTF8 => heap.utf8_text(a) == heap.utf8_text(b),
-        BY_BYTEVECTOR => {
-            let n = heap.bytevector_len(a);
-            n == heap.bytevector_len(b) && (0..n).all(|i| heap.bytevector_ref(a, i) == heap.bytevector_ref(b, i))
-        }
+        BY_BYTEVECTOR => bytevector_bytes(heap, a) == bytevector_bytes(heap, b),
         c => unreachable!("no description has code {c}"),
     }
 }

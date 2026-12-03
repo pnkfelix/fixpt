@@ -16,7 +16,7 @@
 //! constant (its comment says how it is written).
 
 use crate::ast::{D, DVar, Exp, ExpId, Region, Ty, TyId};
-use crate::check::Checker;
+use crate::check::{Checker, EqualAs};
 use crate::error::{FxError, R};
 use crate::heap_syn::Syn;
 use fixpt_read::{Num, Span, Sym};
@@ -100,8 +100,9 @@ impl Checker {
     /// instantiated at: its first operand, `w`, made `k`'s description, a
     /// constant, whatever a program wrote there. Noted as a code fact, so
     /// that a body checked again (an `allof`'s, under each member) is so
-    /// only where each check finds it the same.
-    pub(crate) fn eqv_keys(&mut self, w: ExpId, k: TyId, span: Span) -> R<()> {
+    /// only where each check finds it the same; and the call `e` noted as
+    /// what it runs as (`eqv_as`).
+    pub(crate) fn eqv_keys(&mut self, e: ExpId, w: ExpId, k: TyId, span: Span) -> R<()> {
         let mut walk = Walk { inside: Vec::new(), regions: Vec::new(), what: "eqv?" };
         let d = self.key_desc(k, k, &mut walk, span)?;
         let datum = self.desc_syn(&d, span);
@@ -111,7 +112,27 @@ impl Checker {
         self.desc_toks(&d, &mut toks);
         self.facts.keys.insert(w, toks);
         self.facts.eqv_plans.insert(w);
+        let ran = self.eqv_as(&d, k);
+        self.facts.note_equal(e, ran);
         Ok(())
+    }
+
+    /// What `eqv?` of values of type `k`, described `d`, runs as (`TODO.md`
+    /// §326, 3, as `equal?` does by its operands' types; the FX-26
+    /// checker's `k-eqv-as`): compared whole by identity, `eq?`; by value,
+    /// `eq?` where every value is an atom equal to itself alone and `=` of
+    /// integers (`equal_kind`; a float's bits, a keyword, as itself); a
+    /// string's contents `string=?`, a `utf8`'s `utf8=?`, a bytevector's
+    /// `bytevector=?`, as `same_whole` compares them. A compound, as itself.
+    fn eqv_as(&self, d: &Desc, k: TyId) -> Option<EqualAs> {
+        match d {
+            Desc::Whole(BY_IDENTITY) => Some(EqualAs::Eq),
+            Desc::Whole(BY_VALUE) => self.equal_kind(k).filter(|j| matches!(j, EqualAs::Eq | EqualAs::Int)),
+            Desc::Whole(2) => Some(EqualAs::String),
+            Desc::Whole(3) => Some(EqualAs::Utf8),
+            Desc::Whole(4) => Some(EqualAs::Bytevector),
+            _ => None,
+        }
     }
 
     /// Whether `e` names the standard `%identity-of`.
