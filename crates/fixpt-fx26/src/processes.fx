@@ -191,6 +191,12 @@
           (push (lambda () (begin (task-switch t) (if (cancelled? t) #u (body)) (task-end t))))
           t))))
   (define fork (subr sched (thunk) int) (lambda (body) (fork-as body (lambda (t) #u))))
+  ;; Whether the runtime takes a process's task `t`, and its monitor's
+  ;; handler `h` if it has one, to run it elsewhere (56), so that nothing is
+  ;; forked here: a runtime with workers, each with a heap of its own
+  ;; (kayak's `docs/requests/fixpt-sched-workers.md`). Fixpt's never does.
+  (define placed? (subr sched (thunk (oneof false handler)) bool)
+    (lambda (t h) ((proj %sched thunk (oneof false handler) bool) 56 t h)))
   ;; The first task of a monitored group, whose failure `h` handles (35).
   (define fork-group (subr sched (thunk handler) int)
     (lambda (body h) (fork-as body (lambda (t) ((proj %sched int handler unit) 35 t h)))))
@@ -220,21 +226,22 @@
     (plambda ((r region))
       (plambda ((t type)) (lambda (c v) ((proj %sched (icell t r) t unit) 14 c v))))))
 
-;; A process of `body`: a new task, which runs `body` with a mailbox of its
-;; own and a reap of its own, its place, until it ends.
-(define spawn-process (subr any ((poly ((r place)) (subr any (mbox (place r)) unit))) mbox)
-  (lambda (body)
-    (let ((mb ((proj %sched unit unit mbox) 6 #u #u)))
-      (begin
-        (fork (lambda () ((proj body heap) mb ((proj %sched unit unit (place heap)) 16 #u #u))))
-        (settle)
-        mb))))
 ;; A process's body, as `spawn` makes it, and the task that runs it with
 ;; mailbox `mb` and a reap of its own.
 (define-type process-body (poly ((r place)) (subr any (mbox (place r)) unit)))
 (define process-task (subr sched (process-body mbox) thunk)
   (lambda (body mb)
     (lambda () ((proj body heap) mb ((proj %sched unit unit (place heap)) 16 #u #u)))))
+;; A process of `body`: a new task, which runs `body` with a mailbox of its
+;; own and a reap of its own, its place, until it ends; forked here unless
+;; the runtime places it elsewhere (`placed?`).
+(define spawn-process (subr any (process-body) mbox)
+  (lambda (body)
+    (let* ((mb ((proj %sched unit unit mbox) 6 #u #u)) (task (process-task body mb)))
+      (begin
+        (if (placed? task #f) #u (begin (fork task) #u))
+        (settle)
+        mb))))
 ;; A process of `body`, as `spawn-process` makes one, monitored: should it
 ;; fail, `watcher` is sent `(on-fail message)` instead of the form failing
 ;; (`docs/fx26.md`, "Monitors"), the monitor set (35) before it can run.
@@ -242,10 +249,14 @@
   (poly ((w type)) (subr any (mbox (subr any (string) w) process-body) mbox))
   (plambda ((w type))
     (lambda (watcher on-fail body)
-      (let ((mb ((proj %sched unit unit mbox) 6 #u #u)))
+      (let* ((mb ((proj %sched unit unit mbox) 6 #u #u))
+             (task (process-task body mb))
+             ;; Run where the process was spawned, should it fail, placed
+             ;; elsewhere or not: `on-fail` need not cross.
+             (h (the handler
+                  (lambda ((m string)) ((proj %sched mbox w unit) 7 watcher (on-fail m))))))
         (begin
-          (fork-group (process-task body mb)
-                      (lambda ((m string)) ((proj %sched mbox w unit) 7 watcher (on-fail m))))
+          (if (placed? task h) #u (begin (fork-group task h) #u))
           (settle)
           mb)))))
 ;; Message `v` to the mailbox `mb`, a copy of it.
@@ -456,3 +467,26 @@
               (won v v)
               (lost m (h m)))
             (begin (cancel task) (t)))))))
+
+;;; For a runtime with workers, each a heap and a scheduler of its own
+;;; (kayak's `docs/requests/fixpt-sched-workers.md`, 2026-12-02): what a
+;;; worker's loop calls, in a task of its own that plays the first task's
+;;; part. Named by no program; Fixpt's runtime places nothing, so never
+;;; calls them.
+;; Task `t`, which a spawn offered the runtime (`placed?`), forked here as
+;; the spawn would have: in the monitored group `h` handles, if `h` is one.
+;; Nothing run yet.
+(define %adopt (subr any (thunk (oneof false handler)) unit)
+  (lambda (t h) (begin (if (procedure? h) (fork-group t h) (fork t)) #u)))
+;; One turn: the deadlines due fired (30), every queued task run (`drain`),
+;; then at most one parked, one preempted, as the first task runs one when
+;; it is preempted (`preempt`). `drain` runs none parked, so without it a
+;; process preempted as it spins would never run again on a worker that
+;; only turns; and with no more than one, the turn ends however a task
+;; spins, and the worker's loop goes on (the user's and kayak's, 2026-12-02).
+(define %turn (subr any () unit)
+  (lambda ()
+    (begin
+      ((proj %sched unit unit bool) 30 #u #u)
+      (drain)
+      (let ((t (pop-any))) (if (procedure? t) (run-task t) #u)))))

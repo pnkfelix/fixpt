@@ -10197,3 +10197,26 @@ Tests: `processes/reads-array-global.fx`, `reads-any-global.fx`,
 `reads-int-global.fx`, `icell-array.fx`, `relied-defined-later.fx`,
 `relied-redefined.fx`; `run/icells.fx`. `docs/fx26.md`, "What a process
 may hold".
+
+## 333. kayak's `docs/requests/fixpt-sched-workers.md`: a spawn's task offered to a runtime with workers, and what a worker's loop calls (2026-12-02, the user's: "Go ahead with it")
+
+kayak's runtime goes M:N, each worker a heap and a `%sched` state of its
+own, and compiles `processes.fx` unchanged. Added, nothing changed of
+what a program means:
+- **`placed?`** (`%sched`'s operation 56, `sched::op::PLACE`): a spawn
+  offers the runtime the process's task (`process-task`) and its
+  monitor's handler (`#f` for `spawn-process`) before forking it; taken,
+  nothing is forked here. Fixpt's runtime answers `#f`. The handler is
+  made where the process is spawned and stays there (kayak's question 2:
+  `on-fail` is not checked transmissible, and need not be).
+- **`%adopt`** `(subr any (thunk (oneof false handler)) unit)`: a task
+  forked as the spawn would have (`fork`, or `fork-group` with the
+  handler), nothing run.
+- **`%turn`**: the deadlines due fired (30), the queue drained, then at
+  most one parked task run (`pop-any`), as `preempt` runs one for the
+  first task. kayak asked for 30 then `drain`; `drain` runs no parked
+  task, so a process preempted as it spins would never have run again on
+  a worker that only turns (the user and kayak agreed, 2026-12-02).
+Test: `processes/worker-adopt-turn.fx` (every machine). Not tested: a
+parked task run by `%turn` (preemption is by time). `docs/fx26.md`, "A
+runtime with workers".

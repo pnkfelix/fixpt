@@ -149,6 +149,11 @@ pub mod op {
     /// The clock (`clock_ns`) `a` milliseconds from now: `attempt-within`'s
     /// deadline (`TODO.md` §211, 1).
     pub const DEADLINE_AFTER: i64 = 55;
+    /// Whether the runtime takes a spawned process's task `a`, and its
+    /// monitor's handler `b` (or `#f`), to run elsewhere: a runtime with
+    /// workers (kayak's `docs/requests/fixpt-sched-workers.md`). This one,
+    /// with one, never: the spawn forks it here.
+    pub const PLACE: i64 = 56;
 }
 
 /// The state's vector, made if there is none yet.
@@ -292,6 +297,7 @@ pub fn run_op(rt: &mut Runtime, n: i64, a: Value, b: Value) -> Outcome<Value> {
             let t = crate::prim::fixed_in(rt, a, crate::prim::Width::I64)? as i64;
             return Ok(if n == op::TIMER_DUE { Value::boolean(crate::world::clock_ns() >= t) } else { timer_add(rt, t, b) });
         }
+        op::PLACE => return Ok(Value::FALSE),
         op::DEADLINE_AFTER => {
             let ms = crate::prim::fixed_in(rt, a, crate::prim::Width::I64)? as i64;
             let t = crate::world::clock_ns().saturating_add(ms.max(0).saturating_mul(1_000_000));
