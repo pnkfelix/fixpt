@@ -256,6 +256,18 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("rename-file", "(subr (io fs-write) (string string) (sumof (done unit) (failed io-error)))"),
     ("delete-file", "(subr (io fs-write) (string) (sumof (done unit) (gone unit) (failed io-error)))"),
     ("make-directory", "(subr (io fs-write) (string) (sumof (done unit) (exists unit) (failed io-error)))"),
+    // Sockets (`TODO.md` §337, 7): Unix-domain, a read giving what has come
+    // (at most 64 KiB), frozen; a direct read, accept or write waits as
+    // `read-byte` does, a `pselect` arm its task alone.
+    ("listen-local", "(subr (io socket) (string) (sumof (listening listener) (failed io-error)))"),
+    ("connect-local", "(subr (io socket) (string) (sumof (connected socket) (failed io-error)))"),
+    ("accept", "(subr (io socket) (listener) (sumof (connected socket) (failed io-error)))"),
+    ("socket-read", "(subr (io socket) (socket) (sumof (data bytes) (eof unit) (failed io-error)))"),
+    ("socket-read-exactly", "(subr (io socket) (socket int) (sumof (data bytes) (eof unit) (failed io-error)))"),
+    ("socket-write", "(poly ((r region)) (subr (maxeff (io socket) (read r)) (socket (bytesof r)) (sumof (done unit) (failed io-error))))"),
+    ("socket-close", "(subr (io socket) (socket) unit)"),
+    ("listener-close", "(subr (io socket) (listener) unit)"),
+    ("sockets-reclaim!", "(subr (io socket) () int)"),
     // Fingerprints, FNV-1a 64, kept on disk (`TODO.md` §337, 4): of bytes,
     // of a `utf8`'s, of a string's UTF-8, so the last two agree.
     ("bytes-fingerprint", "(poly ((r region)) (subr (read r) ((bytesof r)) i64))"),
@@ -957,6 +969,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("%processes:process-output-event", "(subr pure (int) (event (io process)))"),
     ("%processes:process-exit-event", "(subr pure (int) (event (io process)))"),
     ("%processes:process-news-event", "(subr pure (unit) (event (io process)))"),
+    // A socket's read, a listener's accept (`TODO.md` §337, 7).
+    ("%processes:socket-read-event", "(subr pure (socket) (event (io socket)))"),
+    ("%processes:accept-event", "(subr pure (listener) (event (io socket)))"),
     (
         "%processes:or-event",
         "(poly ((e1 effect) (e2 effect)) (subr pure ((event e1) (event e2)) (event (maxeff e1 e2))))",
@@ -1034,6 +1049,8 @@ pub fn standard_text() -> String {
         crate::check::MAPPING_ENTRY,
         crate::check::MAPPING_WALK,
         crate::check::ORDERED_MAPPING,
+        crate::check::SOCKET,
+        crate::check::LISTENER,
     ]
         .iter()
         // Its conversions named as they were (`docs/research/generative-types.md`

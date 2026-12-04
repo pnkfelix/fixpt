@@ -421,12 +421,14 @@
   (string-append "`(pselect ((icell-get i-cell) name body …) ((receive mailbox) name body …) "
                  "((sleep-until time) name body …) ((read-byte) name body …) "
                  "((process-output process) name body …) "
-                 "((process-exit process) name body …) ((process-news) name body …) …)`"))
+                 "((process-exit process) name body …) ((process-news) name body …) "
+                 "((socket-read socket) name body …) ((accept listener) name body …) …)`"))
 (define select-arm-usage string
   (string-append "a `pselect` arm is `((icell-get i-cell) name body …)`, "
                  "`((receive mailbox) name body …)`, `((sleep-until time) name body …)`, "
                  "`((read-byte) name body …)`, `((process-output process) name body …)`, "
-                 "`((process-exit process) name body …)` or `((process-news) name body …)`"))
+                 "`((process-exit process) name body …)`, `((process-news) name body …)`, "
+                 "`((socket-read socket) name body …)` or `((accept listener) name body …)`"))
 ;; The event of a `pselect` arm whose wait is named `w`, or "" if none.
 (define wait-event (->* (symbol) string)
   (lambda (w)
@@ -437,6 +439,8 @@
           ((symbol=? w 'process-output) "process-output-event")
           ((symbol=? w 'process-exit) "process-exit-event")
           ((symbol=? w 'process-news) "process-news-event")
+          ((symbol=? w 'socket-read) "socket-read-event")
+          ((symbol=? w 'accept) "accept-event")
           (else ""))))
 ;; How many items a `pselect` arm's wait named `w` has: `(read-byte)` and
 ;; `(process-news)` one.

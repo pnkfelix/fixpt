@@ -27,7 +27,7 @@
         ev-arg as-mstr ev-eq? list->val the-unit val->vals vals->val ev-make-eqt ev-eqt-ref
         ev-eqt-has? ev-eqt-set! ev-eqt-delete! ev-eqt-count ev-eqt-lookup ev-eqt-clear!
         ev-eqt-entry-value ev-walk ev-walk-next! ev-walk-key ev-walk-value
-        ev-equal? ev-eqv?)
+        ev-equal? ev-eqv? ev-sched-socket)
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include tables) (include check-types))
 
@@ -261,6 +261,7 @@
             ((or (= n 10) (= n 11) (= n 14) (= n 15) (= n 22) (= n 34))
              ((proj %sched (icell val @v) val val) n (as-icell a) b))
             ((= n 26) (begin (ev-preempt-set! a) the-unit))
+            ((and (>= n 59) (<= n 61)) (ev-sched-socket n a b))
             ((= n 12)
              (tagcase ((proj %sched val val (sumof (some val) (none unit))) n a b)
                (some t (o-sum 'some t))

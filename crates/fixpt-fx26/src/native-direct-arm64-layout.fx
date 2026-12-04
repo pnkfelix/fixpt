@@ -369,7 +369,10 @@
       ((630) "%fx26-rename-file") ((631) "%fx26-delete-file") ((632) "%fx26-make-directory")
       ((633) "%fx26-bytes-fingerprint") ((634) "%fx26-utf8-fingerprint")
       ((635) "%fx26-string-fingerprint") ((636) "%fx26-data->bytes") ((637) "%fx26-gensym?")
-      ((638) "%fx26-mapping->file") ((639) "%fx26-mmap-mapping-file") ((640) "%fx26-bytes->data")
+      ((638) "%fx26-mapping->file") ((639) "%fx26-mmap-mapping-file") ((640) "%fx26-listen-local")
+      ((641) "%fx26-connect-local") ((642) "%fx26-accept") ((643) "%fx26-socket-read")
+      ((644) "%fx26-socket-read-exactly") ((645) "%fx26-socket-write") ((646) "%fx26-socket-close")
+      ((647) "%fx26-listener-close") ((648) "%fx26-sockets-reclaim!") ((649) "%fx26-bytes->data")
       (else "?"))))
 
 ;; Whether runtime primitive `n` never collects (`fixpt_runtime::never_collects`).
@@ -482,7 +485,8 @@
       ((613) 4) ((614) 4) ((615) 4) ((616) 4) ((617) 4) ((618) 4) ((619) 3) ((620) 3) ((621) 3)
       ((622) 3) ((623) 3) ((624) 3) ((625) 3) ((626) 4) ((627) 3) ((628) 1) ((629) 2) ((630) 2)
       ((631) 1) ((632) 1) ((633) 1) ((634) 1) ((635) 1) ((636) 2) ((637) 1) ((638) 3) ((639) 2)
-      ((640) 2)
+      ((640) 1) ((641) 1) ((642) 1) ((643) 1) ((644) 2) ((645) 2) ((646) 1) ((647) 1) ((648) 0)
+      ((649) 2)
       (else -1))))
 
 ;; The most arguments runtime primitive `n` takes, -1 for any number.
@@ -559,7 +563,8 @@
       ((613) 4) ((614) 4) ((615) 4) ((616) 4) ((617) 4) ((618) 4) ((619) 3) ((620) 3) ((621) 3)
       ((622) 3) ((623) 3) ((624) 3) ((625) 3) ((626) 4) ((627) 3) ((628) 1) ((629) 2) ((630) 2)
       ((631) 1) ((632) 1) ((633) 1) ((634) 1) ((635) 1) ((636) 2) ((637) 1) ((638) 3) ((639) 2)
-      ((640) 2)
+      ((640) 1) ((641) 1) ((642) 1) ((643) 1) ((644) 2) ((645) 2) ((646) 1) ((647) 1) ((648) 0)
+      ((649) 2)
       (else -1))))
 
 ;; Routine `n`'s name, "?" past them.

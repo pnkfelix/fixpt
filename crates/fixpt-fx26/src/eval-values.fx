@@ -399,6 +399,16 @@
                   ((10) (let ((e (ev-key-named names (ev-key-code (ev-key-nth d 1)))))
                           (ev-key-same? e a b names)))
                   (else #f))))))))
+;; `%sched`'s operations on a socket or a listener (59-61, `TODO.md` §337,
+;; 7): the machines' handle given where the evaluator's value holds one.
+(define ev-sched-socket (->* (int val val) val)
+  (lambda (n a b)
+    (if (= n 61)
+        ((proj %sched val val val) n a b)
+        (tagcase (as-other a "a socket")
+          (o-socket (s) ((proj %sched socket val val) n s b))
+          (o-listener (l) ((proj %sched listener val val) n l b))
+          (else y (efail "a socket, or a listener"))))))
 ;; `eqv?`: `a` and `b` one key of a table whose keys `d` describes.
 (define ev-eqv? (->* (val val val) bool) (lambda (d a b) (ev-key-same? d a b nil)))
 ;; Two pairs, `(7 a d)`: by their `car`s, then their `cdr`s.
@@ -727,6 +737,8 @@
       (o-blob (fs bs) (show-bloblet (+ 1 (array-length fs)) (array-length bs)))
       (o-bref (o i) (k-cat3 "#<suffix-ref bloblet +" (int->string i) ">"))
       (o-bytes (b) (k-cat3 "#u8(" (show-bytes b (- (bytevector-length b) 1) "") ")"))
+      (o-socket (s) "#<socket>")
+      (o-listener (l) "#<listener>")
       (o-vec (xs) (k-cat3 "#(" (show-vec xs (- (array-length xs) 1) "") ")"))
       (o-eqt (es d n o) "#<mapping>")
       (o-walk (t n p) "#<mapping-walk>")

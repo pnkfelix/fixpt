@@ -35,6 +35,8 @@ pub struct World {
     /// has ended (Heist's F6), so that a scheduler waiting for one can
     /// `poll` it with the standard input: made with the first process.
     wake: Option<(std::io::PipeReader, std::io::PipeWriter)>,
+    /// Its sockets (`TODO.md` §337, 7).
+    pub sockets: crate::sockets::Sockets,
 }
 
 /// One of the standard streams a program writes.
@@ -595,6 +597,43 @@ impl World {
         use std::io::Read as _;
         let mut buf = [0u8; 256];
         while matches!((&*r).read(&mut buf), Ok(n) if n > 0) {}
+    }
+
+    /// Waits until a process has news, or the standard input is ready if
+    /// `stdin`, or a socket's read or accept may have completed if
+    /// `sockets`, or the clock reaches `until`; the processes' news taken
+    /// from the wake pipe, the sockets' completions settled.
+    pub fn wait_any(&mut self, until: Option<i64>, stdin: bool, sockets: bool) {
+        use std::os::fd::AsRawFd as _;
+        if stdin && self.stdin_ready() {
+            return;
+        }
+        let mut fds = Vec::new();
+        if let Some((r, _)) = &self.wake {
+            fds.push(r.as_raw_fd());
+        }
+        if stdin {
+            fds.push(0);
+        }
+        if sockets {
+            fds.extend(self.sockets.wait_fds().into_iter().map(|(fd, _)| fd));
+        }
+        if fds.is_empty() {
+            if let Some(t) = until {
+                sleep_until(t);
+            }
+            return;
+        }
+        let ms = until.map_or(-1, |t| ((t - clock_ns()).max(0) as u64).div_ceil(1_000_000).min(i32::MAX as u64) as i32);
+        crate::tty::ready_any(&fds, ms);
+        if let Some((r, _)) = &self.wake {
+            use std::io::Read as _;
+            let mut buf = [0u8; 256];
+            while matches!((&*r).read(&mut buf), Ok(n) if n > 0) {}
+        }
+        if sockets {
+            self.sockets.settle();
+        }
     }
 
     /// `bytes` written to process `p`'s input.

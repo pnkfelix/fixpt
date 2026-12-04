@@ -135,7 +135,7 @@
          '%processes:clock-event '%processes:stdin-event '%processes:race2 '%processes:attempt1
          '%processes:attempt-within1
          '%processes:process-output-event '%processes:process-exit-event
-         '%processes:process-news-event
+         '%processes:process-news-event '%processes:socket-read-event '%processes:accept-event
          '%processes:self
          '%processes:spawn-monitored '%processes:make-local-icell
          ;; What a syscall's declaration expands into

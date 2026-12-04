@@ -164,6 +164,12 @@ pub const MAPPING_WALK: &str = "(mapping-walk (k type) (v type) (r region) (g re
 /// walks give its entries in the order their keys were added; to safety's
 /// analyses, as a mapping. `ordered-mapping->mapping` gives it as one.
 pub const ORDERED_MAPPING: &str = "(ordered-mapping (k type) (v type) (r region)) (arrayof (pairof k v r) r)";
+/// A socket and a listening socket (`TODO.md` §337, 7), generative types 27
+/// and 28: opaque, of no region; at run time the runtime's handle, which
+/// it closes once no one holds it and `sockets-reclaim!` asks
+/// (`fixpt_runtime::sockets`). To safety's analyses an atom.
+pub const SOCKET: &str = "socket int";
+pub const LISTENER: &str = "listener int";
 /// A suffix ref (`TODO.md` §77), generative type 5: a pointer to a flat `f`
 /// in the suffix of a bloblet of type `b`, its owner, which it keeps alive.
 /// To safety's analyses it is its owner (its regions, its storage); `b`
@@ -1725,7 +1731,7 @@ impl Checker {
             (BYTESOF_INDEX, c.interner.intern("bytes")),
             (STROF_INDEX, c.interner.intern("str")),
         ];
-        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY, MAPPING_WALK, ORDERED_MAPPING] {
+        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY, MAPPING_WALK, ORDERED_MAPPING, SOCKET, LISTENER] {
             c.syn(|c| {
                 let forms = c.read(decl).expect("reads");
                 c.define_generative(&forms[0], &forms[1]).unwrap_or_else(|e| panic!("`{decl}` is wrong: {e}"));

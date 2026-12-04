@@ -332,6 +332,8 @@
                  (tagcase (make-directory (s xs 0))
                    (done u (ev-io-sum 'done)) (exists u (ev-io-sum 'exists))
                    (failed e (ev-io-error e)))))
+        ;; Sockets (`TODO.md` §337, 7): the machines', their handles held.
+        (ev-sockets! prim!)
         ;; A mapping's file (`TODO.md` §337, 5; `eval-data.fx`): read whole.
         (prim! '%mapping->file
                (lambda (xs)
@@ -354,6 +356,52 @@
       (prim! 'bytes-fingerprint (lambda (xs) (bytes-fingerprint (as-bytesv (ev-arg xs 0)))))
       (prim! 'utf8-fingerprint (lambda (xs) (utf8-fingerprint (as-utf8 (ev-arg xs 0)))))
       (prim! 'string-fingerprint (lambda (xs) (string-fingerprint (as-strv (ev-arg xs 0))))))))
+
+;; Sockets (`TODO.md` §337, 7), as the machines have them: a handle held in
+;; an `o-socket` or `o-listener`, what is read copied to `@v`.
+(define ev-socket (->* (vals int) socket)
+  (lambda (xs i)
+    (tagcase (as-other (ev-arg xs i) "a socket") (o-socket (s) s) (else y (efail "a socket")))))
+(define ev-listener (->* (vals int) listener)
+  (lambda (xs i)
+    (tagcase (as-other (ev-arg xs i) "a listener") (o-listener (l) l)
+      (else y (efail "a listener")))))
+(define ev-socket-sum (->* (symbol socket) val)
+  (lambda (tag s) (the val (o-sum tag (the val (o-socket s))))))
+(define ev-read-result (->* ((sumof (data bytes) (eof unit) (failed io-error))) val)
+  (lambda (r)
+    (tagcase r
+      (data b (the val (o-sum 'data (the val (o-bytes (bytes->bytevector b))))))
+      (eof u (ev-io-sum 'eof))
+      (failed e (ev-io-error e)))))
+(define ev-sockets! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)
+  (lambda (prim!)
+    (let ((s (lambda ((xs vals) (i int)) (as-str (ev-arg xs i)))))
+      (begin
+        (prim! 'listen-local
+               (lambda (xs)
+                 (tagcase (listen-local (s xs 0))
+                   (listening l (the val (o-sum 'listening (the val (o-listener l)))))
+                   (failed e (ev-io-error e)))))
+        (prim! 'connect-local
+               (lambda (xs)
+                 (tagcase (connect-local (s xs 0))
+                   (connected c (ev-socket-sum 'connected c)) (failed e (ev-io-error e)))))
+        (prim! 'accept
+               (lambda (xs)
+                 (tagcase (accept (ev-listener xs 0))
+                   (connected c (ev-socket-sum 'connected c)) (failed e (ev-io-error e)))))
+        (prim! 'socket-read (lambda (xs) (ev-read-result (socket-read (ev-socket xs 0)))))
+        (prim! 'socket-read-exactly
+               (lambda (xs)
+                 (ev-read-result (socket-read-exactly (ev-socket xs 0) (as-int (ev-arg xs 1))))))
+        (prim! 'socket-write
+               (lambda (xs)
+                 (tagcase (socket-write (ev-socket xs 0) (as-bytesv (ev-arg xs 1)))
+                   (done u (ev-io-sum 'done)) (failed e (ev-io-error e)))))
+        (prim! 'socket-close (lambda (xs) (begin (socket-close (ev-socket xs 0)) the-unit)))
+        (prim! 'listener-close (lambda (xs) (begin (listener-close (ev-listener xs 0)) the-unit)))
+        (prim! 'sockets-reclaim! (lambda (xs) (sockets-reclaim!)))))))
 
 ;;; ------------------------------------------------------------ views
 ;; The primitives of views into bytes and into a string (`TODO.md` §310),

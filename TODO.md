@@ -10684,6 +10684,21 @@ local socket. The user's decisions so far, and the order:
    runtime's sockets and the scheduler's wait (completions on an eventfd
    it polls with its wake pipe); (3) both front ends, the events, the
    evaluator; (4) tests on every machine, `fx26.md`.
+   **Done (2026-12-04).** (1) `fixpt_memmgmt::aio` (e99906f1): its buffers
+   its own (a read copied out once), not the program's pinned bytevectors:
+   no `unsafe` outside it, and nothing the kernel writes is the program's.
+   (2)-(4) `fixpt_runtime::sockets`, in `World`; `%sched` 59-61 and the
+   idle wait (`World::wait_any`, the ring's eventfd or `poll`'s descriptors
+   beside the wake pipe and the standard input); generative types 27 and
+   28; `(io socket)`, kind 16; `socket-read` and `accept` arms in both
+   parsers, their events in `processes.fx`; the evaluator's handles in
+   `o-socket`, `o-listener` (`ev-sched-socket`). As built: a direct call
+   waits as `read-byte` does (every task), an arm its task alone, the
+   language's way; `socket-read` takes no count (an arm's wait has one
+   operand), at most 64 KiB, and `socket-read-exactly`; `connect-local`
+   synchronous. **Later:** a write arm; zero-copy into pinned
+   bytevectors (a lending of heap memory to the kernel); epoll and kqueue;
+   TCP; fewer `dup`s (each operation takes its own descriptor).
 
 ## 338. Affine types: what owns a value used once (research; the user's, 2026-12-04, asked whether io_uring motivates them)
 

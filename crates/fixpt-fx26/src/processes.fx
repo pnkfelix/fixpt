@@ -349,6 +349,22 @@
                            (lambda (w)
                              (begin ((proj %sched thunk unit unit) 53 w #u)
                                     (lambda () ((proj %sched thunk unit unit) 54 w #u)))))))))
+;; Ready once socket `s` has a read completed to take, or listener `l` an
+;; accept (59-61; `TODO.md` §337, 7): what has come, its end, or a failure;
+;; a connection. The read or accept is asked, if it is not yet, when the
+;; event is first looked at.
+(define socket-read-event (subr sched (socket) event)
+  (lambda (s)
+    (the event (list (cons (lambda () ((proj %sched socket bool bool) 59 s #f))
+                           (lambda (w)
+                             (begin ((proj %sched socket thunk unit) 60 s w)
+                                    (lambda () ((proj %sched thunk unit unit) 61 w #u)))))))))
+(define accept-event (subr sched (listener) event)
+  (lambda (l)
+    (the event (list (cons (lambda () ((proj %sched listener bool bool) 59 l #t))
+                           (lambda (w)
+                             (begin ((proj %sched listener thunk unit) 60 l w)
+                                    (lambda () ((proj %sched thunk unit unit) 61 w #u)))))))))
 ;; Ready once a read of the standard input would not wait: a byte has
 ;; come, or it is at its end (43-45; `TODO.md` §95). Its operand is unit,
 ;; as a `pselect` arm `((read-byte) b body …)` has none.

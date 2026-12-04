@@ -3983,6 +3983,73 @@ prims! {
             Err(why) => rt.fail(&why, &[]),
         }
     });
+    // Sockets (`TODO.md` §337, 7; `sockets.rs`): Unix-domain, their reads,
+    // accepts and writes completion-shaped. A direct read, accept or write
+    // waits as `read-byte` does; a `pselect` arm waits its task alone.
+    "%fx26-listen-local", 1, Some(1), simple!(|rt, a| {
+        let path = get_string(rt, a[0])?;
+        match rt.world.sockets.listen(&mut rt.heap, &path) {
+            Ok(h) => Ok(fx26_sum(rt, "listening", h)),
+            Err(e) => Ok(fx26_io_result(rt, Err(e))),
+        }
+    });
+    "%fx26-connect-local", 1, Some(1), simple!(|rt, a| {
+        let path = get_string(rt, a[0])?;
+        match rt.world.sockets.connect(&mut rt.heap, &path) {
+            Ok(h) => Ok(fx26_sum(rt, "connected", h)),
+            Err(e) => Ok(fx26_io_result(rt, Err(e))),
+        }
+    });
+    "%fx26-accept", 1, Some(1), simple!(|rt, a| {
+        let r = match rt.world.sockets.number(&rt.heap, a[0], true) {
+            Some(n) => rt.world.sockets.accept(&mut rt.heap, n),
+            None => Err(socket_closed()),
+        };
+        match r {
+            Ok(h) => Ok(fx26_sum(rt, "connected", h)),
+            Err(e) => Ok(fx26_io_result(rt, Err(e))),
+        }
+    });
+    "%fx26-socket-read", 1, Some(1), simple!(|rt, a| {
+        let r = match rt.world.sockets.number(&rt.heap, a[0], false) {
+            Some(n) => rt.world.sockets.read(n, crate::sockets::MAX_READ),
+            None => crate::sockets::Read::Failed(socket_closed()),
+        };
+        Ok(socket_read_result(rt, r))
+    });
+    "%fx26-socket-read-exactly", 2, Some(2), simple!(|rt, a| {
+        let count = usize::try_from(int(rt, a[1])?).map_err(|_| ()).or_else(|()| rt.fail("socket-read-exactly: a count is a natural", &[a[1]]))?;
+        let r = match rt.world.sockets.number(&rt.heap, a[0], false) {
+            Some(n) => rt.world.sockets.read_exactly(n, count),
+            None => crate::sockets::Read::Failed(socket_closed()),
+        };
+        Ok(socket_read_result(rt, r))
+    });
+    "%fx26-socket-write", 2, Some(2), simple!(|rt, a| {
+        bytes_view(rt, a[1])?;
+        let bytes = rt.heap.bytes_text(a[1]).expect("a bytes view").to_vec();
+        let r = match rt.world.sockets.number(&rt.heap, a[0], false) {
+            Some(n) => rt.world.sockets.write(n, &bytes),
+            None => Err(socket_closed()),
+        };
+        Ok(fx26_io_result(rt, r))
+    });
+    "%fx26-socket-close", 1, Some(1), simple!(|rt, a| {
+        if let Some(n) = rt.world.sockets.number(&rt.heap, a[0], false) {
+            rt.world.sockets.close(n);
+        }
+        Ok(rt.heap.intern_static("#u"))
+    });
+    "%fx26-listener-close", 1, Some(1), simple!(|rt, a| {
+        if let Some(n) = rt.world.sockets.number(&rt.heap, a[0], true) {
+            rt.world.sockets.close(n);
+        }
+        Ok(rt.heap.intern_static("#u"))
+    });
+    "%fx26-sockets-reclaim!", 0, Some(0), simple!(|rt, _a| {
+        let n = rt.world.sockets.reclaim(&mut rt.heap);
+        Ok(Value::fixnum(n as i64))
+    });
     "%fx26-bytes->data", 2, Some(2), simple!(|rt, a| {
         let plan = match rt.data_plans.get(&rt.heap, a[0]) {
             Ok(p) => p,
@@ -4004,6 +4071,28 @@ prims! {
 /// hold one.
 pub fn fingerprint(bytes: impl IntoIterator<Item = u8>) -> u64 {
     bytes.into_iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
+}
+
+/// A socket's or listener's handle that is closed, as a failure.
+fn socket_closed() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::NotConnected, "the socket is closed")
+}
+
+/// What a socket's read gives: `(sum data bytes)`, frozen, `(sum eof #u)`,
+/// or a failure.
+fn socket_read_result(rt: &mut Runtime, r: crate::sockets::Read) -> Value {
+    match r {
+        crate::sockets::Read::Data(v) => {
+            let bv = rt.heap.make_bytevector(&v);
+            rt.heap.freeze_bloblet(bv, false, true);
+            fx26_sum(rt, "data", bv)
+        }
+        crate::sockets::Read::End => {
+            let u = rt.heap.intern_static("#u");
+            fx26_sum(rt, "eof", u)
+        }
+        crate::sockets::Read::Failed(e) => fx26_io_result(rt, Err(e)),
+    }
 }
 
 /// What an I/O primitive gives whose success is one of two (`delete-file`'s

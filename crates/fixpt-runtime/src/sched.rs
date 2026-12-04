@@ -63,6 +63,9 @@ const OUTPUT_WAITERS: usize = 17;
 const EXIT_WAITERS: usize = 18;
 /// The wakers waiting for any process's news.
 const NEWS_WAITERS: usize = 19;
+/// The wakers waiting for a socket's read or a listener's accept to have
+/// completed (`TODO.md` §337, 7), each `(handle . waker)`.
+const SOCKET_WAITERS: usize = 20;
 
 /// The polls between two decisions whether to preempt (`preempt_due`): a
 /// task's time slice, in each machine's polls (a bytecode machine's
@@ -163,6 +166,12 @@ pub mod op {
     /// scheduler to handle as `run-task` handles one; else `#f`. This
     /// runtime, with one worker, has none.
     pub const TAKE_RELAYED: i64 = 58;
+    /// Whether socket `a` (a listener if `b`) has a read (an accept)
+    /// completed to take, asked if not yet (`TODO.md` §337, 7); waker `b`
+    /// run once socket `a` has; and waker `a` taken back.
+    pub const SOCKET_READY: i64 = 59;
+    pub const SOCKET_WAIT: i64 = 60;
+    pub const SOCKET_UNWAIT: i64 = 61;
 }
 
 /// The state's vector, made if there is none yet.
@@ -174,7 +183,7 @@ fn state(heap: &mut Heap) -> Value {
         return s;
     }
     let seed = std::env::var("FIXPT_SCHED_SEED").ok().and_then(|s| s.parse::<i64>().ok());
-    let s = heap.vector_from(&[Value::NULL, Value::NULL, Value::FALSE, seed.map_or(Value::FALSE, Value::fixnum), Value::fixnum(0), Value::NULL, Value::NULL, Value::FALSE, Value::NULL, Value::fixnum(0), Value::FALSE, Value::NULL, Value::NULL, Value::FALSE, Value::NULL, Value::NULL, Value::NULL, Value::NULL, Value::NULL, Value::NULL]);
+    let s = heap.vector_from(&[Value::NULL, Value::NULL, Value::FALSE, seed.map_or(Value::FALSE, Value::fixnum), Value::fixnum(0), Value::NULL, Value::NULL, Value::FALSE, Value::NULL, Value::fixnum(0), Value::FALSE, Value::NULL, Value::NULL, Value::FALSE, Value::NULL, Value::NULL, Value::NULL, Value::NULL, Value::NULL, Value::NULL, Value::NULL]);
     heap.set_global_at(&slot, s);
     s
 }
@@ -508,6 +517,22 @@ pub fn run_op(rt: &mut Runtime, n: i64, a: Value, b: Value) -> Outcome<Value> {
         op::EXIT_READY => Value::boolean(rt.world.process_ended(a.as_fixnum())),
         // Whether any process has news; waker `a` run once one has.
         op::NEWS_READY => Value::boolean(rt.world.process_news() >= 0),
+        op::SOCKET_READY => Value::boolean(socket_ready(rt, a, b == Value::TRUE)),
+        op::SOCKET_WAIT => {
+            let s = state(heap);
+            let e = heap.cons(a, b);
+            let ws = heap.obj_ref(s, SOCKET_WAITERS);
+            let ws = heap.cons(e, ws);
+            heap.obj_set(s, SOCKET_WAITERS, ws);
+            unit
+        }
+        op::SOCKET_UNWAIT => {
+            let s = state(heap);
+            let ws = heap.obj_ref(s, SOCKET_WAITERS);
+            let ws = without(heap, ws, |heap, e| heap.cdr(e) == a);
+            heap.obj_set(s, SOCKET_WAITERS, ws);
+            unit
+        }
         op::NEWS_WAIT => {
             let s = state(heap);
             let ws = heap.obj_ref(s, NEWS_WAITERS);
@@ -764,6 +789,16 @@ fn without(heap: &mut Heap, l: Value, drop: impl Fn(&Heap, Value) -> bool) -> Va
     if any { heap.list_from(&kept) } else { l }
 }
 
+/// Whether socket handle `h` (a listener if `listener`) has a read or
+/// accept completed to take; a socket closed is ready, so that the arm's
+/// read says so.
+fn socket_ready(rt: &mut Runtime, h: Value, listener: bool) -> bool {
+    match rt.world.sockets.number(&rt.heap, h, listener) {
+        Some(n) => rt.world.sockets.ready(n),
+        None => true,
+    }
+}
+
 /// Waker `w` run when the clock reaches `t` (a time `clock_ns` gives); at
 /// once if it has (as `MAILBOX_WAIT`).
 fn timer_add(rt: &mut Runtime, t: i64, w: Value) -> Value {
@@ -793,7 +828,8 @@ fn timers_wait(rt: &mut Runtime, sleep: bool) -> Value {
     let input = rt.heap.obj_ref(s, STDIN_WAITERS).is_pair();
     let news = rt.heap.obj_ref(s, NEWS_WAITERS).is_pair();
     let processes = rt.heap.obj_ref(s, OUTPUT_WAITERS).is_pair() || rt.heap.obj_ref(s, EXIT_WAITERS).is_pair() || news;
-    if !ts.is_pair() && !input && !processes {
+    let sockets = rt.heap.obj_ref(s, SOCKET_WAITERS).is_pair();
+    if !ts.is_pair() && !input && !processes && !sockets {
         return Value::FALSE;
     }
     let heap = &rt.heap;
@@ -805,7 +841,8 @@ fn timers_wait(rt: &mut Runtime, sleep: bool) -> Value {
         x = heap.cdr(x);
     }
     if sleep {
-        match (input, processes, earliest) {
+        match (input, processes || sockets, earliest) {
+            (_, true, until) if sockets => rt.world.wait_any(until, input, true),
             (_, true, until) => rt.world.wait_processes(until, input),
             (true, false, until) => {
                 rt.world.wait_stdin(until);
@@ -837,6 +874,25 @@ fn timers_wait(rt: &mut Runtime, sleep: bool) -> Value {
         }
         for w in order.into_iter().rev() {
             push(&mut rt.heap, w);
+        }
+    }
+    if sockets {
+        let mut ws = rt.heap.obj_ref(s, SOCKET_WAITERS);
+        let mut waiting = Vec::new();
+        let mut woken = Vec::new();
+        while ws.is_pair() {
+            let e = rt.heap.car(ws);
+            let h = rt.heap.car(e);
+            let listener = rt.heap.obj_type(h) == Some(fixpt_heap::ObjType::Vector) && rt.heap.obj_len(h) == 2 && rt.heap.obj_ref(h, 1) == Value::TRUE;
+            if socket_ready(rt, h, listener) { woken.push(rt.heap.cdr(e)) } else { waiting.push(e) }
+            ws = rt.heap.cdr(ws);
+        }
+        if !woken.is_empty() {
+            let rest = rt.heap.list_from(&waiting);
+            rt.heap.obj_set(s, SOCKET_WAITERS, rest);
+            for w in woken.into_iter().rev() {
+                push(&mut rt.heap, w);
+            }
         }
     }
     if processes {

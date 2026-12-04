@@ -23,7 +23,7 @@
 (define-effect io-any
   (maxeff (io stdin) (io stdout) (io stderr) (io fs-read) (io fs-write) (io clock) (io args)
           (io exit) (io terminal) (io native) (io sys)
-          (io process) (io env-read)))
+          (io process) (io env-read) (io socket)))
 
 ;; And the scheduler's state, for the processes and `par` a program makes
 ;; (`fx26:processes.fx`, which the program loads and this runs).
@@ -68,6 +68,9 @@
   (o-bref val int)
   ;; A bytevector (`TODO.md` §84), as the machines have one.
   (o-bytes (bytevectorof @v))
+  ;; A socket and a listener (`TODO.md` §337, 7), the machines' handles.
+  (o-socket socket)
+  (o-listener listener)
   ;; A vector, as a reader makes one in a datum (`datum-list->vector`): its
   ;; elements, in order.
   (o-vec (arrayof val @v))
@@ -177,6 +180,7 @@
    (val ev-eqt-entry-value (subr (maxeff evals spin) (val val) val))
    (val ev-equal? (subr (maxeff evals spin) (val val) bool))
    (val ev-eqv? (subr (maxeff evals spin) (val val val) bool))
+   (val ev-sched-socket (subr (maxeff evals spin) (int val val) val))
    (val ev-poll (subr (maxeff evals spin) () unit))
    (val ev-preempt-set! (subr (maxeff (write @v) (read @globals) spin) (val) unit))
    (val ev-intern (subr (maxeff stores spin) (val) val))

@@ -158,10 +158,13 @@ pub enum IoKind {
     ProcessControl,
     /// Reading the process's environment, its variables (`get-environment-variable`).
     EnvRead,
+    /// Sockets (`TODO.md` §337, 7): listening, connecting, accepting,
+    /// reading and writing them.
+    Socket,
 }
 
 impl IoKind {
-    pub const ALL: [IoKind; 16] = [
+    pub const ALL: [IoKind; 17] = [
         IoKind::Stdin,
         IoKind::Stdout,
         IoKind::Stderr,
@@ -178,6 +181,7 @@ impl IoKind {
         IoKind::StdinPoll,
         IoKind::ProcessControl,
         IoKind::EnvRead,
+        IoKind::Socket,
     ];
     /// Its name, as `(io k)` writes it.
     pub fn name(self) -> &'static str {
@@ -198,6 +202,7 @@ impl IoKind {
             IoKind::StdinPoll => "stdin-poll",
             IoKind::ProcessControl => "process-control",
             IoKind::EnvRead => "env-read",
+            IoKind::Socket => "socket",
         }
     }
     /// The kind this one is part of, if it is part of one: the part that

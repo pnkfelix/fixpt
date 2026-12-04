@@ -105,11 +105,13 @@ impl Checker {
             ("attempt-within", _) => return Err(usage("(attempt-within milliseconds expression on-failure on-timeout)")),
             ("pselect", [_, arms @ ..]) if !arms.is_empty() => self.select_expansion(span, lib, arms)?,
             ("pselect", _) => {
-                return Err(usage(
-                    "(pselect ((icell-get i-cell) name body …) ((receive mailbox) name body …) ((sleep-until time) name body …) \
-                     ((read-byte) name body …) ((process-output process) name body …) ((process-exit process) name body …) \
-                     ((process-news) name body …) …)",
-                ));
+                return Err(usage(concat!(
+                    "(pselect ((icell-get i-cell) name body …) ((receive mailbox) name body …) ",
+                    "((sleep-until time) name body …) ((read-byte) name body …) ",
+                    "((process-output process) name body …) ((process-exit process) name body …) ",
+                    "((process-news) name body …) ((socket-read socket) name body …) ",
+                    "((accept listener) name body …) …)",
+                )));
             }
             _ => unreachable!("a form of processes"),
         };
@@ -222,8 +224,9 @@ impl Checker {
         let sym = |c: &mut Self, sp: fixpt_read::Span, s: &str| Syn::named(sp, s, &mut c.interner);
         let shape = "a `pselect` arm is `((icell-get i-cell) name body …)`, `((receive mailbox) name body …)`, \
                      `((sleep-until time) name body …)`, `((read-byte) name body …)`, \
-                     `((process-output process) name body …)`, `((process-exit process) name body …)` \
-                     or `((process-news) name body …)`";
+                     `((process-output process) name body …)`, `((process-exit process) name body …)`, \
+                     `((process-news) name body …)`, `((socket-read socket) name body …)` \
+                     or `((accept listener) name body …)`";
         let mut parts = Vec::new();
         for arm in arms {
             let listed = arm.list();
@@ -240,6 +243,8 @@ impl Checker {
                 (Some("process-output"), 2) => "process-output-event",
                 (Some("process-exit"), 2) => "process-exit-event",
                 (Some("process-news"), 1) => "process-news-event",
+                (Some("socket-read"), 2) => "socket-read-event",
+                (Some("accept"), 2) => "accept-event",
                 _ => return Err(FxError::at(arm.span(), shape)),
             };
             let operand = match ws.get(1) {
