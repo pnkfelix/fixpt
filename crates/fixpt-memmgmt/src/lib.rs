@@ -11,6 +11,7 @@
 //! (`phases`, its exit handler and signals).
 #![allow(unsafe_code)]
 
+pub mod aio;
 pub mod alloc_profile;
 pub mod bus;
 pub mod exec;

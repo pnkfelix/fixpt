@@ -10660,6 +10660,30 @@ local socket. The user's decisions so far, and the order:
    path under one completion-shaped interface (the user's: Linux-only is
    fine), its buffers §336's pinned bytevectors, a pending operation a
    root of its buffer.
+   **Decided (the user's, 2026-12-04):** "jump straight to io_uring":
+   completion-shaped, io_uring on Linux written ourselves in
+   `fixpt-memmgmt` on `libc`'s system calls (no crate), `poll` the
+   fallback (the Mac, a Linux with io_uring off), kqueue later. A new
+   effect, `(io socket)`. Operations: `listen-local`, `connect-local`,
+   `accept`, `socket-read` (what comes, at most `n`), `socket-read-exactly`,
+   `socket-write` (all, copied into a pinned buffer), `socket-close`,
+   `listener-close`; reads given as frozen `bytes`; no `SIGPIPE`; a
+   waiting operation waits its task alone; `pselect` arms for `accept` and
+   `socket-read`. Opaque handles, `socket` and `listener`, not numbers.
+   **Reclaiming (the user's: "an explicit operation we still have to call
+   from time to time ... all we need then is to tell when the other
+   object was collected"):** a weak reference to each handle in the
+   runtime's table of descriptors (`make-weak-pair`'s), `(sockets-reclaim!)`
+   closing those whose handle a collection found unreachable; also run by
+   `listen-local`, `connect-local` and `accept` when the table has doubled
+   since. No finalizer. A read or accept completed is kept in its socket's
+   slot until taken, so a `pselect` arm not chosen loses nothing; a socket
+   reclaimed with an operation in flight has it cancelled, its completion
+   waited for, before its descriptor is closed and its buffer let go.
+   Stages: (1) the rings and the fallback in `fixpt-memmgmt`; (2) the
+   runtime's sockets and the scheduler's wait (completions on an eventfd
+   it polls with its wake pipe); (3) both front ends, the events, the
+   evaluator; (4) tests on every machine, `fx26.md`.
 
 ## 338. Affine types: what owns a value used once (research; the user's, 2026-12-04, asked whether io_uring motivates them)
 
