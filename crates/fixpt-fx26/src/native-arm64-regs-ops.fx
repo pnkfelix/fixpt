@@ -157,6 +157,30 @@
       (n-trap-if ar-ne a-trap-prim 0))))
 (define ar-pure-call (subr (maxeff ar-assembles spin) (int int) unit)
   (lambda (p y) (ar-pure-call3 p y -1)))
+;; The same of `RESULT`, `y`, `z` and `w` (`prim4imm`; `pure_call4`), each
+;; moved to a scratch register before the registers are kept, and from
+;; there to where Rust takes it.
+(define ar-pure-call4 (subr (maxeff ar-assembles spin) (int int int int) unit)
+  (lambda (p y z w)
+    (begin
+      (n-e (arm-mov n-x14 y))
+      (n-e (arm-mov n-x15 z))
+      (n-e (arm-mov n-x11 w))
+      (ar-pair-regs 1 1)
+      (n-e (arm-stp-pre a-lr 31 a-sp -16))
+      (n-e (arm-mov 3 n-x14))
+      (n-e (arm-mov 4 n-x15))
+      (n-e (arm-mov 5 n-x11))
+      (n-e (arm-mov 2 a-result))
+      (n-e (arm-mov 0 n-st))
+      (n-value 1 p)
+      (n-e (arm-ldr n-x16 n-st a-st-pure))
+      (n-e (arm-blr n-x16))
+      (n-e (arm-mov n-x13 1))
+      (n-e (arm-ldp-post a-lr 31 a-sp 16))
+      (ar-pair-regs 7 -1)
+      (n-e (arm-cmp-imm n-x13 0))
+      (n-trap-if ar-ne a-trap-prim 0))))
 
 ;;; ------------------------------------------------------------ fast paths
 

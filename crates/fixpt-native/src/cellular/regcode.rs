@@ -66,6 +66,33 @@ impl Asm {
         self.e(cmp_imm(X13, 0));
         self.trap_if(Cond::Ne, Trap::Prim(String::new()));
     }
+    /// The same of `RESULT`, `y`, `z` and `w` (`prim4imm`), each moved to
+    /// a scratch register before the registers are kept, and from there to
+    /// where Rust takes it.
+    fn pure_call4(&mut self, p: usize, y: Reg, z: Reg, w: Reg) {
+        self.e(mov(X14, y));
+        self.e(mov(X15, z));
+        self.e(mov(X11, w));
+        for r in [1, 3, 5, 7] {
+            self.e(stp_pre(r, r + 1, SP, -16));
+        }
+        self.e(stp_pre(LR, 31, SP, -16));
+        self.e(mov(3, X14));
+        self.e(mov(4, X15));
+        self.e(mov(5, X11));
+        self.e(mov(2, RESULT));
+        self.e(mov(0, ST));
+        self.es(&mov_imm64(1, p as u64));
+        self.e(ldr(X16, ST, off(offset_of!(State, pure))));
+        self.e(blr(X16));
+        self.e(mov(X13, 1));
+        self.e(ldp_post(LR, 31, SP, 16));
+        for r in [7, 5, 3, 1] {
+            self.e(ldp_post(r, r + 1, SP, 16));
+        }
+        self.e(cmp_imm(X13, 0));
+        self.trap_if(Cond::Ne, Trap::Prim(String::new()));
+    }
     /// UTF-8 text (`TODO.md` §306) `x` and offset `y` (`what`, without
     /// its `%fx26-`) into `RESULT`, as `direct.rs`'s `pure_fast` does it:
     /// whether this is one, its fast path emitted. Its header the word
@@ -1036,6 +1063,7 @@ pub(crate) fn liveness(cells: &[Value], starts: &[bool]) -> Vec<u16> {
             "op1" | "op2imm" | "field" | "prim1" | "prim2imm" => (1, 1),
             "op2" | "prim2" | "setfield" => (1 | bit(o(1)), if name == "setfield" { 0 } else { 1 }),
             "prim3imm" => (1 | bit(o(2)), 1),
+            "prim4imm" => (1 | bit(o(2)) | bit(o(3)), 1),
             "prim" | "lambda" | "cellular" => (upto(o(1)), 1 | all_regs),
             "invoke" | "invokeself" => (upto(o(0)) | if name == "invoke" { 1 } else { 0 }, 1 | all_regs),
             "tailinvoke" => (1 | upto(o(0)), 0),
@@ -1314,6 +1342,20 @@ fn assemble_register_word_as(heap: &Heap, rw: Value, far: [i64; 2], long: bool) 
                     a.cell(X13, f(1), fields);
                 }
                 a.pure_call3(p, X13, Some(reg(k(o(2)))));
+            }
+            // Of four: `RESULT`, a constant, `REGj` and `REGk`.
+            "prim4imm" => {
+                let p = k(o(0));
+                if !fixpt_runtime::PRIMITIVES.get(p).is_some_and(|d| fixpt_runtime::never_collects(d.name)) {
+                    return Err(format!("`{name}` of primitive {p}, which may collect"));
+                }
+                let v = o(1);
+                if v.is_fixnum() || v.raw() & 7 == 3 {
+                    a.es(&mov_imm64(X13, v.raw()));
+                } else {
+                    a.cell(X13, f(1), fields);
+                }
+                a.pure_call4(p, X13, reg(k(o(2))), reg(k(o(3))));
             }
             "field" => {
                 a.field_of(RESULT, RESULT, k(o(0)));

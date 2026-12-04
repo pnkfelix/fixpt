@@ -66,6 +66,7 @@
       ((32) 2)  ; prim2
       ((33) 2)  ; prim2imm
       ((34) 3)  ; prim3imm
+      ((35) 4)  ; prim4imm
       (else 0))))
 
 ;; The name of runtime primitive `p`, if register code names it; else "".
@@ -436,6 +437,8 @@
       ((593) #t)  ; %fx26-str<?
       ((600) #t)  ; %fx26-equal?
       ((601) #t)  ; %fx26-eqv-by?
+      ((604) #t)  ; %fx26-flatarray-ref-at
+      ((605) #t)  ; %fx26-flatarray-set-at!
       (else #f))))
 
 ;; The `i`th kind shape test `name` takes a bloblet of (`shape_test`), or -1.

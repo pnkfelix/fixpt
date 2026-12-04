@@ -156,6 +156,7 @@ fn check(heap: &Heap, twin: Value, cells: &[Value]) -> Result<(), String> {
             "prim1" | "prim2imm" => count(o(0), i64::MAX),
             "prim2" => count(o(0), i64::MAX) && reg(o(1)),
             "prim3imm" => count(o(0), i64::MAX) && reg(o(2)),
+            "prim4imm" => count(o(0), i64::MAX) && reg(o(2)) && reg(o(3)),
             "lambda" => {
                 use crate::layout::cellular::routine;
                 let r = o(2);

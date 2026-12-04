@@ -1505,6 +1505,25 @@ impl Compiler<'_> {
             return self.r_self_guarded(g, cell, start, f, args, env, te, tail);
         }
         if let Some((name, args)) = self.r_standard_name(env, f).map(|s| super::run_as(self.c, x, s, args)) {
+            // A flat array's integer element read or written, its layout
+            // as the checker found it (`Checker::note_flat_at`): in line,
+            // by it (`prim3imm`, `prim4imm`).
+            if let Some(&Datum::Layout(code)) = self.c.facts.datum.get(&x) {
+                let code = Value::fixnum(code as i64);
+                match (name.as_str(), args) {
+                    ("flatarray-ref", &[a, i]) => {
+                        self.r_prim3(g, "%fx26-flatarray-ref-at", a, code, i, env, te)?;
+                        g.done(tail);
+                        return Some(());
+                    }
+                    ("flatarray-set!", &[a, i, v]) => {
+                        self.r_prim4(g, "%fx26-flatarray-set-at!", a, code, i, v, env, te)?;
+                        g.done(tail);
+                        return Some(());
+                    }
+                    _ => {}
+                }
+            }
             // `(string->symbol "name")`: the quote `'name` (`symbol_literal`).
             if let Some(t) = super::symbol_literal(self.c, &name, args) {
                 let v = self.heap.intern(&t);
@@ -2823,6 +2842,42 @@ impl Compiler<'_> {
             _ => unreachable!(),
         }
         g.op("prim3imm", &[Value::fixnum(p), x, Gen::n(k)]);
+        (g.next_reg, g.next_slot) = (regs, slots);
+        Some(())
+    }
+
+    /// RESULT := runtime primitive `name`, one that never collects, of
+    /// `a`'s value, constant `x`, `b`'s and `c`'s (`prim4imm`), made in
+    /// that order: `a` and `b` kept in their places (registers in a leaf,
+    /// else frame slots) while `c` is made, then `b` and `c` put in
+    /// registers of their own.
+    #[allow(clippy::too_many_arguments)]
+    fn r_prim4(&mut self, g: &mut Gen, name: &str, a: ExpId, x: Value, b: ExpId, c: ExpId, env: &mut Vec<(Sym, RLoc)>, te: &mut Env) -> O<()> {
+        let p = fixpt_engine::cellular::runtime_primitive(name)? as i64;
+        let (regs, slots) = (g.next_reg, g.next_slot);
+        self.r_exp(g, a, env, te, false)?;
+        let at = Self::r_keep(g, g.leaf)?;
+        self.r_exp(g, b, env, te, false)?;
+        let bt = Self::r_keep(g, g.leaf)?;
+        self.r_exp(g, c, env, te, false)?;
+        let k = g.reg()?;
+        g.op("setreg", &[Gen::n(k)]);
+        let back = |g: &mut Gen, l: RLoc| match l {
+            RLoc::Reg(r) => g.op("reg", &[Gen::n(r)]),
+            RLoc::Slot(s) => g.op("stack", &[Gen::n(s)]),
+            _ => unreachable!(),
+        };
+        let j = match bt {
+            RLoc::Reg(r) => r,
+            _ => {
+                back(g, bt);
+                let j = g.reg()?;
+                g.op("setreg", &[Gen::n(j)]);
+                j
+            }
+        };
+        back(g, at);
+        g.op("prim4imm", &[Value::fixnum(p), x, Gen::n(j), Gen::n(k)]);
         (g.next_reg, g.next_slot) = (regs, slots);
         Some(())
     }

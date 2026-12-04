@@ -1440,6 +1440,7 @@ impl Checker {
                 };
                 self.facts.note_equal(e, k);
             }
+            self.note_flat_at(e, inst);
             self.no_knot(inst, span)?;
             ft = inst;
             done = cached;

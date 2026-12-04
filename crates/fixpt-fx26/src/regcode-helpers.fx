@@ -636,6 +636,50 @@
                  (r-op2 g rop-prim3imm (wcell-int (runtime-primitive name)) x)
                  (r-emit g (r-cell (wcell-int k)))))
         (r-restore g regs slots)))))
+;; RESULT := runtime primitive `name`, one that never collects, of `a`'s
+;; value, constant `x`, `b`'s and `c`'s (`prim4imm`), as
+;; `Compiler::r_prim4`: `a` and `b` kept in their places while `c` is made,
+;; then `b` and `c` put in registers of their own.
+(define r-prim4 (->* (rgen string exp wcell exp exp renv cenv r-exper) unit)
+  (lambda (g name a x b c env te r-exp)
+    (let ((regs (get (extract g nreg))) (slots (get (extract g nslot))))
+      (begin
+        (r-exp g a env te #f)
+        (let* ((at (r-place-value g))
+               (bt (begin (r-exp g b env te #f) (r-place-value g)))
+               (k (begin (r-exp g c env te #f) (r-reg g)))
+               (j (begin
+                    (r-opn g rop-setreg k)
+                    (tagcase bt
+                      (rl-reg (r) r)
+                      (else y (let ((j (begin (r-get g bt) (r-reg g))))
+                                (begin (r-opn g rop-setreg j) j)))))))
+          (begin (r-get g at)
+                 (r-op2 g rop-prim4imm (wcell-int (runtime-primitive name)) x)
+                 (r-emit g (r-cell (wcell-int j)))
+                 (r-emit g (r-cell (wcell-int k)))))
+        (r-restore g regs slots)))))
+;; A flat array's integer element read or written, `name` of `args` at the
+;; call `a` `b` `k` `kr`, its layout as the checker found it (`datum-layout`,
+;; `k-note-flat-at`): in line by it (`prim3imm`, `prim4imm`), as the Rust
+;; compiler does it; whether it was.
+(define r-flat-at? (->* (rgen string exps int int int int renv cenv r-exper) bool)
+  (lambda (g name args a b k kr env te r-exp)
+    (let ((d (c-datum-at a b k kr)) (n (c-count-exps args)))
+      (if (null? d)
+          #f
+          (tagcase (car d)
+            (datum-layout (code)
+              (cond ((and (string=? name "flatarray-ref") (= n 2))
+                     (begin (r-prim3 g "%fx26-flatarray-ref-at" (car args) (wcell-int code)
+                                     (car (cdr args)) env te r-exp)
+                            #t))
+                    ((and (string=? name "flatarray-set!") (= n 3))
+                     (begin (r-prim4 g "%fx26-flatarray-set-at!" (car args) (wcell-int code)
+                                     (car (cdr args)) (car (cdr (cdr args))) env te r-exp)
+                            #t))
+                    (else #f)))
+            (else y #f))))))
 ;; A new blobref's flat's `size` bytes checked in the suffix, in line
 ;; (`Checker::note_fits`); declined where the checker noted none.
 (define r-fits (->* (rgen int) unit)

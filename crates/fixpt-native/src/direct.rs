@@ -2526,7 +2526,7 @@ impl Compiling<'_> {
             }
             match op {
                 "stack" | "setstk" | "load" | "store" | "reg" | "setreg" | "movereg" | "args" | "setglbl" | "setfield" | "branchf" | "brancht" | "global-guard" => {}
-                "const" | "global" | "lexical" | "field" | "op1" | "prim1" | "prim2" | "prim2imm" | "prim3imm" => held[0] = None,
+                "const" | "global" | "lexical" | "field" | "op1" | "prim1" | "prim2" | "prim2imm" | "prim3imm" | "prim4imm" => held[0] = None,
                 "op2" | "op2imm" => {
                     held[0] = None;
                     if let Some(j) = joinable(si - 1)
@@ -3309,6 +3309,7 @@ impl Compiling<'_> {
                         ("%fx26-blobref-index", Some(c)) => blobref_index(&mut a, c, z, slow),
                         ("%fx26-suffix-ref-set!", Some(c)) => suffix_store(&mut a, c, z, raw, slow),
                         ("%fx26-flat-variant!", Some(c)) => flat_variant(&mut a, c, z, slow),
+                        ("%fx26-flatarray-ref-at", Some(c)) => flat_ref_at(&mut a, c, z, slow),
                         _ => {}
                     }
                     if a.used(slow) {
@@ -3331,6 +3332,34 @@ impl Compiling<'_> {
                         ldr_field(&mut a, X17, f);
                     }
                     pure_call(&mut a, self.callouts, Callout::Pure { p: pn, n: 3 }, &[RESULT, X17, z], RESULT);
+                    a.e(ldr(X9, ST, st_off(offset_of!(DState, trap))));
+                    a.e(cmp_imm(X9, 0));
+                    trap(&mut a, &mut stubs, PRIM_FAILED, Cond::Ne);
+                    a.bind(done);
+                }
+                // Of four, `RESULT`, a constant, `REGj` and `REGk`: a flat
+                // array's element written in line, by its layout, the
+                // constant; else the primitive.
+                "prim4imm" => {
+                    let pn = k(o(0));
+                    let name = fixpt_runtime::PRIMITIVES.get(pn).map_or("?", |d| d.name);
+                    if !fixpt_runtime::never_collects(name) {
+                        return decline(format!("`{op}` of `{name}`, which may collect"));
+                    }
+                    let (x, y, z) = (o(1), reg(o(2)), reg(o(3)));
+                    let (slow, done) = (a.label(), a.label());
+                    if let ("%fx26-flatarray-set-at!", true) = (name, x.is_fixnum()) {
+                        flat_set_at(&mut a, x.as_fixnum(), y, z, slow);
+                        a.to(done, Fix::B);
+                    }
+                    a.bind(slow);
+                    if x.is_fixnum() || x.raw() & 7 == 3 {
+                        a.es(&mov_imm64(X17, x.raw()));
+                    } else {
+                        let f = self.field(p, Field::Const(x));
+                        ldr_field(&mut a, X17, f);
+                    }
+                    pure_call(&mut a, self.callouts, Callout::Pure { p: pn, n: 4 }, &[RESULT, X17, y, z], RESULT);
                     a.e(ldr(X9, ST, st_off(offset_of!(DState, trap))));
                     a.e(cmp_imm(X9, 0));
                     trap(&mut a, &mut stubs, PRIM_FAILED, Cond::Ne);
@@ -4342,6 +4371,82 @@ fn flat_element(a: &mut Asm, arr: Reg, y: Reg, slow: Label) {
     a.to(slow, Fix::If(Cond::Hs));
     a.e(ldur(X16, arr, field_off(2)));
     a.e(sub_imm(X15, arr, fixpt_heap::value::TAG_BLOBLET as u32));
+}
+
+/// Where element `y` (a value) of the flat array in `arr`, of the layout
+/// `code`, is: X14 the index, X15 the suffix; to `slow` unless the array's
+/// layout is `code` and the index a fixnum in range. What
+/// `%fx26-flatarray-ref-at` and `-set-at!` (`prim3imm`, `prim4imm`) do
+/// first: one compare where `flat_element` works the size out of the
+/// layout (Heist's `fx26-surprises.md`, entry 51). Uses X13 and X16.
+fn flat_element_at(a: &mut Asm, arr: Reg, y: Reg, code: i64, slow: Label) {
+    use fixpt_heap::layout::flat_size;
+    a.e(ldur(X16, arr, field_off(2)));
+    a.e(cmp_imm(X16, (code << 3) as u32));
+    a.to(slow, Fix::If(Cond::Ne));
+    a.e(tst_low(y, 3));
+    a.to(slow, Fix::If(Cond::Ne));
+    a.e(asr_imm(X14, y, 3));
+    // The suffix's bytes, over the element's size.
+    a.e(ldur(X13, arr, -28));
+    a.e(lsr_imm(X13, X13, if flat_size(code) == 8 { 35 } else { 34 }));
+    a.e(cmp(X14, X13));
+    a.to(slow, Fix::If(Cond::Hs));
+    a.e(sub_imm(X15, arr, fixpt_heap::value::TAG_BLOBLET as u32));
+}
+
+/// `%fx26-flatarray-ref-at` of the flat array in `RESULT` at `y`, of the
+/// integer layout `code`, into `RESULT`; to `slow` where it is not that
+/// layout, or an `i64` or `u64` is past a fixnum, `RESULT` and `y` kept.
+fn flat_ref_at(a: &mut Asm, code: i64, y: Reg, slow: Label) {
+    use fixpt_heap::layout::*;
+    flat_element_at(a, RESULT, y, code, slow);
+    match code {
+        FLAT_I32 => {
+            a.e(ldrsw_4(X13, X15, X14));
+            a.e(lsl_imm(RESULT, X13, 3));
+        }
+        FLAT_U32 => {
+            a.e(ldr_w4(X13, X15, X14));
+            a.e(lsl_imm(RESULT, X13, 3));
+        }
+        FLAT_I64 => {
+            a.e(ldr_x8(X13, X15, X14));
+            a.e(lsl_imm(X14, X13, 3));
+            a.e(asr_imm(X15, X14, 3));
+            a.e(cmp(X15, X13));
+            a.to(slow, Fix::If(Cond::Ne));
+            a.e(mov(RESULT, X14));
+        }
+        _ => {
+            a.e(ldr_x8(X13, X15, X14));
+            a.e(lsr_imm(X15, X13, 60));
+            a.e(cmp_imm(X15, 0));
+            a.to(slow, Fix::If(Cond::Ne));
+            a.e(lsl_imm(RESULT, X13, 3));
+        }
+    }
+}
+
+/// `%fx26-flatarray-set-at!` of the flat array in `RESULT` at `y` to `v`,
+/// of the integer layout `code`; unit into `RESULT`. To `slow` where it is
+/// not that layout, or a wide element's value is not a fixnum (a 32-bit
+/// one always is), with `RESULT`, `y` and `v` as they were.
+fn flat_set_at(a: &mut Asm, code: i64, y: Reg, v: Reg, slow: Label) {
+    use fixpt_heap::layout::flat_size;
+    flat_element_at(a, RESULT, y, code, slow);
+    let wide = flat_size(code) == 8;
+    if wide {
+        a.e(tst_low(v, 3));
+        a.to(slow, Fix::If(Cond::Ne));
+    }
+    a.e(asr_imm(X13, v, 3));
+    if wide {
+        a.e(str_x8(X13, X15, X14));
+    } else {
+        a.e(str_w4(X13, X15, X14));
+    }
+    a.es(&mov_imm64(RESULT, Value::UNIT.raw()));
 }
 
 /// `flatarray-ref` of the flat array in `RESULT` at `y`, into `RESULT`, by

@@ -356,7 +356,8 @@
       ((594) "%fx26-str->string") ((595) "%fx26-bytes-as-utf8") ((596) "%fx26-stage-directory!")
       ((597) "%fx26-session-directory!") ((598) "%fx26-session-eval-loads")
       ((599) "%fx26-identity-of") ((600) "%fx26-equal?") ((601) "%fx26-eqv-by?")
-      ((602) "%fx26-keys-plan") ((603) "%fx26-written")
+      ((602) "%fx26-keys-plan") ((603) "%fx26-written") ((604) "%fx26-flatarray-ref-at")
+      ((605) "%fx26-flatarray-set-at!")
       (else "?"))))
 
 ;; Whether runtime primitive `n` never collects (`fixpt_runtime::never_collects`).
@@ -394,7 +395,7 @@
       ((472) #t) ((473) #t) ((478) #t) ((479) #t) ((481) #t) ((482) #t) ((483) #t) ((484) #t)
       ((485) #t) ((521) #t) ((537) #t) ((538) #t) ((574) #t) ((575) #t) ((576) #t) ((577) #t)
       ((578) #t) ((580) #t) ((584) #t) ((585) #t) ((587) #t) ((589) #t) ((590) #t) ((592) #t)
-      ((593) #t) ((600) #t) ((601) #t)
+      ((593) #t) ((600) #t) ((601) #t) ((604) #t) ((605) #t)
       (else #f))))
 
 ;; Whether runtime primitive `n` needs no engine, of a fixed number of arguments (`min`) at least.
@@ -465,6 +466,7 @@
       ((577) 2) ((578) 2) ((579) 3) ((580) 2) ((581) 1) ((582) 1) ((583) 3) ((584) 1) ((585) 2)
       ((586) 3) ((587) 2) ((588) 1) ((589) 1) ((590) 2) ((591) 3) ((592) 2) ((593) 2) ((594) 1)
       ((595) 1) ((596) 1) ((597) 2) ((598) 2) ((599) 1) ((600) 2) ((601) 3) ((602) 1) ((603) 1)
+      ((604) 3) ((605) 4)
       (else -1))))
 
 ;; The most arguments runtime primitive `n` takes, -1 for any number.
@@ -537,6 +539,7 @@
       ((577) 2) ((578) 2) ((579) 3) ((580) 2) ((581) 1) ((582) 1) ((583) 3) ((584) 1) ((585) 2)
       ((586) 3) ((587) 2) ((588) 1) ((589) 1) ((590) 2) ((591) 3) ((592) 2) ((593) 2) ((594) 1)
       ((595) 1) ((596) 1) ((597) 2) ((598) 2) ((599) 1) ((600) 2) ((601) 3) ((602) 1) ((603) 1)
+      ((604) 3) ((605) 4)
       (else -1))))
 
 ;; Routine `n`'s name, "?" past them.
@@ -565,7 +568,7 @@
       ((18) "setfield") ((19) "prim") ((20) "lambda") ((21) "invoke") ((22) "tailinvoke")
       ((23) "return") ((24) "branch") ((25) "branchf") ((26) "cellular") ((27) "invokeself")
       ((28) "global-guard") ((29) "brancht") ((30) "vargs") ((31) "prim1") ((32) "prim2")
-      ((33) "prim2imm") ((34) "prim3imm")
+      ((33) "prim2imm") ((34) "prim3imm") ((35) "prim4imm")
       (else "?"))))
 
 ;; How many operand cells follow register-code instruction `n`.
@@ -575,7 +578,7 @@
       ((0) 1) ((1) 1) ((2) 1) ((3) 1) ((4) 1) ((5) 1) ((6) 2) ((7) 1) ((8) 1) ((9) 1) ((10) 1)
       ((11) 1) ((12) 2) ((13) 2) ((14) 1) ((15) 2) ((16) 2) ((17) 1) ((18) 2) ((19) 2) ((20) 3)
       ((21) 2) ((22) 2) ((24) 1) ((25) 1) ((26) 2) ((27) 1) ((28) 3) ((29) 1) ((31) 1) ((32) 2)
-      ((33) 2) ((34) 3)
+      ((33) 2) ((34) 3) ((35) 4)
       (else 0))))
 
 ;; The number of the register-code instruction named `n`.
@@ -588,7 +591,7 @@
       (("setfield") 18) (("prim") 19) (("lambda") 20) (("invoke") 21) (("tailinvoke") 22)
       (("return") 23) (("branch") 24) (("branchf") 25) (("cellular") 26) (("invokeself") 27)
       (("global-guard") 28) (("brancht") 29) (("vargs") 30) (("prim1") 31) (("prim2") 32)
-      (("prim2imm") 33) (("prim3imm") 34)
+      (("prim2imm") 33) (("prim3imm") 34) (("prim4imm") 35)
       (else -1))))
 
 ;; The number of the routine named `n`, -1 for none.

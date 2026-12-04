@@ -131,6 +131,68 @@
         (df-shl d-x13 3)
         (da-mov d-result d-x13)))))
 
+;; Where element `y` of the flat array in `arr`, of the layout `code`, is:
+;; X14 the index, X15 the suffix; to `slow` unless the array's layout is
+;; `code` and the index a fixnum in range (`flat_element_at`). What
+;; `%fx26-flatarray-ref-at` and `-set-at!` do first: one compare where
+;; `df-flat-element` asks the layout three times (Heist's
+;; `fx26-surprises.md`, entry 51). Uses X13 and X16.
+(define df-flat-element-at (subr da-assembles (int int int int) unit)
+  (lambda (arr y code slow)
+    (begin
+      (da-ld d-x16 arr (da-field-off 2))
+      (df-cmp-imm d-x16 (* code 8))
+      (da-jcc da-c-ne slow)
+      (df-test-imm y 7)
+      (da-jcc da-c-ne slow)
+      (da-mov d-x14 y)
+      (df-sar d-x14 3)
+      ;; The suffix's bytes, over the element's size.
+      (da-ld d-x13 arr -28)
+      (df-shr d-x13 (if (= (df-flat-size code) 8) 35 34))
+      (df-cmp d-x14 d-x13)
+      (da-jcc da-c-ae slow)
+      (da-e (x86-lea d-x15 arr (- 0 d-tag-bloblet))))))
+;; `%fx26-flatarray-ref-at` of the flat array in `RESULT` at `y`, of the
+;; integer layout `code`, into `RESULT` (`flat_ref_at`); to `slow` where it
+;; is not that layout, or an `i64` or `u64` is past a fixnum.
+(define df-flat-ref-at (subr da-assembles (int int int) unit)
+  (lambda (code y slow)
+    (begin
+      (df-flat-element-at d-result y code slow)
+      (cond ((= code d-flat-i32) (da-e (x86-load32s-ix d-x13 d-x15 d-x14 4 0)))
+            ((= code d-flat-u32) (da-e (x86-load32-ix d-x13 d-x15 d-x14 4 0)))
+            (else (da-e (x86-load-ix d-x13 d-x15 d-x14 8 0))))
+      (cond ((= code d-flat-i64)
+             (begin (da-mov d-x14 d-x13)
+                    (df-shl d-x14 3)
+                    (da-mov d-x15 d-x14)
+                    (df-sar d-x15 3)
+                    (df-cmp d-x15 d-x13)
+                    (da-jcc da-c-ne slow)
+                    (da-mov d-result d-x14)))
+            ((= code d-flat-u64)
+             (begin (da-mov d-x15 d-x13)
+                    (df-shr d-x15 60)
+                    (da-jcc da-c-ne slow)
+                    (df-shl d-x13 3)
+                    (da-mov d-result d-x13)))
+            (else (begin (df-shl d-x13 3) (da-mov d-result d-x13)))))))
+;; `%fx26-flatarray-set-at!` of the flat array in `RESULT` at `y` to `v`, of
+;; the integer layout `code`, unit into `RESULT` (`flat_set_at`); to `slow`
+;; where it is not that layout, or a wide element's value is not a fixnum.
+(define df-flat-set-at (subr da-assembles (int int int int) unit)
+  (lambda (code y v slow)
+    (let ((wide (= (df-flat-size code) 8)))
+      (begin
+        (df-flat-element-at d-result y code slow)
+        (if wide (begin (df-test-imm v 7) (da-jcc da-c-ne slow)) #u)
+        (da-mov d-x13 v)
+        (df-sar d-x13 3)
+        (if wide
+            (da-e (x86-store-ix d-x15 d-x14 8 0 d-x13))
+            (da-e (x86-store32-ix d-x15 d-x14 4 0 d-x13)))
+        (da-imm d-result d-unit)))))
 ;; `flatarray-ref` of the flat array in `RESULT` at `y`, into `RESULT`.
 (define df-flat-ref (subr da-assembles (int int) unit)
   (lambda (y slow)

@@ -106,6 +106,7 @@
       ((and (= op rop-cellular) (dx-control? (dp-o i 0))) (dq-control i))
       ((or (= op rop-prim1) (= op rop-prim2) (= op rop-prim2imm)) (dq-prim12 i op))
       ((= op rop-prim3imm) (dq-prim3 i))
+      ((= op rop-prim4imm) (dq-prim4 i))
       ((or (= op rop-prim) (= op rop-cellular) (= op rop-lambda)) (dq-callouts i op))
       ((or (= op rop-invoke) (= op rop-tailinvoke)) (do-invoke i op))
       ((= op rop-invokeself) (do-invokeself i))

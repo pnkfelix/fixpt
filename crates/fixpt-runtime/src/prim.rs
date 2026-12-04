@@ -671,6 +671,9 @@ pub fn never_collects(name: &str) -> bool {
         // Of three (`prim3imm`): an element's ref, a scalar written, a flat
         // sum's variant set.
         || matches!(name, "%fx26-blobref-index" | "%fx26-suffix-ref-set!" | "%fx26-flat-variant!")
+        // A flat array's element read (`prim3imm`) and written (`prim4imm`),
+        // its layout given: raw bits, an `i64` past a fixnum a bignum.
+        || matches!(name, "%fx26-flatarray-ref-at" | "%fx26-flatarray-set-at!")
         // Characters and strings looked at, never made (strings compared in
         // place, `Heap::string_cmp`): each of a fixed arity, as `pure_call`
         // passes by the primitive's.
@@ -3756,6 +3759,26 @@ prims! {
     "%fx26-written", 1, Some(1), simple!(|rt, a| {
         let s = write_value(&rt.heap, a[0]);
         Ok(rt.heap.make_string(&s))
+    });
+    // A flat array's element read and written, the element's layout a
+    // constant the checker found (`flatarray-ref` and `flatarray-set!` of a
+    // known integer element, in register code's `prim3imm` and `prim4imm`
+    // order: the array, the layout, the index, the value), so that machine
+    // code reads or writes it with no look at the layout but one compare
+    // (Heist's `fx26-surprises.md`, entry 51; `TODO.md` §335). Here the
+    // layout given is only a hint: the array's own is what is read.
+    "%fx26-flatarray-ref-at", 3, Some(3), simple!(|rt, a| {
+        let i = flat_at(rt, a[0], a[2])?;
+        let code = rt.heap.flat_array_code(a[0]);
+        let bits = rt.heap.flat_bits(a[0], i);
+        Ok(flat_value(rt, code, bits))
+    });
+    "%fx26-flatarray-set-at!", 4, Some(4), simple!(|rt, a| {
+        let i = flat_at(rt, a[0], a[2])?;
+        let code = rt.heap.flat_array_code(a[0]);
+        let bits = flat_bits_of(rt, code, a[3])?;
+        rt.heap.set_flat_bits(a[0], i, bits);
+        Ok(Value::UNIT)
     });
 }
 

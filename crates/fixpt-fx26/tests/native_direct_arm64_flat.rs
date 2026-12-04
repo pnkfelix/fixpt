@@ -33,12 +33,15 @@ const WRAPPERS: &[Wrapper] = &[
     ("suffix-set", &[], 2, "(adf-suffix-set l0 l1)"),
     ("bytes-set", &[], 2, "(adf-bytes-set l0 l1)"),
     ("flat-set", &[("raw", "bool")], 2, "(adf-flat-set l0 l1 raw)"),
+    ("flat-element-at", &[("arr", "int"), ("y", "int"), ("code", "int")], 2, "(adf-flat-element-at arr y code l0)"),
+    ("flat-ref-at", &[("code", "int"), ("y", "int")], 2, "(adf-flat-ref-at code y l0)"),
+    ("flat-set-at", &[("code", "int"), ("y", "int"), ("v", "int")], 2, "(adf-flat-set-at code y v l0)"),
 ];
 
 /// `shape-fast`, which answers whether it knew the shape (`pre`).
 const EXTRA: &str = include_str!("native-direct-arm64/flat-extra.fx");
 
-const PIECES: [&str; 20] = [
+const PIECES: [&str; 23] = [
     "flat-count",
     "flat-element",
     "flat-ref",
@@ -58,6 +61,9 @@ const PIECES: [&str; 20] = [
     "suffix-set",
     "bytes-set",
     "flat-set",
+    "flat-element-at",
+    "flat-ref-at",
+    "flat-set-at",
     "shape-fast",
 ];
 
@@ -167,6 +173,17 @@ fn every_heap_piece_as_the_rust_compiler_makes_it() {
     add("bytes-set", vec![], vec![]);
     for raw in [false, true] {
         add("flat-set", vec![B(raw)], vec![raw as i64]);
+    }
+    // A flat array's integer element by its layout (`prim3imm`,
+    // `prim4imm`; Heist's `fx26-surprises.md`, entry 51).
+    for code in 0..=3 {
+        for &x in &regs {
+            add("flat-ref-at", vec![I(code), I(x)], vec![code, x]);
+            for &y in &[1i64, 2, 7, 12] {
+                add("flat-element-at", vec![I(x), I(y), I(code)], vec![x, y, code]);
+                add("flat-set-at", vec![I(code), I(x), I(y)], vec![code, x, y]);
+            }
+        }
     }
     for name in SHAPES {
         add("shape-fast", vec![S(name)], name.bytes().map(i64::from).collect());

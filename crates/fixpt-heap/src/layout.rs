@@ -680,6 +680,7 @@ pub mod regcode {
         ("prim2", 2, "RESULT := such a primitive p applied to RESULT and REGk"),
         ("prim2imm", 2, "RESULT := such a primitive p applied to RESULT and x"),
         ("prim3imm", 3, "RESULT := such a primitive p applied to RESULT, x and REGk"),
+        ("prim4imm", 4, "RESULT := such a primitive p applied to RESULT, x, REGj and REGk"),
     ];
 
     /// The conventions an `invoke`'s callee has, by its type (its second

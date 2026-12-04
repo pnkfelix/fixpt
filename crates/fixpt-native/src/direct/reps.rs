@@ -241,6 +241,13 @@ fn demand_step(op: &str, o: &dyn Fn(usize) -> Value, prim: &dyn Fn(usize) -> &'s
             use_(&mut d, 0, Demand::Other);
             use_(&mut d, k(2), if is_f64_set(o, prim) { Demand::F64 } else { Demand::Other });
         }
+        // Of four: `RESULT`, a constant, `REGj` and `REGk`, each a value.
+        "prim4imm" => {
+            def(&mut d, 0);
+            use_(&mut d, 0, Demand::Other);
+            use_(&mut d, k(2), Demand::Other);
+            use_(&mut d, k(3), Demand::Other);
+        }
         "prim" | "lambda" | "cellular" | "invoke" | "tailinvoke" | "invokeself" => {
             let n = if matches!(op, "prim" | "lambda" | "cellular") { k(1) } else { k(0) };
             d = [Demand::None; 9];
@@ -346,6 +353,12 @@ pub(super) fn step(op: &str, o: &dyn Fn(usize) -> Value, prim: &dyn Fn(usize) ->
             if !(is_f64_set(o, prim) && reps[k(2)] == Rep::F64) {
                 need(reps, k(2), Rep::Value);
             }
+            reps[0] = Rep::Value;
+        }
+        "prim4imm" => {
+            need(reps, 0, Rep::Value);
+            need(reps, k(2), Rep::Value);
+            need(reps, k(3), Rep::Value);
             reps[0] = Rep::Value;
         }
         // Calls and call-outs: their operands values; the registers then

@@ -98,6 +98,7 @@
       ((and (= op rop-cellular) (adx-control? (adp-o i 0))) (adq-control i))
       ((or (= op rop-prim1) (= op rop-prim2) (= op rop-prim2imm)) (adq-prim12 i op))
       ((= op rop-prim3imm) (adq-prim3 i))
+      ((= op rop-prim4imm) (adq-prim4 i))
       ((or (= op rop-prim) (= op rop-cellular) (= op rop-lambda)) (adq-callouts i op))
       ((or (= op rop-invoke) (= op rop-tailinvoke)) (ado-invoke i op))
       ((= op rop-invokeself) (ado-invokeself i))

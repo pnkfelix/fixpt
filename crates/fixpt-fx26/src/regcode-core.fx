@@ -134,8 +134,7 @@
         (e-module (items a b abk abkr) (r-module-or-with g x env te tail))
         (e-with (m body a b abk abkr wrl) (r-module-or-with g x env te tail)))))))
   ;; The region's name bound, as a `let`'s, to a region entered (never in a
-  ;; leaf), and left with the body's value, which is so not in tail
-  ;; position.
+  ;; leaf), and left with the body's value, which is so not in tail position.
   (r-letregion (->* (rgen int symbol exp renv cenv bool) unit)
     (lambda (g k r body env te tail)
       (if (extract g leaf)
@@ -249,6 +248,7 @@
                             (r-apply g args env te tail (not (c-apply-shares-at a b abk abkr))))
                            ((not (null? (r-identity-arg env name args)))
                             (r-exp g (car (r-identity-arg env name args)) env te tail))
+                           ((r-flat-at? g name args a b abk abkr env te r-exp) (r-done g tail))
                            (else (begin (r-standard-app g name args env te tail)
                                         (r-done g tail)))))))))))
   (r-standard-app (->* (rgen string exps renv cenv bool) unit)

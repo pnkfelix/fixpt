@@ -1283,11 +1283,11 @@ pub(crate) struct PureOut {
 }
 
 /// Register code's call of primitive `p`, one that never collects
-/// (`fixpt_runtime::never_collects`), on `x`, and `y` and `z` if it takes
-/// two or three (`prim3imm`): no
+/// (`fixpt_runtime::never_collects`), on `x`, and `y`, `z` and `w` if it
+/// takes two, three (`prim3imm`) or four (`prim4imm`): no
 /// safepoint, so the machine's registers need not be where a collection
 /// would find them. A failure's message is kept for the trap to report.
-pub(crate) extern "C" fn pure_call(st: *mut State, p: u64, x: u64, y: u64, z: u64) -> PureOut {
+pub(crate) extern "C" fn pure_call(st: *mut State, p: u64, x: u64, y: u64, z: u64, w: u64) -> PureOut {
     // SAFETY: `st` is the state the machine runs with; its `rt`, when not
     // 0, the runtime `run_in_runtime` holds exclusively.
     let st = unsafe { &mut *st };
@@ -1304,8 +1304,8 @@ pub(crate) extern "C" fn pure_call(st: *mut State, p: u64, x: u64, y: u64, z: u6
     // (`prim`), never here, where nothing is.
     let fixpt_runtime::PrimKind::Simple(f) = def.kind else { return fail(format!("`{}` is not a leaf primitive", def.name)) };
     // On the stack: a call per primitive run, no allocation for it.
-    let mut buf = [Value::from_raw(x), Value::from_raw(y), Value::from_raw(z)];
-    let args = &mut buf[..def.min.clamp(1, 3)];
+    let mut buf = [Value::from_raw(x), Value::from_raw(y), Value::from_raw(z), Value::from_raw(w)];
+    let args = &mut buf[..def.min.clamp(1, 4)];
     let out = match fixpt_runtime::prim::call_leaf(rt, f, args) {
         Ok(v) => PureOut { v: v.raw(), failed: 0 },
         Err(t) => fail(fixpt_engine::cellular::describe(rt, t.obj)),

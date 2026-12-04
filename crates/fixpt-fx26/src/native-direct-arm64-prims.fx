@@ -365,6 +365,7 @@
                  (c (adp-o i 1)))
             (begin
               (cond ((not (adp-ofix? i 1)) #u)
+                    ((string=? pname "%fx26-flatarray-ref-at") (adf-flat-ref-at c z slow))
                     ((string=? pname "%fx26-blobref-index") (adf-blobref-index c z slow))
                     ((string=? pname "%fx26-suffix-ref-set!") (adf-suffix-store c z raw slow))
                     ((string=? pname "%fx26-flat-variant!") (adf-flat-variant c z slow))
@@ -375,6 +376,25 @@
                 (begin
                   (adq-constant d-x17 i 1)
                   (adq-pure-call pn 3 (ada-args3 d-result d-x17 z))))
+              (ada-bind done)))))))
+
+;; Of four, `RESULT`, a constant, `REGj` and `REGk`: a flat array's element
+;; written in line, by its layout, the constant; else the primitive
+;; (`direct.rs`'s `prim4imm`).
+(define adq-prim4 (subr da-assembles (int) unit)
+  (lambda (i)
+    (let* ((pn (adp-o i 0)) (pname (d-prim-name pn)))
+      (if (not (d-never-collects? pn))
+          (adp-decline (adq-cat4 "`prim4imm` of `" pname "`, " "which may collect"))
+          (let* ((y (adp-o i 2)) (z (adp-o i 3)) (slow (ada-label)) (done (ada-label)))
+            (begin
+              (if (and (string=? pname "%fx26-flatarray-set-at!") (adp-ofix? i 1))
+                  (begin (adf-flat-set-at (adp-o i 1) y z slow) (ada-b done))
+                  #u)
+              (ada-bind slow)
+              (adq-constant d-x17 i 1)
+              ;; cons-chain: in `@k`, the assembler's region
+              (adq-pure-call pn 4 (cons d-result (cons d-x17 (cons y (cons z nil)))))
               (ada-bind done)))))))
 
 ;;; ------------------------------------------------------------ call-outs

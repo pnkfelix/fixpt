@@ -74,6 +74,7 @@
             (val rop-invokeself int)
             (val rop-prim2imm int)
             (val rop-prim3imm int)
+            (val rop-prim4imm int)
             (val rop-lexical int)
             (val rop-op2imm int)
             (val rop-global-guard int)

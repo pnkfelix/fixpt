@@ -126,6 +126,11 @@
                                spin)
                        (rgen string rargs renv cenv r-exper)
                        bool))
+            (val r-flat-at?
+                 (subr (maxeff (alloc @k) (goto @y) (read @globals) (read @k) (read @t) (write @k)
+                               spin)
+                       (rgen string exps int int int int renv cenv r-exper)
+                       bool))
             (val r-extract
                  (subr (maxeff (alloc @k) (goto @y) (read @globals) (read @k) (read @t) (write @k)
                                spin)

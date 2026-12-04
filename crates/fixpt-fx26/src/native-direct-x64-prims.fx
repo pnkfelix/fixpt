@@ -533,7 +533,9 @@
                  (inline (and (dp-ofix? i 1) (>= k 1) (<= k 3)))
                  (c (dp-o i 1)))
             (begin
-              (cond ((not inline) #u)
+              (cond ((and (dp-ofix? i 1) (string=? pname "%fx26-flatarray-ref-at"))
+                     (df-flat-ref-at c z slow))
+                    ((not inline) #u)
                     ((string=? pname "%fx26-blobref-index") (df-blobref-index c z slow))
                     ((string=? pname "%fx26-suffix-ref-set!") (df-suffix-store c z raw slow))
                     ((string=? pname "%fx26-flat-variant!") (df-flat-variant c z slow))
@@ -547,6 +549,28 @@
                   (dq-constant i 1)
                   (dq-pure-call pn 3 (da-args3 d-result d-x17 z))))
               (da-bind done)))))))
+;; Of four, `RESULT`, a constant, `REGj` and `REGk`: a flat array's element
+;; written in line, by its layout, the constant; else the primitive
+;; (`x64.rs`'s `prim4imm`).
+(define dq-prim4 (subr da-assembles (int) unit)
+  (lambda (i)
+    (let* ((pn (dp-o i 0)) (pname (d-prim-name pn)))
+      (if (not (d-never-collects? pn))
+          (dp-decline (dq-cat4 "`prim4imm` of `" pname "`, " "which may collect"))
+          (let* ((y (dq-reg-or (dp-o i 2) d-x12)) (z (dq-reg-or (dp-o i 3) d-x11))
+                 (slow (da-label)) (done (da-label)))
+            (begin
+              (if (and (string=? pname "%fx26-flatarray-set-at!") (dp-ofix? i 1))
+                  (begin (df-flat-set-at (dp-o i 1) y z slow) (da-jmp done))
+                  #u)
+              (da-bind slow)
+              (dq-constant i 1)
+              ;; cons-chain: in `@k`, the assembler's region
+              (dq-pure-call pn 4 (cons d-result (cons d-x17 (cons y (cons z nil)))))
+              (da-bind done)))))))
+;; Where `REGk` is, or `tmp` loaded with it; `RESULT` copied to `tmp`.
+(define dq-reg-or (subr da-assembles (int int) int)
+  (lambda (k tmp) (if (= k 0) (begin (da-mov tmp d-result) tmp) (da-get k tmp))))
 ;;; ------------------------------------------------------------ control
 
 ;; A call of the closure in `CLO`, `n` arguments in registers, back at

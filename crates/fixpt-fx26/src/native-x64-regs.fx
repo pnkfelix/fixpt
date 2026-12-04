@@ -149,6 +149,29 @@
       (x-trap-if x-c-ne r-trap-prim 0))))
 (define rg-pure-call (subr (maxeff x-assembles spin) (int int) unit)
   (lambda (p y) (rg-pure-call3 p y -1)))
+;; Register `into` := `REGk`, wherever it is.
+(define rg-into (subr (maxeff x-assembles spin) (int int) unit)
+  (lambda (into k) (let ((r (rg-get k into))) (if (= r into) #u (x-mov into r)))))
+;; The same of `RESULT`, the constant in `X16`, `REGj` and `REGk`
+;; (`prim4imm`; `pure_call4`), each put where Rust takes it once the
+;; registers are kept: `REGk` into `r9` (`CLO`, kept) first, since it may
+;; be in `r8`, where `REGj` goes. `j` and `k` are not 0.
+(define rg-pure-call4 (subr (maxeff x-assembles spin) (int int int) unit)
+  (lambda (p j k)
+    (begin
+      (rg-push-saved)
+      (if (get rg-pushed) #u (x-alu-imm x-sub r-sp 8))
+      (rg-into n-clo k)
+      (rg-into r-r8 j)
+      (x-mov r-rdx r-result)
+      (x-mov r-rcx n-x16)
+      (x-mov r-rdi n-st)
+      (x-e (x86-mov-imm r-rsi p))
+      (x-e (x86-call-m n-st r-st-pure))
+      (if (get rg-pushed) #u (x-alu-imm x-add r-sp 8))
+      (rg-pop-saved)
+      (x-e (x86-test r-rdx r-rdx))
+      (x-trap-if x-c-ne r-trap-prim 0))))
 
 ;;; ------------------------------------------------------------ polls
 
@@ -301,6 +324,9 @@
                (rg-l-note i (bitwise-ior 1 (rg-bit (rg-k rw i 1))) (if (= op rop-setfield) 0 1)
                           fall jump))
               ((= op rop-prim3imm) (rg-l-note i (bitwise-ior 1 (rg-bit (rg-k rw i 2))) 1 fall jump))
+              ((= op rop-prim4imm)
+               (let ((j (rg-k rw i 2)) (k (rg-k rw i 3)))
+                 (rg-l-note i (bitwise-ior 1 (bitwise-ior (rg-bit j) (rg-bit k))) 1 fall jump)))
               ((or (= op rop-prim) (= op rop-lambda) (= op rop-cellular))
                (rg-l-note i (rg-upto (rg-k rw i 1)) (bitwise-ior 1 all) fall jump))
               ((or (= op rop-invoke) (= op rop-invokeself))
@@ -640,6 +666,13 @@
              (begin
                (rg-constant n-x16 rw (rg-f i 1))
                (rg-pure-call3 p n-x16 (rg-get (rg-k rw i 2) r-t))))))
+      ((= op rop-prim4imm)
+       (let ((p (rg-k rw i 0)))
+         (if (not (r-never-collects? p))
+             (rg-fail "a primitive that may collect")
+             (begin
+               (rg-constant n-x16 rw (rg-f i 1))
+               (rg-pure-call4 p (rg-k rw i 2) (rg-k rw i 3))))))
       ((= op rop-field) (x-load r-result r-result (x-field (rg-k rw i 0))))
       ((= op rop-setfield)
        (let ((v (rg-get (rg-k rw i 1) r-t)) (disp (x-field (rg-k rw i 0))))

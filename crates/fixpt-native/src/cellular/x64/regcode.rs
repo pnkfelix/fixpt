@@ -328,6 +328,40 @@ impl Asm {
         self.trap_if(Cond::Ne, Trap::Prim(String::new()));
     }
 
+    /// The same of `RESULT`, the constant in `X16`, `REGj` and `REGk`
+    /// (`prim4imm`), each put where Rust takes it once the registers are
+    /// kept: `REGk` into `R9` (`CLO`, kept) first, since it may be in `R8`,
+    /// where `REGj` goes. `j` and `k` are not 0 (`CLO`).
+    fn pure_call4(&mut self, p: usize, j: usize, k: usize) {
+        let saved = [RDI, RSI, R8, CLO, TABLE];
+        for r in saved {
+            self.e(push(r));
+        }
+        if !self.link_pushed {
+            self.e(sub_imm(RSP_, 8));
+        }
+        for (into, r) in [(R9, k), (R8, j)] {
+            match loc(r) {
+                Loc::R(from) if from == into => {}
+                Loc::R(from) => self.e(mov(into, from)),
+                Loc::M(mem) => self.e(load(into, mem)),
+            }
+        }
+        self.e(mov(RDX, RESULT));
+        self.e(mov(RCX, X16));
+        self.e(mov(RDI, ST));
+        self.e(mov_imm(RSI, p as u64));
+        self.e(call_m(st(offset_of!(State, pure))));
+        if !self.link_pushed {
+            self.e(add_imm(RSP_, 8));
+        }
+        for r in saved.iter().rev() {
+            self.e(pop(*r));
+        }
+        self.e(test(RDX, RDX));
+        self.trap_if(Cond::Ne, Trap::Prim(String::new()));
+    }
+
     /// UTF-8 text `x` and offset `y` (`what`, without its `%fx26-`) into
     /// `RESULT`, as `regcode`'s `utf8_fast` does it (text not marked all
     /// ASCII leaving its count to the primitive; a slice, `TODO.md` §310,
@@ -1303,6 +1337,15 @@ pub fn assemble_register_word(heap: &Heap, rw: Value) -> Result<(Vec<u8>, Vec<i6
                 a.constant(X16, o(1), f(1));
                 let z = a.get(k(o(2)), T);
                 a.pure_call3(p, X16, Some(z));
+            }
+            // Of four: `RESULT`, a constant, `REGj` and `REGk`.
+            "prim4imm" => {
+                let p = k(o(0));
+                if !fixpt_runtime::PRIMITIVES.get(p).is_some_and(|d| fixpt_runtime::never_collects(d.name)) {
+                    return Err(format!("`{name}` of primitive {p}, which may collect"));
+                }
+                a.constant(X16, o(1), f(1));
+                a.pure_call4(p, k(o(2)), k(o(3)));
             }
             "field" => a.e(load(RESULT, field(RESULT, k(o(0))))),
             "setfield" => {

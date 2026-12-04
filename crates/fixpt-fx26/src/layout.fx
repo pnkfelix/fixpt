@@ -232,6 +232,7 @@
 (define rop-prim2 int 32)  ; 2: RESULT := such a primitive p applied to RESULT and REGk
 (define rop-prim2imm int 33)  ; 2: RESULT := such a primitive p applied to RESULT and x
 (define rop-prim3imm int 34)  ; 3: RESULT := such a primitive p applied to RESULT, x and REGk
+(define rop-prim4imm int 35)  ; 4: RESULT := such a primitive p applied to RESULT, x, REGj and REGk
 (define register-regs int 8)
 
 ;;; The conventions of an `invoke`'s callee, by its type (its second operand).

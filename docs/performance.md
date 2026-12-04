@@ -2889,6 +2889,29 @@ variable uses its place, an arm's ref reuses the blobref's and the tag's,
 and a loop argument that is its own parameter stays put; the sum
 allocates nothing.
 
+**A flat array's integer element, by its layout** (2026-12-03, Heist's
+`fx26-surprises.md`, entry 51; `TODO.md` §335). Each read or write of a
+flat array found the element's layout at run time: the layout read, three
+compares to size the bounds check, up to five more to pick the load or
+store. Where the element type is known (an integer), register code now
+gives the layout as a constant: `prim3imm` for the read, and for the
+write a new operation, `prim4imm p x j k`, `RESULT := p(RESULT, x, REGj,
+REGk)`. Heist's loop of 50,000,000 writes and reads over 4 KB, best of
+three, start included, native convention (`fx-regs-rsjit-nativecc`;
+`fxjit` within a few per cent):
+
+| loop                         | `(arrayof int)` | `flatarrayof i32` before | after |
+| ---------------------------- | --------------: | -----------------------: | ----: |
+| reads only                   |         0.252 s |                  0.263 s | 0.230 s |
+| writes only                  |         0.301 s |                  0.368 s | 0.289 s |
+| writes and reads             |         0.349 s |                  0.48 s  | 0.336 s |
+| the same, `i64`              |                 |                  0.53 s  | 0.420 s |
+
+`i64` stays behind the array: its conversions (`int->i64`, `i64->int`),
+not the access. Heist's file as written runs in the cellular convention
+(its `go`'s effect leaves out the globals it reads), where these are
+call-outs that never collect, 0.350 s against the array's 0.385.
+
 The same shapes with symbol labels (the default key, the tag a byte
 indexing the owner's fields): 36.0 ms while `blobref-variant!` searched
 the fields in its primitive, 11.2 once it and the tag's read were in line.

@@ -86,6 +86,61 @@
       (ada-e (arm-ldur d-x16 arr (ada-field-off 2)))
       (ada-e (arm-sub-imm d-x15 arr d-tag-bloblet)))))
 
+;; Where element `y` of the flat array in `arr`, of the layout `code`, is:
+;; X14 the index, X15 the suffix; to `slow` unless the array's layout is
+;; `code` and the index a fixnum in range (`direct.rs`'s `flat_element_at`;
+;; Heist's `fx26-surprises.md`, entry 51). Uses X13 and X16.
+(define adf-flat-element-at (subr da-assembles (int int int int) unit)
+  (lambda (arr y code slow)
+    (begin
+      (ada-e (arm-ldur d-x16 arr (ada-field-off 2)))
+      (adf-is d-x16 code slow)
+      (ada-e (arm-tst-low y 3))
+      (ada-bc ada-c-ne slow)
+      (ada-e (arm-asr-imm d-x14 y 3))
+      ;; The suffix's bytes, over the element's size.
+      (ada-e (arm-ldur d-x13 arr -28))
+      (ada-e (arm-lsr-imm d-x13 d-x13 (if (= (adf-flat-size code) 8) 35 34)))
+      (adf-cmp d-x14 d-x13)
+      (ada-bc ada-c-hs slow)
+      (ada-e (arm-sub-imm d-x15 arr d-tag-bloblet)))))
+;; `%fx26-flatarray-ref-at` of the flat array in `RESULT` at `y`, of the
+;; integer layout `code`, into `RESULT` (`flat_ref_at`).
+(define adf-flat-ref-at (subr da-assembles (int int int) unit)
+  (lambda (code y slow)
+    (begin
+      (adf-flat-element-at d-result y code slow)
+      (cond ((= code d-flat-i32)
+             (begin (ada-e (arm-ldrsw-4 d-x13 d-x15 d-x14)) (ada-e (arm-lsl-imm d-result d-x13 3))))
+            ((= code d-flat-u32)
+             (begin (ada-e (arm-ldr-w4 d-x13 d-x15 d-x14)) (ada-e (arm-lsl-imm d-result d-x13 3))))
+            ((= code d-flat-i64)
+             (begin (ada-e (arm-ldr-x8 d-x13 d-x15 d-x14))
+                    (ada-e (arm-lsl-imm d-x14 d-x13 3))
+                    (ada-e (arm-asr-imm d-x15 d-x14 3))
+                    (adf-cmp d-x15 d-x13)
+                    (ada-bc ada-c-ne slow)
+                    (ada-mov d-result d-x14)))
+            (else
+             (begin (ada-e (arm-ldr-x8 d-x13 d-x15 d-x14))
+                    (ada-e (arm-lsr-imm d-x15 d-x13 60))
+                    (adf-cmp-imm d-x15 0)
+                    (ada-bc ada-c-ne slow)
+                    (ada-e (arm-lsl-imm d-result d-x13 3))))))))
+;; `%fx26-flatarray-set-at!` of the flat array in `RESULT` at `y` to `v`, of
+;; the integer layout `code`, unit into `RESULT` (`flat_set_at`).
+(define adf-flat-set-at (subr da-assembles (int int int int) unit)
+  (lambda (code y v slow)
+    (let ((wide (= (adf-flat-size code) 8)))
+      (begin
+        (adf-flat-element-at d-result y code slow)
+        (if wide (begin (ada-e (arm-tst-low v 3)) (ada-bc ada-c-ne slow)) #u)
+        (ada-e (arm-asr-imm d-x13 v 3))
+        (if wide
+            (ada-e (arm-str-x8 d-x13 d-x15 d-x14))
+            (ada-e (arm-str-w4 d-x13 d-x15 d-x14)))
+        (ada-imm d-result d-unit)))))
+
 ;; An `f64` boxed from the free space into `RESULT`, its bits in X9; to
 ;; `slow` when there is no room. Uses X11 and X13 to X17.
 (define adf-box-bits (subr da-assembles (int) unit)

@@ -127,6 +127,7 @@
             (val ar-ip-at (subr (maxeff ar-assembles spin) (int) unit))
             (val ar-push-regs (subr (maxeff ar-assembles spin) (int) unit))
             (val ar-pure-call3 (subr (maxeff ar-assembles spin) (int int int) unit))
+            (val ar-pure-call4 (subr (maxeff ar-assembles spin) (int int int int) unit))
             (val ar-pure-call (subr (maxeff ar-assembles spin) (int int) unit))
             (val ar-int-fast (subr (maxeff ar-assembles spin) (string int int) bool))
             (val ar-utf8-fast (subr (maxeff ar-assembles spin) (string int int int) bool))

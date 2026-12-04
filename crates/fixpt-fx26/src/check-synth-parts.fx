@@ -111,11 +111,34 @@
              (else y #u))
            (k-note-apply-shares x f params)
            (k-note-equal x f done)
+           (k-note-flat-at x f ft)
            ;; `(eqv? a b)`: its operands' type described (`k-eqv-keys`), and
            ;; what it runs as (`k-note-eqv`).
            (if (and (string=? (k-std-op f) "%eqv?") (= (k-length params) 3))
                (k-note-eqv x (car (cdr params)) (k-eqv-keys x (car (cdr params))))
                #u))))
+;; Type `t`'s layout as a flat scalar's (`k-flat-code`), -1 if it is none.
+(define k-base-flat-code (->* (int) int)
+  (lambda (t) (tagcase (k-get (k-resolve t)) (ty-base (s) (k-flat-code s)) (else y -1))))
+;; Note, for the compilers, the call `x` of `f`, `flatarray-ref` or
+;; `flatarray-set!` at type `ft`, of an integer element: its layout
+;; (`datum-layout`; the Rust checker's `note_flat_at`), which register code
+;; gives its primitive (Heist's `fx26-surprises.md`, entry 51).
+(define k-note-flat-at (->* (kx kx int) unit)
+  (lambda (x f ft)
+    (let* ((op (k-std-op f)) (read (string=? op "flatarray-ref")))
+      (if (or read (string=? op "flatarray-set!"))
+          (tagcase (k-get (k-resolve ft))
+            (ty-subr (e ps r cv spc)
+              (let* ((el (cond (read r) ((= (k-length ps) 3) (car (cdr (cdr ps)))) (else -1)))
+                     (code (if (< el 0) -1 (k-base-flat-code el))))
+                (if (and (>= code 0) (<= code 3))
+                    (set k-extracts
+                         (cons (product (1 (k-at-of x)) (2 (n-datum (datum-layout code))))
+                               (get k-extracts)))
+                    #u)))
+            (else y #u))
+          #u))))
 ;; Note, for the compilers, what the call `x` of `f`, if `equal?`, runs as
 ;; (`n-equal`; the Rust checker's `equal_as`), by its operands' types as
 ;; synthesized (`done`): 0, itself, where either was not.

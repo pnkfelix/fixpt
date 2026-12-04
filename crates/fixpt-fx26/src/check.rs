@@ -3070,6 +3070,31 @@ impl Checker {
         out
     }
 
+    /// Call `e`, of `flatarray-ref` or `flatarray-set!` instantiated as
+    /// `inst`, of an integer element (`i32`, `u32`, `i64`, `u64`): its
+    /// layout noted (`Datum::Layout`; the FX-26 checker's `k-note-flat-at`),
+    /// which register code gives its primitive, so that machine code reads
+    /// or writes the element with no look at the layout but one compare
+    /// (`%fx26-flatarray-ref-at`, `%fx26-flatarray-set-at!`; Heist's
+    /// `fx26-surprises.md`, entry 51). An `f64`'s and an `f32`'s are left to
+    /// `%fx26-flatarray-ref`, whose raw `f64` the machines read.
+    pub(crate) fn note_flat_at(&mut self, e: ExpId, inst: TyId) {
+        let Some(&s) = self.facts.standard_operator.get(&e) else { return };
+        let read = match self.interner.name(s) {
+            "flatarray-ref" => true,
+            "flatarray-set!" => false,
+            _ => return,
+        };
+        let Ty::Subr { params, result, .. } = self.arena.get(self.arena.resolve(inst)).clone() else { return };
+        let element = if read { result } else if let [_, _, t] = params[..] { t } else { return };
+        if let Ty::Base(b) = *self.arena.get(self.arena.resolve(element))
+            && let Some(code) = flat_code(self.interner.name(b))
+            && (fixpt_heap::layout::FLAT_I32..=fixpt_heap::layout::FLAT_U64).contains(&code)
+        {
+            self.facts.datum.insert(e, Datum::Layout(code as usize));
+        }
+    }
+
     /// Whether `s`, where it is used, is the initial environment's binding.
     pub(crate) fn is_standard(&self, s: Sym) -> bool {
         self.env.rpos(s).is_some_and(|i| i < self.standard_len)

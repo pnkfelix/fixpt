@@ -500,11 +500,14 @@ fn floats_as_the_rust_machine_gives_them() {
         assert!(r.direct.as_ref().is_ok_and(|d| *d == r.rust), "collecting every {gc_every:?}: {:?} against {}", r.direct, r.rust);
     }
     // Flat arrays, of floats and of integers, natively.
-    for (p, f) in [("run/flat-arrays", "flat"), ("native/flat-ints", "flat-ints")] {
+    for (p, f) in [("run/flat-arrays", "flat"), ("native/flat-ints", "flat-ints"), ("native/flat-int-layouts", "layouts")] {
         let r = run_collecting(&program(p), f, &[100], FUEL, Some(7));
         assert!(r.direct.as_ref().is_ok_and(|d| *d == r.rust), "{p}: {:?} against {}", r.direct, r.rust);
     }
     let defs = "(define* at (subr (alloc @heap) (int) f64) (lambda (i) (flatarray-ref (make-flatarray (f64-flat) 3 1.) i)))";
+    assert!(matches!(&run(defs, "at", &[3], FUEL).direct, Err(m) if m.contains("out of range")));
+    // An integer element read by its layout, past the end: the primitive's.
+    let defs = "(define* at (subr (alloc @heap) (int) i32) (lambda (i) (flatarray-ref (make-flatarray (i32-flat) 3 (int->i32 1)) i)))";
     assert!(matches!(&run(defs, "at", &[3], FUEL).direct, Err(m) if m.contains("out of range")));
     // `f32`, immediates, in line (`programs/run/f32.fx`).
     let r = run(&program("run/f32"), "f32s", &[1000], FUEL);

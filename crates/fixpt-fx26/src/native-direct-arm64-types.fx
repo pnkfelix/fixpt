@@ -146,6 +146,9 @@
             (val adf-suffix-set (subr da-assembles (int int) unit))
             (val adf-bytes-set (subr da-assembles (int int) unit))
             (val adf-flat-set (subr da-assembles (int int bool) unit))
+            (val adf-flat-element-at (subr da-assembles (int int int int) unit))
+            (val adf-flat-ref-at (subr da-assembles (int int int) unit))
+            (val adf-flat-set-at (subr da-assembles (int int int int) unit))
             (val adf-shape-fast (subr da-assembles (string int) bool))))
 
 ;;; ------------------------------------------------------------ the procedure
@@ -257,6 +260,7 @@
   (moduleof (val adq-control (subr da-assembles (int) unit))
             (val adq-prim12 (subr da-assembles (int int) unit))
             (val adq-prim3 (subr da-assembles (int) unit))
+            (val adq-prim4 (subr da-assembles (int) unit))
             (val adq-callouts (subr da-assembles (int int) unit))))
 
 ;;; ------------------------------------------------------------ the instructions

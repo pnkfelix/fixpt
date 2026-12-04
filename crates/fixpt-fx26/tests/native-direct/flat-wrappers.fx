@@ -46,6 +46,12 @@
       (lambda () (t-run (lambda (slow other) (df-bytes-set slow other)))))
     (define t-flat-set (subr da-assembles (int) da-bytes)
       (lambda (raw) (t-run (lambda (slow other) (df-flat-set slow other (= raw 1))))))
+    (define t-flat-element-at (subr da-assembles (int int int) da-bytes)
+      (lambda (arr y code) (t-run (lambda (slow other) (df-flat-element-at arr y code slow)))))
+    (define t-flat-ref-at (subr da-assembles (int int) da-bytes)
+      (lambda (code y) (t-run (lambda (slow other) (df-flat-ref-at code y slow)))))
+    (define t-flat-set-at (subr da-assembles (int int int) da-bytes)
+      (lambda (code y v) (t-run (lambda (slow other) (df-flat-set-at code y v slow)))))
     (define t-shape-name (subr pure (int) string)
       (lambda (k)
         (case k

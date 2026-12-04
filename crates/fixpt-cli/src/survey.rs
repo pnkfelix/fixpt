@@ -218,6 +218,7 @@ fn survey_word(heap: &Heap, rw: Value, found: &mut Found) {
         let was_global = from_global.take();
         let uses: &[usize] = match name {
             "reg" | "setreg" | "load" | "store" | "prim3imm" => &[if name == "prim3imm" { 2 } else { 0 }],
+            "prim4imm" => &[2, 3],
             "op2" | "prim2" | "setfield" => &[1],
             "movereg" => &[0, 1],
             _ => &[],

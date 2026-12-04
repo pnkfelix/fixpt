@@ -10389,7 +10389,27 @@ filed before:
    choose the load or store. At a site whose type says the element (most),
    one load would do. Wants the compilers to give the native code the
    element type at the site (a primitive per type, or an operand), in
-   every machine: a design, to discuss.
+   every machine: a design, to discuss. **Done (2026-12-03; the user's:
+   "try an extra operand"; reads 30% of the gap, writes 70%, and a write's
+   four operands fit no form: "We can live with a four operand
+   dispatcher").** A register-code operation `prim4imm` (`RESULT := p(RESULT,
+   x, REGj, REGk)`), and two primitives, last: `%fx26-flatarray-ref-at`
+   (array, layout, index; by `prim3imm`) and `%fx26-flatarray-set-at!`
+   (array, layout, index, value; by `prim4imm`), the layout a hint to the
+   runtime. Both checkers note the layout of a read or write whose element
+   is an integer known at the call (`note_flat_at`, `k-note-flat-at`,
+   `Datum::Layout` at the call; `f64` and `f32` keep their raw path); both
+   register-code compilers give it (`r_prim4`, `r-prim4`, `r-flat-at?`).
+   Natively, one compare of the array's layout against the constant, the
+   bounds by its width, the access (`flat_element_at`, `flat_ref_at`,
+   `flat_set_at`, and FX-26's `df-`/`adf-` copies, the same bytes, pieces
+   compared by the oracles); the cellular convention's backends call it
+   out with no collection (`pure_call4`, `rg-pure-call4`, `ar-pure-call4`).
+   Heist's loop, native: reads 0.230 s (array 0.252), writes 0.289 (0.301),
+   both 0.336 (0.349; before, 0.48). `i64` 0.420: its conversions, not
+   looked at. Test `native/flat-int-layouts.fx` (every layout, a bignum
+   past a fixnum each way, every machine). arm64 not run here: its pieces
+   compared byte for byte with Rust's on x86_64 only.
 7. **Entry 46: docs.** `fx26.md` says `par`'s branches "may run at
    once"; it should say that Fixpt's runtime runs them as tasks of one
    scheduler on one thread, so no speedup is to be had here. **Done**

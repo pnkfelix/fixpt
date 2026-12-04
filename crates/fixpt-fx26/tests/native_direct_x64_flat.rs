@@ -37,7 +37,7 @@ const RAW_STAND_IN: &str = include_str!("native-direct/flat-raw-stand-in.fx");
 const WRAPPERS: &str = include_str!("native-direct/flat-wrappers.fx");
 
 /// The pieces, `t-` and the oracle's name.
-const PIECES: [&str; 20] = [
+const PIECES: [&str; 23] = [
     "flat-count",
     "flat-element",
     "flat-ref",
@@ -57,6 +57,9 @@ const PIECES: [&str; 20] = [
     "suffix-set",
     "bytes-set",
     "flat-set",
+    "flat-element-at",
+    "flat-ref-at",
+    "flat-set-at",
     "shape-fast",
 ];
 
@@ -159,6 +162,17 @@ fn every_heap_piece_as_the_rust_compiler_makes_it() {
     cases.push(("bytes-set", vec![]));
     for raw in [0, 1] {
         cases.push(("flat-set", vec![raw]));
+    }
+    // A flat array's integer element by its layout (`prim3imm`,
+    // `prim4imm`; Heist's `fx26-surprises.md`, entry 51).
+    for code in 0..=3 {
+        for &x in &regs {
+            cases.push(("flat-ref-at", vec![code, x]));
+            for &y in &[1i64, 6, 7, 11] {
+                cases.push(("flat-element-at", vec![x, y, code]));
+                cases.push(("flat-set-at", vec![code, x, y]));
+            }
+        }
     }
     for k in 0..SHAPES.len() as i64 {
         cases.push(("shape-fast", vec![k]));

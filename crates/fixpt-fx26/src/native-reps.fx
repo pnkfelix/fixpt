@@ -347,6 +347,11 @@
          (nr-use (nr-use (nr-def d 0) 0 nr-d-other)
                  (nr-k c i 2)
                  (if (nr-is-f64-set? c i) nr-d-f64 nr-d-other)))
+        ;; Of four: `RESULT`, a constant, `REGj` and `REGk`, each a value.
+        ((= op rop-prim4imm)
+         (nr-use (nr-use (nr-use (nr-def d 0) 0 nr-d-other) (nr-k c i 2) nr-d-other)
+                 (nr-k c i 3)
+                 nr-d-other))
         ((or (= op rop-prim) (= op rop-lambda) (= op rop-cellular) (= op rop-invoke)
              (= op rop-tailinvoke) (= op rop-invokeself))
          (let* ((n (if (or (= op rop-prim) (= op rop-lambda) (= op rop-cellular)) (nr-k c i 1) k0))
@@ -595,6 +600,12 @@
              (if (and (nr-is-f64-set? c i) (= (nr-get (nr-k c i 2)) nr-f64))
                  #u
                  (nr-need (nr-k c i 2) nr-value))
+             (nr-set 0 nr-value)))
+          ((= op rop-prim4imm)
+           (begin
+             (nr-need 0 nr-value)
+             (nr-need (nr-k c i 2) nr-value)
+             (nr-need (nr-k c i 3) nr-value)
              (nr-set 0 nr-value)))
           ((or (= op rop-prim) (= op rop-lambda) (= op rop-cellular) (= op rop-invoke)
                (= op rop-tailinvoke) (= op rop-invokeself))

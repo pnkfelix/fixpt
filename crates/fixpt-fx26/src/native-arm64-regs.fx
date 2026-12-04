@@ -298,6 +298,9 @@
                (ar-l-note i (bitwise-ior 1 (ar-bit (ar-k rw i 1))) (if (= op rop-setfield) 0 1)
                           fall jump))
               ((= op rop-prim3imm) (ar-l-note i (bitwise-ior 1 (ar-bit (ar-k rw i 2))) 1 fall jump))
+              ((= op rop-prim4imm)
+               (let ((j (ar-k rw i 2)) (k (ar-k rw i 3)))
+                 (ar-l-note i (bitwise-ior 1 (bitwise-ior (ar-bit j) (ar-bit k))) 1 fall jump)))
               ((or (= op rop-prim) (= op rop-lambda) (= op rop-cellular))
                (ar-l-note i (ar-upto (ar-k rw i 1)) (bitwise-ior 1 all) fall jump))
               ((or (= op rop-invoke) (= op rop-invokeself))
@@ -584,6 +587,13 @@
                (begin
                  (ar-constant n-x13 rw (ar-f i 1) fields)
                  (ar-pure-call3 p n-x13 (ar-reg (ar-k rw i 2)))))))
+        ((= op rop-prim4imm)
+         (let ((p (ar-k rw i 0)))
+           (if (not (a-never-collects? p))
+               (ar-fail "a primitive that may collect")
+               (begin
+                 (ar-constant n-x13 rw (ar-f i 1) fields)
+                 (ar-pure-call4 p n-x13 (ar-reg (ar-k rw i 2)) (ar-reg (ar-k rw i 3)))))))
         ((= op rop-field) (ar-field-of a-result a-result (ar-k rw i 0)))
         ((= op rop-setfield)
          (let ((off (n-field-off (ar-k rw i 0))) (v (ar-reg (ar-k rw i 1))))
