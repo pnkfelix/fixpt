@@ -223,6 +223,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("sleep-until", "%fx26-sleep-until", true),
     ("args", "%fx26-args", true),
     ("read-file", "%fx26-read-file", true),
+    ("map-file", "%fx26-map-file", true),
     ("%macros:expand-procedural", "%fx26-expand-procedural", true),
     ("%macros:call-procedural", "%fx26-call-procedural", true),
     ("%macros:limit", "%fx26-macro-limit", true),

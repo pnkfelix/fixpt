@@ -12,6 +12,7 @@
 #![allow(unsafe_code)]
 
 pub mod alloc_profile;
+pub mod bus;
 pub mod exec;
 pub mod lend;
 pub mod mapped;

@@ -164,9 +164,11 @@ impl Heap {
         self.utf8_text(u).to_vec()
     }
 
-    /// `u`'s text, copied out.
+    /// `u`'s text, copied out. Valid as made; bytes a mapped file's
+    /// writer changed since (`map-file`, `TODO.md` §337, 2) read as
+    /// U+FFFD where they are not, unspecified, never a failure.
     pub fn utf8_string(&self, u: Value) -> String {
-        std::str::from_utf8(self.utf8_text(u)).expect("a utf8 is made valid").to_owned()
+        String::from_utf8_lossy(self.utf8_text(u)).into_owned()
     }
 
     /// A slice of `u`'s bytes from `a` to `b`, each a boundary
@@ -211,8 +213,10 @@ impl Heap {
             0xe0..=0xef => (3, b0 & 0x0f),
             _ => (4, b0 & 0x07),
         };
-        let c = t[k + 1..k + n].iter().fold(u32::from(lead), |c, b| (c << 6) | u32::from(b & 0x3f));
-        Some((char::from_u32(c).expect("a utf8 is made valid"), k + n))
+        // Bytes a mapped file's writer changed since it was found valid
+        // (`map-file`): past the end, none; not a character, U+FFFD.
+        let c = t.get(k + 1..k + n)?.iter().fold(u32::from(lead), |c, b| (c << 6) | u32::from(b & 0x3f));
+        Some((char::from_u32(c).unwrap_or('\u{FFFD}'), k + n))
     }
 
     /// The `utf8` of `u`'s bytes from `a` to `b`, each a boundary
@@ -221,7 +225,7 @@ impl Heap {
         if a > b || !self.utf8_boundary(u, a) || !self.utf8_boundary(u, b) {
             return None;
         }
-        let text = std::str::from_utf8(&self.utf8_text(u)[a..b]).expect("between boundaries of valid text").to_owned();
+        let text = String::from_utf8_lossy(&self.utf8_text(u)[a..b]).into_owned();
         Some(self.make_utf8(&text))
     }
 

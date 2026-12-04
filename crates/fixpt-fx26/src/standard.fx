@@ -238,6 +238,7 @@
          (("u64-flat") "%fx26-flat-u64")
          (("f32-flat") "%fx26-flat-f32")
          (("f64-flat") "%fx26-flat-f64")
+         (("map-file") "%fx26-map-file")
          (("list-dir") "%fx26-list-dir")
          (("utf8-ref") "%fx26-utf8-ref")
          (("int->i32") "%fx26-int->i32")

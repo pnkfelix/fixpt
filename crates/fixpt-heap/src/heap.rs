@@ -1644,6 +1644,46 @@ impl Heap {
         self.blob_v(start + 1)
     }
 
+    /// The bytes of `file` as a frozen bytevector, not copied: mapped where
+    /// a pinned one's would be (`TODO.md` §337, 2, `map-file`), privately
+    /// and read-only, so that only the pages touched are read. Its run's
+    /// first chunk holds its header and length in its last two words, the
+    /// file mapped from the next (a page's start), a filler before them so
+    /// that a collection's scan of the run starts at a header. Given back,
+    /// as a pinned bytevector's run is, the run is anonymous memory again.
+    /// A read past the file's end, it cut short by another program, ends
+    /// the run (`fixpt_memmgmt::bus`). None where it cannot be mapped
+    /// (empty, too long for a header, the table of watched ranges full): the
+    /// caller reads it instead.
+    pub fn map_bytes(&mut self, file: &fixpt_memmgmt::Mapped) -> Option<Value> {
+        use regions::CHUNK_WORDS;
+        let n = file.len();
+        let data = n.div_ceil(8);
+        if n == 0 || !file.can_map(file) || (1 + data) as u64 * 8 > layout::H_BYTES.max() {
+            return None;
+        }
+        let start = self.regions.pinned_object(CHUNK_WORDS + data);
+        let at = start + CHUNK_WORDS;
+        let addr = self.mem.words().as_ptr() as usize + at * 8;
+        let page = fixpt_memmgmt::reserve::probe::page();
+        let watched = fixpt_memmgmt::bus::watch(addr, addr + n.div_ceil(page) * page);
+        if !watched || !self.mem.map_from(at, file, file, false) {
+            if watched {
+                fixpt_memmgmt::bus::unwatch(addr);
+            }
+            let run = self.regions.pinned.pop().expect("just made");
+            self.large_runs_given_back(vec![run]);
+            return None;
+        }
+        self.regions.mapped.insert(start, addr);
+        let filler = at - 2 - start - 1;
+        self.set_word(start, make_header(layout::kind("bloblet"), 0, filler * 8));
+        let header = layout::H_SUFFIX_FROZEN.put(make_header(ObjType::Bytevector as u8, 0, (1 + data) * 8), 1);
+        self.set_word(at - 2, header);
+        self.set_word(at - 1, n as u64);
+        Some(self.blob_v(at - 1))
+    }
+
     /// Whether `v` is a pinned object ([`make_pinned_bytevector`](Heap::make_pinned_bytevector)):
     /// one that never moves while it lives.
     pub fn is_pinned(&self, v: Value) -> bool {
@@ -3659,7 +3699,14 @@ impl Heap {
     fn large_runs_given_back(&mut self, dead: Vec<(usize, usize)>) {
         for (start, end) in dead {
             let k = (end - start).div_ceil(regions::CHUNK_WORDS);
-            self.mem.release(start..start + k * regions::CHUNK_WORDS);
+            // A file mapped there: the memory the heap's again, zeros.
+            match self.regions.mapped.remove(&start) {
+                Some(addr) => {
+                    assert!(self.mem.map_anonymous(start..start + k * regions::CHUNK_WORDS), "a mapped file's run made anonymous again");
+                    fixpt_memmgmt::bus::unwatch(addr);
+                }
+                None => self.mem.release(start..start + k * regions::CHUNK_WORDS),
+            }
             for i in 0..k {
                 self.regions.large_of.remove(&(start + i * regions::CHUNK_WORDS));
             }
@@ -4441,6 +4488,10 @@ impl std::hash::Hasher for WordHasher {
 
 impl Drop for Heap {
     fn drop(&mut self) {
+        // Its mapped files, unmapped with it, no longer watched.
+        for &addr in self.regions.mapped.values() {
+            fixpt_memmgmt::bus::unwatch(addr);
+        }
         if self.at_fixed {
             FIXED_TAKEN.store(false, std::sync::atomic::Ordering::SeqCst);
         }

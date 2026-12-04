@@ -82,3 +82,34 @@ fn copied_into_another_heap_it_is_an_ordinary_bytevector() {
     assert!(!other.is_pinned(copy), "a dump's heap holds no pinned object");
     assert_eq!(bytes(&other, copy), bytes(&h, v));
 }
+
+/// A file mapped as a frozen bytevector (`Heap::map_bytes`, `TODO.md` §337,
+/// 2): its bytes read where they are, through collections; not reached,
+/// its run given back as memory the heap writes again.
+#[test]
+fn a_mapped_file_is_read_in_place_and_its_run_given_back() {
+    let path = std::env::temp_dir().join(format!("fixpt-map-bytes-{}", std::process::id()));
+    let data: Vec<u8> = (0..200_003u32).map(|i| (i * 7 % 251) as u8).collect();
+    std::fs::write(&path, &data).unwrap();
+    let file = fixpt_memmgmt::Mapped::from_file(std::fs::File::open(&path).unwrap(), false).unwrap();
+    let mut h = Heap::new();
+    let v = h.map_bytes(&file).expect("mapped");
+    drop(file);
+    std::fs::remove_file(&path).unwrap();
+    assert!(h.is_pinned(v));
+    let mut roots = [h.cons(v, Value::NULL)];
+    garbage(&mut h);
+    h.collect(&mut [&mut roots]);
+    h.verify().expect("sound");
+    assert_eq!(h.car(roots[0]), v, "not moved");
+    assert_eq!(bytes(&h, v), data, "the file's bytes, removed from its directory since");
+    let mut none: [Value; 0] = [];
+    h.collect(&mut [&mut none]);
+    assert!(!h.is_pinned(v), "given back");
+    // Its run reused, written: anonymous memory again, not the file's.
+    let w = h.make_pinned_bytevector(200_003, 9);
+    assert_eq!(w.index() >> 13, v.index() >> 13, "the run reused");
+    h.bytevector_set(w, 5, 1);
+    assert_eq!(h.bytevector_ref(w, 5), 1);
+    assert!(bytes(&h, w).iter().enumerate().all(|(i, &b)| b == if i == 5 { 1 } else { 9 }));
+}

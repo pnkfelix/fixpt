@@ -125,6 +125,11 @@ pub(super) struct Regions {
     /// Marked where they are when a full collection reaches them, the rest
     /// given back; never moved.
     pub(super) pinned: Vec<(usize, usize)>,
+    /// Those of them a file is mapped into (`Heap::map_bytes`), by where
+    /// their runs start, with the address watched for `SIGBUS` there
+    /// (`fixpt_memmgmt::bus`): given back, the run is made anonymous
+    /// memory again.
+    pub(super) mapped: HashMap<usize, usize>,
 }
 
 impl Regions {
@@ -153,6 +158,7 @@ impl Regions {
             target: None,
             words: 0,
             pinned: Vec::new(),
+            mapped: HashMap::default(),
         }
     }
 

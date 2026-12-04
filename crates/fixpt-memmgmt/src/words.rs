@@ -164,6 +164,24 @@ impl Words {
         unsafe { file.map_over(part, self.base.add(at) as *mut u8, prot) }
     }
 
+    /// The pages wholly within `range`, a file's ([`map_from`](Words::map_from)),
+    /// this mapping's own again: anonymous, writable, zeros, the file's
+    /// mapping there given back. False where it cannot be.
+    pub fn map_anonymous(&mut self, range: std::ops::Range<usize>) -> bool {
+        assert!(range.start <= range.end && range.end <= self.len, "within the words");
+        let page = crate::reserve::probe::page();
+        let (first, last) = ((range.start * 8).div_ceil(page) * page, range.end * 8 / page * page);
+        if first >= last {
+            return true;
+        }
+        let at = (self.base as *mut u8).wrapping_add(first);
+        // SAFETY: whole pages inside this mapping, which `&mut self` holds
+        // no reference into while they are replaced; a fixed mapping
+        // replaces them, readable, so the slice over them stays valid.
+        let p = unsafe { libc::mmap(at as *mut libc::c_void, last - first, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_FIXED, -1, 0) };
+        p == at as *mut libc::c_void
+    }
+
     /// The pages wholly within `range` made read-only, or writable again.
     /// Words read-only are read as before; writing one faults, which ends
     /// the process: for what nothing may write (the static area's immutable

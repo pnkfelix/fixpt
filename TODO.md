@@ -10518,6 +10518,24 @@ local socket. The user's decisions so far, and the order:
    formal one, not done**: `fixpt-memmgmt`'s `Words` giving heap memory by
    raw pointers or `UnsafeCell`, mapped bytes read by relaxed atomic loads
    (plain loads on both machines): every heap accessor changed.
+   **Done (2026-12-04).** `Heap::map_bytes`: a pinned run whose first
+   chunk ends in the header and length, the file mapped from the next
+   (`Words::map_from`, read-only), a filler at the run's start; given
+   back, the run anonymous memory again (`Words::map_anonymous`).
+   `fixpt_memmgmt::bus`: a `SIGBUS` in a watched range writes the message
+   and `_exit(70)`s, anything else its default. `world::map_regular_file`
+   opens as `read-file` does (`O_NONBLOCK`, a regular file only); under
+   64 KiB, read. The evaluator reads. The audit: every in-line read of
+   `bytes` and `utf8` checks its bounds against the length in the header
+   or slice, never against what an earlier read found (`view_span`,
+   `utf8_span`, `byte_int_at`); the Rust primitives copy or index with
+   `bytevector_ref`, bounds-checked. Found by it: `heap/utf8.rs` trusted
+   `bytes-as-utf8`'s one validation, a sequence's continuation bytes sliced
+   past the end and an invalid one `expect`ed, which would panic (no
+   undefined behavior: no unchecked conversion anywhere); now a sequence
+   cut short is no character and an invalid one U+FFFD (`utf8_char_at`,
+   `utf8_string`, `utf8_substring`, lossy).
+   4.4 MB, ten integers read: 0.04 s with the start, `read-file` 0.08.
 3. **A binary encoding of data**: `(data->bytes x)` of frozen data,
    `(bytes->data T b)` a form giving `T`'s value or `(sum bad k)`.
    Typed (kc's values are its own datatypes), specified, versioned, no

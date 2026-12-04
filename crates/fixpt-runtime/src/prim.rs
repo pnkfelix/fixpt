@@ -3826,7 +3826,30 @@ prims! {
         byte_int_set(rt, a[0], a[2], a[3], code)
     });
     "%fx26-bytes-int-ref-at", 3, Some(3), simple!(|rt, a| byte_int_ref_at(rt, a, true));
+    // A file as frozen bytes, mapped (`TODO.md` §337, 2): only the pages
+    // touched read (`Heap::map_bytes`); one smaller than a chunk, or one
+    // that cannot be mapped, read whole, as `read-file` reads it.
+    "%fx26-map-file", 1, Some(1), simple!(|rt, a| {
+        let path = get_string(rt, a[0])?;
+        let mapped = match crate::world::map_regular_file(&path) {
+            Ok(m) => m,
+            Err(e) => return Ok(fx26_io_result(rt, Err(e))),
+        };
+        let bv = match (mapped.len() >= MAP_FILE_LEAST).then(|| rt.heap.map_bytes(&mapped)).flatten() {
+            Some(bv) => bv,
+            None => {
+                let bv = rt.heap.make_bytevector(&mapped);
+                rt.heap.freeze_bloblet(bv, false, true);
+                bv
+            }
+        };
+        Ok(fx26_sum(rt, "data", bv))
+    });
 }
+
+/// The least a file `map-file` maps, in bytes: a chunk of the heap's
+/// (64 KiB), the least a pinned run holds; a smaller one is read.
+const MAP_FILE_LEAST: usize = 1 << 16;
 
 /// Multi-byte integers in bytes (`TODO.md` §337, 1): what each is, as a
 /// code the compilers pass as a constant and native code reads: its width

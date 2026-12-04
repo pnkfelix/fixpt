@@ -247,6 +247,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("sleep-until", "(subr (io clock) (i64) unit)"),
     ("args", "(poly ((r region)) (subr (maxeff (io args) (alloc r)) () (listof string r)))"),
     ("read-file", "(poly ((r region)) (subr (maxeff (io fs-read) (alloc r)) (string) (sumof (data (bytevectorof r)) (failed io-error))))"),
+    // A file as frozen bytes, mapped: only the pages touched read
+    // (`TODO.md` §337, 2).
+    ("map-file", "(subr (io fs-read) (string) (sumof (data bytes) (failed io-error)))"),
     // A procedural macro's transformer run, for the expander written in
     // FX-26 (`macros-procedural.fx`; `TODO.md` §228): FX-26 text in, `=` and
     // its last form's value or `!` and why not out. It only computes, and

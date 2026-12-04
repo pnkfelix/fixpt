@@ -21,8 +21,14 @@ impl Mapped {
     /// mapped is seen to change; the files mapped here are replaced by a
     /// rename, never written in place.
     pub fn open(path: &std::path::Path) -> io::Result<Mapped> {
+        Mapped::from_file(std::fs::File::open(path)?, true)
+    }
+
+    /// The whole of open file `f`, as [`open`](Mapped::open) maps a path's;
+    /// read ahead from start to end if `whole` (an image), else only where
+    /// it is touched (`map-file`, `TODO.md` §337, 2).
+    pub fn from_file(f: std::fs::File, whole: bool) -> io::Result<Mapped> {
         use std::os::fd::AsRawFd as _;
-        let f = std::fs::File::open(path)?;
         let len = usize::try_from(f.metadata()?.len()).map_err(io::Error::other)?;
         if len == 0 {
             return Ok(Mapped { base: std::ptr::NonNull::dangling().as_ptr(), len, file: None });
@@ -34,10 +40,13 @@ impl Mapped {
             return Err(io::Error::last_os_error());
         }
         #[cfg(target_os = "linux")]
-        // SAFETY: advice on the mapping just made; its contents are unchanged.
-        unsafe {
-            libc::madvise(p, len, libc::MADV_SEQUENTIAL | libc::MADV_WILLNEED)
-        };
+        if whole {
+            // SAFETY: advice on the mapping just made; its contents are
+            // unchanged.
+            unsafe { libc::madvise(p, len, libc::MADV_SEQUENTIAL | libc::MADV_WILLNEED) };
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = whole;
         Ok(Mapped { base: p as *const u8, len, file: Some(f) })
     }
 
