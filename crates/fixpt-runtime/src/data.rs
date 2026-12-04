@@ -201,6 +201,20 @@ fn items(heap: &Heap, mut l: Value) -> Option<Vec<Value>> {
 }
 
 impl Plan {
+    /// The nodes of a pair's `car` and `cdr`, where the description is one
+    /// (`(7 k v)`, a mapping file's keys' and values').
+    pub fn pair_parts(&self) -> Option<(usize, usize)> {
+        match self.nodes[self.start] {
+            Node::Pair(k, v) => Some((k, v)),
+            _ => None,
+        }
+    }
+
+    /// The shape's fingerprint.
+    pub fn fingerprint(&self) -> u64 {
+        self.fingerprint
+    }
+
     /// Description `d` compiled.
     pub fn of(heap: &Heap, d: Value) -> Result<Plan, String> {
         let mut c = Compiler { heap, nodes: Vec::new(), names: Vec::new() };
@@ -208,6 +222,37 @@ impl Plan {
         let mut shape = Vec::new();
         shape_of(heap, d, &mut shape).ok_or_else(|| malformed(d))?;
         Ok(Plan { nodes: c.nodes, start, fingerprint: crate::prim::fingerprint(shape) })
+    }
+}
+
+/// Plans compiled, kept while nothing in the heap moves (`Heap::move_count`
+/// unchanged): until then a description's address is the one description,
+/// and a plan's tags (symbols) are where they were. A runtime's own, so a
+/// lookup in a mapping read from a file, or a `data->bytes` in a loop,
+/// compiles its description once between collections, not each call.
+#[derive(Default)]
+pub struct PlanCache {
+    stamp: u64,
+    plans: Vec<(u64, std::rc::Rc<Plan>)>,
+}
+
+impl PlanCache {
+    /// Description `d`'s plan.
+    pub fn get(&mut self, heap: &Heap, d: Value) -> Result<std::rc::Rc<Plan>, String> {
+        if self.stamp != heap.move_count() {
+            self.plans.clear();
+            self.stamp = heap.move_count();
+        }
+        if let Some((_, p)) = self.plans.iter().find(|(raw, _)| *raw == d.raw()) {
+            return Ok(p.clone());
+        }
+        let p = std::rc::Rc::new(Plan::of(heap, d)?);
+        // A few descriptions at once, mostly one: the oldest dropped.
+        if self.plans.len() == 8 {
+            self.plans.remove(0);
+        }
+        self.plans.push((d.raw(), p.clone()));
+        Ok(p)
     }
 }
 
@@ -582,20 +627,29 @@ fn number(heap: &Heap, unit: Option<Value>, x: Value) -> Result<HashMap<u64, u32
 /// `x`, of the type `plan` describes, as bytes; or why it has none. `Err`
 /// for a value not of the type, which the checkers rule out.
 pub fn encode(heap: &Heap, plan: &Plan, x: Value) -> Result<Result<Vec<u8>, Unwritable>, String> {
+    encode_part(heap, plan, plan.start, x, true)
+}
+
+/// `x` as the part of `plan` at node `start` describes it: the value's
+/// bytes, after the header if `header` (a mapping's file keeps its keys and
+/// values with none, its own header naming their shape: `mapfile`).
+pub fn encode_part(heap: &Heap, plan: &Plan, start: usize, x: Value, header: bool) -> Result<Result<Vec<u8>, Unwritable>, String> {
     let unit = heap.interned("#u");
     let ids = match number(heap, unit, x) {
         Ok(ids) => ids,
         Err(why) => return Ok(Err(why)),
     };
     let mut out = Vec::with_capacity(64);
-    out.extend_from_slice(MAGIC);
-    out.push(VERSION);
-    out.extend_from_slice(&plan.fingerprint.to_le_bytes());
+    if header {
+        out.extend_from_slice(MAGIC);
+        out.push(VERSION);
+        out.extend_from_slice(&plan.fingerprint.to_le_bytes());
+    }
     // Each structure written in full, its number among those so written.
     let mut written: HashMap<u32, u64> = HashMap::default();
     let mut count = 0u64;
     let ill = |v: Value| format!("data->bytes: {v:?} is not of the type described");
-    let mut stack = vec![(x, plan.start)];
+    let mut stack = vec![(x, start)];
     while let Some((v, n)) = stack.pop() {
         // A reference, where it is a node written already.
         if is_node(heap, unit, v) {
@@ -825,13 +879,20 @@ pub fn decode(heap: &mut Heap, plan: &Plan, b: &[u8]) -> Result<Value, usize> {
     if b[4..HEADER] != plan.fingerprint.to_le_bytes() {
         return Err(4);
     }
-    let mut r = Reader { bytes: b, at: HEADER };
+    decode_part(heap, plan, plan.start, b, HEADER)
+}
+
+/// The value at `b[at..]`, all of the rest, as the part of `plan` at node
+/// `start` describes it, no header; or the offset in `b` of the first byte
+/// found wrong.
+pub fn decode_part(heap: &mut Heap, plan: &Plan, start: usize, b: &[u8], at: usize) -> Result<Value, usize> {
+    let mut r = Reader { bytes: b, at };
     let unit = heap.intern("#u");
     // What each reference stands for: made, or still being made.
     let mut refs: Vec<Option<Value>> = Vec::new();
     let mut stack: Vec<Frame> = Vec::new();
     let mut checked: fixpt_hash::HashSet<(u64, usize)> = Default::default();
-    let mut want = Some(plan.start);
+    let mut want = Some(start);
     loop {
         // The next part's description, or a compound completed.
         let n = match want.take() {

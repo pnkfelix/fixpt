@@ -10630,6 +10630,23 @@ local socket. The user's decisions so far, and the order:
    header with the format's version and a fingerprint of the key and
    value types. The file format is a design of its own: open addressing
    with the kept hash beside each slot, as §325's index has it.
+   Named `mmap-mapping-file` since 2026-12-04 (the user's, with
+   `mmap-file`). **Done (2026-12-04).** `(mapping->file K V m path)`,
+   `(mmap-mapping-file K V path)`, the mapping at `const`; the file in
+   `fx26.md` ("A mapping's file"); `fixpt_runtime::mapfile`, a heap kind
+   of its own (`mapped-table`) whose reads the mapping primitives
+   dispatch to, its writes refused by its type (and the runtime). A key
+   found by its data bytes (canonical, so no decoding to compare), the
+   index's hash FNV-1a 64's low 32 bits of them; not §325's hash, which
+   needs no bytes but would need the key decoded to compare. Both
+   checkers make the operand `(7 k v)`; both parsers' description forms
+   one clause now (`desc-form-*`, `identity-of` among them). The
+   evaluator reads the file whole (`eval-data.fx`), writing the same
+   bytes. Found as it was made: compiling the description at each lookup
+   was 5.9 µs of it; `data::PlanCache` (the runtime's, kept while the
+   heap's count of moves is unchanged) made it 0.5 µs. **Later:** a
+   lookup's key written without the first pass's hashing (a key is small);
+   a value decoded as slices of the mapped bytes; walks through the cache.
 6. Kayak's file operations: `append-file` (`O_APPEND`, one write, not
    flushed), `rename-file` (POSIX's, atomic), `delete-file` (`gone` if
    absent), `make-directory` (`exists`). Small. **Done (2026-12-04):**

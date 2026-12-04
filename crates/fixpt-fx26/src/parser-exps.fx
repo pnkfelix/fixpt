@@ -41,7 +41,7 @@
         load-cycle in-loaded-as loading-keys (type case-entry case-entries))
 ;; What a `typecase` tests, and how it is refused (`parser-forms.fx`).
 (import forms-module typecase-predicate typecase-usage typecase-needs-else typecase-else
-        typecase-shapes reify-usage)
+        typecase-shapes reify-usage desc-form-types desc-form-arity desc-form-usage)
 ;;; ------------------------------------------------------------ expressions
 ;; A `case` datum's kind (`TODO.md` §46): 0 an integer, 1 a character, 2
 ;; a string, 3 a symbol, 4 a boolean, and -1 none of these.
@@ -253,19 +253,13 @@
                   (stage-form (if (symbol=? head 'stage) '%stage '%session-check)
                               (keep (list e (nth items 3))) items 4 a b))))
         ;; Evidence (`docs/research/eval.md`): `(reify-effect E (given g …))` is
-        ;; `((proj %reify-effect E) (product (1 g) …))`, as `parse.rs`. And
-        ;; `(identity-of T)` (`TODO.md` §317) is `((proj %identity-of T) '(0))`,
-        ;; its operand made `T`'s description where it is checked.
-        ((reify-effect reify-region reify-type identity-of)
-         (begin (if (symbol=? head 'identity-of)
-                    (arity items 2 "`(identity-of type)`" a b)
-                    (at-least items 2 reify-usage a b))
+        ;; `((proj %reify-effect E) (product (1 g) …))`, as `parse.rs`.
+        ((reify-effect reify-region reify-type)
+         (begin (at-least items 2 reify-usage a b)
                 (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))
                                       a b 0 0)
                                (keep (list (nth items 1))) a b 0 0)
-                       (list (if (symbol=? head 'identity-of)
-                                 (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
-                                 (parse-exp (given-form pfail-at items 2 a b))))
+                       (list (parse-exp (given-form pfail-at items 2 a b)))
                        a b 0 0)))
         ;; `(eqv? a b)` (`TODO.md` §322) is `(%eqv? '(0) a b)`, as `parse.rs`.
         ((eqv?)
@@ -274,16 +268,20 @@
                        (list (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
                              (parse-nth items 1) (parse-nth items 2))
                        a b 0 0)))
-        ;; `(data->bytes T x)`, `(bytes->data T b)` (`TODO.md` §337, 3), as `parse.rs`.
-        ((data->bytes bytes->data)
-         (begin (arity items 3 (if (symbol=? head 'data->bytes) "`(data->bytes type value)`"
-                                   "`(bytes->data type bytes)`") a b)
-                (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))
-                                      a b 0 0)
-                               (keep (list (nth items 1))) a b 0 0)
-                       (list (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
-                             (parse-nth items 2))
-                       a b 0 0)))
+        ;; A type's description as an operand (`TODO.md` §317, §337), as `parse.rs`:
+        ;; `(identity-of T)` is `((proj %identity-of T) '(0))`, `(data->bytes T x)`
+        ;; `((proj %data->bytes T) '(0) x)`, `(mmap-mapping-file K V p)` of two types.
+        ((identity-of data->bytes bytes->data mapping->file mmap-mapping-file)
+         (let ((t (desc-form-types head)))
+           (begin (arity items (desc-form-arity head) (desc-form-usage head) a b)
+                  (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))
+                                        a b 0 0)
+                                 (keep (if (= t 1) (list (nth items 1))
+                                           (list (nth items 1) (nth items 2))))
+                                 a b 0 0)
+                         (cons (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
+                               (parse-exps (drop items (+ 1 t))))
+                         a b 0 0))))
         ;; `(mapping-update! m k f d)` (`TODO.md` §324), as `parse.rs`: `mapping-update-exp`.
         ((mapping-update!)
          (begin (arity items 5 "`(mapping-update! mapping key procedure default)`" a b)

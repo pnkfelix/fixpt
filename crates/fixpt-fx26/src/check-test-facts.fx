@@ -612,38 +612,56 @@
   (lambda (f args resolve)
     (tagcase f
       (x-proj (body ds a b abk abkr)
-        (let ((op (k-std-op body)))
-          (cond ((not (= (k-length ds) 1)) nil)
-                ((string=? op "%identity-of") (k-identity-made (car ds) args resolve a b))
-                ((or (string=? op "%data->bytes") (string=? op "%bytes->data"))
-                 (k-data-made op (car ds) args resolve a b))
+        (let ((op (k-std-op body)) (n (k-length ds)))
+          (cond ((and (= n 1) (string=? op "%identity-of"))
+                 (k-identity-made (car ds) args resolve a b))
+                ((and (= n 1) (or (string=? op "%data->bytes") (string=? op "%bytes->data")))
+                 (k-data-made op ds 2 args resolve a b))
+                ((and (= n 2) (string=? op "%mmap-mapping-file"))
+                 (k-data-made op ds 2 args resolve a b))
+                ((and (= n 2) (string=? op "%mapping->file"))
+                 (k-data-made op ds 3 args resolve a b))
                 (else nil))))
       (else y nil))))
 ;; `(data->bytes T x)`, `(bytes->data T b)` (`TODO.md` §337, 3), read as
 ;; `((proj %data->bytes T) '(0) x)`: `T`'s data description noted at the first
-;; operand, as `k-identity-made` notes a description; no writes. As `keys.rs`.
-(define k-data-made (->* (string k-desc kxs k-resolver int int) k-eff)
-  (lambda (op d args resolve a b)
-    (tagcase d
-      (dt (t0)
-        (if (not (= (k-length args) 2))
-            (k-fail (if (string=? op "%data->bytes") "`(data->bytes type value)`"
-                        "`(bytes->data type bytes)`")
-                    a b)
-            (let* ((t (resolve t0 a b))
-                   (what (set k-key-what (substring op 1 (string-length op))))
-                   (p (k-key-desc t t nil nil a b)))
-              (begin
-                (set k-extracts
-                     (cons (product (1 (k-at-of (car args))) (2 (n-keys (extract p 1))))
-                           (get k-extracts)))
-                nil))))
-      (else y nil))))
+;; operand, as `k-identity-made` notes a description; no writes. A mapping's
+;; file (§337, 5), of `K` and `V`: the pair of theirs, `(7 k v)`. `n` operands.
+;; As `keys.rs`.
+(define k-data-made (->* (string k-descs int kxs k-resolver int int) k-eff)
+  (lambda (op ds n args resolve a b)
+    (if (not (= (k-length args) n))
+        (k-fail (k-data-usage op) a b)
+        (let* ((what (set k-key-what (substring op 1 (string-length op))))
+               (ps (k-data-parts ds resolve a b)))
+          (begin
+            (set k-extracts
+                 (cons (product (1 (k-at-of (car args)))
+                                (2 (n-keys (if (null? (cdr ps)) (car ps) (k-key-list 7 ps a b)))))
+                       (get k-extracts)))
+            nil)))))
+(define k-data-parts (->* (k-descs k-resolver int int) (listof datum acyclic))
+  (lambda (ds resolve a b)
+    (if (null? ds)
+        nil
+        (tagcase (car ds)
+          (dt (t0) (let* ((t (resolve t0 a b)) (p (k-key-desc t t nil nil a b)))
+                     (cons (extract p 1) (k-data-parts (cdr ds) resolve a b))))
+          (else y (k-data-parts (cdr ds) resolve a b))))))
+(define k-data-usage (->* (string) string)
+  (lambda (op)
+    (case op
+      (("%data->bytes") "`(data->bytes type value)`")
+      (("%bytes->data") "`(bytes->data type bytes)`")
+      (("%mmap-mapping-file") "`(mmap-mapping-file key-type value-type path)`")
+      (else "`(mapping->file key-type value-type mapping path)`"))))
 ;; Whether a data description is being derived: atoms by kind, nothing mutable or
 ;; abstract, a product's fields labeled.
 (define k-key-data? (->* () bool)
   (lambda ()
-    (or (string=? (get k-key-what) "data->bytes") (string=? (get k-key-what) "bytes->data"))))
+    (let ((w (get k-key-what)))
+      (or (string=? w "data->bytes") (string=? w "bytes->data") (string=? w "mapping->file")
+          (string=? w "mmap-mapping-file")))))
 ;; A data description's atom kinds (`fixpt_runtime::data`), 11 on; -1 for none.
 (define k-key-kind (->* (string) int)
   (lambda (n)

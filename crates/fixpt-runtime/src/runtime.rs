@@ -22,6 +22,8 @@ pub struct Runtime {
     pub out: Sink,
     /// The world an FX-26 program's I/O primitives touch (`TODO.md` §84).
     pub world: crate::world::World,
+    /// Data descriptions compiled (`data::PlanCache`).
+    pub data_plans: crate::data::PlanCache,
     /// Where `%open-input-file` resolves a relative path.
     pub file_base: std::path::PathBuf,
 
@@ -219,6 +221,7 @@ impl Runtime {
             sources: SourceMap::new(),
             out: Sink::Stdout,
             world: crate::world::World::default(),
+            data_plans: crate::data::PlanCache::default(),
             file_base: std::path::PathBuf::from("."),
             error_rtd_root,
             run_word: None,
@@ -317,6 +320,7 @@ impl Runtime {
             sources: SourceMap::new(),
             out: Sink::Stdout,
             world: crate::world::World::default(),
+            data_plans: crate::data::PlanCache::default(),
             file_base: std::path::PathBuf::from("."),
             error_rtd_root: ERROR_RTD_ROOT,
             run_word: None,

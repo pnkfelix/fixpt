@@ -226,6 +226,10 @@ pub const KINDS: &[Kind] = &[
     // owner's elements; a trailer (`heap/views.rs`).
     Kind { name: "bytes-slice", code: 52, traced: true, settable: false },
     Kind { name: "str-slice", code: 53, traced: true, settable: false },
+    // A mapping whose table lives in a file (`fixpt_runtime::mapfile`,
+    // `TODO.md` §337, 5): frozen, values the file's bytes (a bytevector,
+    // mapped), the description of its keys and values, and its count.
+    Kind { name: "mapped-table", code: 54, traced: true, settable: false },
 ];
 
 /// A flat array's element layouts: what `(flatlayout T)` is at run time.

@@ -14,7 +14,8 @@
     (module
 (hide (include eval-types))
 (import values as-int as-other as-pair as-bytes as-bytesv as-utf8 as-str as-sym as-keyword
-        as-char as-f64 as-f32 as-bool ev-arg ev-eq? the-unit)
+        as-char as-f64 as-f32 as-bool ev-arg ev-eq? the-unit efail list->val ev-walk ev-walk-next!
+        ev-walk-key ev-walk-value ev-make-eqt ev-eqt-set!)
 
 (define-type ints (listof int @v))
 ;; A description's names: each name and the `(9 n d)` that binds it.
@@ -516,6 +517,179 @@
 (define ed-prefix? (->* (ints (bytesof @v) int int) bool)
   (lambda (xs b i k)
     (or (= i k) (and (= (car xs) (u8->int (bytes-u8-ref b i))) (ed-prefix? (cdr xs) b (+ i 1) k)))))
+;;; ------------------------------------------------------------ a mapping's file
+;; A mapping whose table lives in a file (`TODO.md` §337, 5;
+;; `fixpt_runtime::mapfile`, whose comment says the file): written byte for
+;; byte as the runtime writes it; read whole, its header checked as the
+;; runtime checks it, each entry decoded into a mapping of the evaluator's.
+;; `x` as `d` describes it, with no header: its bytes, last first; or why
+;; not, `cyclic`'s or `gensym`'s sum.
+(define-datatype ed-body (ed-encoded ints) (ed-not val))
+(define ed-encode (->* (val val) ed-body)
+  (lambda (d x)
+    (if (ed-cyclic? x nil)
+        (ed-not (the val (o-sum 'cyclic the-unit)))
+        (let ((st (ed-st (new (the ints nil)) (new (the ed-seen nil)) (new 0) (new #f))))
+          (begin (ed-put st d nil x)
+                 (tagcase st
+                   (ed-st (o s n g) (if (get g)
+                                        (ed-not (the val (o-sum 'gensym the-unit)))
+                                        (ed-encoded (get o))))))))))
+;; The shape's fingerprint, 64 bits; a key's bytes' hash, as the index keeps it.
+(define ed-fp (->* (val) int)
+  (lambda (d)
+    (modulo (i64->int (bytes-fingerprint (ed-bytevector (ed-shape d nil))))
+            18446744073709551616)))
+(define ed-hash32 (->* (ints) int)
+  (lambda (kb) (modulo (i64->int (bytes-fingerprint (ed-bytevector kb))) 4294967296)))
+;; Mapping `m`'s entries in its walk's order, each its key's bytes and its
+;; value's (last first); or why not.
+(define-type ed-entry (productof (1 ints) (2 ints)))
+(define-type ed-entries (listof ed-entry @v))
+(define-datatype ed-written (ed-all ed-entries) (ed-none val))
+(define ed-entries-of (->* (val val val ed-entries) ed-written)
+  (lambda (w kd vd acc)
+    (if (as-bool (ev-walk-next! w))
+        (tagcase (ed-encode kd (ev-walk-key w))
+          (ed-encoded (kb)
+            (tagcase (ed-encode vd (ev-walk-value w))
+              (ed-encoded (vb) (ed-entries-of w kd vd (cons (product (1 kb) (2 vb)) acc)))
+              (ed-not (why) (ed-none why))))
+          (ed-not (why) (ed-none why)))
+        (ed-all (reverse acc)))))
+;; The index's slots for `n` entries: a power of two, at least 8 and `2n`.
+(define ed-slots (->* (int int) int)
+  (lambda (n s) (if (< s (* 2 n)) (ed-slots n (* 2 s)) s)))
+;; Each entry's place in `index`, `(hash offset)` a slot's two, from `at`.
+(define ed-place! (->* ((arrayof int @v) int ed-entries int) unit)
+  (lambda (index slots es at)
+    (if (null? es)
+        #u
+        (let* ((kb (extract (car es) 1)) (vb (extract (car es) 2)) (h (ed-hash32 kb))
+               (s (ed-free index slots (modulo h slots))))
+          (begin (array-set! index (* 2 s) h)
+                 (array-set! index (+ (* 2 s) 1) at)
+                 (ed-place! index slots (cdr es)
+                            (+ at (+ 8 (+ (list-length kb) (list-length vb))))))))))
+(define ed-free (->* ((arrayof int @v) int int) int)
+  (lambda (index slots s)
+    (if (= (array-ref index (+ (* 2 s) 1)) 0) s (ed-free index slots (modulo (+ s 1) slots)))))
+(define ed-index-bytes (->* ((arrayof int @v) int ints) ints)
+  (lambda (index i out)
+    (if (= i (array-length index))
+        out
+        (ed-index-bytes index (+ i 1) (ed-le (array-ref index i) 4 out)))))
+(define ed-entry-bytes (->* (ed-entries ints) ints)
+  (lambda (es out)
+    (if (null? es)
+        out
+        (let ((kb (extract (car es) 1)) (vb (extract (car es) 2)))
+          (ed-entry-bytes (cdr es)
+                          (append vb (append kb (ed-le (list-length vb) 4
+                                                        (ed-le (list-length kb) 4 out)))))))))
+(define ed-entries-length (->* (ed-entries) int)
+  (lambda (es)
+    (if (null? es)
+        0
+        (+ (+ 8 (+ (list-length (extract (car es) 1)) (list-length (extract (car es) 2))))
+           (ed-entries-length (cdr es))))))
+;; `%mapping->file`'s bytes, as an `o-bytes`; or why not, `cyclic`'s or
+;; `gensym`'s sum. `d` the pair of the keys' and values' descriptions.
+(define ed-mapping->bytes (->* (val val) val)
+  (lambda (d m)
+    (tagcase (ed-entries-of (ev-walk m) (ed-nth d 1) (ed-nth d 2) nil)
+      (ed-none (why) why)
+      (ed-all (es)
+        (let* ((n (list-length es)) (slots (ed-slots n 8)) (at (+ 32 (* 8 slots)))
+               (index (the (arrayof int @v) (make-array (* 2 slots) 0))))
+          (begin
+            (ed-place! index slots es at)
+            (let* ((magic (ed-le (ed-fp d) 8 (list 1 77 88 70)))
+                   (head (ed-le (+ at (ed-entries-length es)) 4
+                                (ed-le at 4 (ed-le 32 4 (ed-le slots 4 (ed-le n 4 magic)))))))
+              (the val (o-bytes (ed-bytevector
+                                 (ed-entry-bytes es (ed-index-bytes index 0 head))))))))))))
+;; Whether `x` is a power of two, `p` one, at most `x`.
+(define ed-pow2? (->* (int int) bool)
+  (lambda (p x) (if (< p x) (ed-pow2? (* 2 p) x) (= p x))))
+;; A file's `u32` at `at`.
+(define ed-u32 (->* ((bytevectorof @v) int) int)
+  (lambda (b at) (ed-u32-from b at 0 0)))
+(define ed-u32-from (->* ((bytevectorof @v) int int int) int)
+  (lambda (b at i n)
+    (if (= i 4)
+        n
+        (ed-u32-from b at (+ i 1)
+                     (+ n (arithmetic-shift (u8->int (bytevector-u8-ref b (+ at i))) (* 8 i)))))))
+;; The header's first field found wrong, or -1.
+(define ed-header-wrong (->* (val (bytevectorof @v)) int)
+  (lambda (d b)
+    (let ((n (bytevector-length b)))
+      (cond ((or (< n 32) (not (ed-prefix? (list 70 88 77 1) b 0 4))) 0)
+            ((not (ed-prefix? (reverse (ed-le (ed-fp d) 8 nil)) b 4 12)) 4)
+            (else
+             (let ((count (ed-u32 b 12)) (slots (ed-u32 b 16)))
+               (cond ((not (and (>= slots 8) (>= slots (* 2 count)) (ed-pow2? 1 slots))) 16)
+                     ((not (= (ed-u32 b 20) 32)) 20)
+                     ((not (= (ed-u32 b 24) (+ 32 (* 8 slots)))) 24)
+                     ((not (and (= (ed-u32 b 28) n) (>= n (+ 32 (* 8 slots))))) 28)
+                     (else -1))))))))
+;; The part at `b`'s bytes from `at`, `n` of them, as `d` describes it.
+(define ed-part-at (->* (val (bytevectorof @v) int int) val)
+  (lambda (d b at n)
+    (let* ((r (ed-in (bytes-slice b at (+ at n)) (new 0) (new (the ed-made nil)) (new -1)))
+           (v (ed-get r d nil)))
+      (if (and (ed-ok? r) (= (get (ed-at r)) n))
+          v
+          (efail (string-append
+                  "mmap-mapping-file: the file is malformed at byte "
+                  (int->string (+ at (if (ed-ok? r) (get (ed-at r)) (get (ed-bad r)))))))))))
+;; Each entry from `at` on set in `t`.
+(define ed-read-entries! (->* (val (bytevectorof @v) int val) unit)
+  (lambda (d b at t)
+    (if (>= at (bytevector-length b))
+        #u
+        (let* ((kl (ed-u32 b at)) (vl (ed-u32 b (+ at 4)))
+               (k (ed-part-at (ed-nth d 1) b (+ at 8) kl))
+               (v (ed-part-at (ed-nth d 2) b (+ (+ at 8) kl) vl)))
+          (begin (ev-eqt-set! t k v) (ed-read-entries! d b (+ (+ at 8) (+ kl vl)) t))))))
+;; A data description as a table's key description (`fixpt_runtime::eqtable`):
+;; an atom by value, a product's fields unlabeled.
+(define ed-cons (->* (val val) val) (lambda (a d) (the val (cons a d))))
+(define ed-identity (->* (val) val)
+  (lambda (d)
+    (if (int? d)
+        (the val (if (>= (as-int d) 11) 1 (as-int d)))
+        (let ((c (ed-code d)) (rest (cdr (ed-items d))) (none (the val nil)))
+          (cond ((= c 8) (the val 1))
+                ((= c 5) (ed-cons (the val 5) (ed-identity-fields rest)))
+                ((= c 6) (ed-cons (the val 6) (ed-identity-arms rest)))
+                ((= c 7) (ed-cons (the val 7) (ed-cons (ed-identity (ed-nth d 1))
+                                                       (ed-cons (ed-identity (ed-nth d 2)) none))))
+                ((= c 9) (ed-cons (the val 9) (ed-cons (ed-nth d 1)
+                                                       (ed-cons (ed-identity (ed-nth d 2)) none))))
+                (else d))))))
+(define ed-identity-fields (->* (vals) val)
+  (lambda (fs)
+    (if (null? fs)
+        (the val nil)
+        (ed-cons (ed-identity (ed-nth (car fs) 1)) (ed-identity-fields (cdr fs))))))
+(define ed-identity-arms (->* (vals) val)
+  (lambda (xs)
+    (if (null? xs)
+        (the val nil)
+        (ed-cons (ed-cons (ed-nth (car xs) 0)
+                          (ed-cons (ed-identity (ed-nth (car xs) 1)) (the val nil)))
+                 (ed-identity-arms (cdr xs))))))
+;; `%mmap-mapping-file`'s mapping of file bytes `b`, `d` the pair of the keys'
+;; and values' descriptions: `(sum data t)`, or `(sum bad k)`.
+(define ed-mapping-of (->* (val (bytevectorof @v)) val)
+  (lambda (d b)
+    (let ((k (ed-header-wrong d b)))
+      (if (>= k 0)
+          (the val (o-sum 'bad k))
+          (let ((t (ev-make-eqt (ed-identity (ed-nth d 1)) #f)))
+            (begin (ed-read-entries! d b (ed-u32 b 24) t) (the val (o-sum 'data t))))))))
 ;; The primitives, given `prim!`.
 (define ev-data! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)
   (lambda (prim!)

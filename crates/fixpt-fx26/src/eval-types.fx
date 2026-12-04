@@ -200,7 +200,11 @@
 (define-type eval-data-sig
   (moduleof
    (val ev-data!
-        (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit)) unit))))
+        (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit)) unit))
+   ;; A mapping's file (`TODO.md` §337, 5): its bytes, an `o-bytes`, or why
+   ;; none; a file's bytes as a mapping, or `bad`.
+   (val ed-mapping->bytes (subr (maxeff evals spin) (val val) val))
+   (val ed-mapping-of (subr (maxeff evals spin) (val (bytevectorof @v)) val))))
 ;; The primitives' module as `eval-core.fx` uses it.
 (define-type eval-prims-sig
   (moduleof

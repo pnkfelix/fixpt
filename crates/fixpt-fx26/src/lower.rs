@@ -511,6 +511,8 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("%identity-of", "%fx26-identity-of", false),
     ("%data->bytes", "%fx26-data->bytes", false),
     ("%bytes->data", "%fx26-bytes->data", false),
+    ("%mapping->file", "%fx26-mapping->file", false),
+    ("%mmap-mapping-file", "%fx26-mmap-mapping-file", false),
     ("equal?", "%fx26-equal?", false),
     ("eqv-by?", "%fx26-eqv-by?", false),
     ("%eqv?", "%fx26-eqv-by?", false),

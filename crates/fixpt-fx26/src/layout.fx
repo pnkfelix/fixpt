@@ -75,6 +75,7 @@
 (define kind-utf8-slice int 51)
 (define kind-bytes-slice int 52)
 (define kind-str-slice int 53)
+(define kind-mapped-table int 54)
 (define kind-extension int 255)
 
 ;;; A closure's fields, and an environment frame's, by negative offset.

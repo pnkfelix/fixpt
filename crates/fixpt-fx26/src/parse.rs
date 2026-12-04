@@ -2157,16 +2157,26 @@ impl Checker {
             // as bytes and back (`TODO.md` §337, 3): `((proj %data->bytes T)
             // 0 x)`, its first operand made `T`'s data description where it
             // is checked (`keys.rs`).
-            head @ ("data->bytes" | "bytes->data") => {
-                let [_, t, x] = items else {
-                    let usage = if head == "data->bytes" { "`(data->bytes type value)`" } else { "`(bytes->data type bytes)`" };
-                    return Err(FxError::at(span, usage));
+            // A mapping's file (§337, 5): `(mapping->file K V m path)` and
+            // `(mmap-mapping-file K V path)`, of two types, so.
+            head @ ("data->bytes" | "bytes->data" | "mapping->file" | "mmap-mapping-file") => {
+                let (types, arity, usage) = match head {
+                    "data->bytes" => (1, 3, "`(data->bytes type value)`"),
+                    "bytes->data" => (1, 3, "`(bytes->data type bytes)`"),
+                    "mmap-mapping-file" => (2, 4, "`(mmap-mapping-file key-type value-type path)`"),
+                    _ => (2, 5, "`(mapping->file key-type value-type mapping path)`"),
                 };
+                if items.len() != arity {
+                    return Err(FxError::at(span, usage));
+                }
                 let op = format!("%{head}");
                 let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
-                let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, &op), t.clone()]);
+                let mut proj = vec![sym(self, "proj"), sym(self, &op)];
+                proj.extend(items[1..=types].iter().cloned());
                 let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
-                self.parse_exp_syn(&Syn::lst(span, vec![proj, zero, x.clone()]))
+                let mut call = vec![Syn::lst(span, proj), zero];
+                call.extend(items[types + 1..].iter().cloned());
+                self.parse_exp_syn(&Syn::lst(span, call))
             }
             // `(eqv? a b)`, two values compared as a table of their type
             // compares its keys (`TODO.md` §322): `(%eqv? 0 a b)`, its first

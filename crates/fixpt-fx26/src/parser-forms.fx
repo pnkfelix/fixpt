@@ -166,6 +166,23 @@
 ;; form's operator is given; with no item `i`, `(product)`.
 (define given-usage string "evidence is given as `(given variable …)`")
 (define reify-usage string "`(reify-… description (given g …))`, the last if any")
+;; The forms whose operand is a type's description, made where it is checked
+;; (`TODO.md` §317, §337): how many types each names, how many items it has,
+;; and its shape.
+(define desc-form-types (->* (symbol) int)
+  (lambda (h) (case (symbol->string h) (("mapping->file" "mmap-mapping-file") 2) (else 1))))
+(define desc-form-arity (->* (symbol) int)
+  (lambda (h)
+    (case (symbol->string h)
+      (("identity-of") 2) (("data->bytes" "bytes->data") 3) (("mmap-mapping-file") 4) (else 5))))
+(define desc-form-usage (->* (symbol) string)
+  (lambda (h)
+    (case (symbol->string h)
+      (("identity-of") "`(identity-of type)`")
+      (("data->bytes") "`(data->bytes type value)`")
+      (("bytes->data") "`(bytes->data type bytes)`")
+      (("mmap-mapping-file") "`(mmap-mapping-file key-type value-type path)`")
+      (else "`(mapping->file key-type value-type mapping path)`"))))
 (define given-form (->* (fails syns-a int int int) syn)
   (lambda (fail items i a b)
     (let ((product (mk-symbol "product" a b)))

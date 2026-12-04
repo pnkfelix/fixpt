@@ -1067,7 +1067,8 @@ pub const WALK_NOWHERE: &str = "mapping-walk: the walk is at no entry";
 pub fn walk(heap: &mut Heap, t: Value) -> Value {
     let w = heap.make_vector(WALK_WORDS, Value::FALSE);
     heap.obj_set(w, WALK_MAPPING, t);
-    let version = heap.bloblet_slot(t, VERSION);
+    // A mapping read from a file never changes (`mapfile`).
+    let version = if crate::mapfile::is_mapped(heap, t) { Value::FALSE } else { heap.bloblet_slot(t, VERSION) };
     heap.obj_set(w, WALK_VERSION, version);
     heap.obj_set(w, WALK_PLACE, Value::fixnum(BEFORE));
     w
@@ -1076,6 +1077,9 @@ pub fn walk(heap: &mut Heap, t: Value) -> Value {
 /// `w`'s mapping, if it has not changed since `w` began.
 fn walked(heap: &Heap, w: Value) -> Result<Value, &'static str> {
     let t = heap.obj_ref(w, WALK_MAPPING);
+    if crate::mapfile::is_mapped(heap, t) {
+        return Ok(t);
+    }
     if heap.obj_ref(w, WALK_VERSION) == heap.bloblet_slot(t, VERSION) { Ok(t) } else { Err(WALK_CHANGED) }
 }
 
@@ -1086,6 +1090,12 @@ pub fn walk_next(heap: &mut Heap, w: Value) -> Result<bool, &'static str> {
     let at = heap.obj_ref(w, WALK_PLACE).as_fixnum();
     if at == AFTER {
         return Ok(false);
+    }
+    // A file's: its entries in their order, by their offsets.
+    if crate::mapfile::is_mapped(heap, t) {
+        let next = crate::mapfile::walk_next(heap, t, at)?;
+        heap.obj_set(w, WALK_PLACE, Value::fixnum(next));
+        return Ok(next != AFTER);
     }
     let (es, used) = (heap.bloblet_slot(t, ENTRIES), heap.bloblet_slot(t, USED).as_fixnum() as usize);
     let mut i = (at + 1) as usize;
@@ -1098,11 +1108,15 @@ pub fn walk_next(heap: &mut Heap, w: Value) -> Result<bool, &'static str> {
 }
 
 /// The key and value of the entry `w` is at.
-pub fn walk_entry(heap: &Heap, w: Value) -> Result<(Value, Value), &'static str> {
+pub fn walk_entry(heap: &mut Heap, w: Value) -> Result<(Value, Value), &'static str> {
     let t = walked(heap, w)?;
     let at = heap.obj_ref(w, WALK_PLACE).as_fixnum();
     if at < 0 {
         return Err(WALK_NOWHERE);
+    }
+    // A file's, decoded.
+    if crate::mapfile::is_mapped(heap, t) {
+        return crate::mapfile::entry_at(heap, t, at);
     }
     // The version unchanged, the place the walk found is an entry still.
     let es = heap.bloblet_slot(t, ENTRIES);
@@ -1201,14 +1215,14 @@ mod tests {
             set(&mut heap, t, Value::fixnum(k), Value::fixnum(k));
         }
         let w = walk(&mut heap, t);
-        assert_eq!(walk_entry(&heap, w), Err(WALK_NOWHERE));
+        assert_eq!(walk_entry(&mut heap, w), Err(WALK_NOWHERE));
         assert_eq!(walk_next(&mut heap, w), Ok(true));
         // A value written over another is no change; a key added is.
         set(&mut heap, t, Value::fixnum(0), Value::fixnum(9));
-        assert_eq!(walk_entry(&heap, w), Ok((Value::fixnum(0), Value::fixnum(9))));
+        assert_eq!(walk_entry(&mut heap, w), Ok((Value::fixnum(0), Value::fixnum(9))));
         set(&mut heap, t, Value::fixnum(7), Value::fixnum(7));
         assert_eq!(walk_next(&mut heap, w), Err(WALK_CHANGED));
-        assert_eq!(walk_entry(&heap, w), Err(WALK_CHANGED));
+        assert_eq!(walk_entry(&mut heap, w), Err(WALK_CHANGED));
         // A key deleted, and one missing deleted (no change).
         let w = walk(&mut heap, t);
         delete(&mut heap, t, Value::fixnum(42));

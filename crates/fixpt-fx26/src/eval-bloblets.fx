@@ -20,7 +20,7 @@
 (import values as-f32 as-f64 as-int as-other efail efail-expected ev-arg ev-eq? the-unit
         as-bytesv as-strv as-bytes as-sym as-str as-utf8)
 ;; Data as bytes (`eval-data.fx`).
-(import data ev-data!)
+(import data ev-data! ed-mapping->bytes ed-mapping-of)
 
 ;; How many `xs` there are.
 (define ev-vals-count (->* (vals) int)
@@ -331,6 +331,20 @@
                (lambda (xs)
                  (tagcase (make-directory (s xs 0))
                    (done u (ev-io-sum 'done)) (exists u (ev-io-sum 'exists))
+                   (failed e (ev-io-error e)))))
+        ;; A mapping's file (`TODO.md` §337, 5; `eval-data.fx`): read whole.
+        (prim! '%mapping->file
+               (lambda (xs)
+                 (let ((r (ed-mapping->bytes (ev-arg xs 0) (ev-arg xs 1))))
+                   (tagcase (as-other r "data")
+                     (o-bytes (b) (tagcase (write-file (s xs 2) b)
+                                    (done u (ev-io-sum 'done)) (failed e (ev-io-error e))))
+                     (else y r)))))
+        (prim! '%mmap-mapping-file
+               (lambda (xs)
+                 (tagcase (the (sumof (data (bytevectorof @v)) (failed io-error))
+                               (read-file (s xs 1)))
+                   (data b (ed-mapping-of (ev-arg xs 0) b))
                    (failed e (ev-io-error e)))))))))
 
 ;; Fingerprints, FNV-1a 64 (`TODO.md` §337, 4), as the runtime has them.

@@ -97,20 +97,39 @@ impl Checker {
         // `(data->bytes T x)` and `(bytes->data T b)` (`TODO.md` §337, 3),
         // read as `((proj %data->bytes T) '(0) x)`: their first operand
         // `T`'s data description, so.
-        let (what, data, usage) = match self.standard_ref(body).map(|s| self.interner.name(s).to_string()).as_deref() {
-            Some("%identity-of") => ("identity-of", false, "`(identity-of type)`"),
-            Some("%data->bytes") => ("data->bytes", true, "`(data->bytes type value)`"),
-            Some("%bytes->data") => ("bytes->data", true, "`(bytes->data type bytes)`"),
+        // A mapping's file (§337, 5), `((proj %mmap-mapping-file K V) '(0)
+        // path)`: the pair of `K`'s and `V`'s, `(7 k v)`.
+        let name = self.standard_ref(body).map(|s| self.interner.name(s).to_string());
+        // Each: its name, whether its description is data's, its shape, how
+        // many types and operands it has.
+        let (what, data, usage, types, operands) = match name.as_deref() {
+            Some("%identity-of") => ("identity-of", false, "`(identity-of type)`", 1, 1),
+            Some("%data->bytes") => ("data->bytes", true, "`(data->bytes type value)`", 1, 2),
+            Some("%bytes->data") => ("bytes->data", true, "`(bytes->data type bytes)`", 1, 2),
+            Some("%mmap-mapping-file") => ("mmap-mapping-file", true, "`(mmap-mapping-file key-type value-type path)`", 2, 2),
+            Some("%mapping->file") => ("mapping->file", true, "`(mapping->file key-type value-type mapping path)`", 2, 3),
             _ => return Ok(Vec::new()),
         };
-        let [D::Type(t)] = &ds[..] else { return Ok(Vec::new()) };
-        let t = self.resolve_selects(*t, span)?;
-        let arg = match (data, args) {
-            (false, [arg]) | (true, [arg, _]) => arg,
-            _ => return Err(FxError::at(span, usage)),
+        let mut ts = Vec::new();
+        for d in &ds {
+            let D::Type(t) = d else { return Ok(Vec::new()) };
+            ts.push(self.resolve_selects(*t, span)?);
+        }
+        if ts.len() != types {
+            return Ok(Vec::new());
+        }
+        let Some(arg) = args.first().filter(|_| args.len() == operands) else {
+            return Err(FxError::at(span, usage));
         };
         let mut walk = Walk { inside: Vec::new(), regions: Vec::new(), what, data };
-        let d = self.key_desc(t, t, &mut walk, span)?;
+        let mut parts = Vec::new();
+        for t in ts {
+            parts.push(self.key_desc(t, t, &mut walk, span)?);
+        }
+        let d = match <[Desc; 2]>::try_from(parts) {
+            Ok([k, v]) => Desc::Pair(Box::new(k), Box::new(v)),
+            Err(mut one) => one.pop().expect("one type"),
+        };
         let datum = self.desc_syn(&d, span);
         let Some(ty) = self.standard_datum() else { unreachable!("`datum` is standard") };
         self.arena.replace_exp(*arg, Exp::Quote { datum: crate::heap_syn::Form::new(datum), ty });

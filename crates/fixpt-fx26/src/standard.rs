@@ -733,6 +733,13 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // the first byte found wrong.
     ("%data->bytes", "(poly ((t type)) (subr pure (datum t) (sumof (data bytes) (cyclic unit) (gensym unit))))"),
     ("%bytes->data", "(poly ((t type)) (poly ((r region)) (subr (read r) (datum (bytesof r)) (sumof (data t) (bad int)))))"),
+    // A mapping whose table lives in a file (`TODO.md` §337, 5): `(mapping->file
+    // K V m path)` and `(mmap-mapping-file K V path)`, read as `((proj
+    // %mapping->file K V) 0 m path)`, the first operand the pair of `K`'s and
+    // `V`'s data descriptions (`keys.rs`). The mapping mapped is at `const`,
+    // which nothing writes; `bad`, the offset of its header's byte found wrong.
+    ("%mapping->file", "(poly ((k type) (v type)) (poly ((r region)) (subr (maxeff (io fs-write) (read r)) (datum (mapping k v r) string) (sumof (done unit) (cyclic unit) (gensym unit) (failed io-error)))))"),
+    ("%mmap-mapping-file", "(poly ((k type) (v type)) (subr (io fs-read) (datum string) (sumof (data (mapping k v const)) (bad int) (failed io-error))))"),
     // Two data at any regions, cyclic or not, the same tree (`TODO.md`
     // §321; `fixpt_runtime::equal::datum_equal`).
     ("equal?", "(poly ((r region) (s region)) (subr (maxeff (read r) (read s)) ((datumof r) (datumof s)) bool))"),

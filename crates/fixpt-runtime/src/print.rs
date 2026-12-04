@@ -309,6 +309,8 @@ fn put(
                 out.push_str(&format!("#<sum {}>", write_value(heap, tag)));
             } else if kind == "eqtable" {
                 out.push_str(&format!("#<mapping of {}>", crate::eqtable::count(heap, v)));
+            } else if kind == "mapped-table" {
+                out.push_str(&format!("#<mapping of {}>", crate::mapfile::count(heap, v)));
             } else if kind == "product" {
                 out.push_str(&format!("#<product of {}>", h.fields - 1));
             } else if h.kind == fixpt_heap::layout::cellular::KIND {

@@ -580,6 +580,7 @@ And from self-tagged floats (`docs/research/floats.md`, Q7).
 | utf8-slice (51)      | owner, start, end, count once known; a trailer |
 | bytes-slice (52)     | owner, start, end (elements); a trailer        |
 | str-slice (53)       | owner, start, end (elements); a trailer        |
+| mapped-table (54)    | a mapping's file's bytes, its description, its count (`mapfile`) |
 | flonum               | no fields, 8 bytes                             |
 | bignum               | a sign field, limbs as suffix                  |
 | code                 | constants and metadata, trailer, code          |

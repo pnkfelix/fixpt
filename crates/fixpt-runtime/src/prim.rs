@@ -1051,6 +1051,32 @@ fn stage_refused(rt: &mut Runtime, why: &str) -> Value {
 /// value found, or `Value::ABSENT`): `(sum some v)`, or the one `(sum none
 /// #u)`, kept in a global made the first time, so that a lookup that finds
 /// nothing allocates nothing.
+/// `key`'s value in mapped table `t` (`mapfile`), if it has one; a file
+/// found malformed fails the run.
+fn mapped_lookup(rt: &mut Runtime, t: Value, key: Value) -> Outcome<Option<Value>> {
+    match crate::mapfile::lookup(&mut rt.data_plans, &mut rt.heap, t, key) {
+        Ok(v) => Ok(v),
+        Err(why) => rt.fail(&why, &[]),
+    }
+}
+
+/// `key`'s value in mapping `t`, or `Value::ABSENT` (`eqtable::entry`).
+fn mapping_entry(rt: &mut Runtime, t: Value, key: Value) -> Outcome<Value> {
+    if crate::mapfile::is_mapped(&rt.heap, t) {
+        return Ok(mapped_lookup(rt, t, key)?.unwrap_or(Value::ABSENT));
+    }
+    Ok(crate::eqtable::entry(&mut rt.heap, t, key))
+}
+
+/// That mapping `t` is not one read from a file, which nothing writes: its
+/// type is at `const`, so this never fails a checked program.
+fn unwritten(rt: &mut Runtime, t: Value) -> Outcome<()> {
+    if crate::mapfile::is_mapped(&rt.heap, t) {
+        return rt.fail("a mapping read from a file is never written", &[]);
+    }
+    Ok(())
+}
+
 fn mapping_entry_sum(rt: &mut Runtime, e: Value) -> Value {
     if e != Value::ABSENT {
         return fx26_sum(rt, "some", e);
@@ -2155,14 +2181,36 @@ prims! {
     // tables, keyed as their description says (`TODO.md` §317).
     "%fx26-address-identity", 0, Some(0), simple!(|_rt, _a| Ok(Value::fixnum(0)));
     "%fx26-make-eqtable", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::make(&mut rt.heap, a[0], false)));
-    "%fx26-eqtable-ref", 3, Some(3), simple!(|rt, a| Ok(crate::eqtable::get(&mut rt.heap, a[0], a[1], a[2])));
-    "%fx26-eqtable-has?", 2, Some(2), simple!(|rt, a| Ok(Value::boolean(crate::eqtable::has(&mut rt.heap, a[0], a[1]))));
-    "%fx26-eqtable-count", 1, Some(1), simple!(|rt, a| Ok(Value::fixnum(crate::eqtable::count(&rt.heap, a[0]))));
+    // Each read of a mapping read from a file is its own (`mapfile`); a
+    // write of one its type refuses (`const`), and the runtime too.
+    "%fx26-eqtable-ref", 3, Some(3), simple!(|rt, a| {
+        if crate::mapfile::is_mapped(&rt.heap, a[0]) {
+            return Ok(mapped_lookup(rt, a[0], a[1])?.unwrap_or(a[2]));
+        }
+        Ok(crate::eqtable::get(&mut rt.heap, a[0], a[1], a[2]))
+    });
+    "%fx26-eqtable-has?", 2, Some(2), simple!(|rt, a| {
+        if crate::mapfile::is_mapped(&rt.heap, a[0]) {
+            return match crate::mapfile::has(&mut rt.data_plans, &rt.heap, a[0], a[1]) {
+                Ok(b) => Ok(Value::boolean(b)),
+                Err(why) => rt.fail(&why, &[]),
+            };
+        }
+        Ok(Value::boolean(crate::eqtable::has(&mut rt.heap, a[0], a[1])))
+    });
+    "%fx26-eqtable-count", 1, Some(1), simple!(|rt, a| {
+        if crate::mapfile::is_mapped(&rt.heap, a[0]) {
+            return Ok(Value::fixnum(crate::mapfile::count(&rt.heap, a[0])));
+        }
+        Ok(Value::fixnum(crate::eqtable::count(&rt.heap, a[0])))
+    });
     "%fx26-eqtable-set!", 3, Some(3), simple!(|rt, a| {
+        unwritten(rt, a[0])?;
         crate::eqtable::set(&mut rt.heap, a[0], a[1], a[2]);
         Ok(Value::UNIT)
     });
     "%fx26-eqtable-delete!", 2, Some(2), simple!(|rt, a| {
+        unwritten(rt, a[0])?;
         crate::eqtable::delete(&mut rt.heap, a[0], a[1]);
         Ok(Value::UNIT)
     });
@@ -2172,10 +2220,10 @@ prims! {
     // tag, its payload, and the sum, for an `else` that binds it. And a
     // mapping emptied.
     "%fx26-mapping-lookup", 2, Some(2), simple!(|rt, a| {
-        let e = crate::eqtable::entry(&mut rt.heap, a[0], a[1]);
+        let e = mapping_entry(rt, a[0], a[1])?;
         Ok(mapping_entry_sum(rt, e))
     });
-    "%fx26-mapping-entry", 2, Some(2), simple!(|rt, a| Ok(crate::eqtable::entry(&mut rt.heap, a[0], a[1])));
+    "%fx26-mapping-entry", 2, Some(2), simple!(|rt, a| mapping_entry(rt, a[0], a[1]));
     "%fx26-mapping-entry-tag", 1, Some(1), simple!(|rt, a| Ok(rt.heap.intern(if a[0] == Value::ABSENT { "none" } else { "some" })));
     "%fx26-mapping-entry-payload", 1, Some(1), simple!(|_rt, a| Ok(if a[0] == Value::ABSENT { Value::UNIT } else { a[0] }));
     "%fx26-mapping-entry-sum", 1, Some(1), simple!(|rt, a| Ok(mapping_entry_sum(rt, a[0])));
@@ -2183,10 +2231,12 @@ prims! {
     // new value written to the entry if it is still the mapping's, else set.
     "%fx26-mapping-entry-value", 2, Some(2), simple!(|_rt, a| Ok(if a[0] == Value::ABSENT { a[1] } else { a[0] }));
     "%fx26-mapping-entry-set!", 4, Some(4), simple!(|rt, a| {
+        unwritten(rt, a[0])?;
         crate::eqtable::entry_set(&mut rt.heap, a[0], a[1], a[2], a[3]);
         Ok(Value::UNIT)
     });
     "%fx26-mapping-clear!", 1, Some(1), simple!(|rt, a| {
+        unwritten(rt, a[0])?;
         crate::eqtable::clear(&mut rt.heap, a[0]);
         Ok(Value::UNIT)
     });
@@ -2204,11 +2254,11 @@ prims! {
         Ok(more) => Ok(Value::boolean(more)),
         Err(why) => rt.fail(why, &[]),
     });
-    "%fx26-mapping-walk-key", 1, Some(1), simple!(|rt, a| match crate::eqtable::walk_entry(&rt.heap, a[0]) {
+    "%fx26-mapping-walk-key", 1, Some(1), simple!(|rt, a| match crate::eqtable::walk_entry(&mut rt.heap, a[0]) {
         Ok((k, _)) => Ok(k),
         Err(why) => rt.fail(why, &[]),
     });
-    "%fx26-mapping-walk-value", 1, Some(1), simple!(|rt, a| match crate::eqtable::walk_entry(&rt.heap, a[0]) {
+    "%fx26-mapping-walk-value", 1, Some(1), simple!(|rt, a| match crate::eqtable::walk_entry(&mut rt.heap, a[0]) {
         Ok((_, v)) => Ok(v),
         Err(why) => rt.fail(why, &[]),
     });
@@ -3827,19 +3877,10 @@ prims! {
     // that cannot be mapped, read whole, as `read-file` reads it.
     "%fx26-mmap-file", 1, Some(1), simple!(|rt, a| {
         let path = get_string(rt, a[0])?;
-        let mapped = match crate::world::map_regular_file(&path) {
-            Ok(m) => m,
-            Err(e) => return Ok(fx26_io_result(rt, Err(e))),
-        };
-        let bv = match (mapped.len() >= MAP_FILE_LEAST).then(|| rt.heap.map_bytes(&mapped)).flatten() {
-            Some(bv) => bv,
-            None => {
-                let bv = rt.heap.make_bytevector(&mapped);
-                rt.heap.freeze_bloblet(bv, false, true);
-                bv
-            }
-        };
-        Ok(fx26_sum(rt, "data", bv))
+        match mapped_file(rt, &path) {
+            Ok(bv) => Ok(fx26_sum(rt, "data", bv)),
+            Err(e) => Ok(fx26_io_result(rt, Err(e))),
+        }
     });
     // Files appended to, renamed, deleted, and directories made (`TODO.md`
     // §337, 6; kayak's), so that a program starts no `rm` or `mkdir`.
@@ -3892,7 +3933,7 @@ prims! {
     // Data as bytes (`TODO.md` §337, 3; `data.rs`): the type's data
     // description, a constant the checkers made, first.
     "%fx26-data->bytes", 2, Some(2), simple!(|rt, a| {
-        let plan = match crate::data::Plan::of(&rt.heap, a[0]) {
+        let plan = match rt.data_plans.get(&rt.heap, a[0]) {
             Ok(p) => p,
             Err(why) => return rt.fail(&why, &[]),
         };
@@ -3913,8 +3954,37 @@ prims! {
         if !rt.heap.is_a(a[0], ObjType::Symbol) { return rt.type_error("a symbol", a[0]); }
         Ok(Value::boolean(rt.heap.gensym_parts(a[0]).is_some()))
     });
+    // A mapping whose table lives in a file (`TODO.md` §337, 5; `mapfile`):
+    // written, the keys' and values' description first; mapped, its header
+    // checked and nothing more read.
+    "%fx26-mapping->file", 3, Some(3), simple!(|rt, a| {
+        let path = get_string(rt, a[2])?;
+        match crate::mapfile::write(&mut rt.data_plans, &mut rt.heap, a[0], a[1]) {
+            Ok(Ok(bytes)) => {
+                // Replaced as `write-file` replaces, by a rename: a program
+                // that has the old file mapped keeps it.
+                let r = crate::world::replace_file(&path, &bytes, crate::world::Flush::Durable);
+                Ok(fx26_io_result(rt, r))
+            }
+            Ok(Err(crate::data::Unwritable::Cyclic)) => Ok(fx26_sum(rt, "cyclic", Value::UNIT)),
+            Ok(Err(crate::data::Unwritable::Gensym)) => Ok(fx26_sum(rt, "gensym", Value::UNIT)),
+            Err(why) => rt.fail(&why, &[]),
+        }
+    });
+    "%fx26-mmap-mapping-file", 2, Some(2), simple!(|rt, a| {
+        let path = get_string(rt, a[1])?;
+        let bv = match mapped_file(rt, &path) {
+            Ok(bv) => bv,
+            Err(e) => return Ok(fx26_io_result(rt, Err(e))),
+        };
+        match crate::mapfile::open(&mut rt.data_plans, &mut rt.heap, a[0], bv) {
+            Ok(Ok(t)) => Ok(fx26_sum(rt, "data", t)),
+            Ok(Err(k)) => Ok(fx26_sum(rt, "bad", Value::fixnum(k as i64))),
+            Err(why) => rt.fail(&why, &[]),
+        }
+    });
     "%fx26-bytes->data", 2, Some(2), simple!(|rt, a| {
-        let plan = match crate::data::Plan::of(&rt.heap, a[0]) {
+        let plan = match rt.data_plans.get(&rt.heap, a[0]) {
             Ok(p) => p,
             Err(why) => return rt.fail(&why, &[]),
         };
@@ -3945,6 +4015,20 @@ fn fx26_io_either(rt: &mut Runtime, r: std::io::Result<bool>, no: &str) -> Value
         Ok(false) => fx26_sum(rt, no, Value::UNIT),
         Err(e) => fx26_io_result(rt, Err(e)),
     }
+}
+
+/// Regular file `path` as a frozen bytevector: mapped where it is large
+/// enough (`Heap::map_bytes`), read where it is not.
+fn mapped_file(rt: &mut Runtime, path: &str) -> std::io::Result<Value> {
+    let mapped = crate::world::map_regular_file(path)?;
+    Ok(match (mapped.len() >= MAP_FILE_LEAST).then(|| rt.heap.map_bytes(&mapped)).flatten() {
+        Some(bv) => bv,
+        None => {
+            let bv = rt.heap.make_bytevector(&mapped);
+            rt.heap.freeze_bloblet(bv, false, true);
+            bv
+        }
+    })
 }
 
 /// The least a file `mmap-file` maps, in bytes: a chunk of the heap's

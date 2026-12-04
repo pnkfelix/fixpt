@@ -34,6 +34,7 @@ pub mod disasm;
 pub mod eqtable;
 pub mod equal;
 pub mod literal;
+pub mod mapfile;
 pub mod error;
 pub mod evidence;
 pub mod host;
