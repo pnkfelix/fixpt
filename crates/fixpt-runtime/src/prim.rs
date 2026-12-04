@@ -3780,6 +3780,19 @@ prims! {
         rt.heap.set_flat_bits(a[0], i, bits);
         Ok(Value::UNIT)
     });
+    // A bytevector that never moves while it lives (`TODO.md` §336, B:
+    // `Heap::make_pinned_bytevector`), its length and its byte as
+    // `make-bytevector`'s.
+    "make-pinned-bytevector", 1, Some(2), simple!(|rt, a| {
+        let n = int(rt, a[0])?;
+        if n < 0 { return rt.fail("bytevector length must be non-negative", &[a[0]]); }
+        let fill = if a.len() > 1 { int(rt, a[1])? } else { 0 };
+        if !(0..=255).contains(&fill) { return rt.fail("byte out of range", &[a[1]]); }
+        if (n as u64).div_ceil(8) + 1 > fixpt_heap::layout::H_BYTES.max() / 8 {
+            return rt.fail("bytevector length too large", &[a[0]]);
+        }
+        Ok(rt.heap.make_pinned_bytevector(n as usize, fill as u8))
+    });
 }
 
 /// A session's fields past those `fixpt-fx26` keeps: its directory (a

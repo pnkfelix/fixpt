@@ -111,27 +111,42 @@ pub const WEAK_DEAD: Value = Value::fixnum_wrapping(-1);
 /// nursery, if `minor`): each of `weak` that pointed there moved on to its
 /// object's new place, or, if the object was not copied, [`WEAK_DEAD`].
 /// Before `from` is reused, while its forwarding pointers are there.
-fn update_weak(mem: &[u64], base: usize, weak: &mut [Value], from: usize, minor: bool) {
+fn update_weak(mem: &[u64], base: usize, weak: &mut [Value], from: usize, minor: bool, large: Option<LargeMarks>) {
     for w in weak.iter_mut() {
-        *w = weak_moved(mem, base, *w, from, minor);
+        *w = weak_moved(mem, base, *w, from, minor, large);
     }
 }
+
+/// A full collection's large objects, a reap's or pinned: each chunk of
+/// one with where its run starts (`Regions::large_of`), and the runs it
+/// reached. A run it did not reach is given back after it, so a weak
+/// reference into one is dead.
+type LargeMarks<'a> = (&'a HashMap<usize, usize>, &'a HashSet<usize>);
 
 /// What weak reference `w` is after the collection: where its object went,
 /// [`WEAK_DEAD`] if it was not copied, or `w` itself if it is not a
 /// reference or its object did not move.
-fn weak_moved(mem: &[u64], base: usize, w: Value, from: usize, minor: bool) -> Value {
+fn weak_moved(mem: &[u64], base: usize, w: Value, from: usize, minor: bool, large: Option<LargeMarks>) -> Value {
     if !w.is_ref() {
         return w;
     }
     // A suffix ref: as its owner, with its offset kept.
     if w.is_suffix_ref() {
-        let o = weak_moved(mem, base, Value::bloblet(w.owner() + base), from, minor);
+        let o = weak_moved(mem, base, Value::bloblet(w.owner() + base), from, minor, large);
         return if o == WEAK_DEAD { o } else { rebuilt(base, w, o) };
     }
     let i = w.index() - base;
     let moving = young::is_young(i) || (!minor && (from..from + MAX_SEMI_WORDS).contains(&i));
     if !moving {
+        // A large object's run not reached: given back after this.
+        if let Some((large_of, marks)) = large
+            && (REAP_BASE..REAP_BASE + REAP_WORDS).contains(&i)
+        {
+            let within = if w.is_pair() { i } else { i - 1 };
+            if large_of.get(&(within & !(regions::CHUNK_WORDS - 1))).is_some_and(|start| !marks.contains(start)) {
+                return WEAK_DEAD;
+            }
+        }
         return w;
     }
     if w.is_pair() {
@@ -154,9 +169,9 @@ fn rebuilt(base: usize, r: Value, owner: Value) -> Value {
 /// After a collection: each weak pair's car (`weak_pairs`, by main header,
 /// found by the scan) moved on with its referent, or cleared to
 /// [`WEAK_DEAD`].
-fn update_weak_pairs(mem: &mut [u64], base: usize, weak_pairs: &[usize], from: usize, minor: bool) {
+fn update_weak_pairs(mem: &mut [u64], base: usize, weak_pairs: &[usize], from: usize, minor: bool, large: Option<LargeMarks>) {
     for &main in weak_pairs {
-        mem[main + 1] = weak_moved(mem, base, Value(mem[main + 1]), from, minor).raw();
+        mem[main + 1] = weak_moved(mem, base, Value(mem[main + 1]), from, minor, large).raw();
     }
 }
 
@@ -1604,6 +1619,40 @@ impl Heap {
         }
         o
     }
+    /// A bytevector of `n` copies of `fill` that never moves while it lives
+    /// (`TODO.md` §336, the user's B): laid out as any bytevector, so every
+    /// operation on one takes it, but in a run of the reaps' chunks of its
+    /// own, which a full collection marks where it is when it reaches it
+    /// and gives back when it does not; a minor collection never does. For
+    /// a buffer something outside the heap holds by its address (a
+    /// syscall, the kernel's asynchronous I/O). Its run is at least a
+    /// chunk, 64 KiB.
+    pub fn make_pinned_bytevector(&mut self, n: usize, fill: u8) -> Value {
+        let words = 1 + n.div_ceil(8);
+        assert!(words as u64 * 8 <= layout::H_BYTES.max(), "an object's suffix is limited to 4 GiB");
+        let start = self.regions.pinned_object(1 + words);
+        self.set_word(start, make_header(ObjType::Bytevector as u8, 0, words * 8));
+        self.set_word(start + 1, n as u64);
+        let pattern = u64::from_le_bytes([fill; 8]);
+        let mem = self.mem.words_mut();
+        mem[start + 2..start + 1 + words].fill(pattern);
+        if n % 8 != 0 {
+            // The last word's bytes past the end are 0, as `make_bytevector`
+            // leaves them.
+            mem[start + words] = pattern & ((1u64 << (n % 8 * 8)) - 1);
+        }
+        self.blob_v(start + 1)
+    }
+
+    /// Whether `v` is a pinned object ([`make_pinned_bytevector`](Heap::make_pinned_bytevector)):
+    /// one that never moves while it lives.
+    pub fn is_pinned(&self, v: Value) -> bool {
+        v.is_bloblet() && !v.is_suffix_ref() && {
+            let i = self.ix(v) - 1;
+            self.regions.pinned.iter().any(|&(start, end)| (start..end).contains(&i))
+        }
+    }
+
     #[inline]
     pub fn bytevector_len(&self, o: Value) -> usize {
         debug_assert!(self.is_a(o, ObjType::Bytevector));
@@ -3251,9 +3300,10 @@ impl Heap {
                 break;
             }
         }
-        update_weak(mem, self.base, &mut self.weak, from, false);
-        update_weak_pairs(mem, self.base, &c.weak_pairs, from, false);
-        let survived: Vec<Value> = weak_symbols.iter().map(|&(_, s, _)| weak_moved(mem, self.base, s, from, false)).collect();
+        let large = Some((&c.regions.large_of, &c.large_marks));
+        update_weak(mem, self.base, &mut self.weak, from, false, large);
+        update_weak_pairs(mem, self.base, &c.weak_pairs, from, false, large);
+        let survived: Vec<Value> = weak_symbols.iter().map(|&(_, s, _)| weak_moved(mem, self.base, s, from, false, large)).collect();
         // The code area's bloblets never move, so the update above keeps a
         // weak reference to one; one not found live is swept just below (in
         // a code collection: no other knows what is live there).
@@ -3282,6 +3332,11 @@ impl Heap {
         // Ended reaps' chunks no reference was found into may be reused;
         // the rest wait for a collection that finds none.
         self.regions.quarantine_ends(&marked);
+        // The heap's pinned objects not reached given back; the rest stay
+        // where they are.
+        let (kept, dead): (Vec<(usize, usize)>, Vec<(usize, usize)>) = std::mem::take(&mut self.regions.pinned).into_iter().partition(|(start, _)| large_marks.contains(start));
+        self.large_runs_given_back(dead);
+        self.regions.pinned = kept;
 
         // Each reap's old chunks given back, its new ones in their place:
         // the last is its current chunk, which machine code allocates in.
@@ -3291,14 +3346,7 @@ impl Heap {
             }
             // Its large objects not reached given back; the rest stay.
             let (kept, dead): (Vec<(usize, usize)>, Vec<(usize, usize)>) = std::mem::take(&mut self.regions.large[h]).into_iter().partition(|(start, _)| large_marks.contains(start));
-            for (start, end) in dead {
-                let k = (end - start).div_ceil(regions::CHUNK_WORDS);
-                self.mem.release(start..start + k * regions::CHUNK_WORDS);
-                for i in 0..k {
-                    self.regions.large_of.remove(&(start + i * regions::CHUNK_WORDS));
-                }
-                self.regions.reap_run_free(start, k);
-            }
+            self.large_runs_given_back(dead);
             self.regions.large[h] = kept;
             let old: Vec<(usize, usize)> = self.regions.chunks_of(h).collect();
             let old_current = self.regions.current(h).map_or(0, |(start, fill)| fill - start);
@@ -3603,6 +3651,20 @@ impl Heap {
         let new_main = dst + head.pre;
         mem[main] = Value::forward(new_main).raw();
         new_main
+    }
+
+    /// Large objects' runs, a reap's or pinned, `(start, end)`, that a full
+    /// collection did not reach: their pages given back to the system, and
+    /// the runs to reuse.
+    fn large_runs_given_back(&mut self, dead: Vec<(usize, usize)>) {
+        for (start, end) in dead {
+            let k = (end - start).div_ceil(regions::CHUNK_WORDS);
+            self.mem.release(start..start + k * regions::CHUNK_WORDS);
+            for i in 0..k {
+                self.regions.large_of.remove(&(start + i * regions::CHUNK_WORDS));
+            }
+            self.regions.reap_run_free(start, k);
+        }
     }
 
     // ------------------------------------------------------- image support

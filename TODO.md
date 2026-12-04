@@ -10427,3 +10427,25 @@ filed before:
 Said back to Heist (for their file, not written there): 41's gap is its
 hash's locality (§325), 51 has `flatarrayof`, 46 is one thread, 26's and
 39's "Stands" contradict their fixes.
+
+## 336. Raw bytes in an arena: `rmake-bytevector`, and a place's end that waits for the kernel (the user's, 2026-12-04: "make a todo to add A")
+
+A `letrena` place never moves (its chunks are roots, never copied), so a
+bytevector made in one would hold still for as long as the place lives:
+a buffer a syscall or an asynchronous read may hold, and raw bytes the
+collector never reads. Not yet: `rmake-bytevector` (`fx26.md`,
+"Bytevectors": "Not yet: a bytevector in a place"), nor a flat array in a
+place. For a buffer the kernel holds (io_uring), a place's end, however
+the body ends, must first cancel each operation still pending on it and
+wait for the kernel to say so, or the kernel writes into chunks given
+back. The region checking keeps an operation's handle in the body, but
+not the body from ending while one is in flight. Chosen instead for now
+(the user's, the same day): buffers outside the heap's copying spaces,
+freed by the collector, a pending operation a root of its buffer (B);
+this is A, for later. **B done (2026-12-04):** `make-pinned-bytevector`,
+a bytevector laid out as any is, in a run of the reaps' chunks of its own
+(`Heap::make_pinned_bytevector`, `Regions::pinned`), marked where it is
+by a full collection as a reap's large object is and given back when not
+reached; a weak reference into a large object's run not reached is now
+cleared (a reap's too, which was kept dangling). No pending operation
+roots one yet: there is no asynchronous I/O to hold one.

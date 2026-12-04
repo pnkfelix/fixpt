@@ -45,6 +45,11 @@
 //! table machine code reads (`REGION_SLOTS`) has its current chunk kept
 //! where only the Rust side sees it, and machine code calls in for it.
 //! An area used up is the heap being full: an error, not a fallback.
+//!
+//! The heap's pinned objects (`Heap::make_pinned_bytevector`, `TODO.md`
+//! §336) are large objects of the reaps' area that no region owns: each
+//! in a run of its own, marked where it is, given back when a full
+//! collection does not reach it.
 
 use super::{Heap, ARENA_BASE, ARENA_WORDS, REAP_BASE, REAP_WORDS};
 use crate::{HashMap, HashSet};
@@ -114,6 +119,12 @@ pub(super) struct Regions {
     pub(super) target: Option<usize>,
     /// Words allocated in regions ended, and in chunks filled.
     pub(super) words: u64,
+    /// The heap's pinned objects (`Heap::make_pinned_bytevector`), each in
+    /// a run of the reaps' chunks of its own, as `(start, end)`: a reap's
+    /// large objects in all but owner, the heap theirs, which never ends.
+    /// Marked where they are when a full collection reaches them, the rest
+    /// given back; never moved.
+    pub(super) pinned: Vec<(usize, usize)>,
 }
 
 impl Regions {
@@ -141,6 +152,7 @@ impl Regions {
             reap_taken: 0,
             target: None,
             words: 0,
+            pinned: Vec::new(),
         }
     }
 
@@ -248,6 +260,28 @@ impl Regions {
         };
         self.large[h].push((start, start + n));
         self.words += n as u64;
+        start
+    }
+
+    /// A pinned object of `n` words: a run of the reaps' chunks of its own,
+    /// on the heap's list (`pinned`), its chunks found as a reap's large
+    /// object's are (`large_of`), so that a full collection marks it where
+    /// it is.
+    pub(super) fn pinned_object(&mut self, n: usize) -> usize {
+        let k = n.div_ceil(CHUNK_WORDS);
+        // One chunk: one given back alone first (`reap_run_free`).
+        let start = match k {
+            1 => self.reap_free.pop(),
+            _ => None,
+        };
+        let start = start
+            .or_else(|| Self::run_in(&mut self.reap_large_free, &mut self.reap_fresh, REAP_BASE + REAP_WORDS, k))
+            .unwrap_or_else(|| panic!("the reaps' area is full: {REAP_WORDS} words"));
+        self.reap_taken += k * CHUNK_WORDS;
+        for i in 0..k {
+            self.large_of.insert(start + i * CHUNK_WORDS, start);
+        }
+        self.pinned.push((start, start + n));
         start
     }
 

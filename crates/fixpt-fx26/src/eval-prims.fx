@@ -337,6 +337,8 @@
           (made (lambda ((b (bytevectorof @v))) (the val (o-bytes b)))))
       (begin
         (prim! 'make-bytevector (lambda (xs) (made (make-bytevector (n xs 0) (int->u8 (n xs 1))))))
+        (prim! 'make-pinned-bytevector
+               (lambda (xs) (made (make-pinned-bytevector (n xs 0) (int->u8 (n xs 1))))))
         (prim! 'bytevector-length (lambda (xs) (bytevector-length (b xs 0))))
         (prim! 'bytevector-u8-ref (lambda (xs) (u8->int (bytevector-u8-ref (b xs 0) (n xs 1)))))
         (prim! 'datum-bytevector-length (lambda (xs) (bytevector-length (b xs 0))))

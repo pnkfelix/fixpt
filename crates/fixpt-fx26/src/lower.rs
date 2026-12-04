@@ -264,6 +264,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("write-file", "%fx26-write-file", true),
     ("write-file-unflushed", "%fx26-write-file-unflushed", true),
     ("make-bytevector", "make-bytevector", true),
+    ("make-pinned-bytevector", "make-pinned-bytevector", true),
     ("bytevector-length", "bytevector-length", true),
     ("bytevector-u8-ref", "bytevector-u8-ref", true),
     ("bytevector-u8-set!", "%fx26-bytevector-u8-set!", true),

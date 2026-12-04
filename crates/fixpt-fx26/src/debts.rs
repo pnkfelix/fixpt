@@ -147,7 +147,7 @@ impl Walk<'_> {
                 }
             }
             // A length below 0 fails: none of a `nat`, or a literal.
-            "make-array" | "make-bytevector" => {
+            "make-array" | "make-bytevector" | "make-pinned-bytevector" => {
                 let literal = args.first().is_some_and(|a| matches!(self.c.arena.exp_at(under(self.c, *a)), Exp::Int(k) if *k >= 0));
                 if literal || self.operand(e, 0, |t| matches!(t, Ty::Nat(_))) {
                     Debt::Discharged

@@ -534,6 +534,7 @@
       ((22)
        (case n
          (("%stage-eval-directory!") "%fx26-stage-directory!")
+         (("make-pinned-bytevector") "make-pinned-bytevector")
          (("datum-list->bytevector") "%fx26-bytevector")
          (else "")))
       ((23)

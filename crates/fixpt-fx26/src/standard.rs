@@ -391,6 +391,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // arrays are; R7RS's names. `bytevector-copy` takes a start and an end,
     // `bytevector-copy!` R7RS's `to at from start end`.
     ("make-bytevector", "(poly ((r region)) (subr (alloc r) (int u8) (bytevectorof r)))"),
+    // One that never moves while it lives (`TODO.md` §336): for a buffer
+    // something outside the heap holds by its address.
+    ("make-pinned-bytevector", "(poly ((r region)) (subr (alloc r) (int u8) (bytevectorof r)))"),
     ("bytevector-length", "(poly ((r region)) (subr pure ((bytevectorof r)) nat))"),
     ("bytevector-u8-ref", "(poly ((r region)) (subr (read r) ((bytevectorof r) int) u8))"),
     ("bytevector-u8-set!", "(poly ((r region)) (subr (write r) ((bytevectorof r) int u8) unit))"),
