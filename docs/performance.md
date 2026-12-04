@@ -2908,9 +2908,10 @@ three, start included, native convention (`fx-regs-rsjit-nativecc`;
 | the same, `i64`              |                 |                  0.53 s  | 0.420 s |
 
 `i64` stays behind the array: its conversions (`int->i64`, `i64->int`),
-not the access. Heist's file as written runs in the cellular convention
-(its `go`'s effect leaves out the globals it reads), where these are
-call-outs that never collect, 0.350 s against the array's 0.385.
+not the access. (A `go` that took the cellular convention, said while
+this was being built, was the half-built compiler's: Heist's `go` leaves
+its global reads out of its written effect, as a program's top-level
+procedure may, the checker adding them, and runs natively.)
 
 The same shapes with symbol labels (the default key, the tag a byte
 indexing the owner's fields): 36.0 ms while `blobref-variant!` searched
