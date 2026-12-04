@@ -674,6 +674,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // (`TODO.md` §292): its own effect, so no compiler makes two of one
     // call, or one of two.
     ("gensym", "(subr gensym (string symbol) symbol)"),
+    // Whether a symbol is one `gensym` made: pure, as which it is never
+    // changes (the user's, 2026-12-04).
+    ("gensym?", "(subr pure (symbol) bool)"),
     ("symbol->string", "(subr pure (symbol) string)"),
     ("symbol=?", "(subr pure (symbol symbol) bool)"),
     // Keywords, `#:name` (`docs/fx26.md`, "Keywords"): the keyword of a

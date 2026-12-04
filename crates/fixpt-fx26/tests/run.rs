@@ -277,7 +277,7 @@ fn fixed_width_literals_run() {
 /// checkers alike.
 #[test]
 fn a_gensym_is_itself_alone_and_making_one_is_an_effect() {
-    assert_eq!(run(include_str!("programs/run/gensym.fx")), "(#t #f #f #t #t #t)");
+    assert_eq!(run(include_str!("programs/run/gensym.fx")), "(#t #f #f #t #t #t #t #f #f)");
     let mut s = Fx26Session::lowering(Backend::Bytecode).expect("starts");
     let refused = s.run_program("(define f (subr pure (symbol) symbol) (lambda (x) (gensym \"g\" x)))");
     let e = refused.err().map(|e| e.message.to_string()).unwrap_or_default();

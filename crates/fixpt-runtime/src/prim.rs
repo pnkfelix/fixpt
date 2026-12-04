@@ -3907,6 +3907,12 @@ prims! {
             Err(why) => rt.fail(&why, &[a[1]]),
         }
     });
+    // Whether a symbol was made by `gensym` (the user's, 2026-12-04), so
+    // that a program need not compare it with the symbol of its name.
+    "%fx26-gensym?", 1, Some(1), simple!(|rt, a| {
+        if !rt.heap.is_a(a[0], ObjType::Symbol) { return rt.type_error("a symbol", a[0]); }
+        Ok(Value::boolean(rt.heap.gensym_parts(a[0]).is_some()))
+    });
     "%fx26-bytes->data", 2, Some(2), simple!(|rt, a| {
         let plan = match crate::data::Plan::of(&rt.heap, a[0]) {
             Ok(p) => p,

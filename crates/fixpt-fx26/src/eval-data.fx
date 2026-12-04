@@ -237,7 +237,7 @@
 ;; A symbol's name, with tag `tag`; a gensym noted.
 (define ed-name-of (->* (ed-st int symbol ints) ints)
   (lambda (st tag s out)
-    (begin (if (eq? s (string->symbol (symbol->string s))) #u (ed-gensym! st))
+    (begin (if (gensym? s) (ed-gensym! st) #u)
            (ed-text tag (ed-text-bytes (symbol->string s)) out))))
 ;; `v` written as `d` (names `ns`) describes it.
 (define ed-put (->* (ed-st val dnames val) unit)

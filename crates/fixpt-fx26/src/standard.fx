@@ -209,6 +209,7 @@
          (("reverse") "reverse")
          (("char<=?") "%fx26-char<=?")
          (("char>=?") "%fx26-char>=?")
+         (("gensym?") "%fx26-gensym?")
          (("eqv-by?") "%fx26-eqv-by?")
          (else "")))
       ((8)
