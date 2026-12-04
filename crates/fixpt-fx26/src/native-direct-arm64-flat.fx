@@ -146,6 +146,93 @@
                           (ada-e (arm-str-w4 d-x13 d-x15 d-x14))))))
         (ada-imm d-result d-unit)))))
 
+;; A multi-byte integer of bytes (`TODO.md` §337, 1) of code `code`: its
+;; width in bytes; whether signed; whether big-endian.
+(define adf-byte-int-width (subr pure (int) int)
+  (lambda (code) (let ((k (modulo code 4))) (cond ((= k 1) 2) ((= k 2) 4) (else 8)))))
+(define adf-byte-int-signed? (subr pure (int) bool) (lambda (code) (>= (modulo code 8) 4)))
+(define adf-byte-int-big? (subr pure (int) bool) (lambda (code) (>= code 8)))
+;; Where one of code `code` is, at byte `y` of bytes counted in X14: X15
+;; the index; to `slow` unless `y` is a fixnum and all of it is within them
+;; (`direct.rs`'s `byte_int_at`). Uses X13.
+(define adf-byte-int-at (subr da-assembles (int int int) unit)
+  (lambda (code y slow)
+    (begin
+      (ada-e (arm-tst-low y 3))
+      (ada-bc ada-c-ne slow)
+      (ada-e (arm-asr-imm d-x15 y 3))
+      (adf-cmp d-x15 d-x14)
+      (ada-bc ada-c-hs slow)
+      (ada-e (arm-add-imm d-x13 d-x15 (adf-byte-int-width code)))
+      (adf-cmp d-x13 d-x14)
+      (ada-bc ada-c-hi slow))))
+;; The read of `%fx26-bytevector-int-ref-at` and `%fx26-bytes-int-ref-at`,
+;; the bytes counted in X14 from `base` (`byte_int_read`): loaded
+;; zero-extended, reversed for big-endian and brought down, sign-extended
+;; for a signed one, made a fixnum into `RESULT`; to `slow` where it is not
+;; all within them, or a 64-bit one is past a fixnum.
+(define adf-byte-int-read (subr da-assembles (int int int int) unit)
+  (lambda (code y base slow)
+    (let* ((w (adf-byte-int-width code)) (signed (adf-byte-int-signed? code))
+           (shift (- 64 (* 8 w))))
+      (begin
+        (adf-byte-int-at code y slow)
+        (ada-e (arm-add d-x13 base d-x15))
+        (cond ((= w 2) (ada-e (arm-ldurh d-x13 d-x13 4)))
+              ((= w 4) (ada-e (arm-ldur-w d-x13 d-x13 4)))
+              (else (ada-e (arm-ldur d-x13 d-x13 4))))
+        (cond ((adf-byte-int-big? code)
+               (begin (ada-e (arm-rev d-x13 d-x13))
+                      (cond ((= shift 0) #u)
+                            (signed (ada-e (arm-asr-imm d-x13 d-x13 shift)))
+                            (else (ada-e (arm-lsr-imm d-x13 d-x13 shift))))))
+              ((and signed (> shift 0))
+               (begin (ada-e (arm-lsl-imm d-x13 d-x13 shift))
+                      (ada-e (arm-asr-imm d-x13 d-x13 shift))))
+              (else #u))
+        (cond ((< w 8) (ada-e (arm-lsl-imm d-result d-x13 3)))
+              (signed (begin (ada-e (arm-lsl-imm d-x14 d-x13 3))
+                             (ada-e (arm-asr-imm d-x15 d-x14 3))
+                             (adf-cmp d-x15 d-x13)
+                             (ada-bc ada-c-ne slow)
+                             (ada-mov d-result d-x14)))
+              (else (begin (ada-e (arm-lsr-imm d-x15 d-x13 60))
+                           (adf-cmp-imm d-x15 0)
+                           (ada-bc ada-c-ne slow)
+                           (ada-e (arm-lsl-imm d-result d-x13 3)))))))))
+;; `%fx26-bytevector-int-set-at!` of the bytevector in `RESULT` at `y` to
+;; `v`, the integer of code `code`, unit into `RESULT` (`byte_int_set`); to
+;; `slow` where it is not all within the bytes, or `v` is not a fixnum of
+;; the width's range. Uses X13 to X16.
+(define adf-byte-int-set (subr da-assembles (int int int int) unit)
+  (lambda (code y v slow)
+    (let* ((w (adf-byte-int-width code)) (signed (adf-byte-int-signed? code))
+           (shift (- 64 (* 8 w))))
+      (begin
+        (ada-e (arm-ldur d-x14 d-result -4))
+        (adf-byte-int-at code y slow)
+        (ada-e (arm-tst-low v 3))
+        (ada-bc ada-c-ne slow)
+        (ada-e (arm-asr-imm d-x13 v 3))
+        (cond ((and (= w 8) signed) #u)
+              ((= w 8) (begin (adf-cmp-imm d-x13 0) (ada-bc ada-c-lt slow)))
+              (signed (begin (ada-e (arm-lsl-imm d-x16 d-x13 shift))
+                             (ada-e (arm-asr-imm d-x16 d-x16 shift))
+                             (adf-cmp d-x16 d-x13)
+                             (ada-bc ada-c-ne slow)))
+              (else (begin (ada-e (arm-lsr-imm d-x16 d-x13 (* 8 w)))
+                           (adf-cmp-imm d-x16 0)
+                           (ada-bc ada-c-ne slow))))
+        (if (adf-byte-int-big? code)
+            (begin (ada-e (arm-rev d-x13 d-x13))
+                   (if (> shift 0) (ada-e (arm-lsr-imm d-x13 d-x13 shift)) #u))
+            #u)
+        (ada-e (arm-add d-x16 d-result d-x15))
+        (cond ((= w 2) (ada-e (arm-sturh d-x13 d-x16 4)))
+              ((= w 4) (ada-e (arm-stur-w d-x13 d-x16 4)))
+              (else (ada-e (arm-stur d-x13 d-x16 4))))
+        (ada-imm d-result d-unit)))))
+
 ;; An `f64` boxed from the free space into `RESULT`, its bits in X9; to
 ;; `slow` when there is no room. Uses X11 and X13 to X17.
 (define adf-box-bits (subr da-assembles (int) unit)

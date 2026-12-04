@@ -42,6 +42,8 @@ pub(super) fn oracle(name: &str, args: &[i64]) -> Option<(Vec<u8>, Vec<i64>)> {
         "flat-element-at" => run(&|a, slow, _| flat_element_at(a, r(0), r(1), args[2], slow)),
         "flat-ref-at" => run(&|a, slow, _| flat_ref_at(a, args[0], r(1), args[2] != 0, slow)),
         "flat-set-at" => run(&|a, slow, _| flat_set_at(a, args[0], r(1), r(2), args[3] != 0, slow)),
+        "byte-int-read" => run(&|a, slow, _| byte_int_read(a, args[0], r(1), r(2), slow)),
+        "byte-int-set" => run(&|a, slow, _| byte_int_set(a, args[0], r(1), r(2), slow)),
         "shape-fast" => harness(|a, _, _, outside, pre| {
             let slow = a.label();
             outside.push(slow);

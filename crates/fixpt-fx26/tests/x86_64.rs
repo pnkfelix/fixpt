@@ -87,6 +87,7 @@ fn every_instruction_as_the_rust_encoder_makes_it() {
         add("x86-push", vec![d as i64], x::push(d));
         add("x86-pop", vec![d as i64], x::pop(d));
         add("x86-neg", vec![d as i64], x::neg(d));
+        add("x86-bswap", vec![d as i64], x::bswap(d));
         add("x86-idiv", vec![d as i64], x::idiv(d));
         for s in 0..16u8 {
             add("x86-imul", vec![d as i64, s as i64], x::imul(d, s));

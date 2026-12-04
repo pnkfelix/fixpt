@@ -36,12 +36,14 @@ const WRAPPERS: &[Wrapper] = &[
     ("flat-element-at", &[("arr", "int"), ("y", "int"), ("code", "int")], 2, "(adf-flat-element-at arr y code l0)"),
     ("flat-ref-at", &[("code", "int"), ("y", "int"), ("raw", "bool")], 2, "(adf-flat-ref-at code y raw l0)"),
     ("flat-set-at", &[("code", "int"), ("y", "int"), ("v", "int"), ("raw", "bool")], 2, "(adf-flat-set-at code y v raw l0)"),
+    ("byte-int-read", &[("code", "int"), ("y", "int"), ("base", "int")], 2, "(adf-byte-int-read code y base l0)"),
+    ("byte-int-set", &[("code", "int"), ("y", "int"), ("v", "int")], 2, "(adf-byte-int-set code y v l0)"),
 ];
 
 /// `shape-fast`, which answers whether it knew the shape (`pre`).
 const EXTRA: &str = include_str!("native-direct-arm64/flat-extra.fx");
 
-const PIECES: [&str; 23] = [
+const PIECES: [&str; 25] = [
     "flat-count",
     "flat-element",
     "flat-ref",
@@ -64,6 +66,8 @@ const PIECES: [&str; 23] = [
     "flat-element-at",
     "flat-ref-at",
     "flat-set-at",
+    "byte-int-read",
+    "byte-int-set",
     "shape-fast",
 ];
 
@@ -187,6 +191,19 @@ fn every_heap_piece_as_the_rust_compiler_makes_it() {
                 for raw in [false, true] {
                     add("flat-set-at", vec![I(code), I(x), I(y), B(raw)], vec![code, x, y, raw as i64]);
                 }
+            }
+        }
+    }
+    // A multi-byte integer of bytes (`TODO.md` §337, 1): each width, sign
+    // and endianness; the index in any register, from a bytevector's
+    // `RESULT` (x0) or a view's X16, and a value in any of a few.
+    for code in [1i64, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15] {
+        for &y in &regs {
+            for base in [0i64, 16] {
+                add("byte-int-read", vec![I(code), I(y), I(base)], vec![code, y, base]);
+            }
+            for &v in &[1i64, 2, 7, 12] {
+                add("byte-int-set", vec![I(code), I(y), I(v)], vec![code, y, v]);
             }
         }
     }

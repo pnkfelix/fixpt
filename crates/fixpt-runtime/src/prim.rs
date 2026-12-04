@@ -674,6 +674,9 @@ pub fn never_collects(name: &str) -> bool {
         // A flat array's element read (`prim3imm`) and written (`prim4imm`),
         // its layout given: raw bits, an `i64` past a fixnum a bignum.
         || matches!(name, "%fx26-flatarray-ref-at" | "%fx26-flatarray-set-at!")
+        // Multi-byte integers in bytes (`TODO.md` §337, 1), the compilers'
+        // forms: a 64-bit one past a fixnum allocates, which never collects.
+        || matches!(name, "%fx26-bytevector-int-ref-at" | "%fx26-bytevector-int-set-at!" | "%fx26-bytes-int-ref-at")
         // Characters and strings looked at, never made (strings compared in
         // place, `Heap::string_cmp`): each of a fixed arity, as `pure_call`
         // passes by the primitive's.
@@ -3793,6 +3796,178 @@ prims! {
         }
         Ok(rt.heap.make_pinned_bytevector(n as usize, fill as u8))
     });
+    // Multi-byte integers in bytes (`TODO.md` §337, 1): R6RS's, the
+    // endianness a symbol, `little` or `big`, as `(endianness little)` is
+    // there. Each by its own name, the width and sign in it
+    // (`byte_int::code`); and, where the endianness is a constant, the
+    // compilers' forms of a bytevector's read and write and a view's read,
+    // all three in the code (`prim3imm`, `prim4imm`).
+    "bytevector-u16-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::U16, false));
+    "bytevector-s16-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::S16, false));
+    "bytevector-u32-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::U32, false));
+    "bytevector-s32-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::S32, false));
+    "bytevector-u64-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::U64, false));
+    "bytevector-s64-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::S64, false));
+    "bytevector-u16-set!", 4, Some(4), simple!(|rt, a| byte_int_set_by(rt, a, byte_int::U16));
+    "bytevector-s16-set!", 4, Some(4), simple!(|rt, a| byte_int_set_by(rt, a, byte_int::S16));
+    "bytevector-u32-set!", 4, Some(4), simple!(|rt, a| byte_int_set_by(rt, a, byte_int::U32));
+    "bytevector-s32-set!", 4, Some(4), simple!(|rt, a| byte_int_set_by(rt, a, byte_int::S32));
+    "bytevector-u64-set!", 4, Some(4), simple!(|rt, a| byte_int_set_by(rt, a, byte_int::U64));
+    "bytevector-s64-set!", 4, Some(4), simple!(|rt, a| byte_int_set_by(rt, a, byte_int::S64));
+    "%fx26-bytes-u16-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::U16, true));
+    "%fx26-bytes-s16-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::S16, true));
+    "%fx26-bytes-u32-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::U32, true));
+    "%fx26-bytes-s32-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::S32, true));
+    "%fx26-bytes-u64-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::U64, true));
+    "%fx26-bytes-s64-ref", 3, Some(3), simple!(|rt, a| byte_int_ref_by(rt, a, byte_int::S64, true));
+    "%fx26-bytevector-int-ref-at", 3, Some(3), simple!(|rt, a| byte_int_ref_at(rt, a, false));
+    "%fx26-bytevector-int-set-at!", 4, Some(4), simple!(|rt, a| {
+        let code = int(rt, a[1])?;
+        byte_int_set(rt, a[0], a[2], a[3], code)
+    });
+    "%fx26-bytes-int-ref-at", 3, Some(3), simple!(|rt, a| byte_int_ref_at(rt, a, true));
+}
+
+/// Multi-byte integers in bytes (`TODO.md` §337, 1): what each is, as a
+/// code the compilers pass as a constant and native code reads: its width
+/// in bytes `1 << (code & 3)` (2, 4 or 8), signed if bit 2, big-endian if
+/// bit 3 (the names' codes are little-endian; the endianness given sets it).
+pub mod byte_int {
+    pub const U16: i64 = 1;
+    pub const U32: i64 = 2;
+    pub const U64: i64 = 3;
+    pub const SIGNED: i64 = 4;
+    pub const S16: i64 = U16 | SIGNED;
+    pub const S32: i64 = U32 | SIGNED;
+    pub const S64: i64 = U64 | SIGNED;
+    pub const BIG: i64 = 8;
+    /// Its width in bytes.
+    pub const fn width(code: i64) -> usize {
+        1 << (code & 3)
+    }
+    /// The code of a standard name's read or write (`bytevector-u32-ref`,
+    /// `bytes-s16-ref`, `bytevector-u64-set!`; a runtime primitive's too),
+    /// little-endian; none for another name. And whether it is a write,
+    /// whether of a view.
+    pub fn of_name(name: &str) -> Option<(i64, bool, bool)> {
+        let name = name.strip_prefix("%fx26-").unwrap_or(name);
+        let (rest, view) = match name.strip_prefix("bytevector-") {
+            Some(r) => (r, false),
+            None => (name.strip_prefix("bytes-")?, true),
+        };
+        let (kind, set) = match rest.strip_suffix("-ref") {
+            Some(k) => (k, false),
+            None => (rest.strip_suffix("-set!").filter(|_| !view)?, true),
+        };
+        let code = match kind {
+            "u16" => U16,
+            "s16" => S16,
+            "u32" => U32,
+            "s32" => S32,
+            "u64" => U64,
+            "s64" => S64,
+            _ => return None,
+        };
+        Some((code, set, view))
+    }
+}
+
+/// Endianness `e`: whether big; `little` and `big` are the symbols, as
+/// R6RS's `(endianness …)` gives them.
+fn byte_int_big(rt: &mut Runtime, e: Value) -> Outcome<bool> {
+    if rt.heap.obj_type(e) == Some(ObjType::Symbol) {
+        match rt.heap.symbol_name(e).as_str() {
+            "little" => return Ok(false),
+            "big" => return Ok(true),
+            _ => {}
+        }
+    }
+    rt.fail("an endianness is `little` or `big`", &[e])
+}
+
+/// A standard name's read (`a`: the buffer, the index, the endianness),
+/// of a view if `view`, else of a bytevector.
+fn byte_int_ref_by(rt: &mut Runtime, a: &[Value], code: i64, view: bool) -> Outcome<Value> {
+    let big = byte_int_big(rt, a[2])?;
+    byte_int_ref(rt, a[0], a[1], code | if big { byte_int::BIG } else { 0 }, view)
+}
+
+/// The compilers' read (`a`: the buffer, the code, the index).
+fn byte_int_ref_at(rt: &mut Runtime, a: &[Value], view: bool) -> Outcome<Value> {
+    let code = int(rt, a[1])?;
+    byte_int_ref(rt, a[0], a[2], code, view)
+}
+
+/// The integer of code `code` at byte `k` of `buf`: a view of bytes if
+/// `view`, else a bytevector. The whole of it within the buffer, or a
+/// failure.
+fn byte_int_ref(rt: &mut Runtime, buf: Value, k: Value, code: i64, view: bool) -> Outcome<Value> {
+    let (owner, start, len) = if view {
+        match rt.heap.bytes_span(buf) {
+            Some(s) => s,
+            None => return rt.type_error("a bytes view", buf),
+        }
+    } else {
+        (buf, 0, bytevector_in(rt, buf)?)
+    };
+    let at = byte_int_at(rt, k, len, code, if view { "bytes" } else { "bytevector" })?;
+    let w = byte_int::width(code);
+    let mut bytes = [0u8; 8];
+    for (i, b) in bytes[..w].iter_mut().enumerate() {
+        *b = rt.heap.bytevector_ref(owner, start + at + i);
+    }
+    if code & byte_int::BIG != 0 {
+        bytes[..w].reverse();
+    }
+    let bits = u64::from_le_bytes(bytes);
+    let x = if code & byte_int::SIGNED != 0 {
+        let shift = 64 - 8 * w as u32;
+        ((bits << shift) as i64 >> shift) as i128
+    } else {
+        bits as i128
+    };
+    Ok(integer_value(rt, x))
+}
+
+/// Where an integer of code `code` at index `k` starts, in bytes of `len`:
+/// all of it within them, or a failure.
+fn byte_int_at(rt: &mut Runtime, k: Value, len: usize, code: i64, what: &str) -> Outcome<usize> {
+    let w = byte_int::width(code);
+    let i = int(rt, k)?;
+    if i < 0 || (i as usize).checked_add(w).is_none_or(|end| end > len) {
+        return rt.fail(&format!("{what} index out of range for {w} bytes (length {len})"), &[k]);
+    }
+    Ok(i as usize)
+}
+
+/// A standard name's write (`a`: the bytevector, the index, the value, the
+/// endianness).
+fn byte_int_set_by(rt: &mut Runtime, a: &[Value], code: i64) -> Outcome<Value> {
+    let big = byte_int_big(rt, a[3])?;
+    byte_int_set(rt, a[0], a[1], a[2], code | if big { byte_int::BIG } else { 0 })
+}
+
+/// Integer `x` written at byte `k` of bytevector `bv` as code `code` says:
+/// within the bytevector, and of the width's range, or a failure.
+fn byte_int_set(rt: &mut Runtime, bv: Value, k: Value, x: Value, code: i64) -> Outcome<Value> {
+    let len = bytevector_in(rt, bv)?;
+    let at = byte_int_at(rt, k, len, code, "bytevector")?;
+    let w = byte_int::width(code);
+    let bits = 8 * w as u32;
+    let (lo, hi): (i128, i128) = if code & byte_int::SIGNED != 0 { (-(1 << (bits - 1)), (1 << (bits - 1)) - 1) } else { (0, (1 << bits) - 1) };
+    let n = exact_bigint(rt, x).and_then(|b| i128::try_from(b).ok()).filter(|n| (lo..=hi).contains(n));
+    let Some(n) = n else {
+        let kind = if code & byte_int::SIGNED != 0 { "s" } else { "u" };
+        return rt.fail(&format!("not an integer of {kind}{bits}'s range"), &[x]);
+    };
+    let mut bytes = (n as u64).to_le_bytes();
+    if code & byte_int::BIG != 0 {
+        bytes[..w].reverse();
+    }
+    for (i, b) in bytes[..w].iter().enumerate() {
+        rt.heap.bytevector_set(bv, at + i, *b);
+    }
+    Ok(Value::UNIT)
 }
 
 /// A session's fields past those `fixpt-fx26` keeps: its directory (a

@@ -659,15 +659,62 @@
                  (r-emit g (r-cell (wcell-int j)))
                  (r-emit g (r-cell (wcell-int k)))))
         (r-restore g regs slots)))))
+;; A multi-byte integer of bytes (`TODO.md` §337, 1), as
+;; `byte_int::of_name` reads its name, its kind `u16` to `s64`: its code,
+;; little-endian; 0 for none.
+(define r-byte-int-kind (->* (string) int)
+  (lambda (k)
+    (cond ((string=? k "u16") 1) ((string=? k "s16") 5) ((string=? k "u32") 2)
+          ((string=? k "s32") 6) ((string=? k "u64") 3) ((string=? k "s64") 7) (else 0))))
+;; Of a quoted `little` or `big`, the code's endianness; -1 for anything else.
+(define r-byte-int-endian (->* (exp) int)
+  (lambda (e)
+    (tagcase e
+      (e-sym (v a b abk abkr)
+        (cond ((string=? (symbol->string v) "little") 0)
+              ((string=? (symbol->string v) "big") 8)
+              (else -1)))
+      (else y -1))))
+;; A multi-byte integer of bytes read or written, `name` of `args`, whose
+;; endianness, the last of them, is a quoted `little` or `big`: in line by
+;; its code (`prim3imm`, `prim4imm`), as the Rust compiler does it; whether
+;; it was.
+(define r-byte-int-at? (->* (rgen string exps renv cenv r-exper) bool)
+  (lambda (g name args env te r-exp)
+    (let* ((n (string-length name)) (count (c-count-exps args))
+           (has (lambda ((p string) (at int))
+                  (and (>= n (+ at (string-length p)))
+                       (string=? (substring name at (+ at (string-length p))) p))))
+           (kind (lambda ((at int)) (r-byte-int-kind (substring name at (+ at 3)))))
+           (read (lambda ((prim string) (code int))
+                   (let ((e (r-byte-int-endian (car (cdr (cdr args))))))
+                     (and (> code 0) (>= e 0)
+                          (begin (r-prim3 g prim (car args) (wcell-int (+ code e)) (car (cdr args))
+                                          env te r-exp)
+                                 #t))))))
+      (cond ((and (= n 18) (= count 3) (has "bytevector-" 0) (has "-ref" 14))
+             (read "%fx26-bytevector-int-ref-at" (kind 11)))
+            ((and (= n 13) (= count 3) (has "bytes-" 0) (has "-ref" 9))
+             (read "%fx26-bytes-int-ref-at" (kind 6)))
+            ((and (= n 19) (= count 4) (has "bytevector-" 0) (has "-set!" 14))
+             (let ((code (kind 11)) (e (r-byte-int-endian (car (cdr (cdr (cdr args)))))))
+               (and (> code 0) (>= e 0)
+                    (begin (r-prim4 g "%fx26-bytevector-int-set-at!" (car args)
+                                    (wcell-int (+ code e)) (car (cdr args)) (car (cdr (cdr args)))
+                                    env te r-exp)
+                           #t))))
+            (else #f)))))
 ;; A flat array's integer element read or written, `name` of `args` at the
 ;; call `a` `b` `k` `kr`, its layout as the checker found it (`datum-layout`,
 ;; `k-note-flat-at`): in line by it (`prim3imm`, `prim4imm`), as the Rust
-;; compiler does it; whether it was.
+;; compiler does it; whether it was. And first a multi-byte integer of
+;; bytes (`r-byte-int-at?`).
 (define r-flat-at? (->* (rgen string exps int int int int renv cenv r-exper) bool)
   (lambda (g name args a b k kr env te r-exp)
-    (let ((d (c-datum-at a b k kr)) (n (c-count-exps args)))
-      (if (null? d)
-          #f
+    (let ((d (c-datum-at a b k kr)) (n (c-count-exps args))
+          (done (r-byte-int-at? g name args env te r-exp)))
+      (if (or done (null? d))
+          done
           (tagcase (car d)
             (datum-layout (code)
               (cond ((and (string=? name "flatarray-ref") (= n 2))

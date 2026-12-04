@@ -101,6 +101,10 @@ pub fn str(t: Reg, n: Reg, off: u32) -> u32 {
     assert!(off.is_multiple_of(8) && off < 32768, "str offset {off}");
     0xF900_0000 | (off / 8) << 10 | r(n) << 5 | r(t)
 }
+/// `rev xd, xn`: its eight bytes reversed (a big-endian integer's).
+pub fn rev(d: Reg, n: Reg) -> u32 {
+    0xDAC0_0C00 | r(n) << 5 | r(d)
+}
 /// `ldur xt, [xn, #imm]` — any offset in −256..256.
 pub fn ldur(t: Reg, n: Reg, imm: i64) -> u32 {
     0xF840_0000 | simm(imm, 9) << 12 | r(n) << 5 | r(t)

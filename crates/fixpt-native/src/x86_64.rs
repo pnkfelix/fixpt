@@ -838,6 +838,14 @@ pub fn store8(mem: Mem, s: Reg) -> Ins {
     i
 }
 
+/// `bswap d`: its eight bytes reversed (a big-endian integer's).
+pub fn bswap(d: Reg) -> Ins {
+    let mut i = Ins::new();
+    rex(&mut i, true, 0, 0, reg(d));
+    i.b(0x0F).b(0xC8 | (d & 7));
+    i
+}
+
 /// `mov word [mem], s16`.
 pub fn store16(mem: Mem, s: Reg) -> Ins {
     prefixed(0x66, op_rm(false, &[0x89], s, mem))

@@ -51,6 +51,7 @@
             (val x86-push-m x86-op2)
             (val x86-pop-m x86-op2)
             (val x86-neg x86-op1)
+            (val x86-bswap x86-op1)
             (val x86-neg-m x86-op2)
             (val x86-imul x86-op2)
             (val x86-idiv x86-op1)

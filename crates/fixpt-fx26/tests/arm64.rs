@@ -67,6 +67,7 @@ fn every_instruction_as_the_rust_encoder_makes_it() {
             add("arm-cmp-imm", vec![n as i64, 7], oracle(|| a::cmp_imm(n, 7)));
             add("arm-cmp", vec![t as i64, n as i64], oracle(|| a::cmp(t, n)));
             add("arm-mov", vec![t as i64, n as i64], oracle(|| a::mov(t, n)));
+            add("arm-rev", vec![t as i64, n as i64], oracle(|| a::rev(t, n)));
             for bits in [0u32, 1, 3, 32, 63, 64] {
                 add("arm-and-low", vec![t as i64, n as i64, bits as i64], oracle(|| a::and_low(t, n, bits)));
             }

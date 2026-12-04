@@ -394,6 +394,26 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // One that never moves while it lives (`TODO.md` §336): for a buffer
     // something outside the heap holds by its address.
     ("make-pinned-bytevector", "(poly ((r region)) (subr (alloc r) (int u8) (bytevectorof r)))"),
+    // Multi-byte integers in bytes (`TODO.md` §337, 1): R6RS's, the
+    // endianness the symbol `little` or `big`.
+    ("bytevector-u16-ref", "(poly ((r region)) (subr (read r) ((bytevectorof r) int symbol) int))"),
+    ("bytevector-s16-ref", "(poly ((r region)) (subr (read r) ((bytevectorof r) int symbol) int))"),
+    ("bytevector-u32-ref", "(poly ((r region)) (subr (read r) ((bytevectorof r) int symbol) int))"),
+    ("bytevector-s32-ref", "(poly ((r region)) (subr (read r) ((bytevectorof r) int symbol) int))"),
+    ("bytevector-u64-ref", "(poly ((r region)) (subr (read r) ((bytevectorof r) int symbol) int))"),
+    ("bytevector-s64-ref", "(poly ((r region)) (subr (read r) ((bytevectorof r) int symbol) int))"),
+    ("bytevector-u16-set!", "(poly ((r region)) (subr (write r) ((bytevectorof r) int int symbol) unit))"),
+    ("bytevector-s16-set!", "(poly ((r region)) (subr (write r) ((bytevectorof r) int int symbol) unit))"),
+    ("bytevector-u32-set!", "(poly ((r region)) (subr (write r) ((bytevectorof r) int int symbol) unit))"),
+    ("bytevector-s32-set!", "(poly ((r region)) (subr (write r) ((bytevectorof r) int int symbol) unit))"),
+    ("bytevector-u64-set!", "(poly ((r region)) (subr (write r) ((bytevectorof r) int int symbol) unit))"),
+    ("bytevector-s64-set!", "(poly ((r region)) (subr (write r) ((bytevectorof r) int int symbol) unit))"),
+    ("bytes-u16-ref", "(poly ((r region)) (subr (read r) ((bytesof r) int symbol) int))"),
+    ("bytes-s16-ref", "(poly ((r region)) (subr (read r) ((bytesof r) int symbol) int))"),
+    ("bytes-u32-ref", "(poly ((r region)) (subr (read r) ((bytesof r) int symbol) int))"),
+    ("bytes-s32-ref", "(poly ((r region)) (subr (read r) ((bytesof r) int symbol) int))"),
+    ("bytes-u64-ref", "(poly ((r region)) (subr (read r) ((bytesof r) int symbol) int))"),
+    ("bytes-s64-ref", "(poly ((r region)) (subr (read r) ((bytesof r) int symbol) int))"),
     ("bytevector-length", "(poly ((r region)) (subr pure ((bytevectorof r)) nat))"),
     ("bytevector-u8-ref", "(poly ((r region)) (subr (read r) ((bytevectorof r) int) u8))"),
     ("bytevector-u8-set!", "(poly ((r region)) (subr (write r) ((bytevectorof r) int u8) unit))"),

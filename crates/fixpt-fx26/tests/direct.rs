@@ -359,6 +359,26 @@ fn bytevector_reads_in_line() {
     }
 }
 
+/// Multi-byte integers in bytes (`TODO.md` §337, 1, `programs/native/byte-int-edges.fx`)
+/// read and written in line, a 64-bit one past a fixnum by the primitive,
+/// as the Rust machine gives them, collecting often too; past either end,
+/// or a value past its width's range, refused as the primitive refuses it.
+#[test]
+fn byte_ints_in_line() {
+    for gc_every in [None, Some(7)] {
+        let r = run_collecting(&program("native/byte-int-edges"), "edges", &[3], FUEL, gc_every);
+        assert!(r.direct.as_ref().is_ok_and(|d| *d == r.rust), "collecting every {gc_every:?}: {:?} against {}", r.direct, r.rust);
+    }
+    let defs = "(define* at (subr (alloc @b) (int) int) (lambda (i) (bytevector-u32-ref (the (bytevectorof @b) (make-bytevector 8 (int->u8 1))) i 'big)))";
+    for i in [5, 8, -1] {
+        assert!(matches!(&run(defs, "at", &[i], FUEL).direct, Err(m) if m.contains("out of range")), "{i}");
+    }
+    let defs = "(define* put (subr (alloc @b) (int) unit) (lambda (x) (bytevector-s16-set! (the (bytevectorof @b) (make-bytevector 8 (int->u8 1))) 2 x 'little)))";
+    for x in [32768, -32769] {
+        assert!(matches!(&run(defs, "put", &[x], FUEL).direct, Err(m) if m.contains("range")), "{x}");
+    }
+}
+
 /// A string's length and characters read, and two strings compared, in
 /// line (`TODO.md` §121, `programs/native/string-reads.fx`), as the Rust
 /// machine gives them, collecting often too; and a read past the end

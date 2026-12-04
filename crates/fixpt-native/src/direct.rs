@@ -3313,6 +3313,8 @@ impl Compiling<'_> {
                         ("%fx26-suffix-ref-set!", Some(c)) => suffix_store(&mut a, c, z, raw, slow),
                         ("%fx26-flat-variant!", Some(c)) => flat_variant(&mut a, c, z, slow),
                         ("%fx26-flatarray-ref-at", Some(c)) => flat_ref_at(&mut a, c, z, raw_out.is_some(), slow),
+                        ("%fx26-bytevector-int-ref-at", Some(c)) => byte_int_ref(&mut a, c, z, false, slow),
+                        ("%fx26-bytes-int-ref-at", Some(c)) => byte_int_ref(&mut a, c, z, true, slow),
                         _ => {}
                     }
                     if a.used(slow) {
@@ -3357,6 +3359,10 @@ impl Compiling<'_> {
                     let (slow, done) = (a.label(), a.label());
                     if let ("%fx26-flatarray-set-at!", true) = (name, x.is_fixnum()) {
                         flat_set_at(&mut a, x.as_fixnum(), y, z, raw, slow);
+                        a.to(done, Fix::B);
+                    }
+                    if let ("%fx26-bytevector-int-set-at!", true) = (name, x.is_fixnum()) {
+                        byte_int_set(&mut a, x.as_fixnum(), y, z, slow);
                         a.to(done, Fix::B);
                     }
                     a.bind(slow);
@@ -4470,6 +4476,126 @@ fn flat_set_at(a: &mut Asm, code: i64, y: Reg, v: Reg, raw: bool, slow: Label) {
         a.e(str_x8(X13, X15, X14));
     } else {
         a.e(str_w4(X13, X15, X14));
+    }
+    a.es(&mov_imm64(RESULT, Value::UNIT.raw()));
+}
+
+/// Where a multi-byte integer of bytes (`TODO.md` §337, 1) of code `code`
+/// (`fixpt_runtime::prim::byte_int`) is, at byte `y` of bytes whose count
+/// is in X14: X15 the index; to `slow` unless `y` is a fixnum and all the
+/// integer's bytes are within the count. Uses X13.
+fn byte_int_at(a: &mut Asm, code: i64, y: Reg, slow: Label) {
+    let w = fixpt_runtime::prim::byte_int::width(code) as u32;
+    a.e(tst_low(y, 3));
+    a.to(slow, Fix::If(Cond::Ne));
+    a.e(asr_imm(X15, y, 3));
+    a.e(cmp(X15, X14));
+    a.to(slow, Fix::If(Cond::Hs));
+    a.e(add_imm(X13, X15, w));
+    a.e(cmp(X13, X14));
+    a.to(slow, Fix::If(Cond::Hi));
+}
+
+/// `%fx26-bytevector-int-ref-at` (or, `view`, `%fx26-bytes-int-ref-at`) of
+/// the bytevector (or bytes view) in `RESULT` at `y`, the integer of code
+/// `code`, into `RESULT`; to `slow`, `RESULT` and `y` kept, where it is not
+/// all within the bytes, or a 64-bit one is past a fixnum: its bytes loaded
+/// zero-extended, reversed for big-endian and brought down, sign-extended
+/// for a signed one, made a fixnum.
+fn byte_int_ref(a: &mut Asm, code: i64, y: Reg, view: bool, slow: Label) {
+    let base = if view {
+        view_span(a, RESULT, 0);
+        a.e(asr_imm(X14, X15, 3));
+        X16
+    } else {
+        a.e(ldur(X14, RESULT, -4));
+        RESULT
+    };
+    byte_int_read(a, code, y, base, slow);
+}
+
+/// [`byte_int_ref`]'s read, the bytes counted in X14 from `base` (as a
+/// whole buffer's value is, its bytes from its second word): what the
+/// oracle compares (`byte-int-read`).
+fn byte_int_read(a: &mut Asm, code: i64, y: Reg, base: Reg, slow: Label) {
+    use fixpt_runtime::prim::byte_int::{width, BIG, SIGNED};
+    byte_int_at(a, code, y, slow);
+    let (w, signed) = (width(code), code & SIGNED != 0);
+    a.e(add(X13, base, X15));
+    match w {
+        2 => a.e(ldurh(X13, X13, 4)),
+        4 => a.e(ldur_w(X13, X13, 4)),
+        _ => a.e(ldur(X13, X13, 4)),
+    }
+    let shift = 64 - 8 * w as u32;
+    if code & BIG != 0 {
+        a.e(rev(X13, X13));
+        if shift > 0 {
+            a.e(if signed { asr_imm(X13, X13, shift) } else { lsr_imm(X13, X13, shift) });
+        }
+    } else if signed && shift > 0 {
+        a.e(lsl_imm(X13, X13, shift));
+        a.e(asr_imm(X13, X13, shift));
+    }
+    if w < 8 {
+        a.e(lsl_imm(RESULT, X13, 3));
+    } else if signed {
+        a.e(lsl_imm(X14, X13, 3));
+        a.e(asr_imm(X15, X14, 3));
+        a.e(cmp(X15, X13));
+        a.to(slow, Fix::If(Cond::Ne));
+        a.e(mov(RESULT, X14));
+    } else {
+        a.e(lsr_imm(X15, X13, 60));
+        a.e(cmp_imm(X15, 0));
+        a.to(slow, Fix::If(Cond::Ne));
+        a.e(lsl_imm(RESULT, X13, 3));
+    }
+}
+
+/// `%fx26-bytevector-int-set-at!` of the bytevector in `RESULT` at `y` to
+/// `v`, the integer of code `code`; unit into `RESULT`. To `slow`, `RESULT`,
+/// `y` and `v` kept, where it is not all within the bytes, or `v` is not a
+/// fixnum of the width's range: reversed for big-endian, then stored.
+/// Uses X13 to X16.
+fn byte_int_set(a: &mut Asm, code: i64, y: Reg, v: Reg, slow: Label) {
+    use fixpt_runtime::prim::byte_int::{width, BIG, SIGNED};
+    a.e(ldur(X14, RESULT, -4));
+    byte_int_at(a, code, y, slow);
+    let (w, signed) = (width(code), code & SIGNED != 0);
+    a.e(tst_low(v, 3));
+    a.to(slow, Fix::If(Cond::Ne));
+    a.e(asr_imm(X13, v, 3));
+    let shift = 64 - 8 * w as u32;
+    match (w, signed) {
+        (8, true) => {}
+        (8, false) => {
+            a.e(cmp_imm(X13, 0));
+            a.to(slow, Fix::If(Cond::Lt));
+        }
+        (_, true) => {
+            a.e(lsl_imm(X16, X13, shift));
+            a.e(asr_imm(X16, X16, shift));
+            a.e(cmp(X16, X13));
+            a.to(slow, Fix::If(Cond::Ne));
+        }
+        (_, false) => {
+            a.e(lsr_imm(X16, X13, 8 * w as u32));
+            a.e(cmp_imm(X16, 0));
+            a.to(slow, Fix::If(Cond::Ne));
+        }
+    }
+    if code & BIG != 0 {
+        a.e(rev(X13, X13));
+        if shift > 0 {
+            a.e(lsr_imm(X13, X13, shift));
+        }
+    }
+    a.e(add(X16, RESULT, X15));
+    match w {
+        2 => a.e(sturh(X13, X16, 4)),
+        4 => a.e(stur_w(X13, X16, 4)),
+        _ => a.e(stur(X13, X16, 4)),
     }
     a.es(&mov_imm64(RESULT, Value::UNIT.raw()));
 }

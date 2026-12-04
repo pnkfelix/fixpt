@@ -46,6 +46,7 @@ fn every_encoder_reads_back() {
         // `ubfiz`, which no encoder makes, but its `ubfm` decoded in range.
         (0xD340_0000 | 61 << 16 | 4 << 10 | 2 << 5 | 1, "ubfiz x1, x2, #3, #5"),
         (asr_imm(1, 2, 3), "asr x1, x2, #3"),
+        (rev(13, 14), "rev x13, x14"),
         (cmp_imm(13, 0), "cmp x13, #0"),
         (cmp(1, 2), "cmp x1, x2"),
         (csel(1, 2, 3, Cond::Lt), "csel x1, x2, x3, lt"),

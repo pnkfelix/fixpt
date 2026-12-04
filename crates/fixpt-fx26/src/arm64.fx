@@ -117,6 +117,8 @@
 (define arm-orr arm-op3 (lambda (d n m) (arm-reg3 #xAA000000 d n m)))
 (define arm-cmp arm-op2 (lambda (n m) (arm-reg3 #xEB000000 31 n m)))
 (define arm-mov arm-op2 (lambda (d m) (arm-reg3 #xAA000000 d 31 m)))
+;; `rev xd, xn`: its eight bytes reversed (a big-endian integer's).
+(define arm-rev arm-op2 (lambda (d n) (arm-n-t #xDAC00C00 0 n d)))
 
 ;; The low `bits` bits: 1 ≤ bits < 64. The mask's field is its width less
 ;; one at 10.

@@ -100,6 +100,7 @@
             (val arm-orr arm-op3)
             (val arm-cmp arm-op2)
             (val arm-mov arm-op2)
+            (val arm-rev arm-op2)
             (val arm-and-low arm-op3)
             (val arm-tst-low arm-op2)
             (val arm-ubfx arm-op4)

@@ -18,7 +18,7 @@
 (import parser-types k-array-length k-array-size)
 ;; What it uses of the module it is given.
 (import values as-f32 as-f64 as-int as-other efail efail-expected ev-arg ev-eq? the-unit
-        as-bytesv as-strv)
+        as-bytesv as-strv as-bytes as-sym)
 
 ;; How many `xs` there are.
 (define ev-vals-count (->* (vals) int)
@@ -214,6 +214,83 @@
              (else (array-length bs))))
          (else y (efail-expected "a bloblet")))))))
 
+;;; ---------------------------------------------------- byte integers
+;; Multi-byte integers in bytes (`TODO.md` §337, 1), as the runtime has
+;; them (`prim.rs`, `byte_int_ref`, `byte_int_set`). Endianness `e`: the
+;; symbol `little` or `big`.
+(define ev-big? (->* (val) bool)
+  (lambda (e)
+    (let ((n (symbol->string (as-sym e))))
+      (cond ((string=? n "big") #t)
+            ((string=? n "little") #f)
+            (else (efail "an endianness is `little` or `big`"))))))
+;; Index `k` of `w` bytes, all within `len` of them, in `what`; or fails.
+(define ev-int-at (->* (string int int int) int)
+  (lambda (what k w len)
+    (if (or (< k 0) (> (+ k w) len))
+        (efail (string-append what (string-append " index out of range for "
+                                                  (string-append (int->string w) " bytes"))))
+        k)))
+;; The `w` bytes of `b` from `k` as an unsigned integer, the first the most
+;; significant if `big`; bytes `i` on, `acc` those before.
+(define ev-bytes-uint (->* ((bytesof @v) int int bool int int) int)
+  (lambda (b k w big i acc)
+    (if (= i w)
+        acc
+        (ev-bytes-uint b k w big (+ i 1)
+                       (+ (* acc 256)
+                          (u8->int (bytes-u8-ref b (+ k (if big i (- (- w 1) i))))))))))
+;; A read of `w` bytes, signed if `signed`, from buffer `bv` at `kv`, as
+;; endianness `e` says; of a bytevector or a view, `what`.
+(define ev-byte-int-ref (->* (val val val int bool string) int)
+  (lambda (bv kv e w signed what)
+    (let* ((b (as-bytesv bv)) (big (ev-big? e))
+           (u (ev-bytes-uint b (ev-int-at what (as-int kv) w (bytes-length b)) w big 0 0)))
+      (if (and signed (>= u (arithmetic-shift 1 (- (* 8 w) 1))))
+          (- u (arithmetic-shift 1 (* 8 w)))
+          u))))
+;; Bits `x` written to `w` bytes of `b` from `k`, its low byte first, or
+;; last if `big`; bytes `i` on.
+(define ev-bytes-put! (->* ((bytevectorof @v) int int bool int int) unit)
+  (lambda (b k w big i x)
+    (if (= i w)
+        #u
+        (begin (bytevector-u8-set! b (+ k (if big (- (- w 1) i) i))
+                                   (int->u8 (bitwise-and x 255)))
+               (ev-bytes-put! b k w big (+ i 1) (arithmetic-shift x -8))))))
+;; A write of integer `xv`, of `w` bytes and signed if `signed`, to
+;; bytevector `bv` at `kv`, as endianness `e` says.
+(define ev-bytes-set! (->* (val val val val int bool) val)
+  (lambda (bv kv xv e w signed)
+    (let* ((b (as-bytes bv)) (big (ev-big? e)) (x (as-int xv)) (bits (* 8 w))
+           (lo (if signed (- 0 (arithmetic-shift 1 (- bits 1))) 0))
+           (hi (arithmetic-shift 1 (if signed (- bits 1) bits)))
+           (k (ev-int-at "bytevector" (as-int kv) w (bytevector-length b))))
+      (if (or (< x lo) (>= x hi))
+          (efail (string-append "not an integer of "
+                                (string-append (if signed "s" "u")
+                                               (string-append (int->string bits) "'s range"))))
+          (begin (ev-bytes-put! b k w big 0 (if (< x 0) (+ x (arithmetic-shift 1 bits)) x))
+                 the-unit)))))
+;; Each width's three, given `prim!`.
+(define ev-byte-ints! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)
+  (lambda (prim!)
+    (let ((one (lambda ((w string) (n int) (signed bool))
+                 (let ((name (lambda ((pre string) (post string))
+                               (string->symbol (string-append pre (string-append w post))))))
+                   (begin
+                     (prim! (name "bytevector-" "-ref")
+                            (lambda (xs) (ev-byte-int-ref (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2)
+                                                       n signed "bytevector")))
+                     (prim! (name "bytes-" "-ref")
+                            (lambda (xs) (ev-byte-int-ref (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2)
+                                                       n signed "bytes")))
+                     (prim! (name "bytevector-" "-set!")
+                            (lambda (xs) (ev-bytes-set! (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2)
+                                                        (ev-arg xs 3) n signed))))))))
+      (begin (one "u16" 2 #f) (one "s16" 2 #t) (one "u32" 4 #f) (one "s32" 4 #t)
+             (one "u64" 8 #f) (one "s64" 8 #t)))))
+
 ;;; ------------------------------------------------------------ views
 ;; The primitives of views into bytes and into a string (`TODO.md` §310),
 ;; given `prim!`: as the machines have them, the host's, a slice an
@@ -242,4 +319,6 @@
                (lambda (xs)
                  (tagcase (bytes->utf8 (b xs 0))
                    (text u (the val (o-sum 'text u)))
-                   (bad k (the val (o-sum 'bad k)))))))))))))
+                   (bad k (the val (o-sum 'bad k))))))
+        ;; And the multi-byte integers of bytes and views.
+        (ev-byte-ints! prim!))))))))

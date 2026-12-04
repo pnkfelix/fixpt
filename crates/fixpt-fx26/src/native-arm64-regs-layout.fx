@@ -434,6 +434,9 @@
       ((601) #t)  ; %fx26-eqv-by?
       ((604) #t)  ; %fx26-flatarray-ref-at
       ((605) #t)  ; %fx26-flatarray-set-at!
+      ((625) #t)  ; %fx26-bytevector-int-ref-at
+      ((626) #t)  ; %fx26-bytevector-int-set-at!
+      ((627) #t)  ; %fx26-bytes-int-ref-at
       (else #f))))
 
 ;; The `i`th kind shape test `name` takes a bloblet of (`shape_test`), or -1.

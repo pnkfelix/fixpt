@@ -1505,6 +1505,33 @@ impl Compiler<'_> {
             return self.r_self_guarded(g, cell, start, f, args, env, te, tail);
         }
         if let Some((name, args)) = self.r_standard_name(env, f).map(|s| super::run_as(self.c, x, s, args)) {
+            // A multi-byte integer of bytes read or written whose
+            // endianness is a quoted `little` or `big` (`TODO.md` §337, 1):
+            // in line, by its code (`prim3imm`, `prim4imm`).
+            if let Some((code, set, view)) = fixpt_runtime::prim::byte_int::of_name(&name) {
+                let big = |e: &ExpId| match self.c.arena.exp_at(*e) {
+                    Exp::Symbol(s) => match self.c.interner.name(*s) {
+                        "little" => Some(0),
+                        "big" => Some(fixpt_runtime::prim::byte_int::BIG),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                match (set, args) {
+                    (false, &[b, k, ref e]) if let Some(big) = big(e) => {
+                        let prim = if view { "%fx26-bytes-int-ref-at" } else { "%fx26-bytevector-int-ref-at" };
+                        self.r_prim3(g, prim, b, Value::fixnum(code | big), k, env, te)?;
+                        g.done(tail);
+                        return Some(());
+                    }
+                    (true, &[b, k, v, ref e]) if let Some(big) = big(e) => {
+                        self.r_prim4(g, "%fx26-bytevector-int-set-at!", b, Value::fixnum(code | big), k, v, env, te)?;
+                        g.done(tail);
+                        return Some(());
+                    }
+                    _ => {}
+                }
+            }
             // A flat array's integer element read or written, its layout
             // as the checker found it (`Checker::note_flat_at`): in line,
             // by it (`prim3imm`, `prim4imm`).

@@ -133,6 +133,7 @@ fn decode(c: &[u8], at: usize) -> Option<(String, usize)> {
                     ("nop".to_string(), i + n)
                 }
                 0x0B => ("ud2".to_string(), i),
+                0xC8..=0xCF if w => (format!("bswap {}", r64((op2 & 7) | rex.b)), i),
                 0x80..=0x8F => {
                     let rel = i32_at(i)? as i64;
                     (format!("j{} {}", Cond::from_bits(op2).name(), target(rel, i + 4)), i + 4)

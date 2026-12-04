@@ -34,7 +34,7 @@
       (include flat) (include proc))
 
 ;; Given on, what `native-direct-arm64-strings.fx` defines.
-(import native-direct-arm64-strings adq-pure-fast adq-string-eq)
+(import native-direct-arm64-strings adq-pure-fast adq-string-eq adq-view-span)
 
 ;; Strings joined.
 (define adq-cat (subr pure (string string) string) (lambda (a b) (string-append a b)))
@@ -368,6 +368,13 @@
             (begin
               (cond ((not (adp-ofix? i 1)) #u)
                     ((string=? pname "%fx26-flatarray-ref-at") (adf-flat-ref-at c z raw-out slow))
+                    ;; A multi-byte integer of bytes (`TODO.md` §337, 1).
+                    ((string=? pname "%fx26-bytevector-int-ref-at")
+                     (begin (ada-e (arm-ldur d-x14 d-result -4))
+                            (adf-byte-int-read c z d-result slow)))
+                    ((string=? pname "%fx26-bytes-int-ref-at")
+                     (begin (adq-view-span d-result 0) (ada-e (arm-asr-imm d-x14 d-x15 3))
+                            (adf-byte-int-read c z d-x16 slow)))
                     ((string=? pname "%fx26-blobref-index") (adf-blobref-index c z slow))
                     ((string=? pname "%fx26-suffix-ref-set!") (adf-suffix-store c z raw slow))
                     ((string=? pname "%fx26-flat-variant!") (adf-flat-variant c z slow))
@@ -393,9 +400,12 @@
                  (in (adp-in (- (get adp-si) 1)))
                  (raw (nr-flat-set-raw? (get adp-cells) i in)))
             (begin
-              (if (and (string=? pname "%fx26-flatarray-set-at!") (adp-ofix? i 1))
-                  (begin (adf-flat-set-at (adp-o i 1) y z raw slow) (ada-b done))
-                  #u)
+              (cond ((not (adp-ofix? i 1)) #u)
+                    ((string=? pname "%fx26-flatarray-set-at!")
+                     (begin (adf-flat-set-at (adp-o i 1) y z raw slow) (ada-b done)))
+                    ((string=? pname "%fx26-bytevector-int-set-at!")
+                     (begin (adf-byte-int-set (adp-o i 1) y z slow) (ada-b done)))
+                    (else #u))
               (ada-bind slow)
               ;; A raw value boxed in a copy: `REGk` stays raw.
               (let ((z (if raw

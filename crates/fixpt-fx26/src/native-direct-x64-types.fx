@@ -242,6 +242,8 @@
             (val df-flat-element-at (subr da-assembles (int int int int) unit))
             (val df-flat-ref-at (subr da-assembles (int int bool int) unit))
             (val df-flat-set-at (subr da-assembles (int int int bool int) unit))
+            (val df-byte-int-read (subr da-assembles (int int int int) unit))
+            (val df-byte-int-set (subr da-assembles (int int int int) unit))
             (val df-shape-fast (subr da-assembles (string int) bool))
             (val df-bump (subr da-assembles (int int) unit))
             (val df-alloc (subr da-assembles (string int int int) unit))))

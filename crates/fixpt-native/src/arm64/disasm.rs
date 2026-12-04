@@ -60,6 +60,7 @@ pub fn disassemble(w: u32, at: i64) -> String {
         _ if is(0xFF20_0000, 0xCA00_0000) => three("eor"),
         _ if is(0xFFFF_001F, 0xF240_001F) => format!("tst {}, #{:#x}", x(n), low_mask(w)),
         _ if is(0xFFC0_0000, 0x9240_0000) => format!("and {}, {}, #{:#x}", x(d), x(n), run_mask(w)),
+        _ if is(0xFFFF_FC00, 0xDAC0_0C00) => format!("rev {}, {}", x(d), x(n)),
         _ if is(0xFFC0_FC00, 0x9340_FC00) => format!("asr {}, {}, #{m}", x(d), x(n), m = (w >> 16) & 63),
         _ if is(0xFFC0_0000, 0xD340_0000) => {
             // `ubfm d, n, #immr, #imms`, by its aliases.

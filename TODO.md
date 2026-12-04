@@ -10130,6 +10130,20 @@ x64; the cellular machines); then those two in `never_collects`, which
 `mapping-lookup` (`%fx26-mapping-entry`, of two) cannot stand in for that
 measurement: its path is slower for reasons of its own (§325, step 2).
 
+**Tabled (2026-12-04, the user's: "Table the callout experiment").** A
+cheaper step, tried and not measured: the call-out (`direct.rs`,
+`callout`) treating a general `Prim` call of a primitive that never
+collects as quiet, so no `collection_due` (a table by number,
+`never_collects_at`), with `%fx26-eqtable-ref` and `-set!` in
+`never_collects` (a rehash allocates, which never collects). The code
+`gate!` gets is byte for byte the same. Heist's `hashcons-eqtable-big.fx`
+(0.42-0.43 s on e30af6fc) has the call-out at 11% of a run: its
+`collection_due` (3.5% more), calls into `fixpt-heap` not inlined
+(`collection_due`, `live_regions`), the arguments copied in, the
+primitive's call. The one timing taken of it (0.54 s) was on a machine at
+load 4 to 47 (kayak's tests, a `rustc`), the same instructions in 25%
+more cycles: not believed. Time again quiet before and after.
+
 ## 329. Heist's `docs/requests/fixpt-mapping-in-dump.md`: a mapping by identity in a heap dump (2026-12-02, reported to the user)
 
 Two faults of a mapping by identity, a global of a dumped program
@@ -10467,6 +10481,21 @@ local socket. The user's decisions so far, and the order:
    `int`: a `u64` past a fixnum a bignum, the fast path raw with the
    fixnum test of `i64` (e30af6fc). Not R6RS's aligned `-native-` forms,
    until asked. Kayak's names took no endianness: not those.
+   **Done (2026-12-04).** The endianness the symbol `little` or `big`, as
+   R6RS's `(endianness little)` gives it; that form itself is not FX-26's
+   (no prelude of macros every program sees, §93), so a misspelled one
+   fails the run, not the check. Eighteen standard names, each its own
+   runtime primitive, and three the compilers give where the endianness is
+   a quoted symbol (`%fx26-bytevector-int-ref-at`, `%fx26-bytes-int-ref-at`
+   by `prim3imm`, `%fx26-bytevector-int-set-at!` by `prim4imm`; the code
+   `byte_int::of_name`'s, `r-byte-int-at?`), in line in all four native
+   backends (`byte_int_read`, `byte_int_set`; FX-26's `df-`/`adf-` copies,
+   the same bytes, every code and register compared by the piece oracles;
+   `bswap` and `rev` added to both encoders and the disassemblers). The
+   evaluator's in FX-26 (`eval-bloblets.fx`, `ev-byte-ints!`). Measured
+   (4 MB, 50 passes, an 8-byte little-endian integer at each 8 bytes, its
+   low byte summed): `bytevector-s64-ref` 0.17 s, eight `bytevector-u8-ref`s
+   and seven shifts 0.74 (FX-26's compiler 0.18 and 0.80; start 0.03).
 2. **`map-file`**: `(subr (io fs-read) (string) (sumof (data bytes)
    (failed io-error)))`, frozen `bytes` over a read-only private mapping,
    nothing read until touched. On §336's pinned runs: the file mapped over

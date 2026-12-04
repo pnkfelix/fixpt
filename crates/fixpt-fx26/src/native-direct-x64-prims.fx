@@ -537,6 +537,13 @@
             (begin
               (cond ((and (dp-ofix? i 1) (string=? pname "%fx26-flatarray-ref-at"))
                      (df-flat-ref-at c z raw-out slow))
+                    ;; A multi-byte integer of bytes (`TODO.md` §337, 1).
+                    ((and (dp-ofix? i 1) (string=? pname "%fx26-bytevector-int-ref-at"))
+                     (begin (da-ld d-x14 d-result -4) (df-byte-int-read c z d-result slow)))
+                    ((and (dp-ofix? i 1) (string=? pname "%fx26-bytes-int-ref-at"))
+                     (begin (dq-view-span d-result 0) (da-mov d-x14 d-x15)
+                            (da-e (x86-shift-imm da-sar d-x14 3))
+                            (df-byte-int-read c z d-x16 slow)))
                     ((not inline) #u)
                     ((string=? pname "%fx26-blobref-index") (df-blobref-index c z slow))
                     ((string=? pname "%fx26-suffix-ref-set!") (df-suffix-store c z raw slow))
@@ -565,9 +572,12 @@
                  (raw (nr-flat-set-raw? (get dp-cells) i in))
                  (slow (da-label)) (done (da-label)))
             (begin
-              (if (and (string=? pname "%fx26-flatarray-set-at!") (dp-ofix? i 1))
-                  (begin (df-flat-set-at (dp-o i 1) y z raw slow) (da-jmp done))
-                  #u)
+              (cond ((not (dp-ofix? i 1)) #u)
+                    ((string=? pname "%fx26-flatarray-set-at!")
+                     (begin (df-flat-set-at (dp-o i 1) y z raw slow) (da-jmp done)))
+                    ((string=? pname "%fx26-bytevector-int-set-at!")
+                     (begin (df-byte-int-set (dp-o i 1) y z slow) (da-jmp done)))
+                    (else #u))
               (da-bind slow)
               ;; A raw value boxed in a copy, `REGk` staying raw; the index
               ;; fetched again, as the boxing may call out.

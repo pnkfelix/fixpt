@@ -141,6 +141,8 @@ fn every_encoding_matches_the_assembler() {
         case(test_imm(R9, 3), "test r9d, 3"),
         case(imul(RCX, RDX), "imul rcx, rdx"),
         case(neg(RCX), "neg rcx"),
+        case(bswap(RCX), "bswap rcx"),
+        case(bswap(R13), "bswap r13"),
         case(not(R8), "not r8"),
         case(cqo(), "cqo"),
         case(idiv(RCX), "idiv rcx"),

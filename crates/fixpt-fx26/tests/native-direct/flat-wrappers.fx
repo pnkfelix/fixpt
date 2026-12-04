@@ -54,6 +54,10 @@
     (define t-flat-set-at (subr da-assembles (int int int int) da-bytes)
       (lambda (code y v raw)
         (t-run (lambda (slow other) (df-flat-set-at code y v (= raw 1) slow)))))
+    (define t-byte-int-read (subr da-assembles (int int int) da-bytes)
+      (lambda (code y base) (t-run (lambda (slow other) (df-byte-int-read code y base slow)))))
+    (define t-byte-int-set (subr da-assembles (int int int) da-bytes)
+      (lambda (code y v) (t-run (lambda (slow other) (df-byte-int-set code y v slow)))))
     (define t-shape-name (subr pure (int) string)
       (lambda (k)
         (case k
