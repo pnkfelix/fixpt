@@ -32,6 +32,7 @@ below; look here before writing a probe of your own.
 | question | tool |
 | --- | --- |
 | time by phase (front end, compile, run, collection) | `FIXPT_PHASE_TIMES=dir`, `scripts/phase-times.py` |
+| a procedure's machine code | `fixpt disassemble FILE NAME` (native convention; `--cells` for cellular words, each with its machine code; `--machine` as `fixpt run`); at the REPL, `,native NAME` and `,disassemble-asm NAME`. Offsets are decimal from the code's start, as `perf`'s samples are from a `FIXPT_PERF_MAP` entry's |
 | time by function, native code named, with callers | Linux: `FIXPT_PERF_MAP=1 perf record --call-graph fp`; macOS: `FIXPT_SYMBOLS`, `sample`, `fixpt-symbolize` |
 | calls by site in compiled register code | `FIXPT_PROFILE_CALLS` (`fixpt_native::profile`) |
 | cells run and **words allocated by FX-26 word**, exact | the cell profile: `probe_phases_as_register_code` (`tests/bootstrap.rs`), `FIXPT_PROFILE_PHASE=read\|parse\|check\|compile`, `FIXPT_PROBE_FILE=prog.fx` for any program (read, parse and check), `FIXPT_PROFILE_ALL`, `FIXPT_PROFILE_CALLERS`; for the checker alone, `probe_profile_check` with `PROBE_CHECK_FILE` |

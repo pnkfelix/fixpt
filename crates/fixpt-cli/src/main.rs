@@ -58,6 +58,16 @@ usage:
                                  end `around CONTEXT` (a FILE:LINE:COL, a
                                  definition or a file) for the locals in
                                  scope there too (`,query` at the REPL)
+  fixpt disassemble [--cells] FILE NAME…
+  fixpt disassemble [--cells] FILE… -- NAME…
+                                 FX-26: the files run as `fixpt run` runs
+                                 them, but not `main`; then each NAME's
+                                 procedure in the native convention, as
+                                 machine code (`,native NAME` at the REPL;
+                                 the code `--machine` would run where that
+                                 is native code); `--cells`: its cellular
+                                 code, each word's machine code too
+                                 (`,disassemble-asm NAME`)
   fixpt test INPUT [RUNS]        FX-26: run the program, then each procedure
                                  with a specification, and each harness (a
                                  procedure of `unit` result), on RUNS inputs
@@ -164,8 +174,8 @@ made with rather than being told.
 
 /// The commands, as the first word: a word that is none of them but names
 /// a file runs it (`fixpt FILE`).
-const COMMANDS: [&str; 24] = [
-    "repl", "fx26", "scheme", "run", "eval", "check", "query", "test", "verify", "compile", "compile-file", "machines", "prewarm", "bench", "dump-heap", "build", "run-image", "image", "dump", "resume",
+const COMMANDS: [&str; 25] = [
+    "repl", "fx26", "scheme", "run", "eval", "check", "query", "disassemble", "test", "verify", "compile", "compile-file", "machines", "prewarm", "bench", "dump-heap", "build", "run-image", "image", "dump", "resume",
     "front-end-files", "help", "regcode-survey", "--help",
 ];
 
@@ -510,6 +520,24 @@ fn run(args: &[String]) -> i32 {
                 return 2;
             }
             fx26::query_files(backend, files, &query.join(" "))
+        }
+        Some("disassemble") => {
+            if dialect != Dialect::Fx26 {
+                eprintln!("fixpt disassemble: FX-26 only");
+                return 2;
+            }
+            let cells = rest.iter().any(|a| a == "--cells");
+            let rest: Vec<String> = rest.iter().filter(|a| *a != "--cells").cloned().collect();
+            // `FILE… -- NAME…`, or one file and the names after it.
+            let (files, names) = match rest.iter().position(|a| a == "--") {
+                Some(i) => (&rest[1..i], &rest[i + 1..]),
+                None => (rest.get(1..2).unwrap_or(&[]), rest.get(2..).unwrap_or(&[])),
+            };
+            if files.is_empty() || names.is_empty() || names.iter().any(|n| n.starts_with('(')) {
+                eprintln!("fixpt disassemble: needs files and names, as `fixpt disassemble prog.fx go` or `fixpt disassemble a.fx b.fx -- go loop`");
+                return 2;
+            }
+            fx26::disassemble_files(backend, files, names, !cells)
         }
         Some("test") => {
             if dialect != Dialect::Fx26 {
@@ -987,7 +1015,7 @@ pub(crate) fn apply_heap_policy(host: &mut fixpt_runtime::host::Host) {
 }
 
 /// The options a command takes after it, left for it to read.
-const COMMAND_OPTIONS: [&str; 12] = ["--raw", "--check-sources", "--full-literals", "--reps", "--module", "--program", "--cellular", "--eval", "--check", "--compile", "--help", "-h"];
+const COMMAND_OPTIONS: [&str; 13] = ["--raw", "--check-sources", "--full-literals", "--reps", "--module", "--program", "--cellular", "--eval", "--check", "--compile", "--cells", "--help", "-h"];
 
 /// The options, read from anywhere before a `--`; the rest of the words,
 /// in order, with the `--` and all after it. Or why not: an unknown option.

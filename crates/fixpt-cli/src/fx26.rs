@@ -549,7 +549,7 @@ pub fn repl(backend: Backend) -> i32 {
         }
         // `,native NAME [ARG…]`: NAME's procedure in the native convention.
         if let Some(rest) = text.trim().strip_prefix(",native") {
-            native(&mut session, rest);
+            native(&mut session, rest, true);
             continue;
         }
         // `,disassemble-asm E`: the same, with each word's machine code as
@@ -1007,69 +1007,8 @@ fn run_files_in(session: &mut Fx26Session, files: &[String], args: &[String]) ->
     if crate::STEP_LIMIT.get().is_none() {
         session.set_step_limit(None);
     }
-    // A dump the program makes of itself (`dump-heap!`) is keyed by the
-    // machine, and by no file: it outlives its sources, as `fixpt dump`'s
-    // does unless told to check them.
-    session.dump_sources(crate::FX26_MACHINE_NAME.get().map_or("", String::as_str), Vec::new());
-    for f in files {
-        let text = match std::fs::read_to_string(f) {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("fixpt: cannot read {f}: {e}");
-                return 1;
-            }
-        };
-        // A load's path is from the directory of the file it is in, as
-        // `fixpt eval`'s and `,load`'s are: from its reading on, for an
-        // `import-with-syntax` is read as its forms are (Heist's report,
-        // 2026-11-18: read from the working directory).
-        let dir = std::path::Path::new(f).parent().map(|d| d.to_path_buf());
-        // Staged code's loads are from the program's directory too, until it
-        // says otherwise (`stage-directory!`).
-        session.scheme.runtime_unrooted().stage_dir = dir.clone().filter(|d| !d.as_os_str().is_empty());
-        let outer = std::mem::replace(&mut session.checker.base_dir, dir);
-        let forms = match session.read_program(FileId(0), &text) {
-            Ok(forms) => forms,
-            Err(e) => {
-                session.checker.base_dir = outer;
-                eprintln!("fixpt: read error: {}", located(f, &text, &e));
-                return 1;
-            }
-        };
-        // A file is a whole program: its definitions may come in any order.
-        warn_types_again(session, f, &text, &forms);
-        warn_bare_labels(f, &text);
-        let path = canonical(f);
-        session.source_file = Some(std::rc::Rc::new((path, text.clone())));
-        session.program_file = Some(std::path::PathBuf::from(f));
-        let ran = session.run_forms(&forms);
-        session.program_file = None;
-        say_fasl_notes(session);
-        session.checker.base_dir = outer;
-        let outs = match ran {
-            Ok(outs) => outs,
-            Err(e) => {
-                eprintln!("fixpt: {}", located(f, &text, &e));
-                return 1;
-            }
-        };
-        for out in outs {
-            match out {
-                Ok(out) => {
-                    print_run(&out.printed);
-                    if let Err(e) = out.value {
-                        return failed_status(session, || e);
-                    }
-                }
-                Err(e) => {
-                    if let Some(status) = exited(session) {
-                        return status;
-                    }
-                    eprintln!("fixpt: {}", located(f, &text, &e));
-                    return 1;
-                }
-            }
-        }
+    if let Err(code) = load_files_in(session, files) {
+        return code;
     }
     let main = session.checker.interner.intern("main");
     if session.checker.global_type(main).is_none() {
@@ -1094,6 +1033,140 @@ fn run_files_in(session: &mut Fx26Session, files: &[String], args: &[String]) ->
             eprintln!("fixpt: `main`: {}", e.message);
             1
         }),
+    }
+}
+
+/// The files run in `session`, in order, as `fixpt run` runs them, but
+/// not `main`: an `Err` of the status if one fails.
+fn load_files_in(session: &mut Fx26Session, files: &[String]) -> Result<(), i32> {
+    // A dump the program makes of itself (`dump-heap!`) is keyed by the
+    // machine, and by no file: it outlives its sources, as `fixpt dump`'s
+    // does unless told to check them.
+    session.dump_sources(crate::FX26_MACHINE_NAME.get().map_or("", String::as_str), Vec::new());
+    for f in files {
+        let text = match std::fs::read_to_string(f) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("fixpt: cannot read {f}: {e}");
+                return Err(1);
+            }
+        };
+        // A load's path is from the directory of the file it is in, as
+        // `fixpt eval`'s and `,load`'s are: from its reading on, for an
+        // `import-with-syntax` is read as its forms are (Heist's report,
+        // 2026-11-18: read from the working directory).
+        let dir = std::path::Path::new(f).parent().map(|d| d.to_path_buf());
+        // Staged code's loads are from the program's directory too, until it
+        // says otherwise (`stage-directory!`).
+        session.scheme.runtime_unrooted().stage_dir = dir.clone().filter(|d| !d.as_os_str().is_empty());
+        let outer = std::mem::replace(&mut session.checker.base_dir, dir);
+        let forms = match session.read_program(FileId(0), &text) {
+            Ok(forms) => forms,
+            Err(e) => {
+                session.checker.base_dir = outer;
+                eprintln!("fixpt: read error: {}", located(f, &text, &e));
+                return Err(1);
+            }
+        };
+        // A file is a whole program: its definitions may come in any order.
+        warn_types_again(session, f, &text, &forms);
+        warn_bare_labels(f, &text);
+        let path = canonical(f);
+        session.source_file = Some(std::rc::Rc::new((path, text.clone())));
+        session.program_file = Some(std::path::PathBuf::from(f));
+        let ran = session.run_forms(&forms);
+        session.program_file = None;
+        say_fasl_notes(session);
+        session.checker.base_dir = outer;
+        let outs = match ran {
+            Ok(outs) => outs,
+            Err(e) => {
+                eprintln!("fixpt: {}", located(f, &text, &e));
+                return Err(1);
+            }
+        };
+        for out in outs {
+            match out {
+                Ok(out) => {
+                    print_run(&out.printed);
+                    if let Err(e) = out.value {
+                        return Err(failed_status(session, || e));
+                    }
+                }
+                Err(e) => {
+                    if let Some(status) = exited(session) {
+                        return Err(status);
+                    }
+                    eprintln!("fixpt: {}", located(f, &text, &e));
+                    return Err(1);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `fixpt disassemble FILE… -- NAME…`: the files run as `fixpt run` runs
+/// them, but not `main`; then each NAME's code shown: `native`, its
+/// procedure in the native convention, as `,native NAME` shows it; else
+/// its cellular code with each word's machine code, as `,disassemble-asm
+/// NAME` does. 1 if a file fails, or a NAME cannot be shown.
+pub fn disassemble_files(backend: Backend, files: &[String], names: &[String], native_code: bool) -> i32 {
+    let mut session = match start(backend) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    if crate::STEP_LIMIT.get().is_none() {
+        session.set_step_limit(None);
+    }
+    // Only the cellular machines compile what is shown.
+    if session.strategy != Strategy::Cellular {
+        let machine = crate::FX26_MACHINE_NAME.get().map_or("", String::as_str);
+        eprintln!("fixpt disassemble: {machine} has no compiled code to show: run on another machine (`fixpt machines`)");
+        return 1;
+    }
+    if let Err(code) = load_files_in(&mut session, files) {
+        return code;
+    }
+    let mut status = 0;
+    for name in names {
+        let shown = if native_code { native(&mut session, name, false) } else { cellular_listing(&mut session, name) };
+        if !shown {
+            status = 1;
+        }
+    }
+    status
+}
+
+/// `,disassemble-asm NAME`'s listing of a global, printed: whether it was.
+fn cellular_listing(session: &mut Fx26Session, name: &str) -> bool {
+    if crate::CELLULAR_MACHINE_CODE.get().copied().flatten().is_none() && session.native_runner.is_none() {
+        let machine = crate::CELLULAR_MACHINE_NAME.get().copied().unwrap_or("");
+        eprintln!("fixpt disassemble: {machine} interprets the cells: it has no machine code to show (`--machine fx-cells-rsjit-cellcc` compiles each word)");
+        return false;
+    }
+    session.scheme.runtime_unrooted().show_machine_code = true;
+    let form = match session.checking(|c| c.read_in(FileId(0), &format!("(disassemble {name})"))) {
+        Ok(forms) => forms,
+        Err(e) => {
+            eprintln!("fixpt: {}", e.message);
+            return false;
+        }
+    };
+    match session.run(&form[0]).map(|out| out.value) {
+        Ok(Ok(Some(v))) => {
+            print!("{}", unwrite_string(&v).unwrap_or_else(|| format!("{v}\n")));
+            true
+        }
+        Ok(Ok(None)) => false,
+        Ok(Err(e)) => {
+            eprintln!("fixpt: `{name}`: {e}");
+            false
+        }
+        Err(e) => {
+            eprintln!("fixpt: `{name}`: {}", e.message);
+            false
+        }
     }
 }
 
@@ -2273,11 +2346,12 @@ fn a_kind(kind: &str) -> String {
 /// `,native NAME [ARG…]`: the procedure the global NAME holds, compiled in
 /// the native convention (`fixpt_native::direct`), with every procedure it
 /// calls: its machine code shown, and, given integer ARGs, called on them.
-/// What the compiler cannot do yet it says.
-fn native(session: &mut Fx26Session, rest: &str) {
+/// What the compiler cannot do yet it says. `call`: whether to call it
+/// (`fixpt disassemble` only shows it). Whether it was shown.
+fn native(session: &mut Fx26Session, rest: &str, call: bool) -> bool {
     if session.strategy != Strategy::Cellular {
         println!("; `,native` compiles what the compiler written in FX-26 makes: run on another machine (`fixpt machines`).");
-        return;
+        return false;
     }
     // `,native (E)`: E, as a procedure of no arguments, compiled and run.
     if rest.trim().starts_with('(') {
@@ -2295,23 +2369,34 @@ fn native(session: &mut Fx26Session, rest: &str) {
             }
             Ok::<String, String>(out)
         });
-        match shown {
-            Ok(Ok(Ok(out))) => print!("{out}"),
-            Ok(Ok(Err(why))) => println!("; not compiled in the native convention yet: {why}"),
-            Ok(Err(why)) => println!("! {why}"),
-            Err(e) => println!("! {e}"),
-        }
-        return;
+        return match shown {
+            Ok(Ok(Ok(out))) => {
+                print!("{out}");
+                true
+            }
+            Ok(Ok(Err(why))) => {
+                println!("; not compiled in the native convention yet: {why}");
+                false
+            }
+            Ok(Err(why)) => {
+                println!("! {why}");
+                false
+            }
+            Err(e) => {
+                println!("! {e}");
+                false
+            }
+        };
     }
     let mut words = rest.split_whitespace();
     let Some(name) = words.next() else {
         println!("; `,native NAME [ARG…]` or `,native (E)`: compiled in the native convention");
-        return;
+        return false;
     };
     let args: Option<Vec<i64>> = words.map(|a| a.parse().ok()).collect();
     let Some(args) = args else {
         println!("; `,native` takes integer arguments only, for now");
-        return;
+        return false;
     };
     let limit = session.step_limit().unwrap_or(u64::MAX >> 1);
     let shown = session.with_global_value(name, |rt, closure| {
@@ -2326,7 +2411,7 @@ fn native(session: &mut Fx26Session, rest: &str) {
             }
         };
         let p = procs[0].1;
-        if !args.is_empty() || p.arity == 0 {
+        if call && (!args.is_empty() || p.arity == 0) {
             if p.arity != usize::MAX && args.len() != p.arity {
                 return Err(format!("`{name}` takes {} argument(s)", p.arity));
             }
@@ -2342,10 +2427,22 @@ fn native(session: &mut Fx26Session, rest: &str) {
         Ok::<String, String>(out)
     });
     match shown {
-        Ok(Ok(Ok(out))) => print!("{out}"),
-        Ok(Ok(Err(why))) => println!("; `{name}` is not compiled in the native convention yet: {why}"),
-        Ok(Err(why)) => println!("! {why}"),
-        Err(e) => println!("! {e}"),
+        Ok(Ok(Ok(out))) => {
+            print!("{out}");
+            true
+        }
+        Ok(Ok(Err(why))) => {
+            println!("; `{name}` is not compiled in the native convention yet: {why}");
+            false
+        }
+        Ok(Err(why)) => {
+            println!("! {why}");
+            false
+        }
+        Err(e) => {
+            println!("! {e}");
+            false
+        }
     }
 }
 
