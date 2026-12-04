@@ -232,6 +232,40 @@ pub fn map_regular_file(path: &str) -> std::io::Result<fixpt_memmgmt::Mapped> {
     fixpt_memmgmt::Mapped::from_file(f, false)
 }
 
+/// `bytes` written at the end of the file at `path`, made if there is none
+/// (`append-file`, `TODO.md` §337, 6): one write, `O_APPEND`, so that
+/// another appender's write is never interleaved inside it on a local
+/// file system; not flushed to the disk (as `write-file-unflushed`).
+pub fn append_file(path: &str, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    std::fs::OpenOptions::new().append(true).create(true).open(path)?.write_all(bytes)
+}
+
+/// The file at `from` renamed `to`, replacing what is there, atomically as
+/// POSIX's `rename` is: a reader of `to` sees the old file or the new.
+pub fn rename_file(from: &str, to: &str) -> std::io::Result<()> {
+    std::fs::rename(from, to)
+}
+
+/// The file at `path` deleted: whether it was there (`gone` if not).
+pub fn delete_file(path: &str) -> std::io::Result<bool> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// A directory made at `path`: whether it was made (`exists` if a
+/// directory is there already; anything else there, a failure).
+pub fn make_directory(path: &str) -> std::io::Result<bool> {
+    match std::fs::create_dir(path) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && std::fs::metadata(path).is_ok_and(|m| m.is_dir()) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 /// The names in directory `path`, sorted by their bytes; one that is not
 /// UTF-8 is an error of kind `invalid-data`, since FX-26's strings are.
 pub fn list_dir(path: &str) -> std::io::Result<Vec<String>> {

@@ -338,6 +338,9 @@
          (("f32-finite?") "%fx26-f32-finite?")
          (("f32->string") "%fx26-f32->string")
          (("sleep-until") "%fx26-sleep-until")
+         (("append-file") "%fx26-append-file")
+         (("rename-file") "%fx26-rename-file")
+         (("delete-file") "%fx26-delete-file")
          (("%reify-type") "%fx26-reify-type")
          (("make-string") "%fx26-make-string")
          (("string-set!") "%fx26-string-set!")
@@ -452,6 +455,7 @@
        (case n
          (("make-flatarray") "%fx26-make-flatarray")
          (("flatarray-set!") "%fx26-flatarray-set!")
+         (("make-directory") "%fx26-make-directory")
          (("%session-check") "%fx26-session-check")
          (("%session-ready") "%fx26-session-ready")
          (("process-output") "%fx26-process-output")

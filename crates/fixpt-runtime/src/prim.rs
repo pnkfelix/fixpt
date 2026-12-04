@@ -3845,6 +3845,41 @@ prims! {
         };
         Ok(fx26_sum(rt, "data", bv))
     });
+    // Files appended to, renamed, deleted, and directories made (`TODO.md`
+    // §337, 6; kayak's), so that a program starts no `rm` or `mkdir`.
+    "%fx26-append-file", 2, Some(2), simple!(|rt, a| {
+        let path = get_string(rt, a[0])?;
+        bytes_view(rt, a[1])?;
+        let bytes = rt.heap.bytes_of(a[1]);
+        let r = crate::world::append_file(&path, &bytes);
+        Ok(fx26_io_result(rt, r))
+    });
+    "%fx26-rename-file", 2, Some(2), simple!(|rt, a| {
+        let (from, to) = (get_string(rt, a[0])?, get_string(rt, a[1])?);
+        let r = crate::world::rename_file(&from, &to);
+        Ok(fx26_io_result(rt, r))
+    });
+    "%fx26-delete-file", 1, Some(1), simple!(|rt, a| {
+        let path = get_string(rt, a[0])?;
+        let r = crate::world::delete_file(&path);
+        Ok(fx26_io_either(rt, r, "gone"))
+    });
+    "%fx26-make-directory", 1, Some(1), simple!(|rt, a| {
+        let path = get_string(rt, a[0])?;
+        let r = crate::world::make_directory(&path);
+        Ok(fx26_io_either(rt, r, "exists"))
+    });
+}
+
+/// What an I/O primitive gives whose success is one of two (`delete-file`'s
+/// `done` or `gone`, `make-directory`'s `done` or `exists`): `yes` if it
+/// did, else `no`; or a failure.
+fn fx26_io_either(rt: &mut Runtime, r: std::io::Result<bool>, no: &str) -> Value {
+    match r {
+        Ok(true) => fx26_sum(rt, "done", Value::UNIT),
+        Ok(false) => fx26_sum(rt, no, Value::UNIT),
+        Err(e) => fx26_io_result(rt, Err(e)),
+    }
 }
 
 /// The least a file `map-file` maps, in bytes: a chunk of the heap's

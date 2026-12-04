@@ -250,6 +250,12 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // A file as frozen bytes, mapped: only the pages touched read
     // (`TODO.md` §337, 2).
     ("map-file", "(subr (io fs-read) (string) (sumof (data bytes) (failed io-error)))"),
+    // Files appended to, renamed, deleted; directories made (`TODO.md`
+    // §337, 6).
+    ("append-file", "(poly ((r region)) (subr (maxeff (io fs-write) (read r)) (string (bytesof r)) (sumof (done unit) (failed io-error))))"),
+    ("rename-file", "(subr (io fs-write) (string string) (sumof (done unit) (failed io-error)))"),
+    ("delete-file", "(subr (io fs-write) (string) (sumof (done unit) (gone unit) (failed io-error)))"),
+    ("make-directory", "(subr (io fs-write) (string) (sumof (done unit) (exists unit) (failed io-error)))"),
     // A procedural macro's transformer run, for the expander written in
     // FX-26 (`macros-procedural.fx`; `TODO.md` §228): FX-26 text in, `=` and
     // its last form's value or `!` and why not out. It only computes, and

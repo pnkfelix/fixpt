@@ -10567,7 +10567,11 @@ local socket. The user's decisions so far, and the order:
    with the kept hash beside each slot, as §325's index has it.
 6. Kayak's file operations: `append-file` (`O_APPEND`, one write, not
    flushed), `rename-file` (POSIX's, atomic), `delete-file` (`gone` if
-   absent), `make-directory` (`exists`). Small.
+   absent), `make-directory` (`exists`). Small. **Done (2026-12-04):**
+   `world::append_file` (the file made if none), `rename_file`,
+   `delete_file`, `make_directory` (`exists` only for a directory there;
+   a file in the way is `already-exists`, failed); the evaluator's in
+   `eval-bloblets.fx` (`ev-files!`). Test `fixpt-cli/tests/file_ops.rs`.
 7. Later, kayak's own item 6: Unix-domain sockets, after it measures a
    resident `kc serve`. With asynchronous I/O: waiting for readiness
    (epoll, kqueue) as `pselect` arms first; io_uring a Linux-only fast

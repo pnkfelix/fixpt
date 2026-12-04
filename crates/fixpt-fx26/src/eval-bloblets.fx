@@ -18,7 +18,7 @@
 (import parser-types k-array-length k-array-size)
 ;; What it uses of the module it is given.
 (import values as-f32 as-f64 as-int as-other efail efail-expected ev-arg ev-eq? the-unit
-        as-bytesv as-strv as-bytes as-sym)
+        as-bytesv as-strv as-bytes as-sym as-str)
 
 ;; How many `xs` there are.
 (define ev-vals-count (->* (vals) int)
@@ -291,6 +291,46 @@
       (begin (one "u16" 2 #f) (one "s16" 2 #t) (one "u32" 4 #f) (one "s32" 4 #t)
              (one "u64" 8 #f) (one "s64" 8 #t)))))
 
+;;; ------------------------------------------------------------ files
+;; Files appended to, renamed, deleted, and directories made (`TODO.md`
+;; §337, 6), as the runtime has them: each one's sum as the evaluator's
+;; value, a failure's `io-error` a product of its kind and detail, as
+;; `eval-prims.fx`'s `ev-io-failed` makes it.
+(define ev-io-sum (->* (symbol) val) (lambda (tag) (the val (o-sum tag the-unit))))
+(define ev-io-error (->* (io-error) val)
+  (lambda (e)
+    (let ((kind (tagcase (extract e kind)
+                  (not-found u 'not-found) (permission-denied u 'permission-denied)
+                  (already-exists u 'already-exists) (not-a-directory u 'not-a-directory)
+                  (is-a-directory u 'is-a-directory) (broken-pipe u 'broken-pipe)
+                  (invalid-data u 'invalid-data) (other u 'other))))
+      (the val
+        (o-sum 'failed
+               (o-product (list (cons 'kind (ev-io-sum kind))
+                                (cons 'detail (the val (extract e detail))))))))))
+(define ev-files! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)
+  (lambda (prim!)
+    (let ((s (lambda ((xs vals) (i int)) (as-str (ev-arg xs i)))))
+      (begin
+        (prim! 'append-file
+               (lambda (xs)
+                 (tagcase (append-file (s xs 0) (as-bytesv (ev-arg xs 1)))
+                   (done u (ev-io-sum 'done)) (failed e (ev-io-error e)))))
+        (prim! 'rename-file
+               (lambda (xs)
+                 (tagcase (rename-file (s xs 0) (s xs 1))
+                   (done u (ev-io-sum 'done)) (failed e (ev-io-error e)))))
+        (prim! 'delete-file
+               (lambda (xs)
+                 (tagcase (delete-file (s xs 0))
+                   (done u (ev-io-sum 'done)) (gone u (ev-io-sum 'gone))
+                   (failed e (ev-io-error e)))))
+        (prim! 'make-directory
+               (lambda (xs)
+                 (tagcase (make-directory (s xs 0))
+                   (done u (ev-io-sum 'done)) (exists u (ev-io-sum 'exists))
+                   (failed e (ev-io-error e)))))))))
+
 ;;; ------------------------------------------------------------ views
 ;; The primitives of views into bytes and into a string (`TODO.md` §310),
 ;; given `prim!`: as the machines have them, the host's, a slice an
@@ -320,5 +360,6 @@
                  (tagcase (bytes->utf8 (b xs 0))
                    (text u (the val (o-sum 'text u)))
                    (bad k (the val (o-sum 'bad k))))))
-        ;; And the multi-byte integers of bytes and views.
-        (ev-byte-ints! prim!))))))))
+        ;; And the multi-byte integers of bytes and views, and files.
+        (ev-byte-ints! prim!)
+        (ev-files! prim!))))))))
