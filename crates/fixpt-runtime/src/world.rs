@@ -218,10 +218,20 @@ pub fn read_regular_file(path: &str) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// A regular file's bytes: mapped, or read where the system would not map
+/// it.
+pub enum FileBytes {
+    Mapped(fixpt_memmgmt::Mapped),
+    Read(Vec<u8>),
+}
+
 /// The file at `path`, mapped, if it is a regular file, as
 /// [`read_regular_file`] reads one (`mmap-file`, `TODO.md` §337, 2):
-/// nothing read until touched.
-pub fn map_regular_file(path: &str) -> std::io::Result<fixpt_memmgmt::Mapped> {
+/// nothing read until touched. Read whole instead where the system will
+/// not map it (a file system that cannot, `ENODEV`; no address space or
+/// mappings left, `ENOMEM`): the same bytes, so a failure is only the
+/// read's.
+pub fn map_regular_file(path: &str) -> std::io::Result<FileBytes> {
     use std::os::unix::fs::OpenOptionsExt;
     let f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)?;
     let meta = f.metadata()?;
@@ -231,7 +241,16 @@ pub fn map_regular_file(path: &str) -> std::io::Result<fixpt_memmgmt::Mapped> {
     if !meta.is_file() {
         return Err(std::io::Error::other("not a regular file, which could wait on another program"));
     }
-    fixpt_memmgmt::Mapped::from_file(f, false)
+    let mut kept = f.try_clone()?;
+    match fixpt_memmgmt::Mapped::from_file(f, false) {
+        Ok(m) => Ok(FileBytes::Mapped(m)),
+        Err(_) => {
+            use std::io::Read;
+            let mut bytes = Vec::with_capacity(meta.len() as usize);
+            kept.read_to_end(&mut bytes)?;
+            Ok(FileBytes::Read(bytes))
+        }
+    }
 }
 
 /// `bytes` written at the end of the file at `path`, made if there is none

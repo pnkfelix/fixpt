@@ -249,7 +249,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("read-file", "(poly ((r region)) (subr (maxeff (io fs-read) (alloc r)) (string) (sumof (data (bytevectorof r)) (failed io-error))))"),
     // A file as frozen bytes, mapped: only the pages touched read
     // (`TODO.md` §337, 2).
-    ("mmap-file", "(subr (io fs-read) (string) (sumof (data bytes) (failed io-error)))"),
+    ("mmap-file", "(subr (io fs-read) (string) (sumof (data bytes) (full unit) (failed io-error)))"),
     // Files appended to, renamed, deleted; directories made (`TODO.md`
     // §337, 6).
     ("append-file", "(poly ((r region)) (subr (maxeff (io fs-write) (read r)) (string (bytesof r)) (sumof (done unit) (failed io-error))))"),
@@ -751,7 +751,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // `V`'s data descriptions (`keys.rs`). The mapping mapped is at `const`,
     // which nothing writes; `bad`, the offset of its header's byte found wrong.
     ("%mapping->file", "(poly ((k type) (v type)) (poly ((r region)) (subr (maxeff (io fs-write) (read r)) (datum (mapping k v r) string) (sumof (done unit) (cyclic unit) (gensym unit) (failed io-error)))))"),
-    ("%mmap-mapping-file", "(poly ((k type) (v type)) (subr (io fs-read) (datum string) (sumof (data (mapping k v const)) (bad int) (failed io-error))))"),
+    ("%mmap-mapping-file", "(poly ((k type) (v type)) (subr (io fs-read) (datum string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
     // Two data at any regions, cyclic or not, the same tree (`TODO.md`
     // §321; `fixpt_runtime::equal::datum_equal`).
     ("equal?", "(poly ((r region) (s region)) (subr (maxeff (read r) (read s)) ((datumof r) (datumof s)) bool))"),

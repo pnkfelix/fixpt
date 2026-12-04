@@ -10538,6 +10538,28 @@ local socket. The user's decisions so far, and the order:
    cut short is no character and an invalid one U+FFFD (`utf8_char_at`,
    `utf8_string`, `utf8_substring`, lossy).
    4.4 MB, ten integers read: 0.04 s with the start, `read-file` 0.08.
+   **`full`, and a file the system will not map (the user's, 2026-12-04:
+   "return failed, but does the signal indicate *why*?";
+   items 1-3 approved, `io-error` not widened yet).** The area of 16 GiB
+   that mapped files share with pinned bytevectors and reaps used to
+   panic when full; now `mmap-file` (and `mmap-mapping-file`) runs a full
+   collection, which gives back the runs of mapped files not reached, and
+   tries once more; still no room, the new arm `(full unit)`: what fills
+   the area is the program's, its way out its own (let go of other
+   mapped files, read in parts). So both primitives are `Reenters`
+   (`mmap-mapping-file` roots its description across the collection).
+   `Heap::map_bytes` says `MapBytes::{Mapped, Unmappable, Full}`;
+   `pinned_object` gives none where full (`make_pinned_bytevector` still
+   panics, as the area's other users do: an out-of-memory question of its
+   own). A file the kernel will not map (`ENODEV`, as sysfs; `ENOMEM`;
+   too many mappings) is read whole instead, the same bytes, so `failed`
+   is only the opening's or the read's (`world::FileBytes`); the watched
+   ranges' table full was already read instead, in the ordinary heap,
+   never this area. The evaluator reads, never `full`. Tests:
+   `mmap_file.rs` (sysfs's file read on every machine; seven 2 GiB sparse
+   files held, then `full`, then one mapped once let go, on every machine
+   that maps). Not done: `io-error`'s kinds (`no-memory`,
+   `too-many-open`, `unsupported`), for every operation.
 3. **A binary encoding of data**: `(data->bytes x)` of frozen data,
    `(bytes->data T b)` a form giving `T`'s value or `(sum bad k)`.
    Typed (kc's values are its own datatypes), specified, versioned, no

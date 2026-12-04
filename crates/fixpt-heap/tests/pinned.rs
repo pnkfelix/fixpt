@@ -93,7 +93,7 @@ fn a_mapped_file_is_read_in_place_and_its_run_given_back() {
     std::fs::write(&path, &data).unwrap();
     let file = fixpt_memmgmt::Mapped::from_file(std::fs::File::open(&path).unwrap(), false).unwrap();
     let mut h = Heap::new();
-    let v = h.map_bytes(&file).expect("mapped");
+    let fixpt_heap::MapBytes::Mapped(v) = h.map_bytes(&file) else { panic!("not mapped") };
     drop(file);
     std::fs::remove_file(&path).unwrap();
     assert!(h.is_pinned(v));

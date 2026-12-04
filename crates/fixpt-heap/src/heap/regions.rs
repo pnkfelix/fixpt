@@ -272,8 +272,8 @@ impl Regions {
     /// A pinned object of `n` words: a run of the reaps' chunks of its own,
     /// on the heap's list (`pinned`), its chunks found as a reap's large
     /// object's are (`large_of`), so that a full collection marks it where
-    /// it is.
-    pub(super) fn pinned_object(&mut self, n: usize) -> usize {
+    /// it is. None if the reaps' area has no run that long.
+    pub(super) fn pinned_object(&mut self, n: usize) -> Option<usize> {
         let k = n.div_ceil(CHUNK_WORDS);
         // One chunk: one given back alone first (`reap_run_free`).
         let start = match k {
@@ -281,14 +281,13 @@ impl Regions {
             _ => None,
         };
         let start = start
-            .or_else(|| Self::run_in(&mut self.reap_large_free, &mut self.reap_fresh, REAP_BASE + REAP_WORDS, k))
-            .unwrap_or_else(|| panic!("the reaps' area is full: {REAP_WORDS} words"));
+            .or_else(|| Self::run_in(&mut self.reap_large_free, &mut self.reap_fresh, REAP_BASE + REAP_WORDS, k))?;
         self.reap_taken += k * CHUNK_WORDS;
         for i in 0..k {
             self.large_of.insert(start + i * CHUNK_WORDS, start);
         }
         self.pinned.push((start, start + n));
-        start
+        Some(start)
     }
 
     /// Run `start`, of `k` chunks, a reap's, given back: free to reuse.

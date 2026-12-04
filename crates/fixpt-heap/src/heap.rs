@@ -385,6 +385,16 @@ pub const LIVE_RATIO: usize = 3;
 /// front end's code and data, is some 2.4M words).
 const MIN_MAJOR_BUDGET: usize = 1 << 22;
 
+/// What [`Heap::map_bytes`] made of a file.
+pub enum MapBytes {
+    /// Its bytes, mapped: a frozen bytevector.
+    Mapped(Value),
+    /// Not mapped, nothing changed: the caller reads the file instead.
+    Unmappable,
+    /// Not mapped, nothing changed: the reaps' area has no run long enough.
+    Full,
+}
+
 pub struct Heap {
     /// The two semispaces, `MAX_SEMI_WORDS` apart, and the regions' area
     /// after them, at an address that never changes: each semispace grows
@@ -1630,7 +1640,7 @@ impl Heap {
     pub fn make_pinned_bytevector(&mut self, n: usize, fill: u8) -> Value {
         let words = 1 + n.div_ceil(8);
         assert!(words as u64 * 8 <= layout::H_BYTES.max(), "an object's suffix is limited to 4 GiB");
-        let start = self.regions.pinned_object(1 + words);
+        let start = self.regions.pinned_object(1 + words).unwrap_or_else(|| panic!("the reaps' area is full"));
         self.set_word(start, make_header(ObjType::Bytevector as u8, 0, words * 8));
         self.set_word(start + 1, n as u64);
         let pattern = u64::from_le_bytes([fill; 8]);
@@ -1652,17 +1662,18 @@ impl Heap {
     /// that a collection's scan of the run starts at a header. Given back,
     /// as a pinned bytevector's run is, the run is anonymous memory again.
     /// A read past the file's end, it cut short by another program, ends
-    /// the run (`fixpt_memmgmt::bus`). None where it cannot be mapped
+    /// the run (`fixpt_memmgmt::bus`). Unmappable where it cannot be mapped
     /// (empty, too long for a header, the table of watched ranges full): the
-    /// caller reads it instead.
-    pub fn map_bytes(&mut self, file: &fixpt_memmgmt::Mapped) -> Option<Value> {
+    /// caller reads it instead. Full where the reaps' area has no run long
+    /// enough, which a full collection may give back.
+    pub fn map_bytes(&mut self, file: &fixpt_memmgmt::Mapped) -> MapBytes {
         use regions::CHUNK_WORDS;
         let n = file.len();
         let data = n.div_ceil(8);
         if n == 0 || !file.can_map(file) || (1 + data) as u64 * 8 > layout::H_BYTES.max() {
-            return None;
+            return MapBytes::Unmappable;
         }
-        let start = self.regions.pinned_object(CHUNK_WORDS + data);
+        let Some(start) = self.regions.pinned_object(CHUNK_WORDS + data) else { return MapBytes::Full };
         let at = start + CHUNK_WORDS;
         let addr = self.mem.words().as_ptr() as usize + at * 8;
         let page = fixpt_memmgmt::reserve::probe::page();
@@ -1673,7 +1684,7 @@ impl Heap {
             }
             let run = self.regions.pinned.pop().expect("just made");
             self.large_runs_given_back(vec![run]);
-            return None;
+            return MapBytes::Unmappable;
         }
         self.regions.mapped.insert(start, addr);
         let filler = at - 2 - start - 1;
@@ -1681,7 +1692,7 @@ impl Heap {
         let header = layout::H_SUFFIX_FROZEN.put(make_header(ObjType::Bytevector as u8, 0, (1 + data) * 8), 1);
         self.set_word(at - 2, header);
         self.set_word(at - 1, n as u64);
-        Some(self.blob_v(at - 1))
+        MapBytes::Mapped(self.blob_v(at - 1))
     }
 
     /// Whether `v` is a pinned object ([`make_pinned_bytevector`](Heap::make_pinned_bytevector)):

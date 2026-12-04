@@ -8,4 +8,5 @@
     (tagcase (mmap-mapping-file string item (car (the (listof string @t) (args))))
       (data f (if (mapping-has? f "k17") 1 2))
       (bad k 3)
+      (full u 5)
       (failed e 4))))

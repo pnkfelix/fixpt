@@ -2,7 +2,10 @@
 //! is large enough and read where not, on each machine FX-26 runs on
 //! (`programs/mmap-file.fx`); and a mapped file cut short by another program
 //! while it is read, which ends the run, said, with 70
-//! (`programs/mmap-file-cut.fx`).
+//! (`programs/mmap-file-cut.fx`); a file the system will not map, read; and
+//! `full`, the area mapped files share used up by files still held, and
+//! made room in by a collection when they are not
+//! (`programs/mmap-file-full.fx`).
 
 use std::io::BufRead as _;
 use std::process::{Command, Stdio};
@@ -51,7 +54,10 @@ fn program(name: &str) -> String {
 fn a_file_mapped_or_read_on_every_machine() {
     let dir = files("every");
     let p = |n: &str| dir.join(n).to_str().unwrap().to_string();
-    let args = [p("large"), p("small"), p("dir"), p("missing")];
+    // sysfs maps nothing (`ENODEV`); elsewhere, the small file again.
+    let sys = "/sys/devices/system/cpu/online";
+    let unmapped = if std::path::Path::new(sys).is_file() { sys.to_string() } else { p("small") };
+    let args = [p("large"), p("small"), p("dir"), p("missing"), unmapped];
     for m in machines() {
         let out = Command::new(FIXPT).args(["--machine", m, "run", &program("mmap-file"), "--"]).args(&args).output().expect("fixpt runs");
         assert_eq!(out.status.code(), Some(0), "{m}: {}", String::from_utf8_lossy(&out.stderr));
@@ -78,4 +84,18 @@ fn a_mapped_file_cut_short_ends_the_run_said() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(70), "{said}");
     assert!(said.contains("was cut short while it was read"), "{said}");
+}
+
+/// The machines that map: the evaluator written in FX-26 reads a file
+/// whole, which here would be 2 GiB each time.
+#[test]
+fn full_when_files_held_fill_the_area_and_mapped_once_let_go() {
+    let dir = files("full");
+    let big = dir.join("big");
+    std::fs::File::create(&big).unwrap().set_len(1 << 31).unwrap();
+    for m in machines().into_iter().filter(|m| *m != "fx-ast-eval") {
+        let out = Command::new(FIXPT).args(["--machine", m, "run", &program("mmap-file-full"), "--"]).arg(&big).output().expect("fixpt runs");
+        assert_eq!(out.status.code(), Some(0), "{m}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

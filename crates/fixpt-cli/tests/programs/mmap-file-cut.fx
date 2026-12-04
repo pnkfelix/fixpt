@@ -8,4 +8,5 @@
       (data b (begin (write-out "mapped\n")
                      (sleep-until (i64+ (clock) (int->i64 500000000)))
                      (bytes-u8-ref b 200002)))
+      (full u 1)
       (failed e 1))))

@@ -45,9 +45,10 @@
            (w (written m p)))
       (+ w
          (+ (tagcase (mmap-mapping-file string item p)
-              (data f (checks m f)) (bad k 64) (failed e 64))
+              (data f (checks m f)) (bad k 64) (full u 64) (failed e 64))
             (+ (tagcase (mmap-mapping-file string int p) (data f 128) (bad k (if (= k 4) 0 128))
-                 (failed e 128))
+                 (full u 128) (failed e 128))
                (begin (write-file (string-append d "/other") #u8(1 2 3))
                       (tagcase (mmap-mapping-file string item (string-append d "/other"))
-                        (data f 256) (bad k (if (= k 0) 0 256)) (failed e 256)))))))))
+                        (data f 256) (bad k (if (= k 0) 0 256)) (full u 256)
+                        (failed e 256)))))))))

@@ -3874,11 +3874,14 @@ prims! {
     "%fx26-bytes-int-ref-at", 3, Some(3), simple!(|rt, a| byte_int_ref_at(rt, a, true));
     // A file as frozen bytes, mapped (`TODO.md` §337, 2): only the pages
     // touched read (`Heap::map_bytes`); one smaller than a chunk, or one
-    // that cannot be mapped, read whole, as `read-file` reads it.
-    "%fx26-mmap-file", 1, Some(1), simple!(|rt, a| {
+    // that cannot be mapped, read whole, as `read-file` reads it. `full`
+    // where the area mapped files share is, after a full collection (so
+    // it collects: `Reenters`).
+    "%fx26-mmap-file", 1, Some(1), reenters!(|rt, a| {
         let path = get_string(rt, a[0])?;
         match mapped_file(rt, &path) {
-            Ok(bv) => Ok(fx26_sum(rt, "data", bv)),
+            Ok(Some(bv)) => Ok(fx26_sum(rt, "data", bv)),
+            Ok(None) => Ok(fx26_sum(rt, "full", Value::UNIT)),
             Err(e) => Ok(fx26_io_result(rt, Err(e))),
         }
     });
@@ -3971,13 +3974,20 @@ prims! {
             Err(why) => rt.fail(&why, &[]),
         }
     });
-    "%fx26-mmap-mapping-file", 2, Some(2), simple!(|rt, a| {
+    // `full` as `mmap-file`'s; it too collects, so the description is
+    // rooted across it (a primitive's arguments are its own to root).
+    "%fx26-mmap-mapping-file", 2, Some(2), reenters!(|rt, a| {
         let path = get_string(rt, a[1])?;
-        let bv = match mapped_file(rt, &path) {
-            Ok(bv) => bv,
+        let at = rt.heap.push_root(a[0]);
+        let got = mapped_file(rt, &path);
+        let desc = rt.heap.root_at(at);
+        rt.heap.pop_roots_to(at);
+        let bv = match got {
+            Ok(Some(bv)) => bv,
+            Ok(None) => return Ok(fx26_sum(rt, "full", Value::UNIT)),
             Err(e) => return Ok(fx26_io_result(rt, Err(e))),
         };
-        match crate::mapfile::open(&mut rt.data_plans, &mut rt.heap, a[0], bv) {
+        match crate::mapfile::open(&mut rt.data_plans, &mut rt.heap, desc, bv) {
             Ok(Ok(t)) => Ok(fx26_sum(rt, "data", t)),
             Ok(Err(k)) => Ok(fx26_sum(rt, "bad", Value::fixnum(k as i64))),
             Err(why) => rt.fail(&why, &[]),
@@ -4107,17 +4117,33 @@ fn fx26_io_either(rt: &mut Runtime, r: std::io::Result<bool>, no: &str) -> Value
 }
 
 /// Regular file `path` as a frozen bytevector: mapped where it is large
-/// enough (`Heap::map_bytes`), read where it is not.
-fn mapped_file(rt: &mut Runtime, path: &str) -> std::io::Result<Value> {
-    let mapped = crate::world::map_regular_file(path)?;
-    Ok(match (mapped.len() >= MAP_FILE_LEAST).then(|| rt.heap.map_bytes(&mapped)).flatten() {
-        Some(bv) => bv,
-        None => {
-            let bv = rt.heap.make_bytevector(&mapped);
-            rt.heap.freeze_bloblet(bv, false, true);
-            bv
+/// enough (`Heap::map_bytes`), read where it is not or cannot be. None if
+/// the reaps' area has no room for it even after a full collection, which
+/// gives back the runs of mapped files no longer reached: what is left is
+/// the program's. Collects, so a caller's values must be rooted.
+fn mapped_file(rt: &mut Runtime, path: &str) -> std::io::Result<Option<Value>> {
+    use fixpt_heap::MapBytes;
+    let read = |rt: &mut Runtime, bytes: &[u8]| {
+        let bv = rt.heap.make_bytevector(bytes);
+        rt.heap.freeze_bloblet(bv, false, true);
+        Some(bv)
+    };
+    let mapped = match crate::world::map_regular_file(path)? {
+        crate::world::FileBytes::Mapped(m) => m,
+        crate::world::FileBytes::Read(bytes) => return Ok(read(rt, &bytes)),
+    };
+    if mapped.len() < MAP_FILE_LEAST {
+        return Ok(read(rt, &mapped));
+    }
+    for collected in [false, true] {
+        match rt.heap.map_bytes(&mapped) {
+            MapBytes::Mapped(bv) => return Ok(Some(bv)),
+            MapBytes::Unmappable => return Ok(read(rt, &mapped)),
+            MapBytes::Full if !collected => rt.heap.collect(&mut []),
+            MapBytes::Full => {}
         }
-    })
+    }
+    Ok(None)
 }
 
 /// The least a file `mmap-file` maps, in bytes: a chunk of the heap's
