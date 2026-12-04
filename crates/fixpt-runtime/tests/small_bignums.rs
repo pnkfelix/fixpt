@@ -10,7 +10,8 @@ fn edges() -> Vec<i128> {
     let mut xs = vec![0, 1, -1, i128::MAX, i128::MIN, i128::MIN + 1];
     for b in [59, 60, 61, 62, 63, 64, 65, 126, 127] {
         let p = 1i128.checked_shl(b).unwrap_or(i128::MAX);
-        xs.extend([p - 1, p, p.wrapping_add(1), -p, -p - 1, (-p).wrapping_add(1)]);
+        let m = p.wrapping_neg();
+        xs.extend([p.wrapping_sub(1), p, p.wrapping_add(1), m, m.wrapping_sub(1), m.wrapping_add(1)]);
     }
     xs.extend([i128::from(i64::MAX), i128::from(i64::MIN), i128::from(u64::MAX), -i128::from(u64::MAX)]);
     xs
