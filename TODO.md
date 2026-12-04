@@ -10410,6 +10410,16 @@ filed before:
    looked at. Test `native/flat-int-layouts.fx` (every layout, a bignum
    past a fixnum each way, every machine). arm64 not run here: its pieces
    compared byte for byte with Rust's on x86_64 only.
+   **`i64` (2026-12-03; the user's: "Look into the i64 stuff"):** each
+   iteration boxed and unboxed the same number twice over (`int->i64`'s
+   raw value boxed for the write, which unboxed it; the read's boxed
+   element unboxed by `i64->int`, which boxed it again). An `i64` or `u64`
+   element read by its layout is now raw, and one written so taken raw
+   where it is raw already (`flat_ref_raw`, `flat_set_raw`, and
+   `native-reps.fx`'s `nr-` copies; the slow ways unbox the primitive's
+   value, or box a copy for it): 0.420 s to 0.34 (`i32` 0.33). The
+   piece oracles compare the raw forms too; the test copies elements raw
+   and passes them boxed, and reads and writes past the end raw.
 7. **Entry 46: docs.** `fx26.md` says `par`'s branches "may run at
    once"; it should say that Fixpt's runtime runs them as tasks of one
    scheduler on one thread, so no speedup is to be had here. **Done**

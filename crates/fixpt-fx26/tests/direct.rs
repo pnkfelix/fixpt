@@ -509,6 +509,11 @@ fn floats_as_the_rust_machine_gives_them() {
     // An integer element read by its layout, past the end: the primitive's.
     let defs = "(define* at (subr (alloc @heap) (int) i32) (lambda (i) (flatarray-ref (make-flatarray (i32-flat) 3 (int->i32 1)) i)))";
     assert!(matches!(&run(defs, "at", &[3], FUEL).direct, Err(m) if m.contains("out of range")));
+    // An `i64` read raw and written raw, past the end: the slow way's.
+    let defs = "(define* at (subr (alloc @heap) (int) int) (lambda (i) (i64->int (flatarray-ref (make-flatarray (i64-flat) 3 (int->i64 1)) i))))";
+    assert!(matches!(&run(defs, "at", &[3], FUEL).direct, Err(m) if m.contains("out of range")));
+    let defs = "(define* at (subr (alloc @heap) (int) unit) (lambda (i) (flatarray-set! (make-flatarray (u64-flat) 3 (int->u64 1)) i (int->u64 i))))";
+    assert!(matches!(&run(defs, "at", &[3], FUEL).direct, Err(m) if m.contains("out of range")));
     // `f32`, immediates, in line (`programs/run/f32.fx`).
     let r = run(&program("run/f32"), "f32s", &[1000], FUEL);
     assert!(r.direct.as_ref().is_ok_and(|d| *d == r.rust), "{:?} against {}", r.direct, r.rust);

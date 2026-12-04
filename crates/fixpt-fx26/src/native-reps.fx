@@ -9,9 +9,11 @@
 ;;; procedure's register code. An operation of `i64` or `u64` takes its
 ;;; operands raw and gives its value raw, a comparison and `T->int`
 ;;; excepted; so does one of `f64` the machine does exactly as IEEE says
-;;; (`nr-raw-op`), a comparison excepted. `reg`, `setreg` and `movereg`
-;;; move a register as it is. A frame slot that only `f64` operations read
-;;; (`nr-raw-slots`) holds an `f64` raw. Anything else that reads a
+;;; (`nr-raw-op`), a comparison excepted; and a flat array's `i64` or
+;;; `u64` element read by its layout is raw, and one written so taken raw
+;;; where it is raw already (`nr-flat-ref-raw`, `nr-flat-set-raw?`).
+;;; `reg`, `setreg` and `movereg` move a register as it is. A frame slot
+;;; that only `f64` operations read (`nr-raw-slots`) holds an `f64` raw. Anything else that reads a
 ;;; register reads it as a value: a raw one is boxed first. Where ways
 ;;; meet, a register raw on one is raw after (`nr-join`).
 ;;;
@@ -203,6 +205,25 @@
 (define nr-is-f64-set? (subr da-reads (nr-cells int) bool)
   (lambda (c i)
     (and (string=? (nr-prim c i) "%fx26-suffix-ref-set!") (nr-operand-is? c i 1 d-flat-f64))))
+;; Operand 1 at `i` as a wide integer layout's raw rep, or `nr-value`.
+(define nr-wide-int (subr da-reads (nr-cells int) int)
+  (lambda (c i)
+    (cond ((nr-operand-is? c i 1 d-flat-i64) nr-raw-signed)
+          ((nr-operand-is? c i 1 d-flat-u64) nr-raw-unsigned)
+          (else nr-value))))
+;; `prim3imm` at `i` as `%fx26-flatarray-ref-at` of an `i64` or `u64`
+;; layout: its element's raw rep, else `nr-value` (`flat_ref_raw`).
+(define nr-flat-ref-raw (subr da-reads (nr-cells int) int)
+  (lambda (c i)
+    (if (string=? (nr-prim c i) "%fx26-flatarray-ref-at") (nr-wide-int c i) nr-value)))
+;; Whether `prim4imm` at `i`, before it `reps`, writes an `i64` or `u64`
+;; element raw: `REGk` raw already as its layout's, and neither `RESULT`
+;; nor the index's register (`flat_set_raw`).
+(define nr-flat-set-raw? (subr da-reads (nr-cells int int) bool)
+  (lambda (c i reps)
+    (let ((k (nr-k c i 3)) (w (nr-wide-int c i)))
+      (and (string=? (nr-prim c i) "%fx26-flatarray-set-at!") (not (= k 0))
+           (not (= k (nr-k c i 2))) (not (= w nr-value)) (= (nr-rep reps k) w)))))
 
 ;; Whether routine `n` is one of `int`'s a fixnum version does without
 ;; testing its operands (`int_routine`).
@@ -600,13 +621,14 @@
              (if (and (nr-is-f64-set? c i) (= (nr-get (nr-k c i 2)) nr-f64))
                  #u
                  (nr-need (nr-k c i 2) nr-value))
-             (nr-set 0 nr-value)))
+             (nr-set 0 (nr-flat-ref-raw c i))))
           ((= op rop-prim4imm)
-           (begin
-             (nr-need 0 nr-value)
-             (nr-need (nr-k c i 2) nr-value)
-             (nr-need (nr-k c i 3) nr-value)
-             (nr-set 0 nr-value)))
+           (let ((raw (nr-flat-set-raw? c i (get nr-cur))))
+             (begin
+               (nr-need 0 nr-value)
+               (nr-need (nr-k c i 2) nr-value)
+               (if raw #u (nr-need (nr-k c i 3) nr-value))
+               (nr-set 0 nr-value))))
           ((or (= op rop-prim) (= op rop-lambda) (= op rop-cellular) (= op rop-invoke)
                (= op rop-tailinvoke) (= op rop-invokeself))
            (nr-step-call c i raw-ref own callee))

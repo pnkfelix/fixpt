@@ -147,8 +147,8 @@
             (val adf-bytes-set (subr da-assembles (int int) unit))
             (val adf-flat-set (subr da-assembles (int int bool) unit))
             (val adf-flat-element-at (subr da-assembles (int int int int) unit))
-            (val adf-flat-ref-at (subr da-assembles (int int int) unit))
-            (val adf-flat-set-at (subr da-assembles (int int int int) unit))
+            (val adf-flat-ref-at (subr da-assembles (int int bool int) unit))
+            (val adf-flat-set-at (subr da-assembles (int int int bool int) unit))
             (val adf-shape-fast (subr da-assembles (string int) bool))))
 
 ;;; ------------------------------------------------------------ the procedure

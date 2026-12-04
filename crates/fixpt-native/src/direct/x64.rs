@@ -1689,6 +1689,9 @@ impl Compiling<'_> {
                         r => a.get(r, X12),
                     };
                     let raw = reps::is_f64_set(&o, &prim_name) && reps_in[si - 1][k(o(2))] == Rep::F64;
+                    // An `i64` or `u64` element read raw: the slow way's
+                    // value unboxed.
+                    let raw_out = reps::flat_ref_raw(&o, &prim_name);
                     let (slow, done) = (a.label(), a.label());
                     // In line only with `REGk` in a register of its own:
                     // the suffix ref's helpers use `X12` and the rest.
@@ -1699,7 +1702,7 @@ impl Compiling<'_> {
                         ("%fx26-blobref-index", Some(c)) => blobref_index(&mut a, c, z, slow),
                         ("%fx26-suffix-ref-set!", Some(c)) => suffix_store(&mut a, c, z, raw, slow),
                         ("%fx26-flat-variant!", Some(c)) => flat_variant(&mut a, c, z, slow),
-                        ("%fx26-flatarray-ref-at", Some(c)) => flat_ref_at(&mut a, c, z, slow),
+                        ("%fx26-flatarray-ref-at", Some(c)) => flat_ref_at(&mut a, c, z, raw_out.is_some(), slow),
                         _ => {}
                     }
                     if a.used(slow) {
@@ -1726,6 +1729,9 @@ impl Compiling<'_> {
                     pure_call(&mut a, self.callouts, Callout::Pure { p: pn, n: 3 }, &[RESULT, X17, z], RESULT);
                     a.e(alu_mi(Alu::Cmp, st(offset_of!(DState, trap)), 0));
                     trap(&mut a, &mut stubs, PRIM_FAILED, Cond::Ne);
+                    if raw_out.is_some() {
+                        unbox_reg(&mut a, self.callouts, RESULT);
+                    }
                     a.bind(done);
                 }
                 // Of four, `RESULT`, a constant, `REGj` and `REGk`: a flat
@@ -1747,12 +1753,24 @@ impl Compiling<'_> {
                     };
                     let y = reg(&mut a, k(o(2)), X12);
                     let z = reg(&mut a, k(o(3)), X11);
+                    let raw = reps::flat_set_raw(&o, &prim_name, &reps_in[si - 1]);
                     let (slow, done) = (a.label(), a.label());
                     if let ("%fx26-flatarray-set-at!", true) = (pname, x.is_fixnum()) {
-                        flat_set_at(&mut a, x.as_fixnum(), y, z, slow);
+                        flat_set_at(&mut a, x.as_fixnum(), y, z, raw, slow);
                         a.jmp(done);
                     }
                     a.bind(slow);
+                    // A raw value boxed for the primitive in a copy, `REGk`
+                    // staying raw; the index fetched again, as the boxing
+                    // may call out.
+                    let (y, z) = if raw {
+                        let signed = reps_in[si - 1][k(o(3))] == (Rep::Raw { signed: true });
+                        a.e(mov(X15, z));
+                        box_reg(&mut a, self.callouts, X15, signed);
+                        (reg(&mut a, k(o(2)), X12), X15)
+                    } else {
+                        (y, z)
+                    };
                     if x.is_fixnum() || x.raw() & 7 == 3 {
                         a.imm(X17, x.raw());
                     } else {
@@ -3558,13 +3576,18 @@ fn flat_element_at(a: &mut Asm, arr: Reg, y: Reg, code: i64, slow: Label) {
 /// `%fx26-flatarray-ref-at` of the flat array in `RESULT` at `y`, of the
 /// integer layout `code`, into `RESULT`; to `slow` where it is not that
 /// layout, or an `i64` or `u64` is past a fixnum. `RESULT` and `y` are kept
-/// until the element is.
-fn flat_ref_at(a: &mut Asm, code: i64, y: Reg, slow: Label) {
+/// until the element is. `raw`: an `i64` or `u64` as its 64 bits
+/// (`reps::flat_ref_raw`), which always fit.
+fn flat_ref_at(a: &mut Asm, code: i64, y: Reg, raw: bool, slow: Label) {
     use fixpt_heap::layout::*;
     flat_element_at(a, RESULT, y, code, slow);
     match code {
         FLAT_I32 => a.e(load32s(X13, mi(X15, X14, 4, 0))),
         FLAT_U32 => a.e(load32(X13, mi(X15, X14, 4, 0))),
+        _ if raw => {
+            a.e(load(RESULT, mi(X15, X14, 8, 0)));
+            return;
+        }
         _ => a.e(load(X13, mi(X15, X14, 8, 0))),
     }
     match code {
@@ -3594,10 +3617,16 @@ fn flat_ref_at(a: &mut Asm, code: i64, y: Reg, slow: Label) {
 /// `%fx26-flatarray-set-at!` of the flat array in `RESULT` at `y` to `v`,
 /// of the integer layout `code`; unit into `RESULT`. To `slow` where it is
 /// not that layout, or a wide element's value is not a fixnum (a 32-bit
-/// one always is), with `RESULT`, `y` and `v` as they were.
-fn flat_set_at(a: &mut Asm, code: i64, y: Reg, v: Reg, slow: Label) {
+/// one always is), with `RESULT`, `y` and `v` as they were. `raw`: `v` an
+/// `i64` or `u64`'s 64 bits (`reps::flat_set_raw`), stored as they are.
+fn flat_set_at(a: &mut Asm, code: i64, y: Reg, v: Reg, raw: bool, slow: Label) {
     use fixpt_heap::layout::*;
     flat_element_at(a, RESULT, y, code, slow);
+    if raw {
+        a.e(store(mi(X15, X14, 8, 0), v));
+        a.imm(RESULT, Value::UNIT.raw());
+        return;
+    }
     if flat_size(code) == 8 {
         a.e(test_imm(v, 7));
         a.jcc(Cond::Ne, slow);

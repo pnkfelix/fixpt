@@ -34,8 +34,8 @@ const WRAPPERS: &[Wrapper] = &[
     ("bytes-set", &[], 2, "(adf-bytes-set l0 l1)"),
     ("flat-set", &[("raw", "bool")], 2, "(adf-flat-set l0 l1 raw)"),
     ("flat-element-at", &[("arr", "int"), ("y", "int"), ("code", "int")], 2, "(adf-flat-element-at arr y code l0)"),
-    ("flat-ref-at", &[("code", "int"), ("y", "int")], 2, "(adf-flat-ref-at code y l0)"),
-    ("flat-set-at", &[("code", "int"), ("y", "int"), ("v", "int")], 2, "(adf-flat-set-at code y v l0)"),
+    ("flat-ref-at", &[("code", "int"), ("y", "int"), ("raw", "bool")], 2, "(adf-flat-ref-at code y raw l0)"),
+    ("flat-set-at", &[("code", "int"), ("y", "int"), ("v", "int"), ("raw", "bool")], 2, "(adf-flat-set-at code y v raw l0)"),
 ];
 
 /// `shape-fast`, which answers whether it knew the shape (`pre`).
@@ -176,12 +176,17 @@ fn every_heap_piece_as_the_rust_compiler_makes_it() {
     }
     // A flat array's integer element by its layout (`prim3imm`,
     // `prim4imm`; Heist's `fx26-surprises.md`, entry 51).
+    // An `i64` or `u64` element raw too (`reps::flat_ref_raw`, `flat_set_raw`).
     for code in 0..=3 {
         for &x in &regs {
-            add("flat-ref-at", vec![I(code), I(x)], vec![code, x]);
+            for raw in [false, true] {
+                add("flat-ref-at", vec![I(code), I(x), B(raw)], vec![code, x, raw as i64]);
+            }
             for &y in &[1i64, 2, 7, 12] {
                 add("flat-element-at", vec![I(x), I(y), I(code)], vec![x, y, code]);
-                add("flat-set-at", vec![I(code), I(x), I(y)], vec![code, x, y]);
+                for raw in [false, true] {
+                    add("flat-set-at", vec![I(code), I(x), I(y), B(raw)], vec![code, x, y, raw as i64]);
+                }
             }
         }
     }

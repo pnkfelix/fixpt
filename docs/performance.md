@@ -2908,8 +2908,20 @@ three, start included, native convention (`fx-regs-rsjit-nativecc`;
 | writes and reads             |         0.349 s |                  0.48 s  | 0.336 s |
 | the same, `i64`              |                 |                  0.53 s  | 0.420 s |
 
-`i64` stays behind the array: its conversions (`int->i64`, `i64->int`),
-not the access. (A `go` that took the cellular convention, said while
+`i64` stayed behind the array: its conversions, not the access. The
+machine code (`fixpt disassemble`, sampled by `perf`) showed 26 more
+instructions an iteration than `i32`'s, nearly all one number converted
+back and forth: `int->i64` unboxed `x`, the write boxed it again (testing
+that it fits a fixnum) to unbox it once more and store it; the read boxed
+the element (the same test), `i64->int` unboxed it and boxed it again.
+Now an `i64` or `u64` element read by its layout is raw, as `int->i64`'s
+value is, and one written so is taken raw where it is raw already
+(`reps.rs`'s `flat_ref_raw` and `flat_set_raw`, `native-reps.fx`'s
+`nr-flat-ref-raw` and `nr-flat-set-raw?`): `(i64->int (flatarray-ref a
+i))` boxes once, `(flatarray-set! a i (int->i64 x))` not at all, and
+neither can find its element past a fixnum. The same loop, `i64`: 0.420 s
+to 0.34 s, beside `i32`'s 0.33 s (`fxjit`, the same code: 0.37 s, its
+compile at run time). (A `go` that took the cellular convention, said while
 this was being built, was the half-built compiler's: Heist's `go` leaves
 its global reads out of its written effect, as a program's top-level
 procedure may, the checker adding them, and runs natively.)

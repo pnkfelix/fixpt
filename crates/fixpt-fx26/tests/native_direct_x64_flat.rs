@@ -165,12 +165,17 @@ fn every_heap_piece_as_the_rust_compiler_makes_it() {
     }
     // A flat array's integer element by its layout (`prim3imm`,
     // `prim4imm`; Heist's `fx26-surprises.md`, entry 51).
+    // An `i64` or `u64` element raw too (`reps::flat_ref_raw`, `flat_set_raw`).
     for code in 0..=3 {
         for &x in &regs {
-            cases.push(("flat-ref-at", vec![code, x]));
+            for raw in [0, 1] {
+                cases.push(("flat-ref-at", vec![code, x, raw]));
+            }
             for &y in &[1i64, 6, 7, 11] {
                 cases.push(("flat-element-at", vec![x, y, code]));
-                cases.push(("flat-set-at", vec![code, x, y]));
+                for raw in [0, 1] {
+                    cases.push(("flat-set-at", vec![code, x, y, raw]));
+                }
             }
         }
     }

@@ -105,12 +105,14 @@
       (ada-bc ada-c-hs slow)
       (ada-e (arm-sub-imm d-x15 arr d-tag-bloblet)))))
 ;; `%fx26-flatarray-ref-at` of the flat array in `RESULT` at `y`, of the
-;; integer layout `code`, into `RESULT` (`flat_ref_at`).
-(define adf-flat-ref-at (subr da-assembles (int int int) unit)
-  (lambda (code y slow)
+;; integer layout `code`, into `RESULT` (`flat_ref_at`). `raw`: an `i64` or
+;; `u64` as its 64 bits, which always fit.
+(define adf-flat-ref-at (subr da-assembles (int int bool int) unit)
+  (lambda (code y raw slow)
     (begin
       (adf-flat-element-at d-result y code slow)
-      (cond ((= code d-flat-i32)
+      (cond ((and raw (= (adf-flat-size code) 8)) (ada-e (arm-ldr-x8 d-result d-x15 d-x14)))
+            ((= code d-flat-i32)
              (begin (ada-e (arm-ldrsw-4 d-x13 d-x15 d-x14)) (ada-e (arm-lsl-imm d-result d-x13 3))))
             ((= code d-flat-u32)
              (begin (ada-e (arm-ldr-w4 d-x13 d-x15 d-x14)) (ada-e (arm-lsl-imm d-result d-x13 3))))
@@ -128,17 +130,20 @@
                     (ada-bc ada-c-ne slow)
                     (ada-e (arm-lsl-imm d-result d-x13 3))))))))
 ;; `%fx26-flatarray-set-at!` of the flat array in `RESULT` at `y` to `v`, of
-;; the integer layout `code`, unit into `RESULT` (`flat_set_at`).
-(define adf-flat-set-at (subr da-assembles (int int int int) unit)
-  (lambda (code y v slow)
+;; the integer layout `code`, unit into `RESULT` (`flat_set_at`). `raw`:
+;; `v` an `i64` or `u64`'s 64 bits, stored as they are.
+(define adf-flat-set-at (subr da-assembles (int int int bool int) unit)
+  (lambda (code y v raw slow)
     (let ((wide (= (adf-flat-size code) 8)))
       (begin
         (adf-flat-element-at d-result y code slow)
-        (if wide (begin (ada-e (arm-tst-low v 3)) (ada-bc ada-c-ne slow)) #u)
-        (ada-e (arm-asr-imm d-x13 v 3))
-        (if wide
-            (ada-e (arm-str-x8 d-x13 d-x15 d-x14))
-            (ada-e (arm-str-w4 d-x13 d-x15 d-x14)))
+        (cond (raw (ada-e (arm-str-x8 v d-x15 d-x14)))
+              (else (begin
+                      (if wide (begin (ada-e (arm-tst-low v 3)) (ada-bc ada-c-ne slow)) #u)
+                      (ada-e (arm-asr-imm d-x13 v 3))
+                      (if wide
+                          (ada-e (arm-str-x8 d-x13 d-x15 d-x14))
+                          (ada-e (arm-str-w4 d-x13 d-x15 d-x14))))))
         (ada-imm d-result d-unit)))))
 
 ;; An `f64` boxed from the free space into `RESULT`, its bits in X9; to

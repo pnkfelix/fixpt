@@ -155,15 +155,18 @@
       (da-e (x86-lea d-x15 arr (- 0 d-tag-bloblet))))))
 ;; `%fx26-flatarray-ref-at` of the flat array in `RESULT` at `y`, of the
 ;; integer layout `code`, into `RESULT` (`flat_ref_at`); to `slow` where it
-;; is not that layout, or an `i64` or `u64` is past a fixnum.
-(define df-flat-ref-at (subr da-assembles (int int int) unit)
-  (lambda (code y slow)
+;; is not that layout, or an `i64` or `u64` is past a fixnum. `raw`: an
+;; `i64` or `u64` as its 64 bits, which always fit.
+(define df-flat-ref-at (subr da-assembles (int int bool int) unit)
+  (lambda (code y raw slow)
     (begin
       (df-flat-element-at d-result y code slow)
       (cond ((= code d-flat-i32) (da-e (x86-load32s-ix d-x13 d-x15 d-x14 4 0)))
             ((= code d-flat-u32) (da-e (x86-load32-ix d-x13 d-x15 d-x14 4 0)))
+            (raw (da-e (x86-load-ix d-result d-x15 d-x14 8 0)))
             (else (da-e (x86-load-ix d-x13 d-x15 d-x14 8 0))))
-      (cond ((= code d-flat-i64)
+      (cond ((and raw (= (df-flat-size code) 8)) #u)
+            ((= code d-flat-i64)
              (begin (da-mov d-x14 d-x13)
                     (df-shl d-x14 3)
                     (da-mov d-x15 d-x14)
@@ -181,17 +184,20 @@
 ;; `%fx26-flatarray-set-at!` of the flat array in `RESULT` at `y` to `v`, of
 ;; the integer layout `code`, unit into `RESULT` (`flat_set_at`); to `slow`
 ;; where it is not that layout, or a wide element's value is not a fixnum.
-(define df-flat-set-at (subr da-assembles (int int int int) unit)
-  (lambda (code y v slow)
+;; `raw`: `v` an `i64` or `u64`'s 64 bits, stored as they are.
+(define df-flat-set-at (subr da-assembles (int int int bool int) unit)
+  (lambda (code y v raw slow)
     (let ((wide (= (df-flat-size code) 8)))
       (begin
         (df-flat-element-at d-result y code slow)
-        (if wide (begin (df-test-imm v 7) (da-jcc da-c-ne slow)) #u)
-        (da-mov d-x13 v)
-        (df-sar d-x13 3)
-        (if wide
-            (da-e (x86-store-ix d-x15 d-x14 8 0 d-x13))
-            (da-e (x86-store32-ix d-x15 d-x14 4 0 d-x13)))
+        (cond (raw (da-e (x86-store-ix d-x15 d-x14 8 0 v)))
+              (else (begin
+                      (if wide (begin (df-test-imm v 7) (da-jcc da-c-ne slow)) #u)
+                      (da-mov d-x13 v)
+                      (df-sar d-x13 3)
+                      (if wide
+                          (da-e (x86-store-ix d-x15 d-x14 8 0 d-x13))
+                          (da-e (x86-store32-ix d-x15 d-x14 4 0 d-x13))))))
         (da-imm d-result d-unit)))))
 ;; `flatarray-ref` of the flat array in `RESULT` at `y`, into `RESULT`.
 (define df-flat-ref (subr da-assembles (int int) unit)

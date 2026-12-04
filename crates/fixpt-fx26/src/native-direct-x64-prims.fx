@@ -528,13 +528,15 @@
           (let* ((z (if (= k 0) (begin (da-mov d-x12 d-result) d-x12) (da-get k d-x12)))
                  (raw (and (nr-is-f64-set? (get dp-cells) i)
                            (= (nr-rep (dp-in (- (get dp-si) 1)) k) nr-f64)))
+                 ;; An `i64` or `u64` element read raw: the slow way's unboxed.
+                 (raw-out (not (= (nr-flat-ref-raw (get dp-cells) i) nr-value)))
                  (slow (da-label))
                  (done (da-label))
                  (inline (and (dp-ofix? i 1) (>= k 1) (<= k 3)))
                  (c (dp-o i 1)))
             (begin
               (cond ((and (dp-ofix? i 1) (string=? pname "%fx26-flatarray-ref-at"))
-                     (df-flat-ref-at c z slow))
+                     (df-flat-ref-at c z raw-out slow))
                     ((not inline) #u)
                     ((string=? pname "%fx26-blobref-index") (df-blobref-index c z slow))
                     ((string=? pname "%fx26-suffix-ref-set!") (df-suffix-store c z raw slow))
@@ -547,7 +549,8 @@
                            z)))
                 (begin
                   (dq-constant i 1)
-                  (dq-pure-call pn 3 (da-args3 d-result d-x17 z))))
+                  (dq-pure-call pn 3 (da-args3 d-result d-x17 z))
+                  (if raw-out (dr-unbox-reg d-result) #u)))
               (da-bind done)))))))
 ;; Of four, `RESULT`, a constant, `REGj` and `REGk`: a flat array's element
 ;; written in line, by its layout, the constant; else the primitive
@@ -558,15 +561,23 @@
       (if (not (d-never-collects? pn))
           (dp-decline (dq-cat4 "`prim4imm` of `" pname "`, " "which may collect"))
           (let* ((y (dq-reg-or (dp-o i 2) d-x12)) (z (dq-reg-or (dp-o i 3) d-x11))
+                 (in (dp-in (- (get dp-si) 1)))
+                 (raw (nr-flat-set-raw? (get dp-cells) i in))
                  (slow (da-label)) (done (da-label)))
             (begin
               (if (and (string=? pname "%fx26-flatarray-set-at!") (dp-ofix? i 1))
-                  (begin (df-flat-set-at (dp-o i 1) y z slow) (da-jmp done))
+                  (begin (df-flat-set-at (dp-o i 1) y z raw slow) (da-jmp done))
                   #u)
               (da-bind slow)
-              (dq-constant i 1)
-              ;; cons-chain: in `@k`, the assembler's region
-              (dq-pure-call pn 4 (cons d-result (cons d-x17 (cons y (cons z nil)))))
+              ;; A raw value boxed in a copy, `REGk` staying raw; the index
+              ;; fetched again, as the boxing may call out.
+              (let* ((signed (= (nr-rep in (dp-o i 3)) nr-raw-signed))
+                     (z (if raw (begin (da-mov d-x15 z) (dr-box-reg d-x15 signed) d-x15) z))
+                     (y (if raw (dq-reg-or (dp-o i 2) d-x12) y)))
+                (begin
+                  (dq-constant i 1)
+                  ;; cons-chain: in `@k`, the assembler's region
+                  (dq-pure-call pn 4 (cons d-result (cons d-x17 (cons y (cons z nil)))))))
               (da-bind done)))))))
 ;; Where `REGk` is, or `tmp` loaded with it; `RESULT` copied to `tmp`.
 (define dq-reg-or (subr da-assembles (int int) int)

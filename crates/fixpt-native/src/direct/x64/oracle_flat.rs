@@ -55,8 +55,8 @@ pub(super) fn oracle(name: &str, args: &[i64]) -> Option<(Vec<u8>, Vec<i64>)> {
         "bytes-set" => bytes_set(&mut a, slow, other),
         "flat-set" => flat_set(&mut a, slow, other, b(0)),
         "flat-element-at" => flat_element_at(&mut a, r(0), r(1), args[2], slow),
-        "flat-ref-at" => flat_ref_at(&mut a, args[0], r(1), slow),
-        "flat-set-at" => flat_set_at(&mut a, args[0], r(1), r(2), slow),
+        "flat-ref-at" => flat_ref_at(&mut a, args[0], r(1), b(2), slow),
+        "flat-set-at" => flat_set_at(&mut a, args[0], r(1), r(2), b(3), slow),
         "shape-fast" => known.push(shape_fast(&mut a, SHAPES[args[0] as usize], slow) as i64),
         _ => return None,
     }

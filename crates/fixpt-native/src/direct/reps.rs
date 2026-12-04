@@ -10,6 +10,11 @@
 //!   primitive) takes its operands raw and gives its value raw, a
 //!   comparison and `T->int` excepted; so does one of `f64` the machine does
 //!   exactly as IEEE says (`raw_op`), a comparison excepted;
+//! - a flat array's `i64` or `u64` element read by its layout
+//!   (`%fx26-flatarray-ref-at`) is raw, and one written so
+//!   (`%fx26-flatarray-set-at!`) is taken raw where it is raw already
+//!   (`flat_ref_raw`, `flat_set_raw`): `(i64->int (flatarray-ref a i))`
+//!   boxes once, and `(flatarray-set! a i (int->i64 x))` not at all;
 //! - `reg`, `setreg` and `movereg` move a register as it is;
 //! - a frame slot that only `f64` operations read (`raw_slots`) holds an
 //!   `f64` raw: what is stored there is unboxed first, and what is read
@@ -277,6 +282,33 @@ pub(super) fn is_f64_set(o: &dyn Fn(usize) -> Value, prim: &dyn Fn(usize) -> &'s
     prim(o(0).as_fixnum() as usize) == "%fx26-suffix-ref-set!" && o(1) == Value::fixnum(fixpt_heap::layout::FLAT_F64)
 }
 
+/// A wide integer layout's raw rep: `i64`'s signed, `u64`'s not.
+fn wide_int(code: Value) -> Option<Rep> {
+    use fixpt_heap::layout::{FLAT_I64, FLAT_U64};
+    match code.is_fixnum().then(|| code.as_fixnum()) {
+        Some(FLAT_I64) => Some(Rep::Raw { signed: true }),
+        Some(FLAT_U64) => Some(Rep::Raw { signed: false }),
+        _ => None,
+    }
+}
+
+/// Where `prim3imm`, operands `o`, is `%fx26-flatarray-ref-at` of an `i64`
+/// or `u64` layout: its element's rep, raw, as loaded (an `int->T`'s
+/// result is; `T->int` takes it so). Its slow way's value is unboxed.
+pub(super) fn flat_ref_raw(o: &dyn Fn(usize) -> Value, prim: &dyn Fn(usize) -> &'static str) -> Option<Rep> {
+    (prim(o(0).as_fixnum() as usize) == "%fx26-flatarray-ref-at").then(|| wide_int(o(1))).flatten()
+}
+
+/// Whether `prim4imm`, operands `o`, before it `reps`, is
+/// `%fx26-flatarray-set-at!` of an `i64` or `u64` layout whose value,
+/// `REGk`, is raw already as that layout's: stored as it is (its slow way
+/// boxing a copy). Not where `REGk` is the index's register, or `RESULT`,
+/// which are taken as values.
+pub(super) fn flat_set_raw(o: &dyn Fn(usize) -> Value, prim: &dyn Fn(usize) -> &'static str, reps: &Reps) -> bool {
+    let (j, k) = (o(2).as_fixnum() as usize, o(3).as_fixnum() as usize);
+    prim(o(0).as_fixnum() as usize) == "%fx26-flatarray-set-at!" && k != 0 && k != j && wide_int(o(1)).is_some_and(|w| reps[k] == w)
+}
+
 /// Instruction `op`, operands `o`, on `reps`: the conversions it needs
 /// first, and `reps` after it. `prim` names a primitive by number.
 /// `raw_ref`: whether a `flatarray-ref` (or `f64` `blobref-get`) here gives its element raw, an
@@ -353,12 +385,15 @@ pub(super) fn step(op: &str, o: &dyn Fn(usize) -> Value, prim: &dyn Fn(usize) ->
             if !(is_f64_set(o, prim) && reps[k(2)] == Rep::F64) {
                 need(reps, k(2), Rep::Value);
             }
-            reps[0] = Rep::Value;
+            reps[0] = flat_ref_raw(o, prim).unwrap_or(Rep::Value);
         }
         "prim4imm" => {
+            let raw = flat_set_raw(o, prim, reps);
             need(reps, 0, Rep::Value);
             need(reps, k(2), Rep::Value);
-            need(reps, k(3), Rep::Value);
+            if !raw {
+                need(reps, k(3), Rep::Value);
+            }
             reps[0] = Rep::Value;
         }
         // Calls and call-outs: their operands values; the registers then
