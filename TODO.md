@@ -10449,3 +10449,97 @@ by a full collection as a reap's large object is and given back when not
 reached; a weak reference into a large object's run not reached is now
 cleared (a reap's too, which was kept dangling). No pending operation
 roots one yet: there is no asynchronous I/O to hold one.
+
+## 337. Data at the speed of its bytes: kayak's `docs/requests/fixpt-fast-data.md` (drafted 2026-12-04, not yet sent), and a `mapping` read from a file (the user's, 2026-12-04)
+
+Kayak's six, from its incremental compiler's database (an edit of one
+procedure in a program of 1000 costs 362 ms, half of it reading a 4.4 MB
+shard whole as text and parsing it): multi-byte integers in bytes,
+`map-file`, a stable fingerprint, `append-file`/`rename-file`/
+`delete-file`/`make-directory`, a binary encoding of data, and later a
+local socket. The user's decisions so far, and the order:
+
+1. **Multi-byte integers.** R7RS-large took R6RS's library unchanged
+   (SRFI 281), so R6RS's form: `(bytevector-u32-ref bv k (endianness
+   little))`, `s`/`u` 16, 32, 64, `-set!`, and `bytes-…-ref` of a view;
+   the endianness a constant the compilers see, one load (and a swap for
+   `big`), in line in every backend; a non-constant one calls out. Results
+   `int`: a `u64` past a fixnum a bignum, the fast path raw with the
+   fixnum test of `i64` (e30af6fc). Not R6RS's aligned `-native-` forms,
+   until asked. Kayak's names took no endianness: not those.
+2. **`map-file`**: `(subr (io fs-read) (string) (sumof (data bytes)
+   (failed io-error)))`, frozen `bytes` over a read-only private mapping,
+   nothing read until touched. On §336's pinned runs: the file mapped over
+   a run's chunks (page-aligned), the header in the word before its first
+   byte, so a genuine frozen bytevector and every view operation takes
+   it; unmapped when a full collection does not reach it; a dump copies
+   it. At most 4 GiB (the header's B). A small file may be read instead.
+   **Soundness (the user's, 2026-12-04):** a file written in place while
+   mapped gives unspecified values, never undefined behavior: the length
+   is the header's, fixed when mapped, so every bounds check holds;
+   `SIGBUS` from a truncated file fails the run with a message; no
+   operation trusts an earlier read (`bytes-as-utf8`'s validation once,
+   each later decode still checked byte by byte: an audit of the `bytes`
+   and `utf8` paths, Rust's and machine code's, is part of this). At the
+   Rust level, the runtime reaches the heap by slices (`mem.words()`), and
+   memory changed under a shared reference is outside Rust's model (why
+   `memmap2`'s map is `unsafe`): **option 1, chosen**: documented and
+   confined, Rust reading a mapped object's bytes only by loads whose
+   values it does not trust, as Rust's users of `mmap` do. **Option 2, the
+   formal one, not done**: `fixpt-memmgmt`'s `Words` giving heap memory by
+   raw pointers or `UnsafeCell`, mapped bytes read by relaxed atomic loads
+   (plain loads on both machines): every heap accessor changed.
+3. **A binary encoding of data**: `(data->bytes x)` of frozen data,
+   `(bytes->data T b)` a form giving `T`'s value or `(sum bad k)`.
+   Typed (kc's values are its own datatypes), specified, versioned, no
+   addresses: the same value the same bytes everywhere. Its plan made from
+   `T`'s description when compiled, as §325's `eqv?` plan is
+   (`docs/research/key-descriptions.md`). Sharing: whether two equal
+   immutable values are one object is unspecified, so the bytes may not
+   depend on it: **a part equal in structure to an earlier one is written
+   as a reference back to it, found by hashing** (the user's, 2026-12-04),
+   canonical, one hash a node. Decoding checks everything (the bytes come
+   from outside); a header with the version and a fingerprint of `T`'s
+   description, so the wrong type is refused, not misread; strings
+   decoded from mapped bytes are slices of them. Not `.fasl` images of a
+   value: those carry relocations and one build's layout.
+4. **A stable hash and fingerprint**: §325's 32-bit hash of a frozen key's
+   structure pinned down, the same on every machine, run and version, its
+   algorithm named in `fx26.md`, so that a file may keep it; and kayak's
+   `bytes-fingerprint`, `utf8-fingerprint`, `string-fingerprint` (64 bits;
+   FNV-1a 64 is what kayak writes now; XXH3-64 or SipHash-1-3 are
+   alternatives; the string's of its UTF-8, so the two agree).
+5. **A `mapping` whose table lives in a file** (the user's, 2026-12-04:
+   "this is what I want"): `(mapping->file m path)` writes a table of
+   frozen keys and values; `(map-mapping-file path)` maps it and reads
+   nothing, a read-only `mapping`; a lookup hashes the key (4), probes the
+   table in the mapped pages, and decodes only the entry it finds (3).
+   `mapping-ref` and its kin take it; a write is refused by its type. A
+   header with the format's version and a fingerprint of the key and
+   value types. The file format is a design of its own: open addressing
+   with the kept hash beside each slot, as §325's index has it.
+6. Kayak's file operations: `append-file` (`O_APPEND`, one write, not
+   flushed), `rename-file` (POSIX's, atomic), `delete-file` (`gone` if
+   absent), `make-directory` (`exists`). Small.
+7. Later, kayak's own item 6: Unix-domain sockets, after it measures a
+   resident `kc serve`. With asynchronous I/O: waiting for readiness
+   (epoll, kqueue) as `pselect` arms first; io_uring a Linux-only fast
+   path under one completion-shaped interface (the user's: Linux-only is
+   fine), its buffers §336's pinned bytevectors, a pending operation a
+   root of its buffer.
+
+## 338. Affine types: what owns a value used once (research; the user's, 2026-12-04, asked whether io_uring motivates them)
+
+io_uring's buffer is the kernel's while an operation is in flight. With
+§336's pinned buffers, a pending operation rooting its buffer and the
+effects ordering the wait (`(write r)`), nothing is unsafe without
+ownership: a race on a buffer in flight leaves its bytes unspecified.
+Rust's io_uring libraries learned that lending a borrowed buffer is
+unsound under cancellation and pass the buffer in and back
+(tokio-uring, monoio), the shape an affine type would check; Fixpt's
+interface should have that shape even unchecked. A run-time "lent" bit
+would cost every in-line access. Affine types in both checkers (inference,
+`poly`, closures capturing one, macros) are worth it only for more than
+this: a descriptor closed once; process numbers, bare `int`s now; a
+mapping unmapped early; one-shot continuations (`make-one-shot`, checked
+at run time). Not a precondition for any of §337.
