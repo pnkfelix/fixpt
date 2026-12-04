@@ -164,11 +164,10 @@ pub fn both_checkers(s: &mut Fx26Session, text: &str) -> R<(Checked26, Checked26
 
 /// What the FX-26 front end is told of `text` before it parses it, which
 /// only a checker knows, `c` having checked it: what each top-level
-/// `include` gives (`includes_given`), and the standard bindings' names,
-/// which a file's macro may name (`standard-names!`).
+/// `include` gives (`includes_given`). The standard bindings' names, which
+/// a file's macro may name, it is told at every text (`syn::standard_names`).
 pub fn tell_front_end(c: &mut Checker, text: &str) {
     crate::syn::set_includes(includes_given(c, text));
-    crate::syn::set_standard_names(c.standard_names());
 }
 
 /// Each top-level `include` of `text`, checked by `c`: where it starts,

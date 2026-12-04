@@ -806,6 +806,7 @@ pub struct MemberFacts {
     pub types: HashMap<ExpId, TyId>,
     pub insts: HashMap<ExpId, Vec<D>>,
     pub value_insts: HashMap<ExpId, Vec<D>>,
+    pub proj_args: HashMap<ExpId, Vec<D>>,
 }
 
 /// variables by name, with their types (a free variable's where the lambda
@@ -864,6 +865,13 @@ pub struct NodeFacts {
     /// what its binders were instantiated at, by the expression. With
     /// `record_types`.
     pub value_insts: HashMap<ExpId, Vec<D>>,
+    /// Each `proj`: the descriptions it gives, as checking took them,
+    /// each as its binder's kind takes it and its `select`s resolved
+    /// (`synth_node_proj`), where the module that resolves them is in
+    /// scope: a module file's `%include` is not, where its words are
+    /// verified (Heist's `fx26-surprises.md`, entry 50). With
+    /// `record_types`, for the verifier (`%proj`).
+    pub proj_args: HashMap<ExpId, Vec<D>>,
     /// Each module made: its own type, every value it makes and its own
     /// abstract types, before it is taken as any other. With
     /// `record_types`.
@@ -3339,7 +3347,9 @@ impl Checker {
             return Err(FxError::at(span, format!("this `poly` binds {} description(s); `proj` gave {}", binders.len(), args.len())));
         }
         let mut map = HashMap::default();
+        let mut given = Vec::new();
         for ((v, k), d) in binders.iter().zip(args) {
+            let d = self.d_as_kind(d, *k);
             // A function given as a `select`: resolved first.
             let d = match d {
                 D::Fun(f) | D::Type(f) if matches!(k, Kind::Arrow(_)) && matches!(self.arena.get(f), Ty::Select(..)) => {
@@ -3366,7 +3376,13 @@ impl Checker {
                 let word = self.kind_word(*k);
                 return Err(FxError::at(span, format!("`{}` is bound as a {word}, and the description given is not one", self.interner.name(self.arena.dvar_name(*v)))));
             }
+            if self.record_types {
+                given.push(d.clone());
+            }
             map.insert(*v, d);
+        }
+        if self.record_types {
+            self.facts.proj_args.insert(e, given);
         }
         self.check_bounds(&binders, &map, span)?;
         self.check_distinct(&binders, &map, inner, span)?;

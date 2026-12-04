@@ -10326,14 +10326,55 @@ filed before:
    when a macro of a file it imports names a standard procedure (`null?`
    "is neither a value the file defines nor a standard binding"). Every
    Heist module file imports `kit/macros.fx`, so none loads at phase 1.
-   Repro `heist/docs/fx26-surprises/phase1-macro/`.
+   Repro `heist/docs/fx26-surprises/phase1-macro/`. **Done (2026-12-03).**
+   Phase 1's front end (`Phase1::build_at`, the namespace made now or
+   ahead for the image) was never told the standard names
+   (`standard-names!`), as a stage session's is (`sessions26::E_NAMES`),
+   so its expander took no name for standard. Now told, from one list
+   made once (`syn::standard_names`: every checker's standard environment
+   is the same). The list was also handed to the parser through a
+   thread-local set for the next text and taken by it; now every text is
+   told it, and nothing is set. Test `procedural/for-syntax-load-macro.fx`.
+   Heist's own use (alibi's reader run by a transformer) now meets the
+   next rule, as the entry foresaw: a transformer writes no state.
 3. **Entry 43: a bundle of modules through a file with parameters**:
    typed, then "`high` gives no value `all`" at its first use. Repro
-   `heist/docs/survey-fx26-features/ratfink/mods/main2.fx`.
+   `heist/docs/survey-fx26-features/ratfink/mods/main2.fx`. **Done
+   (2026-12-03).** The Rust expander noted a template's or a path's
+   `with` (`Macros::projections`, and `with_uses`) by its `Span`; a module
+   file with parameters is read on the side, its spans file 0's as the
+   program's are, so `e.fx`'s `high::all` and `main2.fx`'s `m-e::four`,
+   both at characters 132 to 141, were one key, and the file's overwrote
+   the program's. Now keyed by the expander's place (`At`, its text's base
+   and all), and moved to the `with` as it is parsed
+   (`WithTables::projected`, `macro_uses`, by `ExpId`); the FX-26
+   expander's were by place already. Test `modules/side-text-paths.fx`
+   (refused on b92fccc7). `mods/v5`'s refusal, an `include` of a module the
+   file defines, is the rule the entry says, not this.
+   Found on the way: the program runners did not see a regression of the
+   Rust checker's projection refusal (`modules/colons-missing.fx` passed
+   while `fixpt eval` let it through): the FX-26 checker's refusal
+   matched. Not looked at further.
 4. **Entry 50: an effect named through a module parameter** is left a
    variable in another file's type. Repro
    `heist/docs/fx26-surprises/effect-alias-through-parameter/user.fx`
-   (`fixpt check --module`).
+   (`fixpt check --module`). **Done (2026-12-03).** A description is read
+   without its kind known (`parse_d`); a module's effect name came as a
+   type, `(select %include ef)`, or resolved, a function of no parameters
+   to the effect, and where a parameter of kind effect took it, it fitted
+   no kind: `holder`'s `e` left unbound, a `proj` refused. Now taken as
+   the effect wherever a binder of kind effect takes it:
+   `Checker::d_as_kind` (in `apply_fun`, `proj`, `load-moduleof`'s
+   `type_made`), `k-desc-as-kind` in `k-apply-fun` and `k-proj-effect` in
+   `k-proj-map`. A select read so is resolved as an effect, refused unless
+   the module gives one. The cell verifier instantiates a `proj` itself,
+   from its descriptions as written, where a module file's `%include`
+   no longer resolves them: the checker now keeps them as it took them
+   (`NodeFacts::proj_args`, a member's too), which the compiler gives
+   `%proj` (`Fact::ProjArgs`); the verifier's maps take each by its
+   binder's kind too. Test `modules/effect-through-parameter.fx` (a
+   type's parameter and a `proj`'s; refused on b92fccc7; every word
+   verified).
 5. **Entry 37: a macro imported without a mark its patterns use** is
    taken and matches nothing, at run time. With §323.
 6. **Entry 51: `flatarrayof` is slower than `(arrayof int)`.** Heist's
@@ -10341,11 +10382,18 @@ filed before:
    `(arrayof int)` 0.38 s, `flatarrayof i32` 0.48, `i64` 0.53,
    `blobref-index` 0.64 (4 KB; at 16 MB 0.43, 0.49, 0.55, 0.66). It is
    what the entry asks for, missed by Heist; it should be at an array's
-   cost. Not profiled (the `int->i32` conversions are a guess). Scratch
-   `flat51/`.
+   cost. Scratch `flat51/`. **Cause (2026-12-03):** every access works
+   out the element type at run time (`native-direct-x64-flat.fx`,
+   `df-flat-element`, `df-flat-ref`, `df-store-by`): the layout read,
+   three compares to size the bounds check, then up to five more to
+   choose the load or store. At a site whose type says the element (most),
+   one load would do. Wants the compilers to give the native code the
+   element type at the site (a primitive per type, or an operand), in
+   every machine: a design, to discuss.
 7. **Entry 46: docs.** `fx26.md` says `par`'s branches "may run at
    once"; it should say that Fixpt's runtime runs them as tasks of one
-   scheduler on one thread, so no speedup is to be had here.
+   scheduler on one thread, so no speedup is to be had here. **Done**
+   (2467fea8).
 Said back to Heist (for their file, not written there): 41's gap is its
 hash's locality (§325), 51 has `flatarrayof`, 46 is one thread, 26's and
 39's "Stands" contradict their fixes.

@@ -112,6 +112,31 @@ impl Checker {
     /// (a `data` type is confirmed apart, as a `proj`'s is). A function
     /// whose kind is not known yet, a `select`, is let through, and is
     /// checked once it is resolved.
+    /// `d`, read where its kind was not known (`parse_d`), as a
+    /// description of kind `k`, where an effect is wanted: a module's name
+    /// read as a type, `(select m n)`, is `m`'s effect `n` (`effect_select`),
+    /// resolved as an effect, so refused unless `m` gives one of that name;
+    /// and that name resolved, a description function of no parameters to
+    /// an effect, is that effect. A module given as a parameter unqualified
+    /// gives its names so (`%include`): an effect it names, given a type's
+    /// parameter, was left a type, and the parameter unbound (Heist's
+    /// `fx26-surprises.md`, entry 50; `TODO.md` §335). A `with` body's
+    /// name, which falls back to what it means outside, is left as it is.
+    pub(crate) fn d_as_kind(&mut self, d: D, k: Kind) -> D {
+        if !matches!(k, Kind::Effect) {
+            return d;
+        }
+        let (D::Type(t) | D::Fun(t)) = &d else { return d };
+        let t = *t;
+        match self.arena.get(t).clone() {
+            Ty::Select(m, n) if !self.arena.withs.with_fallback.contains_key(&t) => {
+                D::Effect(Effect::atom(crate::ast::Atom::Var(self.effect_select(m, n))))
+            }
+            Ty::Lam { params, body: D::Effect(e) } if params.is_empty() => D::Effect(e),
+            _ => d,
+        }
+    }
+
     pub(crate) fn d_fits(&mut self, d: &D, k: Kind) -> bool {
         match (k, d) {
             (Kind::Region, D::Region(_)) | (Kind::Effect, D::Effect(_)) | (Kind::Type | Kind::Data | Kind::Sendable, D::Type(_)) => true,
@@ -155,6 +180,7 @@ impl Checker {
     pub(crate) fn apply_fun(&mut self, f: TyId, args: Vec<D>) -> D {
         match self.arena.get(f).clone() {
             Ty::Lam { params, body } if params.len() == args.len() => {
+                let args: Vec<D> = args.into_iter().zip(&params).map(|(d, (_, k))| self.d_as_kind(d, *k)).collect();
                 let key = args.iter().map(|d| self.app_arg(d)).collect::<Option<Vec<_>>>().map(|k| (f, k));
                 if let Some(d) = key.as_ref().and_then(|k| self.fun_apps.get(k)) {
                     return d.clone();

@@ -1635,7 +1635,10 @@ impl Verifier<'_> {
                 self.out.failed.push(msg);
                 return Err(());
             }
-            let map: HashMap<crate::ast::DVar, crate::ast::D> = kinds.iter().map(|(v, _)| *v).zip(ds.iter().cloned()).collect();
+            // Each as its binder's kind takes it, as the checkers do
+            // (`Checker::d_as_kind`: a module's effect name, given an
+            // effect's binder).
+            let map: HashMap<crate::ast::DVar, crate::ast::D> = kinds.iter().zip(ds.iter().cloned()).map(|((v, k), d)| (*v, self.c.d_as_kind(d, *k))).collect();
             // At a cyclic type, what calls through it says `spin`, as the
             // checkers instantiate (`Checker::spin_for_cyclic`).
             let inst = self.c.subst(inner, &map);
@@ -2601,7 +2604,7 @@ impl Verifier<'_> {
                             self.out.failed.push(format!("{at}: a callee of {} binders, instantiated at {}", kinds.len(), inst.len()));
                             return Err(());
                         }
-                        let map: HashMap<crate::ast::DVar, crate::ast::D> = kinds.iter().map(|(v, _)| *v).zip(inst.iter().cloned()).collect();
+                        let map: HashMap<crate::ast::DVar, crate::ast::D> = kinds.iter().zip(inst.iter().cloned()).map(|((v, k), d)| (*v, self.c.d_as_kind(d, *k))).collect();
                         let t = self.c.subst(inner, &map);
                         let t = self.c.spin_for_cyclic(inner, t, &map);
                         Some(self.c.arena.get(self.c.arena.resolve(t)).clone())
@@ -3868,7 +3871,7 @@ impl Verifier<'_> {
         let inner = match kinds.len() {
             _ if own => inner,
             k if k == inst.len() => {
-                let map: HashMap<crate::ast::DVar, crate::ast::D> = kinds.iter().map(|(v, _)| *v).zip(inst.iter().cloned()).collect();
+                let map: HashMap<crate::ast::DVar, crate::ast::D> = kinds.iter().zip(inst.iter().cloned()).map(|((v, k), d)| (*v, self.c.d_as_kind(d, *k))).collect();
                 let t = self.c.subst(inner, &map);
                 self.c.spin_for_cyclic(inner, t, &map)
             }

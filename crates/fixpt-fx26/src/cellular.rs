@@ -32,6 +32,7 @@ enum Fact {
     Insts,
     Copied,
     ValueInsts,
+    ProjArgs,
 }
 
 /// One item of a word being built: a cell, a label, or a branch to one;
@@ -1029,7 +1030,11 @@ impl<'a> Compiler<'a> {
             // note, then the return.
             Exp::Proj { body, args } if self.certs.is_some() && (!tail || !matches!(self.exp_at(body), Exp::App { .. })) => {
                 self.exp(body, e, depth, code, false)?;
+                // As checking took them (`NodeFacts::proj_args`), else as
+                // written.
+                let args = self.c.facts.proj_args.get(&x).cloned().unwrap_or(args);
                 self.ops.push(("%proj".to_string(), args));
+                self.fact_of.insert((true, self.ops.len() - 1), (x, Fact::ProjArgs));
                 code.push(Item::Op(self.ops.len() - 1));
                 self.done(code, tail);
             }
@@ -2978,6 +2983,7 @@ impl<'a> Compiler<'a> {
             let found = match fact {
                 Some((x, Fact::Insts)) => m.insts.get(x).cloned(),
                 Some((x, Fact::ValueInsts)) => m.value_insts.get(x).cloned(),
+                Some((x, Fact::ProjArgs)) => m.proj_args.get(x).cloned(),
                 Some((x, Fact::Copied)) => m.insts.get(x).filter(|i| i.len() == 4).map(|i| i[..3].to_vec()),
                 _ => None,
             };

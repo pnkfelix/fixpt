@@ -2234,7 +2234,7 @@ impl Checker {
             // `(%loaded "key" "path")`: the module of the file `key` names,
             // `path` as a load wrote it (`parse_loaded`).
             "%loaded" => self.parse_loaded_form(span, items),
-            "with" => self.parse_with_form(span, items),
+            "with" => self.parse_with_form(span, s.at(), items),
             "product" => self.parse_product_form(span, items),
             // `(tuple e1 e2 …)`, `(product (1 e1) (2 e2) …)`.
             "tuple" => {
@@ -2726,7 +2726,7 @@ impl Checker {
     /// module, `(with m x)`: a `let` of it, its binder `%with:(with m x)`,
     /// around the `with` of that, the binding keeping the path's types
     /// (`Checker::module_path_type`).
-    fn parse_with_form(&mut self, span: fixpt_read::Span, items: &[Syn]) -> R<ExpId> {
+    fn parse_with_form(&mut self, span: fixpt_read::Span, at: crate::heap_syn::At, items: &[Syn]) -> R<ExpId> {
         let [_, m, body @ ..] = &items[..] else {
             return Err(FxError::at(span, "`(with module body …)`"));
         };
@@ -2748,6 +2748,13 @@ impl Checker {
             self.arena.withs.opened.insert(e, s);
         }
         self.arena.withs.read_past.insert(e, past);
+        // What the expander noted of this `with`, by its place (`at`).
+        if let Some(uses) = self.macros.withs.with_uses.get(&at) {
+            self.arena.withs.macro_uses.insert(e, uses.clone());
+        }
+        if let Some(p) = self.macros.withs.projections.get(&at) {
+            self.arena.withs.projected.insert(e, *p);
+        }
         if path.is_none() {
             return Ok(e);
         }
@@ -3922,6 +3929,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                     let mut map = fixpt_hash::HashMap::default();
                     for ((v, k), a) in binders.iter().zip(now) {
                         let d = self.parse_d(a)?;
+                        let d = self.d_as_kind(d, *k);
                         if !self.d_fits(&d, *k) {
                             let word = self.kind_word(*k);
                             return Err(FxError::at(a.span(), format!("`{}` is bound as a {word}, and the description given is not one", self.name(self.arena.dvar_name(*v)))));

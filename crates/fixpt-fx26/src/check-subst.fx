@@ -781,6 +781,28 @@
         nil
         (cons (tagcase (car ds) (dt (t) (dt (k-resolve t))) (df (f) (df (k-resolve f))) (else d d))
               (k-descs-resolved (cdr ds))))))
+;; Description `d`, read where its kind was not known, as one of kind `k`:
+;; where an effect is wanted (1), a description function of no parameters
+;; to an effect, a module's effect name resolved, is that effect. An effect
+;; a module given as a parameter names, given a type's parameter, was left
+;; a type, the parameter unbound (Heist's `fx26-surprises.md`, entry 50;
+;; the Rust checker's `d_as_kind`; `check-expect.fx`'s `k-proj-effect`, for
+;; a `proj`).
+(define k-desc-as-kind (->* (k-desc int) k-desc)
+  (lambda (d k)
+    (let ((t (if (= k 1) (tagcase d (dt (t) t) (df (f) f) (else y -1)) -1)))
+      (if (< t 0)
+          d
+          (tagcase (k-get t)
+            (ty-lam (bs body) (if (null? bs) (tagcase body (de (e) body) (else z d)) d))
+            (else z d))))))
+;; `ds`, each as the kind of its binder in `bs` takes (`k-desc-as-kind`).
+(define k-descs-as-kinds (->* (k-descs k-binders) k-descs)
+  (lambda (ds bs)
+    (if (or (null? ds) (null? bs))
+        ds
+        (the k-descs (cons (k-desc-as-kind (car ds) (extract (car bs) 2))
+                           (k-descs-as-kinds (cdr ds) (cdr bs)))))))
 ;; The description of kind `k` that names binder `v`.
 (define k-binder-desc (->* (int int) k-desc)
   (lambda (k v)
@@ -800,17 +822,18 @@
     ;; application that cannot be reduced. `ds` fit `f`'s kind, which the
     ;; caller has made sure of.
     (k-apply-fun (->* (int k-descs) k-desc)
-      (lambda (f ds)
+      (lambda (f ds0)
         (tagcase (k-get f)
           (ty-lam (bs body)
-            (if (= (k-length bs) (k-length ds))
-                (let ((key (ty-app (k-resolve f) (k-descs-resolved ds))))
+            (if (= (k-length bs) (k-length ds0))
+                (let* ((ds (k-descs-as-kinds ds0 bs))
+                       (key (ty-app (k-resolve f) (k-descs-resolved ds))))
                   (if (k-applied-has? key)
                       (k-applied-get key)
                       (let ((d (k-subst-desc body (k-gen-map bs ds))))
                         (begin (k-applied-put! key d) d))))
-                (k-apply-stuck f ds)))
-          (else y (k-apply-stuck f ds))))))
+                (k-apply-stuck f ds0)))
+          (else y (k-apply-stuck f ds0))))))
 ;; `f` applied to `ds`, which cannot be reduced: an effect, an atom of its
 ;; own; a function; or a type.
 (define k-apply-stuck (->* (int k-descs) k-desc)

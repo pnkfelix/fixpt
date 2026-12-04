@@ -1263,8 +1263,8 @@ fn supply_loaded_from(scheme: &mut Front, file: FileId, from: Loads<'_>) -> R<Ve
     }
     crate::entries::call(&mut *scheme, "includes-given!", &[list]).map_err(|e| fail(e.to_string()))?;
     let mut names = scheme.make(|_| Value::NULL);
-    for n in STANDARD_NAMES.with(|n| std::mem::take(&mut *n.borrow_mut())).into_iter().rev() {
-        let sym = scheme.make(|m| m.heap().intern(&n));
+    for n in standard_names().iter().rev() {
+        let sym = scheme.make(|m| m.heap().intern(n));
         names = cons(scheme, sym, names).map_err(|e| fail(e.to_string()))?;
     }
     crate::entries::call(&mut *scheme, "standard-names!", &[names]).map_err(|e| fail(e.to_string()))?;
@@ -1276,8 +1276,6 @@ thread_local! {
     /// top-level `include`s: each's start (a byte), and the names of its
     /// module's values, types and effects (`Checker::include_names`).
     static INCLUDES: std::cell::RefCell<Vec<IncludeGiven>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// The standard bindings' names, for the next text ([`set_standard_names`]).
-    static STANDARD_NAMES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Where the FX-26 expander's keys begin: a part a template made is at a
@@ -1405,11 +1403,16 @@ pub fn set_includes(given: Vec<IncludeGiven>) {
     INCLUDES.with(|i| *i.borrow_mut() = given);
 }
 
-/// For the next text parsed by the front end written in FX-26: the
-/// standard bindings' names, which a file's macro may name, as the Rust
-/// checker has them (`Checker::standard_names`).
-pub fn set_standard_names(names: Vec<String>) {
-    STANDARD_NAMES.with(|n| *n.borrow_mut() = names);
+/// The standard bindings' names, which a file's macro may name, as the
+/// Rust checker has them (`Checker::standard_names`), told the front end
+/// written in FX-26 before each text it parses. Every checker's standard
+/// environment is the same, so they are made once. They were set for the
+/// next text and taken by it, so a text parsed with none set, a phase-1
+/// form's, was told of none (Heist's `fx26-surprises.md`, entry 30;
+/// `TODO.md` §335).
+pub fn standard_names() -> &'static [String] {
+    static NAMES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(|| crate::check::Checker::new().standard_names())
 }
 
 /// What `text`'s `load-module`s read, as [`supply_loaded`] hands it to the

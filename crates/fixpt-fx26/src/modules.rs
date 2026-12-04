@@ -972,7 +972,7 @@ impl Checker {
         // A macro used in the body by a name the module gives a value of:
         // the program would seem to call the value, and the expander, which
         // cannot know the module's names, made the macro's use of it.
-        if let Some(uses) = self.macros.withs.with_uses.get(&span)
+        if let Some(uses) = self.arena.withs.macro_uses.get(&e)
             && let Some((n, at)) = uses.iter().find(|(n, _)| vals.iter().any(|(v, _)| v == n))
         {
             let (n, shown) = (self.interner.name(*n), self.interner.name(m));
@@ -982,7 +982,7 @@ impl Checker {
         // is where the macro is used.
         // A path's, `a::b::c` (`TODO.md` §296), the same: of the module
         // before it alone.
-        if let Some(&(n, at, path)) = self.macros.withs.projections.get(&span) {
+        if let Some(&(n, at, path)) = self.arena.withs.projected.get(&e) {
             let whole = self.interner.name(n).to_string();
             let (module, x) = match whole.rsplit_once("::") {
                 Some((module, x)) if path => (module.to_string(), self.interner.intern(x)),

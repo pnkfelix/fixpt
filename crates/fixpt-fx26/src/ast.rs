@@ -829,6 +829,13 @@ pub struct WithTables {
     /// was not taken to give (read past it, to what is outside): which its
     /// type must not give (`Checker::shape_held`).
     pub read_past: fixpt_hash::HashMap<ExpId, Vec<Sym>>,
+    /// By each `with`, the macros used in its body by names written in the
+    /// source, each with the use's place (`Macros::with_uses`, moved here
+    /// as the `with` is parsed); and, by each a template or a path wrote,
+    /// the name it takes and where, and whether a path's
+    /// (`Macros::projections`). Read by `Checker::with_as`.
+    pub macro_uses: fixpt_hash::HashMap<ExpId, Vec<(Sym, fixpt_read::Span)>>,
+    pub projected: fixpt_hash::HashMap<ExpId, (Sym, fixpt_read::Span, bool)>,
     /// The `with`s being parsed whose records the expander wrote, innermost
     /// last: each record, and what is read past it so far
     /// (`Parser::withs_reading`).

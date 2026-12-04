@@ -742,14 +742,20 @@ pub(crate) struct Withs {
     /// written in the source, each with the use's place: refused there if
     /// the module gives a value of the name (`Checker::with_as`), which the
     /// program would seem to call, and the expander cannot see.
-    pub(crate) with_uses: HashMap<Span, Vec<(Sym, Span)>>,
+    /// Keyed by the form's place as the expander has it (`At`), its text's
+    /// base and all: a module file with parameters is read on the side, its
+    /// spans file 0's as the program's are, so a `Span` named one of the
+    /// program's forms too (Heist's `fx26-surprises.md`, entry 43; `TODO.md`
+    /// §335). The parser moves each to the `with` it makes
+    /// (`WithTables::macro_uses`, `projected`).
+    pub(crate) with_uses: HashMap<At, Vec<(Sym, Span)>>,
     /// By each `(with m name)` form's place that a template wrote, the name
     /// and its place: refused there if the module gives no value of it
     /// (`Checker::with_as`), which would otherwise be what it is where the
     /// macro is used, a binding there capturing it. And each a path wrote,
     /// `a::b::c` (`TODO.md` §296), the same: the path to that name its name,
     /// and `true`.
-    pub(crate) projections: HashMap<Span, (Sym, Span, bool)>,
+    pub(crate) projections: HashMap<At, (Sym, Span, bool)>,
     /// The macros an expansion defined (`Macros::expand_defn`), each with
     /// where, and what its name was before: the driver holds each to the
     /// globals, as it does a written one, and undoes them if the form is
@@ -2975,7 +2981,7 @@ impl Macros {
             }
             let whole: String = name.chars().take(len).collect();
             let f = Syn::lst(upto(len), vec![Syn::named(upto(len), "with", interner), out, x]);
-            self.withs.projections.insert(f.span(), (interner.intern(&whole), x.span(), true));
+            self.withs.projections.insert(f.at(), (interner.intern(&whole), x.span(), true));
             out = f;
         }
         Ok(out)
@@ -3003,7 +3009,7 @@ impl Macros {
             // hygiene), in a `with`'s body.
             if items[0].at().expansion == 0 {
                 for w in withs.iter() {
-                    self.withs.with_uses.entry(w.span()).or_default().push((h, items[0].span()));
+                    self.withs.with_uses.entry(*w).or_default().push((h, items[0].span()));
                 }
             }
             let core = Rc::new(if m.desc { STy::Type } else { STy::Expr });
@@ -3018,7 +3024,7 @@ impl Macros {
             && let (Some(m), Some(x)) = (m.sym(), n.sym())
             && !matches!(interner.name(m), "#%fx" | "#%toplevel")
         {
-            self.withs.projections.insert(s.span(), (x, n.span(), false));
+            self.withs.projections.insert(s.at(), (x, n.span(), false));
         }
         // A definition of a macro's name: refused, as a form's is.
         if let (Some(h), Some(n)) = (head, items.get(1).and_then(|n| n.sym()))

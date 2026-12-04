@@ -362,13 +362,25 @@
              (df (k-resolve-selects t a b)))
             ((tagcase d (dt (x) #t) (else y #f)) (dt (k-resolve-selects t a b)))
             (else (tagcase d (de (e) (de (k-effect-resolved e a b))) (else y d)))))))
+;; `d`, given where an effect is wanted (`k` 1), a module's effect name
+;; read as a type and resolved, a description function of no parameters
+;; to an effect: that effect (`check-subst.fx`'s `k-desc-as-kind`, which
+;; this file is not given; Heist's `fx26-surprises.md`, entry 50).
+(define k-proj-effect (->* (k-desc int) k-desc)
+  (lambda (d k)
+    (let ((t (if (= k 1) (tagcase d (dt (t) t) (df (f) f) (else y -1)) -1)))
+      (if (< t 0)
+          d
+          (tagcase (k-get t)
+            (ty-lam (bs body) (if (null? bs) (tagcase body (de (e) body) (else z d)) d))
+            (else z d))))))
 (define k-proj-map (->* (k-binders k-descs int int) k-map)
   (lambda (bs ds a b)
     (if (null? bs)
         nil
         (let* ((v (extract (car bs) 1)) (k (extract (car bs) 2))
                ;; A function given as a `select`: resolved first.
-               (d (k-select-fun (car ds) k a b))
+               (d (k-proj-effect (k-select-fun (car ds) k a b) k))
                (ok (k-desc-of-kind? d k)))
           (if ok
               (cons (cons v d) (k-proj-map (cdr bs) (cdr ds) a b))

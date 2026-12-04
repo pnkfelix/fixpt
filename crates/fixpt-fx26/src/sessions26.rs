@@ -29,11 +29,6 @@ const S_COMPILER: usize = 2;
 /// committed, by name, its form's text, newest first.
 const S_TEXTS: usize = 3;
 
-thread_local! {
-    /// The standard bindings' names, as a checker written in Rust has them.
-    static STANDARD_NAMES: std::cell::OnceCell<Vec<String>> = const { std::cell::OnceCell::new() };
-}
-
 /// The conductor's entry that makes a session's front end, and the fields
 /// of what it makes, from 1: a global made, a step, whether re-runs wait,
 /// whether reading a global is an effect, a global's type and users.
@@ -155,16 +150,7 @@ fn front_end(rt: &mut Runtime, base: usize, evaluated: bool) -> Result<Result<Va
     call(rt, base, E_DEFER, &[Value::TRUE])?;
     // So that a file a step imports macros from may name them, as a
     // program's may (`import-with-syntax`).
-    let names = STANDARD_NAMES.with(|n| n.get_or_init(|| crate::check::Checker::new().standard_names()).clone());
-    let mark = rt.heap.push_root(Value::NULL);
-    for n in names.iter().rev() {
-        let sym = rt.heap.intern(n);
-        let rest = rt.heap.root_at(mark);
-        let l = rt.heap.cons(sym, rest);
-        rt.heap.set_root_at(mark, l);
-    }
-    let names = rt.heap.root_at(mark);
-    rt.heap.pop_roots_to(mark);
+    let names = standard_names_list(rt);
     call(rt, base, E_NAMES, &[names])?;
     let name = rt.heap.intern("stage-module");
     let cell = call(rt, base, E_GLOBAL, &[name])?;
@@ -201,6 +187,22 @@ fn front_end(rt: &mut Runtime, base: usize, evaluated: bool) -> Result<Result<Va
     }
     set_generation(rt, base, 0);
     Ok(Ok(rt.heap.obj_ref(rt.heap.root_at(base), S_COMPILER)))
+}
+
+/// The standard bindings' names (`syn::standard_names`), a list of
+/// symbols, as a session's front end takes them (`E_NAMES`, a phase-1
+/// namespace's too).
+pub(crate) fn standard_names_list(rt: &mut Runtime) -> Value {
+    let mark = rt.heap.push_root(Value::NULL);
+    for n in crate::syn::standard_names().iter().rev() {
+        let sym = rt.heap.intern(n);
+        let rest = rt.heap.root_at(mark);
+        let l = rt.heap.cons(sym, rest);
+        rt.heap.set_root_at(mark, l);
+    }
+    let names = rt.heap.root_at(mark);
+    rt.heap.pop_roots_to(mark);
+    names
 }
 
 /// Entry `i` of the session at `base`'s front end, called with `args`.

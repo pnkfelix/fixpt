@@ -33,6 +33,9 @@ use fixpt_runtime::Runtime;
 const MAKE: &str = "fx26-native:make-session-compiler";
 const E_STEP: usize = 4;
 const E_CELL: usize = 9;
+/// The standard bindings' names, which a file's macro may name, given it
+/// (`standard-names!`, as a session's: `sessions26::E_NAMES`).
+const E_NAMES: usize = 10;
 
 /// How `session-step` checks: the first, in the standard environment, only
 /// checked; and more, kept and compiled.
@@ -333,6 +336,11 @@ impl Phase1 {
         let sym = rt.heap.intern(&p.global);
         let slot = rt.heap.symbol_ref(sym);
         rt.heap.set_global_at(&slot, fe);
+        // So that a file a phase-1 form loads may import macros naming
+        // them, as at phase 0 (Heist's `fx26-surprises.md`, entry 30:
+        // given none, a file whose macro names `null?` was refused).
+        let names = crate::sessions26::standard_names_list(rt);
+        p.call_entry(rt, E_NAMES, &[names]).map_err(|e| format!("phase 1's start: {e}"))?;
         // The first step begins the checker in the standard environment, and
         // only checks; the prelude is the next, compiled.
         p.run(rt, "(define %phase1 unit #u)\n", FIRST).map_err(|e| format!("phase 1's start: {e}"))?;

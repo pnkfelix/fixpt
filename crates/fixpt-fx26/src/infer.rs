@@ -536,6 +536,7 @@ impl Checker {
                         types: self.facts.types.iter().filter(|(x, _)| here(x)).map(|(x, t)| (*x, *t)).collect(),
                         insts: self.facts.insts.iter().filter(|(x, _)| here(x)).map(|(x, i)| (*x, i.clone())).collect(),
                         value_insts: self.facts.value_insts.iter().filter(|(x, _)| here(x)).map(|(x, i)| (*x, i.clone())).collect(),
+                        proj_args: self.facts.proj_args.iter().filter(|(x, _)| here(x)).map(|(x, i)| (*x, i.clone())).collect(),
                     });
                     for (l, sig) in &self.facts.lambdas {
                         if here(l) {
