@@ -168,6 +168,8 @@
     (form reify-type (desc . given-opt))
     (form identity-of (desc))
     (form eqv? (expr expr))
+    (form data->bytes (desc expr))
+    (form bytes->data (desc expr))
     (form mapping-update! (expr expr expr expr))
     (form session-commit! (expr expr expr))
     (form syscall-available? (data))
@@ -254,7 +256,7 @@
     blobref-variant! vlambda stage session-check session-commit! typecase reify-type reify-effect
     reify-region confirm-length confirm-nat convention extend load-input quasiquote letregion
     letfreeze spawn spawn-monitored send receive self par race attempt attempt-within pselect
-    icell-get icell-put! acyclic identity-of eqv? mapping-update!)))
+    icell-get icell-put! acyclic identity-of eqv? mapping-update! data->bytes bytes->data)))
 
 ;; The words of descriptions (`typed-macros.md`, "Decided: a template's free
 ;; description names, one qualified name each"), which a template's

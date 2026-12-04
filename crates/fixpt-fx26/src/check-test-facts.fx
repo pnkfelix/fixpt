@@ -612,10 +612,47 @@
   (lambda (f args resolve)
     (tagcase f
       (x-proj (body ds a b abk abkr)
-        (if (and (string=? (k-std-op body) "%identity-of") (= (k-length ds) 1))
-            (k-identity-made (car ds) args resolve a b)
-            nil))
+        (let ((op (k-std-op body)))
+          (cond ((not (= (k-length ds) 1)) nil)
+                ((string=? op "%identity-of") (k-identity-made (car ds) args resolve a b))
+                ((or (string=? op "%data->bytes") (string=? op "%bytes->data"))
+                 (k-data-made op (car ds) args resolve a b))
+                (else nil))))
       (else y nil))))
+;; `(data->bytes T x)`, `(bytes->data T b)` (`TODO.md` §337, 3), read as
+;; `((proj %data->bytes T) '(0) x)`: `T`'s data description noted at the first
+;; operand, as `k-identity-made` notes a description; no writes. As `keys.rs`.
+(define k-data-made (->* (string k-desc kxs k-resolver int int) k-eff)
+  (lambda (op d args resolve a b)
+    (tagcase d
+      (dt (t0)
+        (if (not (= (k-length args) 2))
+            (k-fail (if (string=? op "%data->bytes") "`(data->bytes type value)`"
+                        "`(bytes->data type bytes)`")
+                    a b)
+            (let* ((t (resolve t0 a b))
+                   (what (set k-key-what (substring op 1 (string-length op))))
+                   (p (k-key-desc t t nil nil a b)))
+              (begin
+                (set k-extracts
+                     (cons (product (1 (k-at-of (car args))) (2 (n-keys (extract p 1))))
+                           (get k-extracts)))
+                nil))))
+      (else y nil))))
+;; Whether a data description is being derived: atoms by kind, nothing mutable or
+;; abstract, a product's fields labeled.
+(define k-key-data? (->* () bool)
+  (lambda ()
+    (or (string=? (get k-key-what) "data->bytes") (string=? (get k-key-what) "bytes->data"))))
+;; A data description's atom kinds (`fixpt_runtime::data`), 11 on; -1 for none.
+(define k-key-kind (->* (string) int)
+  (lambda (n)
+    (k-key-kind-in n (list "int" "i8" "u8" "i32" "u32" "i64" "u64" "nat" "f64" "f32" "char" "bool"
+                           "false" "unit" "symbol" "keyword" "nil")
+                   11)))
+(define k-key-kind-in (->* (string (listof string @t) int) int)
+  (lambda (n ks k)
+    (cond ((null? ks) -1) ((string=? (car ks) n) k) (else (k-key-kind-in n (cdr ks) (+ k 1))))))
 ;; `(eqv? a b)`, read as `(%eqv? '(0) a b)`, call `x`: its first operand noted the
 ;; description of `k`, the type the call is instantiated at, whatever a program
 ;; wrote there; the code it compares whole by, -1 a compound's. As Rust's `eqv_keys`.
@@ -723,7 +760,10 @@
 (define k-key-refused (->* (int int string int int) void)
   (lambda (t whole why a b)
     (let ((w ((with check-print k-show-ty) whole)) (p ((with check-print k-show-ty) t)))
-      (k-fail (string-append "`" (get k-key-what) "`: no table compares keys of type `" w
+      (k-fail (string-append "`" (get k-key-what)
+                             (if (k-key-data?) "`: no bytes hold data of type `"
+                                 "`: no table compares keys of type `")
+                             w
                              (if (string=? w p) (string-append "`, " why)
                                  (string-append "`: `" p "` is " why)))
               a b))))
@@ -737,20 +777,25 @@
           (k-key-of t whole inside rg a b)))))
 (define k-key-of (->* (int int k-ids k-key-region int int) k-key-part)
   (lambda (t whole inside rg a b)
-    (let ((no (lambda ((why string)) (k-key-refused t whole why a b))))
+    (let* ((no (lambda ((why string)) (k-key-refused t whole why a b)))
+           (data (k-key-data?))
+           (ident (lambda ((r k-region)) (if data (no "mutable") (k-key-identity t r rg a b)))))
       (tagcase (k-get t)
         (ty-base (s) (k-key-base t s whole rg a b))
-        (ty-nat (z) (k-key-whole 1 rg a b))
-        (ty-nil () (k-key-whole 1 rg a b))
-        (ty-false () (k-key-whole 1 rg a b))
+        (ty-nat (z) (cond ((not data) (k-key-whole 1 rg a b))
+                          ((tagcase z (sz-finite () #t) (else y #f)) (k-key-whole 18 rg a b))
+                          (else (no "a natural of a size, which no bytes hold yet"))))
+        (ty-nil () (k-key-whole (if data 27 1) rg a b))
+        (ty-false () (k-key-whole (if data 23 1) rg a b))
         (ty-named (g ds)
           (cond ((and (or (= g 14) (= g 8)) (not (null? ds)))
                  (tagcase (car ds)
                    (dr (r) (if (k-key-frozen? r)
                                (k-key-whole (if (= g 14) 2 4) rg a b)
-                               (k-key-identity t r rg a b)))
+                               (ident r)))
                    (else y (no "of no comparison yet"))))
                 ((or (= g 14) (= g 8)) (no "of no comparison yet"))
+                (data (no "abstract, which bytes may not make"))
                 ;; Said `#:identity-via-rep`: as its representation.
                 ((and (null? ds) (k-has-id? (get k-via-gens) g))
                  (k-key-desc (extract (k-gen-of g) 4) whole inside rg a b))
@@ -761,18 +806,23 @@
         (ty-pair (h tl r n)
           (if (k-key-frozen? r)
               (k-key-compound 7 t (list h tl) nil whole inside rg a b)
-              (k-key-identity t r rg a b)))
+              (ident r)))
         (ty-nlist (e z r) (k-key-nlist t e whole inside rg a b))
-        (ty-product (ps) (k-key-compound 5 t (k-key-types ps) nil whole inside rg a b))
+        (ty-product (ps)
+          (k-key-compound 5 t (k-key-types ps) (if data (k-key-tags ps) nil) whole inside rg a b))
         (ty-sum (ps) (k-key-compound 6 t (k-key-types ps) (k-key-tags ps) whole inside rg a b))
-        (ty-union (ms) (k-key-union t ms whole inside rg a b))
+        (ty-union (ms) (if data
+                           (k-key-kinds t ms whole inside rg nil a b)
+                           (k-key-union t ms whole inside rg a b)))
         (ty-subr (e ps r c sp) (no "a procedure"))
         (ty-allof (ms) (no "a procedure"))
         (ty-comp (x y e r o) (no "a procedure"))
         ;; Abstract, said `#:identity-via-rep`: as its representation.
         (ty-var (v)
           (let ((r (k-keyed-of v)))
-            (if (< r 0) (no "a type variable") (k-key-desc r whole inside rg a b))))
+            (cond (data (no "abstract, which bytes may not make"))
+                  ((< r 0) (no "a type variable"))
+                  (else (k-key-desc r whole inside rg a b)))))
         (else y (no "of no comparison yet"))))))
 (define k-key-types (->* (k-parts) k-ids)
   (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 2) (k-key-types (cdr ps))))))
@@ -780,7 +830,8 @@
   (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (k-key-tags (cdr ps))))))
 (define k-key-base (->* (int symbol int k-key-region int int) k-key-part)
   (lambda (t s whole rg a b)
-    (case (symbol->string s)
+    (case (if (and (k-key-data?) (>= (k-key-kind (symbol->string s)) 0)) "" (symbol->string s))
+      (("") (k-key-whole (k-key-kind (symbol->string s)) rg a b))
       (("int" "bool" "char" "unit" "symbol" "keyword" "f64" "f32" "i8" "u8" "i32" "u32" "i64"
         "u64")
        (k-key-whole 1 rg a b))
@@ -790,9 +841,9 @@
       (else (k-key-refused t whole "of no comparison yet" a b)))))
 (define k-key-mutable (->* (int k-region int k-key-region int int) k-key-part)
   (lambda (t r whole rg a b)
-    (if (k-key-frozen? r)
-        (k-key-refused t whole "of no comparison yet" a b)
-        (k-key-identity t r rg a b))))
+    (cond ((k-key-frozen? r) (k-key-refused t whole "of no comparison yet" a b))
+          ((k-key-data?) (k-key-refused t whole "mutable" a b))
+          (else (k-key-identity t r rg a b)))))
 ;; A part `t` at region `r` compared by identity: `r` noted among `rg`.
 (define k-key-identity (->* (int k-region k-key-region int int) k-key-part)
   (lambda (t r rg a b)
@@ -830,7 +881,8 @@
   (lambda (c t ts tags whole inside rg a b)
     (let* ((lvl (k-length inside))
            (ps (k-key-all ts whole (cons t inside) rg a b))
-           (items (if (= c 6) (k-key-arms tags (extract ps 1) a b) (extract ps 1)))
+           (items (if (or (= c 6) (and (= c 5) (k-key-data?))) (k-key-arms tags (extract ps 1) a b)
+                      (extract ps 1)))
            (d (k-key-list c items a b))
            (named (not (null? (k-key-only lvl (extract ps 2))))))
       (product (1 (if named (k-key-list 9 (list (k-key-num lvl a b) d) a b) d))
@@ -849,6 +901,16 @@
            (pair (k-key-list 7 (list (extract p 1) back) a b)))
       (product (1 (k-key-list 9 (list (k-key-num lvl a b) pair) a b))
                (2 (k-key-without lvl (extract p 2))) (3 (extract p 3)) (4 -1)))))
+;; In data, a union of atoms, each one's kind: `(8 k …)`, in the order written.
+(define k-key-kinds
+  (->* (int k-ids int k-ids k-key-region (listof datum acyclic) int int) k-key-part)
+  (lambda (t ms whole inside rg ks a b)
+    (if (null? ms)
+        (product (1 (k-key-list 8 (reverse ks) a b)) (2 (the k-ids nil)) (3 rg) (4 8))
+        (let ((p (k-key-desc (car ms) whole inside rg a b)))
+          (if (>= (extract p 4) 11)
+              (k-key-kinds t (cdr ms) whole inside (extract p 3) (cons (extract p 1) ks) a b)
+              (k-key-refused t whole "a union of more than atoms" a b))))))
 ;; A union of atoms, by value, as `eqv?` tells them apart.
 (define k-key-union (->* (int k-ids int k-ids k-key-region int int) k-key-part)
   (lambda (t ms whole inside rg a b)

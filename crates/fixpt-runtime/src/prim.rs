@@ -3889,6 +3889,37 @@ prims! {
         let h = fingerprint(utf8);
         Ok(exact_out(rt, i128::from(h as i64)))
     });
+    // Data as bytes (`TODO.md` §337, 3; `data.rs`): the type's data
+    // description, a constant the checkers made, first.
+    "%fx26-data->bytes", 2, Some(2), simple!(|rt, a| {
+        let plan = match crate::data::Plan::of(&rt.heap, a[0]) {
+            Ok(p) => p,
+            Err(why) => return rt.fail(&why, &[]),
+        };
+        match crate::data::encode(&rt.heap, &plan, a[1]) {
+            Ok(Ok(bytes)) => {
+                let bv = rt.heap.make_bytevector(&bytes);
+                rt.heap.freeze_bloblet(bv, false, true);
+                Ok(fx26_sum(rt, "data", bv))
+            }
+            Ok(Err(crate::data::Unwritable::Cyclic)) => Ok(fx26_sum(rt, "cyclic", Value::UNIT)),
+            Ok(Err(crate::data::Unwritable::Gensym)) => Ok(fx26_sum(rt, "gensym", Value::UNIT)),
+            Err(why) => rt.fail(&why, &[a[1]]),
+        }
+    });
+    "%fx26-bytes->data", 2, Some(2), simple!(|rt, a| {
+        let plan = match crate::data::Plan::of(&rt.heap, a[0]) {
+            Ok(p) => p,
+            Err(why) => return rt.fail(&why, &[]),
+        };
+        bytes_view(rt, a[1])?;
+        // Copied: decoding allocates, and the bytes may be a mapped file's.
+        let bytes = rt.heap.bytes_text(a[1]).expect("a bytes view").to_vec();
+        match crate::data::decode(&mut rt.heap, &plan, &bytes) {
+            Ok(v) => Ok(fx26_sum(rt, "data", v)),
+            Err(k) => Ok(fx26_sum(rt, "bad", Value::fixnum(k as i64))),
+        }
+    });
 }
 
 /// FNV-1a 64 of `bytes` (`TODO.md` §337, 4): the basis

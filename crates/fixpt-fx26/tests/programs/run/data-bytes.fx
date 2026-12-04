@@ -1,0 +1,40 @@
+;; Data as bytes (TODO.md §337, 3), compared across the machines, the
+;; evaluator written in FX-26 among them: a datatype of every kind of part
+;; written, its bytes' fingerprint and length, read back; then the bytes cut
+;; short at each length and changed at each place to each of four values,
+;; what each reads as: the offset of the first byte found wrong, -2 the same
+;; value, -1 another of the type.
+(define-datatype place (at string int))
+(define-datatype item (atom symbol place) (num i64 place) (text utf8 place)
+  (blob bytevector place) (key keyword place)
+  (pt (productof (#:x f64) (#:y f32) (#:c char) (#:ok bool) (#:u unit) (#:n u8)) place)
+  (group (listof item acyclic) place))
+(define-type items (listof item acyclic))
+(define here (at "kc/main.kfx" 12))
+(define one (group (list (atom 'define here) (num -9223372036854775807 here)
+                         (text #utf8"héllo" here) (blob #u8(0 255 7) here) (key #:k here)
+                         (pt (product (#:x -1.5) (#:y (f64->f32 2.5)) (#:c #\λ) (#:ok #t) (#:u #u)
+                                      (#:n 200))
+                             here))
+                   (at "kc/lib.kfx" 3)))
+(define xs (list one one (atom 'define here) (num 0 here)))
+(define b bytes (tagcase (data->bytes items xs) (data b b) (cyclic u #u8()) (gensym u #u8())))
+(define* reads (subr (maxeff (read @globals) (read @t) spin) ((bytesof @t)) int)
+  (lambda (c) (tagcase (bytes->data items c) (data y (if (eqv? y xs) -2 -1)) (bad k k))))
+(define* copy (subr (maxeff (read @globals) (alloc @t) spin) (int) (bytevectorof @t))
+  (lambda (n) (bytes->bytevector (bytes-slice b 0 n))))
+(define* cuts (subr (maxeff (read @globals) (alloc @t) (read @t) spin) (int) (listof int acyclic))
+  (lambda (n) (if (< n 0) nil (cons (reads (copy n)) (cuts (- n 1))))))
+(define* changed (subr (maxeff (read @globals) (alloc @t) (read @t) (write @t) spin) (int int) int)
+  (lambda (i v)
+    (let ((c (copy (bytes-length b))))
+      (begin (bytevector-u8-set! c i (int->u8 v)) (reads c)))))
+(define* changes (subr (maxeff (read @globals) (alloc @t) (read @t) (write @t) spin) (int)
+                       (listof int acyclic))
+  (lambda (i)
+    (if (>= i (bytes-length b))
+        nil
+        (cons (changed i 0) (cons (changed i 1) (cons (changed i 128) (cons (changed i 255)
+                                                                         (changes (+ i 1)))))))))
+(list (list (i64->int (bytes-fingerprint b)) (bytes-length b) (reads (copy (bytes-length b))))
+      (cuts (- (bytes-length b) 1)) (changes 0))

@@ -404,6 +404,8 @@
          (("parse-number") "%fx26-parse-number")
          (("datum-dotted") "append")
          (("%identity-of") "%fx26-identity-of")
+         (("%data->bytes") "%fx26-data->bytes")
+         (("%bytes->data") "%fx26-bytes->data")
          (("make-mapping") "%fx26-make-eqtable")
          (("mapping-has?") "%fx26-eqtable-has?")
          (("mapping-set!") "%fx26-eqtable-set!")

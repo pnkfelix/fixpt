@@ -508,6 +508,8 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("symbol->keyword", "%fx26-symbol->keyword", false),
     ("keyword->symbol", "%fx26-keyword->symbol", false),
     ("%identity-of", "%fx26-identity-of", false),
+    ("%data->bytes", "%fx26-data->bytes", false),
+    ("%bytes->data", "%fx26-bytes->data", false),
     ("equal?", "%fx26-equal?", false),
     ("eqv-by?", "%fx26-eqv-by?", false),
     ("%eqv?", "%fx26-eqv-by?", false),

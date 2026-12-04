@@ -29,6 +29,7 @@ pub const NATIVE_CONVENTION_X86_64: &str = include_str!("native-x86_64.conv");
 pub const NATIVE_CONVENTION_OLDER: &[&str] = &["(closures (kind 41) (code-field 2) (first-free-field 3) (native-when-code-at-least code-lo))"];
 
 pub mod crossing;
+pub mod data;
 pub mod disasm;
 pub mod eqtable;
 pub mod equal;

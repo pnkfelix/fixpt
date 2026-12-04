@@ -274,6 +274,16 @@
                        (list (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
                              (parse-nth items 1) (parse-nth items 2))
                        a b 0 0)))
+        ;; `(data->bytes T x)`, `(bytes->data T b)` (`TODO.md` §337, 3), as `parse.rs`.
+        ((data->bytes bytes->data)
+         (begin (arity items 3 (if (symbol=? head 'data->bytes) "`(data->bytes type value)`"
+                                   "`(bytes->data type bytes)`") a b)
+                (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))
+                                      a b 0 0)
+                               (keep (list (nth items 1))) a b 0 0)
+                       (list (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
+                             (parse-nth items 2))
+                       a b 0 0)))
         ;; `(mapping-update! m k f d)` (`TODO.md` §324), as `parse.rs`: `mapping-update-exp`.
         ((mapping-update!)
          (begin (arity items 5 "`(mapping-update! mapping key procedure default)`" a b)

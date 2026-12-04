@@ -196,6 +196,11 @@
    (val ev-label-is? (subr (maxeff (read @globals) spin) (val symbol int) bool))
    (val ev-views!
         (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit)) unit))))
+;; Data as bytes, as `eval-bloblets.fx` uses it (`eval-data.fx`).
+(define-type eval-data-sig
+  (moduleof
+   (val ev-data!
+        (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit)) unit))))
 ;; The primitives' module as `eval-core.fx` uses it.
 (define-type eval-prims-sig
   (moduleof

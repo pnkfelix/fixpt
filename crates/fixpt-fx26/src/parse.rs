@@ -2153,6 +2153,21 @@ impl Checker {
                 let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
                 self.parse_exp_syn(&Syn::lst(span, vec![proj, zero]))
             }
+            // `(data->bytes T x)` and `(bytes->data T b)`, data of type `T`
+            // as bytes and back (`TODO.md` §337, 3): `((proj %data->bytes T)
+            // 0 x)`, its first operand made `T`'s data description where it
+            // is checked (`keys.rs`).
+            head @ ("data->bytes" | "bytes->data") => {
+                let [_, t, x] = items else {
+                    let usage = if head == "data->bytes" { "`(data->bytes type value)`" } else { "`(bytes->data type bytes)`" };
+                    return Err(FxError::at(span, usage));
+                };
+                let op = format!("%{head}");
+                let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
+                let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, &op), t.clone()]);
+                let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
+                self.parse_exp_syn(&Syn::lst(span, vec![proj, zero, x.clone()]))
+            }
             // `(eqv? a b)`, two values compared as a table of their type
             // compares its keys (`TODO.md` §322): `(%eqv? 0 a b)`, its first
             // operand made their type's description where it is checked.

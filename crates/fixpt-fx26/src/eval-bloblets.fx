@@ -11,7 +11,7 @@
 (let* ((eval-types (load-module "fx26:eval-types.fx"))
        (parser-types ((proj (load-module "fx26:parser-types.fx") @s @e @m @c @p))))
   ;; What it is given: the evaluator's values.
-  (lambda ((values (select eval-types eval-values-sig)))
+  (lambda ((values (select eval-types eval-values-sig)) (data (select eval-types eval-data-sig)))
     (module
 (hide (include eval-types))
 ;; A flat array's operand taken apart (`k-array-operand`).
@@ -19,6 +19,8 @@
 ;; What it uses of the module it is given.
 (import values as-f32 as-f64 as-int as-other efail efail-expected ev-arg ev-eq? the-unit
         as-bytesv as-strv as-bytes as-sym as-str as-utf8)
+;; Data as bytes (`eval-data.fx`).
+(import data ev-data!)
 
 ;; How many `xs` there are.
 (define ev-vals-count (->* (vals) int)
@@ -371,4 +373,5 @@
         ;; And the multi-byte integers of bytes and views, and files.
         (ev-byte-ints! prim!)
         (ev-files! prim!)
-        (ev-fingerprints! prim!))))))))
+        (ev-fingerprints! prim!)
+        (ev-data! prim!))))))))

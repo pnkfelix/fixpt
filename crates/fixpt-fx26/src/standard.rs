@@ -723,6 +723,13 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // shared: the one place that is guarded, so that a mapping's
     // operations need not be.
     ("%identity-of", "(poly ((k type)) (subr pure (datum) (identity k)))"),
+    // `(data->bytes T x)` and `(bytes->data T b)` (`TODO.md` §337, 3), read
+    // as `((proj %data->bytes T) 0 x)`: the checker puts `T`'s data
+    // description in the first operand (`keys.rs`), as `%identity-of`'s.
+    // Frozen data, so pure: no part of `T` is mutable. `bad`, the offset of
+    // the first byte found wrong.
+    ("%data->bytes", "(poly ((t type)) (subr pure (datum t) (sumof (data bytes) (cyclic unit) (gensym unit))))"),
+    ("%bytes->data", "(poly ((t type)) (poly ((r region)) (subr (read r) (datum (bytesof r)) (sumof (data t) (bad int)))))"),
     // Two data at any regions, cyclic or not, the same tree (`TODO.md`
     // §321; `fixpt_runtime::equal::datum_equal`).
     ("equal?", "(poly ((r region) (s region)) (subr (maxeff (read r) (read s)) ((datumof r) (datumof s)) bool))"),

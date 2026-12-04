@@ -10561,6 +10561,42 @@ local socket. The user's decisions so far, and the order:
    `T`'s description; **cyclic data refused, `bad`, for now** ("We will
    need/want to do cycles eventually but it can wait for later version"):
    a later version of the format encodes cycles, canonically.
+   **And (the user's, 2026-12-04: "Everything you said sounds good"):**
+   the type named in both forms, `(data->bytes T x)` and `(bytes->data T
+   b)` (not inferred as `eqv?`'s is: a writer's type chosen silently, a
+   `(listof u8)` where the reader names `(listof int)`, would be refused
+   by the fingerprint; kayak, whose draft infers it, to be told); the
+   header's fingerprint of the encoding's shape, every integer type one
+   "integer", each value's range checked against the reader's `T` as it
+   is decoded (300 where `T` says `u8` is `bad`); a symbol or keyword
+   referable as a string is (interned: found by its address; decoded,
+   interned once), not only parts larger than an atom; a sum's tag
+   written as its arm's number. `data->bytes` gives `(sumof (data
+   bytevector) (cyclic unit))`, a cycle found as it walks (a part reached
+   again while it is written); a reference to a part still being decoded
+   is `bad`, so decoding never makes a cycle. A reference read where the
+   reader's type differs from where its part was is checked against that
+   type too, each (part, type) once.
+   **Done (2026-12-04).** `fixpt_runtime::data` (`Plan`, `encode`,
+   `decode`; `%fx26-data->bytes`, `%fx26-bytes->data`); both checkers'
+   data descriptions (`keys.rs`'s `Walk::data`, `check-test-facts.fx`'s
+   `k-key-data?`, `k-data-made`, `k-key-kinds`), both parsers; the
+   evaluator's own in FX-26 (`eval-data.fx`, given to `eval-bloblets.fx`
+   by the conductor). Found as it was made: a product's fields must be
+   labeled in the description (the evaluator's products are, and the
+   shape should say them); FX-26's unit is the symbol `#u` in compiled
+   code, so an atom fits by its tag, not its value, and that symbol is
+   never referred to; an abstract type is refused (bytes would make a
+   value its operations never made). The format in `fx26.md` ("Data as
+   bytes"). 20,000 of kayak's items written and read back in 0.27 s,
+   about 1.3 µs a part. **Later:** cycles (a version 2); the first pass's
+   hashing (most of the time; the maps are `fixpt_hash`'s SipHash) and
+   the plan made once per type, not per call; a decoded string or `utf8`
+   a slice of the bytes when they are frozen (mapped); in the evaluator,
+   the symbol `#u` and unit are two values, in compiled code one, so bytes
+   made by hand can read differently there in one corner (a part referred
+   to whose unit field is read as a symbol elsewhere): the representations'
+   difference, not the format's.
 4. **A stable hash and fingerprint**: §325's 32-bit hash of a frozen key's
    structure pinned down, the same on every machine, run and version, its
    algorithm named in `fx26.md`, so that a file may keep it; and kayak's
