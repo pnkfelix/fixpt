@@ -1,11 +1,11 @@
-;; `map-file` (TODO.md §337, 2): a file as frozen bytes, mapped where it is
+;; `mmap-file` (TODO.md §337, 2): a file as frozen bytes, mapped where it is
 ;; large enough, read where not; a directory and a missing file, failures.
 ;; The arguments: the large file (byte `i` is `7i mod 251`, 200,003 of
 ;; them), a small one ("héllo"), a directory, a missing file. 0 if all is
 ;; as said, else which check failed, a bit each.
 (define* large (subr (io fs-read) (string) int)
   (lambda (p)
-    (tagcase (map-file p)
+    (tagcase (mmap-file p)
       (data b (if (and (= (bytes-length b) 200003) (= (bytes-u8-ref b 0) 0)
                        (= (bytes-u8-ref b 200002) 187)
                        (= (bytes-u32-ref b 100000 'little) 3923958740)
@@ -15,11 +15,11 @@
       (failed e 1))))
 (define* small (subr (io fs-read) (string) int)
   (lambda (p)
-    (tagcase (map-file p)
+    (tagcase (mmap-file p)
       (data b (tagcase (bytes-as-utf8 b) (text u (if (= (utf8-length u) 5) 0 2)) (bad k 2)))
       (failed e 2))))
 (define* fails (subr (io fs-read) (string int) int)
-  (lambda (p bit) (tagcase (map-file p) (data b bit) (failed e 0))))
+  (lambda (p bit) (tagcase (mmap-file p) (data b bit) (failed e 0))))
 (define main (subr (maxeff spin (read @globals) (io args) (io fs-read) (alloc @t)) () int)
   (lambda ()
     (let ((xs (the (listof string @t) (args))))

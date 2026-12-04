@@ -548,8 +548,8 @@
                              (read-file (as-str (ev-arg xs 0))))
                  (data b (the val (o-sum 'data (o-bytes b))))
                  (failed e (ev-io-failed e)))))
-      ;; `map-file` read whole: the evaluator's bytes are its region's.
-      (prim! 'map-file
+      ;; `mmap-file` read whole: the evaluator's bytes are its region's.
+      (prim! 'mmap-file
              (lambda (xs)
                (tagcase (the (sumof (data (bytevectorof @v)) (failed io-error))
                              (read-file (as-str (ev-arg xs 0))))

@@ -217,7 +217,7 @@ pub fn read_regular_file(path: &str) -> std::io::Result<Vec<u8>> {
 }
 
 /// The file at `path`, mapped, if it is a regular file, as
-/// [`read_regular_file`] reads one (`map-file`, `TODO.md` §337, 2):
+/// [`read_regular_file`] reads one (`mmap-file`, `TODO.md` §337, 2):
 /// nothing read until touched.
 pub fn map_regular_file(path: &str) -> std::io::Result<fixpt_memmgmt::Mapped> {
     use std::os::unix::fs::OpenOptionsExt;

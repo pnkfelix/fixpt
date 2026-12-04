@@ -10469,7 +10469,7 @@ roots one yet: there is no asynchronous I/O to hold one.
 Kayak's six, from its incremental compiler's database (an edit of one
 procedure in a program of 1000 costs 362 ms, half of it reading a 4.4 MB
 shard whole as text and parsing it): multi-byte integers in bytes,
-`map-file`, a stable fingerprint, `append-file`/`rename-file`/
+`mmap-file`, a stable fingerprint, `append-file`/`rename-file`/
 `delete-file`/`make-directory`, a binary encoding of data, and later a
 local socket. The user's decisions so far, and the order:
 
@@ -10496,7 +10496,9 @@ local socket. The user's decisions so far, and the order:
    (4 MB, 50 passes, an 8-byte little-endian integer at each 8 bytes, its
    low byte summed): `bytevector-s64-ref` 0.17 s, eight `bytevector-u8-ref`s
    and seven shifts 0.74 (FX-26's compiler 0.18 and 0.80; start 0.03).
-2. **`map-file`**: `(subr (io fs-read) (string) (sumof (data bytes)
+2. **`mmap-file`** (named `map-file` until 2026-12-04, the user's: `mmap-`
+   so that it is not read as `map` over a file; kayak's draft request
+   says `map-file`, to be told): `(subr (io fs-read) (string) (sumof (data bytes)
    (failed io-error)))`, frozen `bytes` over a read-only private mapping,
    nothing read until touched. On §336's pinned runs: the file mapped over
    a run's chunks (page-aligned), the header in the word before its first
@@ -10585,7 +10587,7 @@ local socket. The user's decisions so far, and the order:
    identity, a gensym.
 5. **A `mapping` whose table lives in a file** (the user's, 2026-12-04:
    "this is what I want"): `(mapping->file m path)` writes a table of
-   frozen keys and values; `(map-mapping-file path)` maps it and reads
+   frozen keys and values; `(mmap-mapping-file path)` maps it and reads
    nothing, a read-only `mapping`; a lookup hashes the key (4), probes the
    table in the mapped pages, and decodes only the entry it finds (3).
    `mapping-ref` and its kin take it; a write is refused by its type. A

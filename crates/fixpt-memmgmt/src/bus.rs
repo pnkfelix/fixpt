@@ -1,4 +1,4 @@
-//! A file mapped into the heap (`map-file`, `TODO.md` §337, 2) read past
+//! A file mapped into the heap (`mmap-file`, `TODO.md` §337, 2) read past
 //! its end after another program cut it short: the kernel's `SIGBUS`. It
 //! ends the run as a failure does, said, with `EX_SOFTWARE` (70), rather
 //! than the process dying unexplained; nothing can be unwound from a
@@ -63,7 +63,7 @@ extern "C" fn on_bus(sig: libc::c_int, info: *mut libc::siginfo_t, _ctx: *mut li
         s != 0 && (s..e.load(Ordering::SeqCst)).contains(&at)
     });
     if watched {
-        const SAID: &[u8] = b"fixpt: a file mapped by `map-file` was cut short while it was read\n";
+        const SAID: &[u8] = b"fixpt: a file mapped by `mmap-file` was cut short while it was read\n";
         // SAFETY: `write` and `_exit`, async-signal-safe.
         unsafe {
             libc::write(2, SAID.as_ptr().cast(), SAID.len());

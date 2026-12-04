@@ -249,7 +249,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("read-file", "(poly ((r region)) (subr (maxeff (io fs-read) (alloc r)) (string) (sumof (data (bytevectorof r)) (failed io-error))))"),
     // A file as frozen bytes, mapped: only the pages touched read
     // (`TODO.md` §337, 2).
-    ("map-file", "(subr (io fs-read) (string) (sumof (data bytes) (failed io-error)))"),
+    ("mmap-file", "(subr (io fs-read) (string) (sumof (data bytes) (failed io-error)))"),
     // Files appended to, renamed, deleted; directories made (`TODO.md`
     // §337, 6).
     ("append-file", "(poly ((r region)) (subr (maxeff (io fs-write) (read r)) (string (bytesof r)) (sumof (done unit) (failed io-error))))"),

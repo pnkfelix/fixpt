@@ -1645,7 +1645,7 @@ impl Heap {
     }
 
     /// The bytes of `file` as a frozen bytevector, not copied: mapped where
-    /// a pinned one's would be (`TODO.md` §337, 2, `map-file`), privately
+    /// a pinned one's would be (`TODO.md` §337, 2, `mmap-file`), privately
     /// and read-only, so that only the pages touched are read. Its run's
     /// first chunk holds its header and length in its last two words, the
     /// file mapped from the next (a page's start), a filler before them so

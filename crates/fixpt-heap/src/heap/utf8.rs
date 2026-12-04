@@ -165,7 +165,7 @@ impl Heap {
     }
 
     /// `u`'s text, copied out. Valid as made; bytes a mapped file's
-    /// writer changed since (`map-file`, `TODO.md` §337, 2) read as
+    /// writer changed since (`mmap-file`, `TODO.md` §337, 2) read as
     /// U+FFFD where they are not, unspecified, never a failure.
     pub fn utf8_string(&self, u: Value) -> String {
         String::from_utf8_lossy(self.utf8_text(u)).into_owned()
@@ -214,7 +214,7 @@ impl Heap {
             _ => (4, b0 & 0x07),
         };
         // Bytes a mapped file's writer changed since it was found valid
-        // (`map-file`): past the end, none; not a character, U+FFFD.
+        // (`mmap-file`): past the end, none; not a character, U+FFFD.
         let c = t.get(k + 1..k + n)?.iter().fold(u32::from(lead), |c, b| (c << 6) | u32::from(b & 0x3f));
         Some((char::from_u32(c).unwrap_or('\u{FFFD}'), k + n))
     }

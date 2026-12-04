@@ -223,7 +223,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("sleep-until", "%fx26-sleep-until", true),
     ("args", "%fx26-args", true),
     ("read-file", "%fx26-read-file", true),
-    ("map-file", "%fx26-map-file", true),
+    ("mmap-file", "%fx26-mmap-file", true),
     ("append-file", "%fx26-append-file", true),
     ("rename-file", "%fx26-rename-file", true),
     ("delete-file", "%fx26-delete-file", true),

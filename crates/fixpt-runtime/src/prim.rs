@@ -3825,7 +3825,7 @@ prims! {
     // A file as frozen bytes, mapped (`TODO.md` §337, 2): only the pages
     // touched read (`Heap::map_bytes`); one smaller than a chunk, or one
     // that cannot be mapped, read whole, as `read-file` reads it.
-    "%fx26-map-file", 1, Some(1), simple!(|rt, a| {
+    "%fx26-mmap-file", 1, Some(1), simple!(|rt, a| {
         let path = get_string(rt, a[0])?;
         let mapped = match crate::world::map_regular_file(&path) {
             Ok(m) => m,
@@ -3910,7 +3910,7 @@ fn fx26_io_either(rt: &mut Runtime, r: std::io::Result<bool>, no: &str) -> Value
     }
 }
 
-/// The least a file `map-file` maps, in bytes: a chunk of the heap's
+/// The least a file `mmap-file` maps, in bytes: a chunk of the heap's
 /// (64 KiB), the least a pinned run holds; a smaller one is read.
 const MAP_FILE_LEAST: usize = 1 << 16;
 

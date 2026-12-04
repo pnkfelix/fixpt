@@ -365,7 +365,7 @@
       ((619) "%fx26-bytes-u16-ref") ((620) "%fx26-bytes-s16-ref") ((621) "%fx26-bytes-u32-ref")
       ((622) "%fx26-bytes-s32-ref") ((623) "%fx26-bytes-u64-ref") ((624) "%fx26-bytes-s64-ref")
       ((625) "%fx26-bytevector-int-ref-at") ((626) "%fx26-bytevector-int-set-at!")
-      ((627) "%fx26-bytes-int-ref-at") ((628) "%fx26-map-file") ((629) "%fx26-append-file")
+      ((627) "%fx26-bytes-int-ref-at") ((628) "%fx26-mmap-file") ((629) "%fx26-append-file")
       ((630) "%fx26-rename-file") ((631) "%fx26-delete-file") ((632) "%fx26-make-directory")
       ((633) "%fx26-bytes-fingerprint") ((634) "%fx26-utf8-fingerprint")
       ((635) "%fx26-string-fingerprint")

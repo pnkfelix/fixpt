@@ -26,7 +26,7 @@ impl Mapped {
 
     /// The whole of open file `f`, as [`open`](Mapped::open) maps a path's;
     /// read ahead from start to end if `whole` (an image), else only where
-    /// it is touched (`map-file`, `TODO.md` §337, 2).
+    /// it is touched (`mmap-file`, `TODO.md` §337, 2).
     pub fn from_file(f: std::fs::File, whole: bool) -> io::Result<Mapped> {
         use std::os::fd::AsRawFd as _;
         let len = usize::try_from(f.metadata()?.len()).map_err(io::Error::other)?;
