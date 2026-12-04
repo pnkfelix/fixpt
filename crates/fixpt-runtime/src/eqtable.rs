@@ -124,8 +124,9 @@ pub fn make(heap: &mut Heap, keys: Value, ordered: bool) -> Value {
 /// a string's characters one at a time. MurmurHash3's finalizer mixes the
 /// key's hash once, at its end, so that its low bits, an index's slot,
 /// depend on every bit. Every constant fits a fixnum and every value a
-/// `u32`, so FX-26 code makes the same hash with no bignum
-/// (`%eqtable-hash` gives this one, for the test that they agree).
+/// `u32`, so FX-26 code could make the same hash with no bignum. Fixed,
+/// so that a file may keep it (`TODO.md` §337, 4): specified in `fx26.md`
+/// ("The hash of a key"), held to by `tests/table_hash.rs`.
 const BASIS: u32 = 2_166_136_261;
 const PRIME: u32 = 16_777_619;
 /// The word a list's end is, and what a keyword's symbol is set apart by.

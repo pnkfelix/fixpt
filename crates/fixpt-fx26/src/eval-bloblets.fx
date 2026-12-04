@@ -18,7 +18,7 @@
 (import parser-types k-array-length k-array-size)
 ;; What it uses of the module it is given.
 (import values as-f32 as-f64 as-int as-other efail efail-expected ev-arg ev-eq? the-unit
-        as-bytesv as-strv as-bytes as-sym as-str)
+        as-bytesv as-strv as-bytes as-sym as-str as-utf8)
 
 ;; How many `xs` there are.
 (define ev-vals-count (->* (vals) int)
@@ -331,6 +331,14 @@
                    (done u (ev-io-sum 'done)) (exists u (ev-io-sum 'exists))
                    (failed e (ev-io-error e)))))))))
 
+;; Fingerprints, FNV-1a 64 (`TODO.md` §337, 4), as the runtime has them.
+(define ev-fingerprints! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)
+  (lambda (prim!)
+    (begin
+      (prim! 'bytes-fingerprint (lambda (xs) (bytes-fingerprint (as-bytesv (ev-arg xs 0)))))
+      (prim! 'utf8-fingerprint (lambda (xs) (utf8-fingerprint (as-utf8 (ev-arg xs 0)))))
+      (prim! 'string-fingerprint (lambda (xs) (string-fingerprint (as-strv (ev-arg xs 0))))))))
+
 ;;; ------------------------------------------------------------ views
 ;; The primitives of views into bytes and into a string (`TODO.md` §310),
 ;; given `prim!`: as the machines have them, the host's, a slice an
@@ -362,4 +370,5 @@
                    (bad k (the val (o-sum 'bad k))))))
         ;; And the multi-byte integers of bytes and views, and files.
         (ev-byte-ints! prim!)
-        (ev-files! prim!))))))))
+        (ev-files! prim!)
+        (ev-fingerprints! prim!))))))))

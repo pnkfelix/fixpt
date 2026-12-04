@@ -10550,12 +10550,39 @@ local socket. The user's decisions so far, and the order:
    description, so the wrong type is refused, not misread; strings
    decoded from mapped bytes are slices of them. Not `.fasl` images of a
    value: those carry relocations and one build's layout.
+   **Decided (the user's, 2026-12-04: "Okay we can do that for now"):**
+   the description's one code for every atom compared by value (`1`)
+   split by kind for the encoding (`int`, `f64`, `char`, `bool`, `unit`,
+   `symbol`, `keyword`), so that decoding gives the type's kind, never
+   another's, and tables hash as before; a reference back only for a part
+   larger than an atom; a header of the version and the fingerprint of
+   `T`'s description; **cyclic data refused, `bad`, for now** ("We will
+   need/want to do cycles eventually but it can wait for later version"):
+   a later version of the format encodes cycles, canonically.
 4. **A stable hash and fingerprint**: §325's 32-bit hash of a frozen key's
    structure pinned down, the same on every machine, run and version, its
    algorithm named in `fx26.md`, so that a file may keep it; and kayak's
    `bytes-fingerprint`, `utf8-fingerprint`, `string-fingerprint` (64 bits;
    FNV-1a 64 is what kayak writes now; XXH3-64 or SipHash-1-3 are
    alternatives; the string's of its UTF-8, so the two agree).
+   **Done (2026-12-04), FNV-1a 64** (the user's, "we can do that for
+   now", of the proposal): `%fx26-bytes-fingerprint`, `-utf8-`,
+   `-string-` (the bytes in place, `Heap::bytes_text`; a string's UTF-8
+   made a character at a time, nothing copied), each an `i64`, which is an
+   `int` (kayak folds with `i64-xor`); the evaluator's in
+   `eval-bloblets.fx`. Test `fixpt-cli/tests/fingerprints.rs`, against
+   Python's. Measured, native code: 1.1 ns a byte; a call 0.53 µs at
+   first, nearly all of it the `i64` result boxed and unboxed through
+   `BigInt` (`exact_out`, `low_64_bits`); now one or two limbs directly
+   (`num::store_i128`, `bignum_i128`, `bignum_low_64`, every `i64` and
+   `u64` boxed or unboxed by native code faster too; `tests/small_bignums.rs`
+   agrees with `BigInt` at each edge): 0.15 µs, the general call-out and
+   the box. **Later:** the loop in line in native code, its result raw.
+   §325's table hash fixed as it was: specified in `fx26.md` ("The hash of
+   a key", its representation's words written out: a character `(c << 8)
+   | 0x43`), held to by `fixpt-runtime/tests/table_hash.rs`, values
+   computed in Python from that text. Not stable, said: a part compared by
+   identity, a gensym.
 5. **A `mapping` whose table lives in a file** (the user's, 2026-12-04:
    "this is what I want"): `(mapping->file m path)` writes a table of
    frozen keys and values; `(map-mapping-file path)` maps it and reads

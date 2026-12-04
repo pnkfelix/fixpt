@@ -256,6 +256,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("rename-file", "(subr (io fs-write) (string string) (sumof (done unit) (failed io-error)))"),
     ("delete-file", "(subr (io fs-write) (string) (sumof (done unit) (gone unit) (failed io-error)))"),
     ("make-directory", "(subr (io fs-write) (string) (sumof (done unit) (exists unit) (failed io-error)))"),
+    // Fingerprints, FNV-1a 64, kept on disk (`TODO.md` §337, 4): of bytes,
+    // of a `utf8`'s, of a string's UTF-8, so the last two agree.
+    ("bytes-fingerprint", "(poly ((r region)) (subr (read r) ((bytesof r)) i64))"),
+    ("utf8-fingerprint", "(subr pure (utf8) i64)"),
+    ("string-fingerprint", "(poly ((r region)) (subr (read r) ((strof r)) i64))"),
     // A procedural macro's transformer run, for the expander written in
     // FX-26 (`macros-procedural.fx`; `TODO.md` §228): FX-26 text in, `=` and
     // its last form's value or `!` and why not out. It only computes, and

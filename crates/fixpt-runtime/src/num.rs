@@ -485,6 +485,57 @@ fn write_bignum(heap: &mut Heap, b: &BigInt) -> Value {
     o
 }
 
+/// Integer `x` as `N::store` stores it, with no `BigInt` made: a fixnum
+/// where it fits, else a bignum of its magnitude's one or two limbs
+/// (`write_bignum`'s layout). Native code's `i64` and `u64` boxed so.
+pub fn store_i128(heap: &mut Heap, x: i128) -> Value {
+    if let Some(v) = i64::try_from(x).ok().and_then(Value::try_fixnum) {
+        return v;
+    }
+    let mag = x.unsigned_abs();
+    let limbs = [mag as u64, (mag >> 64) as u64];
+    let n = if limbs[1] == 0 { 1 } else { 2 };
+    let o = heap.alloc(ObjType::Bignum, 2 + n, Value::fixnum(0));
+    heap.obj_set(o, 0, Value::fixnum(i64::from(x < 0)));
+    heap.obj_set(o, 1, Value::fixnum(n as i64));
+    for (i, limb) in limbs[..n].iter().enumerate() {
+        heap.obj_set_word(o, 2 + i, *limb);
+    }
+    o
+}
+
+/// Bignum `v`'s sign and limbs, read in place; `None` if it is none.
+fn bignum_parts(heap: &Heap, v: Value) -> Option<(bool, usize)> {
+    (heap.obj_type(v) == Some(ObjType::Bignum))
+        .then(|| (heap.obj_ref(v, 0).as_fixnum() != 0, heap.obj_ref(v, 1).as_fixnum() as usize))
+}
+
+/// Bignum `v`'s value where an `i128` holds it, read with no `BigInt`;
+/// `None` for a larger one, or what is no bignum.
+pub fn bignum_i128(heap: &Heap, v: Value) -> Option<i128> {
+    let (neg, n) = bignum_parts(heap, v)?;
+    if n > 2 {
+        return None;
+    }
+    let limb = |i: usize| if i < n { u128::from(heap.obj_ref(v, 2 + i).raw()) } else { 0 };
+    let mag = limb(0) | limb(1) << 64;
+    match (neg, i128::try_from(mag)) {
+        (false, Ok(m)) => Some(m),
+        (true, Ok(m)) => Some(-m),
+        (true, Err(_)) if mag == 1 << 127 => Some(i128::MIN),
+        _ => None,
+    }
+}
+
+/// Bignum `v`'s low 64 bits, two's complement, read with no `BigInt`:
+/// the low limb of its magnitude, negated if it is negative. `None` for
+/// what is no bignum.
+pub fn bignum_low_64(heap: &Heap, v: Value) -> Option<u64> {
+    let (neg, n) = bignum_parts(heap, v)?;
+    let low = if n == 0 { 0 } else { heap.obj_ref(v, 2).raw() };
+    Some(if neg { low.wrapping_neg() } else { low })
+}
+
 fn read_bignum(heap: &Heap, v: Value) -> BigInt {
     let neg = heap.obj_ref(v, 0).as_fixnum() != 0;
     let n = heap.obj_ref(v, 1).as_fixnum() as usize;

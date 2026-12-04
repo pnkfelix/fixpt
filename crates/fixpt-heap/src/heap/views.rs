@@ -33,6 +33,14 @@ impl Heap {
         self.slice_span(v, BYTES_SLICE)
     }
 
+    /// The bytes of `v`, if it is a bytes view, lent in place: a whole
+    /// bytevector's after its length word, a slice's in its owner's.
+    pub fn bytes_text(&self, v: Value) -> Option<&[u8]> {
+        let (owner, start, len) = self.bytes_span(v)?;
+        let at = 8 + start;
+        Some(&self.bloblet_suffix(owner)[at..at + len])
+    }
+
     /// Where the characters of `v` are, if it is a string view, as
     /// `bytes_span` says of bytes.
     pub fn str_span(&self, v: Value) -> Option<(Value, usize, usize)> {

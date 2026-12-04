@@ -429,7 +429,7 @@ fn exact_i128(rt: &Runtime, v: Value) -> Option<i128> {
     if v.is_fixnum() {
         return Some(v.as_fixnum() as i128);
     }
-    crate::num::N::load(&rt.heap, v).filter(|n| matches!(n, crate::num::N::Big(_))).and_then(|n| n.to_bigint()).and_then(|b| i128::try_from(b).ok())
+    crate::num::bignum_i128(&rt.heap, v)
 }
 
 /// A value of width `w`: the integer it stands for.
@@ -442,7 +442,7 @@ pub(crate) fn fixed_in(rt: &mut Runtime, v: Value, w: Width) -> Outcome<i128> {
 
 /// The integer `x`, as the runtime keeps it: a fixnum where it fits.
 fn exact_out(rt: &mut Runtime, x: i128) -> Value {
-    crate::num::N::big(num_bigint::BigInt::from(x)).store(&mut rt.heap)
+    crate::num::store_i128(&mut rt.heap, x)
 }
 
 /// The integer `x` as the runtime keeps it: a fixnum where it fits, else a
@@ -460,14 +460,10 @@ pub fn integer_value(rt: &mut Runtime, x: i128) -> Value {
 /// An exact integer's low 64 bits, two's complement: an `i64` or `u64`
 /// raw, or `int->u64` wrapping. 0 for what is no exact integer.
 pub fn low_64_bits(rt: &Runtime, v: Value) -> u64 {
-    match exact_bigint(rt, v) {
-        Some(b) => {
-            let m = num_bigint::BigInt::from(1u8) << 64;
-            let low = ((b % &m) + &m) % &m;
-            u64::try_from(low).expect("under 2^64")
-        }
-        None => 0,
+    if v.is_fixnum() {
+        return v.as_fixnum() as u64;
     }
+    crate::num::bignum_low_64(&rt.heap, v).unwrap_or(0)
 }
 
 /// An `f64`: a flonum's double.
@@ -3869,6 +3865,38 @@ prims! {
         let r = crate::world::make_directory(&path);
         Ok(fx26_io_either(rt, r, "exists"))
     });
+    // Fingerprints (`TODO.md` §337, 4; kayak's): FNV-1a 64 of bytes, of a
+    // `utf8`'s, of a string's UTF-8, the same on every machine, run and
+    // version, so that a file may keep one; an `i64`.
+    "%fx26-bytes-fingerprint", 1, Some(1), simple!(|rt, a| {
+        bytes_view(rt, a[0])?;
+        let h = fingerprint(rt.heap.bytes_text(a[0]).expect("a bytes view").iter().copied());
+        Ok(exact_out(rt, i128::from(h as i64)))
+    });
+    "%fx26-utf8-fingerprint", 1, Some(1), simple!(|rt, a| {
+        if !rt.heap.is_utf8(a[0]) { return rt.type_error("a utf8", a[0]); }
+        let h = fingerprint(rt.heap.utf8_text(a[0]).iter().copied());
+        Ok(exact_out(rt, i128::from(h as i64)))
+    });
+    "%fx26-string-fingerprint", 1, Some(1), simple!(|rt, a| {
+        let (owner, start, len) = str_view(rt, a[0])?;
+        let heap = &rt.heap;
+        let utf8 = (start..start + len).flat_map(|i| {
+            let mut buf = [0u8; 4];
+            let n = heap.string_ref(owner, i).encode_utf8(&mut buf).len();
+            buf.into_iter().take(n)
+        });
+        let h = fingerprint(utf8);
+        Ok(exact_out(rt, i128::from(h as i64)))
+    });
+}
+
+/// FNV-1a 64 of `bytes` (`TODO.md` §337, 4): the basis
+/// `0xcbf29ce484222325`, each byte xored in and the hash multiplied by
+/// `0x100000001b3`, wrapping. Named in `fx26.md`, and so kept: a file may
+/// hold one.
+pub fn fingerprint(bytes: impl IntoIterator<Item = u8>) -> u64 {
+    bytes.into_iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
 }
 
 /// What an I/O primitive gives whose success is one of two (`delete-file`'s

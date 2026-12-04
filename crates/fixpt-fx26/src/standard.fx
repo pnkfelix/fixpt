@@ -492,6 +492,7 @@
          (("flatarray-length") "%fx26-flatarray-length")
          (("terminal-restore") "%fx26-terminal-restore")
          (("native-procedure") "%fx26-native-procedure")
+         (("utf8-fingerprint") "%fx26-utf8-fingerprint")
          (("stage-directory!") "%fx26-stage-directory!")
          (("bytevector-copy!") "%fx26-bytevector-copy!")
          (("utf8-byte-length") "%fx26-utf8-byte-length")
@@ -504,6 +505,7 @@
       ((17)
        (case n
          (("native-convention") "%fx26-native-convention")
+         (("bytes-fingerprint") "%fx26-bytes-fingerprint")
          (("session-redefines") "%fx26-session-redefines")
          (("bytevector-length") "bytevector-length")
          (("bytevector-u8-ref") "bytevector-u8-ref")
@@ -514,6 +516,7 @@
          (else "")))
       ((18)
        (case n
+         (("string-fingerprint") "%fx26-string-fingerprint")
          (("%session-eval-make") "%fx26-make-session")
          (("session-directory!") "%fx26-session-directory!")
          (("bytevector-u16-ref") "bytevector-u16-ref")
