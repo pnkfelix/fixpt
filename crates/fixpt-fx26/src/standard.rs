@@ -752,6 +752,14 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // which nothing writes; `bad`, the offset of its header's byte found wrong.
     ("%mapping->file", "(poly ((k type) (v type)) (poly ((r region)) (subr (maxeff (io fs-write) (read r)) (datum (mapping k v r) string) (sumof (done unit) (cyclic unit) (gensym unit) (failed io-error)))))"),
     ("%mmap-mapping-file", "(poly ((k type) (v type)) (subr (io fs-read) (datum string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
+    // A mapping's store (the user's, 2026-12-07): a directory of layers,
+    // `(mmap-mapping-store K V dir)` one mapping, `(mapping-store-add! K V
+    // dir changes removed)` a layer added, `(mapping-store-merge! K V dir)`
+    // all made one; read as the two above are. `bad`, the offset of the
+    // field found wrong, in the manifest or a layer's header.
+    ("%mmap-mapping-store", "(poly ((k type) (v type)) (subr (io fs-read) (datum string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
+    ("%mapping-store-add!", "(poly ((k type) (v type)) (poly ((r region) (s region)) (subr (maxeff (io fs-read) (io fs-write) (read r) (read s)) (datum string (mapping k v r) (listof k s)) (sumof (done unit) (cyclic unit) (gensym unit) (bad int) (failed io-error)))))"),
+    ("%mapping-store-merge!", "(poly ((k type) (v type)) (subr (maxeff (io fs-read) (io fs-write)) (datum string) (sumof (done unit) (bad int) (failed io-error))))"),
     // Two data at any regions, cyclic or not, the same tree (`TODO.md`
     // §321; `fixpt_runtime::equal::datum_equal`).
     ("equal?", "(poly ((r region) (s region)) (subr (maxeff (read r) (read s)) ((datumof r) (datumof s)) bool))"),

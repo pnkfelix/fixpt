@@ -10737,3 +10737,41 @@ would cost every in-line access. Affine types in both checkers (inference,
 this: a descriptor closed once; process numbers, bare `int`s now; a
 mapping unmapped early; one-shot continuations (`make-one-shot`, checked
 at run time). Not a precondition for any of §337.
+
+## 339. Caches on disk: a mapping's store, and what language servers and incremental compilers need of it (the user's, 2026-12-07: first customers "language servers and incremental compilers (think salsa) that want to store cache information on disk")
+
+Their caches: looked up by key, each result checked against its inputs'
+fingerprints; thrown away rather than ever wrong; mostly the same from one
+session to the next; perhaps shared by a language server and a build; of
+another shape after an upgrade. In the order agreed:
+
+1. **A mapping's store.** **Done (2026-12-07; the user's: "Go ahead").**
+   `(mmap-mapping-store K V dir)`, `(mapping-store-add! K V dir changes
+   removed)`, `(mapping-store-merge! K V dir)`, in both front ends and the
+   evaluator (`fx26.md`, "A mapping's store"). A directory of mapping
+   files, newest first, named by a `MANIFEST` that a rename replaces;
+   a removal a value of no bytes (no data's bytes are empty, so a mapping's
+   file is unchanged and `mmap-mapping-file` passes one by); the count kept
+   in the manifest, an add asking the layers' indexes; a merge streams its
+   layer from the mapped layers (`world::replace_file_with`), the merged
+   entries never held whole, and reads the layers outside the heap
+   (`world::FileBytes`), so it is never `full`. A mapped table holds its
+   layers in its own fields (`mapfile::table`), a walk's place a layer's
+   number and an offset. Cleaning a cache without a callback: removals
+   added, then a merge. `fixpt_runtime::mapstore`, `eval-data.fx`'s
+   `ed-store-*`; tests `fixpt-cli/tests/mapping_store.rs`.
+2. **A writer's lock.** Readers are safe now; two writers (a language
+   server and a build) may lose a layer. An advisory file lock as a
+   primitive, so that one publishes at a time.
+3. **128-bit fingerprints** for keys made of content's: a 64-bit FNV-1a
+   collision is a wrong compilation (rustc's are 128-bit). The table's
+   hash stays as it is.
+4. **Past 4 GiB a file, and outside the 16 GiB area**: 64-bit offsets (a
+   version 2), and a table holding its mapping outside the heap, when a
+   customer needs it.
+
+Not wanted for these customers (the user's, 2026-12-07, agreed): a log for
+crash safety (a crash loses only cache, and a store is never half-written),
+writes spilling from memory, order and ranges, secondary indexes, columns.
+Later if asked: merging some layers, Bloom filters per layer, a version key
+of the program's own (meanwhile in the path or the key, said in `fx26.md`).

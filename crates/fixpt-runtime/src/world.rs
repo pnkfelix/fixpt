@@ -225,6 +225,16 @@ pub enum FileBytes {
     Read(Vec<u8>),
 }
 
+impl std::ops::Deref for FileBytes {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        match self {
+            FileBytes::Mapped(m) => m,
+            FileBytes::Read(v) => v,
+        }
+    }
+}
+
 /// The file at `path`, mapped, if it is a regular file, as
 /// [`read_regular_file`] reads one (`mmap-file`, `TODO.md` §337, 2):
 /// nothing read until touched. Read whole instead where the system will
@@ -358,6 +368,13 @@ pub enum Flush {
 /// beside it, flushed to the disk if `flush` says so, and renamed over it,
 /// so that a reader sees the old contents or the new, never part of either.
 pub fn replace_file(path: &str, bytes: &[u8], flush: Flush) -> std::io::Result<()> {
+    replace_file_with(path, flush, |w| w.write_all(bytes))
+}
+
+/// The file at `path` replaced as [`replace_file`] replaces it, by what
+/// `write` writes, buffered: so that a file larger than memory is written
+/// without being held whole.
+pub fn replace_file_with(path: &str, flush: Flush, write: impl FnOnce(&mut dyn std::io::Write) -> std::io::Result<()>) -> std::io::Result<()> {
     let target = std::path::Path::new(path);
     let name = target.file_name().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("no file name in {path:?}")))?;
     let mut temp_name = std::ffi::OsString::from(".");
@@ -365,8 +382,9 @@ pub fn replace_file(path: &str, bytes: &[u8], flush: Flush) -> std::io::Result<(
     temp_name.push(format!(".fixpt-{}.tmp", std::process::id()));
     let temp = target.with_file_name(temp_name);
     let written = (|| {
-        let mut f = std::fs::File::create(&temp)?;
-        f.write_all(bytes)?;
+        let mut w = std::io::BufWriter::new(std::fs::File::create(&temp)?);
+        write(&mut w)?;
+        let f = w.into_inner().map_err(|e| e.into_error())?;
         match flush {
             Flush::Durable => f.sync_all(),
             Flush::Unflushed => Ok(()),

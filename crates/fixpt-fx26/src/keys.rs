@@ -83,6 +83,13 @@ struct Walk {
     data: bool,
 }
 
+/// How a mapping's store's forms are written: opened, a layer added, merged.
+pub(crate) const STORE_USAGE: [&str; 3] = [
+    "`(mmap-mapping-store key-type value-type directory)`",
+    "`(mapping-store-add! key-type value-type directory changes removed)`",
+    "`(mapping-store-merge! key-type value-type directory)`",
+];
+
 impl Checker {
     /// A call of `(proj %identity-of T)`, as `(identity-of T)` is read:
     /// its operand made `T`'s description, a constant, whatever a program
@@ -108,6 +115,9 @@ impl Checker {
             Some("%bytes->data") => ("bytes->data", true, "`(bytes->data type bytes)`", 1, 2),
             Some("%mmap-mapping-file") => ("mmap-mapping-file", true, "`(mmap-mapping-file key-type value-type path)`", 2, 2),
             Some("%mapping->file") => ("mapping->file", true, "`(mapping->file key-type value-type mapping path)`", 2, 3),
+            Some("%mmap-mapping-store") => ("mmap-mapping-store", true, STORE_USAGE[0], 2, 2),
+            Some("%mapping-store-add!") => ("mapping-store-add!", true, STORE_USAGE[1], 2, 4),
+            Some("%mapping-store-merge!") => ("mapping-store-merge!", true, STORE_USAGE[2], 2, 2),
             _ => return Ok(Vec::new()),
         };
         let mut ts = Vec::new();

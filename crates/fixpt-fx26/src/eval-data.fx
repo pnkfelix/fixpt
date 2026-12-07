@@ -599,16 +599,23 @@
   (lambda (d m)
     (tagcase (ed-entries-of (ev-walk m) (ed-nth d 1) (ed-nth d 2) nil)
       (ed-none (why) why)
-      (ed-all (es)
-        (let* ((n (list-length es)) (slots (ed-slots n 8)) (at (+ 32 (* 8 slots)))
-               (index (the (arrayof int @v) (make-array (* 2 slots) 0))))
-          (begin
-            (ed-place! index slots es at)
-            (let* ((magic (ed-le (ed-fp d) 8 (list 1 77 88 70)))
-                   (head (ed-le (+ at (ed-entries-length es)) 4
-                                (ed-le at 4 (ed-le 32 4 (ed-le slots 4 (ed-le n 4 magic)))))))
-              (the val (o-bytes (ed-bytevector
-                                 (ed-entry-bytes es (ed-index-bytes index 0 head))))))))))))
+      (ed-all (es) (the val (o-bytes (ed-file-bytes d es)))))))
+;; A mapping's file of entries `es`, in order, a value of no bytes marking
+;; its key removed (a store's layer's); the header's count of the others.
+(define ed-file-bytes (->* (val ed-entries) (bytevectorof @v))
+  (lambda (d es)
+    (let* ((n (list-length es)) (slots (ed-slots n 8)) (at (+ 32 (* 8 slots)))
+           (index (the (arrayof int @v) (make-array (* 2 slots) 0))))
+      (begin
+        (ed-place! index slots es at)
+        (let* ((magic (ed-le (ed-fp d) 8 (list 1 77 88 70)))
+               (live (ed-live-count es 0))
+               (head (ed-le (+ at (ed-entries-length es)) 4
+                            (ed-le at 4 (ed-le 32 4 (ed-le slots 4 (ed-le live 4 magic)))))))
+          (ed-bytevector (ed-entry-bytes es (ed-index-bytes index 0 head))))))))
+(define ed-live-count (->* (ed-entries int) int)
+  (lambda (es n)
+    (if (null? es) n (ed-live-count (cdr es) (if (null? (extract (car es) 2)) n (+ n 1))))))
 ;; Whether `x` is a power of two, `p` one, at most `x`.
 (define ed-pow2? (->* (int int) bool)
   (lambda (p x) (if (< p x) (ed-pow2? (* 2 p) x) (= p x))))
@@ -650,9 +657,12 @@
     (if (>= at (bytevector-length b))
         #u
         (let* ((kl (ed-u32 b at)) (vl (ed-u32 b (+ at 4)))
-               (k (ed-part-at (ed-nth d 1) b (+ at 8) kl))
-               (v (ed-part-at (ed-nth d 2) b (+ (+ at 8) kl) vl)))
-          (begin (ev-eqt-set! t k v) (ed-read-entries! d b (+ (+ at 8) (+ kl vl)) t))))))
+               (next (+ (+ at 8) (+ kl vl))))
+          (if (= vl 0)
+              (ed-read-entries! d b next t)
+              (begin (ev-eqt-set! t (ed-part-at (ed-nth d 1) b (+ at 8) kl)
+                                  (ed-part-at (ed-nth d 2) b (+ (+ at 8) kl) vl))
+                     (ed-read-entries! d b next t)))))))
 ;; A data description as a table's key description (`fixpt_runtime::eqtable`):
 ;; an atom by value, a product's fields unlabeled.
 (define ed-cons (->* (val val) val) (lambda (a d) (the val (cons a d))))
@@ -690,6 +700,294 @@
           (the val (o-sum 'bad k))
           (let ((t (ev-make-eqt (ed-identity (ed-nth d 1)) #f)))
             (begin (ed-read-entries! d b (ed-u32 b 24) t) (the val (o-sum 'data t))))))))
+;;; ------------------------------------------------------------ a mapping's store
+;; A mapping's store (the user's, 2026-12-07; `fixpt_runtime::mapstore`,
+;; whose comment says the directory): its manifest and layers read whole,
+;; and written, byte for byte as the runtime writes them; opened as a mapping
+;; of the evaluator's, its keys in the order the runtime's walk gives them.
+;; Each operation's sum as the runtime's, an `io-error` as `ev-io-error`
+;; makes it.
+(define ev-io-sum (->* (symbol) val) (lambda (tag) (the val (o-sum tag the-unit))))
+(define ev-io-error (->* (io-error) val)
+  (lambda (e)
+    (let ((kind (tagcase (extract e kind)
+                  (not-found u 'not-found) (permission-denied u 'permission-denied)
+                  (already-exists u 'already-exists) (not-a-directory u 'not-a-directory)
+                  (is-a-directory u 'is-a-directory) (broken-pipe u 'broken-pipe)
+                  (invalid-data u 'invalid-data) (other u 'other))))
+      (the val
+        (o-sum 'failed
+               (o-product (list (cons 'kind (ev-io-sum kind))
+                                (cons 'detail (the val (extract e detail))))))))))
+;; A manifest: the count, the next layer's number, the layers newest first.
+(define-datatype ed-man (ed-man int int ints))
+(define-type ed-layers (listof (bytevectorof @v) @v))
+(define-datatype ed-store (ed-store ed-man ed-layers) (ed-store-not val))
+(define-datatype ed-mread (ed-mread-ok ed-man) (ed-mread-bad int))
+;; An entry: its layer's bytes and its offset.
+(define-datatype ed-ent (ed-ent (bytevectorof @v) int))
+(define-type ed-ents (listof ed-ent @v))
+(define ed-path (->* (string string) string)
+  (lambda (dir name) (string-append dir (string-append "/" name))))
+(define ed-layer-name (->* (int) string)
+  (lambda (n) (string-append "layer-" (string-append (int->string n) ".fxm"))))
+(define ed-u64 (->* ((bytevectorof @v) int) int)
+  (lambda (b at) (+ (ed-u32 b at) (* 4294967296 (ed-u32 b (+ at 4))))))
+(define ed-u64s (->* ((bytevectorof @v) int int ints) ints)
+  (lambda (b at n out)
+    (if (= n 0) (reverse out) (ed-u64s b (+ at 8) (- n 1) (cons (ed-u64 b at) out)))))
+;; The first of `ls` no layer can be, by its place; -1 if none.
+(define ed-bad-layer (->* (ints int int) int)
+  (lambda (ls next i)
+    (cond ((null? ls) -1)
+          ((or (= (car ls) 0) (>= (car ls) next)) i)
+          (else (ed-bad-layer (cdr ls) next (+ i 1))))))
+;; Manifest bytes `b` read, or the offset of the field found wrong.
+(define ed-manifest-read (->* (val (bytevectorof @v)) ed-mread)
+  (lambda (d b)
+    (let ((len (bytevector-length b)))
+      (cond ((or (< len 32) (not (ed-prefix? (list 70 88 83 1) b 0 4))) (ed-mread-bad 0))
+            ((not (ed-prefix? (reverse (ed-le (ed-fp d) 8 nil)) b 4 12)) (ed-mread-bad 4))
+            ((not (= len (+ 32 (* 8 (ed-u32 b 28))))) (ed-mread-bad 28))
+            (else
+             (let* ((next (ed-u64 b 20)) (ls (ed-u64s b 32 (ed-u32 b 28) nil))
+                    (i (ed-bad-layer ls next 0)))
+               (if (>= i 0)
+                   (ed-mread-bad (+ 32 (* 8 i)))
+                   (ed-mread-ok (ed-man (ed-u64 b 12) next ls)))))))))
+(define ed-manifest-bytes (->* (val ed-man) (bytevectorof @v))
+  (lambda (d m)
+    (tagcase m
+      (ed-man (count next ls)
+        (ed-bytevector
+         (ed-u64s-out ls (ed-le (list-length ls) 4
+                                (ed-le next 8 (ed-le count 8 (ed-le (ed-fp d) 8
+                                                                    (list 1 83 88 70)))))))))))
+(define ed-u64s-out (->* (ints ints) ints)
+  (lambda (ls out) (if (null? ls) out (ed-u64s-out (cdr ls) (ed-le (car ls) 8 out)))))
+(define ed-member? (->* (string (listof string @v)) bool)
+  (lambda (s ns) (and (not (null? ns)) (or (string=? s (car ns)) (ed-member? s (cdr ns))))))
+(define ed-not-found? (->* (io-error) bool)
+  (lambda (e) (tagcase (extract e kind) (not-found u #t) (else y #f))))
+;; The store in directory `dir`, as `mapstore::read`: its manifest (an
+;; empty store's if none) and its layers' bytes, each's header checked; a
+;; layer found gone, the manifest read again, `tries` times at most.
+(define ed-store-read (->* (val string int) ed-store)
+  (lambda (d dir tries)
+    (if (= tries 0)
+        (ed-store-not
+         (the val (o-sum 'failed (o-product (list (cons 'kind (ev-io-sum 'not-found))
+                                                  (cons 'detail (the val ed-gone)))))))
+        (tagcase (the (sumof (names (listof string @v)) (failed io-error)) (list-dir dir))
+          (failed e (ed-store-not (ev-io-error e)))
+          (names ns
+            (if (ed-member? "MANIFEST" ns)
+                (tagcase (the (sumof (data (bytevectorof @v)) (failed io-error))
+                              (read-file (ed-path dir "MANIFEST")))
+                  (failed e (ed-store-not (ev-io-error e)))
+                  (data b (tagcase (ed-manifest-read d b)
+                            (ed-mread-bad (k) (ed-store-not (the val (o-sum 'bad k))))
+                            (ed-mread-ok (m) (ed-layers-read d dir m (ed-man-layers m) nil
+                                                             tries)))))
+                (ed-store (ed-man 0 1 nil) nil)))))))
+(define ed-gone string "the store's layers were removed as often as its manifest was read")
+(define ed-man-layers (->* (ed-man) ints) (lambda (m) (tagcase m (ed-man (c n ls) ls))))
+(define ed-layers-read (->* (val string ed-man ints ed-layers int) ed-store)
+  (lambda (d dir m ls acc tries)
+    (if (null? ls)
+        (ed-store m (reverse acc))
+        (tagcase (the (sumof (data (bytevectorof @v)) (failed io-error))
+                      (read-file (ed-path dir (ed-layer-name (car ls)))))
+          (failed e (if (ed-not-found? e)
+                        (ed-store-read d dir (- tries 1))
+                        (ed-store-not (ev-io-error e))))
+          (data b (let ((k (ed-header-wrong d b)))
+                    (if (>= k 0)
+                        (ed-store-not (the val (o-sum 'bad k)))
+                        (ed-layers-read d dir m (cdr ls) (cons b acc) tries))))))))
+;; The offsets of layer `b`'s entries from `at`, in order.
+(define ed-offsets (->* ((bytevectorof @v) int ints) ints)
+  (lambda (b at out)
+    (if (>= at (bytevector-length b))
+        (reverse out)
+        (let ((next (+ (+ at 8) (+ (ed-u32 b at) (ed-u32 b (+ at 4))))))
+          (if (> next (bytevector-length b))
+              (efail (string-append "mmap-mapping-file: the file is malformed at byte "
+                                    (int->string at)))
+              (ed-offsets b next (cons at out)))))))
+(define ed-key-hash (->* ((bytesof @v)) int)
+  (lambda (key) (modulo (i64->int (bytes-fingerprint key)) 4294967296)))
+(define ed-key-of (->* ((bytevectorof @v) int) (bytesof @v))
+  (lambda (b at) (bytes-slice b (+ at 8) (+ (+ at 8) (ed-u32 b at)))))
+;; The offset of the entry for `key` (whose hash is `h`) in layer `b`, by
+;; its index, as `mapfile::find_in`; -1 if none.
+(define ed-find-in (->* ((bytevectorof @v) (bytesof @v) int) int)
+  (lambda (b key h) (let ((slots (ed-u32 b 16))) (ed-probe b key h slots (modulo h slots) 0))))
+(define ed-probe (->* ((bytevectorof @v) (bytesof @v) int int int int) int)
+  (lambda (b key h slots s i)
+    (if (= i slots)
+        -1
+        (let* ((at (+ 32 (* 8 s))) (off (ed-u32 b (+ at 4))))
+          (cond ((= off 0) -1)
+                ((and (= (ed-u32 b at) h) (ed-same-key? b off key)) off)
+                (else (ed-probe b key h slots (modulo (+ s 1) slots) (+ i 1))))))))
+(define ed-same-key? (->* ((bytevectorof @v) int (bytesof @v)) bool)
+  (lambda (b off key)
+    (and (= (ed-u32 b off) (bytes-length key)) (ed-bytes=? b (+ off 8) key 0 (bytes-length key)))))
+(define ed-bytes=? (->* ((bytevectorof @v) int (bytesof @v) int int) bool)
+  (lambda (b i key j n)
+    (or (= j n) (and (= (u8->int (bytevector-u8-ref b i)) (u8->int (bytes-u8-ref key j)))
+                     (ed-bytes=? b (+ i 1) key (+ j 1) n)))))
+;; Whether no layer of `ls` has an entry for `key`.
+(define ed-in-none? (->* (ed-layers (bytesof @v) int) bool)
+  (lambda (ls key h)
+    (or (null? ls) (and (< (ed-find-in (car ls) key h) 0) (ed-in-none? (cdr ls) key h)))))
+;; Whether `key` has a value among `ls`, newest first: the first entry for
+;; it not a removal.
+(define ed-has-among? (->* (ed-layers (bytesof @v) int) bool)
+  (lambda (ls key h)
+    (and (not (null? ls))
+         (let ((off (ed-find-in (car ls) key h)))
+           (if (>= off 0) (> (ed-u32 (car ls) (+ off 4)) 0) (ed-has-among? (cdr ls) key h))))))
+;; The entries a walk of layers `rest`, under `newer`, gives, as
+;; `mapfile::walk_next`: each layer's in order, none removed or hidden.
+(define ed-live (->* (ed-layers ed-layers ed-ents) ed-ents)
+  (lambda (newer rest acc)
+    (if (null? rest)
+        (reverse acc)
+        (ed-live (append newer (list (car rest))) (cdr rest)
+                 (ed-live-in newer (car rest) (ed-offsets (car rest) (ed-u32 (car rest) 24) nil)
+                             acc)))))
+(define ed-live-in (->* (ed-layers (bytevectorof @v) ints ed-ents) ed-ents)
+  (lambda (newer b offs acc)
+    (if (null? offs)
+        acc
+        (let* ((off (car offs)) (key (ed-key-of b off)))
+          (ed-live-in newer b (cdr offs)
+                      (if (and (> (ed-u32 b (+ off 4)) 0) (ed-in-none? newer key (ed-key-hash key)))
+                          (cons (ed-ent b off) acc)
+                          acc))))))
+;; `%mmap-mapping-store`'s mapping of the store in `dir`, `d` the pair of the
+;; keys' and values' descriptions.
+(define ed-store-open (->* (val string) val)
+  (lambda (d dir)
+    (tagcase (ed-store-read d dir 8)
+      (ed-store-not (why) why)
+      (ed-store (m ls)
+        (let ((t (ev-make-eqt (ed-identity (ed-nth d 1)) #f)))
+          (begin (ed-set-entries! d (ed-live nil ls nil) t) (the val (o-sum 'data t))))))))
+(define ed-set-entries! (->* (val ed-ents val) unit)
+  (lambda (d es t)
+    (if (null? es)
+        #u
+        (tagcase (car es)
+          (ed-ent (b off)
+            (let ((kl (ed-u32 b off)) (vl (ed-u32 b (+ off 4))))
+              (begin (ev-eqt-set! t (ed-part-at (ed-nth d 1) b (+ off 8) kl)
+                                  (ed-part-at (ed-nth d 2) b (+ (+ off 8) kl) vl))
+                     (ed-set-entries! d (cdr es) t))))))))
+;; Entry `e`'s key and value, as `ed-entries-of` gives them (last first).
+(define ed-ent-entry (->* (ed-ent) ed-entry)
+  (lambda (e)
+    (tagcase e
+      (ed-ent (b off)
+        (let* ((kl (ed-u32 b off)) (vl (ed-u32 b (+ off 4))) (k (+ off 8)))
+          (product (1 (ed-bytes (bytes-slice b k (+ k kl)) 0 nil))
+                   (2 (ed-bytes (bytes-slice b (+ k kl) (+ (+ k kl) vl)) 0 nil))))))))
+(define ed-ents-entries (->* (ed-ents) ed-entries)
+  (lambda (es) (if (null? es) nil (cons (ed-ent-entry (car es)) (ed-ents-entries (cdr es))))))
+(define ed-ints=? (->* (ints ints) bool)
+  (lambda (a b)
+    (if (null? a) (null? b) (and (not (null? b)) (= (car a) (car b)) (ed-ints=? (cdr a) (cdr b))))))
+(define ed-ints-in? (->* (ints (listof ints @v)) bool)
+  (lambda (k ks) (and (not (null? ks)) (or (ed-ints=? k (car ks)) (ed-ints-in? k (cdr ks))))))
+(define ed-keys (->* (ed-entries) (listof ints @v))
+  (lambda (es) (if (null? es) nil (cons (extract (car es) 1) (ed-keys (cdr es))))))
+;; Removals of keys `xs` as `kd` describes them, each not among `seen`, onto
+;; `acc` (last first): a key no file can hold, none.
+(define ed-removals (->* (val vals (listof ints @v) ed-entries) ed-entries)
+  (lambda (kd xs seen acc)
+    (if (null? xs)
+        (reverse acc)
+        (tagcase (ed-encode kd (car xs))
+          (ed-encoded (kb) (if (ed-ints-in? kb seen)
+                               (ed-removals kd (cdr xs) seen acc)
+                               (ed-removals kd (cdr xs) (cons kb seen)
+                                            (cons (product (1 kb) (2 (the ints nil))) acc))))
+          (ed-not (why) (ed-removals kd (cdr xs) seen acc))))))
+;; The count after entries `es` are added on layers `ls`.
+(define ed-count-after (->* (int ed-layers ed-entries) int)
+  (lambda (n ls es)
+    (if (null? es)
+        (if (< n 0) 0 n)
+        (let ((key (ed-bytevector (extract (car es) 1))))
+          (ed-count-after (+ n (- (if (null? (extract (car es) 2)) 0 1)
+                                  (if (ed-has-among? ls key (ed-key-hash key)) 1 0)))
+                          ls (cdr es))))))
+(define ed-write (->* (string (bytevectorof @v)) (sumof (done unit) (failed io-error)))
+  (lambda (p b) (the (sumof (done unit) (failed io-error)) (write-file p b))))
+;; `%mapping-store-add!`: a layer of `changes`, then of `removed`'s keys not
+;; among them, added to the store in `dir`; nothing if there are none.
+(define ed-store-add (->* (val string val val) val)
+  (lambda (d dir changes removed)
+    (tagcase (ed-entries-of (ev-walk changes) (ed-nth d 1) (ed-nth d 2) nil)
+      (ed-none (why) why)
+      (ed-all (es0)
+        (let ((es (append es0 (ed-removals (ed-nth d 1) (ed-items removed) (ed-keys es0) nil))))
+          (if (null? es)
+              (ev-io-sum 'done)
+              (tagcase (ed-store-read d dir 8)
+                (ed-store-not (why) why)
+                (ed-store (m ls)
+                  (tagcase m
+                    (ed-man (count next lns)
+                      (tagcase (ed-write (ed-path dir (ed-layer-name next)) (ed-file-bytes d es))
+                        (failed e (ev-io-error e))
+                        (done u
+                          (let ((m2 (ed-man (ed-count-after count ls es) (+ next 1)
+                                            (cons next lns))))
+                            (tagcase (ed-write (ed-path dir "MANIFEST") (ed-manifest-bytes d m2))
+                              (failed e (ev-io-error e))
+                              (done u (ev-io-sum 'done))))))))))))))))
+;; `%mapping-store-merge!`: the store in `dir`'s layers made one, each other
+;; removed; nothing if it has none.
+(define ed-store-merge (->* (val string) val)
+  (lambda (d dir)
+    (tagcase (ed-store-read d dir 8)
+      (ed-store-not (why) why)
+      (ed-store (m ls)
+        (if (null? ls)
+            (ev-io-sum 'done)
+            (tagcase m
+              (ed-man (count next lns)
+                (let ((es (ed-ents-entries (ed-live nil ls nil))) (name (ed-layer-name next)))
+                  (tagcase (ed-write (ed-path dir name) (ed-file-bytes d es))
+                    (failed e (ev-io-error e))
+                    (done u
+                      (let ((m2 (ed-man (list-length es) (+ next 1) (list next))))
+                        (tagcase (ed-write (ed-path dir "MANIFEST") (ed-manifest-bytes d m2))
+                          (failed e (ev-io-error e))
+                          (done u (begin (ed-remove-others dir name)
+                                         (ev-io-sum 'done)))))))))))))))
+;; Every layer in `dir` but `name` removed, where it can be.
+(define ed-remove-others (->* (string string) unit)
+  (lambda (dir name)
+    (tagcase (the (sumof (names (listof string @v)) (failed io-error)) (list-dir dir))
+      (failed e #u)
+      (names ns (ed-remove-layers dir name ns)))))
+(define ed-remove-layers (->* (string string (listof string @v)) unit)
+  (lambda (dir name ns)
+    (if (null? ns)
+        #u
+        (let* ((n (car ns)) (l (string-length n)))
+          (begin
+            (if (and (> l 10) (string=? (substring n 0 6) "layer-")
+                     (string=? (substring n (- l 4) l) ".fxm") (not (string=? n name)))
+                (tagcase (the (sumof (done unit) (gone unit) (failed io-error))
+                              (delete-file (ed-path dir n)))
+                  (else y #u))
+                #u)
+            (ed-remove-layers dir name (cdr ns)))))))
 ;; The primitives, given `prim!`.
 (define ev-data! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)
   (lambda (prim!)

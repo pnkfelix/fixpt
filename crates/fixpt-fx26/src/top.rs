@@ -3154,6 +3154,7 @@ pub const KEYWORDS: &[&str] = &[
     "spawn", "spawn-monitored", "send", "receive", "self", "par", "race", "attempt", "attempt-within", "pselect",
     "icell-get", "icell-put!", "acyclic",
     "identity-of", "eqv?", "mapping-update!", "data->bytes", "bytes->data", "mapping->file", "mmap-mapping-file",
+    "mmap-mapping-store", "mapping-store-add!", "mapping-store-merge!",
 ];
 
 /// What `fixpt` says of type abbreviation `name`, which a whole program

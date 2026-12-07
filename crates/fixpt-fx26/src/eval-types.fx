@@ -208,7 +208,15 @@
    ;; A mapping's file (`TODO.md` §337, 5): its bytes, an `o-bytes`, or why
    ;; none; a file's bytes as a mapping, or `bad`.
    (val ed-mapping->bytes (subr (maxeff evals spin) (val val) val))
-   (val ed-mapping-of (subr (maxeff evals spin) (val (bytevectorof @v)) val))))
+   (val ed-mapping-of (subr (maxeff evals spin) (val (bytevectorof @v)) val))
+   ;; A mapping's store (the user's, 2026-12-07): opened, a layer added,
+   ;; merged, each's sum.
+   (val ed-store-open (subr (maxeff evals spin) (val string) val))
+   (val ed-store-add (subr (maxeff evals spin) (val string val val) val))
+   (val ed-store-merge (subr (maxeff evals spin) (val string) val))
+   ;; An I/O operation's sum as the evaluator's value, a failure's.
+   (val ev-io-sum (subr (maxeff evals spin) (symbol) val))
+   (val ev-io-error (subr (maxeff evals spin) (io-error) val))))
 ;; The primitives' module as `eval-core.fx` uses it.
 (define-type eval-prims-sig
   (moduleof

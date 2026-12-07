@@ -560,6 +560,8 @@
          (("bytevector-u64-set!") "bytevector-u64-set!")
          (("bytevector-s64-set!") "bytevector-s64-set!")
          (("%string-append-list") "%fx26-string-append-list")
+         (("%mmap-mapping-store") "%fx26-mmap-mapping-store")
+         (("%mapping-store-add!") "%fx26-mapping-store-add!")
          (("%mapping-entry-set!") "%fx26-mapping-entry-set!")
          (("%syscall-available?") "%fx26-syscall-available?")
          (else "")))
@@ -570,6 +572,10 @@
          (("%mapping-entry-value") "%fx26-mapping-entry-value")
          (("make-ordered-mapping") "%fx26-make-ordered-eqtable")
          (("set-register-twin-at") "%set-register-twin")
+         (else "")))
+      ((21)
+       (case n
+         (("%mapping-store-merge!") "%fx26-mapping-store-merge!")
          (else "")))
       ((22)
        (case n

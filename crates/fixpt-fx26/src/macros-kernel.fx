@@ -172,6 +172,9 @@
     (form bytes->data (desc expr))
     (form mapping->file (desc desc expr expr))
     (form mmap-mapping-file (desc desc expr))
+    (form mmap-mapping-store (desc desc expr))
+    (form mapping-store-add! (desc desc expr expr expr))
+    (form mapping-store-merge! (desc desc expr))
     (form mapping-update! (expr expr expr expr))
     (form session-commit! (expr expr expr))
     (form syscall-available? (data))
@@ -259,7 +262,7 @@
     reify-region confirm-length confirm-nat convention extend load-input quasiquote letregion
     letfreeze spawn spawn-monitored send receive self par race attempt attempt-within pselect
     icell-get icell-put! acyclic identity-of eqv? mapping-update! data->bytes bytes->data
-    mapping->file mmap-mapping-file)))
+    mapping->file mmap-mapping-file mmap-mapping-store mapping-store-add! mapping-store-merge!)))
 
 ;; The words of descriptions (`typed-macros.md`, "Decided: a template's free
 ;; description names, one qualified name each"), which a template's

@@ -90,7 +90,8 @@
         'reify-effect 'reify-region 'confirm-length 'confirm-nat 'convention 'extend 'load-input
         'quasiquote 'letregion 'letfreeze 'spawn 'spawn-monitored 'send 'receive 'self 'par 'race
         'attempt 'attempt-within 'pselect 'icell-get 'icell-put! 'acyclic 'identity-of 'eqv?
-        'mapping-update! 'data->bytes 'bytes->data 'mapping->file 'mmap-mapping-file))
+        'mapping-update! 'data->bytes 'bytes->data 'mapping->file 'mmap-mapping-file
+        'mmap-mapping-store 'mapping-store-add! 'mapping-store-merge!))
 (define k-no-name symbol '||)
 ;; Whether effect `e` is variable `v` alone.
 (define k-eff-is-var? (->* (k-eff int) bool)

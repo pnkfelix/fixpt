@@ -20,7 +20,8 @@
 (import values as-f32 as-f64 as-int as-other efail efail-expected ev-arg ev-eq? the-unit
         as-bytesv as-strv as-bytes as-sym as-str as-utf8)
 ;; Data as bytes (`eval-data.fx`).
-(import data ev-data! ed-mapping->bytes ed-mapping-of)
+(import data ev-data! ed-mapping->bytes ed-mapping-of ed-store-open ed-store-add ed-store-merge
+        ev-io-sum ev-io-error)
 
 ;; How many `xs` there are.
 (define ev-vals-count (->* (vals) int)
@@ -298,18 +299,6 @@
 ;; §337, 6), as the runtime has them: each one's sum as the evaluator's
 ;; value, a failure's `io-error` a product of its kind and detail, as
 ;; `eval-prims.fx`'s `ev-io-failed` makes it.
-(define ev-io-sum (->* (symbol) val) (lambda (tag) (the val (o-sum tag the-unit))))
-(define ev-io-error (->* (io-error) val)
-  (lambda (e)
-    (let ((kind (tagcase (extract e kind)
-                  (not-found u 'not-found) (permission-denied u 'permission-denied)
-                  (already-exists u 'already-exists) (not-a-directory u 'not-a-directory)
-                  (is-a-directory u 'is-a-directory) (broken-pipe u 'broken-pipe)
-                  (invalid-data u 'invalid-data) (other u 'other))))
-      (the val
-        (o-sum 'failed
-               (o-product (list (cons 'kind (ev-io-sum kind))
-                                (cons 'detail (the val (extract e detail))))))))))
 (define ev-files! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)
   (lambda (prim!)
     (let ((s (lambda ((xs vals) (i int)) (as-str (ev-arg xs i)))))
@@ -347,7 +336,12 @@
                  (tagcase (the (sumof (data (bytevectorof @v)) (failed io-error))
                                (read-file (s xs 1)))
                    (data b (ed-mapping-of (ev-arg xs 0) b))
-                   (failed e (ev-io-error e)))))))))
+                   (failed e (ev-io-error e)))))
+        ;; A mapping's store (the user's, 2026-12-07; `eval-data.fx`).
+        (prim! '%mmap-mapping-store (lambda (xs) (ed-store-open (ev-arg xs 0) (s xs 1))))
+        (prim! '%mapping-store-add!
+               (lambda (xs) (ed-store-add (ev-arg xs 0) (s xs 1) (ev-arg xs 2) (ev-arg xs 3))))
+        (prim! '%mapping-store-merge! (lambda (xs) (ed-store-merge (ev-arg xs 0) (s xs 1))))))))
 
 ;; Fingerprints, FNV-1a 64 (`TODO.md` §337, 4), as the runtime has them.
 (define ev-fingerprints! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)

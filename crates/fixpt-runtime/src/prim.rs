@@ -4073,6 +4073,82 @@ prims! {
             Err(k) => Ok(fx26_sum(rt, "bad", Value::fixnum(k as i64))),
         }
     });
+    // A mapping's store (the user's, 2026-12-07; `mapstore.rs`): a
+    // directory of layers, opened as one mapping, a layer added, all
+    // merged. Opening maps each layer as `mmap-mapping-file` maps its file,
+    // so it may collect: its description rooted across.
+    "%fx26-mmap-mapping-store", 2, Some(2), reenters!(|rt, a| {
+        let dir = get_string(rt, a[1])?;
+        let at = rt.heap.push_root(a[0]);
+        let r = store_open(rt, at, &dir);
+        rt.heap.pop_roots_to(at);
+        r
+    });
+    "%fx26-mapping-store-add!", 4, Some(4), simple!(|rt, a| {
+        let dir = get_string(rt, a[1])?;
+        match crate::mapstore::add(&mut rt.data_plans, &mut rt.heap, a[0], &dir, a[2], a[3]) {
+            Ok(o) => Ok(store_outcome(rt, o)),
+            Err(why) => rt.fail(&why, &[]),
+        }
+    });
+    "%fx26-mapping-store-merge!", 2, Some(2), simple!(|rt, a| {
+        let dir = get_string(rt, a[1])?;
+        match crate::mapstore::merge(&mut rt.data_plans, &rt.heap, a[0], &dir) {
+            Ok(o) => Ok(store_outcome(rt, o)),
+            Err(why) => rt.fail(&why, &[]),
+        }
+    });
+}
+
+/// The store in directory `dir` as a mapped table, its description at root
+/// `at`: each layer the manifest names mapped (`mapped_file`, which may
+/// collect: each rooted as it comes), its header checked. A layer found
+/// gone, the manifest read again (a merge removed it).
+fn store_open(rt: &mut Runtime, at: usize, dir: &str) -> Outcome<Value> {
+    use crate::mapstore::{layer_name, manifest, path, TRIES};
+    let fingerprint = match crate::mapfile::plan_of(&mut rt.data_plans, &rt.heap, rt.heap.root_at(at)) {
+        Ok((plan, _, _)) => plan.fingerprint(),
+        Err(why) => return rt.fail(&why, &[]),
+    };
+    'tries: for _ in 0..TRIES {
+        rt.heap.pop_roots_to(at + 1);
+        let m = match manifest(dir, fingerprint) {
+            Ok(Ok(m)) => m,
+            Ok(Err(k)) => return Ok(fx26_sum(rt, "bad", Value::fixnum(k as i64))),
+            Err(e) => return Ok(fx26_io_result(rt, Err(e))),
+        };
+        for &l in &m.layers {
+            match mapped_file(rt, &path(dir, &layer_name(l))) {
+                Ok(Some(bv)) => {
+                    let b = rt.heap.bytes_text(bv).expect("a bytevector");
+                    if let Err(k) = crate::mapfile::check_head(b, fingerprint) {
+                        return Ok(fx26_sum(rt, "bad", Value::fixnum(k as i64)));
+                    }
+                    rt.heap.push_root(bv);
+                }
+                Ok(None) => return Ok(fx26_sum(rt, "full", Value::UNIT)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue 'tries,
+                Err(e) => return Ok(fx26_io_result(rt, Err(e))),
+            }
+        }
+        let layers: Vec<Value> = (0..m.layers.len()).map(|j| rt.heap.root_at(at + 1 + j)).collect();
+        let desc = rt.heap.root_at(at);
+        let t = crate::mapfile::table(&mut rt.heap, desc, m.count as usize, &layers);
+        return Ok(fx26_sum(rt, "data", t));
+    }
+    Ok(fx26_io_result(rt, Err(crate::mapstore::gone())))
+}
+
+/// What a store's operation came to, as its sum.
+fn store_outcome(rt: &mut Runtime, o: crate::mapstore::Outcome) -> Value {
+    use crate::mapstore::Outcome;
+    match o {
+        Outcome::Done => fx26_sum(rt, "done", Value::UNIT),
+        Outcome::Unwritable(crate::data::Unwritable::Cyclic) => fx26_sum(rt, "cyclic", Value::UNIT),
+        Outcome::Unwritable(crate::data::Unwritable::Gensym) => fx26_sum(rt, "gensym", Value::UNIT),
+        Outcome::Bad(k) => fx26_sum(rt, "bad", Value::fixnum(k as i64)),
+        Outcome::Failed(e) => fx26_io_result(rt, Err(e)),
+    }
 }
 
 /// FNV-1a 64 of `bytes` (`TODO.md` §337, 4): the basis
