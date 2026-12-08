@@ -85,9 +85,12 @@ the nursery's top and limit. Regions and the code area are unchanged.
   the nursery at once: each object is copied to the end of the old
   semispace, and the copies are scanned there, Cheney's way. Its roots are
   the usual ones (explicit roots, globals, symbols, the machine's), what
-  the arenas and live reaps hold (scanned whole), and the remembered set,
-  of the old space and the code area. Afterwards the nursery is empty, so
-  no old object points into it, and the remembered set is cleared.
+  the arenas and live reaps hold, and the remembered set, of the old
+  space and the code area. Afterwards the nursery is empty, so no old
+  object points into it, and the remembered set is cleared. A region's
+  chunk is scanned whole only past how far the last minor collection
+  scanned it (what was made since, filled without the barrier); below
+  that, by its dirty cards, as the old space is (`TODO.md` §340, 6).
 - **A major collection** is today's `collect`, with the nursery a second
   from-space. It runs when twice the most found live by one (at least 4M
   words) has been allocated since the last, across every space it
@@ -143,9 +146,13 @@ that already exists:
 | the native compiler (`direct.rs`)        | `setfield`, `setglbl`                                                                           |
 
 A store that initialises an object just made in the nursery needs none
-(the heap's constructors write its words directly). A store into an
-arena or a reap needs none, since those are scanned whole at a minor
-collection. A store into the code area needs one, as into the old space:
+(the heap's constructors write its words directly); nor one that
+initialises an object just made in an arena or a reap, which the next
+minor collection scans whole. A store into a region's object made before
+the last minor collection needs one, as into the old space: below how far
+that collection scanned it, a chunk is scanned only by its dirty cards
+(`TODO.md` §340, 6; the region areas are the old space's generation, so
+every machine's barrier marks the card). A store into the code area needs one, as into the old space:
 the code area is scanned only by its dirty cards, its objects on a card
 found by a list of where each starts (`CodeArea::starts`), since walking
 the area header to header reads one line of memory for each object, some

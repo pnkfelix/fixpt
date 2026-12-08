@@ -3,7 +3,9 @@
 //! all given back when it ends. The two kinds differ in what the collector
 //! does with them:
 //! - an arena's chunks never move, and the collector traces them all as
-//!   roots, so what they point to in the heap lives;
+//!   roots, so what they point to in the heap lives: a major collection
+//!   whole; a minor one, whole only what was made since the last
+//!   (`Regions::scanned`), and below that the cards a store dirtied;
 //! - a reap's are collected with the heap: what is reachable in it is
 //!   copied into new chunks of its own, and the old chunks given back.
 //!
@@ -119,6 +121,12 @@ pub(super) struct Regions {
     pub(super) target: Option<usize>,
     /// Words allocated in regions ended, and in chunks filled.
     pub(super) words: u64,
+    /// How far a minor collection has scanned each chunk and large object
+    /// of a live region, by where it starts (`Heap::collect_minor`): below
+    /// that, what refers to the nursery is on a dirty card, and only those
+    /// are scanned again. None (its start) for one handed out since, so
+    /// that a chunk reused, or a reap's new one, is scanned whole once.
+    pub(super) scanned: HashMap<usize, usize>,
     /// The heap's pinned objects (`Heap::make_pinned_bytevector`), each in
     /// a run of the reaps' chunks of its own, as `(start, end)`: a reap's
     /// large objects in all but owner, the heap theirs, which never ends.
@@ -157,6 +165,7 @@ impl Regions {
             reap_taken: 0,
             target: None,
             words: 0,
+            scanned: HashMap::default(),
             pinned: Vec::new(),
             mapped: HashMap::default(),
         }
@@ -190,21 +199,27 @@ impl Regions {
             self.owner.insert(c, h);
             return c;
         }
-        match self.free.pop() {
+        let c = match self.free.pop() {
             Some(c) => c,
             None => Self::run_in(&mut self.large_free, &mut self.fresh, ARENA_BASE + ARENA_WORDS, 1)
                 .unwrap_or_else(|| panic!("the arenas' area is full: {ARENA_WORDS} words")),
-        }
+        };
+        self.scanned.remove(&c);
+        c
     }
 
     /// A reap's chunk: one free to reuse, or one never used; none if its
     /// area is used up.
     pub(super) fn reap_chunk(&mut self) -> Option<usize> {
         self.reap_taken += CHUNK_WORDS;
-        if let Some(c) = self.reap_free.pop() {
-            return Some(c);
+        let c = match self.reap_free.pop() {
+            Some(c) => Some(c),
+            None => Self::run_in(&mut self.reap_large_free, &mut self.reap_fresh, REAP_BASE + REAP_WORDS, 1),
+        };
+        if let Some(c) = c {
+            self.scanned.remove(&c);
         }
-        Self::run_in(&mut self.reap_large_free, &mut self.reap_fresh, REAP_BASE + REAP_WORDS, 1)
+        c
     }
 
     /// A run of `k` chunks: the first of `runs` it fits, the rest of that
@@ -265,6 +280,7 @@ impl Regions {
                 .unwrap_or_else(|| panic!("the arenas' area is full: {ARENA_WORDS} words"))
         };
         self.large[h].push((start, start + n));
+        self.scanned.remove(&start);
         self.words += n as u64;
         start
     }
@@ -335,6 +351,16 @@ impl Regions {
     /// memory: each a sequence of objects and pairs, as a semispace is.
     pub(super) fn ranges(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         (0..self.live.len()).filter(|h| self.alive[*h]).flat_map(|h| self.held(h))
+    }
+
+    /// The same, each with how far a minor collection has scanned it
+    /// (`scanned`), which never passes what is in use.
+    pub(super) fn ranges_scanned(&self) -> impl Iterator<Item = (usize, usize, usize)> + '_ {
+        self.ranges().map(|(start, fill)| {
+            let mark = self.scanned.get(&start).copied().unwrap_or(start);
+            assert!(mark <= fill, "a region's chunk scanned past its fill: {start}, {mark} > {fill}");
+            (start, mark, fill)
+        })
     }
 
     /// The same, for the arenas alone: what the collector traces as roots.

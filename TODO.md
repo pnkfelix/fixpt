@@ -10842,3 +10842,24 @@ type had no region, so it was the heap's, always.
    round). `programs/native/region-made.fx` under collections
    (`tests/direct.rs`). A product of more than six fields still calls out
    (eight operands at most, as `%region-closure`'s).
+6. ~~**A minor collection scans a region's chunk only past how far the last
+   one did**~~ — done 2026-12-08 (the user's: "Go ahead", to the design
+   of a mark per chunk). Measured first (`arena-bench`, against main with
+   a no-op `placing-in` macro): a phase's 250 000-cell list kept across
+   minor collections, an arena's copied 4.3 M words against the heap's
+   34.4 M, one major collection against five, but its minor collections
+   174 ms against 112 ms, each scanning every live arena whole. Now each
+   chunk and large object of a live region keeps how far a minor
+   collection scanned it (`Regions::scanned`, dropped whenever a chunk is
+   handed out): below it, only the dirty cards (the region areas are the
+   old space's generation, so every machine's write barrier marks them;
+   building an object needs none, being past the mark); past it, scanned
+   whole and the crossing map told. Sound as the old space is: a minor
+   collection leaves nothing referring into the nursery, and only a
+   barriered store makes one again. After: the arena's minor collections
+   62 ms, the program 0.43 s against the heap's 0.55 s. Checked: the
+   verifier (`FIXPT_VERIFY_BARRIER`) covers the scanned part; the 54
+   region programs on all twelve machines with it, a minor collection
+   every 1000 safepoints and a major every 5000, the same as plain (one,
+   `bench/lists-region.fx` on the evaluator, past 600 s); two heap tests
+   (`tests/nursery.rs`), one failing with the dirty cards unscanned.

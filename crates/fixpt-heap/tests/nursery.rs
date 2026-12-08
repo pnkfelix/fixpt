@@ -206,3 +206,50 @@ fn a_heap_with_no_nursery_holds_collection_off_while_young_only() {
     assert_eq!(h.collections(), n);
     h.young_only_exit();
 }
+
+/// What an arena holds is scanned whole by the first minor collection
+/// after it is made, and after that only by its dirty cards (`TODO.md`
+/// §340, 6): a young list stored into an arena's vector, or into a large
+/// object of the arena, through the write barrier, is found by its card,
+/// collection after collection, its objects among others in the chunk, so
+/// that the crossing map finds where the vector starts.
+#[test]
+fn an_arenas_scanned_objects_are_found_by_their_cards() {
+    let mut h = heap();
+    let r = h.region_enter();
+    let _before = h.in_region(r, |h| list(h, 40));
+    let v = h.in_region(r, |h| h.make_vector(300, Value::NULL));
+    let big = h.in_region(r, |h| h.make_vector(10_000, Value::NULL));
+    let _after = h.in_region(r, |h| list(h, 40));
+    let mut none: [Value; 0] = [];
+    for round in 0..20 {
+        let young = list(&mut h, 10);
+        h.obj_set(v, 7 * round, young);
+        let young = list(&mut h, 5);
+        h.obj_set(big, 9_000 + 50 * round, young);
+        h.collect_due(&mut [&mut none]);
+        assert_eq!(h.nursery_used(), 0);
+    }
+    for round in 0..20 {
+        assert_eq!(sum(&h, h.obj_ref(v, 7 * round)), 55, "the vector's field {}", 7 * round);
+        assert_eq!(sum(&h, h.obj_ref(big, 9_000 + 50 * round)), 15, "the large object's");
+    }
+    h.verify().unwrap();
+    h.region_exit(r);
+}
+
+/// The verifier knows that much of an arena: a young value put into an
+/// object a minor collection has scanned, with no barrier, is a missed
+/// store.
+#[test]
+#[should_panic(expected = "the write barrier missed a store")]
+fn an_arenas_store_without_the_barrier_is_caught() {
+    let mut h = heap();
+    let r = h.region_enter();
+    let v = h.in_region(r, |h| h.make_vector(10, Value::NULL));
+    let mut none: [Value; 0] = [];
+    h.collect_due(&mut [&mut none]);
+    let young = list(&mut h, 3);
+    h.obj_set_word(v, 4, young.raw());
+    h.collect_due(&mut [&mut none]);
+}
