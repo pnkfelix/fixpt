@@ -2176,7 +2176,7 @@ impl Checker {
             // A mapping's file (§337, 5): `(mapping->file K V m path)` and
             // `(mmap-mapping-file K V path)`, of two types, so; a mapping's
             // store's three too.
-            head @ ("data->bytes" | "bytes->data" | "mapping->file" | "mmap-mapping-file" | "mmap-mapping-store" | "mapping-store-add!" | "mapping-store-merge!") => {
+            head @ ("data->bytes" | "bytes->data" | "mapping->file" | "mmap-mapping-file" | "mmap-mapping-store" | "mapping-store-add!" | "mapping-store-merge!" | "mapping-store-commit!") => {
                 let (types, arity, usage) = match head {
                     "data->bytes" => (1, 3, "`(data->bytes type value)`"),
                     "bytes->data" => (1, 3, "`(bytes->data type bytes)`"),
@@ -2184,6 +2184,7 @@ impl Checker {
                     "mmap-mapping-store" => (2, 4, crate::keys::STORE_USAGE[0]),
                     "mapping-store-add!" => (2, 6, crate::keys::STORE_USAGE[1]),
                     "mapping-store-merge!" => (2, 4, crate::keys::STORE_USAGE[2]),
+                    "mapping-store-commit!" => (2, 6, crate::keys::STORE_USAGE[3]),
                     _ => (2, 5, "`(mapping->file key-type value-type mapping path)`"),
                 };
                 if items.len() != arity {

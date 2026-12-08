@@ -15,7 +15,7 @@
 (hide (include eval-types))
 (import values as-int as-other as-pair as-bytes as-bytesv as-utf8 as-str as-sym as-keyword
         as-char as-f64 as-f32 as-bool ev-arg ev-eq? the-unit efail list->val ev-walk ev-walk-next!
-        ev-walk-key ev-walk-value ev-make-eqt ev-eqt-set!)
+        ev-walk-key ev-walk-value ev-make-eqt ev-make-stored-eqt ev-eqt-store ev-eqt-set!)
 
 (define-type ints (listof int @v))
 ;; A description's names: each name and the `(9 n d)` that binds it.
@@ -755,16 +755,6 @@
                (if (>= i 0)
                    (ed-mread-bad (+ 32 (* 8 i)))
                    (ed-mread-ok (ed-man (ed-u64 b 12) next ls)))))))))
-(define ed-manifest-bytes (->* (val ed-man) (bytevectorof @v))
-  (lambda (d m)
-    (tagcase m
-      (ed-man (count next ls)
-        (ed-bytevector
-         (ed-u64s-out ls (ed-le (list-length ls) 4
-                                (ed-le next 8 (ed-le count 8 (ed-le (ed-fp d) 8
-                                                                    (list 1 83 88 70)))))))))))
-(define ed-u64s-out (->* (ints ints) ints)
-  (lambda (ls out) (if (null? ls) out (ed-u64s-out (cdr ls) (ed-le (car ls) 8 out)))))
 (define ed-member? (->* (string (listof string @v)) bool)
   (lambda (s ns) (and (not (null? ns)) (or (string=? s (car ns)) (ed-member? s (cdr ns))))))
 (define ed-not-found? (->* (io-error) bool)
@@ -874,7 +864,8 @@
     (tagcase (ed-store-read d dir 8)
       (ed-store-not (why) why)
       (ed-store (m ls)
-        (let ((t (ev-make-eqt (ed-identity (ed-nth d 1)) #f)))
+        (let ((t (ev-make-stored-eqt (ed-identity (ed-nth d 1)) #f
+                                     (ed-cons (the val dir) (the val (ed-man-next m))))))
           (begin (ed-set-entries! d (ed-live nil ls nil) t) (the val (o-sum 'data t))))))))
 (define ed-set-entries! (->* (val ed-ents val) unit)
   (lambda (d es t)
@@ -915,42 +906,65 @@
                                (ed-removals kd (cdr xs) (cons kb seen)
                                             (cons (product (1 kb) (2 (the ints nil))) acc))))
           (ed-not (why) (ed-removals kd (cdr xs) seen acc))))))
-;; The count after entries `es` are added on layers `ls`.
-(define ed-count-after (->* (int ed-layers ed-entries) int)
-  (lambda (n ls es)
-    (if (null? es)
-        (if (< n 0) 0 n)
-        (let ((key (ed-bytevector (extract (car es) 1))))
-          (ed-count-after (+ n (- (if (null? (extract (car es) 2)) 0 1)
-                                  (if (ed-has-among? ls key (ed-key-hash key)) 1 0)))
-                          ls (cdr es))))))
-(define ed-write (->* (string (bytevectorof @v)) (sumof (done unit) (failed io-error)))
-  (lambda (p b) (the (sumof (done unit) (failed io-error)) (write-file p b))))
+;; The entries of a layer of `changes`, then of `removed`'s keys not among
+;; them, marked removed, as `d` describes them; or why none.
+(define ed-layer-entries (->* (val val val) ed-written)
+  (lambda (d changes removed)
+    (tagcase (ed-entries-of (ev-walk changes) (ed-nth d 1) (ed-nth d 2) nil)
+      (ed-none (why) (ed-none why))
+      (ed-all (es0)
+        (ed-all (append es0 (ed-removals (ed-nth d 1) (ed-items removed) (ed-keys es0) nil)))))))
+;; A layer's bytes published (`mapstore::publish_bytes`, the runtime's,
+;; under the store's lock), as made against version `v`, as a merge if
+;; `merging`; and what came of it, as the evaluator's value.
+(define-type ed-pub (sumof (done unit) (conflict unit) (bad int) (failed io-error)))
+(define ed-publish (->* (string (bytesof @v) int bool) ed-pub)
+  (lambda (dir b v merging) (the ed-pub (%mapping-store-publish! dir b v merging))))
+(define ed-published (->* (ed-pub) val)
+  (lambda (r)
+    (tagcase r
+      (done u (ev-io-sum 'done)) (conflict u (ev-io-sum 'conflict))
+      (bad k (the val (o-sum 'bad k))) (failed e (ev-io-error e)))))
+(define ed-store-publish (->* (string (bytesof @v) int bool) val)
+  (lambda (dir b v merging) (ed-published (ed-publish dir b v merging))))
+(define ed-man-next (->* (ed-man) int) (lambda (m) (tagcase m (ed-man (c n ls) n))))
 ;; `%mapping-store-add!`: a layer of `changes`, then of `removed`'s keys not
-;; among them, added to the store in `dir`; nothing if there are none.
+;; among them, added to the store in `dir` as it is; nothing if there are
+;; none.
 (define ed-store-add (->* (val string val val) val)
   (lambda (d dir changes removed)
-    (tagcase (ed-entries-of (ev-walk changes) (ed-nth d 1) (ed-nth d 2) nil)
+    (tagcase (ed-layer-entries d changes removed)
       (ed-none (why) why)
-      (ed-all (es0)
-        (let ((es (append es0 (ed-removals (ed-nth d 1) (ed-items removed) (ed-keys es0) nil))))
-          (if (null? es)
-              (ev-io-sum 'done)
+      (ed-all (es) (if (null? es) (ev-io-sum 'done) (ed-add-layer d dir (ed-file-bytes d es)))))))
+;; Layer bytes `b` published on the store in `dir` against the version
+;; read; read again on a conflict, as the runtime's lock leaves it none.
+(define ed-add-layer (->* (val string (bytevectorof @v)) val)
+  (lambda (d dir b)
+    (tagcase (ed-store-read d dir 8)
+      (ed-store-not (why) why)
+      (ed-store (m ls)
+        (let ((r (ed-publish dir b (ed-man-next m) #f)))
+          (tagcase r (conflict u (ed-add-layer d dir b)) (else y (ed-published r))))))))
+;; `%mapping-store-commit!`: such a layer committed against snapshot `snap`
+;; (`mapstore::commit`): `unstored` if it is no store's; `conflict` if the
+;; store moved since.
+(define ed-store-commit (->* (val val val val) val)
+  (lambda (d snap changes removed)
+    (typecase (ev-eqt-store snap)
+      (pair p
+        (tagcase (ed-layer-entries d changes removed)
+          (ed-none (why) why)
+          (ed-all (es)
+            (let ((dir (as-str (car p))) (v (as-int (cdr p))))
               (tagcase (ed-store-read d dir 8)
                 (ed-store-not (why) why)
                 (ed-store (m ls)
-                  (tagcase m
-                    (ed-man (count next lns)
-                      (tagcase (ed-write (ed-path dir (ed-layer-name next)) (ed-file-bytes d es))
-                        (failed e (ev-io-error e))
-                        (done u
-                          (let ((m2 (ed-man (ed-count-after count ls es) (+ next 1)
-                                            (cons next lns))))
-                            (tagcase (ed-write (ed-path dir "MANIFEST") (ed-manifest-bytes d m2))
-                              (failed e (ev-io-error e))
-                              (done u (ev-io-sum 'done))))))))))))))))
-;; `%mapping-store-merge!`: the store in `dir`'s layers made one, each other
-;; removed; nothing if it has none.
+                  (cond ((not (= (ed-man-next m) v)) (ev-io-sum 'conflict))
+                        ((null? es) (ev-io-sum 'done))
+                        (else (ed-store-publish dir (ed-file-bytes d es) v #f)))))))))
+      (else (ev-io-sum 'unstored)))))
+;; `%mapping-store-merge!`: the store in `dir`'s layers made one, in their
+;; place, any published since kept above; nothing if it has none.
 (define ed-store-merge (->* (val string) val)
   (lambda (d dir)
     (tagcase (ed-store-read d dir 8)
@@ -958,36 +972,8 @@
       (ed-store (m ls)
         (if (null? ls)
             (ev-io-sum 'done)
-            (tagcase m
-              (ed-man (count next lns)
-                (let ((es (ed-ents-entries (ed-live nil ls nil))) (name (ed-layer-name next)))
-                  (tagcase (ed-write (ed-path dir name) (ed-file-bytes d es))
-                    (failed e (ev-io-error e))
-                    (done u
-                      (let ((m2 (ed-man (list-length es) (+ next 1) (list next))))
-                        (tagcase (ed-write (ed-path dir "MANIFEST") (ed-manifest-bytes d m2))
-                          (failed e (ev-io-error e))
-                          (done u (begin (ed-remove-others dir name)
-                                         (ev-io-sum 'done)))))))))))))))
-;; Every layer in `dir` but `name` removed, where it can be.
-(define ed-remove-others (->* (string string) unit)
-  (lambda (dir name)
-    (tagcase (the (sumof (names (listof string @v)) (failed io-error)) (list-dir dir))
-      (failed e #u)
-      (names ns (ed-remove-layers dir name ns)))))
-(define ed-remove-layers (->* (string string (listof string @v)) unit)
-  (lambda (dir name ns)
-    (if (null? ns)
-        #u
-        (let* ((n (car ns)) (l (string-length n)))
-          (begin
-            (if (and (> l 10) (string=? (substring n 0 6) "layer-")
-                     (string=? (substring n (- l 4) l) ".fxm") (not (string=? n name)))
-                (tagcase (the (sumof (done unit) (gone unit) (failed io-error))
-                              (delete-file (ed-path dir n)))
-                  (else y #u))
-                #u)
-            (ed-remove-layers dir name (cdr ns)))))))
+            (ed-store-publish dir (ed-file-bytes d (ed-ents-entries (ed-live nil ls nil)))
+                              (ed-man-next m) #t))))))
 ;; The primitives, given `prim!`.
 (define ev-data! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)
   (lambda (prim!)

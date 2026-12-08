@@ -83,11 +83,13 @@ struct Walk {
     data: bool,
 }
 
-/// How a mapping's store's forms are written: opened, a layer added, merged.
-pub(crate) const STORE_USAGE: [&str; 3] = [
+/// How a mapping's store's forms are written: opened, a layer added,
+/// merged, a layer committed.
+pub(crate) const STORE_USAGE: [&str; 4] = [
     "`(mmap-mapping-store key-type value-type directory)`",
     "`(mapping-store-add! key-type value-type directory changes removed)`",
     "`(mapping-store-merge! key-type value-type directory)`",
+    "`(mapping-store-commit! key-type value-type snapshot changes removed)`",
 ];
 
 impl Checker {
@@ -118,6 +120,7 @@ impl Checker {
             Some("%mmap-mapping-store") => ("mmap-mapping-store", true, STORE_USAGE[0], 2, 2),
             Some("%mapping-store-add!") => ("mapping-store-add!", true, STORE_USAGE[1], 2, 4),
             Some("%mapping-store-merge!") => ("mapping-store-merge!", true, STORE_USAGE[2], 2, 2),
+            Some("%mapping-store-commit!") => ("mapping-store-commit!", true, STORE_USAGE[3], 2, 4),
             _ => return Ok(Vec::new()),
         };
         let mut ts = Vec::new();

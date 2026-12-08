@@ -272,7 +272,7 @@
         ;; `(identity-of T)` is `((proj %identity-of T) '(0))`, `(data->bytes T x)`
         ;; `((proj %data->bytes T) '(0) x)`, `(mmap-mapping-file K V p)` of two types.
         ((identity-of data->bytes bytes->data mapping->file mmap-mapping-file mmap-mapping-store
-          mapping-store-add! mapping-store-merge!)
+          mapping-store-add! mapping-store-merge! mapping-store-commit!)
          (let ((t (desc-form-types head)))
            (begin (arity items (desc-form-arity head) (desc-form-usage head) a b)
                   (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))

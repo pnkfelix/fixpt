@@ -3,7 +3,7 @@
 ;; changing 100 and removing 50 (and one key it never had); opened, each
 ;; kind of key looked up, counted and walked; merged, the mapping opened
 ;; before still read after its layers are gone; opened again, one layer
-;; left; read as the wrong types, `bad`; a directory that is none,
+;; left beside the manifest and the lock; read as the wrong types, `bad`; a directory that is none,
 ;; `failed`. 0 if each is as said, else a bit for each that is not.
 (define ms (load-module "fx26:mappings.fx"))
 (define mapping-fold (with ms mapping-fold))
@@ -79,7 +79,7 @@
                                  (+ (checks s 32)
                                     (+ (tagcase (opened d) (data s2 (checks s2 64)) (else y 64))
                                        (+ (tagcase (list-dir d)
-                                            (names ns (if (= (list-length ns) 2) 0 128))
+                                            (names ns (if (= (list-length ns) 3) 0 128))
                                             (failed e 128))
                                           (+ (tagcase (mmap-mapping-store string int d)
                                                (bad k (if (= k 4) 0 256)) (else y 256))

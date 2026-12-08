@@ -621,7 +621,8 @@
                  (k-data-made op ds 2 args resolve a b))
                 ((and (= n 2) (string=? op "%mapping->file"))
                  (k-data-made op ds 3 args resolve a b))
-                ((and (= n 2) (string=? op "%mapping-store-add!"))
+                ((and (= n 2) (or (string=? op "%mapping-store-add!")
+                                  (string=? op "%mapping-store-commit!")))
                  (k-data-made op ds 4 args resolve a b))
                 ((and (= n 2) (or (string=? op "%mmap-mapping-store")
                                   (string=? op "%mapping-store-merge!")))
@@ -663,6 +664,8 @@
       (("%mapping-store-add!")
        "`(mapping-store-add! key-type value-type directory changes removed)`")
       (("%mapping-store-merge!") "`(mapping-store-merge! key-type value-type directory)`")
+      (("%mapping-store-commit!")
+       "`(mapping-store-commit! key-type value-type snapshot changes removed)`")
       (else "`(mapping->file key-type value-type mapping path)`"))))
 ;; Whether a data description is being derived: atoms by kind, nothing mutable or
 ;; abstract, a product's fields labeled.
@@ -671,7 +674,8 @@
     (let ((w (get k-key-what)))
       (or (string=? w "data->bytes") (string=? w "bytes->data") (string=? w "mapping->file")
           (string=? w "mmap-mapping-file") (string=? w "mmap-mapping-store")
-          (string=? w "mapping-store-add!") (string=? w "mapping-store-merge!")))))
+          (string=? w "mapping-store-add!") (string=? w "mapping-store-merge!")
+          (string=? w "mapping-store-commit!")))))
 ;; A data description's atom kinds (`fixpt_runtime::data`), 11 on; -1 for none.
 (define k-key-kind (->* (string) int)
   (lambda (n)

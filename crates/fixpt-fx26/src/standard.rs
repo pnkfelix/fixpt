@@ -760,6 +760,20 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("%mmap-mapping-store", "(poly ((k type) (v type)) (subr (io fs-read) (datum string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
     ("%mapping-store-add!", "(poly ((k type) (v type)) (poly ((r region) (s region)) (subr (maxeff (io fs-read) (io fs-write) (read r) (read s)) (datum string (mapping k v r) (listof k s)) (sumof (done unit) (cyclic unit) (gensym unit) (bad int) (failed io-error)))))"),
     ("%mapping-store-merge!", "(poly ((k type) (v type)) (subr (maxeff (io fs-read) (io fs-write)) (datum string) (sumof (done unit) (bad int) (failed io-error))))"),
+    // Its transactions, optimistic (the user's, 2026-12-07): `(mapping-store-
+    // commit! K V snapshot changes removed)`, a layer committed against the
+    // snapshot an opening gave, `conflict` if the store moved since,
+    // `unstored` if it is no store's; and a mapping's file's bytes published
+    // on a store as made against a version, added or as a merge, checked
+    // whole first: how the evaluator written in FX-26 writes a store.
+    (
+        "%mapping-store-commit!",
+        concat!(
+            "(poly ((k type) (v type)) (poly ((q region) (r region) (s region)) (subr (maxeff (io fs-read) (io fs-write) (read q) (read r) (read s)) ",
+            "(datum (mapping k v q) (mapping k v r) (listof k s)) (sumof (done unit) (conflict unit) (cyclic unit) (gensym unit) (bad int) (unstored unit) (failed io-error)))))"
+        ),
+    ),
+    ("%mapping-store-publish!", "(poly ((r region)) (subr (maxeff (io fs-read) (io fs-write) (read r)) (string (bytesof r) int bool) (sumof (done unit) (conflict unit) (bad int) (failed io-error))))"),
     // Two data at any regions, cyclic or not, the same tree (`TODO.md`
     // §321; `fixpt_runtime::equal::datum_equal`).
     ("equal?", "(poly ((r region) (s region)) (subr (maxeff (read r) (read s)) ((datumof r) (datumof s)) bool))"),

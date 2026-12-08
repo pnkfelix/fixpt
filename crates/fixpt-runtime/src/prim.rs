@@ -4098,6 +4098,33 @@ prims! {
             Err(why) => rt.fail(&why, &[]),
         }
     });
+    // A store's transactions, optimistic (the user's, 2026-12-07): a layer
+    // committed against the snapshot `a[1]` is, a conflict if the store
+    // moved since. Last, so that no primitive's number moves.
+    "%fx26-mapping-store-commit!", 4, Some(4), simple!(|rt, a| {
+        match crate::mapstore::commit(&mut rt.data_plans, &mut rt.heap, a[0], a[1], a[2], a[3]) {
+            Ok(o) => Ok(store_outcome(rt, o)),
+            Err(why) => rt.fail(&why, &[]),
+        }
+    });
+    // A mapping's file's bytes published on a store, as made against a
+    // version, added or as a merge (`mapstore::publish_bytes`): checked
+    // whole, so that no program makes a store that is not one; how the
+    // evaluator written in FX-26 writes a store, taking the same lock.
+    "%fx26-mapping-store-publish!", 4, Some(4), simple!(|rt, a| {
+        let dir = get_string(rt, a[0])?;
+        bytes_view(rt, a[1])?;
+        let bytes = rt.heap.bytes_of(a[1]);
+        let version = int(rt, a[2])?;
+        let merging = a[3] != Value::FALSE;
+        let o = match u64::try_from(version) {
+            Ok(v) => crate::mapstore::publish_bytes(&dir, &bytes, v, merging),
+            // No store is at a version below 0.
+            Err(_) if merging => crate::mapstore::Outcome::Done,
+            Err(_) => crate::mapstore::Outcome::Conflict,
+        };
+        Ok(store_outcome(rt, o))
+    });
     // FX-26's `(rdata p e)`: sum or product `a[1]`, frozen data, in the
     // region `a[0]` names, a copy of its fields; the heap's (`#f`, a
     // `letreap`'s for now), `a[1]` itself, which is already there.
@@ -4124,8 +4151,11 @@ fn store_open(rt: &mut Runtime, at: usize, dir: &str) -> Outcome<Value> {
         Ok((plan, _, _)) => plan.fingerprint(),
         Err(why) => return rt.fail(&why, &[]),
     };
+    // The snapshot's directory, rooted after the description.
+    let d = rt.heap.make_string(dir);
+    rt.heap.push_root(d);
     'tries: for _ in 0..TRIES {
-        rt.heap.pop_roots_to(at + 1);
+        rt.heap.pop_roots_to(at + 2);
         let m = match manifest(dir, fingerprint) {
             Ok(Ok(m)) => m,
             Ok(Err(k)) => return Ok(fx26_sum(rt, "bad", Value::fixnum(k as i64))),
@@ -4145,9 +4175,9 @@ fn store_open(rt: &mut Runtime, at: usize, dir: &str) -> Outcome<Value> {
                 Err(e) => return Ok(fx26_io_result(rt, Err(e))),
             }
         }
-        let layers: Vec<Value> = (0..m.layers.len()).map(|j| rt.heap.root_at(at + 1 + j)).collect();
-        let desc = rt.heap.root_at(at);
-        let t = crate::mapfile::table(&mut rt.heap, desc, m.count as usize, &layers);
+        let layers: Vec<Value> = (0..m.layers.len()).map(|j| rt.heap.root_at(at + 2 + j)).collect();
+        let (desc, d) = (rt.heap.root_at(at), rt.heap.root_at(at + 1));
+        let t = crate::mapfile::table(&mut rt.heap, desc, m.count as usize, Some((d, m.next)), &layers);
         return Ok(fx26_sum(rt, "data", t));
     }
     Ok(fx26_io_result(rt, Err(crate::mapstore::gone())))
@@ -4161,6 +4191,8 @@ fn store_outcome(rt: &mut Runtime, o: crate::mapstore::Outcome) -> Value {
         Outcome::Unwritable(crate::data::Unwritable::Cyclic) => fx26_sum(rt, "cyclic", Value::UNIT),
         Outcome::Unwritable(crate::data::Unwritable::Gensym) => fx26_sum(rt, "gensym", Value::UNIT),
         Outcome::Bad(k) => fx26_sum(rt, "bad", Value::fixnum(k as i64)),
+        Outcome::Conflict => fx26_sum(rt, "conflict", Value::UNIT),
+        Outcome::Unstored => fx26_sum(rt, "unstored", Value::UNIT),
         Outcome::Failed(e) => fx26_io_result(rt, Err(e)),
     }
 }

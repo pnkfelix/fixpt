@@ -48,10 +48,14 @@ const VERSION: u8 = 1;
 const HEADER: usize = 32;
 const KIND: u8 = layout::kind("mapped-table");
 /// The table's values (`Heap::make_frozen`'s order): its description, its
-/// count, then its layers' bytevectors, newest first.
+/// count, a store's directory (a string; `#f` for a single file's), the
+/// store's version (its manifest's next layer's number; 0 for a file's),
+/// then its layers' bytevectors, newest first.
 const DESC: usize = 0;
 const COUNT: usize = 1;
-const LAYER0: usize = 2;
+const DIR: usize = 2;
+const STORE_VERSION: usize = 3;
+const LAYER0: usize = 4;
 /// The header's fields' offsets.
 const H_FINGERPRINT: usize = 4;
 const H_COUNT: usize = 12;
@@ -192,21 +196,68 @@ pub(crate) fn check_head(b: &[u8], fingerprint: u64) -> Result<usize, usize> {
     }
 }
 
+/// File bytes `b` checked whole, as a mapping's of any shape: its header;
+/// its entries, end to end; its index, each entry found by it where it is,
+/// so that no key has two; and its count, the entries that are no removal.
+/// Its fingerprint; or the offset of the first byte found wrong. What its
+/// keys' and values' bytes hold is not read: a lookup finds that wrong.
+pub(crate) fn check_whole(b: &[u8]) -> Result<u64, usize> {
+    let fingerprint = match b.get(H_FINGERPRINT..H_COUNT) {
+        Some(f) => u64::from_le_bytes(f.try_into().expect("eight bytes")),
+        None => return Err(0),
+    };
+    let count = check_head(b, fingerprint)?;
+    let offsets = entry_offsets(b).map_err(|_| H_ENTRIES)?;
+    let slots = u32_at(b, H_SLOTS).expect("checked");
+    if 2 * offsets.len() > slots {
+        return Err(H_SLOTS);
+    }
+    let mut live = 0;
+    for &at in &offsets {
+        let (kl, vl) = entry_lengths(b, at).expect("checked");
+        match find_in(b, &b[at + 8..at + 8 + kl]) {
+            Ok(Some((v, _))) if v == at + 8 + kl => {}
+            _ => return Err(at),
+        }
+        live += usize::from(vl > 0);
+    }
+    let used = (0..slots).filter(|s| u32_at(b, HEADER + 8 * s + 4) != Some(0)).count();
+    if used != offsets.len() {
+        return Err(HEADER);
+    }
+    if live != count {
+        return Err(H_COUNT);
+    }
+    Ok(fingerprint)
+}
+
 /// The file whose bytes are bytevector `bv` as a mapping, its keys and
 /// values as `desc` describes them: its header checked, nothing else read;
 /// or the offset of the first byte of the header found wrong.
 pub fn open(plans: &mut PlanCache, heap: &mut Heap, desc: Value, bv: Value) -> Result<Result<Value, usize>, String> {
     let (plan, _, _) = plan_of(plans, heap, desc)?;
     let b = heap.bytes_text(bv).expect("a bytevector");
-    Ok(check_head(b, plan.fingerprint()).map(|count| table(heap, desc, count, &[bv])))
+    Ok(check_head(b, plan.fingerprint()).map(|count| table(heap, desc, count, None, &[bv])))
 }
 
 /// A mapped table of `layers`, newest first, each a file's bytes whose
-/// header is checked, `count` the keys they have.
-pub(crate) fn table(heap: &mut Heap, desc: Value, count: usize, layers: &[Value]) -> Value {
-    let mut fields = vec![desc, Value::fixnum(count as i64)];
+/// header is checked, `count` the keys they have; a store's snapshot if
+/// `store` is its directory (a string) and the version read.
+pub(crate) fn table(heap: &mut Heap, desc: Value, count: usize, store: Option<(Value, u64)>, layers: &[Value]) -> Value {
+    let (dir, version) = store.unwrap_or((Value::FALSE, 0));
+    let mut fields = vec![desc, Value::fixnum(count as i64), dir, Value::fixnum(version as i64)];
     fields.extend_from_slice(layers);
     heap.make_frozen(KIND, &fields)
+}
+
+/// The store mapped table `t` is a snapshot of: its directory and the
+/// version read; none for a single file's, or a mapping not mapped.
+pub fn store_of(heap: &Heap, t: Value) -> Option<(String, u64)> {
+    if !is_mapped(heap, t) {
+        return None;
+    }
+    let dir = heap.bloblet_value(t, DIR);
+    (dir != Value::FALSE).then(|| (heap.string_to_rust(dir), heap.bloblet_value(t, STORE_VERSION).as_fixnum() as u64))
 }
 
 /// How many entries mapped table `t` has.
