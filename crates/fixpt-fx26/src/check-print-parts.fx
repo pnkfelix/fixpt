@@ -240,9 +240,10 @@
 ;; kind as it is written.
 (define k-kind-word (->* (int) string)
   (lambda (k) (if (k-arrow-kind? k) (k-kind-text k) (k-kind-debug k))))
-;; Whether a region is a place: a variable bound as one.
+;; Whether a region is a place: a variable bound as one, the heap, or a
+;; constant, whose place is the heap's (`(place-of @c)`), as `is_place`.
 (define k-place? (->* (k-region) bool)
-  (lambda (r) (tagcase r (r-var (v) (k-place-var? v)) (r-heap () #t) (else x #f))))
+  (lambda (r) (tagcase r (r-var (v) (k-place-var? v)) (r-heap () #t) (r-const (n) #t) (else x #f))))
 
 ;; Whether one of the first `i` bindings of `ds` is a `define-type` of `n`.
 (define k-rec-named-within? (->* (k-scope int symbol) bool)

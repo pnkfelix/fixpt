@@ -4138,6 +4138,10 @@ prims! {
         let h = region_handle(a[0]);
         Ok(rt.heap.in_region(h, |heap| heap.make_frozen(kind as u8, &a[2..])))
     });
+    // A region constant's place, `(place-of @c)` (`docs/fx26.md`, "A region
+    // constant's place"): the heap's, which a region handle that is no
+    // fixnum means (`region_handle`).
+    "%fx26-heap-place", 0, Some(0), simple!(|_rt, _a| Ok(Value::FALSE));
 }
 
 /// The store in directory `dir` as a mapped table, its description at root

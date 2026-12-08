@@ -311,20 +311,24 @@
                 #u)
             (k-order-binders (cdr bs) lives))))))
 
-;; The place a `letfreeze` names: `heap`, or a place in scope.
+;; The place a `letfreeze` names: `heap`, a constant (whose place is the
+;; heap's, `(place-of @c)`), or a place in scope.
 (define k-resolve-place (->* (symbol int int) k-region)
   (lambda (n a b)
-    (if (symbol=? n 'heap)
-        (r-heap)
-        (let ((d (k-lookup-desc n)))
-          (if (null? d)
-              (k-fail (k-cat3 "`" (symbol->string n) "` is not a region") a b)
-              (tagcase (car d)
-                (ds-var (v k)
-                  (case k ((3) (r-var v))
-                          ((0) (k-fail (k-cat3 "`" (symbol->string n) "` is not a place") a b))
-                          (else (k-fail (k-cat3 "`" (symbol->string n) "` is not a region") a b))))
-                (else x (k-fail (k-cat3 "`" (symbol->string n) "` is not a region") a b))))))))
+    (let ((s (symbol->string n)))
+      (cond
+        ((symbol=? n 'heap) (r-heap))
+        ((and (> (string-length s) 0) (char=? (string-ref s 0) #\@)) (r-const n))
+        (else
+         (let ((d (k-lookup-desc n)))
+           (if (null? d)
+               (k-fail (k-cat3 "`" s "` is not a region") a b)
+               (tagcase (car d)
+                 (ds-var (v k)
+                   (case k ((3) (r-var v))
+                           ((0) (k-fail (k-cat3 "`" s "` is not a place") a b))
+                           (else (k-fail (k-cat3 "`" s "` is not a region") a b))))
+                 (else x (k-fail (k-cat3 "`" s "` is not a region") a b))))))))))
 ;; What a `letfreeze` into `place` freezes into: `(const p)` for its
 ;; place `p`, and for the heap, -1.
 (define k-freeze-into (->* (k-region) k-region)

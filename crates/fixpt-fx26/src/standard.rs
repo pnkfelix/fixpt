@@ -738,6 +738,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // shared: the one place that is guarded, so that a mapping's
     // operations need not be.
     ("%identity-of", "(poly ((k type)) (subr pure (datum) (identity k)))"),
+    // `(place-of @c)`, read as `((proj %place-of @c))` (Kayak's,
+    // 2026-12-08): a place's value, the heap's at run time, which may stand
+    // for any place, since what is allocated in the heap never ends. The
+    // parser gives it only a constant.
+    ("%place-of", "(poly ((p place)) (subr pure () (place p)))"),
     // `(data->bytes T x)` and `(bytes->data T b)` (`TODO.md` §337, 3), read
     // as `((proj %data->bytes T) 0 x)`: the checker puts `T`'s data
     // description in the first operand (`keys.rs`), as `%identity-of`'s.

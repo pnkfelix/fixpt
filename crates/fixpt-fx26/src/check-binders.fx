@@ -131,7 +131,32 @@
 ;; `default_regions`.
 (define k-default-regions (->* (k-binders k-solved k-ids) unit)
   (lambda (kinds solved keep)
-    (begin (k-default-bounded kinds kinds solved) (k-default-free kinds kinds solved keep))))
+    (begin (k-default-places kinds kinds solved)
+           (k-default-bounded kinds kinds solved)
+           (k-default-free kinds kinds solved keep))))
+;; A place binder nothing solves is the heap: it outlives every place, so
+;; allocating there is always sound (`k-unify-region`); but a `data`
+;; binder's place, found from its data (`k-data-places-solved`, F13). As
+;; `infer.rs`'s `default_regions`.
+(define k-default-places (->* (k-binders k-binders k-solved) unit)
+  (lambda (all kinds solved)
+    (if (null? kinds)
+        #u
+        (let ((v (extract (car kinds) 1)))
+          (begin
+            (if (and (= (extract (car kinds) 2) 3) (null? (k-map-find (get solved) v))
+                     (not (k-data-place? all v)))
+                (k-solve solved v (dr (r-heap)))
+                #u)
+            (k-default-places all (cdr kinds) solved))))))
+;; Whether place binder `p` is a `data` binder's place among `kinds`.
+(define k-data-place? (->* (k-binders int) bool)
+  (lambda (kinds p)
+    (and (not (null? kinds))
+         (or (and (= (extract (car kinds) 2) 4)
+                  (let ((bd (k-bound-of (extract (car kinds) 1))))
+                    (and (not (null? bd)) (tagcase (car bd) (r-var (q) (= q p)) (else y #f)))))
+             (k-data-place? (cdr kinds) p)))))
 (define k-ids-has? (->* (k-ids int) bool)
   (lambda (l v) (cond ((null? l) #f) ((= (car l) v) #t) (else (k-ids-has? (cdr l) v)))))
 ;; The region variables `t` uses other than as a pair's region, or in an

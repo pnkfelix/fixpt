@@ -6114,7 +6114,8 @@ pub(crate) fn subst_region(r: Region, map: &HashMap<DVar, D>) -> Region {
         },
         Region::Frozen(Some(p), f) => match map.get(&p) {
             Some(D::Region(Region::Var(q))) => Region::Frozen(Some(*q), f),
-            Some(D::Region(Region::Heap)) => Region::Frozen(None, f),
+            // A constant's place is the heap's (`(place-of @c)`).
+            Some(D::Region(Region::Heap | Region::Const(_))) => Region::Frozen(None, f),
             _ => r,
         },
         c => c,

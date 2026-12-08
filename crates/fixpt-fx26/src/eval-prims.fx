@@ -673,6 +673,7 @@
       (prim! 'rmake-array (lambda (xs) (ev-make-array (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'rmake-string (lambda (xs) (ev-make-string (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'rmake-icell (lambda (xs) (ev-make-icell)))
+      (prim! '%place-of (lambda (xs) the-unit))
       ;; Flat arrays: here, arrays of their values; a layout, its number.
       (prim! 'make-flatarray (lambda (xs) (ev-make-array (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'flatarray-ref

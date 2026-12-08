@@ -10863,3 +10863,24 @@ type had no region, so it was the heap's, always.
    every 1000 safepoints and a major every 5000, the same as plain (one,
    `bench/lists-region.fx` on the evaluator, past 600 s); two heap tests
    (`tests/nursery.rs`), one failing with the dirty cards unscanned.
+7. ~~**A region constant's place, `(place-of @c)`**~~ — done 2026-12-08
+   (Kayak's request, `kayak/docs/requests/fixpt-constant-places.md`,
+   drafted on 5a102d2d; the user's: "Go ahead and start"). A constant is
+   a place; `(place-of @c)` its value, `((proj %place-of @c))`, the heap's
+   at run time (`#f`, `%fx26-heap-place`); `(placing-in @c e)` short for
+   it; frozen data built there the heap's `acyclic`, mutable data at
+   `@c`. A place binder nothing solves is the heap (but a `data`
+   binder's), since `(acyclic p)` against the heap's data no longer
+   solves `p`: an argument's `(place @c)` may (`docs/fx26.md`, "A region
+   constant's place"). Answers to Kayak's questions: the name
+   `place-of`; frozen data the heap's `acyclic`; `rcons` told `acyclic`
+   makes a frozen list there; no declaration of a constant. Not done,
+   at the user's word ("heap dumping is probably more important"): a
+   reap per constant that never ends, as Fixpt's own space for one. A
+   dump makes an image with no region live (`Heap::image_parts_at`), and
+   a constant's place may be kept in data, so its handle must stay its
+   own across a dump: the reap's data moved into the old space as the
+   dump is made, its slot reserved, and the image recording which, so a
+   heap loaded reserves them again. Worth it only if measured to pay
+   (kc's database, Kayak's C758 census). Also not: `placing-in` building
+   pairs (`cons` in its body), for arenas and constants alike.

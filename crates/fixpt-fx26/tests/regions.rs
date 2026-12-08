@@ -280,6 +280,25 @@ fn placing_in_and_at_are_written_so() {
     assert_eq!(check("(placing-in)"), Err("`(placing-in place expression)`".to_string()));
 }
 
+/// `(place-of @c)`, a constant's place (Kayak's, 2026-12-08): only of a
+/// constant; data built there is the heap's, so it may leave any body and
+/// a global may keep it; a builder polymorphic in its place builds there,
+/// its place inferred from the argument though its result says only the
+/// heap's `acyclic`; and `letfreeze` into a constant freezes into the heap
+/// (its data only built, so `acyclic`).
+#[test]
+fn a_constants_place_is_the_heaps() {
+    let why = "`place-of` takes a region constant, `@name`; a place variable is its place's value already";
+    assert_eq!(check(include_str!("programs/regions/place-of-variable.fx")), Err(why.to_string()));
+    assert_eq!(check("(place-of @db)"), Ok(vec!["(place @db) ! pure".to_string()]));
+    let left = "(letrena r (placing-in @db (sum #:a 1)))";
+    assert_eq!(check(left), Ok(vec!["(sumof (#:a int)) ! pure".to_string()]));
+    let typed = "(the (listof int acyclic) (rcons (place-of @db) 1 nil))";
+    assert_eq!(check(typed), Ok(vec!["(listof int acyclic) ! pure".to_string()]));
+    let frozen = "(letfreeze (r @db) (the (listof int r) (cons 1 nil)))";
+    assert_eq!(check(frozen), Ok(vec!["(listof int acyclic) ! pure".to_string()]));
+}
+
 /// `placing-in` never copies: each value it gives is a sum or product it
 /// builds, through `if`, `let`, `begin`, `tagcase` and `the`; one built
 /// before (a variable's), a procedure's, or a pair `cons` builds in the heap,

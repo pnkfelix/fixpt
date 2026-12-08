@@ -126,6 +126,44 @@
                        ((null? (cdr xs)) (list (one (car xs) tail)))
                        (else (cons (car xs) (last (cdr xs) tail)))))))
       (e-let (list (product (1 '%placing-in) (2 p))) (one e #t) a b 0 0))))
+;; Whether any of `xs` has a load in a type, as `type-loaded` finds them.
+(define type-loads? (->* (syns-a) bool)
+  (lambda (xs)
+    (and (not (null? xs))
+         (or (tagcase (car xs)
+               (lst (items d a b xpn)
+                 (let ((h (if (and (not (null? items)) (syn-symbol? (car items)))
+                              (syn-symbol (car items))
+                              '|()|)))
+                   (cond ((or (symbol=? h 'quote) (symbol=? h 'quasiquote)) #f)
+                         ((or (symbol=? h 'load-moduleof) (symbol=? h 'load-input-moduleof)) #t)
+                         (else (type-loads? items)))))
+               (else y #f))
+             (type-loads? (cdr xs))))))
+;; `(place-of @c)`, of `items` at `a`..`b` (`docs/fx26.md`, "A region constant's place"), as
+;; `parse.rs`'s `parse_place_of`: `((proj %place-of @c))`, refused through `fail` but of a
+;; region constant.
+(define place-of-form (->* (fails syns-a int int) syn)
+  (lambda (fail items a b)
+    (begin
+      (arity fail items 2 "`(place-of @name)`" a b)
+      (let ((r (nth items 1)))
+        (if (at-name? r)
+            (let ((proj (list (mk-symbol "proj" a b) (mk-symbol "%place-of" a b) r)))
+              (mk-list (list (mk-list proj a b)) a b))
+            (fail-at-syn fail (string-append "`place-of` takes a region constant, `@name`; a place "
+                                             "variable is its place's value already")
+                         r))))))
+;; A `placing-in`'s place `p`: `(place-of @c)` if it is a constant `@c`, short for it.
+(define placing-place (->* (syn) syn)
+  (lambda (p)
+    (let ((a (syn-start p)) (b (syn-end p)))
+      (if (at-name? p) (mk-list (list (mk-symbol "place-of" a b) p) a b) p))))
+;; Whether `s` is a name `@…`, a region constant's.
+(define at-name? (->* (syn) bool)
+  (lambda (s)
+    (and (syn-symbol? s)
+         (let ((n (syn-name s))) (and (> (string-length n) 0) (char=? (string-ref n 0) #\@))))))
 ;; A `define-generative`'s conversions' names, from its parts after its
 ;; type, `rest`, `#:seal mk #:unseal get` (`docs/research/generative-types.md`
 ;; §7), which it must name. What is wrong said through `fail`, at `s`, the

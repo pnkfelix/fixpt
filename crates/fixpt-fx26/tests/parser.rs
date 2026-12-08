@@ -167,6 +167,8 @@ fn the_parsers_agree_on_small_programs() {
             " (begin y (tagcase (sum #:c y) (#:c z (sum #:a (product (#:x (sum #:b z)))))))))) 0))"
         ),
         "(letrena r (begin (placing-in r (sum #:a (placing-in r (product (#:x 1))))) 0))",
+        // A constant's place, and `placing-in`'s shorthand for it.
+        "(begin (place-of @db) (placing-in @db (sum #:a 1)))",
     ] {
         same_trees(&mut s, text);
     }
@@ -231,14 +233,24 @@ fn module_parse_errors_agree() {
 }
 
 /// A `placing-in` of a value it does not build, or written wrong, which
-/// each parser refuses alike, where that value is.
+/// each parser refuses alike, where that value is; and a `place-of` of
+/// what is no region constant, or written wrong.
 #[test]
 fn placing_in_parse_errors_agree() {
     let mut s = common::front_end_session();
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/regions");
-    let files = ["placing-in-made.fx", "placing-in-call.fx", "placing-in-branch.fx", "data-not-data.fx"];
+    let files = ["placing-in-made.fx", "placing-in-call.fx", "placing-in-branch.fx", "data-not-data.fx", "place-of-variable.fx"];
     let programs = files.map(|f| std::fs::read_to_string(format!("{dir}/{f}")).unwrap());
-    let written = ["(placing-in)", "(placing-in r)", "(letrena r (placing-in r 5 6))", "(letrena r (placing-in r #u))"];
+    let written = [
+        "(placing-in)",
+        "(placing-in r)",
+        "(letrena r (placing-in r 5 6))",
+        "(letrena r (placing-in r #u))",
+        "(place-of)",
+        "(place-of acyclic)",
+        "(place-of @a @b)",
+        "(placing-in @db 5)",
+    ];
     for text in programs.iter().map(String::as_str).chain(written) {
         let ours = s.parse_with_own_parser(text).expect_err("refused");
         let mut c = Checker::new();

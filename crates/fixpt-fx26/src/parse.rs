@@ -2228,6 +2228,12 @@ impl Checker {
             "mapping-update!" => self.parse_mapping_update_form(span, items),
             "rlambda" => self.parse_rlambda_form(span, items),
             "placing-in" => self.parse_placing_in_form(span, items),
+            "place-of" => {
+                let [_, r] = items else {
+                    return Err(FxError::at(span, "`(place-of @name)`"));
+                };
+                self.parse_place_of(span, r)
+            }
             "plambda" => self.parse_plambda_form(span, items),
             "proj" => self.parse_proj_form(span, items),
             "if" => self.parse_if_form(span, items),
@@ -2442,11 +2448,30 @@ impl Checker {
         let [_, place, body] = &items[..] else {
             return Err(FxError::at(span, "`(placing-in place expression)`"));
         };
-        let place = self.parse_exp_syn(place)?;
+        // `(placing-in @c e)` is short for `(placing-in (place-of @c) e)`.
+        let place = match place.sym().is_some_and(|s| self.name(s).starts_with('@')) {
+            true => self.parse_place_of(place.span(), place)?,
+            false => self.parse_exp_syn(place)?,
+        };
         let body = self.parse_exp_syn(body)?;
         let name = self.interner.intern("%placing-in");
         let body = self.placed(name, body, true)?;
         Ok(self.arena.exp(span, Exp::Let { bindings: vec![(name, place)], body }))
+    }
+
+    /// `(place-of @c)`, region constant `@c`'s place as a value (Kayak's,
+    /// 2026-12-08; `docs/fx26.md`, "A region constant's place"):
+    /// `((proj %place-of @c))`. A constant never ends, so its place may go
+    /// anywhere; what is allocated at it is the heap's. Only a constant: a
+    /// place variable is its place's value already.
+    fn parse_place_of(&mut self, span: fixpt_read::Span, r: &Syn) -> R<ExpId> {
+        if !r.sym().is_some_and(|s| self.name(s).starts_with('@')) {
+            let why = "`place-of` takes a region constant, `@name`; a place variable is its place's value already";
+            return Err(FxError::at(r.span(), why));
+        }
+        let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
+        let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "%place-of"), r.clone()]);
+        self.parse_exp_syn(&Syn::lst(span, vec![proj]))
     }
 
     /// `x` with each sum or product it builds made in the place `p` names,

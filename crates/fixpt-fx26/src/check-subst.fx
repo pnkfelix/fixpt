@@ -62,7 +62,11 @@
               r
               (tagcase (cdr (car f))
                 (dr (x)
-                  (tagcase x (r-var (q) (r-frozen q fin)) (r-heap () (r-frozen -1 fin)) (else z r)))
+                  (tagcase x
+                    (r-var (q) (r-frozen q fin))
+                    ;; A constant's place is the heap's (`(place-of @c)`).
+                    (r-heap () (r-frozen -1 fin)) (r-const (n) (r-frozen -1 fin))
+                    (else z r)))
                 (else y r)))))
       (else y r))))
 ;; Atom `a`, not a variable, substituted into: none if it reads, allocates

@@ -2193,6 +2193,17 @@ impl Checker {
     /// or, if it has a bound, its bound, as solved (so `(rcons p x y)`,
     /// with nothing else saying, allocates at `p`'s own region).
     fn default_regions(&mut self, u: &mut Unknowns) {
+        // A place binder nothing solves is the heap: it outlives every
+        // place, so allocating there is always sound; and data frozen into
+        // it is what `(acyclic p)` matched against the heap's (or a
+        // constant's) frozen data, which does not say which place. But a
+        // `data` binder's place, which `finish` finds from its data (F13).
+        for (v, k) in u.kinds.clone() {
+            let data_at = |w: &DVar, j: &Kind| *j == Kind::Data && self.arena.bound(*w) == Some(Region::Var(v));
+            if k == Kind::Place && !u.solved.contains_key(&v) && !u.kinds.iter().any(|(w, j)| data_at(w, j)) {
+                u.solved.insert(v, D::Region(Region::Heap));
+            }
+        }
         for (v, k) in u.kinds.clone() {
             if k == Kind::Region
                 && !u.solved.contains_key(&v)
@@ -3083,7 +3094,7 @@ impl Checker {
             u.solved.insert(v, D::Region(a));
         }
         // A place frozen into, `(acyclic p)` or `(const p)`: the place is
-        // the actual's (the heap's, where that is frozen into the heap).
+        // the actual's, where that is a place variable's.
         if let Region::Frozen(Some(v), _) = p
             && u.is_unknown(v)
             && !u.solved.contains_key(&v)
@@ -3092,9 +3103,10 @@ impl Checker {
                 Region::Frozen(Some(q), _) => {
                     u.solved.insert(v, D::Region(Region::Var(q)));
                 }
-                Region::Frozen(None, _) => {
-                    u.solved.insert(v, D::Region(Region::Heap));
-                }
+                // Data frozen into the heap, or into a constant's place,
+                // which is the heap's (`(place-of @c)`): it does not say
+                // which place, so an argument may (`default_regions`).
+                Region::Frozen(None, _) => {}
                 _ => {}
             }
         }

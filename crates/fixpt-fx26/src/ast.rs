@@ -1290,14 +1290,15 @@ impl Arena {
         self.dvar_outer[v.0 as usize].contains(&w) || self.bound(v).is_some_and(|c| c != a && self.outlived(c, b))
     }
 
-    /// Whether region `r` is a place: a variable bound as one.
     /// Whether `v` is a type variable of kind `data`.
     pub fn is_data_var(&self, v: DVar) -> bool {
         self.dvar_data[v.0 as usize]
     }
 
+    /// Whether region `r` is a place: a variable bound as one, the heap, or
+    /// a constant (`@name`), whose place is the heap's (`(place-of @c)`).
     pub fn is_place(&self, r: Region) -> bool {
-        matches!(r, Region::Heap) || matches!(r, Region::Var(v) if self.dvar_places[v.0 as usize])
+        matches!(r, Region::Heap | Region::Const(_)) || matches!(r, Region::Var(v) if self.dvar_places[v.0 as usize])
     }
 
     /// The region and place variables bound around `v`'s binder.

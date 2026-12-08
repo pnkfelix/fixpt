@@ -15,7 +15,8 @@
 (define forms-module ((proj (load-module "fx26:parser-forms.fx") rs re rm rc rp)))
 (import forms-module process-form given-form processes input-items item-form? run-item run-count
         datum-form fresh-name written-relied relied-word? generative-conversions with-module
-        mapping-update-exp session-commit-exp via-rep-wrapped placing-in-exp)
+        mapping-update-exp session-commit-exp via-rep-wrapped placing-in-exp type-loads?
+        place-of-form placing-place)
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type data syn))
 (define syn->datum (with parser-module syn->datum))
@@ -294,8 +295,11 @@
          (begin (arity items 4 "`(session-commit! session pending decision)`" a b)
                 (session-commit-exp (parse-nth items 1) (parse-nth items 2) (parse-nth items 3)
                                     a b)))
-        ((placing-in) (begin (arity items 3 "`(placing-in place expression)`" a b)
-                             (placing-in-exp pfail-at (parse-nth items 1) (parse-nth items 2) a b)))
+        ((placing-in)
+         (begin (arity items 3 "`(placing-in place expression)`" a b)
+                (placing-in-exp pfail-at (parse-exp (placing-place (nth items 1)))
+                                (parse-nth items 2) a b)))
+        ((place-of) (parse-exp (place-of-form pfail-at items a b)))
         ((rlambda)
          (begin (at-least items 3 "`(rlambda region ((name type) …) body …)`" a b)
                 (let ((r (parse-exp (nth items 1))))
@@ -970,20 +974,6 @@
       (else y s))))
 (define type-loaded-each (->* (syns-a) syns-a)
   (lambda (xs) (if (null? xs) xs (cons (type-loaded (car xs)) (type-loaded-each (cdr xs))))))
-;; Whether any of `xs` has a load in a type, as `type-loaded` finds them.
-(define type-loads? (->* (syns-a) bool)
-  (lambda (xs)
-    (and (not (null? xs))
-         (or (tagcase (car xs)
-               (lst (items d a b xpn)
-                 (let ((h (if (and (not (null? items)) (syn-symbol? (car items)))
-                              (syn-symbol (car items))
-                              '|()|)))
-                   (cond ((or (symbol=? h 'quote) (symbol=? h 'quasiquote)) #f)
-                         ((or (symbol=? h 'load-moduleof) (symbol=? h 'load-input-moduleof)) #t)
-                         (else (type-loads? items)))))
-               (else y #f))
-             (type-loads? (cdr xs))))))
 ;; The hidden global a load is, `x` (`parse-loaded`); refused at `a`..`b` if
 ;; its file was not read.
 (define loaded-name (->* (exp int int) symbol)

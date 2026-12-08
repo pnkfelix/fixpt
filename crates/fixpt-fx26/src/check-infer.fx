@@ -379,8 +379,10 @@
       (cv-var (v) (if (k-open? kinds solved v) (k-solve solved v (dc ac)) #u))
       (else y #u))))
 ;; A region binder takes the actual region; a place frozen into, `(acyclic
-;; p)` or `(const p)`, takes the actual's place (the heap, where that is
-;; frozen into the heap).
+;; p)` or `(const p)`, takes the actual's place where that is a place
+;; variable's: data frozen into the heap, or into a constant's place, the
+;; heap's (`(place-of @c)`), does not say which place, so an argument may
+;; (`k-default-places`).
 (define k-unify-region (->* (k-region k-region k-binders k-solved) unit)
   (lambda (p a kinds solved)
     (tagcase p
@@ -388,7 +390,7 @@
       (r-frozen (v f)
         (if (and (>= v 0) (k-open? kinds solved v))
             (tagcase a
-              (r-frozen (q g) (k-solve solved v (dr (if (< q 0) (r-heap) (r-var q)))))
+              (r-frozen (q g) (if (< q 0) #u (k-solve solved v (dr (r-var q)))))
               (else y #u))
             #u))
       (else y #u))))
