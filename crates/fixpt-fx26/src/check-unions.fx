@@ -136,7 +136,29 @@
           (else (car ms)))))
 ;; `m`'s tags, if it is a sum, as a list of one.
 (define k-sum-parts-of (->* (int) (listof k-parts acyclic))
-  (lambda (m) (tagcase (k-get (k-resolve m)) (ty-sum (ps) (list ps)) (else y nil))))
+  (lambda (m) (tagcase (k-get (k-resolve m)) (ty-sum (ps prg) (list ps)) (else y nil))))
+;; The region sum `m` is at: frozen data's if `m` is no sum.
+(define k-sum-region-of (->* (int) k-region)
+  (lambda (m) (tagcase (k-get (k-resolve m)) (ty-sum (ps prg) prg) (else y k-data-region))))
+;; The region of each of `ms`'s products and sums, joined, as a list of one
+;; (frozen data's if none); none if two are at places neither outlives. As
+;; Rust's `data_region_join`.
+(define k-data-regions-joined (->* (k-ids) (listof k-region acyclic))
+  (lambda (ms) (k-data-regions-from ms nil)))
+;; Of `ms`, as `k-data-regions-joined`, their join with `so-far`'s, if any.
+(define k-data-regions-from (->* (k-ids (listof k-region acyclic)) (listof k-region acyclic))
+  (lambda (ms so-far)
+    (if (null? ms)
+        (if (null? so-far) (list k-data-region) so-far)
+        (let ((q (tagcase (k-get (k-resolve (car ms)))
+                   (ty-sum (ps prg) (list prg)) (ty-product (ps prg) (list prg)) (else y nil))))
+          (cond ((null? q) (k-data-regions-from (cdr ms) so-far))
+                ((null? so-far) (k-data-regions-from (cdr ms) q))
+                ((k-data-ordered? (car so-far) (car q))
+                 (k-data-regions-from (cdr ms) (list (k-data-join (car so-far) (car q)))))
+                (else nil))))))
+(define k-sums-ordered? (->* (int int) bool)
+  (lambda (m o) (k-data-ordered? (k-sum-region-of m) (k-sum-region-of o))))
 (define k-both-sums? (->* (int int) bool)
   (lambda (m o) (and (not (null? (k-sum-parts-of m))) (not (null? (k-sum-parts-of o))))))
 ;; A tag of `a`'s that `b` has too, as a list of one.
@@ -153,7 +175,9 @@
   (lambda (m ms)
     (cond ((null? ms) -1)
           ((k-both-sums? m (car ms))
-           (if (null? (k-sums-share m (car ms))) (k-overlap-with m (cdr ms)) (car ms)))
+           (if (and (k-sums-ordered? m (car ms)) (null? (k-sums-share m (car ms))))
+               (k-overlap-with m (cdr ms))
+               (car ms)))
           ((k-shapes-meet? (k-run-shape m) (k-run-shape (car ms))) (car ms))
           (else (k-overlap-with m (cdr ms))))))
 (define k-union-overlap (->* (k-ids int int) unit)
@@ -162,6 +186,11 @@
         #u
         (let* ((m (car ms)) (o (k-overlap-with m (cdr ms))))
           (cond ((< o 0) (k-union-overlap (cdr ms) start end))
+                ((and (k-both-sums? m o) (not (k-sums-ordered? m o)))
+                 (k-fail (k-cat5 (string-append "a `oneof`'s sums are at regions that join, one "
+                                                "place outliving the other: a ")
+                                 (k-show-ty m) " and a " (k-show-ty o) " are not")
+                         start end))
                 ((k-both-sums? m o)
                  (k-fail (k-cat5 "a `oneof`'s sums must have no tag in common: a " (k-show-ty m)
                                  " and a " (k-show-ty o)
@@ -196,7 +225,8 @@
   (lambda (ms)
     (if (< (k-count-sums ms) 2)
         ms
-        (k-sums-replaced ms (k-ty-new (ty-sum (k-all-sum-parts ms))) #f))))
+        (let ((at (k-data-regions-joined (k-sums-among ms))))
+          (k-sums-replaced ms (k-ty-new (ty-sum (k-all-sum-parts ms) (car at))) #f)))))
 (define k-pendings-append
   (->* (k-pendings k-pending) k-pendings)
   (lambda (ps p)
@@ -270,7 +300,18 @@
 ;; `sums_joined`.
 (define k-sums-joined (->* (k-ids int int) int)
   (lambda (sums start end)
-    (let ((all (k-all-sum-parts sums))) (k-ty-new (ty-sum (k-tags-joined all all nil start end))))))
+    (let* ((all (k-all-sum-parts sums)) (parts (k-tags-joined all all nil start end))
+           (at (k-data-regions-joined sums)))
+      (if (null? at)
+          (k-fail (k-cat3 "sums at regions that do not join, neither place outliving the other: "
+                         (k-shown-joined sums) "")
+                  start end)
+          (k-ty-new (ty-sum parts (car at)))))))
+(define k-shown-joined (->* (k-ids) string)
+  (lambda (ts)
+    (if (null? (cdr ts))
+        (k-show-ty (car ts))
+        (k-cat3 (k-show-ty (car ts)) " and " (k-shown-joined (cdr ts))))))
 ;; The sums of `ms`, if two or more, made one; -1 if not.
 (define k-sums-joined-of (->* (k-ids int int) int)
   (lambda (ms start end)
@@ -290,7 +331,8 @@
     (let ((sums (k-sums-among ms)))
       (if (or (null? sums) (null? (cdr sums)))
           -1
-          (let ((all (k-all-sum-parts sums))) (k-ty-new (ty-sum (k-tags-raw all all nil))))))))
+          (let ((all (k-all-sum-parts sums)) (at (k-data-regions-joined sums)))
+            (if (null? at) -1 (k-ty-new (ty-sum (k-tags-raw all all nil) (car at)))))))))
 (define k-tags-raw (->* (k-parts k-parts (listof symbol acyclic)) k-parts)
   (lambda (ps all seen)
     (cond ((null? ps) nil)
@@ -418,8 +460,8 @@
 (define k-split-fields (->* (int) k-idss)
   (lambda (a)
     (tagcase (k-get (k-resolve a))
-      (ty-product (ps) (list (k-part-tys ps)))
-      (ty-sum (ps) (list (k-part-tys ps)))
+      (ty-product (ps prg) (list (k-part-tys ps)))
+      (ty-sum (ps prg) (list (k-part-tys ps)))
       (ty-pair (x y r nl)
         (if (and (not nl) (tagcase r (r-frozen (p f) #t) (else z #f)))
             (list (the k-ids (cons x (k-one-ty y))))
@@ -440,12 +482,12 @@
 (define k-kin-of (->* (k-ty k-ty) k-idss)
   (lambda (ta tn)
     (tagcase ta
-      (ty-product (ps)
+      (ty-product (ps prg)
         (tagcase tn
-          (ty-product (qs) (if (k-same-labels-in-order? ps qs) (list (k-part-tys qs)) nil))
+          (ty-product (qs prg) (if (k-same-labels-in-order? ps qs) (list (k-part-tys qs)) nil))
           (else z nil)))
-      (ty-sum (ps)
-        (tagcase tn (ty-sum (qs) (k-tags-payloads ps qs)) (else z nil)))
+      (ty-sum (ps prg)
+        (tagcase tn (ty-sum (qs prg) (k-tags-payloads ps qs)) (else z nil)))
       (ty-pair (x y r nl)
         (tagcase tn (ty-pair (u v s m) (list (the k-ids (cons u (k-one-ty v))))) (else z nil)))
       (else z nil))))
@@ -482,8 +524,8 @@
 (define k-with-field (->* (int int int) int)
   (lambda (a i m)
     (tagcase (k-get (k-resolve a))
-      (ty-product (ps) (k-ty-new (ty-product (k-part-at ps i m))))
-      (ty-sum (ps) (k-ty-new (ty-sum (k-part-at ps i m))))
+      (ty-product (ps prg) (k-ty-new (ty-product (k-part-at ps i m) prg)))
+      (ty-sum (ps prg) (k-ty-new (ty-sum (k-part-at ps i m) prg)))
       (ty-pair (x y r nl)
         (k-ty-new (if (= i 0) (ty-pair m y r nl) (ty-pair x m r nl))))
       (else z a))))

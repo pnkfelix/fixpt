@@ -34,7 +34,7 @@
 ;; The types it names, from the files that define them.
 (import check-types-types (type k-ids k-region))
 ;; The types it names, from the files that define them.
-(import check-types-types (type k-atom k-regions))
+(import check-types-types (type k-atom k-regions k-parts k-ty))
 (define-type check-read-sig
   (moduleof (val k-sfail
                  (subr (maxeff (alloc @t)
@@ -164,6 +164,33 @@
                                spin)
                        (syn)
                        k-region))
+            (val k-at-region
+                 (subr (maxeff (alloc @t)
+                               (goto @z)
+                               (read @globals)
+                               (read @s)
+                               (read @t)
+                               (write @t)
+                               spin)
+                       (k-syns)
+                       k-region))
+            (val k-less-at (subr (maxeff (alloc @t) (read @globals) spin) (k-syns) k-syns))
+            (val k-at-made
+                 (subr (maxeff (alloc @t)
+                               (goto @z)
+                               (read @globals)
+                               (read @s)
+                               (read @t)
+                               (write @t)
+                               spin)
+                       (k-syns (subr (maxeff (alloc @t)
+                                     (goto @z)
+                                     (read @globals)
+                                     (read @s)
+                                     (read @t)
+                                     (write @t)
+                                     spin) (k-syns) k-parts) bool)
+                       k-ty))
             (val k-parse-place
                  (subr (maxeff (alloc @t)
                                (goto @z)

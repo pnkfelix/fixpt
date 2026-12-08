@@ -424,7 +424,10 @@ impl Checker {
             Ty::Bloblet { fields, frozen, region } => (fields.len(), frozen, self.show_region(*region)).hash(&mut h),
             Ty::PromptTag { effect, region, .. } => (self.show_effect(effect), self.show_region(*region)).hash(&mut h),
             Ty::Composable { effect, region, once, .. } => (self.show_effect(effect), self.show_region(*region), once).hash(&mut h),
-            Ty::Product(ps) | Ty::Sum(ps) => ps.iter().for_each(|(l, _)| name(*l).hash(&mut h)),
+            Ty::Product(ps, r) | Ty::Sum(ps, r) => {
+                ps.iter().for_each(|(l, _)| name(*l).hash(&mut h));
+                self.show_region(*r).hash(&mut h);
+            }
             Ty::Named { which, args } => {
                 name(self.generatives[*which as usize].name).hash(&mut h);
                 args.iter().for_each(|x| d(x, &mut h));
@@ -517,7 +520,7 @@ impl Checker {
         let ty = self.arena.get(self.arena.resolve(t));
         std::mem::discriminant(ty).hash(&mut h);
         match ty {
-            Ty::Product(ps) | Ty::Sum(ps) => ps.iter().for_each(|(l, _)| l.hash(&mut h)),
+            Ty::Product(ps, _) | Ty::Sum(ps, _) => ps.iter().for_each(|(l, _)| l.hash(&mut h)),
             Ty::Module { descs, vals, .. } => descs.iter().chain(vals.iter()).for_each(|(l, _)| l.hash(&mut h)),
             Ty::Subr { params, .. } => params.len().hash(&mut h),
             _ => {}
@@ -669,7 +672,7 @@ impl Checker {
             (Ty::Poly { binders: bs, body: x }, Ty::Poly { binders: cs, body: y }) => bs == cs && self.same_ty(x, y, trail),
             (Ty::Ref(x, r), Ty::Ref(y, s)) => r == s && self.same_ty(x, y, trail),
             (Ty::Pair(x, xt, r, n), Ty::Pair(y, yt, s, m)) => r == s && n == m && self.same_ty(x, y, trail) && self.same_ty(xt, yt, trail),
-            (Ty::Product(ps), Ty::Product(qs)) | (Ty::Sum(ps), Ty::Sum(qs)) => parts(&ps, &qs, trail),
+            (Ty::Product(ps, r), Ty::Product(qs, s)) | (Ty::Sum(ps, r), Ty::Sum(qs, s)) => r == s && parts(&ps, &qs, trail),
             (Ty::Array(x, m, r), Ty::Array(y, n, s)) | (Ty::NList { elem: x, size: m, region: r }, Ty::NList { elem: y, size: n, region: s }) => {
                 m == n && r == s && self.same_ty(x, y, trail)
             }
@@ -771,10 +774,12 @@ impl Checker {
             // An earlier member of the `moduleof` it is in, by its name, as
             // it is written and read back (`Ty::MemberSel`).
             Ty::MemberSel(_, x, n) => format!("(select {} {})", self.interner.name(x), self.interner.name(n)),
-            Ty::Product(parts) | Ty::Sum(parts) => {
-                let head = if matches!(self.arena.get(t), Ty::Product(_)) { "productof" } else { "sumof" };
+            Ty::Product(parts, r) | Ty::Sum(parts, r) => {
+                let head = if matches!(self.arena.get(t), Ty::Product(..)) { "productof" } else { "sumof" };
                 let ps: Vec<String> = parts.iter().map(|(l, x)| format!(" ({} {})", self.show_label(*l), self.show_ty_on(*x, path))).collect();
-                format!("({head}{})", ps.concat())
+                // A placed one says where: `#:at R`; the heap's, nothing.
+                let at = if r == crate::ast::Region::DATA { String::new() } else { format!(" #:at {}", self.show_region(r)) };
+                format!("({head}{}{at})", ps.concat())
             }
             Ty::Array(a, crate::ast::Size::Finite, r) => format!("(arrayof {} {})", self.show_ty_on(a, path), self.show_region(r)),
             Ty::Array(a, n, r) => format!("(narrayof {} {} {})", self.show_ty_on(a, path), self.show_size(&n), self.show_region(r)),

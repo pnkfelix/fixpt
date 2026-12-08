@@ -1226,6 +1226,9 @@ pub enum Datum {
     Array { n: i64, size: usize },
     /// The bytes a new blobref's flat takes.
     Fits(usize),
+    /// A field `placing-in` would make in its place (`BlobletOp::PlacedField`)
+    /// made in the heap: the type it is checked against is the heap's.
+    InHeap,
 }
 
 impl Datum {
@@ -1235,6 +1238,7 @@ impl Datum {
         match self {
             Datum::Field(i) | Datum::BlobrefField(i) | Datum::Layout(i) | Datum::Fits(i) => i as i64,
             Datum::Array { n, size } => fixpt_heap::layout::array_operand(n, size as i64),
+            Datum::InHeap => 0,
         }
     }
 }
@@ -1945,8 +1949,8 @@ impl Checker {
             // An array is a bloblet as `(bloblet …)` is, of the same kind.
             Ty::Array(..) | Ty::Bloblet { .. } => bit("bloblet"),
             Ty::Ref(..) => bit("box"),
-            Ty::Sum(_) => bit("sum"),
-            Ty::Product(_) => bit("product"),
+            Ty::Sum(..) => bit("sum"),
+            Ty::Product(..) => bit("product"),
             Ty::Union(ms) => {
                 if seen.contains(&t) {
                     return None;
@@ -2059,7 +2063,7 @@ impl Checker {
     pub(crate) fn sums_joined(&mut self, sums: &[TyId], span: fixpt_read::Span) -> R<TyId> {
         let mut tags: Vec<(Sym, Vec<TyId>)> = Vec::new();
         for &m in sums {
-            let Ty::Sum(ps) = self.arena.get(self.arena.resolve(m)).clone() else { unreachable!("a sum") };
+            let Ty::Sum(ps, _) = self.arena.get(self.arena.resolve(m)).clone() else { unreachable!("a sum") };
             for (l, t) in ps {
                 match tags.iter_mut().find(|(m, _)| *m == l) {
                     Some((_, ts)) => ts.push(t),
@@ -2072,12 +2076,16 @@ impl Checker {
             let t = if let [t] = ts[..] { t } else { self.anyof_of(&ts, span)? };
             parts.push((l, t));
         }
-        Ok(self.arena.ty(Ty::Sum(parts)))
+        let Some(region) = self.data_region_join(sums) else {
+            let shown: Vec<String> = sums.iter().map(|t| self.show_ty(*t)).collect();
+            return Err(FxError::at(span, format!("sums at regions that do not join, neither place outliving the other: {}", shown.join(" and "))));
+        };
+        Ok(self.arena.ty(Ty::Sum(parts, region)))
     }
 
     /// The sums of `ms`, if two or more, made one (`sums_joined`).
     fn sums_joined_of(&mut self, ms: &[TyId], span: fixpt_read::Span) -> R<Option<TyId>> {
-        let sums: Vec<TyId> = ms.iter().copied().filter(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Sum(_))).collect();
+        let sums: Vec<TyId> = ms.iter().copied().filter(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Sum(..))).collect();
         if sums.len() < 2 {
             return Ok(None);
         }
@@ -2088,13 +2096,13 @@ impl Checker {
     /// them, but each payload of several the union of those not the same,
     /// unchecked: what subtyping compares with, which may not fail.
     pub(crate) fn sums_joined_raw(&mut self, ms: &[TyId]) -> Option<TyId> {
-        let sums: Vec<TyId> = ms.iter().copied().filter(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Sum(_))).collect();
+        let sums: Vec<TyId> = ms.iter().copied().filter(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Sum(..))).collect();
         if sums.len() < 2 {
             return None;
         }
         let mut tags: Vec<(Sym, Vec<TyId>)> = Vec::new();
         for &m in &sums {
-            let Ty::Sum(ps) = self.arena.get(self.arena.resolve(m)).clone() else { unreachable!("a sum") };
+            let Ty::Sum(ps, _) = self.arena.get(self.arena.resolve(m)).clone() else { unreachable!("a sum") };
             for (l, t) in ps {
                 match tags.iter_mut().find(|(m, _)| *m == l) {
                     Some((_, ts)) => ts.push(t),
@@ -2112,14 +2120,15 @@ impl Checker {
             };
             parts.push((l, t));
         }
-        Some(self.arena.ty(Ty::Sum(parts)))
+        let region = self.data_region_join(&sums)?;
+        Some(self.arena.ty(Ty::Sum(parts, region)))
     }
 
     /// Of a union whose members are all sums, its head form: the one sum
     /// they are together (`tagcase` takes that apart).
     pub(crate) fn sum_head(&mut self, t: TyId) -> Option<TyId> {
         let Ty::Union(ms) = self.arena.get(self.arena.resolve(t)).clone() else { return None };
-        if !ms.iter().all(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Sum(_))) {
+        if !ms.iter().all(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Sum(..))) {
             return None;
         }
         let span = fixpt_read::Span::new(fixpt_read::FileId(0), 0, 0);
@@ -2186,7 +2195,17 @@ impl Checker {
             for j in i + 1..ms.len() {
                 // Two sums: told apart by their tags, if none is in both.
                 let (x, y) = (self.arena.resolve(ms[i]), self.arena.resolve(ms[j]));
-                if let (Ty::Sum(a), Ty::Sum(b)) = (self.arena.get(x), self.arena.get(y)) {
+                if let (Ty::Sum(a, r), Ty::Sum(b, q)) = (self.arena.get(x), self.arena.get(y)) {
+                    if self.frozen_join(*r, *q).is_none() {
+                        return Err(FxError::at(
+                            span,
+                            format!(
+                                "a `oneof`'s sums are at regions that join, one place outliving the other: a {} and a {} are not",
+                                self.show_ty(ms[i]),
+                                self.show_ty(ms[j])
+                            ),
+                        ));
+                    }
                     if let Some((l, _)) = a.iter().find(|(l, _)| b.iter().any(|(m, _)| m == l)) {
                         let l = self.interner.name(*l).to_string();
                         return Err(FxError::at(
@@ -2214,17 +2233,19 @@ impl Checker {
     /// `ms`'s sums, whose tags `union_members_differ` found apart, made
     /// one: the same values, which `tagcase` takes apart.
     fn union_sums_merged(&mut self, ms: &mut Vec<TyId>) {
-        let sums: Vec<usize> = (0..ms.len()).filter(|&i| matches!(self.arena.get(ms[i]), Ty::Sum(_))).collect();
+        let sums: Vec<usize> = (0..ms.len()).filter(|&i| matches!(self.arena.get(ms[i]), Ty::Sum(..))).collect();
         let [first, ref rest @ ..] = sums[..] else { return };
         if rest.is_empty() {
             return;
         }
         let mut parts = Vec::new();
         for &i in &sums {
-            let Ty::Sum(ps) = self.arena.get(ms[i]).clone() else { unreachable!("a sum") };
+            let Ty::Sum(ps, _) = self.arena.get(ms[i]).clone() else { unreachable!("a sum") };
             parts.extend(ps);
         }
-        ms[first] = self.arena.ty(Ty::Sum(parts));
+        let joined: Vec<TyId> = sums.iter().map(|&i| ms[i]).collect();
+        let region = self.data_region_join(&joined).expect("`union_members_differ` found the sums' regions join");
+        ms[first] = self.arena.ty(Ty::Sum(parts, region));
         for &i in rest.iter().rev() {
             ms.remove(i);
         }
@@ -2275,21 +2296,25 @@ impl Checker {
             return Ok(self.arena.ty(Ty::AllOf(ms)));
         }
         match (self.arena.get(a).clone(), self.arena.get(b).clone()) {
-            (Ty::Sum(xs), Ty::Sum(ys)) => {
+            // At the region of the two that lives longer, which both fit:
+            // the values both are are in it.
+            (Ty::Sum(xs, r), Ty::Sum(ys, q)) => {
+                let region = self.frozen_meet(r, q).ok_or(false)?;
                 let mut parts = Vec::new();
                 for (l, t) in xs {
                     if let Some((_, u)) = ys.iter().find(|(m, _)| *m == l) {
                         parts.push((l, self.meet(t, *u, fresh)?));
                     }
                 }
-                Ok(if parts.is_empty() { self.void } else { self.arena.ty(Ty::Sum(parts)) })
+                Ok(if parts.is_empty() { self.void } else { self.arena.ty(Ty::Sum(parts, region)) })
             }
-            (Ty::Product(xs), Ty::Product(ys)) if xs.len() == ys.len() && xs.iter().zip(&ys).all(|((l, _), (m, _))| l == m) => {
+            (Ty::Product(xs, r), Ty::Product(ys, q)) if xs.len() == ys.len() && xs.iter().zip(&ys).all(|((l, _), (m, _))| l == m) => {
+                let region = self.frozen_meet(r, q).ok_or(false)?;
                 let mut fields = Vec::new();
                 for ((l, t), (_, u)) in xs.iter().zip(&ys) {
                     fields.push((*l, self.meet(*t, *u, fresh)?));
                 }
-                Ok(self.arena.ty(Ty::Product(fields)))
+                Ok(self.arena.ty(Ty::Product(fields, region)))
             }
             _ => Err(false),
         }
@@ -2316,7 +2341,7 @@ impl Checker {
             }
             self.union_members_differ(&ms, span)?;
             // Made already, its sums cannot be made one now.
-            let sum = |c: &Self, m: &TyId| matches!(c.arena.get(c.arena.resolve(*m)), Ty::Sum(_));
+            let sum = |c: &Self, m: &TyId| matches!(c.arena.get(c.arena.resolve(*m)), Ty::Sum(..));
             if ms.iter().filter(|m| sum(self, m)).count() > 1 {
                 return Err(FxError::at(span, "a `oneof` of sums with a member not yet defined: write the sums as one `sumof`"));
             }
@@ -2458,7 +2483,7 @@ impl Checker {
                     regions.push(r);
                     b
                 }
-                (Step::Field(l), Ty::Product(ps)) => ps.iter().find(|(m, _)| m == l)?.1,
+                (Step::Field(l), Ty::Product(ps, _)) => ps.iter().find(|(m, _)| m == l)?.1,
                 _ => return None,
             };
             t = self.arena.resolve(t);
@@ -3312,7 +3337,7 @@ impl Checker {
             Exp::Extract(..) => self.synth_node_extract(e),
             Exp::Sum(tag, x) => {
                 let (t, eff) = self.synth(x)?;
-                let t = self.arena.ty(Ty::Sum(vec![(tag, t)]));
+                let t = self.arena.ty(Ty::Sum(vec![(tag, t)], Region::DATA));
                 let eff = self.mask(e, &eff, t);
                 Ok((t, eff))
             }
@@ -3561,7 +3586,7 @@ impl Checker {
             eff = eff.union(&xe);
             tys.push((*l, t));
         }
-        let t = self.arena.ty(Ty::Product(tys));
+        let t = self.arena.ty(Ty::Product(tys, Region::DATA));
         let eff = self.mask(e, &eff, t);
         Ok((t, eff))
     }
@@ -3581,16 +3606,29 @@ impl Checker {
             let eff = self.mask(e, &eff, t);
             return Ok((t, eff));
         }
-        let Ty::Product(fields) = self.arena.get(pt).clone() else {
+        let Ty::Product(fields, region) = self.arena.get(pt).clone() else {
             return Err(FxError::at(self.arena.span_of(x), format!("a product is expected here, and this is a {}", self.show_ty(pt))));
         };
         let Some(i) = fields.iter().position(|(l, _)| *l == label) else {
             return Err(FxError::at(span, format!("a {} has no `{}`", self.show_ty(pt), self.interner.name(label))));
         };
+        let mut eff = eff;
+        Self::read_data_at(&mut eff, region);
         self.facts.datum.insert(e, Datum::Field(i));
         let t = fields[i].1;
         let eff = self.mask(e, &eff, t);
         Ok((t, eff))
+    }
+
+    /// Reading a sum or product at `region`: an effect on its place where
+    /// it is placed (`(read (acyclic p))`, as reading data frozen into a
+    /// place is, so that what reads it is tied to the place); nothing of
+    /// the heap's, which never ends (`docs/fx26.md`, "Sums and products in a
+    /// place").
+    pub(crate) fn read_data_at(eff: &mut Effect, region: Region) {
+        if !matches!(region, Region::Frozen(None, _)) {
+            eff.0.insert(Atom::Read(region));
+        }
     }
 
     /// `Exp::Begin`, of `synth_node`.
@@ -3896,7 +3934,7 @@ impl Checker {
                 Ty::Pair(a, b, _, _) => stack.extend([*a, *b]),
                 Ty::NList { elem: a, .. } | Ty::Ref(a, _) | Ty::Array(a, _, _) | Ty::ICell(a, _) => stack.push(*a),
                 Ty::Bloblet { fields, .. } => stack.extend(fields),
-                Ty::Product(ps) | Ty::Sum(ps) => stack.extend(ps.iter().map(|(_, x)| *x)),
+                Ty::Product(ps, _) | Ty::Sum(ps, _) => stack.extend(ps.iter().map(|(_, x)| *x)),
                 Ty::Union(ms) | Ty::AllOf(ms) => stack.extend(ms.iter().copied()),
                 _ => return false,
             }
@@ -4229,7 +4267,13 @@ impl Checker {
                     self.regions_walk(f, seen, out);
                 }
             }
-            Ty::Product(parts) | Ty::Sum(parts) => {
+            // A placed one's region; the heap's frozen data, which never
+            // ends and is read purely, is no region to keep track of, as it
+            // was before sums and products had one.
+            Ty::Product(parts, r) | Ty::Sum(parts, r) => {
+                if r != Region::DATA {
+                    out.insert(r);
+                }
                 for (_, t) in parts {
                     self.regions_walk(t, seen, out);
                 }
@@ -4297,7 +4341,7 @@ impl Checker {
             Ty::Subr { params, result, .. } => params.into_iter().chain([result]).collect(),
             Ty::NList { elem, .. } => vec![elem],
             Ty::Poly { body, .. } => vec![body],
-            Ty::Product(ps) | Ty::Sum(ps) => ps.into_iter().map(|(_, x)| x).collect(),
+            Ty::Product(ps, _) | Ty::Sum(ps, _) => ps.into_iter().map(|(_, x)| x).collect(),
             Ty::Union(ms) | Ty::AllOf(ms) => ms,
             Ty::PromptTag { answer: a, payload: b, .. } | Ty::Composable { arg: a, answer: b, .. } => vec![a, b],
             Ty::Named { which, args } => [self.generatives[which as usize].rep]
@@ -4350,7 +4394,8 @@ impl Checker {
         match self.arena.get(t).clone() {
             Ty::Base(_) | Ty::Nat(_) | Ty::Void | Ty::Nil => true,
             Ty::Var(v) => self.arena.is_data_var(v) && here(self.data_var_place(v)),
-            Ty::Product(ps) | Ty::Sum(ps) => ps.iter().all(|(_, x)| self.data_walk(*x, seen, place)),
+            // Never written, whatever its region: data where its place is.
+            Ty::Product(ps, r) | Ty::Sum(ps, r) => here(Self::data_place(r)) && ps.iter().all(|(_, x)| self.data_walk(*x, seen, place)),
             Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().all(|x| self.data_walk(*x, seen, place)),
             Ty::Pair(a, b, r, _) => {
                 r.is_frozen() && here(Self::data_place(r)) && self.data_walk(a, seen, place) && self.data_walk(b, seen, place)
@@ -4400,7 +4445,7 @@ impl Checker {
             Ty::Bloblet { fields, frozen, region: q } => {
                 (if frozen { near(q) } else { q == r }) && fields.iter().all(|f| self.forget_walk(*f, r, seen))
             }
-            Ty::Product(ps) | Ty::Sum(ps) => ps.iter().all(|(_, x)| self.forget_walk(*x, r, seen)),
+            Ty::Product(ps, q) | Ty::Sum(ps, q) => (if q.is_frozen() { near(q) } else { q == r }) && ps.iter().all(|(_, x)| self.forget_walk(*x, r, seen)),
             Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().all(|x| self.forget_walk(*x, r, seen)),
             Ty::NList { elem, region: q, .. } => near(q) && self.forget_walk(elem, r, seen),
             _ => false,
@@ -4420,7 +4465,10 @@ impl Checker {
         };
         match self.arena.get(t).clone() {
             Ty::Var(v) if self.arena.is_data_var(v) => note(self.data_var_place(v)),
-            Ty::Product(ps) | Ty::Sum(ps) => ps.iter().for_each(|(_, x)| self.data_places(*x, seen, out)),
+            Ty::Product(ps, r) | Ty::Sum(ps, r) => {
+                note(Self::data_place(r));
+                ps.iter().for_each(|(_, x)| self.data_places(*x, seen, out));
+            }
             Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().for_each(|x| self.data_places(*x, seen, out)),
             Ty::Pair(a, b, r, _) => {
                 note(Self::data_place(r));
@@ -4508,15 +4556,15 @@ impl Checker {
             r => r,
         };
         let ty = self.arena.get(t).clone();
-        if !matches!(ty, Ty::Pair(..) | Ty::Product(_) | Ty::Sum(_) | Ty::Union(_) | Ty::Bloblet { .. }) {
+        if !matches!(ty, Ty::Pair(..) | Ty::Product(..) | Ty::Sum(..) | Ty::Union(_) | Ty::Bloblet { .. }) {
             return t;
         }
         let slot = self.arena.ty(Ty::Link(None));
         memo.insert(t, slot);
         let new = match ty {
             Ty::Pair(a, b, r, n) => Ty::Pair(self.finitize_memo(a, memo), self.finitize_memo(b, memo), fin(r), n),
-            Ty::Product(ps) => Ty::Product(ps.into_iter().map(|(l, x)| (l, self.finitize_memo(x, memo))).collect()),
-            Ty::Sum(ps) => Ty::Sum(ps.into_iter().map(|(l, x)| (l, self.finitize_memo(x, memo))).collect()),
+            Ty::Product(ps, r) => Ty::Product(ps.into_iter().map(|(l, x)| (l, self.finitize_memo(x, memo))).collect(), fin(r)),
+            Ty::Sum(ps, r) => Ty::Sum(ps.into_iter().map(|(l, x)| (l, self.finitize_memo(x, memo))).collect(), fin(r)),
             Ty::Union(ms) => Ty::Union(ms.into_iter().map(|x| self.finitize_memo(x, memo)).collect()),
             Ty::Bloblet { fields, frozen, region } => Ty::Bloblet {
                 fields: fields.into_iter().map(|f| self.finitize_memo(f, memo)).collect(),
@@ -4647,7 +4695,8 @@ impl Checker {
                     self.polarity(f, v, if frozen { at } else { Variance::Inv }, seen, found);
                 }
             }
-            Ty::Product(parts) | Ty::Sum(parts) => {
+            Ty::Product(parts, r) | Ty::Sum(parts, r) => {
+                reg(r, found);
                 for (_, x) in parts {
                     self.polarity(x, v, at, seen, found);
                 }
@@ -4742,7 +4791,7 @@ impl Checker {
             Ty::Ref(a, _) | Ty::Array(a, _, _) | Ty::ICell(a, _) | Ty::MarkKey(a, _) => vec![*a],
             Ty::Pair(a, b, _, _) => vec![*a, *b],
             Ty::Bloblet { fields, .. } => fields.clone(),
-            Ty::Product(ps) | Ty::Sum(ps) => ps.iter().map(|(_, x)| *x).collect(),
+            Ty::Product(ps, _) | Ty::Sum(ps, _) => ps.iter().map(|(_, x)| *x).collect(),
             Ty::Union(ms) | Ty::AllOf(ms) => ms.clone(),
             Ty::NList { elem, .. } => vec![*elem],
             Ty::PromptTag { answer, payload, .. } => vec![*answer, *payload],
@@ -4762,7 +4811,7 @@ impl Checker {
         if let Some(x) = done.get(&t) {
             return *x;
         }
-        if !matches!(self.arena.get(t), Ty::Subr { .. } | Ty::Poly { .. } | Ty::Product(_) | Ty::Sum(_)) {
+        if !matches!(self.arena.get(t), Ty::Subr { .. } | Ty::Poly { .. } | Ty::Product(..) | Ty::Sum(..)) {
             return t;
         }
         let slot = self.arena.ty(Ty::Link(None));
@@ -4774,8 +4823,8 @@ impl Checker {
                 Ty::Subr { conv, effect, params, result: spin(self, result), spec }
             }
             Ty::Poly { binders, body } => Ty::Poly { binders, body: spin(self, body) },
-            Ty::Product(ps) => Ty::Product(ps.into_iter().map(|(l, x)| (l, spin(self, x))).collect()),
-            Ty::Sum(ps) => Ty::Sum(ps.into_iter().map(|(l, x)| (l, spin(self, x))).collect()),
+            Ty::Product(ps, r) => Ty::Product(ps.into_iter().map(|(l, x)| (l, spin(self, x))).collect(), r),
+            Ty::Sum(ps, r) => Ty::Sum(ps.into_iter().map(|(l, x)| (l, spin(self, x))).collect(), r),
             _ => unreachable!("only those made"),
         };
         let made = self.arena.ty(made);
@@ -4838,7 +4887,7 @@ impl Checker {
                 let k = if frozen { kept.to_vec() } else { with(region) };
                 fields.iter().find_map(|f| self.knot_in(*f, &k, seen))
             }
-            Ty::Product(parts) | Ty::Sum(parts) => parts.iter().find_map(|(_, x)| self.knot_in(*x, kept, seen)),
+            Ty::Product(parts, _) | Ty::Sum(parts, _) => parts.iter().find_map(|(_, x)| self.knot_in(*x, kept, seen)),
             Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().find_map(|x| self.knot_in(*x, kept, seen)),
             Ty::NList { elem, .. } => self.knot_in(elem, kept, seen),
             Ty::Poly { body, .. } => self.knot_in(body, kept, seen),
@@ -4903,7 +4952,7 @@ impl Checker {
                 Ty::Pair(a, b, _, _) => (vec![], vec![*a, *b]),
                 Ty::NList { elem, .. } => (vec![], vec![*elem]),
                 Ty::Bloblet { fields, .. } => (vec![], fields.clone()),
-                Ty::Product(parts) | Ty::Sum(parts) => (vec![], parts.iter().map(|(_, t)| *t).collect()),
+                Ty::Product(parts, _) | Ty::Sum(parts, _) => (vec![], parts.iter().map(|(_, t)| *t).collect()),
                 Ty::Union(ms) | Ty::AllOf(ms) => (vec![], ms.clone()),
                 Ty::Named { which, args } => {
                     let mut kids = vec![self.generatives[*which as usize].rep];
@@ -5029,7 +5078,7 @@ impl Checker {
     /// or a sum's, a frozen pair's head and tail.
     fn split_fields(&self, a: TyId) -> Option<Vec<TyId>> {
         match self.arena.get(self.arena.resolve(a)) {
-            Ty::Product(ps) | Ty::Sum(ps) => Some(ps.iter().map(|(_, t)| *t).collect()),
+            Ty::Product(ps, _) | Ty::Sum(ps, _) => Some(ps.iter().map(|(_, t)| *t).collect()),
             Ty::Pair(x, y, Region::Frozen(..), false) => Some(vec![*x, *y]),
             _ => None,
         }
@@ -5039,10 +5088,10 @@ impl Checker {
     /// a product of the same labels, a sum with each of `a`'s tags, a pair.
     fn kin_fields(&self, a: TyId, n: TyId) -> Option<Vec<TyId>> {
         match (self.arena.get(self.arena.resolve(a)), self.arena.get(self.arena.resolve(n))) {
-            (Ty::Product(ps), Ty::Product(qs)) if ps.len() == qs.len() && ps.iter().zip(qs).all(|((l, _), (m, _))| l == m) => {
+            (Ty::Product(ps, _), Ty::Product(qs, _)) if ps.len() == qs.len() && ps.iter().zip(qs).all(|((l, _), (m, _))| l == m) => {
                 Some(qs.iter().map(|(_, t)| *t).collect())
             }
-            (Ty::Sum(ps), Ty::Sum(qs)) => ps.iter().map(|(l, _)| qs.iter().find(|(m, _)| m == l).map(|(_, t)| *t)).collect(),
+            (Ty::Sum(ps, _), Ty::Sum(qs, _)) => ps.iter().map(|(l, _)| qs.iter().find(|(m, _)| m == l).map(|(_, t)| *t)).collect(),
             (Ty::Pair(..), Ty::Pair(x, y, _, _)) => Some(vec![*x, *y]),
             _ => None,
         }
@@ -5051,13 +5100,13 @@ impl Checker {
     /// `a` with its `i`th field (`split_fields`) of type `m`.
     fn with_field(&mut self, a: TyId, i: usize, m: TyId) -> TyId {
         let t = match self.arena.get(self.arena.resolve(a)).clone() {
-            Ty::Product(mut ps) => {
+            Ty::Product(mut ps, r) => {
                 ps[i].1 = m;
-                Ty::Product(ps)
+                Ty::Product(ps, r)
             }
-            Ty::Sum(mut ps) => {
+            Ty::Sum(mut ps, r) => {
                 ps[i].1 = m;
-                Ty::Sum(ps)
+                Ty::Sum(ps, r)
             }
             Ty::Pair(x, y, r, n) => {
                 if i == 0 {
@@ -5128,6 +5177,48 @@ impl Checker {
                 (Region::Frozen(p, fa), Region::Frozen(q, fb)) => (fa || !fb) && self.outlives(p, q),
                 _ => false,
             }
+    }
+
+    /// The least region both `a` and `b` fit as frozen data (`frozen_le`),
+    /// if one of them is it: where sums or products at two regions join,
+    /// the one of the place that ends first (`docs/fx26.md`, "Sums and
+    /// products in a place"). None for regions in no such order.
+    pub(crate) fn frozen_join(&self, a: Region, b: Region) -> Option<Region> {
+        if a == b || self.frozen_le(b, a) {
+            Some(a)
+        } else if self.frozen_le(a, b) {
+            Some(b)
+        } else {
+            None
+        }
+    }
+
+    /// The greatest region that fits both `a` and `b` as frozen data, if one
+    /// of them is it: `frozen_join`'s other way round.
+    pub(crate) fn frozen_meet(&self, a: Region, b: Region) -> Option<Region> {
+        if a == b || self.frozen_le(a, b) {
+            Some(a)
+        } else if self.frozen_le(b, a) {
+            Some(b)
+        } else {
+            None
+        }
+    }
+
+    /// The `frozen_join` of the regions of the sums or products `ts`.
+    pub(crate) fn data_region_join(&self, ts: &[TyId]) -> Option<Region> {
+        let mut out: Option<Region> = None;
+        for t in ts {
+            let r = match self.arena.get(self.arena.resolve(*t)) {
+                Ty::Sum(_, r) | Ty::Product(_, r) => *r,
+                _ => continue,
+            };
+            out = Some(match out {
+                None => r,
+                Some(o) => self.frozen_join(o, r)?,
+            });
+        }
+        Some(out.unwrap_or(Region::DATA))
     }
 
     /// Whether place `p` outlives place `q` (`None` the heap): the same, the
@@ -5284,7 +5375,7 @@ impl Checker {
                 }
                 // A sum below the union's sums made one (their head form):
                 // its tags may be some of one member's, some of another's.
-                if matches!(ta, Ty::Sum(_)) {
+                if matches!(ta, Ty::Sum(..)) {
                     if let Some(joined) = self.sums_joined_raw(&ns) {
                         let saved = st.clone();
                         if self.sub(a, joined, env, st) {
@@ -5399,13 +5490,18 @@ impl Checker {
                     && fa[fb.len()..].iter().all(|x| self.forgettable(*x, r, za))
             }
             // Immutable, so covariant: a product in its fields, a sum in its
-            // variants, and a sum with fewer tags fits one with more.
-            (Ty::Product(pa), Ty::Product(pb)) => {
-                pa.len() == pb.len() && pa.iter().zip(&pb).all(|((la, x), (lb, y))| la == lb && self.sub(*x, *y, env, st))
+            // variants, and a sum with fewer tags fits one with more; and
+            // each in its region, as frozen data is in the order of
+            // lifetimes (`frozen_le`): the heap's where a place's is expected.
+            (Ty::Product(pa, r), Ty::Product(pb, s)) => {
+                (ra(r) == rb(s) || self.frozen_le(ra(r), rb(s)))
+                    && pa.len() == pb.len()
+                    && pa.iter().zip(&pb).all(|((la, x), (lb, y))| la == lb && self.sub(*x, *y, env, st))
             }
-            (Ty::Sum(sa), Ty::Sum(sb)) => sa.iter().all(|(la, x)| {
-                sb.iter().find(|(lb, _)| lb == la).is_some_and(|(_, y)| self.sub(*x, *y, env, st))
-            }),
+            (Ty::Sum(sa, r), Ty::Sum(sb, s)) => {
+                (ra(r) == rb(s) || self.frozen_le(ra(r), rb(s)))
+                    && sa.iter().all(|(la, x)| sb.iter().find(|(lb, _)| lb == la).is_some_and(|(_, y)| self.sub(*x, *y, env, st)))
+            }
             // A `nlist` is frozen, so covariant in its elements; its size must
             // be the same, or forgotten as `finite`.
             (Ty::NList { elem: x, size: m, region: r }, Ty::NList { elem: y, size: n, region: s }) => {
@@ -5664,7 +5760,7 @@ impl Checker {
         match self.arena.get(t).clone() {
             Ty::Base(_) | Ty::Void | Ty::Nil | Ty::False => true,
             Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().all(|m| self.closed_data(*m, seen)),
-            Ty::Sum(ps) | Ty::Product(ps) => ps.iter().all(|(_, p)| self.closed_data(*p, seen)),
+            Ty::Sum(ps, r) | Ty::Product(ps, r) => region(&r) && ps.iter().all(|(_, p)| self.closed_data(*p, seen)),
             Ty::Pair(a, b, r, _) => region(&r) && self.closed_data(a, seen) && self.closed_data(b, seen),
             Ty::Ref(a, r) | Ty::Array(a, _, r) => region(&r) && self.closed_data(a, seen),
             _ => false,
@@ -5790,8 +5886,8 @@ impl Checker {
                 once,
             },
             Ty::MarkKey(t, r) => Ty::MarkKey(self.subst_memo(t, map, memo), region(r)),
-            Ty::Product(parts) => Ty::Product(parts.iter().map(|(l, t)| (*l, self.subst_memo(*t, map, memo))).collect()),
-            Ty::Sum(parts) => Ty::Sum(parts.iter().map(|(l, t)| (*l, self.subst_memo(*t, map, memo))).collect()),
+            Ty::Product(parts, r) => Ty::Product(parts.iter().map(|(l, t)| (*l, self.subst_memo(*t, map, memo))).collect(), region(r)),
+            Ty::Sum(parts, r) => Ty::Sum(parts.iter().map(|(l, t)| (*l, self.subst_memo(*t, map, memo))).collect(), region(r)),
             Ty::Union(ms) => Ty::Union(ms.iter().map(|t| self.subst_memo(*t, map, memo)).collect()),
             Ty::AllOf(ms) => Ty::AllOf(ms.iter().map(|t| self.subst_memo(*t, map, memo)).collect()),
             Ty::Module { abs, descs, vals } => Ty::Module {
@@ -5927,7 +6023,10 @@ impl Checker {
                 self.effect_vars(&effect, &mut vs);
                 region(&r, &mut vs);
             }
-            Ty::Product(ps) | Ty::Sum(ps) => tys.extend(ps.iter().map(|(_, t)| *t)),
+            Ty::Product(ps, r) | Ty::Sum(ps, r) => {
+                tys.extend(ps.iter().map(|(_, t)| *t));
+                region(&r, &mut vs);
+            }
             Ty::Union(ms) | Ty::AllOf(ms) => tys.extend(ms),
             Ty::Module { descs, vals, .. } => tys.extend(descs.iter().chain(&vals).map(|(_, t)| *t)),
             Ty::Bloblet { fields, region: r, .. } => {
@@ -6159,14 +6258,19 @@ impl Checker {
                 vs.iter().map(|(l, g)| (*l, self.blobref_of(*b, *g))).collect()
             }
             None => {
-                let Ty::Sum(variants) = self.arena.get(st).clone() else {
+                let Ty::Sum(variants, region) = self.arena.get(st).clone() else {
                     return Err(FxError::at(self.arena.span_of(scrutinee), format!("a sum is expected here, and this is a {}", self.show_ty(st))));
                 };
+                Self::read_data_at(&mut eff, region);
                 variants
             }
         };
+        let st_region = match self.arena.get(st) {
+            Ty::Sum(_, r) if flat.is_none() => *r,
+            _ => Region::DATA,
+        };
         // A flat sum's shown as the sum of blobrefs its arms see.
-        let shown = if flat.is_some() { self.arena.ty(Ty::Sum(variants.clone())) } else { st };
+        let shown = if flat.is_some() { self.arena.ty(Ty::Sum(variants.clone(), Region::DATA)) } else { st };
         let mut types = Vec::new();
         for (i, arm) in arms.iter().enumerate() {
             let Some((_, t)) = variants.iter().find(|(l, _)| *l == arm.tag) else {
@@ -6185,12 +6289,12 @@ impl Checker {
             let bound: Vec<(Sym, TyId)> = match &arm.bind {
                 ArmBind::Value(x) => vec![(*x, *t)],
                 ArmBind::Fields(xs) => match self.arena.get(*t).clone() {
-                    Ty::Product(fs) if fs.len() == xs.len() && self.positional(&fs) => xs.iter().zip(&fs).map(|(x, (_, t))| (*x, *t)).collect(),
+                    Ty::Product(fs, _) if fs.len() == xs.len() && self.positional(&fs) => xs.iter().zip(&fs).map(|(x, (_, t))| (*x, *t)).collect(),
                     ty => {
                         // A product with names of its own is not taken apart
                         // by position (`TODO.md` §191).
                         let named = match ty {
-                            Ty::Product(fs) if !self.positional(&fs) => NOT_POSITIONAL,
+                            Ty::Product(fs, _) if !self.positional(&fs) => NOT_POSITIONAL,
                             _ => "",
                         };
                         return Err(FxError::at(self.arena.span_of(arm.body), format!("`{}` carries a {}, which cannot be taken apart into {} name(s){named}", self.interner.name(arm.tag), self.show_ty(*t), xs.len())));
@@ -6207,7 +6311,7 @@ impl Checker {
         let rest: Vec<(Sym, TyId)> = variants.iter().filter(|(l, _)| !arms.iter().any(|a| a.tag == *l)).cloned().collect();
         match els {
             Some((y, body)) => {
-                let rest_ty = if flat.is_some() { st } else { self.arena.ty(Ty::Sum(rest)) };
+                let rest_ty = if flat.is_some() { st } else { self.arena.ty(Ty::Sum(rest, st_region)) };
                 let (t, be) = self.in_scope(&[(*y, rest_ty)], |c| match expected {
                     Some(x) => Ok((x, c.check(*body, x)?)),
                     None => c.synth(*body),
@@ -6259,9 +6363,10 @@ impl Checker {
         if depth > 32 {
             return None;
         }
-        let (Ty::Sum(xs), Ty::Sum(ys)) = (self.arena.get(self.arena.resolve(a)).clone(), self.arena.get(self.arena.resolve(b)).clone()) else {
+        let (Ty::Sum(xs, r), Ty::Sum(ys, q)) = (self.arena.get(self.arena.resolve(a)).clone(), self.arena.get(self.arena.resolve(b)).clone()) else {
             return None;
         };
+        let region = self.frozen_join(r, q)?;
         let mut parts = xs;
         for (l, u) in ys {
             match parts.iter().position(|(m, _)| *m == l) {
@@ -6269,7 +6374,7 @@ impl Checker {
                 None => parts.push((l, u)),
             }
         }
-        Some(self.arena.ty(Ty::Sum(parts)))
+        Some(self.arena.ty(Ty::Sum(parts, region)))
     }
 
     /// `env` cut back to `n` bindings, and the known procedures among those
@@ -6291,6 +6396,62 @@ impl Checker {
     }
 
     // --------------------------------------------------------------- bloblets
+    /// A sum or product `e` made in place `p` (`BlobletOp::Placed`, which
+    /// `placing-in` makes), at `(acyclic p)` (the heap's frozen data, for the
+    /// heap), allocating in `p`. Checked against a sum or product, `e` is
+    /// checked against it, and is made of its parts.
+    ///
+    /// A field so made (`field`, `BlobletOp::PlacedField`) checked against a
+    /// sum or product of the heap's, `acyclic`, is made in the heap instead,
+    /// as its type says (`Datum::InHeap`).
+    fn synth_placed(&mut self, e: ExpId, args: &[ExpId], expected: Option<TyId>, field: bool) -> R<(TyId, Effect)> {
+        let [p, x] = args else { unreachable!("parsed") };
+        let (pt, mut eff) = self.synth(*p)?;
+        let in_heap = expected.map(|t| self.arena.resolve(t)).filter(|t| {
+            field && matches!(self.arena.get(*t), Ty::Sum(_, r) | Ty::Product(_, r) if *r == Region::DATA)
+        });
+        if let Some(t) = in_heap {
+            self.facts.datum.insert(e, Datum::InHeap);
+            eff = eff.union(&self.check(*x, t)?);
+            let eff = self.mask(e, &eff, t);
+            return Ok((t, eff));
+        }
+        let Ty::Place(g) = self.arena.get(pt).clone() else {
+            return Err(FxError::at(self.arena.span_of(*p), format!("a place is expected here, and this is a {}", self.show_ty(pt))));
+        };
+        let at = match g {
+            Region::Var(v) => Region::Frozen(Some(v), true),
+            _ => Region::DATA,
+        };
+        let want = expected.map(|t| self.arena.resolve(t)).filter(|t| matches!(self.arena.get(*t), Ty::Sum(..) | Ty::Product(..)));
+        let xt = match want {
+            Some(t) => {
+                eff = eff.union(&self.check(*x, t)?);
+                t
+            }
+            None => {
+                let (t, xe) = self.synth(*x)?;
+                eff = eff.union(&xe);
+                let t = self.arena.resolve(t);
+                self.sum_head(t).unwrap_or(t)
+            }
+        };
+        let t = match self.arena.get(xt).clone() {
+            Ty::Sum(ps, _) => Ty::Sum(ps, at),
+            Ty::Product(ps, _) => Ty::Product(ps, at),
+            _ => {
+                return Err(FxError::at(
+                    self.arena.span_of(*x),
+                    format!("a sum or a product is expected here, and this is a {}", self.show_ty(xt)),
+                ))
+            }
+        };
+        eff.0.insert(Atom::Alloc(g));
+        let t = self.arena.ty(t);
+        let eff = self.mask(e, &eff, t);
+        Ok((t, eff))
+    }
+
     /// The bloblet forms. `expected`, when checking, supplies a new
     /// bloblet's region and field types.
     pub(crate) fn synth_bloblet(
@@ -6348,6 +6509,9 @@ impl Checker {
             let eff = self.mask(e, &eff, t);
             return Ok((t, eff));
         }
+        if matches!(op, BlobletOp::Placed | BlobletOp::PlacedField) {
+            return self.synth_placed(e, args, expected, op == BlobletOp::PlacedField);
+        }
         if matches!(
             op,
             BlobletOp::RefAt
@@ -6373,7 +6537,7 @@ impl Checker {
             })
         };
         let t = match op {
-            BlobletOp::Make | BlobletOp::RMake => unreachable!(),
+            BlobletOp::Make | BlobletOp::RMake | BlobletOp::Placed | BlobletOp::PlacedField => unreachable!(),
             BlobletOp::RefAt
             | BlobletOp::RefAdd
             | BlobletOp::RefOwner

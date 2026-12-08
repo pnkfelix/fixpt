@@ -49,7 +49,12 @@ fn walk(s: &Syntax, interner: &Interner, found: &mut Vec<(usize, String)>) {
     match head {
         Some("quote" | "quasiquote") => return,
         Some("sumof") => {
-            for v in &items[1..] {
+            for (i, v) in items.iter().enumerate().skip(1) {
+                // A placed sum's region, `#:at (acyclic p)`, is no variant.
+                let after_at = matches!(&items[i - 1].datum, Datum::Keyword(k) if interner.name(*k) == "at");
+                if after_at {
+                    continue;
+                }
                 if let Datum::List { items: parts, .. } = &v.datum
                     && let Some(Datum::Symbol(l)) = parts.first().map(|l| &l.datum)
                 {

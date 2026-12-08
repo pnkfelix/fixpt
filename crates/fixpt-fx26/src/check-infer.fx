@@ -307,8 +307,8 @@
                   (ty-place (r) (or (reg r) (go rest)))
                   (ty-pair (x y r nl) (or (reg r) (go (cons x (cons y rest)))))
                   (ty-bloblet (fs z r) (or (reg r) (go (k-push-ids fs rest))))
-                  (ty-product (ps) (go (k-push-parts ps rest)))
-                  (ty-sum (ps) (go (k-push-parts ps rest)))
+                  (ty-product (ps prg) (or (reg prg) (go (k-push-parts ps rest))))
+                  (ty-sum (ps prg) (or (reg prg) (go (k-push-parts ps rest))))
                   (ty-union (ms) (go (k-push-ids ms rest)))
                   (ty-allof (ms) (go (k-push-ids ms rest)))
                   (ty-tag (x y e r)
@@ -345,8 +345,8 @@
                   (ty-array (a nz r) (w a))
                   (ty-icell (a r) (w a))
                   (ty-bloblet (fs z r) (ws fs))
-                  (ty-product (ps) (ws (k-push-parts ps nil)))
-                  (ty-sum (ps) (ws (k-push-parts ps nil)))
+                  (ty-product (ps prg) (ws (k-push-parts ps nil)))
+                  (ty-sum (ps prg) (ws (k-push-parts ps nil)))
                   (ty-union (ms) (ws ms))
                   (ty-allof (ms) (ws ms))
                   (ty-pair (a b r nl) (or (w a) (w b)))
@@ -544,10 +544,14 @@
                     #u))
               (else z #u)))
           (ty-nat (sz) (tagcase at (ty-nat (sz2) (k-unify-size sz sz2 kinds solved)) (else z #u)))
-          (ty-product (pp)
-            (tagcase at (ty-product (pa) (k-unify-parts pp pa kinds solved trail)) (else z #u)))
-          (ty-sum (pp)
-            (tagcase at (ty-sum (pa) (k-unify-parts pp pa kinds solved trail)) (else z #u)))
+          (ty-product (pp pr)
+            (tagcase at
+              (ty-product (pa qr) (begin (ur pr qr) (k-unify-parts pp pa kinds solved trail)))
+              (else z #u)))
+          (ty-sum (pp pr)
+            (tagcase at
+              (ty-sum (pa qr) (begin (ur pr qr) (k-unify-parts pp pa kinds solved trail)))
+              (else z #u)))
           ;; Members by shape, which no two in a union share; one actual
           ;; of no member's shapes but within one's (a pair where a member
           ;; is a list), that member (`infer.rs`'s `unify`, TODO.md §321).
@@ -751,7 +755,7 @@
 (define k-cannot-take-apart (->* (symbol int k-names kx) k-bindings)
   (lambda (tag t names body)
     (let ((named (tagcase (k-get t)
-                   (ty-product (fs) (if (k-positional? fs 1) "" k-not-positional))
+                   (ty-product (fs prg) (if (k-positional? fs 1) "" k-not-positional))
                    (else y ""))))
       (k-fail (k-cat5 (k-quote (symbol->string tag)) " carries a " (k-show-ty t)
                       ", which cannot be taken apart into "

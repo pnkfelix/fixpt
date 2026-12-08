@@ -67,7 +67,7 @@
 (import check-read k-at-name? k-atom-head? k-ctor-params k-effect-desc k-effect-named
         k-effect-selected k-frozen-into k-head k-items k-items-or-nil k-name-of k-not-applied
         k-parse-binders k-parse-place k-parse-region k-region-constant k-sfail k-symbol-head
-        k-settle-withins k-qualified? k-unqualified)
+        k-settle-withins k-qualified? k-unqualified k-at-made)
 (import check-effects k-one k-union)
 (import check-specs k-spec-clause? k-specified k-spec-pnames)
 
@@ -472,12 +472,12 @@
                  (let* ((fs (k-parse-types (cdr parts))) (r (k-parse-region (k-nth items 2))))
                    (k-ty-new (ty-bloblet fs (string=? which "frozen") r)))
                  (k-sfail "`(fields type …)` or `(frozen type …)`" fields)))))
-        ((productof) (k-ty-new (ty-product (k-parse-parts (cdr items) nil))))
-        ((tupleof) (k-ty-new (ty-product (k-tuple-parts (cdr items) 1))))
+        ((productof) (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-parse-parts xs nil)) #f)))
+        ((tupleof) (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-tuple-parts xs 1)) #f)))
         ;; With a key, a flat sum (`TODO.md` §77).
         ((sumof) (if (and (> n 1) (syn-symbol? (k-nth items 1)))
                      (k-parse-flat s)
-                     (k-ty-new (ty-sum (k-parse-parts (cdr items) nil)))))
+                     (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-parse-parts xs nil)) #t))))
         ((arrayof)
          (begin
            (k-shape (= n 3) "`(arrayof type region)`" s)
@@ -562,7 +562,7 @@
           (tagcase (k-get t)
             (ty-allof (ms) (append ms (k-allof-members (cdr xs))))
             (ty-subr (e ps r cv spc) (the k-ids (cons t (k-allof-members (cdr xs)))))
-            (ty-product (fs) (the k-ids (cons t (k-allof-members (cdr xs)))))
+            (ty-product (fs prg) (the k-ids (cons t (k-allof-members (cdr xs)))))
             (else y (k-sfail (string-append "a member of an `allof` is a `subr` type, "
                                             "or a product of them, and this is a " (k-show-ty t))
                              (car xs))))))))

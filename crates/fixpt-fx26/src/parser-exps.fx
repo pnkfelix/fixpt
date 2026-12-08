@@ -15,7 +15,7 @@
 (define forms-module ((proj (load-module "fx26:parser-forms.fx") rs re rm rc rp)))
 (import forms-module process-form given-form processes input-items item-form? run-item run-count
         datum-form fresh-name written-relied relied-word? generative-conversions with-module
-        mapping-update-exp session-commit-exp via-rep-wrapped)
+        mapping-update-exp session-commit-exp via-rep-wrapped placing-in-exp)
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type data syn))
 (define syn->datum (with parser-module syn->datum))
@@ -294,6 +294,8 @@
          (begin (arity items 4 "`(session-commit! session pending decision)`" a b)
                 (session-commit-exp (parse-nth items 1) (parse-nth items 2) (parse-nth items 3)
                                     a b)))
+        ((placing-in) (begin (arity items 3 "`(placing-in place expression)`" a b)
+                             (placing-in-exp pfail-at (parse-nth items 1) (parse-nth items 2) a b)))
         ((rlambda)
          (begin (at-least items 3 "`(rlambda region ((name type) …) body …)`" a b)
                 (let ((r (parse-exp (nth items 1))))

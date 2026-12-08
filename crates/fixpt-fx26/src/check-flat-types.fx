@@ -72,7 +72,7 @@
                                (write @t)
                                spin) (k-at k-te) k-te))
             (val k-else-type (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
-                                   (int k-parts)
+                                   (int k-parts k-region)
                                    int))
             (val k-in-scope-check (subr (maxeff (alloc @t)
                                (goto @z)

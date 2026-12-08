@@ -423,6 +423,19 @@
                                spin)
                        (kx string kxs int k-synther k-checker)
                        k-te))
+            (val k-read-data-at
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) spin) (k-region k-eff) k-eff))
+            (val k-placed-op? (subr (maxeff (read @globals) spin) (string) bool))
+            (val k-placed
+                 (subr (maxeff (alloc @t)
+                               (goto @z)
+                               (read @globals)
+                               (read @s)
+                               (read @t)
+                               (write @t)
+                               spin)
+                       (kx kx kx int bool k-synther k-checker)
+                       k-te))
             (val k-te-writing
                  (subr (maxeff (alloc @t) (read @globals) (read @t) spin)
                        (int k-region k-eff)

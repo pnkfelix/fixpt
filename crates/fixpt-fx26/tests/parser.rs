@@ -162,6 +162,11 @@ fn the_parsers_agree_on_small_programs() {
         "(proj (plambda ((r region)) (lambda () 1)) @q)",
         "(define-generative (box (t type +)) (productof (v t)) #:seal up-box #:unseal down-box) (down-box (up-box (product (v 1))))",
         "(define f (subr pure ((listof int const)) int) (lambda (xs) (acyclic xs (ok 1) 0)))",
+        concat!(
+            "(letrena r (begin (placing-in r (if #t (sum #:a (product (#:x (sum #:b 1)))) (let ((y 2))",
+            " (begin y (tagcase (sum #:c y) (#:c z (sum #:a (product (#:x (sum #:b z)))))))))) 0))"
+        ),
+        "(letrena r (begin (placing-in r (sum #:a (placing-in r (product (#:x 1))))) 0))",
     ] {
         same_trees(&mut s, text);
     }
@@ -217,6 +222,24 @@ fn module_parse_errors_agree() {
         "(with)",
         "(define m (module)) (with m)",
     ] {
+        let ours = s.parse_with_own_parser(text).expect_err("refused");
+        let mut c = Checker::new();
+        let forms = c.read_in(FileId(0), text).expect("reads");
+        let rust = forms.iter().find_map(|f| c.top(f).err()).expect("refused");
+        assert_eq!((ours.message, ours.span.start, ours.span.end), (rust.message, rust.span.start, rust.span.end), "{text}");
+    }
+}
+
+/// A `placing-in` of a value it does not build, or written wrong, which
+/// each parser refuses alike, where that value is.
+#[test]
+fn placing_in_parse_errors_agree() {
+    let mut s = common::front_end_session();
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/regions");
+    let files = ["placing-in-made.fx", "placing-in-call.fx", "placing-in-branch.fx", "data-not-data.fx"];
+    let programs = files.map(|f| std::fs::read_to_string(format!("{dir}/{f}")).unwrap());
+    let written = ["(placing-in)", "(placing-in r)", "(letrena r (placing-in r 5 6))", "(letrena r (placing-in r #u))"];
+    for text in programs.iter().map(String::as_str).chain(written) {
         let ours = s.parse_with_own_parser(text).expect_err("refused");
         let mut c = Checker::new();
         let forms = c.read_in(FileId(0), text).expect("reads");

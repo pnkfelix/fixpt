@@ -343,7 +343,11 @@ impl Checker {
             Ty::Var(v) if bound.contains(&v) || self.arena.dvar_kind_known(v) == Some(Kind::Sendable) => None,
             Ty::Var(v) if self.arena.is_data_var(v) && self.arena.bound(v).is_none_or(|p| p == Region::Heap) => None,
             Ty::Var(v) => Some(format!("a `{}`, which could be anything", self.interner.name(self.arena.dvar_name(v)))),
-            Ty::Product(ps) | Ty::Sum(ps) => ps.iter().find_map(|(_, x)| self.untransmissible_in(*x, seen, bound)),
+            // Placed, it ends with its place: as a frozen pair there.
+            Ty::Product(ps, r) | Ty::Sum(ps, r) => {
+                let what = if matches!(self.arena.get(t), Ty::Product(..)) { "product" } else { "sum" };
+                data_at(self, r, bound, what).or_else(|| ps.iter().find_map(|(_, x)| self.untransmissible_in(*x, seen, bound)))
+            }
             Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().find_map(|x| self.untransmissible_in(*x, seen, bound)),
             Ty::Pair(a, b, r, _) => data_at(self, r, bound, "pair")
                 .or_else(|| self.untransmissible_in(a, seen, bound))
@@ -599,7 +603,7 @@ impl Checker {
         }
         let one = self.interner.intern("1");
         let two = self.interner.intern("2");
-        let t = self.arena.ty(Ty::Product(vec![(one, a), (two, b)]));
+        let t = self.arena.ty(Ty::Product(vec![(one, a), (two, b)], Region::DATA));
         self.note_library_inst(e, vec![D::Type(a), D::Type(b), D::Effect(e1.clone()), D::Effect(e2.clone())]);
         Ok((t, fe.union(&ge).union(&e1).union(&e2)))
     }

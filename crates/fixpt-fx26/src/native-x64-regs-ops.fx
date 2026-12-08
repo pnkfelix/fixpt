@@ -423,10 +423,12 @@
   (lambda (r k total) (x-store r-result (* 8 (- (+ 1 total) k)) r)))
 (define rg-reg-field-at (subr (maxeff x-assembles spin) (int int int) unit)
   (lambda (j k total) (rg-field-at (rg-get j r-rcx) k total)))
-;; `REGj` as field `j` for `j` from `j` to `count` (`frozen`, `bloblet`).
-(define rg-reg-fields (subr (maxeff x-assembles spin) (int int int) unit)
-  (lambda (j count total)
-    (if (> j count) #u (begin (rg-reg-field-at j j total) (rg-reg-fields (+ j 1) count total)))))
+;; `REGj` as field `k`, the next as `k + 1`, to `REGcount` (`frozen`, `bloblet`).
+(define rg-reg-fields (subr (maxeff x-assembles spin) (int int int int) unit)
+  (lambda (j k count total)
+    (if (> j count)
+        #u
+        (begin (rg-reg-field-at j k total) (rg-reg-fields (+ j 1) (+ k 1) count total)))))
 ;; The free values `REGj`… as a closure's, the `i`th first.
 (define rg-frees (subr (maxeff x-assembles spin) (int int int int) unit)
   (lambda (j last i total)
@@ -509,16 +511,20 @@
                (begin (rg-cell r-rcx word) (rg-field-at r-rcx n-closure-word total)))
            (rg-frees first last 0 total)
            (rg-bloblet-done total))))
-      ((string=? what "frozen")
-       (begin
-         (rg-bump-words (+ 1 count) #f slow)
-         (x-e (x86-mov-imm r-t (+ (rg-header 0 count)
-                                  (+ (rg-pow2 header-fields-frozen-lo)
-                                     (rg-pow2 header-suffix-frozen-lo)))))
-         (x-alu x-add r-t r-rdi)
-         (rg-bloblet-at count)
-         (rg-reg-fields 2 count count)
-         (rg-bloblet-done count)))
+      ;; Or `region-frozen`, in the region in `REG1`, `REG2` its kind.
+      ((or (string=? what "frozen") (string=? what "region-frozen"))
+       (let* ((region? (string=? what "region-frozen"))
+              (first (if region? 3 2))
+              (total (- (+ count 2) first)))
+         (begin
+           (rg-bump-words (+ 1 total) region? slow)
+           (x-e (x86-mov-imm r-t (+ (rg-header 0 total)
+                                    (+ (rg-pow2 header-fields-frozen-lo)
+                                       (rg-pow2 header-suffix-frozen-lo)))))
+           (x-alu x-add r-t (if region? r-rsi r-rdi))
+           (rg-bloblet-at total)
+           (rg-reg-fields first 2 count total)
+           (rg-bloblet-done total))))
       ((string=? what "bloblet")
        (begin
          (x-e (x86-test r-rdi r-rdi))
@@ -526,7 +532,7 @@
          (rg-bump-words (+ 1 count) #f slow)
          (x-e (x86-mov-imm r-t (rg-header kind-bloblet count)))
          (rg-bloblet-at count)
-         (rg-reg-fields 2 count count)
+         (rg-reg-fields 2 2 count count)
          (rg-bloblet-done count)))
       ((or (string=? what "rnew") (string=? what "box"))
        (let ((region? (string=? what "rnew")))
@@ -768,6 +774,7 @@
                   (else "")))
            ((= count 3)
             (cond ((string=? p "%region-cons") "rcons")
+                  ((string=? p "%region-make-frozen") "region-frozen")
                   ((string=? p "%bloblet-set!") "field!")
                   ((and (<= count r-regs) (string=? p "%region-closure")) "region-closure")
                   ((string=? p "%make-frozen") "frozen")
@@ -777,6 +784,8 @@
             (cond ((and (>= count 2) (<= count r-regs) (string=? p "%region-closure"))
                    "region-closure")
                   ((and (>= count 1) (string=? p "%make-frozen")) "frozen")
+                  ((and (>= count 3) (<= count r-regs) (string=? p "%region-make-frozen"))
+                   "region-frozen")
                   ((and (>= count 1) (string=? p "%make-bloblet")) "bloblet")
                   (else "")))))))))
 

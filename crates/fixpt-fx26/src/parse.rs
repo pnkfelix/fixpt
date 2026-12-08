@@ -70,6 +70,10 @@ pub enum FamilyArg {
 }
 
 /// What `(abs (f (name kind) …) type)` is, when it is not.
+/// What `placing-in` says of a value it gives that it does not build
+/// (`parse_placing_in_form`): it never copies.
+pub(crate) const PLACING_NONE: &str = "`placing-in` makes in its place the sums and products it builds, and this \
+     value is not built here: build it here, or pass the place to what builds it";
 const ABS_CTOR_USAGE: &str = "an abstract type constructor is `(abs (f (name kind) …) type)`";
 
 /// Where `->*` is not a definition's signature.
@@ -102,10 +106,10 @@ impl Checker {
     /// where not, so that only procedures differ (`logical-types.md` §8.5:
     /// the intersection distributes over products).
     pub(crate) fn allof_of(&mut self, members: &[TyId], span: fixpt_read::Span) -> R<TyId> {
-        let products: Vec<Vec<(Sym, TyId)>> = members
+        let products: Vec<(Vec<(Sym, TyId)>, Region)> = members
             .iter()
             .filter_map(|m| match self.arena.get(self.arena.resolve(*m)) {
-                Ty::Product(fs) => Some(fs.clone()),
+                Ty::Product(fs, r) => Some((fs.clone(), *r)),
                 _ => None,
             })
             .collect();
@@ -122,18 +126,19 @@ impl Checker {
             }
             return Ok(self.arena.ty(Ty::AllOf(members.to_vec())));
         }
-        let first = products[0].clone();
-        // The first member that is not a product of the first's labels.
+        let (first, region) = products[0].clone();
+        // The first member that is not a product of the first's labels, at
+        // its region.
         let unlike = members.iter().copied().find(|m| match self.arena.get(self.arena.resolve(*m)) {
-            Ty::Product(fs) => fs.len() != first.len() || fs.iter().zip(&first).any(|((l, _), (k, _))| l != k),
+            Ty::Product(fs, r) => *r != region || fs.len() != first.len() || fs.iter().zip(&first).any(|((l, _), (k, _))| l != k),
             _ => true,
         });
         if let Some(other) = unlike {
-            let p0 = members.iter().copied().find(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Product(_))).expect("a product");
+            let p0 = members.iter().copied().find(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Product(..))).expect("a product");
             return Err(FxError::at(
                 span,
                 format!(
-                    "an `allof` of products: its members are products of the same labels, in order, and a {} and a {} are not",
+                    "an `allof` of products: its members are products of the same labels, in order, at one region, and a {} and a {} are not",
                     self.show_ty(p0),
                     self.show_ty(other)
                 ),
@@ -141,7 +146,7 @@ impl Checker {
         }
         let mut fields = Vec::new();
         for (i, (l, t0)) in first.iter().enumerate() {
-            let at: Vec<TyId> = products.iter().map(|fs| fs[i].1).collect();
+            let at: Vec<TyId> = products.iter().map(|(fs, _)| fs[i].1).collect();
             if at.iter().all(|t| self.same_ty(*t0, *t, &mut Vec::new())) {
                 fields.push((*l, *t0));
                 continue;
@@ -151,7 +156,7 @@ impl Checker {
                 let t = self.arena.resolve(*t);
                 match self.arena.get(t).clone() {
                     Ty::AllOf(ms) => flat.extend(ms),
-                    Ty::Subr { .. } | Ty::Product(_) => flat.push(t),
+                    Ty::Subr { .. } | Ty::Product(..) => flat.push(t),
                     _ => {
                         let other = at.iter().copied().find(|u| !self.same_ty(*t0, *u, &mut Vec::new())).unwrap_or(t);
                         return Err(FxError::at(
@@ -168,7 +173,7 @@ impl Checker {
             }
             fields.push((*l, self.allof_of(&flat, span)?));
         }
-        Ok(self.arena.ty(Ty::Product(fields)))
+        Ok(self.arena.ty(Ty::Product(fields, region)))
     }
 }
 
@@ -1021,8 +1026,9 @@ impl Checker {
             "sumof" if items.get(1).is_some_and(|k| k.sym().is_some()) => self.parse_flat(s),
             // `(tupleof T1 T2 …)`, `(productof (1 T1) (2 T2) …)`.
             "tupleof" => {
+                let (items, region) = self.parse_at(&items)?;
                 let parts = items[1..].iter().enumerate().map(|(i, t)| Ok((self.interner.intern(&(i + 1).to_string()), self.parse_type_syn(t)?))).collect::<R<Vec<_>>>()?;
-                Ok(self.arena.ty(Ty::Product(parts)))
+                Ok(self.arena.ty(Ty::Product(parts, region)))
             }
             "productof" | "sumof" => self.parse_type_productof(&items),
             // `(moduleof (abs t type) … (desc d T) … (val x T) …)`: each
@@ -1218,7 +1224,7 @@ impl Checker {
             let t = self.arena.resolve(t);
             match self.arena.get(t).clone() {
                 Ty::AllOf(ms) => members.extend(ms),
-                Ty::Subr { .. } | Ty::Product(_) => members.push(t),
+                Ty::Subr { .. } | Ty::Product(..) => members.push(t),
                 _ => {
                     return Err(FxError::at(
                         m.span(),
@@ -1307,8 +1313,22 @@ impl Checker {
         Ok(self.arena.ty(Ty::Bloblet { fields, frozen, region }))
     }
 
+    /// A sum's, a product's or a tuple's items, less a last `#:at R`, and
+    /// its region: `R`, or the heap's frozen data's, `acyclic`, without it
+    /// (`docs/fx26.md`, "Sums and products in a place").
+    pub(crate) fn parse_at<'s>(&self, items: &'s [Syn]) -> R<(&'s [Syn], Region)> {
+        match items {
+            [rest @ .., k, r] if rest.len() >= 1 && matches!(k.view(), V::Keyword(w) if self.name(w) == "at") => Ok((rest, self.parse_region(r)?)),
+            _ => match items.iter().find(|k| matches!(k.view(), V::Keyword(w) if self.name(w) == "at")) {
+                Some(k) => Err(FxError::at(k.span(), "`#:at region` last, after the parts")),
+                None => Ok((items, Region::DATA)),
+            },
+        }
+    }
+
     /// `(productof …)` / `(sumof …)`, of `parse_type_list_found`.
     fn parse_type_productof(&mut self, items: &[Syn]) -> R<TyId> {
+        let (items, region) = self.parse_at(items)?;
         let mut parts = Vec::new();
         for p in &items[1..] {
             let pair = self.items(p, "`(label type)`")?.to_vec();
@@ -1322,7 +1342,7 @@ impl Checker {
             parts.push((label, self.parse_type_syn(t)?));
         }
         let product = self.head(&items) == Some("productof");
-        Ok(self.arena.ty(if product { Ty::Product(parts) } else { Ty::Sum(parts) }))
+        Ok(self.arena.ty(if product { Ty::Product(parts, region) } else { Ty::Sum(parts, region) }))
     }
 
     /// `(select #%toplevel t)` or `(select #%fx t)`, of `parse_type_list_found`.
@@ -2207,6 +2227,7 @@ impl Checker {
             "session-commit!" => self.parse_session_commit_form(span, items),
             "mapping-update!" => self.parse_mapping_update_form(span, items),
             "rlambda" => self.parse_rlambda_form(span, items),
+            "placing-in" => self.parse_placing_in_form(span, items),
             "plambda" => self.parse_plambda_form(span, items),
             "proj" => self.parse_proj_form(span, items),
             "if" => self.parse_if_form(span, items),
@@ -2408,6 +2429,76 @@ impl Checker {
         let inner = list(vec![sym(self, "let"), list(vec![list(vec![sym(self, "%entry"), entry])]), write]);
         let form = list(vec![sym(self, "let"), bs, inner]);
         self.parse_exp_syn(&form)
+    }
+
+    /// `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"):
+    /// `(let ((%placing-in p)) e')`, `e'` being `e` with each sum or product
+    /// it builds made in the place (`BlobletOp::Placed`): each that is its
+    /// value, through `if`, `let`, `letrec`, `begin`, `tagcase` and `the`; and
+    /// each that is a field of one so made, unless the field's type is the
+    /// heap's (`BlobletOp::PlacedField`). A value it does not build is
+    /// refused, there: no copy is ever made.
+    fn parse_placing_in_form(&mut self, span: fixpt_read::Span, items: &[Syn]) -> R<ExpId> {
+        let [_, place, body] = &items[..] else {
+            return Err(FxError::at(span, "`(placing-in place expression)`"));
+        };
+        let place = self.parse_exp_syn(place)?;
+        let body = self.parse_exp_syn(body)?;
+        let name = self.interner.intern("%placing-in");
+        let body = self.placed(name, body, true)?;
+        Ok(self.arena.exp(span, Exp::Let { bindings: vec![(name, place)], body }))
+    }
+
+    /// `x` with each sum or product it builds made in the place `p` names,
+    /// as `parse_placing_in_form` says; `tail`, if `x` is a value
+    /// `placing-in` gives, which must then be built.
+    fn placed(&mut self, p: Sym, x: ExpId, tail: bool) -> R<ExpId> {
+        let span = self.arena.span_of(x);
+        let made = match self.arena.exp_at(x).clone() {
+            Exp::Sum(t, v) => Exp::Sum(t, self.placed(p, v, false)?),
+            Exp::Product(fields) => {
+                let fields = fields.into_iter().map(|(l, f)| Ok((l, self.placed(p, f, false)?))).collect::<R<_>>()?;
+                Exp::Product(fields)
+            }
+            Exp::If { test, then, els } => {
+                let (then, els) = (self.placed(p, then, tail)?, self.placed(p, els, tail)?);
+                return Ok(self.arena.exp(span, Exp::If { test, then, els }));
+            }
+            Exp::Let { bindings, body } => {
+                let body = self.placed(p, body, tail)?;
+                return Ok(self.arena.exp(span, Exp::Let { bindings, body }));
+            }
+            Exp::Letrec { bindings, body } => {
+                let body = self.placed(p, body, tail)?;
+                return Ok(self.arena.exp(span, Exp::Letrec { bindings, body }));
+            }
+            Exp::Begin(mut items) => {
+                if let Some(last) = items.pop() {
+                    items.push(self.placed(p, last, tail)?);
+                }
+                return Ok(self.arena.exp(span, Exp::Begin(items)));
+            }
+            Exp::TagCase { scrutinee, arms, els } => {
+                let arms = arms.into_iter().map(|a| Ok(Arm { body: self.placed(p, a.body, tail)?, ..a })).collect::<R<_>>()?;
+                let els = match els {
+                    Some((y, body)) => Some((y, self.placed(p, body, tail)?)),
+                    None => None,
+                };
+                return Ok(self.arena.exp(span, Exp::TagCase { scrutinee, arms, els }));
+            }
+            Exp::The { ty, exp } => {
+                let exp = self.placed(p, exp, tail)?;
+                return Ok(self.arena.exp(span, Exp::The { ty, exp }));
+            }
+            // Made in a place already, by a `placing-in` inside.
+            Exp::Bloblet { op: BlobletOp::Placed | BlobletOp::PlacedField, .. } => return Ok(x),
+            _ if tail => return Err(FxError::at(span, PLACING_NONE)),
+            _ => return Ok(x),
+        };
+        let made = self.arena.exp(span, made);
+        let place = self.arena.exp(span, Exp::Var(p));
+        let op = if tail { BlobletOp::Placed } else { BlobletOp::PlacedField };
+        Ok(self.arena.exp(span, Exp::Bloblet { op, args: vec![place, made] }))
     }
 
     /// `(rlambda …)`, of `parse_exp`.

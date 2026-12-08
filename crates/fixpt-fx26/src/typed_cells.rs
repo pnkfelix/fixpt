@@ -1164,7 +1164,7 @@ impl Verifier<'_> {
             }
             // A value of a sum with no arm left (every tag tested, and none
             // was it): no way reaches here, so nothing here runs.
-            if s.stack.iter().any(|v| v.ty.is_some_and(|t| matches!(self.c.arena.get(self.c.arena.resolve(t)), Ty::Sum(arms) if arms.is_empty()))) {
+            if s.stack.iter().any(|v| v.ty.is_some_and(|t| matches!(self.c.arena.get(self.c.arena.resolve(t)), Ty::Sum(arms, _) if arms.is_empty()))) {
                 continue;
             }
             let Some(name) = ins.name else {
@@ -1831,7 +1831,7 @@ impl Verifier<'_> {
             };
             let k = k.as_fixnum();
             let g = match self.c.arena.get(self.c.arena.resolve(f)).clone() {
-                Ty::Product(ps) => ps.iter().find_map(|(l, _)| self.c.flat_field(f, *l).filter(|(o, _)| *o as i64 == k).map(|(_, g)| g)),
+                Ty::Product(ps, _) => ps.iter().find_map(|(l, _)| self.c.flat_field(f, *l).filter(|(o, _)| *o as i64 == k).map(|(_, g)| g)),
                 _ => match (self.c.flat_sum_layout(f), s.variants.iter().find(|(t, _)| *t == vals[0].term)) {
                     (Some((code, _, _, variants)), Some((_, l))) if code >> 8 == k => variants.iter().find(|(m, _)| m == l).map(|(_, g)| *g),
                     _ => None,
@@ -2519,13 +2519,13 @@ impl Verifier<'_> {
                     (_, ty) => ty,
                 };
                 let ty = ty.map(|t| self.unpack(&o, t));
-                let fixed = matches!(o.ty.map(|t| self.c.arena.get(self.c.arena.resolve(t)).clone()), Some(Ty::Module { .. } | Ty::Product(_) | Ty::Bloblet { frozen: true, .. }));
+                let fixed = matches!(o.ty.map(|t| self.c.arena.get(self.c.arena.resolve(t)).clone()), Some(Ty::Module { .. } | Ty::Product(..) | Ty::Bloblet { frozen: true, .. }));
                 if fixed && self.is_stable(&o.term) && !self.stable.contains(&term) {
                     self.stable.push(term.clone());
                 }
                 // A product's field, a path: nothing writes it.
                 let ty = match self.ty_of(&o) {
-                    Some(Ty::Product(_)) => self.read_path(s, &o, &term, ty, None),
+                    Some(Ty::Product(..)) => self.read_path(s, &o, &term, ty, None),
                     _ => ty,
                 };
                 self.push_made(s, ty, Some(term));
@@ -2922,7 +2922,7 @@ impl Verifier<'_> {
                 };
                 let pname = fixpt_runtime::PRIMITIVES.get(ops[0].as_fixnum() as usize).map_or("?", |d| d.name);
                 let n = ops[1].as_fixnum() as usize;
-                if !matches!(pname, "%make-frozen" | "%make-bloblet" | "%region-make-bloblet") || n == 0 {
+                if !matches!(pname, "%make-frozen" | "%make-bloblet" | "%region-make-bloblet" | "%region-make-frozen") || n == 0 {
                     self.out.failed.push(format!("{at}: data said made by {pname}"));
                     return Err(());
                 }
@@ -2931,6 +2931,28 @@ impl Verifier<'_> {
                     vals.push(self.pop(s, at)?);
                 }
                 vals.reverse();
+                // Made in a place (`placing-in`'s, `( place kind v … -- d )`):
+                // at that place's frozen data, as `Checker::synth_placed`
+                // types it, the place allocated in; then made as in the heap.
+                if pname == "%region-make-frozen" {
+                    let place = vals.remove(0);
+                    let Some(Ty::Place(g)) = self.ty_of(&place) else {
+                        self.out.failed.push(format!("{at}: data placed in no place"));
+                        return Err(());
+                    };
+                    let to = match g {
+                        crate::ast::Region::Var(p) => crate::ast::Region::Frozen(Some(p), true),
+                        _ => crate::ast::Region::DATA,
+                    };
+                    match self.c.arena.get(self.c.arena.resolve(t)) {
+                        Ty::Sum(_, r) | Ty::Product(_, r) if *r == to => {}
+                        _ => {
+                            self.out.failed.push(format!("{at}: data placed as a {}", self.show(t)));
+                            return Err(());
+                        }
+                    }
+                    self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Alloc(g)));
+                }
                 if matches!(self.c.arena.get(self.c.arena.resolve(own)), Ty::Bloblet { .. }) {
                     return self.bloblet_made(&vals, own, at).map(|()| {
                         self.push_made(s, Some(own), None);
@@ -2943,22 +2965,22 @@ impl Verifier<'_> {
                 let own = match self.c.arena.get(self.c.arena.resolve(own)).clone() {
                     Ty::Union(ms) => {
                         let shaped = |me: &Self, m: &TyId| match (&kind.term, me.c.arena.get(me.c.arena.resolve(*m))) {
-                            (Term::Lit(k), Ty::Product(_)) => *k == Value::fixnum(37),
-                            (Term::Lit(k), Ty::Sum(_)) => *k == Value::fixnum(36),
+                            (Term::Lit(k), Ty::Product(..)) => *k == Value::fixnum(37),
+                            (Term::Lit(k), Ty::Sum(..)) => *k == Value::fixnum(36),
                             _ => false,
                         };
                         let found: Vec<TyId> = ms.iter().copied().filter(|m| shaped(self, m)).collect();
                         // Of several sums, their one sum (`Checker::sum_head`).
                         match found[..] {
                             [m] => m,
-                            [_, _, ..] if matches!(self.c.arena.get(self.c.arena.resolve(found[0])), Ty::Sum(_)) => self.c.sums_joined_raw(&found).unwrap_or(own),
+                            [_, _, ..] if matches!(self.c.arena.get(self.c.arena.resolve(found[0])), Ty::Sum(..)) => self.c.sums_joined_raw(&found).unwrap_or(own),
                             _ => own,
                         }
                     }
                     _ => own,
                 };
                 let fields: Option<Vec<TyId>> = match (&kind.term, self.c.arena.get(self.c.arena.resolve(own)).clone()) {
-                    (Term::Lit(k), Ty::Product(labels)) if *k == Value::fixnum(37) => Some(labels.iter().map(|(_, t)| *t).collect()),
+                    (Term::Lit(k), Ty::Product(labels, _)) if *k == Value::fixnum(37) => Some(labels.iter().map(|(_, t)| *t).collect()),
                     // A module's values, as the type made lists them: its
                     // items' product (an `include`'s value the module
                     // included), or its own, picked from that by the paths
@@ -2966,7 +2988,7 @@ impl Verifier<'_> {
                     (Term::Lit(k), Ty::Module { vals: vs, .. }) if *k == Value::fixnum(37) => Some(vs.iter().map(|(_, t)| *t).collect()),
                     // A sum: its tag, a literal symbol, names an arm, whose
                     // type the value must be.
-                    (Term::Lit(k), Ty::Sum(arms)) if *k == Value::fixnum(36) && vals.len() == 2 => match vals[0].term {
+                    (Term::Lit(k), Ty::Sum(arms, _)) if *k == Value::fixnum(36) && vals.len() == 2 => match vals[0].term {
                         Term::Lit(tag) if self.heap.is_a(tag, ObjType::Symbol) => {
                             let name = self.heap.symbol_name(tag);
                             arms.iter().find(|(l, _)| self.c.interner.name(*l) == name).map(|(_, a)| vec![self.c.symbol, *a])
@@ -3939,16 +3961,16 @@ impl Verifier<'_> {
             None => t,
         };
         match t {
-            Ty::Sum(arms) if k == 2 => {
+            Ty::Sum(arms, _) if k == 2 => {
                 let _ = arms;
                 Ok(Some(self.c.symbol))
             }
-            Ty::Sum(arms) if k == 3 && arms.len() == 1 => Ok(Some(arms[0].1)),
-            Ty::Sum(_) if k == 3 => {
+            Ty::Sum(arms, _) if k == 3 && arms.len() == 1 => Ok(Some(arms[0].1)),
+            Ty::Sum(..) if k == 3 => {
                 self.out.failed.push(format!("{at}: a sum's value, with its tag not known"));
                 Err(())
             }
-            Ty::Product(labels) if k >= 2 && k - 2 < labels.len() => Ok(Some(labels[k - 2].1)),
+            Ty::Product(labels, _) if k >= 2 && k - 2 < labels.len() => Ok(Some(labels[k - 2].1)),
             Ty::Ref(t, r) if k == 2 => {
                 self.reads(r);
                 Ok(Some(t))
@@ -4208,9 +4230,9 @@ impl Verifier<'_> {
                 for v in s.stack.iter_mut().filter(|v| v.term == *scrutinee) {
                     let Some(ty) = v.ty else { continue };
                     let ty = self.c.sum_head(ty).unwrap_or(ty);
-                    if let Ty::Sum(arms) = self.c.arena.get(self.c.arena.resolve(ty)).clone() {
+                    if let Ty::Sum(arms, r) = self.c.arena.get(self.c.arena.resolve(ty)).clone() {
                         let arm: Vec<_> = arms.into_iter().filter(|(l, _)| (self.c.interner.name(*l) == name) == yes).collect();
-                        v.ty = Some(self.c.arena.ty(Ty::Sum(arm)));
+                        v.ty = Some(self.c.arena.ty(Ty::Sum(arm, r)));
                     }
                 }
             }

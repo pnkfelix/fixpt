@@ -2671,6 +2671,34 @@ impl<'a> Compiler<'a> {
                 self.note_made(x, code);
                 self.prim(code, "%region-make-bloblet", n)?;
             }
+            // A field made in the heap, as its type says: as any.
+            BlobletOp::Placed | BlobletOp::PlacedField if self.c.facts.datum.get(&x) == Some(&Datum::InHeap) => {
+                self.exp(args[1], e, depth, code, false)?;
+            }
+            // `( place kind v … -- d )`: the place, then the sum or product
+            // as `%make-frozen`'s operands, made there.
+            BlobletOp::Placed | BlobletOp::PlacedField => {
+                self.exp(args[0], e, depth, code, false)?;
+                let n = match self.exp_at(args[1]).clone() {
+                    Exp::Sum(t, v) => {
+                        self.int(code, 36);
+                        let sym = self.heap.intern(self.c.interner.name(t));
+                        self.lit(code, sym);
+                        self.exp(v, e, depth + 3, code, false)?;
+                        4
+                    }
+                    Exp::Product(fields) => {
+                        self.int(code, 37);
+                        for (i, (_, f)) in fields.iter().enumerate() {
+                            self.exp(*f, e, depth + 2 + i, code, false)?;
+                        }
+                        2 + fields.len()
+                    }
+                    _ => return Err("a placed construction is a sum or a product".into()),
+                };
+                self.note_made(x, code);
+                self.prim(code, "%region-make-frozen", n)?;
+            }
             BlobletOp::Ref(i) => {
                 self.exps(args, e, depth, code)?;
                 self.field(code, i as i64 + 2);

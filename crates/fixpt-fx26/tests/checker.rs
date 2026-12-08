@@ -165,9 +165,11 @@ fn every_test_program() {
     assert!(report.is_empty(), "disagreements:\n{}", report.join("\n"));
     // A front end that does not load parses nothing, and so disagrees with
     // nothing: that is a failure too. (Those refused as they are read, as a
-    // binder written as a path, `define*` of no type, or a form of too few
-    // parts, `datum/mapping-update-arity.fx`, are not parsed either.)
-    assert!(unparsed.len() <= 9 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
+    // binder written as a path, `define*` of no type, a form of too few
+    // parts, `datum/mapping-update-arity.fx`, or a `placing-in` of what it
+    // does not build, `regions/placing-in-*.fx`, are not parsed either; the
+    // parsers' refusals are compared in `tests/parser.rs`.)
+    assert!(unparsed.len() <= 13 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
 }
 
 /// What is wrong with a message's shape, if anything (`docs/fx26.md`,

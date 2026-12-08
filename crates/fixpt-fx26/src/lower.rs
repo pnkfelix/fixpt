@@ -907,6 +907,25 @@ impl Lowerer<'_> {
                 Sx::call("let", [Sx::List(bs), self.body(&names, body)])
             }
             Exp::Begin(items) => Sx::call("begin", items.iter().map(|i| self.go(*i)).collect::<Vec<_>>()),
+            // The place, then the sum or product as `%make-frozen`'s
+            // operands, made there.
+            // A field made in the heap, as its type says: as any.
+            Exp::Bloblet { op: BlobletOp::Placed | BlobletOp::PlacedField, args } if self.c.facts.datum.get(&e) == Some(&Datum::InHeap) => self.go(args[1]),
+            Exp::Bloblet { op: BlobletOp::Placed | BlobletOp::PlacedField, args } => {
+                let place = self.go(args[0]);
+                match self.c.arena.exp_at(args[1]).clone() {
+                    Exp::Sum(tag, x) => {
+                        let tag = Sx::quote(Sx::sym(self.c.interner.name(tag)));
+                        Sx::call("%region-make-frozen", [place, Sx::int(36), tag, self.go(x)])
+                    }
+                    Exp::Product(fields) => {
+                        let mut ops = vec![place, Sx::int(37)];
+                        ops.extend(fields.iter().map(|(_, x)| self.go(*x)));
+                        Sx::call("%region-make-frozen", ops)
+                    }
+                    _ => unreachable!("placing-in places sums and products"),
+                }
+            }
             Exp::Bloblet { op, args } => {
                 let mut a: Vec<Sx> = args.iter().map(|x| self.go(*x)).collect();
                 let mut take = || a.remove(0);
@@ -916,6 +935,7 @@ impl Lowerer<'_> {
                 match op {
                     BlobletOp::Make => Sx::call("%make-bloblet", std::mem::take(&mut a)),
                     BlobletOp::RMake => Sx::call("%region-make-bloblet", std::mem::take(&mut a)),
+                    BlobletOp::Placed | BlobletOp::PlacedField => unreachable!("lowered above"),
                     BlobletOp::Ref(i) => Sx::call("%bloblet-ref", [take(), Sx::int(i as i64 + 2)]),
                     BlobletOp::Set(i) => {
                         let (x, v) = (take(), take());

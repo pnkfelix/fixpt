@@ -498,7 +498,7 @@ impl Checker {
                     let at = parts.len() - 2 - i;
                     return Err(FxError::at(ps[at].span(), "only a flat product's last part may be of a length not known: it runs to the end of the suffix"));
                 }
-                Ok(self.arena.ty(Ty::Product(parts)))
+                Ok(self.arena.ty(Ty::Product(parts, Region::DATA)))
             }
             // A key first, a width, if the labels are numbers stored as
             // they are; else the tag is an index into the owner's fields,
@@ -518,7 +518,7 @@ impl Checker {
                 if let Some(i) = parts.iter().position(|(_, f)| !self.flat_sized(*f)) {
                     return Err(FxError::at(ps[i].span(), "a flat sum's variant has a length of its own"));
                 }
-                let sum = self.arena.ty(Ty::Sum(parts));
+                let sum = self.arena.ty(Ty::Sum(parts, Region::DATA));
                 Ok(match key {
                     Some(w) => self.arena.ty(Ty::Named { which: FLAT_KEYED_INDEX, args: vec![D::Size(Size::lit(w)), D::Type(sum)] }),
                     None => sum,
@@ -570,7 +570,7 @@ impl Checker {
         match self.arena.get(self.arena.resolve(t)) {
             Ty::Base(s) => FLAT_SCALARS.contains(&self.interner.name(*s)),
             Ty::Var(v) => self.arena.dvar_kind_known(*v) == Some(Kind::Flat),
-            Ty::Product(ps) | Ty::Sum(ps) => ps.iter().all(|(_, f)| self.is_flat(*f)),
+            Ty::Product(ps, _) | Ty::Sum(ps, _) => ps.iter().all(|(_, f)| self.is_flat(*f)),
             Ty::Named { which: FLAT_ARRAYOF_INDEX | FLAT_KEYED_INDEX, .. } => true,
             _ => false,
         }
@@ -586,7 +586,7 @@ impl Checker {
                 "i64" | "u64" | "f64" => Some((8, 8)),
                 _ => None,
             },
-            Ty::Product(ps) => {
+            Ty::Product(ps, _) => {
                 let (mut at, mut align) = (0usize, 1usize);
                 for (_, f) in ps {
                     let (size, a) = self.flat_layout(*f)?;
@@ -595,7 +595,7 @@ impl Checker {
                 }
                 Some((at.next_multiple_of(align), align))
             }
-            Ty::Sum(_) | Ty::Named { which: FLAT_KEYED_INDEX, .. } => {
+            Ty::Sum(..) | Ty::Named { which: FLAT_KEYED_INDEX, .. } => {
                 let (_, size, align, _) = self.flat_sum_layout(t)?;
                 Some((size, align))
             }
@@ -615,10 +615,10 @@ impl Checker {
     /// owner's fields, a byte).
     pub(crate) fn flat_sum_parts(&self, t: TyId) -> Option<(Vec<(Sym, TyId)>, usize, bool)> {
         match self.arena.get(self.arena.resolve(t)) {
-            Ty::Sum(ps) if ps.iter().all(|(_, f)| self.is_flat(*f)) => Some((ps.clone(), 1, false)),
+            Ty::Sum(ps, _) if ps.iter().all(|(_, f)| self.is_flat(*f)) => Some((ps.clone(), 1, false)),
             Ty::Named { which: FLAT_KEYED_INDEX, args } => match &args[..] {
                 [D::Size(Size::Lin { k, terms }), D::Type(s)] if terms.is_empty() => {
-                    let Ty::Sum(ps) = self.arena.get(self.arena.resolve(*s)) else { return None };
+                    let Ty::Sum(ps, _) = self.arena.get(self.arena.resolve(*s)) else { return None };
                     Some((ps.clone(), *k as usize, true))
                 }
                 _ => None,
@@ -648,7 +648,7 @@ impl Checker {
     /// Flat product `t`'s field `label`: its offset in bytes, and its flat.
     /// The last may be of a length not known: its offset is not.
     pub(crate) fn flat_field(&self, t: TyId, label: Sym) -> Option<(usize, TyId)> {
-        let Ty::Product(ps) = self.arena.get(self.arena.resolve(t)) else { return None };
+        let Ty::Product(ps, _) = self.arena.get(self.arena.resolve(t)) else { return None };
         let mut at = 0usize;
         for (l, f) in ps {
             at = at.next_multiple_of(self.flat_align(*f)?);
@@ -663,7 +663,7 @@ impl Checker {
     /// A flat's alignment in bytes, known whether or not its size is.
     pub(crate) fn flat_align(&self, t: TyId) -> Option<usize> {
         match self.arena.get(self.arena.resolve(t)) {
-            Ty::Product(ps) => ps.iter().try_fold(1, |a, (_, f)| Some(a.max(self.flat_align(*f)?))),
+            Ty::Product(ps, _) => ps.iter().try_fold(1, |a, (_, f)| Some(a.max(self.flat_align(*f)?))),
             Ty::Named { which: FLAT_ARRAYOF_INDEX, args } => match &args[..] {
                 [D::Type(f), _] => self.flat_align(*f),
                 _ => None,
@@ -677,10 +677,10 @@ impl Checker {
     /// known before a product's last, or as a sum's variant.
     pub(crate) fn flat_parts_wrong(&self, t: TyId) -> Option<&'static str> {
         match self.arena.get(self.arena.resolve(t)) {
-            Ty::Product(ps) if ps.iter().rev().skip(1).any(|(_, f)| !self.flat_sized(*f)) => {
+            Ty::Product(ps, _) if ps.iter().rev().skip(1).any(|(_, f)| !self.flat_sized(*f)) => {
                 Some("only a flat product's last part may be of a length not known: it runs to the end of the suffix")
             }
-            Ty::Sum(ps) if ps.iter().any(|(_, f)| !self.flat_sized(*f)) => Some("a flat sum's variant has a length of its own"),
+            Ty::Sum(ps, _) if ps.iter().any(|(_, f)| !self.flat_sized(*f)) => Some("a flat sum's variant has a length of its own"),
             _ => None,
         }
     }
@@ -700,7 +700,7 @@ impl Checker {
                 [_, D::Size(s)] => Some(s.clone()),
                 _ => None,
             },
-            Ty::Product(ps) => ps.last().and_then(|(_, f)| self.unsized_length(*f)),
+            Ty::Product(ps, _) => ps.last().and_then(|(_, f)| self.unsized_length(*f)),
             _ => None,
         }
     }
@@ -721,11 +721,11 @@ impl Checker {
                 let D::Type(f) = args[0] else { return t };
                 self.arena.ty(Ty::Named { which: FLAT_ARRAYOF_INDEX, args: vec![D::Type(f), D::Size(n)] })
             }
-            Ty::Product(mut ps) => {
+            Ty::Product(mut ps, r) => {
                 if let Some(last) = ps.last_mut() {
                     last.1 = self.with_unsized_length(last.1, n);
                 }
-                self.arena.ty(Ty::Product(ps))
+                self.arena.ty(Ty::Product(ps, r))
             }
             _ => t,
         }

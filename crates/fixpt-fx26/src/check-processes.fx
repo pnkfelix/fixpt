@@ -448,7 +448,7 @@
   (lambda (a b)
     (let ((one (product (1 (string->symbol "1")) (2 a)))
           (two (product (1 (string->symbol "2")) (2 b))))
-      (k-ty-new (ty-product (list one two))))))
+      (k-ty-new (ty-product (list one two) (r-frozen -1 #t))))))
 ;; A branch, of effect `e`, that transfers no control out of itself.
 (define k-par-ends (->* (kx k-eff) unit)
   (lambda (branch e)

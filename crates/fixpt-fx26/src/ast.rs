@@ -107,6 +107,11 @@ pub enum Region {
 }
 
 impl Region {
+    /// The region of a sum or product nothing placed: frozen data in the
+    /// heap, finite (`acyclic`), which is what `(product …)` and `(sum …)`
+    /// make.
+    pub const DATA: Region = Region::Frozen(None, true);
+
     /// `a ≤ b` for frozen data: the same, or finite data seen as possibly
     /// cyclic, in one place.
     pub fn frozen_le(a: Region, b: Region) -> bool {
@@ -579,13 +584,17 @@ pub enum Ty {
     /// `(mark-key T R)`: a continuation-mark key in region `R` for marks of
     /// type `T`.
     MarkKey(TyId, Region),
-    /// FX-91's `(productof (label T) …)`: an immutable record. Immutable, so
-    /// in no region, and making one is pure; at run time a frozen bloblet
-    /// with a field per label, in order.
-    Product(Vec<(Sym, TyId)>),
-    /// FX-91's `(sumof (tag T) …)`: an immutable tagged union; at run time
-    /// a frozen bloblet of the tag, as a symbol, and the value.
-    Sum(Vec<(Sym, TyId)>),
+    /// FX-91's `(productof (label T) … #:at R)`: an immutable record, at
+    /// run time a frozen bloblet with a field per label, in order. Immutable,
+    /// so its region is frozen data's: `acyclic`, the heap's, unless placed
+    /// (`(product …)` makes one there, and making it is pure), or `(acyclic
+    /// p)` for one `rproduct` made in place `p`, whose reading is an effect
+    /// on `p` (`docs/fx26.md`, "Sums and products in a place").
+    Product(Vec<(Sym, TyId)>, Region),
+    /// FX-91's `(sumof (tag T) … #:at R)`: an immutable tagged union; at
+    /// run time a frozen bloblet of the tag, as a symbol, and the value.
+    /// Its region as a product's.
+    Sum(Vec<(Sym, TyId)>, Region),
     /// `(narrayof T N R)`: a bloblet in region `R` with `N` fields, all of
     /// type `T`, read and written by index; `(arrayof T R)` is one of
     /// length `finite`, any (`TODO.md` §77, N5c).
@@ -1009,6 +1018,16 @@ pub enum BlobletOp {
     Make,
     /// `(rmake-bloblet r bytes e …)`: the same, in the region `r` names.
     RMake,
+    /// A sum or product, `args[1]`, made in the place `args[0]` names, at
+    /// its frozen data's region, `(acyclic p)`: what `(placing-in p e)`
+    /// makes of each construction it places (`Parser::placed`;
+    /// `docs/fx26.md`, "Sums and products in a place"). No form of the
+    /// program's: it is written `placed` where an expression is printed.
+    Placed,
+    /// The same, made as a field of one so made (`placed-field`): in the
+    /// heap if the type it is checked against is the heap's (`acyclic`, a
+    /// type with no `#:at`), as `Datum::InHeap` says; else in the place.
+    PlacedField,
     /// `(bloblet-ref b i)`.
     Ref(usize),
     /// `(bloblet-set! b i e)`.

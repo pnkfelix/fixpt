@@ -1207,6 +1207,9 @@ fn native_session_adapters_aborts_and_stack_maps() {
     // `rcons` made inline, in regions' chunks, under those collections too.
     let forms = s.checking(|c| c.read_in(FileId(0), include_str!("programs/native/region-cons.fx"))).expect("reads");
     assert_eq!(values_and_fallbacks(&mut s, &forms), (vec!["500100000".to_string()], vec![]), "region-cons");
+    // `placing-in`'s sums and products (`%region-make-frozen`) likewise.
+    let forms = s.checking(|c| c.read_in(FileId(0), include_str!("programs/native/region-made.fx"))).expect("reads");
+    assert_eq!(values_and_fallbacks(&mut s, &forms), (vec!["1342013440".to_string()], vec![]), "region-made");
     // Deep recursion, under those collections too.
     let forms = s.checking(|c| c.read_in(FileId(0), include_str!("programs/native/deep.fx"))).expect("reads");
     assert_eq!(values_and_fallbacks(&mut s, &forms), (vec!["500000500000".to_string()], vec![]), "deep");

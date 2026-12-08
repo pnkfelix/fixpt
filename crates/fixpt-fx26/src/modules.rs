@@ -1819,7 +1819,7 @@ impl Checker {
             Ty::Pair(a, b, _, _) => [*a, *b].into_iter().for_each(f),
             Ty::PromptTag { answer, payload, .. } => [*answer, *payload].into_iter().for_each(f),
             Ty::Composable { arg, answer, .. } => [*arg, *answer].into_iter().for_each(f),
-            Ty::Product(ps) | Ty::Sum(ps) => ps.iter().map(|(_, x)| *x).for_each(f),
+            Ty::Product(ps, _) | Ty::Sum(ps, _) => ps.iter().map(|(_, x)| *x).for_each(f),
             Ty::Named { args, .. } => args.iter().filter_map(arg).for_each(f),
             Ty::App { fun, args } => [*fun].into_iter().chain(args.iter().filter_map(arg)).for_each(f),
             Ty::Lam { body: D::Type(x) | D::Fun(x), .. } => f(*x),

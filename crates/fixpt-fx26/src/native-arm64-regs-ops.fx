@@ -532,12 +532,12 @@
 ;; `r` as field `k` of the bloblet of `total` fields at `x11` (`field_at`).
 (define ar-field-at (subr (maxeff ar-assembles spin) (int int int) unit)
   (lambda (r k total) (n-e (arm-str r n-x11 (* 8 (- (+ 1 total) k))))))
-;; `REGj` as field `j`, for `j` from `j` to `count` (`frozen`, `bloblet`).
-(define ar-reg-fields (subr (maxeff ar-assembles spin) (int int int) unit)
-  (lambda (j count total)
+;; `REGj` as field `k`, the next as `k + 1`, to `REGcount` (`frozen`, `bloblet`).
+(define ar-reg-fields (subr (maxeff ar-assembles spin) (int int int int) unit)
+  (lambda (j k count total)
     (if (> j count)
         #u
-        (begin (ar-field-at (ar-reg j) j total) (ar-reg-fields (+ j 1) count total)))))
+        (begin (ar-field-at (ar-reg j) k total) (ar-reg-fields (+ j 1) (+ k 1) count total)))))
 ;; The free values `REGj`… as a closure's, the `i`th first.
 (define ar-frees (subr (maxeff ar-assembles spin) (int int int int) unit)
   (lambda (j last i total)
@@ -601,22 +601,26 @@
                (ar-field-at (ar-reg count) n-closure-word total)
                (begin (ar-cell n-x15 word fields) (ar-field-at n-x15 n-closure-word total)))
            (ar-frees first last 0 total))))
-      ((string=? what "frozen")
-       (begin
-         (ar-bump-words (+ 1 count) #f slow)
-         (n-value n-x15 (+ (ar-header 0 count)
-                           (+ (arithmetic-shift 1 header-fields-frozen-lo)
-                              (arithmetic-shift 1 header-suffix-frozen-lo))))
-         (n-e (arm-add n-x15 n-x15 1))
-         (ar-bloblet-at count)
-         (ar-reg-fields 2 count count)))
+      ;; Or `region-frozen`, in the region in `REG1`, `REG2` its kind.
+      ((or (string=? what "frozen") (string=? what "region-frozen"))
+       (let* ((region? (string=? what "region-frozen"))
+              (first (if region? 3 2))
+              (total (- (+ count 2) first)))
+         (begin
+           (ar-bump-words (+ 1 total) region? slow)
+           (n-value n-x15 (+ (ar-header 0 total)
+                             (+ (arithmetic-shift 1 header-fields-frozen-lo)
+                                (arithmetic-shift 1 header-suffix-frozen-lo))))
+           (n-e (arm-add n-x15 n-x15 (ar-reg (- first 1))))
+           (ar-bloblet-at total)
+           (ar-reg-fields first 2 count total))))
       ((string=? what "bloblet")
        (begin
          (n-cbnz 1 slow)
          (ar-bump-words (+ 1 count) #f slow)
          (n-value n-x15 (ar-header kind-bloblet count))
          (ar-bloblet-at count)
-         (ar-reg-fields 2 count count)))
+         (ar-reg-fields 2 2 count count)))
       ((or (string=? what "rnew") (string=? what "box"))
        (let ((region? (string=? what "rnew")))
          (begin
@@ -858,6 +862,7 @@
                   (else "")))
            ((= count 3)
             (cond ((string=? p "%region-cons") "rcons")
+                  ((string=? p "%region-make-frozen") "region-frozen")
                   ((string=? p "%bloblet-set!") "field!")
                   ((and (<= count a-regs) (string=? p "%region-closure")) "region-closure")
                   ((string=? p "%make-frozen") "frozen")
@@ -867,6 +872,7 @@
             (cond ((and (>= count 2) (<= count a-regs) (string=? p "%region-closure"))
                    "region-closure")
                   ((and (>= count 1) (string=? p "%make-frozen")) "frozen")
+                  ((and (>= count 3) (string=? p "%region-make-frozen")) "region-frozen")
                   ((and (>= count 1) (string=? p "%make-bloblet")) "bloblet")
                   (else "")))))))))
 )))

@@ -97,7 +97,7 @@
           (tagcase d
             (datum-field (i) (f (f 1 10) i)) (datum-blobref-field (i) (f (f 1 11) i))
             (datum-layout (i) (f (f 1 12) i)) (datum-array (m s) (f (f (f 1 13) m) s))
-            (datum-fits (i) (f (f 1 14) i))))
+            (datum-fits (i) (f (f 1 14) i)) (datum-in-heap () (f 1 15))))
         (n-summary (s) (f 2 s))
         (n-conversion (c) (f 3 c))
         (n-apply-shares () 4) (n-frozen-define () 5) (n-plain-fx () 6)

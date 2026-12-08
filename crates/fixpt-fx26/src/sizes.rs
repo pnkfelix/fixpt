@@ -482,7 +482,7 @@ impl Checker {
                     self.size_walk(f, if frozen { pol } else { Polarity::Inv }, v, bad, seen);
                 }
             }
-            Ty::Product(ps) | Ty::Sum(ps) => {
+            Ty::Product(ps, _) | Ty::Sum(ps, _) => {
                 for (_, x) in ps {
                     self.size_walk(x, pol, v, bad, seen);
                 }

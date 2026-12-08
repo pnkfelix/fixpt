@@ -263,15 +263,15 @@ impl Checker {
                 let e = e?;
                 Ok(Desc::Named(n, Box::new(Desc::Pair(Box::new(e), Box::new(Desc::Name(n))))))
             }
-            Ty::Product(fields) if data => self.within(t, walk, |c, walk| {
+            Ty::Product(fields, _) if data => self.within(t, walk, |c, walk| {
                 let ds = fields.iter().map(|(l, f)| Ok((*l, c.key_desc(*f, whole, walk, span)?))).collect::<R<Vec<_>>>()?;
                 Ok(Desc::Fields(ds))
             }),
-            Ty::Product(fields) => self.within(t, walk, |c, walk| {
+            Ty::Product(fields, _) => self.within(t, walk, |c, walk| {
                 let ds = fields.iter().map(|(_, f)| c.key_desc(*f, whole, walk, span)).collect::<R<Vec<_>>>()?;
                 Ok(Desc::Product(ds))
             }),
-            Ty::Sum(arms) => self.within(t, walk, |c, walk| {
+            Ty::Sum(arms, _) => self.within(t, walk, |c, walk| {
                 let ds = arms.iter().map(|(tag, a)| Ok((*tag, c.key_desc(*a, whole, walk, span)?))).collect::<R<Vec<_>>>()?;
                 Ok(Desc::Sum(ds))
             }),

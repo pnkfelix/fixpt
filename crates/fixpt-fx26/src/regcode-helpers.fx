@@ -402,6 +402,18 @@
                              args env te r-exp r-prim)
                (r-done g tail)))
       (else y (r-decline)))))
+;; `placing-in`'s: place `p`, then sum or product `x` as `%make-frozen`'s
+;; operands, made there.
+(define r-made-in-place (->* (rgen exp exp renv cenv r-primer) unit)
+  (lambda (g p x env te r-prim)
+    (let ((made (lambda ((ops rargs))
+                  (r-prim g "%region-make-frozen" (the rargs (cons (a-e p) ops)) env te))))
+      (tagcase x
+        (e-sum (t v a b abk abkr)
+          (made (the rargs (cons (a-v (wcell-int 36)) (r-args-2 (a-v (wcell-symbol t)) (a-e v))))))
+        (e-product (fs a b abk abkr)
+          (made (the rargs (cons (a-v (wcell-int 37)) (r-field-args fs)))))
+        (else y (r-decline))))))
 (define r-bloblet-op (->* (rgen string int exps renv cenv r-exper r-primer) unit)
 (lambda (g op i args env te r-exp r-prim)
     (let ((all (r-exp-args args)))
@@ -409,6 +421,11 @@
                 (begin (r-exp g (car args) env te #f) (r-opn g rop-field (+ i 2))))
                (("make-bloblet") (r-prim g "%make-bloblet" all env te))
                (("rmake-bloblet") (r-prim g "%region-make-bloblet" all env te))
+               ;; `i`, a placed node's one datum's operand, if any: `datum-in-heap`'s.
+               (("placed" "placed-field")
+                (if (>= i 0)
+                    (r-exp g (car (cdr args)) env te #f)
+                    (r-made-in-place g (car args) (car (cdr args)) env te r-prim)))
                (("bloblet-set!")
                 (let* ((field (a-v (wcell-int (+ i 2))))
                        (ops (r-args-3 (a-e (car args)) field (a-e (car (cdr args))))))

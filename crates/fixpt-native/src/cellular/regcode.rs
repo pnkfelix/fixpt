@@ -648,17 +648,21 @@ impl Asm {
             }
             // A sum or a product (`%make-frozen`): `REG1` its kind, a fixnum,
             // whose bits are the header's kind as they are; its fields frozen.
-            "frozen" => {
-                let total = count;
-                self.bump_words(1 + total as u32, false, slow);
+            // Or `%region-make-frozen`'s, `region-frozen`, in the region in
+            // `REG1` (`rcons`'s way), `REG2` its kind, its fields the rest.
+            "frozen" | "region-frozen" => {
+                let region = what == "region-frozen";
+                let first = if region { 3 } else { 2 };
+                let total = count + 2 - first;
+                self.bump_words(1 + total as u32, region, slow);
                 let h = make_header(0, total, 0);
                 let h = fixpt_heap::layout::H_FIELDS_FROZEN.put(h, 1);
                 let h = fixpt_heap::layout::H_SUFFIX_FROZEN.put(h, 1);
                 self.es(&mov_imm64(X15, h));
-                self.e(add(X15, X15, 1));
+                self.e(add(X15, X15, reg(first - 1)));
                 self.bloblet_at(total);
-                for j in 2..=count {
-                    self.field_at(reg(j), j, total);
+                for j in first..=count {
+                    self.field_at(reg(j), j + 2 - first, total);
                 }
             }
             // A mutable bloblet of no suffix (`%make-bloblet`, `REG1` its
@@ -1428,6 +1432,7 @@ fn assemble_register_word_as(heap: &Heap, rw: Value, far: [i64; 2], long: bool) 
                     ("prim", 2) if prim_named(k(o(0)), "%region-new") => Some("rnew"),
                     ("prim", c) if c >= 2 && c <= REGS && prim_named(k(o(0)), "%region-closure") => Some("region-closure"),
                     ("prim", c) if c >= 1 && prim_named(k(o(0)), "%make-frozen") => Some("frozen"),
+                    ("prim", c) if c >= 3 && prim_named(k(o(0)), "%region-make-frozen") => Some("region-frozen"),
                     ("prim", c) if c >= 1 && prim_named(k(o(0)), "%make-bloblet") => Some("bloblet"),
                     ("lambda", _) if routine_n == const { routine("closure") } => Some("closure"),
                     _ => None,

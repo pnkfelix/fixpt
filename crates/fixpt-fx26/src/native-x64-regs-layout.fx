@@ -122,6 +122,7 @@
       ((585) "%fx26-bytes-u8-ref")
       ((589) "%fx26-str-length")
       ((590) "%fx26-str-ref")
+      ((655) "%region-make-frozen")
       (else ""))))
 
 ;; The number of the runtime primitive register code names `name`.
@@ -177,6 +178,7 @@
       (("%fx26-sub") 383)
       (("%fx26-int-less") 386)
       (("%fx26-int-eq") 387)
+      (("%region-make-frozen") 655)
       (else -1))))
 
 ;; Whether runtime primitive `p` never collects (`fixpt_runtime::never_collects`).

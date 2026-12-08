@@ -6,10 +6,11 @@
 //! collection copies what is live there to the end of the old semispace
 //! (the active one), Cheney's way, and empties it: everything live is
 //! promoted at once. Its roots are the usual ones, what the regions hold
-//! (scanned whole), and the dirty cards of the old space, the static area
-//! and the code area: a store that puts a young reference into any of them
-//! marks the card of the word written (`Heap::set_slot`, and each machine's
-//! own stores).
+//! (what was made in them since the last minor collection scanned whole,
+//! and the dirty cards of the rest), and the dirty cards of the old space,
+//! the static area and the code area: a store that puts a young reference
+//! into any of them marks the card of the word written (`Heap::set_slot`,
+//! and each machine's own stores).
 //!
 //! The areas older than the old space, collected less often than it or
 //! never (static ≫ code ≫ old ≫ nursery: the static area's mutable half,
@@ -235,7 +236,7 @@ impl Heap {
         let young = self.nursery_top - NURSERY_BASE;
         self.words_allocated += young as u64;
         let (lo, old_top) = (self.active, self.top);
-        let regions: Vec<(usize, usize)> = self.regions.ranges().collect();
+        let regions: Vec<(usize, usize, usize)> = self.regions.ranges_scanned().collect();
         // The first object promoted starts the card of the old top's last
         // word only if none starts there already.
         let last_card = match old_top > lo {
@@ -285,12 +286,26 @@ impl Heap {
                 *v = fwd!(*v);
             }
         }
-        // What the regions hold: scanned whole, since machine code fills
-        // what it allocates there without marking cards.
-        for (from, to) in regions {
-            let mut at = from;
-            while at < to {
-                at += Self::scan_one(mem, at, &mut c);
+        // What the regions hold. Each chunk (and large object) below how
+        // far the last minor collection scanned it refers to the nursery
+        // only where a store since did, through the write barrier, which
+        // marked its card: everything young then was promoted, and its
+        // objects never move. So only those cards, by the crossing map.
+        // Past it, what was made since, filled without marking cards (as
+        // machine code fills what it allocates, which is young in the
+        // nursery but old here): scanned whole, the crossing map told
+        // where each starts, and how far kept for the next.
+        for &(start, mark, fill) in &regions {
+            scan_dirty_cards(&mut self.cards, mem, &mut c, start, mark, None);
+            let mut last = match mark > start {
+                true if (1..=CARD_WORDS).contains(&(byte(c.crossing, (mark - 1) >> CARD_SHIFT) as usize)) => (mark - 1) >> CARD_SHIFT,
+                _ => usize::MAX,
+            };
+            let mut at = mark;
+            while at < fill {
+                let n = Self::scan_one(mem, at, &mut c);
+                cross_at(c.crossing, &mut last, at, n);
+                at += n;
             }
         }
         // The code area's dirty cards, and the old space's, each cleaned as
@@ -323,6 +338,10 @@ impl Heap {
         self.nursery_top = NURSERY_BASE;
         self.card_budget = super::card_budget_of(self.nursery_words);
         self.minor_count += 1;
+        // Each region's chunks scanned to their fill, for the next.
+        for (start, _, fill) in regions {
+            self.regions.scanned.insert(start, fill);
+        }
         self.words_copied += free as u64;
         self.minor_words_copied += free as u64;
         phase.copied(free as u64);
@@ -375,6 +394,11 @@ impl Heap {
         let tables = (super::TABLES_BASE, self.tables.top);
         for (lo, hi) in [(self.active, self.top), (super::STATIC_MUTABLE_BASE, self.static_top), tables, code[0], code[1]] {
             self.verify_remembered_in(lo, hi, |f, v| young(v) && byte(&self.cards, f >> CARD_SHIFT) == 0)?;
+        }
+        // The regions' chunks as far as a minor collection has scanned
+        // them, which the next scans only by their dirty cards.
+        for (start, mark, _) in self.regions.ranges_scanned() {
+            self.verify_remembered_in(start, mark, |f, v| young(v) && byte(&self.cards, f >> CARD_SHIFT) == 0)?;
         }
         let neither = |f: usize| byte(&self.cards, f >> CARD_SHIFT) == 0 && byte(&self.old_cards, (f >> CARD_SHIFT) - OLDER_CARD_0) == 0;
         for (lo, hi) in [tables, code[0], code[1]] {
@@ -691,6 +715,13 @@ fn cross(map: &mut fixpt_memmgmt::Words, last: &mut usize, at: usize, n: usize) 
     if at >= 2 * MAX_SEMI_WORDS && !super::in_static(at) {
         return;
     }
+    cross_at(map, last, at, n);
+}
+
+/// The same, wherever the object is: for a region's chunk too, which a
+/// minor collection tells as it scans it (`Heap::collect_minor`).
+#[inline(always)]
+fn cross_at(map: &mut fixpt_memmgmt::Words, last: &mut usize, at: usize, n: usize) {
     let card = at >> CARD_SHIFT;
     if card != *last {
         set_byte(map, card, (at & (CARD_WORDS - 1)) as u8 + 1);

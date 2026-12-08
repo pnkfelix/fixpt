@@ -168,7 +168,7 @@ impl Checker {
                     return Err(self.not_proof(scrutinee, p, "a proof takes apart only what was given here"));
                 }
                 let view = self.unfold_all(ty);
-                let Ty::Sum(variants) = self.arena.get(view).clone() else {
+                let Ty::Sum(variants, _) = self.arena.get(view).clone() else {
                     return Err(self.not_proof(scrutinee, p, "what is given here is not a sum"));
                 };
                 for arm in &arms {
@@ -190,7 +190,7 @@ impl Checker {
                         ArmBind::Value(v) => self.rebuild(inner, &Pos { var: *v, path: Vec::new() }, vt, true, p)?,
                         ArmBind::Fields(xs) => {
                             let vview = self.unfold_all(vt);
-                            let Ty::Product(fs) = self.arena.get(vview).clone() else {
+                            let Ty::Product(fs, _) = self.arena.get(vview).clone() else {
                                 return Err(self.not_proof(arm.body, p, "fields of something that is not a product"));
                             };
                             let inner = self.strip_conversions(inner);
@@ -216,7 +216,7 @@ impl Checker {
             }
             Exp::Product(gs) => {
                 let view = self.unfold_all(ty);
-                let Ty::Product(fs) = self.arena.get(view).clone() else {
+                let Ty::Product(fs, _) = self.arena.get(view).clone() else {
                     return Err(self.not_proof(e, p, "what is given here is not a product"));
                 };
                 if gs.len() != fs.len() || gs.iter().zip(&fs).any(|((g, _), (f, _))| g != f) {
@@ -326,8 +326,9 @@ impl Checker {
             (Ty::Ref(x, r), Ty::Ref(y, s)) | (Ty::Array(x, _, r), Ty::Array(y, _, s)) | (Ty::ICell(x, r), Ty::ICell(y, s)) => {
                 self.match_region(l, r, s, map) && self.match_ty(l, x, y, map, seen)
             }
-            (Ty::Product(ps), Ty::Product(qs)) | (Ty::Sum(ps), Ty::Sum(qs)) => {
-                ps.len() == qs.len()
+            (Ty::Product(ps, r), Ty::Product(qs, s)) | (Ty::Sum(ps, r), Ty::Sum(qs, s)) => {
+                self.match_region(l, r, s, map)
+                    && ps.len() == qs.len()
                     && ps.iter().zip(&qs).all(|((a, x), (b, y))| a == b && self.match_ty(l, *x, *y, map, seen))
             }
             (Ty::Subr { conv: c1, effect: e1, params: p1, result: r1, spec: s1 }, Ty::Subr { conv: c2, effect: e2, params: p2, result: r2, spec: s2 }) => {

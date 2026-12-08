@@ -129,8 +129,11 @@
   ;; argument, answer, effect, region
   (ty-comp int int k-eff k-region bool)
   (ty-markkey int k-region)
-  (ty-product k-parts)
-  (ty-sum k-parts)
+  ;; A product's and a sum's parts, and its region: frozen data's, `(r-frozen
+  ;; -1 #t)`, the heap's `acyclic`, unless placed (`#:at R`; `docs/fx26.md`,
+  ;; "Sums and products in a place").
+  (ty-product k-parts k-region)
+  (ty-sum k-parts k-region)
   (ty-array int k-size k-region)
   (ty-icell int k-region)
   ;; The place a region is allocated in, as a value: what `letrena` and
@@ -448,6 +451,13 @@
    (val k-dvar-kind (subr (maxeff (read @globals) spin (read @t)) (int) int))
    (val k-bound-of (subr (maxeff (alloc @t) (read @globals) spin (read @t)) (int) k-regions))
    (val k-outer-of (subr (maxeff (read @globals) spin (read @t)) (int) k-ids))
+   (val k-data-region k-region)
+   (val k-data-region? (subr pure (k-region) bool))
+   (val k-same-region? (subr pure (k-region k-region) bool))
+   (val k-data-le? (subr (maxeff (read @globals) spin (read @t)) (k-region k-region) bool))
+   (val k-data-ordered? (subr (maxeff (read @globals) spin (read @t)) (k-region k-region) bool))
+   (val k-data-join (subr (maxeff (read @globals) spin (read @t)) (k-region k-region) k-region))
+   (val k-data-meet (subr (maxeff (read @globals) spin (read @t)) (k-region k-region) k-region))
    (val k-data-var? (subr (maxeff (read @globals) spin (read @t)) (int) bool))
    (val k-flat-var? (subr (maxeff (read @globals) spin (read @t)) (int) bool))
    (val k-find-sub (subr (maxeff (read @globals) spin) (string string int) int))
