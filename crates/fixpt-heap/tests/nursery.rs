@@ -237,19 +237,3 @@ fn an_arenas_scanned_objects_are_found_by_their_cards() {
     h.verify().unwrap();
     h.region_exit(r);
 }
-
-/// The verifier knows that much of an arena: a young value put into an
-/// object a minor collection has scanned, with no barrier, is a missed
-/// store.
-#[test]
-#[should_panic(expected = "the write barrier missed a store")]
-fn an_arenas_store_without_the_barrier_is_caught() {
-    let mut h = heap();
-    let r = h.region_enter();
-    let v = h.in_region(r, |h| h.make_vector(10, Value::NULL));
-    let mut none: [Value; 0] = [];
-    h.collect_due(&mut [&mut none]);
-    let young = list(&mut h, 3);
-    h.obj_set_word(v, 4, young.raw());
-    h.collect_due(&mut [&mut none]);
-}

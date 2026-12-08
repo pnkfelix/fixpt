@@ -4634,4 +4634,23 @@ mod gen_tests {
         h.set_car(other, young);
         assert_eq!(young::card_marked(&h, h.ix(other)), false);
     }
+
+    /// The verifier knows that much of an arena (`TODO.md` §340, 6): a
+    /// young value put into an object a minor collection has scanned, with
+    /// no barrier, is a missed store.
+    #[test]
+    #[should_panic(expected = "the write barrier missed a store")]
+    fn an_arenas_store_without_the_barrier_is_caught() {
+        let mut h = Heap::new();
+        h.set_nursery(4096);
+        h.verify_barrier = true;
+        let r = h.region_enter();
+        let v = h.in_region(r, |h| h.make_vector(10, Value::NULL));
+        let mut none: [Value; 0] = [];
+        h.collect_due(&mut [&mut none]);
+        let young = h.cons(Value::fixnum(1), Value::NULL);
+        let at = h.payload_base(v) + 4;
+        h.set_word(at, young.raw());
+        h.collect_due(&mut [&mut none]);
+    }
 }
