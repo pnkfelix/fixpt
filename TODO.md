@@ -10830,6 +10830,15 @@ type had no region, so it was the heap's, always.
    taking the place. Sugar for (1) and (3). Meanwhile a procedural macro
    does it (the user's, 2026-12-08: "maybe with our own new procedural
    macro"): `procedural/placed-datatype.fx`.
-5. **Native code's `%region-make-frozen` in line**, as `rcons`'s is (an
-   arena's bump allocation), rather than a call of the runtime's
-   primitive. Measured before it is done.
+5. ~~**Native code's `%region-make-frozen` in line**~~ — done
+   2026-12-08 (the user's: "Inline native allocation"): in the region's
+   current chunk as `rcons`'s, else the call-out, in all eight generators
+   of machine code (register code's `region-frozen`, Rust's and FX-26's,
+   x86_64 and arm64; the direct ones', `%make-frozen`'s with the region's
+   slot). Measured first: a 100-cell list in a fresh arena, 200 000 times,
+   2.4 s against 0.20 s in the heap (the call-out, `make_frozen` and
+   `set_bloblet_slot` the profile's top); after, 0.23–0.24 s on each of
+   the four x86_64 machines of register code (the rest a fresh chunk each
+   round). `programs/native/region-made.fx` under collections
+   (`tests/direct.rs`). A product of more than six fields still calls out
+   (eight operands at most, as `%region-closure`'s).

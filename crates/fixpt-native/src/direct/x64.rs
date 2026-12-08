@@ -2025,29 +2025,39 @@ impl Compiling<'_> {
                         a.e(lea(RESULT, m(X11, (8 * (1 + total) + fixpt_heap::value::TAG_BLOBLET as usize) as i32)));
                         a.jmp(done);
                     }
-                    // A sum or product (`%make-frozen`).
+                    // A sum or product (`%make-frozen`, `r1` its kind); or
+                    // `%region-make-frozen`'s, in the region in `r1` as
+                    // `rcons`'s, `r2` its kind, its fields the rest.
                     if let Callout::Prim { p, n } = c
-                        && fixpt_runtime::PRIMITIVES[p].name == "%make-frozen"
-                        && (2..=fixpt_heap::layout::regcode::REGS).contains(&n)
+                        && let name @ ("%make-frozen" | "%region-make-frozen") = fixpt_runtime::PRIMITIVES[p].name
+                        && let region = name == "%region-make-frozen"
+                        && let (kr, first) = if region { (r2, 3) } else { (r1, 2) }
+                        && (first..=fixpt_heap::layout::regcode::REGS).contains(&n)
                     {
                         use fixpt_heap::layout::{H_FIELDS_FROZEN, H_SUFFIX_FROZEN, kind};
-                        let total = n;
+                        let total = n + 2 - first;
                         let (sum_k, product_k) = (const { kind("sum") }, const { kind("product") });
                         let header = |kd: u8| H_SUFFIX_FROZEN.put(H_FIELDS_FROZEN.put(fixpt_heap::value::make_header(kd, total, 0), 1), 1);
                         let (sum, kinded) = (a.label(), a.label());
-                        a.cmp_k(r1, Value::fixnum(sum_k as i64).raw());
+                        a.cmp_k(kr, Value::fixnum(sum_k as i64).raw());
                         a.jcc(Cond::E, sum);
-                        a.cmp_k(r1, Value::fixnum(product_k as i64).raw());
+                        a.cmp_k(kr, Value::fixnum(product_k as i64).raw());
                         a.jcc(Cond::Ne, slow);
                         a.imm(X17, header(product_k));
                         a.jmp(kinded);
                         a.bind(sum);
                         a.imm(X17, header(sum_k));
                         a.bind(kinded);
-                        bump(&mut a, 1 + total as i32);
+                        if region {
+                            region_slot(&mut a);
+                            a.e(lea(X16, m(X14, 1 + total as i32)));
+                            region_room(&mut a);
+                        } else {
+                            bump(&mut a, 1 + total as i32);
+                        }
                         a.e(store(m(X11, 0), X17));
-                        for j in 2..=n {
-                            a.store_reg(m(X11, 8 * (1 + total - j) as i32), j, X17);
+                        for j in first..=n {
+                            a.store_reg(m(X11, 8 * (1 + total - (j + 2 - first)) as i32), j, X17);
                         }
                         let t = fixpt_heap::layout::T_DISTANCE.put(fixpt_heap::value::TAG_TRAILER, total as u64);
                         a.imm(X15, t);

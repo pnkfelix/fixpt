@@ -95,6 +95,7 @@ pub(super) fn inline_prim(p: usize, count: usize) -> Option<&'static str> {
         (2, "%region-new") => Some("rnew"),
         (_, "%region-closure") if count >= 2 && count <= REGS => Some("region-closure"),
         (_, "%make-frozen") if count >= 1 => Some("frozen"),
+        (_, "%region-make-frozen") if count >= 3 && count <= REGS => Some("region-frozen"),
         (_, "%make-bloblet") if count >= 1 => Some("bloblet"),
         _ => None,
     }
@@ -771,17 +772,21 @@ impl Asm {
             }
             // A sum or a product (`%make-frozen`): `REG1` its kind, a fixnum,
             // whose bits are the header's kind as they are; its fields frozen.
-            "frozen" => {
-                let total = count;
-                self.bump_words(1 + total as u32, false, slow);
+            // Or `%region-make-frozen`'s, `region-frozen`, in the region in
+            // `REG1` (`rcons`'s way), `REG2` its kind, its fields the rest.
+            "frozen" | "region-frozen" => {
+                let region = what == "region-frozen";
+                let (kind, first) = if region { (r2, 3) } else { (r1, 2) };
+                let total = count + 2 - first;
+                self.bump_words(1 + total as u32, region, slow);
                 let h = make_header(0, total, 0);
                 let h = fixpt_heap::layout::H_FIELDS_FROZEN.put(h, 1);
                 let h = fixpt_heap::layout::H_SUFFIX_FROZEN.put(h, 1);
                 self.e(mov_imm(T, h));
-                self.e(add(T, r1));
+                self.e(add(T, kind));
                 self.bloblet_at(total);
-                for j in 2..=count {
-                    self.reg_field_at(j, j, total);
+                for j in first..=count {
+                    self.reg_field_at(j, j + 2 - first, total);
                 }
                 self.bloblet_done(total);
             }
@@ -1641,6 +1646,7 @@ pub(crate) const NAMED_PRIMITIVES: &[&str] = &[
     "%fx26-box?", "%fx26-sum?", "%fx26-product?", "%fx26-procedure?", "%fx26-char-in?", "string=?", "modulo",
     "%make-box", "%region-new", "%region-closure", "%make-frozen", "%make-bloblet",
     "%fx26-quotient", "%fx26-mul", "%fx26-arithmetic-shift", "%fx26-add", "%fx26-sub", "%fx26-int-less", "%fx26-int-eq",
+    "%region-make-frozen",
 ];
 
 /// What the compiler of register code written in FX-26

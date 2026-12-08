@@ -246,6 +246,8 @@
             (val df-byte-int-set (subr da-assembles (int int int int) unit))
             (val df-shape-fast (subr da-assembles (string int) bool))
             (val df-bump (subr da-assembles (int int) unit))
+            (val df-region-slot (subr da-assembles (int) unit))
+            (val df-region-room (subr da-assembles (int) unit))
             (val df-alloc (subr da-assembles (string int int int) unit))))
 
 ;;; ------------------------------------------------------------ the procedure

@@ -3660,30 +3660,44 @@ impl Compiling<'_> {
                     // A sum or product (`%make-frozen`, `x1` its kind, else the
                     // call-out), from the free space likewise:
                     // its header, frozen fields and suffix; its fields from
-                    // `x2`…; its trailer (`Heap::make_frozen`'s layout).
+                    // `x2`…; its trailer (`Heap::make_frozen`'s layout). Or
+                    // `%region-make-frozen`'s, in the region in `x1` as
+                    // `rcons`'s, `x2` its kind, its fields from `x3`.
                     if let Callout::Prim { p, n } = c
-                        && fixpt_runtime::PRIMITIVES[p].name == "%make-frozen"
-                        && (2..=fixpt_heap::layout::regcode::REGS).contains(&n)
+                        && let name @ ("%make-frozen" | "%region-make-frozen") = fixpt_runtime::PRIMITIVES[p].name
+                        && let region = name == "%region-make-frozen"
+                        && let (kr, first) = if region { (2, 3) } else { (1, 2) }
+                        && (first..=fixpt_heap::layout::regcode::REGS).contains(&n)
                     {
                         use fixpt_heap::layout::{H_FIELDS_FROZEN, H_SUFFIX_FROZEN, kind};
-                        let total = n;
+                        let total = n + 2 - first;
                         let (sum_k, product_k) = (const { kind("sum") }, const { kind("product") });
                         let header = |k: u8| H_SUFFIX_FROZEN.put(H_FIELDS_FROZEN.put(fixpt_heap::value::make_header(k, total, 0), 1), 1);
                         let (sum, kinded) = (a.label(), a.label());
                         a.es(&mov_imm64(X15, Value::fixnum(sum_k as i64).raw()));
-                        a.e(cmp(1, X15));
+                        a.e(cmp(kr, X15));
                         a.to(sum, Fix::If(Cond::Eq));
                         a.es(&mov_imm64(X15, Value::fixnum(product_k as i64).raw()));
-                        a.e(cmp(1, X15));
+                        a.e(cmp(kr, X15));
                         a.to(slow, Fix::If(Cond::Ne));
                         a.es(&mov_imm64(X17, header(product_k)));
                         a.to(kinded, Fix::B);
                         a.bind(sum);
                         a.es(&mov_imm64(X17, header(sum_k)));
                         a.bind(kinded);
-                        a.e(ldr(X13, ST, st_off(offset_of!(DState, top))));
-                        a.e(ldr(X14, X13, 0));
-                        a.e(ldr(X15, ST, st_off(offset_of!(DState, alloc_limit))));
+                        if region {
+                            a.e(tst_low(1, 3));
+                            a.to(slow, Fix::If(Cond::Ne));
+                            a.e(cmp_imm(1, 8 * fixpt_heap::heap::REGION_SLOTS as u32));
+                            a.to(slow, Fix::If(Cond::Hs));
+                            a.e(ldr(X13, ST, st_off(offset_of!(DState, region_table))));
+                            a.e(add_lsl(X13, X13, 1, 1));
+                            a.e(ldp(X14, X15, X13, 0));
+                        } else {
+                            a.e(ldr(X13, ST, st_off(offset_of!(DState, top))));
+                            a.e(ldr(X14, X13, 0));
+                            a.e(ldr(X15, ST, st_off(offset_of!(DState, alloc_limit))));
+                        }
                         a.e(add_imm(X16, X14, 1 + total as u32));
                         a.e(cmp(X16, X15));
                         a.to(slow, Fix::If(Cond::Hi));
@@ -3691,8 +3705,8 @@ impl Compiling<'_> {
                         a.e(add_lsl(X11, X9, X14, 3));
                         a.e(str(X16, X13, 0));
                         a.e(str(X17, X11, 0));
-                        for j in 2..=n {
-                            a.e(str(j as Reg, X11, 8 * (1 + total - j) as u32));
+                        for j in first..=n {
+                            a.e(str(j as Reg, X11, 8 * (1 + total - (j + 2 - first)) as u32));
                         }
                         let t = fixpt_heap::layout::T_DISTANCE.put(fixpt_heap::value::TAG_TRAILER, total as u64);
                         a.es(&mov_imm64(X15, t));

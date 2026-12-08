@@ -245,7 +245,7 @@
             (val rg-bloblet-done (subr (maxeff x-assembles spin) (int) unit))
             (val rg-field-at (subr (maxeff x-assembles spin) (int int int) unit))
             (val rg-reg-field-at (subr (maxeff x-assembles spin) (int int int) unit))
-            (val rg-reg-fields (subr (maxeff x-assembles spin) (int int int) unit))
+            (val rg-reg-fields (subr (maxeff x-assembles spin) (int int int int) unit))
             (val rg-frees (subr (maxeff x-assembles spin) (int int int int) unit))
             (val rg-yes-no (subr (maxeff x-assembles spin) (int int int) unit))
             (val rg-two-fixnums (subr (maxeff x-assembles spin) (int) unit))

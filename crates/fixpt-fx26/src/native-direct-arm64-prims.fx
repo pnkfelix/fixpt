@@ -559,12 +559,16 @@
             (ada-sto d-x16 d-x13 0)
             (ada-imm d-x15 (ada-header d-kind-bloblet arity 0))
             (ada-sto d-x15 d-x11 0)
-            (adq-fields-from 2 arity arity)
+            (adq-fields-from 2 2 arity arity)
             (adq-bloblet-done arity done))
           #u)
-      ;; A sum or product (`%make-frozen`).
+      ;; A sum or product (`%make-frozen`), or one in a region's chunk
+      ;; (`%region-make-frozen`).
       (if (and (string=? pname "%make-frozen") (>= arity 2) (<= arity d-regs))
-          (adq-frozen arity slow done)
+          (adq-frozen arity #f slow done)
+          #u)
+      (if (and (string=? pname "%region-make-frozen") (>= arity 3) (<= arity d-regs))
+          (adq-frozen arity #t slow done)
           #u)
       (if (= kind d-co-cons)
           (begin
@@ -694,11 +698,12 @@
         (ada-b done)))))
 
 ;; Fields `x2`…`xn` of the bloblet of `total` fields at X11.
-(define adq-fields-from (subr da-assembles (int int int) unit)
-  (lambda (j n total)
+(define adq-fields-from (subr da-assembles (int int int int) unit)
+  (lambda (j k n total)
     (if (> j n)
         #u
-        (begin (ada-sto j d-x11 (* 8 (- (+ 1 total) j))) (adq-fields-from (+ j 1) n total)))))
+        (begin (ada-sto j d-x11 (* 8 (- (+ 1 total) k)))
+               (adq-fields-from (+ j 1) (+ k 1) n total)))))
 ;; Its trailer, and `RESULT` the bloblet.
 (define adq-bloblet-done (subr da-assembles (int int) unit)
   (lambda (total done)
@@ -724,31 +729,35 @@
                          (ada-e (arm-sub-imm d-result d-result 8)))))
       (ada-b done))))
 
-;; A sum or product (`%make-frozen`, `x1` its kind) of `total` fields: its
-;; header, frozen fields and suffix; its fields from `x2`…; its trailer.
+;; A sum or product (`%make-frozen`, `x1` its kind) of `n` fields: its
+;; header, frozen fields and suffix; its fields from `x2`…; its trailer. Or,
+;; `region?`, `%region-make-frozen`'s, in the region in `x1` as `rcons`'s,
+;; `x2` its kind, its fields from `x3`.
 (define adq-frozen-header (subr pure (int int) int)
   (lambda (kind total)
     (+ (ada-header kind total 0)
        (+ (arithmetic-shift 1 d-h-fields-frozen-lo) (arithmetic-shift 1 d-h-suffix-frozen-lo)))))
-(define adq-frozen (subr da-assembles (int int int) unit)
-  (lambda (total slow done)
-    (let* ((sum (ada-label)) (kinded (ada-label)))
+(define adq-frozen (subr da-assembles (int bool int int) unit)
+  (lambda (n region? slow done)
+    (let* ((sum (ada-label)) (kinded (ada-label))
+           (kr (if region? 2 1)) (first (+ kr 1)) (total (- (+ n 2) first)))
       (begin
         (ada-imm d-x15 (ada-fixnum d-kind-sum))
-        (ada-e (arm-cmp 1 d-x15))
+        (ada-e (arm-cmp kr d-x15))
         (ada-bc ada-c-eq sum)
         (ada-imm d-x15 (ada-fixnum d-kind-product))
-        (ada-e (arm-cmp 1 d-x15))
+        (ada-e (arm-cmp kr d-x15))
         (ada-bc ada-c-ne slow)
         (ada-imm d-x17 (adq-frozen-header d-kind-product total))
         (ada-b kinded)
         (ada-bind sum)
         (ada-imm d-x17 (adq-frozen-header d-kind-sum total))
         (ada-bind kinded)
-        (adq-bump (+ 1 total) slow)
-        (ada-sto d-x16 d-x13 0)
+        (if region? (adq-region-slot slow) (adq-heap-slot))
+        (ada-e (arm-add-imm d-x16 d-x14 (+ 1 total)))
+        (adq-room slow)
         (ada-sto d-x17 d-x11 0)
-        (adq-fields-from 2 total total)
+        (adq-fields-from first 2 n total)
         (adq-bloblet-done total done)))))
 
 ;; Field `x2` (8k) of the bloblet in `x1` in range, 2 ≤ k ≤ F, its

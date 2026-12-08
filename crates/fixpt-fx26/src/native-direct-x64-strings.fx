@@ -1,6 +1,6 @@
 ;;; The native convention's compiler to x86_64 written in FX-26: the
 ;;; primitives of strings and characters (`string=?`, `string-ref`, the
-;;; character tests), each the instructions of `procedure_x64`'s own
+;;; character tests) and `int`'s bit operations, each the instructions of `procedure_x64`'s own
 ;;; (`fixpt-native/src/direct/x64.rs`). Apart from
 ;;; `native-direct-x64-prims.fx` since 2026-10-31 (`TODO.md` §188), which
 ;;; makes it of the modules it is given and gives on all it defines.
@@ -141,4 +141,21 @@
         (da-jmp end)
         (da-bind no)
         (da-imm d-result d-false)
-        (da-bind end))))))))
+        (da-bind end)))))
+
+;; `int`'s bit operations of fixnums, REG1 and REG2 (in RDI and RSI).
+(define dq-bitwise (subr da-assembles (string int int int) unit)
+  (lambda (name n slow done)
+    (begin
+      (if (= n 2)
+          (begin (da-mov d-x13 d-rdi)
+                 (da-e (x86-alu da-or d-x13 d-rsi))
+                 (da-e (x86-test-imm d-x13 7)))
+          (da-e (x86-test-imm d-rdi 7)))
+      (da-jcc da-c-ne slow)
+      (da-mov d-result d-rdi)
+      (cond ((string=? name "%fx26-bitwise-and") (da-e (x86-alu da-and d-result d-rsi)))
+            ((string=? name "%fx26-bitwise-ior") (da-e (x86-alu da-or d-result d-rsi)))
+            ((string=? name "%fx26-bitwise-xor") (da-e (x86-alu da-xor d-result d-rsi)))
+            (else (begin (da-e (x86-neg d-result)) (da-e (x86-alu-imm da-sub d-result 8)))))
+      (da-jmp done)))))))
