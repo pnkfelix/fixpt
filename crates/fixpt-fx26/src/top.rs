@@ -3148,7 +3148,7 @@ pub const KEYWORDS: &[&str] = &[
     "bloblet", "fields", "frozen", "arrayof", "icell", "await", "define-rec", "letrena", "letreap", "rlambda", "quote", "productof", "sumof", "product", "tupleof", "tuple", "extract", "sum", "tagcase", "module", "moduleof", "with", "select", "load-module", "import",
     "define-datatype", "make-bloblet", "bloblet-ref", "bloblet-set!", "bloblet-freeze", "bloblet-byte",
     "bloblet-set-byte!", "bloblet-bytes", "rmake-bloblet", "dlambda", "=>",
-    "blobref-at", "blobref+", "blobref-owner", "blobref-offset", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!", "rdata",
+    "blobref-at", "blobref+", "blobref-owner", "blobref-offset", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!", "placing-in",
     "vlambda", "stage", "session-check", "session-commit!", "typecase", "reify-type", "reify-effect", "reify-region",
     "confirm-length", "confirm-nat", "convention", "extend", "load-input", "quasiquote", "letregion", "letfreeze",
     "spawn", "spawn-monitored", "send", "receive", "self", "par", "race", "attempt", "attempt-within", "pselect",

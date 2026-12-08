@@ -2922,7 +2922,7 @@ impl Verifier<'_> {
                 };
                 let pname = fixpt_runtime::PRIMITIVES.get(ops[0].as_fixnum() as usize).map_or("?", |d| d.name);
                 let n = ops[1].as_fixnum() as usize;
-                if !matches!(pname, "%make-frozen" | "%make-bloblet" | "%region-make-bloblet") || n == 0 {
+                if !matches!(pname, "%make-frozen" | "%make-bloblet" | "%region-make-bloblet" | "%region-make-frozen") || n == 0 {
                     self.out.failed.push(format!("{at}: data said made by {pname}"));
                     return Err(());
                 }
@@ -2931,6 +2931,28 @@ impl Verifier<'_> {
                     vals.push(self.pop(s, at)?);
                 }
                 vals.reverse();
+                // Made in a place (`placing-in`'s, `( place kind v … -- d )`):
+                // at that place's frozen data, as `Checker::synth_placed`
+                // types it, the place allocated in; then made as in the heap.
+                if pname == "%region-make-frozen" {
+                    let place = vals.remove(0);
+                    let Some(Ty::Place(g)) = self.ty_of(&place) else {
+                        self.out.failed.push(format!("{at}: data placed in no place"));
+                        return Err(());
+                    };
+                    let to = match g {
+                        crate::ast::Region::Var(p) => crate::ast::Region::Frozen(Some(p), true),
+                        _ => crate::ast::Region::DATA,
+                    };
+                    match self.c.arena.get(self.c.arena.resolve(t)) {
+                        Ty::Sum(_, r) | Ty::Product(_, r) if *r == to => {}
+                        _ => {
+                            self.out.failed.push(format!("{at}: data placed as a {}", self.show(t)));
+                            return Err(());
+                        }
+                    }
+                    self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Alloc(g)));
+                }
                 if matches!(self.c.arena.get(self.c.arena.resolve(own)), Ty::Bloblet { .. }) {
                     return self.bloblet_made(&vals, own, at).map(|()| {
                         self.push_made(s, Some(own), None);
@@ -3265,32 +3287,6 @@ impl Verifier<'_> {
                         self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Alloc(region)));
                         self.region_closures.push(made.clone());
                         self.push_made(s, ty, Some(made));
-                    }
-                    // `rdata`'s, `( place v -- v' )`: sum or product `v`
-                    // copied into the place, at its frozen data's region
-                    // (the heap's, `acyclic`, for none), as
-                    // `Checker::synth_rdata` types it; allocating there.
-                    "%region-data" => {
-                        let (v, place) = (self.pop(s, at)?, self.pop(s, at)?);
-                        let Some(Ty::Place(g)) = self.ty_of(&place) else {
-                            self.out.failed.push(format!("{at}: data placed in no place"));
-                            return Err(());
-                        };
-                        let to = match g {
-                            crate::ast::Region::Var(p) => crate::ast::Region::Frozen(Some(p), true),
-                            _ => crate::ast::Region::DATA,
-                        };
-                        let t = match v.ty.map(|t| self.c.arena.get(self.c.arena.resolve(t)).clone()) {
-                            Some(Ty::Sum(ps, _)) => Ty::Sum(ps, to),
-                            Some(Ty::Product(ps, _)) => Ty::Product(ps, to),
-                            _ => {
-                                self.out.failed.push(format!("{at}: placed data of no sum or product"));
-                                return Err(());
-                            }
-                        };
-                        let t = self.c.arena.ty(t);
-                        self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Alloc(g)));
-                        self.push_made(s, Some(t), None);
                     }
                     // `( v place -- v )`: left, keeping the body's value.
                     "%region-exit" => {

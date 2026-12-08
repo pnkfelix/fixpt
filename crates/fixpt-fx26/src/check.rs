@@ -1226,6 +1226,9 @@ pub enum Datum {
     Array { n: i64, size: usize },
     /// The bytes a new blobref's flat takes.
     Fits(usize),
+    /// A field `placing-in` would make in its place (`BlobletOp::PlacedField`)
+    /// made in the heap: the type it is checked against is the heap's.
+    InHeap,
 }
 
 impl Datum {
@@ -1235,6 +1238,7 @@ impl Datum {
         match self {
             Datum::Field(i) | Datum::BlobrefField(i) | Datum::Layout(i) | Datum::Fits(i) => i as i64,
             Datum::Array { n, size } => fixpt_heap::layout::array_operand(n, size as i64),
+            Datum::InHeap => 0,
         }
     }
 }
@@ -6392,13 +6396,26 @@ impl Checker {
     }
 
     // --------------------------------------------------------------- bloblets
-    /// `(rdata p e)`: sum or product `e` made in place `p`, at `(acyclic p)`
-    /// (the heap's frozen data, for the heap), allocating in `p`. Checked
-    /// against a sum or product, `e` is checked against it, and is made of
-    /// its parts.
-    fn synth_rdata(&mut self, e: ExpId, args: &[ExpId], expected: Option<TyId>) -> R<(TyId, Effect)> {
+    /// A sum or product `e` made in place `p` (`BlobletOp::Placed`, which
+    /// `placing-in` makes), at `(acyclic p)` (the heap's frozen data, for the
+    /// heap), allocating in `p`. Checked against a sum or product, `e` is
+    /// checked against it, and is made of its parts.
+    ///
+    /// A field so made (`field`, `BlobletOp::PlacedField`) checked against a
+    /// sum or product of the heap's, `acyclic`, is made in the heap instead,
+    /// as its type says (`Datum::InHeap`).
+    fn synth_placed(&mut self, e: ExpId, args: &[ExpId], expected: Option<TyId>, field: bool) -> R<(TyId, Effect)> {
         let [p, x] = args else { unreachable!("parsed") };
         let (pt, mut eff) = self.synth(*p)?;
+        let in_heap = expected.map(|t| self.arena.resolve(t)).filter(|t| {
+            field && matches!(self.arena.get(*t), Ty::Sum(_, r) | Ty::Product(_, r) if *r == Region::DATA)
+        });
+        if let Some(t) = in_heap {
+            self.facts.datum.insert(e, Datum::InHeap);
+            eff = eff.union(&self.check(*x, t)?);
+            let eff = self.mask(e, &eff, t);
+            return Ok((t, eff));
+        }
         let Ty::Place(g) = self.arena.get(pt).clone() else {
             return Err(FxError::at(self.arena.span_of(*p), format!("a place is expected here, and this is a {}", self.show_ty(pt))));
         };
@@ -6492,8 +6509,8 @@ impl Checker {
             let eff = self.mask(e, &eff, t);
             return Ok((t, eff));
         }
-        if op == BlobletOp::RData {
-            return self.synth_rdata(e, args, expected);
+        if matches!(op, BlobletOp::Placed | BlobletOp::PlacedField) {
+            return self.synth_placed(e, args, expected, op == BlobletOp::PlacedField);
         }
         if matches!(
             op,
@@ -6520,7 +6537,7 @@ impl Checker {
             })
         };
         let t = match op {
-            BlobletOp::Make | BlobletOp::RMake | BlobletOp::RData => unreachable!(),
+            BlobletOp::Make | BlobletOp::RMake | BlobletOp::Placed | BlobletOp::PlacedField => unreachable!(),
             BlobletOp::RefAt
             | BlobletOp::RefAdd
             | BlobletOp::RefOwner

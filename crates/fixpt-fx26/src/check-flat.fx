@@ -147,7 +147,8 @@
             ((= w 0) (k-ty-new (ty-sum parts (r-frozen -1 #t))))
             (else
              (k-ty-new (ty-named k-flat-keyed-gen
-                                 (list (dz (k-size-lit w)) (dt (k-ty-new (ty-sum parts (r-frozen -1 #t))))))))))))
+                                 (list (dz (k-size-lit w))
+                                       (dt (k-ty-new (ty-sum parts (r-frozen -1 #t))))))))))))
 ;; What is wrong with flat `t`'s parts, "" if nothing (`Checker::flat_parts_wrong`).
 (define k-flat-parts-wrong (->* (int) string)
   (lambda (t)

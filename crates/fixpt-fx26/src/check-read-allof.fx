@@ -103,7 +103,8 @@
                                  "labels, in order, at one region, and a " (k-show-ty p0) " and a "
                                  (string-append (k-show-ty other) " are not"))
                          s)
-                (k-ty-new (ty-product (k-allof-fields ms (k-product-parts p0) 1 s) (k-product-region p0)))))))))
+                (k-ty-new (ty-product (k-allof-fields ms (k-product-parts p0) 1 s)
+                                      (k-product-region p0)))))))))
 ;; From the field `i`th (from 1) of `fs`, the first product's, each field of
 ;; the products `ms`.
 (define k-allof-fields (->* (k-ids k-parts int syn) k-parts)

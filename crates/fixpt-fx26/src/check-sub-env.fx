@@ -293,8 +293,10 @@
               (ty-void () #t)
               (ty-var (v) (and (k-data-var? v) (k-data-here? place (k-data-var-place v))))
               ;; Never written, whatever its region: data where its place is.
-              (ty-product (ps prg) (and (k-data-here? place (k-data-place prg)) (k-data-parts ps seen place)))
-              (ty-sum (ps prg) (and (k-data-here? place (k-data-place prg)) (k-data-parts ps seen place)))
+              (ty-product (ps prg)
+                (and (k-data-here? place (k-data-place prg)) (k-data-parts ps seen place)))
+              (ty-sum (ps prg)
+                (and (k-data-here? place (k-data-place prg)) (k-data-parts ps seen place)))
               (ty-nil () #t)
               (ty-union (ms) (k-data-list ms seen place))
               (ty-allof (ms) (k-data-list ms seen place))

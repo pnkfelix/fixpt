@@ -3,4 +3,4 @@
   (lambda (n)
     (letrena r
       (let ((g (the (subr pure ((sumof (#:some int))) int) (lambda (s) (tagcase s (#:some k k))))))
-        (g (rdata r (sum #:some n)))))))
+        (g (placing-in r (sum #:some n)))))))

@@ -10794,7 +10794,7 @@ writes spilling from memory, order and ranges, secondary indexes, columns.
 Later if asked: merging some layers, Bloom filters per layer, a version key
 of the program's own (meanwhile in the path or the key, said in `fx26.md`).
 
-## 340. Sums and products in a place: `#:at`, and `rdata` (the user's, 2026-12-08: "Let's see if you can drive this, but maybe leave out the placed data type part")
+## 340. Sums and products in a place: `#:at`, and `placing-in` (the user's, 2026-12-08: "Let's see if you can drive this, but maybe leave out the placed data type part")
 
 To use places and arenas for data a program defines: a sum's or product's
 type had no region, so it was the heap's, always.
@@ -10806,14 +10806,30 @@ type had no region, so it was the heap's, always.
    masking keep a list's; `extract` and `tagcase` read the region; joins,
    meets, `oneof`, `allof`, substitution, unification and reps
    carry it. Both checkers (`fx26.md`, "Sums and products in a place").
-2. **`(rdata p e)`.** **Done (2026-12-08).** Sum or product `e`, made in
-   place `p`: `%region-data`, a copy of the frozen bloblet into the
-   place's chunks. Register code allocates it in the arena
-   (`register_code.rs`, `run/arena-data.fx`).
-3. **Made in place, with no copy.** `(rdata p (sum t e))` and `(rdata p
-   (product …))` make the heap's bloblet first and copy it: a
-   `%region-make-frozen p kind field …` for a construction written there,
-   in each back end, would not.
+2. **`(rdata p e)`** (2026-12-08), a sum or product made and then copied
+   into the place: replaced by (3), at the user's word ("I want you to
+   resolve the rdata copies problem"; "How SHOULD we avoid intermediate
+   copies?").
+3. **`(placing-in p e)`: built in place, never copied.** **Done
+   (2026-12-08).** The user's name for it. Decided with the user: no change
+   to the calling convention, since a sum or product is always boxed, so
+   what was copied was not a return value but the object, which is built
+   where it is constructed: the place goes to each construction, and to a
+   procedure that builds data as an argument (`(place r)`), region
+   polymorphism as the ML Kit has it. Lexical, not dynamic: the
+   constructions written in `e`'s values, through `if`, `let`, `begin`,
+   `tagcase`, `the`, and in their fields, unless a field's type is the
+   heap's. A value it does not build refused (no `rcopy`: "Why would you
+   ever use rcopy when rdata is available?"). Both parsers, both checkers,
+   every back end: `%region-make-frozen`, `Datum::InHeap`. Tests:
+   `run/placing-in.fx` on every machine, `regions/placing-in-*.fx`, the
+   parsers' trees and refusals alike, register code's heap untouched
+   (`register_code.rs`).
 4. **`define-datatype`'s own `#:at`** (left out, at the user's word):
    `(define-datatype (t (r place)) … #:at (acyclic r))`, its constructors
-   taking the place. Sugar for (1) and (2).
+   taking the place. Sugar for (1) and (3). Meanwhile a procedural macro
+   does it (the user's, 2026-12-08: "maybe with our own new procedural
+   macro"): `procedural/placed-datatype.fx`.
+5. **Native code's `%region-make-frozen` in line**, as `rcons`'s is (an
+   arena's bump allocation), rather than a call of the runtime's
+   primitive. Measured before it is done.

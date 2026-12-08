@@ -256,17 +256,51 @@ fn a_letrena_allocates_in_its_region() {
     }
 }
 
-/// `rdata`'s sums and products, a list of its own, are made in the
-/// `letrena`'s region as `rcons`'s pairs are (`docs/fx26.md`, "Sums and
-/// products in a place").
+/// `placing-in`'s sums and products, a list of its own, are built in the
+/// `letrena`'s region as `rcons`'s pairs are, and never in the heap: no copy
+/// is made, so the heap's words do not grow with the calls, as each call's
+/// region's do (`docs/fx26.md`, "Sums and products in a place"). Counted
+/// with no collection, which gives back words the count has seen.
 #[test]
-fn rdata_makes_sums_and_products_in_a_region() {
+fn placing_in_builds_sums_and_products_in_a_region() {
     for gc_every in [None, Some(1)] {
         let (got, words, live) = run_in_registers("arena-data.fx", gc_every);
         assert_eq!(got, (1000 * 55).to_string());
         assert_eq!(words, 1000 * 84, "eleven sums and ten products each call, four words each, in a region");
         assert_eq!(live, 0);
     }
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/run/arena-data.fx")).unwrap();
+    let heap_of = |calls: u64| {
+        let (got, words, heap) = run_text_in_heap(&text.replace("(total 1000 0)", &format!("(total {calls} 0)")));
+        assert_eq!((got, words), ((calls * 55).to_string(), calls * 84));
+        heap
+    };
+    assert_eq!(heap_of(1000), heap_of(2000), "nothing built in the heap each call");
+}
+
+/// Program `text`'s value in register code, the words allocated in regions,
+/// and those allocated in the heap while it ran, with no collection.
+fn run_text_in_heap(text: &str) -> (String, u64, u64) {
+    use fixpt_heap::Value;
+    let mut c = Checker::new();
+    let forms = c.read_in(FileId(0), text).expect("reads");
+    let done = c.declare_ahead(&forms).expect("declares");
+    let tops: Vec<_> = forms.iter().zip(done).filter(|(_, d)| !d).flat_map(|(f, _)| c.top_all(f).expect("checks")).collect();
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    s.scheme.scope(|sc| {
+        let w = sc.make(|m| {
+            let mut comp = fixpt_fx26::cellular::Compiler::new(m.heap(), &c, text);
+            comp.registers = true;
+            comp.program(&tops).expect("compiles")
+        });
+        sc.runtime_unrooted().run_word = Some(registers());
+        let none = sc.make(|_| Value::NULL);
+        let h = &sc.runtime_unrooted().heap;
+        let before = h.allocated() - h.region_words();
+        let got = sc.run_word_on(w, none).map(|v| sc.write(v)).unwrap_or_else(|e| format!("!! {e}"));
+        let h = &sc.runtime_unrooted().heap;
+        (got, h.region_words(), h.allocated() - h.region_words() - before)
+    })
 }
 
 /// Closures made by `rlambda`, a `letrec`'s and a list of them, are made

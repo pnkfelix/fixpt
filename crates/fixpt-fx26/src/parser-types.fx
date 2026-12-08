@@ -52,7 +52,10 @@
 ;; none, `nil`, until then.
 (define-datatype k-datum
   (datum-field int) (datum-blobref-field int) (datum-layout int) (datum-array int int)
-  (datum-fits int))
+  (datum-fits int)
+  ;; A field `placing-in` would make in its place made in the heap: the type
+  ;; it is checked against is the heap's (`placed-field`).
+  (datum-in-heap))
 (define-type k-datums (listof k-datum acyclic))
 ;; A flat array's length `n` and element size, as the run time's primitives
 ;; take them, one operand (`fixpt_heap::layout::array_operand`), and taken
@@ -68,7 +71,8 @@
         -1
         (tagcase (car ds)
           (datum-field (i) i) (datum-blobref-field (o) o) (datum-layout (c) c)
-          (datum-array (n size) (k-array-operand n size)) (datum-fits (s) s)))))
+          (datum-array (n size) (k-array-operand n size)) (datum-fits (s) s)
+          (datum-in-heap () 0)))))
 
 (define-datatype exp
   (e-var symbol int int int int)

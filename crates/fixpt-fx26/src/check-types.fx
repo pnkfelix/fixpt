@@ -87,8 +87,7 @@
 
 ;;; ---------------------------------------------------------------- strings
 
-(define k-cat3 (subr pure (string string string) string)
-  (lambda (a b c) (string-append a b c)))
+(define k-cat3 (subr pure (string string string) string) (lambda (a b c) (string-append a b c)))
 (define k-cat4 (subr (maxeff (read @globals) spin) (string string string string) string)
   (lambda (a b c d) (string-append a (k-cat3 b c d))))
 (define k-cat5 (subr (maxeff (read @globals) spin) (string string string string string) string)
@@ -122,8 +121,7 @@
 
 (define k-str-cmp (subr (maxeff (read @globals) spin) (string string int) int)
   (lambda (a b i) (string-compare a b)))
-(define k-int-cmp (subr pure (int int) int)
-  (lambda (x y) (cond ((< x y) -1) ((> x y) 1) (else 0))))
+(define k-int-cmp (subr pure (int int) int) (lambda (x y) (cond ((< x y) -1) ((> x y) 1) (else 0))))
 
 ;;; ------------------------------------------------------------ lists
 
@@ -334,8 +332,7 @@
         (else y n)))))
 ;; Type `t`'s node again, as one of its own, which interning never gives:
 ;; for a type whose id is marked (`k-arrow-star-tys`).
-(define k-ty-fresh (subr (maxeff kstate spin) (int) int)
-  (lambda (t) (k-ty-push (k-get t))))
+(define k-ty-fresh (subr (maxeff kstate spin) (int) int) (lambda (t) (k-ty-push (k-get t))))
 ;; Node `t`, made anew.
 (define k-ty-push (subr (maxeff kstate spin) (k-ty) int)
   (lambda (t)
@@ -831,8 +828,7 @@
 ;; `Checker::keyed`).
 (define k-via-gens (ref k-ids @t) (new nil))
 (define k-keyed (ref (listof (pairof int int @t) acyclic) @t) (new nil))
-(define k-keyed-of (subr kreads (int) int)
-  (lambda (v) (k-keyed-in (get k-keyed) v)))
+(define k-keyed-of (subr kreads (int) int) (lambda (v) (k-keyed-in (get k-keyed) v)))
 (define k-keyed-in (subr kreads ((listof (pairof int int @t) acyclic) int) int)
   (lambda (l v)
     (cond ((null? l) -1) ((= (car (car l)) v) (cdr (car l))) (else (k-keyed-in (cdr l) v)))))
@@ -880,8 +876,7 @@
   (lambda (gs v)
     (and (not (null? gs)) (or (k-binder-has? (extract (car gs) 2) v) (k-gens-bind? (cdr gs) v)))))
 ;; Whether `v` is a generative type's parameter, and `r` one or frozen into one.
-(define k-gen-param? (subr kreads (int) bool)
-  (lambda (v) (k-gens-bind? (get k-gens) v)))
+(define k-gen-param? (subr kreads (int) bool) (lambda (v) (k-gens-bind? (get k-gens) v)))
 ;; The types among descriptions, and the regions.
 (define k-desc-types (subr (maxeff (read @globals) spin (alloc @t)) (k-descs) k-ids)
   (lambda (ds)
@@ -964,11 +959,11 @@
 (define k-outer-in (subr kreads (k-nesting int) k-ids)
   (lambda (os v)
     (cond ((null? os) nil) ((= (car (car os)) v) (cdr (car os))) (else (k-outer-in (cdr os) v)))))
-(define k-outer-of (subr kreads (int) k-ids)
-  (lambda (v) (k-outer-in (get k-outers) v)))
+(define k-outer-of (subr kreads (int) k-ids) (lambda (v) (k-outer-in (get k-outers) v)))
 ;; Sums and products in a place (`docs/fx26.md`): the region of one nothing
 ;; placed, the heap's `acyclic`; whether a region is it; and the order of
-;; frozen data's regions, the least and greatest of two, as Rust's
+;; frozen data's regions, whether two are in it one way or the other, and the
+;; least region both fit and the greatest, of two so ordered, as Rust's
 ;; `Region::DATA`, `Checker::frozen_le`, `frozen_join` and `frozen_meet`.
 (define k-data-region (r-frozen -1 #t))
 (define k-data-region? (subr pure (k-region) bool)
@@ -993,10 +988,8 @@
                      (or (= p -1) (= p q) (and (>= q 0) (k-has-id? (k-outer-of q) p)))))
               (else y #f)))
           (else y #f)))))
-;; Whether `a` and `b` are in that order, one way or the other.
 (define k-data-ordered? (subr kreads (k-region k-region) bool)
   (lambda (a b) (or (k-data-le? a b) (k-data-le? b a))))
-;; The least region both fit, of two `k-data-ordered?`; and the greatest.
 (define k-data-join (subr kreads (k-region k-region) k-region)
   (lambda (a b) (if (k-data-le? b a) a b)))
 (define k-data-meet (subr kreads (k-region k-region) k-region)

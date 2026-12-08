@@ -177,6 +177,7 @@ impl FormFacts {
                         Datum::Layout(code) => ("datum-layout", vec![code as i64]),
                         Datum::Array { n, size } => ("datum-array", vec![n, size as i64]),
                         Datum::Fits(size) => ("datum-fits", vec![size as i64]),
+                        Datum::InHeap => ("datum-in-heap", vec![]),
                     };
                     let ns: Vec<Value> = ns.into_iter().map(Value::fixnum).collect();
                     vec![sum(heap, name, &ns)]
@@ -296,6 +297,7 @@ impl FormFacts {
                         Datum::Layout(c) => (2, c as i64, 0),
                         Datum::Array { n, size } => (3, n, size as i64),
                         Datum::Fits(size) => (4, size as i64, 0),
+                        Datum::InHeap => (5, 0, 0),
                     };
                     [k, a, b].into_iter().for_each(|n| out.int(n));
                 }
@@ -352,6 +354,7 @@ impl FormFacts {
                         2 => Datum::Layout(a as usize),
                         3 => Datum::Array { n: a, size: b as usize },
                         4 => Datum::Fits(a as usize),
+                        5 => Datum::InHeap,
                         _ => return None,
                     })
                 }

@@ -70,6 +70,10 @@ pub enum FamilyArg {
 }
 
 /// What `(abs (f (name kind) …) type)` is, when it is not.
+/// What `placing-in` says of a value it gives that it does not build
+/// (`parse_placing_in_form`): it never copies.
+pub(crate) const PLACING_NONE: &str = "`placing-in` makes in its place the sums and products it builds, and this \
+     value is not built here: build it here, or pass the place to what builds it";
 const ABS_CTOR_USAGE: &str = "an abstract type constructor is `(abs (f (name kind) …) type)`";
 
 /// Where `->*` is not a definition's signature.
@@ -2223,6 +2227,7 @@ impl Checker {
             "session-commit!" => self.parse_session_commit_form(span, items),
             "mapping-update!" => self.parse_mapping_update_form(span, items),
             "rlambda" => self.parse_rlambda_form(span, items),
+            "placing-in" => self.parse_placing_in_form(span, items),
             "plambda" => self.parse_plambda_form(span, items),
             "proj" => self.parse_proj_form(span, items),
             "if" => self.parse_if_form(span, items),
@@ -2424,6 +2429,76 @@ impl Checker {
         let inner = list(vec![sym(self, "let"), list(vec![list(vec![sym(self, "%entry"), entry])]), write]);
         let form = list(vec![sym(self, "let"), bs, inner]);
         self.parse_exp_syn(&form)
+    }
+
+    /// `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"):
+    /// `(let ((%placing-in p)) e')`, `e'` being `e` with each sum or product
+    /// it builds made in the place (`BlobletOp::Placed`): each that is its
+    /// value, through `if`, `let`, `letrec`, `begin`, `tagcase` and `the`; and
+    /// each that is a field of one so made, unless the field's type is the
+    /// heap's (`BlobletOp::PlacedField`). A value it does not build is
+    /// refused, there: no copy is ever made.
+    fn parse_placing_in_form(&mut self, span: fixpt_read::Span, items: &[Syn]) -> R<ExpId> {
+        let [_, place, body] = &items[..] else {
+            return Err(FxError::at(span, "`(placing-in place expression)`"));
+        };
+        let place = self.parse_exp_syn(place)?;
+        let body = self.parse_exp_syn(body)?;
+        let name = self.interner.intern("%placing-in");
+        let body = self.placed(name, body, true)?;
+        Ok(self.arena.exp(span, Exp::Let { bindings: vec![(name, place)], body }))
+    }
+
+    /// `x` with each sum or product it builds made in the place `p` names,
+    /// as `parse_placing_in_form` says; `tail`, if `x` is a value
+    /// `placing-in` gives, which must then be built.
+    fn placed(&mut self, p: Sym, x: ExpId, tail: bool) -> R<ExpId> {
+        let span = self.arena.span_of(x);
+        let made = match self.arena.exp_at(x).clone() {
+            Exp::Sum(t, v) => Exp::Sum(t, self.placed(p, v, false)?),
+            Exp::Product(fields) => {
+                let fields = fields.into_iter().map(|(l, f)| Ok((l, self.placed(p, f, false)?))).collect::<R<_>>()?;
+                Exp::Product(fields)
+            }
+            Exp::If { test, then, els } => {
+                let (then, els) = (self.placed(p, then, tail)?, self.placed(p, els, tail)?);
+                return Ok(self.arena.exp(span, Exp::If { test, then, els }));
+            }
+            Exp::Let { bindings, body } => {
+                let body = self.placed(p, body, tail)?;
+                return Ok(self.arena.exp(span, Exp::Let { bindings, body }));
+            }
+            Exp::Letrec { bindings, body } => {
+                let body = self.placed(p, body, tail)?;
+                return Ok(self.arena.exp(span, Exp::Letrec { bindings, body }));
+            }
+            Exp::Begin(mut items) => {
+                if let Some(last) = items.pop() {
+                    items.push(self.placed(p, last, tail)?);
+                }
+                return Ok(self.arena.exp(span, Exp::Begin(items)));
+            }
+            Exp::TagCase { scrutinee, arms, els } => {
+                let arms = arms.into_iter().map(|a| Ok(Arm { body: self.placed(p, a.body, tail)?, ..a })).collect::<R<_>>()?;
+                let els = match els {
+                    Some((y, body)) => Some((y, self.placed(p, body, tail)?)),
+                    None => None,
+                };
+                return Ok(self.arena.exp(span, Exp::TagCase { scrutinee, arms, els }));
+            }
+            Exp::The { ty, exp } => {
+                let exp = self.placed(p, exp, tail)?;
+                return Ok(self.arena.exp(span, Exp::The { ty, exp }));
+            }
+            // Made in a place already, by a `placing-in` inside.
+            Exp::Bloblet { op: BlobletOp::Placed | BlobletOp::PlacedField, .. } => return Ok(x),
+            _ if tail => return Err(FxError::at(span, PLACING_NONE)),
+            _ => return Ok(x),
+        };
+        let made = self.arena.exp(span, made);
+        let place = self.arena.exp(span, Exp::Var(p));
+        let op = if tail { BlobletOp::Placed } else { BlobletOp::PlacedField };
+        Ok(self.arena.exp(span, Exp::Bloblet { op, args: vec![place, made] }))
     }
 
     /// `(rlambda …)`, of `parse_exp`.
@@ -4847,7 +4922,6 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         let (op, rest): (BlobletOp, &[Syn]) = match (name, args) {
             ("make-bloblet", [_, ..]) => (BlobletOp::Make, args),
             ("rmake-bloblet", [_, _, ..]) => (BlobletOp::RMake, args),
-            ("rdata", [_, _]) => (BlobletOp::RData, args),
             ("bloblet-ref", [b, i]) => (BlobletOp::Ref(index(self, i)?), std::slice::from_ref(b)),
             ("bloblet-set!", [b, i, v]) => {
                 let i = index(self, i)?;
@@ -4871,7 +4945,6 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                 let shape = match name {
                     "make-bloblet" => "(make-bloblet bytes field …)",
                     "rmake-bloblet" => "(rmake-bloblet region bytes field …)",
-                    "rdata" => "(rdata place sum-or-product)",
                     "bloblet-ref" => "(bloblet-ref bloblet index)",
                     "bloblet-set!" => "(bloblet-set! bloblet index value)",
                     "bloblet-freeze" => "(bloblet-freeze bloblet)",

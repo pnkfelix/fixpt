@@ -1100,7 +1100,27 @@ impl Compiler<'_> {
                 match op {
                     BlobletOp::Make => self.r_prim(g, "%make-bloblet", &es, env, te)?,
                     BlobletOp::RMake => self.r_prim(g, "%region-make-bloblet", &es, env, te)?,
-                    BlobletOp::RData => self.r_prim(g, "%region-data", &es, env, te)?,
+                    // A field made in the heap, as its type says: as any.
+                    BlobletOp::Placed | BlobletOp::PlacedField if self.c.facts.datum.get(&x) == Some(&Datum::InHeap) => {
+                        self.r_exp(g, args[1], env, te, false)?
+                    }
+                    // The place, then the sum or product as `%make-frozen`'s
+                    // operands, made there.
+                    BlobletOp::Placed | BlobletOp::PlacedField => {
+                        let mut ops = vec![es[0]];
+                        match self.exp_at(args[1]).clone() {
+                            Exp::Sum(t, v) => {
+                                let tag = self.heap.intern(self.c.interner.name(t));
+                                ops.extend([Arg::V(Value::fixnum(36)), Arg::V(tag), Arg::E(v)]);
+                            }
+                            Exp::Product(fields) => {
+                                ops.push(Arg::V(Value::fixnum(37)));
+                                ops.extend(fields.iter().map(|(_, f)| Arg::E(*f)));
+                            }
+                            _ => return None,
+                        }
+                        self.r_prim(g, "%region-make-frozen", &ops, env, te)?
+                    }
                     BlobletOp::Set(i) => {
                         self.r_prim(g, "%bloblet-set!", &[es[0], Arg::V(Value::fixnum(i as i64 + 2)), es[1]], env, te)?;
                         let u = self.unit();

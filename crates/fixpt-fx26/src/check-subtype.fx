@@ -308,9 +308,13 @@
               (tagcase tt (ty-array (y nz q) (and (mr r q) (mt x y))) (else z (same))))
             (ty-icell (x r) (tagcase tt (ty-icell (y q) (and (mr r q) (mt x y))) (else z (same))))
             (ty-product (ps pr)
-              (tagcase tt (ty-product (qs qr) (and (mr pr qr) (k-match-parts l ps qs m seen))) (else z (same))))
+              (tagcase tt
+                (ty-product (qs qr) (and (mr pr qr) (k-match-parts l ps qs m seen)))
+                (else z (same))))
             (ty-sum (ps pr)
-              (tagcase tt (ty-sum (qs qr) (and (mr pr qr) (k-match-parts l ps qs m seen))) (else z (same))))
+              (tagcase tt
+                (ty-sum (qs qr) (and (mr pr qr) (k-match-parts l ps qs m seen)))
+                (else z (same))))
             (ty-subr (e1 p1 r1 c1 s1)
               (tagcase tt
                 (ty-subr (e2 p2 r2 c2 s2)

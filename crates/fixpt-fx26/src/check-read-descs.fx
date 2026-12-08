@@ -67,7 +67,7 @@
 (import check-read k-at-name? k-atom-head? k-ctor-params k-effect-desc k-effect-named
         k-effect-selected k-frozen-into k-head k-items k-items-or-nil k-name-of k-not-applied
         k-parse-binders k-parse-place k-parse-region k-region-constant k-sfail k-symbol-head
-        k-settle-withins k-qualified? k-unqualified)
+        k-settle-withins k-qualified? k-unqualified k-at-made)
 (import check-effects k-one k-union)
 (import check-specs k-spec-clause? k-specified k-spec-pnames)
 
@@ -121,27 +121,6 @@
                     (let ((t (k-parse-type (k-nth pair 1))))
                       (k-parse-parts (cdr ps) (cons (product (1 l) (2 t)) done)))))
               (k-sfail "`(label type)`" (car ps)))))))
-;; A sum's, a product's or a tuple's items (its head first) ending `#:at R`:
-;; whether they do; their region, `R` or the heap's `acyclic`; and them less
-;; it. As Rust's `parse_at`: `#:at` anywhere else is refused.
-(define k-at-keyword? (->* (syn) bool)
-  (lambda (s) (tagcase s (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) 'at))) (else y #f))))
-(define k-ends-at? (->* (k-syns) bool)
-  (lambda (items)
-    (let ((n (k-length items))) (and (>= n 3) (k-at-keyword? (k-nth items (- n 2)))))))
-(define k-first-at (->* (k-syns) k-syns)
-  (lambda (items)
-    (cond ((null? items) nil) ((k-at-keyword? (car items)) items) (else (k-first-at (cdr items))))))
-(define k-at-region (->* (k-syns) k-region)
-  (lambda (items)
-    (if (k-ends-at? items)
-        (k-parse-region (k-nth items (- (k-length items) 1)))
-        (let ((at (k-first-at items)))
-          (if (null? at) k-data-region (k-sfail "`#:at region` last, after the parts" (car at)))))))
-(define k-syns-first (->* (k-syns int) k-syns)
-  (lambda (xs n) (if (or (= n 0) (null? xs)) nil (the k-syns (cons (car xs) (k-syns-first (cdr xs) (- n 1)))))))
-(define k-less-at (->* (k-syns) k-syns)
-  (lambda (items) (if (k-ends-at? items) (k-syns-first items (- (k-length items) 2)) items)))
 ;; A `tupleof`'s parts, `(tupleof T1 T2 …)` as `(productof (1 T1) (2 T2) …)`, from `i`.
 (define k-tuple-parts (->* (k-syns int) k-parts)
   (lambda (ts i)
@@ -493,17 +472,12 @@
                  (let* ((fs (k-parse-types (cdr parts))) (r (k-parse-region (k-nth items 2))))
                    (k-ty-new (ty-bloblet fs (string=? which "frozen") r)))
                  (k-sfail "`(fields type …)` or `(frozen type …)`" fields)))))
-        ((productof)
-         (let* ((r (k-at-region items)) (ps (k-parse-parts (cdr (k-less-at items)) nil)))
-           (k-ty-new (ty-product ps r))))
-        ((tupleof)
-         (let* ((r (k-at-region items)) (ps (k-tuple-parts (cdr (k-less-at items)) 1)))
-           (k-ty-new (ty-product ps r))))
+        ((productof) (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-parse-parts xs nil)) #f)))
+        ((tupleof) (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-tuple-parts xs 1)) #f)))
         ;; With a key, a flat sum (`TODO.md` §77).
         ((sumof) (if (and (> n 1) (syn-symbol? (k-nth items 1)))
                      (k-parse-flat s)
-                     (let* ((r (k-at-region items)) (ps (k-parse-parts (cdr (k-less-at items)) nil)))
-                       (k-ty-new (ty-sum ps r)))))
+                     (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-parse-parts xs nil)) #t))))
         ((arrayof)
          (begin
            (k-shape (= n 3) "`(arrayof type region)`" s)

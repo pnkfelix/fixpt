@@ -107,13 +107,6 @@
 (import check-effects k-insert k-one k-union)
 (define k-is-data? (with check-data k-is-data?))
 (define k-items (with check-read k-items))
-;; Effect `e`, with a read of region `r` a product or sum is at, unless the
-;; heap's frozen data's, whose reads `k-frozen` would drop.
-(define k-read-data-at (->* (k-region k-eff) k-eff)
-  (lambda (r e)
-    (tagcase r
-      (r-frozen (p a) (if (< p 0) e (k-insert (a-read r) e)))
-      (else y (k-insert (a-read r) e)))))
 
 (define-rec
   ;; Where an error raised in it is found, unless in what is in it (`k-entered`).
@@ -209,7 +202,7 @@
                 (k-close-region x (k-region-form k) r t (extract rb 2) a b)))))
         (x-bloblet (op i args a b abk abkr) (k-synth-bloblet x op i args -1))
         (x-product (fs a b abk abkr)
-          (let* ((r (k-synth-fields fs)) (t (k-ty-new (ty-product (extract r 1) (r-frozen -1 #t)))))
+          (let* ((r (k-synth-fields fs)) (t (k-ty-new (ty-product (extract r 1) k-data-region))))
             (k-te-masked x t (extract r 2))))
         (x-extract (e l a b abk abkr)
           (let* ((r (k-synth e)) (pt (extract r 1)))
@@ -223,7 +216,7 @@
               (else y (k-extract-blobref x pt e l r)))))
         (x-sum (l e a b abk abkr)
           (let* ((r (k-synth e))
-                 (t (k-ty-new (ty-sum (cons (product (1 l) (2 (extract r 1))) nil) (r-frozen -1 #t)))))
+                 (t (k-ty-new (ty-sum (cons (product (1 l) (2 (extract r 1))) nil) k-data-region))))
             (k-te-masked x t (extract r 2))))
         (x-tagcase (s arms els a b abk abkr) (k-synth-tagcase x s arms els -1))
         (x-begin (xs a b abk abkr) (k-masked x (k-synth-seq xs k-unit nil)))
@@ -734,36 +727,9 @@
             ;; `rmake-bloblet`'s region is its first operand's; `make-bloblet`'s
             ;; the type it is checked against, or a fresh one.
             (k-make-bloblet x (string=? name "rmake-bloblet") args expected)
-            (cond ((string=? name "rdata") (k-rdata x (car args) (car (cdr args)) expected))
-                  ((string=? (substring name 0 5) "blobr")
-                   (k-blobref-op x name args expected k-synth k-check))
-                  (else (k-bloblet-op x name i args k-synth k-check)))))))
-  ;; `(rdata p d)`: sum or product `d` made in place `p`, at `(acyclic p)`
-  ;; (the heap's frozen data, for the heap), allocating in `p`. Checked
-  ;; against a sum or product, `d` is checked against it, and is made of its
-  ;; parts. As Rust's `synth_rdata`.
-  (k-rdata (->* (kx kx kx int) k-te)
-    (lambda (x p d expected)
-      (let* ((rp (k-synth p)) (pt (extract rp 1)))
-        (tagcase (k-get pt)
-          (ty-place (g)
-            (let* ((at (tagcase g (r-var (v) (r-frozen v #t)) (else y k-data-region)))
-                   (want (if (and (>= expected 0)
-                                  (tagcase (k-get (k-resolve expected))
-                                    (ty-sum (ps prg) #t) (ty-product (ps prg) #t) (else y #f)))
-                             (k-resolve expected)
-                             -1))
-                   (rd (if (>= want 0)
-                           (k-te want (k-check d want))
-                           (let ((r (k-synth d)))
-                             (k-te (k-sum-head (k-resolve (extract r 1))) (extract r 2)))))
-                   (dt (extract rd 1))
-                   (e (k-insert (a-alloc g) (k-union (extract rp 2) (extract rd 2)))))
-              (tagcase (k-get dt)
-                (ty-sum (ps prg) (k-te-masked x (k-ty-new (ty-sum ps at)) e))
-                (ty-product (ps prg) (k-te-masked x (k-ty-new (ty-product ps at)) e))
-                (else y (k-fail-ty-at "a sum or a product is expected here, and this is a " dt d)))))
-          (else y (k-fail-ty-at "a place is expected here, and this is a " pt p))))))
+            (if (or (k-placed-op? name) (string=? (substring name 0 5) "blobr"))
+                (k-blobref-op x name args expected k-synth k-check)
+                (k-bloblet-op x name i args k-synth k-check))))))
   ;; `(make-bloblet n f …)`, or, if `rm`, `(rmake-bloblet r n f …)`.
   (k-make-bloblet (->* (kx bool kxs int) k-te)
     (lambda (x rm args expected)

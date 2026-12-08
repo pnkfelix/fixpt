@@ -187,7 +187,8 @@
         (let* ((m (car ms)) (o (k-overlap-with m (cdr ms))))
           (cond ((< o 0) (k-union-overlap (cdr ms) start end))
                 ((and (k-both-sums? m o) (not (k-sums-ordered? m o)))
-                 (k-fail (k-cat5 "a `oneof`'s sums are at regions that join, one place outliving the other: a "
+                 (k-fail (k-cat5 (string-append "a `oneof`'s sums are at regions that join, one "
+                                                "place outliving the other: a ")
                                  (k-show-ty m) " and a " (k-show-ty o) " are not")
                          start end))
                 ((k-both-sums? m o)

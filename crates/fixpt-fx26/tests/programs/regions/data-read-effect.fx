@@ -4,6 +4,6 @@
 (define total (subr pure (int) int)
   (lambda (n)
     (letrena a
-      (let ((p (rdata a (product (#:x n)))))
+      (let ((p (placing-in a (product (#:x n)))))
         (let ((f (the (subr pure () int) (lambda () (extract p #:x)))))
           (f))))))

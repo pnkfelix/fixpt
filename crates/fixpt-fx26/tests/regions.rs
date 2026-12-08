@@ -235,7 +235,7 @@ fn masking_keeps_writes_to_the_results_regions() {
     assert!(check(said).is_ok(), "{:?}", check(said));
 }
 
-/// A sum or product made by `rdata` is at its place's frozen data,
+/// A sum or product built by `placing-in` is at its place's frozen data,
 /// `(acyclic r)`: it cannot be the value of the `letrena` that binds `r`,
 /// and reading it is an effect on `r`, which a `pure` closure may not have
 /// (`docs/fx26.md`, "Sums and products in a place").
@@ -247,10 +247,9 @@ fn placed_data_stays_in_its_place() {
     );
     let e = check(include_str!("programs/regions/data-read-effect.fx"));
     assert!(e.as_ref().is_err_and(|m| m.contains("beyond what is expected, it has (read (acyclic a))")), "{e:?}");
-    let e = check(include_str!("programs/regions/data-other-region.fx"));
-    assert!(
-        e.as_ref().is_err_and(|m| m.contains("a (sumof (#:some int) #:at (acyclic r)), where a (sumof (#:some int)) is expected")),
-        "{e:?}"
+    assert_eq!(
+        check(include_str!("programs/regions/data-other-region.fx")),
+        Err("a (sumof (#:some int)) is expected here, and this is a (sumof (#:some int) #:at (acyclic r))".to_string())
     );
 }
 
@@ -261,7 +260,10 @@ fn placed_data_stays_in_its_place() {
 fn heap_data_is_placed_data() {
     assert_eq!(check(include_str!("programs/regions/data-covariant.fx")), Ok(vec!["int ! (maxeff spin (read (globals f)))".to_string()]));
     assert_eq!(
-        check("(letrena r (let ((s (if (= 1 2) (rdata r (sum #:a 1)) (sum #:b 2)))) (tagcase s (#:a k k) (#:b k k))))"),
+        check(concat!(
+            "(letrena r (let ((s (if (= 1 2) (placing-in r (sum #:a 1)) (sum #:b 2))))",
+            " (tagcase s (#:a k k) (#:b k k))))"
+        )),
         Ok(vec!["int ! pure".to_string()])
     );
     assert_eq!(
@@ -270,12 +272,37 @@ fn heap_data_is_placed_data() {
     );
 }
 
-/// `rdata` takes a place and a sum or product; `#:at` comes last.
+/// `placing-in` takes a place and an expression; `#:at` comes last.
 #[test]
-fn rdata_and_at_are_written_so() {
+fn placing_in_and_at_are_written_so() {
     assert_eq!(check(include_str!("programs/regions/data-not-a-place.fx")), Err("a place is expected here, and this is a int".to_string()));
-    let e = check(include_str!("programs/regions/data-not-data.fx"));
-    assert!(e.as_ref().is_err_and(|m| m.starts_with("a sum or a product is expected here")), "{e:?}");
     assert_eq!(check("(the (productof #:at acyclic (#:x int)) (product (#:x 1)))"), Err("`#:at region` last, after the parts".to_string()));
-    assert_eq!(check("(rdata)"), Err("`(rdata place sum-or-product)`".to_string()));
+    assert_eq!(check("(placing-in)"), Err("`(placing-in place expression)`".to_string()));
 }
+
+/// `placing-in` never copies: each value it gives is a sum or product it
+/// builds, through `if`, `let`, `begin`, `tagcase` and `the`; one built
+/// before (a variable's), a procedure's, or a pair `cons` builds in the heap,
+/// is refused where it is.
+#[test]
+fn placing_in_builds_what_it_gives() {
+    let none = |_: &str| Err(PLACING_NONE.to_string());
+    let refused = |name: &str| check(&std::fs::read_to_string(format!("{}/tests/programs/regions/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap());
+    assert_eq!(refused("placing-in-made.fx"), none(""));
+    assert_eq!(refused("placing-in-call.fx"), none(""));
+    assert_eq!(refused("placing-in-branch.fx"), none(""));
+    assert_eq!(refused("data-not-data.fx"), none(""));
+}
+
+/// A field's sum or product is built where its type says: in the place if
+/// `#:at` it, in the heap if the heap's (`Datum::InHeap`).
+#[test]
+fn placed_fields_are_where_their_types_say() {
+    assert_eq!(check(include_str!("programs/regions/placing-in-fields.fx")), Ok(vec!["int ! (maxeff spin (read (globals f)))".to_string()]));
+}
+
+/// What `placing-in` says of a value it does not build.
+const PLACING_NONE: &str = concat!(
+    "`placing-in` makes in its place the sums and products it builds, and this value is not built here:",
+    " build it here, or pass the place to what builds it"
+);

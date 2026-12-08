@@ -274,7 +274,7 @@
 ;; is one that takes no field index, with the right number.
 (define bloblet-form? (->* (symbol) bool)
   (lambda (head)
-    (or (symbol=? head 'make-bloblet) (symbol=? head 'rmake-bloblet) (symbol=? head 'rdata)
+    (or (symbol=? head 'make-bloblet) (symbol=? head 'rmake-bloblet)
         (symbol=? head 'bloblet-ref)
         (symbol=? head 'bloblet-set!) (symbol=? head 'bloblet-freeze) (symbol=? head 'bloblet-byte)
         (symbol=? head 'bloblet-set-byte!) (symbol=? head 'bloblet-bytes) (blobref-form? head))))

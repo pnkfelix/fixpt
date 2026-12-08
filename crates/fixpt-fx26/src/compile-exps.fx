@@ -522,12 +522,32 @@
           ;; (%make-bloblet-filled 0 n fill): the 0 first, under the others.
           (begin (c-int c 0) (c-exps args e (+ depth 1) c) (c-prim c "%make-bloblet-filled" 3))
           (c-standard-on name (c-exps args e depth c) c))))
+  ;; `placing-in`'s, `( place kind v … -- d )`: place `p`, then sum or
+  ;; product `x` as `%make-frozen`'s operands, made there; or, `in-heap`, a
+  ;; field whose type is the heap's, `x` as any.
+  (c-placed (->* (exp exp bool cenv int code) unit)
+    (lambda (p x in-heap e depth c)
+      (if in-heap
+          (c-exp x e depth c #f)
+          (begin
+            (c-exp p e depth c #f)
+            (tagcase x
+              (e-sum (t v a b abk abkr)
+                (begin (c-int c 36) (c-lit c (wcell-symbol t)) (c-exp v e (+ depth 3) c #f)
+                       (c-prim c "%region-make-frozen" 4)))
+              (e-product (fs a b abk abkr)
+                (begin (c-int c 37)
+                       (c-prim c "%region-make-frozen"
+                               (+ 2 (c-exps (c-bound-exps fs) e (+ depth 2) c)))))
+              (else y (c-fail "a placed construction is a sum or a product")))))))
   (c-bloblet (->* (string int exps cenv int code) unit)
     (lambda (op i args e depth c)
       (case op (("make-bloblet") (c-prim c "%make-bloblet" (c-exps args e depth c)))
                (("rmake-bloblet")
                 (c-prim c "%region-make-bloblet" (c-exps args e depth c)))
-               (("rdata") (c-prim c "%region-data" (c-exps args e depth c)))
+               ;; `i`, a placed node's one datum's operand, if any: `datum-in-heap`'s.
+               (("placed" "placed-field")
+                (c-placed (car args) (car (cdr args)) (>= i 0) e depth c))
                (("bloblet-ref")
                 (begin (c-exps args e depth c) (c-field c (+ i 2))))
                (("bloblet-set!")

@@ -16,8 +16,9 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module syn-symbol? syn-symbol syn-name syn-head syn-start syn-end len nth drop
-        rl-none rl-unknown rl-names e-var e-with e-app e-let e-tagcase e-begin e-sum
-        (type syns-a exp names relied)
+        rl-none rl-unknown rl-names e-var e-with e-app e-let e-tagcase e-begin e-sum e-if
+        e-letrec e-the e-product e-bloblet
+        (type syns-a exp names relied exp-list let-list arm-list)
         (effect parses))
 
 ;; `(mapping-update! m k f d)` (`TODO.md` §324), its parts parsed, at `a`…`b`: `k`'s value
@@ -58,6 +59,73 @@
 ;; How a form here fails: the caller's `pfail-at`, as this file's instance
 ;; of `parser.fx` is not the caller's, and its prompt tag no prompt's.
 (define-type fails (subr parses (string int int) void))
+;; `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"), its parts parsed,
+;; at `a`…`b`, as `parse.rs`'s `parse_placing_in_form`: `(let ((%placing-in p)) e')`, `e'`
+;; being `e` with each sum or product it builds made in the place (`placed`): each that is
+;; its value, through `if`, `let`, `letrec`, `begin`, `tagcase` and `the`; and each that is a
+;; field of one so made, unless the field's type is the heap's (`placed-field`). A value it
+;; does not build is refused, there, through `fail`.
+(define placing-none string
+  (string-append "`placing-in` makes in its place the sums and products it builds, and this "
+                 "value is not built here: build it here, or pass the place to what builds it"))
+(define placing-in-exp (->* (fails exp exp int int) exp)
+  (lambda (fail p e a b)
+    (letrec ((one (subr (maxeff (read @globals) spin parses) (exp bool) exp)
+               (lambda (x tail)
+                 (let ((kept (lambda ((c int) (d int)) (if tail (fail placing-none c d) x))))
+                   (tagcase x
+                     (e-sum (t v c d k kr) (made (e-sum t (one v #f) c d k kr) tail c d))
+                     (e-product (fs c d k kr) (made (e-product (fields fs) c d k kr) tail c d))
+                     (e-if (s y n c d k kr) (e-if s (one y tail) (one n tail) c d k kr))
+                     (e-let (bs body c d k kr) (e-let bs (one body tail) c d k kr))
+                     (e-letrec (bs body c d k kr) (e-letrec bs (one body tail) c d k kr))
+                     (e-begin (xs c d k kr) (e-begin (last xs tail) c d k kr))
+                     (e-tagcase (s arms els ds c d k kr)
+                       (e-tagcase s (arms-in arms tail) (fields-in els tail) ds c d k kr))
+                     (e-the (ty body c d k kr) (e-the ty (one body tail) c d k kr))
+                     ;; Made in a place already, by a `placing-in` inside.
+                     (e-bloblet (op i xs ds c d k kr)
+                       (if (or (symbol=? op 'placed) (symbol=? op 'placed-field)) x (kept c d)))
+                     (e-var (n c d k kr) (kept c d)) (e-int (n c d k kr) (kept c d))
+                     (e-bool (n c d k kr) (kept c d)) (e-str (n c d k kr) (kept c d))
+                     (e-char (n c d k kr) (kept c d)) (e-float (n c d k kr) (kept c d))
+                     (e-sym (n c d k kr) (kept c d)) (e-quote (n c d k kr) (kept c d))
+                     (e-unit (c d k kr) (kept c d)) (e-lambda (ps body c d k kr) (kept c d))
+                     (e-app (f xs c d k kr) (kept c d)) (e-plambda (bs body c d k kr) (kept c d))
+                     (e-proj (body ds c d k kr) (kept c d))
+                     (e-prompt (t body h c d k kr) (kept c d))
+                     (e-letregion (m r into body c d k kr) (kept c d))
+                     (e-rlambda (r l c d k kr) (kept c d))
+                     (e-convention (cv body c d k kr) (kept c d))
+                     (e-extract (body l ds c d k kr) (kept c d))
+                     (e-module (items c d k kr) (kept c d))
+                     (e-with (m body c d k kr rl) (kept c d))))))
+             (made (subr pure (exp bool int int) exp)
+               (lambda (x tail c d)
+                 (e-bloblet (if tail 'placed 'placed-field) -1
+                            (list (e-var '%placing-in c d 0 0) x) nil c d 0 0)))
+             (fields (subr (maxeff (read @globals) spin parses) (let-list) let-list)
+               (lambda (fs) (fields-in fs #f)))
+             (fields-in (subr (maxeff (read @globals) spin parses) (let-list bool) let-list)
+               (lambda (fs tail)
+                 (if (null? fs)
+                     fs
+                     (cons (product (1 (extract (car fs) 1)) (2 (one (extract (car fs) 2) tail)))
+                           (fields-in (cdr fs) tail)))))
+             (arms-in (subr (maxeff (read @globals) spin parses) (arm-list bool) arm-list)
+               (lambda (arms tail)
+                 (if (null? arms)
+                     arms
+                     (let ((m (car arms)))
+                       (cons (product (1 (extract m 1)) (2 (extract m 2)) (3 (extract m 3))
+                                      (4 (one (extract m 4) tail)))
+                             (arms-in (cdr arms) tail))))))
+             (last (subr (maxeff (read @globals) spin parses) (exp-list bool) exp-list)
+               (lambda (xs tail)
+                 (cond ((null? xs) xs)
+                       ((null? (cdr xs)) (list (one (car xs) tail)))
+                       (else (cons (car xs) (last (cdr xs) tail)))))))
+      (e-let (list (product (1 '%placing-in) (2 p))) (one e #t) a b 0 0))))
 ;; A `define-generative`'s conversions' names, from its parts after its
 ;; type, `rest`, `#:seal mk #:unseal get` (`docs/research/generative-types.md`
 ;; §7), which it must name. What is wrong said through `fail`, at `s`, the

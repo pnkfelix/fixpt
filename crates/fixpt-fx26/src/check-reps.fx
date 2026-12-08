@@ -337,7 +337,8 @@
         (ty-product (ps prg)
           (if (k-data-region? prg)
               (rp-fill slot 'productof #f nil (rp-parts ps))
-              (rp-fill slot (string->symbol "productof@") #f nil (cons (rp-region prg) (rp-parts ps)))))
+              (rp-fill slot (string->symbol "productof@") #f nil
+                      (cons (rp-region prg) (rp-parts ps)))))
         (ty-sum (ps prg)
           (if (k-data-region? prg)
               (rp-fill slot 'sumof #f nil (rp-parts ps))

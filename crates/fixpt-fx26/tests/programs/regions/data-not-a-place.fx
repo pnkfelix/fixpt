@@ -1,2 +1,2 @@
-; Rejected: `rdata`'s first operand is a place.
-(rdata 3 (sum #:some 1))
+; Rejected: `placing-in`'s first operand is a place.
+(placing-in 3 (sum #:some 1))

@@ -1018,10 +1018,16 @@ pub enum BlobletOp {
     Make,
     /// `(rmake-bloblet r bytes e …)`: the same, in the region `r` names.
     RMake,
-    /// `(rdata p e)`: the sum or product `e`, frozen data, made in place `p`,
-    /// at `(acyclic p)` (`docs/fx26.md`, "Sums and products in a place").
-    /// Not a bloblet's form, but made as one is: a place, then its parts.
-    RData,
+    /// A sum or product, `args[1]`, made in the place `args[0]` names, at
+    /// its frozen data's region, `(acyclic p)`: what `(placing-in p e)`
+    /// makes of each construction it places (`Parser::placed`;
+    /// `docs/fx26.md`, "Sums and products in a place"). No form of the
+    /// program's: it is written `placed` where an expression is printed.
+    Placed,
+    /// The same, made as a field of one so made (`placed-field`): in the
+    /// heap if the type it is checked against is the heap's (`acyclic`, a
+    /// type with no `#:at`), as `Datum::InHeap` says; else in the place.
+    PlacedField,
     /// `(bloblet-ref b i)`.
     Ref(usize),
     /// `(bloblet-set! b i e)`.
@@ -1062,7 +1068,7 @@ pub enum BlobletOp {
 impl BlobletOp {
     pub const NAMES: &[&str] =
         &["make-bloblet", "rmake-bloblet", "bloblet-ref", "bloblet-set!", "bloblet-freeze", "bloblet-byte", "bloblet-set-byte!", "bloblet-bytes",
-          "blobref-at", "blobref+", "blobref-owner", "blobref-offset", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!", "rdata"];
+          "blobref-at", "blobref+", "blobref-owner", "blobref-offset", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!"];
 }
 
 #[derive(Default)]

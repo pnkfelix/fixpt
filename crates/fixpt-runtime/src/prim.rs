@@ -4125,19 +4125,18 @@ prims! {
         };
         Ok(store_outcome(rt, o))
     });
-    // FX-26's `(rdata p e)`: sum or product `a[1]`, frozen data, in the
-    // region `a[0]` names, a copy of its fields; the heap's (`#f`, a
-    // `letreap`'s for now), `a[1]` itself, which is already there.
-    "%region-data", 2, Some(2), simple!(|rt, a| {
-        let v = a[1];
-        if !(v.is_bloblet() && matches!(rt.heap.bloblet_kind(v), SUM_KIND | PRODUCT_KIND)) {
-            return rt.type_error("a sum or a product", v);
+    // A sum or product made in the place `a[0]` names, of kind `a[1]` and
+    // fields `a[2..]`, as `%make-frozen` makes one in the heap: what
+    // `(placing-in p e)` makes of each construction it places, built there,
+    // never copied (`docs/fx26.md`, "Sums and products in a place"). The
+    // heap's place (`#f`) is the heap.
+    "%region-make-frozen", 2, None, simple!(|rt, a| {
+        let kind = int(rt, a[1])?;
+        if kind != SUM_KIND as i64 && kind != PRODUCT_KIND as i64 {
+            return rt.fail("%region-make-frozen makes sums and products", &[a[1]]);
         }
-        if !a[0].is_fixnum() {
-            return Ok(v);
-        }
-        let (kind, fields) = (rt.heap.bloblet_kind(v), rt.heap.bloblet_values(v));
-        Ok(rt.heap.in_region(region_handle(a[0]), |heap| heap.make_frozen(kind, &fields)))
+        let h = region_handle(a[0]);
+        Ok(rt.heap.in_region(h, |heap| heap.make_frozen(kind as u8, &a[2..])))
     });
 }
 

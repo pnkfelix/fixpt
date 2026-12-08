@@ -207,7 +207,8 @@
       (datum-blobref-field (i) (tagcase e (datum-blobref-field (j) (= i j)) (else z #f)))
       (datum-layout (i) (tagcase e (datum-layout (j) (= i j)) (else z #f)))
       (datum-array (n s) (tagcase e (datum-array (m t) (and (= n m) (= s t))) (else z #f)))
-      (datum-fits (i) (tagcase e (datum-fits (j) (= i j)) (else z #f))))))
+      (datum-fits (i) (tagcase e (datum-fits (j) (= i j)) (else z #f)))
+      (datum-in-heap () (tagcase e (datum-in-heap () #t) (else z #f))))))
 ;; Whether `x` and `y` are the same fact; and whether they are of a kind.
 (define k-noted=? (->* (k-noted k-noted) bool)
   (lambda (x y)
