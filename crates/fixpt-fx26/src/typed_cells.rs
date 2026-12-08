@@ -3266,6 +3266,32 @@ impl Verifier<'_> {
                         self.region_closures.push(made.clone());
                         self.push_made(s, ty, Some(made));
                     }
+                    // `rdata`'s, `( place v -- v' )`: sum or product `v`
+                    // copied into the place, at its frozen data's region
+                    // (the heap's, `acyclic`, for none), as
+                    // `Checker::synth_rdata` types it; allocating there.
+                    "%region-data" => {
+                        let (v, place) = (self.pop(s, at)?, self.pop(s, at)?);
+                        let Some(Ty::Place(g)) = self.ty_of(&place) else {
+                            self.out.failed.push(format!("{at}: data placed in no place"));
+                            return Err(());
+                        };
+                        let to = match g {
+                            crate::ast::Region::Var(p) => crate::ast::Region::Frozen(Some(p), true),
+                            _ => crate::ast::Region::DATA,
+                        };
+                        let t = match v.ty.map(|t| self.c.arena.get(self.c.arena.resolve(t)).clone()) {
+                            Some(Ty::Sum(ps, _)) => Ty::Sum(ps, to),
+                            Some(Ty::Product(ps, _)) => Ty::Product(ps, to),
+                            _ => {
+                                self.out.failed.push(format!("{at}: placed data of no sum or product"));
+                                return Err(());
+                            }
+                        };
+                        let t = self.c.arena.ty(t);
+                        self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Alloc(g)));
+                        self.push_made(s, Some(t), None);
+                    }
                     // `( v place -- v )`: left, keeping the body's value.
                     "%region-exit" => {
                         let (v, place) = (self.pop(s, at)?, self.pop(s, at)?);
