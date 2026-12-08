@@ -10780,7 +10780,10 @@ another shape after an upgrade. In the order agreed:
    machine; four writers, a merger and a reader in processes of their own.
 3. **128-bit fingerprints** for keys made of content's: a 64-bit FNV-1a
    collision is a wrong compilation (rustc's are 128-bit). The table's
-   hash stays as it is.
+   hash stays as it is. Deferred until a customer keys a cache by a
+   fingerprint (the user's, 2026-12-07: "a pure documentation fix sounds
+   good for now"): `fx26.md`'s store section says how to make a collision
+   a miss meanwhile (the input's length and a second check in the value).
 4. **Past 4 GiB a file, and outside the 16 GiB area**: 64-bit offsets (a
    version 2), and a table holding its mapping outside the heap, when a
    customer needs it.
