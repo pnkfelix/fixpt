@@ -527,6 +527,7 @@
       (case op (("make-bloblet") (c-prim c "%make-bloblet" (c-exps args e depth c)))
                (("rmake-bloblet")
                 (c-prim c "%region-make-bloblet" (c-exps args e depth c)))
+               (("rdata") (c-prim c "%region-data" (c-exps args e depth c)))
                (("bloblet-ref")
                 (begin (c-exps args e depth c) (c-field c (+ i 2))))
                (("bloblet-set!")

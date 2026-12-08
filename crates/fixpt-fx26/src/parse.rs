@@ -102,10 +102,10 @@ impl Checker {
     /// where not, so that only procedures differ (`logical-types.md` §8.5:
     /// the intersection distributes over products).
     pub(crate) fn allof_of(&mut self, members: &[TyId], span: fixpt_read::Span) -> R<TyId> {
-        let products: Vec<Vec<(Sym, TyId)>> = members
+        let products: Vec<(Vec<(Sym, TyId)>, Region)> = members
             .iter()
             .filter_map(|m| match self.arena.get(self.arena.resolve(*m)) {
-                Ty::Product(fs) => Some(fs.clone()),
+                Ty::Product(fs, r) => Some((fs.clone(), *r)),
                 _ => None,
             })
             .collect();
@@ -122,18 +122,19 @@ impl Checker {
             }
             return Ok(self.arena.ty(Ty::AllOf(members.to_vec())));
         }
-        let first = products[0].clone();
-        // The first member that is not a product of the first's labels.
+        let (first, region) = products[0].clone();
+        // The first member that is not a product of the first's labels, at
+        // its region.
         let unlike = members.iter().copied().find(|m| match self.arena.get(self.arena.resolve(*m)) {
-            Ty::Product(fs) => fs.len() != first.len() || fs.iter().zip(&first).any(|((l, _), (k, _))| l != k),
+            Ty::Product(fs, r) => *r != region || fs.len() != first.len() || fs.iter().zip(&first).any(|((l, _), (k, _))| l != k),
             _ => true,
         });
         if let Some(other) = unlike {
-            let p0 = members.iter().copied().find(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Product(_))).expect("a product");
+            let p0 = members.iter().copied().find(|m| matches!(self.arena.get(self.arena.resolve(*m)), Ty::Product(..))).expect("a product");
             return Err(FxError::at(
                 span,
                 format!(
-                    "an `allof` of products: its members are products of the same labels, in order, and a {} and a {} are not",
+                    "an `allof` of products: its members are products of the same labels, in order, at one region, and a {} and a {} are not",
                     self.show_ty(p0),
                     self.show_ty(other)
                 ),
@@ -141,7 +142,7 @@ impl Checker {
         }
         let mut fields = Vec::new();
         for (i, (l, t0)) in first.iter().enumerate() {
-            let at: Vec<TyId> = products.iter().map(|fs| fs[i].1).collect();
+            let at: Vec<TyId> = products.iter().map(|(fs, _)| fs[i].1).collect();
             if at.iter().all(|t| self.same_ty(*t0, *t, &mut Vec::new())) {
                 fields.push((*l, *t0));
                 continue;
@@ -151,7 +152,7 @@ impl Checker {
                 let t = self.arena.resolve(*t);
                 match self.arena.get(t).clone() {
                     Ty::AllOf(ms) => flat.extend(ms),
-                    Ty::Subr { .. } | Ty::Product(_) => flat.push(t),
+                    Ty::Subr { .. } | Ty::Product(..) => flat.push(t),
                     _ => {
                         let other = at.iter().copied().find(|u| !self.same_ty(*t0, *u, &mut Vec::new())).unwrap_or(t);
                         return Err(FxError::at(
@@ -168,7 +169,7 @@ impl Checker {
             }
             fields.push((*l, self.allof_of(&flat, span)?));
         }
-        Ok(self.arena.ty(Ty::Product(fields)))
+        Ok(self.arena.ty(Ty::Product(fields, region)))
     }
 }
 
@@ -1021,8 +1022,9 @@ impl Checker {
             "sumof" if items.get(1).is_some_and(|k| k.sym().is_some()) => self.parse_flat(s),
             // `(tupleof T1 T2 …)`, `(productof (1 T1) (2 T2) …)`.
             "tupleof" => {
+                let (items, region) = self.parse_at(&items)?;
                 let parts = items[1..].iter().enumerate().map(|(i, t)| Ok((self.interner.intern(&(i + 1).to_string()), self.parse_type_syn(t)?))).collect::<R<Vec<_>>>()?;
-                Ok(self.arena.ty(Ty::Product(parts)))
+                Ok(self.arena.ty(Ty::Product(parts, region)))
             }
             "productof" | "sumof" => self.parse_type_productof(&items),
             // `(moduleof (abs t type) … (desc d T) … (val x T) …)`: each
@@ -1218,7 +1220,7 @@ impl Checker {
             let t = self.arena.resolve(t);
             match self.arena.get(t).clone() {
                 Ty::AllOf(ms) => members.extend(ms),
-                Ty::Subr { .. } | Ty::Product(_) => members.push(t),
+                Ty::Subr { .. } | Ty::Product(..) => members.push(t),
                 _ => {
                     return Err(FxError::at(
                         m.span(),
@@ -1307,8 +1309,22 @@ impl Checker {
         Ok(self.arena.ty(Ty::Bloblet { fields, frozen, region }))
     }
 
+    /// A sum's, a product's or a tuple's items, less a last `#:at R`, and
+    /// its region: `R`, or the heap's frozen data's, `acyclic`, without it
+    /// (`docs/fx26.md`, "Sums and products in a place").
+    pub(crate) fn parse_at<'s>(&self, items: &'s [Syn]) -> R<(&'s [Syn], Region)> {
+        match items {
+            [rest @ .., k, r] if rest.len() >= 1 && matches!(k.view(), V::Keyword(w) if self.name(w) == "at") => Ok((rest, self.parse_region(r)?)),
+            _ => match items.iter().find(|k| matches!(k.view(), V::Keyword(w) if self.name(w) == "at")) {
+                Some(k) => Err(FxError::at(k.span(), "`#:at region` last, after the parts")),
+                None => Ok((items, Region::DATA)),
+            },
+        }
+    }
+
     /// `(productof …)` / `(sumof …)`, of `parse_type_list_found`.
     fn parse_type_productof(&mut self, items: &[Syn]) -> R<TyId> {
+        let (items, region) = self.parse_at(items)?;
         let mut parts = Vec::new();
         for p in &items[1..] {
             let pair = self.items(p, "`(label type)`")?.to_vec();
@@ -1322,7 +1338,7 @@ impl Checker {
             parts.push((label, self.parse_type_syn(t)?));
         }
         let product = self.head(&items) == Some("productof");
-        Ok(self.arena.ty(if product { Ty::Product(parts) } else { Ty::Sum(parts) }))
+        Ok(self.arena.ty(if product { Ty::Product(parts, region) } else { Ty::Sum(parts, region) }))
     }
 
     /// `(select #%toplevel t)` or `(select #%fx t)`, of `parse_type_list_found`.
@@ -4830,6 +4846,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         let (op, rest): (BlobletOp, &[Syn]) = match (name, args) {
             ("make-bloblet", [_, ..]) => (BlobletOp::Make, args),
             ("rmake-bloblet", [_, _, ..]) => (BlobletOp::RMake, args),
+            ("rdata", [_, _]) => (BlobletOp::RData, args),
             ("bloblet-ref", [b, i]) => (BlobletOp::Ref(index(self, i)?), std::slice::from_ref(b)),
             ("bloblet-set!", [b, i, v]) => {
                 let i = index(self, i)?;
@@ -4853,6 +4870,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                 let shape = match name {
                     "make-bloblet" => "(make-bloblet bytes field …)",
                     "rmake-bloblet" => "(rmake-bloblet region bytes field …)",
+                    "rdata" => "(rdata place sum-or-product)",
                     "bloblet-ref" => "(bloblet-ref bloblet index)",
                     "bloblet-set!" => "(bloblet-set! bloblet index value)",
                     "bloblet-freeze" => "(bloblet-freeze bloblet)",

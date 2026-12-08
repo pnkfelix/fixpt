@@ -780,7 +780,7 @@ fn children(ty: &Ty) -> Vec<(TyId, Side)> {
         Ty::Pair(a, b, _, _) => vec![(*a, Same), (*b, Same)],
         Ty::PromptTag { answer, payload, .. } => vec![(*answer, Both), (*payload, Both)],
         Ty::Composable { arg, answer, .. } => vec![(*arg, Flip), (*answer, Same)],
-        Ty::Product(fs) | Ty::Sum(fs) => fs.iter().map(|(_, t)| (*t, Same)).collect(),
+        Ty::Product(fs, _) | Ty::Sum(fs, _) => fs.iter().map(|(_, t)| (*t, Same)).collect(),
         Ty::Bloblet { fields, frozen, .. } => fields.iter().map(|f| (*f, if *frozen { Same } else { Both })).collect(),
         Ty::Named { args, .. } => ds(args),
         Ty::NList { elem, .. } => vec![(*elem, Same)],

@@ -150,6 +150,7 @@ fn show_exp(c: &Checker, e: ExpId, kth: &Kth) -> String {
             let (n, i) = match op {
                 BlobletOp::Make => ("make-bloblet", -1),
                 BlobletOp::RMake => ("rmake-bloblet", -1),
+                BlobletOp::RData => ("rdata", -1),
                 BlobletOp::Ref(i) => ("bloblet-ref", i as i64),
                 BlobletOp::Set(i) => ("bloblet-set!", i as i64),
                 BlobletOp::Freeze => ("bloblet-freeze", -1),

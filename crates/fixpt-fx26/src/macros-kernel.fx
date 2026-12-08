@@ -204,6 +204,7 @@
     (form convention (desc expr))
     (form make-bloblet exprs)
     (form rmake-bloblet exprs)
+    (form rdata exprs)
     (form bloblet-ref exprs)
     (form bloblet-set! exprs)
     (form bloblet-freeze exprs)
@@ -258,7 +259,7 @@
     load-module import define-datatype make-bloblet bloblet-ref bloblet-set! bloblet-freeze
     bloblet-byte bloblet-set-byte! bloblet-bytes rmake-bloblet dlambda => blobref-at blobref+
     blobref-owner blobref-offset blobref-get blobref-set! blobref-index blobref-length
-    blobref-variant! vlambda stage session-check session-commit! typecase reify-type reify-effect
+    blobref-variant! rdata vlambda stage session-check session-commit! typecase reify-type reify-effect
     reify-region confirm-length confirm-nat convention extend load-input quasiquote letregion
     letfreeze spawn spawn-monitored send receive self par race attempt attempt-within pselect
     icell-get icell-put! acyclic identity-of eqv? mapping-update! data->bytes bytes->data

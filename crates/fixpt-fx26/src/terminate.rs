@@ -317,7 +317,7 @@ impl Walk<'_> {
         let arena = &self.c.arena;
         whole.iter().any(|k| {
             matches!(k, Tracked::Part { ty: Some(t), .. }
-                if matches!(arena.get(arena.resolve(*t)), Ty::Sum(vs) if !vs.iter().any(|(l, _)| *l == tag)))
+                if matches!(arena.get(arena.resolve(*t)), Ty::Sum(vs, _) if !vs.iter().any(|(l, _)| *l == tag)))
         })
     }
 
@@ -581,10 +581,10 @@ impl Walk<'_> {
                 // A `tagcase` proves a sum, and so a part, whether or not
                 // the type is known here.
                 let t = ty.and_then(|ty| {
-                    let Ty::Sum(vs) = arena.get(arena.resolve(ty)) else { return None };
+                    let Ty::Sum(vs, _) = arena.get(arena.resolve(ty)) else { return None };
                     let mut t = vs.iter().find(|(l, _)| *l == tag)?.1;
                     if let Some(i) = field {
-                        let Ty::Product(fs) = arena.get(arena.resolve(t)) else { return None };
+                        let Ty::Product(fs, _) = arena.get(arena.resolve(t)) else { return None };
                         t = fs.get(i)?.1;
                     }
                     Some(t)
@@ -628,7 +628,7 @@ impl Walk<'_> {
                     let Tracked::Part { param, ty, .. } = k else { return None };
                     // An `extract` proves a product, known here or not.
                     let t = ty.and_then(|ty| {
-                        let Ty::Product(fs) = arena.get(arena.resolve(ty)) else { return None };
+                        let Ty::Product(fs, _) = arena.get(arena.resolve(ty)) else { return None };
                         Some(fs.iter().find(|(f, _)| *f == l)?.1)
                     });
                     Some(Tracked::Part { param, strict: true, ty: t })

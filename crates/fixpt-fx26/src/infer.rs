@@ -240,12 +240,12 @@ impl Checker {
             // and a sum against a sum with its tag: the parts are checked
             // against theirs, so their lambdas and projections are inferred.
             Exp::Product(fields)
-                if matches!(&expected_ty, Ty::Product(fs) if fs.len() == fields.len()
+                if matches!(&expected_ty, Ty::Product(fs, _) if fs.len() == fields.len()
                     && fs.iter().zip(&fields).all(|((a, _), (b, _))| a == b)) =>
             {
                 self.check_node_product(e, expected)
             }
-            Exp::Sum(tag, _) if matches!(&expected_ty, Ty::Sum(vs) if vs.iter().any(|(l, _)| *l == tag)) => self.check_node_sum(e, expected),
+            Exp::Sum(tag, _) if matches!(&expected_ty, Ty::Sum(vs, _) if vs.iter().any(|(l, _)| *l == tag)) => self.check_node_sum(e, expected),
             // A natural literal is a `nat`, and a `(nat k)`.
             Exp::Int(k) if k >= 0 && matches!(&expected_ty, Ty::Nat(s) if self.size_le(&Size::lit(k), s)) => Ok(Effect::pure()),
             // A literal in a fixed-width type's range is one; past it, an
@@ -303,7 +303,7 @@ impl Checker {
 
     /// A product against a product type of the same labels, of `check_node`.
     fn check_node_product(&mut self, e: ExpId, expected: TyId) -> R<Effect> {
-        let (Exp::Product(fields), Ty::Product(fs)) = (self.arena.exp_at(e).clone(), self.arena.get(expected).clone()) else {
+        let (Exp::Product(fields), Ty::Product(fs, _)) = (self.arena.exp_at(e).clone(), self.arena.get(expected).clone()) else {
             unreachable!("check_node: a product against a product")
         };
         let mut eff = Effect::pure();
@@ -315,7 +315,7 @@ impl Checker {
 
     /// A sum against a sum type with its tag, of `check_node`.
     fn check_node_sum(&mut self, e: ExpId, expected: TyId) -> R<Effect> {
-        let (Exp::Sum(tag, x), Ty::Sum(vs)) = (self.arena.exp_at(e).clone(), self.arena.get(expected).clone()) else {
+        let (Exp::Sum(tag, x), Ty::Sum(vs, _)) = (self.arena.exp_at(e).clone(), self.arena.get(expected).clone()) else {
             unreachable!("check_node: a sum against a sum")
         };
         let t = vs.iter().find(|(l, _)| *l == tag).expect("matched").1;
@@ -1187,7 +1187,7 @@ impl Checker {
         // `(sumof (ok X) …)`: `X` `(subr E () R)`; a session's, `(sumof
         // (expression (subr E () R)) (definition …))`.
         let part = |c: &Self, t: TyId, l: &str| match c.arena.get(c.arena.resolve(t)) {
-            Ty::Sum(parts) => parts.iter().find(|(n, _)| c.interner.name(*n) == l).map(|(_, t)| *t),
+            Ty::Sum(parts, _) => parts.iter().find(|(n, _)| c.interner.name(*n) == l).map(|(_, t)| *t),
             _ => None,
         };
         let Some(ok) = part(self, t, "ok") else { return Ok(()) };
@@ -1259,7 +1259,7 @@ impl Checker {
             Some(g) => {
                 let (t, _) = self.synth(g)?;
                 match self.arena.get(self.arena.resolve(t)).clone() {
-                    Ty::Product(fs) => fs.into_iter().map(|(_, t)| t).collect(),
+                    Ty::Product(fs, _) => fs.into_iter().map(|(_, t)| t).collect(),
                     _ => Vec::new(),
                 }
             }
@@ -1808,7 +1808,7 @@ impl Checker {
                 Ty::Ref(a, _) | Ty::Array(a, _, _) | Ty::ICell(a, _) | Ty::MarkKey(a, _) => go(*a, false),
                 Ty::Pair(a, b, _, _) => [*a, *b].into_iter().for_each(|k| go(k, false)),
                 Ty::Bloblet { fields, .. } => fields.iter().for_each(|f| go(*f, false)),
-                Ty::Product(ps) | Ty::Sum(ps) => ps.iter().for_each(|(_, t)| go(*t, false)),
+                Ty::Product(ps, _) | Ty::Sum(ps, _) => ps.iter().for_each(|(_, t)| go(*t, false)),
                 Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().for_each(|t| go(*t, false)),
                 Ty::NList { elem, .. } => go(*elem, false),
                 // Through its representation; what it was given, cautiously,
@@ -2570,9 +2570,9 @@ impl Checker {
                     stack.extend(fields);
                     region(r)
                 }
-                Ty::Product(parts) | Ty::Sum(parts) => {
+                Ty::Product(parts, r) | Ty::Sum(parts, r) => {
                     stack.extend(parts.iter().map(|(_, t)| *t));
-                    false
+                    region(r)
                 }
                 Ty::Union(ms) | Ty::AllOf(ms) => {
                     stack.extend(ms);
@@ -2687,7 +2687,7 @@ impl Checker {
         let Ty::Var(v) = *self.arena.get(self.arena.resolve(param)) else { return None };
         let b = u.bounds.get(&v)?;
         let lower = b.lower.filter(|_| b.upper.is_none() && b.exact.is_none())?;
-        matches!(self.arena.get(self.arena.resolve(lower)), Ty::Sum(_)).then_some(lower)
+        matches!(self.arena.get(self.arena.resolve(lower)), Ty::Sum(..)).then_some(lower)
     }
 
     /// The region variables `t` uses other than as a pair's region, or in an
@@ -2744,7 +2744,7 @@ impl Checker {
                     reg(region, out);
                     fields.iter().for_each(|f| walk(c, *f, seen, out))
                 }
-                Ty::Product(parts) | Ty::Sum(parts) => parts.iter().for_each(|(_, t)| walk(c, *t, seen, out)),
+                Ty::Product(parts, _) | Ty::Sum(parts, _) => parts.iter().for_each(|(_, t)| walk(c, *t, seen, out)),
                 Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().for_each(|t| walk(c, *t, seen, out)),
                 Ty::Pair(a, b, _, _) => {
                     walk(c, a, seen, out);
@@ -2796,7 +2796,7 @@ impl Checker {
             Ty::Poly { body, .. } => self.walk_vars(body, seen, hit),
             Ty::Ref(a, _) | Ty::MarkKey(a, _) | Ty::Array(a, _, _) | Ty::ICell(a, _) => self.walk_vars(a, seen, hit),
             Ty::Bloblet { fields, .. } => fields.iter().any(|f| self.walk_vars(*f, seen, hit)),
-            Ty::Product(parts) | Ty::Sum(parts) => parts.iter().any(|(_, t)| self.walk_vars(*t, seen, hit)),
+            Ty::Product(parts, _) | Ty::Sum(parts, _) => parts.iter().any(|(_, t)| self.walk_vars(*t, seen, hit)),
             Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().any(|t| self.walk_vars(*t, seen, hit)),
             Ty::Pair(a, b, _, _)
             | Ty::PromptTag { answer: a, payload: b, .. }
@@ -2937,7 +2937,8 @@ impl Checker {
                     }
                 }
             }
-            (Ty::Product(pp), Ty::Product(pa)) | (Ty::Sum(pp), Ty::Sum(pa)) => {
+            (Ty::Product(pp, r), Ty::Product(pa, s)) | (Ty::Sum(pp, r), Ty::Sum(pa, s)) => {
+                self.unify_region(r, s, u);
                 for (l, x) in &pp {
                     if let Some((_, y)) = pa.iter().find(|(m, _)| m == l) {
                         self.unify(*x, *y, u, trail);

@@ -234,3 +234,48 @@ fn masking_keeps_writes_to_the_results_regions() {
                 (car (f 1))";
     assert!(check(said).is_ok(), "{:?}", check(said));
 }
+
+/// A sum or product made by `rdata` is at its place's frozen data,
+/// `(acyclic r)`: it cannot be the value of the `letrena` that binds `r`,
+/// and reading it is an effect on `r`, which a `pure` closure may not have
+/// (`docs/fx26.md`, "Sums and products in a place").
+#[test]
+fn placed_data_stays_in_its_place() {
+    assert_eq!(
+        check(include_str!("programs/regions/data-escapes.fx")),
+        Err("the value of `letrena r` would outlive its region: its type is (sumof (#:some int) #:at (acyclic r))".to_string())
+    );
+    let e = check(include_str!("programs/regions/data-read-effect.fx"));
+    assert!(e.as_ref().is_err_and(|m| m.contains("beyond what is expected, it has (read (acyclic a))")), "{e:?}");
+    let e = check(include_str!("programs/regions/data-other-region.fx"));
+    assert!(
+        e.as_ref().is_err_and(|m| m.contains("a (sumof (#:some int) #:at (acyclic r)), where a (sumof (#:some int)) is expected")),
+        "{e:?}"
+    );
+}
+
+/// Data in the heap is where data in a place is expected, as frozen data
+/// is: the heap outlives every place. A branch's sums, one in the heap and
+/// one in the arena, join at the arena's; so do a `oneof`'s.
+#[test]
+fn heap_data_is_placed_data() {
+    assert_eq!(check(include_str!("programs/regions/data-covariant.fx")), Ok(vec!["int ! (maxeff spin (read (globals f)))".to_string()]));
+    assert_eq!(
+        check("(letrena r (let ((s (if (= 1 2) (rdata r (sum #:a 1)) (sum #:b 2)))) (tagcase s (#:a k k) (#:b k k))))"),
+        Ok(vec!["int ! pure".to_string()])
+    );
+    assert_eq!(
+        check("(letrena r (the (oneof (sumof (#:a int) #:at (acyclic r)) (sumof (#:b int))) (sum #:b 1)))"),
+        Err("the value of `letrena r` would outlive its region: its type is (sumof (#:a int) (#:b int) #:at (acyclic r))".to_string())
+    );
+}
+
+/// `rdata` takes a place and a sum or product; `#:at` comes last.
+#[test]
+fn rdata_and_at_are_written_so() {
+    assert_eq!(check(include_str!("programs/regions/data-not-a-place.fx")), Err("a place is expected here, and this is a int".to_string()));
+    let e = check(include_str!("programs/regions/data-not-data.fx"));
+    assert!(e.as_ref().is_err_and(|m| m.starts_with("a sum or a product is expected here")), "{e:?}");
+    assert_eq!(check("(the (productof #:at acyclic (#:x int)) (product (#:x 1)))"), Err("`#:at region` last, after the parts".to_string()));
+    assert_eq!(check("(rdata)"), Err("`(rdata place sum-or-product)`".to_string()));
+}

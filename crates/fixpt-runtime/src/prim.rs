@@ -4098,6 +4098,20 @@ prims! {
             Err(why) => rt.fail(&why, &[]),
         }
     });
+    // FX-26's `(rdata p e)`: sum or product `a[1]`, frozen data, in the
+    // region `a[0]` names, a copy of its fields; the heap's (`#f`, a
+    // `letreap`'s for now), `a[1]` itself, which is already there.
+    "%region-data", 2, Some(2), simple!(|rt, a| {
+        let v = a[1];
+        if !(v.is_bloblet() && matches!(rt.heap.bloblet_kind(v), SUM_KIND | PRODUCT_KIND)) {
+            return rt.type_error("a sum or a product", v);
+        }
+        if !a[0].is_fixnum() {
+            return Ok(v);
+        }
+        let (kind, fields) = (rt.heap.bloblet_kind(v), rt.heap.bloblet_values(v));
+        Ok(rt.heap.in_region(region_handle(a[0]), |heap| heap.make_frozen(kind, &fields)))
+    });
 }
 
 /// The store in directory `dir` as a mapped table, its description at root

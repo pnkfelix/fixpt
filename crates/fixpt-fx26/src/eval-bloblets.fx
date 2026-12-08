@@ -200,6 +200,8 @@
   (lambda (op i xs)
     (case op
       ((rmake-bloblet) (ev-make-bloblet (cdr xs)))
+      ;; A sum or product in a place: the evaluator has one heap.
+      ((rdata) (ev-arg xs 1))
       ((make-bloblet) (ev-make-bloblet xs))
       ((blobref-at blobref+ blobref-owner blobref-offset blobref-get blobref-set! blobref-index
         blobref-length blobref-variant!)

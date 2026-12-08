@@ -695,6 +695,8 @@
                (e-bloblet op -1 (parse-exps args) nil a b 0 0))
               ((and (symbol=? op 'rmake-bloblet) (>= n 2))
                (e-bloblet op -1 (parse-exps args) nil a b 0 0))
+              ((and (symbol=? op 'rdata) (= n 2))
+               (e-bloblet op -1 (parse-exps args) nil a b 0 0))
               ((and (symbol=? op 'bloblet-ref) (= n 2))
                (let* ((i (field-index (nth args 1))) (x (parse-exp (car args))))
                  (e-bloblet op i (the exp-list (cons x nil)) nil a b 0 0)))

@@ -599,8 +599,11 @@ impl Ex<'_> {
                 ("composable", vec![], vec![Arg::Node(x), Arg::Node(a), self.effect(&effect)?, self.region(region), Arg::Flag(once)])
             }
             Ty::MarkKey(a, r) => ("mark-key", vec![], vec![Arg::Node(self.ty(a)?), self.region(r)]),
-            Ty::Product(ps) => ("productof", vec![], self.parts(&ps)?),
-            Ty::Sum(ps) => ("sumof", vec![], self.parts(&ps)?),
+            Ty::Product(ps, Region::DATA) => ("productof", vec![], self.parts(&ps)?),
+            Ty::Sum(ps, Region::DATA) => ("sumof", vec![], self.parts(&ps)?),
+            // Placed (`#:at R`): the region first, then the parts.
+            Ty::Product(ps, r) => ("productof@", vec![], [self.region(r)].into_iter().chain(self.parts(&ps)?).collect()),
+            Ty::Sum(ps, r) => ("sumof@", vec![], [self.region(r)].into_iter().chain(self.parts(&ps)?).collect()),
             Ty::Array(a, n, r) => ("narrayof", vec![], vec![Arg::Node(self.ty(a)?), self.size(&n), self.region(r)]),
             Ty::ICell(a, r) => ("icell", vec![], vec![Arg::Node(self.ty(a)?), self.region(r)]),
             Ty::Place(r) => ("place", vec![], vec![self.region(r)]),
@@ -1073,8 +1076,10 @@ impl Im<'_, '_> {
                 once: Self::flag(arg(4)?)?,
             },
             "mark-key" => Ty::MarkKey(self.ty(Self::child(arg(0)?)?)?, self.region(arg(1)?)?),
-            "productof" => Ty::Product(self.parts(&args)?),
-            "sumof" => Ty::Sum(self.parts(&args)?),
+            "productof" => Ty::Product(self.parts(&args)?, Region::DATA),
+            "sumof" => Ty::Sum(self.parts(&args)?, Region::DATA),
+            "productof@" => Ty::Product(self.parts(&args[1..])?, self.region(arg(0)?)?),
+            "sumof@" => Ty::Sum(self.parts(&args[1..])?, self.region(arg(0)?)?),
             "narrayof" => Ty::Array(self.ty(Self::child(arg(0)?)?)?, self.size(arg(1)?)?, self.region(arg(2)?)?),
             "icell" => Ty::ICell(self.ty(Self::child(arg(0)?)?)?, self.region(arg(1)?)?),
             "place" => Ty::Place(self.region(arg(0)?)?),

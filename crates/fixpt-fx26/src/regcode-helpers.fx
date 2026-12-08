@@ -409,6 +409,7 @@
                 (begin (r-exp g (car args) env te #f) (r-opn g rop-field (+ i 2))))
                (("make-bloblet") (r-prim g "%make-bloblet" all env te))
                (("rmake-bloblet") (r-prim g "%region-make-bloblet" all env te))
+               (("rdata") (r-prim g "%region-data" all env te))
                (("bloblet-set!")
                 (let* ((field (a-v (wcell-int (+ i 2))))
                        (ops (r-args-3 (a-e (car args)) field (a-e (car (cdr args))))))

@@ -256,6 +256,19 @@ fn a_letrena_allocates_in_its_region() {
     }
 }
 
+/// `rdata`'s sums and products, a list of its own, are made in the
+/// `letrena`'s region as `rcons`'s pairs are (`docs/fx26.md`, "Sums and
+/// products in a place").
+#[test]
+fn rdata_makes_sums_and_products_in_a_region() {
+    for gc_every in [None, Some(1)] {
+        let (got, words, live) = run_in_registers("arena-data.fx", gc_every);
+        assert_eq!(got, (1000 * 55).to_string());
+        assert_eq!(words, 1000 * 84, "eleven sums and ten products each call, four words each, in a region");
+        assert_eq!(live, 0);
+    }
+}
+
 /// Closures made by `rlambda`, a `letrec`'s and a list of them, are made
 /// in the region too.
 #[test]

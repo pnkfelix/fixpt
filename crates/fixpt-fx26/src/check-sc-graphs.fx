@@ -135,7 +135,7 @@
   (lambda (p t rest) (the k-trs (cons (tr-part p #t t) rest))))
 ;; The type of field `l` of a part of type `t`, where known; -1 where not.
 (define k-sc-field-ty (->* (int symbol) int)
-  (lambda (t l) (tagcase (k-ty-known t) (ty-product (ps) (k-part-find ps l)) (else y -1))))
+  (lambda (t l) (tagcase (k-ty-known t) (ty-product (ps prg) (k-part-find ps l)) (else y -1))))
 ;; Field `l` of what `ks` knows of products.
 ;; An `extract` proves a product, and so a part, known here or not.
 (define k-sc-fields (->* (k-trs symbol) k-trs)
@@ -150,11 +150,11 @@
 (define k-sc-variant-ty (->* (int symbol int) int)
   (lambda (t tag i)
     (tagcase (k-ty-known t)
-      (ty-sum (vs)
+      (ty-sum (vs prg)
         (let ((v (k-part-find vs tag)))
           (cond ((< v 0) -1)
                 ((< i 0) v)
-                (else (tagcase (k-get v) (ty-product (ps) (k-sc-nth-ty ps i)) (else y -1))))))
+                (else (tagcase (k-get v) (ty-product (ps prg) (k-sc-nth-ty ps i)) (else y -1))))))
       (else y -1))))
 ;; What an arm of a `tagcase` on what `ks` knows binds: variant `tag`'s
 ;; value, or (`i` ≥ 0) its field `i`.
@@ -520,7 +520,7 @@
                (tr-part (p s t)
                  (and (>= t 0)
                       (tagcase (k-get (k-resolve t))
-                        (ty-sum (ps) (< (k-part-find ps tag) 0))
+                        (ty-sum (ps prg) (< (k-part-find ps tag) 0))
                         (else y #f))))
                (else y #f))
              (k-sc-dead-arm? (cdr ks) tag)))))

@@ -2671,6 +2671,10 @@ impl<'a> Compiler<'a> {
                 self.note_made(x, code);
                 self.prim(code, "%region-make-bloblet", n)?;
             }
+            BlobletOp::RData => {
+                let n = self.exps(args, e, depth, code)?;
+                self.prim(code, "%region-data", n)?;
+            }
             BlobletOp::Ref(i) => {
                 self.exps(args, e, depth, code)?;
                 self.field(code, i as i64 + 2);

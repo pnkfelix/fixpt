@@ -63,9 +63,9 @@
                                  " and a " (k-show-ty (car ms)) " do not")
                          s)))))
 (define k-product-parts (->* (int) k-parts)
-  (lambda (t) (tagcase (k-get (k-resolve t)) (ty-product (fs) fs) (else y nil))))
+  (lambda (t) (tagcase (k-get (k-resolve t)) (ty-product (fs prg) fs) (else y nil))))
 (define k-product? (->* (int) bool)
-  (lambda (t) (tagcase (k-get (k-resolve t)) (ty-product (fs) #t) (else y #f))))
+  (lambda (t) (tagcase (k-get (k-resolve t)) (ty-product (fs prg) #t) (else y #f))))
 (define k-same-labels? (->* (k-parts k-parts) bool)
   (lambda (fs gs)
     (cond ((null? fs) (null? gs))
@@ -77,11 +77,14 @@
 (define k-first-product (->* (k-ids) int)
   (lambda (ms)
     (cond ((null? ms) -1) ((k-product? (car ms)) (car ms)) (else (k-first-product (cdr ms))))))
-(define k-first-unlike (->* (k-ids k-parts) int)
-  (lambda (ms first)
+(define k-product-region (->* (int) k-region)
+  (lambda (t) (tagcase (k-get (k-resolve t)) (ty-product (fs prg) prg) (else y k-data-region))))
+(define k-first-unlike (->* (k-ids k-parts k-region) int)
+  (lambda (ms first at)
     (cond ((null? ms) -1)
-          ((and (k-product? (car ms)) (k-same-labels? (k-product-parts (car ms)) first))
-           (k-first-unlike (cdr ms) first))
+          ((and (k-product? (car ms)) (k-same-labels? (k-product-parts (car ms)) first)
+                (k-same-region? (k-product-region (car ms)) at))
+           (k-first-unlike (cdr ms) first at))
           (else (car ms)))))
 ;; The `allof` of `ms`, each a `subr` or a product (`allof`s among them
 ;; flattened): of `subr`s of one convention, the `allof`; of products of the
@@ -94,13 +97,13 @@
     (let ((p0 (k-first-product ms)))
       (if (< p0 0)
           (begin (k-allof-one-conv ms (car ms) s) (k-ty-new (ty-allof ms)))
-          (let ((other (k-first-unlike ms (k-product-parts p0))))
+          (let ((other (k-first-unlike ms (k-product-parts p0) (k-product-region p0))))
             (if (>= other 0)
                 (k-sfail (k-cat5 "an `allof` of products: its members are products of the same "
-                                 "labels, in order, and a " (k-show-ty p0) " and a "
+                                 "labels, in order, at one region, and a " (k-show-ty p0) " and a "
                                  (string-append (k-show-ty other) " are not"))
                          s)
-                (k-ty-new (ty-product (k-allof-fields ms (k-product-parts p0) 1 s)))))))))
+                (k-ty-new (ty-product (k-allof-fields ms (k-product-parts p0) 1 s) (k-product-region p0)))))))))
 ;; From the field `i`th (from 1) of `fs`, the first product's, each field of
 ;; the products `ms`.
 (define k-allof-fields (->* (k-ids k-parts int syn) k-parts)
@@ -133,7 +136,7 @@
           (tagcase (k-get t)
             (ty-allof (ms) (append ms (k-allof-flat (cdr ts) t0 at l s)))
             (ty-subr (e ps r cv spc) (the k-ids (cons t (k-allof-flat (cdr ts) t0 at l s))))
-            (ty-product (fs) (the k-ids (cons t (k-allof-flat (cdr ts) t0 at l s))))
+            (ty-product (fs prg) (the k-ids (cons t (k-allof-flat (cdr ts) t0 at l s))))
             (else y (k-sfail (k-cat5 "an `allof`'s members differ at `" (symbol->string l) "`, a "
                                      (k-show-ty t0)
                                      (string-append " and a " (k-show-ty (k-first-not-same t0 at t))

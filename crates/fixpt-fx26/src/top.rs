@@ -554,7 +554,7 @@ impl Checker {
             Ty::Ref(a, _) | Ty::Array(a, _, _) | Ty::ICell(a, _) | Ty::MarkKey(a, _) | Ty::NList { elem: a, .. } => each(vec![a], seen),
             Ty::Pair(a, b, _, _) => each(vec![a, b], seen),
             Ty::Bloblet { fields, .. } => each(fields, seen),
-            Ty::Product(ps) | Ty::Sum(ps) => each(ps.iter().map(|(_, x)| *x).collect(), seen),
+            Ty::Product(ps, _) | Ty::Sum(ps, _) => each(ps.iter().map(|(_, x)| *x).collect(), seen),
             Ty::Union(ms) | Ty::AllOf(ms) => each(ms, seen),
             Ty::Module { vals, .. } => each(vals.iter().map(|(_, x)| *x).collect(), seen),
             Ty::Named { which, args } => {
@@ -1155,7 +1155,7 @@ impl Checker {
             // A cell of a known shape; a product's fields of known shapes
             // (`Shape::Cell`, `Shape::Product`).
             crate::ast::Ty::Ref(x, _) => self.type_shape(*x, depth + 1).map(|x| std::rc::Rc::new(Shape::Cell(x))),
-            crate::ast::Ty::Product(fs) => {
+            crate::ast::Ty::Product(fs, _) => {
                 let known: Vec<_> = fs.iter().filter_map(|(f, t)| Some((*f, self.type_shape(*t, depth + 1)?))).collect();
                 (!known.is_empty()).then(|| std::rc::Rc::new(Shape::Product(known)))
             }
@@ -3124,12 +3124,12 @@ impl Checker {
                 None => "an expression".to_string(),
             },
             Exp::Var(s) if s == h.arm => match self.lookup(h.arm_var).map(|t| self.arena.get(t).clone()) {
-                Some(Ty::Sum(rest)) if rest.is_empty() => "nothing: every tag has an arm".to_string(),
-                Some(Ty::Sum(rest)) => format!("an arm `(tag name body …)` for {}, or `(else name body …)`", tags(self, &rest)),
+                Some(Ty::Sum(rest, _)) if rest.is_empty() => "nothing: every tag has an arm".to_string(),
+                Some(Ty::Sum(rest, _)) => format!("an arm `(tag name body …)` for {}, or `(else name body …)`", tags(self, &rest)),
                 _ => "an arm `(tag name body …)`, or `(else name body …)`".to_string(),
             },
             Exp::Sum(tag, _) if tag == h.tag => match expected.map(|t| self.arena.get(t).clone()) {
-                Some(Ty::Sum(vs)) => format!("a tag, then its value: {}", tags(self, &vs)),
+                Some(Ty::Sum(vs, _)) => format!("a tag, then its value: {}", tags(self, &vs)),
                 _ => "a tag, then an expression".to_string(),
             },
             _ => return Ok(()),
@@ -3148,7 +3148,7 @@ pub const KEYWORDS: &[&str] = &[
     "bloblet", "fields", "frozen", "arrayof", "icell", "await", "define-rec", "letrena", "letreap", "rlambda", "quote", "productof", "sumof", "product", "tupleof", "tuple", "extract", "sum", "tagcase", "module", "moduleof", "with", "select", "load-module", "import",
     "define-datatype", "make-bloblet", "bloblet-ref", "bloblet-set!", "bloblet-freeze", "bloblet-byte",
     "bloblet-set-byte!", "bloblet-bytes", "rmake-bloblet", "dlambda", "=>",
-    "blobref-at", "blobref+", "blobref-owner", "blobref-offset", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!",
+    "blobref-at", "blobref+", "blobref-owner", "blobref-offset", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!", "rdata",
     "vlambda", "stage", "session-check", "session-commit!", "typecase", "reify-type", "reify-effect", "reify-region",
     "confirm-length", "confirm-nat", "convention", "extend", "load-input", "quasiquote", "letregion", "letfreeze",
     "spawn", "spawn-monitored", "send", "receive", "self", "par", "race", "attempt", "attempt-within", "pselect",

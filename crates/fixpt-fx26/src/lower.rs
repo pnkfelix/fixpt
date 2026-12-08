@@ -914,6 +914,7 @@ impl Lowerer<'_> {
                 match op {
                     BlobletOp::Make => Sx::call("%make-bloblet", std::mem::take(&mut a)),
                     BlobletOp::RMake => Sx::call("%region-make-bloblet", std::mem::take(&mut a)),
+                    BlobletOp::RData => Sx::call("%region-data", std::mem::take(&mut a)),
                     BlobletOp::Ref(i) => Sx::call("%bloblet-ref", [take(), Sx::int(i as i64 + 2)]),
                     BlobletOp::Set(i) => {
                         let (x, v) = (take(), take());

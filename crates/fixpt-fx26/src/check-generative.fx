@@ -75,8 +75,8 @@
                   (ty-pair (a b r nl)
                     (let ((p (if (k-frozen? r) at 2))) (begin (reg r) (go a p) (go b p))))
                   (ty-bloblet (fs z r) (begin (reg r) (gos fs (if z at 2))))
-                  (ty-product (ps) (k-polarity-parts ps v at seen found))
-                  (ty-sum (ps) (k-polarity-parts ps v at seen found))
+                  (ty-product (ps prg) (begin (reg prg) (k-polarity-parts ps v at seen found)))
+                  (ty-sum (ps prg) (begin (reg prg) (k-polarity-parts ps v at seen found)))
                   ;; Immutable, as a sum: covariant in its members.
                   (ty-union (ms) (gos ms at))
                   (ty-allof (ms) (gos ms at))

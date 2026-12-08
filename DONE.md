@@ -4538,3 +4538,14 @@ checkers accept were "unbound variable" on the evaluator written in FX-26,
 it, but the compilers' own (machine code and words), which it refuses as
 theirs, and two forms' names as values. A test runs every standard name
 there, and the new ones against the machines' answers.
+
+## 2026-12-08: sums and products in a place (§340, 1 and 2)
+
+A sum's or product's type has a region, `#:at R`, last; left out, the
+heap's `acyclic`, as before. `(rdata p e)` makes sum or product `e` in
+place `p`, at `(acyclic p)`, its effect `(alloc p)`. Typed as a place's
+other frozen data: covariant in lifetimes, kept in its place, read by
+`extract` and `tagcase`. Both checkers, the compilers and register code,
+which allocates it in the arena; tests in `regions.rs`, `register_code.rs`
+and `programs/regions/data-*.fx`. Found on the way: the FX-26 checker's
+interning compared a sum's parts and not its region.

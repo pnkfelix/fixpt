@@ -10775,3 +10775,27 @@ crash safety (a crash loses only cache, and a store is never half-written),
 writes spilling from memory, order and ranges, secondary indexes, columns.
 Later if asked: merging some layers, Bloom filters per layer, a version key
 of the program's own (meanwhile in the path or the key, said in `fx26.md`).
+
+## 340. Sums and products in a place: `#:at`, and `rdata` (the user's, 2026-12-08: "Let's see if you can drive this, but maybe leave out the placed data type part")
+
+To use places and arenas for data a program defines: a sum's or product's
+type had no region, so it was the heap's, always.
+
+1. **A region on `sumof` and `productof`.** **Done (2026-12-08).**
+   `(sumof … #:at R)`, `(productof … #:at R)`, `(tupleof … #:at R)`, `R`
+   frozen data's, `acyclic` (the heap's) left out. Covariant as frozen
+   data is; a place's data kept in it as `letrena`'s escape check and
+   masking keep a list's; `extract` and `tagcase` read the region; joins,
+   meets, `oneof`, `allof`, substitution, unification and reps
+   carry it. Both checkers (`fx26.md`, "Sums and products in a place").
+2. **`(rdata p e)`.** **Done (2026-12-08).** Sum or product `e`, made in
+   place `p`: `%region-data`, a copy of the frozen bloblet into the
+   place's chunks. Register code allocates it in the arena
+   (`register_code.rs`, `run/arena-data.fx`).
+3. **Made in place, with no copy.** `(rdata p (sum t e))` and `(rdata p
+   (product …))` make the heap's bloblet first and copy it: a
+   `%region-make-frozen p kind field …` for a construction written there,
+   in each back end, would not.
+4. **`define-datatype`'s own `#:at`** (left out, at the user's word):
+   `(define-datatype (t (r place)) … #:at (acyclic r))`, its constructors
+   taking the place. Sugar for (1) and (2).

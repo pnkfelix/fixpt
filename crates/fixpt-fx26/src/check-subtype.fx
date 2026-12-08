@@ -307,9 +307,10 @@
             (ty-array (x nz r)
               (tagcase tt (ty-array (y nz q) (and (mr r q) (mt x y))) (else z (same))))
             (ty-icell (x r) (tagcase tt (ty-icell (y q) (and (mr r q) (mt x y))) (else z (same))))
-            (ty-product (ps)
-              (tagcase tt (ty-product (qs) (k-match-parts l ps qs m seen)) (else z (same))))
-            (ty-sum (ps) (tagcase tt (ty-sum (qs) (k-match-parts l ps qs m seen)) (else z (same))))
+            (ty-product (ps pr)
+              (tagcase tt (ty-product (qs qr) (and (mr pr qr) (k-match-parts l ps qs m seen))) (else z (same))))
+            (ty-sum (ps pr)
+              (tagcase tt (ty-sum (qs qr) (and (mr pr qr) (k-match-parts l ps qs m seen))) (else z (same))))
             (ty-subr (e1 p1 r1 c1 s1)
               (tagcase tt
                 (ty-subr (e2 p2 r2 c2 s2)
@@ -422,7 +423,7 @@
                                 (k-split-below a ns b ea eb trail labels)))
                           ;; A sum below the union's sums made one: its tags
                           ;; may be some of one member's, some of another's.
-                          (ty-sum (ps) (or (k-below-joined a ns ea eb trail labels)
+                          (ty-sum (ps prg) (or (k-below-joined a ns ea eb trail labels)
                                            (k-split-below a ns b ea eb trail labels)))
                           (else w (k-split-below a ns b ea eb trail labels))))))
                 (else w (k-sub-plain a b ta tb ea eb trail labels)))))))))
@@ -579,13 +580,20 @@
                        (k-sub-fields fa fb za ea eb trail labels)
                        (k-forgettable-past? fa (k-length fb) r za)))
                 (else z #f)))
-            (ty-product (pa)
+            ;; Covariant, and in its region as frozen data is
+            ;; (`Checker::frozen_le`): the heap's where a place's is expected.
+            (ty-product (pa r)
               (tagcase tb
-                (ty-product (pb)
-                  (and (= (k-length pa) (k-length pb)) (k-sub-product pa pb ea eb trail labels)))
+                (ty-product (pb s)
+                  (and (or (k-benv-region=? r s ea eb) (k-benv-frozen-le? r s ea eb))
+                       (= (k-length pa) (k-length pb)) (k-sub-product pa pb ea eb trail labels)))
                 (else z #f)))
-            (ty-sum (sa)
-              (tagcase tb (ty-sum (sb) (k-sub-sum sa sb ea eb trail labels)) (else z #f)))
+            (ty-sum (sa r)
+              (tagcase tb
+                (ty-sum (sb s)
+                  (and (or (k-benv-region=? r s ea eb) (k-benv-frozen-le? r s ea eb))
+                       (k-sub-sum sa sb ea eb trail labels)))
+                (else z #f)))
             (ty-poly (ba xa)
               (tagcase tb
                 (ty-poly (bb xb)

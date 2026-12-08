@@ -201,7 +201,7 @@
     (tagcase (k-get (k-resolve param))
       (ty-var (v)
         (let ((lo (k-lower-only solved v)))
-          (if (and (>= lo 0) (tagcase (k-get (k-resolve lo)) (ty-sum (ps) #t) (else y #f))) lo -1)))
+          (if (and (>= lo 0) (tagcase (k-get (k-resolve lo)) (ty-sum (ps prg) #t) (else y #f))) lo -1)))
       (else y -1))))
 ;; Whether `x` is a variable of a type not polymorphic.
 (define k-mono-var? (->* (kx) bool)

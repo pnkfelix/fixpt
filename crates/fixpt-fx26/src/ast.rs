@@ -107,6 +107,11 @@ pub enum Region {
 }
 
 impl Region {
+    /// The region of a sum or product nothing placed: frozen data in the
+    /// heap, finite (`acyclic`), which is what `(product …)` and `(sum …)`
+    /// make.
+    pub const DATA: Region = Region::Frozen(None, true);
+
     /// `a ≤ b` for frozen data: the same, or finite data seen as possibly
     /// cyclic, in one place.
     pub fn frozen_le(a: Region, b: Region) -> bool {
@@ -579,13 +584,17 @@ pub enum Ty {
     /// `(mark-key T R)`: a continuation-mark key in region `R` for marks of
     /// type `T`.
     MarkKey(TyId, Region),
-    /// FX-91's `(productof (label T) …)`: an immutable record. Immutable, so
-    /// in no region, and making one is pure; at run time a frozen bloblet
-    /// with a field per label, in order.
-    Product(Vec<(Sym, TyId)>),
-    /// FX-91's `(sumof (tag T) …)`: an immutable tagged union; at run time
-    /// a frozen bloblet of the tag, as a symbol, and the value.
-    Sum(Vec<(Sym, TyId)>),
+    /// FX-91's `(productof (label T) … #:at R)`: an immutable record, at
+    /// run time a frozen bloblet with a field per label, in order. Immutable,
+    /// so its region is frozen data's: `acyclic`, the heap's, unless placed
+    /// (`(product …)` makes one there, and making it is pure), or `(acyclic
+    /// p)` for one `rproduct` made in place `p`, whose reading is an effect
+    /// on `p` (`docs/fx26.md`, "Sums and products in a place").
+    Product(Vec<(Sym, TyId)>, Region),
+    /// FX-91's `(sumof (tag T) … #:at R)`: an immutable tagged union; at
+    /// run time a frozen bloblet of the tag, as a symbol, and the value.
+    /// Its region as a product's.
+    Sum(Vec<(Sym, TyId)>, Region),
     /// `(narrayof T N R)`: a bloblet in region `R` with `N` fields, all of
     /// type `T`, read and written by index; `(arrayof T R)` is one of
     /// length `finite`, any (`TODO.md` §77, N5c).
@@ -1009,6 +1018,10 @@ pub enum BlobletOp {
     Make,
     /// `(rmake-bloblet r bytes e …)`: the same, in the region `r` names.
     RMake,
+    /// `(rdata p e)`: the sum or product `e`, frozen data, made in place `p`,
+    /// at `(acyclic p)` (`docs/fx26.md`, "Sums and products in a place").
+    /// Not a bloblet's form, but made as one is: a place, then its parts.
+    RData,
     /// `(bloblet-ref b i)`.
     Ref(usize),
     /// `(bloblet-set! b i e)`.
@@ -1049,7 +1062,7 @@ pub enum BlobletOp {
 impl BlobletOp {
     pub const NAMES: &[&str] =
         &["make-bloblet", "rmake-bloblet", "bloblet-ref", "bloblet-set!", "bloblet-freeze", "bloblet-byte", "bloblet-set-byte!", "bloblet-bytes",
-          "blobref-at", "blobref+", "blobref-owner", "blobref-offset", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!"];
+          "blobref-at", "blobref+", "blobref-owner", "blobref-offset", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!", "rdata"];
 }
 
 #[derive(Default)]

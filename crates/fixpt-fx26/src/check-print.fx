@@ -199,6 +199,10 @@
                        (ty-module (abs ds vs) (k-abs-label abs v))
                        (else y nil))))
           (if (null? label) (k-var-shown v (cdr ids)) (symbol->string (car label)))))))
+;; What closes a sum or product of region `r`: `#:at R` first where it is
+;; placed (`docs/fx26.md`, "Sums and products in a place").
+(define k-at-shown (->* (k-region) string)
+  (lambda (r) (if (k-data-region? r) ")" (k-cat3 " #:at " (k-region-show r) ")"))))
 ;; The label of abstract type `v` among `abs`, in a list; none if none.
 (define k-abs-label (->* (k-parts int) (listof symbol acyclic))
   (lambda (abs v)
@@ -337,8 +341,9 @@
           (let ((binders (k-join (k-show-binders bs) " ")))
             (k-put ")" (k-show-on body p (k-put (k-cat3 "(poly (" binders ") ") st)))))
         (ty-ref (a r) (k-show-in-region "(ref " a r p st))
-        (ty-product (ps) (k-put ")" (k-show-parts ps p (k-put "(productof" st))))
-        (ty-sum (ps) (k-put ")" (k-show-parts ps p (k-put "(sumof" st))))
+        ;; Placed, `#:at R` last; the heap's, nothing.
+        (ty-product (ps prg) (k-put (k-at-shown prg) (k-show-parts ps p (k-put "(productof" st))))
+        (ty-sum (ps prg) (k-put (k-at-shown prg) (k-show-parts ps p (k-put "(sumof" st))))
         (ty-array (a nz r)
           (tagcase nz
             (sz-finite () (k-show-in-region "(arrayof " a r p st))
@@ -650,7 +655,7 @@
          (ty-poly (bs x) (list x)) (ty-ref (a r) (list a)) (ty-array (a nz r) (list a))
          (ty-icell (a r) (list a)) (ty-markkey (a r) (list a)) (ty-pair (a d r nl) (list a d))
          (ty-tag (a h e r) (list a h)) (ty-comp (x a e r once) (list x a))
-         (ty-product (ps) (parts ps)) (ty-sum (ps) (parts ps)) (ty-bloblet (fs z r) fs)
+         (ty-product (ps prg) (parts ps)) (ty-sum (ps prg) (parts ps)) (ty-bloblet (fs z r) fs)
          (ty-union (ms) ms) (ty-allof (ms) ms) (ty-named (g xs) (ds xs))
          (ty-app (f xs) (cons f (ds xs)))
          (ty-lam (bs x) (ds (list x))) (ty-nlist (e z r) (list e))
