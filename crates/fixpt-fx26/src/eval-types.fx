@@ -77,8 +77,10 @@
   ;; A mapping (`make-mapping`): its entries, each a key and its value, in
   ;; the order a walk gives them; its keys' description, which says how they
   ;; are told apart (`TODO.md` §317, `fixpt_runtime::eqtable`); its count of
-  ;; changes to which entries it has where, and whether it is ordered.
-  (o-eqt (ref (listof (pairof val val @v) @v) @v) val (ref int @v) bool)
+  ;; changes to which entries it has where, and whether it is ordered; and,
+  ;; a store's snapshot, the store's directory and the version read, a pair
+  ;; (`ed-store-open`), else `#f`.
+  (o-eqt (ref (listof (pairof val val @v) @v) @v) val (ref int @v) bool val)
   ;; A walk of a mapping (`mapping-walk`): the mapping, its count of changes
   ;; when the walk began, and the walk's place, -1 before the first entry,
   ;; -2 after the last.
@@ -164,6 +166,8 @@
    (val ev-arg (subr (maxeff evals spin) (vals int) val))
    (val ev-eq? (subr pure (val val) bool))
    (val ev-make-eqt (subr (maxeff (alloc @v) spin) (val bool) val))
+   (val ev-make-stored-eqt (subr (maxeff (alloc @v) spin) (val bool val) val))
+   (val ev-eqt-store (subr (maxeff evals spin) (val) val))
    (val ev-walk (subr (maxeff evals spin) (val) val))
    (val ev-walk-next! (subr (maxeff evals spin) (val) val))
    (val ev-walk-key (subr (maxeff evals spin) (val) val))
@@ -214,6 +218,9 @@
    (val ed-store-open (subr (maxeff evals spin) (val string) val))
    (val ed-store-add (subr (maxeff evals spin) (val string val val) val))
    (val ed-store-merge (subr (maxeff evals spin) (val string) val))
+   ;; A layer committed against a snapshot; a file's bytes published.
+   (val ed-store-commit (subr (maxeff evals spin) (val val val val) val))
+   (val ed-store-publish (subr (maxeff evals spin) (string (bytesof @v) int bool) val))
    ;; An I/O operation's sum as the evaluator's value, a failure's.
    (val ev-io-sum (subr (maxeff evals spin) (symbol) val))
    (val ev-io-error (subr (maxeff evals spin) (io-error) val))))

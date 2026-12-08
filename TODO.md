@@ -10760,9 +10760,24 @@ another shape after an upgrade. In the order agreed:
    number and an offset. Cleaning a cache without a callback: removals
    added, then a merge. `fixpt_runtime::mapstore`, `eval-data.fx`'s
    `ed-store-*`; tests `fixpt-cli/tests/mapping_store.rs`.
-2. **A writer's lock.** Readers are safe now; two writers (a language
-   server and a build) may lose a layer. An advisory file lock as a
-   primitive, so that one publishes at a time.
+2. **Writers at once: transactions, optimistic.** **Done (2026-12-07;
+   the user's: "Maybe add transactions as a thing?", then "Go ahead" to the
+   optimistic version).** A snapshot remembers its directory and version;
+   `(mapping-store-commit! K V snapshot changes removed)` publishes only if
+   the store has not moved, else `conflict`; `add!` publishes on the store
+   as it is; a merge replaces only the layers it read, layers published
+   since kept above. Each publishing under `LOCK` (std's `File::lock`),
+   held by the runtime alone, no program's code under it: the layer written
+   beside the store first, then, locked, the version checked, the layer
+   named for the next number, the count found, the manifest replaced, the
+   unnamed layers removed. Lock-free first proposed (a manifest per
+   version, `link` refusing a taken name), dropped: once old manifests are
+   removed a slow writer can make one again and its commit is lost while
+   reported done. The evaluator written in FX-26 makes its layers' bytes
+   and publishes them through `%mapping-store-publish!` (checked whole:
+   `mapfile::check_whole`), so it takes the same lock. Tests in
+   `mapping_store.rs`: commits, conflicts, published bytes on every
+   machine; four writers, a merger and a reader in processes of their own.
 3. **128-bit fingerprints** for keys made of content's: a 64-bit FNV-1a
    collision is a wrong compilation (rustc's are 128-bit). The table's
    hash stays as it is.

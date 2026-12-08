@@ -525,6 +525,8 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("%mmap-mapping-store", "%fx26-mmap-mapping-store", false),
     ("%mapping-store-add!", "%fx26-mapping-store-add!", false),
     ("%mapping-store-merge!", "%fx26-mapping-store-merge!", false),
+    ("%mapping-store-commit!", "%fx26-mapping-store-commit!", false),
+    ("%mapping-store-publish!", "%fx26-mapping-store-publish!", false),
     ("equal?", "%fx26-equal?", false),
     ("eqv-by?", "%fx26-eqv-by?", false),
     ("%eqv?", "%fx26-eqv-by?", false),

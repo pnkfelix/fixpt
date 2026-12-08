@@ -18,10 +18,10 @@
 (import parser-types k-array-length k-array-size)
 ;; What it uses of the module it is given.
 (import values as-f32 as-f64 as-int as-other efail efail-expected ev-arg ev-eq? the-unit
-        as-bytesv as-strv as-bytes as-sym as-str as-utf8)
+        as-bytesv as-strv as-bytes as-sym as-str as-utf8 as-bool)
 ;; Data as bytes (`eval-data.fx`).
 (import data ev-data! ed-mapping->bytes ed-mapping-of ed-store-open ed-store-add ed-store-merge
-        ev-io-sum ev-io-error)
+        ed-store-commit ed-store-publish ev-io-sum ev-io-error)
 
 ;; How many `xs` there are.
 (define ev-vals-count (->* (vals) int)
@@ -341,7 +341,14 @@
         (prim! '%mmap-mapping-store (lambda (xs) (ed-store-open (ev-arg xs 0) (s xs 1))))
         (prim! '%mapping-store-add!
                (lambda (xs) (ed-store-add (ev-arg xs 0) (s xs 1) (ev-arg xs 2) (ev-arg xs 3))))
-        (prim! '%mapping-store-merge! (lambda (xs) (ed-store-merge (ev-arg xs 0) (s xs 1))))))))
+        (prim! '%mapping-store-merge! (lambda (xs) (ed-store-merge (ev-arg xs 0) (s xs 1))))
+        (prim! '%mapping-store-commit!
+               (lambda (xs)
+                 (ed-store-commit (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2) (ev-arg xs 3))))
+        (prim! '%mapping-store-publish!
+               (lambda (xs)
+                 (ed-store-publish (s xs 0) (as-bytesv (ev-arg xs 1)) (as-int (ev-arg xs 2))
+                                   (as-bool (ev-arg xs 3)))))))))
 
 ;; Fingerprints, FNV-1a 64 (`TODO.md` §337, 4), as the runtime has them.
 (define ev-fingerprints! (->* ((subr (maxeff stores spin) (symbol vproc) unit)) unit)
