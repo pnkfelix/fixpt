@@ -1,0 +1,54 @@
+;;; Typed hygienic macros, in FX-26: the names a program's walk reads a
+;;; list by, `#%fx::w` the kernel's `w` (`TODO.md` §341, 2; `macros.rs`'s
+;;; `kernel_path`, `clause_word`, `Aligner::reads_word`). Part of the
+;;; expander: loaded by `macros-nodes.fx`, which gives it on.
+
+(module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
+(define types-module ((proj (load-module "fx26:macros-types.fx") rs re rm rc rp)))
+(define parser-module (with types-module parser-module))
+(define reader-types (with parser-module reader-types))
+(import reader-types (type syn))
+(import parser-module syn-symbol? syn-symbol syn-name (type syns-a))
+(import types-module split unfold reserved-sym? s-union s-pair s-literal (type sty stys))
+
+;; `w` of `#%fx::w`, `w` a kernel's word (`macros.rs`'s `kernel_path`);
+;; else `n`.
+(define fx-word (->* (string) string)
+  (lambda (n)
+    (let ((k (string-length n)))
+      (if (and (> k 6) (string=? (substring n 0 6) "#%fx::")
+               (reserved-sym? (string->symbol (substring n 6 k))))
+          (substring n 6 k)
+          n))))
+;; `w` of a list `(#%fx::w …)`, `w` a kernel's word; else "".
+(define kernel-word (->* (syn) string)
+  (lambda (s)
+    (let* ((hd (car (split s))) (n (if (syn-symbol? hd) (syn-name hd) "")))
+      (if (string=? (fx-word n) n) "" (fx-word n)))))
+;; Whether `s` is a name `#%fx::w`, `w` a kernel's word.
+(define fx-path? (->* (syn) bool)
+  (lambda (s) (and (syn-symbol? s) (not (string=? (fx-word (syn-name s)) (syn-name s))))))
+;; The name list `s` is read by (`macros.rs`'s `clause_word`): its head; or,
+;; a list of clauses', its first clause's head; in a list of one, or none.
+(define clause-word (->* (syn) syns-a)
+  (lambda (s)
+    (let ((parts (split s)))
+      (cond ((null? parts) nil)
+            ((syn-symbol? (car parts)) (list (car parts)))
+            (else (let ((inner (split (car parts))))
+                    (if (and (not (null? inner)) (syn-symbol? (car inner)))
+                        (list (car inner))
+                        nil)))))))
+;; Whether member `m` writes word `w` where `clause-word` finds it.
+(define reads-word? (->* (sty symbol bool) bool)
+  (lambda (m w at-head)
+    (tagcase (unfold m)
+      (s-union (ms) (any-reads-word? ms w at-head))
+      (s-pair (a d) (if at-head
+                        (tagcase (unfold a) (s-literal (n) (symbol=? n w)) (else y #f))
+                        (reads-word? a w #t)))
+      (else y #f))))
+(define any-reads-word? (->* (stys symbol bool) bool)
+  (lambda (ms w at-head)
+    (and (not (null? ms))
+         (or (reads-word? (car ms) w at-head) (any-reads-word? (cdr ms) w at-head)))))

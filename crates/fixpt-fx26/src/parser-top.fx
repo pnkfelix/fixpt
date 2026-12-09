@@ -350,7 +350,7 @@
         ;; makes it, after aliases and before shapes.
         (let* ((y (aliases-resolved pfail-at (sealed-written pfail-at x) (def-envs-given)
                                     captor-tag))
-               (shaped (top-shaped (kernel-heads-written y))))
+               (shaped (top-shaped (kernel-heads-written pfail-at y))))
           (begin (files-written!) shaped)))))
 ;; The hidden globals of the files loaded, `ts`, each noted with its file's
 ;; shape (`shared-shaped!`), for the forms after: its definition is made,
@@ -815,7 +815,7 @@
 (define own-headed (->* (syn) syn)
   (lambda (x)
     (let ((y (begin (set top-words (names-among (words-in x) (get own-words)))
-                    (kernel-heads-written x))))
+                    (kernel-heads-written pfail-at x))))
       (begin (set own-words (append (reserved-only (syn-defined-names y))
                                     (get own-words)))
              y))))

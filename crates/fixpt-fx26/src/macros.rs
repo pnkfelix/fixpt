@@ -1066,6 +1066,14 @@ struct Scoped {
     words: HashSet<Sym>,
     /// The lists a path into `#%fx` heads, `(#%fx::if …)`, by their paths.
     kernel: HashSet<Path>,
+    /// The kernel's words a form reads by name written `#%fx::else`, by
+    /// their paths; and the lists a word that may be bound heads where a
+    /// form reads it so, `(else e …)` (`TODO.md` §341, 2): read by their
+    /// scope, a clause of another shape where it is bound (`apps`).
+    words_at: HashSet<Path>,
+    clauses: HashMap<Path, Syn>,
+    /// A clause read by a word bound there, of no other shape: refused.
+    refused: Option<FxError>,
 }
 
 /// How a template reads a list whose head a `(macro σ made)` entry may bind:
@@ -1646,14 +1654,15 @@ impl Macros {
                 Shape::Atom => self::Leaf::of(&syn().view()) == Some(*l),
                 _ => false,
             },
-            Literal(n) => shape.sym() == Some(*n),
+            // `#%fx::else` the kernel's `else`.
+            Literal(n) => shape.sym() == Some(*n) || shape.sym().is_some_and(|m| kernel_path(interner.name(m)) == Some(interner.name(*n))),
             Mark(_, id) => shape.sym().and_then(|n| self.mark_of(n)).is_some_and(|m| m.id == *id),
             Bvar | Dvar => shape.sym().is_some_and(|n| mode == Mode::Program || !reserved(interner.name(n))),
             Id => shape.sym().is_some(),
             // A use's label any name but a word the kernel's forms read
             // (`literal_word`).
             Label => matches!(shape, Shape::Keyword(_)) || (matches!(mode, Mode::Use | Mode::Program) && shape.sym().is_some_and(|n| mode == Mode::Program || !self.literal_word(n))) || (mode == Mode::Program && shape == Shape::Atom && matches!(syn().view(), V::Number(_))),
-            Expr => (mode == Mode::Program || !shape.sym().is_some_and(|n| reserved(interner.name(n)))) && shape != Shape::Nil,
+            Expr => (mode == Mode::Program || !shape.sym().is_some_and(|n| reserved(interner.name(n)) || kernel_path(interner.name(n)).is_some())) && shape != Shape::Nil,
             Lambda => shape == Shape::List && lambda_shaped(&syn(), interner),
             Defn => matches!(shape, Shape::List | Shape::Dotted),
             Data | Type | Kind | Item | Rules => true,
@@ -2949,9 +2958,11 @@ impl Macros {
         self.ensure_kernel(interner)?;
         let none = HashMap::default();
         let (a, _, _, read) = Aligner::program(self, interner, &none, core, s, true, bound)?;
-        let apps = &a.apps.as_ref().expect("read by scope").apps;
-        // A kernel's word's list, not read as an application, is its form.
-        let used = |at: usize| a.nodes[at].syn.list().and_then(|l| l[0].sym()).is_some_and(|h| self.defined.contains_key(&h));
+        let scoped = a.apps.as_ref().expect("read by scope");
+        let apps = &scoped.apps;
+        // A kernel's word's list, not read as an application, is its form;
+        // a clause read by its word (`Scoped::clauses`), the form's.
+        let used = |at: usize| !scoped.clauses.contains_key(&a.nodes[at].path) && a.nodes[at].syn.list().and_then(|l| l.first().and_then(|h| h.sym())).is_some_and(|h| self.defined.contains_key(&h));
         let mut out: HashMap<Path, Part> = read
             .into_iter()
             .filter(|(at, _)| !apps.contains(&a.nodes[*at].path) && used(*at))
@@ -3095,19 +3106,27 @@ impl Macros {
         }
         self.ensure_kernel(interner)?;
         let none = HashMap::default();
-        let (paths, kernel): (HashSet<Path>, HashSet<Path>) = {
+        let (paths, kernel, words_at, clauses): (HashSet<Path>, HashSet<Path>, HashSet<Path>, HashSet<Path>) = {
             let Ok((a, _, _, read)) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), form, false, &HashSet::default()) else {
                 return Ok(kernel_paths_plain(form, interner));
             };
             let scoped = a.apps.as_ref().expect("read by scope");
-            let word = |at: usize| a.nodes[at].syn.list().and_then(|l| l[0].sym()).is_some_and(|h| !self.defined.contains_key(&h));
-            let paths = read.iter().map(|(at, _)| *at).filter(|at| word(*at) && scoped.apps.contains(&a.nodes[*at].path)).map(|at| a.nodes[at].path).collect();
-            (paths, scoped.kernel.clone())
+            if let Some(e) = &scoped.refused {
+                return Err(e.clone());
+            }
+            let head = |at: usize| scoped.clauses.get(&a.nodes[at].path).copied().or_else(|| clause_word(&a.nodes[at].syn));
+            let word = |at: usize| head(at).and_then(|h| h.sym()).is_some_and(|h| !self.defined.contains_key(&h));
+            let read: HashSet<Path> = read.iter().map(|(at, _)| *at).filter(|at| word(*at) && scoped.apps.contains(&a.nodes[*at].path)).map(|at| a.nodes[at].path).collect();
+            // A clause read so, `(else e …)` where `else` is bound, is no
+            // application: `((begin else) e …)`, of another shape.
+            let (clauses, paths) = read.into_iter().partition(|p| scoped.clauses.contains_key(p));
+            (paths, scoped.kernel.clone(), scoped.words_at.clone(), clauses)
         };
-        if paths.is_empty() && kernel.is_empty() {
+        if paths.is_empty() && kernel.is_empty() && words_at.is_empty() && clauses.is_empty() {
             return Ok(form.clone());
         }
-        Ok(apps_written(form, Path::ROOT, &paths, &kernel, interner))
+        let written = Rewrites { apps: &paths, kernel: &kernel, words_at: &words_at, clauses: &clauses };
+        Ok(apps_written(form, Path::ROOT, &written, interner))
     }
 
     /// Form `form`, a program's after expansion, each local value binder
@@ -4034,8 +4053,31 @@ impl Aligner<'_> {
                 let mut fit: Vec<&Rc<STy>> = ms.iter().filter(|m| self.m.fits(m, s, self.mode, self.interner, self.pvars)).collect();
                 // A program's name that a form's word may be too, `else`
                 // or a variable bound to `else`: the form's word, if a
-                // member writes it.
-                if self.mode == Mode::Program && fit.len() > 1 {
+                // member writes it, unless the list's head is a word a
+                // binder around it binds (`TODO.md` §341, 2), read by its
+                // scope as a kernel's word's list is, then a list of
+                // another shape, if any.
+                let clause = self.mode == Mode::Program && self.clause_head(s, &fit);
+                let bound = clause && self.apps.as_ref().is_some_and(|sc| sc.apps.contains(&self.nodes[at].path));
+                if clause {
+                    self.nodes[at].head = true;
+                    self.pending.push((at, false));
+                    let path = self.nodes[at].path;
+                    let word = clause_word(s).expect("a clause's word");
+                    self.apps.as_mut().expect("read by scope").clauses.insert(path, word);
+                }
+                let other: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| !self.m.fits(m, s, Mode::Use, self.interner, self.pvars)).collect();
+                if bound && other.is_empty() {
+                    // None: refused once the form is read (`refused`), and
+                    // read as the form's clause till then.
+                    let w = self.show(&clause_word(s).expect("a clause's word"));
+                    let at = clause_word(s).expect("a clause's word").at();
+                    let e = FxError::at(at, format!("`{w}` is bound here, so this is no clause the form reads by `{w}`: write `#%fx::{w}` for the form's"));
+                    self.apps.as_mut().expect("read by scope").refused.get_or_insert(e);
+                } else if bound {
+                    fit = other;
+                }
+                if !bound && self.mode == Mode::Program && fit.len() > 1 {
                     fit.retain(|m| self.m.fits(m, s, Mode::Use, self.interner, self.pvars));
                 }
                 match &fit[..] {
@@ -4082,6 +4124,14 @@ impl Aligner<'_> {
             },
             STy::Literal(n) => match shape.sym() {
                 Some(m) if m == *n => Ok(None),
+                // `#%fx::else`, noted for `kernel_heads_written` to write
+                // `else` (`TODO.md` §341, 2).
+                Some(m) if self.mode == Mode::Program && kernel_path(self.name(m)) == Some(self.name(*n)) => {
+                    if let Some(scoped) = &mut self.apps {
+                        scoped.words_at.insert(self.nodes[at].path);
+                    }
+                    Ok(None)
+                }
                 _ => Err(fail(format!("`{}` where `{}` is written", self.show(s), self.name(*n)))),
             },
             // A trailmark: a name bound to this one, where it is read (a
@@ -4520,6 +4570,26 @@ impl Aligner<'_> {
         }
     }
 
+    /// Whether list `s`, of the members `fit` of a union it fits, is headed
+    /// by a kernel's word the form may bind (`Scoped::words`) that a member
+    /// reads by name, `(else e …)`: read by its scope.
+    fn clause_head(&self, s: &Syn, fit: &[&Rc<STy>]) -> bool {
+        let Some(h) = clause_word(s).and_then(|h| h.sym()) else { return false };
+        let at_head = s.list().is_some_and(|l| l[0].sym().is_some());
+        self.apps.as_ref().is_some_and(|sc| sc.words.contains(&h)) && fit.iter().any(|m| self.reads_word(m, h, at_head))
+    }
+
+    /// Whether member `m` writes word `w` where `clause_word` finds it: at
+    /// its head (`at_head`), or at its first part's.
+    fn reads_word(&self, m: &Rc<STy>, w: Sym, at_head: bool) -> bool {
+        match &*self.m.unfold(m) {
+            STy::Union(ms) => ms.iter().any(|m| self.reads_word(m, w, at_head)),
+            STy::Pair(a, _) if at_head => matches!(&*self.m.unfold(a), STy::Literal(n) if *n == w),
+            STy::Pair(a, _) => self.reads_word(a, w, true),
+            _ => false,
+        }
+    }
+
     /// A macro's use at node `at`, where a form is expanded: whole, its
     /// parts not aligned; where a definition is, defining nothing the
     /// form's walk sees (what it defines is seen once it is expanded).
@@ -4554,19 +4624,19 @@ impl Aligner<'_> {
         let (seen, mut words) = words_written(s, interner);
         words.extend(bound.iter().copied().filter(|n| seen.contains(n) && reserved(interner.name(*n))));
         loop {
-            let scoped = Scoped { apps, words: words.clone(), kernel: HashSet::default() };
+            let scoped = Scoped { apps, words: words.clone(), kernel: HashSet::default(), words_at: HashSet::default(), clauses: HashMap::default(), refused: None };
             let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(scoped), whole, earlier: None };
             let root = a.align(core, s, None, Path::ROOT)?;
             let mut found = Vec::new();
             a.walk(root, &Env::default(), false, 0, &mut found, &mut Vec::new())?;
             let read = a.heads_bound(&found, bound);
-            let apps_now = &a.apps.as_ref().expect("read by scope").apps;
+            let apps_now = a.apps.as_ref().expect("read by scope");
             let changed: Vec<Path> = read.iter().filter(|(at, here)| {
                 let node = &a.nodes[*at];
-                let items = node.syn.list().expect("a list");
-                let h = items[0].sym().expect("a macro's name or a kernel's word");
-                let app = program_wrote(items[0].at()) && m.defined.get(&h).is_none_or(|d| !d.desc) && (bound.contains(&h) || here.contains(&h));
-                app != apps_now.contains(&node.path)
+                let head = apps_now.clauses.get(&node.path).copied().or_else(|| clause_word(&node.syn)).expect("a list a name heads");
+                let h = head.sym().expect("a macro's name or a kernel's word");
+                let app = program_wrote(head.at()) && m.defined.get(&h).is_none_or(|d| !d.desc) && (bound.contains(&h) || here.contains(&h));
+                app != apps_now.apps.contains(&node.path)
             }).map(|(at, _)| a.nodes[*at].path).collect();
             if changed.is_empty() {
                 return Ok((a, root, found, read));
@@ -6262,24 +6332,74 @@ pub(crate) fn words_written(s: &Syn, interner: &Interner) -> (HashSet<Sym>, Hash
     (seen, twice)
 }
 
-/// `s` with each list at `paths` written `(%app . list)`: an application
-/// of its head, a kernel's word a binder around it binds; and each at
-/// `kernel`, `(#%fx::w …)`, written `(w …)`, the form.
-fn apps_written(s: &Syn, path: Path, paths: &HashSet<Path>, kernel: &HashSet<Path>, interner: &mut Interner) -> Syn {
-    let V::List { items, tail } = &s.view() else { return s.clone() };
+/// The name a list read by its scope is read by: its head; or, a list of
+/// clauses' (`((else e …) …)`, a union's member that writes `else` read by
+/// it), its first clause's head.
+fn clause_word(s: &Syn) -> Option<Syn> {
+    let l = s.list()?;
+    let first = *l.first()?;
+    if first.sym().is_some() {
+        return Some(first);
+    }
+    first.list()?.first().copied().filter(|h| h.sym().is_some())
+}
+
+/// Name `w` written `(begin w)`, an expression; a clause `(w e …)`,
+/// `((begin w) e …)`.
+fn word_begun(s: Syn, interner: &mut Interner) -> Syn {
+    match &s.view() {
+        V::Symbol(_) => {
+            let begin = Syn::named(s.at(), "begin", interner);
+            Syn::lst(s.at(), vec![begin, s])
+        }
+        V::List { items, tail } => {
+            let mut out = items.clone();
+            out[0] = word_begun(out[0], interner);
+            Syn::of_list(s.at(), &out, *tail)
+        }
+        _ => s,
+    }
+}
+
+/// What `kernel_heads_written` writes, by the paths of what it writes it
+/// of: `apps`, lists a kernel's word heads that a binder around binds,
+/// `(%app . list)`; `kernel`, `(#%fx::w …)`, `(w …)`, the form; `words_at`,
+/// `#%fx::else` where a form reads `else`, `else`; `clauses`, `(else e …)`
+/// where `else` is bound, `((begin else) e …)`.
+struct Rewrites<'a> {
+    apps: &'a HashSet<Path>,
+    kernel: &'a HashSet<Path>,
+    words_at: &'a HashSet<Path>,
+    clauses: &'a HashSet<Path>,
+}
+
+/// `s` at `path`, written as `w` says.
+fn apps_written(s: &Syn, path: Path, w: &Rewrites, interner: &mut Interner) -> Syn {
+    let V::List { items, tail } = &s.view() else {
+        return match s.sym() {
+            Some(n) if w.words_at.contains(&path) => match kernel_path(interner.name(n)).map(str::to_string) {
+                Some(word) => Syn::named(s.at(), &word, interner),
+                None => s.clone(),
+            },
+            _ => s.clone(),
+        };
+    };
     let mut rest = path;
     let mut out = Vec::new();
     for i in items {
-        out.push(apps_written(i, rest.push(true), paths, kernel, interner));
+        let x = apps_written(i, rest.push(true), w, interner);
+        // The list from here a clause's (`((else e …) …)`), or this one,
+        // whose word is bound: `(begin else)`.
+        out.push(if w.clauses.contains(&rest) { word_begun(x, interner) } else { x });
         rest = rest.push(false);
     }
-    let tail = tail.as_ref().map(|t| apps_written(t, rest, paths, kernel, interner));
-    if kernel.contains(&path)
-        && let Some(w) = items[0].sym().and_then(|h| kernel_path(interner.name(h)).map(str::to_string))
+    let tail = tail.as_ref().map(|t| apps_written(t, rest, w, interner));
+    if w.kernel.contains(&path)
+        && let Some(word) = items[0].sym().and_then(|h| kernel_path(interner.name(h)).map(str::to_string))
     {
-        out[0] = Syn::named(items[0].at(), &w, interner);
+        out[0] = Syn::named(items[0].at(), &word, interner);
     }
-    if paths.contains(&path) {
+    if w.apps.contains(&path) {
         out.insert(0, Syn::named(items[0].at(), "%app", interner));
     }
     Syn::of_list(s.at(), &out, tail)

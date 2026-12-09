@@ -11012,7 +11012,16 @@ Step 2's questions, answered (the user's, 2026-12-09):
   line; in a file, nothing. Built (2026-12-09): `fixpt-cli`'s
   `shadowing_said`; `tests/repl_kernel_words.rs`.
 - `else` and `=>` become bindings `#%fx` exports, as R6RS's auxiliary
-  syntax: `(let ((else #f)) (cond (else 1)))` tests the variable.
+  syntax: `(let ((else #f)) (cond (else 1)))` tests the variable. Built
+  (2026-12-09), `else`, both front ends: a list a form reads by a word
+  that a binder around binds or the top level defines (`(else e …)`) is
+  read by its scope, a clause of another shape there, `((begin else) e
+  …)`, or refused where it has none (`case`'s); `#%fx::else` the form's
+  (`Scoped::clauses`, `words_at`; `union-fit`, `literal-at!`, new
+  `macros-words.fx` and `macros-params.fx`, moved from `macros-nodes.fx`).
+  `=>` needs nothing: no `cond` here reads it, and a kind's `(=> …)` is a
+  description's (step 3). Tests: `run/kernel-else-bound.fx`,
+  `macros/else-bound-case.fx`, `macros/else-bound-cond.fx`.
 - A definition only counts where the program wrote its name; one a
   template wrote is renamed by hygiene and shadows nothing.
 

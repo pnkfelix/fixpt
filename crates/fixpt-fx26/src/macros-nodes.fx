@@ -38,6 +38,8 @@
 (define env-types ((proj (load-module "fx26:macros-env-types.fx") rs re rm rc rp)))
 (import env-types lv-rib lv-cage lv-earlier lv-shape (type level levels namer looked))
 (define env-impl ((proj (load-module "fx26:macros-env-indexed.fx") rs re rm rc rp)))
+(define params-module ((proj (load-module "fx26:macros-params.fx") rs re rm rc rp)))
+(define words-module ((proj (load-module "fx26:macros-words.fx") rs re rm rc rp)))
 (define-type env (select env-impl env))
 (import env-impl env-empty env-within env-lookup env-any-shape? env-levels)
 
@@ -405,20 +407,10 @@
 (define scoped-at? (->* (symbol int) bool)
   (lambda (n at)
     (and (get scoped-on) (scoped-head? n) (not (addr-in? (node-path at) (get scoped-kernel))))))
-;; `w` of `#%fx::w`, `w` a kernel's word (`macros.rs`'s `kernel_path`);
-;; else `n`.
-(define fx-word (->* (string) string)
-  (lambda (n)
-    (let ((k (string-length n)))
-      (if (and (> k 6) (string=? (substring n 0 6) "#%fx::")
-               (reserved-sym? (string->symbol (substring n 6 k))))
-          (substring n 6 k)
-          n))))
-;; `w` of a list `(#%fx::w …)`, `w` a kernel's word; else "".
-(define kernel-word (->* (syn) string)
-  (lambda (s)
-    (let* ((hd (car (split s))) (n (if (syn-symbol? hd) (syn-name hd) "")))
-      (if (string=? (fx-word n) n) "" (fx-word n)))))
+(define fx-word (with words-module fx-word)) (define fx-path? (with words-module fx-path?))
+(define kernel-word (with words-module kernel-word))
+(define clause-word (with words-module clause-word))
+(define any-reads-word? (with words-module any-reads-word?))
 ;; List `s` at node `at` as a walk aligns it: `(#%fx::w …)` as `(w …)`, the
 ;; form, its path noted where a program's form is read by its scopes.
 (define kernel-headed (->* (int syn) syn)
@@ -438,6 +430,67 @@
         (let ((xs (cons h (cdr items))))
           (dotted xs t (datum-dotted (syn-datums xs) (syn->datum t)) a b x)))
       (else y s))))
+;; The places of the names `#%fx::else` written where a form reads `else`,
+;; for `kernel-heads-written` to write `else`; the lists a word that may be
+;; bound heads where a form reads it so, `(else e …)`, each with that word,
+;; read by its scope, a clause of another shape where it is bound
+;; (`scoped-apps`); and a refusal, of one of no other shape (`macros.rs`'s
+;; `Scoped::words_at`, `clauses`, `refused`; `TODO.md` §341, 2).
+(define scoped-words-at (ref (listof addr acyclic) rs) (new nil))
+(define scoped-clauses (ref (listof (tupleof addr syn) acyclic) rs) (new nil))
+(define scoped-refused (ref (listof (tupleof string int int) acyclic) rs) (new nil))
+;; Literal `n` fits `s`, at node `at`: `n`, or `#%fx::n`, noted.
+(define literal-at! (->* (int syn symbol) bool)
+  (lambda (at s n)
+    (and (syn-symbol? s) (string=? (fx-word (syn-name s)) (symbol->string n))
+         (begin (if (and (get scoped-on) (not (symbol=? (syn-symbol s) n)))
+                    (set scoped-words-at (cons (node-path at) (get scoped-words-at)))
+                    #u)
+                #t))))
+;; Of the members `all` of a union that fit `s` at node `at`, those it is
+;; aligned with (`macros.rs`'s `Aligner::fill`): where a program's walk
+;; reads a list a word that may be bound heads and a member reads it so,
+;; pending; then, the word bound there, the others, and if none, refused
+;; once the form is read; else, of more than one, those that write it.
+(define union-fit (->* (int syn int pvars stys) stys)
+  (lambda (at s mode ps all)
+    (let* ((w (clause-word s))
+           (clause (and (= mode 3) (get scoped-on) (not (null? w))
+                        (name-in? (syn-symbol (car w)) (get scoped-words))
+                        (any-reads-word? all (syn-symbol (car w)) (syn-symbol? (car (split s))))))
+           (bound (and clause (addr-in? (node-path at) (get scoped-apps))))
+           (other (unfitting all s ps)))
+      (begin
+        (if clause
+            (begin (pending! at #f)
+                   (set scoped-clauses (cons (tuple (node-path at) (car w)) (get scoped-clauses))))
+            #u)
+        (cond ((and bound (null? other)) (begin (clause-refused! (car w)) all))
+              (bound other)
+              ((and (= mode 3) (not (null? all)) (not (null? (cdr all)))) (fitting all s 2 ps))
+              (else all))))))
+(define unfitting (->* (stys syn pvars) stys)
+  (lambda (ms s ps)
+    (cond ((null? ms) nil)
+          ((null? (fitting (list (car ms)) s 2 ps)) (cons (car ms) (unfitting (cdr ms) s ps)))
+          (else (unfitting (cdr ms) s ps)))))
+(define clause-refused! (->* (syn) unit)
+  (lambda (w)
+    (if (null? (get scoped-refused))
+        (set scoped-refused
+             (list (tuple (string-append "`" (syn-name w) "` is bound here, so this is no clause "
+                                         "the form reads by `" (syn-name w) "`: write `#%fx::"
+                                         (syn-name w) "` for the form's")
+                          (syn-start w) (syn-end w))))
+        #u)))
+;; The name the list at node `at`, pending, is read by.
+(define node-head (->* (int) syn)
+  (lambda (at) (clause-head-at (node-path at) (get scoped-clauses) (node-syn at))))
+(define clause-head-at (->* (addr (listof (tupleof addr syn) acyclic) syn) syn)
+  (lambda (p cs s)
+    (cond ((null? cs) (car (split s)))
+          ((addr=? p (extract (car cs) 1)) (extract (car cs) 2))
+          (else (clause-head-at p (cdr cs) s)))))
 ;; Whether `(#%fx::w …)`, `s0`, as `s` fits not `w`'s signature where an
 ;; expression is, in a program's walk: its parts unread, for the parsers to
 ;; refuse as they do `(w …)` (`macros.rs`'s `Aligner::form`).
@@ -472,7 +525,8 @@
   (lambda ()
     (begin (set nnodes 0) (set desc-roots nil) (set repeated nil) (set seq-depths nil)
            (set cage-seqs nil) (set pending nil) (set scoped-on #f) (set earlier-on #f)
-           (set scoped-kernel nil))))
+           (set scoped-kernel nil) (set scoped-words-at nil) (set scoped-clauses nil)
+           (set scoped-refused nil))))
 ;; The nodes an ellipsis follows, so that each is repeated; and, as a walk
 ;; finds them, each with how many ellipses it is under, itself counted, the
 ;; last found first (`macros.rs`'s `Node::repeated`, `walk`'s `seqs`).
@@ -606,75 +660,10 @@
 
 ;;; ------------------------------------------------------------ module parameters
 
-;; Address `p` and one step more, a car's (`#t`) or a cdr's.
-(define addr+ (->* (addr bool) addr) (lambda (p step) (append p (the addr (list step)))))
-(define addr-falses (->* (addr int) addr)
-  (lambda (a k) (if (= k 0) a (addr-falses (addr+ a #f) (- k 1)))))
-;; The binding structure of a program's `module-parameters`' list `bs`:
-;; each a value's binder, its type in the scope of those before it, or a
-;; description's; each module included in the items (`binder-included?`),
-;; as the checkers make the file (`macros.rs`'s `parameters_sig`).
-(define parameters-sig (->* (syn) sty)
-  (lambda (bs)
-    (let ((ps (proper-items bs)))
-      (s-export (s-pair (parameters-list ps) (s-nil))
-                (bind-cage (cons (ring-rib (parameter-entries ps 0)) (parameter-shapes ps 0)))))))
-(define parameters-list (->* (syns-a) sty)
-  (lambda (ps)
-    (if (null? ps)
-        (s-nil)
-        (s-pair (s-union (list (if (binder-is-kind? (car ps))
-                                   (s-export (s-pair (s-dvar) (s-data))
-                                             (bind-rib (list (tuple (list #t) 4))))
-                                   (s-export (s-pair (s-bvar) (s-pair (s-type) (s-data)))
-                                             (bind-rib (list (tuple (list #t) 1)))))))
-                (parameters-list (cdr ps))))))
-(define parameter-entries (->* (syns-a int) entries)
-  (lambda (ps k)
-    (if (null? ps)
-        nil
-        (cons (tuple (cons #t (addr+ (addr-falses nil k) #t)) 2)
-              (parameter-entries (cdr ps) (+ k 1))))))
-(define parameter-shapes (->* (syns-a int) rings)
-  (lambda (ps k)
-    (cond ((null? ps) nil)
-          ((or (binder-is-kind? (car ps)) (not (binder-included? (car ps))))
-           (parameter-shapes (cdr ps) (+ k 1)))
-          (else (cons (ring-shape (cons #t (addr+ (addr+ (addr-falses nil k) #t) #t)))
-                      (parameter-shapes (cdr ps) (+ k 1)))))))
-;; Whether module parameter `b`, not a kind's binder, is included in its
-;; file's items: with no mark, for now, or marked `#:unqualified`
-;; (`parse::binder_included`).
-(define binder-included? (->* (syn) bool)
-  (lambda (b)
-    (let ((parts (proper-items b)))
-      (or (= (len parts) 2) (and (= (len parts) 3) (keyword-is? (nth parts 2) 'unqualified))))))
-;; Whether module parameter `b` binds a description, `(name kind)` or `(r
-;; region p)`; else it is `(m T)`, `(m T #:qualified)` or `(m T
-;; #:unqualified)` (or `(m T qualified)`, refused after), a module
-;; (`parse::binder_is_kind`).
-(define keyword-is? (->* (syn symbol) bool)
-  (lambda (s k)
-    (tagcase s (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) k))) (else y #f))))
-(define binder-is-kind? (->* (syn) bool)
-  (lambda (b)
-    (let ((parts (proper-items b)))
-      (cond ((= (len parts) 2) (kind-form? (nth parts 1)))
-            ((= (len parts) 3)
-             (or (kind-form? (nth parts 1))
-                 (not (or (keyword-is? (nth parts 2) 'qualified)
-                          (keyword-is? (nth parts 2) 'unqualified)
-                          (and (syn-symbol? (nth parts 2))
-                               (string=? (syn-name (nth parts 2)) "qualified"))))))
-            (else #t)))))
-(define kind-form? (->* (syn) bool)
-  (lambda (k)
-    (let ((parts (proper-items k)))
-      (if (not (null? parts))
-          (and (syn-symbol? (car parts)) (string=? (syn-name (car parts)) "=>"))
-          (and (syn-symbol? k)
-               (name-in? (syn-symbol k)
-                         (list 'region 'place 'effect 'type 'data 'sendable 'flat 'size 'conv)))))))
+;; `macros-params.fx`'s: addresses one step more, and a program's
+;; `module-parameters`' binding structure.
+(define addr+ (with params-module addr+))
+(define parameters-sig (with params-module parameters-sig))
 
 ;;; ------------------------------------------------------------ a defined macro's words
 
@@ -766,7 +755,9 @@
                          (and (fits-within? a (car parts) mode pvar? (- depth 1))
                               (fits-within? d (nth parts 1) mode pvar? (- depth 1)))))))
             (s-nil () (syn-nil? s))
-            (s-literal (n) (and (syn-symbol? s) (symbol=? (syn-symbol s) n)))
+            ;; `#%fx::else` the kernel's `else` (`fx-word`).
+            (s-literal (n)
+              (and (syn-symbol? s) (string=? (fx-word (syn-name s)) (symbol->string n))))
             (s-mark (n i) (and (syn-symbol? s) (= i (- 0 (pvar? (syn-symbol s))))))
             ;; A program's binder: any name the checkers let it bind.
             (s-bvar () (and (syn-symbol? s) (or program? (not (reserved-syn? s)))))
@@ -777,7 +768,8 @@
                             (and (>= mode 2) (syn-symbol? s)
                                  (or program? (not (literal-word-syn? s))))
                             (and program? (syn-number? s))))
-            (s-expr () (and (or program? (not (reserved-syn? s))) (not (syn-nil? s))))
+            (s-expr () (and (or program? (not (or (reserved-syn? s) (fx-path? s))))
+                            (not (syn-nil? s))))
             (s-lambda () (lambda-shaped? s))
             (s-defn () (not (null? (split s))))
             ;; A literal of its kind; a trailmark's name, taken above, none.

@@ -26,6 +26,7 @@
 (import nodes-module act-rename act-alias act-module-type act-instance-type act-frame-type
         act-standard-type act-macro-head act-mark defined macro-of macro? makes-defns?
         makes-top-defns? scoped-at? kernel-headed kernel-misfit! whole-use? program-sig? misfit?
+        union-fit literal-at!
         makes-desc? makes k-pair k-nil k-pvar k-binder k-ref k-form k-desc k-seq k-other atom-at
         nnodes node-syn node-path node-core node-kids node-many? node-hole
         with-core with-kids with-import with-export with-many with-hole node-new
@@ -163,11 +164,8 @@
         (s-mu (b r p) (fill fail mode ps at (unfold-mu t) s at))
         (s-union (ms)
           ;; A program's name that a form's word may be too, `else` or a
-          ;; variable bound to `else`: the form's word, if a member writes it.
-          (let* ((all (fitting ms s mode ps))
-                 (fit (if (and (= mode 3) (not (null? all)) (not (null? (cdr all))))
-                          (fitting all s 2 ps)
-                          all)))
+          ;; variable bound to `else`: read by its scope (`union-fit`).
+          (let* ((all (fitting ms s mode ps)) (fit (union-fit at s mode ps all)))
             (cond ((null? fit) (said (string-append (shown) " is of none of the shapes this part "
                                                     "may have")))
                   ((null? (cdr fit)) (fill fail mode ps at (car fit) s at))
@@ -187,7 +185,7 @@
               (with-kids at (k-nil))
               (said (string-append (shown) " is more than this part may have"))))
         (s-literal (n)
-          (if (and (syn-symbol? s) (symbol=? (syn-symbol s) n))
+          (if (literal-at! at s n)
               #u
               (said (string-append (shown) " where `" (symbol->string n) "` is written"))))
         ;; A trailmark: a name bound to this one, where it is read.

@@ -27,7 +27,7 @@
         scoped-whole addr-in? exports-nothing?
         (type level levels found rooted pinfo pvars env))
 (define nodes-module (with align-module nodes-module))
-(import nodes-module scoped-words scoped-head? top-words fx-word)
+(import nodes-module scoped-words scoped-head? top-words fx-word node-head)
 
 ;;; ------------------------------------------------------------ binding
 
@@ -732,7 +732,7 @@
                            out))))))
 (define head-bound? (->* (int env names) bool)
   (lambda (at env bound)
-    (let* ((hd (car (split (node-syn at)))) (h (syn-symbol hd)))
+    (let* ((hd (node-head at)) (h (syn-symbol hd)))
       (and (program-wrote? hd) (not (makes-desc? h))
            (or (name-in? h bound) (bound-in? h env 0))))))
 ;; Whether the program wrote `s`, no expansion: of none, and at a text's
@@ -844,7 +844,7 @@
 ;; Whether the list at `at` is a kernel's word's, not read as an
 ;; application: its form, no use.
 (define word-list? (->* (int) bool)
-  (lambda (at) (not (macro? (syn-symbol (car (split (node-syn at))))))))
+  (lambda (at) (not (macro? (syn-symbol (node-head at))))))
 ;; `bound`, and those of `ns` that `env` binds.
 (define names-bound (->* (names env names) names)
   (lambda (ns env bound)

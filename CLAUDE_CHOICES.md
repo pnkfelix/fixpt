@@ -169,3 +169,48 @@ questions, answered". What I decided within them:
     (`kernel_heads_aside`), with the words the forms before define. Its
     unit test had the pre-§341 reading built in, `(lambda ((self int))
     (self box))` loading the scheduler; it now expects a call.
+
+## `else` as a binding (TODO.md §341, step 2; 2026-12-09)
+
+22. **A bound `else` turns `(else e)` into a test clause; there is no
+    special message for the `cond` that then lacks an `else` clause.**
+    `(let ((else #f)) (cond (else 1)))` is refused with the parser's usual
+    "a `cond` must end with an `else` clause"; `#%fx::else` is the way to
+    write the final clause. I did not add a hint to that message.
+
+23. **`case`'s `(else e)` under a binder is refused**, since a `case`
+    clause has no other shape: "`else` is bound here, so this is no clause
+    the form reads by `else`: write `#%fx::else` for the form's". R6RS
+    also makes it a syntax error.
+
+24. **`tagcase`'s and `typecase`'s `else` are left alone.** There `else`
+    stands where a tag or a kind is written, not where a variable could
+    be, so a value binder of `else` has nothing to say about it.
+
+25. **`=>` needed nothing.** No `cond` in FX-26 reads `(test => f)`, and
+    the only `=>` a form reads is a kind's `(=> (k …) k)`, inside a
+    description: step 3.
+
+26. **How a clause is found: only where a member of the union actually
+    writes the word as a literal at that position.** My first version
+    took any list headed by a bound kernel word, and the front end's own
+    `(e-product (fields fs) …)`, a call's arguments whose first is a call
+    of the local `fields`, was read as a clause. The check looks at the
+    member's shape (`reads_word`, `reads-word?`).
+
+27. **`#%fx::else` is read as `else` wherever a literal `else` is**, in
+    templates and macro uses as well as programs. In a macro use, the
+    name `#%fx::else` no longer counts as an expression (as `else` does
+    not).
+
+28. **Found, not fixed: a bound kernel word can't be handed to a macro's
+    use as an expression.** `(let ((else b)) (when else …))` is refused,
+    "`else` is a form's name, not an expression", since a use's
+    expression parts are checked by spelling. It goes with letting
+    templates bind kernel words (the same check), next.
+
+29. **Two new FX-26 files, to stay under 1000 lines.**
+    `macros-params.fx` holds the `module-parameters` binding structure,
+    moved unchanged from `macros-nodes.fx`. `macros-words.fx` holds the
+    name helpers (`fx-word`, `kernel-word`, `clause-word`,
+    `reads-word?`). `macros-nodes.fx` gives both on.
