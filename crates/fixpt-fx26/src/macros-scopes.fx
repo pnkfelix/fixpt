@@ -16,6 +16,7 @@
 (import types-module fail-at kind-of unfold simple-kind? sub? atm-var atm-rib-of atm-lit show-syn
         split syn-nil? name-in? addr=? reserved-sym?
         bind-rib bind-cage bind-direct bind-earlier bind-shape ring-rib ring-at ring-shape
+        s-expr s-defn s-literal
         (type fails addr entries rings bind sty atm atms))
 (import align-module sorted-strings
         node-export node-imports node-syn node-core node-kids node-many? repeated?
@@ -504,8 +505,45 @@
            (read (if (null? (get pending)) (the head-readings nil) (heads-read fail found)))
            (new (new-heads fail read)))
       (if (null? new)
-          (tuple root found read)
+          (begin (template-words-said fail) (tuple root found read))
           (begin (set heads (append (get heads) new)) (aligned-heads fail ps made template))))))
+;; A kernel's word the template binds and writes where a form reads it, a
+;; head or a clause's word: the form's, a template's read by its spelling,
+;; not its binder's, so refused (`macros.rs`'s `clause`, `TODO.md` §341).
+(define template-words-said (->* (fails) unit)
+  (lambda (fail)
+    (let ((ws (bound-words 0 (get nnodes) nil)))
+      (if (null? ws) #u (words-read-said fail ws 0 (get nnodes))))))
+(define bound-words (->* (int int names) names)
+  (lambda (i n out)
+    (if (>= i n)
+        out
+        (bound-words (+ i 1) n
+                     (tagcase (node-kids i)
+                       (k-binder (w d) (if (or d (not (reserved-sym? w))) out (cons w out)))
+                       (else y out))))))
+(define words-read-said (->* (fails names int int) unit)
+  (lambda (fail ws i n)
+    (cond ((>= i n) #u)
+          ((null? (word-read-at i ws)) (words-read-said fail ws (+ i 1) n))
+          (else (let ((w (symbol->string (car (word-read-at i ws)))))
+                  (fail-at fail (string-append "this template binds `" w "` and writes it where a "
+                                               "form is read by `" w "`, which a template reads "
+                                               "as the kernel's, not its binder: rename the "
+                                               "binder")
+                           (node-syn i)))))))
+(define word-read-at (->* (int names) names)
+  (lambda (i ws)
+    (tagcase (node-core i)
+      (s-expr () (list-word (node-syn i) ws))
+      (s-defn () (list-word (node-syn i) ws))
+      (s-literal (n) (if (name-in? n ws) (list n) nil))
+      (else y nil))))
+(define list-word (->* (syn names) names)
+  (lambda (s ws)
+    (let ((p (split s)))
+      (if (and (not (null? p)) (syn-symbol? (car p)) (name-in? (syn-symbol (car p)) ws))
+          (list (syn-symbol (car p))) nil))))
 ;; The macro readings of `rs` not yet kept, each by its list's place; a
 ;; reading kept that is now another, refused.
 (define new-heads (->* (fails head-readings) (listof (tupleof int int int) acyclic))

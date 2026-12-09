@@ -1657,12 +1657,15 @@ impl Macros {
             // `#%fx::else` the kernel's `else`.
             Literal(n) => shape.sym() == Some(*n) || shape.sym().is_some_and(|m| kernel_path(interner.name(m)) == Some(interner.name(*n))),
             Mark(_, id) => shape.sym().and_then(|n| self.mark_of(n)).is_some_and(|m| m.id == *id),
-            Bvar | Dvar => shape.sym().is_some_and(|n| mode == Mode::Program || !reserved(interner.name(n))),
+            // A template's value binder may be a kernel's word (`TODO.md`
+            // §341, 2), renamed fresh where it is transcribed.
+            Bvar => shape.sym().is_some_and(|n| matches!(mode, Mode::Program | Mode::Template) || !reserved(interner.name(n))),
+            Dvar => shape.sym().is_some_and(|n| mode == Mode::Program || !reserved(interner.name(n))),
             Id => shape.sym().is_some(),
             // A use's label any name but a word the kernel's forms read
             // (`literal_word`).
             Label => matches!(shape, Shape::Keyword(_)) || (matches!(mode, Mode::Use | Mode::Program) && shape.sym().is_some_and(|n| mode == Mode::Program || !self.literal_word(n))) || (mode == Mode::Program && shape == Shape::Atom && matches!(syn().view(), V::Number(_))),
-            Expr => (mode == Mode::Program || !shape.sym().is_some_and(|n| reserved(interner.name(n)) || kernel_path(interner.name(n)).is_some())) && shape != Shape::Nil,
+            Expr => (matches!(mode, Mode::Program | Mode::Template) || !shape.sym().is_some_and(|n| reserved(interner.name(n)) || kernel_path(interner.name(n)).is_some())) && shape != Shape::Nil,
             Lambda => shape == Shape::List && lambda_shaped(&syn(), interner),
             Defn => matches!(shape, Shape::List | Shape::Dotted),
             Data | Type | Kind | Item | Rules => true,
@@ -2466,6 +2469,20 @@ impl Macros {
             drop(t);
             heads.extend(new);
         };
+        // A kernel's word the template binds and heads a list with too:
+        // that list is the form's, a template's head read by its spelling,
+        // not a call of the binder as hygiene would have it, so refused
+        // (`TODO.md` §341, 2).
+        let words: HashSet<Sym> = t.nodes.iter().filter_map(|n| if let Kids::Binder(w, Ns::Value) = n.kids { Some(w) } else { None }).filter(|w| reserved(t.name(*w))).collect();
+        let read_by = |n: &Node| match &*n.core {
+            STy::Expr | STy::Defn => n.syn.list().and_then(|l| l.first().and_then(|h| h.sym())).filter(|h| words.contains(h)).map(|h| (h, n.syn.at())),
+            STy::Literal(w) if words.contains(w) => Some((*w, n.syn.at())),
+            _ => None,
+        };
+        if let Some((w, at)) = t.nodes.iter().find_map(read_by) {
+            let w = t.name(w);
+            return Err(FxError::at(at, format!("this template binds `{w}` and writes it where a form is read by `{w}`, which a template reads as the kernel's, not its binder: rename the binder")));
+        }
         // A pending list where a definition is, read as no macro's use: no
         // definition.
         for (at, h, _) in &read {
@@ -4077,7 +4094,7 @@ impl Aligner<'_> {
                 } else if bound {
                     fit = other;
                 }
-                if !bound && self.mode == Mode::Program && fit.len() > 1 {
+                if !bound && matches!(self.mode, Mode::Program | Mode::Template) && fit.len() > 1 {
                     fit.retain(|m| self.m.fits(m, s, Mode::Use, self.interner, self.pvars));
                 }
                 match &fit[..] {
@@ -4157,7 +4174,7 @@ impl Aligner<'_> {
                 // checkers let it bind, a keyword too (`fields`, Heist's),
                 // which a template's form, read by its head, does not see
                 // bound.
-                Some(n) if (self.mode == Mode::Use && matches!(&**t, STy::Bvar)) || (!reserved(self.name(n)) && !(matches!(&**t, STy::Dvar) && self.word(n, false))) => {
+                Some(n) if (matches!(self.mode, Mode::Use | Mode::Template) && matches!(&**t, STy::Bvar)) || (!reserved(self.name(n)) && !(matches!(&**t, STy::Dvar) && self.word(n, false))) => {
                     if self.writes() {
                         let ns = if matches!(&**t, STy::Dvar) { Ns::Desc } else { Ns::Value };
                         self.nodes[at].kids = Kids::Binder(n, ns);
@@ -4235,7 +4252,9 @@ impl Aligner<'_> {
                     self.nodes[at].kids = Kids::Ref(n, Ns::Value, Free::Toplevel);
                     Ok(None)
                 }
-                (Shape::Symbol(n), _) if reserved(self.name(n)) => Err(fail(format!("`{}` is a form's name, not an expression", self.name(n)))),
+                // A template's may name its own binder (`TODO.md` §341, 2);
+                // a free one is refused once the template is walked.
+                (Shape::Symbol(n), m) if m != Mode::Template && reserved(self.name(n)) => Err(fail(format!("`{}` is a form's name, not an expression", self.name(n)))),
                 // `#u`, unit: a literal, which the parsers read as a name.
                 (Shape::Symbol(n), _) if self.name(n) == "#u" => Ok(None),
                 (Shape::Symbol(n), Mode::Template | Mode::Program) => {

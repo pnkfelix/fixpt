@@ -467,7 +467,8 @@
             #u)
         (cond ((and bound (null? other)) (begin (clause-refused! (car w)) all))
               (bound other)
-              ((and (= mode 3) (not (null? all)) (not (null? (cdr all)))) (fitting all s 2 ps))
+              ((and (or (= mode 3) (= mode 1)) (not (null? all)) (not (null? (cdr all))))
+               (fitting all s 2 ps))
               (else all))))))
 (define unfitting (->* (stys syn pvars) stys)
   (lambda (ms s ps)
@@ -760,7 +761,8 @@
               (and (syn-symbol? s) (string=? (fx-word (syn-name s)) (symbol->string n))))
             (s-mark (n i) (and (syn-symbol? s) (= i (- 0 (pvar? (syn-symbol s))))))
             ;; A program's binder: any name the checkers let it bind.
-            (s-bvar () (and (syn-symbol? s) (or program? (not (reserved-syn? s)))))
+            ;; A template's value binder may be a kernel's word (`TODO.md` §341).
+            (s-bvar () (and (syn-symbol? s) (or program? (= mode 1) (not (reserved-syn? s)))))
             (s-dvar () (and (syn-symbol? s) (or program? (not (reserved-syn? s)))))
             (s-id () (syn-symbol? s))
             ;; A use's label any name but a word the kernel's forms read.
@@ -768,7 +770,7 @@
                             (and (>= mode 2) (syn-symbol? s)
                                  (or program? (not (literal-word-syn? s))))
                             (and program? (syn-number? s))))
-            (s-expr () (and (or program? (not (or (reserved-syn? s) (fx-path? s))))
+            (s-expr () (and (or program? (= mode 1) (not (or (reserved-syn? s) (fx-path? s))))
                             (not (syn-nil? s))))
             (s-lambda () (lambda-shaped? s))
             (s-defn () (not (null? (split s))))

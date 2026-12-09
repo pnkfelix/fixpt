@@ -10996,7 +10996,16 @@ Step 2's questions, answered (the user's, 2026-12-09):
   names behind it. (`#%fx-if`, a core name of its own, was the other
   option: considered and not taken, since a path is how any module's
   syntax will be reached in step 5.)
-- A template may bind a kernel word; hygiene renames the binder.
+- A template may bind a kernel word; hygiene renames the binder. Built
+  (2026-12-09), both front ends: a template's value binder may be a
+  kernel's word, and the template may name it as a variable; where a
+  part could be either, a form's word read by name is preferred, as in a
+  program. A template that binds `w` and also writes `(w …)` (or a clause
+  read by `w`) is refused where the macro is defined, its heads being read
+  by spelling ("rename the binder"). Not done: `else` and `=>`, which are
+  trailmarks the macros' world never binds; a description's binder (step
+  3); a bound word given a macro's use as an expression. Tests:
+  `run/kernel-template-binders.fx`, `macros/template-binds-word-head.fx`.
 - An `include`d file's definitions shadow the including file's later
   forms, as Scheme's `include` pastes text. So it was already (an
   include's names are globals): `modules/kernel-words-included.fx`.
@@ -11024,6 +11033,13 @@ Step 2's questions, answered (the user's, 2026-12-09):
   `macros/else-bound-case.fx`, `macros/else-bound-cond.fx`.
 - A definition only counts where the program wrote its name; one a
   template wrote is renamed by hygiene and shadows nothing.
+- The kernel's words as real entries of the standard environment (one
+  table with the macros' names, a word a form reads resolved by entry,
+  `(define-syntax my-else #%fx::else)`): asked for, then put off to step 5
+  (the user's, 2026-12-09, "Yes" to: almost all a standard-library
+  reading promises works already, the bound word a variable, a template's
+  the form's, `#%fx::w` its qualified name; entries are what step 5's
+  modules that give syntax need).
 
 ## 342. A program that starts with no kernel words (the user's, 2026-12-09: "Yes this all sounds fine", to recording it)
 

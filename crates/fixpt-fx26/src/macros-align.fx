@@ -223,7 +223,7 @@
                 (else (said (string-append (shown) " is not a lambda, as this part must be")))))
         (s-expr ()
           (cond ((= mode 3) (program-expr fail ps at s))
-                ((reserved-syn? s)
+                ((and (reserved-syn? s) (not (= mode 1)))
                  (said (string-append "`" (syn-name s) "` is a form's name, not an expression")))
                 ;; `#u`, unit: a literal, which the parsers read as a name.
                 ((and (syn-symbol? s) (string=? (syn-name s) "#u")) #u)
@@ -274,7 +274,8 @@
           ;; checkers let it bind, a keyword too (`fields`, Heist's), which a
           ;; template's form, read by its head, does not see bound.
           ((and (syn-symbol? s) (= mode 2) (not d)) #u)
-          ((and (syn-symbol? s) (not (reserved-syn? s)) (not (and d (desc-word? (syn-name s) #f))))
+          ((and (syn-symbol? s) (or (not (reserved-syn? s)) (and (= mode 1) (not d)))
+                (not (and d (desc-word? (syn-name s) #f))))
            (if (= mode 1) (with-kids at (k-binder (syn-symbol s) d)) #u))
           (else (fail-at fail (string-append "`" (show-syn s) "` is not a name that may be bound")
                          s)))))

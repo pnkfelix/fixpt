@@ -214,3 +214,32 @@ questions, answered". What I decided within them:
     moved unchanged from `macros-nodes.fx`. `macros-words.fx` holds the
     name helpers (`fx-word`, `kernel-word`, `clause-word`,
     `reads-word?`). `macros-nodes.fx` gives both on.
+
+## Templates binding kernel words (TODO.md §341, step 2; 2026-12-09)
+
+30. **The entries in the standard environment were put off to step 5**,
+    by your "Yes" (TODO.md §341).
+
+31. **A template that binds `w` and writes `(w …)` is refused, not made
+    a call.** Under Scheme's hygiene it would call the template's binder.
+    Reading a template's heads by scope, as programs' are, is possible
+    but larger; the refusal is sound and says "rename the binder". The
+    same for a clause read by `w`.
+
+32. **Value binders only.** A description's binder of a kernel word
+    stays refused (step 3 decides those words). `else` and `=>` stay
+    refused as binders in templates because they are standard trailmarks
+    in the macro system, which no binder may bind; the message is the
+    general "is of none of the shapes this part may have".
+
+33. **A template's free kernel word as an expression** (`(+ a sum)` with
+    no binder of `sum`) used to be refused where the macro was defined
+    ("a form's name, not an expression"). Now it is refused at the use,
+    like any other unknown free name in a template: "`sum` is not
+    defined at the top level", in the expansion of the macro.
+
+34. **In templates, where a part could be an expression or a form's
+    literal word, the literal wins**, as it already did in programs.
+    Without this, every template `cond` with an `else` clause would have
+    become ambiguous once a template may name a kernel word as an
+    expression.
