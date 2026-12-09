@@ -3177,7 +3177,7 @@ impl Verifier<'_> {
                 // `cons` onto a `nlist` (instantiated so by the checkers' rule
                 // for it): a `nlist` one longer.
                 let result = match self.c.arena.get(self.c.arena.resolve(result)).clone() {
-                    Ty::Pair(a, b, r, _) if op == "cons" => match self.c.arena.get(self.c.arena.resolve(b)).clone() {
+                    Ty::Pair(a, b, r, _) if op == "cons" || op == "rcons" => match self.c.arena.get(self.c.arena.resolve(b)).clone() {
                         Ty::NList { elem, size, region } if region == r && elem == a => self.c.arena.ty(Ty::NList { elem, size: size.plus(1), region }),
                         _ => result,
                     },

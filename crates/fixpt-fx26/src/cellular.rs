@@ -2677,6 +2677,14 @@ impl<'a> Compiler<'a> {
             }
             // `( place kind v … -- d )`: the place, then the sum or product
             // as `%make-frozen`'s operands, made there.
+            // A pair: `rcons`'s, as the checker instantiated it.
+            BlobletOp::Placed | BlobletOp::PlacedField if let Exp::App { args: xs, .. } = self.exp_at(args[1]).clone() => {
+                self.exp(args[0], e, depth, code, false)?;
+                self.exp(xs[0], e, depth + 1, code, false)?;
+                self.exp(xs[1], e, depth + 2, code, false)?;
+                self.note_op(x, "rcons", code);
+                self.standard_on("rcons", 3, code)?;
+            }
             BlobletOp::Placed | BlobletOp::PlacedField => {
                 self.exp(args[0], e, depth, code, false)?;
                 let n = match self.exp_at(args[1]).clone() {

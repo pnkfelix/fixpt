@@ -278,6 +278,26 @@ fn placing_in_builds_sums_and_products_in_a_region() {
     assert_eq!(heap_of(1000), heap_of(2000), "nothing built in the heap each call");
 }
 
+/// Plain `cons`es `placing-in` gives, of the place's type, are built in the
+/// `letrena`'s region as `rcons`'s are, and never in the heap
+/// (`docs/fx26.md`, "Sums and products in a place").
+#[test]
+fn placing_in_builds_pairs_in_a_region() {
+    for gc_every in [None, Some(1)] {
+        let (got, words, live) = run_in_registers("placing-in-pairs.fx", gc_every);
+        assert_eq!(got, (1000 * 55).to_string());
+        assert_eq!(words, 1000 * 20, "ten pairs each call, two words each, in a region");
+        assert_eq!(live, 0);
+    }
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/run/placing-in-pairs.fx")).unwrap();
+    let heap_of = |calls: u64| {
+        let (got, words, heap) = run_text_in_heap(&text.replace("(total 1000 0)", &format!("(total {calls} 0)")));
+        assert_eq!((got, words), ((calls * 55).to_string(), calls * 20));
+        heap
+    };
+    assert_eq!(heap_of(1000), heap_of(2000), "nothing built in the heap each call");
+}
+
 /// Program `text`'s value in register code, the words allocated in regions,
 /// and those allocated in the heap while it ran, with no collection.
 fn run_text_in_heap(text: &str) -> (String, u64, u64) {

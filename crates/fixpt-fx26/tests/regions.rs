@@ -299,10 +299,10 @@ fn a_constants_place_is_the_heaps() {
     assert_eq!(check(frozen), Ok(vec!["(listof int acyclic) ! pure".to_string()]));
 }
 
-/// `placing-in` never copies: each value it gives is a sum or product it
-/// builds, through `if`, `let`, `begin`, `tagcase` and `the`; one built
-/// before (a variable's), a procedure's, or a pair `cons` builds in the heap,
-/// is refused where it is.
+/// `placing-in` never copies: each value it gives is a sum, product or
+/// `cons` it builds, through `if`, `let`, `begin`, `tagcase` and `the`; one
+/// built before (a variable's), a procedure's, or a list `list` builds in
+/// the heap, is refused where it is.
 #[test]
 fn placing_in_builds_what_it_gives() {
     let none = |_: &str| Err(PLACING_NONE.to_string());
@@ -320,8 +320,20 @@ fn placed_fields_are_where_their_types_say() {
     assert_eq!(check(include_str!("programs/regions/placing-in-fields.fx")), Ok(vec!["int ! (maxeff spin (read (globals f)))".to_string()]));
 }
 
+/// A pair `placing-in` gives is built where its type says, as `rcons`'s
+/// would be: nothing saying, at `(acyclic r)`, so it cannot leave the
+/// `letrena`; told the heap's, in the heap, so it may.
+#[test]
+fn placed_pairs_are_where_their_types_say() {
+    let left = "(letrena r (placing-in r (cons 1 nil)))";
+    let why = "the value of `letrena r` would outlive its region: its type is (pairof int (listof int acyclic) (acyclic r))";
+    assert_eq!(check(left), Err(why.to_string()));
+    let told = "(letrena r (the (listof int) (placing-in r (cons 1 (cons 2 nil)))))";
+    assert_eq!(check(told), Ok(vec!["(listof int acyclic) ! pure".to_string()]));
+}
+
 /// What `placing-in` says of a value it does not build.
 const PLACING_NONE: &str = concat!(
-    "`placing-in` makes in its place the sums and products it builds, and this value is not built here:",
+    "`placing-in` makes in its place the sums, products and pairs it builds, and this value is not built here:",
     " build it here, or pass the place to what builds it"
 );

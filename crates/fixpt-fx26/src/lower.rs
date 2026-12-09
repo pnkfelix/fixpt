@@ -909,7 +909,7 @@ impl Lowerer<'_> {
             }
             Exp::Begin(items) => Sx::call("begin", items.iter().map(|i| self.go(*i)).collect::<Vec<_>>()),
             // The place, then the sum or product as `%make-frozen`'s
-            // operands, made there.
+            // operands, made there; or a pair, `rcons`'s.
             // A field made in the heap, as its type says: as any.
             Exp::Bloblet { op: BlobletOp::Placed | BlobletOp::PlacedField, args } if self.c.facts.datum.get(&e) == Some(&Datum::InHeap) => self.go(args[1]),
             Exp::Bloblet { op: BlobletOp::Placed | BlobletOp::PlacedField, args } => {
@@ -924,7 +924,9 @@ impl Lowerer<'_> {
                         ops.extend(fields.iter().map(|(_, x)| self.go(*x)));
                         Sx::call("%region-make-frozen", ops)
                     }
-                    _ => unreachable!("placing-in places sums and products"),
+                    // A pair, as `rcons`'s.
+                    Exp::App { args: xs, .. } => Sx::call("%region-cons", [place, self.go(xs[0]), self.go(xs[1])]),
+                    _ => unreachable!("placing-in places sums, products and pairs"),
                 }
             }
             Exp::Bloblet { op, args } => {

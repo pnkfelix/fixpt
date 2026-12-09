@@ -72,7 +72,7 @@ pub enum FamilyArg {
 /// What `(abs (f (name kind) …) type)` is, when it is not.
 /// What `placing-in` says of a value it gives that it does not build
 /// (`parse_placing_in_form`): it never copies.
-pub(crate) const PLACING_NONE: &str = "`placing-in` makes in its place the sums and products it builds, and this \
+pub(crate) const PLACING_NONE: &str = "`placing-in` makes in its place the sums, products and pairs it builds, and this \
      value is not built here: build it here, or pass the place to what builds it";
 const ABS_CTOR_USAGE: &str = "an abstract type constructor is `(abs (f (name kind) …) type)`";
 
@@ -2438,8 +2438,9 @@ impl Checker {
     }
 
     /// `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"):
-    /// `(let ((%placing-in p)) e')`, `e'` being `e` with each sum or product
-    /// it builds made in the place (`BlobletOp::Placed`): each that is its
+    /// `(let ((%placing-in p)) e')`, `e'` being `e` with each sum, product
+    /// or `cons` it builds made in the place (`BlobletOp::Placed`; a pair
+    /// only where its type is the place's, `Checker::synth_placed_pair`): each that is its
     /// value, through `if`, `let`, `letrec`, `begin`, `tagcase` and `the`; and
     /// each that is a field of one so made, unless the field's type is the
     /// heap's (`BlobletOp::PlacedField`). A value it does not build is
@@ -2474,7 +2475,7 @@ impl Checker {
         self.parse_exp_syn(&Syn::lst(span, vec![proj]))
     }
 
-    /// `x` with each sum or product it builds made in the place `p` names,
+    /// `x` with each sum, product or pair it builds made in the place `p` names,
     /// as `parse_placing_in_form` says; `tail`, if `x` is a value
     /// `placing-in` gives, which must then be built.
     fn placed(&mut self, p: Sym, x: ExpId, tail: bool) -> R<ExpId> {
@@ -2484,6 +2485,11 @@ impl Checker {
             Exp::Product(fields) => {
                 let fields = fields.into_iter().map(|(l, f)| Ok((l, self.placed(p, f, false)?))).collect::<R<_>>()?;
                 Exp::Product(fields)
+            }
+            // A pair, its head and tail fields of it (`Checker::synth_placed_pair`).
+            Exp::App { fun, args } if args.len() == 2 && matches!(self.arena.exp_at(fun), Exp::Var(s) if self.name(*s) == "cons") => {
+                let args = args.into_iter().map(|a| self.placed(p, a, false)).collect::<R<_>>()?;
+                Exp::App { fun, args }
             }
             Exp::If { test, then, els } => {
                 let (then, els) = (self.placed(p, then, tail)?, self.placed(p, els, tail)?);

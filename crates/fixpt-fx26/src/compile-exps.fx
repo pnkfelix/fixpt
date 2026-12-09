@@ -523,8 +523,8 @@
           (begin (c-int c 0) (c-exps args e (+ depth 1) c) (c-prim c "%make-bloblet-filled" 3))
           (c-standard-on name (c-exps args e depth c) c))))
   ;; `placing-in`'s, `( place kind v … -- d )`: place `p`, then sum or
-  ;; product `x` as `%make-frozen`'s operands, made there; or, `in-heap`, a
-  ;; field whose type is the heap's, `x` as any.
+  ;; product `x` as `%make-frozen`'s operands, made there, or pair `x` as
+  ;; `rcons`'s; or, `in-heap`, one whose type is the heap's, `x` as any.
   (c-placed (->* (exp exp bool cenv int code) unit)
     (lambda (p x in-heap e depth c)
       (if in-heap
@@ -539,7 +539,10 @@
                 (begin (c-int c 37)
                        (c-prim c "%region-make-frozen"
                                (+ 2 (c-exps (c-bound-exps fs) e (+ depth 2) c)))))
-              (else y (c-fail "a placed construction is a sum or a product")))))))
+              ;; A pair, as `rcons`'s.
+              (e-app (f xs a b abk abkr)
+                (begin (c-exps xs e (+ depth 1) c) (c-prim c "%region-cons" 3)))
+              (else y (c-fail "a placed construction is a sum, a product or a pair")))))))
   (c-bloblet (->* (string int exps cenv int code) unit)
     (lambda (op i args e depth c)
       (case op (("make-bloblet") (c-prim c "%make-bloblet" (c-exps args e depth c)))

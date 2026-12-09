@@ -518,7 +518,13 @@
 ;; its type says (`datum-in-heap`). As Rust's `synth_placed`.
 (define k-placed (->* (kx kx kx int bool k-synther k-checker) k-te)
   (lambda (x p d expected field synth check)
-    (let* ((rp (synth p)) (pt (extract rp 1))
+    (let ((rp (synth p)))
+      (tagcase d
+        (x-app (f args a b abk abkr) (k-placed-pair x p rp d f expected synth check))
+        (else y (k-placed-made x p rp d expected field synth check))))))
+(define k-placed-made (->* (kx kx k-te kx int bool k-synther k-checker) k-te)
+  (lambda (x p rp d expected field synth check)
+    (let* ((pt (extract rp 1))
            (want (if (and (>= expected 0)
                           (tagcase (k-get (k-resolve expected))
                             (ty-sum (ps prg) #t) (ty-product (ps prg) #t) (else y #f)))
@@ -547,6 +553,52 @@
                   (else y (k-fail-ty-at "a sum or a product is expected here, and this is a "
                                         dt d)))))
             (else y (k-fail-ty-at "a place is expected here, and this is a " pt p)))))))
+;; A pair `d`, `(cons h t)` (`f` its operator), that `placing-in` would make in place `p`
+;; (`placed`, `placed-field`), `rp` the place's: typed as `cons` is, and made in `p` where its
+;; region is `p`'s, `p` or `(acyclic p)`; or, where nothing said (synthesised, at the heap's
+;; `acyclic`), at `(acyclic p)`, as a sum is. Else in the heap, as its type says
+;; (`datum-in-heap`), as is a call of anything but the standard `cons`: the heap outlives
+;; every place, so either is sound. As Rust's `synth_placed_pair`.
+(define k-placed-pair (->* (kx kx k-te kx kx int k-synther k-checker) k-te)
+  (lambda (x p rp d f expected synth check)
+    (let* ((pt (extract rp 1))
+           (g (tagcase (k-get pt)
+                (ty-place (g) (tagcase g (r-var (v) v) (else y -1)))
+                (else y (k-fail-ty-at "a place is expected here, and this is a " pt p))))
+           (cons? (string=? (k-std-op f) "cons"))
+           (rd (if (>= expected 0)
+                   (begin
+                     (set k-checked-call k-no-call)
+                     (let* ((e (check d expected)) (c (get k-checked-call)))
+                       (k-te (if (k-at-is? (extract c 1) (k-start d) (k-end d) (k-kth d)
+                                           (k-reading d))
+                                 (extract c 2)
+                                 -1)
+                             e)))
+                   (synth d)))
+           (t (extract rd 1))
+           (e (k-union (extract rp 2) (extract rd 2)))
+           (made (if (or (not cons?) (< g 0) (< t 0))
+                     -1
+                     (tagcase (k-get (k-resolve t))
+                       (ty-pair (h tl r nl)
+                         (cond ((k-in-place? r g) t)
+                               ((< expected 0)
+                                (tagcase r
+                                  (r-frozen (q fin)
+                                    (if (< q 0) (k-ty-new (ty-pair h tl (r-frozen g fin) nl)) -1))
+                                  (else y -1)))
+                               (else -1)))
+                       (ty-nlist (el z r) (if (k-in-place? r g) t -1))
+                       (else y -1)))))
+      (if (< made 0)
+          (begin (k-note-extract (k-at-of x) (datum-in-heap))
+                 (k-te-masked x (if (< t 0) expected t) e))
+          (k-te-masked x made (k-insert (a-alloc (r-var g)) e))))))
+;; Whether region `r` is place `g`'s own, `g` or `(acyclic g)`.
+(define k-in-place? (->* (k-region int) bool)
+  (lambda (r g)
+    (tagcase r (r-var (v) (= v g)) (r-frozen (q fin) (and (>= q 0) (= q g))) (else y #f))))
 ;; Effect `e`, with a read of region `r` a product or sum is at, unless the
 ;; heap's frozen data's, whose reads `k-frozen` would drop.
 (define k-read-data-at (->* (k-region k-eff) k-eff)

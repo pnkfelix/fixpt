@@ -1105,9 +1105,9 @@ impl Compiler<'_> {
                         self.r_exp(g, args[1], env, te, false)?
                     }
                     // The place, then the sum or product as `%make-frozen`'s
-                    // operands, made there.
+                    // operands, made there; or a pair, `rcons`'s.
                     BlobletOp::Placed | BlobletOp::PlacedField => {
-                        let mut ops = vec![es[0]];
+                        let (mut ops, mut made) = (vec![es[0]], "%region-make-frozen");
                         match self.exp_at(args[1]).clone() {
                             Exp::Sum(t, v) => {
                                 let tag = self.heap.intern(self.c.interner.name(t));
@@ -1117,9 +1117,14 @@ impl Compiler<'_> {
                                 ops.push(Arg::V(Value::fixnum(37)));
                                 ops.extend(fields.iter().map(|(_, f)| Arg::E(*f)));
                             }
+                            // A pair, as `rcons`'s.
+                            Exp::App { args: xs, .. } => {
+                                ops.extend(xs.iter().map(|a| Arg::E(*a)));
+                                made = "%region-cons";
+                            }
                             _ => return None,
                         }
-                        self.r_prim(g, "%region-make-frozen", &ops, env, te)?
+                        self.r_prim(g, made, &ops, env, te)?
                     }
                     BlobletOp::Set(i) => {
                         self.r_prim(g, "%bloblet-set!", &[es[0], Arg::V(Value::fixnum(i as i64 + 2)), es[1]], env, te)?;

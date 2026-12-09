@@ -61,12 +61,13 @@
 (define-type fails (subr parses (string int int) void))
 ;; `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"), its parts parsed,
 ;; at `a`…`b`, as `parse.rs`'s `parse_placing_in_form`: `(let ((%placing-in p)) e')`, `e'`
-;; being `e` with each sum or product it builds made in the place (`placed`): each that is
+;; being `e` with each sum, product or `cons` it builds made in the place (`placed`; a pair
+;; only where its type is the place's, `k-placed-pair`): each that is
 ;; its value, through `if`, `let`, `letrec`, `begin`, `tagcase` and `the`; and each that is a
 ;; field of one so made, unless the field's type is the heap's (`placed-field`). A value it
 ;; does not build is refused, there, through `fail`.
 (define placing-none string
-  (string-append "`placing-in` makes in its place the sums and products it builds, and this "
+  (string-append "`placing-in` makes in its place the sums, products and pairs it builds, and this "
                  "value is not built here: build it here, or pass the place to what builds it"))
 (define placing-in-exp (->* (fails exp exp int int) exp)
   (lambda (fail p e a b)
@@ -91,7 +92,13 @@
                      (e-char (n c d k kr) (kept c d)) (e-float (n c d k kr) (kept c d))
                      (e-sym (n c d k kr) (kept c d)) (e-quote (n c d k kr) (kept c d))
                      (e-unit (c d k kr) (kept c d)) (e-lambda (ps body c d k kr) (kept c d))
-                     (e-app (f xs c d k kr) (kept c d)) (e-plambda (bs body c d k kr) (kept c d))
+                     ;; A pair, its head and tail fields of it (`k-placed-pair`).
+                     (e-app (f xs c d k kr)
+                       (if (cons-call? f xs)
+                           (made (e-app f (list (one (car xs) #f) (one (car (cdr xs)) #f)) c d k kr)
+                                 tail c d)
+                           (kept c d)))
+                     (e-plambda (bs body c d k kr) (kept c d))
                      (e-proj (body ds c d k kr) (kept c d))
                      (e-prompt (t body h c d k kr) (kept c d))
                      (e-letregion (m r into body c d k kr) (kept c d))
@@ -100,6 +107,10 @@
                      (e-extract (body l ds c d k kr) (kept c d))
                      (e-module (items c d k kr) (kept c d))
                      (e-with (m body c d k kr rl) (kept c d))))))
+             (cons-call? (subr pure (exp exp-list) bool)
+               (lambda (f xs)
+                 (and (tagcase f (e-var (n c d k kr) (symbol=? n 'cons)) (else y #f))
+                      (not (null? xs)) (not (null? (cdr xs))) (null? (cdr (cdr xs))))))
              (made (subr pure (exp bool int int) exp)
                (lambda (x tail c d)
                  (e-bloblet (if tail 'placed 'placed-field) -1

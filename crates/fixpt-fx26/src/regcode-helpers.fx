@@ -403,7 +403,7 @@
                (r-done g tail)))
       (else y (r-decline)))))
 ;; `placing-in`'s: place `p`, then sum or product `x` as `%make-frozen`'s
-;; operands, made there.
+;; operands, made there; or pair `x` as `rcons`'s.
 (define r-made-in-place (->* (rgen exp exp renv cenv r-primer) unit)
   (lambda (g p x env te r-prim)
     (let ((made (lambda ((ops rargs))
@@ -413,6 +413,9 @@
           (made (the rargs (cons (a-v (wcell-int 36)) (r-args-2 (a-v (wcell-symbol t)) (a-e v))))))
         (e-product (fs a b abk abkr)
           (made (the rargs (cons (a-v (wcell-int 37)) (r-field-args fs)))))
+        ;; A pair, as `rcons`'s.
+        (e-app (f xs a b abk abkr)
+          (r-prim g "%region-cons" (the rargs (cons (a-e p) (r-exp-args xs))) env te))
         (else y (r-decline))))))
 (define r-bloblet-op (->* (rgen string int exps renv cenv r-exper r-primer) unit)
 (lambda (g op i args env te r-exp r-prim)

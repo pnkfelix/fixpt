@@ -10882,5 +10882,12 @@ type had no region, so it was the heap's, always.
    own across a dump: the reap's data moved into the old space as the
    dump is made, its slot reserved, and the image recording which, so a
    heap loaded reserves them again. Worth it only if measured to pay
-   (kc's database, Kayak's C758 census). Also not: `placing-in` building
-   pairs (`cons` in its body), for arenas and constants alike.
+   (kc's database, Kayak's C758 census).
+8. ~~**`placing-in` building pairs**~~ — done 2026-12-08 (the user's:
+   "Okay let's give it a shot", to a pair placed where its type is the
+   place's). A plain `cons` in the positions a sum is placed in is built
+   in the place where its region, solved as anywhere, is the place's, or
+   nothing said (synthesised: `(acyclic p)`); else in the heap
+   (`Datum::InHeap`). Compiled as `%region-cons`, verified as `rcons`
+   (`docs/fx26.md`, "Pairs in a place"). For a constant, the heap still:
+   pretenuring a constant's data is item 7's reap.

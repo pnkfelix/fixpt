@@ -169,6 +169,8 @@ fn the_parsers_agree_on_small_programs() {
         "(letrena r (begin (placing-in r (sum #:a (placing-in r (product (#:x 1))))) 0))",
         // A constant's place, and `placing-in`'s shorthand for it.
         "(begin (place-of @db) (placing-in @db (sum #:a 1)))",
+        // Pairs `placing-in` builds, and a field's; `list`'s not.
+        "(letrena r (begin (placing-in r (cons 1 (cons (sum #:a 2) (list 3)))) 0))",
     ] {
         same_trees(&mut s, text);
     }

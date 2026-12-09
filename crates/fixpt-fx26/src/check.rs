@@ -6408,6 +6408,9 @@ impl Checker {
     fn synth_placed(&mut self, e: ExpId, args: &[ExpId], expected: Option<TyId>, field: bool) -> R<(TyId, Effect)> {
         let [p, x] = args else { unreachable!("parsed") };
         let (pt, mut eff) = self.synth(*p)?;
+        if let Exp::App { fun, .. } = self.arena.exp_at(*x).clone() {
+            return self.synth_placed_pair(e, *p, pt, eff, *x, fun, expected);
+        }
         let in_heap = expected.map(|t| self.arena.resolve(t)).filter(|t| {
             field && matches!(self.arena.get(*t), Ty::Sum(_, r) | Ty::Product(_, r) if *r == Region::DATA)
         });
@@ -6449,6 +6452,59 @@ impl Checker {
         };
         eff.0.insert(Atom::Alloc(g));
         let t = self.arena.ty(t);
+        let eff = self.mask(e, &eff, t);
+        Ok((t, eff))
+    }
+
+    /// A pair `x`, `(cons a d)`, that `placing-in` would make in place `p`
+    /// (`BlobletOp::Placed`, `PlacedField`): typed as `cons` is, and made
+    /// in `p` where its region is `p`'s, `p` or `(acyclic p)`, as `(rcons p
+    /// a d)` would be; or, where nothing said (synthesised, at the heap's
+    /// `acyclic`, as `cons` defaults), at `(acyclic p)`, as a sum `placing-in`
+    /// makes is. Else in the heap, as its type says (`Datum::InHeap`), as is
+    /// a call of anything but the standard `cons`: the heap outlives every
+    /// place, so either is sound.
+    #[allow(clippy::too_many_arguments)]
+    fn synth_placed_pair(&mut self, e: ExpId, p: ExpId, pt: TyId, mut eff: Effect, x: ExpId, fun: ExpId, expected: Option<TyId>) -> R<(TyId, Effect)> {
+        let Ty::Place(g) = self.arena.get(pt).clone() else {
+            return Err(FxError::at(self.arena.span_of(p), format!("a place is expected here, and this is a {}", self.show_ty(pt))));
+        };
+        let cons = self.standard_ref(fun).is_some_and(|s| self.interner.name(s) == "cons");
+        let t = match expected {
+            Some(w) => {
+                self.checked_call = None;
+                eff = eff.union(&self.check(x, w)?);
+                self.checked_call.filter(|(c, _)| *c == x).map(|(_, t)| t)
+            }
+            None => {
+                let (t, xe) = self.synth(x)?;
+                eff = eff.union(&xe);
+                Some(t)
+            }
+        };
+        let at = |r: Region| matches!((g, r), (Region::Var(v), Region::Var(w) | Region::Frozen(Some(w), _)) if v == w);
+        let made = match (cons, g, t.map(|t| (t, self.arena.get(self.arena.resolve(t)).clone()))) {
+            (true, _, Some((t, Ty::Pair(_, _, r, _) | Ty::NList { region: r, .. }))) if at(r) => Some((t, r)),
+            (true, Region::Var(v), Some((_, Ty::Pair(a, d, Region::Frozen(None, f), n)))) if expected.is_none() => {
+                let r = Region::Frozen(Some(v), f);
+                Some((self.arena.ty(Ty::Pair(a, d, r, n)), r))
+            }
+            _ => None,
+        };
+        let Some((t, r)) = made else {
+            self.facts.datum.insert(e, Datum::InHeap);
+            let t = t.or(expected).expect("checked against it");
+            let eff = self.mask(e, &eff, t);
+            return Ok((t, eff));
+        };
+        // As `rcons` instantiated: the place, then `cons`'s region and types.
+        if self.record_types
+            && let Some([_, a, d]) = self.facts.insts.get(&x).map(|ds| &ds[..])
+        {
+            let inst = vec![D::Region(g), D::Region(r), a.clone(), d.clone()];
+            self.facts.insts.insert(e, inst);
+        }
+        eff.0.insert(Atom::Alloc(g));
         let eff = self.mask(e, &eff, t);
         Ok((t, eff))
     }
