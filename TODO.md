@@ -11046,6 +11046,12 @@ Step 2's questions, answered (the user's, 2026-12-09):
   `macros/else-bound-case.fx`, `macros/else-bound-cond.fx`.
 - A definition only counts where the program wrote its name; one a
   template wrote is renamed by hygiene and shadows nothing.
+- Step 3 (the user's, 2026-12-10: "You can do all of them. I see no
+  reason to go half-hearted here", and "Why wouldn't you convert them to
+  standard procedures if you can?"): survey of the ~55 operations that are
+  forms for their typing, `CLAUDE_CHOICES.md` 40. Built:
+  `blobref-owner`, `blobref-offset` standard procedures
+  (`bloblet/blobref-procedures.fx`).
 - The kernel's words as real entries of the standard environment (one
   table with the macros' names, a word a form reads resolved by entry,
   `(define-syntax my-else #%fx::else)`): asked for, then put off to step 5

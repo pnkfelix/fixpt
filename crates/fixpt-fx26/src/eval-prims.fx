@@ -37,6 +37,13 @@
 (define prim! (->* (symbol vproc) unit)
   (lambda (n f) (table-set! ev-prims n f)))
 
+;; A blobref's bloblet (`owner`), else its offset (`blobref-owner`,
+;; `blobref-offset`, standard procedures: `TODO.md` §341, 3).
+(define bref-part (->* (val bool) val)
+  (lambda (r owner)
+    (tagcase (as-other r "a blobref")
+      (o-bref (o at) (if owner o at))
+      (else y (efail "a blobref is expected here")))))
 (define int2 (->* (vals (subr pure (int int) int)) val)
   (lambda (xs f) (f (as-int (ev-arg xs 0)) (as-int (ev-arg xs 1)))))
 
@@ -114,8 +121,7 @@
   (lambda (xs bits signed f)
     (fw-wrap bits signed (f (as-int (ev-arg xs 0)) (as-int (ev-arg xs 1))))))
 
-;; `quotient` or `remainder`, which truncate as the runtime's do; by zero, a
-;; failure, as there.
+;; `quotient` or `remainder`, which truncate as the runtime's do; by zero, a failure, as there.
 (define fw-div (->* (vals int bool (subr pure (int int) int)) val)
   (lambda (xs bits signed f)
     (if (zero? (as-int (ev-arg xs 1))) (efail "division by zero") (fw-2 xs bits signed f))))
@@ -251,8 +257,7 @@
 ;; What the scheduler (`fx26:processes.fx`, which a program's processes
 ;; and `par` load, and this runs) asks of the runtime, `%sched`'s operation
 ;; `n`: given the machines' i-cell where one is taken, and the one sum an
-;; operation makes, the scheduler's prompt tag or none, made one of the
-;; program's.
+;; operation makes, the scheduler's prompt tag or none, made one of the program's.
 (define ev-sched (->* (vals) val)
   (lambda (xs)
     (let ((n (as-int (ev-arg xs 0))) (a (ev-arg xs 1)) (b (ev-arg xs 2)))
@@ -281,8 +286,7 @@
 (define ev-make-array (->* (val val) val)
   (lambda (n x) (the (arrayof val @v) (make-array (as-int n) x))))
 
-;; Strings at a region (`(stringof r)`): made, read and written in place,
-;; a `string` read as it is.
+;; Strings at a region (`(stringof r)`): made, read and written in place, a `string` read as it is.
 (define ev-make-string (->* (val val) val)
   (lambda (n c) (the val (o-mstr (make-string (as-int n) (as-char c))))))
 (define ev-string? (->* (val) bool)
@@ -372,8 +376,7 @@
         (prim! 'utf8=? (lambda (xs) (utf8=? (u xs 0) (u xs 1))))
         (prim! 'equal? (lambda (xs) (ev-equal? (ev-arg xs 0) (ev-arg xs 1))))))))
 
-;; `(sum failed e)`, `e` an `io-error`, as the evaluator's value: a
-;; product of its kind and detail.
+;; `(sum failed e)`, `e` an `io-error`, as the evaluator's value: a product of its kind and detail.
 (define ev-io-failed (->* (io-error) val)
   (lambda (e)
     (let ((kind (tagcase (extract e kind)
@@ -385,8 +388,7 @@
         (o-sum 'failed
                (o-product (list (cons 'kind (the val (o-sum kind the-unit)))
                                 (cons 'detail (the val (extract e detail))))))))))
-;; What an I/O primitive gave, as the evaluator's value: `(sum done #u)`,
-;; or a failure.
+;; What an I/O primitive gave, as the evaluator's value: `(sum done #u)`, or a failure.
 (define ev-io-result (->* ((sumof (done unit) (failed io-error))) val)
   (lambda (r) (tagcase r (done u (the val (o-sum 'done the-unit))) (failed e (ev-io-failed e)))))
 ;; What a terminal's primitive gave, as the evaluator's value.
@@ -397,8 +399,7 @@
       (done u (the val (o-sum 'done the-unit)))
       (not-a-terminal u (the val (o-sum 'not-a-terminal the-unit)))
       (failed e (ev-io-failed e)))))
-;; A terminal's size, `(productof (rows int) (columns int))`, as the
-;; evaluator's value.
+;; A terminal's size, `(productof (rows int) (columns int))`, as the evaluator's value.
 (define ev-size (->* (int int) val)
   (lambda (rows columns)
     (the val (o-product (list (cons 'rows (the val rows)) (cons 'columns (the val columns)))))))
@@ -432,8 +433,7 @@
 ;; The program's I/O (`TODO.md` §84), done by the primitives themselves.
 ;; Syscalls (`docs/research/syscalls.md`): this evaluator's own, a runtime
 ;; of its own, has the four Fixpt's runtime has, as it has them
-;; (`fixpt_runtime::syscall`): each host name's type in canonical form, ""
-;; for one it has not.
+;; (`fixpt_runtime::syscall`): each host name's type in canonical form, "" for one it has not.
 (define ev-sys-type (->* (string) string)
   (lambda (h)
     (cond ((string=? h "code:exec-view/1")
@@ -955,6 +955,8 @@
         (prim! 'mapping-set! (lambda (xs) (ev-eqt-set! (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
         (prim! 'mapping-delete! (lambda (xs) (ev-eqt-delete! (ev-arg xs 0) (ev-arg xs 1))))
         (prim! 'mapping-count (lambda (xs) (ev-eqt-count (ev-arg xs 0))))
+        (prim! 'blobref-owner (lambda (xs) (bref-part (ev-arg xs 0) #t)))
+        (prim! 'blobref-offset (lambda (xs) (bref-part (ev-arg xs 0) #f)))
         (prim! 'mapping-lookup (lambda (xs) (ev-eqt-lookup (ev-arg xs 0) (ev-arg xs 1))))
         (prim! 'mapping-clear! (lambda (xs) (ev-eqt-clear! (ev-arg xs 0))))
         (prim! '%mapping-entry (lambda (xs) (ev-eqt-lookup (ev-arg xs 0) (ev-arg xs 1))))

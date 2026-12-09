@@ -215,8 +215,6 @@
     (form bloblet-bytes exprs)
     (form blobref-at exprs)
     (form blobref+ exprs)
-    (form blobref-owner exprs)
-    (form blobref-offset exprs)
     (form blobref-get exprs)
     (form blobref-set! exprs)
     (form blobref-index exprs)
@@ -260,7 +258,7 @@
     productof sumof product tupleof tuple extract sum tagcase module moduleof with select
     load-module import define-datatype make-bloblet bloblet-ref bloblet-set! bloblet-freeze
     bloblet-byte bloblet-set-byte! bloblet-bytes rmake-bloblet dlambda => blobref-at blobref+
-    blobref-owner blobref-offset blobref-get blobref-set! blobref-index blobref-length
+    blobref-get blobref-set! blobref-index blobref-length
     blobref-variant! placing-in place-of vlambda stage session-check session-commit! typecase
     reify-type reify-effect reify-region confirm-length confirm-nat convention extend load-input
     quasiquote letregion letfreeze spawn spawn-monitored send receive self par race attempt

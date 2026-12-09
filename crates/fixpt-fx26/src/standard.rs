@@ -743,6 +743,10 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // for any place, since what is allocated in the heap never ends. The
     // parser gives it only a constant.
     ("%place-of", "(poly ((p place)) (subr pure () (place p)))"),
+    // A blobref's bloblet and offset: standard procedures, once forms
+    // (`TODO.md` §341, 3).
+    ("blobref-owner", "(poly ((b type) (f flat)) (subr pure ((blobref b f)) b))"),
+    ("blobref-offset", "(poly ((b type) (f flat)) (subr pure ((blobref b f)) int))"),
     // `(data->bytes T x)` and `(bytes->data T b)` (`TODO.md` §337, 3), read
     // as `((proj %data->bytes T) 0 x)`: the checker puts `T`'s data
     // description in the first operand (`keys.rs`), as `%identity-of`'s.

@@ -519,6 +519,8 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("keyword->symbol", "%fx26-keyword->symbol", false),
     ("%identity-of", "%fx26-identity-of", false),
     ("%place-of", "%fx26-heap-place", false),
+    ("blobref-owner", "%suffix-ref-owner", true),
+    ("blobref-offset", "%suffix-ref-offset", true),
     ("%data->bytes", "%fx26-data->bytes", false),
     ("%bytes->data", "%fx26-bytes->data", false),
     ("%mapping->file", "%fx26-mapping->file", false),

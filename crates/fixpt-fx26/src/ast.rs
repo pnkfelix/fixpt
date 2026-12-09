@@ -1068,7 +1068,7 @@ pub enum BlobletOp {
 impl BlobletOp {
     pub const NAMES: &[&str] =
         &["make-bloblet", "rmake-bloblet", "bloblet-ref", "bloblet-set!", "bloblet-freeze", "bloblet-byte", "bloblet-set-byte!", "bloblet-bytes",
-          "blobref-at", "blobref+", "blobref-owner", "blobref-offset", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!"];
+          "blobref-at", "blobref+", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!"];
 }
 
 #[derive(Default)]

@@ -272,3 +272,27 @@ questions, answered". What I decided within them:
     binds `w` and writes it where a form or a macro reads it by its name,
     which a template reads by its spelling, not as its binder: rename
     the binder", the same for kernel words, macro names and trailmarks.
+
+## Step 3: the operations that are forms for their typing (TODO.md §341; 2026-12-10)
+
+40. **Which become standard procedures, and which stay forms.** A survey of
+    the ~55 (three agents, read only) found 9 a standard type can say:
+    `blobref-owner`, `blobref-offset`, `mapping-update!`,
+    `session-commit!`, `send`, `receive`, `self`, `icell-get`,
+    `icell-put!`. The rest stay forms, each for a reason no `poly` type
+    covers: they bind names or take tags, labels or bodies (`spawn`,
+    `par`, `pselect`, `extract`, `sum`, `prompt`, `typecase`, …); their
+    operands are lazy (`race`, `attempt`); the checker writes a per-type
+    constant into the call, which erased polymorphic code could not
+    supply (`eqv?`, `identity-of`, `data->bytes`, the mapping stores,
+    `reify-*`, most `blobref-*`); no kind ranges over every bloblet, or
+    an operand must be a literal (`bloblet-*`, `blobref-variant!`); the
+    operand must be a region constant (`place-of`); no type ranges over
+    arity (`tuple`, `convention`). All of them are shadowable and reached
+    as `#%fx::w` either way.
+
+41. **The kept forms' internal machinery for a converted operation is left
+    in place for now** (`BlobletOp::RefOwner`, `RefOffset` and their
+    arms in the compilers): typed-cell verification still maps the
+    `%suffix-ref-owner` primitive to them. Dead arms to remove once the
+    rest are converted.
