@@ -21,7 +21,8 @@
 (define scopes-module (with exports-module scopes-module))
 (define align-module (with files-module align-module))
 (define nodes-module (with align-module nodes-module))
-(import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!)
+(import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
+        use-bound)
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
@@ -671,8 +672,10 @@
            ;; A name the program wrote (a template's is the macro, by
            ;; hygiene), in a `with`'s body.
            (if (= (syn-expansion hd) 0) (note-uses h hd withs) #u)
-           (let ((made (expand-region fail (expand-use fail h s)
-                                      (if (makes-desc? h) (s-type) (s-expr)) bound withs)))
+           ;; A name bound around the use a variable in it, no trailmark.
+           (let* ((was (get use-bound)) (used (begin (set use-bound bound) (expand-use fail h s)))
+                  (made (expand-region fail (begin (set use-bound was) used)
+                                       (if (makes-desc? h) (s-type) (s-expr)) bound withs)))
              (begin (use-left!) made))))
         (else s)))))
 ;; Items from the `k`th, each expanded, `us` the uses in them; in a `with`'s

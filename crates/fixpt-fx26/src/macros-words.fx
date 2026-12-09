@@ -8,8 +8,9 @@
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
 (import reader-types (type syn))
-(import parser-module syn-symbol? syn-symbol syn-name (type syns-a))
-(import types-module split unfold reserved-sym? s-union s-pair s-literal (type sty stys))
+(import parser-module syn-symbol? syn-symbol syn-name syn-start syn-expansion (type syns-a names))
+(import types-module split unfold reserved-sym? name-in? s-union s-pair s-literal s-mark s-expr
+        s-bvar s-id (type sty stys))
 
 ;; `w` of `#%fx::w`, `w` a kernel's word (`macros.rs`'s `kernel_path`);
 ;; else `n`.
@@ -52,3 +53,20 @@
   (lambda (ms w at-head)
     (and (not (null? ms))
          (or (reads-word? (car ms) w at-head) (any-reads-word? (cdr ms) w at-head)))))
+;; Whether a trailmark fits as a binder or an expression: in a use or a
+;; template, but not where a union's members are told apart.
+(define strict-marks (ref bool rs) (new #f))
+(define mark-lenient? (->* (int) bool)
+  (lambda (mode) (and (or (= mode 1) (= mode 2)) (not (get strict-marks)))))
+;; The names bound around the use being aligned and matched (`macros.rs`'s
+;; `Withs::use_bound`); whether `s`, a name the program wrote, is one.
+(define use-bound (ref names rs) (new nil))
+(define shadowed? (->* (syn) bool)
+  (lambda (s)
+    (and (syn-symbol? s) (= (syn-expansion s) 0) (< (syn-start s) 1125899906842624)
+         (name-in? (syn-symbol s) (get use-bound)))))
+(define shadow-said? (->* (sty) bool)
+  (lambda (u)
+    (tagcase u
+      (s-union (ms) #t) (s-mark (n i) #t) (s-literal (n) #t) (s-expr () #t) (s-bvar () #t)
+      (s-id () #t) (else y #f))))

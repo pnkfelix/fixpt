@@ -243,3 +243,32 @@ questions, answered". What I decided within them:
     Without this, every template `cond` with an `else` clause would have
     become ambiguous once a template may name a kernel word as an
     expression.
+
+## Trailmarks and macro names bindable everywhere (TODO.md §341, step 2; 2026-12-10)
+
+35. **A trailmark is matched by scope.** Where a binder around a macro
+    use binds the trailmark's name, a symbol the program wrote there is a
+    variable: it matches no trailmark or form word in the use's pattern,
+    and fits an expression or a binder. A template's symbol is still the
+    trailmark (hygiene). This also closed the case I found earlier,
+    `(let ((else b)) (twice else))`, which works now.
+
+36. **When choosing between a union's alternatives, a trailmark is only a
+    trailmark.** A trailmark may now fit as an expression or binder in
+    uses and templates; without a strict reading where alternatives are
+    told apart, every `cond` with `else` in a template or use would be
+    ambiguous (`fits_strictly`, `strictly-fitting`).
+
+37. **A description's binder of a trailmark or macro name stays
+    refused**, with the message now saying so ("which no description's
+    binder binds"): description words are step 3.
+
+38. **"Bound around the use" includes trailmarks** in the walk that
+    finds what binds a use's names, alongside macro names and kernel
+    words. Only names bound outside the use count; a use's own binders
+    shadow through its expansion, which the walk reads afterwards.
+
+39. **The template refusal's message is general now**: "this template
+    binds `w` and writes it where a form or a macro reads it by its name,
+    which a template reads by its spelling, not as its binder: rename
+    the binder", the same for kernel words, macro names and trailmarks.

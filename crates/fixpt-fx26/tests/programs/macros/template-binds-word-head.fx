@@ -1,4 +1,4 @@
-;; ! this template binds `if` and writes it where a form is read by `if`
+;; ! this template binds `if` and writes it where a form or a macro reads it by its name
 ;; A template that binds a kernel's word and heads a list with it
 ;; (`TODO.md` §341, 2): a template's heads are read by their spelling, so
 ;; that list would be the form, not a call of the binder as hygiene has

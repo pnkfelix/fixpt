@@ -713,6 +713,13 @@ pub(crate) type MadeSyntax = (Sym, At, Option<Rc<Macro>>);
 /// knows of the modules forms open.
 #[derive(Clone, Default)]
 pub(crate) struct Withs {
+    /// Whether a trailmark fits only as a trailmark, not as a binder or an
+    /// expression, as where a union's members are told apart (`fits_strictly`).
+    pub(crate) strict_marks: std::cell::Cell<bool>,
+    /// The names a binder around the use being aligned and matched binds
+    /// (`Part::Use`): a name the program wrote there of one of them is a
+    /// variable, no trailmark nor form's word (`TODO.md` §341, 2).
+    pub(crate) use_bound: std::cell::RefCell<Rc<HashSet<Sym>>>,
     /// The kernel's words the form read now writes that its top level
     /// defines before it, a program's globals or a module file's items
     /// (`TODO.md` §341, 2): bound around it, for every walk of it, as a
@@ -1577,6 +1584,22 @@ impl Macros {
 
     /// Whether `s` has the shape of `t`, in `mode`: a pattern variable in a
     /// template, or any name in a pattern, fits anything.
+    /// Whether `x`, in the use being aligned or matched, is a name the
+    /// program wrote that a binder around the use binds (`Withs::use_bound`).
+    fn shadowed(&self, x: &Syn) -> bool {
+        x.sym().is_some_and(|n| program_wrote(x.at()) && self.withs.use_bound.borrow().contains(&n))
+    }
+
+    /// `fits` in a use, a trailmark only a trailmark: a form's word or a
+    /// macro's mark read by name before any name a binder may bind
+    /// (`TODO.md` §341, 2).
+    fn fits_strictly(&self, t: &Rc<STy>, s: &Syn, interner: &Interner, pvars: &HashMap<Sym, PInfo>) -> bool {
+        let was = self.withs.strict_marks.replace(true);
+        let fits = self.fits(t, s, Mode::Use, interner, pvars);
+        self.withs.strict_marks.set(was);
+        fits
+    }
+
     fn fits(&self, t: &Rc<STy>, s: &Syn, mode: Mode, interner: &Interner, pvars: &HashMap<Sym, PInfo>) -> bool {
         self.fits_within(t, s, mode, interner, pvars, FITS_DEPTH)
     }
@@ -1600,6 +1623,19 @@ impl Macros {
     #[allow(clippy::too_many_arguments)]
     fn fits_shaped(&self, t: &Rc<STy>, s: Option<&Syn>, shape: Shape, mode: Mode, interner: &Interner, pvars: &HashMap<Sym, PInfo>, depth: usize) -> bool {
         use STy::*;
+        // A name the program wrote in a use that a binder around the use
+        // binds: a variable, as anywhere else it is bound.
+        if mode == Mode::Use
+            && let Some(x) = s
+            && self.shadowed(x)
+        {
+            match &*self.unfold(t) {
+                Union(ms) => return ms.iter().any(|m| self.fits_shaped(m, s, shape, mode, interner, pvars, depth)),
+                Mark(..) | Literal(_) => return false,
+                Expr | Bvar | Id => return true,
+                _ => {}
+            }
+        }
         if let Shape::Symbol(n) = shape {
             let lit = matches!(&*self.unfold(t), Literal(_) | Mark(..));
             // A pattern variable placed fits anything but, if it is a name,
@@ -1617,8 +1653,9 @@ impl Macros {
                 return true;
             }
             // A trailmark, where a use, a pattern or a template writes one:
-            // itself, a kernel's word of its name, or an `id`; never an
-            // expression, a datum or a binder.
+            // itself, a kernel's word of its name, or an `id`; a use's or a
+            // template's value binder too (`TODO.md` §341, 2), shadowing
+            // it where it binds; never an expression or a datum.
             if matches!(mode, Mode::Use | Mode::Pattern | Mode::Template)
                 && let Some(m) = self.mark_of(n)
             {
@@ -1627,6 +1664,7 @@ impl Macros {
                     Mark(_, id) => *id == m.id,
                     Literal(x) => *x == n,
                     Id => true,
+                    Bvar | Expr => matches!(mode, Mode::Use | Mode::Template) && !self.withs.strict_marks.get(),
                     _ => false,
                 };
             }
@@ -2473,15 +2511,17 @@ impl Macros {
         // that list is the form's, a template's head read by its spelling,
         // not a call of the binder as hygiene would have it, so refused
         // (`TODO.md` §341, 2).
-        let words: HashSet<Sym> = t.nodes.iter().filter_map(|n| if let Kids::Binder(w, Ns::Value) = n.kids { Some(w) } else { None }).filter(|w| reserved(t.name(*w))).collect();
+        // So a macro's name and a trailmark: a template's heads and marks
+        // are read by their spelling too.
+        let words: HashSet<Sym> = t.nodes.iter().filter_map(|n| if let Kids::Binder(w, Ns::Value) = n.kids { Some(w) } else { None }).filter(|w| reserved(t.name(*w)) || t.m.defined.contains_key(w) || t.m.mark_of(*w).is_some()).collect();
         let read_by = |n: &Node| match &*n.core {
             STy::Expr | STy::Defn => n.syn.list().and_then(|l| l.first().and_then(|h| h.sym())).filter(|h| words.contains(h)).map(|h| (h, n.syn.at())),
-            STy::Literal(w) if words.contains(w) => Some((*w, n.syn.at())),
+            STy::Literal(w) | STy::Mark(w, _) if words.contains(w) => Some((*w, n.syn.at())),
             _ => None,
         };
         if let Some((w, at)) = t.nodes.iter().find_map(read_by) {
             let w = t.name(w);
-            return Err(FxError::at(at, format!("this template binds `{w}` and writes it where a form is read by `{w}`, which a template reads as the kernel's, not its binder: rename the binder")));
+            return Err(FxError::at(at, format!("this template binds `{w}` and writes it where a form or a macro reads it by its name, which a template reads by its spelling, not as its binder: rename the binder")));
         }
         // A pending list where a definition is, read as no macro's use: no
         // definition.
@@ -3063,7 +3103,10 @@ impl Macros {
                 }
             }
             let core = Rc::new(if m.desc { STy::Type } else { STy::Expr });
-            let out = self.expand_use(h, &m, s, interner).and_then(|out| self.expand_region(&out, &core, bound, interner, budget, withs));
+            let was = self.withs.use_bound.replace(bound.clone());
+            let used = self.expand_use(h, &m, s, interner);
+            self.withs.use_bound.replace(was);
+            let out = used.and_then(|out| self.expand_region(&out, &core, bound, interner, budget, withs));
             self.withs.chain.pop();
             return out;
         }
@@ -3242,8 +3285,10 @@ impl Macros {
         }
         for c in &m.clauses {
             let mut binds = HashMap::default();
-            let mark_of = |n: Sym| self.mark_of(n).map(|m| m.id);
-            if !matches(&c.pattern.get(), &operands, &(&c.names, &c.marks, &mark_of), &mut binds, interner) {
+            // A name bound around the use is no trailmark there.
+            let mark_of = |x: &Syn| if self.shadowed(x) { None } else { x.sym().and_then(|n| self.mark_of(n).map(|m| m.id)) };
+            let shadowed = |x: &Syn| self.shadowed(x);
+            if !matches(&c.pattern.get(), &operands, &(&c.names, &c.marks, &mark_of, &shadowed), &mut binds, interner) {
                 continue;
             }
             // Of a clause checked once (`template_checks`): its promise kept.
@@ -4083,7 +4128,7 @@ impl Aligner<'_> {
                     let word = clause_word(s).expect("a clause's word");
                     self.apps.as_mut().expect("read by scope").clauses.insert(path, word);
                 }
-                let other: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| !self.m.fits(m, s, Mode::Use, self.interner, self.pvars)).collect();
+                let other: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| !self.m.fits_strictly(m, s, self.interner, self.pvars)).collect();
                 if bound && other.is_empty() {
                     // None: refused once the form is read (`refused`), and
                     // read as the form's clause till then.
@@ -4094,8 +4139,12 @@ impl Aligner<'_> {
                 } else if bound {
                     fit = other;
                 }
-                if !bound && matches!(self.mode, Mode::Program | Mode::Template) && fit.len() > 1 {
-                    fit.retain(|m| self.m.fits(m, s, Mode::Use, self.interner, self.pvars));
+                // Of more than one, those that read a word by name, if any.
+                if !bound && fit.len() > 1 {
+                    let strict: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| self.m.fits_strictly(m, s, self.interner, self.pvars)).collect();
+                    if !strict.is_empty() {
+                        fit = strict;
+                    }
                 }
                 match &fit[..] {
                     [one] => {
@@ -4143,7 +4192,7 @@ impl Aligner<'_> {
                 Some(m) if m == *n => Ok(None),
                 // `#%fx::else`, noted for `kernel_heads_written` to write
                 // `else` (`TODO.md` §341, 2).
-                Some(m) if self.mode == Mode::Program && kernel_path(self.name(m)) == Some(self.name(*n)) => {
+                Some(m) if kernel_path(self.name(m)) == Some(self.name(*n)) => {
                     if let Some(scoped) = &mut self.apps {
                         scoped.words_at.insert(self.nodes[at].path);
                     }
@@ -4165,11 +4214,12 @@ impl Aligner<'_> {
                 self.nodes[at].kids = Kids::Binder(n, ns);
                 Ok(None)
             }
-            // A use's binder may be a macro's name, which it shadows where
-            // it binds (`TODO.md` §295); a template's own may not, not yet.
+            // A use's or a template's value binder may be a macro's name or
+            // a trailmark, which it shadows where it binds (`TODO.md` §295,
+            // §341, 2); a description's binder neither.
             STy::Bvar | STy::Dvar => match shape.sym() {
-                Some(n) if self.mode == Mode::Template && self.m.defined.contains_key(&n) => Err(fail(format!("`{}` is a macro's name, which is not bound", self.name(n)))),
-                Some(n) if self.m.mark_of(n).is_some() => Err(fail(format!("`{}` is a trailmark, which is not bound", self.name(n)))),
+                Some(n) if self.mode == Mode::Template && matches!(&**t, STy::Dvar) && self.m.defined.contains_key(&n) => Err(fail(format!("`{}` is a macro's name, which no description's binder binds", self.name(n)))),
+                Some(n) if self.m.mark_of(n).is_some() && !(matches!(self.mode, Mode::Use | Mode::Template) && matches!(&**t, STy::Bvar)) => Err(fail(format!("`{}` is a trailmark, which no description's binder binds", self.name(n)))),
                 // A value's binder a use gives: as a program's, any name the
                 // checkers let it bind, a keyword too (`fields`, Heist's),
                 // which a template's form, read by its head, does not see
@@ -4254,7 +4304,7 @@ impl Aligner<'_> {
                 }
                 // A template's may name its own binder (`TODO.md` §341, 2);
                 // a free one is refused once the template is walked.
-                (Shape::Symbol(n), m) if m != Mode::Template && reserved(self.name(n)) => Err(fail(format!("`{}` is a form's name, not an expression", self.name(n)))),
+                (Shape::Symbol(n), m) if m != Mode::Template && reserved(self.name(n)) && !(m == Mode::Use && self.m.shadowed(s)) => Err(fail(format!("`{}` is a form's name, not an expression", self.name(n)))),
                 // `#u`, unit: a literal, which the parsers read as a name.
                 (Shape::Symbol(n), _) if self.name(n) == "#u" => Ok(None),
                 (Shape::Symbol(n), Mode::Template | Mode::Program) => {
@@ -4681,7 +4731,7 @@ impl Aligner<'_> {
                 for x in atoms.iter() {
                     if let Atom::Lit(b, Ns::Value) = x
                         && let Kids::Binder(n, _) = self.nodes[*b].kids
-                        && (self.m.defined.contains_key(&n) || self.apps.as_ref().is_some_and(|s| s.words.contains(&n)))
+                        && (self.m.defined.contains_key(&n) || self.m.mark_of(n).is_some() || self.apps.as_ref().is_some_and(|s| s.words.contains(&n)))
                         && !bound.contains(&n)
                         && !here.contains(&n)
                     {
@@ -6530,8 +6580,9 @@ fn list_of(at: At, mut items: Vec<Syn>, tail: Option<Syn>) -> Syn {
 /// name the pattern variable (`_` anything), a form's name or a keyword
 /// itself.
 /// `names`: the clause's pattern variables that are names, its trailmarks,
-/// and the trailmark each name is bound to where the use is.
-type MatchNames<'a> = (&'a HashSet<Sym>, &'a HashMap<Sym, usize>, &'a dyn Fn(Sym) -> Option<usize>);
+/// the trailmark each name is bound to where the use is, and whether a
+/// name is a variable there, a binder around the use binding it.
+type MatchNames<'a> = (&'a HashSet<Sym>, &'a HashMap<Sym, usize>, &'a dyn Fn(&Syn) -> Option<usize>, &'a dyn Fn(&Syn) -> bool);
 
 fn matches(p: &Syn, s: &Syn, names: &MatchNames, binds: &mut HashMap<Sym, Syn>, interner: &Interner) -> bool {
     // `(x ...)`: each element of a list by `x`, each of its pattern
@@ -6559,9 +6610,11 @@ fn matches(p: &Syn, s: &Syn, names: &MatchNames, binds: &mut HashMap<Sym, Syn>, 
     }
     match &p.view() {
         V::Symbol(n) if interner.name(*n) == "_" => true,
-        V::Symbol(n) if reserved(interner.name(*n)) => s.sym() == Some(*n),
+        // A form's word, itself, where no binder around the use binds it
+        // (its trailmark none there).
+        V::Symbol(n) if reserved(interner.name(*n)) => s.sym() == Some(*n) && !names.3(s),
         // A trailmark: a name bound to the same one.
-        V::Symbol(n) if names.1.contains_key(n) => s.sym().and_then(names.2) == names.1.get(n).copied(),
+        V::Symbol(n) if names.1.contains_key(n) => names.2(s) == names.1.get(n).copied(),
         // A name's pattern variable matches a name alone.
         V::Symbol(n) if names.0.contains(n) && s.sym().is_none() => false,
         V::Symbol(n) => {

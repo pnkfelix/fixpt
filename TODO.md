@@ -11002,10 +11002,23 @@ Step 2's questions, answered (the user's, 2026-12-09):
   part could be either, a form's word read by name is preferred, as in a
   program. A template that binds `w` and also writes `(w …)` (or a clause
   read by `w`) is refused where the macro is defined, its heads being read
-  by spelling ("rename the binder"). Not done: `else` and `=>`, which are
-  trailmarks the macros' world never binds; a description's binder (step
-  3); a bound word given a macro's use as an expression. Tests:
+  by spelling ("rename the binder"). Tests:
   `run/kernel-template-binders.fx`, `macros/template-binds-word-head.fx`.
+- Trailmarks and macros' names bindable everywhere (the user's,
+  2026-12-10: "Weird: you're letting people rebind lambda and macro names,
+  but not trail markers? That sounds like an artificial limitation", and
+  "Yes make trailmarks and macro names bindable everywhere"). Built, both
+  front ends: a trailmark the program writes in a use, under a binder of
+  its name around the use, is a variable there, no trailmark nor form's
+  word, in the use's alignment and its clauses' matching
+  (`Withs::use_bound`, `shadowed`; `use-bound`, `shadowed?`), a
+  template's the trailmark still (hygiene); so `(twice else)` under a
+  binder of `else` too. A use's binder may be a trailmark; a template's
+  value binder a trailmark or a macro's name, under the same refusal as a
+  kernel's word; where a union's members are told apart, a trailmark is
+  only a trailmark (`fits_strictly`, `strictly-fitting`). A description's
+  binder of either still refused (step 3). Tests:
+  `run/kernel-marks-bound.fx`, `macros/template-binds-macro-head.fx`.
 - An `include`d file's definitions shadow the including file's later
   forms, as Scheme's `include` pastes text. So it was already (an
   include's names are globals): `modules/kernel-words-included.fx`.

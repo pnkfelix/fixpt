@@ -26,7 +26,7 @@
 (import nodes-module act-rename act-alias act-module-type act-instance-type act-frame-type
         act-standard-type act-macro-head act-mark defined macro-of macro? makes-defns?
         makes-top-defns? scoped-at? kernel-headed kernel-misfit! whole-use? program-sig? misfit?
-        union-fit literal-at!
+        union-fit literal-at! shadowed?
         makes-desc? makes k-pair k-nil k-pvar k-binder k-ref k-form k-desc k-seq k-other atom-at
         nnodes node-syn node-path node-core node-kids node-many? node-hole
         with-core with-kids with-import with-export with-many with-hole node-new
@@ -223,7 +223,7 @@
                 (else (said (string-append (shown) " is not a lambda, as this part must be")))))
         (s-expr ()
           (cond ((= mode 3) (program-expr fail ps at s))
-                ((and (reserved-syn? s) (not (= mode 1)))
+                ((and (reserved-syn? s) (not (= mode 1)) (not (and (= mode 2) (shadowed? s))))
                  (said (string-append "`" (syn-name s) "` is a form's name, not an expression")))
                 ;; `#u`, unit: a literal, which the parsers read as a name.
                 ((and (syn-symbol? s) (string=? (syn-name s) "#u")) #u)
@@ -260,16 +260,17 @@
                                      "` inside a quoted datum: only a whole one is placed"))
                 #u)))))))
 ;; A binder at `at`, of a description if `d`, else of a value: a macro's name
-;; a use's or a program's, which it shadows, not a template's yet (§295).
+;; or a trailmark a value's, which it shadows (§295, §341).
 (define fill-binder (->* (fails int int syn bool) unit)
   (lambda (fail mode at s d)
-    (cond ((and (syn-symbol? s) (= mode 1) (macro? (syn-symbol s)))
-           (fail-at fail (string-append "`" (syn-name s) "` is a macro's name, which is not bound")
-                    s))
+    (cond ((and (syn-symbol? s) (= mode 1) d (macro? (syn-symbol s)))
+           (fail-at fail (string-append "`" (syn-name s) "` is a macro's name, which no "
+                                        "description's binder binds") s))
           ;; A program's binder: any name the checkers let it bind, which they decide.
           ((and (syn-symbol? s) (= mode 3)) (with-kids at (k-binder (syn-symbol s) d)))
-          ((and (syn-symbol? s) (> (mark-now (syn-symbol s)) 0))
-           (fail-at fail (string-append "`" (syn-name s) "` is a trailmark, which is not bound") s))
+          ((and (syn-symbol? s) (> (mark-now (syn-symbol s)) 0) (or d (= mode 0)))
+           (fail-at fail (string-append "`" (syn-name s) "` is a trailmark, which no description's "
+                                        "binder binds") s))
           ;; A value's binder a use gives: as a program's, any name the
           ;; checkers let it bind, a keyword too (`fields`, Heist's), which a
           ;; template's form, read by its head, does not see bound.

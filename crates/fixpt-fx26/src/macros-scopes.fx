@@ -16,7 +16,7 @@
 (import types-module fail-at kind-of unfold simple-kind? sub? atm-var atm-rib-of atm-lit show-syn
         split syn-nil? name-in? addr=? reserved-sym?
         bind-rib bind-cage bind-direct bind-earlier bind-shape ring-rib ring-at ring-shape
-        s-expr s-defn s-literal
+        s-expr s-defn s-literal s-mark
         (type fails addr entries rings bind sty atm atms))
 (import align-module sorted-strings
         node-export node-imports node-syn node-core node-kids node-many? repeated?
@@ -28,7 +28,7 @@
         scoped-whole addr-in? exports-nothing?
         (type level levels found rooted pinfo pvars env))
 (define nodes-module (with align-module nodes-module))
-(import nodes-module scoped-words scoped-head? top-words fx-word node-head)
+(import nodes-module scoped-words scoped-head? top-words fx-word node-head mark-now)
 
 ;;; ------------------------------------------------------------ binding
 
@@ -507,9 +507,9 @@
       (if (null? new)
           (begin (template-words-said fail) (tuple root found read))
           (begin (set heads (append (get heads) new)) (aligned-heads fail ps made template))))))
-;; A kernel's word the template binds and writes where a form reads it, a
-;; head or a clause's word: the form's, a template's read by its spelling,
-;; not its binder's, so refused (`macros.rs`'s `clause`, `TODO.md` §341).
+;; A kernel's word, a macro's name or a trailmark the template binds and
+;; writes where a form or macro reads it by name: read by its spelling, not
+;; as its binder, so refused (`macros.rs`'s `clause`, `TODO.md` §341, 2).
 (define template-words-said (->* (fails) unit)
   (lambda (fail)
     (let ((ws (bound-words 0 (get nnodes) nil)))
@@ -518,32 +518,30 @@
   (lambda (i n out)
     (if (>= i n)
         out
-        (bound-words (+ i 1) n
-                     (tagcase (node-kids i)
-                       (k-binder (w d) (if (or d (not (reserved-sym? w))) out (cons w out)))
-                       (else y out))))))
+        (bound-words (+ i 1) n (tagcase (node-kids i)
+                                 (k-binder (w d) (if (or d (not (spelt-word? w))) out (cons w out)))
+                                 (else y out))))))
 (define words-read-said (->* (fails names int int) unit)
   (lambda (fail ws i n)
     (cond ((>= i n) #u)
           ((null? (word-read-at i ws)) (words-read-said fail ws (+ i 1) n))
           (else (let ((w (symbol->string (car (word-read-at i ws)))))
                   (fail-at fail (string-append "this template binds `" w "` and writes it where a "
-                                               "form is read by `" w "`, which a template reads "
-                                               "as the kernel's, not its binder: rename the "
-                                               "binder")
-                           (node-syn i)))))))
+                                               "form or a macro reads it by its name, which a "
+                                               "template reads by its spelling, not as its "
+                                               "binder: rename the binder") (node-syn i)))))))
 (define word-read-at (->* (int names) names)
   (lambda (i ws)
-    (tagcase (node-core i)
-      (s-expr () (list-word (node-syn i) ws))
-      (s-defn () (list-word (node-syn i) ws))
-      (s-literal (n) (if (name-in? n ws) (list n) nil))
-      (else y nil))))
-(define list-word (->* (syn names) names)
-  (lambda (s ws)
+    (let ((one (lambda ((n symbol)) (if (name-in? n ws) (list n) (the names nil)))))
+      (tagcase (node-core i)
+        (s-expr () (head-word (node-syn i) one)) (s-defn () (head-word (node-syn i) one))
+        (s-literal (n) (one n)) (s-mark (n k) (one n)) (else y nil)))))
+(define head-word (->* (syn (subr pure (symbol) names)) names)
+  (lambda (s one)
     (let ((p (split s)))
-      (if (and (not (null? p)) (syn-symbol? (car p)) (name-in? (syn-symbol (car p)) ws))
-          (list (syn-symbol (car p))) nil))))
+      (if (and (not (null? p)) (syn-symbol? (car p))) (one (syn-symbol (car p))) nil))))
+(define spelt-word? (->* (symbol) bool)
+  (lambda (w) (or (reserved-sym? w) (macro? w) (> (mark-now w) 0))))
 ;; The macro readings of `rs` not yet kept, each by its list's place; a
 ;; reading kept that is now another, refused.
 (define new-heads (->* (fails head-readings) (listof (tupleof int int int) acyclic))
@@ -899,7 +897,8 @@
       (dotted (items t d a b x) (macro-names-each items (macro-names-in t out)))
       (vec (items d a b x) out)
       (atom (d a b x)
-        (if (and (syn-symbol? s) (= x 0) (scoped-head? (syn-symbol s))
+        (if (and (syn-symbol? s) (= x 0)
+                 (or (scoped-head? (syn-symbol s)) (> (mark-now (syn-symbol s)) 0))
                  (not (name-in? (syn-symbol s) out)))
             (cons (syn-symbol s) out)
             out)))))

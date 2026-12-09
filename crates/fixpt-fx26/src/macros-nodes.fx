@@ -40,6 +40,8 @@
 (define env-impl ((proj (load-module "fx26:macros-env-indexed.fx") rs re rm rc rp)))
 (define params-module ((proj (load-module "fx26:macros-params.fx") rs re rm rc rp)))
 (define words-module ((proj (load-module "fx26:macros-words.fx") rs re rm rc rp)))
+(import words-module fx-word fx-path? kernel-word clause-word any-reads-word? strict-marks
+        mark-lenient? use-bound shadowed? shadow-said?)
 (define-type env (select env-impl env))
 (import env-impl env-empty env-within env-lookup env-any-shape? env-levels)
 
@@ -407,10 +409,6 @@
 (define scoped-at? (->* (symbol int) bool)
   (lambda (n at)
     (and (get scoped-on) (scoped-head? n) (not (addr-in? (node-path at) (get scoped-kernel))))))
-(define fx-word (with words-module fx-word)) (define fx-path? (with words-module fx-path?))
-(define kernel-word (with words-module kernel-word))
-(define clause-word (with words-module clause-word))
-(define any-reads-word? (with words-module any-reads-word?))
 ;; List `s` at node `at` as a walk aligns it: `(#%fx::w …)` as `(w …)`, the
 ;; form, its path noted where a program's form is read by its scopes.
 (define kernel-headed (->* (int syn) syn)
@@ -467,13 +465,14 @@
             #u)
         (cond ((and bound (null? other)) (begin (clause-refused! (car w)) all))
               (bound other)
-              ((and (or (= mode 3) (= mode 1)) (not (null? all)) (not (null? (cdr all))))
-               (fitting all s 2 ps))
+              ((and (not (null? all)) (not (null? (cdr all))))
+               (let ((st (strictly-fitting all s ps))) (if (null? st) all st)))
               (else all))))))
 (define unfitting (->* (stys syn pvars) stys)
   (lambda (ms s ps)
     (cond ((null? ms) nil)
-          ((null? (fitting (list (car ms)) s 2 ps)) (cons (car ms) (unfitting (cdr ms) s ps)))
+          ((null? (strictly-fitting (list (car ms)) s ps))
+           (cons (car ms) (unfitting (cdr ms) s ps)))
           (else (unfitting (cdr ms) s ps)))))
 (define clause-refused! (->* (syn) unit)
   (lambda (w)
@@ -729,14 +728,24 @@
           ;; `(p ...)`, where a list of elements `p` fits may be.
           (let ((e (seq-elem (peel t))))
             (and (not (null? e)) (fits-within? (car e) (car x) mode pvar? depth)))
+      ;; A name the program wrote in a use, bound around it: a variable.
+      (if (and (= mode 2) (shadowed? s) (shadow-said? u))
+          (tagcase u
+            (s-union (ms) (any-fits? ms s mode pvar? depth))
+            (s-mark (n i) #f) (s-literal (n) #f)
+            (else y #t))
       (if (and (syn-symbol? s) (< mode 3) (< (pvar? (syn-symbol s)) 0))
           ;; A trailmark, where a use, a pattern or a template writes one:
-          ;; itself, a kernel's word of its name, or an `id`.
+          ;; itself, a kernel's word of its name, or an `id`; a use's or a
+          ;; template's binder or expression too, but where a union's
+          ;; members are told apart (`strict-marks`; `TODO.md` §341, 2).
           (tagcase u
             (s-union (ms) (any-fits? ms s mode pvar? depth))
             (s-mark (n i) (= i (- 0 (pvar? (syn-symbol s)))))
             (s-literal (n) (symbol=? (syn-symbol s) n))
             (s-id () #t)
+            (s-bvar () (mark-lenient? mode))
+            (s-expr () (mark-lenient? mode))
             (else y #f))
       (if (and (syn-symbol? s)
                (or (and (= mode 0) (not (= (kind-of u) 7)) (not (= (kind-of u) 15))
@@ -776,7 +785,12 @@
             (s-defn () (not (null? (split s))))
             ;; A literal of its kind; a trailmark's name, taken above, none.
             (s-leaf (c) (= (syn-leaf s) c))
-            (else y #t))))))))
+            (else y #t)))))))))
+;; Of `ms`, those that fit `s` in a use, a trailmark only a trailmark.
+(define strictly-fitting (->* (stys syn pvars) stys)
+  (lambda (ms s ps)
+    (let* ((was (get strict-marks)) (fit (begin (set strict-marks #t) (fitting ms s 2 ps))))
+      (begin (set strict-marks was) fit))))
 ;; Literal `s` aligned with a literal's kind `c`: one of that kind, a symbol
 ;; no trailmark, which is one only where its signature writes it.
 (define align-leaf (->* (fails syn int) unit)
