@@ -4245,7 +4245,10 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                 _ => Err(FxError::at(span, "a `load-input` file is one expression")),
             }
         } else {
-            self.module_parameters(&forms).and_then(|(params, rest)| Ok((params, self.parse_module_in(rest)?)))
+            self.module_parameters(&forms).and_then(|(params, rest)| {
+                let rest = self.items_heads_written(rest, &mut fixpt_hash::HashSet::default())?;
+                Ok((params, self.parse_module_in(&rest)?))
+            })
         };
         self.base_dir = outer_dir;
         self.dscope.truncate(depth);
@@ -4417,6 +4420,36 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     /// program's are (`declare_ahead`): each defined once, by name, in
     /// scope before any is read, so that they may name each other, and
     /// themselves, in any order; each checked grounded once all are.
+    /// A module file's items, each list a kernel's word heads that a
+    /// binder around it binds, or an item before it defines, an
+    /// application (`Macros::kernel_heads_written`, `TODO.md` §341, 2): its
+    /// items a top level of their own, as a program's (`top_syn`). A
+    /// `hide`'s items the module's, in order; `defined` the words defined.
+    fn items_heads_written(&mut self, items: &[Syn], defined: &mut fixpt_hash::HashSet<Sym>) -> R<Vec<Syn>> {
+        let mut out = Vec::new();
+        for f in items {
+            let listed = f.list();
+            if let Some([h, inner @ ..]) = listed.as_deref()
+                && h.sym().is_some_and(|h| self.name(h) == "hide")
+            {
+                let mut all = vec![h.clone()];
+                all.extend(self.items_heads_written(inner, defined)?);
+                out.push(Syn::lst(f.span(), all));
+                continue;
+            }
+            let mut interner = std::mem::take(&mut self.interner);
+            let here: fixpt_hash::HashSet<Sym> = crate::macros::words_written(f, &interner).0.into_iter().filter(|w| defined.contains(w)).collect();
+            let outer = std::mem::replace(&mut self.macros.withs.top_words, here);
+            let r = self.macros.kernel_heads_written(f, &mut interner);
+            self.macros.withs.top_words = outer;
+            self.interner = interner;
+            let f = r?;
+            defined.extend(self.defined_names_syn(&f).into_iter().filter(|n| crate::macros::reserved(self.name(*n))));
+            out.push(f);
+        }
+        Ok(out)
+    }
+
     fn parse_module_in(&mut self, forms: &[Syn]) -> R<Vec<ModItem>> {
         // What its `include`s give, as the expander found, in scope outside
         // its own types (declared ahead, below) and inside what is outside

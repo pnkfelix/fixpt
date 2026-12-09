@@ -25,7 +25,10 @@
         k-desc k-seq atm-lit
         env-empty env-lookup binder-name
         (type level levels found rooted env))
-(import scopes-module walk evaluate program-scoped scoped-words-of rebuilt)
+(import scopes-module walk evaluate program-scoped scoped-words-of rebuilt words-in names-among
+        reserved-only syn-defined-names)
+(define nodes-module (with align-module nodes-module))
+(import nodes-module top-words)
 
 ;;; ------------------------------------------------------------ a program's walk
 
@@ -42,10 +45,19 @@
 ;; `Macros::alpha_renamed`, for `tests/scopes.rs`, which holds the two walks
 ;; to one another): `walk: ` and why, where one does not walk.
 (define walked-forms (->* (syns-a) (listof string acyclic))
+  (lambda (forms) (begin (set walk-defined nil) (walked-each forms))))
+;; Each form walked with the kernel's words those before it define bound
+;; (`top-words`), as `Checker::alpha_renamed` walks them.
+(define walk-defined (ref names rs) (new nil))
+(define walked-each (->* (syns-a) (listof string acyclic))
   (lambda (forms)
     (if (null? forms)
         nil
-        (cons (walked-one (car forms)) (walked-forms (cdr forms))))))
+        (let ((x (car forms)))
+          (begin
+            (set top-words (names-among (words-in x) (get walk-defined)))
+            (set walk-defined (append (reserved-only (syn-defined-names x)) (get walk-defined)))
+            (let ((one (walked-one x))) (cons one (walked-each (cdr forms)))))))))
 (define walked-out (ref string rs) (new ""))
 (define walked-one (->* (syn) string)
   (lambda (form)
@@ -62,14 +74,16 @@
   (lambda (message a b) (abort-current-continuation parse-tag (p-err message a b))))
 
 ;; Top-level form `s`, after expansion, each list a kernel's word heads that
-;; a binder around it binds written `(%app word e …)`: an application of
-;; the word's value, as the walk reads it by its scope, which the parsers
-;; then read so (`Macros::kernel_heads_written`, `TODO.md` §341, 1). A form
-;; that writes no kernel's word twice binds none it also heads a list with:
-;; itself. A form the walk refuses is itself too, for the parser to refuse.
+;; a binder around it binds, or its top level defines (`top-words`), written
+;; `(%app word e …)`: an application of the word's value, as the walk reads
+;; it by its scope, which the parsers then read so
+;; (`Macros::kernel_heads_written`, `TODO.md` §341, 1 and 2). A form that
+;; writes no kernel's word twice, and none its top level defines, binds none
+;; it also heads a list with: itself. A form the walk refuses is itself too,
+;; for the parser to refuse.
 (define kernel-heads-written (->* (syn) syn)
   (lambda (s)
-    (if (null? (scoped-words-of s nil))
+    (if (null? (scoped-words-of s (get top-words)))
         s
         (let ((r (prompt parse-tag
                          (begin (set apps-out (app-paths (extract (program-scoped pfail-walk

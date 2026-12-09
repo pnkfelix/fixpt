@@ -713,6 +713,12 @@ pub(crate) type MadeSyntax = (Sym, At, Option<Rc<Macro>>);
 /// knows of the modules forms open.
 #[derive(Clone, Default)]
 pub(crate) struct Withs {
+    /// The kernel's words the form read now writes that its top level
+    /// defines before it, a program's globals or a module file's items
+    /// (`TODO.md` §341, 2): bound around it, for every walk of it, as a
+    /// binder around a list is (`Aligner::program`). Set by what reads the
+    /// form (`Checker::top_words_of`, `items_heads_written`).
+    pub(crate) top_words: HashSet<Sym>,
     /// The phase-1 forms in force (`begin-for-syntax`'s, in order, each its
     /// text and its file's directory), each transformer defined now running
     /// where they are (`phase1.rs`).
@@ -3072,14 +3078,16 @@ impl Macros {
     }
 
     /// Top-level form `form`, after expansion, each list a kernel's word
-    /// heads that a binder around it binds written `(%app word e …)`: an
-    /// application of the word's value, as the walk reads it by its scope,
-    /// which the parsers then read so (`TODO.md` §341, 1). A form that
-    /// writes no kernel's word twice binds none it also heads a list with:
-    /// itself. A form the walk refuses is itself too, for the parsers to
-    /// refuse as they would.
+    /// heads that a binder around it binds, or its top level defines
+    /// (`Withs::top_words`), written `(%app word e …)`: an application of
+    /// the word's value, as the walk reads it by its scope, which the
+    /// parsers then read so (`TODO.md` §341, 1 and 2). A form that writes
+    /// no kernel's word twice, and none its top level defines, binds none it
+    /// also heads a list with: itself. A form the walk refuses is itself
+    /// too, for the parsers to refuse.
     pub fn kernel_heads_written(&mut self, form: &Syn, interner: &mut Interner) -> R<Syn> {
-        if written_twice(form, interner).is_empty() {
+        let (seen, twice) = words_written(form, interner);
+        if twice.is_empty() && !seen.iter().any(|w| self.withs.top_words.contains(w)) {
             return Ok(form.clone());
         }
         self.ensure_kernel(interner)?;
@@ -4509,9 +4517,17 @@ impl Aligner<'_> {
     /// round settles at least one for good, and it ends.
     #[allow(clippy::type_complexity)]
     fn program<'a>(m: &'a Macros, interner: &'a Interner, none: &'a HashMap<Sym, PInfo>, core: &Rc<STy>, s: &Syn, whole: bool, bound: &HashSet<Sym>) -> R<(Aligner<'a>, usize, Found, Vec<(usize, Vec<Sym>)>)> {
+        // The words its top level defines, bound around it (`Withs::top_words`).
+        let with_top: HashSet<Sym>;
+        let bound = if m.withs.top_words.is_empty() {
+            bound
+        } else {
+            with_top = bound.union(&m.withs.top_words).copied().collect();
+            &with_top
+        };
         let mut apps: HashSet<Path> = HashSet::default();
-        let mut words = written_twice(s, interner);
-        words.extend(bound.iter().copied().filter(|n| reserved(interner.name(*n))));
+        let (seen, mut words) = words_written(s, interner);
+        words.extend(bound.iter().copied().filter(|n| seen.contains(n) && reserved(interner.name(*n))));
         loop {
             let scoped = Scoped { apps, words: words.clone() };
             let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(scoped), whole, earlier: None };
@@ -6165,7 +6181,7 @@ fn written_part(s: Syn, interner: &Interner, at: i64) -> Syn {
 
 /// A form's name, `#%fx` or `#%toplevel`: never bound, so never a binder or
 /// a variable.
-fn reserved(name: &str) -> bool {
+pub(crate) fn reserved(name: &str) -> bool {
     // The set made once, as the FX-26 expander's table (`reserved-table`):
     // a name looked for by its hash, not among the 140.
     static RESERVED: std::sync::OnceLock<HashSet<&'static str>> = std::sync::OnceLock::new();
@@ -6185,12 +6201,13 @@ fn program_wrote(at: At) -> bool {
     at.expansion == 0 && at.start < fixpt_heap::provenance::SOURCE_KEYS
 }
 
-/// The kernel's words (`reserved`) written in `s` twice at least, anywhere,
-/// quoted data too: those `s` may both bind and write at a list's head,
-/// two places, so the only ones whose lists its walk reads by their scopes
-/// (`Scoped::words`, `TODO.md` §341). Most forms have none, and are read
-/// as they were.
-fn written_twice(s: &Syn, interner: &Interner) -> HashSet<Sym> {
+/// The kernel's words (`reserved`) written in `s`, anywhere, quoted data
+/// too: those written once at least, and those twice. Those `s` may both
+/// bind and write at a list's head, two places, and those bound around it
+/// that it writes, are the only ones whose lists its walk reads by their
+/// scopes (`Scoped::words`, `TODO.md` §341). Most forms have none, and are
+/// read as they were.
+pub(crate) fn words_written(s: &Syn, interner: &Interner) -> (HashSet<Sym>, HashSet<Sym>) {
     fn count(s: &Syn, interner: &Interner, seen: &mut HashSet<Sym>, twice: &mut HashSet<Sym>) {
         match &s.view() {
             V::Symbol(n) if reserved(interner.name(*n)) => {
@@ -6211,7 +6228,7 @@ fn written_twice(s: &Syn, interner: &Interner) -> HashSet<Sym> {
     }
     let (mut seen, mut twice) = (HashSet::default(), HashSet::default());
     count(s, interner, &mut seen, &mut twice);
-    twice
+    (seen, twice)
 }
 
 /// `s` with each list at `paths` written `(%app . list)`: an application

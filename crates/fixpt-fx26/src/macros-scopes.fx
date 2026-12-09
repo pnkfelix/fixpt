@@ -27,7 +27,7 @@
         scoped-whole addr-in? exports-nothing?
         (type level levels found rooted pinfo pvars env))
 (define nodes-module (with align-module nodes-module))
-(import nodes-module scoped-words scoped-head?)
+(import nodes-module scoped-words scoped-head? top-words)
 
 ;;; ------------------------------------------------------------ binding
 
@@ -635,21 +635,61 @@
 ;; environment.
 (define-type heads-read (listof (tupleof int bool env) acyclic))
 (define program-scoped (->* (fails sty syn bool names) (tupleof int found heads-read))
-  (lambda (fail core s whole bound)
-    (begin (set scoped-apps nil) (set scoped-whole whole)
-           (set scoped-words (scoped-words-of s bound)) (program-scoped-from fail core s bound))))
+  (lambda (fail core s whole bound0)
+    ;; The words its top level defines, bound around it (`top-words`).
+    (let ((bound (append (get top-words) bound0)))
+      (begin (set scoped-apps nil) (set scoped-whole whole)
+             (set scoped-words (scoped-words-of s bound))
+             (program-scoped-from fail core s bound)))))
 ;; The kernel's words (`reserved-sym?`) `s` may both bind and write at a
 ;; list's head, two places: each written in it twice at least, anywhere,
-;; quoted data too, or bound around it, of `bound` (`macros.rs`'s
-;; `written_twice`, `Scoped::words`; `TODO.md` §341).
+;; quoted data too; or bound around it, of `bound`, and written in it
+;; (`macros.rs`'s `words_written`, `Scoped::words`; `TODO.md` §341).
 (define scoped-words-of (->* (syn names) names)
-  (lambda (s bound) (reserved-onto bound (extract (written-twice s (tuple nil nil)) 2))))
-(define reserved-onto (->* (names names) names)
-  (lambda (ns out)
+  (lambda (s bound)
+    (let ((w (written-twice s (tuple nil nil))))
+      (reserved-onto bound (extract w 1) (extract w 2)))))
+;; Of `ns`, the kernel's words.
+(define reserved-only (->* (names) names)
+  (lambda (ns)
+    (cond ((null? ns) nil)
+          ((reserved-sym? (car ns)) (cons (car ns) (reserved-only (cdr ns))))
+          (else (reserved-only (cdr ns))))))
+;; Of `ns`, those `of` has.
+(define names-among (->* (names names) names)
+  (lambda (ns of)
+    (cond ((null? ns) nil)
+          ((name-in? (car ns) of) (cons (car ns) (names-among (cdr ns) of)))
+          (else (names-among (cdr ns) of)))))
+;; The names top-level form `x` defines, values, as written: a `define`'s,
+;; a `define*`'s, a syscall's, a `define-rec`'s (`defined_names_syn`).
+(define syn-defined-names (->* (syn) names)
+  (lambda (x)
+    (let* ((items (tagcase x (lst (xs d a b y) xs) (else y nil)))
+           (h (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) "")))
+      (cond ((or (string=? h "define") (string=? h "define*") (string=? h "define-syscall")
+                 (string=? h "define-optional-syscall"))
+             (if (and (not (null? (cdr items))) (syn-symbol? (car (cdr items))))
+                 (list (syn-symbol (car (cdr items))))
+                 nil))
+            ((string=? h "define-rec") (syn-rec-names (cdr items)))
+            (else nil)))))
+(define syn-rec-names (->* (syns-a) names)
+  (lambda (bs)
+    (if (null? bs)
+        nil
+        (let ((b (tagcase (car bs) (lst (xs d a c y) xs) (else y nil))))
+          (if (and (not (null? b)) (syn-symbol? (car b)))
+              (cons (syn-symbol (car b)) (syn-rec-names (cdr bs)))
+              (syn-rec-names (cdr bs)))))))
+;; The kernel's words written in `s`, once at least.
+(define words-in (->* (syn) names) (lambda (s) (extract (written-twice s (tuple nil nil)) 1)))
+(define reserved-onto (->* (names names names) names)
+  (lambda (ns seen out)
     (cond ((null? ns) out)
-          ((and (reserved-sym? (car ns)) (not (name-in? (car ns) out)))
-           (reserved-onto (cdr ns) (cons (car ns) out)))
-          (else (reserved-onto (cdr ns) out)))))
+          ((and (reserved-sym? (car ns)) (name-in? (car ns) seen) (not (name-in? (car ns) out)))
+           (reserved-onto (cdr ns) seen (cons (car ns) out)))
+          (else (reserved-onto (cdr ns) seen out)))))
 ;; The kernel's words in `s` onto `acc`: those seen, and those seen twice.
 (define written-twice (->* (syn (tupleof names names)) (tupleof names names))
   (lambda (s acc)

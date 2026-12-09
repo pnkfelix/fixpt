@@ -389,6 +389,11 @@
 ;; The kernel's words the form may bind, whose lists are read by their scopes
 ;; as a macro's name's are (`macros.rs`'s `Scoped::words`, `TODO.md` §341).
 (define scoped-words (ref names rs) (new nil))
+;; The kernel's words the form read now writes that its top level defines
+;; before it, a program's globals or a module file's items: bound around it
+;; for every walk of it (`macros.rs`'s `Withs::top_words`, `TODO.md` §341,
+;; 2). Set by what reads the form (`parser-top.fx`).
+(define top-words (ref names rs) (new nil))
 (define scoped-head? (->* (symbol) bool)
   (lambda (n) (or (macro? n) (name-in? n (get scoped-words)))))
 ;; Whether list `s`, read by its scope and no application, is aligned no

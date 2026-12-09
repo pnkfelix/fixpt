@@ -56,8 +56,8 @@ an informed decision and record it in CLAUDE_CHOICES.md".
    front ends agree.
 
 7. **Not done in step 1, left as they were:**
-   - a top-level `(define if …)` does not shadow `(if …)` in other forms
-     (step 2: a file's top level as its own scope);
+   - a top-level `(define if …)` did not shadow `(if …)` in later forms
+     (done since: item 8 below);
    - a macro template's own binder of a kernel word is still refused at
      the macro's definition (templates may not bind reserved words);
    - `else` and `=>` inside `cond`/`case`/`tagcase` are still matched by
@@ -65,3 +65,45 @@ an informed decision and record it in CLAUDE_CHOICES.md".
      (else 1)))` is 1. R6RS would make that `else` a variable. Left for
      the step that makes these words bindings (§341, 2–3), since changing
      it alone would change what existing programs mean.
+
+## No reserved words, step 2's top-level part (TODO.md §341; 2026-12-08)
+
+8. **I did this part of step 2 before the rest**, because it is what Kayak
+   hits: a module file's `(define send …)` followed by `(send x x)` in a
+   later item was still read as the kernel's `send` form. Now a word a top
+   level defines is bound for the forms after it, as Scheme's top level is.
+   The forms before the definition keep reading it as the form.
+
+9. **Once a program defines `if`, its later forms have no way back to the
+   kernel's `if`.** That is Scheme's behaviour too. The way back is step 2
+   proper, the forms as `#%fx`'s exports (`(with #%fx if)` or similar),
+   which I have not started: it is the design you said to discuss.
+
+10. **Which definitions count:** `define`, `define*`, `define-rec`,
+    `define-syscall`, `define-optional-syscall`, the same list the Rust
+    checker already uses for "names a form defines" (`defined_names_syn`).
+    Not counted yet: names an `import` or `include` brings, and module
+    parameters (they are modules, so `(m …)` at a head would not be a call
+    anyway). Those go with `with` (steps 4–5).
+
+11. **The program's globals, not the standard environment's.** The Rust
+    side asks `global_type`, which skips standard bindings; FX-26 asks
+    `global-now?`. A standard procedure that happens to share a kernel
+    word's name is not affected.
+
+12. **FX-26 module files of no macros get a light pass of their own**
+    (`words-headed`), run only if an item defines a kernel word, rather
+    than sending every file through `own-each`'s full expansion path,
+    which they skip today. The Rust checker rewrites every module file's
+    items (`items_heads_written`), which costs nothing when no word is
+    written twice or defined.
+
+13. **Every walk of a form is told the words its top level defines**, the
+    expander's walks during expansion too (one piece of state,
+    `Withs::top_words` / `top-words`, that every program walk adds to what
+    is bound around the form), rather than only the final rewrite. Without
+    it a macro use inside a list headed by a top-level-defined kernel word
+    could be read in the wrong scope, and the test walks (`tests/scopes.rs`)
+    refused `(define extract …)` then `(extract 1)`. The Rust expander
+    expands a whole program before checking it, so it counts the forms read
+    before as well as the globals (`top_words_of`).

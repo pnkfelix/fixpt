@@ -704,7 +704,11 @@ impl Checker {
         let forms = self.read_in_syn(FileId(0), text)?;
         let mut out = Vec::new();
         let mut made = 0;
+        // Each form walked with the words those before it define bound.
+        let mut before: Vec<Syn> = Vec::new();
         for f in forms {
+            self.macros.withs.top_words = self.top_words_of(&f, &before);
+            before.push(f);
             if made > 0 {
                 made -= 1;
                 continue;
@@ -1791,6 +1795,19 @@ impl Checker {
         FxError::at(at, format!("`{}` is defined already: a macro may not take its name", interner.name(n)))
     }
 
+    /// The kernel's words `form` writes that its top level defines before
+    /// it: the program's globals (not the standard environment's), or a
+    /// form of `before`, those read before it and not checked yet
+    /// (`Withs::top_words`, `TODO.md` §341, 2).
+    pub(crate) fn top_words_of(&self, form: &Syn, before: &[Syn]) -> fixpt_hash::HashSet<Sym> {
+        let seen = crate::macros::words_written(form, &self.interner).0;
+        if seen.is_empty() {
+            return seen;
+        }
+        let earlier = |w: Sym| before.iter().any(|f| self.defined_names_syn(f).contains(&w));
+        seen.into_iter().filter(|w| self.global_type(*w).is_some() || earlier(*w)).collect()
+    }
+
     /// `form`, a `(define-syntax …)`, defined, and the checks of its
     /// templates, once, there, expanded (`Macros::template_checks`); or
     /// `form` with the uses of the macros defined in it expanded
@@ -1803,6 +1820,7 @@ impl Checker {
                 return Err(Self::macro_over_global(&self.interner, n, form.span()));
             }
         }
+        self.macros.withs.top_words = self.top_words_of(&form, before);
         self.syn(|c| {
         let mut macros = std::mem::take(&mut c.macros);
         let mut interner = std::mem::take(&mut c.interner);
@@ -2076,10 +2094,11 @@ impl Checker {
         let outer = self.form_began.replace((self.env.len(), self.dscope.len()));
         // Its shapes written in, on the syntax the expander reads, made of
         // `form` once and back once (`docs/research/heap-syntax.md`).
+        self.macros.withs.top_words = self.top_words_of(form, &[]);
         let made = (|| -> R<(Syn, Option<Syn>)> {
             let mut interner = std::mem::take(&mut self.interner);
             // Each list a kernel's word heads that a binder around it binds,
-            // an application (`TODO.md` §341, 1).
+            // or the program defines, an application (`TODO.md` §341, 1, 2).
             let form = self.macros.kernel_heads_written(form, &mut interner);
             let sealed = form.and_then(|form| self.macros.sealed_written(&form, &mut interner));
             self.interner = interner;

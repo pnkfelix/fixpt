@@ -40,6 +40,17 @@
         shared-shaped! shape-definition? shape-defined! sealed-written aliases-resolved)
 (define walk-module (with shapes-module walk-module))
 (import walk-module kernel-heads-written)
+(define scopes-module (with walk-module scopes-module))
+(import scopes-module words-in reserved-sym? reserved-only names-among syn-defined-names top-words)
+(define any-reserved? (->* (names) bool)
+  (lambda (ns) (and (not (null? ns)) (or (reserved-sym? (car ns)) (any-reserved? (cdr ns))))))
+;; Of the kernel's words `ns`, those the program defines, globals so far
+;; (`Checker::global_type`; `TODO.md` §341, 2).
+(define words-defined (->* (names) names)
+  (lambda (ns)
+    (cond ((null? ns) nil)
+          ((global-now? (car ns)) (cons (car ns) (words-defined (cdr ns))))
+          (else (words-defined (cdr ns))))))
 (define imports-module ((proj (load-module "fx26:macros-imports.fx") rs re rm rc rp)))
 (define templates-module (with imports-module templates-module))
 (define macros-module (with templates-module macros-module))
@@ -287,6 +298,9 @@
   (lambda (written)
     (begin
      (form-begun! written)
+     ;; The kernel's words it writes that the program defines, bound for
+     ;; every walk of it (`top-words`, `TODO.md` §341, 2).
+     (set top-words (words-defined (words-in written)))
      (cond ((shape-definition? written)
             (begin (global-macro written) (shape-defined! written) nil))
            ((defines-syntax? written)
@@ -334,9 +348,9 @@
         ;; Each list a kernel's word heads that a binder around it binds, an
         ;; application (`TODO.md` §341, 1), as the Rust checker's `top_syn`
         ;; makes it, after aliases and before shapes.
-        (let ((shaped (top-shaped (kernel-heads-written
-                                   (aliases-resolved pfail-at (sealed-written pfail-at x)
-                                                     (def-envs-given) captor-tag)))))
+        (let* ((y (aliases-resolved pfail-at (sealed-written pfail-at x) (def-envs-given)
+                                    captor-tag))
+               (shaped (top-shaped (kernel-heads-written y))))
           (begin (files-written!) shaped)))))
 ;; The hidden globals of the files loaded, `ts`, each noted with its file's
 ;; shape (`shared-shaped!`), for the forms after: its definition is made,
@@ -652,15 +666,18 @@
     (if (or (<= (extract f 2) 0) (extract f 8)
             (not (or (own-macros? (extract f 5)) (imports-syntax-in? (extract f 5))
                      (paths-in? (extract f 5)))))
-        f
+        (words-headed f)
         (let* ((saved (file-scope-begin!))
                (named (fresh-scope-begin! (file-prefix (extract f 7) #f)))
+               (outer-words (get own-words))
                (loads (begin (set own-loads nil) (set own-params nil) (set own-hidden #f)
+                             (set own-words nil)
                              (set raw-kept (cons (tuple (extract f 2) (extract f 5))
                                                  (get raw-kept)))))
                (r (prompt parse-tag (begin (set own-out (own-each (extract f 5))) (p-ok nil))
                           (lambda ((r presult)) r)))
-               (ended (begin (fresh-scope-end! named) (file-scope-end! saved))))
+               (ended (begin (fresh-scope-end! named) (file-scope-end! saved)
+                             (set own-words outer-words))))
           (tagcase r
             ;; Its forms as read, which its shape is found from; the
             ;; error said where it is loaded (`parse-load-file`).
@@ -676,6 +693,36 @@
               (product (1 (extract f 1)) (2 (extract f 2)) (3 (extract f 3)) (4 (extract f 4))
                        (5 (get own-out)) (6 (extract f 6)) (7 (extract f 7)) (8 #f))))))))
 (define own-out (ref syns-a rs) (new nil))
+;; File `f`, of no macro of its own, each item's lists a kernel's word heads
+;; that a binder around it binds or an item before it defines, applications
+;; (`own-headed`), as every module file's items are in the Rust checker
+;; (`items_heads_written`): if an item defines such a word, else itself.
+(define words-headed (->* (loaded-file) loaded-file)
+  (lambda (f)
+    (if (or (<= (extract f 2) 0) (extract f 8) (not (any-defines-word? (extract f 5))))
+        f
+        (let* ((outer (get own-words)) (xs (begin (set own-words nil) (headed-each (extract f 5)))))
+          (begin (set own-words outer)
+                 (product (1 (extract f 1)) (2 (extract f 2)) (3 (extract f 3)) (4 (extract f 4))
+                          (5 xs) (6 (extract f 6)) (7 (extract f 7)) (8 (extract f 8))))))))
+(define headed-each (->* (syns-a) syns-a)
+  (lambda (xs)
+    (if (null? xs)
+        nil
+        (let ((x (if (form-of? (car xs) 'hide)
+                     (let ((items (syn-items (car xs) "")))
+                       (mk-list (cons (car items) (headed-each (cdr items)))
+                                (syn-start (car xs)) (syn-end (car xs))))
+                     (own-headed (car xs)))))
+          (cons x (headed-each (cdr xs)))))))
+;; Whether an item of `xs`, or of a `hide` of them, defines a kernel's word.
+(define any-defines-word? (->* (syns-a) bool)
+  (lambda (xs)
+    (and (not (null? xs))
+         (or (if (form-of? (car xs) 'hide)
+                 (any-defines-word? (cdr (syn-items (car xs) "")))
+                 (any-reserved? (syn-defined-names (car xs))))
+             (any-defines-word? (cdr xs))))))
 ;; The file's `(define name (load-module "path"))`s so far (`file-loads`).
 (define own-loads (ref file-loads rs) (new nil))
 ;; The file's module parameters an instance of a file is given as
@@ -750,15 +797,28 @@
                                (begin (set own-hidden #f)
                                       (list (mk-list (cons (car items) inner)
                                                      (syn-start x) (syn-end x))))))
-                            (else (own-expanded (expand-top pfail-at x)))))))
+                            (else (begin (set top-words (names-among (words-in x) (get own-words)))
+                                         (own-expanded (expand-top pfail-at x))))))))
           (append made (own-each (cdr xs)))))))
 (define own-expanded (->* (syns-a) syns-a)
   (lambda (xs)
     (if (null? xs)
         nil
-        (cons (aliases-resolved pfail-at (sealed-written pfail-at (car xs)) (def-envs-given)
-                                captor-tag)
-              (own-expanded (cdr xs))))))
+        (let ((x (own-headed (aliases-resolved pfail-at (sealed-written pfail-at (car xs))
+                                               (def-envs-given) captor-tag))))
+          (cons x (own-expanded (cdr xs)))))))
+;; A module file's item `x`, each list a kernel's word heads that a binder
+;; around it binds, or an item before it defines (`own-words`), an
+;; application (`Checker::items_heads_written`, `TODO.md` §341, 2); what
+;; it defines of them noted.
+(define own-words (ref names rs) (new nil))
+(define own-headed (->* (syn) syn)
+  (lambda (x)
+    (let ((y (begin (set top-words (names-among (words-in x) (get own-words)))
+                    (kernel-heads-written x))))
+      (begin (set own-words (append (reserved-only (syn-defined-names y))
+                                    (get own-words)))
+             y))))
 
 ;; The entry point: a program's forms, as read, read with `keys` (the mode,
 ;; the session's state, the checker's switches: `parser-types.fx`), to

@@ -10971,3 +10971,19 @@ before choosing the twice-written gate: aligning every form costs about a
 tenth of the Rust checker's time over the macro-free test programs.
 Choices made unasked: `CLAUDE_CHOICES.md`. Test: `run/kernel-words-bound.fx`
 (the same on all twelve machines), three same-trees cases.
+
+Built (2026-12-08), step 2's top-level part, both front ends: a word a
+top level defines (`define`, `define*`, `define-rec`, a syscall) is bound
+for the forms after it as a binder around them is: a program's or a
+session's globals (`top_syn`, `global_type`; `written-top`,
+`global-now?`), a module file's items (`items_heads_written` for every
+file; `own-headed` in `own-each`, and `words-headed` for a file of no
+macro of its own, if an item defines such a word). Kayak's case: a
+module file's `(define send …)` then `(send x x)`, before the kernel's
+`send` form. Left of step 2: the forms reached again as `#%fx`'s where a
+word is so defined; names an `import` or `include` defines (with steps 4
+and 5). Every walk of a form is told the words its top level defines
+(`Withs::top_words`, `top-words`), the expander's too: the Rust one,
+which expands a program before checking it, from the forms read before
+(`top_words_of`). Test: `modules/kernel-words-defined.fx` with
+`module-files/kernel-words.fx`, the same on all twelve machines.
