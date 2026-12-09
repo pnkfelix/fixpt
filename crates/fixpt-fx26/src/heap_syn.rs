@@ -1611,6 +1611,11 @@ pub fn read_syn_passing<T>(text: &str, interner: &mut Interner, f: impl FnOnce(&
     read_at(text, side_base(), FileId(0), 0, interner).map(|forms| f(&forms, interner))
 }
 
+/// The same, `f` given the interner to name with.
+pub fn read_syn_passing_mut<T>(text: &str, interner: &mut Interner, f: impl FnOnce(&[Syn], &mut Interner) -> T) -> fixpt_read::ReadResult<T> {
+    read_at(text, side_base(), FileId(0), 0, interner).map(|forms| f(&forms, interner))
+}
+
 /// `text`'s first form read into `syn` on the side ([`read_syn_side`]):
 /// for what looks at a file's beginning only.
 pub fn read_syn_first(text: &str, interner: &mut Interner) -> fixpt_read::ReadResult<Option<Syn>> {

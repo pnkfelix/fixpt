@@ -10998,11 +10998,19 @@ Step 2's questions, answered (the user's, 2026-12-09):
   syntax will be reached in step 5.)
 - A template may bind a kernel word; hygiene renames the binder.
 - An `include`d file's definitions shadow the including file's later
-  forms, as Scheme's `include` pastes text.
+  forms, as Scheme's `include` pastes text. So it was already (an
+  include's names are globals): `modules/kernel-words-included.fx`.
 - A file's top level its own scope: checked, and tested, that a kernel
   word one file defines leaves another file of the same call unchanged.
+  So it was already: `modules/kernel-words-files.fx`, which found the
+  FX-26 side's loads scan loading the scheduler for a shadowed `(send …)`,
+  each file after numbered one more than the Rust side numbers it: the
+  scan now reads forms as the checkers do (`kernel_heads_aside`). (`fixpt run a.fx
+  b.fx` runs both in one session, a REPL's, where `b.fx` sees `a.fx`'s
+  `if` as it sees its other definitions.)
 - At the REPL, a definition that shadows a kernel word says so in a
-  line; in a file, nothing.
+  line; in a file, nothing. Built (2026-12-09): `fixpt-cli`'s
+  `shadowing_said`; `tests/repl_kernel_words.rs`.
 - `else` and `=>` become bindings `#%fx` exports, as R6RS's auxiliary
   syntax: `(let ((else #f)) (cond (else 1)))` tests the variable.
 - A definition only counts where the program wrote its name; one a

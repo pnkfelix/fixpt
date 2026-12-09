@@ -13,7 +13,7 @@ use fixpt_engine::Backend;
 use fixpt_fx26::session::{Fx26Session, Outcome, Strategy};
 use fixpt_fx26::{Checker, Top};
 use fixpt_fx26::heap_syn::Form;
-use fixpt_read::{FileId, SyntaxProfile};
+use fixpt_read::{FileId, Sym, SyntaxProfile};
 
 /// The line and column of character `at` of `text`: a span's, in
 /// characters (`fixpt_fx26::chars`).
@@ -140,6 +140,23 @@ fn report(c: &Checker, top: &Top) -> String {
 
 /// One result: what it printed, its value and what checking found — or why
 /// running it failed.
+/// At the prompt, a line for each kernel's word `top` defines: a list it
+/// heads is a call of the definition from here on, and `#%fx::w` the form
+/// (`TODO.md` §341, 2; the user's, 2026-12-09: a REPL says so, a file not).
+fn shadowing_said(session: &Fx26Session, top: &Top) {
+    let names: Vec<Sym> = match top {
+        Top::Define { name, .. } => vec![*name],
+        Top::DefineRec { bindings, .. } => bindings.iter().map(|(n, ..)| *n).collect(),
+        _ => Vec::new(),
+    };
+    for n in names {
+        let n = session.checker.interner.name(n);
+        if fixpt_fx26::macros::reserved(n) {
+            println!("; `({n} …)` calls this definition from here on; `(#%fx::{n} …)` is the kernel's form");
+        }
+    }
+}
+
 fn show(session: &Fx26Session, out: &Outcome, show_code: bool) {
     if show_code && !out.code.is_empty() {
         for line in out.code.to_string().lines() {
@@ -699,6 +716,7 @@ pub fn repl(backend: Backend) -> i32 {
                             Ok(Some(v)) if disassembling => print!("{}", unwrite_string(v).unwrap_or_else(|| format!("{v}\n"))),
                             _ => show(&session, &out, show_code),
                         }
+                        shadowing_said(&session, &out.top);
                     }
                 }
                 Err(e) => {

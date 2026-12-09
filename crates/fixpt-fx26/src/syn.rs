@@ -1476,7 +1476,15 @@ fn supply_loaded_in(
     // over, its span's, in whichever file the form is.
     let place: Box<dyn Fn(Span) -> i64> = match from {
         Loads::Text(text, base) => {
-            let read = crate::heap_syn::aside(|names| crate::heap_syn::read_syn_passing(text, names, |forms, interner| load_modules_in(forms, interner, &mut loads)));
+            // Each form as the checkers read it: a list a kernel's word heads
+            // where it is bound an application, which loads nothing
+            // (`TODO.md` §341; a shadowed `(send x v)` loaded the scheduler).
+            let read = crate::heap_syn::aside(|names| {
+                crate::heap_syn::read_syn_passing_mut(text, names, |forms, interner| {
+                    let forms = crate::macros::kernel_heads_aside(forms, interner);
+                    load_modules_in(&forms, interner, &mut loads)
+                })
+            });
             if read.is_err() {
                 return Ok(());
             }
@@ -1598,10 +1606,12 @@ struct Read {
 mod tests {
     use super::*;
 
-    /// Where the loads' scan finds the scheduler loaded (`load_modules_in`).
+    /// Where the loads' scan finds the scheduler loaded (`load_modules_in`),
+    /// of the forms as the checkers read them (`kernel_heads_aside`).
     fn scheduler_loads(text: &str) -> Vec<u32> {
         let mut out = Vec::new();
-        crate::heap_syn::aside(|names| crate::heap_syn::read_syn_passing(text, names, |forms, interner| load_modules_in(forms, interner, &mut out))).expect("reads");
+        let scan = |forms: &[Syn], interner: &mut Interner| load_modules_in(&crate::macros::kernel_heads_aside(forms, interner), interner, &mut out);
+        crate::heap_syn::aside(|names| crate::heap_syn::read_syn_passing_mut(text, names, scan)).expect("reads");
         out.into_iter().filter(|(_, p, _, _)| p == crate::check::PROCESSES).map(|(at, ..)| at.start).collect()
     }
 
@@ -1619,6 +1629,10 @@ mod tests {
             "(tagcase v (send x x) (receive y y))",
             "(cond (self 1) (else 2))",
             "(the (sumof (self int)) (sum self 1))",
+            // A form's name bound is a call where it heads a list
+            // (`TODO.md` §341): a parameter's, a top level's.
+            "(lambda ((self int)) (self box))",
+            "(define send 3) (send p 1)",
         ];
         for text in names {
             assert_eq!(scheduler_loads(text), Vec::<u32>::new(), "{text}");
@@ -1628,7 +1642,7 @@ mod tests {
             ("(let ((x (receive b))) x)", vec![9]),
             ("(define x (icell-get c))", vec![10]),
             ("(pselect ((receive b) x x))", vec![0, 10]),
-            ("(lambda ((self int)) (self box))", vec![21]),
+            ("(lambda ((box int)) (self box))", vec![20]),
         ];
         for (text, at) in forms {
             assert_eq!(scheduler_loads(text), at, "{text}");

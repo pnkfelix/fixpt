@@ -6206,7 +6206,7 @@ fn written_part(s: Syn, interner: &Interner, at: i64) -> Syn {
 
 /// A form's name, `#%fx` or `#%toplevel`: never bound, so never a binder or
 /// a variable.
-pub(crate) fn reserved(name: &str) -> bool {
+pub fn reserved(name: &str) -> bool {
     // The set made once, as the FX-26 expander's table (`reserved-table`):
     // a name looked for by its hash, not among the 140.
     static RESERVED: std::sync::OnceLock<HashSet<&'static str>> = std::sync::OnceLock::new();
@@ -6283,6 +6283,50 @@ fn apps_written(s: &Syn, path: Path, paths: &HashSet<Path>, kernel: &HashSet<Pat
         out.insert(0, Syn::named(items[0].at(), "%app", interner));
     }
     Syn::of_list(s.at(), &out, tail)
+}
+
+/// Forms `forms`, a file's or a program's text, as the checkers read them
+/// past expansion (none here: a text's loads are found before it): each
+/// list a kernel's word heads, where a binder around it binds the word or a
+/// form before it defines it, `(%app …)`; each `(#%fx::w …)` `(w …)`
+/// (`Macros::kernel_heads_written`). A module file's `hide`'s items each.
+pub(crate) fn kernel_heads_aside(forms: &[Syn], interner: &mut Interner) -> Vec<Syn> {
+    let mut m = Macros::default();
+    let mut defined: HashSet<Sym> = HashSet::default();
+    forms.iter().map(|f| m.heads_aside(f, &mut defined, interner)).collect()
+}
+
+impl Macros {
+    /// `kernel_heads_aside` of one form, `defined` the kernel's words the
+    /// forms before it define, and then those it does too.
+    fn heads_aside(&mut self, f: &Syn, defined: &mut HashSet<Sym>, interner: &mut Interner) -> Syn {
+        let items = f.list();
+        if let Some([h, rest @ ..]) = items.as_deref()
+            && h.sym().is_some_and(|h| interner.name(h) == "hide")
+        {
+            let mut out = vec![*h];
+            out.extend(rest.iter().map(|x| self.heads_aside(x, defined, interner)));
+            return Syn::of_list(f.at(), &out, None);
+        }
+        let (seen, _) = words_written(f, interner);
+        self.withs.top_words = seen.intersection(defined).copied().collect();
+        let out = self.kernel_heads_written(f, interner).unwrap_or_else(|_| f.clone());
+        self.withs.top_words.clear();
+        defined.extend(defined_words(&out, interner));
+        out
+    }
+}
+
+/// The kernel's words top-level form `f` defines: a `define`'s, a
+/// `define*`'s, a syscall's, a `define-rec`'s (`Checker::defined_names_syn`).
+fn defined_words(f: &Syn, interner: &Interner) -> Vec<Sym> {
+    let Some(items) = f.list() else { return Vec::new() };
+    let names: Vec<Sym> = match items.first().and_then(|h| h.sym()).map(|h| interner.name(h)) {
+        Some("define" | "define*" | "define-syscall" | "define-optional-syscall") => items.get(1).and_then(|n| n.sym()).into_iter().collect(),
+        Some("define-rec") => items[1..].iter().filter_map(|b| b.list().as_deref()?.first()?.sym()).collect(),
+        _ => Vec::new(),
+    };
+    names.into_iter().filter(|n| reserved(interner.name(*n))).collect()
 }
 
 /// `s`, which the walk refuses, each list `(#%fx::w …)` outside a quoted

@@ -139,3 +139,33 @@ questions, answered". What I decided within them:
     symbol `else` could fit where an expression is, which makes `cond`'s
     `(else e)` clause ambiguous inside templates. Making `else` and `=>`
     bindings first settles what such a symbol is.
+
+18. **`include` and separate files needed nothing new**, only tests. An
+    include's names are globals, so they already shadow. Module files
+    compiled or loaded together each have their own top level. `fixpt run
+    a.fx b.fx` is one session, like a REPL: `b.fx` sees `a.fx`'s `if` as
+    it sees the rest of `a.fx`'s definitions. I left that as it is.
+
+19. **Only program-written definitions count (item 8 of the questions):
+    nothing to build yet.** A template cannot bind a kernel word today, so
+    a macro cannot make a `(define if …)` whose name it wrote; a use that
+    gives the name, `(def-it if)`, is the program's name and counts, as it
+    should. This needs care once templates may bind kernel words.
+
+20. **The REPL's note** is one line after the definition's type, for a
+    `define`, `define*` or `define-rec` of any kernel word (description
+    words such as `read` included): "; `(if …)` calls this definition from
+    here on; `(#%fx::if …)` is the kernel's form". Shown at the prompt
+    only; `fixpt run`, `eval` and `check` say nothing.
+
+21. **A bug from step 1, found by the separate-files test and fixed.** The
+    FX-26 side's scan for what a text loads went by spelling: any list
+    headed by `send`, `self`, `receive` and the like loaded the scheduler
+    module (`fx26:processes.fx`), shadowed or not. The Rust side loads it
+    only when it parses a real process form. Nothing behaved differently,
+    but every file loaded afterwards got a different number on each side,
+    and the two compilers named its code differently. The scan now reads
+    each form after the same kernel-word rewrite the checkers use
+    (`kernel_heads_aside`), with the words the forms before define. Its
+    unit test had the pre-§341 reading built in, `(lambda ((self int))
+    (self box))` loading the scheduler; it now expects a call.
