@@ -107,3 +107,35 @@ an informed decision and record it in CLAUDE_CHOICES.md".
     refused `(define extract …)` then `(extract 1)`. The Rust expander
     expands a whole program before checking it, so it counts the forms read
     before as well as the globals (`top_words_of`).
+
+## Step 2 proper, `#%fx::w` (TODO.md §341; 2026-12-09)
+
+The user's answers to step 2's questions are in TODO.md §341, "Step 2's
+questions, answered". What I decided within them:
+
+14. **`#%fx::w` is the form only at a list's head, and only for a kernel's
+    word.** Anywhere else it is a path, `(with #%fx w)`: `#%fx::car` is
+    the standard `car`, and `#%fx::if` where a value is gets the usual
+    "names one standard binding" refusal. Quoted, it is the symbol
+    `#%fx::if`. The readers accept `#%fx::n` for any plain name `n`; the
+    expander decides what it means.
+
+15. **How it is built: kept as written through expansion, rewritten
+    last.** Every scope walk reads `(#%fx::if …)` as `if`'s form, which no
+    binder shadows; the final rewrite that writes `(%app …)` also writes
+    `(if …)`. So it works the same whether the Rust or the FX-26 expander
+    expanded the program, and a template may write it. A `#%fx::if` list
+    that does not fit `if`'s shape is left unread and handed to the
+    parsers as `(if …)`, so the message is the one `(if …)` gets.
+
+16. **Found by the suite, not fixed, recorded as TODO.md §343:** the two
+    register compilers disagree on a type test of a quoted list's part in a
+    branch, `(if (symbol? (car '(a))) 1 0)`, with nothing of §341 in it.
+    My test program moved its quoted `#%fx::if` check to the top level,
+    out of a lambda, to avoid it. Not looked into further.
+
+17. **Order changed: `else`/`=>` before templates binding kernel words.**
+    Letting a template refer to a kernel word it binds means a template's
+    symbol `else` could fit where an expression is, which makes `cond`'s
+    `(else e)` clause ambiguous inside templates. Making `else` and `=>`
+    bindings first settles what such a symbol is.

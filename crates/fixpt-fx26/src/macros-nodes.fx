@@ -11,7 +11,7 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-name syn-symbol len nth
-        (type syns-a names) (effect parses))
+        syn-expansion syn-datums syn->datum (type syns-a names) (effect parses))
 (import types-module fail-at split syn-nil? syn-keyword? show-syn reserved-syn? reserved? unfold
         reserved-sym? literal-of literal-word-syn?
         sub? kind-of simple-kind? lambda-shaped? proper? kernel-sigs kernel-definitions
@@ -396,6 +396,55 @@
 (define top-words (ref names rs) (new nil))
 (define scoped-head? (->* (symbol) bool)
   (lambda (n) (or (macro? n) (name-in? n (get scoped-words)))))
+;; The lists `(#%fx::w …)` of the form read now, by their paths: `w`'s form,
+;; which no binder shadows (`TODO.md` §341, 2; `macros.rs`'s
+;; `Scoped::kernel`), for `kernel-heads-written` to write `(w …)`.
+(define scoped-kernel (ref (listof addr acyclic) rs) (new nil))
+;; Whether the list `n` heads at `at` is read by its scope: not a path into
+;; `#%fx`'s.
+(define scoped-at? (->* (symbol int) bool)
+  (lambda (n at)
+    (and (get scoped-on) (scoped-head? n) (not (addr-in? (node-path at) (get scoped-kernel))))))
+;; `w` of `#%fx::w`, `w` a kernel's word (`macros.rs`'s `kernel_path`);
+;; else `n`.
+(define fx-word (->* (string) string)
+  (lambda (n)
+    (let ((k (string-length n)))
+      (if (and (> k 6) (string=? (substring n 0 6) "#%fx::")
+               (reserved-sym? (string->symbol (substring n 6 k))))
+          (substring n 6 k)
+          n))))
+;; `w` of a list `(#%fx::w …)`, `w` a kernel's word; else "".
+(define kernel-word (->* (syn) string)
+  (lambda (s)
+    (let* ((hd (car (split s))) (n (if (syn-symbol? hd) (syn-name hd) "")))
+      (if (string=? (fx-word n) n) "" (fx-word n)))))
+;; List `s` at node `at` as a walk aligns it: `(#%fx::w …)` as `(w …)`, the
+;; form, its path noted where a program's form is read by its scopes.
+(define kernel-headed (->* (int syn) syn)
+  (lambda (at s)
+    (let ((w (kernel-word s)) (hd (car (split s))))
+      (if (string=? w "")
+          s
+          (begin
+            (if (get scoped-on) (set scoped-kernel (cons (node-path at) (get scoped-kernel))) #u)
+            (headed-by s (atom (string->symbol w) (syn-start hd) (syn-end hd)
+                               (syn-expansion hd))))))))
+(define headed-by (->* (syn syn) syn)
+  (lambda (s h)
+    (tagcase s
+      (lst (items d a b x) (let ((xs (cons h (cdr items)))) (lst xs (syn-datums xs) a b x)))
+      (dotted (items t d a b x)
+        (let ((xs (cons h (cdr items))))
+          (dotted xs t (datum-dotted (syn-datums xs) (syn->datum t)) a b x)))
+      (else y s))))
+;; Whether `(#%fx::w …)`, `s0`, as `s` fits not `w`'s signature where an
+;; expression is, in a program's walk: its parts unread, for the parsers to
+;; refuse as they do `(w …)` (`macros.rs`'s `Aligner::form`).
+(define kernel-misfit! (->* (fails int syn syn bool) bool)
+  (lambda (fail at s0 s defn)
+    (and (get program-walk) (not (string=? (kernel-word s0) "")) (misfit? fail s defn)
+         (begin (with-kids at (k-other)) #t))))
 ;; Whether list `s`, read by its scope and no application, is aligned no
 ;; further: a macro's use, where a form is expanded; a kernel word's is its
 ;; form.
@@ -422,7 +471,8 @@
 (define nodes-reset! (->* () unit)
   (lambda ()
     (begin (set nnodes 0) (set desc-roots nil) (set repeated nil) (set seq-depths nil)
-           (set cage-seqs nil) (set pending nil) (set scoped-on #f) (set earlier-on #f))))
+           (set cage-seqs nil) (set pending nil) (set scoped-on #f) (set earlier-on #f)
+           (set scoped-kernel nil))))
 ;; The nodes an ellipsis follows, so that each is repeated; and, as a walk
 ;; finds them, each with how many ellipses it is under, itself counted, the
 ;; last found first (`macros.rs`'s `Node::repeated`, `walk`'s `seqs`).
@@ -806,11 +856,12 @@
 (define defines? (->* (fails syn) bool)
   (lambda (fail s)
     (let* ((items (proper-items s))
-           (head (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items))
-                   "")))
+           (head (if (and (not (null? items)) (syn-symbol? (car items)))
+                     (fx-word (syn-name (car items)))
+                     "")))
       (cond ((string=? head "") #f)
             ((string=? head "begin") (and (not (null? (cdr items))) (all-define? fail (cdr items))))
-            (else (let ((n (syn-symbol (car items))))
+            (else (let ((n (string->symbol head)))
                     (or (not (null? (sig-of n (kernel-definitions fail))))
                         (not (null? (sig-of n (scope-definitions fail)))))))))))
 (define all-define? (->* (fails syns-a) bool)

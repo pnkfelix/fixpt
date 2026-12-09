@@ -518,13 +518,13 @@
 (define as-number (->* (string bool) data)
   (lambda (text escaped)
     (if (or escaped (not (number-start? (string-ref text 0)))) nil (parse-number text 10))))
-;; Whether `word` is `%toplevel:n`, `n` a name: neither empty nor a number,
-;; and no `|` or `\` in it.
-(define toplevel-qualified? (->* (string) bool)
-  (lambda (word)
-    (let ((k (string-length word)))
-      (and (> k 10) (string=? (substring word 0 10) "%toplevel:")
-           (let ((n (substring word 10 k)))
+;; Whether `word` is `p` then `n`, `n` a name: neither empty nor a number,
+;; and no `|` or `\` in it (`%toplevel:n`, `%fx::n`).
+(define qualified-by? (->* (string string) bool)
+  (lambda (word p)
+    (let ((k (string-length word)) (j (string-length p)))
+      (and (> k j) (string=? (substring word 0 j) p)
+           (let ((n (substring word j k)))
              (and (null? (as-number n #f)) (plain-name? n 0)))))))
 ;; Whether `n` from `i` on has no `|` and no `\`.
 (define plain-name? (->* (string int) bool)
@@ -654,12 +654,14 @@
                (tag-chars? s (+ i 1)))))))
 
 ;; FX-26's `#%fx`, the module of the standard bindings, or `#%toplevel`,
-;; the top level's, `cur` at the `%`; or `#%toplevel:n`, the top level's
-;; `n`, a name written plain (`toplevel-qualified?`); no other `#%` spelling.
+;; the top level's, `cur` at the `%`; `#%toplevel:n`, the top level's `n`,
+;; or `#%fx::n`, `#%fx`'s `n`, a kernel's form at a head (`TODO.md` §341),
+;; each a name written plain (`qualified-by?`); no other `#%` spelling.
 (define read-fx-module (->* (cursor int) result)
   (lambda (cur start)
     (let* ((w (read-word cur)) (word (car w)))
-      (if (or (string=? word "%fx") (string=? word "%toplevel") (toplevel-qualified? word))
+      (if (or (string=? word "%fx") (string=? word "%toplevel") (qualified-by? word "%toplevel:")
+              (qualified-by? word "%fx::"))
           (atom-at (string->symbol (string-append "#" word)) start (cdr w))
           (unknown-hash (cdr w) start word)))))
 ;; FX-26's `#:name`, a keyword, `cur` at the name: a symbol's, read as one

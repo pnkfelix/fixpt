@@ -14,10 +14,10 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module parse-tag p-ok p-err syn-symbol? syn-symbol syn-name mk-symbol mk-list len
-        syn-start syn-end
+        syn-start syn-end syn-expansion
         nth syn-string? syn-datums (type syns-a names presult loaded-file loaded-files)
         (effect parses tree-builds))
-(import types-module kind-of proper-items s-item s-expr syn-keyword? split
+(import types-module kind-of proper-items s-item s-expr syn-keyword? split reserved-sym?
         (type fails addr atm atms))
 (import align-module align node-export node-imports node-syn node-core node-kids node-path nnodes
         nodes-reset! macro? addr-in?
@@ -26,9 +26,9 @@
         env-empty env-lookup binder-name
         (type level levels found rooted env))
 (import scopes-module walk evaluate program-scoped scoped-words-of rebuilt words-in names-among
-        reserved-only syn-defined-names)
+        reserved-only syn-defined-names names-macro?)
 (define nodes-module (with align-module nodes-module))
-(import nodes-module top-words)
+(import nodes-module top-words scoped-kernel)
 
 ;;; ------------------------------------------------------------ a program's walk
 
@@ -83,20 +83,54 @@
 ;; for the parser to refuse.
 (define kernel-heads-written (->* (syn) syn)
   (lambda (s)
-    (if (null? (scoped-words-of s (get top-words)))
+    (if (and (null? (scoped-words-of s (get top-words))) (not (names-macro? s)))
         s
         (let ((r (prompt parse-tag
                          (begin (set apps-out (app-paths (extract (program-scoped pfail-walk
                                                                                   (s-item) s #f nil)
                                                                   3)))
+                                (set kernel-out (get scoped-kernel))
                                 (p-ok nil))
                          (lambda ((r presult)) r))))
           (begin
             (set program-walk #f)
             (tagcase r
-              (p-err (why a b) s)
-              (else y (if (null? (get apps-out)) s (apps-written s (get apps-out) nil)))))))))
+              (p-err (why a b) (kernel-paths-plain s))
+              (else y (if (and (null? (get apps-out)) (null? (get kernel-out)))
+                          s
+                          (apps-written s (get apps-out) nil)))))))))
 (define apps-out (ref (listof addr acyclic) rs) (new nil))
+;; The paths of the lists `(#%fx::w …)` read, each written `(w …)`, the form
+;; (`TODO.md` §341, 2).
+(define kernel-out (ref (listof addr acyclic) rs) (new nil))
+;; `w` of head `h`, `#%fx::w`, `w` a kernel's word, at `h`'s place; else `h`.
+(define kernel-plain (->* (syn) syn)
+  (lambda (h)
+    (let* ((n (if (syn-symbol? h) (syn-name h) "")) (k (string-length n))
+           (w (if (> k 6) (substring n 6 k) "")))
+      (if (and (> k 6) (string=? (substring n 0 6) "#%fx::") (reserved-sym? (string->symbol w)))
+          (atom (string->symbol w) (syn-start h) (syn-end h) (syn-expansion h))
+          h))))
+;; `s`, which the walk refuses, each list `(#%fx::w …)` outside a quoted
+;; datum written `(w …)`, for the parser to refuse as it does `(w …)`.
+(define kernel-paths-plain (->* (syn) syn)
+  (lambda (s)
+    (tagcase s
+      (lst (items d a b x) (if (quoting? items) s (rebuilt s (plain-each items #t) nil)))
+      (dotted (items t d a b x)
+        (if (quoting? items) s (rebuilt s (plain-each items #t) (list (kernel-paths-plain t)))))
+      (else y s))))
+(define quoting? (->* (syns-a) bool)
+  (lambda (items)
+    (and (syn-symbol? (car items))
+         (or (string=? (syn-name (car items)) "quote")
+             (string=? (syn-name (car items)) "quasiquote")))))
+(define plain-each (->* (syns-a bool) syns-a)
+  (lambda (xs first)
+    (if (null? xs)
+        nil
+        (cons (kernel-paths-plain (if first (kernel-plain (car xs)) (car xs)))
+              (plain-each (cdr xs) #f)))))
 ;; The paths of the lists of `rs` a kernel's word heads, read as
 ;; applications.
 (define app-paths (->* ((listof (tupleof int bool env) acyclic)) (listof addr acyclic))
@@ -117,7 +151,8 @@
       (else y s))))
 (define app-headed (->* (syns-a (listof addr acyclic) addr) syns-a)
   (lambda (items ps p)
-    (let ((xs (apps-each items ps p)))
+    (let* ((ys (apps-each items ps p))
+           (xs (if (addr-in? p (get kernel-out)) (cons (kernel-plain (car ys)) (cdr ys)) ys)))
       (if (addr-in? p ps)
           (cons (mk-symbol "%app" (syn-start (car items)) (syn-end (car items))) xs)
           xs))))

@@ -681,9 +681,12 @@ impl<'a, B: Build> Reader<'a, B> {
                 // `#%fx`, the standard bindings' module; `#%toplevel`, the
                 // top level's, as it is where it is named; `#%toplevel:n`,
                 // the top level's `n`, whatever binds `n` where it is
-                // written: a name, never a number, written plain.
+                // written; `#%fx::n`, `#%fx`'s `n`, a kernel's form at a
+                // head (`TODO.md` §341): a name, never a number, written
+                // plain.
                 let word = self.take_while(|c, r| !r.is_delimiter(c));
-                let qualified = word.strip_prefix("%toplevel:").is_some_and(|n| !n.is_empty() && !n.contains(['|', '\\']) && parse_number(n, 10, None).is_none());
+                let plain = |n: &str| !n.is_empty() && !n.contains(['|', '\\']) && parse_number(n, 10, None).is_none();
+                let qualified = word.strip_prefix("%toplevel:").or_else(|| word.strip_prefix("%fx::")).is_some_and(plain);
                 if word != "%fx" && word != "%toplevel" && !qualified {
                     return Err(ReadError::at(self.span_from(start), format!("unknown `#` syntax: `#{word}`")));
                 }

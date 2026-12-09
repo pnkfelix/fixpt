@@ -10987,3 +10987,47 @@ and 5). Every walk of a form is told the words its top level defines
 which expands a program before checking it, from the forms read before
 (`top_words_of`). Test: `modules/kernel-words-defined.fx` with
 `module-files/kernel-words.fx`, the same on all twelve machines.
+
+Step 2's questions, answered (the user's, 2026-12-09):
+- The way back is a path, `#%fx::if`, which the reader learns (today
+  `#%fx` is read only inside `with`). Built (2026-12-09), both front
+  ends: `docs/fx26.md`, "A kernel's word bound"; `run/kernel-fx-paths.fx`. An expander rewrites such a head to
+  an internal form no binder can shadow; the parsers keep dispatching on
+  names behind it. (`#%fx-if`, a core name of its own, was the other
+  option: considered and not taken, since a path is how any module's
+  syntax will be reached in step 5.)
+- A template may bind a kernel word; hygiene renames the binder.
+- An `include`d file's definitions shadow the including file's later
+  forms, as Scheme's `include` pastes text.
+- A file's top level its own scope: checked, and tested, that a kernel
+  word one file defines leaves another file of the same call unchanged.
+- At the REPL, a definition that shadows a kernel word says so in a
+  line; in a file, nothing.
+- `else` and `=>` become bindings `#%fx` exports, as R6RS's auxiliary
+  syntax: `(let ((else #f)) (cond (else 1)))` tests the variable.
+- A definition only counts where the program wrote its name; one a
+  template wrote is renamed by hygiene and shadows nothing.
+
+## 342. A program that starts with no kernel words (the user's, 2026-12-09: "Yes this all sounds fine", to recording it)
+
+R6RS's library starts from what it imports, `(import (only (rnrs) …))`;
+Racket's module from its language. Here a program could say it starts
+with none of `#%fx`'s words, or only those it names, so a client's own
+keyword set meets nothing of Fixpt's at all, not only where it binds the
+word (§341). Needs §341's step 2 (the forms as `#%fx`'s exports) first;
+then an implicit prelude a file may opt out of. Not designed: what a file
+of no prelude writes to reach `define` itself, and how module files and
+the REPL say it.
+
+## 343. The register compilers differ on a type test of a quoted list's part (found 2026-12-09, testing §341)
+
+`every_test_program_has_the_same_register_code` fails for
+`(define* f (subr spin (int) (listof int acyclic)) (lambda (n) (list (if
+(symbol? (car '(a))) 1 0))))`: the FX-26 register compiler's word has 40
+fields, the Rust one's 38; `(null? (car '(())))` 41 and 28, `(pair? (car
+'((a))))`, `(symbol? (car '(1)))` and `(equal? (car '(x)) 'x)` as
+`symbol?`'s. `(symbol? 'a)`,
+`(symbol? (car (list 'a)))` and `(car '(1))` alone agree, and so do the
+words without register code (`every_test_program_compiles_the_same`). So
+a test of a constant's part where a branch is: likely one compiler folds
+it and the other does not. Not looked into; no test program had one.

@@ -613,7 +613,9 @@ impl Checker {
     pub(crate) fn defined_names_syn(&self, form: &Syn) -> Vec<Sym> {
         let listed = form.list();
         let Some(items) = listed.as_deref() else { return Vec::new() };
-        match items.first().and_then(|h| h.sym()).map(|h| self.interner.name(h)) {
+        // `#%fx::define`'s too, the kernel's form (`TODO.md` §341, 2).
+        let head = items.first().and_then(|h| h.sym()).map(|h| self.interner.name(h));
+        match head.map(|n| crate::macros::kernel_path(n).unwrap_or(n)) {
             Some("define" | "define*" | "define-syscall" | "define-optional-syscall") => {
                 items.get(1).and_then(|n| n.sym()).into_iter().collect()
             }

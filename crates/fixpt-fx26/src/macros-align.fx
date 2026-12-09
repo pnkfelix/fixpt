@@ -18,22 +18,20 @@
         sub? kind-of simple-kind? lambda-shaped? proper? kernel-sigs kernel-definitions
         scope-sigs scope-definitions syn-number? s-item bind-shape ring-shape literal-word-syn?
         bind-rib bind-cage bind-direct bind-earlier
-        ring-rib ring-at s-expr s-bvar s-id s-dvar s-kind
+        ring-rib ring-at s-expr s-bvar s-id s-dvar s-kind s-mark s-rules s-leaf
         s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu s-many s-union s-typed
-        s-mark s-rules s-leaf
         unfold-mu addr=? name-in? proper-items desc-word? atm-var atm-rib-of atm-lit
         seq-elem seq-cage? peel ellipsis? ellipsis-of
         (type fails addr entries ring rings bind sty stys named hole atm atms))
 (import nodes-module act-rename act-alias act-module-type act-instance-type act-frame-type
         act-standard-type act-macro-head act-mark defined macro-of macro? makes-defns?
-        makes-top-defns? scoped-head? whole-use? program-sig? misfit?
+        makes-top-defns? scoped-at? kernel-headed kernel-misfit! whole-use? program-sig? misfit?
         makes-desc? makes k-pair k-nil k-pvar k-binder k-ref k-form k-desc k-seq k-other atom-at
         nnodes node-syn node-path node-core node-kids node-many? node-hole
         with-core with-kids with-import with-export with-many with-hole node-new
-        node-imports node-export symbols-onto standard-with?
+        node-imports node-export symbols-onto standard-with? mark-now union?
         nodes-reset! repeated repeated! seq-depths repeated? cage-seqs cage-seq? int-member?
         desc-roots binds-nothing? sorted-strings joined name-fit-of name-kind? fitting pvar-inside
-        mark-now union?
         pvar-of pvar? pvar-shape lv-rib lv-cage lv-earlier lv-shape program-walk unplaced
         (type action actions contracts clause clauses macro macro-env scope scopes kids rooted holes
               node pinfo pvars level levels found def-env def-envs env namer looked strings))
@@ -286,9 +284,11 @@
 ;; application, aligned with its signature; a definition's, if `defn`,
 ;; where a template makes definitions, else an expression's.
 (define form (->* (fails pvars int syn bool) unit)
-  (lambda (fail ps at s defn)
-    ;; A program's form, after expansion: its own binding structure.
-    (if (get program-walk) (program-form fail ps at s defn) (template-form fail ps at s defn))))
+  (lambda (fail ps at s0 defn)
+    ;; A program's form, after expansion: its own binding structure; `(#%fx::w …)` `w`'s.
+    (let ((s (kernel-headed at s0))) (cond ((kernel-misfit! fail at s0 s defn) #u)
+                                           ((get program-walk) (program-form fail ps at s defn))
+                                           (else (template-form fail ps at s defn))))))
 (define template-form (->* (fails pvars int syn bool) unit)
   (lambda (fail ps at s defn)
     (let* ((parts (split s)) (hd (car parts))
@@ -420,7 +420,7 @@
            (kernel (kernel-sigs fail)) (sforms (scope-sigs fail))
            (defs (kernel-definitions fail)) (sdefs (scope-definitions fail)))
       (cond
-        ((and (get scoped-on) (scoped-head? n) (scoped-read! fail ps at s defn)) #u)
+        ((and (scoped-at? n at) (scoped-read! fail ps at s defn)) #u)
         ((and (macro? n) (= (makes n) 3))
          (fail-at fail (string-append "`" (symbol->string n) "` is a procedural macro, whose "
                                       "binding structure no signature says: not in a template")

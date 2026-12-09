@@ -27,7 +27,7 @@
         scoped-whole addr-in? exports-nothing?
         (type level levels found rooted pinfo pvars env))
 (define nodes-module (with align-module nodes-module))
-(import nodes-module scoped-words scoped-head? top-words)
+(import nodes-module scoped-words scoped-head? top-words fx-word)
 
 ;;; ------------------------------------------------------------ binding
 
@@ -666,7 +666,9 @@
 (define syn-defined-names (->* (syn) names)
   (lambda (x)
     (let* ((items (tagcase x (lst (xs d a b y) xs) (else y nil)))
-           (h (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) "")))
+           (h (if (and (not (null? items)) (syn-symbol? (car items)))
+                  (fx-word (syn-name (car items)))
+                  "")))
       (cond ((or (string=? h "define") (string=? h "define*") (string=? h "define-syscall")
                  (string=? h "define-optional-syscall"))
              (if (and (not (null? (cdr items))) (syn-symbol? (car (cdr items))))

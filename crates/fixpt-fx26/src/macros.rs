@@ -1064,6 +1064,8 @@ struct Aligner<'m> {
 struct Scoped {
     apps: HashSet<Path>,
     words: HashSet<Sym>,
+    /// The lists a path into `#%fx` heads, `(#%fx::if …)`, by their paths.
+    kernel: HashSet<Path>,
 }
 
 /// How a template reads a list whose head a `(macro σ made)` entry may bind:
@@ -3081,29 +3083,31 @@ impl Macros {
     /// heads that a binder around it binds, or its top level defines
     /// (`Withs::top_words`), written `(%app word e …)`: an application of
     /// the word's value, as the walk reads it by its scope, which the
-    /// parsers then read so (`TODO.md` §341, 1 and 2). A form that writes
-    /// no kernel's word twice, and none its top level defines, binds none it
-    /// also heads a list with: itself. A form the walk refuses is itself
-    /// too, for the parsers to refuse.
+    /// parsers then read so (`TODO.md` §341, 1 and 2); and each a path into
+    /// `#%fx` heads, `(#%fx::if …)`, written `(if …)`, the form. A form that
+    /// writes no kernel's word twice, none its top level defines, and no
+    /// path, binds none it also heads a list with: itself. A form the walk
+    /// refuses is itself too, for the parsers to refuse.
     pub fn kernel_heads_written(&mut self, form: &Syn, interner: &mut Interner) -> R<Syn> {
         let (seen, twice) = words_written(form, interner);
-        if twice.is_empty() && !seen.iter().any(|w| self.withs.top_words.contains(w)) {
+        if twice.is_empty() && !seen.iter().any(|w| self.withs.top_words.contains(w)) && !names_path(form, interner) {
             return Ok(form.clone());
         }
         self.ensure_kernel(interner)?;
         let none = HashMap::default();
-        let paths: HashSet<Path> = {
+        let (paths, kernel): (HashSet<Path>, HashSet<Path>) = {
             let Ok((a, _, _, read)) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), form, false, &HashSet::default()) else {
-                return Ok(form.clone());
+                return Ok(kernel_paths_plain(form, interner));
             };
-            let apps = &a.apps.as_ref().expect("read by scope").apps;
+            let scoped = a.apps.as_ref().expect("read by scope");
             let word = |at: usize| a.nodes[at].syn.list().and_then(|l| l[0].sym()).is_some_and(|h| !self.defined.contains_key(&h));
-            read.iter().map(|(at, _)| *at).filter(|at| word(*at) && apps.contains(&a.nodes[*at].path)).map(|at| a.nodes[at].path).collect()
+            let paths = read.iter().map(|(at, _)| *at).filter(|at| word(*at) && scoped.apps.contains(&a.nodes[*at].path)).map(|at| a.nodes[at].path).collect();
+            (paths, scoped.kernel.clone())
         };
-        if paths.is_empty() {
+        if paths.is_empty() && kernel.is_empty() {
             return Ok(form.clone());
         }
-        Ok(apps_written(form, Path::ROOT, &paths, interner))
+        Ok(apps_written(form, Path::ROOT, &paths, &kernel, interner))
     }
 
     /// Form `form`, a program's after expansion, each local value binder
@@ -4254,7 +4258,7 @@ impl Aligner<'_> {
     fn defines(&self, s: &Syn) -> bool {
         let l = s.list();
         let Some([h, rest @ ..]) = l.as_deref() else { return false };
-        match h.sym().map(|h| self.name(h)) {
+        match h.sym().map(|h| self.name(h)).map(|n| kernel_path(n).unwrap_or(n)) {
             Some("begin") => !rest.is_empty() && rest.iter().all(|r| self.defines(r)),
             Some(h) => self.m.k.definitions.contains_key(h) || self.m.k.scope_definitions.contains_key(h),
             None => false,
@@ -4295,10 +4299,30 @@ impl Aligner<'_> {
     fn form(&mut self, at: usize, s: &Syn, defn: bool) -> R<Option<(Rc<STy>, Path, bool)>> {
         let V::List { items, tail } = &s.view() else { unreachable!("a list") };
         let head = items[0].sym().filter(|h| !self.pvars.contains_key(h));
+        // `#%fx::if`, the kernel's `if` whatever binds `if` here (`TODO.md`
+        // §341, 2): its form, which nothing shadows, its list noted for
+        // `kernel_heads_written` to write it `(if …)`.
+        let kernel = head.and_then(|h| kernel_path(self.name(h))).and_then(|w| self.interner.get(w));
+        if kernel.is_some()
+            && let Some(scoped) = &mut self.apps
+        {
+            scoped.kernel.insert(self.nodes[at].path);
+        }
+        // One that fits not its form's signature where an expression is,
+        // its parts unread, for the parsers to refuse as they do the form.
+        if let Some(w) = kernel
+            && !defn
+            && self.misfits(w, s)
+        {
+            self.nodes[at].kids = Kids::Other;
+            return Ok(None);
+        }
+        let head = kernel.or(head);
         // Where a form is expanded: a list a macro's name heads, a use,
         // whole (pending, for the walk to say what binds its head around
         // it), unless read as an application, its head bound around it.
         let head = match (&self.apps, head) {
+            _ if kernel.is_some() => head,
             (Some(scoped), Some(h)) if self.m.defined.contains_key(&h) => {
                 let app = scoped.apps.contains(&self.nodes[at].path);
                 self.nodes[at].head = true;
@@ -4330,6 +4354,7 @@ impl Aligner<'_> {
         // definition is, unread until then).
         if let Some(heads) = self.heads
             && let Some(h) = items[0].sym()
+            && kernel.is_none()
             && self.unknown_head(h)
         {
             self.nodes[at].head = true;
@@ -4529,7 +4554,7 @@ impl Aligner<'_> {
         let (seen, mut words) = words_written(s, interner);
         words.extend(bound.iter().copied().filter(|n| seen.contains(n) && reserved(interner.name(*n))));
         loop {
-            let scoped = Scoped { apps, words: words.clone() };
+            let scoped = Scoped { apps, words: words.clone(), kernel: HashSet::default() };
             let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(scoped), whole, earlier: None };
             let root = a.align(core, s, None, Path::ROOT)?;
             let mut found = Vec::new();
@@ -6193,6 +6218,12 @@ pub(crate) fn reserved(name: &str) -> bool {
         .contains(name)
 }
 
+/// `w` of `#%fx::w`, `#%fx`'s `w`, where `w` is a kernel's word: at a head,
+/// its form, which no binder shadows (`TODO.md` §341, 2).
+pub(crate) fn kernel_path(name: &str) -> Option<&str> {
+    name.strip_prefix("#%fx::").filter(|w| reserved(w))
+}
+
 /// Whether the program wrote what is at `at`, no expansion: of none, and at
 /// a text's place, not a key the FX-26 expander gives a template's part
 /// nor a provenance's id, as a part an expansion made is handed between the
@@ -6232,20 +6263,41 @@ pub(crate) fn words_written(s: &Syn, interner: &Interner) -> (HashSet<Sym>, Hash
 }
 
 /// `s` with each list at `paths` written `(%app . list)`: an application
-/// of its head, a kernel's word a binder around it binds.
-fn apps_written(s: &Syn, path: Path, paths: &HashSet<Path>, interner: &mut Interner) -> Syn {
+/// of its head, a kernel's word a binder around it binds; and each at
+/// `kernel`, `(#%fx::w …)`, written `(w …)`, the form.
+fn apps_written(s: &Syn, path: Path, paths: &HashSet<Path>, kernel: &HashSet<Path>, interner: &mut Interner) -> Syn {
     let V::List { items, tail } = &s.view() else { return s.clone() };
     let mut rest = path;
     let mut out = Vec::new();
     for i in items {
-        out.push(apps_written(i, rest.push(true), paths, interner));
+        out.push(apps_written(i, rest.push(true), paths, kernel, interner));
         rest = rest.push(false);
     }
-    let tail = tail.as_ref().map(|t| apps_written(t, rest, paths, interner));
+    let tail = tail.as_ref().map(|t| apps_written(t, rest, paths, kernel, interner));
+    if kernel.contains(&path)
+        && let Some(w) = items[0].sym().and_then(|h| kernel_path(interner.name(h)).map(str::to_string))
+    {
+        out[0] = Syn::named(items[0].at(), &w, interner);
+    }
     if paths.contains(&path) {
         out.insert(0, Syn::named(items[0].at(), "%app", interner));
     }
     Syn::of_list(s.at(), &out, tail)
+}
+
+/// `s`, which the walk refuses, each list `(#%fx::w …)` outside a quoted
+/// datum written `(w …)`, for the parsers to refuse as they do `(w …)`.
+fn kernel_paths_plain(s: &Syn, interner: &mut Interner) -> Syn {
+    let V::List { items, tail } = &s.view() else { return s.clone() };
+    let head = items[0].sym().map(|h| interner.name(h).to_string());
+    if head.as_deref().is_some_and(|h| matches!(h, "quote" | "quasiquote")) {
+        return s.clone();
+    }
+    let mut out: Vec<Syn> = items.iter().map(|i| kernel_paths_plain(i, interner)).collect();
+    if let Some(w) = head.as_deref().and_then(kernel_path) {
+        out[0] = Syn::named(items[0].at(), w, interner);
+    }
+    Syn::of_list(s.at(), &out, tail.as_ref().map(|t| kernel_paths_plain(t, interner)))
 }
 
 /// Whether `name` is a word of a macro's definition: `syntax-rules`, a
