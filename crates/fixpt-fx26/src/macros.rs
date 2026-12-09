@@ -3161,15 +3161,39 @@ impl Macros {
     /// refuses is itself too, for the parsers to refuse.
     pub fn kernel_heads_written(&mut self, form: &Syn, interner: &mut Interner) -> R<Syn> {
         let (seen, twice) = words_written(form, interner);
-        if twice.is_empty() && !seen.iter().any(|w| self.withs.top_words.contains(w)) && !names_path(form, interner) {
+        let standards = bound_standards_written(form, interner);
+        if twice.is_empty() && !seen.iter().any(|w| self.withs.top_words.contains(w)) && !names_path(form, interner) && standards.is_empty() {
             return Ok(form.clone());
         }
         self.ensure_kernel(interner)?;
         let none = HashMap::default();
-        let (paths, kernel, words_at, clauses): (HashSet<Path>, HashSet<Path>, HashSet<Path>, HashSet<Path>) = {
-            let Ok((a, _, _, read)) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), form, false, &HashSet::default()) else {
+        let (paths, kernel, words_at, clauses, standard): (HashSet<Path>, HashSet<Path>, HashSet<Path>, HashSet<Path>, HashSet<Path>) = {
+            let Ok((a, _, found, read)) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), form, false, &HashSet::default()) else {
                 return Ok(kernel_paths_plain(form, interner));
             };
+            // A free reference to a standard name a file built in gives,
+            // `send`: `(with #%fx send)`, its member (`check::MODULE_BINDINGS`);
+            // one reached past what a module opened gives, as it is.
+            let standard: HashSet<Path> = found
+                .iter()
+                .filter(|(at, ..)| matches!(a.nodes[*at].kids, Kids::Ref(n, Ns::Value, _) if standards.contains(&n) && !self.withs.top_words.contains(&n)))
+                .filter(|(at, env, ..)| {
+                    let Kids::Ref(n, ..) = a.nodes[*at].kids else { return false };
+                    for level in env.levels() {
+                        match level {
+                            Level::Rib(atoms) | Level::Earlier(atoms) => {
+                                if atoms.iter().any(|x| matches!(x, Atom::Lit(b, Ns::Value) if matches!(a.nodes[*b].kids, Kids::Binder(m, _) if m == n))) {
+                                    return false;
+                                }
+                            }
+                            Level::Shape(_) => return false,
+                            Level::Cage(_) => {}
+                        }
+                    }
+                    true
+                })
+                .map(|(at, ..)| a.nodes[*at].path)
+                .collect();
             let scoped = a.apps.as_ref().expect("read by scope");
             if let Some(e) = &scoped.refused {
                 return Err(e.clone());
@@ -3180,12 +3204,12 @@ impl Macros {
             // A clause read so, `(else e …)` where `else` is bound, is no
             // application: `((begin else) e …)`, of another shape.
             let (clauses, paths) = read.into_iter().partition(|p| scoped.clauses.contains_key(p));
-            (paths, scoped.kernel.clone(), scoped.words_at.clone(), clauses)
+            (paths, scoped.kernel.clone(), scoped.words_at.clone(), clauses, standard)
         };
-        if paths.is_empty() && kernel.is_empty() && words_at.is_empty() && clauses.is_empty() {
+        if paths.is_empty() && kernel.is_empty() && words_at.is_empty() && clauses.is_empty() && standard.is_empty() {
             return Ok(form.clone());
         }
-        let written = Rewrites { apps: &paths, kernel: &kernel, words_at: &words_at, clauses: &clauses };
+        let written = Rewrites { apps: &paths, kernel: &kernel, words_at: &words_at, clauses: &clauses, standard: &standard };
         Ok(apps_written(form, Path::ROOT, &written, interner))
     }
 
@@ -6357,6 +6381,35 @@ pub fn reserved(name: &str) -> bool {
         .contains(name)
 }
 
+/// Whether a definition of `name` is noted as the kernel's words' are
+/// (`Withs::top_words`): a kernel's word, or a standard name a file built in
+/// gives (`check::MODULE_BINDINGS`).
+pub(crate) fn spelt(name: &str) -> bool {
+    reserved(name) || crate::check::module_binding(name).is_some()
+}
+
+/// The standard names files built in give written in `s`, outside a quoted
+/// datum: those whose free references are their members.
+pub(crate) fn bound_standards_written(s: &Syn, interner: &Interner) -> HashSet<Sym> {
+    fn each(s: &Syn, interner: &Interner, out: &mut HashSet<Sym>) {
+        match &s.view() {
+            V::Symbol(n) if crate::check::module_binding(interner.name(*n)).is_some() => _ = out.insert(*n),
+            V::List { items, tail } if !items[0].sym().is_some_and(|h| interner.name(h) == "quote") => {
+                for i in items {
+                    each(i, interner, out);
+                }
+                if let Some(t) = tail {
+                    each(t, interner, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = HashSet::default();
+    each(s, interner, &mut out);
+    out
+}
+
 /// `w` of `#%fx::w`, `#%fx`'s `w`, where `w` is a kernel's word: at a head,
 /// its form, which no binder shadows (`TODO.md` §341, 2).
 pub(crate) fn kernel_path(name: &str) -> Option<&str> {
@@ -6440,12 +6493,18 @@ struct Rewrites<'a> {
     kernel: &'a HashSet<Path>,
     words_at: &'a HashSet<Path>,
     clauses: &'a HashSet<Path>,
+    /// Free references to standard names files built in give, `(with #%fx n)`.
+    standard: &'a HashSet<Path>,
 }
 
 /// `s` at `path`, written as `w` says.
 fn apps_written(s: &Syn, path: Path, w: &Rewrites, interner: &mut Interner) -> Syn {
     let V::List { items, tail } = &s.view() else {
         return match s.sym() {
+            Some(_) if w.standard.contains(&path) => {
+                let (with, fx) = (Syn::named(s.at(), "with", interner), Syn::named(s.at(), "#%fx", interner));
+                Syn::lst(s.at(), vec![with, fx, s.clone()])
+            }
             Some(n) if w.words_at.contains(&path) => match kernel_path(interner.name(n)).map(str::to_string) {
                 Some(word) => Syn::named(s.at(), &word, interner),
                 None => s.clone(),
@@ -6497,7 +6556,8 @@ impl Macros {
             out.extend(rest.iter().map(|x| self.heads_aside(x, defined, interner)));
             return Syn::of_list(f.at(), &out, None);
         }
-        let (seen, _) = words_written(f, interner);
+        let (mut seen, _) = words_written(f, interner);
+        seen.extend(bound_standards_written(f, interner));
         self.withs.top_words = seen.intersection(defined).copied().collect();
         let out = self.kernel_heads_written(f, interner).unwrap_or_else(|_| f.clone());
         self.withs.top_words.clear();
@@ -6515,7 +6575,7 @@ fn defined_words(f: &Syn, interner: &Interner) -> Vec<Sym> {
         Some("define-rec") => items[1..].iter().filter_map(|b| b.list().as_deref()?.first()?.sym()).collect(),
         _ => Vec::new(),
     };
-    names.into_iter().filter(|n| reserved(interner.name(*n))).collect()
+    names.into_iter().filter(|n| spelt(interner.name(*n))).collect()
 }
 
 /// `s`, which the walk refuses, each list `(#%fx::w …)` outside a quoted

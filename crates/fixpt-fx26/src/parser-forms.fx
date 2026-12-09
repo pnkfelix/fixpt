@@ -21,41 +21,6 @@
         (type syns-a exp names relied exp-list let-list arm-list)
         (effect parses))
 
-;; `(mapping-update! m k f d)` (`TODO.md` §324), its parts parsed, at `a`…`b`: `k`'s value
-;; in `m`, or `d`, given to `f`, and what it gives written as `k`'s, the key hashed once,
-;; each operation the standard one, as `parse.rs`'s `parse_mapping_update_form`.
-(define mapping-update-exp (->* (exp exp exp exp int int) exp)
-  (lambda (m k f d a b)
-    (let* ((v (lambda ((n symbol)) (e-var n a b 0 0)))
-           (std (lambda ((n symbol)) (e-with '#%fx (v n) a b 0 0 (rl-none))))
-           (call (lambda ((f exp) (xs (listof exp acyclic))) (e-app f xs a b 0 0)))
-           (value (call (std '%mapping-entry-value) (list (v '%entry) (v '%default))))
-           (write (call (std '%mapping-entry-set!)
-                        (list (v '%mapping) (v '%entry) (v '%key)
-                              (call (v '%update) (list value))))))
-      (e-let (list (product (1 '%mapping) (2 m)) (product (1 '%key) (2 k))
-                   (product (1 '%update) (2 f)) (product (1 '%default) (2 d)))
-             (e-let (list (product (1 '%entry)
-                                   (2 (call (std '%mapping-entry) (list (v '%mapping) (v '%key))))))
-                    write a b 0 0)
-             a b 0 0))))
-;; `(session-commit! s d decision)`, its parts parsed, at `a`…`b`: the initializer, which
-;; the program runs, then what it made recorded, or why not, as `parse.rs`.
-(define session-commit-exp (->* (exp exp exp int int) exp)
-  (lambda (sess pending decision a b)
-    (let* ((v (lambda ((n symbol)) (e-var n a b 0 0)))
-           (call (lambda ((f symbol) (xs (listof exp acyclic))) (e-app (v f) xs a b 0 0)))
-           (ready (call '%session-ready (list (v '%session) (v '%pending) (v '%decision))))
-           (done (call '%session-committed! (list (v '%session) (v '%pending)))))
-      (e-let (list (product (1 '%session) (2 sess)) (product (1 '%pending) (2 pending))
-                   (product (1 '%decision) (2 decision)))
-             (e-tagcase ready
-                        (list (product (1 'go) (2 #f) (3 (list '%run))
-                                       (4 (e-begin (list (call '%run nil) done) a b 0 0)))
-                              (product (1 'failed) (2 #f) (3 (list '%why))
-                                       (4 (e-sum 'failed (v '%why) a b 0 0))))
-                        nil nil a b 0 0)
-             a b 0 0))))
 ;; How a form here fails: the caller's `pfail-at`, as this file's instance
 ;; of `parser.fx` is not the caller's, and its prompt tag no prompt's.
 (define-type fails (subr parses (string int int) void))
@@ -332,6 +297,27 @@
 
 ;; The scheduler's module file, which each form loads.
 (define processes string "fx26:processes.fx")
+;; The file built in that gives standard name `n`'s value, if one does
+;; (`check.rs`'s `MODULE_BINDINGS`, `TODO.md` §341, 3); else "".
+(define module-file (->* (syn) string)
+  (lambda (n)
+    (if (syn-symbol? n)
+        (case (syn-symbol n)
+          ((send receive self icell-get icell-put!) processes)
+          ((mapping-update! session-commit!) "fx26:prelude.fx")
+          (else ""))
+        "")))
+;; Whether `items` are `(with #%fx n)` of such a name.
+(define module-with? (->* (syns-a) bool)
+  (lambda (items)
+    (and (= (len items) 3) (syn-symbol? (nth items 1)) (string=? (syn-name (nth items 1)) "#%fx")
+         (not (string=? (module-file (nth items 2)) "")))))
+;; `(with #%fx n)` of such a name: the file's member, `(with lib n)`, `load`
+;; the file's hidden global.
+(define module-member (->* (syn exp int int) syn)
+  (lambda (n load a b)
+    (let ((lib (tagcase load (e-var (x c d k kr) x) (else y '%none))))
+      (mk-list (the syns-a (list (mk-symbol "with" a b) (atom lib a b 0) n)) a b))))
 ;; Form `items`, as a call through the scheduler's load,
 ;; `load` (its hidden global), at `a`..`b`.
 (define process-form (->* (fails syns-a exp int int) syn)
@@ -347,11 +333,6 @@
            (fixed (lambda ((n int) (shape string) (name string))
                     (begin (arity fail items n shape a b) (call name (cdr items))))))
       (case (syn-head (car items))
-        ((send) (fixed 3 "`(send address message)`" "send"))
-        ((receive) (fixed 2 "`(receive mailbox)`" "receive"))
-        ((self) (fixed 2 "`(self mailbox)`" "self"))
-        ((icell-get) (fixed 2 "`(icell-get i-cell)`" "icell-get"))
-        ((icell-put!) (fixed 3 "`(icell-put! i-cell value)`" "icell-put!"))
         ((spawn) (call "spawn-process" (the syns-a (list (spawn-body fail items a b)))))
         ((spawn-monitored) (spawn-monitored-form fail items call a b))
         ((pselect) (select-form fail items lib a b))
@@ -536,7 +517,7 @@
                               a b))
                (bind (mk-list (the syns-a (list (pair-syn sel sync a b))) a b))
                (inner (mk-list (the syns-a (list (mk-symbol "let" a b) bind
-                                                 (select-arms arms 0 sel a b)))
+                                                 (select-arms arms 0 sel lib a b)))
                                a b)))
           (mk-list (the syns-a (list (mk-symbol "let" a b) (mk-list (select-binds arms 0 a b) a b)
                                      inner))
@@ -621,13 +602,16 @@
                                      (select-events (cdr arms) (+ i 1) lib a b)))
                    a b)))))
 ;; The arms of `arms`, from arm `i`, each chosen when `sel` is its number.
-(define select-arms (->* (syns-a int syn int int) syn)
-  (lambda (arms i sel a b)
+(define select-arms (->* (syns-a int syn symbol int int) syn)
+  (lambda (arms i sel lib a b)
     (let* ((arm (car arms)) (sa (syn-start arm)) (sb (syn-end arm)) (x (items-of arm))
-           (w (arm-wait arm))
+           (w (arm-wait arm)) (h (car (items-of w)))
+           ;; `receive`, `icell-get`: the scheduler's, standard procedures
+           ;; now, not forms (`TODO.md` §341, 3).
+           (op (if (string=? (module-file h) "") h (lib-op lib (syn-name h) sa sb)))
            (get (mk-list (if (null? (cdr (items-of w)))
-                             (the syns-a (list (car (items-of w))))
-                             (the syns-a (list (car (items-of w)) (sel-name i a b))))
+                             (the syns-a (list op))
+                             (the syns-a (list op (sel-name i a b))))
                          (syn-start w) (syn-end w)))
            (bind (mk-list (the syns-a (list (pair-syn (nth x 1) get sa sb))) sa sb))
            (this (mk-list (cons (mk-symbol "let" sa sb) (cons bind (drop x 2))) sa sb)))
@@ -636,7 +620,7 @@
           (let ((test (mk-list (the syns-a (list (mk-symbol "=" sa sb) sel (mk-int i sa sb)))
                                sa sb)))
             (mk-list (the syns-a (list (mk-symbol "if" a b) test this
-                                       (select-arms (cdr arms) (+ i 1) sel a b)))
+                                       (select-arms (cdr arms) (+ i 1) sel lib a b)))
                      a b))))))
 
 ;;; ------------------------------------------------------------ module files

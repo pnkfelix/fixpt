@@ -60,17 +60,24 @@
 ;; and is the scheduler's too (`TODO.md` §311).
 (define k-library-type (->* (symbol kx) int)
   (lambda (m body)
-    (if (k-processes-global? m)
-        (tagcase body
-          (x-var (n c d cdk cdkr)
-            (k-std-type (string->symbol (string-append "%processes:" (symbol->string n)))))
-          (else y -1))
-        -1)))
+    (let ((prefix (cond ((k-processes-global? m) "%processes:")
+                        ((k-loaded-global? m "%shared:fx26:prelude.fx") "%prelude:")
+                        (else ""))))
+      (if (string=? prefix "")
+          -1
+          (tagcase body
+            (x-var (n c d cdk cdkr)
+              (k-std-type (string->symbol (string-append prefix (symbol->string n)))))
+            (else y -1))))))
 ;; Whether `m` is the hidden global of a load of the scheduler's module,
 ;; `%shared:fx26:processes.fx`, marked or not.
 (define k-processes-global? (->* (symbol) bool)
-  (lambda (m)
-    (let* ((n (symbol->string m)) (p "%shared:fx26:processes.fx") (k (string-length p)))
+  (lambda (m) (k-loaded-global? m "%shared:fx26:processes.fx")))
+;; Whether `m` is hidden global `p` of a load, marked or not; so of the
+;; prelude's, `fx26:prelude.fx` (`TODO.md` §341, 3).
+(define k-loaded-global? (->* (symbol string) bool)
+  (lambda (m p)
+    (let* ((n (symbol->string m)) (k (string-length p)))
       (or (string=? n p)
           (and (> (string-length n) k) (string=? (substring n 0 (+ k 1)) (string-append p "~")))))))
 ;; The procedure of the scheduler's that operator `f` names, given `args`

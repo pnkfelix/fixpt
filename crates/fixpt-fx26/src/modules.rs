@@ -1068,11 +1068,11 @@ impl Checker {
     /// may do anything. Reading the hidden global is no effect: it never
     /// changes.
     pub(crate) fn library_type(&self, m: Sym, body: ExpId) -> Option<TyId> {
-        if self.shared_loads.get(crate::check::PROCESSES) != Some(&m) {
-            return None;
-        }
+        // So of any file built in whose members are standard bindings
+        // (`check::MODULE_BINDINGS`).
+        let (_, _, prefix) = crate::check::MODULE_BINDINGS.iter().find(|(_, f, _)| self.shared_loads.get(*f) == Some(&m))?;
         let crate::ast::Exp::Var(n) = *self.arena.exp_at(body) else { return None };
-        let name = format!("%processes:{}", self.interner.name(n));
+        let name = format!("{prefix}{}", self.interner.name(n));
         let s = self.interner.get(&name)?;
         self.standard_type(s)
     }

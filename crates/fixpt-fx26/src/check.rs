@@ -277,6 +277,28 @@ pub(crate) const VIEWS: [(u32, u32); 2] = [(BYTEVECTOROF_INDEX, BYTESOF_INDEX), 
 /// forms `spawn`, `send`, `receive`, `par`, `icell-get` and `icell-put!`
 /// call through the hidden global of its load (`Checker::library_type`).
 pub const PROCESSES: &str = "fx26:processes.fx";
+/// The standard names whose values a module file built in gives, each a
+/// member of the file's load, `(with %shared:FILE name)`, typed as the
+/// standard binding of its name after the prefix (`Checker::library_type`):
+/// once forms only for that load (`TODO.md` §341, 3). A free reference to
+/// one is written `(with #%fx name)` (`Macros::kernel_heads_written`),
+/// which the parsers read so.
+pub(crate) const MODULE_BINDINGS: &[(&str, &str, &str)] = &[
+    ("send", PROCESSES, "%processes:"),
+    ("receive", PROCESSES, "%processes:"),
+    ("self", PROCESSES, "%processes:"),
+    ("icell-get", PROCESSES, "%processes:"),
+    ("icell-put!", PROCESSES, "%processes:"),
+    ("mapping-update!", PRELUDE, "%prelude:"),
+    ("session-commit!", PRELUDE, "%prelude:"),
+];
+/// The file of standard procedures written in FX-26 (`MODULE_BINDINGS`).
+pub const PRELUDE: &str = "fx26:prelude.fx";
+/// The file and type prefix of standard name `name`, if a module file built
+/// in gives its value (`MODULE_BINDINGS`).
+pub(crate) fn module_binding(name: &str) -> Option<(&'static str, &'static str)> {
+    MODULE_BINDINGS.iter().find(|(n, ..)| *n == name).map(|(_, f, p)| (*f, *p))
+}
 /// The standard names only a module file built in may name: what the
 /// scheduler needs of the runtime, and its procedures' types as the forms
 /// see them. The runtime's part says nothing of what the tasks it is given
@@ -284,7 +306,7 @@ pub const PROCESSES: &str = "fx26:processes.fx";
 pub(crate) fn built_in_only(name: &str) -> bool {
     // What a syscall's declaration expands into, but `%syscall-available?`,
     // which only asks.
-    name == "%sched" || name.starts_with("%processes:") || (name.starts_with("%syscall") && name != "%syscall-available?")
+    name == "%sched" || name.starts_with("%processes:") || name.starts_with("%prelude:") || (name.starts_with("%syscall") && name != "%syscall-available?")
 }
 /// A scalar flat's layout (`fixpt_heap::layout::FLAT_*`), as the runtime
 /// reads and writes its bytes.

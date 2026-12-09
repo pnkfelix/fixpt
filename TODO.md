@@ -11051,7 +11051,16 @@ Step 2's questions, answered (the user's, 2026-12-09):
   standard procedures if you can?"): survey of the ~55 operations that are
   forms for their typing, `CLAUDE_CHOICES.md` 40. Built:
   `blobref-owner`, `blobref-offset` standard procedures
-  (`bloblet/blobref-procedures.fx`).
+  (`bloblet/blobref-procedures.fx`); `send`, `receive`, `self`,
+  `icell-get`, `icell-put!` the scheduler's members, and `mapping-update!`,
+  `session-commit!` those of a new file built in, `fx26:prelude.fx`
+  (`run/standard-procedures.fx`): a standard name whose value a file built
+  in gives (`check::MODULE_BINDINGS`; `module-bound?`, `module-file`), a
+  free reference to it written `(with #%fx n)` by the last rewrite (the
+  walk finds it free), which both parsers read as that file's load, once,
+  and its member, typed as its `%processes:` or `%prelude:` standard
+  binding (`library_type`, `k-library-type`). The loads' scans read forms
+  so too, a session's handed ones with its globals (`loads_scanned`).
 - The kernel's words as real entries of the standard environment (one
   table with the macros' names, a word a form reads resolved by entry,
   `(define-syntax my-else #%fx::else)`): asked for, then put off to step 5

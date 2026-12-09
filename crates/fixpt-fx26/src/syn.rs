@@ -1164,8 +1164,17 @@ fn load_modules_at(f: &Syn, interner: &Interner, out: &mut Vec<Load>) {
         out.push((f.span(), p.to_string(), input, Some(file.to_string())));
     }
     let head = items.first().and_then(|h| h.sym()).map(|h| interner.name(h));
-    if matches!(head, Some("spawn" | "spawn-monitored" | "send" | "receive" | "self" | "par" | "race" | "attempt" | "attempt-within" | "pselect" | "icell-get" | "icell-put!")) {
+    if matches!(head, Some("spawn" | "spawn-monitored" | "par" | "race" | "attempt" | "attempt-within" | "pselect")) {
         out.push((f.span(), crate::check::PROCESSES.to_string(), false, None));
+    }
+    // `(with #%fx send)`, a standard name a file built in gives, as the
+    // checkers read a free one (`check::MODULE_BINDINGS`): that file.
+    if let [_, m, n] = &items[..]
+        && head == Some("with")
+        && m.sym().is_some_and(|m| interner.name(m) == "#%fx")
+        && let Some((file, _)) = n.sym().and_then(|n| crate::check::module_binding(interner.name(n)))
+    {
+        out.push((f.span(), file.to_string(), false, None));
     }
     let rest = items.get(1..).unwrap_or_default();
     let from = |k: usize| items.get(k..).unwrap_or_default();
@@ -1627,7 +1636,6 @@ mod tests {
             "(define-type m (sumof (send int) (receive int)))",
             "(define f (subr (maxeff (send @w)) (int) int) (lambda ((x int)) x))",
             "(tagcase v (send x x) (receive y y))",
-            "(cond (self 1) (else 2))",
             "(the (sumof (self int)) (sum self 1))",
             // A form's name bound is a call where it heads a list
             // (`TODO.md` §341): a parameter's, a top level's.
@@ -1637,12 +1645,16 @@ mod tests {
         for text in names {
             assert_eq!(scheduler_loads(text), Vec::<u32>::new(), "{text}");
         }
+        // A free `send`, `receive`, `self`, `icell-get`: the scheduler's
+        // procedure, its load at the name (`TODO.md` §341, 3); a
+        // `pselect`'s wait its form's.
         let forms = [
-            ("(send p 1)", vec![0]),
-            ("(let ((x (receive b))) x)", vec![9]),
-            ("(define x (icell-get c))", vec![10]),
-            ("(pselect ((receive b) x x))", vec![0, 10]),
-            ("(lambda ((box int)) (self box))", vec![20]),
+            ("(send p 1)", vec![1]),
+            ("(let ((x (receive b))) x)", vec![10]),
+            ("(define x (icell-get c))", vec![11]),
+            ("(pselect ((receive b) x x))", vec![0]),
+            ("(lambda ((box int)) (self box))", vec![21]),
+            ("(cond (self 1) (else 2))", vec![7]),
         ];
         for (text, at) in forms {
             assert_eq!(scheduler_loads(text), at, "{text}");

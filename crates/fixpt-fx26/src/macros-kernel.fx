@@ -176,16 +176,9 @@
     (form mapping-store-add! (desc desc expr expr expr))
     (form mapping-store-merge! (desc desc expr))
     (form mapping-store-commit! (desc desc expr expr expr))
-    (form mapping-update! (expr expr expr expr))
     (form placing-in (expr expr))
     (form place-of (desc))
-    (form session-commit! (expr expr expr))
     (form syscall-available? (data))
-    (form send (expr expr))
-    (form receive (expr))
-    (form self (expr))
-    (form icell-get (expr))
-    (form icell-put! (expr expr))
     ;; `(spawn (mailbox message-type place) body …)`: the mailbox and the
     ;; place (a description, and a value of it) in the body, the place in
     ;; the message's type.
@@ -259,10 +252,10 @@
     load-module import define-datatype make-bloblet bloblet-ref bloblet-set! bloblet-freeze
     bloblet-byte bloblet-set-byte! bloblet-bytes rmake-bloblet dlambda => blobref-at blobref+
     blobref-get blobref-set! blobref-index blobref-length
-    blobref-variant! placing-in place-of vlambda stage session-check session-commit! typecase
+    blobref-variant! placing-in place-of vlambda stage session-check typecase
     reify-type reify-effect reify-region confirm-length confirm-nat convention extend load-input
-    quasiquote letregion letfreeze spawn spawn-monitored send receive self par race attempt
-    attempt-within pselect icell-get icell-put! acyclic identity-of eqv? mapping-update!
+    quasiquote letregion letfreeze spawn spawn-monitored par race attempt
+    attempt-within pselect acyclic identity-of eqv?
     data->bytes bytes->data mapping->file mmap-mapping-file mmap-mapping-store mapping-store-add!
     mapping-store-merge! mapping-store-commit!)))
 

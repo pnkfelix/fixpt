@@ -26,10 +26,10 @@
         env-empty env-lookup binder-name
         (type level levels found rooted env))
 (import scopes-module walk evaluate program-scoped scoped-words-of rebuilt words-in names-among
-        reserved-only syn-defined-names names-macro?)
+        reserved-only syn-defined-names names-macro? standards-in bound-in?)
 (define nodes-module (with align-module nodes-module))
 (import nodes-module top-words scoped-kernel scoped-words-at scoped-clauses scoped-refused node-head
-        clause-word)
+        clause-word module-bound? env-any-shape? name-in?)
 
 ;;; ------------------------------------------------------------ a program's walk
 
@@ -84,17 +84,18 @@
 ;; for the parser to refuse.
 (define kernel-heads-written (->* (fails syn) syn)
   (lambda (fail s)
-    (if (and (null? (scoped-words-of s (get top-words))) (not (names-macro? s)))
+    (if (and (null? (scoped-words-of s (get top-words))) (not (names-macro? s))
+             (null? (standards-in s nil)))
         s
         (let ((r (prompt parse-tag
-                         (begin (set apps-out (app-paths (extract (program-scoped pfail-walk
-                                                                                  (s-item) s #f nil)
-                                                                  3)))
+                         (let ((w (program-scoped pfail-walk (s-item) s #f nil)))
+                          (begin (set apps-out (app-paths (extract w 3)))
+                                (set std-out (free-standards (extract w 2) nil))
                                 (set kernel-out (get scoped-kernel))
                                 (set words-at-out (get scoped-words-at))
                                 (set clauses-out (clauses-of (get apps-out) (get scoped-clauses)))
                                 (set refused-out (get scoped-refused))
-                                (p-ok nil))
+                                (p-ok nil)))
                          (lambda ((r presult)) r))))
           (begin
             (set program-walk #f)
@@ -104,10 +105,30 @@
                              (let ((e (car (get refused-out))))
                                (begin (fail (extract e 1) (extract e 2) (extract e 3)) s)))
                             ((and (null? (get apps-out)) (null? (get kernel-out))
-                                  (null? (get words-at-out)))
+                                  (null? (get words-at-out)) (null? (get std-out)))
                              s)
                             (else (apps-written s (get apps-out) nil))))))))))
 (define apps-out (ref (listof addr acyclic) rs) (new nil))
+;; The paths of the free references to standard names files built in give,
+;; each written `(with #%fx n)`, the file's member (`check.rs`'s
+;; `MODULE_BINDINGS`, `TODO.md` §341, 3): of `fs`, the walk's, each a
+;; reference no binder around binds, none its top level defines, and past
+;; no module's names.
+(define std-out (ref (listof addr acyclic) rs) (new nil))
+(define free-standards (->* (found (listof addr acyclic)) (listof addr acyclic))
+  (lambda (fs out)
+    (if (null? fs)
+        out
+        (free-standards
+         (cdr fs)
+         (let ((at (extract (car fs) 1)) (env (extract (car fs) 2)))
+           (tagcase (node-kids at)
+             (k-ref (n d k)
+               (if (and (module-bound? n) (not d) (not (name-in? n (get top-words)))
+                        (not (bound-in? n env 0)) (not (env-any-shape? env)))
+                   (cons (node-path at) out)
+                   out))
+             (else y out)))))))
 ;; The paths of the lists `(#%fx::w …)` read, each written `(w …)`, the form
 ;; (`TODO.md` §341, 2); of the names `#%fx::else` where a form reads `else`,
 ;; each written `else`; of the lists read by a clause's word bound there,
@@ -179,7 +200,12 @@
       (lst (items d a b x) (rebuilt s (app-headed items ps p) nil))
       (dotted (items t d a b x)
         (rebuilt s (app-headed items ps p) (list (apps-written t ps (steps-past items p)))))
-      (else y (if (addr-in? p (get words-at-out)) (kernel-plain s) s)))))
+      (else y (cond ((addr-in? p (get words-at-out)) (kernel-plain s))
+                    ((addr-in? p (get std-out))
+                     (mk-list (list (mk-symbol "with" (syn-start s) (syn-end s))
+                                    (mk-symbol "#%fx" (syn-start s) (syn-end s)) s)
+                              (syn-start s) (syn-end s)))
+                    (else s))))))
 (define app-headed (->* (syns-a (listof addr acyclic) addr) syns-a)
   (lambda (items ps p)
     (let* ((ys (apps-each items ps p))

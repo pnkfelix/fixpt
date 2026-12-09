@@ -296,3 +296,35 @@ questions, answered". What I decided within them:
     arms in the compilers): typed-cell verification still maps the
     `%suffix-ref-owner` primitive to them. Dead arms to remove once the
     rest are converted.
+
+42. **A standard name whose value a file built in gives.** `send` and the
+    other four scheduler operations are procedures of `fx26:processes.fx`,
+    which the forms called after loading the file implicitly. A standard
+    binding needs that value without the form, so a free reference to one
+    (no binder in the form, no program definition of it, past no module's
+    names) is written `(with #%fx send)` by the final rewrite, and both
+    parsers read that as the file's load, once, and its member, typed as
+    the standard `%processes:send` says. Rather than a table entry with
+    its own primitive: the procedures are FX-26 code, and this keeps them
+    where they are.
+
+43. **A new built-in file, `fx26:prelude.fx`, for standard procedures
+    written in FX-26**: `mapping-update!` and `session-commit!`, which
+    were syntactic expansions over primitives and take a procedure or
+    run one. Typed by `%prelude:` entries, which only built-in files may
+    name, as `%processes:` ones.
+
+44. **A free reference reached past what a module opened is left as it
+    is** (`(with m … send …)`): the module may give `send`. If it does
+    not, the name is unbound there, a refusal; I found no program doing
+    this.
+
+45. **A session's handed forms are scanned for their loads as the checker
+    reads them** (`loads_scanned`): the scan went by the forms before the
+    rewrite, so a free `icell-put!` given as a value loaded nothing on the
+    FX-26 side (found testing: `%none` unbound).
+
+46. **Arity messages changed**: `(send a)` was "`(send address
+    message)`"; it is now the call's "expected 2 argument(s), got 1",
+    as for any procedure. The two refusal tests of `mapping-update!` say
+    what they did ("Rejected", any message).

@@ -138,6 +138,7 @@
          '%processes:process-news-event '%processes:socket-read-event '%processes:accept-event
          '%processes:self
          '%processes:spawn-monitored '%processes:make-local-icell
+         '%prelude:mapping-update! '%prelude:session-commit!
          ;; What a syscall's declaration expands into
          ;; (`docs/research/syscalls.md`).
          '%syscall-require '%syscall0 '%syscall1 '%syscall2 '%syscall3 '%syscall4 '%syscall5

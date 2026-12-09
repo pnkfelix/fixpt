@@ -1109,10 +1109,13 @@ pub fn built_in_module(path: &str) -> Option<&'static str> {
 /// `docs/research/conditions.md`); the scheduler; sessions in the
 /// condition-raising style (`docs/research/eval.md`, "Sessions"); walks of
 /// a mapping's entries (`TODO.md` §324).
-pub const STANDARD_MODULES: [(&str, &str); 4] = [
+pub const STANDARD_MODULES: [(&str, &str); 5] = [
     ("conditions.fx", include_str!("conditions.fx")),
     ("mappings.fx", include_str!("mappings.fx")),
     ("processes.fx", include_str!("processes.fx")),
+    // Standard procedures written in FX-26, a free reference to each its
+    // member (`check::MODULE_BINDINGS`, `TODO.md` §341, 3).
+    ("prelude.fx", include_str!("prelude.fx")),
     ("session-conditions.fx", include_str!("session-conditions.fx")),
 ];
 

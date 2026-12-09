@@ -2330,7 +2330,7 @@ impl Verifier<'_> {
                     && self.heap.is_a(named, ObjType::Symbol)
                     && let Some(g) = self.c.interner.get(&self.heap.symbol_name(named))
                     && self.c.global_type(g).is_some()
-                    && self.c.shared_loads.get(crate::check::PROCESSES) != Some(&g)
+                    && !crate::check::MODULE_BINDINGS.iter().any(|(_, f, _)| self.c.shared_loads.get(*f) == Some(&g))
                 {
                     self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Read(crate::ast::Region::Global(g))));
                 }

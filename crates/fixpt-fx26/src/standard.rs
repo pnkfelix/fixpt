@@ -745,6 +745,16 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("%place-of", "(poly ((p place)) (subr pure () (place p)))"),
     // A blobref's bloblet and offset: standard procedures, once forms
     // (`TODO.md` §341, 3).
+    // What `fx26:prelude.fx`'s members are, as their standard names see
+    // them (`check::MODULE_BINDINGS`).
+    (
+        "%prelude:mapping-update!",
+        "(poly ((r region)) (poly ((k type) (v type)) (poly ((e effect)) (subr (maxeff (read r) (write r) (alloc r) e) ((mapping k v r) k (subr e (v) v) v) unit))))",
+    ),
+    (
+        "%prelude:session-commit!",
+        "(poly ((m type) (r region) (e effect)) (subr (maxeff e (read r) (write r)) ((sessionof m r) (pending e r) session-decision) (sumof (defined string) (failed stage-failure))))",
+    ),
     ("blobref-owner", "(poly ((b type) (f flat)) (subr pure ((blobref b f)) b))"),
     ("blobref-offset", "(poly ((b type) (f flat)) (subr pure ((blobref b f)) int))"),
     // `(data->bytes T x)` and `(bytes->data T b)` (`TODO.md` §337, 3), read

@@ -50,16 +50,6 @@ impl Checker {
         };
         let usage = |shape: &str| FxError::at(span, format!("`{shape}`"));
         let expansion = match (head, items) {
-            ("send", [_, a, v]) => call(self, "send", &[a.clone(), v.clone()]),
-            ("send", _) => return Err(usage("(send address message)")),
-            ("receive", [_, b]) => call(self, "receive", &[b.clone()]),
-            ("receive", _) => return Err(usage("(receive mailbox)")),
-            ("self", [_, b]) => call(self, "self", &[b.clone()]),
-            ("self", _) => return Err(usage("(self mailbox)")),
-            ("icell-get", [_, c]) => call(self, "icell-get", &[c.clone()]),
-            ("icell-get", _) => return Err(usage("(icell-get i-cell)")),
-            ("icell-put!", [_, c, v]) => call(self, "icell-put!", &[c.clone(), v.clone()]),
-            ("icell-put!", _) => return Err(usage("(icell-put! i-cell value)")),
             ("spawn", [_, header, body @ ..]) if !body.is_empty() => {
                 let proc = self.process_body(span, header, body)?;
                 call(self, "spawn-process", &[proc])
@@ -276,7 +266,13 @@ impl Checker {
         for (i, (arm, w, x, body, ..)) in parts.iter().enumerate().rev() {
             let listed = w.list();
             let ws = listed.as_deref().expect("an arm's wait");
-            let mut get = vec![ws[0].clone()];
+            // `receive`, `icell-get`: the scheduler's, standard procedures
+            // now, not forms (`TODO.md` §341, 3).
+            let op = match ws[0].sym().map(|h| self.interner.name(h).to_string()) {
+                Some(h) if crate::check::module_binding(&h).is_some() => lib_op(self, w.span(), &h),
+                _ => ws[0].clone(),
+            };
+            let mut get = vec![op];
             if ws.len() == 2 {
                 get.push(names[i].clone());
             }

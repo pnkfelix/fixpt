@@ -13,9 +13,10 @@
 ;; what this file uses of them.
 (define parser-module ((proj (load-module "fx26:parser.fx") rs re rm rc rp)))
 (define forms-module ((proj (load-module "fx26:parser-forms.fx") rs re rm rc rp)))
-(import forms-module process-form given-form processes input-items item-form? run-item run-count
+(import forms-module process-form given-form processes module-file module-member module-with?
+        input-items item-form? run-item run-count
         datum-form fresh-name written-relied relied-word? generative-conversions with-module
-        mapping-update-exp session-commit-exp via-rep-wrapped placing-in-exp type-loads?
+        via-rep-wrapped placing-in-exp type-loads?
         place-of-form placing-place)
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type data syn))
@@ -284,17 +285,6 @@
                          (cons (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
                                (parse-exps (drop items (+ 1 t))))
                          a b 0 0))))
-        ;; `(mapping-update! m k f d)` (`TODO.md` §324), as `parse.rs`: `mapping-update-exp`.
-        ((mapping-update!)
-         (begin (arity items 5 "`(mapping-update! mapping key procedure default)`" a b)
-                (mapping-update-exp (parse-nth items 1) (parse-nth items 2) (parse-nth items 3)
-                                    (parse-nth items 4) a b)))
-        ;; `(session-commit! s d decision)`: the initializer, which the
-        ;; program runs, then what it made recorded, or why not, as `parse.rs`.
-        ((session-commit!)
-         (begin (arity items 4 "`(session-commit! session pending decision)`" a b)
-                (session-commit-exp (parse-nth items 1) (parse-nth items 2) (parse-nth items 3)
-                                    a b)))
         ((placing-in)
          (begin (arity items 3 "`(placing-in place expression)`" a b)
                 (placing-in-exp pfail-at (parse-exp (placing-place (nth items 1)))
@@ -337,8 +327,7 @@
                                                            (syn-name (nth items 1))))
                             a b 0 0))))
         ;; Processes and `par` (`parser-forms.fx`).
-        ((spawn spawn-monitored send receive self par race attempt attempt-within pselect icell-get
-          icell-put!)
+        ((spawn spawn-monitored par race attempt attempt-within pselect)
          (parse-exp (process-form pfail-at items (parse-loaded processes #f #f a b) a b)))
         ((cond) (parse-cond (cdr items) a b))
         ((case) (parse-case (cdr items) a b))
@@ -433,12 +422,15 @@
         ;; (`#:relied`, `written-relied`); a path to a module, `(with m x)`,
         ;; a `let` of it around the `with` of its binder (`with-module`).
         ((with)
+         (if (module-with? items)
+             (let ((load (parse-loaded (module-file (nth items 2)) #f #f a b)))
+               (parse-exp (module-member (nth items 2) load a b)))
          (let* ((m (begin (at-least items 2 "`(with module body …)`" a b)
                           (with-module pfail-at (nth items 1))))
                 (r (written-relied pfail-at (drop items 2)))
                 (w (e-with m (parse-body (extract r 2) a b) a b 0 0 (extract r 1))))
            (if (syn-symbol? (nth items 1)) w
-               (e-let (list (product (1 m) (2 (parse-exp (nth items 1))))) w a b 0 0))))
+               (e-let (list (product (1 m) (2 (parse-exp (nth items 1))))) w a b 0 0)))))
         (else
          (cond ((region-form? head) (parse-region-form items head a b))
                ((bloblet-form? head) (parse-bloblet head (cdr items) a b))

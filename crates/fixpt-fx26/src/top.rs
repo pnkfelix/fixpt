@@ -1801,8 +1801,24 @@ impl Checker {
     /// it: the program's globals (not the standard environment's), or a
     /// form of `before`, those read before it and not checked yet
     /// (`Withs::top_words`, `TODO.md` §341, 2).
+    /// The files forms `syns` load, each form as the checker reads it, its
+    /// kernel's words and the standard names files built in give written as
+    /// `top_syn` writes them (`Macros::kernel_heads_written`), the forms
+    /// before it and the session's globals defining: a free `send` loads
+    /// the scheduler, a bound one nothing (`TODO.md` §341, 3).
+    pub(crate) fn loads_scanned(&mut self, syns: &[Syn], out: &mut Vec<crate::syn::Load>) {
+        for (k, s) in syns.iter().enumerate() {
+            let words = self.top_words_of(s, &syns[..k]);
+            let was = std::mem::replace(&mut self.macros.withs.top_words, words);
+            let read = self.macros.kernel_heads_written(s, &mut self.interner).unwrap_or(*s);
+            self.macros.withs.top_words = was;
+            crate::syn::load_modules_in(&[read], &self.interner, out);
+        }
+    }
+
     pub(crate) fn top_words_of(&self, form: &Syn, before: &[Syn]) -> fixpt_hash::HashSet<Sym> {
-        let seen = crate::macros::words_written(form, &self.interner).0;
+        let mut seen = crate::macros::words_written(form, &self.interner).0;
+        seen.extend(crate::macros::bound_standards_written(form, &self.interner));
         if seen.is_empty() {
             return seen;
         }
@@ -3173,11 +3189,10 @@ pub const KEYWORDS: &[&str] = &[
     "define-datatype", "make-bloblet", "bloblet-ref", "bloblet-set!", "bloblet-freeze", "bloblet-byte",
     "bloblet-set-byte!", "bloblet-bytes", "rmake-bloblet", "dlambda", "=>",
     "blobref-at", "blobref+", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!", "placing-in", "place-of",
-    "vlambda", "stage", "session-check", "session-commit!", "typecase", "reify-type", "reify-effect", "reify-region",
+    "vlambda", "stage", "session-check", "typecase", "reify-type", "reify-effect", "reify-region",
     "confirm-length", "confirm-nat", "convention", "extend", "load-input", "quasiquote", "letregion", "letfreeze",
-    "spawn", "spawn-monitored", "send", "receive", "self", "par", "race", "attempt", "attempt-within", "pselect",
-    "icell-get", "icell-put!", "acyclic",
-    "identity-of", "eqv?", "mapping-update!", "data->bytes", "bytes->data", "mapping->file", "mmap-mapping-file",
+    "spawn", "spawn-monitored", "par", "race", "attempt", "attempt-within", "pselect", "acyclic",
+    "identity-of", "eqv?", "data->bytes", "bytes->data", "mapping->file", "mmap-mapping-file",
     "mmap-mapping-store", "mapping-store-add!", "mapping-store-merge!", "mapping-store-commit!",
 ];
 

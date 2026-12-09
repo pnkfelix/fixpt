@@ -2218,14 +2218,6 @@ impl Checker {
                 let head = head.to_string();
                 self.parse_reify_form(span, items, &head)
             }
-            // `(session-commit! s d decision)`: the initializer, which the
-            // program runs, then what it made recorded, or why not (`(let
-            // ((%session s) (%pending d) (%decision decision)) (tagcase
-            // (%session-ready %session %pending %decision) (go %run (begin
-            // (%run) (%session-committed! %session %pending))) (failed %why
-            // (sum failed %why))))`).
-            "session-commit!" => self.parse_session_commit_form(span, items),
-            "mapping-update!" => self.parse_mapping_update_form(span, items),
             "rlambda" => self.parse_rlambda_form(span, items),
             "placing-in" => self.parse_placing_in_form(span, items),
             "place-of" => {
@@ -2247,7 +2239,7 @@ impl Checker {
                 self.parse_exp_syn(&asked)
             }
             // Processes and `par` (`processes.rs`).
-            head @ ("spawn" | "spawn-monitored" | "send" | "receive" | "self" | "par" | "race" | "attempt" | "attempt-within" | "pselect" | "icell-get" | "icell-put!") => {
+            head @ ("spawn" | "spawn-monitored" | "par" | "race" | "attempt" | "attempt-within" | "pselect") => {
                 let head = head.to_string();
                 self.parse_process_form(span, &head, &items)
             }
@@ -2397,47 +2389,6 @@ impl Checker {
         let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, &op), d.clone()]);
         let call = Syn::lst(span, vec![proj, given]);
         self.parse_exp_syn(&call)
-    }
-
-    /// `(session-commit! …)`, of `parse_exp`.
-    fn parse_session_commit_form(&mut self, span: fixpt_read::Span, items: &[Syn]) -> R<ExpId> {
-        let [_, sess, pending, decision] = &items[..] else {
-            return Err(FxError::at(span, "`(session-commit! session pending decision)`"));
-        };
-        let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
-        let list = |xs: Vec<Syn>| Syn::lst(span, xs);
-        let bind = |p: &mut Self, n: &str, x: &Syn| list(vec![sym(p, n), x.clone()]);
-        let bs = list(vec![bind(self, "%session", sess), bind(self, "%pending", pending), bind(self, "%decision", decision)]);
-        let ready = list(vec![sym(self, "%session-ready"), sym(self, "%session"), sym(self, "%pending"), sym(self, "%decision")]);
-        let committed = list(vec![sym(self, "%session-committed!"), sym(self, "%session"), sym(self, "%pending")]);
-        let go = list(vec![sym(self, "go"), sym(self, "%run"), list(vec![sym(self, "begin"), list(vec![sym(self, "%run")]), committed])]);
-        let failed = list(vec![sym(self, "failed"), sym(self, "%why"), list(vec![sym(self, "sum"), sym(self, "failed"), sym(self, "%why")])]);
-        let form = list(vec![sym(self, "let"), bs, list(vec![sym(self, "tagcase"), ready, go, failed])]);
-        self.parse_exp_syn(&form)
-    }
-
-    /// `(mapping-update! m k f d)` (`TODO.md` §324): `k`'s value in `m`, or
-    /// `d`, given to `f`, and what it gives written as `k`'s, the key hashed
-    /// once: `(let ((%mapping m) (%key k) (%update f) (%default d)) (let
-    /// ((%entry (%mapping-entry %mapping %key))) (%mapping-entry-set!
-    /// %mapping %entry %key (%update (%mapping-entry-value %entry
-    /// %default)))))`, each operation the standard one, `(with #%fx …)`.
-    fn parse_mapping_update_form(&mut self, span: fixpt_read::Span, items: &[Syn]) -> R<ExpId> {
-        let [_, m, k, f, d] = &items[..] else {
-            return Err(FxError::at(span, "`(mapping-update! mapping key procedure default)`"));
-        };
-        let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
-        let list = |xs: Vec<Syn>| Syn::lst(span, xs);
-        let bind = |p: &mut Self, n: &str, x: &Syn| list(vec![sym(p, n), x.clone()]);
-        let std = |p: &mut Self, n: &str| list(vec![sym(p, "with"), sym(p, "#%fx"), sym(p, n)]);
-        let bs = list(vec![bind(self, "%mapping", m), bind(self, "%key", k), bind(self, "%update", f), bind(self, "%default", d)]);
-        let entry = list(vec![std(self, "%mapping-entry"), sym(self, "%mapping"), sym(self, "%key")]);
-        let value = list(vec![std(self, "%mapping-entry-value"), sym(self, "%entry"), sym(self, "%default")]);
-        let new = list(vec![sym(self, "%update"), value]);
-        let write = list(vec![std(self, "%mapping-entry-set!"), sym(self, "%mapping"), sym(self, "%entry"), sym(self, "%key"), new]);
-        let inner = list(vec![sym(self, "let"), list(vec![list(vec![sym(self, "%entry"), entry])]), write]);
-        let form = list(vec![sym(self, "let"), bs, inner]);
-        self.parse_exp_syn(&form)
     }
 
     /// `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"):
@@ -2885,6 +2836,19 @@ impl Checker {
         let [_, m, body @ ..] = &items[..] else {
             return Err(FxError::at(span, "`(with module body …)`"));
         };
+        // `(with #%fx send)`, a standard name a file built in gives: that
+        // file loaded, once, and its member (`check::MODULE_BINDINGS`).
+        if let ([x], Some(fx)) = (body, m.sym())
+            && self.is_fx_module(fx)
+            && let Some(n) = x.sym()
+            && let Some((file, _)) = crate::check::module_binding(self.name(n))
+        {
+            let lib = self.parse_load(span, file, false)?;
+            let Exp::Var(lib) = *self.arena.exp_at(lib) else { unreachable!("a load is its hidden global") };
+            let with = Syn::named(span, "with", &mut self.interner);
+            let member = Syn::lst(span, vec![with, Syn::symbol(span, lib, &self.interner), *x]);
+            return self.parse_exp_syn(&member);
+        }
         let path = match m.sym() {
             Some(_) => None,
             None => match self.module_named(m)? {
@@ -4438,13 +4402,15 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                 continue;
             }
             let mut interner = std::mem::take(&mut self.interner);
-            let here: fixpt_hash::HashSet<Sym> = crate::macros::words_written(f, &interner).0.into_iter().filter(|w| defined.contains(w)).collect();
+            let mut seen = crate::macros::words_written(f, &interner).0;
+            seen.extend(crate::macros::bound_standards_written(f, &interner));
+            let here: fixpt_hash::HashSet<Sym> = seen.into_iter().filter(|w| defined.contains(w)).collect();
             let outer = std::mem::replace(&mut self.macros.withs.top_words, here);
             let r = self.macros.kernel_heads_written(f, &mut interner);
             self.macros.withs.top_words = outer;
             self.interner = interner;
             let f = r?;
-            defined.extend(self.defined_names_syn(&f).into_iter().filter(|n| crate::macros::reserved(self.name(*n))));
+            defined.extend(self.defined_names_syn(&f).into_iter().filter(|n| crate::macros::spelt(self.name(*n))));
             out.push(f);
         }
         Ok(out)

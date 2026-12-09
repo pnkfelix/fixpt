@@ -41,9 +41,11 @@
 (define walk-module (with shapes-module walk-module))
 (import walk-module kernel-heads-written)
 (define scopes-module (with walk-module scopes-module))
-(import scopes-module words-in reserved-sym? reserved-only names-among syn-defined-names top-words)
+(import scopes-module words-in reserved-sym? reserved-only names-among syn-defined-names top-words
+        standards-in)
 (define any-reserved? (->* (names) bool)
-  (lambda (ns) (and (not (null? ns)) (or (reserved-sym? (car ns)) (any-reserved? (cdr ns))))))
+  (lambda (ns) (and (not (null? ns)) (or (not (null? (reserved-only (list (car ns)))))
+                                         (any-reserved? (cdr ns))))))
 ;; Of the kernel's words `ns`, those the program defines, globals so far
 ;; (`Checker::global_type`; `TODO.md` §341, 2).
 (define words-defined (->* (names) names)
@@ -696,10 +698,12 @@
 ;; File `f`, of no macro of its own, each item's lists a kernel's word heads
 ;; that a binder around it binds or an item before it defines, applications
 ;; (`own-headed`), as every module file's items are in the Rust checker
-;; (`items_heads_written`): if an item defines such a word, else itself.
+;; (`items_heads_written`): if an item defines such a word or names a
+;; standard procedure a file built in gives, else itself.
 (define words-headed (->* (loaded-file) loaded-file)
   (lambda (f)
-    (if (or (<= (extract f 2) 0) (extract f 8) (not (any-defines-word? (extract f 5))))
+    (if (or (<= (extract f 2) 0) (extract f 8)
+            (not (or (any-defines-word? (extract f 5)) (any-standards? (extract f 5)))))
         f
         (let* ((outer (get own-words)) (xs (begin (set own-words nil) (headed-each (extract f 5)))))
           (begin (set own-words outer)
@@ -715,6 +719,12 @@
                                 (syn-start (car xs)) (syn-end (car xs))))
                      (own-headed (car xs)))))
           (cons x (headed-each (cdr xs)))))))
+;; Whether an item of `xs` names a standard procedure a file built in gives
+;; (`TODO.md` §341, 3): its free references are that file's members.
+(define any-standards? (->* (syns-a) bool)
+  (lambda (xs)
+    (and (not (null? xs))
+         (or (not (null? (standards-in (car xs) nil))) (any-standards? (cdr xs))))))
 ;; Whether an item of `xs`, or of a `hide` of them, defines a kernel's word.
 (define any-defines-word? (->* (syns-a) bool)
   (lambda (xs)

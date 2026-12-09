@@ -7,7 +7,7 @@
 (define types-module ((proj (load-module "fx26:macros-types.fx") rs re rm rc rp)))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
-(import reader-types (type syn))
+(import reader-types lst dotted atom (type syn))
 (import parser-module syn-symbol? syn-symbol syn-name syn-start syn-expansion (type syns-a names))
 (import types-module split unfold reserved-sym? name-in? s-union s-pair s-literal s-mark s-expr
         s-bvar s-id (type sty stys))
@@ -70,3 +70,26 @@
     (tagcase u
       (s-union (ms) #t) (s-mark (n i) #t) (s-literal (n) #t) (s-expr () #t) (s-bvar () #t)
       (s-id () #t) (else y #f))))
+;; Whether `n` is a standard name a file built in gives (`check.rs`'s
+;; `MODULE_BINDINGS`, `TODO.md` §341, 3).
+(define module-bound? (->* (symbol) bool)
+  (lambda (n)
+    (case n
+      ((send receive self icell-get icell-put! mapping-update! session-commit!) #t)
+      (else #f))))
+;; The standard names files built in give written in `s`, outside a quoted
+;; datum, onto `out` (`macros.rs`'s `bound_standards_written`).
+(define standards-in (->* (syn names) names)
+  (lambda (s out)
+    (tagcase s
+      (lst (items d a b x) (if (quoting? items) out (standards-each items out)))
+      (dotted (items t d a b x)
+        (if (quoting? items) out (standards-in t (standards-each items out))))
+      (atom (d a b x)
+        (if (and (syn-symbol? s) (module-bound? (syn-symbol s))) (cons (syn-symbol s) out) out))
+      (else y out))))
+(define standards-each (->* (syns-a names) names)
+  (lambda (xs out) (if (null? xs) out (standards-each (cdr xs) (standards-in (car xs) out)))))
+(define quoting? (->* (syns-a) bool)
+  (lambda (items)
+    (and (not (null? items)) (syn-symbol? (car items)) (string=? (syn-name (car items)) "quote"))))

@@ -1769,7 +1769,7 @@ impl Fx26Session {
         let syns = self.scheme.make(|m| {
             let parts: Vec<fixpt_heap::Value> = checker.with_heap(m.heap(), |c| {
                 let syns: Vec<crate::heap_syn::Syn> = forms.iter().map(Form::get).collect();
-                crate::syn::load_modules_in(&syns, &c.interner, &mut loads);
+                c.loads_scanned(&syns, &mut loads);
                 syns.iter().map(|s| s.handed().0).collect()
             });
             let h = m.heap();

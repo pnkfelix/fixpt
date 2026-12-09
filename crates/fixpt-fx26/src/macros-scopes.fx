@@ -28,7 +28,8 @@
         scoped-whole addr-in? exports-nothing?
         (type level levels found rooted pinfo pvars env))
 (define nodes-module (with align-module nodes-module))
-(import nodes-module scoped-words scoped-head? top-words fx-word node-head mark-now)
+(import nodes-module scoped-words scoped-head? top-words fx-word node-head mark-now module-bound?
+        standards-in quoting?)
 
 ;;; ------------------------------------------------------------ binding
 
@@ -689,7 +690,8 @@
 (define reserved-only (->* (names) names)
   (lambda (ns)
     (cond ((null? ns) nil)
-          ((reserved-sym? (car ns)) (cons (car ns) (reserved-only (cdr ns))))
+          ((or (reserved-sym? (car ns)) (module-bound? (car ns)))
+           (cons (car ns) (reserved-only (cdr ns))))
           (else (reserved-only (cdr ns))))))
 ;; Of `ns`, those `of` has.
 (define names-among (->* (names names) names)
@@ -721,7 +723,9 @@
               (cons (syn-symbol (car b)) (syn-rec-names (cdr bs)))
               (syn-rec-names (cdr bs)))))))
 ;; The kernel's words written in `s`, once at least.
-(define words-in (->* (syn) names) (lambda (s) (extract (written-twice s (tuple nil nil)) 1)))
+(define words-in (->* (syn) names)
+  (lambda (s) (append (extract (written-twice s (tuple nil nil)) 1) (standards-in s nil))))
+
 (define reserved-onto (->* (names names names) names)
   (lambda (ns seen out)
     (cond ((null? ns) out)
@@ -909,18 +913,15 @@
 (define names-macro? (->* (syn) bool)
   (lambda (s)
     (tagcase s
-      (lst (items d a b x) (and (not (quote-headed? items)) (any-names-macro? items)))
+      (lst (items d a b x) (and (not (quoting? items)) (any-names-macro? items)))
       (dotted (items t d a b x)
-        (and (not (quote-headed? items)) (or (any-names-macro? items) (names-macro? t))))
+        (and (not (quoting? items)) (or (any-names-macro? items) (names-macro? t))))
       (vec (items d a b x) #f)
       (atom (d a b x)
         (and (syn-symbol? s)
              (or (macro? (syn-symbol s)) (path-named? (symbol->string (syn-symbol s)))))))))
 (define any-names-macro? (->* (syns-a) bool)
   (lambda (xs) (and (not (null? xs)) (or (names-macro? (car xs)) (any-names-macro? (cdr xs))))))
-(define quote-headed? (->* (syns-a) bool)
-  (lambda (xs)
-    (and (not (null? xs)) (syn-symbol? (car xs)) (string=? (syn-name (car xs)) "quote"))))
 ;; Path `p`, a program walk's (innermost step first), as the indices of the
 ;; items it goes through, list by list, outermost first; a list's tail
 ;; after `k` items, `-1 - k`.
