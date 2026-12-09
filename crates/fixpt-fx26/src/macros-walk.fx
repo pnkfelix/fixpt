@@ -14,17 +14,18 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module parse-tag p-ok p-err syn-symbol? syn-symbol syn-name mk-symbol mk-list len
+        syn-start syn-end
         nth syn-string? syn-datums (type syns-a names presult loaded-file loaded-files)
         (effect parses tree-builds))
 (import types-module kind-of proper-items s-item s-expr syn-keyword? split
         (type fails addr atm atms))
 (import align-module align node-export node-imports node-syn node-core node-kids node-path nnodes
-        nodes-reset!
+        nodes-reset! macro? addr-in?
         program-walk unplaced lv-rib lv-earlier lv-shape lv-cage k-binder k-ref k-form k-pair
         k-desc k-seq atm-lit
         env-empty env-lookup binder-name
         (type level levels found rooted env))
-(import scopes-module walk evaluate program-scoped)
+(import scopes-module walk evaluate program-scoped scoped-words-of rebuilt)
 
 ;;; ------------------------------------------------------------ a program's walk
 
@@ -59,6 +60,61 @@
           (else y (get walked-out)))))))
 (define pfail-walk (->* (string int int) void)
   (lambda (message a b) (abort-current-continuation parse-tag (p-err message a b))))
+
+;; Top-level form `s`, after expansion, each list a kernel's word heads that
+;; a binder around it binds written `(%app word e …)`: an application of
+;; the word's value, as the walk reads it by its scope, which the parsers
+;; then read so (`Macros::kernel_heads_written`, `TODO.md` §341, 1). A form
+;; that writes no kernel's word twice binds none it also heads a list with:
+;; itself. A form the walk refuses is itself too, for the parser to refuse.
+(define kernel-heads-written (->* (syn) syn)
+  (lambda (s)
+    (if (null? (scoped-words-of s nil))
+        s
+        (let ((r (prompt parse-tag
+                         (begin (set apps-out (app-paths (extract (program-scoped pfail-walk
+                                                                                  (s-item) s #f nil)
+                                                                  3)))
+                                (p-ok nil))
+                         (lambda ((r presult)) r))))
+          (begin
+            (set program-walk #f)
+            (tagcase r
+              (p-err (why a b) s)
+              (else y (if (null? (get apps-out)) s (apps-written s (get apps-out) nil)))))))))
+(define apps-out (ref (listof addr acyclic) rs) (new nil))
+;; The paths of the lists of `rs` a kernel's word heads, read as
+;; applications.
+(define app-paths (->* ((listof (tupleof int bool env) acyclic)) (listof addr acyclic))
+  (lambda (rs)
+    (cond ((null? rs) nil)
+          ((and (extract (car rs) 2)
+                (not (macro? (syn-symbol (car (split (node-syn (extract (car rs) 1))))))))
+           (cons (node-path (extract (car rs) 1)) (app-paths (cdr rs))))
+          (else (app-paths (cdr rs))))))
+;; `s`, at path `p` (a program walk's, innermost step first), with each list
+;; at `ps` written `(%app . list)`.
+(define apps-written (->* (syn (listof addr acyclic) addr) syn)
+  (lambda (s ps p)
+    (tagcase s
+      (lst (items d a b x) (rebuilt s (app-headed items ps p) nil))
+      (dotted (items t d a b x)
+        (rebuilt s (app-headed items ps p) (list (apps-written t ps (steps-past items p)))))
+      (else y s))))
+(define app-headed (->* (syns-a (listof addr acyclic) addr) syns-a)
+  (lambda (items ps p)
+    (let ((xs (apps-each items ps p)))
+      (if (addr-in? p ps)
+          (cons (mk-symbol "%app" (syn-start (car items)) (syn-end (car items))) xs)
+          xs))))
+(define apps-each (->* (syns-a (listof addr acyclic) addr) syns-a)
+  (lambda (xs ps p)
+    (if (null? xs)
+        nil
+        (cons (apps-written (car xs) ps (cons #t p)) (apps-each (cdr xs) ps (cons #f p))))))
+;; Path `p` past items `xs`: their list's tail's.
+(define steps-past (->* (syns-a addr) addr)
+  (lambda (xs p) (if (null? xs) p (steps-past (cdr xs) (cons #f p)))))
 
 ;; Program `form` with each local value binder renamed, `name%k`, `k` its
 ;; place among them in the order they are written, and each reference to

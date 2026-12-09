@@ -14,7 +14,7 @@
 (import parser-module syn-start syn-end syn-symbol? syn-symbol syn-expansion syn-name syn-datums
         syn->datum (type syns-a names))
 (import types-module fail-at kind-of unfold simple-kind? sub? atm-var atm-rib-of atm-lit show-syn
-        split syn-nil? name-in? addr=?
+        split syn-nil? name-in? addr=? reserved-sym?
         bind-rib bind-cage bind-direct bind-earlier bind-shape ring-rib ring-at ring-shape
         (type fails addr entries rings bind sty atm atms))
 (import align-module sorted-strings
@@ -26,6 +26,8 @@
         env-empty env-levels env-lookup unplaced node-path macro? makes-desc? scoped-on scoped-apps
         scoped-whole addr-in? exports-nothing?
         (type level levels found rooted pinfo pvars env))
+(define nodes-module (with align-module nodes-module))
+(import nodes-module scoped-words scoped-head?)
 
 ;;; ------------------------------------------------------------ binding
 
@@ -634,7 +636,36 @@
 (define-type heads-read (listof (tupleof int bool env) acyclic))
 (define program-scoped (->* (fails sty syn bool names) (tupleof int found heads-read))
   (lambda (fail core s whole bound)
-    (begin (set scoped-apps nil) (set scoped-whole whole) (program-scoped-from fail core s bound))))
+    (begin (set scoped-apps nil) (set scoped-whole whole)
+           (set scoped-words (scoped-words-of s bound)) (program-scoped-from fail core s bound))))
+;; The kernel's words (`reserved-sym?`) `s` may both bind and write at a
+;; list's head, two places: each written in it twice at least, anywhere,
+;; quoted data too, or bound around it, of `bound` (`macros.rs`'s
+;; `written_twice`, `Scoped::words`; `TODO.md` §341).
+(define scoped-words-of (->* (syn names) names)
+  (lambda (s bound) (reserved-onto bound (extract (written-twice s (tuple nil nil)) 2))))
+(define reserved-onto (->* (names names) names)
+  (lambda (ns out)
+    (cond ((null? ns) out)
+          ((and (reserved-sym? (car ns)) (not (name-in? (car ns) out)))
+           (reserved-onto (cdr ns) (cons (car ns) out)))
+          (else (reserved-onto (cdr ns) out)))))
+;; The kernel's words in `s` onto `acc`: those seen, and those seen twice.
+(define written-twice (->* (syn (tupleof names names)) (tupleof names names))
+  (lambda (s acc)
+    (tagcase s
+      (lst (items d a b x) (twice-each items acc))
+      (dotted (items t d a b x) (written-twice t (twice-each items acc)))
+      (vec (items d a b x) acc)
+      (atom (d a b x)
+        (if (and (syn-symbol? s) (reserved-sym? (syn-symbol s)))
+            (let ((n (syn-symbol s)) (seen (extract acc 1)) (twice (extract acc 2)))
+              (cond ((name-in? n twice) acc)
+                    ((name-in? n seen) (tuple seen (cons n twice)))
+                    (else (tuple (cons n seen) twice))))
+            acc)))))
+(define twice-each (->* (syns-a (tupleof names names)) (tupleof names names))
+  (lambda (xs acc) (if (null? xs) acc (twice-each (cdr xs) (written-twice (car xs) acc)))))
 (define program-scoped-from (->* (fails sty syn names) (tupleof int found heads-read))
   (lambda (fail core s bound)
     (let* ((root (begin (nodes-reset!) (set unplaced nil) (set program-walk #t) (set scoped-on #t)
@@ -660,8 +691,14 @@
 (define head-bound? (->* (int env names) bool)
   (lambda (at env bound)
     (let* ((hd (car (split (node-syn at)))) (h (syn-symbol hd)))
-      (and (= (syn-expansion hd) 0) (not (makes-desc? h))
+      (and (program-wrote? hd) (not (makes-desc? h))
            (or (name-in? h bound) (bound-in? h env 0))))))
+;; Whether the program wrote `s`, no expansion: of none, and at a text's
+;; place, not at a key the FX-26 expander gives a template's part (from
+;; `macros-procedural.fx`'s `source-base`) nor a provenance's id, as a part
+;; the Rust expander made is handed over (`provenance.rs`'s `SOURCE_KEYS`).
+(define program-wrote? (->* (syn) bool)
+  (lambda (s) (and (= (syn-expansion s) 0) (< (syn-start s) 1125899906842624))))
 ;; Whether value `n` is bound in `env` from its `from`th group on, past any
 ;; module's names.
 (define bound-in? (->* (symbol env int) bool)
@@ -755,13 +792,17 @@
     (if (null? rs)
         out
         (uses-of (cdr rs) bound
-                 (if (extract (car rs) 2)
+                 (if (or (extract (car rs) 2) (word-list? (extract (car rs) 1)))
                      out
                      (let ((at (extract (car rs) 1)))
                        (cons (tuple (index-path (node-path at))
                                     (pt-use (names-bound (macro-names-in (node-syn at) nil)
                                                          (extract (car rs) 3) bound)))
                              out)))))))
+;; Whether the list at `at` is a kernel's word's, not read as an
+;; application: its form, no use.
+(define word-list? (->* (int) bool)
+  (lambda (at) (not (macro? (syn-symbol (car (split (node-syn at))))))))
 ;; `bound`, and those of `ns` that `env` binds.
 (define names-bound (->* (names env names) names)
   (lambda (ns env bound)
@@ -769,7 +810,8 @@
           ((and (not (name-in? (car ns) bound)) (bound-in? (car ns) env 0))
            (cons (car ns) (names-bound (cdr ns) env bound)))
           (else (names-bound (cdr ns) env bound)))))
-;; The macros' names the program wrote in `s`, onto `out`, each once.
+;; The macros' names the program wrote in `s`, onto `out`, each once; and
+;; the kernel's words its walk reads by their scopes (`scoped-head?`).
 (define macro-names-in (->* (syn names) names)
   (lambda (s out)
     (tagcase s
@@ -777,7 +819,7 @@
       (dotted (items t d a b x) (macro-names-each items (macro-names-in t out)))
       (vec (items d a b x) out)
       (atom (d a b x)
-        (if (and (syn-symbol? s) (= x 0) (macro? (syn-symbol s))
+        (if (and (syn-symbol? s) (= x 0) (scoped-head? (syn-symbol s))
                  (not (name-in? (syn-symbol s) out)))
             (cons (syn-symbol s) out)
             out)))))

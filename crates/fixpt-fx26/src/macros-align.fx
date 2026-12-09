@@ -26,7 +26,7 @@
         (type fails addr entries ring rings bind sty stys named hole atm atms))
 (import nodes-module act-rename act-alias act-module-type act-instance-type act-frame-type
         act-standard-type act-macro-head act-mark defined macro-of macro? makes-defns?
-        makes-top-defns?
+        makes-top-defns? scoped-head? whole-use? program-sig? misfit?
         makes-desc? makes k-pair k-nil k-pvar k-binder k-ref k-form k-desc k-seq k-other atom-at
         nnodes node-syn node-path node-core node-kids node-many? node-hole
         with-core with-kids with-import with-export with-many with-hole node-new
@@ -420,7 +420,7 @@
            (kernel (kernel-sigs fail)) (sforms (scope-sigs fail))
            (defs (kernel-definitions fail)) (sdefs (scope-definitions fail)))
       (cond
-        ((and (get scoped-on) (macro? n) (scoped-read! fail ps at s defn)) #u)
+        ((and (get scoped-on) (scoped-head? n) (scoped-read! fail ps at s defn)) #u)
         ((and (macro? n) (= (makes n) 3))
          (fail-at fail (string-append "`" (symbol->string n) "` is a procedural macro, whose "
                                       "binding structure no signature says: not in a template")
@@ -445,9 +445,9 @@
                                  (nth parts 1)))
         ((not (null? (sig-of n sforms)))
          (operands-as fail 3 ps at (car (sig-of n sforms)) (nth parts 1)))
-        ;; Of the kernel's, not one the expander writes, `%app` or
-        ;; `%construct`, named so.
-        ((and (not (null? (sig-of n kernel))) (not (name-in? n (percent-named kernel))))
+        ;; Of the kernel's, not one the expander writes, `%construct`; `%app`
+        ;; where a kernel's word heads a list bound there.
+        ((and (not (null? (sig-of n kernel))) (program-sig? n kernel))
          (operands-as fail 3 ps at (car (sig-of n kernel)) (nth parts 1)))
         (else (with-kids at (k-form (align fail 3 ps (car (sig-of '%app kernel)) s -1
                                             (node-path at)))))))))
@@ -459,10 +459,10 @@
   (lambda (fail ps at s defn)
     (let ((app (begin (pending! at defn) (addr-in? (node-path at) (get scoped-apps)))))
       (cond ((and app defn) (begin (not-definition fail s definitions-said) #t))
-            (app (let ((app-sig (car (sig-of '%app (kernel-sigs fail)))))
+            ((or app (misfit? fail s defn)) (let ((app-sig (car (sig-of '%app (kernel-sigs fail)))))
                    (begin (with-kids at (k-form (align fail 3 ps app-sig s -1 (node-path at))))
                           #t)))
-            ((get scoped-whole) (begin (use-whole! at defn) #t))
+            ((whole-use? s) (begin (use-whole! at defn) #t))
             (else #f)))))
 ;; A macro's use at `at`, where a form is expanded: its parts aligned no
 ;; further; where a definition is, defining nothing the form's walk sees.

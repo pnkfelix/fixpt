@@ -418,6 +418,11 @@
                       (parse-loaded (syn-string (nth items 1)) input? #f a b)
                       (pfail (string-append usage ": the file's name, as a string")
                              (nth items 1))))))
+        ;; `(%app f e …)`: an application, where a binder around it binds the
+        ;; kernel's word `f` (`macros-walk.fx`'s `kernel-heads-written`).
+        ((%app) (if (null? (cdr items))
+                    (e-app (parse-exp (car items)) nil a b 0 0)
+                    (e-app (parse-nth items 1) (parse-exps (cdr (cdr items))) a b 0 0)))
         ;; `(%loaded "key" "path")`: the module of the file `key` names, as a
         ;; hidden global's definition is (`parse_loaded`).
         ((%loaded)

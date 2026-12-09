@@ -38,6 +38,8 @@
 (define shapes-module ((proj (load-module "fx26:macros-shapes.fx") rs re rm rc rp)))
 (import shapes-module top-shaped forms-written-in shapes-at! shapes-after! files-shaped
         shared-shaped! shape-definition? shape-defined! sealed-written aliases-resolved)
+(define walk-module (with shapes-module walk-module))
+(import walk-module kernel-heads-written)
 (define imports-module ((proj (load-module "fx26:macros-imports.fx") rs re rm rc rp)))
 (define templates-module (with imports-module templates-module))
 (define macros-module (with templates-module macros-module))
@@ -329,8 +331,12 @@
   (lambda (x)
     (if (or (form-of? x 'include) (import? x) (datatype? x))
         x
-        (let ((shaped (top-shaped (aliases-resolved pfail-at (sealed-written pfail-at x)
-                                                    (def-envs-given) captor-tag))))
+        ;; Each list a kernel's word heads that a binder around it binds, an
+        ;; application (`TODO.md` §341, 1), as the Rust checker's `top_syn`
+        ;; makes it, after aliases and before shapes.
+        (let ((shaped (top-shaped (kernel-heads-written
+                                   (aliases-resolved pfail-at (sealed-written pfail-at x)
+                                                     (def-envs-given) captor-tag)))))
           (begin (files-written!) shaped)))))
 ;; The hidden globals of the files loaded, `ts`, each noted with its file's
 ;; shape (`shared-shaped!`), for the forms after: its definition is made,

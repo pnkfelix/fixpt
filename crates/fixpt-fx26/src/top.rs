@@ -2078,7 +2078,10 @@ impl Checker {
         // `form` once and back once (`docs/research/heap-syntax.md`).
         let made = (|| -> R<(Syn, Option<Syn>)> {
             let mut interner = std::mem::take(&mut self.interner);
-            let sealed = self.macros.sealed_written(form, &mut interner);
+            // Each list a kernel's word heads that a binder around it binds,
+            // an application (`TODO.md` §341, 1).
+            let form = self.macros.kernel_heads_written(form, &mut interner);
+            let sealed = form.and_then(|form| self.macros.sealed_written(&form, &mut interner));
             self.interner = interner;
             let sealed = sealed?;
             let shaped = self.shapes_written_syn(sealed, true);

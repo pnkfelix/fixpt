@@ -170,8 +170,8 @@ common::sharded!(the_two_walks_agree, walks_agree_shard);
 
 /// The walk written in FX-26 (`macros-walk.fx`) finds the scopes the Rust
 /// one finds: each test program of shard `k` the checker accepts, expanded
-/// by the Rust expander, its local value binders renamed by each walk, the
-/// same.
+/// by the Rust expander and written, its local value binders renamed by
+/// each walk, the same.
 fn walks_agree_shard(k: usize) {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs"));
     let mut files = Vec::new();
@@ -188,8 +188,13 @@ fn walks_agree_shard(k: usize) {
         }
         let mut c = Checker::new();
         c.base_dir = f.parent().map(|d| d.to_path_buf());
-        let (Ok(forms), Ok(rust)) = (c.expanded_written(&text), Checker::new().alpha_renamed(&text)) else { continue };
-        let fx = s.own_program_walked(&forms.join("\n")).unwrap_or_else(|e| vec![format!("walk: {}", e.message)]);
+        // Both walks of the expansion as written: a text, which says not
+        // what an expansion made (a template's `if`, the form wherever its
+        // use is; `TODO.md` §341), so the Rust walk is given it too.
+        let Ok(forms) = c.expanded_written(&text) else { continue };
+        let written = forms.join("\n");
+        let Ok(rust) = Checker::new().alpha_renamed(&written) else { continue };
+        let fx = s.own_program_walked(&written).unwrap_or_else(|e| vec![format!("walk: {}", e.message)]);
         compared += 1;
         let same = |a: &str, b: &str| normal(a) == normal(b);
         if fx.len() != rust.len() || fx.iter().zip(&rust).any(|(a, b)| !same(a, b)) {

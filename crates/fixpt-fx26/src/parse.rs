@@ -2309,6 +2309,9 @@ impl Checker {
                 self.parse_letregion_form(span, items, &form)
             }
             "prompt" => self.parse_prompt_form(span, items),
+            // `(%app f e …)`: an application, where a binder around it binds
+            // the kernel's word `f` (`Macros::kernel_heads_written`).
+            "%app" if items.len() >= 2 => self.parse_application_form(span, &items[1..]),
             _ => self.parse_application_form(span, items),
         }
     }

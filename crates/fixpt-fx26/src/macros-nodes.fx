@@ -386,6 +386,31 @@
 (define scoped-on (ref bool rs) (new #f))
 (define scoped-apps (ref (listof addr acyclic) rs) (new nil))
 (define scoped-whole (ref bool rs) (new #f))
+;; The kernel's words the form may bind, whose lists are read by their scopes
+;; as a macro's name's are (`macros.rs`'s `Scoped::words`, `TODO.md` §341).
+(define scoped-words (ref names rs) (new nil))
+(define scoped-head? (->* (symbol) bool)
+  (lambda (n) (or (macro? n) (name-in? n (get scoped-words)))))
+;; Whether list `s`, read by its scope and no application, is aligned no
+;; further: a macro's use, where a form is expanded; a kernel word's is its
+;; form.
+(define whole-use? (->* (syn) bool)
+  (lambda (s) (and (get scoped-whole) (macro? (syn-symbol (car (split s)))))))
+;; Whether a program's walk aligns the list `n` heads by the kernel's
+;; signature `k` has of it: not one the expander writes, but `%app`, written
+;; where a kernel's word heads a list bound there (`kernel-heads-written`).
+(define program-sig? (->* (symbol named) bool)
+  (lambda (n k) (or (symbol=? n '%app) (not (name-in? n (percent-named k))))))
+;; Whether list `s`, a kernel's word's where an expression is, fits not the
+;; signature a program's walk aligns its form with, as far as `fits?` looks:
+;; an application until its scope says (`macros.rs`'s `Aligner::misfits`).
+(define misfit? (->* (fails syn bool) bool)
+  (lambda (fail s defn)
+    (let* ((parts (split s)) (n (syn-symbol (car parts))) (k (kernel-sigs fail))
+           (scoped (sig-of n (scope-sigs fail)))
+           (sig (if (and (null? scoped) (not (name-in? n (percent-named k)))) (sig-of n k) scoped)))
+      (and (not defn) (not (macro? n)) (not (null? sig))
+           (not (fits? (car sig) (nth parts 1) 3 (lambda ((x symbol)) 0)))))))
 (define addr-in? (->* (addr (listof addr acyclic)) bool)
   (lambda (p ps) (and (not (null? ps)) (or (addr=? p (car ps)) (addr-in? p (cdr ps))))))
 ;; The nodes forgotten, for another alignment.

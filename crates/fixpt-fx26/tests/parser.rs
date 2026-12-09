@@ -171,6 +171,11 @@ fn the_parsers_agree_on_small_programs() {
         "(begin (place-of @db) (placing-in @db (sum #:a 1)))",
         // Pairs `placing-in` builds, and a field's; `list`'s not.
         "(letrena r (begin (placing-in r (cons 1 (cons (sum #:a 2) (list 3)))) 0))",
+        // A kernel's word a local binder binds, an application there
+        // (`TODO.md` §341, 1); the form outside its scope.
+        "(let ((if (lambda ((a int) (b int) (c int)) a))) (if 1 2 3))",
+        "(if #t (let ((sum (lambda ((x int)) x))) (sum 4)) (if #f 1 2))",
+        "(let ((f (lambda ((lambda (subr pure (int) int))) (lambda 5)))) (f (lambda ((x int)) x)))",
     ] {
         same_trees(&mut s, text);
     }

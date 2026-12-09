@@ -1647,6 +1647,8 @@ forms written as names a program would want (`product`, `extract`,
 `new`, `get`, `set`, …): a survey of which are keywords, which are
 standard bindings, and which could move from the first to the second.
 
+Folded into §341 (2026-12-08), which plans it whole.
+
 ## 59. Weak tables: ephemerons, and an eqtable that holds keys weakly (the user's, 2026-10-08)
 
 Weak pairs are in both collectors (`docs/research/weak-references.md` §3),
@@ -7794,6 +7796,8 @@ compiled before it.
 
 ## 295. Local binders and macro names, and `with` and macros (the user's, 2026-11-18: to revisit)
 
+The kernel's forms brought under the same rules: §341 (2026-12-08).
+
 Today a macro's name is reserved: no binder may bind it, nor any
 definition define it (`typed-macros.md`, "Not yet", 2026-11-07; the
 alignment's "`x` is a macro's name, which is not bound", both front
@@ -10891,3 +10895,79 @@ type had no region, so it was the heap's, always.
    (`Datum::InHeap`). Compiled as `%region-cons`, verified as `rcons`
    (`docs/fx26.md`, "Pairs in a place"). For a constant, the heap still:
    pretenuring a constant's data is item 7's reap.
+
+## 341. No reserved words: the kernel's forms as bindings (the user's, 2026-12-08: "this is a silly property for a modern lisp", and "Yes" to this plan)
+
+Scheme has no keywords: a program may bind any name locally, and the
+other modules that use that name are undisturbed. FX-26 reserves 135
+(`top::KEYWORDS`; `macros-kernel.fx`'s `reserved-words`), and Kayak keeps
+meeting words of Fixpt's it wanted for its own. Folds in §58 (`sum`, and
+the survey of which words could move to standard bindings) and brings
+the kernel's forms under §295's and §296's rules for macros.
+
+**Found (2026-12-08), both checkers agreeing:** a local binder of a
+kernel word is accepted and then ignored at a head:
+`(let ((if (lambda ((a int) (b int) (c int)) a))) (if 1 2 3))` is still
+the special form ("an `if` test must be a bool"), `tagcase` likewise; `(let
+((sum f)) (sum 4))` is refused as a malformed injection. A macro's name
+(`when`) and a standard procedure's (`get`, `list`) are shadowed already
+(§295), and `(define product 3) product` is a variable.
+
+**The 135, by kind:** about 40 kernel forms (`lambda`, `if`, `let`,
+`tagcase`, `sum`, `product`, `placing-in`, `letrena`, `quote`, …); about
+30 words only of descriptions (`pure`, `read`, `write`, `alloc`, `type`,
+`region`, `listof`, `acyclic`, …); about 50 operations that are forms for
+their typing (`send`, `self`, `receive`, `select`, `extract`, `icell-get`,
+`eqv?`, `data->bytes`, the `bloblet-*`, `blobref-*` and `mapping-*`
+families, …); words only inside another form (`else`, `=>`).
+
+**No special case for the builtins** (the user's: a solution for `(with
+m (if a b c))` must cover `(with m2 (form-from-m2 a b c))` as well): a
+kernel form is a binding as a macro is, and every rule for a macro's name
+holds of it. Steps, each in both front ends and the evaluator:
+1. A local binder of a kernel word shadows it, as §295 made a macro's
+   name shadowed: the hole above closed.
+2. The kernel's forms as `#%fx`'s exports, in scope by default, as
+   standard references already are (`(with #%fx symbol->keyword)`): a head
+   is `if`'s form where it refers to `#%fx`'s `if`, decided by its
+   binding, never by its spelling (each dispatch on a name's string in
+   `parse.rs`, `parser-exps.fx`, the expanders' walks). A template's `if`
+   is the kernel's wherever the macro is used, by hygiene (to be checked
+   of a program's macros, as `macros.md` says of the built-in ones). A
+   file's top level its own scope, so a `(define if …)` there reaches no
+   other file (§294 found a file's macros reaching the session's).
+3. A description's words read by name only where a description is
+   expected, so `read` or `type` may be a program's variable; the forms
+   for their typing made standard bindings one at a time where a type
+   says them, else primitive forms reached through `#%fx`, shadowable
+   either way.
+4. `with` as for a macro's name today: a head means what it means
+   outside, and the checker refuses where the module gives a value of
+   that name ("`if` is the kernel's form here, and `m` gives a value of
+   that name").
+5. Later, with the rest of §295 and §296's step 2: the expander knows
+   what a `with` binds (the names it lists, or a `moduleof` it can read),
+   so a module may give syntax, its own `if` among it, and step 4's
+   refusal stays only where it cannot know.
+
+Steps 1 to 4 are Kayak's need: a name bound locally or defined in its
+own module meets nothing of Fixpt's.
+
+Built (2026-12-08), step 1, both front ends (`docs/fx26.md`, "A kernel's
+word bound"): the program's walk reads a list a kernel's word heads by its
+scope, as §295 reads a macro's (`Scoped::words`, `scoped-words`), for the
+words a form writes twice at least (a binder and a head are two places,
+so no form that binds one and heads a list with it is missed; most forms
+have none and are not walked); a list that fits not its form's signature
+read as an application until its scope says. Each list so read is written
+`(%app word e …)` before the form is parsed (`top_syn`,
+`kernel_heads_written`; `written-top`, `kernel-heads-written`), which
+both parsers read as an application. A head is the program's where it has
+no expansion and is at a text's place (`program_wrote`, `program-wrote?`):
+a form the Rust expander made reaches the front end written in FX-26 with
+a template's parts at provenance ids, expansion 0, which read the template's
+`if` as the program's until this said so. Module items too. Measured
+before choosing the twice-written gate: aligning every form costs about a
+tenth of the Rust checker's time over the macro-free test programs.
+Choices made unasked: `CLAUDE_CHOICES.md`. Test: `run/kernel-words-bound.fx`
+(the same on all twelve machines), three same-trees cases.
