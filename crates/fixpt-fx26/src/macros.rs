@@ -2123,6 +2123,16 @@ impl Macros {
     fn define_in(&mut self, form: &Syn, interner: &mut Interner, file: Option<&FileScope>) -> R<Vec<Sym>> {
         self.ensure_kernel(interner)?;
         let ws = written(form, interner)?;
+        // A macro named as a kernel's word: none whose template writes the
+        // word, which means the form where that macro was defined and would
+        // mean this macro, read by its name where it is used.
+        for w in ws.iter().filter(|w| reserved(interner.name(w.name))) {
+            let writes = |m: &Macro| m.clauses.iter().any(|c| writes_name(&c.template.get(), w.name));
+            if let Some((n, _)) = self.defined.iter().find(|(_, m)| writes(m)) {
+                let (w, n) = (interner.name(w.name), interner.name(*n));
+                return Err(FxError::at(w_at(form), format!("`{w}` is written by `{n}`'s template, where it is the kernel's `{w}`: a macro of that name would change what `{n}` makes")));
+            }
+        }
         // Each macro defined first, with its signature, so that a template
         // may use it, or another of its `define-syntax-rec`; put back as it
         // was if one is refused.
@@ -3199,7 +3209,10 @@ impl Macros {
                 return Err(e.clone());
             }
             let head = |at: usize| scoped.clauses.get(&a.nodes[at].path).copied().or_else(|| clause_word(&a.nodes[at].syn));
-            let word = |at: usize| head(at).and_then(|h| h.sym()).is_some_and(|h| !self.defined.contains_key(&h));
+            // A macro's name read as an application is one, the parsers
+            // reading no macro's name; but one named as a kernel's word,
+            // which they would read as the form (`TODO.md` §341, 2).
+            let word = |at: usize| head(at).and_then(|h| h.sym()).is_some_and(|h| !self.defined.contains_key(&h) || reserved(interner.name(h)));
             let read: HashSet<Path> = read.iter().map(|(at, _)| *at).filter(|at| word(*at) && scoped.apps.contains(&a.nodes[*at].path)).map(|at| a.nodes[at].path).collect();
             // A clause read so, `(else e …)` where `else` is bound, is no
             // application: `((begin else) e …)`, of another shape.
@@ -4470,7 +4483,10 @@ impl Aligner<'_> {
                 let app = scoped.apps.contains(&self.nodes[at].path);
                 self.nodes[at].head = true;
                 self.pending.push((at, defn));
-                if app {
+                // One that fits not its macro's signature where an
+                // expression is: an application until its scope says, as a
+                // kernel's word's (`TODO.md` §341, 2).
+                if app || (!defn && !self.whole && self.macro_misfits(h, s)) {
                     None
                 } else if self.whole {
                     self.use_whole(at, defn);
@@ -4679,6 +4695,15 @@ impl Aligner<'_> {
             STy::Union(ms) => ms.iter().any(|m| self.reads_word(m, w, at_head)),
             STy::Pair(a, _) if at_head => matches!(&*self.m.unfold(a), STy::Literal(n) if *n == w),
             STy::Pair(a, _) => self.reads_word(a, w, true),
+            _ => false,
+        }
+    }
+
+    /// Whether list `s`, macro `h`'s use by its head, fits not the macro's
+    /// signature, as far as `fits` looks.
+    fn macro_misfits(&self, h: Sym, s: &Syn) -> bool {
+        match (self.m.defined.get(&h), split(s)) {
+            (Some(m), Some((_, operands))) => !self.m.fits(&m.sig, &operands, Mode::Use, self.interner, &HashMap::default()),
             _ => false,
         }
     }
@@ -5850,7 +5875,9 @@ fn written(form: &Syn, interner: &Interner) -> R<Vec<Written>> {
 }
 
 fn written_one(name: &Syn, rest: &[Syn], at: At, usage: &str, interner: &Interner) -> R<Written> {
-    let name = name.sym().filter(|n| !reserved(interner.name(*n))).ok_or_else(|| FxError::at(name.at(), format!("{usage}: a macro's name, not a form's")))?;
+    // A kernel's word too, which the macro shadows for the forms after it
+    // (`TODO.md` §341, 2; `Macros::define_in`); but the expander's own.
+    let name = name.sym().filter(|n| !matches!(interner.name(*n), "define-syntax" | "define-syntax-rec" | "#%fx" | "#%toplevel")).ok_or_else(|| FxError::at(name.at(), format!("{usage}: a macro's name, not a form's")))?;
     let rules = |s: &Syn| s.list().and_then(|l| l.first().copied()).and_then(|h| h.sym()).is_some_and(|h| interner.name(h) == "syntax-rules");
     // A procedural macro: `(er-macro-transformer proc)`, `(sc-macro-
     // transformer proc)` or `(rsc-macro-transformer proc)`; after its
@@ -6408,6 +6435,21 @@ pub(crate) fn bound_standards_written(s: &Syn, interner: &Interner) -> HashSet<S
     let mut out = HashSet::default();
     each(s, interner, &mut out);
     out
+}
+
+/// Whether `s` writes the name `n` anywhere.
+fn writes_name(s: &Syn, n: Sym) -> bool {
+    match &s.view() {
+        V::Symbol(m) => *m == n,
+        V::List { items, tail } => items.iter().any(|i| writes_name(i, n)) || tail.as_ref().is_some_and(|t| writes_name(t, n)),
+        V::Vector(items) => items.iter().any(|i| writes_name(i, n)),
+        _ => false,
+    }
+}
+
+/// Where a `define-syntax` names its macro, for a message of it.
+fn w_at(form: &Syn) -> At {
+    form.list().and_then(|l| l.get(1).map(|n| n.at())).unwrap_or(form.at())
 }
 
 /// `w` of `#%fx::w`, `#%fx`'s `w`, where `w` is a kernel's word: at a head,

@@ -16,7 +16,7 @@
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
-(import reader-types (type syn))
+(import reader-types lst dotted vec atom (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-name syn-symbol len nth datatype?
         mk-list mk-symbol expand-datatype syn-string? (type syns-a names loaded-file)
         (effect parses))
@@ -528,12 +528,49 @@
   (lambda (n ws)
    (and (not (null? ws)) (or (symbol=? n (extract (car ws) 1)) (written-in? n (cdr ws))))))
 (define rules? (->* (syn) bool) (lambda (s) (string=? (head-name s) "syntax-rules")))
+;; Why `name` names no macro, said after `usage`; "" if it may: any name but
+;; the expander's own, a kernel's word too, which the macro shadows for the
+;; forms after it (`TODO.md` §341, 2), unless a macro's template writes it,
+;; there the kernel's, which the macro would change (`Macros::define_in`).
+(define macro-name-said (->* (syn string) string)
+  (lambda (name usage)
+    (cond ((or (not (syn-symbol? name))
+               (case (syn-name name) (("define-syntax" "define-syntax-rec" "#%fx" "#%toplevel") #t)
+                 (else #f)))
+           (string-append usage ": a macro's name, not a form's"))
+          ((not (reserved-syn? name)) "")
+          (else
+           (let ((w (syn-name name)) (by (writer-of (get defined) (syn-symbol name))))
+             (if (null? by)
+                 ""
+                 (string-append "`" w "` is written by `" (symbol->string (car by))
+                                "`'s template, where it is the kernel's `" w
+                                "`: a macro of that name would change what `"
+                                (symbol->string (car by)) "` makes")))))))
+;; The first macro of `ms` whose template writes `n`, in a list of one.
+(define writer-of (->* (macro-env symbol) names)
+  (lambda (ms n)
+    (cond ((null? ms) nil)
+          ((clauses-write? (extract (extract (car ms) 2) 2) n) (list (extract (car ms) 1)))
+          (else (writer-of (cdr ms) n)))))
+(define clauses-write? (->* (clauses symbol) bool)
+  (lambda (cs n)
+    (and (not (null? cs)) (or (writes? (extract (car cs) 2) n) (clauses-write? (cdr cs) n)))))
+(define writes? (->* (syn symbol) bool)
+  (lambda (s n)
+    (tagcase s
+      (lst (items d a b x) (any-writes? items n))
+      (dotted (items t d a b x) (or (any-writes? items n) (writes? t n)))
+      (vec (items d a b x) (any-writes? items n))
+      (atom (d a b x) (and (syn-symbol? s) (symbol=? (syn-symbol s) n))))))
+(define any-writes? (->* (syns-a symbol) bool)
+  (lambda (xs n) (and (not (null? xs)) (or (writes? (car xs) n) (any-writes? (cdr xs) n)))))
 (define written-one (->* (fails syn syns-a syn string) written)
   (lambda (fail name rest at usage)
     (let ((none (tuple (string->symbol "") (the syns-a nil) (the names nil) (the syns-a nil) at)))
       (cond
-        ((or (not (syn-symbol? name)) (reserved-syn? name))
-         (begin (fail-at fail (string-append usage ": a macro's name, not a form's") name) none))
+        ((not (string=? (macro-name-said name usage) ""))
+         (begin (fail-at fail (macro-name-said name usage) name) none))
         ((and (= (len rest) 1) (trailmark? (car rest)))
          (begin (fail-at fail "a trailmark is defined alone, by `define-syntax`" at) none))
         ((and (= (len rest) 1) (syntax-type? (car rest)) (not (= (len (proper (car rest))) 2)))
@@ -617,9 +654,8 @@
   (lambda (fail form)
     (let* ((name (nth (proper form) 1)) (t (nth (proper form) 2)) (said (cdr (proper t))))
       (cond
-        ((or (not (syn-symbol? name)) (reserved-syn? name))
-         (begin (fail-at fail (string-append define-usage ": a macro's name, not a form's") name)
-                nil))
+        ((not (string=? (macro-name-said name define-usage) ""))
+         (begin (fail-at fail (macro-name-said name define-usage) name) nil))
         ((not (or (null? said) (and (null? (cdr said)) (syn-string? (car said)))))
          (begin (fail-at fail "`(trailmark)`, or `(trailmark \"where it belongs\")`" t) nil))
         (else
@@ -648,9 +684,8 @@
   (lambda (fail form)
     (let* ((name (nth (proper form) 1)) (t (nth (proper form) 2)) (parts (cdr (proper t))))
       (cond
-        ((or (not (syn-symbol? name)) (reserved-syn? name))
-         (begin (fail-at fail (string-append define-usage ": a macro's name, not a form's") name)
-                nil))
+        ((not (string=? (macro-name-said name define-usage) ""))
+         (begin (fail-at fail (macro-name-said name define-usage) name) nil))
         ((or (null? parts) (not (null? (cdr parts))))
          (begin (fail-at fail "`(syntax-type σ)`" t) nil))
         ((builtin-sty? (syn-name name))

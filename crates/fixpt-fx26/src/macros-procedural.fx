@@ -36,7 +36,7 @@
         act-frame-type (type macro clause clauses def-env def-envs macro-env scopes pvars levels
                              found action))
 (import scopes-module list-at)
-(import files-module signature-of)
+(import files-module signature-of macro-name-said)
 (import contracts-module contract-renames renamed-use contract-held defined-held syn-same?
         file-macros made-syntax-reset! made-syntax-add! made-syntax-count made-syntax-taken!
         syntax-held
@@ -640,8 +640,11 @@
            (signed (if (null? (extract p 4)) nil (list (signature-of fail (car (extract p 4))))))
            (sig (if (null? signed) (s-expr) (extract (car signed) 2))))
       (cond
-        ((or (not (syn-symbol? name)) (reserved? (syn-name name)))
-         (begin (fail "a macro's name, not a form's" (syn-start name) (syn-end name)) nil))
+        ((not (string=? (macro-name-said name "") ""))
+         (begin (fail (let ((m (macro-name-said name ""))) (if (string=? (substring m 0 2) ": ")
+                                                             (substring m 2 (string-length m)) m))
+                      (syn-start name) (syn-end name))
+                nil))
         ((and (not (null? signed))
               (or (not (null? (extract (car signed) 1))) (= (extract (car signed) 3) 2)))
          (begin (fail-at fail (string-append "`" (syn-name name) "`'s contract: a procedural "

@@ -328,3 +328,16 @@ questions, answered". What I decided within them:
     message)`"; it is now the call's "expected 2 argument(s), got 1",
     as for any procedure. The two refusal tests of `mapping-update!` say
     what they did ("Rejected", any message).
+
+47. **A macro named as a kernel's word is refused only where an earlier
+    macro's template writes that word.** Macro heads are looked up by
+    name where a template is used, so a later `(define-syntax if …)`
+    would silently change what `pick`'s template `(if c a b)` makes. Doing
+    it hygienically (each template's heads read with the macros of its
+    definition) is larger; the refusal names the macro. Macros defined
+    after the new one see it, which is what they meant when written.
+
+48. **A macro use that doesn't fit its signature starts as an
+    application** in the walk, as kernel words already did. Found
+    testing: `(let ((if f)) (if 5 6))` under a two-argument binder was
+    refused in the first round, before the walk learned `if` was bound.

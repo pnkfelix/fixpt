@@ -189,7 +189,9 @@
 (define app-paths (->* ((listof (tupleof int bool env) acyclic)) (listof addr acyclic))
   (lambda (rs)
     (cond ((null? rs) nil)
-          ((and (extract (car rs) 2) (not (macro? (syn-symbol (node-head (extract (car rs) 1))))))
+          ((and (extract (car rs) 2)
+                (let ((h (syn-symbol (node-head (extract (car rs) 1)))))
+                  (or (not (macro? h)) (reserved-sym? h))))
            (cons (node-path (extract (car rs) 1)) (app-paths (cdr rs))))
           (else (app-paths (cdr rs))))))
 ;; `s`, at path `p` (a program walk's, innermost step first), with each list

@@ -11061,6 +11061,16 @@ Step 2's questions, answered (the user's, 2026-12-09):
   and its member, typed as its `%processes:` or `%prelude:` standard
   binding (`library_type`, `k-library-type`). The loads' scans read forms
   so too, a session's handed ones with its globals (`loads_scanned`).
+- A macro named as a kernel's word (`(define-syntax if …)`), refused
+  before: it shadows the form for the forms after it, as a definition
+  does, a template written after it its use too, `#%fx::if` the form;
+  refused where a macro defined before writes the word in its template,
+  there the kernel's, which the macro would change (`Macros::define_in`,
+  `macro-name-said`). A macro's use that fits not its signature is an
+  application until its scope says, as a kernel's word's (`macro_misfits`,
+  `misfit?`), and one named as a kernel's word read as an application is
+  written `(%app …)`. Tests: `macros/kernel-word-macro.fx`,
+  `macros/kernel-word-macro-template.fx`.
 - The kernel's words as real entries of the standard environment (one
   table with the macros' names, a word a form reads resolved by entry,
   `(define-syntax my-else #%fx::else)`): asked for, then put off to step 5
@@ -11092,3 +11102,25 @@ fields, the Rust one's 38; `(null? (car '(())))` 41 and 28, `(pair? (car
 words without register code (`every_test_program_compiles_the_same`). So
 a test of a constant's part where a branch is: likely one compiler folds
 it and the other does not. Not looked into; no test program had one.
+
+## 344. Regions and places, `plambda` and `lambda`, beside how types reach values (`eqv?` and such) (the user's, 2026-12-10: "double check the design of region vs place when it comes to plambda vs lambda, and compare it to how types are reflected into the value space for things like eqv? and such (I think)")
+
+To review, not yet looked at. A region is a description, erased at run
+time; a place (`(place p)`) is its value, which code that allocates there
+is given: a `plambda` binds a region over its body and is instantiated
+by `proj`, and a `(p place)` parameter or `(rlambda …)` carries the place
+as a value (`placing-in`, `rcons`, `place-of`, §340). Types reach values
+by another road: `eqv?`, `identity-of`, `data->bytes`, the mapping stores
+and `reify-*` are forms because the checker writes a description of the
+type into the call (keys.rs, `Datum`), which erased polymorphic code
+cannot supply, so none of them is first-class (`CLAUDE_CHOICES.md` 40);
+`eqv-by?` takes the evidence, `(identity k)`, as a value instead.
+
+Questions: whether the two should be one design, a description's value
+passed as evidence where code needs it at run time (a place for a region,
+an identity or a rep for a type), so that `eqv?` and the others could be
+standard procedures taking it implicitly as a place is, or explicitly as
+`eqv-by?` does; whether `plambda` over a region and a place parameter are
+both needed, or one is the other's elaboration; what instantiating at a
+region variable does where a place is wanted; and what §341's step 3 left
+as forms that such evidence would free.

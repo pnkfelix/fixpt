@@ -509,16 +509,18 @@
 ;; where a kernel's word heads a list bound there (`kernel-heads-written`).
 (define program-sig? (->* (symbol named) bool)
   (lambda (n k) (or (symbol=? n '%app) (not (name-in? n (percent-named k))))))
-;; Whether list `s`, a kernel's word's where an expression is, fits not the
-;; signature a program's walk aligns its form with, as far as `fits?` looks:
-;; an application until its scope says (`macros.rs`'s `Aligner::misfits`).
+;; Whether list `s`, a kernel's word's or a macro's use where an expression
+;; is, fits not the signature a program's walk aligns it with, as far as
+;; `fits?` looks: an application till its scope says (`Aligner::misfits`).
 (define misfit? (->* (fails syn bool) bool)
   (lambda (fail s defn)
-    (let* ((parts (split s)) (n (syn-symbol (car parts))) (k (kernel-sigs fail))
+    (let* ((parts (split s)) (n (syn-symbol (car parts))) (k (kernel-sigs fail)) (mac (macro? n))
            (scoped (sig-of n (scope-sigs fail)))
-           (sig (if (and (null? scoped) (not (name-in? n (percent-named k)))) (sig-of n k) scoped)))
-      (and (not defn) (not (macro? n)) (not (null? sig))
-           (not (fits? (car sig) (nth parts 1) 3 (lambda ((x symbol)) 0)))))))
+           (sig (cond (mac (list (extract (car (macro-of n (get defined))) 1)))
+                      ((and (null? scoped) (not (name-in? n (percent-named k)))) (sig-of n k))
+                      (else scoped))))
+      (and (not defn) (not (null? sig)) (not (and mac (get scoped-whole)))
+           (not (fits? (car sig) (nth parts 1) (if mac 2 3) (lambda ((x symbol)) 0)))))))
 (define addr-in? (->* (addr (listof addr acyclic)) bool)
   (lambda (p ps) (and (not (null? ps)) (or (addr=? p (car ps)) (addr-in? p (cdr ps))))))
 ;; The nodes forgotten, for another alignment.
