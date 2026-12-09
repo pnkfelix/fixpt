@@ -341,3 +341,14 @@ questions, answered". What I decided within them:
     application** in the walk, as kernel words already did. Found
     testing: `(let ((if f)) (if 5 6))` under a two-argument binder was
     refused in the first round, before the walk learned `if` was bound.
+
+## Step 4: `with` and kernel words (TODO.md §341; 2026-12-10)
+
+49. **Step 4 needed building after all.** I had reported its refusal as
+    already holding, from a probe with `send`; with `send` now a
+    standard procedure, the probe with `if` showed `(with lib (if 1 2 3))`
+    quietly read as the form, failing with "an `if` test must be a bool".
+    It now gets the macro rule's refusal, worded for the form, pointing to
+    `(lib::if …)`. A head under a local binder of the word inside such a
+    `with` is noted too and so refused, a conservative refusal I did not
+    narrow (the walk that would know it is not the one that notes).

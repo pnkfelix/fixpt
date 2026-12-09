@@ -22,7 +22,7 @@
 (define align-module (with files-module align-module))
 (define nodes-module (with align-module nodes-module))
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
-        use-bound)
+        use-bound with-kernel-heads?)
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
@@ -573,7 +573,7 @@
 ;; the place written for it, whatever a use made of it.
 (define expand (->* (fails syn) syn)
   (lambda (fail form)
-    (if (and (null? (get defined)) (not (names-macro? form)))
+    (if (and (null? (get defined)) (not (names-macro? form)) (not (with-kernel-heads? form #f)))
         form
         (let ((n (chain-begun! fail form)))
           (if (< n 0)
@@ -653,8 +653,16 @@
                                              "which is not defined again")
                          (nth items 1))
                 s))
-        (else (rebuilt s (expand-items fail items 0 us (string=? head "with") s withs)
-                       (expand-tail fail s (len items) us withs)))))))
+        ;; A list a kernel's word heads, the program's, in a `with`'s body:
+        ;; noted, for the checkers to refuse where the module gives a value
+        ;; of that name (`macros.rs`'s `expand_at`, `TODO.md` §341, 4).
+        (else
+         (begin (if (and (syn-symbol? hd) (reserved-syn? hd) (= (syn-expansion hd) 0)
+                         (< (syn-start hd) 1125899906842624))
+                    (note-uses (syn-symbol hd) hd withs)
+                    #u)
+                (rebuilt s (expand-items fail items 0 us (string=? head "with") s withs)
+                         (expand-tail fail s (len items) us withs))))))))
 ;; Use `s` of macro `h` expanded, and what it makes in its turn, `bound` the
 ;; macros' names bound around it.
 (define expand-one (->* (fails syn symbol names places) syn)

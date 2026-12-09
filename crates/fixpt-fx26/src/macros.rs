@@ -2785,7 +2785,7 @@ impl Macros {
     /// `form` with each use of a macro in it expanded, as each expands,
     /// until none is left; quoted data left as it is.
     pub fn expand(&mut self, form: &Syn, interner: &mut Interner) -> R<Syn> {
-        if self.defined.is_empty() && !names_path(form, interner) {
+        if self.defined.is_empty() && !names_path(form, interner) && !with_kernel_heads(form, interner, false) {
             return Ok(form.clone());
         }
         let (uses, depth, recheck, contracts) = limits(form)?;
@@ -3119,6 +3119,17 @@ impl Macros {
             let out = used.and_then(|out| self.expand_region(&out, &core, bound, interner, budget, withs));
             self.withs.chain.pop();
             return out;
+        }
+        // A list a kernel's word heads, the program's, in a `with`'s body:
+        // the form, as outside it, refused where the module gives a value
+        // of that name (`TODO.md` §341, 4; `Checker::with_types`).
+        if let Some(h) = head
+            && reserved(interner.name(h))
+            && program_wrote(items[0].at())
+        {
+            for w in withs.iter() {
+                self.withs.with_uses.entry(*w).or_default().push((h, items[0].span()));
+            }
         }
         // A template's `(with m name)`: `m`'s `name`, or refused.
         if let (Some(h), None, [_, m, n]) = (head, tail, &items[..])
@@ -6406,6 +6417,23 @@ pub fn reserved(name: &str) -> bool {
             crate::top::KEYWORDS.iter().copied().chain(extra).collect()
         })
         .contains(name)
+}
+
+/// Whether `s` has a `with` whose body a kernel's word heads a list in
+/// (`inside`: in such a body already), outside a quoted datum: its walk
+/// notes it, for the checkers to refuse where the module gives a value of
+/// that name (`TODO.md` §341, 4).
+fn with_kernel_heads(s: &Syn, interner: &Interner, inside: bool) -> bool {
+    let V::List { items, tail } = &s.view() else { return false };
+    let head = items[0].sym().map(|h| interner.name(h));
+    if head == Some("quote") {
+        return false;
+    }
+    if inside && head.is_some_and(reserved) {
+        return true;
+    }
+    let with = head == Some("with");
+    items.iter().enumerate().any(|(k, i)| with_kernel_heads(i, interner, inside || (with && k >= 2))) || tail.as_ref().is_some_and(|t| with_kernel_heads(t, interner, inside))
 }
 
 /// Whether a definition of `name` is noted as the kernel's words' are

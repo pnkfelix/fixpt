@@ -137,11 +137,15 @@
            (k-macro-clash ps (cdr us) a b m))
           ((and (= (extract (car us) 1) a) (= (extract (car us) 2) b)
                 (k-part-named? ps (extract (car us) 3)))
-           (k-fail (string-append "`" (symbol->string (extract (car us) 3))
-                                  "` is a macro here, and `" (symbol->string m)
-                                  "` gives a value of that name, which this `with` would seem to "
-                                  "call")
-                   (extract (car us) 4) (extract (car us) 5)))
+           (let ((n (symbol->string (extract (car us) 3))) (shown (symbol->string m)))
+             (k-fail (if (k-keyword? (extract (car us) 3))
+                         (string-append "`" n "` is the kernel's form here, as outside this "
+                                        "`with`, and `" shown "` gives a value of that name, "
+                                        "which this `with` would seem to call: `(" shown "::" n
+                                        " …)` calls it")
+                         (string-append "`" n "` is a macro here, and `" shown "` gives a value of "
+                                        "that name, which this `with` would seem to call"))
+                     (extract (car us) 4) (extract (car us) 5))))
           (else (k-macro-clash ps (cdr us) a b m)))))
 ;; The name a projection `u` takes: a path's last (after its last `::`).
 (define k-said-name (->* ((tupleof int int symbol int int int)) string)

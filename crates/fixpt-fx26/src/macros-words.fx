@@ -93,3 +93,24 @@
 (define quoting? (->* (syns-a) bool)
   (lambda (items)
     (and (not (null? items)) (syn-symbol? (car items)) (string=? (syn-name (car items)) "quote"))))
+;; Whether `s` has a `with` whose body a kernel's word heads a list in
+;; (`inside`: in such a body), outside a quoted datum (`macros.rs`'s
+;; `with_kernel_heads`, `TODO.md` §341, 4).
+(define with-kernel-heads? (->* (syn bool) bool)
+  (lambda (s inside)
+    (tagcase s
+      (lst (items d a b x) (heads-in? items inside))
+      (dotted (items t d a b x) (or (heads-in? items inside) (with-kernel-heads? t inside)))
+      (else y #f))))
+(define heads-in? (->* (syns-a bool) bool)
+  (lambda (items inside)
+    (and (not (null? items)) (not (quoting? items))
+         (or (and inside (syn-symbol? (car items)) (reserved-sym? (syn-symbol (car items))))
+             (with-heads-each?
+              items inside (and (syn-symbol? (car items)) (string=? (syn-name (car items)) "with"))
+              0)))))
+(define with-heads-each? (->* (syns-a bool bool int) bool)
+  (lambda (xs inside with k)
+    (and (not (null? xs))
+         (or (with-kernel-heads? (car xs) (or inside (and with (>= k 2))))
+             (with-heads-each? (cdr xs) inside with (+ k 1))))))

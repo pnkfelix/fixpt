@@ -73,6 +73,8 @@
 ;; Whether `hd` heads a type form: not a name a `with` shadows.
 (define k-type-form? (->* (symbol) bool)
   (lambda (hd) (k-has-name? k-type-forms hd)))
+;; Whether `n` is a kernel's word (`k-keywords`).
+(define k-keyword? (->* (symbol) bool) (lambda (n) (k-has-name? k-keywords n)))
 ;; The Rust front end's `top::KEYWORDS`, which a test holds this to.
 (define k-keywords k-names
   (list 'lambda 'plambda 'proj 'if 'letrec 'let 'begin 'define 'define* 'define-type

@@ -976,6 +976,9 @@ impl Checker {
             && let Some((n, at)) = uses.iter().find(|(n, _)| vals.iter().any(|(v, _)| v == n))
         {
             let (n, shown) = (self.interner.name(*n), self.interner.name(m));
+            if crate::macros::reserved(n) {
+                return Err(FxError::at(*at, format!("`{n}` is the kernel's form here, as outside this `with`, and `{shown}` gives a value of that name, which this `with` would seem to call: `({shown}::{n} …)` calls it")));
+            }
             return Err(FxError::at(*at, format!("`{n}` is a macro here, and `{shown}` gives a value of that name, which this `with` would seem to call")));
         }
         // A template's `(with m name)`: a value `m` gives, never what `name`

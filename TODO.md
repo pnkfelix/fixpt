@@ -11071,6 +11071,16 @@ Step 2's questions, answered (the user's, 2026-12-09):
   `misfit?`), and one named as a kernel's word read as an application is
   written `(%app …)`. Tests: `macros/kernel-word-macro.fx`,
   `macros/kernel-word-macro-template.fx`.
+- Step 4, built (2026-12-10), both front ends: a list a kernel's word
+  heads, the program's, in a `with`'s body is the form, as outside it,
+  and refused where the module gives a value of that name: "`if` is the
+  kernel's form here, as outside this `with`, and `lib` gives a value of
+  that name, which this `with` would seem to call: `(lib::if …)` calls
+  it". The expander notes such heads as it notes a macro's (`expand_at`,
+  `expand-at`; its walk now runs on a form of such a `with`,
+  `with_kernel_heads`, `with-kernel-heads?`), and the check of a `with`
+  refuses them as it does a macro (`Checker::synth_with`, `k-macro-clash`).
+  Tests: `modules/with-kernel-word.fx`, `modules/kernel-word-path.fx`.
 - The kernel's words as real entries of the standard environment (one
   table with the macros' names, a word a form reads resolved by entry,
   `(define-syntax my-else #%fx::else)`): asked for, then put off to step 5
