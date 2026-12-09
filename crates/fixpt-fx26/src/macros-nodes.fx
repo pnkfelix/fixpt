@@ -42,7 +42,8 @@
 (define words-module ((proj (load-module "fx26:macros-words.fx") rs re rm rc rp)))
 (import words-module fx-word fx-path? kernel-word clause-word any-reads-word? strict-marks
         mark-lenient? use-bound shadowed? shadow-said? module-bound? standards-in
-        quoting? with-kernel-heads?)
+        quoting? with-kernel-heads? given-places given-on gives-at? with-words-on opener? opener-in?
+        opener-sym? heads-in symbols-in written-count module-count (type given))
 (define-type env (select env-impl env))
 (import env-impl env-empty env-within env-lookup env-any-shape? env-levels)
 

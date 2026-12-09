@@ -1,7 +1,7 @@
-;; ! `clamp` is a macro here, and `m` gives a value of that name
-;; A `with` binds the names its module gives, which the expander cannot
-;; see: a macro used in its body by a name the module gives a value of is
-;; refused, rather than the program seeming to call that value.
+;; => 200
+;; A `with` binds the names its module gives, its shape known where its
+;; body is expanded (`TODO.md` §341, 5): a macro's name it gives a value of
+;; is that value in its body, as under a `let`, refused once.
 (define m (module (define clamp (lambda ((x int)) (* x 2)))))
 (define-syntax clamp (macro (_ expr) expr) (syntax-rules ((_ e) (let ((v e)) (if (> v 10) 10 v)))))
 (with m (clamp 100))

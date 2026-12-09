@@ -1078,7 +1078,8 @@ impl Checker {
         }
         // Each use after its macro's definition is expanded: what is left
         // comes before it.
-        if let Some(at) = kept.iter().find_map(|f| uses_one_of(f, &macros)) {
+        // What the shapes wrote of a module (`#:relied`) no use.
+        if let Some(at) = kept.iter().find_map(|f| uses_one_of(&crate::macros::shapes::unshaped(f, &self.interner), &macros)) {
             let shown = self.interner.name(at.1);
             return Err(FxError::at(at.0, format!("`{shown}` is a macro of this file used before the file defines it")));
         }
@@ -1123,7 +1124,11 @@ impl Checker {
         let mut loads = Vec::new();
         crate::macros::shapes::loads_in(&form, &self.interner, &mut loads);
         self.file_shapes_of(loads, dir.clone());
+        // Each list's head read as expansion read it, a name a module
+        // opened gives bound (`Withs::given`, `TODO.md` §341, 5).
+        let given = top.then(|| self.given_globals(&form));
         let mut macros = std::mem::take(&mut self.macros);
+        let was = std::mem::replace(&mut macros.withs.given, given);
         let prepared = macros.shapes_prepared(&mut self.interner);
         let c = &*self;
         let r = prepared.and_then(|()| {
@@ -1134,6 +1139,7 @@ impl Checker {
             };
             macros.shaped(&form, top, dir, Some(&global), &c.interner)
         });
+        macros.withs.given = was;
         self.macros = macros;
         r.unwrap_or(form)
     }
@@ -1176,6 +1182,68 @@ impl Checker {
             crate::ast::Ty::Subr { params, .. } => self.type_shape(*params.get(k)?, 0),
             _ => None,
         }
+    }
+
+    /// Forms `before`, a program's expanded before the one read now, shaped
+    /// ahead of their check, those not yet (`Macros::shaped_ahead`).
+    fn shapes_ahead(&mut self, before: &[Syn]) {
+        let from = self.macros.ahead_from(before);
+        for f in &before[from..] {
+            let mut loads = Vec::new();
+            crate::macros::shapes::loads_in(f, &self.interner, &mut loads);
+            self.file_shapes_of(loads, self.base_dir.clone());
+            let globals = self.globals_shaped(f, false);
+            self.syn(|c| {
+                let mut macros = std::mem::take(&mut c.macros);
+                let mut interner = std::mem::take(&mut c.interner);
+                let global = |n: Sym, ns: crate::macros::Ns, k: Option<usize>| if k.is_none() { globals.get(&(n, ns)).cloned() } else { None };
+                let was = macros.shapes_dir_set(c.base_dir.clone());
+                macros.shaped_ahead(f, Some(&global), &mut interner);
+                macros.shapes_dir_set(was);
+                c.macros = macros;
+                c.interner = interner;
+            });
+        }
+    }
+
+    /// The shapes of the globals form `s` writes, values and descriptions,
+    /// as their checked types say (`type_shape`): what a walk of it reads
+    /// of the modules it opens (`Withs::given`, `TODO.md` §341, 5).
+    fn given_globals(&self, s: &Syn) -> std::rc::Rc<fixpt_hash::HashMap<(Sym, crate::macros::Ns), std::rc::Rc<crate::macros::shapes::Shape>>> {
+        self.globals_shaped(s, true)
+    }
+
+    /// `given_globals`, of any form if not `opening`, else only of one that
+    /// opens a module.
+    fn globals_shaped(&self, s: &Syn, opening: bool) -> std::rc::Rc<fixpt_hash::HashMap<(Sym, crate::macros::Ns), std::rc::Rc<crate::macros::shapes::Shape>>> {
+        fn names(s: &Syn, out: &mut fixpt_hash::HashSet<Sym>) {
+            match s.view() {
+                crate::heap_syn::V::Symbol(n) => _ = out.insert(n),
+                crate::heap_syn::V::List { items, tail } => {
+                    items.iter().for_each(|i| names(i, out));
+                    if let Some(t) = tail {
+                        names(&t, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut written = fixpt_hash::HashSet::default();
+        names(s, &mut written);
+        let mut out = fixpt_hash::HashMap::default();
+        // A form that opens no module asks none.
+        if opening && !written.iter().any(|n| matches!(self.interner.name(*n), "with" | "extend" | "include")) {
+            return std::rc::Rc::new(out);
+        }
+        for n in written {
+            if let Some(sh) = self.lookup(n).and_then(|t| self.type_shape(t, 0)) {
+                out.insert((n, crate::macros::Ns::Value), sh);
+            }
+            if let Some(sh) = self.type_named(n).and_then(|t| self.type_shape(t, 0)) {
+                out.insert((n, crate::macros::Ns::Desc), sh);
+            }
+        }
+        std::rc::Rc::new(out)
     }
 
     /// The shapes of the files `forms` load, read from directory `dir`, and
@@ -1374,15 +1442,25 @@ impl Checker {
                 }
             }
         }
+        // The files it loads shaped first, where an item opens a module:
+        // what one gives is read as its items are expanded (`TODO.md` §341, 5).
+        if forms.iter().any(|f| crate::macros::names_opener(f, &self.interner)) {
+            self.file_shapes_for(&forms, dir.clone());
+        }
         let prefix = crate::macros::file_prefix(&at.map(|a| a.display().to_string()).unwrap_or_default(), false);
         let mut macros = std::mem::take(&mut self.macros);
         let mut interner = std::mem::take(&mut self.interner);
         let is_standard = |s: Sym| self.standard_type(s).is_some();
         let r = macros.in_file_scope(text, prefix, |m| {
+            // Each item expanded with what a module it opens gives read from
+            // the items before it, then shaped for those after (`TODO.md`
+            // §341, 5; `Macros::items_given_begun`).
             let expanded = |m: &mut crate::macros::Macros, f: &Syn, out: &mut Vec<Syn>, interner: &mut fixpt_read::Interner| -> R<()> {
-                for f in m.expand_top(f, interner)? {
+                for f in m.items_expanded(f, interner)? {
                     let f = m.sealed_written(&f, interner)?;
-                    out.push(m.aliases_resolved(&f, interner)?);
+                    let f = m.aliases_resolved(&f, interner)?;
+                    m.item_shaped(&f, interner);
+                    out.push(f);
                 }
                 Ok(())
             };
@@ -1405,6 +1483,9 @@ impl Checker {
                 Ok(())
             };
             let mut out = Vec::new();
+            let opens = forms.iter().any(|f| crate::macros::names_opener(f, &interner));
+            let was = m.items_given_begun(opens, dir.clone());
+            let r = (|| -> R<()> {
             for (n, ((f, kind), marks)) in forms.into_iter().zip(kinds).zip(marks).enumerate() {
                 // As the program's forms (`expand_forms_syn`), a `hide`'s
                 // and each of its forms'.
@@ -1439,7 +1520,10 @@ impl Checker {
                     _ => expanded(m, &f, &mut out, &mut interner)?,
                 }
             }
-            Ok(out)
+            Ok(())
+            })();
+            m.items_given_ended(was);
+            r.map(|()| out)
         });
         self.macros = macros;
         self.interner = interner;
@@ -1839,8 +1923,21 @@ impl Checker {
             }
         }
         self.macros.withs.top_words = self.top_words_of(&form, before);
+        let given = self.given_globals(&form);
+        // A use in what a module opens gives: the forms before it shaped,
+        // as their check will shape them (`TODO.md` §341, 5).
+        let ahead = crate::macros::opens_macro_heads(&self.macros, &form, &self.interner, false);
+        if ahead {
+            self.shapes_ahead(before);
+        }
         self.syn(|c| {
         let mut macros = std::mem::take(&mut c.macros);
+        // What the modules it opens give, read where a use's head is.
+        let was = macros.withs.given.replace(given);
+        let dir = macros.shapes_dir_set(c.base_dir.clone());
+        if ahead {
+            macros.ahead_swapped();
+        }
         let mut interner = std::mem::take(&mut c.interner);
         let r = if defines && macros.shape_defined(&form, &interner).is_some() {
             Ok(Vec::new())
@@ -1870,6 +1967,11 @@ impl Checker {
         // the expander written in FX-26 refuses it, which expands a form
         // only once those before it are read.
         let made = std::mem::take(&mut macros.withs.made_syntax);
+        macros.withs.given = was;
+        macros.shapes_dir_set(dir);
+        if ahead {
+            macros.ahead_swapped();
+        }
         c.macros = macros;
         c.interner = interner;
         let earlier = |c: &Self, n: Sym| before.iter().any(|f| c.defined_names_syn(f).contains(&n));
@@ -2113,11 +2215,17 @@ impl Checker {
         // Its shapes written in, on the syntax the expander reads, made of
         // `form` once and back once (`docs/research/heap-syntax.md`).
         self.macros.withs.top_words = self.top_words_of(form, &[]);
+        let given = self.given_globals(form);
         let made = (|| -> R<(Syn, Option<Syn>)> {
             let mut interner = std::mem::take(&mut self.interner);
             // Each list a kernel's word heads that a binder around it binds,
-            // or the program defines, an application (`TODO.md` §341, 1, 2).
+            // the program defines, or a module opened around it gives, an
+            // application (`TODO.md` §341, 1, 2, 5).
+            let was = self.macros.withs.given.replace(given);
+            let dir = self.macros.shapes_dir_set(self.base_dir.clone());
             let form = self.macros.kernel_heads_written(form, &mut interner);
+            self.macros.shapes_dir_set(dir);
+            self.macros.withs.given = was;
             let sealed = form.and_then(|form| self.macros.sealed_written(&form, &mut interner));
             self.interner = interner;
             let sealed = sealed?;

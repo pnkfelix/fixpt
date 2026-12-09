@@ -726,6 +726,13 @@ pub(crate) struct Withs {
     /// binder around a list is (`Aligner::program`). Set by what reads the
     /// form (`Checker::top_words_of`, `items_heads_written`).
     pub(crate) top_words: HashSet<Sym>,
+    /// The shapes of the globals the form read now writes, as their checked
+    /// types say (`Checker::given_globals`), where the form is a program's
+    /// top level's: then a walk reads what each module opened around a list
+    /// gives, and a name it gives binds the list's head as a binder there
+    /// would (`Aligner::modules_given`, `TODO.md` §341, 5). None, and what
+    /// a module gives is not read in a walk.
+    pub(crate) given: Option<Rc<HashMap<(Sym, Ns), Rc<shapes::Shape>>>>,
     /// The phase-1 forms in force (`begin-for-syntax`'s, in order, each its
     /// text and its file's directory), each transformer defined now running
     /// where they are (`phase1.rs`).
@@ -3030,6 +3037,9 @@ impl Macros {
         // A kernel's word's list, not read as an application, is its form;
         // a clause read by its word (`Scoped::clauses`), the form's.
         let used = |at: usize| !scoped.clauses.contains_key(&a.nodes[at].path) && a.nodes[at].syn.list().and_then(|l| l.first().and_then(|h| h.sym())).is_some_and(|h| self.defined.contains_key(&h));
+        // A list a macro's name heads read as an application.
+        let app = |at: usize| a.nodes[at].syn.list().and_then(|l| l.first().copied()).is_some_and(|h| program_wrote(h.at()) && h.sym().is_some_and(|h| self.defined.contains_key(&h)));
+        let app_paths: Vec<Path> = read.iter().filter(|(at, _)| apps.contains(&a.nodes[*at].path) && !scoped.clauses.contains_key(&a.nodes[*at].path) && app(*at)).map(|(at, _)| a.nodes[*at].path).collect();
         let mut out: HashMap<Path, Part> = read
             .into_iter()
             .filter(|(at, _)| !apps.contains(&a.nodes[*at].path) && used(*at))
@@ -3038,6 +3048,7 @@ impl Macros {
                 (a.nodes[at].path, Part::Use(names))
             })
             .collect();
+        out.extend(app_paths.into_iter().map(|p| (p, Part::App)));
         // Each path, `a::b::c`, where a value or a description is named
         // (`TODO.md` §296); none where a name is bound.
         for node in &a.nodes {
@@ -3168,6 +3179,9 @@ impl Macros {
             Some(t) => Some(self.expand_at(t, rest, uses, interner, budget, withs)?),
             None => None,
         };
+        if let Some(Part::App) = uses.get(&path) {
+            out.insert(0, Syn::named(items[0].at(), "%app", interner));
+        }
         Ok(Syn::of_list(s.at(), &out, tail))
     }
 
@@ -3181,13 +3195,24 @@ impl Macros {
     /// path, binds none it also heads a list with: itself. A form the walk
     /// refuses is itself too, for the parsers to refuse.
     pub fn kernel_heads_written(&mut self, form: &Syn, interner: &mut Interner) -> R<Syn> {
+        // A module file's item, the shapes of what it opens written in
+        // already: read without them, which no walk aligns, and they put
+        // back after.
+        let mut relied = HashMap::default();
+        shapes::relied_of(form, interner, &mut relied);
+        if !relied.is_empty() {
+            let bare = shapes::unshaped(form, interner);
+            return self.kernel_heads_written(&bare, interner).map(|f| shapes::relied_put(&f, &relied));
+        }
         let (seen, twice) = words_written(form, interner);
         let standards = bound_standards_written(form, interner);
-        if twice.is_empty() && !seen.iter().any(|w| self.withs.top_words.contains(w)) && !names_path(form, interner) && standards.is_empty() {
+        let opened = self.withs.given.is_some() && with_kernel_heads(form, interner, false);
+        if twice.is_empty() && !seen.iter().any(|w| self.withs.top_words.contains(w)) && !names_path(form, interner) && standards.is_empty() && !opened {
             return Ok(form.clone());
         }
         self.ensure_kernel(interner)?;
         let none = HashMap::default();
+        let mut app_heads: HashSet<Span> = HashSet::default();
         let (paths, kernel, words_at, clauses, standard): (HashSet<Path>, HashSet<Path>, HashSet<Path>, HashSet<Path>, HashSet<Path>) = {
             let Ok((a, _, found, read)) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), form, false, &HashSet::default()) else {
                 return Ok(kernel_paths_plain(form, interner));
@@ -3225,11 +3250,23 @@ impl Macros {
             // which they would read as the form (`TODO.md` §341, 2).
             let word = |at: usize| head(at).and_then(|h| h.sym()).is_some_and(|h| !self.defined.contains_key(&h) || reserved(interner.name(h)));
             let read: HashSet<Path> = read.iter().map(|(at, _)| *at).filter(|at| word(*at) && scoped.apps.contains(&a.nodes[*at].path)).map(|at| a.nodes[at].path).collect();
+            // A kernel's word's list in a `with`'s body read so, as the
+            // module gives a value of its name (`TODO.md` §341, 5): no
+            // form's, so no refusal of one there (`Withs::with_uses`).
+            if opened {
+                let head_of = |n: &Node| scoped.clauses.get(&n.path).map(|w| w.span()).or_else(|| n.syn.list().and_then(|l| l.first().map(|h| h.span())));
+                app_heads = a.nodes.iter().filter(|n| read.contains(&n.path)).filter_map(head_of).collect();
+            }
             // A clause read so, `(else e …)` where `else` is bound, is no
             // application: `((begin else) e …)`, of another shape.
             let (clauses, paths) = read.into_iter().partition(|p| scoped.clauses.contains_key(p));
             (paths, scoped.kernel.clone(), scoped.words_at.clone(), clauses, standard)
         };
+        if !app_heads.is_empty() {
+            for uses in self.withs.with_uses.values_mut() {
+                uses.retain(|(_, at)| !app_heads.contains(at));
+            }
+        }
         if paths.is_empty() && kernel.is_empty() && words_at.is_empty() && clauses.is_empty() && standard.is_empty() {
             return Ok(form.clone());
         }
@@ -3307,7 +3344,8 @@ impl Macros {
                 }
             }
         }
-        Ok(rename_paths(form, Path::ROOT, &renamed, interner))
+        let renamed = rename_paths(form, Path::ROOT, &renamed, interner);
+        Ok(template_words_qualified(&renamed, interner, false))
     }
 
     /// A use of macro `name`, parsed by its signature, then the first clause
@@ -4752,13 +4790,21 @@ impl Aligner<'_> {
         let mut apps: HashSet<Path> = HashSet::default();
         let (seen, mut words) = words_written(s, interner);
         words.extend(bound.iter().copied().filter(|n| seen.contains(n) && reserved(interner.name(*n))));
+        // A kernel's word heading a list in what a module opens, read by
+        // its scope, as the module may give it (`TODO.md` §341, 5).
+        if m.withs.given.is_some() {
+            with_kernel_words(s, interner, false, &mut words);
+        }
         loop {
             let scoped = Scoped { apps, words: words.clone(), kernel: HashSet::default(), words_at: HashSet::default(), clauses: HashMap::default(), refused: None };
             let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(scoped), whole, earlier: None };
             let root = a.align(core, s, None, Path::ROOT)?;
             let mut found = Vec::new();
             a.walk(root, &Env::default(), false, 0, &mut found, &mut Vec::new())?;
-            let read = a.heads_bound(&found, bound);
+            // What each module opened around a pending list gives
+            // (`TODO.md` §341, 5).
+            let given = a.modules_given(&found);
+            let read = a.heads_bound(&found, bound, &given);
             let apps_now = a.apps.as_ref().expect("read by scope");
             let changed: Vec<Path> = read.iter().filter(|(at, here)| {
                 let node = &a.nodes[*at];
@@ -4780,18 +4826,31 @@ impl Aligner<'_> {
     }
 
     /// Each pending list, with the macros' names a binder around it binds,
-    /// by the walk's `found`.
-    fn heads_bound(&self, found: &Found, bound: &HashSet<Sym>) -> Vec<(usize, Vec<Sym>)> {
+    /// by the walk's `found`; or a module opened around it gives, by
+    /// `given` (`modules_given`).
+    fn heads_bound(&self, found: &Found, bound: &HashSet<Sym>, given: &HashMap<usize, HashSet<Sym>>) -> Vec<(usize, Vec<Sym>)> {
         let envs: HashMap<usize, &Env> = found.iter().filter(|f| self.nodes[f.0].head).map(|(i, env, ..)| (*i, env)).collect();
+        let named = |n: Sym| self.m.defined.contains_key(&n) || self.m.mark_of(n).is_some() || self.apps.as_ref().is_some_and(|s| s.words.contains(&n));
         let mut out = Vec::new();
         for (at, _) in &self.pending {
             let mut here: Vec<Sym> = Vec::new();
             for level in envs[at].levels() {
-                let (Level::Rib(atoms) | Level::Earlier(atoms)) = level else { continue };
+                let atoms = match level {
+                    Level::Rib(atoms) | Level::Earlier(atoms) => atoms,
+                    Level::Shape(m) => {
+                        for n in given.get(m).into_iter().flatten() {
+                            if named(*n) && !bound.contains(n) && !here.contains(n) {
+                                here.push(*n);
+                            }
+                        }
+                        continue;
+                    }
+                    Level::Cage(_) => continue,
+                };
                 for x in atoms.iter() {
                     if let Atom::Lit(b, Ns::Value) = x
                         && let Kids::Binder(n, _) = self.nodes[*b].kids
-                        && (self.m.defined.contains_key(&n) || self.m.mark_of(n).is_some() || self.apps.as_ref().is_some_and(|s| s.words.contains(&n)))
+                        && named(n)
                         && !bound.contains(&n)
                         && !here.contains(&n)
                     {
@@ -6127,6 +6186,10 @@ fn lettered(s: &Syn, interner: &Interner) -> Option<Syn> {
 enum Part {
     Use(Rc<HashSet<Sym>>),
     Path(Ns),
+    /// A list a macro's name heads, the program's, read as an application
+    /// by its scope: written `(%app name …)`, which the parsers read so, and
+    /// no use is left of the macro (`Checker::without_own_macros`).
+    App,
 }
 
 /// Whether `name` is a path, `a::b::c` (`TODO.md` §296): a program's, not
@@ -6417,6 +6480,81 @@ pub fn reserved(name: &str) -> bool {
             crate::top::KEYWORDS.iter().copied().chain(extra).collect()
         })
         .contains(name)
+}
+
+/// Whether `s` has a `with`, `extend` or `include` whose body (`inside`:
+/// in such a body already) a macro's name heads a list in, outside a quoted
+/// datum: its expansion reads what the module gives, so the shapes of the
+/// forms before it (`Macros::shaped_ahead`, `TODO.md` §341, 5).
+pub(crate) fn opens_macro_heads(m: &Macros, s: &Syn, interner: &Interner, inside: bool) -> bool {
+    let V::List { items, tail } = &s.view() else { return false };
+    let head = items[0].sym();
+    let name = head.map(|h| interner.name(h));
+    if name == Some("quote") {
+        return false;
+    }
+    if inside && head.is_some_and(|h| m.defined.contains_key(&h)) {
+        return true;
+    }
+    let opens = matches!(name, Some("with" | "extend" | "include"));
+    items.iter().enumerate().any(|(k, i)| opens_macro_heads(m, i, interner, inside || (opens && k >= 2))) || tail.as_ref().is_some_and(|t| opens_macro_heads(m, t, interner, inside))
+}
+
+/// The kernel's words heading a list in a `with`'s, an `extend`'s or an
+/// `include`'s body in `s` (`inside`: in one already), outside a quoted
+/// datum, onto `out`.
+fn with_kernel_words(s: &Syn, interner: &Interner, inside: bool, out: &mut HashSet<Sym>) {
+    let V::List { items, tail } = &s.view() else { return };
+    let head = items[0].sym();
+    let name = head.map(|h| interner.name(h));
+    if name == Some("quote") {
+        return;
+    }
+    if inside && let Some(h) = head.filter(|h| reserved(interner.name(*h))) {
+        out.insert(h);
+    }
+    let opens = matches!(name, Some("with" | "extend" | "include"));
+    for (k, i) in items.iter().enumerate() {
+        with_kernel_words(i, interner, inside || (opens && k >= 2), out);
+    }
+    if let Some(t) = tail {
+        with_kernel_words(t, interner, inside, out);
+    }
+}
+
+/// `s`, each kernel's word a template wrote at a list's head in what a
+/// `with`, `extend` or `include` opens (`inside`: in one), written
+/// `#%fx::w`: the form's, by hygiene, as text says it where the module may
+/// give a value of its name (`TODO.md` §341, 5).
+fn template_words_qualified(s: &Syn, interner: &mut Interner, inside: bool) -> Syn {
+    let V::List { items, tail } = &s.view() else { return s.clone() };
+    let name = items[0].sym().map(|h| interner.name(h).to_string());
+    if name.as_deref() == Some("quote") {
+        return s.clone();
+    }
+    let opens = matches!(name.as_deref(), Some("with" | "extend" | "include"));
+    let mut out: Vec<Syn> = items.iter().enumerate().map(|(k, i)| template_words_qualified(i, interner, inside || (opens && k >= 2))).collect();
+    if let Some(n) = name.filter(|n| inside && reserved(n) && !program_wrote(items[0].at())) {
+        out[0] = Syn::named(items[0].at(), &format!("#%fx::{n}"), interner);
+    }
+    s.with_parts((items, *tail), &out, tail.as_ref().map(|t| template_words_qualified(t, interner, inside)))
+}
+
+/// Whether `s` names `with`, `extend` or `include` anywhere.
+pub(crate) fn names_opener(s: &Syn, interner: &Interner) -> bool {
+    match &s.view() {
+        V::Symbol(n) => matches!(interner.name(*n), "with" | "extend" | "include"),
+        V::List { items, tail } => items.iter().any(|i| names_opener(i, interner)) || tail.as_ref().is_some_and(|t| names_opener(t, interner)),
+        _ => false,
+    }
+}
+
+/// Whether `s` has a `with`, `extend` or `include` whose body a kernel's
+/// word heads a list in (`with_kernel_words`).
+pub(crate) fn opens_word_heads(s: &Syn, interner: &Interner) -> bool {
+    let mut words = HashSet::default();
+    with_kernel_words(s, interner, false, &mut words);
+    !words.is_empty()
 }
 
 /// Whether `s` has a `with` whose body a kernel's word heads a list in

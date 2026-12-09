@@ -8,7 +8,8 @@
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
 (import reader-types lst dotted atom (type syn))
-(import parser-module syn-symbol? syn-symbol syn-name syn-start syn-expansion (type syns-a names))
+(import parser-module syn-symbol? syn-symbol syn-name syn-start syn-end syn-expansion len nth
+        (type syns-a names))
 (import types-module split unfold reserved-sym? name-in? s-union s-pair s-literal s-mark s-expr
         s-bvar s-id (type sty stys))
 
@@ -114,3 +115,120 @@
     (and (not (null? xs))
          (or (with-kernel-heads? (car xs) (or inside (and with (>= k 2))))
              (with-heads-each? (cdr xs) inside with (+ k 1))))))
+;; What each module a program's top-level form opens gives, by the place of
+;; its expression as the program wrote it: its values' names, where its
+;; shape is known (`macros-shapes.fx`'s `modules-given!`; `macros/shapes.rs`'s
+;; `Aligner::modules_given`, `TODO.md` §341, 5). A head a module opened
+;; around it gives is bound there, as by a binder. On (`given-on`) only
+;; while a program's top-level form is read.
+(define-type given (listof (tupleof int int names) acyclic))
+(define given-places (ref given rs) (new nil))
+(define given-on (ref bool rs) (new #f))
+;; Whether the module whose expression is `m` gives a value `n`.
+(define gives-at? (->* (syn symbol) bool)
+  (lambda (m n) (gives-in? (syn-start m) (syn-end m) n (get given-places))))
+(define gives-in? (->* (int int symbol given) bool)
+  (lambda (s e n gs)
+    (cond ((null? gs) #f)
+          ((and (= s (extract (car gs) 1)) (= e (extract (car gs) 2)))
+           (name-in? n (extract (car gs) 3)))
+          (else (gives-in? s e n (cdr gs))))))
+;; The kernel's words heading a list in a `with`'s, an `extend`'s or an
+;; `include`'s body in `s` (`inside`: in one), outside a quoted datum, onto
+;; `out` (`macros.rs`'s `with_kernel_words`).
+(define with-kernel-words (->* (syn bool names) names)
+  (lambda (s inside out)
+    (tagcase s
+      (lst (items d a b x) (kernel-words-in items inside out))
+      (dotted (items t d a b x) (kernel-words-in items inside (with-kernel-words t inside out)))
+      (else y out))))
+(define kernel-words-in (->* (syns-a bool names) names)
+  (lambda (items inside out)
+    (if (or (null? items) (quoting? items))
+        out
+        (let ((h (car items)))
+          (with-words-each
+           items inside
+           (and (syn-symbol? h)
+                (or (string=? (syn-name h) "with") (string=? (syn-name h) "extend")
+                    (string=? (syn-name h) "include")))
+           0
+           (if (and inside (syn-symbol? h) (reserved-sym? (syn-symbol h))
+                    (not (name-in? (syn-symbol h) out)))
+               (cons (syn-symbol h) out)
+               out))))))
+(define with-words-each (->* (syns-a bool bool int names) names)
+  (lambda (xs inside opens k out)
+    (if (null? xs)
+        out
+        (with-words-each (cdr xs) inside opens (+ k 1)
+                         (with-kernel-words (car xs) (or inside (and opens (>= k 2))) out)))))
+;; `out`, with the kernel's words heading a list in what a module opens in
+;; `s` while what modules give is read (`given-on`): read by their scopes.
+(define with-words-on (->* (syn names) names)
+  (lambda (s out) (if (get given-on) (with-kernel-words s #f out) out)))
+;; Whether `with`, `extend` or `include` is named in `xs`.
+(define opener-in? (->* (syns-a) bool)
+  (lambda (xs) (and (not (null? xs)) (or (opener? (car xs)) (opener-in? (cdr xs))))))
+(define opener? (->* (syn) bool)
+  (lambda (s)
+    (tagcase s
+      (lst (items d a b x) (opener-in? items))
+      (dotted (items t d a b x) (or (opener-in? items) (opener? t)))
+      (else y (and (syn-symbol? s)
+                   (let ((n (syn-name s)))
+                     (or (string=? n "with") (string=? n "extend") (string=? n "include"))))))))
+;; Whether `h` is the name `with`, `extend` or `include`.
+(define opener-sym? (->* (syn) bool)
+  (lambda (h)
+    (and (syn-symbol? h)
+         (let ((n (syn-name h)))
+           (or (string=? n "with") (string=? n "extend") (string=? n "include"))))))
+;; The names heading a list in `xs`, outside a quoted datum, onto `out`.
+(define heads-in (->* (syns-a names) names)
+  (lambda (xs out)
+    (if (null? xs)
+        out
+        (heads-in (cdr xs)
+                  (tagcase (car xs)
+                    (lst (items d a b y)
+                      (if (or (null? items) (quoting? items))
+                          out
+                          (heads-in items (head-named (car items) out))))
+                    (dotted (items t d a b y) (heads-in items (head-named (car items) out)))
+                    (else y out))))))
+(define head-named (->* (syn names) names)
+  (lambda (h out) (if (syn-symbol? h) (cons (syn-symbol h) out) out)))
+;; How often name `n` is written in `s`; and where a module is opened.
+(define written-count (->* (symbol syn) int)
+  (lambda (n s)
+    (tagcase s
+      (lst (items d a b y) (written-each n items 0))
+      (dotted (items t d a b y) (written-each n items (written-count n t)))
+      (else y (if (and (syn-symbol? s) (symbol=? (syn-symbol s) n)) 1 0)))))
+(define written-each (->* (symbol syns-a int) int)
+  (lambda (n xs k) (if (null? xs) k (written-each n (cdr xs) (+ k (written-count n (car xs)))))))
+(define module-count (->* (symbol syn) int)
+  (lambda (n s)
+    (tagcase s
+      (lst (items d a b y) (module-each n items (module-here n items)))
+      (dotted (items t d a b y) (module-each n items (+ (module-here n items) (module-count n t))))
+      (else y 0))))
+(define module-here (->* (symbol syns-a) int)
+  (lambda (n items)
+    (if (and (> (len items) 1) (opener-sym? (car items)) (syn-symbol? (nth items 1))
+             (symbol=? (syn-symbol (nth items 1)) n))
+        1
+        0)))
+(define module-each (->* (symbol syns-a int) int)
+  (lambda (n xs k) (if (null? xs) k (module-each n (cdr xs) (+ k (module-count n (car xs)))))))
+;; The names written in `xs`, onto `out`.
+(define symbols-in (->* (syns-a names) names)
+  (lambda (xs out)
+    (if (null? xs)
+        out
+        (symbols-in (cdr xs)
+                    (tagcase (car xs)
+                      (lst (items d a b y) (symbols-in items out))
+                      (dotted (items t d a b y) (symbols-in items (symbols-in (list t) out)))
+                      (else y (if (syn-symbol? (car xs)) (cons (syn-symbol (car xs)) out) out)))))))

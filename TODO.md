@@ -11089,6 +11089,42 @@ Step 2's questions, answered (the user's, 2026-12-09):
   the form's, `#%fx::w` its qualified name; entries are what step 5's
   modules that give syntax need).
 
+Step 5, in three parts (the user's, 2026-12-09: "I don't think we need to
+keep deferring, unless there's a design blocker"; and "Yes" to shapes as
+the specification expansion follows, a definition's shape settled before
+the forms after it are read): A, a `with` of known shape binds as a `let`
+does; B, the kernel's words as entries; C, modules that give syntax.
+
+Built (2026-12-09), A, both front ends: a walk reads what each module
+opened around a list gives (`Aligner::modules_given`, the shapes' walk's
+`Shaper` on the walk's own nodes; FX-26's `modules-given!`, by the place
+of the module's expression, `given-places`, read by `bound-in?`), and a
+name it gives binds a list's head as a binder there would: a kernel's
+word, a macro's name, a trailmark, `else`. On where a program's top-level
+form is read (`Withs::given`, the shapes of the globals it writes as the
+checker has them, `Checker::given_globals`; `given-for!`), and for a
+module file's items (`items_given_begun`, `file-given-begun!`, of the
+items before, none of the program's but the files it loaded,
+`shared-only`). A program is expanded before it is checked, so its forms
+before the one expanded are shaped ahead (`Macros::shaped_ahead`,
+`Known::ahead`), lazily, where a macro's name heads a list in a body
+(`opens_macro_heads`); FX-26 reads a form at a time and needs none. A
+macro's name read so is written `(%app name …)` (`Part::App`, `pt-app`).
+Step 4's refusal stays where the shape is not known. Fixed on the way: a
+module file's items, the shapes of what they open written in already
+(`#:relied`), were not walked at all by the kernel's words' rewrite, so a
+local binder of `if` in a module file's `with` body was not read either
+(`relied_of`/`relied_put`, `relied-of`/`relied-put`); the check that a
+file's macro is not used before its definition read a `#:relied` record's
+names as uses, and a list read as an application as one
+(`without_own_macros`, `parser.fx`'s `unrelied`); FX-26's module files
+were read before the shaper was given the loads' files (`parse-program`).
+`alpha_renamed` writes a template's kernel's word in a `with`'s body
+`#%fx::w`, as text must. Cost: Kayak's stage 0 (`bce2244`, today's
+Fixpt refusing it at its form 29691 before and after) 11.7 s to 12.1 s;
+FX-26's extra walk only where a module whose name is not provably free,
+or whose shape gives a head, is opened (`given-needed?`).
+
 ## 342. A program that starts with no kernel words (the user's, 2026-12-09: "Yes this all sounds fine", to recording it)
 
 R6RS's library starts from what it imports, `(import (only (rnrs) …))`;

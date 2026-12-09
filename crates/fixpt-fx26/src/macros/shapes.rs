@@ -186,7 +186,15 @@ pub(crate) struct Known {
     /// The shapes named by `define-syntax` (`(define-syntax s (modnames …))`,
     /// `binding-shapes.md`), each its `modnames` form, by its name.
     named: HashMap<Sym, Kept>,
+    /// The top level's shapes as a program's expansion reads them, ahead of
+    /// its check (`Macros::shaped_ahead`): of the forms it expanded so far,
+    /// how many, after those the top level had (`TODO.md` §341, 5).
+    /// And the place of the last of them, that the forms are these.
+    ahead: Option<(TopShapes, usize, Option<At>)>,
 }
+
+/// What a module file's reading of its items put aside (`items_given_begun`).
+pub(crate) struct ItemsGiven(Option<(TopShapes, usize, Option<At>)>, Option<Rc<HashMap<(Sym, Ns), Rc<Shape>>>>, Option<std::path::PathBuf>);
 
 /// Where a binder's value comes from, for its shape: the expression it is
 /// bound to, the type it is declared to have, or (a description's binder)
@@ -368,6 +376,34 @@ pub(crate) fn unshaped(s: &Syn, interner: &Interner) -> Syn {
         k += 1;
     }
     s.with_parts((items, *tail), &out, tail.as_ref().map(|t| unshaped(t, interner)))
+}
+
+/// What is written of the modules `s`'s forms open (`#:relied …`), by each
+/// form's place: its keyword and its value, onto `out`.
+pub(crate) fn relied_of(s: &Syn, interner: &Interner, out: &mut HashMap<At, (Syn, Syn)>) {
+    let V::List { items, tail } = &s.view() else { return };
+    if items.len() > 3 && matches!(&items[2].view(), V::Keyword(w) if interner.name(*w) == "relied") {
+        out.insert(s.at(), (items[2], items[3]));
+    }
+    for i in items.iter() {
+        relied_of(i, interner, out);
+    }
+    if let Some(t) = tail {
+        relied_of(t, interner, out);
+    }
+}
+
+/// `s`, a form `unshaped` made of one, what `relied_of` found of it written
+/// back, each at the form of its place.
+pub(crate) fn relied_put(s: &Syn, relied: &HashMap<At, (Syn, Syn)>) -> Syn {
+    let V::List { items, tail } = &s.view() else { return s.clone() };
+    let mut out: Vec<Syn> = items.iter().map(|i| relied_put(i, relied)).collect();
+    if let Some((k, v)) = relied.get(&s.at())
+        && out.len() >= 2
+    {
+        out.splice(2..2, [*k, *v]);
+    }
+    s.with_parts((items, *tail), &out, tail.as_ref().map(|t| relied_put(t, relied)))
 }
 
 /// The forms that bind what the module at their first operand gives.
@@ -1078,7 +1114,142 @@ impl<'a, 'm> Shaper<'a, 'm> {
     }
 }
 
+impl Aligner<'_> {
+    /// What each module opened around a pending list of the walk `found`
+    /// gives (a `with`'s, an `extend`'s, an `include`'s), by its
+    /// expression's node: its values' names, where its shape is known and
+    /// the form is a program's top level's (`Withs::given`). So a name it
+    /// gives binds a list's head as a binder there would: a kernel's word, a
+    /// macro's name, a trailmark (`TODO.md` §341, 5). The shape is the one
+    /// the shapes' walk writes into the form (`#:relied`), which the
+    /// checkers hold the module's type to.
+    pub(super) fn modules_given(&self, found: &super::Found) -> HashMap<usize, fixpt_hash::HashSet<Sym>> {
+        let mut out = HashMap::default();
+        let Some(globals) = self.m.withs.given.clone() else { return out };
+        let envs: HashMap<usize, &super::Env> = found.iter().map(|(at, env, ..)| (*at, env)).collect();
+        let mut opened: Vec<usize> = Vec::new();
+        for (at, _) in &self.pending {
+            for level in envs.get(at).into_iter().flat_map(|env| env.levels()) {
+                if let Level::Shape(m) = level
+                    && !opened.contains(m)
+                {
+                    opened.push(*m);
+                }
+            }
+        }
+        if opened.is_empty() {
+            return out;
+        }
+        let global = |n: Sym, ns: Ns, k: Option<usize>| if k.is_none() { globals.get(&(n, ns)).cloned() } else { None };
+        let shapes = &self.m.withs.shapes;
+        let mut c = Shaper::new(self, found, &shapes.top, &shapes.files, shapes.dir.as_deref(), Some(&global));
+        for m in opened {
+            if let Some(Shape::Module { vals, .. }) = c.exp(m).as_deref() {
+                out.insert(m, vals.iter().map(|(n, _)| *n).collect());
+            }
+        }
+        out
+    }
+}
+
 impl Macros {
+    /// How many of the forms before the one a program's expansion reads now,
+    /// `before` of them, the shapes ahead have (`Known::ahead`), begun
+    /// again from the top level's where they are not of these forms.
+    pub(crate) fn ahead_from(&mut self, before: &[Syn]) -> usize {
+        let shapes = &mut self.withs.shapes;
+        match &shapes.ahead {
+            Some((_, n, last)) if *n <= before.len() && *n > 0 && *last == Some(before[*n - 1].at()) => *n,
+            _ => {
+                shapes.ahead = Some((shapes.top.clone(), 0, None));
+                0
+            }
+        }
+    }
+
+    /// Form `form`, expanded, one of a program's before the one its
+    /// expansion reads now, shaped into the shapes ahead: what its
+    /// definitions bind known to the forms after it, as their check will
+    /// know it (`shaped`).
+    pub(crate) fn shaped_ahead(&mut self, form: &Syn, global: Global, interner: &mut Interner) {
+        if self.shapes_prepared(interner).is_err() {
+            return;
+        }
+        let Some((mut ahead, n, _)) = self.withs.shapes.ahead.take() else { return };
+        std::mem::swap(&mut self.withs.shapes.top, &mut ahead);
+        let form = unshaped(form, interner);
+        if let Ok(walked) = self.walked(&form, true, global, interner) {
+            self.defined_kept(&form, walked.defined);
+        }
+        std::mem::swap(&mut self.withs.shapes.top, &mut ahead);
+        self.withs.shapes.ahead = Some((ahead, n + 1, Some(form.at())));
+    }
+
+    /// A module file's items to be read in order, `opens` if one of them
+    /// opens a module around a kernel's word's or a macro's list (`TODO.md`
+    /// §341, 5): then what each module opened gives is read from the shapes
+    /// of the items before it, none of the top level's (`items_shaped`),
+    /// its loads from `dir`. What was, to put back (`items_given_ended`).
+    pub(crate) fn items_given_begun(&mut self, opens: bool, dir: Option<std::path::PathBuf>) -> ItemsGiven {
+        let was = ItemsGiven(self.withs.shapes.ahead.take(), self.withs.given.take(), self.withs.shapes.dir.clone());
+        if opens {
+            self.withs.shapes.ahead = Some((TopShapes::default(), 0, None));
+            self.withs.given = Some(Rc::new(HashMap::default()));
+            self.withs.shapes.dir = dir;
+        }
+        was
+    }
+
+    pub(crate) fn items_given_ended(&mut self, was: ItemsGiven) {
+        (self.withs.shapes.ahead, self.withs.given, self.withs.shapes.dir) = (was.0, was.1, was.2);
+    }
+
+    /// `read` of a module file's item, with the shapes of the items before
+    /// it the top level's (`items_given_begun`); then the item, as `read`
+    /// made it, shaped into them for the items after.
+    pub(crate) fn items_shaped(&mut self, interner: &mut Interner, read: impl FnOnce(&mut Self, &mut Interner) -> R<Syn>) -> R<Syn> {
+        if self.withs.shapes.ahead.is_none() {
+            return read(self, interner);
+        }
+        self.ahead_swapped();
+        let r = read(self, interner);
+        self.ahead_swapped();
+        if let Ok(f) = &r {
+            self.shaped_ahead(f, None, interner);
+        }
+        r
+    }
+
+    /// A module file's item `f` expanded, with the shapes of the items
+    /// before it the top level's, where they are read (`items_given_begun`).
+    pub(crate) fn items_expanded(&mut self, f: &Syn, interner: &mut Interner) -> R<Vec<Syn>> {
+        self.ahead_swapped();
+        let r = self.expand_top(f, interner);
+        self.ahead_swapped();
+        r
+    }
+
+    /// A module file's item `f`, read, shaped for the items after, where
+    /// the shapes of its items are read (`items_given_begun`).
+    pub(crate) fn item_shaped(&mut self, f: &Syn, interner: &mut Interner) {
+        if self.withs.shapes.ahead.is_some() {
+            self.shaped_ahead(f, None, interner);
+        }
+    }
+
+    /// The directory the loads a walk reads are from, `dir`; what it was.
+    pub(crate) fn shapes_dir_set(&mut self, dir: Option<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+        std::mem::replace(&mut self.withs.shapes.dir, dir)
+    }
+
+    /// The shapes ahead made the top level's, while a form is expanded, and
+    /// back (`swap` twice).
+    pub(crate) fn ahead_swapped(&mut self) {
+        if let Some((ahead, ..)) = &mut self.withs.shapes.ahead {
+            std::mem::swap(&mut self.withs.shapes.top, ahead);
+        }
+    }
+
     /// Form `form`, a program's after expansion (a top-level form, or, a
     /// file's items, a `module` of them, `module`): each `with`, `extend`
     /// and `include` in it with its module's shape written in, `#:shape
@@ -1095,7 +1266,14 @@ impl Macros {
     fn shaped_from(&mut self, form: &Syn, top: bool, global: Global, interner: &Interner) -> R<Syn> {
         let form = unshaped(form, interner);
         let walked = self.walked(&form, top, global, interner)?;
-        for (n, ns, s) in walked.defined {
+        self.defined_kept(&form, walked.defined);
+        Ok(with_written(&form, Path::ROOT, &walked.written, interner))
+    }
+
+    /// What top-level form `form`'s definitions bind, `defined`, kept for
+    /// the forms after it.
+    fn defined_kept(&mut self, form: &Syn, defined: Vec<(Sym, Ns, Option<Rc<Shape>>)>) {
+        for (n, ns, s) in defined {
             let top = &mut self.withs.shapes.top;
             match ns {
                 Ns::Value => {
@@ -1103,7 +1281,7 @@ impl Macros {
                 }
                 Ns::Desc if s.is_none() => {
                     top.descs.insert(n, None);
-                    top.desc_forms.insert(n, Kept::new(form));
+                    top.desc_forms.insert(n, Kept::new(*form));
                 }
                 Ns::Desc => {
                     top.descs.insert(n, s);
@@ -1111,7 +1289,6 @@ impl Macros {
                 }
             }
         }
-        Ok(with_written(&form, Path::ROOT, &walked.written, interner))
     }
 
     /// Form `form`, walked: the shapes to write into it, by the path of
@@ -1190,9 +1367,13 @@ impl Macros {
             self.withs.shapes.files.insert(key, FileShape::default());
             return Ok(());
         };
-        let outer = std::mem::replace(&mut self.withs.shapes.dir, dir);
+        // Each list's head read as what a module an item opens gives binds
+        // it, of none of the top level's (`TODO.md` §341, 5).
+        let was = self.items_given_begun(true, dir);
+        self.ahead_swapped();
         let walked = self.walked(&form, false, None, interner);
-        self.withs.shapes.dir = outer;
+        self.ahead_swapped();
+        self.items_given_ended(was);
         let walked = walked.unwrap_or_default();
         // An input's value is its expression's; the module
         // `load-input-moduleof` describes, what that makes, given what it
@@ -1237,9 +1418,11 @@ impl Macros {
         let written = match self.withs.shapes.files.get(key).and_then(|f| f.written.clone()) {
             Some(w) => Rc::new(w.iter().map(|(p, s)| (p.clone(), s.map(Kept::get))).collect::<Written>()),
             None => {
-                let outer = std::mem::replace(&mut self.withs.shapes.dir, dir);
+                let was = self.items_given_begun(true, dir);
+                self.ahead_swapped();
                 let walked = self.shapes_prepared(interner).and_then(|()| self.walked(&form, false, None, interner));
-                self.withs.shapes.dir = outer;
+                self.ahead_swapped();
+                self.items_given_ended(was);
                 match walked {
                     Ok(w) => Rc::new(w.written),
                     Err(_) => return forms,

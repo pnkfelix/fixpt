@@ -37,9 +37,12 @@
 ;; forms open written in (`macros-shapes.fx`).
 (define shapes-module ((proj (load-module "fx26:macros-shapes.fx") rs re rm rc rp)))
 (import shapes-module top-shaped forms-written-in shapes-at! shapes-after! files-shaped
-        shared-shaped! shape-definition? shape-defined! sealed-written aliases-resolved)
+        shared-shaped! shape-definition? shape-defined! sealed-written aliases-resolved
+        modules-given! given-places given-on top-vals top-descs nm-leaf shared-only global-vals
+        names-find gives?
+        (type name-tree shapes))
 (define walk-module (with shapes-module walk-module))
-(import walk-module kernel-heads-written)
+(import walk-module kernel-heads-written app-heads-out)
 (define scopes-module (with walk-module scopes-module))
 (import scopes-module words-in reserved-sym? reserved-only names-among syn-defined-names top-words
         standards-in)
@@ -61,7 +64,8 @@
 (import fresh-module form-begin! fresh-scope-begin! fresh-scope-end! captor-tag file-prefix)
 (define nodes-module ((proj (load-module "fx26:macros-nodes.fx") rs re rm rc rp)))
 (define facts-module ((proj (load-module "fx26:macros-facts.fx") rs re rm rc rp)))
-(import nodes-module program-walk heads-on)
+(import nodes-module program-walk heads-on with-kernel-heads? opener? opener-in? opener-sym?
+        heads-in symbols-in written-count module-count)
 (import facts-module open)
 (import macros-module checking)
 ;; Top-level form `s` begun: its key (`form-begin!`); and what the expander
@@ -79,7 +83,7 @@
         made-syntax-taken! global-now?
         syntax-names imports-syntax? globals! global-before? macro? later-macro-site def-envs-given
         file-scope-begin! file-scope-end! source-of for-syntax? for-syntax! key-dir macro-relevant
-        relevant-after loads by-state state-at)
+        relevant-after loads by-state state-at uses-unnoted! given-taken!)
 ;; State `s` given the macros, loads and globals state `from` has, if it has
 ;; none of its own: a session's step, read in its session's state with the
 ;; types it is checked against folded in (`with-reps`), sees what the steps
@@ -321,7 +325,8 @@
            ((form-of? written 'hide) (tops-made (cdr (syn-items written ""))))
            ;; A macro its expansion defined: held to the globals, as a written
            ;; one is, its templates checked after its definitions.
-           (else (let* ((xs (expand-top pfail-at written)) (ms (made-syntax-taken!))
+           (else (let* ((xs (begin (given-for! written) (expand-top pfail-at written)))
+                        (ms (made-syntax-taken!))
                         (taken (globals-taken-now ms written)) (tops (expanded-tops xs)))
                    (append-tops tops (macro-checks ms))))))))
 (define tops-made (->* (syns-a) top-list)
@@ -350,10 +355,95 @@
         ;; Each list a kernel's word heads that a binder around it binds, an
         ;; application (`TODO.md` §341, 1), as the Rust checker's `top_syn`
         ;; makes it, after aliases and before shapes.
+        ;; A list a module opened around it gives the head of, one too
+        ;; (`given-for!`), and no form's refusal there.
         (let* ((y (aliases-resolved pfail-at (sealed-written pfail-at x) (def-envs-given)
                                     captor-tag))
-               (shaped (top-shaped (kernel-heads-written pfail-at y))))
-          (begin (files-written!) shaped)))))
+               (k (begin (given-for! y) (kernel-heads-written pfail-at y)))
+               (shaped (begin (uses-unnoted! (get app-heads-out)) (top-shaped k))))
+          (begin (files-written!) (set given-on #f) (given-taken! nil #f) shaped)))))
+;; What the modules form `x` opens give read where a list's head is
+;; (`modules-given!`, `TODO.md` §341, 5), if a macro's name or a kernel's
+;; word heads one in what one opens; else not.
+(define given-for! (->* (syn) unit)
+  (lambda (x)
+    (if (and (or (with-kernel-heads? x #f) (opens-macro? x #f)) (given-needed? x x))
+        (begin (modules-given! x) (given-taken! (get given-places) #t))
+        (begin (set given-on #f) (given-taken! nil #f)))))
+;; Whether what a module form `x` opens gives may bind a kernel's word or a
+;; macro's name heading a list in what it opens, at `s` in `x`: no, only
+;; where each such module is a name, written in `x` only where a module is,
+;; so of no binder in `x`, whose shape is known and gives none of them (a
+;; walk, `modules-given!`, saved).
+(define given-needed? (->* (syn syn) bool)
+  (lambda (x s)
+    (tagcase s
+      (lst (items d a b y) (needed-items? x items))
+      (dotted (items t d a b y) (or (needed-items? x items) (given-needed? x t)))
+      (else y #f))))
+(define needed-items? (->* (syn syns-a) bool)
+  (lambda (x items)
+    (and (not (null? items))
+         (let ((h (car items)))
+           (or (and (opener-sym? h) (> (len items) 2)
+                    (let ((hs (names-read (cdr (cdr items)))))
+                      (and (not (null? hs)) (module-may-give? x (nth items 1) hs))))
+               (needed-each? x items))))))
+(define needed-each? (->* (syn syns-a) bool)
+  (lambda (x xs) (and (not (null? xs)) (or (given-needed? x (car xs)) (needed-each? x (cdr xs))))))
+(define module-may-give? (->* (syn syn names) bool)
+  (lambda (x m hs)
+    (or (not (syn-symbol? m))
+        (not (= (written-count (syn-symbol m) x) (module-count (syn-symbol m) x)))
+        (let* ((top (names-find (syn-symbol m) (get top-vals)))
+               (sh (if (null? top)
+                       (let ((g (names-find (syn-symbol m) (get global-vals))))
+                         (if (null? g) nil (extract (car g) 2)))
+                       (extract (car top) 2))))
+          (or (null? sh) (gives-any? sh hs))))))
+(define gives-any? (->* (shapes names) bool)
+  (lambda (sh hs) (and (not (null? hs)) (or (gives? sh (car hs) #f) (gives-any? sh (cdr hs))))))
+;; The names a body `xs` may read by name: the kernel's words and macros'
+;; names heading its lists; and, if a macro's use is in it, every name
+;; written in it, any of which the use may read as a trailmark.
+(define names-read (->* (syns-a) names)
+  (lambda (xs)
+    (let ((hs (kernel-or-macro (heads-in xs nil))))
+      (if (any-macro? hs) (symbols-in xs nil) hs))))
+(define any-macro? (->* (names) bool)
+  (lambda (ns) (and (not (null? ns)) (or (macro? (car ns)) (any-macro? (cdr ns))))))
+;; Of `ns`, the kernel's words and macros' names.
+(define kernel-or-macro (->* (names) names)
+  (lambda (ns)
+    (cond ((null? ns) nil)
+          ((or (reserved-sym? (car ns)) (macro? (car ns)))
+           (cons (car ns) (kernel-or-macro (cdr ns))))
+          (else (kernel-or-macro (cdr ns))))))
+;; Whether a macro's name heads a list in what a `with`, an `extend` or an
+;; `include` in `s` opens (`inside`: in one), outside a quoted datum
+;; (`macros.rs`'s `opens_macro_heads`).
+(define opens-macro? (->* (syn bool) bool)
+  (lambda (s inside)
+    (tagcase s
+      (lst (items d a b x) (opens-macro-in? items inside))
+      (dotted (items t d a b x) (or (opens-macro-in? items inside) (opens-macro? t inside)))
+      (else y #f))))
+(define opens-macro-in? (->* (syns-a bool) bool)
+  (lambda (items inside)
+    (and (not (null? items))
+     (let ((h (car items)))
+      (and (not (and (syn-symbol? h) (string=? (syn-name h) "quote")))
+           (or (and inside (syn-symbol? h) (macro? (syn-symbol h)))
+               (opens-each? items inside
+                            (and (syn-symbol? h)
+                                 (or (string=? (syn-name h) "with") (string=? (syn-name h) "extend")
+                                     (string=? (syn-name h) "include")))
+                            0)))))))
+(define opens-each? (->* (syns-a bool bool int) bool)
+  (lambda (xs inside opens k)
+    (and (not (null? xs))
+         (or (opens-macro? (car xs) (or inside (and opens (>= k 2))))
+             (opens-each? (cdr xs) inside opens (+ k 1))))))
 ;; The hidden globals of the files loaded, `ts`, each noted with its file's
 ;; shape (`shared-shaped!`), for the forms after: its definition is made,
 ;; not read, so is not shaped as forms are.
@@ -672,6 +762,7 @@
         (let* ((saved (file-scope-begin!))
                (named (fresh-scope-begin! (file-prefix (extract f 7) #f)))
                (outer-words (get own-words))
+               (fgiven (file-given-begun! (extract f 5)))
                (loads (begin (set own-loads nil) (set own-params nil) (set own-hidden #f)
                              (set own-words nil)
                              (set raw-kept (cons (tuple (extract f 2) (extract f 5))
@@ -679,7 +770,7 @@
                (r (prompt parse-tag (begin (set own-out (own-each (extract f 5))) (p-ok nil))
                           (lambda ((r presult)) r)))
                (ended (begin (fresh-scope-end! named) (file-scope-end! saved)
-                             (set own-words outer-words))))
+                             (set own-words outer-words) (file-given-ended! fgiven))))
           (tagcase r
             ;; Its forms as read, which its shape is found from; the
             ;; error said where it is loaded (`parse-load-file`).
@@ -703,10 +794,12 @@
 (define words-headed (->* (loaded-file) loaded-file)
   (lambda (f)
     (if (or (<= (extract f 2) 0) (extract f 8)
-            (not (or (any-defines-word? (extract f 5)) (any-standards? (extract f 5)))))
+            (not (or (any-defines-word? (extract f 5)) (any-standards? (extract f 5))
+                     (any-with-heads? (extract f 5)))))
         f
-        (let* ((outer (get own-words)) (xs (begin (set own-words nil) (headed-each (extract f 5)))))
-          (begin (set own-words outer)
+        (let* ((outer (get own-words)) (fgiven (file-given-begun! (extract f 5)))
+               (xs (begin (set own-words nil) (headed-each (extract f 5)))))
+          (begin (set own-words outer) (file-given-ended! fgiven)
                  (product (1 (extract f 1)) (2 (extract f 2)) (3 (extract f 3)) (4 (extract f 4))
                           (5 xs) (6 (extract f 6)) (7 (extract f 7)) (8 (extract f 8))))))))
 (define headed-each (->* (syns-a) syns-a)
@@ -725,6 +818,11 @@
   (lambda (xs)
     (and (not (null? xs))
          (or (not (null? (standards-in (car xs) nil))) (any-standards? (cdr xs))))))
+;; Whether a kernel's word heads a list in what a `with` in an item of `xs`
+;; opens (`TODO.md` §341, 5).
+(define any-with-heads? (->* (syns-a) bool)
+  (lambda (xs)
+    (and (not (null? xs)) (or (with-kernel-heads? (car xs) #f) (any-with-heads? (cdr xs))))))
 ;; Whether an item of `xs`, or of a `hide` of them, defines a kernel's word.
 (define any-defines-word? (->* (syns-a) bool)
   (lambda (xs)
@@ -808,6 +906,7 @@
                                       (list (mk-list (cons (car items) inner)
                                                      (syn-start x) (syn-end x))))))
                             (else (begin (set top-words (names-among (words-in x) (get own-words)))
+                                         (if (get file-opens) (given-for! x) #u)
                                          (own-expanded (expand-top pfail-at x))))))))
           (append made (own-each (cdr xs)))))))
 (define own-expanded (->* (syns-a) syns-a)
@@ -825,10 +924,39 @@
 (define own-headed (->* (syn) syn)
   (lambda (x)
     (let ((y (begin (set top-words (names-among (words-in x) (get own-words)))
+                    (if (get file-opens) (given-for! x) #u)
                     (kernel-heads-written pfail-at x))))
       (begin (set own-words (append (reserved-only (syn-defined-names y))
                                     (get own-words)))
+             (if (get file-opens) (item-shaped! y) #u)
              y))))
+;; A module file's items read in order (`Macros::items_given_begun`,
+;; `TODO.md` §341, 5): if one opens a module (`file-opens`), what each module
+;; opened gives read from the shapes of the items before it, none of the
+;; program's, each item shaped once read (`item-shaped!`); the program's
+;; put back after (`file-given-ended!`).
+(define file-opens (ref bool rs) (new #f))
+(define file-given-begun! (->* (syns-a) (tupleof name-tree name-tree bool))
+  (lambda (xs)
+    (let ((was (tuple (get top-vals) (get top-descs) (get file-opens))))
+      (begin (set file-opens (opener-in? xs))
+             (if (get file-opens)
+                 (begin (set top-vals (shared-only (get top-vals) (nm-leaf)))
+                        (set top-descs (nm-leaf)))
+                 #u)
+             was))))
+(define file-given-ended! (->* ((tupleof name-tree name-tree bool)) unit)
+  (lambda (was)
+    (begin (set top-vals (extract was 1)) (set top-descs (extract was 2))
+           (set file-opens (extract was 3)))))
+;; Item `y`, read, shaped for the items after; no form's refusal at a head
+;; read as what a module gives.
+(define item-shaped! (->* (syn) unit)
+  (lambda (y)
+    (begin (uses-unnoted! (get app-heads-out))
+           (let ((shaped (top-shaped y))) #u)
+           (set given-on #f)
+           (given-taken! nil #f))))
 
 ;; The entry point: a program's forms, as read, read with `keys` (the mode,
 ;; the session's state, the checker's switches: `parser-types.fx`), to
@@ -843,6 +971,10 @@
     (let* ((t (walk-of keys)) (base (walk-count t)))
       (begin (shared-reset!)
              (macros-at! (walk-state t))
+             ;; The loads' files given the shaper first: what a module an
+             ;; item opens gives is read as the files' items are read
+             ;; (`file-given-begun!`, `TODO.md` §341, 5).
+             (shapes-at! (walk-state t) (get loaded))
              (loaded-own-expanded!)
              (shapes-at! (walk-state t) (get loaded))
              (set files-shaped-count -1)

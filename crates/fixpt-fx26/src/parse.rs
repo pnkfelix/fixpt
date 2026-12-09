@@ -4210,8 +4210,13 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             }
         } else {
             self.module_parameters(&forms).and_then(|(params, rest)| {
-                let rest = self.items_heads_written(rest, &mut fixpt_hash::HashSet::default())?;
-                Ok((params, self.parse_module_in(&rest)?))
+                // What a module an item opens gives read from the items
+                // before it (`TODO.md` §341, 5).
+                let opens = rest.iter().any(|f| crate::macros::opens_word_heads(f, &self.interner));
+                let was = self.macros.items_given_begun(opens, self.base_dir.clone());
+                let rest = self.items_heads_written(rest, &mut fixpt_hash::HashSet::default());
+                self.macros.items_given_ended(was);
+                Ok((params, self.parse_module_in(&rest?)?))
             })
         };
         self.base_dir = outer_dir;
@@ -4406,7 +4411,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             seen.extend(crate::macros::bound_standards_written(f, &interner));
             let here: fixpt_hash::HashSet<Sym> = seen.into_iter().filter(|w| defined.contains(w)).collect();
             let outer = std::mem::replace(&mut self.macros.withs.top_words, here);
-            let r = self.macros.kernel_heads_written(f, &mut interner);
+            let r = self.macros.items_shaped(&mut interner, |m, i| m.kernel_heads_written(f, i));
             self.macros.withs.top_words = outer;
             self.interner = interner;
             let f = r?;

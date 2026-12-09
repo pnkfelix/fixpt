@@ -10,8 +10,7 @@
 ;;; (`parse-tops`); how it fails is the parser's (`fails`).
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
-;; Signatures inferred (`macros-solve.fx`, on `macros-infer.fx`), which
-;; loads the rest.
+;; Signatures inferred (`macros-solve.fx`, on `macros-infer.fx`), which loads the rest.
 (define procedural-module ((proj (load-module "fx26:macros-procedural.fx") rs re rm rc rp)))
 (define solve-module (with procedural-module solve-module))
 (define infer-module (with solve-module infer-module))
@@ -22,7 +21,7 @@
 (define align-module (with files-module align-module))
 (define nodes-module (with align-module nodes-module))
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
-        use-bound with-kernel-heads?)
+        use-bound with-kernel-heads? given-places given-on (type given))
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
@@ -38,7 +37,8 @@
 (import match-module bound-of matched pattern-names list-items odd-length nth-name nth-list marks-of
         len-ints addr-under? ints=? all-ints? ints-prefix (type binds))
 (import scopes-module walk placed evaluate levels-of binder-of aligned-heads uses-found names-macro?
-        uses-in uses-past list-at rebuilt at-place at-places part-here pt-use pt-path (type uses))
+        uses-in uses-past list-at rebuilt at-place at-places part-here pt-use pt-path pt-app
+        (type uses))
 (import align-module defined macro-of macro? makes-defns? makes-top-defns? makes-desc? nodes-reset!
         align node-export node-imports node-syn node-path node-core node-kids pvar-of pvar? nnodes
         act-rename act-alias seq-depths def-env-top env-empty env-levels
@@ -50,6 +50,7 @@
               atms kids contracts holes))
 (import exports-module exports-of exports=? shown-exports nested-binders unsaid-nested
         drivers-of renames-under with-uses with-uses-given note-projection note-uses path-written
+        uses-unnoted!
         binder-depths depth-of repeated-ref heads-done (type exported nested depths))
 (import solve-module infer sig-shown by-clauses)
 (import procedural-module procedural-of procedural-form define-procedural expand-procedural
@@ -79,8 +80,7 @@
 ;; file's scope if `file` has one: its pattern fits the signature, each of
 ;; the pattern's variables is placed in the template where the signature
 ;; says what is in scope there, and a reference to a pattern's binder is
-;; where no other pattern binder may shadow it. `lits`, its `syntax-rules`'
-;; literals.
+;; where no other pattern binder may shadow it. `lits`, its `syntax-rules`' literals.
 (define check-clause (->* (fails syn sty int syns-a names scopes symbol) clause)
   (lambda (fail c sig defn poly lits file name)
     (let ((two (proper c)))
@@ -160,8 +160,7 @@
 ;; What pattern variable `at` is, as the walk found it (`f`).
 ;; The template, an expression or definitions (`defn`), aligned with the
 ;; kernel's forms' signatures and the macros', its pattern variables placed
-;; by the rules, and what is done to each of its names where it is
-;; transcribed.
+;; by the rules, and what is done to each of its names where it is transcribed.
 (define template-actions
   (->* (fails pvars syn int (listof exported acyclic) scopes) actions)
   (lambda (fail ps template defn declared file)
@@ -544,6 +543,11 @@
 
 ;;; ------------------------------------------------------------ expanding
 
+;; What the modules the form being expanded opens give, its reader's
+;; (`macros-shapes.fx`'s `modules-given!`), read where a use's head is.
+(define given-taken! (->* (given bool) unit)
+  (lambda (g on) (begin (set given-places g) (set given-on on))))
+
 ;; Each expansion made, the last first: its number, its macro's name, where
 ;; its use is, and whether its clause was checked once (`Expansion::typed`);
 ;; `syn-expansion` says which made a part.
@@ -596,8 +600,7 @@
                        (at-places (expand-defn fail form) (syn-start form) (syn-end form)))))
           (list (expand fail form))))))
 ;; `s`, where a definition is: a use of a macro that makes definitions, what
-;; it makes; a `begin`, each of its; a definition, as `expand-in` expands
-;; it.
+;; it makes; a `begin`, each of its; a definition, as `expand-in` expands it.
 (define expand-defn (->* (fails syn) syns-a)
   (lambda (fail s)
     (let* ((items (list-items s)) (hd (if (null? items) s (car items)))
@@ -642,7 +645,12 @@
         ((not (null? (part-here us)))
          (tagcase (car (part-here us))
            (pt-use (bound) (expand-one fail s (syn-symbol hd) bound withs))
-           (pt-path (d) (path-written fail s d))))
+           (pt-path (d) (path-written fail s d))
+           ;; A macro's name read as an application (`macros.rs`'s `Part::App`).
+           (pt-app ()
+             (rebuilt s (cons (mk-symbol "%app" (syn-start hd) (syn-end hd))
+                              (expand-items fail items 0 us #f s withs))
+                      (expand-tail fail s (len items) us withs)))))
         ((null? items) s)
         ((string=? head "quote") s)
         ;; A definition of a macro's name: refused, as a form's is.

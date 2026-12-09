@@ -352,3 +352,47 @@ questions, answered". What I decided within them:
     `(lib::if …)`. A head under a local binder of the word inside such a
     `with` is noted too and so refused, a conservative refusal I did not
     narrow (the walk that would know it is not the one that notes).
+
+## Step 5, part A: a `with` of known shape binds (TODO.md §341; 2026-12-09)
+
+50. **The shapes' own walk answers what a module gives**, on the walk's
+    nodes (Rust), or by the place of the module's expression (FX-26, whose
+    shaper loads after the scope reading and has its own module instances:
+    the table is handed to the expander's instance by `given-taken!`).
+    Two mechanisms with the same answers; the FX-26 one keyed by place
+    because a procedure in a ref needs its effect written out.
+
+51. **A program's earlier forms are shaped ahead of their check** in Rust
+    (it expands a whole program before checking any form), only when a
+    form has a macro's name heading a list in a module's body. Kernel
+    words need none: their rewrite runs at `top_syn`, after the forms
+    before were checked.
+
+52. **A module file's items see only the files the program loaded**
+    (`%shared:` entries) of the program's top level, besides the items
+    before them; a name of the program's is never a module file's.
+
+53. **A macro's name read as an application is written `(%app name …)`**,
+    as kernel words already were; needed so the "used before the file
+    defines it" check does not take it for a use, and harmless elsewhere.
+
+54. **`alpha_renamed` writes a template's kernel word in a `with`'s body
+    as `#%fx::w`.** The scopes test prints renamed programs as text, and a
+    template's `if` under `(with lib …)` would otherwise read back as
+    `lib`'s.
+
+55. **FX-26's extra walk is skipped by a conservative syntactic test**
+    (`given-needed?`): only where every opened module is a name written
+    nowhere else in the form, of known shape, giving none of the names
+    its body may read by name (the kernel's words and macros' names at
+    its heads; every name in it, if a macro's use is there, as a use may
+    read any as a trailmark: found by `rust_compiler`, `else` read as the
+    trailmark where `lib` gave it).
+    It took Kayak's stage 0 from +15% to +3.5%. Making Rust lazy the same
+    way was tried and dropped: a body like `(if 1 2 3)` gives the walk
+    nothing to find inside the `with`, so the module is never asked.
+
+56. **Pre-existing bugs fixed on the way** (module files): items with
+    `#:relied` already written were never walked by the kernel rewrite;
+    the used-before check read `#:relied` records as uses; FX-26 read
+    module files before the shaper had the loads' files.

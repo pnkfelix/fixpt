@@ -963,11 +963,21 @@
                                          "defines it")
                                         (car xs))
                                  #u)
-                             (used items ms)))
+                             (used (unrelied items) ms)))
                          (else y #u))
                        (used (cdr xs) ms))))))
       (let ((ms (names-of forms nil)))
         (if (null? ms) forms (let ((k (kept forms))) (begin (used k ms) k)))))))
+;; Items `xs` without what the shapes wrote of a module (`#:relied …`), no use
+;; (`macros-walk.fx`'s `unshaped`).
+(define unrelied (->* (syns-a) syns-a)
+  (lambda (xs)
+    (if (and (> (len xs) 3)
+             (tagcase (nth xs 2)
+               (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) 'relied)))
+               (else y #f)))
+        (cons (car xs) (cons (nth xs 1) (cdr (cdr (cdr (cdr xs))))))
+        xs)))
 (define name-in? (->* (symbol (listof symbol acyclic)) bool)
   (lambda (n ns) (and (not (null? ns)) (or (symbol=? n (car ns)) (name-in? n (cdr ns))))))
 ;; The names a `define-syntax-rec`'s members `ms` define.

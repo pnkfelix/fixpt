@@ -195,6 +195,22 @@
                                       (syn-start hd) (syn-end hd) 0)
                                (get with-uses)))
           (note-uses n hd (cdr withs))))))
+;; The notes of uses at the places `hs` dropped: heads of lists read as
+;; applications, as a module opened around them gives the word
+;; (`macros-walk.fx`'s `app-heads-out`, `TODO.md` §341, 5), no form's.
+(define uses-unnoted! (->* ((listof (tupleof int int) acyclic)) unit)
+  (lambda (hs) (if (null? hs) #u (set with-uses (uses-without (get with-uses) hs)))))
+(define uses-without (->* (uses (listof (tupleof int int) acyclic)) uses)
+  (lambda (us hs)
+    (cond ((null? us) nil)
+          ((and (= (extract (car us) 6) 0) (place-in? (extract (car us) 4) (extract (car us) 5) hs))
+           (uses-without (cdr us) hs))
+          (else (cons (car us) (uses-without (cdr us) hs))))))
+(define place-in? (->* (int int (listof (tupleof int int) acyclic)) bool)
+  (lambda (a b hs)
+    (and (not (null? hs))
+         (or (and (= a (extract (car hs) 1)) (= b (extract (car hs) 2)))
+             (place-in? a b (cdr hs))))))
 ;; Path `s`, `a::b::c`, a symbol, where a value is (a description, if `d`):
 ;; `(with (with a b) c)`, or `(select (with a b) c)` (`TODO.md` §296), each
 ;; `with` at the part of `s` it reads and noted (2, its path to its name for

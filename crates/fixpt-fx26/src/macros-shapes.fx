@@ -16,22 +16,24 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted (type syn))
 (import parser-module parse-tag p-ok p-err syn-symbol? syn-symbol syn-name mk-symbol mk-list len nth
-        syn-string? syn-string syn-datums (type syns-a presult loaded-file loaded-files)
-        (effect parses))
+        syn-string? syn-string syn-datums syn-start syn-end syn-expansion
+        (type syns-a names presult loaded-file loaded-files) (effect parses))
 (import types-module proper-items fail-at name-in? (type fails addr atms))
 (import align-module node-export node-imports node-syn node-kids node-path nnodes program-walk
         lv-rib lv-shape
         k-binder k-ref k-form atm-lit lv-earlier def-env-top
         env-any-shape? env-lookup binder-name
         (type levels found def-env def-envs env))
-(import walk-module walked pfail-walk walked-out show-renamed falses addr=?)
+(import walk-module walked pfail-walk walked-out show-renamed falses addr=? unshaped unshaped-items)
+(define nodes-module (with align-module nodes-module))
+(import nodes-module given-places given-on (type given))
 (import shaper-module asked-of binder-shape elem exp-shape exported file-given-at file-key
         file-shape-keyed file-shapes files-given form-node? head-of head-is? head-sym no-head
         inputs-at input-key?
         load-input-at? members-onto member-shape
         name-in-list? resolve result-of sh-fun sh-fun-of sh-module shaper-begin! shapes-reset!
-        shaping-top top-descs top-vals names-with names-onto names-empty? nm-leaf
-        globals-given! binder-named
+        shaping-top top-descs top-vals names-with names-onto names-empty? nm-leaf nm-node
+        globals-given! binder-named global-vals names-find gives?
         (type asked file-shape shapes members name-tree))
 
 ;;; ------------------------------------------------------------ a form's shapes written
@@ -55,6 +57,45 @@
           (if top
               (begin (defined-kept fail root form) (tuple (with-written form written) nil))
               (tuple (with-written form written) (exp-shape fail root))))))))
+;; What each module form `x` opens gives, by its expression's place, where
+;; the program wrote it and its shape is known (`given-places`,
+;; `macros-words.fx`; `Aligner::modules_given`, `TODO.md` §341, 5): read
+;; where a list's head is, from here on (`given-on`). None where `x` does
+;; not walk.
+(define modules-given! (->* (syn) unit)
+  (lambda (x)
+    (begin
+      (set given-on #f)
+      (set given-places nil)
+      (files-shaped! x)
+      (prompt parse-tag
+              (let ((w (walked pfail-walk (unshaped x) #t)))
+                (begin (set shaping-top #t) (shaper-begin! (extract w 1) (extract w 2))
+                       (set given-places (given-each pfail-walk 0 (get nnodes) nil))
+                       (p-ok nil)))
+              (lambda ((r presult)) r))
+      (set program-walk #f)
+      (set given-on #t))))
+(define given-each (->* (fails int int given) given)
+  (lambda (fail k n out)
+    (if (= k n)
+        out
+        (given-each fail (+ k 1) n
+          (let ((s (node-syn k)) (m (elem k 1)))
+            (if (and (form-node? k) (opens? s) (not (toplevel-or-fx? s)) (>= m 0)
+                     (= (syn-expansion (node-syn m)) 0))
+                (let ((sh (exp-shape fail m)))
+                  (if (null? sh)
+                      out
+                      (tagcase (car sh)
+                        (sh-module (vs ds)
+                          (cons (tuple (syn-start (node-syn m)) (syn-end (node-syn m))
+                                       (member-names vs))
+                                out))
+                        (else y out))))
+                out))))))
+(define member-names (->* (members) names)
+  (lambda (ms) (if (null? ms) nil (cons (extract (car ms) 1) (member-names (cdr ms))))))
 ;; Every reference that reaches a module's names asks the module.
 (define asked-all (->* (fails found) unit)
   (lambda (fail fs)
@@ -387,41 +428,6 @@
         (begin
           (set program-walk #f)
           (tagcase r (p-err (why a b) x) (else y (extract (get file-out) 1)))))))))
-;; `s` without what was written into it of the modules it opens (`#:relied
-;; …`), as it was expanded: what a walk reads, whatever a program wrote
-;; (`macros/shapes.rs`'s `unshaped`). Itself if nothing was.
-(define unshaped (->* (syn) syn)
-  (lambda (s) (if (relied-in? s) (unshaped-in s) s)))
-(define relied-in? (->* (syn) bool)
-  (lambda (s)
-    (tagcase s
-      (lst (items d a b x) (or (relied-at-2? items) (any-relied? items)))
-      (dotted (items t d a b x) (or (relied-at-2? items) (any-relied? items) (relied-in? t)))
-      (else y #f))))
-(define any-relied? (->* (syns-a) bool)
-  (lambda (xs) (and (not (null? xs)) (or (relied-in? (car xs)) (any-relied? (cdr xs))))))
-(define relied-at-2? (->* (syns-a) bool)
-  (lambda (xs)
-    (and (> (len xs) 2)
-         (tagcase (nth xs 2)
-           (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) 'relied)))
-           (else y #f)))))
-(define unshaped-in (->* (syn) syn)
-  (lambda (s)
-    (tagcase s
-      (lst (items d a b x)
-        (let ((xs (unshaped-items (if (relied-at-2? items) (cut-record items) items))))
-          (lst xs (syn-datums xs) a b x)))
-      (dotted (items t d a b x)
-        (let ((xs (unshaped-items (if (relied-at-2? items) (cut-record items) items))))
-          (dotted xs (unshaped t) (syn-datums xs) a b x)))
-      (else y s))))
-(define unshaped-items (->* (syns-a) syns-a)
-  (lambda (xs) (if (null? xs) nil (cons (unshaped (car xs)) (unshaped-items (cdr xs))))))
-;; `xs` without its third and fourth, a record's keyword and what follows.
-(define cut-record (->* (syns-a) syns-a)
-  (lambda (xs)
-    (cons (car xs) (cons (nth xs 1) (if (> (len xs) 3) (cdr (cdr (cdr (cdr xs)))) nil)))))
 ;; Files `fs` (`parser-loads.fx`'s), each with its forms as its shape wrote
 ;; them, where it was shaped: what the parser reads of a load.
 (define forms-written-in (->* (loaded-files) loaded-files)
@@ -562,6 +568,19 @@
 ;; Hidden global `n`, `%shared:key`, defined as its file's module: its
 ;; shape the file's, for the forms after (as the Rust checker finds it from
 ;; its type), whose own parses forget the files'.
+;; Of tree `t`, onto `out`, the hidden globals of files loaded,
+;; `%shared:key`: a module file's items read alone, their top level's own,
+;; reach the files the program loaded through them (`load-shape`).
+(define shared-only (->* (name-tree name-tree) name-tree)
+  (lambda (t out)
+    (tagcase t
+      (nm-node (h n s l r)
+        (shared-only r (shared-only l (if (shared-name? n) (names-with out n s) out))))
+      (else y out))))
+(define shared-name? (->* (symbol) bool)
+  (lambda (n)
+    (let ((s (symbol->string n)))
+      (and (> (string-length s) 8) (string=? (substring s 0 8) "%shared:")))))
 (define shared-shaped! (->* (symbol) unit)
   (lambda (n)
     (let* ((name (symbol->string n))
