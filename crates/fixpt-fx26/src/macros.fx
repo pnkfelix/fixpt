@@ -59,11 +59,11 @@
         source-key source-of sources-made alias alias-base respanned in-expansion use-entered?
         use-left! frame-selected (type phase1-state)
         chain-begun! checked-uses trust-if! use-aligned! procedural-expanded made-syntax-reset!
-        made-syntax-add! made-syntax-count made-syntax-taken! syntax-held)
+        made-syntax-add! made-syntax-count made-syntax-taken! syntax-held alias-defined!)
 (import infer-module (type unsigned unsigneds))
 (import files-module written-of signature-of written-names literals-said binder-names names-any?
         said-fail signed-each syntax-names trailmark-form define-trailmark hide-marks!
-        syntax-type-form define-syntax-type
+        syntax-type-form define-syntax-type alias-form? aliased? alias-use
         (type written writtens signed signed-opt))
 (import files-module proper name-in? defines-syntax? for-syntax? head-name load-path without-load
         load-of internal-of
@@ -135,12 +135,10 @@
                       rest)))))))
 (define expr-kind? (->* (sty) bool)
   (lambda (t) (= ((with types-module kind-of) t) 0)))
-;; The pattern, aligned with the signature: each variable's type and
-;; declared environment. A macro that makes definitions (`defn`) has no
-;; typed parts: what each use defines is checked where it is. And what
-;; such a macro's uses define, if its signature says (`(macro (export σ β)
-;; defn)`), in a list of one: what a template using it sees, and what its
-;; own template is held to.
+;; The pattern, aligned with the signature: each variable's type and declared environment. A macro
+;; that makes definitions (`defn`) has no typed parts: what each use defines is checked where it is.
+;; And what such a macro's uses define, if its signature says (`(macro (export σ β) defn)`), in a
+;; list of one: what a template using it sees, and what its own template is held to.
 (define pattern-vars (->* (fails sty syn int names) (tupleof pvars (listof exported acyclic)))
   (lambda (fail sig pattern defn lits)
     (begin
@@ -363,7 +361,8 @@
     (let* ((before (get defined))
            (undo (lambda ((m string) (a int) (b int))
                    (begin (set defined before) (fail m a b)))))
-      (cond ((not (null? (trailmark-form form))) (define-trailmark fail form))
+      (cond ((alias-form? form) (alias-defined! fail form))
+            ((not (null? (trailmark-form form))) (define-trailmark fail form))
             ((not (null? (syntax-type-form form))) (define-syntax-type fail form))
             ((null? (procedural-form form))
              (define-written undo (written-of undo form) file before))
@@ -490,15 +489,13 @@
 ;;; ------------------------------------------------------------ the session
 
 (define loads (ref load-defs rs) (new nil))
-;; The macros defined after each form, and the load definitions, by the
-;; session's state the form left (`form-reading`), which folds in every
-;; form before it: so what a form is read with is what its state says, for
-;; a program begun in the standard environment's (none), an entry in a
-;; session's, or anything read again (`typed-macros.md`, the port's
-;; decision 3). Only where there are some.
-;; And the globals defined, which no macro may be named (`globals`).
-;; And the forms' keys' hashes, so that a program begun in the standard
-;; environment's state names as the Rust expander, begun anew, does.
+;; The macros defined after each form, and the load definitions, by the session's state the form
+;; left (`form-reading`), which folds in every form before it: so what a form is read with is what
+;; its state says, for a program begun in the standard environment's (none), an entry in a
+;; session's, or anything read again (`typed-macros.md`, the port's decision 3). Only where there
+;; are some. And the globals defined, which no macro may be named (`globals`). And the forms' keys'
+;; hashes, so that a program begun in the standard environment's state names as the Rust expander,
+;; begun anew, does.
 (define fresh-module (with procedural-module fresh-module))
 (import fresh-module fresh-tag expansion-begun! seen-now seen! module-named (type seen-keys))
 (define-type by-states
@@ -720,14 +717,17 @@
            (shown (symbol->string name))
            (in-use (lambda ((msg string) (a int) (b int))
                      (fail (string-append "a use of `" shown "`: " msg) a b))))
-      (if (not (null? (procedural-of name)))
+      (cond
+        ((aliased? m) (alias-use s m))
+        ((not (null? (procedural-of name)))
           (let ((made (record-expansion name s #f)))
             (begin (def-env! made (extract (car (procedural-of name)) 3))
-                   (procedural-expanded fail name s made)))
+                   (procedural-expanded fail name s made))))
+        (else
           (begin
             (nodes-reset!)
             (use-aligned! in-use s (extract m 1) operands)
-            (first-match fail name s operands (extract m 2)))))))
+            (first-match fail name s operands (extract m 2))))))))
 ;; The pattern variables of `ps` that are names (`bvar`, `dvar`, `id`),
 ;; which match a name alone (a `label` may be a keyword).
 (define name-pvars (->* (pvars) names)

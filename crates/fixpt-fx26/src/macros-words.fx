@@ -41,19 +41,44 @@
                     (if (and (not (null? inner)) (syn-symbol? (car inner)))
                         (list (car inner))
                         nil)))))))
-;; Whether member `m` writes word `w` where `clause-word` finds it.
-(define reads-word? (->* (sty symbol bool) bool)
-  (lambda (m w at-head)
+;; Whether member `m` writes word `w`, bound to trailmark `wm` (0 if none),
+;; where `clause-word` finds it.
+(define reads-word? (->* (sty symbol int bool) bool)
+  (lambda (m w wm at-head)
     (tagcase (unfold m)
-      (s-union (ms) (any-reads-word? ms w at-head))
+      (s-union (ms) (any-reads-word? ms w wm at-head))
       (s-pair (a d) (if at-head
-                        (tagcase (unfold a) (s-literal (n) (symbol=? n w)) (else y #f))
-                        (reads-word? a w #t)))
+                        (tagcase (unfold a) (s-literal (n) (lit-named? w wm n)) (else y #f))
+                        (reads-word? a w wm #t)))
       (else y #f))))
-(define any-reads-word? (->* (stys symbol bool) bool)
-  (lambda (ms w at-head)
+(define any-reads-word? (->* (stys symbol int bool) bool)
+  (lambda (ms w wm at-head)
     (and (not (null? ms))
-         (or (reads-word? (car ms) w at-head) (any-reads-word? (cdr ms) w at-head)))))
+         (or (reads-word? (car ms) w wm at-head) (any-reads-word? (cdr ms) w wm at-head)))))
+;; The standard trailmark a kernel's form reads by its word `x`: `else` 1,
+;; `=>` 2; else 0.
+(define std-mark (->* (symbol) int)
+  (lambda (x) (cond ((symbol=? x 'else) 1) ((symbol=? x '=>) 2) (else 0))))
+;; Whether name `n`, bound to trailmark `m` (0 if none), is the word `x` a
+;; kernel's form reads (`macros.rs`'s `literal_named`, `TODO.md` §341, 5,
+;; B): by its spelling, as the parsers read it; or by its binding where `x`
+;; is a standard trailmark, so an alias of `else` is `else`.
+(define lit-named? (->* (symbol int symbol) bool)
+  (lambda (n m x) (or (symbol=? n x) (and (> m 0) (= m (std-mark x))))))
+;; Whether `n`, bound to trailmark `m`, is no kernel's word but an alias of
+;; one a form reads, `else`: read by its scope as the word is
+;; (`macros.rs`'s `literal_alias`).
+(define alias-mark? (->* (symbol int) bool)
+  (lambda (n m) (and (> m 0) (< m 3) (not (reserved-sym? n)))))
+;; The kernel's form a macro's entry stands for, of its poly binders `poly`
+;; and its clauses' count `k`: an alias's, `(define-syntax my-if #%fx::if)`,
+;; whose entry has no clauses and the one binder `#%fx::if`; else ""
+;; (`macros.rs`'s `Macro::kernel`, `TODO.md` §341, 5, B).
+(define alias-word (->* (syns-a int) string)
+  (lambda (poly k)
+    (if (and (= k 0) (= (len poly) 1) (syn-symbol? (car poly)) (fx-path? (car poly)))
+        (fx-word (syn-name (car poly)))
+        "")))
 ;; Whether a trailmark fits as a binder or an expression: in a use or a
 ;; template, but not where a union's members are told apart.
 (define strict-marks (ref bool rs) (new #f))

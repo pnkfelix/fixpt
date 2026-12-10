@@ -24,17 +24,14 @@
         syntax-types
         seq-elem seq-cage? peel ellipsis? ellipsis-of type-form? syntax-entry?
         (type fails addr entries ring rings bind sty stys named hole atm atms marked typed-marks))
-;; The environments the walk resolves names in (`macros-env-types.fx`): their
-;; levels, and one implementation of them, whose `env` is abstract outside
-;; it (`define-generative`), so that nothing here depends on how it keeps
-;; them. The `load-module` below chooses it: `macros-env-indexed.fx`, or
-;; `macros-env-list.fx`, which it is held to. Each gives the same
-;; operations: none, `env-empty`; `ls`, innermost first, inside `e`,
-;; `(env-within e ls name)`; what binds name `n` (a description's if `d`),
-;; looked for from place `from` (0, else a `next` of `env-lookup`'s), the
-;; first binder in the order of its levels and of each level's atoms;
-;; whether a module's names are among its levels; its levels, innermost
-;; first, for what compares them by place (a template's checks).
+;; The environments the walk resolves names in (`macros-env-types.fx`): their levels, and one
+;; implementation of them, whose `env` is abstract outside it (`define-generative`), so that nothing
+;; here depends on how it keeps them. The `load-module` below chooses it: `macros-env-indexed.fx`,
+;; or `macros-env-list.fx`, which it is held to. Each gives the same operations: none, `env-empty`;
+;; `ls`, innermost first, inside `e`, `(env-within e ls name)`; what binds name `n` (a description's
+;; if `d`), looked for from place `from` (0, else a `next` of `env-lookup`'s), the first binder in
+;; the order of its levels and of each level's atoms; whether a module's names are among its levels;
+;; its levels, innermost first, for what compares them by place (a template's checks).
 (define env-types ((proj (load-module "fx26:macros-env-types.fx") rs re rm rc rp)))
 (import env-types lv-rib lv-cage lv-earlier lv-shape (type level levels namer looked))
 (define env-impl ((proj (load-module "fx26:macros-env-indexed.fx") rs re rm rc rp)))
@@ -43,7 +40,7 @@
 (import words-module fx-word fx-path? kernel-word clause-word any-reads-word? strict-marks
         mark-lenient? use-bound shadowed? shadow-said? module-bound? standards-in
         quoting? with-kernel-heads? given-places given-on gives-at? with-words-on opener? opener-in?
-        opener-sym? heads-in symbols-in written-count module-count (type given))
+        opener-sym? heads-in symbols-in written-count module-count lit-named? (type given))
 (define-type env (select env-impl env))
 (import env-impl env-empty env-within env-lookup env-any-shape? env-levels)
 
@@ -67,18 +64,15 @@
   ;; A trailmark of a file's a template writes: the name the importer has it by.
   (act-mark symbol))
 (define-type actions (listof (tupleof addr action) acyclic))
-;; Where a macro is defined, what its expansions' aliases are read in
-;; (`macros/hygiene.rs`'s `DefEnv`), by its kind: the top level (0); a file
-;; as its importer has it (1), its hidden global `%shared:key` and the
-;; values its module shows (its other names the standard environment's); or
-;; a module file's items, as its own macros see them (2); or a file as an
-;; importer of an instance of it has it (3), the instance's name in place of
-;; `%shared:key`, which a binder at a use is kept from capturing. Then each
-;; of the file's macros' names and the name the importer has it by; and its
-;; frame (`TODO.md` §300), its name and the values it holds, which a name it
-;; does not show reaches before the standard environment's (`'-` and none,
-;; if it has none). A type of its structure, the same in each instance of
-;; the expander's files (`macros.fx`'s `def-envs`).
+;; Where a macro is defined, what its expansions' aliases are read in (`macros/hygiene.rs`'s
+;; `DefEnv`), by its kind: the top level (0); a file as its importer has it (1), its hidden global
+;; `%shared:key` and the values its module shows (its other names the standard environment's); or a
+;; module file's items, as its own macros see them (2); or a file as an importer of an instance of
+;; it has it (3), the instance's name in place of `%shared:key`, which a binder at a use is kept
+;; from capturing. Then each of the file's macros' names and the name the importer has it by; and
+;; its frame (`TODO.md` §300), its name and the values it holds, which a name it does not show
+;; reaches before the standard environment's (`'-` and none, if it has none). A type of its
+;; structure, the same in each instance of the expander's files (`macros.fx`'s `def-envs`).
 (define-type def-env
   (tupleof int symbol names (listof (tupleof symbol symbol) acyclic) symbol names
            names))
@@ -436,15 +430,18 @@
 ;; read by its scope, a clause of another shape where it is bound
 ;; (`scoped-apps`); and a refusal, of one of no other shape (`macros.rs`'s
 ;; `Scoped::words_at`, `clauses`, `refused`; `TODO.md` §341, 2).
-(define scoped-words-at (ref (listof addr acyclic) rs) (new nil))
+(define scoped-words-at (ref (listof (tupleof addr symbol) acyclic) rs) (new nil))
 (define scoped-clauses (ref (listof (tupleof addr syn) acyclic) rs) (new nil))
 (define scoped-refused (ref (listof (tupleof string int int) acyclic) rs) (new nil))
-;; Literal `n` fits `s`, at node `at`: `n`, or `#%fx::n`, noted.
+;; Literal `n` fits `s`, at node `at`: `n`, or `#%fx::n` or an alias of it
+;; (`lit-named?`), noted with `n`.
 (define literal-at! (->* (int syn symbol) bool)
   (lambda (at s n)
-    (and (syn-symbol? s) (string=? (fx-word (syn-name s)) (symbol->string n))
+    (and (syn-symbol? s)
+         (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (symbol->string n)))
+             (lit-named? (syn-symbol s) (mark-now (syn-symbol s)) n))
          (begin (if (and (get scoped-on) (not (symbol=? (syn-symbol s) n)))
-                    (set scoped-words-at (cons (node-path at) (get scoped-words-at)))
+                    (set scoped-words-at (cons (tuple (node-path at) n) (get scoped-words-at)))
                     #u)
                 #t))))
 ;; Of the members `all` of a union that fit `s` at node `at`, those it is
@@ -457,7 +454,8 @@
     (let* ((w (clause-word s))
            (clause (and (= mode 3) (get scoped-on) (not (null? w))
                         (name-in? (syn-symbol (car w)) (get scoped-words))
-                        (any-reads-word? all (syn-symbol (car w)) (syn-symbol? (car (split s))))))
+                        (any-reads-word? all (syn-symbol (car w)) (mark-now (syn-symbol (car w)))
+                                         (syn-symbol? (car (split s))))))
            (bound (and clause (addr-in? (node-path at) (get scoped-apps))))
            (other (unfitting all s ps)))
       (begin
@@ -746,7 +744,7 @@
           (tagcase u
             (s-union (ms) (any-fits? ms s mode pvar? depth))
             (s-mark (n i) (= i (- 0 (pvar? (syn-symbol s)))))
-            (s-literal (n) (symbol=? (syn-symbol s) n))
+            (s-literal (n) (lit-named? (syn-symbol s) (- 0 (pvar? (syn-symbol s))) n))
             (s-id () #t)
             (s-bvar () (mark-lenient? mode))
             (s-expr () (mark-lenient? mode))
@@ -771,7 +769,9 @@
             (s-nil () (syn-nil? s))
             ;; `#%fx::else` the kernel's `else` (`fx-word`).
             (s-literal (n)
-              (and (syn-symbol? s) (string=? (fx-word (syn-name s)) (symbol->string n))))
+              (and (syn-symbol? s)
+                   (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (symbol->string n)))
+                       (lit-named? (syn-symbol s) (- 0 (pvar? (syn-symbol s))) n))))
             (s-mark (n i) (and (syn-symbol? s) (= i (- 0 (pvar? (syn-symbol s))))))
             ;; A program's binder: any name the checkers let it bind.
             ;; A template's value binder may be a kernel's word (`TODO.md` §341).

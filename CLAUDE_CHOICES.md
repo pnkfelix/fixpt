@@ -396,3 +396,39 @@ questions, answered". What I decided within them:
     `#:relied` already written were never walked by the kernel rewrite;
     the used-before check read `#:relied` records as uses; FX-26 read
     module files before the shaper had the loads' files.
+
+## Step 5, part B: aliases, the kernel's words as entries (TODO.md §341; 2026-12-09)
+
+57. **An alias shares the entry; it does not copy it.** `(define-syntax
+    again twice)` keeps meaning the `twice` of the moment it was defined,
+    even after `twice` is redefined, as R6RS's `(define-syntax a b)` of an
+    identifier would. FX-26 keys procedural macros' procedures by name, so
+    its alias copies the procedure's record under the new name
+    (`procedural-as`).
+
+58. **A kernel form's alias is a macro entry of no clauses**, its
+    signature the kernel's, its use rewritten `(#%fx::w …)` with no
+    alignment of its own (the form's walk aligns it after). In FX-26 the
+    word rides in the entry's poly-binders field (`#%fx::w`, which no
+    binder can be), so the entry carries it through every copy of
+    `defined` without a side table.
+
+59. **A kernel's form reads its word by spelling or by binding.** Strictly
+    by binding, a program that defines its own `else` trailmark would hide
+    `cond`'s `else`, but the parsers read the clause by spelling and the
+    walk would then disagree with them. Kept as before; a program that
+    starts with no kernel words is §342's.
+
+60. **`tagcase`'s `else` not yet by an alias.** The program's walk reads a
+    tagcase arm's head as a tag, the same way it reads a `product`'s field
+    name, so rewriting an alias there would rewrite field names too.
+
+61. **What can be aliased:** a macro, a trailmark, a syntax type, or a
+    kernel word that has a form or definition signature. `#%fx::with`,
+    description words and the like are refused with a message, not
+    silently accepted.
+
+62. **The Rust expander writes an alias of `else` as `#%fx::else` in its
+    output**, since on `fixpt run` and `fixpt eval` the FX-26 parser reads
+    what the Rust expander made and never sees the alias's definition.
+

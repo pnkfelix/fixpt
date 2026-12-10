@@ -11125,6 +11125,29 @@ Fixpt refusing it at its form 29691 before and after) 11.7 s to 12.1 s;
 FX-26's extra walk only where a module whose name is not provably free,
 or whose shape gives a head, is opened (`given-needed?`).
 
+Built (2026-12-09), B, both front ends: an alias, `(define-syntax new
+old)`, binds `new` to the entry `old` is bound to where it is defined, one
+entry, not a copy: a macro's (a procedural one's procedure too, FX-26's
+`alias-defined!`), a trailmark's or a syntax type's, or a kernel's form's
+(`#%fx::if`, or `if` nothing the top level defines binds), an entry of its
+own of the form's signature whose use is `(#%fx::if …)` (`Macro::kernel`,
+`define_alias`, `expand_use`; FX-26's `define-alias`, `alias-use`, the
+entry's one binder `#%fx::if`, `alias-word`). A word a kernel's form reads,
+`else`, is matched by its spelling or by its binding to the standard
+trailmark (`literal_named`, `lit-named?`): an alias of `else` is `else` in
+`cond` and `case`, in a macro's `#:trailmarks (else)` (matched before a
+kernel's word by spelling now, `matches`, `matched`), read by its scope as
+`else` is (`words_of`, `std-alias?`), written `else` for the parsers, or
+`#%fx::else` in the Rust expander's output (`Part::Word`), which FX-26
+parses on `fixpt run`; FX-26's walk instance handed the expander's
+trailmarks (`marks-given!`). Refused: an alias of a value or of nothing,
+of a kernel's word no signature describes, in a `define-syntax-rec`.
+Not yet: `tagcase`'s `else` by an alias (a tag in the program's walk, as a
+`product`'s field's name is). Tests: `macros/alias-kernel-form.fx`,
+`macros/alias-else.fx`, `macros/alias-macro.fx`, `macros/alias-unbound.fx`,
+`macros/alias-no-form.fx`, `macros/alias-rec.fx`,
+`fixpt-cli`'s `import-with-syntax/main-alias.fx`.
+
 ## 342. A program that starts with no kernel words (the user's, 2026-12-09: "Yes this all sounds fine", to recording it)
 
 R6RS's library starts from what it imports, `(import (only (rnrs) …))`;

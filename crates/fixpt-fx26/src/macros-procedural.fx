@@ -36,7 +36,8 @@
         act-frame-type (type macro clause clauses def-env def-envs macro-env scopes pvars levels
                              found action))
 (import scopes-module list-at)
-(import files-module signature-of macro-name-said)
+(import files-module signature-of macro-name-said define-alias aliased?)
+(import types-module proper-items)
 (import contracts-module contract-renames renamed-use contract-held defined-held syn-same?
         file-macros made-syntax-reset! made-syntax-add! made-syntax-count made-syntax-taken!
         syntax-held
@@ -186,6 +187,22 @@
     (cond ((null? ms) nil)
           ((symbol=? n (extract (car ms) 1)) (list (extract (car ms) 2)))
           (else (macro-of-defined n (cdr ms))))))
+;; An alias `form`, `(define-syntax new old)`, defined (`macros-files.fx`'s
+;; `define-alias`), of a procedural macro its procedure too.
+(define alias-defined! (->* (fails syn) names)
+  (lambda (fail form)
+    (let ((xs (proper-items form)))
+      (begin (set procedurals (append (procedural-as (syn-symbol (nth xs 1)) (syn-symbol (nth xs 2))
+                                                     (get procedurals))
+                                      (get procedurals)))
+             (define-alias fail form)))))
+(define procedural-as (->* (symbol symbol (listof procedural acyclic)) (listof procedural acyclic))
+  (lambda (n o ps)
+    (cond ((null? ps) nil)
+          ((symbol=? o (extract (car ps) 1))
+           (list (tuple n (extract (car ps) 2) (extract (car ps) 3) (extract (car ps) 4)
+                        (extract (car ps) 5) (extract (car ps) 6))))
+          (else (procedural-as n o (cdr ps))))))
 ;;; ------------------------------------------------------------ uses checked once
 
 ;; A template's checked uses (`Clause::checked_uses`), by where each starts:
@@ -596,7 +613,8 @@
     ;; of a contract, which has no clauses; a `syntax-rules` macro since
     ;; defined of the name is not one.
     (let ((m (macro-of-defined n (get defined))))
-      (if (and (not (null? m)) (or (= (extract (car m) 4) 3) (null? (extract (car m) 2))))
+      (if (and (not (null? m)) (or (= (extract (car m) 4) 3) (null? (extract (car m) 2)))
+               (not (aliased? (car m))))
           (procedural-in n (get procedurals))
           nil))))
 (define procedural-in

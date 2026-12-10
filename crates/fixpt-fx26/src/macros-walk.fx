@@ -230,7 +230,14 @@
 ;; `(else e …)` or `((else e …) …)`, the word written `(begin else)`; and a
 ;; refusal, of such a clause of no other shape.
 (define kernel-out (ref (listof addr acyclic) rs) (new nil))
-(define words-at-out (ref (listof addr acyclic) rs) (new nil))
+(define words-at-out (ref (listof (tupleof addr symbol) acyclic) rs) (new nil))
+;; The word noted at path `p` of `ws`, `#%fx::else` or an alias of `else`
+;; (`TODO.md` §341, 5, B), in a list of one.
+(define word-at (->* (addr (listof (tupleof addr symbol) acyclic)) names)
+  (lambda (p ws)
+    (cond ((null? ws) nil)
+          ((addr=? p (extract (car ws) 1)) (list (extract (car ws) 2)))
+          (else (word-at p (cdr ws))))))
 (define clauses-out (ref (listof addr acyclic) rs) (new nil))
 (define refused-out (ref (listof (tupleof string int int) acyclic) rs) (new nil))
 ;; Of the paths `ps`, those of clauses, `cs`'s.
@@ -297,7 +304,9 @@
       (lst (items d a b x) (rebuilt s (app-headed items ps p) nil))
       (dotted (items t d a b x)
         (rebuilt s (app-headed items ps p) (list (apps-written t ps (steps-past items p)))))
-      (else y (cond ((addr-in? p (get words-at-out)) (kernel-plain s))
+      (else y (cond ((not (null? (word-at p (get words-at-out))))
+                     (atom (car (word-at p (get words-at-out))) (syn-start s) (syn-end s)
+                           (syn-expansion s)))
                     ((addr-in? p (get std-out))
                      (mk-list (list (mk-symbol "with" (syn-start s) (syn-end s))
                                     (mk-symbol "#%fx" (syn-start s) (syn-end s)) s)

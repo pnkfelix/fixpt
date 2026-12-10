@@ -43,6 +43,11 @@
         (type name-tree shapes))
 (define walk-module (with shapes-module walk-module))
 (import walk-module kernel-heads-written app-heads-out)
+;; The expander's trailmarks, given the walk's instance, which reads an alias of `else` by them
+;; (`TODO.md` §341, 5, B).
+(define marks-given! (->* () unit)
+  (lambda () (set (with (with walk-module types-module) marks)
+                  (get (with (with macros-module types-module) marks)))))
 (define scopes-module (with walk-module scopes-module))
 (import scopes-module words-in reserved-sym? reserved-only names-among syn-defined-names top-words
         standards-in)
@@ -359,7 +364,7 @@
         ;; (`given-for!`), and no form's refusal there.
         (let* ((y (aliases-resolved pfail-at (sealed-written pfail-at x) (def-envs-given)
                                     captor-tag))
-               (k (begin (given-for! y) (kernel-heads-written pfail-at y)))
+               (k (begin (given-for! y) (marks-given!) (kernel-heads-written pfail-at y)))
                (shaped (begin (uses-unnoted! (get app-heads-out)) (top-shaped k))))
           (begin (files-written!) (set given-on #f) (given-taken! nil #f) shaped)))))
 ;; What the modules form `x` opens give read where a list's head is
@@ -925,7 +930,7 @@
   (lambda (x)
     (let ((y (begin (set top-words (names-among (words-in x) (get own-words)))
                     (if (get file-opens) (given-for! x) #u)
-                    (kernel-heads-written pfail-at x))))
+                    (marks-given!) (kernel-heads-written pfail-at x))))
       (begin (set own-words (append (reserved-only (syn-defined-names y))
                                     (get own-words)))
              (if (get file-opens) (item-shaped! y) #u)

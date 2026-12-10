@@ -25,7 +25,14 @@
         syntax-types
         path-usage syntax-sig-of (type fails sty entries))
 (import align-module nnodes node-syn node-core node-kids k-pvar defined mark-now syntax-read!
-        syntax-sig-read (type clauses macro-env))
+        syntax-sig-read (type clauses macro-env macro))
+(define nodes-module (with align-module nodes-module))
+(import nodes-module top-words fx-word sig-of)
+(define words-module (with nodes-module words-module))
+(import words-module alias-word std-mark)
+(import types-module mark-in kernel-sigs kernel-definitions)
+(define scopes-module (with exports-module scopes-module))
+(import scopes-module rebuilt)
 
 ;; The name the importer has macro `n` by, of `m`'s, in a list of one.
 (define internal-of
@@ -573,6 +580,8 @@
          (begin (fail-at fail (macro-name-said name usage) name) none))
         ((and (= (len rest) 1) (trailmark? (car rest)))
          (begin (fail-at fail "a trailmark is defined alone, by `define-syntax`" at) none))
+        ((and (= (len rest) 1) (syn-symbol? (car rest)))
+         (begin (fail-at fail "an alias is defined alone, by `define-syntax`" at) none))
         ((and (= (len rest) 1) (syntax-type? (car rest)) (not (= (len (proper (car rest))) 2)))
          (begin (fail-at fail "`(syntax-type σ)`" (car rest)) none))
         ((and (= (len rest) 1) (syntax-type? (car rest)))
@@ -669,6 +678,65 @@
     (cond ((null? ms) nil)
           ((symbol=? n (extract (car ms) 1)) (macros-but n (cdr ms)))
           (else (cons (car ms) (macros-but n (cdr ms)))))))
+;; Alias `(define-syntax new old)` (`macros.rs`'s `define_alias`, `TODO.md` §341, 5, B): `new`
+;; bound to the entry `old` is bound to here, one with it: a macro's (`macros-procedural.fx` gives
+;; a procedural one's procedure on); a trailmark's or a syntax type's number; a kernel's form's,
+;; `#%fx::if`, or `if` nothing the top level defines binds, an entry of no clauses, the form's
+;; signature, `#%fx::if` its one binder (`alias-word`), whose use is the form's (`alias-use`).
+(define alias-form? (->* (syn) bool)
+  (lambda (form)
+    (let ((xs (proper form)))
+      (and (= (len xs) 3) (string=? (head-name form) "define-syntax") (syn-symbol? (nth xs 2))))))
+(define define-alias (->* (fails syn) names)
+  (lambda (fail form)
+    (let* ((name (nth (proper form) 1)) (old (nth (proper form) 2))
+           (n (syn-symbol name)) (o (syn-symbol old)) (w (fx-word (syn-name old)))
+           (ws (string->symbol w)) (path (not (string=? w (syn-name old))))
+           (m (macro-of-env o (get defined)))
+           (k (max (if (or path (not (null? m))) 0 (mark-in o (get marks)))
+                   (if (reserved? w) (std-mark ws) 0)))
+           (f (sig-of ws (kernel-sigs fail))) (d (sig-of ws (kernel-definitions fail)))
+           (said (lambda ((x string))
+                   (begin (fail-at fail (string-append "`" (syn-name old) "` " x) old)
+                          (the names nil))))
+           (entry (lambda ((t sty) (made int))
+                    (aliased! n (tuple t (the clauses nil)
+                                       (list (mk-symbol (string-append "#%fx::" w) (syn-start old)
+                                                        (syn-end old)))
+                                       made)))))
+      (cond ((not (string=? (macro-name-said name define-usage) ""))
+             (begin (fail-at fail (macro-name-said name define-usage) name) nil))
+            ((and (not path) (name-in? o (get top-words)))
+             (said "is a value here, defined before, which no macro's name stands for"))
+            ((not (null? m)) (aliased! n (car m)))
+            ((> k 0) (begin (set defined (macros-but n (get defined)))
+                            (set marks (cons (tuple n k) (get marks)))
+                            (list n)))
+            ((not (reserved? w))
+             (said (string-append "is no macro, trailmark nor kernel's form here, which a "
+                                  "macro's name may stand for")))
+            ((not (null? f)) (entry (car f) 0))
+            ((not (null? d)) (entry (car d) 1))
+            (else (said (string-append "is a kernel's word no use of a macro is read as, which "
+                                       "no macro's name stands for")))))))
+(define aliased! (->* (symbol macro) names)
+  (lambda (n m)
+    (begin (set defined (cons (tuple n m) (get defined))) (hide-marks! (list n)) (list n))))
+(define macro-of-env (->* (symbol macro-env) (listof macro acyclic))
+  (lambda (n ms)
+    (cond ((null? ms) nil)
+          ((symbol=? n (extract (car ms) 1)) (list (extract (car ms) 2)))
+          (else (macro-of-env n (cdr ms))))))
+;; Whether entry `m` is an alias of a kernel's form; a use `s` of one, the form's, `(#%fx::if …)`.
+(define aliased? (->* (macro) bool)
+  (lambda (m) (not (string=? (alias-word (extract m 3) (if (null? (extract m 2)) 0 1)) ""))))
+(define alias-use (->* (syn macro) syn)
+  (lambda (s m)
+    (let ((h (mk-symbol (syn-name (car (extract m 3))) (syn-start s) (syn-end s))))
+      (tagcase s
+        (lst (items d a b x) (rebuilt s (cons h (cdr items)) nil))
+        (dotted (items t d a b x) (rebuilt s (cons h (cdr items)) (list t)))
+        (else y s)))))
 ;; Whether `s` is `(syntax-type …)`; `form`'s, if it defines one.
 (define syntax-type? (->* (syn) bool) (lambda (s) (string=? (head-name s) "syntax-type")))
 (define syntax-type-form (->* (syn) syns-a)

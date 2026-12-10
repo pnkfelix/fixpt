@@ -314,10 +314,9 @@
                                        ", but its signature says it is in "
                                        (scope-said (extract info 2)))))
                  (else #u))))))))
-;; Environment `env` as a refusal says it (Heist's should-work note, entry
-;; 2): its levels outermost first, each by the pattern's binders it holds,
-;; `x`, `(x ...)` every repetition's, a rib's in the order of their names
-;; (`macros.rs`'s `scope_said`).
+;; Environment `env` as a refusal says it (Heist's should-work note, entry 2): its levels outermost
+;; first, each by the pattern's binders it holds, `x`, `(x ...)` every repetition's, a rib's in the
+;; order of their names (`macros.rs`'s `scope_said`).
 (define scope-said (->* (levels) string)
   (lambda (env)
     (let ((ls (levels-said (reverse (normal env)))))
@@ -656,17 +655,15 @@
 
 ;;; ------------------------------------------------------------ a program read by its scopes
 
-;; Program form `s`, of syntax type `core`, aligned and walked, each list a
-;; macro's name heads read by its scope (`macros.rs`'s `Aligner::program`,
-;; `TODO.md` §295): an application where the program wrote its head (a
-;; template's is its macro, by hygiene), it makes no description, and a
-;; binder around it binds the name, or `bound` has it (the macros' names
-;; bound around `s`); else a use, whole if `whole` (where a form is
-;; expanded), else by its signature. Read to a fixed point: each list read
-;; otherwise than it is now, with none such around it, read anew, as what
-;; binds a head is read by the lists around it alone; so each round
-;; settles one for good, and it ends. Its root, what the walk found, and
-;; each such list's node, whether it is read an application, and its environment.
+;; Program form `s`, of syntax type `core`, aligned and walked, each list a macro's name heads read
+;; by its scope (`macros.rs`'s `Aligner::program`, `TODO.md` §295): an application where the program
+;; wrote its head (a template's is its macro, by hygiene), it makes no description, and a binder
+;; around it binds the name, or `bound` has it (the macros' names bound around `s`); else a use,
+;; whole if `whole` (where a form is expanded), else by its signature. Read to a fixed point: each
+;; list read otherwise than it is now, with none such around it, read anew, as what binds a head is
+;; read by the lists around it alone; so each round settles one for good, and it ends. Its root,
+;; what the walk found, and each such list's node, whether it is read an application, and its
+;; environment.
 (define-type heads-read (listof (tupleof int bool env) acyclic))
 (define program-scoped (->* (fails sty syn bool names) (tupleof int found heads-read))
   (lambda (fail core s whole bound0)
@@ -737,12 +734,16 @@
       (dotted (items t d a b x) (written-twice t (twice-each items acc)))
       (vec (items d a b x) acc)
       (atom (d a b x)
-        (if (and (syn-symbol? s) (reserved-sym? (syn-symbol s)))
+        (if (and (syn-symbol? s) (or (reserved-sym? (syn-symbol s)) (std-alias? (syn-symbol s))))
             (let ((n (syn-symbol s)) (seen (extract acc 1)) (twice (extract acc 2)))
               (cond ((name-in? n twice) acc)
                     ((name-in? n seen) (tuple seen (cons n twice)))
                     (else (tuple (cons n seen) twice))))
             acc)))))
+;; Whether `n` is an alias of a word a kernel's form reads, `else`
+;; (`macros-words.fx`'s `alias-mark?`).
+(define std-alias? (->* (symbol) bool)
+  (lambda (n) (let ((m (mark-now n))) (and (> m 0) (< m 3) (not (reserved-sym? n))))))
 (define twice-each (->* (syns-a (tupleof names names)) (tupleof names names))
   (lambda (xs acc) (if (null? xs) acc (twice-each (cdr xs) (written-twice (car xs) acc)))))
 (define program-scoped-from (->* (fails sty syn names) (tupleof int found heads-read))
@@ -818,13 +819,11 @@
           ((addr=? p (car ps)) (cdr ps))
           (else (cons (car ps) (addr-without p (cdr ps)))))))
 
-;; The uses of macros in `s`, of type `core`, `bound` the macros' names
-;; bound around it, as the walk finds them, each whole (`program-scoped`;
-;; `Macros::uses_found`): each by its place, the indices of the items it is
-;; in, list by list from `s` (`index-path`), in the order they are written,
-;; with the macros' names bound around it that the program wrote in it.
-;; And each path, `a::b::c`, where a value or a description is named
-;; (`TODO.md` §296); none where a name is bound.
+;; The uses of macros in `s`, of type `core`, `bound` the macros' names bound around it, as the walk
+;; finds them, each whole (`program-scoped`; `Macros::uses_found`): each by its place, the indices
+;; of the items it is in, list by list from `s` (`index-path`), in the order they are written, with
+;; the macros' names bound around it that the program wrote in it. And each path, `a::b::c`, where a
+;; value or a description is named (`TODO.md` §296); none where a name is bound.
 (define-type ixs (listof int acyclic))
 ;; What is found at a place: a use of a macro, with the macros' names bound
 ;; around it; or a path, naming a description if `#t`, else a value (`macros.rs`'s `Part`).
@@ -919,7 +918,8 @@
       (vec (items d a b x) #f)
       (atom (d a b x)
         (and (syn-symbol? s)
-             (or (macro? (syn-symbol s)) (path-named? (symbol->string (syn-symbol s)))))))))
+             (or (macro? (syn-symbol s)) (std-alias? (syn-symbol s))
+                 (path-named? (symbol->string (syn-symbol s)))))))))
 (define any-names-macro? (->* (syns-a) bool)
   (lambda (xs) (and (not (null? xs)) (or (names-macro? (car xs)) (any-names-macro? (cdr xs))))))
 ;; Path `p`, a program walk's (innermost step first), as the indices of the

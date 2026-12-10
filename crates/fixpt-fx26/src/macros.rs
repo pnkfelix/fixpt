@@ -305,6 +305,10 @@ pub(crate) struct Macro {
     /// A procedural macro's transformer (`procedural`), which has no
     /// signature nor clauses: `sig` says nothing of it.
     procedural: Option<Rc<procedural::Procedural>>,
+    /// The kernel's form it stands for, `(define-syntax my-if #%fx::if)`
+    /// (`TODO.md` §341, 5, B): a use `(my-if …)` is `(#%fx::if …)`, its
+    /// signature the form's.
+    kernel: Option<Sym>,
 }
 
 /// A trailmark, `(define-syntax else (trailmark ["where it belongs"]))`: a
@@ -1080,11 +1084,12 @@ struct Scoped {
     words: HashSet<Sym>,
     /// The lists a path into `#%fx` heads, `(#%fx::if …)`, by their paths.
     kernel: HashSet<Path>,
-    /// The kernel's words a form reads by name written `#%fx::else`, by
-    /// their paths; and the lists a word that may be bound heads where a
+    /// The kernel's words a form reads by name written `#%fx::else`, or
+    /// an alias of it (`TODO.md` §341, 5, B), by their paths, each with
+    /// the word; and the lists a word that may be bound heads where a
     /// form reads it so, `(else e …)` (`TODO.md` §341, 2): read by their
     /// scope, a clause of another shape where it is bound (`apps`).
-    words_at: HashSet<Path>,
+    words_at: HashMap<Path, Sym>,
     clauses: HashMap<Path, Syn>,
     /// A clause read by a word bound there, of no other shape: refused.
     refused: Option<FxError>,
@@ -1180,6 +1185,44 @@ impl Macros {
             return None;
         }
         self.withs.marks.get(&name).or_else(|| self.k.marks.get(&name))
+    }
+
+    /// Whether name `n`, where a kernel's form reads its word `x`, is that
+    /// word (`TODO.md` §341, 5, B): by its spelling, as the parsers read it;
+    /// or by its binding where `x` is a standard trailmark (`else`, `=>`),
+    /// `n` bound to it, `(define-syntax my-else else)`.
+    pub(crate) fn literal_named(&self, n: Sym, x: Sym) -> bool {
+        n == x || self.k.marks.get(&x).filter(|k| k.sty.is_none()).is_some_and(|k| self.mark_of(n).is_some_and(|m| m.id == k.id))
+    }
+
+    /// Whether `n`, no kernel's word, is bound to one a form reads, as an
+    /// alias of `else` is: read by its scope as the word is.
+    fn literal_alias(&self, n: Sym, interner: &Interner) -> bool {
+        !reserved(interner.name(n)) && self.mark_of(n).is_some_and(|m| self.k.marks.values().any(|k| k.sty.is_none() && k.id == m.id))
+    }
+
+    /// Whether an alias of a word a kernel's form reads is defined, which a
+    /// form may write where the form reads the word.
+    fn std_aliased(&self) -> bool {
+        self.withs.marks.values().any(|m| self.k.marks.values().any(|k| k.sty.is_none() && k.id == m.id))
+    }
+
+    /// `words_written` of `s`, an alias of a word a form reads counted as
+    /// the word is (`literal_alias`).
+    fn words_of(&self, s: &Syn, interner: &Interner) -> (HashSet<Sym>, HashSet<Sym>) {
+        let (mut seen, mut twice) = words_written(s, interner);
+        if self.std_aliased() {
+            let mut each = Vec::new();
+            names_in(s, &mut each);
+            let mut once = HashSet::default();
+            for n in each.into_iter().filter(|n| self.literal_alias(*n, interner)) {
+                if !once.insert(n) {
+                    twice.insert(n);
+                }
+                seen.insert(n);
+            }
+        }
+        (seen, twice)
     }
 
     /// Where trailmark `name` belongs, if it is one: what is said where it
@@ -1669,7 +1712,7 @@ impl Macros {
                 return match &*self.unfold(t) {
                     Union(ms) => ms.iter().any(|x| self.fits_shaped(x, s, shape, mode, interner, pvars, depth)),
                     Mark(_, id) => *id == m.id,
-                    Literal(x) => *x == n,
+                    Literal(x) => self.literal_named(n, *x),
                     Id => true,
                     Bvar | Expr => matches!(mode, Mode::Use | Mode::Template) && !self.withs.strict_marks.get(),
                     _ => false,
@@ -1700,7 +1743,7 @@ impl Macros {
                 _ => false,
             },
             // `#%fx::else` the kernel's `else`.
-            Literal(n) => shape.sym() == Some(*n) || shape.sym().is_some_and(|m| kernel_path(interner.name(m)) == Some(interner.name(*n))),
+            Literal(n) => shape.sym().is_some_and(|m| self.literal_named(m, *n) || kernel_path(interner.name(m)) == Some(interner.name(*n))),
             Mark(_, id) => shape.sym().and_then(|n| self.mark_of(n)).is_some_and(|m| m.id == *id),
             // A template's value binder may be a kernel's word (`TODO.md`
             // §341, 2), renamed fresh where it is transcribed.
@@ -2205,6 +2248,10 @@ impl Macros {
         if let Some(w) = ws.iter().find(|w| w.procedural.is_some()) {
             return Err(FxError::at(w.span, "a procedural macro is defined alone, by `define-syntax`"));
         }
+        // An alias: what `old` is bound to here (`TODO.md` §341, 5, B).
+        if let [Written { name, alias: Some(old), .. }] = ws {
+            return self.define_alias(*name, old, interner);
+        }
         // A trailmark: a binding of its own, apart from the macros.
         if let [Written { name, mark: Some(said), .. }] = ws {
             // Numbered apart from fresh names, which both expanders count
@@ -2239,7 +2286,7 @@ impl Macros {
             let s = match &w.sig {
                 Some(sig) => {
                     let s = self.signature(sig, interner)?;
-                    self.defined.insert(w.name, Rc::new(Macro { sig: s.1.clone(), defn: s.2, desc: s.3, poly: s.0.iter().map(|p| Kept::new(*p)).collect(), clauses: Vec::new(), text: None, procedural: None }));
+                    self.defined.insert(w.name, Rc::new(Macro { sig: s.1.clone(), defn: s.2, desc: s.3, poly: s.0.iter().map(|p| Kept::new(*p)).collect(), clauses: Vec::new(), text: None, procedural: None, kernel: None }));
                     Some(s)
                 }
                 None => None,
@@ -2272,7 +2319,7 @@ impl Macros {
                         None => return Err(said(e)),
                     },
                 };
-                self.defined.insert(w.name, Rc::new(Macro { sig: parsed.1.clone(), defn: parsed.2, desc: parsed.3, poly: Vec::new(), clauses: Vec::new(), text: None, procedural: None }));
+                self.defined.insert(w.name, Rc::new(Macro { sig: parsed.1.clone(), defn: parsed.2, desc: parsed.3, poly: Vec::new(), clauses: Vec::new(), text: None, procedural: None, kernel: None }));
                 inferred.push((w.name, shown));
                 *s = Some(parsed);
             }
@@ -2294,7 +2341,7 @@ impl Macros {
                         let said = FxError::at(e.span, refused_inferred(interner.name(w.name), shown, &e.message));
                         let Some(alt) = self.by_clauses(w, interner) else { return Err(said) };
                         let Ok((_, alt, adefn, adesc)) = self.signature(&alt, interner) else { return Err(said) };
-                        let was = self.defined.insert(w.name, Rc::new(Macro { sig: alt.clone(), defn: adefn, desc: adesc, poly: Vec::new(), clauses: Vec::new(), text: None, procedural: None }));
+                        let was = self.defined.insert(w.name, Rc::new(Macro { sig: alt.clone(), defn: adefn, desc: adesc, poly: Vec::new(), clauses: Vec::new(), text: None, procedural: None, kernel: None }));
                         match self.clauses_fit(w, &alt, adefn, adesc, &poly, interner, file) {
                             Ok(checked) => (alt, adefn, adesc, checked),
                             Err(_) => {
@@ -2308,7 +2355,7 @@ impl Macros {
                 },
             };
             let (sig, defn, desc, checked) = checked;
-            out.push((w.name, Macro { sig, defn, desc, poly: poly.iter().map(|p| Kept::new(*p)).collect(), clauses: checked, text: self.reading.clone(), procedural: None }));
+            out.push((w.name, Macro { sig, defn, desc, poly: poly.iter().map(|p| Kept::new(*p)).collect(), clauses: checked, text: self.reading.clone(), procedural: None, kernel: None }));
         }
         Ok(out
             .into_iter()
@@ -2318,6 +2365,51 @@ impl Macros {
                 n
             })
             .collect())
+    }
+
+    /// Alias `name` of `old` (`TODO.md` §341, 5, B): bound to the entry
+    /// `old` is bound to here, so one with it, not a copy: a macro's, a
+    /// trailmark's (matched by its binding, `else`'s where a form reads
+    /// `else`), or a kernel's form's, `#%fx::if` or `if` where nothing the
+    /// top level defines binds it, an entry of its own whose use is the
+    /// form's, `(#%fx::if …)`.
+    fn define_alias(&mut self, name: Sym, old: &Syn, interner: &mut Interner) -> R<Vec<Sym>> {
+        let o = old.sym().expect("a name");
+        let shown = interner.name(o).to_string();
+        let path = kernel_path(&shown).map(str::to_string);
+        if path.is_none() {
+            if self.withs.top_words.contains(&o) {
+                return Err(FxError::at(old.at(), format!("`{shown}` is a value here, defined before, which no macro's name stands for")));
+            }
+            if let Some(m) = self.defined.get(&o).cloned() {
+                self.withs.marks.remove(&name);
+                self.defined.insert(name, m);
+                return Ok(vec![name]);
+            }
+            if let Some(k) = self.mark_bound(o).cloned() {
+                self.defined.remove(&name);
+                self.withs.marks.insert(name, k);
+                return Ok(vec![name]);
+            }
+        }
+        let w = path.unwrap_or(shown.clone());
+        if !reserved(&w) {
+            return Err(FxError::at(old.at(), format!("`{shown}` is no macro, trailmark nor kernel's form here, which a macro's name may stand for")));
+        }
+        let word = interner.intern(&w);
+        if let Some(k) = self.k.marks.get(&word).filter(|k| k.sty.is_none()).cloned() {
+            self.defined.remove(&name);
+            self.withs.marks.insert(name, k);
+            return Ok(vec![name]);
+        }
+        let (sig, defn) = match (self.k.forms.get(&w), self.k.definitions.get(&w)) {
+            (Some(t), _) => (t.clone(), false),
+            (None, Some(t)) => (t.clone(), true),
+            (None, None) => return Err(FxError::at(old.at(), format!("`{shown}` is a kernel's word no use of a macro is read as, which no macro's name stands for"))),
+        };
+        self.withs.marks.remove(&name);
+        self.defined.insert(name, Rc::new(Macro { sig, defn, desc: false, poly: Vec::new(), clauses: Vec::new(), text: None, procedural: None, kernel: Some(word) }));
+        Ok(vec![name])
     }
 
     /// Procedural macro `name`, its transformer `code` checked at its
@@ -2346,7 +2438,7 @@ impl Macros {
         defined.map_err(|e| FxError::at(code.at(), format!("`{}`'s transformer: {e}", interner.name(name))))?;
         let p = procedural::Procedural { style, code: text, def_env, contract: contract.is_some(), phase1 };
         let sig = contract.unwrap_or_else(|| Rc::new(STy::Expr));
-        let m = Macro { sig, defn, desc: false, poly: Vec::new(), clauses: Vec::new(), text: None, procedural: Some(Rc::new(p)) };
+        let m = Macro { sig, defn, desc: false, poly: Vec::new(), clauses: Vec::new(), text: None, procedural: Some(Rc::new(p)), kernel: None };
         self.defined.insert(name, Rc::new(m));
         Ok(vec![name])
     }
@@ -2792,7 +2884,7 @@ impl Macros {
     /// `form` with each use of a macro in it expanded, as each expands,
     /// until none is left; quoted data left as it is.
     pub fn expand(&mut self, form: &Syn, interner: &mut Interner) -> R<Syn> {
-        if self.defined.is_empty() && !names_path(form, interner) && !with_kernel_heads(form, interner, false) {
+        if self.defined.is_empty() && !names_path(form, interner) && !with_kernel_heads(form, interner, false) && !self.std_aliased() {
             return Ok(form.clone());
         }
         let (uses, depth, recheck, contracts) = limits(form)?;
@@ -3015,7 +3107,7 @@ impl Macros {
     /// Whether a macro's name is written in `s`, outside a quoted datum.
     fn names_macro(&self, s: &Syn, interner: &Interner) -> bool {
         match &s.view() {
-            V::Symbol(n) => self.defined.contains_key(n),
+            V::Symbol(n) => self.defined.contains_key(n) || self.literal_alias(*n, interner),
             V::List { items, tail } => {
                 !items[0].sym().is_some_and(|h| interner.name(h) == "quote")
                     && (items.iter().any(|i| self.names_macro(i, interner)) || tail.as_ref().is_some_and(|t| self.names_macro(t, interner)))
@@ -3049,6 +3141,10 @@ impl Macros {
             })
             .collect();
         out.extend(app_paths.into_iter().map(|p| (p, Part::App)));
+        // An alias of a word a kernel's form reads there, `my-else`: that
+        // word, `#%fx::else`, as what is handed on reads it (`TODO.md` §341,
+        // 5, B).
+        out.extend(scoped.words_at.iter().map(|(p, w)| (*p, Part::Word(*w))));
         // Each path, `a::b::c`, where a value or a description is named
         // (`TODO.md` §296); none where a name is bound.
         for node in &a.nodes {
@@ -3103,6 +3199,9 @@ impl Macros {
     fn expand_at(&mut self, s: &Syn, path: Path, uses: &HashMap<Path, Part>, interner: &mut Interner, budget: &mut usize, withs: &mut Vec<At>) -> R<Syn> {
         if let (V::Symbol(n), Some(Part::Path(ns))) = (s.view(), uses.get(&path)) {
             return self.path_written(s, n, *ns, interner);
+        }
+        if let (V::Symbol(_), Some(Part::Word(w))) = (s.view(), uses.get(&path)) {
+            return Ok(Syn::named(s.at(), &format!("#%fx::{}", interner.name(*w)), interner));
         }
         let V::List { items, tail } = &s.view() else { return Ok(s.clone()) };
         let head = items[0].sym();
@@ -3204,16 +3303,17 @@ impl Macros {
             let bare = shapes::unshaped(form, interner);
             return self.kernel_heads_written(&bare, interner).map(|f| shapes::relied_put(&f, &relied));
         }
-        let (seen, twice) = words_written(form, interner);
+        let (seen, twice) = self.words_of(form, interner);
         let standards = bound_standards_written(form, interner);
         let opened = self.withs.given.is_some() && with_kernel_heads(form, interner, false);
-        if twice.is_empty() && !seen.iter().any(|w| self.withs.top_words.contains(w)) && !names_path(form, interner) && standards.is_empty() && !opened {
+        let aliases = self.std_aliased() && seen.iter().any(|w| !reserved(interner.name(*w)));
+        if twice.is_empty() && !seen.iter().any(|w| self.withs.top_words.contains(w)) && !names_path(form, interner) && standards.is_empty() && !opened && !aliases {
             return Ok(form.clone());
         }
         self.ensure_kernel(interner)?;
         let none = HashMap::default();
         let mut app_heads: HashSet<Span> = HashSet::default();
-        let (paths, kernel, words_at, clauses, standard): (HashSet<Path>, HashSet<Path>, HashSet<Path>, HashSet<Path>, HashSet<Path>) = {
+        let (paths, kernel, words_at, clauses, standard): (HashSet<Path>, HashSet<Path>, HashMap<Path, Sym>, HashSet<Path>, HashSet<Path>) = {
             let Ok((a, _, found, read)) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), form, false, &HashSet::default()) else {
                 return Ok(kernel_paths_plain(form, interner));
             };
@@ -3351,6 +3451,13 @@ impl Macros {
     /// A use of macro `name`, parsed by its signature, then the first clause
     /// whose pattern matches it transcribed.
     fn expand_use(&mut self, name: Sym, m: &Macro, s: &Syn, interner: &mut Interner) -> R<Syn> {
+        // An alias of a kernel's form: the form's, `(#%fx::if …)`.
+        if let Some(w) = m.kernel {
+            let V::List { items, tail } = &s.view() else { unreachable!("a list") };
+            let mut out = items.clone();
+            out[0] = Syn::named(items[0].at(), &format!("#%fx::{}", interner.name(w)), interner);
+            return Ok(Syn::of_list(s.at(), &out, *tail));
+        }
         if let Some(p) = &m.procedural {
             if p.contract {
                 return self.contract_expanded(name, &m.sig, m.defn, p, s, interner);
@@ -4276,11 +4383,12 @@ impl Aligner<'_> {
             },
             STy::Literal(n) => match shape.sym() {
                 Some(m) if m == *n => Ok(None),
-                // `#%fx::else`, noted for `kernel_heads_written` to write
-                // `else` (`TODO.md` §341, 2).
-                Some(m) if kernel_path(self.name(m)) == Some(self.name(*n)) => {
+                // `#%fx::else`, or an alias of `else` (`TODO.md` §341, 2,
+                // and 5, B), noted for `kernel_heads_written` to write
+                // `else`.
+                Some(m) if kernel_path(self.name(m)) == Some(self.name(*n)) || self.m.literal_named(m, *n) => {
                     if let Some(scoped) = &mut self.apps {
-                        scoped.words_at.insert(self.nodes[at].path);
+                        scoped.words_at.insert(self.nodes[at].path, *n);
                     }
                     Ok(None)
                 }
@@ -4742,7 +4850,7 @@ impl Aligner<'_> {
     fn reads_word(&self, m: &Rc<STy>, w: Sym, at_head: bool) -> bool {
         match &*self.m.unfold(m) {
             STy::Union(ms) => ms.iter().any(|m| self.reads_word(m, w, at_head)),
-            STy::Pair(a, _) if at_head => matches!(&*self.m.unfold(a), STy::Literal(n) if *n == w),
+            STy::Pair(a, _) if at_head => matches!(&*self.m.unfold(a), STy::Literal(n) if self.m.literal_named(w, *n)),
             STy::Pair(a, _) => self.reads_word(a, w, true),
             _ => false,
         }
@@ -4788,15 +4896,15 @@ impl Aligner<'_> {
             &with_top
         };
         let mut apps: HashSet<Path> = HashSet::default();
-        let (seen, mut words) = words_written(s, interner);
-        words.extend(bound.iter().copied().filter(|n| seen.contains(n) && reserved(interner.name(*n))));
+        let (seen, mut words) = m.words_of(s, interner);
+        words.extend(bound.iter().copied().filter(|n| seen.contains(n) && (reserved(interner.name(*n)) || m.literal_alias(*n, interner))));
         // A kernel's word heading a list in what a module opens, read by
         // its scope, as the module may give it (`TODO.md` §341, 5).
         if m.withs.given.is_some() {
             with_kernel_words(s, interner, false, &mut words);
         }
         loop {
-            let scoped = Scoped { apps, words: words.clone(), kernel: HashSet::default(), words_at: HashSet::default(), clauses: HashMap::default(), refused: None };
+            let scoped = Scoped { apps, words: words.clone(), kernel: HashSet::default(), words_at: HashMap::default(), clauses: HashMap::default(), refused: None };
             let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(scoped), whole, earlier: None };
             let root = a.align(core, s, None, Path::ROOT)?;
             let mut found = Vec::new();
@@ -5905,6 +6013,8 @@ struct Written {
     mark: Option<Option<String>>,
     /// A syntax type, `(syntax-type σ)`: its `σ`.
     sty: Option<Syn>,
+    /// An alias, `(define-syntax new old)`: `old`, a name or `#%fx::w`.
+    alias: Option<Syn>,
 }
 
 /// The macros `form` defines: a `define-syntax`'s one, or each of a
@@ -5930,6 +6040,9 @@ fn written(form: &Syn, interner: &Interner) -> R<Vec<Written>> {
             }
             if w.sty.is_some() {
                 return Err(FxError::at(m.at(), "a syntax type is defined alone, by `define-syntax`"));
+            }
+            if w.alias.is_some() {
+                return Err(FxError::at(m.at(), "an alias is defined alone, by `define-syntax`"));
             }
             if out.iter().any(|o| o.name == w.name) {
                 return Err(FxError::at(name.at(), format!("`{}` is defined twice in this `define-syntax-rec`", interner.name(w.name))));
@@ -5961,7 +6074,14 @@ fn written_one(name: &Syn, rest: &[Syn], at: At, usage: &str, interner: &Interne
         let [_, code] = &items[..] else {
             return Err(FxError::at(t.at(), format!("`({} procedure)`", interner.name(items[0].sym().expect("a head")))));
         };
-        return Ok(Written { name, sig, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: Some((style, code.clone())), mark: None, sty: None });
+        return Ok(Written { name, sig, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: Some((style, code.clone())), mark: None, sty: None, alias: None });
+    }
+    // An alias: `(define-syntax new old)`, `old` a name (`TODO.md` §341,
+    // 5, B).
+    if let [old] = rest
+        && old.sym().is_some()
+    {
+        return Ok(Written { name, sig: None, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: None, mark: None, sty: None, alias: Some(*old) });
     }
     // A trailmark: `(trailmark)`, or `(trailmark "where it belongs")`.
     if let [t] = rest
@@ -5976,7 +6096,7 @@ fn written_one(name: &Syn, rest: &[Syn], at: At, usage: &str, interner: &Interne
             },
             _ => return Err(FxError::at(t.at(), "`(trailmark)`, or `(trailmark \"where it belongs\")`")),
         };
-        return Ok(Written { name, sig: None, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: None, mark: Some(said), sty: None });
+        return Ok(Written { name, sig: None, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: None, mark: Some(said), sty: None, alias: None });
     }
     // A syntax type: `(syntax-type σ)`.
     if let [t] = rest
@@ -5986,7 +6106,7 @@ fn written_one(name: &Syn, rest: &[Syn], at: At, usage: &str, interner: &Interne
         let [_, sty] = &items[..] else {
             return Err(FxError::at(t.at(), "`(syntax-type σ)`"));
         };
-        return Ok(Written { name, sig: None, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: None, mark: None, sty: Some(*sty) });
+        return Ok(Written { name, sig: None, lits: Vec::new(), clauses: Vec::new(), span: at, procedural: None, mark: None, sty: Some(*sty), alias: None });
     }
     let (sig, rules) = match rest {
         [r] if rules(r) => (None, r),
@@ -5999,7 +6119,7 @@ fn written_one(name: &Syn, rest: &[Syn], at: At, usage: &str, interner: &Interne
     };
     let parts = rules.list().expect("a list");
     let (lits, clauses) = rules_parts(&parts[1..], rules.at(), interner)?;
-    Ok(Written { name, sig, lits, clauses, span: at, procedural: None, mark: None, sty: None })
+    Ok(Written { name, sig, lits, clauses, span: at, procedural: None, mark: None, sty: None, alias: None })
 }
 
 /// A `syntax-rules`' parts after its head: the names its `#:trailmarks
@@ -6190,6 +6310,9 @@ enum Part {
     /// by its scope: written `(%app name …)`, which the parsers read so, and
     /// no use is left of the macro (`Checker::without_own_macros`).
     App,
+    /// An alias of a word a kernel's form reads where it reads it,
+    /// `(define-syntax my-else else)`: written `#%fx::else`.
+    Word(Sym),
 }
 
 /// Whether `name` is a path, `a::b::c` (`TODO.md` §296): a program's, not
@@ -6662,6 +6785,22 @@ pub(crate) fn words_written(s: &Syn, interner: &Interner) -> (HashSet<Sym>, Hash
     (seen, twice)
 }
 
+/// Each name written in `s`, anywhere, as often as it is.
+fn names_in(s: &Syn, out: &mut Vec<Sym>) {
+    match &s.view() {
+        V::Symbol(n) => out.push(*n),
+        V::List { items, tail } => {
+            for i in items {
+                names_in(i, out);
+            }
+            if let Some(t) = tail {
+                names_in(t, out);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The name a list read by its scope is read by: its head; or, a list of
 /// clauses' (`((else e …) …)`, a union's member that writes `else` read by
 /// it), its first clause's head.
@@ -6699,7 +6838,7 @@ fn word_begun(s: Syn, interner: &mut Interner) -> Syn {
 struct Rewrites<'a> {
     apps: &'a HashSet<Path>,
     kernel: &'a HashSet<Path>,
-    words_at: &'a HashSet<Path>,
+    words_at: &'a HashMap<Path, Sym>,
     clauses: &'a HashSet<Path>,
     /// Free references to standard names files built in give, `(with #%fx n)`.
     standard: &'a HashSet<Path>,
@@ -6713,10 +6852,7 @@ fn apps_written(s: &Syn, path: Path, w: &Rewrites, interner: &mut Interner) -> S
                 let (with, fx) = (Syn::named(s.at(), "with", interner), Syn::named(s.at(), "#%fx", interner));
                 Syn::lst(s.at(), vec![with, fx, s.clone()])
             }
-            Some(n) if w.words_at.contains(&path) => match kernel_path(interner.name(n)).map(str::to_string) {
-                Some(word) => Syn::named(s.at(), &word, interner),
-                None => s.clone(),
-            },
+            Some(_) if let Some(word) = w.words_at.get(&path) => Syn::symbol(s.at(), *word, interner),
             _ => s.clone(),
         };
     };
@@ -6878,11 +7014,12 @@ fn matches(p: &Syn, s: &Syn, names: &MatchNames, binds: &mut HashMap<Sym, Syn>, 
     }
     match &p.view() {
         V::Symbol(n) if interner.name(*n) == "_" => true,
+        // A trailmark: a name bound to the same one, `else` too where the
+        // macro lists it (`TODO.md` §341, 5, B: an alias of it matches).
+        V::Symbol(n) if names.1.contains_key(n) => names.2(s) == names.1.get(n).copied(),
         // A form's word, itself, where no binder around the use binds it
         // (its trailmark none there).
         V::Symbol(n) if reserved(interner.name(*n)) => s.sym() == Some(*n) && !names.3(s),
-        // A trailmark: a name bound to the same one.
-        V::Symbol(n) if names.1.contains_key(n) => names.2(s) == names.1.get(n).copied(),
         // A name's pattern variable matches a name alone.
         V::Symbol(n) if names.0.contains(n) && s.sym().is_none() => false,
         V::Symbol(n) => {
