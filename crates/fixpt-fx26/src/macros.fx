@@ -22,7 +22,7 @@
 (define nodes-module (with align-module nodes-module))
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
         use-bound with-kernel-heads? given-places given-on given-around kernel-heads-fixed
-        module-internal module-macro-names (type given))
+        module-internal module-macro-names use-given (type given))
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
@@ -64,7 +64,7 @@
 (import infer-module (type unsigned unsigneds))
 (import files-module written-of signature-of written-names literals-said binder-names names-any?
         said-fail signed-each syntax-names trailmark-form define-trailmark hide-marks!
-        syntax-type-form define-syntax-type alias-form? aliased? alias-use
+        syntax-type-form define-syntax-type alias-form? aliased? alias-use macros-but
         (type written writtens signed signed-opt))
 (import files-module proper name-in? defines-syntax? for-syntax? head-name load-path without-load
         load-of internal-of env-names
@@ -321,20 +321,18 @@
         out
         (let* ((path (node-path i)) (kids (node-kids i)) (head (form-head-of i))
                (s (node-syn i))
+               ;; Of a top-level module's, by the name where it is used has it by.
+               (ins (if (null? file) (get module-internal) (extract (car file) 4)))
                ;; A trailmark of the file's: by the name the importer has it by.
-               (out2 (if (and (not (null? file)) (syn-symbol? s)
+               (out2 (if (and (syn-symbol? s)
                               (or (= (kind-of (node-core i)) 15) (= (kind-of (node-core i)) 16))
-                              (not (null? (internal-of (syn-symbol s) (extract (car file) 4)))))
-                         (cons (tuple path (act-mark (car (internal-of (syn-symbol s)
-                                                                       (extract (car file) 4)))))
-                               out)
-                         out)))
-          ;; Of a top-level module's, by the name where it is used has it by.
-          (let* ((ins (if (null? file) (get module-internal) (extract (car file) 4)))
-                 (h (if (or (null? head) (not (tagcase kids (k-form (x) #t) (else y #f))))
-                        nil (internal-of (car head) ins)))
-                 (made (if (null? h) out2 (cons (tuple path (act-macro-head (car h))) out2))))
-            (type-actions fail (+ i 1) n file made))))))
+                              (not (null? (internal-of (syn-symbol s) ins))))
+                         (cons (tuple path (act-mark (car (internal-of (syn-symbol s) ins)))) out)
+                         out))
+               (h (if (or (null? head) (not (tagcase kids (k-form (x) #t) (else y #f))))
+                      nil (internal-of (car head) ins)))
+               (made (if (null? h) out2 (cons (tuple path (act-macro-head (car h))) out2))))
+          (type-actions fail (+ i 1) n file made)))))
 (define form-head-of (->* (int) (listof symbol acyclic))
   (lambda (i)
     (let ((items (proper (node-syn i))))
@@ -678,9 +676,10 @@
            ;; hygiene), in a `with`'s body.
            (if (and (= (syn-expansion hd) 0) (null? by)) (note-uses h hd withs) #u)
            ;; A name bound around the use a variable in it, no trailmark.
-           (let* ((was (get use-bound)) (used (begin (set use-bound bound) (expand-use fail h s)))
+           (let* ((was (get use-bound)) (was-g (get use-given))
+                  (used (begin (set use-bound bound) (set use-given g) (expand-use fail h s)))
                   (around (get given-around))
-                  (made (begin (set use-bound was) (set given-around g)
+                  (made (begin (set use-bound was) (set use-given was-g) (set given-around g)
                                (expand-region fail used (if (makes-desc? h) (s-type) (s-expr))
                                               bound withs))))
              (begin (set given-around around) (use-left!) made))))

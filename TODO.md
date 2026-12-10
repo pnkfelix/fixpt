@@ -11224,6 +11224,59 @@ which the two front ends write apart (Rust the template's place,
 one. `(define-syntax twice (syntax-rules ((_ e) (* 2 e)))) (define f
 (lambda ((x int)) (twice x)))` shows it.
 
+Decided (the user's, 2026-12-10, "Okay. Sounds good."), C's rest: a
+module's macro is Bawden's, a static expander and a run-time frame, the
+module value. A use is expanded once for each place the module is opened,
+its template's names compiled as slots reached through the path the use
+came by, `(with P k)`, a binder at the use of `P`'s base renamed; the
+instance is whichever module `P` holds when it runs (a module made by a
+`lambda`, a parameter's, an instance's). What a template names that `P`
+gives no program, a local bound around the module, a hidden value, a
+sealing conversion, the module carries as slots only templates name, the
+names its templates refer to (closure conversion of the macros' free
+names, the hidden ones' types the existential's, `P..t` outside); `hide`
+hides from programs, not from the module's own macros. Not yet designed:
+the slots in the module's run-time product and layout, and whether the
+top-level case moves to paths too. Also not yet: aliases, trailmarks,
+syntax types and typed parts among a module's macros (the same two
+definitions); a module that includes `m` re-giving `m`'s macros (choice
+77 says no; a policy call); a captor inside the module (renamed, as one of
+`m` outside is). Procedural macros: their transformers see phase 1 alone
+already, so what is open is what `rename` may name, not known before a
+use. Decided (the user's, 2026-12-10, "Yes I think I'm okay with this"):
+first, a module's procedural macro renames to the module's exported
+items, globals and the kernel's words, a rename of a hidden item or of a
+local around the module refused where the use is expanded; later, if
+wanted, the hidden names it reaches declared (`#:reaches (helper z)`,
+Bawden's: what expansion depends on is declared), slots for those alone.
+Every hidden name and every local in scope carried was not taken (a cost
+grown silently). The user foresees a complaint that the first stage
+keeps a module's procedural macros from expanding to its hidden helpers,
+so from enforcing its abstractions: the declared names answer it.
+
+Built (2026-12-10), C's rest, step 1, both front ends: a top-level
+module's trailmarks, syntax types and aliases, each one binding inside
+and out (a trailmark's or a syntax type's under both names the expander
+has; an alias of the module's macro that one's outside); a template's
+trailmark of the module's by the name the place has it by (as a file's);
+an alias of the module's value, or of its macro defined after it,
+refused. A module file's trailmark, brought by `with` and a top-level
+`include`, which the first piece left out: a name the program wrote in a
+use is matched by what a module opened around the use gives
+(`Withs::use_given`, `mark_at`; `use-given`, `use-named`). Every binder
+between a use and what its template's name means renamed, not only the
+nearest: a lambda's `k` under a `let`'s let it capture (6 for 24); and a
+`with` of unknown shape beyond the nearest binder now refused, which
+would capture once that binder is renamed. A binder refused inside a
+`module` only where it is an item of one, what the module gives
+(`module_item_named`, `module-item-named?`). Not yet: typed parts, left
+refused (below); procedural macros (decided above).
+
+Found (2026-12-10), not fixed: `(select m (listof t))`, of any module (a
+`module`, a file's load, a `let`'s), is refused "`(select m t)`: `m` is
+not bound here", where `(select m t)` is read; a typed part of a
+module's macro would want it, its contract `(select m T)`.
+
 ## 342. A program that starts with no kernel words (the user's, 2026-12-09: "Yes this all sounds fine", to recording it)
 
 R6RS's library starts from what it imports, `(import (only (rnrs) …))`;

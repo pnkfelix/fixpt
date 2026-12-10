@@ -724,6 +724,10 @@ pub(crate) struct Withs {
     /// (`Part::Use`): a name the program wrote there of one of them is a
     /// variable, no trailmark nor form's word (`TODO.md` §341, 2).
     pub(crate) use_bound: std::cell::RefCell<Rc<HashSet<Sym>>>,
+    /// What modules opened around the use being aligned and matched give
+    /// (`Part::Use`): a name the program wrote there of one of them is
+    /// that module's, a trailmark by the name the expander has it by.
+    pub(crate) use_given: std::cell::RefCell<Rc<HashMap<Sym, Sym>>>,
     /// The macros modules opened around the use being expanded give, each
     /// with the name the expander has it by, nothing nearer binding its
     /// name (`TODO.md` §341, 5, C): what a list its expansion holds, the
@@ -1659,6 +1663,15 @@ impl Macros {
         x.sym().is_some_and(|n| program_wrote(x.at()) && self.withs.use_bound.borrow().contains(&n))
     }
 
+    /// The trailmark name `x` is bound to in the use being aligned or
+    /// matched: one a module opened around the use gives, where the program
+    /// wrote it (`Withs::use_given`), or what `x` names.
+    fn mark_at(&self, x: &Syn) -> Option<&Rc<Mark>> {
+        let n = x.sym()?;
+        let given = if program_wrote(x.at()) { self.withs.use_given.borrow().get(&n).copied() } else { None };
+        self.mark_of(given.unwrap_or(n))
+    }
+
     /// `fits` in a use, a trailmark only a trailmark: a form's word or a
     /// macro's mark read by name before any name a binder may bind
     /// (`TODO.md` §341, 2).
@@ -1717,7 +1730,12 @@ impl Macros {
             // `(else y body)`.
             let unreserved = pvars.get(&n).is_some_and(|p| matches!(&*p.core, Label));
             let word = matches!(&*self.unfold(t), Literal(w) if reserved(interner.name(*w)));
-            let mark = self.mark_of(n).is_some();
+            // What module opened around a use gives it, if one does.
+            let marked = match s {
+                Some(x) => self.mark_at(x),
+                None => self.mark_of(n),
+            };
+            let mark = marked.is_some();
             if (mode == Mode::Pattern && !lit && !mark && interner.name(n) != "_") || (mode == Mode::Template && pvars.contains_key(&n) && !(name && list) && !(unreserved && word)) {
                 return true;
             }
@@ -1726,7 +1744,7 @@ impl Macros {
             // template's value binder too (`TODO.md` §341, 2), shadowing
             // it where it binds; never an expression or a datum.
             if matches!(mode, Mode::Use | Mode::Pattern | Mode::Template)
-                && let Some(m) = self.mark_of(n)
+                && let Some(m) = marked
             {
                 return match &*self.unfold(t) {
                     Union(ms) => ms.iter().any(|x| self.fits_shaped(x, s, shape, mode, interner, pvars, depth)),
@@ -1763,7 +1781,11 @@ impl Macros {
             },
             // `#%fx::else` the kernel's `else`.
             Literal(n) => shape.sym().is_some_and(|m| self.literal_named(m, *n) || kernel_path(interner.name(m)) == Some(interner.name(*n))),
-            Mark(_, id) => shape.sym().and_then(|n| self.mark_of(n)).is_some_and(|m| m.id == *id),
+            Mark(_, id) => match s {
+                Some(x) => self.mark_at(x),
+                None => shape.sym().and_then(|n| self.mark_of(n)),
+            }
+            .is_some_and(|m| m.id == *id),
             // A template's value binder may be a kernel's word (`TODO.md`
             // §341, 2), renamed fresh where it is transcribed.
             Bvar => shape.sym().is_some_and(|n| matches!(mode, Mode::Program | Mode::Template) || !reserved(interner.name(n))),
@@ -2280,14 +2302,14 @@ impl Macros {
         let (ins, outs) = (Rc::new(ins), Rc::new(outs));
         // Each name's macro as it was, put back once all are defined: the
         // module's, by its name, for the templates after it alone.
-        let mut before: Vec<(Sym, Option<Rc<Macro>>, Option<At>)> = Vec::new();
+        let mut before: Vec<(Sym, Option<Rc<Macro>>, Option<At>, Option<Rc<Mark>>)> = Vec::new();
         let r = (|| -> R<()> {
             for (item, hidden) in &found {
                 let ws = written(item, interner)?;
                 for w in &ws {
                     let shown_name = interner.name(w.name).to_string();
-                    if w.procedural.is_some() || w.alias.is_some() || w.mark.is_some() || w.sty.is_some() {
-                        return Err(FxError::at(w.span, format!("`{shown_name}`: a `module`'s macro is a `syntax-rules` one, not yet a procedural one, an alias, a trailmark or a syntax type")));
+                    if w.procedural.is_some() {
+                        return Err(FxError::at(w.span, format!("`{shown_name}`: a `module`'s procedural macro, not yet")));
                     }
                     if values.contains(&w.name) {
                         return Err(FxError::at(w.span, format!("`{shown_name}` is defined twice in this module, as a value and as a macro")));
@@ -2296,8 +2318,46 @@ impl Macros {
                         return Err(FxError::at(w.span, format!("`{shown_name}` is defined twice in this module")));
                     }
                     if !before.iter().any(|(n, ..)| *n == w.name) {
-                        before.push((w.name, self.defined.get(&w.name).cloned(), self.defined_at.get(&w.name).copied()));
+                        before.push((w.name, self.defined.get(&w.name).cloned(), self.defined_at.get(&w.name).copied(), self.withs.marks.get(&w.name).cloned()));
                     }
+                }
+                // A trailmark, a syntax type or an alias: one binding, the
+                // same inside and out, but an alias of another of the
+                // module's macros, that one's where the module is opened.
+                if let [w] = &ws[..]
+                    && (w.mark.is_some() || w.sty.is_some() || w.alias.is_some())
+                {
+                    let shown_name = interner.name(w.name).to_string();
+                    if let Some(o) = w.alias.as_ref().and_then(|a| a.sym()) {
+                        let old = interner.name(o).to_string();
+                        if values.contains(&o) {
+                            return Err(FxError::at(w.span, format!("`{old}` is a value of this module, which no macro's name stands for")));
+                        }
+                        if ins.contains_key(&o) && !inside.contains_key(&o) {
+                            return Err(FxError::at(w.span, format!("`{shown_name}`: `{old}` is a macro of this module defined after it, and an alias stands for what its name is bound to where it is defined")));
+                        }
+                    }
+                    let was = std::mem::replace(&mut self.withs.def_env, inside_env.clone());
+                    let r = self.define_written(&ws, interner, None);
+                    self.withs.def_env = was;
+                    r?;
+                    let (i, o) = (ins[&w.name], outs[&w.name]);
+                    if let Some(m) = self.withs.marks.get(&w.name).cloned() {
+                        self.withs.marks.insert(i, m.clone());
+                        self.withs.marks.insert(o, m);
+                    } else {
+                        let m = self.defined[&w.name].clone();
+                        let opened = w.alias.as_ref().and_then(|a| a.sym()).and_then(|a| outs.get(&a)).and_then(|a| self.defined.get(a)).cloned();
+                        self.defined.insert(i, m.clone());
+                        self.defined.insert(o, opened.unwrap_or(m));
+                    }
+                    self.defined_at.insert(i, form.at());
+                    self.defined_at.insert(o, form.at());
+                    inside.insert(w.name, i);
+                    if !hidden {
+                        outside.push((w.name, o));
+                    }
+                    continue;
                 }
                 let mut made = Vec::new();
                 for (env, names) in [(&inside_env, &ins), (&outside_env, &outs)] {
@@ -2328,10 +2388,14 @@ impl Macros {
             }
             Ok(())
         })();
-        for (n, m, at) in before {
+        for (n, m, at, mark) in before {
             match m {
                 Some(m) => self.defined.insert(n, m),
                 None => self.defined.remove(&n),
+            };
+            match mark {
+                Some(k) => self.withs.marks.insert(n, k),
+                None => self.withs.marks.remove(&n),
             };
             match at {
                 Some(at) => self.defined_at.insert(n, at),
@@ -2973,10 +3037,11 @@ impl Macros {
                 checked_uses.insert(node.syn.at().start);
             }
             // A trailmark of the file's the template writes: by the name the
-            // importer has it by.
-            if let (Some(f), STy::Mark(..) | STy::Rules) = (file, &*node.core)
+            // importer has it by; of a top-level module's, by the name the
+            // place it is used has it by.
+            if let (Some(internal), STy::Mark(..) | STy::Rules) = (file.map(|f| &f.internal).or(self.withs.module_internal.as_deref()), &*node.core)
                 && let Some(n) = node.syn.sym()
-                && let Some(i) = f.internal.get(&n)
+                && let Some(i) = internal.get(&n)
             {
                 actions.insert(node.path.clone(), Action::Mark(*i));
             }
@@ -3407,8 +3472,10 @@ impl Macros {
             }
             let core = Rc::new(if m.desc { STy::Type } else { STy::Expr });
             let was = self.withs.use_bound.replace(bound.clone());
+            let was_given = self.withs.use_given.replace(given.clone());
             let used = self.expand_use(h, &m, s, interner);
             self.withs.use_bound.replace(was);
+            self.withs.use_given.replace(was_given);
             let was = self.withs.given_around.replace(given.clone());
             let out = used.and_then(|out| self.expand_region(&out, &core, bound, interner, budget, withs));
             self.withs.given_around.replace(was);
@@ -3664,7 +3731,7 @@ impl Macros {
         for c in &m.clauses {
             let mut binds = HashMap::default();
             // A name bound around the use is no trailmark there.
-            let mark_of = |x: &Syn| if self.shadowed(x) { None } else { x.sym().and_then(|n| self.mark_of(n).map(|m| m.id)) };
+            let mark_of = |x: &Syn| if self.shadowed(x) { None } else { self.mark_at(x).map(|m| m.id) };
             let shadowed = |x: &Syn| self.shadowed(x);
             if !matches(&c.pattern.get(), &operands, &(&c.names, &c.marks, &mark_of, &shadowed), &mut binds, interner) {
                 continue;
@@ -4615,7 +4682,7 @@ impl Aligner<'_> {
             // A trailmark: a name bound to this one, where it is read (a
             // pattern's and a template's, where the macro is defined).
             STy::Mark(n, id) => match shape.sym() {
-                Some(m) if self.m.mark_of(m).is_some_and(|k| k.id == *id) => Ok(None),
+                Some(_) if self.m.mark_at(s).is_some_and(|k| k.id == *id) => Ok(None),
                 _ => Err(fail(format!("`{}` where the trailmark `{}` is written", self.show(s), self.name(*n)))),
             },
             // A program's binder: any name the checkers let it bind, which

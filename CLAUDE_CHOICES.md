@@ -543,3 +543,28 @@ questions, answered". What I decided within them:
     `macros/hygiene.rs`; `macros-shapes.fx` takes the expander's parts'
     instances from it.
 
+
+81. **An alias among a module's items is of what its name is bound to
+    where it is written**, as at the top level: an alias of a macro of
+    the module's defined after it is refused, though the module's
+    macros are otherwise in force before their definitions (76). The
+    alias stands for one entry, which must exist when it is made.
+
+82. **A module's trailmark or syntax type is one binding under both
+    names the expander has it by**, so a use outside matches the same
+    trailmark a template inside writes; not two, as its macros are.
+
+83. **Every binder that would capture a template's name is renamed**, not
+    only the nearest, in both front ends: renaming only the nearest let
+    the next one out capture. A `with` of unknown shape beyond the nearest
+    binder is now refused as one nearer is, since it would capture once
+    that binder is renamed; before, it was passed over.
+
+84. **Inside a `module`, only a binder that is an item's name is refused**
+    (renaming it would change what the module gives); one in a value's
+    expression, a lambda's or a `let`'s, is renamed as anywhere.
+
+85. **Typed parts among a module's macros stay refused**: their contract
+    would be `(select m T)`, and `(select m (listof t))` is refused by the
+    checkers for every module today. Filed in TODO.md §341 rather than
+    fixed here.

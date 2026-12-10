@@ -134,6 +134,20 @@ impl Macros {
                 }
                 Ok(None)
             };
+            // Every binder of `n` in `env`, innermost first; or whether a
+            // module's names come first, which may have it, as `innermost`.
+            let every = |env: &Env, n: Sym, ns: Ns| -> Result<Vec<usize>, ()> {
+                let mut out = Vec::new();
+                for level in env.levels() {
+                    match level {
+                        Level::Rib(atoms) | Level::Earlier(atoms) => out.extend(binder_named(atoms, n, ns)),
+                        Level::Shape(m) if ns == Ns::Value && given.get(m).is_some_and(|(vals, _)| !vals.contains(&n)) => {}
+                        Level::Shape(_) => return Err(()),
+                        Level::Cage(_) => {}
+                    }
+                }
+                Ok(out)
+            };
             // The outermost binder of `n` in `env` the form binds below
             // the top level: in a top-level `module`'s item, the item's.
             let outermost = |env: &Env, n: Sym, ns: Ns| -> Option<usize> {
@@ -170,29 +184,32 @@ impl Macros {
                 // Refused where a module's names come first, which may give
                 // it: at the alias, in a module file; an instance's, at the
                 // form, the alias in another file's text.
-                let mut captured = |x: Sym, ns: Ns, inst: bool| -> R<()> {
-                    match innermost(env, x, ns) {
+                // Each binder of `x` around the use but `keep`, the one the
+                // expansion means, is a captor: renamed, every one, so that
+                // none nearer than `keep` binds `x` once another is.
+                let mut captured = |x: Sym, ns: Ns, inst: bool, keep: Option<usize>| -> R<()> {
+                    let Ok(bs) = every(env, x, ns) else {
+                        let (span, what) = if inst { (form.at(), "the instance an imported macro names") } else { (a.nodes[*at].syn.at(), "which a macro of this file names") };
+                        return Err(crate::error::FxError::at(span, format!("`{}`, {what}, where a `with` or `include` around its use may give it: not yet", a.interner.name(x))));
+                    };
+                    for b in bs {
+                        if top.contains(&b) || Some(b) == keep {
+                            continue;
+                        }
                         // A `module`'s item, whose name is its label too, is
                         // not renamed: that would change what the module gives.
-                        Ok(Some(b)) if !top.contains(&b) && within_module(form, &a.nodes[b].path.steps(), a.interner) => {
+                        if module_item_named(form, &a.nodes[b].path.steps(), a.interner) {
                             let span = if inst { form.at() } else { a.nodes[*at].syn.at() };
-                            return Err(crate::error::FxError::at(span, format!("`{}`, which an expansion here names as its macro has it, is bound inside a `module` around the use, where renaming it may change what the module gives: not yet", a.interner.name(x))));
+                            return Err(crate::error::FxError::at(span, format!("`{}`, which an expansion here names as its macro has it, is an item of a `module` around the use, whose name is what the module gives, which renaming would change: not yet", a.interner.name(x))));
                         }
-                        Ok(Some(b)) if !top.contains(&b) => {
-                            captors.insert(b);
-                        }
-                        Ok(_) => {}
-                        Err(()) => {
-                            let (span, what) = if inst { (form.at(), "the instance an imported macro names") } else { (a.nodes[*at].syn.at(), "which a macro of this file names") };
-                            return Err(crate::error::FxError::at(span, format!("`{}`, {what}, where a `with` or `include` around its use may give it: not yet", a.interner.name(x))));
-                        }
+                        captors.insert(b);
                     }
                     Ok(())
                 };
                 let m = match def_env {
                     Some(DefEnv::Within) => {
                         if let Some(x) = a.interner.get(base) {
-                            captured(x, ns, false)?;
+                            captured(x, ns, false, None)?;
                         }
                         Made::Plain(base.to_string())
                     }
@@ -201,10 +218,8 @@ impl Macros {
                     // where nothing nearer binds it.
                     Some(DefEnv::ModuleInside { items }) => {
                         if let Some(x) = a.interner.get(base) {
-                            let own = items.contains(&x) && matches!((innermost(env, x, ns), outermost(env, x, ns)), (Ok(Some(i)), Some(o)) if i == o);
-                            if !own {
-                                captured(x, ns, false)?;
-                            }
+                            let item = if items.contains(&x) { outermost(env, x, ns) } else { None };
+                            captured(x, ns, false, item)?;
                         }
                         Made::Plain(base.to_string())
                     }
@@ -215,7 +230,7 @@ impl Macros {
                         match (free, ns) {
                             (Free::Plain, _) => Made::Plain(base.to_string()),
                             (_, Ns::Value) if of(shown) => {
-                                captured(*name, Ns::Value, true)?;
+                                captured(*name, Ns::Value, true, None)?;
                                 Made::Of(*name, base.to_string())
                             }
                             (_, Ns::Value) if of(items) => {
@@ -231,15 +246,15 @@ impl Macros {
                     // as a type's module, `(select lib T)` (`InstanceType`):
                     // `lib` the importer's, which nothing at the use captures.
                     Some(DefEnv::File { shared, values, instance: true, .. }) if free == Free::Toplevel && a.interner.get(base).is_some_and(|v| values.contains(&v)) => {
-                        captured(super::path_root(*shared, a.interner), Ns::Value, true)?;
+                        captured(super::path_root(*shared, a.interner), Ns::Value, true, None)?;
                         Made::Of(*shared, base.to_string())
                     }
                     Some(DefEnv::File { shared, instance: true, frame: frame @ Some(f), .. }) if free == Free::Toplevel && a.interner.get(base).is_some_and(|v| super::frame_holds(frame, v)) => {
-                        captured(super::path_root(*shared, a.interner), Ns::Value, true)?;
+                        captured(super::path_root(*shared, a.interner), Ns::Value, true, None)?;
                         Made::Framed(*shared, f.name, base.to_string())
                     }
                     Some(DefEnv::File { shared, instance: true, .. }) if free == Free::Qualified && a.interner.get(base) == Some(*shared) => {
-                        captured(super::path_root(*shared, a.interner), Ns::Value, true)?;
+                        captured(super::path_root(*shared, a.interner), Ns::Value, true, None)?;
                         Made::Module(*shared)
                     }
                     Some(DefEnv::File { shared, values, frame, .. }) => match free {
@@ -338,19 +353,33 @@ fn has_alias(s: &Syn, interner: &Interner) -> bool {
     }
 }
 
-/// Whether `path`, in `form`, is inside a `(module …)` of it, not its head
-/// (FX-26's `within-module?`, alike): a binder there may be an item, which
-/// its name labels.
-fn within_module(form: &Syn, path: &[bool], interner: &Interner) -> bool {
+/// Whether `path`, in `form`, outermost step first, is a `(module …)`'s
+/// item's but in a value's expression, `(define x [T] e)`'s `e`, a
+/// `hide`'s items the module's (FX-26's `module-item-named?`, alike): a
+/// binder there is what the module gives, which its name labels.
+fn module_item_named(form: &Syn, path: &[bool], interner: &Interner) -> bool {
     let (mut s, mut p) = (*form, path);
+    let head = |s: &Syn| s.list().and_then(|l| l.first().and_then(|h| h.sym())).map(|h| interner.name(h).to_string());
     loop {
         let Some(items) = s.list() else { return false };
-        if !p.is_empty() && items.first().and_then(|h| h.sym()).is_some_and(|h| interner.name(h) == "module") {
-            return true;
-        }
         let k = p.iter().take_while(|b| !**b).count();
         let Some(next) = items.get(k).filter(|_| k < p.len()) else { return false };
-        (s, p) = (*next, &p[k + 1..]);
+        let rest = &p[k + 1..];
+        if k == 0 || !matches!(head(&s).as_deref(), Some("module" | "hide")) {
+            (s, p) = (*next, rest);
+            continue;
+        }
+        // `next` is an item: a `hide`'s items are the module's; a value's
+        // expression, past its name and type, binds none the module gives.
+        let j = rest.iter().take_while(|b| !**b).count();
+        match head(next).as_deref() {
+            Some("hide") => (s, p) = (*next, rest),
+            Some("define" | "define*") if j >= 2 && j < rest.len() => match next.list().and_then(|l| l.get(j).copied()) {
+                Some(e) => (s, p) = (e, &rest[j + 1..]),
+                None => return true,
+            },
+            _ => return true,
+        }
     }
 }
 

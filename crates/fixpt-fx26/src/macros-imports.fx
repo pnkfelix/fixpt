@@ -14,7 +14,7 @@
         names-shown not-macros nth proper shown-names syn-end syn-start syn-symbol syn-symbol?
         taken? without-load marks for-syntax? for-syntax! key-dir frame-of syntax-names
         alias-form? trailmark-form syntax-type-form procedural-form module-internal
-        module-macro-names given-around
+        module-macro-names given-around macros-but
         (type fails file-macro files filter macro macro-env mades names scope syn syns-a marked))
 (define procedural-module (with macros-module procedural-module))
 (import procedural-module phase1-forms-now phase1-forms! def-env-is def-env-now! procedurals
@@ -43,10 +43,15 @@
   (lambda (form ms)
     (if (null? ms)
         (list form)
-        (let ((m (macro-of (extract (car ms) 2) (get defined))))
-          (begin (if (null? m)
-                     #u
-                     (set defined (cons (tuple (extract (car ms) 1) (car m)) (get defined))))
+        (let ((m (macro-of (extract (car ms) 2) (get defined)))
+              (k (own-mark (extract (car ms) 2) (get marks))))
+          (begin (cond ((not (null? m))
+                        (set defined (cons (tuple (extract (car ms) 1) (car m)) (get defined))))
+                       ;; A trailmark or a syntax type: bound as the module's is.
+                       ((> k 0)
+                        (begin (set defined (macros-but (extract (car ms) 1) (get defined)))
+                               (set marks (cons (tuple (extract (car ms) 1) k) (get marks)))))
+                       (else #u))
                  (macros-included! form (cdr ms)))))))
 (define include-file-macros-of (->* (fails syn files) syns-a)
   (lambda (fail form fs)
@@ -661,7 +666,7 @@
                         (the names nil)))
            (h-out (tuple 4 (syn-symbol (nth items 1)) (extract ns 2) (the pairs nil) '-
                          (names-but (extract ns 1) (extract ns 2)) (extract ns 3)))
-           (before (get defined)) (env (def-env-is))
+           (before (get defined)) (marks-before (get marks)) (env (def-env-is))
            (made (prompt parse-tag
                          (begin (module-macros-each! fail found ins outs h-in h-out (extract ns 1))
                                 (p-ok nil))
@@ -671,6 +676,8 @@
         ;; The names the expander has them by kept; their own, as before.
         (set defined (append (pairs-defined ins (get defined))
                              (append (pairs-defined outs (get defined)) before)))
+        (set marks (append (pairs-marked ins (get marks))
+                           (append (pairs-marked outs (get marks)) marks-before)))
         (tagcase made (p-err (msg a b) (fail msg a b)) (else y #u))
         (set module-macro-names (append (pair-names ins) (get module-macro-names)))
         (tuple (mk-list (list (car items) (nth items 1)
@@ -686,29 +693,83 @@
         #u
         (let* ((x (extract (car found) 1)) (ns (syntax-names x)))
           (begin
-            (cond ((or (alias-form? x) (not (null? (trailmark-form x)))
-                       (not (null? (syntax-type-form x))) (not (null? (procedural-form x))))
-                   (fail-at fail (string-append "a `module`'s macro is a `syntax-rules` one, not "
-                                                "yet a procedural one, an alias, a trailmark or a "
-                                                "syntax type")
+            (cond ((not (null? (procedural-form x)))
+                   (fail-at fail (string-append "`" (symbol->string (car ns)) "`: a `module`'s "
+                                                "procedural macro, not yet")
                             x))
                   ((not (null? (names-in ns values)))
                    (fail-at fail (string-append "`" (symbol->string (car (names-in ns values)))
                                                 "` is defined twice in this module, as a value "
                                                 "and as a macro")
                             x))
+                  ((alias-form? x) (module-alias-checked fail x (car ns) ins values))
                   (else #u))
-            (def-env-now! h-out) (set module-internal outs)
-            (let ((out (begin (define-macro fail x nil) (macros-named ns))))
+            (if (or (alias-form? x) (not (null? (trailmark-form x)))
+                    (not (null? (syntax-type-form x))))
+                (module-one-defined! fail x (car ns) ins outs h-in)
+                (module-rules-defined! fail x ns ins outs h-in h-out))
+            (module-macros-each! fail (cdr found) ins outs h-in h-out values))))))
+;; A `syntax-rules` item's macros, `ns`, defined both ways.
+(define module-rules-defined! (->* (fails syn names pairs pairs def-env def-env) unit)
+  (lambda (fail x ns ins outs h-in h-out)
+    (begin
+      (def-env-now! h-out) (set module-internal outs)
+      (let ((out (begin (define-macro fail x nil) (macros-named ns))))
+        (begin
+          (def-env-now! h-in) (set module-internal ins)
+          (define-macro fail x nil)
+          (if (typed-holes? (macros-named ns))
+              (fail-at fail "a `module`'s macro whose parts are typed, not yet" x)
+              #u)
+          (set defined (append (internal-defined ns ins (macros-named ns))
+                               (append (internal-defined ns outs out) (get defined)))))))))
+;; A trailmark, a syntax type or an alias `x` of the module's, `n`: one binding, the same inside
+;; and out, but an alias of another of the module's macros, that one's where the module is opened.
+(define module-one-defined! (->* (fails syn symbol pairs pairs def-env) unit)
+  (lambda (fail x n ins outs h-in)
+    (begin
+      (def-env-now! h-in) (set module-internal ins)
+      (define-macro fail x nil)
+      (let ((i (car (internal-of n ins))) (o (car (internal-of n outs)))
+            (m (macro-of n (get defined))))
+        (if (null? m)
+            (let ((k (own-mark n (get marks))))
+              (set marks (cons (tuple i k) (cons (tuple o k) (get marks)))))
+            (let ((opened (if (alias-form? x) (alias-opened (alias-target x) outs) nil)))
               (begin
-                (def-env-now! h-in) (set module-internal ins)
-                (define-macro fail x nil)
-                (if (typed-holes? (macros-named ns))
-                    (fail-at fail "a `module`'s macro whose parts are typed, not yet" x)
-                    #u)
-                (set defined (append (internal-defined ns ins (macros-named ns))
-                                     (append (internal-defined ns outs out) (get defined))))
-                (module-macros-each! fail (cdr found) ins outs h-in h-out values))))))))
+                (procedural-as! n i) (procedural-as! n o)
+                (set defined (cons (tuple i (car m))
+                                   (cons (tuple o (if (null? opened) (car m) (car opened)))
+                                         (get defined)))))))))))
+(define alias-target (->* (syn) symbol) (lambda (x) (syn-symbol (nth (proper x) 2))))
+(define alias-opened (->* (symbol pairs) (listof macro acyclic))
+  (lambda (t outs)
+    (let ((o (internal-of t outs))) (if (null? o) nil (macro-of (car o) (get defined))))))
+;; Alias `x`, `n`, of no value of the module's `values`, nor of a macro of the module's defined
+;; after it.
+(define module-alias-checked (->* (fails syn symbol pairs names) unit)
+  (lambda (fail x n ins values)
+    (let* ((o (alias-target x)) (old (symbol->string o)) (i (internal-of o ins)))
+      (cond ((name-in? o values)
+             (fail-at fail (string-append "`" old "` is a value of this module, which no macro's "
+                                          "name stands for")
+                      x))
+            ((and (not (null? i)) (null? (macro-of (car i) (get defined)))
+                  (= (own-mark (car i) (get marks)) 0))
+             (fail-at fail (string-append "`" (symbol->string n) "`: `" old "` is a macro of this "
+                                          "module defined after it, and an alias stands for what "
+                                          "its name is bound to where it is defined")
+                      x))
+            (else #u)))))
+;; Each of `ps`' second, its trailmark as `ms` has it.
+(define pairs-marked (->* (pairs marked) marked)
+  (lambda (ps ms)
+    (if (null? ps)
+        nil
+        (let ((k (own-mark (extract (car ps) 2) ms)))
+          (if (= k 0)
+              (pairs-marked (cdr ps) ms)
+              (cons (tuple (extract (car ps) 2) k) (pairs-marked (cdr ps) ms)))))))
 (define macros-named (->* (names) (listof macro acyclic))
   (lambda (ns)
     (if (null? ns) nil (append (macro-of (car ns) (get defined)) (macros-named (cdr ns))))))

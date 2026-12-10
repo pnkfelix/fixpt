@@ -190,8 +190,8 @@ fn what_cannot_be_imported_is_refused() {
         ("main-makes-global-before.fx", "`clamp` is defined already: a macro may not take its name"),
         ("main-instance-plain.fx", "`counter.fx` takes module parameters: import the macros of an instance of it"),
         ("main-instance-with.fx", "`a`, the instance an imported macro names, where a `with` or `include` around its use may give it: not yet"),
-        ("main-instance-module.fx", "`a`, which an expansion here names as its macro has it, is bound inside a `module` around the use"),
-        ("main-own-module.fx", "`limit`, which an expansion here names as its macro has it, is bound inside a `module` around the use"),
+        ("main-instance-module.fx", "`a`, which an expansion here names as its macro has it, is an item of a `module` around the use"),
+        ("main-own-module.fx", "`limit`, which an expansion here names as its macro has it, is an item of a `module` around the use"),
         ("main-instance-in-file.fx", "`a` is an instance of a file with module parameters: a module file cannot import its macros, not yet"),
     ];
     for (name, why) in cases {

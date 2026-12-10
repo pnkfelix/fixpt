@@ -26,7 +26,7 @@
 (import nodes-module act-rename act-alias act-module-type act-instance-type act-frame-type
         act-standard-type act-macro-head act-mark defined macro-of macro? makes-defns?
         makes-top-defns? scoped-at? kernel-headed kernel-misfit! whole-use? program-sig? misfit?
-        union-fit literal-at! shadowed? given-path scoped-given scoped-head?
+        union-fit literal-at! shadowed? given-path scoped-given scoped-head? use-named
         makes-desc? makes k-pair k-nil k-pvar k-binder k-ref k-form k-desc k-seq k-other atom-at
         nnodes node-syn node-path node-core node-kids node-many? node-hole
         with-core with-kids with-import with-export with-many with-hole node-new
@@ -190,7 +190,7 @@
               (said (string-append (shown) " where `" (symbol->string n) "` is written"))))
         ;; A trailmark: a name bound to this one, where it is read.
         (s-mark (n i)
-          (if (and (syn-symbol? s) (= (mark-now (syn-symbol s)) i))
+          (if (and (syn-symbol? s) (= (mark-now (use-named s)) i))
               #u
               (said (string-append (shown) " where the trailmark `" (symbol->string n)
                                    "` is written"))))

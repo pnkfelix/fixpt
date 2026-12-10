@@ -1208,6 +1208,11 @@ impl Macros {
             if let Some(m) = self.defined.get(&i).cloned() {
                 self.defined.insert(x, m);
                 out.push(x);
+            } else if let Some(k) = self.withs.marks.get(&i).cloned() {
+                // A trailmark or a syntax type: bound as the module's is.
+                self.defined.remove(&x);
+                self.withs.marks.insert(x, k);
+                out.push(x);
             }
         }
         out

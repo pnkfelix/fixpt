@@ -42,7 +42,7 @@
         quoting? with-kernel-heads? given-places given-on gives-at? with-words-on opener? opener-in?
         opener-sym? heads-in symbols-in written-count module-count lit-named? (type given))
 (import words-module given-macro-name? given-path scoped-given given-around kernel-heads-fixed
-        given-macros module-internal module-macro-names known-at?)
+        given-macros module-internal module-macro-names known-at? use-given use-named)
 (define-type env (select env-impl env))
 (import env-impl env-empty env-within env-lookup env-any-shape? env-levels)
 
@@ -736,15 +736,15 @@
             (s-union (ms) (any-fits? ms s mode pvar? depth))
             (s-mark (n i) #f) (s-literal (n) #f)
             (else y #t))
-      (if (and (syn-symbol? s) (< mode 3) (< (pvar? (syn-symbol s)) 0))
+      (if (and (syn-symbol? s) (< mode 3) (< (pvar? (use-named s)) 0))
           ;; A trailmark, where a use, a pattern or a template writes one:
           ;; itself, a kernel's word of its name, or an `id`; a use's or a
           ;; template's binder or expression too, but where a union's
           ;; members are told apart (`strict-marks`; `TODO.md` §341, 2).
           (tagcase u
             (s-union (ms) (any-fits? ms s mode pvar? depth))
-            (s-mark (n i) (= i (- 0 (pvar? (syn-symbol s)))))
-            (s-literal (n) (lit-named? (syn-symbol s) (- 0 (pvar? (syn-symbol s))) n))
+            (s-mark (n i) (= i (- 0 (pvar? (use-named s)))))
+            (s-literal (n) (lit-named? (syn-symbol s) (- 0 (pvar? (use-named s))) n))
             (s-id () #t)
             (s-bvar () (mark-lenient? mode))
             (s-expr () (mark-lenient? mode))
@@ -752,10 +752,10 @@
       (if (and (syn-symbol? s)
                (or (and (= mode 0) (not (= (kind-of u) 7)) (not (= (kind-of u) 15))
                         (not (string=? (syn-name s) "_")) (not (string=? (syn-name s) "...")))
-                   (and (= mode 1) (> (pvar? (syn-symbol s)) 0)
-                        (not (and (not (= (pvar? (syn-symbol s)) 2))
+                   (and (= mode 1) (> (pvar? (use-named s)) 0)
+                        (not (and (not (= (pvar? (use-named s)) 2))
                                   (or (= (kind-of u) 8) (= (kind-of u) 6) (= (kind-of u) 10))))
-                        (not (and (= (pvar? (syn-symbol s)) 3) (= (kind-of u) 7)
+                        (not (and (= (pvar? (use-named s)) 3) (= (kind-of u) 7)
                                   (reserved-sym? (literal-of u)))))))
           #t
           (tagcase u
@@ -771,8 +771,8 @@
             (s-literal (n)
               (and (syn-symbol? s)
                    (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (symbol->string n)))
-                       (lit-named? (syn-symbol s) (- 0 (pvar? (syn-symbol s))) n))))
-            (s-mark (n i) (and (syn-symbol? s) (= i (- 0 (pvar? (syn-symbol s))))))
+                       (lit-named? (syn-symbol s) (- 0 (pvar? (use-named s))) n))))
+            (s-mark (n i) (and (syn-symbol? s) (= i (- 0 (pvar? (use-named s))))))
             ;; A program's binder: any name the checkers let it bind.
             ;; A template's value binder may be a kernel's word (`TODO.md` §341).
             (s-bvar () (and (syn-symbol? s) (or program? (= mode 1) (not (reserved-syn? s)))))

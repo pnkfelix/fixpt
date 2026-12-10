@@ -191,6 +191,16 @@
           ((addr=? p (extract (car gs) 1)) (list (extract (car gs) 2)))
           (else (given-path p (cdr gs))))))
 (define given-around (ref (listof (tupleof symbol symbol) acyclic) rs) (new nil))
+;; What modules opened around the use being aligned and matched give (`macros.rs`'s
+;; `Withs::use_given`); `s`'s name there, the name the expander has the one a module gives where
+;; the program wrote it, a trailmark's too.
+(define use-given (ref (listof (tupleof symbol symbol) acyclic) rs) (new nil))
+(define use-named (->* (syn) symbol)
+  (lambda (s)
+    (let ((by (if (and (= (syn-expansion s) 0) (< (syn-start s) 1125899906842624))
+                  (macro-by (syn-symbol s) (get use-given))
+                  nil)))
+      (if (null? by) (syn-symbol s) (car by)))))
 ;; While a top-level `module`'s macros are defined, the name each is had by where the one defined
 ;; now is used, which a template's use of it names (`macros.rs`'s `Withs::module_internal`); and
 ;; the names top-level modules' macros are by, a list one heads read by its scope

@@ -108,17 +108,16 @@
                                                 (alias-written fail base d free h (node-syn at)))
                                          (extract out 1))))
                         (cond
-                          ;; A top-level module's macro's item of the module's, nothing
-                          ;; nearer binding it: the item's, no captor (kind 5).
-                          ((and within (own-item? (string->symbol base) d h env top))
-                           (tuple parts (extract out 2)))
+                          ;; Every binder nearer than the one meant: a top-level module's
+                          ;; macro's item of the module's, the item's (kind 5).
                           (within
-                           (tuple parts (captor-noted fail (captor-of (string->symbol base) d env)
-                                                      top base #f (node-syn at) x (extract out 2))))
+                           (let ((cs (captors-but (string->symbol base) d h env top)))
+                             (tuple parts (captors-noted fail cs top base #f (node-syn at) x
+                                                         (extract out 2)))))
                           (inst
-                           (tuple parts (captor-noted fail (inst-captor h env) top
-                                                      (symbol->string (extract h 2)) #t x x
-                                                      (extract out 2))))
+                           (tuple parts (captors-noted fail (inst-captors h env) top
+                                                       (symbol->string (extract h 2)) #t x x
+                                                       (extract out 2))))
                           (else (tuple parts (extract out 2))))))))
               (else y out)))))))
 ;; Whether alias `base` names a value a top-level module shows, its macro's
@@ -127,12 +126,24 @@
   (lambda (base free d h)
     (and (= (extract h 1) 4) (not d) (or (= free 0) (= free 3))
          (name-in? (string->symbol base) (extract h 3)))))
-;; Whether `n` is an item of the module whose macro's `h` is used in its items (kind 5), its
-;; binder the nearest in `env`: the outermost but those of `top`.
-(define own-item? (->* (symbol bool def-env env ints) bool)
+;; Every binder of `n` in `env` but, where `n` is an item of the module whose macro's `h` is used
+;; in its items (kind 5), the item's: the outermost but those of `top`.
+(define captors-but (->* (symbol bool def-env env ints) ints)
   (lambda (n d h env top)
-    (and (= (extract h 1) 5) (name-in? n (extract h 3))
-         (let ((c (captor-of n d env))) (and (>= c 0) (= c (outermost-of n d env 0 top -1)))))))
+    (let ((cs (captors-from n d env 0 nil)))
+      (if (and (= (extract h 1) 5) (name-in? n (extract h 3)))
+          (ints-but (outermost-of n d env 0 top -1) cs)
+          cs))))
+(define ints-but (->* (int ints) ints)
+  (lambda (k ks)
+    (cond ((null? ks) nil) ((= k (car ks)) (cdr ks)) (else (cons (car ks) (ints-but k (cdr ks)))))))
+;; Each of `cs` noted, as `captor-noted` notes one; none, -1.
+(define captors-noted (->* (fails ints ints string bool syn syn ints) ints)
+  (lambda (fail cs top base inst s x out)
+    (if (null? cs)
+        out
+        (captors-noted fail (cdr cs) top base inst s x
+                       (captor-noted fail (car cs) top base inst s x out)))))
 (define outermost-of (->* (symbol bool env int ints int) int)
   (lambda (n d env from top found)
     (let ((l (env-lookup env n d from binder-name)))
@@ -141,10 +152,10 @@
                            (if (int-in? (extract l 2) top) found (extract l 2))))
         ((1) (outermost-of n d env (extract l 3) top found))
         (else found)))))
-;; The binder at a use that would capture the instance `h` names (kind 3):
+;; The binders at a use that would capture the instance `h` names (kind 3):
 ;; a path's first name's (`module-root`).
-(define inst-captor (->* (def-env env) int)
-  (lambda (h env) (captor-of (module-root (extract h 2)) #f env)))
+(define inst-captors (->* (def-env env) ints)
+  (lambda (h env) (captors-from (module-root (extract h 2)) #f env 0 nil)))
 ;; Whether alias `base`, written as `free` says, names the instance a file's
 ;; macro is defined in, `h` (kind 3): one of its values, `(with lib name)`,
 ;; or `lib` as a type's module, `(select lib T)` (`act-instance-type`).
@@ -157,16 +168,16 @@
 ;; Binder `c` (`captor-of`'s) onto `cs`, if it captures `base`, which a
 ;; module file's own macro introduces at `s`, or the instance an imported
 ;; macro names, if `inst`, in form `s`: not if it is none, or one of `top`;
-;; refused where a module's names come first, which may give it, or inside a
-;; `module` of form `x`, where it may be an item, which its name labels.
+;; refused where a module's names come first, which may give it, or where it
+;; is a `module`'s item in form `x`, which its name labels.
 (define captor-noted (->* (fails int ints string bool syn syn ints) ints)
   (lambda (fail c top base inst s x cs)
     (cond ((= c -1) cs)
-          ((and (>= c 0) (not (int-in? c top)) (within-module? x (reverse (node-path c))))
+          ((and (>= c 0) (not (int-in? c top)) (module-item-named? x (reverse (node-path c))))
            (begin (fail-at fail (string-append "`" base "`, which an expansion here names as its "
-                                               "macro has it, is bound inside a `module` around "
-                                               "the use, where renaming it may change what the "
-                                               "module gives: not yet")
+                                               "macro has it, is an item of a `module` around the "
+                                               "use, whose name is what the module gives, which "
+                                               "renaming would change: not yet")
                            s)
                   cs))
           ((= c -2)
@@ -180,17 +191,31 @@
                   cs))
           ((or (int-in? c top) (int-in? c cs)) cs)
           (else (cons c cs)))))
-;; Whether path `p`, in `s`, outermost step first, is inside a `(module …)`
-;; of it, not its head (`hygiene.rs`'s `within_module`).
-(define within-module? (->* (syn addr) bool)
+;; Whether path `p`, in `s`, outermost step first, is a `(module …)`'s item's but in a value's
+;; expression, `(define x [T] e)`'s `e`, a `hide`'s items the module's (`hygiene.rs`'s
+;; `module_item_named`).
+(define module-item-named? (->* (syn addr) bool)
   (lambda (s p)
     (let ((items (tagcase s (lst (xs d a b y) xs) (else y nil))) (k (cdrs-of p 0)))
-      (cond ((null? items) #f)
-            ((and (not (null? p)) (syn-symbol? (car items))
-                  (string=? (syn-name (car items)) "module"))
-             #t)
-            ((or (null? (list-tail-of p k)) (>= k (len items))) #f)
-            (else (within-module? (nth items k) (list-tail-of p (+ k 1))))))))
+      (cond ((or (null? items) (null? (list-tail-of p k)) (>= k (len items))) #f)
+            ((or (= k 0) (not (or (string=? (head-name-of s) "module")
+                                  (string=? (head-name-of s) "hide"))))
+             (module-item-named? (nth items k) (list-tail-of p (+ k 1))))
+            (else (item-named? (nth items k) (list-tail-of p (+ k 1))))))))
+;; Whether path `p` in item `s` of a module is its but in a value's expression.
+(define item-named? (->* (syn addr) bool)
+  (lambda (s p)
+    (let* ((h (head-name-of s)) (items (tagcase s (lst (xs d a b y) xs) (else y nil)))
+           (j (cdrs-of p 0)))
+      (cond ((string=? h "hide") (module-item-named? s p))
+            ((and (or (string=? h "define") (string=? h "define*")) (>= j 2)
+                  (not (null? (list-tail-of p j))) (< j (len items)))
+             (module-item-named? (nth items j) (list-tail-of p (+ j 1))))
+            (else #t)))))
+(define head-name-of (->* (syn) string)
+  (lambda (s)
+    (let ((items (tagcase s (lst (xs d a b y) xs) (else y nil))))
+      (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) ""))))
 (define cdrs-of (->* (addr int) int)
   (lambda (p k) (if (or (null? p) (car p)) k (cdrs-of (cdr p) (+ k 1)))))
 (define list-tail-of (->* (addr int) addr)
@@ -202,6 +227,18 @@
 ;; not one whose shape is known and gives no value `n` (`TODO.md` §341, 5, C).
 (define captor-of (->* (symbol bool env) int)
   (lambda (n d env) (captor-from n d env 0)))
+;; Every binder `n` refers to in `env` onto `out`, -2 last if a module's names come before one,
+;; which may have it.
+(define captors-from (->* (symbol bool env int ints) ints)
+  (lambda (n d env from out)
+    (let ((l (env-lookup env n d from binder-name)))
+      (case (extract l 1)
+        ((0) (captors-from n d env (extract l 3) (cons (extract l 2) out)))
+        ((1) (let ((m (node-syn (extract l 2))))
+               (if (and (not d) (known-at? m) (not (gives-at? m n)))
+                   (captors-from n d env (extract l 3) out)
+                   (cons -2 out))))
+        (else out)))))
 (define captor-from (->* (symbol bool env int) int)
   (lambda (n d env from)
     (let ((l (env-lookup env n d from binder-name)))

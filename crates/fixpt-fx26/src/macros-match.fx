@@ -16,7 +16,7 @@
         (type syns-a names))
 (import types-module split syn-nil? reserved-syn? name-in? proper-items ellipsis? ellipsis-of
         (type addr marked))
-(import align-module mark-now shadowed?)
+(import align-module mark-now shadowed? use-named)
 
 ;;; ------------------------------------------------------------ matching
 
@@ -49,7 +49,7 @@
              ;; binding: an alias of it matches (`TODO.md` §341, 5, B).
              ((> (marked-id (syn-symbol p) ks) 0)
               (if (and (syn-symbol? s) (not (shadowed? s))
-                       (= (mark-now (syn-symbol s)) (marked-id (syn-symbol p) ks)))
+                       (= (mark-now (use-named s)) (marked-id (syn-symbol p) ks)))
                   (list bs)
                   nil))
              ((reserved-syn? p)
