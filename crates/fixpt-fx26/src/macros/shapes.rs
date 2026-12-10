@@ -28,7 +28,11 @@ use std::rc::Rc;
 /// module of a shape: a functor, a file of module parameters.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Shape {
-    Module { vals: Vec<(Sym, Option<Rc<Shape>>)>, descs: Vec<(Sym, Option<Rc<Shape>>)> },
+    /// A module's: and the macros it gives, each name with the name the
+    /// expander has that macro by, `%syntax:key:name`, which no program
+    /// writes: a macro member is identified by its definition (`TODO.md`
+    /// §341, 5, C), so two shapes of one name for different macros differ.
+    Module { vals: Vec<(Sym, Option<Rc<Shape>>)>, descs: Vec<(Sym, Option<Rc<Shape>>)>, macros: Vec<(Sym, Sym)> },
     /// A function's: the shapes of its parameters and of its result, each
     /// where it is known, so that a shape in any position a value reaches
     /// a binder from is (a callback's parameter, `(-> ((-> (S) X)) Y)`).
@@ -46,7 +50,7 @@ impl Shape {
     /// Its names, by namespace, as a set.
     fn name_set(&self) -> fixpt_hash::HashSet<(Sym, Ns)> {
         match self {
-            Shape::Module { vals, descs } => vals.iter().map(|(n, _)| (*n, Ns::Value)).chain(descs.iter().map(|(n, _)| (*n, Ns::Desc))).collect(),
+            Shape::Module { vals, descs, .. } => vals.iter().map(|(n, _)| (*n, Ns::Value)).chain(descs.iter().map(|(n, _)| (*n, Ns::Desc))).collect(),
             Shape::Fun { .. } | Shape::Cell(_) | Shape::Product(_) => Default::default(),
         }
     }
@@ -75,7 +79,7 @@ impl Shape {
     /// Name `n`'s own shape, in namespace `ns`, if it gives one: a value
     /// that is a module, a type that is a module's.
     fn member(&self, n: Sym, ns: Ns) -> Option<Rc<Shape>> {
-        let Shape::Module { vals, descs } = self else { return None };
+        let Shape::Module { vals, descs, .. } = self else { return None };
         let list = if ns == Ns::Value { vals } else { descs };
         list.iter().find(|(v, _)| *v == n).and_then(|(_, s)| s.clone())
     }
@@ -108,6 +112,11 @@ fn label_of(s: &Syn) -> Option<Sym> {
         _ => None,
     }
 }
+
+/// What a module opened gives, as a walk reads a list's head by it
+/// (`Aligner::modules_given`): its values' names, and its macros', each with
+/// the name the expander has the macro by.
+pub(crate) type Given = (fixpt_hash::HashSet<Sym>, Vec<(Sym, Sym)>);
 
 /// What a file gives, read before the program that loads it is expanded:
 /// the shape of what `load-module` of it makes, and of the module
@@ -191,6 +200,10 @@ pub(crate) struct Known {
     /// how many, after those the top level had (`TODO.md` §341, 5).
     /// And the place of the last of them, that the forms are these.
     ahead: Option<(TopShapes, usize, Option<At>)>,
+    /// Every name a file's module gives a macro by (`file_macros_given`):
+    /// a list it heads in what a module opens may be that macro's use,
+    /// read by its scope (`TODO.md` §341, 5, C).
+    pub(crate) macro_names: fixpt_hash::HashSet<Sym>,
 }
 
 /// What a module file's reading of its items put aside (`items_given_begun`).
@@ -498,11 +511,12 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 params: params.iter().map(|p| p.as_ref().map(|p| self.own(p))).collect(),
                 result: result.as_ref().map(|r| self.own(r)),
             }),
-            Shape::Module { vals, descs } => {
+            Shape::Module { vals, descs, macros } => {
                 let mine = |n: &Sym| !self.name(*n).starts_with('%') || self.name(*n).starts_with("%frame:");
                 Rc::new(Shape::Module {
                     vals: vals.iter().filter(|(n, _)| mine(n)).map(|(n, x)| (*n, x.as_ref().map(|x| self.own(x)))).collect(),
                     descs: descs.iter().filter(|(n, _)| mine(n)).cloned().collect(),
+                    macros: macros.clone(),
                 })
             }
             Shape::Cell(x) => Rc::new(Shape::Cell(self.own(x))),
@@ -844,7 +858,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
             }
             Some("the") => self.ty(e.get(1).copied().flatten()?),
             Some("extend") => {
-                let (Shape::Module { vals: v0, descs: d0 }, Shape::Module { vals: v1, descs: d1 }) =
+                let (Shape::Module { vals: v0, descs: d0, macros: m0 }, Shape::Module { vals: v1, descs: d1, macros: m1 }) =
                     (&*self.exp(e.get(1).copied().flatten()?)?, &*self.exp(e.last().copied().flatten()?)?)
                 else {
                     return None;
@@ -853,7 +867,9 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 vals.extend(v1.iter().cloned());
                 let mut descs: Vec<_> = d0.iter().filter(|(n, _)| !d1.iter().any(|(m, _)| m == n)).cloned().collect();
                 descs.extend(d1.iter().cloned());
-                Some(Rc::new(Shape::Module { vals, descs }))
+                let mut macros: Vec<_> = m0.iter().filter(|(n, _)| !m1.iter().any(|(m, _)| m == n)).copied().collect();
+                macros.extend(m1.iter().copied());
+                Some(Rc::new(Shape::Module { vals, descs, macros }))
             }
             // `(with #%toplevel name)`: the top level's.
             Some("with") if items.len() == 3 && items[1].sym().is_some_and(|m| self.name(m) == "#%toplevel") => {
@@ -873,15 +889,15 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 }
                 Shape::product(fs)
             }
-            Some("extract") if items.len() == 3 => self.exp(e[1]?)?.field(label_of(&items[2])?),
+            Some("extract") if items.len() == 3 => self.exp((*e.get(1)?)?)?.field(label_of(&items[2])?),
             // The primitives `new` and `get`, where no definition takes
             // their names: a cell of what it is given, what a cell holds.
             Some(h @ ("new" | "get")) if items.len() >= 2 && self.primitive(at) => {
-                let x = self.exp(e[1]?)?;
+                let x = self.exp((*e.get(1)?)?)?;
                 if h == "new" { Some(Rc::new(Shape::Cell(x))) } else { x.held() }
             }
             Some("if") if items.len() == 4 => {
-                let (a, b) = (self.exp(e[2]?)?, self.exp(e[3]?)?);
+                let (a, b) = (self.exp((*e.get(2)?)?)?, self.exp((*e.get(3)?)?)?);
                 (a == b).then_some(a)
             }
             Some(h @ ("lambda" | "rlambda")) => {
@@ -941,7 +957,10 @@ impl<'a, 'm> Shaper<'a, 'm> {
         for x in items {
             let x = (*x)?;
             let head = self.head(&a.nodes[x].syn);
-            if head == Some("module-parameters") {
+            // A macro's name, which a walk binds as a value's, is a macro
+            // member, which the expander gives the shape of a file's
+            // (`Macros::file_macros_given`; `TODO.md` §341, 5, C).
+            if matches!(head, Some("module-parameters" | "define-syntax" | "define-syntax-rec")) {
                 continue;
             }
             let Kids::Form(f) = a.nodes[x].kids else { continue };
@@ -959,7 +978,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
                         }
                     }
                     Level::Shape(m) => {
-                        let Shape::Module { vals, descs } = &*self.exp(m)? else { return None };
+                        let Shape::Module { vals, descs, .. } = &*self.exp(m)? else { return None };
                         for (n, s) in vals {
                             got.add(*n, Ns::Value, s.clone());
                         }
@@ -983,7 +1002,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
         }
         given.vals.retain(|(n, _)| !hidden.vals.iter().any(|(m, _)| m == n));
         given.descs.retain(|(n, _)| !hidden.descs.iter().any(|(m, _)| m == n));
-        Some(Rc::new(Shape::Module { vals: given.vals, descs: given.descs }))
+        Some(Rc::new(Shape::Module { vals: given.vals, descs: given.descs, macros: Vec::new() }))
     }
 
     /// The shape of `(modnames member …)`, its members `members`: each
@@ -1007,7 +1026,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 _ => return None,
             }
         }
-        Some(Rc::new(Shape::Module { vals, descs }))
+        Some(Rc::new(Shape::Module { vals, descs, macros: Vec::new() }))
     }
 
     fn ty_found(&mut self, at: usize) -> Option<Rc<Shape>> {
@@ -1062,7 +1081,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
                         _ => return None,
                     }
                 }
-                Some(Rc::new(Shape::Module { vals, descs }))
+                Some(Rc::new(Shape::Module { vals, descs, macros: Vec::new() }))
             }
             h @ ("load-moduleof" | "load-input-moduleof") => {
                 let V::Str(p) = &items.get(1)?.view() else { return None };
@@ -1070,16 +1089,17 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 self.files.get(&key)?.module.clone()
             }
             "restrict" => {
-                let Shape::Module { vals, descs } = &*self.ty(e.get(1).copied().flatten()?)? else { return None };
+                let Shape::Module { vals, descs, .. } = &*self.ty(e.get(1).copied().flatten()?)? else { return None };
                 let kept: Vec<Sym> = items[2..].iter().filter_map(|n| n.sym()).collect();
                 Some(Rc::new(Shape::Module {
                     vals: vals.iter().filter(|(n, _)| kept.contains(n)).cloned().collect(),
                     descs: descs.iter().filter(|(n, _)| kept.contains(n)).cloned().collect(),
+                    macros: Vec::new(),
                 }))
             }
             "poly" => self.ty(e.last().copied().flatten()?),
             // A cell of a known shape, `(ref T r)`; a product's fields.
-            "ref" if items.len() >= 2 => Some(Rc::new(Shape::Cell(self.ty(e[1]?)?))),
+            "ref" if items.len() >= 2 => Some(Rc::new(Shape::Cell(self.ty((*e.get(1)?)?)?))),
             "productof" => {
                 let mut fs = Vec::new();
                 for (k, f) in items.iter().enumerate().skip(1) {
@@ -1092,11 +1112,11 @@ impl<'a, 'm> Shaper<'a, 'm> {
             // A type a module gives: its own shape, if it is a module's.
             "select" if items.len() == 3 => {
                 let n = items[2].sym()?;
-                self.exp(e[1]?)?.member(n, Ns::Desc)
+                self.exp((*e.get(1)?)?)?.member(n, Ns::Desc)
             }
             "->" if items.len() == 3 => {
-                let params = self.param_types(e[1]?);
-                Shape::fun(params, self.ty(e[2]?))
+                let params = self.param_types((*e.get(1)?)?);
+                Shape::fun(params, self.ty((*e.get(2)?)?))
             }
             "subr" => {
                 let conv = items.get(1).is_some_and(|c| self.head(c) == Some("conv"));
@@ -1107,7 +1127,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
             // A description function applied: what it makes, whatever it is
             // given.
             _ => match e.first().copied().flatten().map(|h| &a.nodes[h].kids) {
-                Some(Kids::Ref(_, Ns::Desc, _)) => self.ty(e[0]?),
+                Some(Kids::Ref(_, Ns::Desc, _)) => self.ty((*e.get(0)?)?),
                 _ => None,
             },
         }
@@ -1123,7 +1143,7 @@ impl Aligner<'_> {
     /// macro's name, a trailmark (`TODO.md` §341, 5). The shape is the one
     /// the shapes' walk writes into the form (`#:relied`), which the
     /// checkers hold the module's type to.
-    pub(super) fn modules_given(&self, found: &super::Found) -> HashMap<usize, fixpt_hash::HashSet<Sym>> {
+    pub(super) fn modules_given(&self, found: &super::Found) -> HashMap<usize, Given> {
         let mut out = HashMap::default();
         let Some(globals) = self.m.withs.given.clone() else { return out };
         let envs: HashMap<usize, &super::Env> = found.iter().map(|(at, env, ..)| (*at, env)).collect();
@@ -1144,8 +1164,8 @@ impl Aligner<'_> {
         let shapes = &self.m.withs.shapes;
         let mut c = Shaper::new(self, found, &shapes.top, &shapes.files, shapes.dir.as_deref(), Some(&global));
         for m in opened {
-            if let Some(Shape::Module { vals, .. }) = c.exp(m).as_deref() {
-                out.insert(m, vals.iter().map(|(n, _)| *n).collect());
+            if let Some(Shape::Module { vals, macros, .. }) = c.exp(m).as_deref() {
+                out.insert(m, (vals.iter().map(|(n, _)| *n).collect(), macros.clone()));
             }
         }
         out
@@ -1344,7 +1364,7 @@ impl Macros {
                         }
                     }
                     Level::Shape(m) => {
-                        if let Some(Shape::Module { vals, descs }) = c.exp(m).as_deref() {
+                        if let Some(Shape::Module { vals, descs, .. }) = c.exp(m).as_deref() {
                             out.defined.extend(vals.iter().map(|(n, s)| (*n, Ns::Value, s.clone())));
                             out.defined.extend(descs.iter().map(|(n, s)| (*n, Ns::Desc, s.clone())));
                         }
@@ -1386,6 +1406,30 @@ impl Macros {
         let kept = walked.written.into_iter().map(|(p, s)| (p, s.map(Kept::new))).collect();
         self.withs.shapes.files.insert(key, FileShape { value, module, written: Some(Rc::new(kept)) });
         Ok(())
+    }
+
+    /// The macros the module of the file of key `key` gives, `given`, each
+    /// with the name the expander has it by (`Macros::define_file`): its
+    /// shape's macro members, of what `load-module` of it makes, not of
+    /// what `load-moduleof` of it describes, which a module of another
+    /// definition may have, its values not the file's (`TODO.md` §341, 5, C).
+    pub(crate) fn file_macros_given(&mut self, key: &str, given: Vec<(Sym, Sym)>) {
+        if given.is_empty() {
+            return;
+        }
+        let shapes = &mut self.withs.shapes;
+        shapes.macro_names.extend(given.iter().map(|(n, _)| *n));
+        let Some(file) = shapes.files.get_mut(key) else { return };
+        let with = |s: &Option<Rc<Shape>>| match s.as_deref() {
+            Some(Shape::Module { vals, descs, .. }) => Some(Rc::new(Shape::Module { vals: vals.clone(), descs: descs.clone(), macros: given.clone() })),
+            _ => s.clone(),
+        };
+        file.value = with(&file.value);
+    }
+
+    /// Whether the module of the file of key `key` gives a macro.
+    pub(crate) fn file_gives_macros(&self, key: &str) -> bool {
+        matches!(self.withs.shapes.files.get(key).and_then(|f| f.value.clone()).as_deref(), Some(Shape::Module { macros, .. }) if !macros.is_empty())
     }
 
     /// The aliases of the descriptions the file of key `key` shows

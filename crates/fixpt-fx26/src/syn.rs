@@ -1481,6 +1481,9 @@ fn supply_loaded_in(
     // Or a file below one that does, whose forms an `import-with-syntax`
     // of a path, `env::m`, reads through (`Checker::path_file`).
     let imports_syntax = wanted || matches!(from, Loads::Text(text, _) if text.contains("import-with-syntax"));
+    // Or one that opens a module, which a file of macros may give them to
+    // (`TODO.md` §341, 5, C): that file's forms, if it defines one.
+    let opens = matches!(from, Loads::Text(text, _) if ["(with ", "(include ", "(extend "].iter().any(|w| text.contains(w)));
     // Each load's place: in a text read here, its byte's; in forms handed
     // over, its span's, in whichever file the form is.
     let place: Box<dyn Fn(Span) -> i64> = match from {
@@ -1556,7 +1559,8 @@ fn supply_loaded_in(
             // at each file that loads it, a chain of files each a module
             // parameter of the next read each below it twice as often as
             // the one above).
-            if imports_syntax && crate::built_in_module(&path).is_none() && seen.forms_read.insert(shared.clone()) {
+            let macros_given = || opens && file_text(&at).is_ok_and(|t| t.contains("define-syntax"));
+            if (imports_syntax || macros_given()) && crate::built_in_module(&path).is_none() && seen.forms_read.insert(shared.clone()) {
                 let Ok(ftext) = file_text(&at) else { continue };
                 let Ok(syns) = read_to_syns_at(scheme, FileId(1001 + *read), &ftext, LOAD_BASE_STEP * (*read as i64 + 1)) else { continue };
                 *read += 1;

@@ -30,9 +30,12 @@
 ;; product's, `(productof (f T) …)`, its fields' of known shapes (TODO §304,
 ;; Heist's should-work note, entry 17). A shape where it may not be known
 ;; is a list of none or one.
-(define-datatype shape (sh-module members members) (sh-fun (listof shapes acyclic) shapes)
-  (sh-cell shapes) (sh-product members))
+(define-datatype shape (sh-module members members macro-members)
+  (sh-fun (listof shapes acyclic) shapes) (sh-cell shapes) (sh-product members))
 (define-type shapes (listof shape acyclic))
+;; A module's macros: each name with the name the expander has the macro by,
+;; `%syntax:key:name`, which identifies it (`TODO.md` §341, 5, C).
+(define-type macro-members (listof (tupleof symbol symbol) acyclic))
 (define-type members (listof (tupleof symbol shapes) acyclic))
 
 ;;; ------------------------------------------------------------------ trees

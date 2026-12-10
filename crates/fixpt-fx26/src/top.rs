@@ -1157,6 +1157,7 @@ impl Checker {
             crate::ast::Ty::Module { abs, descs, vals } => Some(std::rc::Rc::new(Shape::Module {
                 vals: vals.iter().map(|(n, t)| (*n, self.type_shape(*t, depth + 1))).collect(),
                 descs: abs.iter().map(|(n, _)| (*n, None)).chain(descs.iter().map(|(n, _)| (*n, None))).collect(),
+                macros: Vec::new(),
             })),
             crate::ast::Ty::Subr { params, result, .. } => {
                 let params: Vec<_> = params.iter().map(|p| self.type_shape(*p, depth + 1)).collect();
@@ -1306,11 +1307,56 @@ impl Checker {
                 c.macros.keep_desc_aliases(key.clone(), aliases);
                 let mut macros = std::mem::take(&mut c.macros);
                 let mut interner = std::mem::take(&mut c.interner);
-                let _ = macros.file_shaped(key, &forms, input, sub, &mut interner);
-                macros.keep_forms_read(at.display().to_string(), text, forms);
+                let _ = macros.file_shaped(key.clone(), &forms, input, sub, &mut interner);
+                macros.keep_forms_read(at.display().to_string(), text.clone(), forms);
                 c.macros = macros;
                 c.interner = interner;
             });
+            // Its macros, members of its module's shape, each by the name
+            // the expander has it by, defined so (`TODO.md` §341, 5, C):
+            // what `with` and `include` of a load of it bring. Of a file of
+            // no module parameters, for now: an instance's macros name its
+            // values through the instance a use reaches them by.
+            if !input && (text.contains("define-syntax") || text.contains("import-with-syntax")) && !crate::parse::takes_parameters_at(&at, &path) {
+                self.file_macros_shaped(&key, &path, dir.clone());
+            }
+        }
+    }
+
+    /// The macros the file at `path`, from `dir`, of key `key`, gives,
+    /// defined by the names the expander has them by, none by their own,
+    /// and its shape's macro members (`Macros::file_macros_given`). A file
+    /// whose macros are refused gives none here; `import-with-syntax` of it
+    /// says why.
+    fn file_macros_shaped(&mut self, key: &str, path: &str, dir: Option<std::path::PathBuf>) {
+        let site = Span::new(fixpt_read::FileId(0), 0, 0);
+        let given = self.syn(|c| {
+            let file = c.file_macros_at(site, path, dir, false)?;
+            // Its members: each shown `define-syntax`'s name, not a shape's,
+            // as the expander written in FX-26 reads them from its forms
+            // (`macros-shapes.fx`'s `file-macro-members`).
+            let shown: fixpt_hash::HashSet<Sym> = file
+                .entries
+                .iter()
+                .filter_map(|e| match e {
+                    crate::macros::FileEntry::Syntax(f, false) => Some(f),
+                    _ => None,
+                })
+                .filter(|f| !matches!(f.list().as_deref(), Some([_, _, m]) if m.head_sym().is_some_and(|h| c.interner.name(h) == "modnames")))
+                .flat_map(|f| syntax_names(f, &c.interner).unwrap_or_default().into_iter().map(|(n, _)| n))
+                .collect();
+            let mut macros = std::mem::take(&mut c.macros);
+            let mut interner = std::mem::take(&mut c.interner);
+            let r = {
+                let is_standard = |s: Sym| c.standard_type(s).is_some();
+                macros.define_file(&file, None, &is_standard, &|_| false, crate::heap_syn::at_of(site), &mut interner)
+            };
+            c.macros = macros;
+            c.interner = interner;
+            r.map(|g| g.into_iter().filter(|(n, _)| shown.contains(n)).collect::<Vec<_>>())
+        });
+        if let Ok(given) = given {
+            self.macros.file_macros_given(key, given);
         }
     }
 
@@ -1331,6 +1377,19 @@ impl Checker {
         self.file_own_expanded_syn(forms, text, at)
     }
 
+    /// Whether a list in what a module one of module file `forms`, at
+    /// `at`, opens gives may be a macro's use, a name a module may give as
+    /// a macro heading it: the files it loads shaped first (`TODO.md`
+    /// §341, 5, C).
+    fn opens_given_macros(&mut self, forms: &[Syn], at: Option<&std::path::Path>) -> bool {
+        if !forms.iter().any(|f| crate::macros::names_opener(f, &self.interner)) {
+            return false;
+        }
+        let dir = at.and_then(|a| a.parent()).map(|d| d.to_path_buf()).or_else(|| self.base_dir.clone());
+        self.file_shapes_for(forms, dir);
+        forms.iter().any(|f| crate::macros::opens_macro_heads(&self.macros, f, &self.interner, false))
+    }
+
     /// A module file's forms, `forms`, of `text`, the file's at `at` if
     /// known, with its own macros' uses expanded (`binding-shapes.md`, step
     /// 3; Heist's (a)): each `define-syntax`, hidden or not, defined in order
@@ -1348,6 +1407,7 @@ impl Checker {
     pub(crate) fn file_own_expanded_syn(&mut self, forms: Vec<Syn>, text: &str, at: Option<&std::path::Path>) -> R<Vec<Syn>> {
         // Where its phase-1 forms' loads are from: its own directory.
         let own_dir = at.map(|a| crate::phase1::dir_of_key(&a.display().to_string())).unwrap_or_default();
+        let given = self.opens_given_macros(&forms, at);
         let interner = &self.interner;
         let head = |s: &Syn| s.list().and_then(|l| l.first().copied()).and_then(|h| h.sym()).map(|h| interner.name(h).to_string());
         let shape = |s: &Syn| matches!(s.list().as_deref(), Some([_, _, m]) if head(m).as_deref() == Some("modnames"));
@@ -1357,7 +1417,7 @@ impl Checker {
         // Nor a path, `a::b` (`TODO.md` §296), which the expander writes
         // as the `with`s it is.
         let paths = |s: &Syn| crate::macros::names_path(s, interner);
-        if !forms.iter().any(|f| macro_of(f) || imports(f) || hidden(f) || paths(f)) {
+        if !forms.iter().any(|f| macro_of(f) || imports(f) || hidden(f) || paths(f)) && !given {
             return Ok(forms);
         }
         let kinds: Vec<u8> = forms
@@ -1564,6 +1624,17 @@ impl Checker {
                 })?;
                 continue;
             }
+            // `(include lib)` of a load of a file that gives macros: they
+            // too, by their names, as `import-with-syntax` brings them
+            // (`TODO.md` §341, 5, C); the rest as `include` gives it.
+            if let Some([h, lib]) = f.list().as_deref()
+                && h.sym().is_some_and(|h| self.interner.name(h) == "include")
+                && let Some(lib) = lib.sym()
+                && let Some((path, false)) = self.load_defs.get(&lib).cloned()
+                && self.macros.file_gives_macros(&crate::macros::shapes::load_key(self.base_dir.as_deref(), &path, false).1)
+            {
+                self.import_file_macros(&f, lib, None)?;
+            }
             // `(import-with-syntax lib)`: the file's macros defined, and the
             // rest of what it gives as `(include lib)` gives it.
             // `only` and `except` name macros and the rest alike: the
@@ -1578,6 +1649,12 @@ impl Checker {
             // (`crate::macros`): before anything else sees the form.
             for f in self.macro_expanded(f, &out)? {
                 self.note_load_def(&f);
+                // A file it loads shaped now, its macros known to the forms
+                // after it, which are expanded before any is checked
+                // (`TODO.md` §341, 5, C).
+                if let Some((_, Some((path, false)))) = self.load_def_of(&f) {
+                    self.file_shapes_of(vec![(path, false)], self.base_dir.clone());
+                }
                 if self.expand_generative(&f, &mut out)? {
                     continue;
                 }

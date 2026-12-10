@@ -616,7 +616,7 @@
         (tagcase (k-get (k-resolve t))
           (ty-module (abs ds vs)
             (list (sh-module (k-parts-shapes vs (+ depth 1))
-                             (append (k-parts-unknown abs) (k-parts-unknown ds)))))
+                             (append (k-parts-unknown abs) (k-parts-unknown ds)) nil)))
           (ty-subr (e ps r c sp)
             (let ((params (k-ids-shapes ps (+ depth 1))) (res (k-type-shape r (+ depth 1))))
               (if (or (not (null? res)) (k-any-shaped? params)) (list (sh-fun params res)) nil)))

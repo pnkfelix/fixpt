@@ -30,7 +30,8 @@
         rl-unknown rl-names sh-module sh-fun sh-cell sh-product t-define
         t-define-rec t-define-type t-define-effect t-define-convention t-define-syscall
         t-define-generative t-exp p-ok p-err
-        (type syns-a names relied shape shapes members exp top exp-list param-list letrec-list
+        (type syns-a names relied shape shapes members macro-members exp top exp-list param-list
+              letrec-list
               let-list arm-list top-list
               mod-item mod-items presult loaded-file loaded-files) (effect tree-builds parses))
 

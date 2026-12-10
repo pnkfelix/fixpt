@@ -432,3 +432,66 @@ questions, answered". What I decided within them:
     output**, since on `fixpt run` and `fixpt eval` the FX-26 parser reads
     what the Rust expander made and never sees the alias's definition.
 
+
+## Step 5, part C, first piece: a file's macros in its shape (TODO.md §341; 2026-12-09)
+
+63. **Built first: the macros of a module file, not of a `module` form.**
+    Files already identify their macros by definition (`%syntax:key:name`,
+    what `import-with-syntax` defines them by), so a file's shape could
+    carry them with nothing new to name them; `define-syntax` inside a
+    `module` form needs a name of its own for each such definition and a
+    scope for the module's later items, and is the next piece.
+
+64. **A file's macro members are the `define-syntax`es it shows**, read
+    from its forms in both front ends alike: not a macro it re-exports
+    from its own `import-with-syntax`, nor one a use of its makes. The Rust
+    expander defines more than that (all `define_file` gives) but keeps
+    only these as members, so the two front ends read the same shapes.
+
+65. **Members of what `load-module` makes, not of what `load-moduleof`
+    describes.** A file's macro names its values through `%shared:key`,
+    the one value every load of the file is; a parameter typed
+    `(load-moduleof "lib.fx")` may hold another module of that type, so
+    expanding by the file's macro there would read the file's values, not
+    the parameter's. Such a parameter gives no macros for now; its
+    `(clamp x)` reads as an application.
+
+66. **A file's macro's template-written kernel-form heads are written
+    `#%fx::w` in its expansions where a macro of the program is named by
+    that word** (only there could the word be misread; `#%fx::define`,
+    `#%fx::with` and the like are not read everywhere a template may write
+    the word), so they stay the kernel's wherever the macro is used. Before, `(define-syntax if …)` after a file's macros
+    were defined was refused when one of them wrote `if`; with every
+    loaded file's macros now defined by their internal names, that
+    refusal would have reached programs that never use them. The refusal
+    stays for macros the program has by their own names.
+
+67. **A top-level `(include lib)` of a load of a file that gives macros
+    brings them by their names**, exactly as `(import-with-syntax lib)`
+    does (a name the program has already refused as there). A module
+    file's `include` of an item stays refused as before.
+
+68. **A file whose macros are refused gives none to `with`;** its load
+    reports why, at the load, as before. Both front ends.
+
+69. **A module file that opens a module goes through its own expansion
+    when a loaded file defines macros** (FX-26: any file the driver read;
+    Rust: when the files it loads give one). Only programs with such
+    files pay for it.
+
+70. **No message yet for a macro of a module known only at run time.** A
+    parameter's or an unknown module's `(clamp x)` reads as an
+    application, and the checkers say "unbound variable `clamp`". A
+    message naming the cause needs both checkers to know the macro names
+    files give; left for the next piece, with `module` forms.
+
+71. **The Rust driver hands the FX-26 front end a file's forms when a
+    program or file that opens a module loads a file that defines macros**,
+    as it already did for one that says `import-with-syntax`: in a session,
+    a file an earlier form loaded is otherwise handed over without its
+    forms, and the FX-26 side could not see its macros.
+
+72. **`top-include/include-gives-macros.fx`, not `modules/`:** the
+    checker and compiler harnesses run programs without a driver, and a
+    top-level `include` needs one; the `top-include` harness has it.
+

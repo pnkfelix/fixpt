@@ -34,7 +34,7 @@
         name-in-list? resolve result-of sh-fun sh-fun-of sh-module shaper-begin! shapes-reset!
         shaping-top top-descs top-vals names-with names-onto names-empty? nm-leaf nm-node
         globals-given! binder-named global-vals names-find gives?
-        (type asked file-shape shapes members name-tree))
+        (type asked file-shape shapes members macro-members name-tree))
 
 ;;; ------------------------------------------------------------ a form's shapes written
 
@@ -88,9 +88,9 @@
                   (if (null? sh)
                       out
                       (tagcase (car sh)
-                        (sh-module (vs ds)
+                        (sh-module (vs ds ms)
                           (cons (tuple (syn-start (node-syn m)) (syn-end (node-syn m))
-                                       (member-names vs))
+                                       (member-names vs) ms)
                                 out))
                         (else y out))))
                 out))))))
@@ -243,7 +243,7 @@
                 (if (null? s)
                     #u
                     (tagcase (car s)
-                      (sh-module (vs ds) (begin (set top-vals (names-onto vs (get top-vals)))
+                      (sh-module (vs ds ms) (begin (set top-vals (names-onto vs (get top-vals)))
                                                 (set top-descs (names-onto ds (get top-descs)))))
                       (else y #u)))))
             (else y #u))
@@ -369,6 +369,41 @@
           (set file-shapes
                (file-shape-replaced key (tuple key m (if fun (result-of m) m) forms)
                                     (get file-shapes)))))))
+;; Shape `m` with macro members `ms`, if it is a module's.
+(define with-macros (->* (shapes macro-members) shapes)
+  (lambda (m ms)
+    (if (or (null? m) (null? ms))
+        m
+        (tagcase (car m) (sh-module (vs ds x) (list (sh-module vs ds ms))) (else y m)))))
+;; The macros the module of a file of forms `xs`, of key `key`, gives: each
+;; shown `define-syntax`'s and `define-syntax-rec`'s name, with the name the
+;; expander has it by, `%syntax:key:name` (`TODO.md` §341, 5, C); a shape's,
+;; `(define-syntax s (modnames …))`, none (`Checker::file_macros_shaped`).
+(define file-macro-members (->* (string syns-a) macro-members)
+  (lambda (key xs)
+    (if (null? xs)
+        nil
+        (let* ((x (car xs)) (h (head-of x)) (items (proper-items x))
+               (ns (cond ((and (string=? h "define-syntax") (>= (len items) 3)
+                               (syn-symbol? (nth items 1))
+                               (not (string=? (head-of (nth items (- (len items) 1))) "modnames")))
+                          (list (syn-symbol (nth items 1))))
+                         ((string=? h "define-syntax-rec") (rec-heads (cdr items)))
+                         (else nil))))
+          (append (internal-members key ns) (file-macro-members key (cdr xs)))))))
+(define rec-heads (->* (syns-a) names)
+  (lambda (ms)
+    (cond ((null? ms) nil)
+          ((let ((p (proper-items (car ms)))) (and (not (null? p)) (syn-symbol? (car p))))
+           (cons (syn-symbol (car (proper-items (car ms)))) (rec-heads (cdr ms))))
+          (else (rec-heads (cdr ms))))))
+(define internal-members (->* (string names) macro-members)
+  (lambda (key ns)
+    (if (null? ns)
+        nil
+        (cons (tuple (car ns) (string->symbol (string-append "%syntax:" key ":"
+                                                             (symbol->string (car ns)))))
+              (internal-members key (cdr ns))))))
 (define file-kept! (->* (string syns-a bool) unit)
   (lambda (key forms0 input?)
    (let ((forms (sealed-items (unshaped-items forms0))))
@@ -392,7 +427,10 @@
                            ((and input? (not (null? m))
                                  (tagcase (car m) (sh-fun (ps r) #t) (else y #f)))
                             (tuple m (result-of m)))
-                           (else (tuple m m)))))
+                           (input? (tuple m m))
+                           ;; Its macros, members of what `load-module` makes,
+                           ;; not of what `load-moduleof` describes.
+                           (else (tuple (with-macros m (file-macro-members key forms)) m)))))
             (set file-shapes
                  (file-shape-replaced key (tuple key (extract vm 1) (extract vm 2)
                                                  (if wrapped (cdr (proper-items written))
@@ -591,18 +629,15 @@
 
 ;;; ------------------------------------------------------------ aliases resolved
 
-;; Hygiene, one mechanism (`binding-shapes.md`, step 3; `macros/hygiene.rs`):
-;; top-level form `x`, after expansion, each alias an expansion left free,
-;; `%~K.N:x`, made the name it stands for where its macro is defined
-;; (`def-env-of`): a top-level macro's the top level's, written so (`(with
-;; #%toplevel x)`, `#%toplevel:x`); a file's macro's the file's value,
-;; `(with %shared:key x)`, else the standard one, `(with #%fx x)`; a module
-;; file's own macro's the plain name, a binder at the use that would capture
-;; it renamed, `%x~N`, and each reference to that binder; an alias the
-;; expansion bound, here or at the top level before, a name of its own.
-;; Itself if it has no alias. No alias reaches the checker. A captor's tag
-;; is `tag`'s, the expander's (`macros-fresh.fx`'s `captor-tag`), whose
-;; instance this one is not.
+;; Hygiene, one mechanism (`binding-shapes.md`, step 3; `macros/hygiene.rs`): top-level form `x`,
+;; after expansion, each alias an expansion left free, `%~K.N:x`, made the name it stands for where
+;; its macro is defined (`def-env-of`): a top-level macro's the top level's, written so (`(with
+;; #%toplevel x)`, `#%toplevel:x`); a file's macro's the file's value, `(with %shared:key x)`, else
+;; the standard one, `(with #%fx x)`; a module file's own macro's the plain name, a binder at the
+;; use that would capture it renamed, `%x~N`, and each reference to that binder; an alias the
+;; expansion bound, here or at the top level before, a name of its own. Itself if it has no alias.
+;; No alias reaches the checker. A captor's tag is `tag`'s, the expander's (`macros-fresh.fx`'s
+;; `captor-tag`), whose instance this one is not.
 (define-type tagger (subr parses () string))
 (define aliases-resolved (->* (fails syn def-envs tagger) syn)
   (lambda (fail x hs tag)

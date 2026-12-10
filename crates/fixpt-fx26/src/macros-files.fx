@@ -554,10 +554,18 @@
                                 "`'s template, where it is the kernel's `" w
                                 "`: a macro of that name would change what `"
                                 (symbol->string (car by)) "` makes")))))))
+;; The names macros of `ms` are by.
+(define env-names (->* (macro-env) names)
+  (lambda (ms) (if (null? ms) nil (cons (extract (car ms) 1) (env-names (cdr ms))))))
 ;; The first macro of `ms` whose template writes `n`, in a list of one.
+;; A file's, by the name the expander has it by, the kernel's word its
+;; template writes (`kernel-heads-fixed`; `TODO.md` §341, 5, C): none.
 (define writer-of (->* (macro-env symbol) names)
   (lambda (ms n)
     (cond ((null? ms) nil)
+          ((let ((x (symbol->string (extract (car ms) 1))))
+             (and (> (string-length x) 8) (string=? (substring x 0 8) "%syntax:")))
+           (writer-of (cdr ms) n))
           ((clauses-write? (extract (extract (car ms) 2) 2) n) (list (extract (car ms) 1)))
           (else (writer-of (cdr ms) n)))))
 (define clauses-write? (->* (clauses symbol) bool)

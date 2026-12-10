@@ -11148,6 +11148,36 @@ Not yet: `tagcase`'s `else` by an alias (a tag in the program's walk, as a
 `macros/alias-no-form.fx`, `macros/alias-rec.fx`,
 `fixpt-cli`'s `import-with-syntax/main-alias.fx`.
 
+Built (2026-12-09), C's first piece, both front ends: a module file's
+macros are members of its module's shape (`Shape::Module`'s `macros`,
+`sh-module`'s third field), each its name and the name the expander has
+it by, `%syntax:key:name`, read from the `define-syntax`es the file shows
+(`Checker::file_macros_shaped`, `Macros::file_macros_given`;
+`file-macro-members`), and defined by those names once a form opens its
+module (the Rust driver as the file is shaped; FX-26's
+`given-macros-defined!`). A walk reads a list whose head a module opened
+around it gives as a macro, nothing nearer binding the name, as that
+macro's use (`heads_bound`, `Scoped::given_uses`, `Part::Use`'s third;
+`given-at`, `given-macro`, `scoped-given`), and the macros so given
+reach what a use expands to (`Withs::given_around`; `given-around`). A
+file's macro's template-written kernel heads are the kernel's forms
+(`kernel_heads_fixed`, `kernel-heads-fixed`). A top-level `(include lib)`
+of such a load brings the macros by name, as `import-with-syntax` does.
+A Rust program is expanded before it is checked, so a file is shaped as
+the form that loads it is expanded. Fixed on the way: the Rust shaper read
+`(if …)` by spelling where the walk had read it as a macro's use, and
+panicked (`exp_found`'s parts). FX-26: the expander's pure helpers moved
+to `macros-words.fx` to keep files in their limits. Not yet: `define-syntax`
+in `module` forms; a parameter's or an instance's macros; a message for a
+macro of a module known only at run time (now "unbound variable");
+re-exported and use-made macros as members. The Rust driver hands the
+FX-26 front end a loaded file's forms where a text that opens a module
+loads a file of macros (`supply_loaded_in`), as for `import-with-syntax`.
+Choices 63 to 72. Tests:
+`modules/with-gives-macros.fx`, `top-include/include-gives-macros.fx`,
+`modules/with-macros-file.fx`, with `module-files/gives-macros.fx` and
+`module-files/with-macros-items.fx`.
+
 ## 342. A program that starts with no kernel words (the user's, 2026-12-09: "Yes this all sounds fine", to recording it)
 
 R6RS's library starts from what it imports, `(import (only (rnrs) …))`;

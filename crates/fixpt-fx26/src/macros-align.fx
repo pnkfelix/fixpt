@@ -26,7 +26,7 @@
 (import nodes-module act-rename act-alias act-module-type act-instance-type act-frame-type
         act-standard-type act-macro-head act-mark defined macro-of macro? makes-defns?
         makes-top-defns? scoped-at? kernel-headed kernel-misfit! whole-use? program-sig? misfit?
-        union-fit literal-at! shadowed?
+        union-fit literal-at! shadowed? given-path scoped-given scoped-head?
         makes-desc? makes k-pair k-nil k-pvar k-binder k-ref k-form k-desc k-seq k-other atom-at
         nnodes node-syn node-path node-core node-kids node-many? node-hole
         with-core with-kids with-import with-export with-many with-hole node-new
@@ -458,7 +458,10 @@
 (define scoped-read! (->* (fails pvars int syn bool) bool)
   (lambda (fail ps at s defn)
     (let ((app (begin (pending! at defn) (addr-in? (node-path at) (get scoped-apps)))))
-      (cond ((and app defn) (begin (not-definition fail s definitions-said) #t))
+      (cond ((not (null? (given-path (node-path at) (get scoped-given))))
+             (begin (use-whole! at defn) #t))
+            ((not (scoped-head? (syn-symbol (car (split s))))) #f)
+            ((and app defn) (begin (not-definition fail s definitions-said) #t))
             ((or app (misfit? fail s defn)) (let ((app-sig (car (sig-of '%app (kernel-sigs fail)))))
                    (begin (with-kids at (k-form (align fail 3 ps app-sig s -1 (node-path at))))
                           #t)))
@@ -566,14 +569,12 @@
 
 ;;; ------------------------------------------------------------ descriptions
 
-;; Description `s`, which a template writes, at node `at`, aligned name by
-;; name (`macros.rs`'s `Aligner::desc`): each name referred to in the
-;; description namespace, the top level's if the template does not bind it;
-;; but a word of descriptions written as it is, a pattern variable placed,
-;; and what `poly`, `dlambda`, `mu` and `dletrec` bind in scope in what
-;; follows. Labels, a `restrict`'s names and an `io` effect's kind are
-;; written as they are; `(globals g …)`'s names and `(select m n)`'s module
-;; are values.
+;; Description `s`, which a template writes, at node `at`, aligned name by name (`macros.rs`'s
+;; `Aligner::desc`): each name referred to in the description namespace, the top level's if the
+;; template does not bind it; but a word of descriptions written as it is, a pattern variable
+;; placed, and what `poly`, `dlambda`, `mu` and `dletrec` bind in scope in what follows. Labels, a
+;; `restrict`'s names and an `io` effect's kind are written as they are; `(globals g …)`'s names and
+;; `(select m n)`'s module are values.
 (define desc (->* (fails pvars int syn) unit)
   (lambda (fail ps at s)
     (tagcase s
@@ -827,13 +828,11 @@
                                                                                 n)))))
                                       (else as))
                                 template))))))))
-;; A procedure type, `(subr …)`, `(-> …)` or `(->* …)`, its parts `items`
-;; at nodes `kids` (`macros.rs`'s `desc_subr`): each parameter named, `(x :
-;; T)`, a value's binder in scope in the types after it, the result and the
-;; specification's clauses, and a repeated one's in its own type only as
-;; the repetitions before it bound it, which a name cannot say; `(ensures r
-;; Q)`'s `r` in scope in `Q`. A `(bool …)` result's propositions are written
-;; as they are.
+;; A procedure type, `(subr …)`, `(-> …)` or `(->* …)`, its parts `items` at nodes `kids`
+;; (`macros.rs`'s `desc_subr`): each parameter named, `(x : T)`, a value's binder in scope in the
+;; types after it, the result and the specification's clauses, and a repeated one's in its own type
+;; only as the repetitions before it bound it, which a name cannot say; `(ensures r Q)`'s `r` in
+;; scope in `Q`. A `(bool …)` result's propositions are written as they are.
 (define desc-subr (->* (fails pvars syn syns-a (listof int acyclic)) unit)
   (lambda (fail ps s items kids)
     (let ((plain (- (len items) (clauses-at-end (reverse items)))))

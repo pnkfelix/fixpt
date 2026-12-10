@@ -41,6 +41,8 @@
         mark-lenient? use-bound shadowed? shadow-said? module-bound? standards-in
         quoting? with-kernel-heads? given-places given-on gives-at? with-words-on opener? opener-in?
         opener-sym? heads-in symbols-in written-count module-count lit-named? (type given))
+(import words-module given-macro-name? given-path scoped-given given-around kernel-heads-fixed
+        given-macros)
 (define-type env (select env-impl env))
 (import env-impl env-empty env-within env-lookup env-any-shape? env-levels)
 
@@ -267,15 +269,13 @@
 
 ;;; ------------------------------------------------------------ nodes
 
-;; What is in a node: a pair's two; nothing; a pattern variable (in a
-;; pattern, or placed in a template); a template's binder, of a
-;; description (`#t`) or a value; a name in a template referred to, in a
-;; namespace, and what it is if the template does not bind it (0 the top
-;; level's value, 1 the top level's qualified, 2 as written, 3 refused, the
-;; module a template's `(with m name)` takes from: `macros.rs`'s `Free`); a
-;; form in a template, its operands (or, an application's,
-;; itself); a description's parts, a list a template writes; a list given
-;; by ellipsis, `(p ...)`, its element, repeated; anything else.
+;; What is in a node: a pair's two; nothing; a pattern variable (in a pattern, or placed in a
+;; template); a template's binder, of a description (`#t`) or a value; a name in a template referred
+;; to, in a namespace, and what it is if the template does not bind it (0 the top level's value, 1
+;; the top level's qualified, 2 as written, 3 refused, the module a template's `(with m name)` takes
+;; from: `macros.rs`'s `Free`); a form in a template, its operands (or, an application's, itself); a
+;; description's parts, a list a template writes; a list given by ellipsis, `(p ...)`, its element,
+;; repeated; anything else.
 (define-datatype kids
   (k-pair int int) (k-nil) (k-pvar symbol) (k-binder symbol bool) (k-ref symbol bool int)
   (k-form int) (k-desc (listof int acyclic)) (k-seq int) (k-other))
@@ -396,6 +396,8 @@
 (define top-words (ref names rs) (new nil))
 (define scoped-head? (->* (symbol) bool)
   (lambda (n) (or (macro? n) (name-in? n (get scoped-words)))))
+;; And a name a module the form opens may give as a macro (`TODO.md` §341, 5, C).
+(define scoped-named? (->* (symbol) bool) (lambda (n) (or (scoped-head? n) (given-macro-name? n))))
 ;; The lists `(#%fx::w …)` of the form read now, by their paths: `w`'s form,
 ;; which no binder shadows (`TODO.md` §341, 2; `macros.rs`'s
 ;; `Scoped::kernel`), for `kernel-heads-written` to write `(w …)`.
@@ -404,7 +406,7 @@
 ;; `#%fx`'s.
 (define scoped-at? (->* (symbol int) bool)
   (lambda (n at)
-    (and (get scoped-on) (scoped-head? n) (not (addr-in? (node-path at) (get scoped-kernel))))))
+    (and (get scoped-on) (scoped-named? n) (not (addr-in? (node-path at) (get scoped-kernel))))))
 ;; List `s` at node `at` as a walk aligns it: `(#%fx::w …)` as `(w …)`, the
 ;; form, its path noted where a program's form is read by its scopes.
 (define kernel-headed (->* (int syn) syn)
@@ -709,16 +711,14 @@
 
 ;;; ------------------------------------------------------------ shapes
 
-;; Whether `s` has the shape of `t`, in `mode` (0 a pattern, 1 a template,
-;; 2 a use, 3 a program's form after expansion): a pattern variable in a
-;; template (`pvar?` says 1 for a name's, 3 for a label's, 2 for another's,
-;; 0 for none, and of a trailmark's name minus its number, in any mode)
-;; fits anything but, if it is a name, a list's shape, and if it is a
-;; label's, a reserved word the signature writes (no use gives
-;; one: entry 5 of Heist's should-work note, TODO §304); any name in a
-;; pattern fits anything. No deeper than `fits-depth` lists: a `union`'s members
-;; differ within `overlap?`'s depth, and a long list is not looked through
-;; at each of its parts (`macros.rs`'s `FITS_DEPTH`).
+;; Whether `s` has the shape of `t`, in `mode` (0 a pattern, 1 a template, 2 a use, 3 a program's
+;; form after expansion): a pattern variable in a template (`pvar?` says 1 for a name's, 3 for a
+;; label's, 2 for another's, 0 for none, and of a trailmark's name minus its number, in any mode)
+;; fits anything but, if it is a name, a list's shape, and if it is a label's, a reserved word the
+;; signature writes (no use gives one: entry 5 of Heist's should-work note, TODO §304); any name in
+;; a pattern fits anything. No deeper than `fits-depth` lists: a `union`'s members differ within
+;; `overlap?`'s depth, and a long list is not looked through at each of its parts (`macros.rs`'s
+;; `FITS_DEPTH`).
 (define fits-depth int 8)
 (define fits? (->* (sty syn int (subr pure (symbol) int)) bool)
   (lambda (t s mode pvar?) (fits-within? t s mode pvar? fits-depth)))

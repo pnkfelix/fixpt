@@ -101,17 +101,14 @@
 
 ;;; ------------------------------------------------------------ places
 
-;; Where a part a template made is: a key of its own, which no other part
-;; and no text has, a place past every text's (`source-base`, above the
-;; positions of every file loaded, `load-base` apart); and, by its key,
-;; where the template wrote it and which expansion made it, for what is
-;; said of it (`source-of`; the driver's `fx26_span`), as the Rust front
-;; end's `Span` has a template's place and its `expansion`. Provenance
-;; only: what the checkers find of an expression is keyed by its place in
-;; the parser's walk (`docs/research/loads-and-places.md`), so parts that
-;; share a key, or a part placed twice, are told apart. Keys are made
-;; in order, a list's start before its parts' and its end after, so that
-;; a part is within its list. One table for the session, so that no key is
+;; Where a part a template made is: a key of its own, which no other part and no text has, a place
+;; past every text's (`source-base`, above the positions of every file loaded, `load-base` apart);
+;; and, by its key, where the template wrote it and which expansion made it, for what is said of it
+;; (`source-of`; the driver's `fx26_span`), as the Rust front end's `Span` has a template's place
+;; and its `expansion`. Provenance only: what the checkers find of an expression is keyed by its
+;; place in the parser's walk (`docs/research/loads-and-places.md`), so parts that share a key, or a
+;; part placed twice, are told apart. Keys are made in order, a list's start before its parts' and
+;; its end after, so that a part is within its list. One table for the session, so that no key is
 ;; given twice.
 (define source-base int 1125899906842624)
 (define sources (ref (arrayof (tupleof int int) rs) rs) (new (make-array 1024 (tuple 0 0))))
@@ -770,16 +767,35 @@
   (lambda ()
     (let ((saved (tuple (get defined) (get procedurals) (get def-env-now) (get marks)
                         (get phase1-forms))))
-      (begin (set defined nil) (set procedurals nil)
+      ;; The macros files give by the names the expander has them by, which
+      ;; no program writes, kept: what a module a file opens gives (`TODO.md`
+      ;; §341, 5, C).
+      (begin (set defined (internal-entries (get defined))) (set procedurals nil)
              (set def-env-now (tuple 2 'within nil nil '- nil nil))
              (set phase1-forms nil)
              (set marks nil)
              saved))))
 (define file-scope-end! (->* (scope-saved) unit)
   (lambda (s)
-    (begin (set defined (extract s 1)) (set procedurals (extract s 2))
+    (begin (set defined (internal-new (get defined) (extract s 1)))
+           (set procedurals (extract s 2))
            (set def-env-now (extract s 3)) (set marks (extract s 4))
            (set phase1-forms (extract s 5)))))
+;; Of `ms`, the internal entries `outer` has not, onto `outer`.
+(define internal-new (->* (macro-env macro-env) macro-env)
+  (lambda (ms outer)
+    (cond ((null? ms) outer)
+          ((or (null? (internal-entries (list (car ms))))
+               (not (null? (macro-of-defined (extract (car ms) 1) outer))))
+           (internal-new (cdr ms) outer))
+          (else (internal-new (cdr ms) (cons (car ms) outer))))))
+(define internal-entries (->* (macro-env) macro-env)
+  (lambda (ms)
+    (cond ((null? ms) nil)
+          ((let ((n (symbol->string (extract (car ms) 1))))
+             (and (> (string-length n) 8) (string=? (substring n 0 8) "%syntax:")))
+           (cons (car ms) (internal-entries (cdr ms))))
+          (else (internal-entries (cdr ms))))))
 ;; Where the macro each expansion's aliases are of was defined, by the
 ;; expansion's tag (`tag-of`), the last first; a template's check's is `0`
 ;; (`macros.rs`'s `Withs::def_envs`). Given to the resolution after expansion

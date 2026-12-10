@@ -25,8 +25,66 @@
 (define files-module (with macros-module files-module))
 (import files-module read-at def-path instance-path import-named load-form-of)
 (define parser-module (with macros-module parser-module))
-(import parser-module (type loaded-file))
+(import parser-module parse-tag p-ok pfail-at (type loaded-file presult))
 
+;; `(include lib)`, `form`, `lib` a name defined as `(load-module "path")` of
+;; a file that gives macros: as `(import-with-syntax lib)` is, its macros
+;; defined by their names, and the `include` of the rest, in a list of one;
+;; else none (`TODO.md` §341, 5, C). Of `fs`, the files the driver read.
+(define include-file-macros (->* (fails syn files) syns-a)
+  (lambda (fail form fs)
+    (let* ((items (proper form))
+           (lib (if (and (= (len items) 2) (syn-symbol? (nth items 1)))
+                    (list (syn-symbol (nth items 1)))
+                    nil))
+           (path (if (or (null? lib) (name-in? (car lib) (get instances)))
+                     nil
+                     (load-of (car lib) (get loads))))
+           (f (if (null? path) nil (loaded-path (car path) fs))))
+      (if (and (not (null? f)) (shown-macro? (file-syntax (raw-forms (car f)))))
+          (import-file-macros fail form fs)
+          nil))))
+(define shown-macro? (->* ((listof file-macro acyclic)) bool)
+  (lambda (ms)
+    (and (not (null? ms))
+         (or (let ((x (extract (car ms) 1)))
+               (and (not (extract (car ms) 2)) (defines-syntax? x)
+                    (let ((items (proper x)))
+                      (not (and (= (len items) 3)
+                                (string=? (head-name (nth items 2)) "modnames"))))))
+             (shown-macro? (cdr ms))))))
+;; The macros of `ms`, each a name and the name the expander has it by,
+;; `%syntax:key:name`, that a module a form opens gives (`TODO.md` §341, 5, C):
+;; each file's defined by those names, none by its own, where not so defined
+;; already (`Checker::file_macros_shaped`). Of `fs`, the files the driver read.
+;; A file whose macros are refused gives none here: its load says why.
+(define given-macros-defined!
+        (->* (fails syn (listof (tupleof symbol symbol) acyclic) files) unit)
+  (lambda (fail form ms fs)
+    (if (null? ms)
+        #u
+        (let* ((n (symbol->string (extract (car ms) 1))) (i (symbol->string (extract (car ms) 2)))
+               (key (substring i 8 (- (string-length i) (+ (string-length n) 1))))
+               (f (if (or (macro? (extract (car ms) 2))
+                          (> (own-mark (extract (car ms) 2) (get marks)) 0))
+                      nil
+                      (keyed-file key fs))))
+          (begin (if (null? f)
+                     #u
+                     (let ((r (prompt parse-tag
+                                      (begin (file-macros-of pfail-at form (car f) none fs nil)
+                                             (p-ok nil))
+                                      (lambda ((r presult)) r))))
+                       #u))
+                 (given-macros-defined! fail form (cdr ms) fs))))))
+;; The file of key `key` the driver read, of `fs`, in a list of one.
+;; A filter that takes none of a file's macros by its own name.
+(define none (listof filter acyclic) (list (tuple #t (the syns-a nil))))
+(define keyed-file (->* (string files) files)
+  (lambda (key fs)
+    (cond ((null? fs) nil)
+          ((and (string=? (extract (car fs) 7) key) (> (extract (car fs) 2) 0)) (list (car fs)))
+          (else (keyed-file key (cdr fs))))))
 ;; Notes a top-level `(define name (load-module "path"))`, the file
 ;; `import-with-syntax` of `name` reads, or `(define name ((proj (load-module
 ;; "path") arg …)))`, an instance of it, which `instances` notes; any other

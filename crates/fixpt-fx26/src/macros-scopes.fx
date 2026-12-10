@@ -29,7 +29,14 @@
         (type level levels found rooted pinfo pvars env))
 (define nodes-module (with align-module nodes-module))
 (import nodes-module scoped-words scoped-head? top-words fx-word node-head mark-now module-bound?
-        standards-in quoting? gives-at? with-words-on)
+        standards-in quoting? gives-at? with-words-on given-places (type given))
+;; What a module a form opens gives as macros (`TODO.md` §341, 5, C), and
+;; the helpers moved to `macros-words.fx`, given on from here.
+(define words-module (with nodes-module words-module))
+(import words-module gives-macro-at macro-by given-macro-name? scoped-given given-path given-around
+        given-paths given-toggled around-any? addr-without all-given-macros names-ungiven
+        at-places at-place rebuilt list-at pt-use pt-path pt-app path-named? part-here index-path
+        uses-sorted uses-in uses-past (type ixs part uses))
 
 ;;; ------------------------------------------------------------ binding
 
@@ -669,7 +676,7 @@
   (lambda (fail core s whole bound0)
     ;; The words its top level defines, bound around it (`top-words`).
     (let ((bound (append (get top-words) bound0)))
-      (begin (set scoped-apps nil) (set scoped-whole whole)
+      (begin (set scoped-apps nil) (set scoped-given nil) (set scoped-whole whole)
              (set scoped-words (scoped-words-of s bound))
              (program-scoped-from fail core s bound)))))
 ;; The kernel's words (`reserved-sym?`) `s` may both bind and write at a
@@ -752,11 +759,52 @@
                         (align fail 3 (the pvars nil) core s -1 nil)))
            (found (walk fail root env-empty #f 0))
            (read (begin (set program-walk #f) (set scoped-on #f) (heads-bound found bound nil)))
-           (changed (heads-changed read nil)))
-      (if (null? changed)
+           (changed (heads-changed read nil)) (given (given-changed read nil))
+           (all (append (given-paths given) changed)))
+      (if (null? all)
           (tuple root found read)
-          (begin (set scoped-apps (apps-toggled changed changed (get scoped-apps)))
+          (begin (set scoped-apps (apps-toggled changed all (get scoped-apps)))
+                 (set scoped-given (given-toggled given all (get scoped-given)))
                  (program-scoped-from fail core s bound))))))
+;; The name the expander has the macro `h` heading the list at `at`, in
+;; `env`, by: one a module opened there gives, nothing nearer binding `h`,
+;; in a list of one (`macros.rs`'s `heads_bound`; `TODO.md` §341, 5, C).
+(define given-at (->* (int env) names)
+  (lambda (at env)
+    (let ((hd (node-head at)))
+      (if (and (syn-symbol? hd) (program-wrote? hd) (given-macro-name? (syn-symbol hd))
+               (syn-symbol? (car (split (node-syn at))))
+               (symbol=? (syn-symbol hd) (syn-symbol (car (split (node-syn at))))))
+          ;; One whose definition was refused, none: its load says why.
+          (let ((g (given-macro (syn-symbol hd) env 0))) (if (or (null? g) (macro? (car g))) g nil))
+          nil))))
+;; `n`'s, as a module opened in `env` from its `from`th group on gives it;
+;; else as those opened around the form give it (`given-around`).
+(define given-macro (->* (symbol env int) names)
+  (lambda (n env from)
+    (let ((l (env-lookup env n #f from binder-name)))
+      (case (extract l 1)
+        ((0) nil)
+        ((1) (let ((m (gives-macro-at (node-syn (extract l 2)) n)))
+               (cond ((not (null? m)) m)
+                     ((gives-at? (node-syn (extract l 2)) n) nil)
+                     (else (given-macro n env (extract l 3))))))
+        (else (macro-by n (get given-around)))))))
+;; The lists of `rs` read otherwise than now as a module's macro's uses,
+;; each with the name it is now read by, if any.
+(define given-changed (->* (heads-read (listof (tupleof addr names) acyclic))
+                           (listof (tupleof addr names) acyclic))
+  (lambda (rs out)
+    (if (null? rs)
+        out
+        (let* ((at (extract (car rs) 1)) (p (node-path at))
+               (g (given-at at (extract (car rs) 3))) (now (given-path p (get scoped-given))))
+          (given-changed (cdr rs)
+                         (if (or (and (null? g) (null? now))
+                                 (and (not (null? g)) (not (null? now))
+                                      (symbol=? (car g) (car now))))
+                             out
+                             (cons (tuple p g) out)))))))
 ;; Each pending list the walk found, `fs`: its node, whether its head is
 ;; bound around it, and its environment.
 (define heads-bound (->* (found names heads-read) heads-read)
@@ -794,6 +842,11 @@
     (cond ((null? rs) out)
           ((eq? (extract (car rs) 2) (addr-in? (node-path (extract (car rs) 1)) (get scoped-apps)))
            (heads-changed (cdr rs) out))
+          ;; A name only a module may give as a macro, or a use of one.
+          ((let ((at (extract (car rs) 1)))
+             (or (not (scoped-head? (syn-symbol (node-head at))))
+                 (not (null? (given-path (node-path at) (get scoped-given))))))
+           (heads-changed (cdr rs) out))
           (else (heads-changed (cdr rs) (cons (node-path (extract (car rs) 1)) out))))))
 ;; `apps`, each of `ps` around which none of `all` is read anew.
 (define apps-toggled
@@ -803,32 +856,12 @@
           ((around-any? (car ps) all) (apps-toggled (cdr ps) all apps))
           ((addr-in? (car ps) apps) (apps-toggled (cdr ps) all (addr-without (car ps) apps)))
           (else (apps-toggled (cdr ps) all (cons (car ps) apps))))))
-(define around-any? (->* (addr (listof addr acyclic)) bool)
-  (lambda (p qs) (and (not (null? qs)) (or (addr-around? (car qs) p) (around-any? p (cdr qs))))))
-;; Whether the list at path `q` is around another at `p`: a program walk's
-;; paths are kept innermost step first, so `q` ends `p`.
-(define addr-around? (->* (addr addr) bool)
-  (lambda (q p)
-    (let ((d (- (addr-len p) (addr-len q)))) (and (> d 0) (addr=? q (addr-drop p d))))))
-(define addr-len (->* (addr) int) (lambda (p) (if (null? p) 0 (+ 1 (addr-len (cdr p))))))
-(define addr-drop (->* (addr int) addr)
-  (lambda (p k) (if (= k 0) p (addr-drop (cdr p) (- k 1)))))
-(define addr-without (->* (addr (listof addr acyclic)) (listof addr acyclic))
-  (lambda (p ps)
-    (cond ((null? ps) nil)
-          ((addr=? p (car ps)) (cdr ps))
-          (else (cons (car ps) (addr-without p (cdr ps)))))))
 
 ;; The uses of macros in `s`, of type `core`, `bound` the macros' names bound around it, as the walk
 ;; finds them, each whole (`program-scoped`; `Macros::uses_found`): each by its place, the indices
 ;; of the items it is in, list by list from `s` (`index-path`), in the order they are written, with
 ;; the macros' names bound around it that the program wrote in it. And each path, `a::b::c`, where a
 ;; value or a description is named (`TODO.md` §296); none where a name is bound.
-(define-type ixs (listof int acyclic))
-;; What is found at a place: a use of a macro, with the macros' names bound
-;; around it; or a path, naming a description if `#t`, else a value (`macros.rs`'s `Part`).
-(define-datatype part (pt-use names) (pt-path bool) (pt-app))
-(define-type uses (listof (tupleof ixs part) acyclic))
 (define uses-found (->* (fails sty syn names) uses)
   (lambda (fail core s bound)
     (let ((read (extract (program-scoped fail core s #t bound) 3)))
@@ -854,33 +887,46 @@
                               out)
                             out))
                       (else y out))))))
-;; Whether `n` is a path, `a::b::c`: a program's, not a name of the expander's own (`%…`).
-(define path-named? (->* (string) bool)
-  (lambda (n)
-    (and (> (string-length n) 0) (not (char=? (string-ref n 0) #\%))
-         (>= (string-search n "::" 0) 0))))
-;; The part found here, of uses `us` from here: in a list of one.
-(define part-here (->* (uses) (listof part acyclic))
-  (lambda (us)
-    (if (and (not (null? us)) (null? (extract (car us) 1)))
-        (list (extract (car us) 2))
-        nil)))
 (define uses-of (->* (heads-read names uses) uses)
   (lambda (rs bound out)
     (if (null? rs)
         out
         (uses-of (cdr rs) bound
-                 (let ((at (extract (car rs) 1)))
-                   (cond ((word-list? at) out)
+                 (let* ((at (extract (car rs) 1)) (env (extract (car rs) 3))
+                        (by (given-path (node-path at) (get scoped-given)))
+                        (g (macros-given-at env (all-given-macros (get given-places) nil))))
+                   (cond ((not (null? by))
+                          (cons (tuple (index-path (node-path at))
+                                       (pt-use (names-ungiven (names-bound (macro-names-in
+                                                                            (node-syn at) nil)
+                                                                           env bound)
+                                                              g)
+                                               by g))
+                                out))
+                         ((word-list? at) out)
                          ;; Read as an application: `(%app name …)` (`Part::App`).
                          ((extract (car rs) 2)
                           (if (program-wrote? (node-head at))
                               (cons (tuple (index-path (node-path at)) (pt-app)) out)
                               out))
                          (else (cons (tuple (index-path (node-path at))
-                                            (pt-use (names-bound (macro-names-in (node-syn at) nil)
-                                                                 (extract (car rs) 3) bound)))
+                                            (pt-use (names-ungiven (names-bound (macro-names-in
+                                                                                 (node-syn at) nil)
+                                                                                env bound)
+                                                                   g)
+                                                    nil g))
                                      out))))))))
+;; Those of `ns` a module opened in `env`, or around the form, gives as a
+;; macro there, nothing nearer binding it, each with its name the expander
+;; has it by (`Withs::given_around`).
+(define macros-given-at (->* (env names) (listof (tupleof symbol symbol) acyclic))
+  (lambda (env ns)
+    (if (null? ns)
+        nil
+        (let ((m (given-macro (car ns) env 0)))
+          (if (null? m)
+              (macros-given-at env (cdr ns))
+              (cons (tuple (car ns) (car m)) (macros-given-at env (cdr ns))))))))
 ;; Whether the list at `at` is a kernel's word's, not read as an application: its form, no use.
 (define word-list? (->* (int) bool)
   (lambda (at) (not (macro? (syn-symbol (node-head at))))))
@@ -919,82 +965,7 @@
       (atom (d a b x)
         (and (syn-symbol? s)
              (or (macro? (syn-symbol s)) (std-alias? (syn-symbol s))
+                 (given-macro-name? (syn-symbol s))
                  (path-named? (symbol->string (syn-symbol s)))))))))
 (define any-names-macro? (->* (syns-a) bool)
   (lambda (xs) (and (not (null? xs)) (or (names-macro? (car xs)) (any-names-macro? (cdr xs))))))
-;; Path `p`, a program walk's (innermost step first), as the indices of the
-;; items it goes through, list by list, outermost first; a list's tail
-;; after `k` items, `-1 - k`.
-(define index-path (->* (addr) ixs) (lambda (p) (indices (reverse p) 0)))
-(define indices (->* (addr int) ixs)
-  (lambda (steps k)
-    (cond ((null? steps) (if (= k 0) nil (list (- -1 k))))
-          ((car steps) (cons k (indices (cdr steps) 0)))
-          (else (indices (cdr steps) (+ k 1))))))
-;; Uses `us` in the order they are written, by their index paths.
-(define uses-sorted (->* (uses) uses)
-  (lambda (us)
-    (if (or (null? us) (null? (cdr us)))
-        us
-        (let ((h (halves us nil nil)))
-          (uses-merged (uses-sorted (extract h 1)) (uses-sorted (extract h 2)))))))
-(define halves (->* (uses uses uses) (tupleof uses uses))
-  (lambda (us a b) (if (null? us) (tuple a b) (halves (cdr us) b (cons (car us) a)))))
-(define uses-merged (->* (uses uses) uses)
-  (lambda (a b)
-    (cond ((null? a) b)
-          ((null? b) a)
-          ((ixs<? (extract (car b) 1) (extract (car a) 1)) (cons (car b) (uses-merged a (cdr b))))
-          (else (cons (car a) (uses-merged (cdr a) b))))))
-(define ixs<? (->* (ixs ixs) bool)
-  (lambda (p q)
-    (cond ((null? q) #f)
-          ((null? p) #t)
-          ((= (car p) (car q)) (ixs<? (cdr p) (cdr q)))
-          (else (< (ix-order (car p)) (ix-order (car q)))))))
-;; An index's place among a list's parts: its items in order, then its tail.
-(define ix-order (->* (int) int) (lambda (i) (if (< i 0) (+ (* 2 (- -1 i)) 1) (* 2 i))))
-;; Of uses `us`, in order, those in the item of index `k` (or the tail, a
-;; negative one) first, each by its path from it; and those after them.
-(define uses-in (->* (int uses) uses)
-  (lambda (k us)
-    (if (uses-at? k us)
-        (cons (tuple (cdr (extract (car us) 1)) (extract (car us) 2)) (uses-in k (cdr us)))
-        nil)))
-(define uses-past (->* (int uses) uses)
-  (lambda (k us) (if (uses-at? k us) (uses-past k (cdr us)) us)))
-(define uses-at? (->* (int uses) bool)
-  (lambda (k us)
-    (and (not (null? us)) (not (null? (extract (car us) 1))) (= (car (extract (car us) 1)) k))))
-(define at-places (->* (syns-a int int) syns-a)
-  (lambda (xs a b) (if (null? xs) nil (cons (at-place (car xs) a b 0) (at-places (cdr xs) a b)))))
-;; `s` at `a`..`b`, of expansion `x`.
-(define at-place (->* (syn int int int) syn)
-  (lambda (s a b x)
-    (tagcase s
-      (atom (d c e y) (atom d a b x))
-      (lst (items d c e y) (lst items d a b x))
-      (dotted (items tail d c e y) (dotted items tail d a b x))
-      (vec (items d c e y) (vec items d a b x)))))
-;; `s`, a list, with items `xs` and, if it is dotted, tail `t`.
-(define rebuilt (->* (syn syns-a syns-a) syn)
-  (lambda (s xs t)
-    (list-at (syn-start s) (syn-end s) (syn-expansion s) xs t)))
-;; Items `xs` and a tail (none, or one), as one list at `a`..`b` of
-;; expansion `x`: a tail that is a list joined to it, an empty one dropped.
-(define list-at (->* (int int int syns-a syns-a) syn)
-  (lambda (a b x xs t)
-    (cond
-      ;; `()`, as the reader reads it: a list of none.
-      ((and (null? t) (null? xs)) (lst nil '() a b x))
-      ((null? t) (lst xs (syn-datums xs) a b x))
-      ((syn-nil? (car t)) (list-at a b x xs nil))
-      (else
-       (tagcase (car t)
-         (lst (more d c e y) (list-at a b x (append xs more) nil))
-         (dotted (more tail d c e y) (list-at a b x (append xs more) (list tail)))
-         (else z
-           (if (null? xs)
-               (car t)
-               (dotted xs (car t) (datum-dotted (syn-datums xs) (syn->datum (car t)))
-                       a b x))))))))

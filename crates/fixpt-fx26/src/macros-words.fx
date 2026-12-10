@@ -7,11 +7,12 @@
 (define types-module ((proj (load-module "fx26:macros-types.fx") rs re rm rc rp)))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
-(import reader-types lst dotted atom (type syn))
+(import reader-types lst dotted atom vec (type syn))
 (import parser-module syn-symbol? syn-symbol syn-name syn-start syn-end syn-expansion len nth
-        (type syns-a names))
+        syn-datums syn->datum (type syns-a names))
 (import types-module split unfold reserved-sym? name-in? s-union s-pair s-literal s-mark s-expr
-        s-bvar s-id (type sty stys))
+        s-bvar s-id addr=? kernel-sigs kernel-definitions scope-sigs scope-definitions syn-nil?
+        (type sty stys addr fails named))
 
 ;; `w` of `#%fx::w`, `w` a kernel's word (`macros.rs`'s `kernel_path`);
 ;; else `n`.
@@ -145,10 +146,84 @@
 ;; shape is known (`macros-shapes.fx`'s `modules-given!`; `macros/shapes.rs`'s
 ;; `Aligner::modules_given`, `TODO.md` §341, 5). A head a module opened
 ;; around it gives is bound there, as by a binder. On (`given-on`) only
-;; while a program's top-level form is read.
-(define-type given (listof (tupleof int int names) acyclic))
+;; while a program's top-level form is read. And its macros, each with the
+;; name the expander has it by (`TODO.md` §341, 5, C).
+(define-type given
+  (listof (tupleof int int names (listof (tupleof symbol symbol) acyclic)) acyclic))
 (define given-places (ref given rs) (new nil))
 (define given-on (ref bool rs) (new #f))
+;; The name the expander has the macro `n` by that the module whose
+;; expression is `m` gives, in a list of one; none if it gives none.
+(define gives-macro-at (->* (syn symbol) names)
+  (lambda (m n) (gives-macro-in (syn-start m) (syn-end m) n (get given-places))))
+(define gives-macro-in (->* (int int symbol given) names)
+  (lambda (s e n gs)
+    (cond ((null? gs) nil)
+          ((and (= s (extract (car gs) 1)) (= e (extract (car gs) 2)))
+           (macro-by n (extract (car gs) 4)))
+          (else (gives-macro-in s e n (cdr gs))))))
+(define macro-by (->* (symbol (listof (tupleof symbol symbol) acyclic)) names)
+  (lambda (n ms)
+    (cond ((null? ms) nil)
+          ((symbol=? n (extract (car ms) 1)) (list (extract (car ms) 2)))
+          (else (macro-by n (cdr ms))))))
+;; Each macro a module of `gs` gives, with the name the expander has it by.
+(define given-macros (->* (given) (listof (tupleof symbol symbol) acyclic))
+  (lambda (gs) (if (null? gs) nil (append (extract (car gs) 4) (given-macros (cdr gs))))))
+;; Whether a module the form read now opens may give `n` as a macro: a
+;; list it heads is read by its scope (`macros.rs`'s `Known::macro_names`).
+(define given-macro-name? (->* (symbol) bool)
+  (lambda (n) (given-macro-each? n (get given-places))))
+(define given-macro-each? (->* (symbol given) bool)
+  (lambda (n gs)
+    (and (not (null? gs))
+         (or (not (null? (macro-by n (extract (car gs) 4)))) (given-macro-each? n (cdr gs))))))
+;; The lists a name heads that a module opened around them gives as a
+;; macro, nothing nearer binding it, by their paths, each with the name the
+;; expander has it by (`macros.rs`'s `Scoped::given_uses`); and the macros
+;; modules opened around the use being expanded give (`Withs::given_around`).
+(define scoped-given (ref (listof (tupleof addr symbol) acyclic) rs) (new nil))
+(define given-path (->* (addr (listof (tupleof addr symbol) acyclic)) names)
+  (lambda (p gs)
+    (cond ((null? gs) nil)
+          ((addr=? p (extract (car gs) 1)) (list (extract (car gs) 2)))
+          (else (given-path p (cdr gs))))))
+(define given-around (ref (listof (tupleof symbol symbol) acyclic) rs) (new nil))
+;; `s`, an expansion `made` of a file's macro made, each list whose head its
+;; template wrote, a kernel's form's word a macro is named here (`named`),
+;; headed `#%fx::w`: that form, whatever binds the word where `s` is
+;; (`macros.rs`'s `kernel_heads_fixed`).
+(define kernel-heads-fixed (->* (fails syn int names) syn)
+  (lambda (fail s made named)
+    (tagcase s
+      (lst (items d a b x)
+        (if (and (not (null? items)) (syn-symbol? (car items))
+                 (or (symbol=? (syn-symbol (car items)) 'quote)
+                     (symbol=? (syn-symbol (car items)) 'quasiquote)))
+            s
+            (let ((xs (heads-fixed-each fail items made named)))
+              (lst (if (and (kernel-head? fail (car xs) made)
+                            (name-in? (syn-symbol (car xs)) named))
+                       (cons (atom (string->symbol (string-append "#%fx::" (syn-name (car xs))))
+                                   (syn-start (car xs)) (syn-end (car xs)) made)
+                             (cdr xs))
+                       xs)
+                   (syn-datums xs) a b x))))
+      (else y s))))
+(define heads-fixed-each (->* (fails syns-a int names) syns-a)
+  (lambda (fail xs made named)
+    (if (null? xs) nil (cons (kernel-heads-fixed fail (car xs) made named)
+                             (heads-fixed-each fail (cdr xs) made named)))))
+(define kernel-head? (->* (fails syn int) bool)
+  (lambda (fail h made)
+    (and (syn-symbol? h) (= (syn-expansion h) made) (reserved-sym? (syn-symbol h))
+         (or (named-has? (syn-symbol h) (kernel-sigs fail))
+             (named-has? (syn-symbol h) (kernel-definitions fail))
+             (named-has? (syn-symbol h) (scope-sigs fail))
+             (named-has? (syn-symbol h) (scope-definitions fail))))))
+(define named-has? (->* (symbol named) bool)
+  (lambda (n ts)
+    (and (not (null? ts)) (or (symbol=? n (extract (car ts) 1)) (named-has? n (cdr ts))))))
 ;; Whether the module whose expression is `m` gives a value `n`.
 (define gives-at? (->* (syn symbol) bool)
   (lambda (m n) (gives-in? (syn-start m) (syn-end m) n (get given-places))))
@@ -257,3 +332,149 @@
                       (lst (items d a b y) (symbols-in items out))
                       (dotted (items t d a b y) (symbols-in items (symbols-in (list t) out)))
                       (else y (if (syn-symbol? (car xs)) (cons (syn-symbol (car xs)) out) out)))))))
+(define given-paths (->* ((listof (tupleof addr names) acyclic)) (listof addr acyclic))
+  (lambda (gs) (if (null? gs) nil (cons (extract (car gs) 1) (given-paths (cdr gs))))))
+(define given-toggled
+  (->* ((listof (tupleof addr names) acyclic) (listof addr acyclic)
+        (listof (tupleof addr symbol) acyclic))
+       (listof (tupleof addr symbol) acyclic))
+  (lambda (gs all now)
+    (cond ((null? gs) now)
+          ((around-any? (extract (car gs) 1) all) (given-toggled (cdr gs) all now))
+          (else
+           (let ((kept (given-without (extract (car gs) 1) now)) (g (extract (car gs) 2)))
+             (given-toggled (cdr gs) all
+                            (if (null? g)
+                                kept
+                                (cons (tuple (extract (car gs) 1) (car g)) kept))))))))
+(define given-without (->* (addr (listof (tupleof addr symbol) acyclic))
+                           (listof (tupleof addr symbol) acyclic))
+  (lambda (p gs)
+    (cond ((null? gs) nil)
+          ((addr=? p (extract (car gs) 1)) (cdr gs))
+          (else (cons (car gs) (given-without p (cdr gs)))))))
+(define around-any? (->* (addr (listof addr acyclic)) bool)
+  (lambda (p qs) (and (not (null? qs)) (or (addr-around? (car qs) p) (around-any? p (cdr qs))))))
+;; Whether the list at path `q` is around another at `p`: a program walk's
+;; paths are kept innermost step first, so `q` ends `p`.
+(define addr-around? (->* (addr addr) bool)
+  (lambda (q p)
+    (let ((d (- (addr-len p) (addr-len q)))) (and (> d 0) (addr=? q (addr-drop p d))))))
+(define addr-len (->* (addr) int) (lambda (p) (if (null? p) 0 (+ 1 (addr-len (cdr p))))))
+(define addr-drop (->* (addr int) addr)
+  (lambda (p k) (if (= k 0) p (addr-drop (cdr p) (- k 1)))))
+(define addr-without (->* (addr (listof addr acyclic)) (listof addr acyclic))
+  (lambda (p ps)
+    (cond ((null? ps) nil)
+          ((addr=? p (car ps)) (cdr ps))
+          (else (cons (car ps) (addr-without p (cdr ps)))))))
+;; Each name a module the form opens gives as a macro, onto `out`.
+(define all-given-macros (->* (given names) names)
+  (lambda (gs out)
+    (if (null? gs) out (all-given-macros (cdr gs) (macro-names-onto (extract (car gs) 4) out)))))
+(define macro-names-onto (->* ((listof (tupleof symbol symbol) acyclic) names) names)
+  (lambda (ms out)
+    (cond ((null? ms) out)
+          ((name-in? (extract (car ms) 1) out) (macro-names-onto (cdr ms) out))
+          (else (macro-names-onto (cdr ms) (cons (extract (car ms) 1) out))))))
+;; Those of `ns` no macro of `g` is named.
+(define names-ungiven (->* (names (listof (tupleof symbol symbol) acyclic)) names)
+  (lambda (ns g)
+    (cond ((null? ns) nil)
+          ((null? (macro-by (car ns) g)) (cons (car ns) (names-ungiven (cdr ns) g)))
+          (else (names-ungiven (cdr ns) g)))))
+(define at-places (->* (syns-a int int) syns-a)
+  (lambda (xs a b) (if (null? xs) nil (cons (at-place (car xs) a b 0) (at-places (cdr xs) a b)))))
+;; `s` at `a`..`b`, of expansion `x`.
+(define at-place (->* (syn int int int) syn)
+  (lambda (s a b x)
+    (tagcase s
+      (atom (d c e y) (atom d a b x))
+      (lst (items d c e y) (lst items d a b x))
+      (dotted (items tail d c e y) (dotted items tail d a b x))
+      (vec (items d c e y) (vec items d a b x)))))
+;; `s`, a list, with items `xs` and, if it is dotted, tail `t`.
+(define rebuilt (->* (syn syns-a syns-a) syn)
+  (lambda (s xs t)
+    (list-at (syn-start s) (syn-end s) (syn-expansion s) xs t)))
+;; Items `xs` and a tail (none, or one), as one list at `a`..`b` of
+;; expansion `x`: a tail that is a list joined to it, an empty one dropped.
+(define list-at (->* (int int int syns-a syns-a) syn)
+  (lambda (a b x xs t)
+    (cond
+      ;; `()`, as the reader reads it: a list of none.
+      ((and (null? t) (null? xs)) (lst nil '() a b x))
+      ((null? t) (lst xs (syn-datums xs) a b x))
+      ((syn-nil? (car t)) (list-at a b x xs nil))
+      (else
+       (tagcase (car t)
+         (lst (more d c e y) (list-at a b x (append xs more) nil))
+         (dotted (more tail d c e y) (list-at a b x (append xs more) (list tail)))
+         (else z
+           (if (null? xs)
+               (car t)
+               (dotted xs (car t) (datum-dotted (syn-datums xs) (syn->datum (car t)))
+                       a b x))))))))
+(define-type ixs (listof int acyclic))
+;; What is found at a place: a use of a macro, with the macros' names bound
+;; around it; or a path, naming a description if `#t`, else a value (`macros.rs`'s `Part`).
+;; A use's: and the name the expander has the macro by, a module's (in a
+;; list of one), and the macros modules opened around it give.
+(define-datatype part (pt-use names names (listof (tupleof symbol symbol) acyclic)) (pt-path bool)
+  (pt-app))
+(define-type uses (listof (tupleof ixs part) acyclic))
+;; Whether `n` is a path, `a::b::c`: a program's, not a name of the expander's own (`%…`).
+(define path-named? (->* (string) bool)
+  (lambda (n)
+    (and (> (string-length n) 0) (not (char=? (string-ref n 0) #\%))
+         (>= (string-search n "::" 0) 0))))
+;; The part found here, of uses `us` from here: in a list of one.
+(define part-here (->* (uses) (listof part acyclic))
+  (lambda (us)
+    (if (and (not (null? us)) (null? (extract (car us) 1)))
+        (list (extract (car us) 2))
+        nil)))
+;; Path `p`, a program walk's (innermost step first), as the indices of the
+;; items it goes through, list by list, outermost first; a list's tail
+;; after `k` items, `-1 - k`.
+(define index-path (->* (addr) ixs) (lambda (p) (indices (reverse p) 0)))
+(define indices (->* (addr int) ixs)
+  (lambda (steps k)
+    (cond ((null? steps) (if (= k 0) nil (list (- -1 k))))
+          ((car steps) (cons k (indices (cdr steps) 0)))
+          (else (indices (cdr steps) (+ k 1))))))
+;; Uses `us` in the order they are written, by their index paths.
+(define uses-sorted (->* (uses) uses)
+  (lambda (us)
+    (if (or (null? us) (null? (cdr us)))
+        us
+        (let ((h (halves us nil nil)))
+          (uses-merged (uses-sorted (extract h 1)) (uses-sorted (extract h 2)))))))
+(define halves (->* (uses uses uses) (tupleof uses uses))
+  (lambda (us a b) (if (null? us) (tuple a b) (halves (cdr us) b (cons (car us) a)))))
+(define uses-merged (->* (uses uses) uses)
+  (lambda (a b)
+    (cond ((null? a) b)
+          ((null? b) a)
+          ((ixs<? (extract (car b) 1) (extract (car a) 1)) (cons (car b) (uses-merged a (cdr b))))
+          (else (cons (car a) (uses-merged (cdr a) b))))))
+(define ixs<? (->* (ixs ixs) bool)
+  (lambda (p q)
+    (cond ((null? q) #f)
+          ((null? p) #t)
+          ((= (car p) (car q)) (ixs<? (cdr p) (cdr q)))
+          (else (< (ix-order (car p)) (ix-order (car q)))))))
+;; An index's place among a list's parts: its items in order, then its tail.
+(define ix-order (->* (int) int) (lambda (i) (if (< i 0) (+ (* 2 (- -1 i)) 1) (* 2 i))))
+;; Of uses `us`, in order, those in the item of index `k` (or the tail, a
+;; negative one) first, each by its path from it; and those after them.
+(define uses-in (->* (int uses) uses)
+  (lambda (k us)
+    (if (uses-at? k us)
+        (cons (tuple (cdr (extract (car us) 1)) (extract (car us) 2)) (uses-in k (cdr us)))
+        nil)))
+(define uses-past (->* (int uses) uses)
+  (lambda (k us) (if (uses-at? k us) (uses-past k (cdr us)) us)))
+(define uses-at? (->* (int uses) bool)
+  (lambda (k us)
+    (and (not (null? us)) (not (null? (extract (car us) 1))) (= (car (extract (car us) 1)) k))))

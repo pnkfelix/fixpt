@@ -16,7 +16,7 @@
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module parse-tag p-ok p-err syn-symbol? syn-symbol syn-name mk-symbol mk-list len
         nth syn-string? syn-datums sh-module sh-fun sh-cell sh-product
-        (type syns-a names presult loaded-file loaded-files shape shapes members)
+        (type syns-a names presult loaded-file loaded-files shape shapes members macro-members)
         (effect parses tree-builds))
 (import types-module kind-of proper-items s-item s-expr syn-keyword? split
         (type fails addr atm atms))
@@ -89,7 +89,7 @@
   (lambda (s n d)
     (and (not (null? s))
          (tagcase (car s)
-           (sh-module (vs ds) (not (null? (member-of n (if d ds vs)))))
+           (sh-module (vs ds ms) (not (null? (member-of n (if d ds vs)))))
            (else y #f)))))
 ;; Name `n`'s own shape in `s`, a description's if `d`.
 (define member-shape (->* (shapes symbol bool) shapes)
@@ -97,7 +97,7 @@
     (if (null? s)
         nil
         (tagcase (car s)
-          (sh-module (vs ds)
+          (sh-module (vs ds ms)
             (let ((m (member-of n (if d ds vs)))) (if (null? m) nil (extract (car m) 2))))
           (else y nil)))))
 (define result-of (->* (shapes) shapes)
@@ -153,6 +153,15 @@
     (cond ((null? fs) nil)
           ((string=? key (extract (car fs) 1)) (list (car fs)))
           (else (file-shape-keyed key (cdr fs))))))
+;; Whether a file shaped gives a macro (`TODO.md` §341, 5, C).
+(define files-give-macros? (->* () bool) (lambda () (macro-shape-in? (get file-shapes))))
+(define macro-shape-in? (->* ((listof file-shape acyclic)) bool)
+  (lambda (fs)
+    (and (not (null? fs))
+         (or (let ((m (extract (car fs) 2)))
+               (and (not (null? m))
+                    (tagcase (car m) (sh-module (vs ds ms) (not (null? ms))) (else y #f))))
+             (macro-shape-in? (cdr fs))))))
 ;; The files the driver read, by where each load starts (`parser-loads.fx`).
 (define files-given (ref loaded-files rs) (new nil))
 (define file-given-at (->* (int loaded-files) loaded-files)
@@ -496,8 +505,8 @@
     (begin
       (if (array-ref (get given-done) m)
           #u
-          (let ((both (tagcase (if (null? s) (sh-module nil nil) (car s))
-                        (sh-module (vs ds) (tuple (names-first vs) (names-first ds)))
+          (let ((both (tagcase (if (null? s) (sh-module nil nil nil) (car s))
+                        (sh-module (vs ds ms) (tuple (names-first vs) (names-first ds)))
                         (else y (tuple (nm-leaf) (nm-leaf))))))
             (begin (array-set! (get given-vals) m (extract both 1))
                    (array-set! (get given-descs) m (extract both 2))
@@ -672,9 +681,10 @@
     (if (or (null? a) (null? b))
         nil
         (tagcase (car a)
-          (sh-module (v0 d0)
+          (sh-module (v0 d0 m0)
             (tagcase (car b)
-              (sh-module (v1 d1) (one (sh-module (members-onto v1 v0) (members-onto d1 d0))))
+              (sh-module (v1 d1 m1)
+                (one (sh-module (members-onto v1 v0) (members-onto d1 d0) (macros-onto m1 m0))))
               (else y nil)))
           (else y nil)))))
 ;; The shapes of lambda formals `f`'s parameters: a typed one's type's, an
@@ -708,11 +718,17 @@
         (one (sh-module (members-hidden (members-latest vs (nm-leaf) nil)
                                         (names-onto hvs (nm-leaf)))
                         (members-hidden (members-latest ds (nm-leaf) nil)
-                                        (names-onto hds (nm-leaf)))))
+                                        (names-onto hds (nm-leaf)))
+                        nil))
         (let* ((x (car items)) (h (if (< x 0) "" (head-of (node-syn x)))))
           (cond
             ((< x 0) nil)
-            ((string=? h "module-parameters") (module-from fail (cdr items) vs ds hvs hds))
+            ;; A macro's name, which a walk binds as a value's, is a macro
+            ;; member, which the expander gives a file's shape
+            ;; (`file-macros-given!`; `TODO.md` §341, 5, C).
+            ((or (string=? h "module-parameters") (string=? h "define-syntax")
+                 (string=? h "define-syntax-rec"))
+             (module-from fail (cdr items) vs ds hvs hds))
             (else
              (tagcase (node-kids x)
                (k-form (f)
@@ -747,7 +763,7 @@
                 (if (null? s)
                     (tuple (extract got 1) (extract got 2) #f)
                     (tagcase (car s)
-                      (sh-module (v d)
+                      (sh-module (v d ms)
                         (tuple (members-reversed v (extract got 1))
                                (members-reversed d (extract got 2)) #t))
                       (else y (tuple (extract got 1) (extract got 2) #f))))))
@@ -775,8 +791,9 @@
           ((null? b) #f)
           (else
            (tagcase (car a)
-             (sh-module (v0 d0)
-               (tagcase (car b) (sh-module (v1 d1) (and (members=? v0 v1) (members=? d0 d1)))
+             (sh-module (v0 d0 m0)
+               (tagcase (car b)
+                 (sh-module (v1 d1 m1) (and (members=? v0 v1) (members=? d0 d1) (macros=? m0 m1)))
                         (else y #f)))
              (sh-fun (p0 r0)
                (tagcase (car b) (sh-fun (p1 r1) (and (shape-lists=? p0 p1) (shapes=? r0 r1)))
@@ -791,6 +808,27 @@
           (else (and (symbol=? (extract (car a) 1) (extract (car b) 1))
                      (shapes=? (extract (car a) 2) (extract (car b) 2))
                      (members=? (cdr a) (cdr b)))))))
+;; Whether macro members `a` and `b` are the same macros, in order.
+(define macros=? (->* (macro-members macro-members) bool)
+  (lambda (a b)
+    (cond ((null? a) (null? b))
+          ((null? b) #f)
+          (else (and (symbol=? (extract (car a) 1) (extract (car b) 1))
+                     (symbol=? (extract (car a) 2) (extract (car b) 2))
+                     (macros=? (cdr a) (cdr b)))))))
+;; Macro members `xs` onto `ms`, each of `xs` in place of one of `ms` of its
+;; name (`extend`'s, its second module's winning).
+(define macros-onto (->* (macro-members macro-members) macro-members)
+  (lambda (xs ms)
+    (if (null? xs)
+        ms
+        (macros-onto (cdr xs)
+                     (cons (car xs) (macros-without ms (extract (car xs) 1) nil))))))
+(define macros-without (->* (macro-members symbol macro-members) macro-members)
+  (lambda (ms n out)
+    (cond ((null? ms) (reverse out))
+          ((symbol=? (extract (car ms) 1) n) (macros-without (cdr ms) n out))
+          (else (macros-without (cdr ms) n (cons (car ms) out))))))
 (define shape-lists=? (->* ((listof shapes acyclic) (listof shapes acyclic)) bool)
   (lambda (a b)
     (cond ((null? a) (null? b))
@@ -827,8 +865,8 @@
                (if (null? m)
                    nil
                    (tagcase (car m)
-                     (sh-module (vs ds)
-                       (one (sh-module (members-kept vs kept) (members-kept ds kept))))
+                     (sh-module (vs ds ms)
+                       (one (sh-module (members-kept vs kept) (members-kept ds kept) nil)))
                      (else y nil)))))
             ((string=? h "poly") (ty-shape fail (at-e (- k 1))))
             ;; A cell of a known shape, `(ref T r)`; a product's fields.
@@ -860,7 +898,7 @@
 (define modnames-from (->* (syns-a members members) shapes)
   (lambda (ms vs ds)
     (if (null? ms)
-        (one (sh-module (reverse vs) (reverse ds)))
+        (one (sh-module (reverse vs) (reverse ds) nil))
         (let* ((m (car ms)) (parts (proper-items m))
                (w (if (and (> (len parts) 1) (syn-symbol? (car parts))) (syn-name (car parts)) ""))
                (n (if (> (len parts) 1) (nth parts 1) m)))
@@ -909,7 +947,7 @@
   (->* (fails (listof syn acyclic) (listof int acyclic) members members) shapes)
   (lambda (fail ms es vs ds)
     (if (null? ms)
-        (one (sh-module (reverse vs) (reverse ds)))
+        (one (sh-module (reverse vs) (reverse ds) nil))
         (let* ((parts (proper-items (car ms))) (x (if (null? es) -1 (car es)))
                (word (if (and (not (null? parts)) (syn-symbol? (car parts))) (syn-name (car parts))
                          ""))
