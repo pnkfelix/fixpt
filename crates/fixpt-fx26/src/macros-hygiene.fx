@@ -114,12 +114,61 @@
                            (let ((cs (captors-but (string->symbol base) d h env top)))
                              (tuple parts (captors-noted fail cs top base #f (node-syn at) x
                                                          (extract out 2)))))
+                          ;; Through the path a `module`'s macro's use came by.
+                          ((and inst (opened? h))
+                           (let ((root (symbol->string (module-root (car (opened-names h))))))
+                             (tuple parts (captors-noted fail (opened-checked fail (opened-captors
+                                                                                    h env)
+                                                                              root base
+                                                                              (node-syn at))
+                                                         top root #t (node-syn at) x
+                                                         (extract out 2)))))
                           (inst
                            (tuple parts (captors-noted fail (inst-captors h env) top
                                                        (symbol->string (extract h 2)) #t x x
                                                        (extract out 2))))
                           (else (tuple parts (extract out 2))))))))
               (else y out)))))))
+;; Whether a `module`'s macro's `h` is of a use that came by a module opened (`def-more`); its
+;; expression's names, if a path.
+(define opened? (->* (def-env) bool)
+  (lambda (h) (and (= (extract h 1) 4) (>= (extract (extract (extract h 8) 4) 1) 0))))
+(define opened-names (->* (def-env) names) (lambda (h) (extract (extract (extract h 8) 4) 3)))
+;; The binders at the use that would capture the first name of the path a `module`'s macro's use
+;; came by, `h`'s: between the use and the module opened; -2 if a module opened between may give
+;; it, -3 if that is not around the use (`macros/hygiene.rs`'s).
+(define opened-captors (->* (def-env env) ints)
+  (lambda (h env)
+    (let ((o (extract (extract h 8) 4)))
+      (captors-to (module-root (car (extract o 3))) env (extract o 1) (extract o 2) 0 nil))))
+(define captors-to (->* (symbol env int int int ints) ints)
+  (lambda (n env a b from out)
+    (let ((l (env-lookup env n #f from binder-name)))
+      (case (extract l 1)
+        ((0) (captors-to n env a b (extract l 3) (cons (extract l 2) out)))
+        ((1) (let ((m (node-syn (extract l 2))))
+               (cond ((and (= (syn-start m) a) (= (syn-end m) b)) out)
+                     ((and (known-at? m) (not (gives-at? m n)))
+                      (captors-to n env a b (extract l 3) out))
+                     (else (cons -2 out)))))
+        (else (cons -3 out))))))
+;; `cs`, refused at `s` if they say a module opened may give `root`, or `base`'s use came by none
+;; opened around it.
+(define opened-checked (->* (fails ints string string syn) ints)
+  (lambda (fail cs root base s)
+    (cond ((int-in? -2 cs)
+           (begin (fail-at fail (string-append "`" root "`, the module a macro's use came by, "
+                                               "where a `with` or `include` around the use may "
+                                               "give it: not yet")
+                           s)
+                  nil))
+          ((int-in? -3 cs)
+           (begin (fail-at fail (string-append "`" base "`, which a macro of a `module` names, "
+                                               "where the module its use came by is not opened "
+                                               "around it: not yet")
+                           s)
+                  nil))
+          (else cs))))
 ;; Whether alias `base` names a value a top-level module shows, its macro's
 ;; `h` used where the module is opened (kind 4): `(with name base)`.
 (define member-named? (->* (string int bool def-env) bool)
@@ -337,12 +386,28 @@
                 ((= free 2) (mk-symbol base a b))
                 (else (mk-symbol (string-append "#%toplevel:" base) a b))))
         ((2 5) (mk-symbol base a b))
-        ;; A top-level module's macro where the module is opened: a value it
-        ;; shows through it; one it hides, or a description of its, refused;
-        ;; any other name the top level's (`macros/hygiene.rs`'s).
+        ;; A `module`'s macro where the module is opened: a value it shows through the path the
+        ;; use came by, else the top-level module; one it hides, a description of its, or a name
+        ;; bound around it, refused; any other name the top level's (`macros/hygiene.rs`'s).
         ((4)
-          (let ((x (string->symbol base)) (m (symbol->string (extract h 2))))
-            (cond ((member-named? base free d h) (with-of m))
+          (let* ((x (string->symbol base)) (m (symbol->string (extract h 2))) (more (extract h 8))
+                 (refused (lambda ((why string))
+                            (begin (fail-at fail (string-append "`" base "`, which a macro of a "
+                                                                "`module` names, " why)
+                                            s)
+                                   s))))
+            (cond ((and (member-named? base free d h) (opened? h))
+                   (if (null? (opened-names h))
+                       (refused (string-append "where the module is opened by an expression no "
+                                               "name holds: not yet, bind the module to a name "
+                                               "and open that"))
+                       (mk-list (list (mk-symbol "with" a b) (opened-path (opened-names h) a b)
+                                      (mk-symbol base a b))
+                                a b)))
+                  ((member-named? base free d h)
+                   (if (symbol=? (extract h 2) '-)
+                       (refused "where its use came by no module opened: not yet")
+                       (with-of m)))
                   ((= free 2) (mk-symbol base a b))
                   ((and (not d) (name-in? x (extract h 6)))
                    (begin (fail-at fail (string-append "`" base "`, which a macro of a `module` "
@@ -356,6 +421,12 @@
                                                        "the macro is used outside it")
                                    s)
                           s))
+                  ((name-in? x (if d (extract more 2) (extract more 1)))
+                   (refused (string-append "is bound around the module: not yet where the macro "
+                                           "is used outside it")))
+                  ((extract more 3)
+                   (refused (string-append "where a `with` or `include` around the module may "
+                                           "give it: not yet where the macro is used outside it")))
                   ((or (= free 0) (and (= free 3) (not d))) (with-of "#%toplevel"))
                   (else (mk-symbol (string-append "#%toplevel:" base) a b)))))
         (else
@@ -380,6 +451,17 @@
                                                      "named apart from its module, not yet")
                                  s)
                         s))))))))
+;; A module, path `ns` (`opened`'s), as an expression at `a`..`b`: `(with (with a b) c)`.
+(define opened-path (->* (names int int) syn)
+  (lambda (ns a b) (path-from (module-named (symbol->string (car ns)) a b) (cdr ns) a b)))
+(define path-from (->* (syn names int int) syn)
+  (lambda (m ns a b)
+    (if (null? ns)
+        m
+        (path-from (mk-list (list (mk-symbol "with" a b) m
+                                  (mk-symbol (symbol->string (car ns)) a b))
+                            a b)
+                   (cdr ns) a b))))
 ;; Where the expansion of tag `k` had its macro defined, of `hs`: the top
 ;; level if none is said.
 (define def-env-of (->* (string def-envs) def-env)

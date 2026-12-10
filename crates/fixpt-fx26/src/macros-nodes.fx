@@ -42,7 +42,8 @@
         quoting? with-kernel-heads? given-places given-on gives-at? with-words-on opener? opener-in?
         opener-sym? heads-in symbols-in written-count module-count lit-named? (type given))
 (import words-module given-macro-name? given-path scoped-given given-around kernel-heads-fixed
-        given-macros module-internal module-macro-names known-at? use-given use-named)
+        given-macros module-internal module-macro-names known-at? use-given use-named opened-by
+        def-more-none opened-filled openings opened-around opening-pushed! (type def-env-w openeds))
 (define-type env (select env-impl env))
 (import env-impl env-empty env-within env-lookup env-any-shape? env-levels)
 
@@ -73,15 +74,13 @@
 ;; it has it (3), the instance's name in place of `%shared:key`, which a binder at a use is kept
 ;; from capturing. Then each of the file's macros' names and the name the importer has it by; and
 ;; its frame (`TODO.md` §300), its name and the values it holds, which a name it does not show
-;; reaches before the standard environment's (`'-` and none, if it has none). A type of its
-;; structure, the same in each instance of the expander's files (`macros.fx`'s `def-envs`).
-(define-type def-env
-  (tupleof int symbol names (listof (tupleof symbol symbol) acyclic) symbol names
-           names))
+;; reaches before the standard environment's (`'-` and none, if it has none); a `module`'s
+;; macro's (kinds 4, 5) `def-more` (`macros-words.fx`). A type of its structure, the same in each
+;; instance of the expander's files (`macros.fx`'s `def-envs`).
+(define-type def-env def-env-w)
 (define def-env-top (->* () def-env)
-  (lambda ()
-    (tuple 0 'top (the names nil) (the (listof (tupleof symbol symbol) acyclic) nil) '-
-           (the names nil) (the names nil))))
+  (lambda () (tuple 0 'top (the names nil) (the (listof (tupleof symbol symbol) acyclic) nil) '-
+                    (the names nil) (the names nil) (def-more-none))))
 (define-type def-envs (listof (tupleof string def-env) acyclic))
 ;; A clause: its pattern (of the operands), its template, and its actions,
 ;; by their paths in the template, the last made first; its pattern's

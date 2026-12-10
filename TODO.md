@@ -11272,6 +11272,33 @@ would capture once that binder is renamed. A binder refused inside a
 (`module_item_named`, `module-item-named?`). Not yet: typed parts, left
 refused (below); procedural macros (decided above).
 
+Built (2026-12-10), C's rest, step 2, both front ends: a `module` the
+program writes anywhere may define macros (a `let`'s, a `lambda`'s
+body, another module's item), each defined twice, `%syntax:mK.J.in:x`
+and `%syntax:mK.J:x` (`Macros::modules_syntax_nested`;
+`macros-modules.fx`'s `nested-syntax-defined!`, a new file, the module
+section moved there from `macros-imports.fx`), in force in its items by
+their scope (`Withs::module_scopes`, `Aligner::heads_bound`'s
+`bound_within`; `module-scopes`, `given-macro-at`, `bound-within?`). Where
+the module is opened, its template's values are reached through the
+path the use came by, `(with P k)` (`hygiene::Opened`, `DefEnv::Module`'s
+`opened`, filled as an expansion begins from `Withs::openings`, the
+innermost use of a macro of the same module's tag; `opened-filled`,
+`def-more`, `openings`), each binder of `P`'s first name between the use
+and the `with` renamed; a top-level module's too, the global `name` left
+for a top-level `include`'s uses. The shapes read a module's
+`(%module-syntax x inside)` as the outside name (`module_outside`;
+`outside-of`). What is bound around the module (its walk's, a probe
+item put last in its items, `(define %module-probe %module-around)`) is
+refused in a template used outside it, any name if a `with` or
+`include` is around it: the frame's slots, step 3. Not yet: a module
+opened by an expression no name holds, when its template names a value
+(refused); a `with` of `o::m`, whose shape the walk does not read; a
+module a macro makes, or a module file's. Choices 86 to 90. Tests:
+`modules/module-macros-paths.fx`, `macros/module-macro-nested.fx` (now
+26), `macros/module-macro-around.fx`, `-around-with.fx`,
+`-around-macro.fx`, `-unnamed.fx`.
+
 Found (2026-12-10), not fixed: `(select m (listof t))`, of any module (a
 `module`, a file's load, a `let`'s), is refused "`(select m t)`: `m` is
 not bound here", where `(select m t)` is read; a typed part of a

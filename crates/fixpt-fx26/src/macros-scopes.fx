@@ -25,7 +25,7 @@
         k-form k-desc k-seq
         env-within binder-name align nodes-reset! nnodes heads pending pending-node? head-read
         env-empty env-levels env-lookup unplaced node-path macro? makes-desc? scoped-on scoped-apps
-        scoped-whole addr-in? exports-nothing?
+        scoped-whole addr-in? exports-nothing? macro-of defined
         (type level levels found rooted pinfo pvars env))
 (define nodes-module (with align-module nodes-module))
 (import nodes-module scoped-words scoped-head? top-words fx-word node-head mark-now module-bound?
@@ -35,7 +35,8 @@
 (define words-module (with nodes-module words-module))
 (import words-module gives-macro-at macro-by given-macro-name? scoped-given given-path given-around
         given-paths given-toggled around-any? addr-without all-given-macros names-ungiven
-        macro-names-onto
+        macro-names-onto reserved-only names-among syn-defined-names reserved-onto opened-of
+        opened-by opened-around scopes-around outside-of (type opened openeds)
         at-places at-place rebuilt list-at pt-use pt-path pt-app path-named? part-here index-path
         uses-sorted uses-in uses-past (type ixs part uses))
 
@@ -688,52 +689,10 @@
   (lambda (s bound)
     (let ((w (written-twice s (tuple nil nil))))
       (reserved-onto bound (extract w 1) (with-words-on s (extract w 2))))))
-;; Of `ns`, the kernel's words.
-(define reserved-only (->* (names) names)
-  (lambda (ns)
-    (cond ((null? ns) nil)
-          ((or (reserved-sym? (car ns)) (module-bound? (car ns)))
-           (cons (car ns) (reserved-only (cdr ns))))
-          (else (reserved-only (cdr ns))))))
-;; Of `ns`, those `of` has.
-(define names-among (->* (names names) names)
-  (lambda (ns of)
-    (cond ((null? ns) nil)
-          ((name-in? (car ns) of) (cons (car ns) (names-among (cdr ns) of)))
-          (else (names-among (cdr ns) of)))))
-;; The names top-level form `x` defines, values, as written: a `define`'s,
-;; a `define*`'s, a syscall's, a `define-rec`'s (`defined_names_syn`).
-(define syn-defined-names (->* (syn) names)
-  (lambda (x)
-    (let* ((items (tagcase x (lst (xs d a b y) xs) (else y nil)))
-           (h (if (and (not (null? items)) (syn-symbol? (car items)))
-                  (fx-word (syn-name (car items)))
-                  "")))
-      (cond ((or (string=? h "define") (string=? h "define*") (string=? h "define-syscall")
-                 (string=? h "define-optional-syscall"))
-             (if (and (not (null? (cdr items))) (syn-symbol? (car (cdr items))))
-                 (list (syn-symbol (car (cdr items))))
-                 nil))
-            ((string=? h "define-rec") (syn-rec-names (cdr items)))
-            (else nil)))))
-(define syn-rec-names (->* (syns-a) names)
-  (lambda (bs)
-    (if (null? bs)
-        nil
-        (let ((b (tagcase (car bs) (lst (xs d a c y) xs) (else y nil))))
-          (if (and (not (null? b)) (syn-symbol? (car b)))
-              (cons (syn-symbol (car b)) (syn-rec-names (cdr bs)))
-              (syn-rec-names (cdr bs)))))))
 ;; The kernel's words written in `s`, once at least.
 (define words-in (->* (syn) names)
   (lambda (s) (append (extract (written-twice s (tuple nil nil)) 1) (standards-in s nil))))
 
-(define reserved-onto (->* (names names names) names)
-  (lambda (ns seen out)
-    (cond ((null? ns) out)
-          ((and (reserved-sym? (car ns)) (name-in? (car ns) seen) (not (name-in? (car ns) out)))
-           (reserved-onto (cdr ns) seen (cons (car ns) out)))
-          (else (reserved-onto (cdr ns) seen out)))))
 ;; The kernel's words in `s` onto `acc`: those seen, and those seen twice.
 (define written-twice (->* (syn (tupleof names names)) (tupleof names names))
   (lambda (s acc)
@@ -777,8 +736,62 @@
                (syn-symbol? (car (split (node-syn at))))
                (symbol=? (syn-symbol hd) (syn-symbol (car (split (node-syn at))))))
           ;; One whose definition was refused, none: its load says why.
-          (let ((g (given-macro (syn-symbol hd) env 0))) (if (or (null? g) (macro? (car g))) g nil))
+          (let ((g (given-macro-at (syn-symbol hd) at env)))
+            (if (or (null? g) (macro? (car g))) g nil))
           nil))))
+;; `n`'s at the list at `at`, in `env`: a `module`'s around it whose items bind no `n`, by the name
+;; its items have it by (`macros.rs`'s `Withs::module_scopes`); else as `given-macro`.
+(define given-macro-at (->* (symbol int env) names)
+  (lambda (n at env)
+    (let ((q (scope-giving n at env))) (if (null? q) (given-macro n env 0) q))))
+(define scope-giving (->* (symbol int env) names)
+  (lambda (n at env)
+    (let ((qs (scopes-defining n (scopes-around (node-syn at)))))
+      (if (or (null? qs) (bound-within? n env (car qs) 0)) nil (macro-by n (extract (car qs) 3))))))
+(define-type scope (tupleof int int (listof (tupleof symbol symbol) acyclic)))
+(define scopes-defining (->* (symbol (listof scope acyclic)) (listof scope acyclic))
+  (lambda (n qs)
+    (cond ((null? qs) nil)
+          ((not (null? (macro-by n (extract (car qs) 3)))) (list (car qs)))
+          (else (scopes-defining n (cdr qs))))))
+;; Whether `env` binds `n` in scope `q`'s form: a binder there, or a module opened there that gives
+;; `n` (`macros.rs`'s `bound_within`).
+(define bound-within? (->* (symbol env scope int) bool)
+  (lambda (n env q from)
+    (let ((l (env-lookup env n #f from binder-name)))
+      (case (extract l 1)
+        ((0) (or (within? (node-syn (extract l 2)) q) (bound-within? n env q (extract l 3))))
+        ((1) (let ((m (node-syn (extract l 2))))
+               (or (and (within? m q) (or (gives-at? m n) (not (null? (gives-macro-at m n)))))
+                   (bound-within? n env q (extract l 3)))))
+        (else #f)))))
+(define within? (->* (syn scope) bool)
+  (lambda (s q) (and (<= (extract q 1) (syn-start s)) (<= (syn-end s) (extract q 2)))))
+;; The module's expression `n`, a macro, is given by in `env`, as `given-macro` finds it; or as
+;; those opened around the form give it (`opened-around`); none if a module's items give it.
+(define given-opened (->* (symbol env int) (listof opened acyclic))
+  (lambda (n env from)
+    (let ((l (env-lookup env n #f from binder-name)))
+      (case (extract l 1)
+        ((0) nil)
+        ((1) (let ((m (node-syn (extract l 2))))
+               (cond ((not (null? (gives-macro-at m n))) (list (opened-of m)))
+                     ((gives-at? m n) nil)
+                     (else (given-opened n env (extract l 3))))))
+        (else (opened-by n (get opened-around)))))))
+;; Of `g`, the macros given at the list at `at`, each a module opened there gives, with its
+;; expression (`opened_at`).
+(define openeds-at (->* (int env (listof (tupleof symbol symbol) acyclic)) openeds)
+  (lambda (at env g)
+    (if (null? g)
+        nil
+        (let ((n (extract (car g) 1)))
+          (if (null? (scope-giving n at env))
+              (let ((o (given-opened n env 0)))
+                (if (null? o)
+                    (openeds-at at env (cdr g))
+                    (cons (tuple n (car o)) (openeds-at at env (cdr g)))))
+              (openeds-at at env (cdr g)))))))
 ;; `n`'s, as a module opened in `env` from its `from`th group on gives it;
 ;; else as those opened around the form give it (`given-around`).
 (define given-macro (->* (symbol env int) names)
@@ -896,16 +909,17 @@
                  (let* ((at (extract (car rs) 1)) (env (extract (car rs) 3))
                         (by (given-path (node-path at) (get scoped-given)))
                         ;; And those around the form (`Withs::given_around`).
-                        (g (macros-given-at env (all-given-macros (get given-places)
-                                                                  (macro-names-onto
-                                                                   (get given-around) nil)))))
+                        (g (macros-given-at at env (all-given-macros (get given-places)
+                                                                     (macro-names-onto
+                                                                      (get given-around) nil))))
+                        (ops (openeds-at at env g)))
                    (cond ((not (null? by))
                           (cons (tuple (index-path (node-path at))
                                        (pt-use (names-ungiven (names-bound (macro-names-in
                                                                             (node-syn at) nil)
                                                                            env bound)
                                                               g)
-                                               by g))
+                                               by g ops))
                                 out))
                          ((word-list? at) out)
                          ;; Read as an application: `(%app name …)` (`Part::App`).
@@ -918,19 +932,28 @@
                                                                                  (node-syn at) nil)
                                                                                 env bound)
                                                                    g)
-                                                    nil g))
+                                                    nil g ops))
                                      out))))))))
 ;; Those of `ns` a module opened in `env`, or around the form, gives as a
 ;; macro there, nothing nearer binding it, each with its name the expander
 ;; has it by (`Withs::given_around`).
-(define macros-given-at (->* (env names) (listof (tupleof symbol symbol) acyclic))
-  (lambda (env ns)
+(define macros-given-at (->* (int env names) (listof (tupleof symbol symbol) acyclic))
+  (lambda (at env ns)
     (if (null? ns)
         nil
-        (let ((m (given-macro (car ns) env 0)))
+        (let ((m (given-macro-at (car ns) at env)))
           (if (null? m)
-              (macros-given-at env (cdr ns))
-              (cons (tuple (car ns) (car m)) (macros-given-at env (cdr ns))))))))
+              (macros-given-at at env (cdr ns))
+              (cons (tuple (car ns) (car m)) (macros-given-at at env (cdr ns))))))))
+;; The tag of `h`'s module, a `module`'s macro's used where its module is opened (kind 4), in a
+;; list of one (`DefEnv::module_tag`).
+(define macro-tag (->* (symbol) names)
+  (lambda (h)
+    (let ((m (macro-of h (get defined))))
+      (if (or (null? m) (null? (extract (car m) 2)))
+          nil
+          (let ((e (extract (car (extract (car m) 2)) 6)))
+            (if (= (extract e 1) 4) (list (extract e 5)) nil))))))
 ;; Whether the list at `at` is a kernel's word's, not read as an application: its form, no use.
 (define word-list? (->* (int) bool)
   (lambda (at) (not (macro? (syn-symbol (node-head at))))))

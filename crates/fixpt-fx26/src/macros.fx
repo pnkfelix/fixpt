@@ -22,7 +22,8 @@
 (define nodes-module (with align-module nodes-module))
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
         use-bound with-kernel-heads? given-places given-on given-around kernel-heads-fixed
-        module-internal module-macro-names use-given (type given))
+        module-internal module-macro-names use-given opened-by openings opened-around
+        opened-filled opening-pushed! (type given openeds))
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
@@ -36,10 +37,10 @@
         s-item pure-hole? affine-kind? ellipsis? ellipsis-of proper-items marks kind-of
         (type fails addr sty marked))
 (import match-module bound-of matched pattern-names list-items odd-length nth-name nth-list marks-of
-        len-ints addr-under? ints=? all-ints? ints-prefix (type binds))
+        len-ints addr-under? ints=? all-ints? ints-prefix name-pvars holed? (type binds))
 (import scopes-module walk placed evaluate levels-of binder-of aligned-heads uses-found names-macro?
         uses-in uses-past list-at rebuilt at-place at-places part-here pt-use pt-path pt-app
-        (type uses))
+        macro-tag (type uses))
 (import align-module defined macro-of macro? makes-defns? makes-top-defns? makes-desc? nodes-reset!
         align node-export node-imports node-syn node-path node-core node-kids pvar-of pvar? nnodes
         act-rename act-alias seq-depths def-env-top env-empty env-levels
@@ -548,10 +549,6 @@
         (set expansions (cons (tuple n name (syn-start s) (syn-end s) typed) (get expansions)))
         (expansion-begun! n)
         n))))
-;; Whether a clause of pattern variables `ps` has a typed hole: checked once.
-(define holed? (->* (pvars) bool)
-  (lambda (ps)
-    (and (not (null? ps)) (or (not (null? (extract (extract (car ps) 2) 4))) (holed? (cdr ps))))))
 ;; For the driver, which says an error in an expansion at each use.
 (define expansions-given (->* () expansions-made) (lambda () (get expansions)))
 
@@ -628,8 +625,8 @@
       (cond
         ((not (null? (part-here us)))
          (tagcase (car (part-here us))
-           (pt-use (bound by g)
-             (expand-one fail s (if (null? by) (syn-symbol hd) (car by)) bound withs by g))
+           (pt-use (bound by g ops)
+             (expand-one fail s (if (null? by) (syn-symbol hd) (car by)) bound withs by g ops))
            (pt-path (d) (path-written fail s d))
            ;; A macro's name read as an application (`macros.rs`'s `Part::App`).
            (pt-app ()
@@ -656,12 +653,12 @@
                     #u)
                 (rebuilt s (expand-items fail items 0 us (string=? head "with") s withs)
                          (expand-tail fail s (len items) us withs))))))))
-;; Use `s` of macro `h` expanded, and what it makes in its turn, `bound` the
-;; macros' names bound around it, `g` the macros modules opened around it give;
-;; `by`, `h` if a module gives it (`TODO.md` §341, 5, C).
+;; Use `s` of macro `h` expanded, and what it makes in its turn, `bound` the macros' names bound
+;; around it, `g` the macros modules opened around it give, `ops` the expressions of those opened;
+;; `by`, `h` if a module gives it, the path it came by noted (`openings`; `TODO.md` §341, 5, C).
 (define expand-one
-  (->* (fails syn symbol names places names (listof (tupleof symbol symbol) acyclic)) syn)
-  (lambda (fail s h bound withs by g)
+  (->* (fails syn symbol names places names (listof (tupleof symbol symbol) acyclic) openeds) syn)
+  (lambda (fail s h bound withs by g ops)
     (let ((hd (car (list-items s))))
       (cond
         ((makes-defns? h)
@@ -676,13 +673,19 @@
            ;; hygiene), in a `with`'s body.
            (if (and (= (syn-expansion hd) 0) (null? by)) (note-uses h hd withs) #u)
            ;; A name bound around the use a variable in it, no trailmark.
-           (let* ((was (get use-bound)) (was-g (get use-given))
-                  (used (begin (set use-bound bound) (set use-given g) (expand-use fail h s)))
+           (let* ((was (get use-bound)) (was-g (get use-given)) (was-o (get openings))
+                  (was-oa (get opened-around))
+                  (used (begin (set use-bound bound) (set use-given g)
+                               (opening-pushed! (macro-tag h)
+                                                (if (null? by) nil (opened-by (syn-symbol hd) ops)))
+                               (expand-use fail h s)))
                   (around (get given-around))
                   (made (begin (set use-bound was) (set use-given was-g) (set given-around g)
+                               (set opened-around ops)
                                (expand-region fail used (if (makes-desc? h) (s-type) (s-expr))
                                               bound withs))))
-             (begin (set given-around around) (use-left!) made))))
+             (begin (set given-around around) (set opened-around was-oa) (set openings was-o)
+                    (use-left!) made))))
         (else s)))))
 ;; Items from the `k`th, each expanded, `us` the uses in them; in a `with`'s
 ;; body (from the third) noted as in it.
@@ -721,15 +724,6 @@
             (nodes-reset!)
             (use-aligned! in-use s (extract m 1) operands)
             (first-match fail name s operands (extract m 2))))))))
-;; The pattern variables of `ps` that are names (`bvar`, `dvar`, `id`),
-;; which match a name alone (a `label` may be a keyword).
-(define name-pvars (->* (pvars) names)
-  (lambda (ps)
-    (cond ((null? ps) nil)
-          ((let ((k ((with types-module kind-of) (extract (extract (car ps) 2) 1))))
-             (and (name-kind? k) (not (= k 5))))
-           (cons (extract (car ps) 1) (name-pvars (cdr ps))))
-          (else (name-pvars (cdr ps))))))
 (define first-match (->* (fails symbol syn syn clauses) syn)
   (lambda (fail name s operands cs)
     (if (null? cs)
@@ -743,7 +737,7 @@
               (first-match fail name s operands (cdr cs))
               (let* ((made (record-expansion name s (holed? (extract (car cs) 4))))
                      (shown (symbol->string name))
-                     (noted (def-env! made (extract (car cs) 6)))
+                     (noted (def-env! made (opened-filled (extract (car cs) 6))))
                      (in-use (lambda ((msg string) (a int) (b int))
                                (fail (string-append "a use of `" shown "`: " msg)
                                      (syn-start s) (syn-end s)))))

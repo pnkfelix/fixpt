@@ -793,8 +793,8 @@
             ;; A top-level module's macro, which its shape reads.
             ((= (syntax-item (car fs)) 1) (parse-module-items-in (cdr fs) inc? hid?))
             ((= (syntax-item (car fs)) 2)
-             (pfail (string-append "a `module`'s `define-syntax` is one of a program's top-level "
-                                   "`(define name (module …))`, for now")
+             (pfail (string-append "a `module`'s `define-syntax` that a macro's expansion makes: "
+                                   "not yet, only in a `module` the program writes")
                     (car fs)))
             ;; An expression: run as the module is made (`run-item`).
             ((not (item-form? (car fs)))

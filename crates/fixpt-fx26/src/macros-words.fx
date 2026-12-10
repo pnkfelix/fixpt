@@ -207,6 +207,112 @@
 ;; (`Known::macro_names`, as `module_syntax_defined` adds to it).
 (define module-internal (ref (listof (tupleof symbol symbol) acyclic) rs) (new nil))
 (define module-macro-names (ref names rs) (new nil))
+;; A module opened, by a `with`, an `extend` or an `include`, which gives a macro (`hygiene.rs`'s
+;; `Opened`): the place of its expression, and its names outermost first if it is a path, `m`,
+;; `a::b` or `(with a b)`, else none; none opened, of place -1.
+(define-type opened (tupleof int int names))
+(define opened-none (->* () opened) (lambda () (tuple -1 -1 (the names nil))))
+(define opened-of (->* (syn) opened)
+  (lambda (s) (tuple (syn-start s) (syn-end s) (path-names s))))
+(define path-names (->* (syn) names)
+  (lambda (s)
+    (tagcase s
+      (lst (items d a b x)
+        (if (and (= (len items) 3) (syn-symbol? (car items))
+                 (symbol=? (syn-symbol (car items)) 'with) (syn-symbol? (nth items 2)))
+            (let ((p (path-names (nth items 1))))
+              (if (null? p) nil (append p (list (syn-symbol (nth items 2))))))
+            nil))
+      (else y (if (syn-symbol? s) (list (syn-symbol s)) (the names nil))))))
+(define-type openeds (listof (tupleof symbol opened) acyclic))
+(define opened-by (->* (symbol openeds) (listof opened acyclic))
+  (lambda (n os)
+    (cond ((null? os) nil)
+          ((symbol=? n (extract (car os) 1)) (list (extract (car os) 2)))
+          (else (opened-by n (cdr os))))))
+;; Of the macros `given-around` holds, each a module opened gives, with the module's expression
+;; there (`Withs::opened_around`); the uses of modules' macros the expansion is inside, by the
+;; paths they came by, innermost first, each its module's tag (`Withs::openings`).
+(define opened-around (ref openeds rs) (new nil))
+(define openings (ref openeds rs) (new nil))
+(define opening-pushed! (->* (names (listof opened acyclic)) unit)
+  (lambda (tag op)
+    (if (or (null? tag) (null? op))
+        #u
+        (set openings (cons (tuple (car tag) (car op)) (get openings))))))
+;; Each `module` of the form read now that is no top-level `define`'s, by the place of its form,
+;; its macros by the names its items have them by (`Withs::module_scopes`); each module's macro's
+;; name as its items have it, with the name what opens the module has it by, `-` a hidden one's
+;; (`Withs::module_outside`).
+(define module-scopes (ref (listof (tupleof int int (listof (tupleof symbol symbol) acyclic))
+                                   acyclic)
+                           rs)
+  (new nil))
+(define module-outside (ref (listof (tupleof symbol symbol) acyclic) rs) (new nil))
+;; A `module`'s macro's name as its items have it, `%syntax:T.in:x`, made the name what opens the
+;; module has it by, `%syntax:T:x`, as the shapes read it (`Withs::module_outside`); else itself.
+(define outside-of (->* (symbol) symbol)
+  (lambda (i)
+    (let* ((n (symbol->string i))
+           (k (if (and (> (string-length n) 9) (string=? (substring n 0 9) "%syntax:m"))
+                  (string-search n ":" 9)
+                  -1)))
+      (if (and (> k 12) (string=? (substring n (- k 3) k) ".in"))
+          (string->symbol (string-append (substring n 0 (- k 3))
+                                         (substring n k (string-length n))))
+          i))))
+;; A `module`'s macro's used where its module is opened (`hygiene.rs`'s `DefEnv::Module`'s rest):
+;; the names bound around the module, values' and descriptions', which it may not name there;
+;; whether a module opened around it may give any; the path its use came by.
+(define-type def-more (tupleof names names bool opened))
+(define def-more-none (->* () def-more)
+  (lambda () (tuple (the names nil) (the names nil) #f (opened-none))))
+;; The type of `macros-nodes.fx`'s `def-env`, which a tuple's type is.
+(define-type def-env-w
+  (tupleof int symbol names (listof (tupleof symbol symbol) acyclic) symbol names names def-more))
+;; `h`, of a `module`'s macro used where its module is opened (kind 4, its tag its fifth), the
+;; path its use came by filled in: the innermost of `openings` of its tag (`expansion_begun`).
+(define opened-filled (->* (def-env-w) def-env-w)
+  (lambda (h)
+    (if (not (= (extract h 1) 4))
+        h
+        (let ((m (extract h 8)) (o (opened-by (extract h 5) (get openings))))
+          (tuple 4 (extract h 2) (extract h 3) (extract h 4) (extract h 5) (extract h 6)
+                 (extract h 7)
+                 (tuple (extract m 1) (extract m 2) (extract m 3)
+                        (if (null? o) (opened-none) (car o))))))))
+;; The scopes of `module-scopes` around `s`, a list the program wrote, innermost first.
+(define scopes-around (->* (syn) (listof (tupleof int int (listof (tupleof symbol symbol) acyclic))
+                                         acyclic))
+  (lambda (s)
+    (if (and (= (syn-expansion s) 0) (< (syn-start s) 1125899906842624))
+        (scopes-sorted (scopes-in (syn-start s) (syn-end s) (get module-scopes)) nil)
+        nil)))
+(define scopes-in (->* (int int (listof (tupleof int int (listof (tupleof symbol symbol) acyclic))
+                                        acyclic))
+                       (listof (tupleof int int (listof (tupleof symbol symbol) acyclic)) acyclic))
+  (lambda (a b qs)
+    (cond ((null? qs) nil)
+          ((let ((q (car qs)))
+             (and (<= (extract q 1) a) (<= b (extract q 2))
+                  (not (and (= a (extract q 1)) (= b (extract q 2))))))
+           (cons (car qs) (scopes-in a b (cdr qs))))
+          (else (scopes-in a b (cdr qs))))))
+;; `qs`, the innermost (the latest start) first.
+(define scopes-sorted
+  (->* ((listof (tupleof int int (listof (tupleof symbol symbol) acyclic)) acyclic)
+        (listof (tupleof int int (listof (tupleof symbol symbol) acyclic)) acyclic))
+       (listof (tupleof int int (listof (tupleof symbol symbol) acyclic)) acyclic))
+  (lambda (qs out)
+    (if (null? qs) out (scopes-sorted (cdr qs) (scope-placed (car qs) out)))))
+(define scope-placed
+  (->* ((tupleof int int (listof (tupleof symbol symbol) acyclic))
+        (listof (tupleof int int (listof (tupleof symbol symbol) acyclic)) acyclic))
+       (listof (tupleof int int (listof (tupleof symbol symbol) acyclic)) acyclic))
+  (lambda (q out)
+    (if (or (null? out) (> (extract q 1) (extract (car out) 1)))
+        (cons q out)
+        (cons (car out) (scope-placed q (cdr out))))))
 ;; `s`, an expansion `made` of a file's macro made, each list whose head its
 ;; template wrote, a kernel's form's word a macro is named here (`named`),
 ;; headed `#%fx::w`: that form, whatever binds the word where `s` is
@@ -446,8 +552,9 @@
 ;; around it; or a path, naming a description if `#t`, else a value (`macros.rs`'s `Part`).
 ;; A use's: and the name the expander has the macro by, a module's (in a
 ;; list of one), and the macros modules opened around it give.
-(define-datatype part (pt-use names names (listof (tupleof symbol symbol) acyclic)) (pt-path bool)
-  (pt-app))
+;; And, of those a module opened gives, the module's expression there (`opened-around`).
+(define-datatype part (pt-use names names (listof (tupleof symbol symbol) acyclic) openeds)
+  (pt-path bool) (pt-app))
 (define-type uses (listof (tupleof ixs part) acyclic))
 ;; Whether `n` is a path, `a::b::c`: a program's, not a name of the expander's own (`%…`).
 (define path-named? (->* (string) bool)
@@ -504,3 +611,45 @@
 (define uses-at? (->* (int uses) bool)
   (lambda (k us)
     (and (not (null? us)) (not (null? (extract (car us) 1))) (= (car (extract (car us) 1)) k))))
+;; Of `ns`, the kernel's words.
+(define reserved-only (->* (names) names)
+  (lambda (ns)
+    (cond ((null? ns) nil)
+          ((or (reserved-sym? (car ns)) (module-bound? (car ns)))
+           (cons (car ns) (reserved-only (cdr ns))))
+          (else (reserved-only (cdr ns))))))
+;; Of `ns`, those `of` has.
+(define names-among (->* (names names) names)
+  (lambda (ns of)
+    (cond ((null? ns) nil)
+          ((name-in? (car ns) of) (cons (car ns) (names-among (cdr ns) of)))
+          (else (names-among (cdr ns) of)))))
+;; The names top-level form `x` defines, values, as written: a `define`'s,
+;; a `define*`'s, a syscall's, a `define-rec`'s (`defined_names_syn`).
+(define syn-defined-names (->* (syn) names)
+  (lambda (x)
+    (let* ((items (tagcase x (lst (xs d a b y) xs) (else y nil)))
+           (h (if (and (not (null? items)) (syn-symbol? (car items)))
+                  (fx-word (syn-name (car items)))
+                  "")))
+      (cond ((or (string=? h "define") (string=? h "define*") (string=? h "define-syscall")
+                 (string=? h "define-optional-syscall"))
+             (if (and (not (null? (cdr items))) (syn-symbol? (car (cdr items))))
+                 (list (syn-symbol (car (cdr items))))
+                 nil))
+            ((string=? h "define-rec") (syn-rec-names (cdr items)))
+            (else nil)))))
+(define syn-rec-names (->* (syns-a) names)
+  (lambda (bs)
+    (if (null? bs)
+        nil
+        (let ((b (tagcase (car bs) (lst (xs d a c y) xs) (else y nil))))
+          (if (and (not (null? b)) (syn-symbol? (car b)))
+              (cons (syn-symbol (car b)) (syn-rec-names (cdr bs)))
+              (syn-rec-names (cdr bs)))))))
+(define reserved-onto (->* (names names names) names)
+  (lambda (ns seen out)
+    (cond ((null? ns) out)
+          ((and (reserved-sym? (car ns)) (name-in? (car ns) seen) (not (name-in? (car ns) out)))
+           (reserved-onto (cdr ns) seen (cons (car ns) out)))
+          (else (reserved-onto (cdr ns) seen out)))))

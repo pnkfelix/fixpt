@@ -754,7 +754,7 @@
         (get def-env-now)
         (tuple (if (= (extract (get def-env-now) 1) 3) 3 1) (extract (car file) 1)
                (extract (car file) 2) (extract (car file) 4) (extract (car file) 6)
-               (extract (car file) 7) (extract (car file) 8)))))
+               (extract (car file) 7) (extract (car file) 8) (extract (def-env-top) 8)))))
 (define def-env-now (ref def-env rs) (new (def-env-top)))
 (define def-env-is (->* () def-env) (lambda () (get def-env-now)))
 (define def-env-now! (->* (def-env) unit) (lambda (h) (set def-env-now h)))
@@ -771,7 +771,7 @@
       ;; no program writes, kept: what a module a file opens gives (`TODO.md`
       ;; §341, 5, C).
       (begin (set defined (internal-entries (get defined))) (set procedurals nil)
-             (set def-env-now (tuple 2 'within nil nil '- nil nil))
+             (set def-env-now (tuple 2 'within nil nil '- nil nil (extract (def-env-top) 8)))
              (set phase1-forms nil)
              (set marks nil)
              saved))))

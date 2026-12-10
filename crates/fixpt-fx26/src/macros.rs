@@ -733,6 +733,26 @@ pub(crate) struct Withs {
     /// name (`TODO.md` §341, 5, C): what a list its expansion holds, the
     /// program's, may be a use of, read by its scope (`heads_bound`).
     pub(crate) given_around: std::cell::RefCell<Rc<HashMap<Sym, Sym>>>,
+    /// Of those a module opened by a `with`, an `extend` or an `include`
+    /// gives, the module's expression there: the path a use of the macro
+    /// reaches the module's values by (`TODO.md` §341, C's rest, step 2).
+    pub(crate) opened_around: std::cell::RefCell<Rc<HashMap<Sym, hygiene::Opened>>>,
+    /// The uses of modules' macros the expansion is inside, by the paths
+    /// they came by, innermost last: each the module's tag
+    /// (`DefEnv::Module`) and the path, which a use its template makes of
+    /// another of the module's macros came by too (`Macros::expansion_begun`).
+    pub(crate) openings: Vec<(Sym, hygiene::Opened)>,
+    /// The macros of each `module` of the form read now that is not a
+    /// top-level `define`'s, by the place of the module's form, each by
+    /// the name its items have it by (`Macros::modules_syntax_nested`):
+    /// what a list in its items is a use of, read by its scope
+    /// (`Aligner::heads_bound`).
+    pub(crate) module_scopes: HashMap<At, Rc<HashMap<Sym, Sym>>>,
+    /// Each `module`'s macro's name as its items have it, with the name
+    /// what opens the module has it by, none of a hidden one's: what the
+    /// shapes read a module's `(%module-syntax x inside)` as, and what a
+    /// form's expansion is made into (`modules_syntax_remarked`).
+    pub(crate) module_outside: HashMap<Sym, Option<Sym>>,
     /// The kernel's words the form read now writes that its top level
     /// defines before it, a program's globals or a module file's items
     /// (`TODO.md` §341, 2): bound around it, for every walk of it, as a
@@ -1116,6 +1136,9 @@ struct Scoped {
     /// at each pending list, the macros so given there.
     given_uses: HashMap<Path, Sym>,
     given_at: HashMap<usize, Rc<HashMap<Sym, Sym>>>,
+    /// At each pending list, of the macros so given, each a module opened
+    /// gives with the module's expression (`Withs::opened_around`).
+    opened_at: HashMap<usize, Rc<HashMap<Sym, hygiene::Opened>>>,
 }
 
 /// How a template reads a list whose head a `(macro σ made)` entry may bind:
@@ -1851,6 +1874,7 @@ impl Macros {
         // failure before left (FX-26's `form-begun!`, alike): the macros an
         // expansion defined, none yet; no template's check under way.
         self.withs.made_syntax.clear();
+        self.withs.module_scopes.clear();
         self.checking = false;
     }
 
@@ -1862,7 +1886,12 @@ impl Macros {
 
     /// Expansion `made` begun, of a macro defined where `def_env` says: its
     /// tag, `K.N`, counted apart from the fresh names' (`Withs::tags`).
-    fn expansion_begun(&mut self, made: u32, def_env: hygiene::DefEnv) {
+    fn expansion_begun(&mut self, made: u32, mut def_env: hygiene::DefEnv) {
+        // A module's macro's: the path its use came by, or the use of
+        // another of the module's macros whose expansion it is in.
+        if let hygiene::DefEnv::Module { tag, opened, .. } = &mut def_env {
+            *opened = self.withs.openings.iter().rev().find(|(t, _)| t == tag).map(|(_, o)| o.clone());
+        }
         self.withs.expanded += 1;
         let tag = format!("{}.{}", self.withs.form_key, self.withs.expanded);
         self.withs.def_envs.insert(tag.clone(), def_env);
@@ -2279,32 +2308,48 @@ impl Macros {
             return Ok(None);
         }
         if !matches!(self.withs.def_env, hygiene::DefEnv::Top) {
-            return Err(FxError::at(found[0].0.at(), "a `module`'s `define-syntax` in a module file's item: not yet, only in a program's top-level `(define name (module …))`"));
+            return Err(FxError::at(found[0].0.at(), "a `module`'s `define-syntax` in a module file's item: not yet, only in a program"));
         }
+        let tag = format!("m{}", self.withs.form_key);
+        self.module_macros_defined(form.at(), items, &found, &tag, Some(name), (Rc::default(), false), None, interner).map(Some)
+    }
+
+    /// The macros of a module of items `items`, the `define-syntax`es
+    /// among them `found`, at `at`, each defined twice, `%syntax:tag.in:x`
+    /// and `%syntax:tag:x` (`module_syntax_defined`): where the module is
+    /// opened, the module's names reached through the path a use came by,
+    /// or else the global `name` (`DefEnv::Module`), a name bound around
+    /// the module, `around`, refused there, or any if `around_unknown`.
+    /// In its items, a template's use of a macro of a module around it,
+    /// `enclosing`, that one's as those items have it.
+    #[allow(clippy::too_many_arguments)]
+    fn module_macros_defined(&mut self, at: At, items: &[Syn], found: &[(Syn, bool)], tag: &str, name: Option<Sym>, (around, around_unknown): (Rc<HashSet<(Sym, Ns)>>, bool), enclosing: Option<&HashMap<Sym, Sym>>, interner: &mut Interner) -> R<ModuleSyntax> {
         self.ensure_kernel(interner)?;
         let (mut values, mut shown, mut descs) = (HashSet::default(), HashSet::default(), HashSet::default());
         module_item_names(items, false, interner, &mut values, &mut shown, &mut descs);
-        let key = self.withs.form_key.clone();
         let values = Rc::new(values);
         let inside_env = hygiene::DefEnv::ModuleInside { items: values.clone() };
-        let outside_env = hygiene::DefEnv::Module { name, items: values.clone(), shown: Rc::new(shown), descs: Rc::new(descs) };
+        let tag_sym = interner.intern(tag);
+        let outside_env = hygiene::DefEnv::Module { name, tag: tag_sym, items: values.clone(), shown: Rc::new(shown), descs: Rc::new(descs), around, around_unknown, opened: None };
         let (mut inside, mut outside): (HashMap<Sym, Sym>, Vec<(Sym, Sym)>) = (HashMap::default(), Vec::new());
         // Each macro's names, ahead, which a template may name before it
         // is defined.
         let (mut ins, mut outs): (HashMap<Sym, Sym>, HashMap<Sym, Sym>) = (HashMap::default(), HashMap::default());
-        for (item, _) in &found {
+        for (item, _) in found {
             for w in written(item, interner)? {
                 let x = interner.name(w.name).to_string();
-                ins.insert(w.name, interner.intern(&format!("%syntax:m{key}.in:{x}")));
-                outs.insert(w.name, interner.intern(&format!("%syntax:m{key}:{x}")));
+                ins.insert(w.name, interner.intern(&format!("%syntax:{tag}.in:{x}")));
+                outs.insert(w.name, interner.intern(&format!("%syntax:{tag}:{x}")));
             }
         }
+        // In its items, the macros of the modules around it too.
+        let ins_around: Rc<HashMap<Sym, Sym>> = Rc::new(enclosing.into_iter().flatten().map(|(n, i)| (*n, *i)).filter(|(n, _)| !ins.contains_key(n)).chain(ins.iter().map(|(n, i)| (*n, *i))).collect());
         let (ins, outs) = (Rc::new(ins), Rc::new(outs));
         // Each name's macro as it was, put back once all are defined: the
         // module's, by its name, for the templates after it alone.
         let mut before: Vec<(Sym, Option<Rc<Macro>>, Option<At>, Option<Rc<Mark>>)> = Vec::new();
         let r = (|| -> R<()> {
-            for (item, hidden) in &found {
+            for (item, hidden) in found {
                 let ws = written(item, interner)?;
                 for w in &ws {
                     let shown_name = interner.name(w.name).to_string();
@@ -2351,8 +2396,8 @@ impl Macros {
                         self.defined.insert(i, m.clone());
                         self.defined.insert(o, opened.unwrap_or(m));
                     }
-                    self.defined_at.insert(i, form.at());
-                    self.defined_at.insert(o, form.at());
+                    self.defined_at.insert(i, at);
+                    self.defined_at.insert(o, at);
                     inside.insert(w.name, i);
                     if !hidden {
                         outside.push((w.name, o));
@@ -2360,7 +2405,7 @@ impl Macros {
                     continue;
                 }
                 let mut made = Vec::new();
-                for (env, names) in [(&inside_env, &ins), (&outside_env, &outs)] {
+                for (env, names) in [(&inside_env, &ins_around), (&outside_env, &outs)] {
                     let was = std::mem::replace(&mut self.withs.def_env, env.clone());
                     self.withs.module_internal = Some(names.clone());
                     let r = self.define_written(&ws, interner, None);
@@ -2378,8 +2423,8 @@ impl Macros {
                     self.defined.insert(i, made[0][k].clone());
                     self.defined.insert(o, made[1][k].clone());
                     self.defined.insert(w.name, made[0][k].clone());
-                    self.defined_at.insert(i, form.at());
-                    self.defined_at.insert(o, form.at());
+                    self.defined_at.insert(i, at);
+                    self.defined_at.insert(o, at);
                     inside.insert(w.name, i);
                     if !hidden {
                         outside.push((w.name, o));
@@ -2404,7 +2449,150 @@ impl Macros {
         }
         r?;
         self.withs.shapes.macro_names.extend(inside.keys().copied());
-        Ok(Some(ModuleSyntax { inside: Rc::new(inside), outside }))
+        // What the shapes read each of its `(%module-syntax x inside)` as.
+        let made: HashMap<Sym, Sym> = outside.iter().copied().collect();
+        for (n, i) in &inside {
+            self.withs.module_outside.insert(*i, made.get(n).copied());
+        }
+        Ok(ModuleSyntax { inside: Rc::new(inside), outside })
+    }
+
+    /// Program's top-level form `form`, each `module` in it a program wrote
+    /// that defines macros, but a top-level `define`'s own, `top`, its
+    /// macros defined (`TODO.md` §341, C's rest, step 2), outermost first,
+    /// `%syntax:mK.J.in:x` and `%syntax:mK.J:x`, `J` its place among them
+    /// in the form: in force in its items, by their scope
+    /// (`Withs::module_scopes`), and where the module is opened, through
+    /// the path a use came by (`DefEnv::Module`), a name bound around the
+    /// module refused there, which its walk says, a probe put last in its
+    /// items to ask, `(define %module-probe %module-around)`. Its `define-syntax`es made `(%module-syntax
+    /// x inside)` (`module_syntax_marked`). The form so made.
+    pub(crate) fn modules_syntax_nested(&mut self, form: &Syn, top: Option<&ModuleSyntax>, interner: &mut Interner) -> R<Syn> {
+        let skip = top.map(|_| Path::ROOT.push(false).push(false).push(true));
+        let mut cands: Vec<(Path, Syn)> = Vec::new();
+        nested_modules(form, Path::ROOT, skip, interner, &mut cands);
+        if cands.is_empty() {
+            return Ok(form.clone());
+        }
+        if !matches!(self.withs.def_env, hygiene::DefEnv::Top) {
+            return Err(FxError::at(cands[0].1.at(), "a `module`'s `define-syntax` in a module file's item: not yet, only in a program"));
+        }
+        self.ensure_kernel(interner)?;
+        let probe = interner.intern("%module-around");
+        // The macros' names of each module around each, which its items
+        // have by their scope.
+        let syntax_names = |s: &Syn, interner: &Interner| -> Vec<Sym> {
+            let mut f = Vec::new();
+            module_syntax_items(&s.list().unwrap_or_default()[1..], false, interner, &mut f);
+            f.iter().flat_map(|(i, _)| written(i, interner).unwrap_or_default()).map(|w| w.name).collect()
+        };
+        // Each module's `define-syntax`es made `(%module-syntax x x)`, which
+        // bind no name, and the probe put last in its items.
+        let probed = rebuilt(form, Path::ROOT, interner, &mut |p, items, interner| {
+            if !cands.iter().any(|(q, _)| *q == p) {
+                return None;
+            }
+            let module = Syn::lst(items[0].at(), items.to_vec());
+            let own: HashMap<Sym, Sym> = syntax_names(&module, interner).into_iter().map(|n| (n, n)).collect();
+            let marked = module_items_marked(&items[1..], &own, interner);
+            let at = items[0].at();
+            let item = Syn::lst(at, vec![Syn::named(at, "define", interner), Syn::named(at, "%module-probe", interner), Syn::symbol(at, probe, interner)]);
+            Some(std::iter::once(items[0]).chain(marked).chain(std::iter::once(item)).collect())
+        });
+        let top_names: Vec<Sym> = top.map(|t| t.inside.keys().copied().collect()).unwrap_or_default();
+        let mut arounds: Vec<(HashSet<(Sym, Ns)>, bool)> = Vec::new();
+        {
+            let none = HashMap::default();
+            let (a, root, found, _) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), &probed, true, &HashSet::default())?;
+            let mut tops: HashSet<usize> = HashSet::default();
+            if let Kids::Form(x) = a.nodes[root].kids
+                && let Some((b, r)) = &a.nodes[x].export
+            {
+                for level in a.eval(b, *r, form.at())? {
+                    if let Level::Rib(atoms) = level {
+                        tops.extend(atoms.iter().filter_map(|x| if let Atom::Lit(t, _) = x { Some(*t) } else { None }));
+                    }
+                }
+            }
+            // Each module's probe: the one in its items, not in a module's
+            // within them.
+            let probes: Vec<Option<usize>> = cands
+                .iter()
+                .map(|(q, _)| {
+                    let within = |p: Path| p.starts_with(*q) && !cands.iter().any(|(q2, _)| q2 != q && q2.starts_with(*q) && p.starts_with(*q2));
+                    found.iter().find(|(at, ..)| matches!(a.nodes[*at].kids, Kids::Ref(x, ..) if x == probe) && within(a.nodes[*at].path)).map(|f| f.0)
+                })
+                .collect();
+            for (k, (q, _)) in cands.iter().enumerate() {
+                let (mut around, mut unknown) = (HashSet::default(), false);
+                match probes[k].and_then(|pn| found.iter().find(|f| f.0 == pn)) {
+                    None => unknown = true,
+                    Some((_, env, ..)) => {
+                        for level in env.levels() {
+                            match level {
+                                Level::Rib(atoms) | Level::Earlier(atoms) => {
+                                    for x in atoms.iter() {
+                                        if let Atom::Lit(b, ns) = x
+                                            && let Kids::Binder(n, _) = a.nodes[*b].kids
+                                            && !a.nodes[*b].path.starts_with(*q)
+                                            && !tops.contains(b)
+                                        {
+                                            around.insert((n, *ns));
+                                        }
+                                    }
+                                }
+                                // A module opened around it: what it gives,
+                                // whatever its shape, not yet.
+                                Level::Shape(m) if a.nodes[*m].path.starts_with(*q) => {}
+                                Level::Shape(_) => unknown = true,
+                                Level::Cage(_) => {}
+                            }
+                        }
+                    }
+                }
+                // The macros of the modules around it.
+                for (q2, s2) in &cands {
+                    if q2 != q && q.starts_with(*q2) {
+                        around.extend(syntax_names(s2, interner).into_iter().map(|n| (n, Ns::Value)));
+                    }
+                }
+                if skip.is_some_and(|t| q.starts_with(t)) {
+                    around.extend(top_names.iter().map(|n| (*n, Ns::Value)));
+                }
+                arounds.push((around, unknown));
+            }
+        }
+        let mut made: HashMap<Path, Rc<HashMap<Sym, Sym>>> = HashMap::default();
+        for (k, ((q, m), (around, unknown))) in cands.iter().zip(arounds).enumerate() {
+            let listed = m.list().unwrap_or_default();
+            let mut found = Vec::new();
+            module_syntax_items(&listed[1..], false, interner, &mut found);
+            // The macros of the modules around it, as their items have them.
+            let mut enclosing: HashMap<Sym, Sym> = top.map(|t| (*t.inside).clone()).filter(|_| skip.is_some_and(|t| q.starts_with(t))).unwrap_or_default();
+            for (q2, _) in &cands[..k] {
+                if q.starts_with(*q2)
+                    && let Some(i) = made.get(q2)
+                {
+                    enclosing.extend(i.iter().map(|(n, i)| (*n, *i)));
+                }
+            }
+            let tag = format!("m{}.{k}", self.withs.form_key);
+            let ms = self.module_macros_defined(form.at(), &listed[1..], &found, &tag, None, (Rc::new(around), unknown), Some(&enclosing), interner)?;
+            self.withs.module_scopes.insert(m.at(), ms.inside.clone());
+            made.insert(*q, ms.inside);
+        }
+        Ok(rebuilt(form, Path::ROOT, interner, &mut |p, items, interner| made.get(&p).map(|m| std::iter::once(items[0]).chain(module_items_marked(&items[1..], m, interner)).collect())))
+    }
+
+    /// `out`, a form `modules_syntax_nested` read, expanded: each of its
+    /// `module`s' `(%module-syntax x inside)` made `(%module-syntax x
+    /// made)`, `made` the name what opens the module has the macro by, none
+    /// of a hidden one (`Withs::module_outside`).
+    pub(crate) fn modules_syntax_remarked(&self, out: &Syn, interner: &mut Interner) -> Syn {
+        let outside = &self.withs.module_outside;
+        rebuilt(out, Path::ROOT, interner, &mut |_, items, interner| {
+            items[0].sym().is_some_and(|h| interner.name(h) == "module").then(|| std::iter::once(items[0]).chain(outside_remarked(&items[1..], outside, interner)).collect())
+        })
     }
 
     /// `out`, a form `module_syntax_defined` read, expanded: its module's
@@ -3127,13 +3315,21 @@ impl Macros {
     /// spliced (as R7RS's at the top level); each at `form`'s place, as
     /// `expand`'s, as a top-level `include`'s forms are. Else `expand`'s.
     pub fn expand_top(&mut self, form: &Syn, interner: &mut Interner) -> R<Vec<Syn>> {
-        // A top-level module's macros, its items expanded with them.
-        if let Some(ms) = self.module_syntax_defined(form, interner)? {
-            let form = module_syntax_marked(form, &ms.inside, interner);
+        // A top-level module's macros, its items expanded with them; and
+        // those of a `module` elsewhere in it, in its items.
+        let top = self.module_syntax_defined(form, interner)?;
+        let nested = self.modules_syntax_nested(form, top.as_ref(), interner)?;
+        if let Some(ms) = top {
+            let form = module_syntax_marked(&nested, &ms.inside, interner);
             let was = self.withs.given_around.replace(ms.inside.clone());
             let r = self.expand(&form, interner);
             self.withs.given_around.replace(was);
-            return Ok(self.module_syntax_written(&r?, &ms, interner));
+            let out = self.module_syntax_written(&r?, &ms, interner);
+            return Ok(out.iter().map(|o| self.modules_syntax_remarked(o, interner)).collect());
+        }
+        if !self.withs.module_scopes.is_empty() {
+            let out = self.expand(&nested, interner)?;
+            return Ok(vec![self.modules_syntax_remarked(&out, interner)]);
         }
         // A procedural macro may make definitions too, which no signature
         // says ahead.
@@ -3367,13 +3563,15 @@ impl Macros {
         // A module's macro's (`TODO.md` §341, 5, C).
         let given_use = |at: usize| scoped.given_uses.get(&a.nodes[at].path).copied();
         let none: Rc<HashMap<Sym, Sym>> = Rc::default();
+        let unopened: Rc<HashMap<Sym, hygiene::Opened>> = Rc::default();
         let mut out: HashMap<Path, Part> = read
             .into_iter()
             .filter(|(at, _)| given_use(*at).is_some() || (!apps.contains(&a.nodes[*at].path) && used(*at)))
             .map(|(at, here)| {
                 let given = scoped.given_at.get(&at).cloned().unwrap_or_else(|| none.clone());
                 let names: Rc<HashSet<Sym>> = if here.is_empty() && given.is_empty() { bound.clone() } else { Rc::new(bound.iter().copied().chain(here).filter(|n| !given.contains_key(n)).collect()) };
-                (a.nodes[at].path, Part::Use(names, given, given_use(at)))
+                let opened = scoped.opened_at.get(&at).cloned().unwrap_or_else(|| unopened.clone());
+                (a.nodes[at].path, Part::Use(names, given, given_use(at), opened))
             })
             .collect();
         out.extend(app_paths.into_iter().map(|p| (p, Part::App)));
@@ -3444,7 +3642,7 @@ impl Macros {
         if head.is_some_and(|h| interner.name(h) == "quote") {
             return Ok(s.clone());
         }
-        if let Some(Part::Use(bound, given, by)) = uses.get(&path) {
+        if let Some(Part::Use(bound, given, by, opened)) = uses.get(&path) {
             // A module's macro, by the name the expander has it by, its
             // use's head so written (`TODO.md` §341, 5, C).
             let given_s;
@@ -3471,14 +3669,25 @@ impl Macros {
                 }
             }
             let core = Rc::new(if m.desc { STy::Type } else { STy::Expr });
+            // A module's macro the module opened around gives: the path it
+            // came by, its module's expression there (`TODO.md` §341, C's
+            // rest, step 2), for it and the uses its expansion makes.
+            let opening = by.and(head).and_then(|w| opened.get(&w).cloned()).and_then(|o| m.clauses.first().and_then(|c| c.def_env.module_tag()).map(|t| (t, o)));
+            let opens = opening.is_some();
+            self.withs.openings.extend(opening);
             let was = self.withs.use_bound.replace(bound.clone());
             let was_given = self.withs.use_given.replace(given.clone());
             let used = self.expand_use(h, &m, s, interner);
             self.withs.use_bound.replace(was);
             self.withs.use_given.replace(was_given);
             let was = self.withs.given_around.replace(given.clone());
+            let was_opened = self.withs.opened_around.replace(opened.clone());
             let out = used.and_then(|out| self.expand_region(&out, &core, bound, interner, budget, withs));
             self.withs.given_around.replace(was);
+            self.withs.opened_around.replace(was_opened);
+            if opens {
+                self.withs.openings.pop();
+            }
             self.withs.chain.pop();
             return out;
         }
@@ -5208,7 +5417,7 @@ impl Aligner<'_> {
             with_kernel_words(s, interner, false, &mut words);
         }
         loop {
-            let scoped = Scoped { apps, words: words.clone(), kernel: HashSet::default(), words_at: HashMap::default(), clauses: HashMap::default(), refused: None, given_uses, given_at: HashMap::default() };
+            let scoped = Scoped { apps, words: words.clone(), kernel: HashSet::default(), words_at: HashMap::default(), clauses: HashMap::default(), refused: None, given_uses, given_at: HashMap::default(), opened_at: HashMap::default() };
             let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(scoped), whole, earlier: None };
             let root = a.align(core, s, None, Path::ROOT)?;
             let mut found = Vec::new();
@@ -5216,7 +5425,7 @@ impl Aligner<'_> {
             // What each module opened around a pending list gives
             // (`TODO.md` §341, 5).
             let given = a.modules_given(&found);
-            let (read, given_at) = a.heads_bound(&found, bound, &given);
+            let (read, given_at, opened_at) = a.heads_bound(&found, bound, &given);
             let apps_now = a.apps.as_ref().expect("read by scope");
             // A list a name a module gives as a macro heads, the program's,
             // is that macro's use (`TODO.md` §341, 5, C); else as before.
@@ -5235,7 +5444,8 @@ impl Aligner<'_> {
                 (app != apps_now.apps.contains(&node.path)).then_some((node.path, None))
             }).collect();
             if changed.is_empty() {
-                a.apps.as_mut().expect("read by scope").given_at = given_at;
+                let scoped = a.apps.as_mut().expect("read by scope");
+                (scoped.given_at, scoped.opened_at) = (given_at, opened_at);
                 return Ok((a, root, found, read));
             }
             let taken = a.apps.take().expect("read by scope");
@@ -5261,14 +5471,30 @@ impl Aligner<'_> {
     /// by the walk's `found`; or a module opened around it gives, by
     /// `given` (`modules_given`).
     #[allow(clippy::type_complexity)]
-    fn heads_bound(&self, found: &Found, bound: &HashSet<Sym>, given: &HashMap<usize, shapes::Given>) -> (Vec<(usize, Vec<Sym>)>, HashMap<usize, Rc<HashMap<Sym, Sym>>>) {
+    fn heads_bound(&self, found: &Found, bound: &HashSet<Sym>, given: &HashMap<usize, shapes::Given>) -> (Vec<(usize, Vec<Sym>)>, HashMap<usize, Rc<HashMap<Sym, Sym>>>, HashMap<usize, Rc<HashMap<Sym, hygiene::Opened>>>) {
         let envs: HashMap<usize, &Env> = found.iter().filter(|f| self.nodes[f.0].head).map(|(i, env, ..)| (*i, env)).collect();
         let macro_names = &self.m.withs.shapes.macro_names;
         let named = |n: Sym| self.m.defined.contains_key(&n) || self.m.mark_of(n).is_some() || self.apps.as_ref().is_some_and(|s| s.words.contains(&n)) || macro_names.contains(&n);
         // The macros modules opened around the form give (`Withs::given_around`).
         let around = self.m.withs.given_around.borrow().clone();
+        let opened_around = self.m.withs.opened_around.borrow().clone();
+        // The `module`s here whose macros are in force in their items, by
+        // their paths, innermost first (`Withs::module_scopes`).
+        let mut scopes: Vec<(Path, Rc<HashMap<Sym, Sym>>)> = Vec::new();
+        if !self.m.withs.module_scopes.is_empty() {
+            for node in &self.nodes {
+                if let Some(inside) = self.m.withs.module_scopes.get(&node.syn.at())
+                    && head_named(&node.syn, self.interner) == Some("module")
+                    && !scopes.iter().any(|(p, _)| *p == node.path)
+                {
+                    scopes.push((node.path, inside.clone()));
+                }
+            }
+            scopes.sort_by_key(|(p, _)| std::cmp::Reverse(p.len()));
+        }
         let mut out = Vec::new();
         let mut given_at = HashMap::default();
+        let mut opened_at = HashMap::default();
         for (at, _) in &self.pending {
             let mut here: Vec<Sym> = Vec::new();
             // A name a module opened gives as a macro, nothing nearer
@@ -5276,6 +5502,7 @@ impl Aligner<'_> {
             // (`TODO.md` §341, 5, C); a module of no known shape gives none.
             let mut decided: HashSet<Sym> = HashSet::default();
             let mut macros: HashMap<Sym, Sym> = HashMap::default();
+            let mut opened: HashMap<Sym, hygiene::Opened> = HashMap::default();
             for level in envs[at].levels() {
                 let atoms = match level {
                     Level::Rib(atoms) | Level::Earlier(atoms) => atoms,
@@ -5290,6 +5517,7 @@ impl Aligner<'_> {
                         for (n, i) in ms {
                             if decided.insert(*n) {
                                 macros.insert(*n, *i);
+                                opened.insert(*n, hygiene::Opened::of(&self.nodes[*m].syn, self.interner));
                             }
                         }
                         continue;
@@ -5311,15 +5539,45 @@ impl Aligner<'_> {
             for (n, i) in around.iter() {
                 if !decided.contains(n) {
                     macros.insert(*n, *i);
+                    if let Some(o) = opened_around.get(n) {
+                        opened.insert(*n, o.clone());
+                    }
+                }
+            }
+            // A `module`'s macro in its items, nothing in them nearer
+            // binding its name: whatever is bound around the module.
+            let path = self.nodes[*at].path;
+            let mut scoped: HashSet<Sym> = HashSet::default();
+            for (q, inside) in scopes.iter().filter(|(q, _)| *q != path && path.starts_with(*q)) {
+                for (n, i) in inside.iter() {
+                    if scoped.contains(n) || self.bound_within(envs[at], *n, *q, given) {
+                        continue;
+                    }
+                    scoped.insert(*n);
+                    macros.insert(*n, *i);
+                    opened.remove(n);
                 }
             }
             here.retain(|n| !macros.contains_key(n));
             if !macros.is_empty() {
                 given_at.insert(*at, Rc::new(macros));
             }
+            if !opened.is_empty() {
+                opened_at.insert(*at, Rc::new(opened));
+            }
             out.push((*at, here));
         }
-        (out, given_at)
+        (out, given_at, opened_at)
+    }
+
+    /// Whether `env` binds `n` within the form at path `q`: a binder there,
+    /// or a module opened there whose known shape gives `n`.
+    fn bound_within(&self, env: &Env, n: Sym, q: Path, given: &HashMap<usize, shapes::Given>) -> bool {
+        env.levels().any(|level| match level {
+            Level::Rib(atoms) | Level::Earlier(atoms) => atoms.iter().any(|x| matches!(x, Atom::Lit(b, Ns::Value) if matches!(self.nodes[*b].kids, Kids::Binder(k, _) if k == n) && self.nodes[*b].path.starts_with(q))),
+            Level::Shape(m) => self.nodes[*m].path.starts_with(q) && given.get(m).is_some_and(|(vals, ms)| vals.contains(&n) || ms.iter().any(|(k, _)| *k == n)),
+            Level::Cage(_) => false,
+        })
     }
 
     /// `form` of `s`, which is taken: what it aligns next, its operands
@@ -6459,6 +6717,76 @@ fn module_items_marked(items: &[Syn], made: &HashMap<Sym, Sym>, interner: &mut I
     out
 }
 
+/// Each `module` in `s`, at `path`, outside a quoted datum or a macro's
+/// definition, that defines macros, but the one at `skip`, outermost
+/// first, with its path, onto `out`.
+fn nested_modules(s: &Syn, path: Path, skip: Option<Path>, interner: &Interner, out: &mut Vec<(Path, Syn)>) {
+    let V::List { items, tail } = &s.view() else { return };
+    let head = items[0].sym().map(|h| interner.name(h));
+    if matches!(head, Some("quote" | "quasiquote" | "%datum" | "define-syntax" | "define-syntax-rec" | "begin-for-syntax")) {
+        return;
+    }
+    if head == Some("module") && Some(path) != skip {
+        let mut found = Vec::new();
+        module_syntax_items(&items[1..], false, interner, &mut found);
+        if !found.is_empty() {
+            out.push((path, *s));
+        }
+    }
+    let mut rest = path;
+    for i in items.iter() {
+        nested_modules(i, rest.push(true), skip, interner, out);
+        rest = rest.push(false);
+    }
+    if let Some(t) = tail {
+        nested_modules(t, rest, skip, interner, out);
+    }
+}
+
+/// `s`, at `path`, each list in it, outside a quoted datum, its items made
+/// what `f` makes of them, after its own lists, where `f` makes any.
+fn rebuilt(s: &Syn, path: Path, interner: &mut Interner, f: &mut dyn FnMut(Path, &[Syn], &mut Interner) -> Option<Vec<Syn>>) -> Syn {
+    let V::List { items, tail } = &s.view() else { return *s };
+    if items[0].sym().is_some_and(|h| matches!(interner.name(h), "quote" | "quasiquote" | "%datum")) {
+        return *s;
+    }
+    let mut rest = path;
+    let mut out = Vec::with_capacity(items.len());
+    for i in items.iter() {
+        out.push(rebuilt(i, rest.push(true), interner, f));
+        rest = rest.push(false);
+    }
+    let tail = tail.as_ref().map(|t| rebuilt(t, rest, interner, f));
+    match f(path, &out, interner) {
+        Some(made) => Syn::lst(s.at(), made),
+        None => Syn::of_list(s.at(), &out, tail),
+    }
+}
+
+/// Module items `items`, each `(%module-syntax name inside)` made as
+/// `outside` says (`Macros::modules_syntax_remarked`).
+fn outside_remarked(items: &[Syn], outside: &HashMap<Sym, Option<Sym>>, interner: &mut Interner) -> Vec<Syn> {
+    let mut out = Vec::new();
+    for i in items {
+        let listed = i.list().unwrap_or_default();
+        match head_named(i, interner) {
+            Some("%module-syntax") => match listed.get(2).and_then(|n| n.sym()).and_then(|n| outside.get(&n)) {
+                Some(Some(o)) => out.push(Syn::lst(i.at(), vec![listed[0], listed[1], Syn::symbol(i.at(), *o, interner)])),
+                Some(None) => {}
+                None => out.push(*i),
+            },
+            Some("hide") => {
+                let inner = outside_remarked(&listed[1..], outside, interner);
+                if !inner.is_empty() {
+                    out.push(Syn::lst(i.at(), std::iter::once(listed[0]).chain(inner).collect()));
+                }
+            }
+            _ => out.push(*i),
+        }
+    }
+    out
+}
+
 /// Module items `items`, expanded, each `(%module-syntax name inside)` made
 /// `(%module-syntax name made)`, `made` the name what opens the module has
 /// its macro by, which its shape reads; none of a hidden one, nor a `hide`
@@ -6776,7 +7104,9 @@ enum Part {
     /// A use of a macro: the macros' names a binder around it binds, the
     /// macros modules opened around it give (`Withs::given_around`), and,
     /// if a module gives the one it uses, the name the expander has it by.
-    Use(Rc<HashSet<Sym>>, Rc<HashMap<Sym, Sym>>, Option<Sym>),
+    /// And, of those a module opened gives, the module's expression there
+    /// (`Withs::opened_around`).
+    Use(Rc<HashSet<Sym>>, Rc<HashMap<Sym, Sym>>, Option<Sym>, Rc<HashMap<Sym, hygiene::Opened>>),
     Path(Ns),
     /// A list a macro's name heads, the program's, read as an application
     /// by its scope: written `(%app name …)`, which the parsers read so, and

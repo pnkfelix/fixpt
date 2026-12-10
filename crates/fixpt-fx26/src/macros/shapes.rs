@@ -958,14 +958,20 @@ impl<'a, 'm> Shaper<'a, 'm> {
         for x in items {
             let x = (*x)?;
             let head = self.head(&a.nodes[x].syn);
-            // A top-level module's macro, by the name what opens the module
-            // has it by (`Macros::module_syntax_written`).
+            // A module's macro, by the name what opens the module has it by
+            // (`Macros::module_syntax_written`), its items' name made that
+            // where the form is expanded still (`Withs::module_outside`),
+            // none of a hidden one.
             if head == Some("%module-syntax") {
                 let l = a.nodes[x].syn.list().unwrap_or_default();
                 if let [_, n, i] = &l[..]
                     && let (Some(n), Some(i)) = (n.sym(), i.sym())
                 {
-                    macros.push((n, i));
+                    match a.m.withs.module_outside.get(&i) {
+                        Some(Some(o)) => macros.push((n, *o)),
+                        Some(None) => {}
+                        None => macros.push((n, i)),
+                    }
                 }
                 continue;
             }

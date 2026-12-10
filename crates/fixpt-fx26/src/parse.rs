@@ -4585,7 +4585,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             match self.head(&f.list().unwrap_or_default()) {
                 Some("%module-syntax") => continue,
                 Some("define-syntax" | "define-syntax-rec") => {
-                    return Err(FxError::at(f.span(), "a `module`'s `define-syntax` is one of a program's top-level `(define name (module …))`, for now"));
+                    return Err(FxError::at(f.span(), "a `module`'s `define-syntax` that a macro's expansion makes: not yet, only in a `module` the program writes"));
                 }
                 _ => {}
             }

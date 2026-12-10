@@ -43,18 +43,58 @@ pub(crate) enum DefEnv {
     /// any standard one (`TODO.md` §300).
     File { shared: Sym, values: Rc<HashSet<Sym>>, instance: bool, internal: Rc<HashMap<Sym, Sym>>, frame: super::Frame },
     Within,
-    /// A top-level `module`'s item's (`TODO.md` §341, 5, C;
+    /// A `module`'s item's (`TODO.md` §341, 5, C;
     /// `Macros::module_syntax_defined`), used where its module is opened:
     /// each of the module's values, `items`, it names the module's, `(with
-    /// name x)`, `name` the global the module is, a binder at the use that
-    /// would capture it renamed, if the module shows it (`shown`), else
-    /// refused, as is a description of the module's, `descs`; any other
-    /// name the top level's.
-    Module { name: Sym, items: Rc<HashSet<Sym>>, shown: Rc<HashSet<Sym>>, descs: Rc<HashSet<Sym>> },
+    /// P x)`, `P` the path the use came by, `opened` (C's rest, step 2), or
+    /// else `name`, the global a top-level module is, a binder at the use
+    /// of the path's first name that would capture it renamed, if the
+    /// module shows it (`shown`), else refused, as is a description of the
+    /// module's, `descs`, and a name bound around the module, `around`, or
+    /// any if a module opened around it may give it (`around_unknown`);
+    /// any other name the top level's. `tag`, the module's, which no other
+    /// has (`Withs::openings`).
+    Module { name: Option<Sym>, tag: Sym, items: Rc<HashSet<Sym>>, shown: Rc<HashSet<Sym>>, descs: Rc<HashSet<Sym>>, around: Rc<HashSet<(Sym, Ns)>>, around_unknown: bool, opened: Option<Opened> },
     /// The same, used in its module's items: each name as written, as
     /// `Within`; one of `items` the module's own where no binder nearer
     /// the use binds it.
     ModuleInside { items: Rc<HashSet<Sym>> },
+}
+
+/// A module opened, by a `with`, an `extend` or an `include`, which gives
+/// a macro: the place of its expression, and the expression as a path, if
+/// it is one, `m`, `a::b` or `(with a b)`, its names outermost first.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Opened {
+    pub(crate) at: At,
+    pub(crate) path: Option<Rc<[Sym]>>,
+}
+
+impl Opened {
+    pub(crate) fn of(s: &Syn, interner: &Interner) -> Opened {
+        fn names(s: &Syn, interner: &Interner, out: &mut Vec<Sym>) -> bool {
+            if let Some(n) = s.sym() {
+                out.push(n);
+                return true;
+            }
+            let listed = s.list();
+            let Some([w, m, n]) = listed.as_deref() else { return false };
+            w.sym().is_some_and(|w| interner.name(w) == "with") && names(m, interner, out) && n.sym().is_some_and(|n| {
+                out.push(n);
+                true
+            })
+        }
+        let mut out = Vec::new();
+        let path = names(s, interner, &mut out).then(|| out.into());
+        Opened { at: s.at(), path }
+    }
+}
+
+impl DefEnv {
+    /// A `module`'s macro's, used where its module is opened: the module's tag.
+    pub(crate) fn module_tag(&self) -> Option<Sym> {
+        if let DefEnv::Module { tag, .. } = self { Some(*tag) } else { None }
+    }
 }
 
 /// What an alias is written as: the top level's value or qualified name, or
@@ -68,6 +108,8 @@ enum Made {
     Plain(String),
     /// A module, an instance's name or path, as an expression.
     Module(Sym),
+    /// A value of the module a path names, `(with (with a b) x)`.
+    Through(Rc<[Sym]>, String),
 }
 
 impl Macros {
@@ -223,13 +265,53 @@ impl Macros {
                         }
                         Made::Plain(base.to_string())
                     }
-                    Some(DefEnv::Module { name, items, shown, descs }) => {
+                    Some(DefEnv::Module { name, items, shown, descs, around, around_unknown, opened, .. }) => {
                         let x = a.interner.get(base);
                         let of = |set: &HashSet<Sym>| x.is_some_and(|x| set.contains(&x));
                         let at = a.nodes[*at].syn.at();
                         match (free, ns) {
                             (Free::Plain, _) => Made::Plain(base.to_string()),
+                            // Through the path the use came by: each binder
+                            // of its first name between the use and where
+                            // the module is opened renamed.
+                            (_, Ns::Value) if of(shown) && let Some(o) = opened => {
+                                let Some(path) = &o.path else {
+                                    return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where the module is opened by an expression no name holds: not yet, bind the module to a name and open that")));
+                                };
+                                let root = super::path_root(path[0], a.interner);
+                                let mut reached = false;
+                                for level in env.levels() {
+                                    match level {
+                                        Level::Rib(atoms) | Level::Earlier(atoms) => {
+                                            let Some(b) = binder_named(atoms, root, Ns::Value) else { continue };
+                                            if top.contains(&b) {
+                                                continue;
+                                            }
+                                            if module_item_named(form, &a.nodes[b].path.steps(), a.interner) {
+                                                return Err(crate::error::FxError::at(at, format!("`{}`, which an expansion here names as its macro has it, is an item of a `module` around the use, whose name is what the module gives, which renaming would change: not yet", a.interner.name(root))));
+                                            }
+                                            captors.insert(b);
+                                        }
+                                        Level::Shape(m) if a.nodes[*m].syn.at() == o.at => {
+                                            reached = true;
+                                            break;
+                                        }
+                                        Level::Shape(m) if given.get(m).is_some_and(|(vals, _)| !vals.contains(&root)) => {}
+                                        Level::Shape(_) => {
+                                            return Err(crate::error::FxError::at(at, format!("`{}`, the module a macro's use came by, where a `with` or `include` around the use may give it: not yet", a.interner.name(root))));
+                                        }
+                                        Level::Cage(_) => {}
+                                    }
+                                }
+                                if !reached {
+                                    return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where the module its use came by is not opened around it: not yet")));
+                                }
+                                Made::Through(path.clone(), base.to_string())
+                            }
                             (_, Ns::Value) if of(shown) => {
+                                let Some(name) = name else {
+                                    return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where its use came by no module opened: not yet")));
+                                };
                                 captured(*name, Ns::Value, true, None)?;
                                 Made::Of(*name, base.to_string())
                             }
@@ -238,6 +320,14 @@ impl Macros {
                             }
                             (_, Ns::Desc) if of(descs) => {
                                 return Err(crate::error::FxError::at(at, format!("`{base}`, a description of a `module`'s, which a macro of it names: not yet where the macro is used outside it")));
+                            }
+                            // A name bound around the module: a slot of
+                            // its frame, not yet (`TODO.md` §341, C's rest).
+                            _ if x.is_some_and(|x| around.contains(&(x, ns))) => {
+                                return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, is bound around the module: not yet where the macro is used outside it")));
+                            }
+                            _ if *around_unknown => {
+                                return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where a `with` or `include` around the module may give it: not yet where the macro is used outside it")));
                             }
                             _ => top_made(free, ns, base),
                         }
@@ -311,6 +401,14 @@ impl Macros {
                 }
                 Made::Plain(n) => Syn::named(span, &n, interner),
                 Made::Module(m) => super::module_named(span, m, interner),
+                Made::Through(path, n) => {
+                    let n = interner.intern(&n);
+                    let mut m = super::module_named(span, path[0], interner);
+                    for x in &path[1..] {
+                        m = Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, *x, interner)]);
+                    }
+                    Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, n, interner)])
+                }
                 Made::Of(m, n) => {
                     let n = interner.intern(&n);
                     let m = super::module_named(span, m, interner);

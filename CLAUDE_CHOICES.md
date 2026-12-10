@@ -568,3 +568,30 @@ questions, answered". What I decided within them:
     would be `(select m T)`, and `(select m (listof t))` is refused by the
     checkers for every module today. Filed in TODO.md §341 rather than
     fixed here.
+
+86. **The path a use came by is the module's expression in the `with`,
+    `extend` or `include` that gave the macro**, read when the use runs:
+    if `P` is reassigned between, the template reads the new module, of
+    the same type. A module opened by an expression no name holds (`(with
+    (mk 3) …)`) is refused when the template names a value of it, rather
+    than bound to a fresh name, which would change when `(mk 3)` runs.
+
+87. **A top-level module's macros take the path too** where one opened
+    them (`(with p …)` after `(let ((p m)) …)` reads `p`); the global name
+    stays for the uses a top-level `(include m)` brings, which no `with`
+    gives. This answers part of step 3's open question for the cases
+    that have a path; the frame's slots are still to be designed.
+
+88. **Anything a `with` or `include` around a module may give is refused
+    in its macros' templates outside it**, whatever that module's shape:
+    both front ends treat it alike, rather than read the shapes known
+    (which FX-26 reads only after the definitions, form by form).
+
+89. **In its items, a template of an inner module's macro may use a macro
+    of a module around it** (as the items have it); outside, it is
+    refused as bound around the module.
+
+90. **FX-26's module macros moved to a new file, `macros-modules.fx`**,
+    loaded by `macros-imports.fx`, which was near its limit; pure helpers
+    moved from `macros-scopes.fx` to `macros-words.fx` and from
+    `macros.fx` to `macros-match.fx`, for room.

@@ -26,7 +26,7 @@
         k-desc k-seq atm-lit
         env-empty env-lookup binder-name
         (type level levels found rooted env))
-(import scopes-module walk evaluate)
+(import scopes-module walk evaluate outside-of)
 (import walk-module walked pfail-walk walked-out show-renamed falses addr=? int-in?)
 
 ;;; ------------------------------------------------------------ shapes
@@ -706,8 +706,8 @@
       (if (or (null? s) (null? ms))
           s
           (tagcase (car s) (sh-module (vs ds n) (one (sh-module vs ds ms))) (else y s))))))
-;; A top-level module's macros, its items `items`' `(%module-syntax name made)`s
-;; (`macros.rs`'s `module_syntax_written`).
+;; A module's macros, its items `items`' `(%module-syntax name made)`s, by the names what opens it
+;; has them by (`macros.rs`'s `module_syntax_written`, `outside-of`).
 (define syntax-members (->* ((listof int acyclic)) macro-members)
   (lambda (items)
     (if (null? items)
@@ -716,7 +716,7 @@
           (if (and (>= x 0) (string=? (head-of (node-syn x)) "%module-syntax"))
               (let ((l (proper-items (node-syn x))))
                 (if (and (= (len l) 3) (syn-symbol? (nth l 1)) (syn-symbol? (nth l 2)))
-                    (cons (tuple (syn-symbol (nth l 1)) (syn-symbol (nth l 2))) rest)
+                    (cons (tuple (syn-symbol (nth l 1)) (outside-of (syn-symbol (nth l 2)))) rest)
                     rest))
               rest)))))
 (define module-from (->* (fails (listof int acyclic) members members members members) shapes)
