@@ -1169,6 +1169,31 @@ impl Aligner<'_> {
     /// What each module opened around the nodes `at` of the walk `found`
     /// gives (`modules_given`).
     pub(super) fn modules_given_at(&self, found: &super::Found, at: &[usize]) -> HashMap<usize, Given> {
+        self.modules_shaped_at(found, at)
+            .into_iter()
+            .filter_map(|(m, sh)| match &*sh {
+                Shape::Module { vals, macros, .. } => Some((m, (vals.iter().map(|(n, _)| *n).collect(), macros.clone()))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// What each module opened around the nodes `at` of the walk `found`
+    /// gives, its values', descriptions' and macros' names, by its
+    /// expression's node, where its shape is known (`modules_given`).
+    pub(super) fn modules_members_at(&self, found: &super::Found, at: &[usize]) -> HashMap<usize, (fixpt_hash::HashSet<(Sym, Ns)>, Vec<Sym>)> {
+        self.modules_shaped_at(found, at)
+            .into_iter()
+            .filter_map(|(m, sh)| match &*sh {
+                Shape::Module { macros, .. } => Some((m, (sh.name_set(), macros.iter().map(|(n, _)| *n).collect()))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The shape of each module opened around the nodes `at` of the walk
+    /// `found`, by its expression's node, where it is known.
+    fn modules_shaped_at(&self, found: &super::Found, at: &[usize]) -> HashMap<usize, Rc<Shape>> {
         let mut out = HashMap::default();
         let Some(globals) = self.m.withs.given.clone() else { return out };
         let envs: HashMap<usize, &super::Env> = found.iter().map(|(at, env, ..)| (*at, env)).collect();
@@ -1189,8 +1214,10 @@ impl Aligner<'_> {
         let shapes = &self.m.withs.shapes;
         let mut c = Shaper::new(self, found, &shapes.top, &shapes.files, shapes.dir.as_deref(), Some(&global));
         for m in opened {
-            if let Some(Shape::Module { vals, macros, .. }) = c.exp(m).as_deref() {
-                out.insert(m, (vals.iter().map(|(n, _)| *n).collect(), macros.clone()));
+            if let Some(sh) = c.exp(m)
+                && matches!(&*sh, Shape::Module { .. })
+            {
+                out.insert(m, sh);
             }
         }
         out

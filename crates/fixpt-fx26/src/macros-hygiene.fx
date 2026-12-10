@@ -183,17 +183,18 @@
         (list (extract (extract h 8) 5))
         nil)))
 ;; Every binder of `n` in `env` but, where the module whose macro's `h` is used in its items (kind
-;; 5) is in form `x`, the one `n` means where the macro is defined (`inside_meant`).
+;; 5) is in form `x`, the one `n` means where the macro is defined (`inside_meant`), and those
+;; beyond it, which capture nothing.
 (define captors-but (->* (symbol bool def-env env ints syn) ints)
   (lambda (n d h env top x)
-    (let ((cs (captors-from n d env 0 nil)))
-      (if (= (extract h 1) 5)
-          (let* ((o (extract (extract h 8) 4))
-                 (ms (module-addr x (extract o 1) (extract o 2) nil)))
-            (if (null? ms)
-                cs
-                (ints-but (meant-from n d env (extract (car ms) 1) (extract (car ms) 2) 0) cs)))
-          cs))))
+    (let ((ms (if (= (extract h 1) 5)
+                  (let ((o (extract (extract h 8) 4)))
+                    (module-addr x (extract o 1) (extract o 2) nil))
+                  nil)))
+      (if (null? ms)
+          (captors-from n d env 0 -1 nil)
+          (let ((k (meant-from n d env (extract (car ms) 1) (extract (car ms) 2) 0)))
+            (ints-but k (captors-from n d env 0 k nil)))))))
 ;; The binder `n` means in `env`, from its `from`th level, in the items of module `m` at path
 ;; `mp`: the innermost of the module's items or around the module; -1 if none.
 (define meant-from (->* (symbol bool env addr syn int) int)
@@ -258,7 +259,7 @@
 ;; The binders at a use that would capture the instance `h` names (kind 3):
 ;; a path's first name's (`module-root`).
 (define inst-captors (->* (def-env env) ints)
-  (lambda (h env) (captors-from (module-root (extract h 2)) #f env 0 nil)))
+  (lambda (h env) (captors-from (module-root (extract h 2)) #f env 0 -1 nil)))
 ;; Whether alias `base`, written as `free` says, names the instance a file's
 ;; macro is defined in, `h` (kind 3): one of its values, `(with lib name)`,
 ;; or `lib` as a type's module, `(select lib T)` (`act-instance-type`).
@@ -330,16 +331,18 @@
 ;; not one whose shape is known and gives no value `n` (`TODO.md` §341, 5, C).
 (define captor-of (->* (symbol bool env) int)
   (lambda (n d env) (captor-from n d env 0)))
-;; Every binder `n` refers to in `env` onto `out`, -2 last if a module's names come before one,
-;; which may have it.
-(define captors-from (->* (symbol bool env int ints) ints)
-  (lambda (n d env from out)
+;; Every binder `n` refers to in `env` onto `out`, to `keep` if it is one, -2 last if a module's
+;; names come before one, which may have it.
+(define captors-from (->* (symbol bool env int int ints) ints)
+  (lambda (n d env from keep out)
     (let ((l (env-lookup env n d from binder-name)))
       (case (extract l 1)
-        ((0) (captors-from n d env (extract l 3) (cons (extract l 2) out)))
+        ((0) (if (= (extract l 2) keep)
+                 (cons keep out)
+                 (captors-from n d env (extract l 3) keep (cons (extract l 2) out))))
         ((1) (let ((m (node-syn (extract l 2))))
                (if (and (not d) (known-at? m) (not (gives-at? m n)))
-                   (captors-from n d env (extract l 3) out)
+                   (captors-from n d env (extract l 3) keep out)
                    (cons -2 out))))
         (else out)))))
 (define captor-from (->* (symbol bool env int) int)

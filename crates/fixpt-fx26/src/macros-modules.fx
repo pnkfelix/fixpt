@@ -31,7 +31,8 @@
 (import scopes-module program-scoped)
 (define nodes-module (with align-module nodes-module))
 (define words-module (with nodes-module words-module))
-(import words-module quoting? module-scopes module-outside def-more-none (type def-more))
+(import words-module quoting? module-scopes module-outside def-more-none given-of
+        (type def-more))
 (import nodes-module symbols-onto)
 
 (define-type pairs (listof (tupleof symbol symbol) acyclic))
@@ -546,6 +547,13 @@
                     (made (nested-each fail cands cands (extract w 2) tops top form 0 nil)))
                (list (modules-made form made #f))))))))
 (define-type placed-pairs (listof (tupleof int int pairs syns-a) acyclic))
+;; Form `form` with each `module` in it that defines macros probed, as `nested-syntax-defined!`
+;; walks it, in a list of one; none if it has no such `module`. Its walk shapes what a module
+;; opened around one gives (`macros-shapes.fx`'s `probe-given!`).
+(define modules-probed (->* (syn) syns-a)
+  (lambda (form)
+    (let ((cs (nested-modules form (tuple -1 -1) nil)))
+      (if (null? cs) nil (list (modules-made form (placed-none cs) #t))))))
 ;; The place of a top-level `define`'s module, `form`'s, whose macros are `top`; else none.
 (define top-place (->* (syn pairs) (tupleof int int))
   (lambda (form top)
@@ -669,7 +677,8 @@
                          (tuple (the names nil) (the names nil) #t (extract (def-more-none) 4) '-
                                 (the names nil))
                          (around-levels (env-levels (car env)) m tops (def-more-none))))
-               (macros (append (pair-names top) (enclosing-names m all)))
+               (gms (if (null? env) nil (around-given-macros (env-levels (car env)) m)))
+               (macros (append (pair-names top) (append (enclosing-names m all) gms)))
                (more (tuple (append macros (extract more 1)) (extract more 2) (extract more 3)
                             (extract more 4) (extract more 5) (extract more 6)))
                (items (cdr (proper m)))
@@ -705,11 +714,29 @@
             (lv-rib (as) (around-atms as m tops out))
             (lv-earlier (as) (around-atms as m tops out))
             (lv-shape (n)
-              (if (within-syn? (node-syn n) m)
-                  out
-                  (tuple (extract out 1) (extract out 2) #t (extract out 4) (extract out 5)
-                         (extract out 6))))
+              (let ((g (given-of (node-syn n))))
+                (cond ((within-syn? (node-syn n) m) out)
+                      ;; Its shape known: what it gives, as a binder there.
+                      ((not (null? g))
+                       (tuple (append (extract (car g) 3) (extract out 1))
+                              (append (extract (car g) 5) (extract out 2)) (extract out 3)
+                              (extract out 4) (extract out 5) (extract out 6)))
+                      (else (tuple (extract out 1) (extract out 2) #t (extract out 4)
+                                   (extract out 5) (extract out 6))))))
             (else y out))))))
+;; The macros' names the modules opened around module `m` give, by levels `ls`, their shapes known.
+(define around-given-macros (->* (levels syn) names)
+  (lambda (ls m)
+    (if (null? ls)
+        nil
+        (append (tagcase (car ls)
+                  (lv-shape (n)
+                    (let ((g (given-of (node-syn n))))
+                      (if (or (null? g) (within-syn? (node-syn n) m))
+                          nil
+                          (pair-names (extract (car g) 4)))))
+                  (else y nil))
+                (around-given-macros (cdr ls) m)))))
 (define around-atms (->* (atms syn (listof int acyclic) def-more) def-more)
   (lambda (as m tops out)
     (if (null? as)

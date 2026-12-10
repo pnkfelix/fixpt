@@ -92,12 +92,20 @@
                       (tagcase (car sh)
                         (sh-module (vs ds ms)
                           (cons (tuple (syn-start (node-syn m)) (syn-end (node-syn m))
-                                       (member-names vs) ms)
+                                       (member-names vs) ms (member-names ds))
                                 out))
                         (else y out))))
                 out))))))
 (define member-names (->* (members) names)
   (lambda (ms) (if (null? ms) nil (cons (extract (car ms) 1) (member-names (cdr ms))))))
+;; What each module opened around a `module` that defines macros gives, its shape known, read
+;; from `ps`, the form with its modules probed (`macros-modules.fx`'s `modules-probed`), in a list
+;; of one, before their macros are defined, which read it (the expander's `given-places`, which
+;; `given-taken!` sets): so a name it gives is bound around the module (`macros.rs`'s
+;; `modules_syntax_nested`). Not read where a head is.
+(define probe-given! (->* (syns-a) given)
+  (lambda (ps)
+    (if (null? ps) nil (begin (modules-given! (car ps)) (set given-on #f) (get given-places)))))
 ;; Every reference that reaches a module's names asks the module.
 (define asked-all (->* (fails found) unit)
   (lambda (fail fs)

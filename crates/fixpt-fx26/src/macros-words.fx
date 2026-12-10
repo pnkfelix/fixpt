@@ -147,9 +147,9 @@
 ;; `Aligner::modules_given`, `TODO.md` §341, 5). A head a module opened
 ;; around it gives is bound there, as by a binder. On (`given-on`) only
 ;; while a program's top-level form is read. And its macros, each with the
-;; name the expander has it by (`TODO.md` §341, 5, C).
+;; name the expander has it by (`TODO.md` §341, 5, C); and its descriptions'.
 (define-type given
-  (listof (tupleof int int names (listof (tupleof symbol symbol) acyclic)) acyclic))
+  (listof (tupleof int int names (listof (tupleof symbol symbol) acyclic) names) acyclic))
 (define given-places (ref given rs) (new nil))
 (define given-on (ref bool rs) (new #f))
 ;; The name the expander has the macro `n` by that the module whose
@@ -349,15 +349,17 @@
 (define named-has? (->* (symbol named) bool)
   (lambda (n ts)
     (and (not (null? ts)) (or (symbol=? n (extract (car ts) 1)) (named-has? n (cdr ts))))))
-;; Whether the module whose expression is `m` gives a value `n`.
 ;; Whether the shape of the module whose expression is `m` is known (`given-places` has it).
 (define known-at? (->* (syn) bool)
-  (lambda (m) (known-in? (syn-start m) (syn-end m) (get given-places))))
-(define known-in? (->* (int int given) bool)
+  (lambda (m) (not (null? (given-of m)))))
+;; What the module whose expression is `m` gives, its shape known, in a list of one; else none.
+(define given-of (->* (syn) given)
+  (lambda (m) (given-of-in (syn-start m) (syn-end m) (get given-places))))
+(define given-of-in (->* (int int given) given)
   (lambda (s e gs)
-    (and (not (null? gs))
-         (or (and (= s (extract (car gs) 1)) (= e (extract (car gs) 2)))
-             (known-in? s e (cdr gs))))))
+    (cond ((null? gs) nil)
+          ((and (= s (extract (car gs) 1)) (= e (extract (car gs) 2))) (list (car gs)))
+          (else (given-of-in s e (cdr gs))))))
 (define gives-at? (->* (syn symbol) bool)
   (lambda (m n) (gives-in? (syn-start m) (syn-end m) n (get given-places))))
 (define gives-in? (->* (int int symbol given) bool)

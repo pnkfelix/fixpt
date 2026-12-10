@@ -9,7 +9,7 @@
 ;; A `module`'s macros (`macros-modules.fx`), which loads `macros-templates.fx`.
 (define modules-module ((proj (load-module "fx26:macros-modules.fx") rs re rm rc rp)))
 (import modules-module own-mark procedural-as! module-syntax-defined! module-expanded module-macros?
-        (type pairs))
+        modules-probed (type pairs))
 (define templates-module (with modules-module templates-module))
 (define macros-module (with templates-module macros-module))
 (import macros-module atom define-macro defined fail-at file-items file-syntax

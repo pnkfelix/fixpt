@@ -623,3 +623,17 @@ questions, answered". What I decided within them:
     and every binder nearer the use is renamed: a fix of step 2's
     outermost rule, needed by the frame (a parameter it names inside and
     out).
+
+96. **A value a module of known shape opened around a module gives is
+    bound around it, in its frame**, by its name evaluated in the module's
+    place, rather than reached through the opener's path at the use: one
+    rule with a `let` around it, whatever opens it. Supersedes 92.
+
+97. **A description or a macro such a module gives stays refused** in a
+    template used outside (as one bound around, choices 89 and 94), and a
+    module of no known shape around refuses any name it may give, as
+    before.
+
+98. **In a module's items, the captor walk stops at the binder a name
+    means**: binders beyond it capture nothing, so a `with` beyond the
+    module's own item no longer refuses the use; one between still does.

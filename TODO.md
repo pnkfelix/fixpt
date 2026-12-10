@@ -11327,6 +11327,25 @@ name holds bound to a name of its own. Choices 91 to 95. Tests:
 `top-include/include-module-frame.fx` (9 9 19), `macros/module-macro-hidden.fx`
 (now 22 22), `macros/module-macro-around.fx` (now 3 3).
 
+Built (2026-12-10; the user's, "Known shape with reordering"), both front
+ends: a value a `with`, `extend` or `include` of known shape around the
+module gives is bound around it, so its frame holds it
+(`Aligner::modules_members_at`; FX-26's `given-places` filled before the
+module's macros are defined, from the form with its modules probed,
+`modules-probed`, `probe-given!`, handed to the expander by
+`given-taken!`, its descriptions too). Not a reordering of FX-26's
+hand-over after all: the shapes of the forms before are known there; the
+expander had only not asked. The Rust driver shapes the forms before
+ahead for a module that defines macros in what one opens
+(`opens_macro_heads`). Fixed on the way: in a module's items, the captor
+walk stopped refusing a `with` beyond the binder a name means (`every`'s
+`keep`; `captors-from`'s). Still refused: a description or a macro such a
+module gives; a module of no known shape around (an element of a list's);
+in its items, a template's name that a `with` there gives with a binder
+beyond it. Choices 96 to 98. Tests: `macros/module-macro-with-known.fx`
+(7 9 13 7 3 6 5 5), `macros/module-macro-with-desc.fx`;
+`macros/module-macro-around-with.fx` now of a list's element.
+
 Found (2026-12-10), not fixed: `(select m (listof t))`, of any module (a
 `module`, a file's load, a `let`'s), is refused "`(select m t)`: `m` is
 not bound here", where `(select m t)` is read; a typed part of a

@@ -36,10 +36,9 @@
 ;; walked, and the shapes of the modules its forms open written in (`macros-shapes.fx`).
 (define shapes-module ((proj (load-module "fx26:macros-shapes.fx") rs re rm rc rp)))
 (import shapes-module top-shaped forms-written-in shapes-at! shapes-after! files-shaped
-        include-macros
         shared-shaped! shape-definition? shape-defined! sealed-written aliases-resolved
         modules-given! given-places given-on top-vals top-descs nm-leaf shared-only global-vals
-        names-find gives?
+        names-find gives? include-macros probe-given!
         (type name-tree shapes))
 (define walk-module (with shapes-module walk-module))
 (import walk-module kernel-heads-written app-heads-out)
@@ -84,8 +83,7 @@
            (set open nil) (set checking #f))))
 (import imports-module import-file-macros note-load-def! import-in-file file-load-noted raw-files!
         given-macros-defined! include-file-macros module-syntax-defined! module-expanded
-        module-macros?
-        raw-loaded imported-names params-loaded
+        raw-loaded imported-names params-loaded module-macros? modules-probed
         (type file-loads))
 (import macros-module expand expand-top define-macro defines-syntax? macros-at! macros-after!
         made-syntax-taken! global-now?
@@ -334,7 +332,8 @@
            ;; A macro its expansion defined: held to the globals, as a written
            ;; one is, its templates checked after its definitions.
            ;; A top-level module's macros defined, its items expanded with them.
-           (else (let* ((ms (module-syntax-defined! pfail-at written))
+           (else (let* ((p (given-taken! (probe-given! (modules-probed written)) #f))
+                        (ms (module-syntax-defined! pfail-at written))
                         (w (if (null? ms) written (extract (car ms) 1)))
                         (xs (begin (given-for! w) (module-expanded pfail-at w ms)))
                         (ms (made-syntax-taken!))

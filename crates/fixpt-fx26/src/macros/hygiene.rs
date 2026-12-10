@@ -180,13 +180,19 @@ impl Macros {
                 }
                 Ok(None)
             };
-            // Every binder of `n` in `env`, innermost first; or whether a
-            // module's names come first, which may have it, as `innermost`.
-            let every = |env: &Env, n: Sym, ns: Ns| -> Result<Vec<usize>, ()> {
+            // Every binder of `n` in `env`, innermost first, to `keep` if
+            // it is one; or whether a module's names come first, which may
+            // have it, as `innermost`.
+            let every = |env: &Env, n: Sym, ns: Ns, keep: Option<usize>| -> Result<Vec<usize>, ()> {
                 let mut out = Vec::new();
                 for level in env.levels() {
                     match level {
-                        Level::Rib(atoms) | Level::Earlier(atoms) => out.extend(binder_named(atoms, n, ns)),
+                        Level::Rib(atoms) | Level::Earlier(atoms) => {
+                            out.extend(binder_named(atoms, n, ns));
+                            if keep.is_some() && out.last().copied() == keep {
+                                return Ok(out);
+                            }
+                        }
                         Level::Shape(m) if ns == Ns::Value && given.get(m).is_some_and(|(vals, _)| !vals.contains(&n)) => {}
                         Level::Shape(_) => return Err(()),
                         Level::Cage(_) => {}
@@ -220,7 +226,7 @@ impl Macros {
                 // expansion means, is a captor: renamed, every one, so that
                 // none nearer than `keep` binds `x` once another is.
                 let mut captured = |x: Sym, ns: Ns, inst: bool, keep: Option<usize>| -> R<()> {
-                    let Ok(bs) = every(env, x, ns) else {
+                    let Ok(bs) = every(env, x, ns, keep) else {
                         let (span, what) = if inst { (form.at(), "the instance an imported macro names") } else { (a.nodes[*at].syn.at(), "which a macro of this file names") };
                         return Err(crate::error::FxError::at(span, format!("`{}`, {what}, where a `with` or `include` around its use may give it: not yet", a.interner.name(x))));
                     };

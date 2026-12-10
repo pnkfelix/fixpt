@@ -2526,8 +2526,13 @@ impl Macros {
                     found.iter().find(|(at, ..)| matches!(a.nodes[*at].kids, Kids::Ref(x, ..) if x == probe) && within(a.nodes[*at].path)).map(|f| f.0)
                 })
                 .collect();
+            // What each module opened around a probe gives, where its shape
+            // is known: bound around the module, as a binder there is.
+            let probed_at: Vec<usize> = probes.iter().flatten().copied().collect();
+            let members = a.modules_members_at(&found, &probed_at);
             for (k, (q, _)) in cands.iter().enumerate() {
                 let (mut around, mut unknown) = (HashSet::default(), false);
+                let mut macros: HashSet<Sym> = HashSet::default();
                 match probes[k].and_then(|pn| found.iter().find(|f| f.0 == pn)) {
                     None => unknown = true,
                     Some((_, env, ..)) => {
@@ -2545,16 +2550,21 @@ impl Macros {
                                     }
                                 }
                                 // A module opened around it: what it gives,
-                                // whatever its shape, not yet.
+                                // its shape known; else anything, refused.
                                 Level::Shape(m) if a.nodes[*m].path.starts_with(*q) => {}
-                                Level::Shape(_) => unknown = true,
+                                Level::Shape(m) => match members.get(m) {
+                                    Some((names, given)) => {
+                                        around.extend(names.iter().copied());
+                                        macros.extend(given.iter().copied());
+                                    }
+                                    None => unknown = true,
+                                },
                                 Level::Cage(_) => {}
                             }
                         }
                     }
                 }
                 // The macros of the modules around it.
-                let mut macros: HashSet<Sym> = HashSet::default();
                 for (q2, s2) in &cands {
                     if q2 != q && q.starts_with(*q2) {
                         macros.extend(syntax_names(s2, interner));
@@ -7474,8 +7484,16 @@ pub(crate) fn opens_macro_heads(m: &Macros, s: &Syn, interner: &Interner, inside
         return true;
     }
     // A module's items after an `include` of one, a `hide`'s or not, are
-    // in what it opens.
+    // in what it opens. A module that defines macros, in what one opens:
+    // what that gives is bound around it (`modules_syntax_nested`).
     if name == Some("module") {
+        if inside {
+            let mut found = Vec::new();
+            module_syntax_items(&items[1..], false, interner, &mut found);
+            if !found.is_empty() {
+                return true;
+            }
+        }
         let mut opened = inside;
         return items[1..].iter().any(|i| {
             let r = opens_macro_heads(m, i, interner, opened);
