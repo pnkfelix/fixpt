@@ -11299,6 +11299,34 @@ module a macro makes, or a module file's. Choices 86 to 90. Tests:
 26), `macros/module-macro-around.fx`, `-around-with.fx`,
 `-around-macro.fx`, `-unnamed.fx`.
 
+Decided (the user's, 2026-12-10, "I think we can go with nested"), step
+3: the frame a module file has (§300), one shown item of its own name,
+`%frame:mK.J`, a module of the values its macros' text names that it
+hides or that are bound around it, not flat members.
+
+Built (2026-12-10), C's rest, step 3, both front ends: a module's frame,
+`(define %frame:mK.J (let ((%fr:x x) …) (module (define x %fr:x) …)))`,
+put last in its items (`module_frame`, `ModuleSyntax::frame`; FX-26
+`frame-held`, `frame-item`), unless every macro is hidden; a template's
+value it holds is `(with (with P %frame:mK.J) x)` where the module is
+opened, `(with (with m %frame:mK) x)` through a top-level `include`
+(`DefEnv::Module`'s `frame`; `def-more`'s fifth and sixth,
+`framed-by`). A hidden abstract type a frame's type mentions is kept
+unnamed, `(abs %hidden:t type)`, as the decided direction says
+(`Checker::hiding`; `k-abs-kept`). Found and fixed on the way, of step 2:
+in a module's items a template's name kept the outermost binder of it,
+so a `lambda`'s parameter around the module was renamed away and an item
+of a parameter's name refused; now the binder it means where the macro
+is defined (`inside_meant`, `own_item`; `meant-from`, `own-item?`). Not
+yet: descriptions hidden or bound around the module (the files' `%ft:`
+aliases would carry them); names a `with` of known shape around the
+module gives (FX-26 has the shapes only after the macros are defined: a
+reordering); question 3 of the note, a module opened by an expression no
+name holds bound to a name of its own. Choices 91 to 95. Tests:
+`macros/module-macro-frame.fx` (116 122 22 1 8 30 30 5 4),
+`top-include/include-module-frame.fx` (9 9 19), `macros/module-macro-hidden.fx`
+(now 22 22), `macros/module-macro-around.fx` (now 3 3).
+
 Found (2026-12-10), not fixed: `(select m (listof t))`, of any module (a
 `module`, a file's load, a `let`'s), is refused "`(select m t)`: `m` is
 not bound here", where `(select m t)` is read; a typed part of a

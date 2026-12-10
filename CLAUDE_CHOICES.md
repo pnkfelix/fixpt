@@ -595,3 +595,31 @@ questions, answered". What I decided within them:
     loaded by `macros-imports.fx`, which was near its limit; pure helpers
     moved from `macros-scopes.fx` to `macros-words.fx` and from
     `macros.fx` to `macros-match.fx`, for room.
+
+91. **A module's frame holds every value its macros' text writes that it
+    hides or that is bound around it**, the text of all its macros, as a
+    file's frame does, when any macro is shown: a pattern variable of a
+    local's name is held needlessly, a value copied, rather than the
+    templates read clause by clause.
+
+92. **A `with` of known shape around a module stays refused** in its
+    macros' templates outside it, rather than read the shape: FX-26
+    learns the shapes after the module's macros are defined (choice 88's
+    reason), and lifting it is a reordering of its own.
+
+93. **A hidden abstract type a frame mentions is kept as `(abs %hidden:t
+    type)`** now, the user's decided direction ("the hidden ones' types
+    the existential's"), rather than a later piece: without it, a module
+    whose shown macro names a hidden value of a hidden generative type,
+    accepted before, would be refused for its frame.
+
+94. **Descriptions are not in the frame yet**: a template's type the
+    module hides, or a `plambda`'s type around it, is refused where it is
+    used outside, as before, to be carried by `%ft:` aliases as a file's
+    are.
+
+95. **In a module's items, a template's name means its binder where the
+    macro is defined**, the module's item or what is around the module,
+    and every binder nearer the use is renamed: a fix of step 2's
+    outermost rule, needed by the frame (a parameter it names inside and
+    out).

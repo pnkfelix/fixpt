@@ -805,12 +805,15 @@
              (k-identity? (cdr at) (+ i 1) n)))))
 ;; The first of `ps`, the parts shown, whose type mentions one of `gone`,
 ;; the abstract types hidden: refused (the user's, 2026-10-09; kept so,
-;; 2026-11-13, `TODO.md` §69), the error saying the two ways out.
+;; 2026-11-13, `TODO.md` §69), the error saying the two ways out; but a
+;; frame's (`%frame:…`, `TODO.md` §341, C's rest, step 3), whose are kept.
 (define k-hidden-escape (->* (k-parts k-parts int int) unit)
   (lambda (ps gone a b)
     (if (null? ps)
         #u
-        (let ((v (k-first-mentioned (extract (car ps) 2) (k-part-ids gone))))
+        (let ((v (if (k-framed? (extract (car ps) 1))
+                     -1
+                     (k-first-mentioned (extract (car ps) 2) (k-part-ids gone)))))
           (if (< v 0)
               (k-hidden-escape (cdr ps) gone a b)
               (let ((n (symbol->string (extract (car ps) 1)))
@@ -825,6 +828,28 @@
   (lambda (ps v)
     (cond ((null? ps) '?) ((= (extract (car ps) 2) v) (extract (car ps) 1))
           (else (k-part-named (cdr ps) v)))))
+;; Whether `n` is a module's frame's.
+(define k-framed? (->* (symbol) bool) (lambda (n) (k-prefix? "%frame:" (symbol->string n))))
+;; The abstract types of `abs` shown, and, unnamed, `%hidden:t`, each hidden that a frame of `vs`
+;; mentions, as `restrict` keeps one (`Checker::hiding`).
+(define k-abs-kept (->* (k-parts k-saw k-parts) k-parts)
+  (lambda (abs hs vs)
+    (cond ((null? abs) nil)
+          ((k-shown? hs (extract (car abs) 1))
+           (the k-parts (cons (car abs) (k-abs-kept (cdr abs) hs vs))))
+          ((k-frame-mentions? vs (extract (car abs) 2))
+           (the k-parts (cons (product (1 (string->symbol
+                                           (string-append "%hidden:"
+                                                          (symbol->string (extract (car abs) 1)))))
+                                       (2 (extract (car abs) 2)))
+                              (k-abs-kept (cdr abs) hs vs))))
+          (else (k-abs-kept (cdr abs) hs vs)))))
+(define k-frame-mentions? (->* (k-parts int) bool)
+  (lambda (vs v)
+    (and (not (null? vs))
+         (or (and (k-framed? (extract (car vs) 1))
+                  (>= (k-first-mentioned (extract (car vs) 2) (list v)) 0))
+             (k-frame-mentions? (cdr vs) v)))))
 ;; The abstract types of `abs` hidden (`gone?`) or not.
 (define k-abs-split
   (->* (k-parts k-saw bool) k-parts)
@@ -858,7 +883,7 @@
                       (set k-reshapes
                            (cons (product (1 (product (1 a) (2 b) (3 which) (4 whichr))) (2 path))
                                             (if mine (cdr rs) rs))))
-                  (k-ty-new (ty-module (k-abs-split abs hs #f) shown out)))))))
+                  (k-ty-new (ty-module (k-abs-kept abs hs out) shown out)))))))
       (else z t))))
 
 ;; A module's type, the module `at`, of its abstract types, descriptions

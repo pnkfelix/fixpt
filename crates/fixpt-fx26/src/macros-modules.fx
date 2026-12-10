@@ -32,6 +32,7 @@
 (define nodes-module (with align-module nodes-module))
 (define words-module (with nodes-module words-module))
 (import words-module quoting? module-scopes module-outside def-more-none (type def-more))
+(import nodes-module symbols-onto)
 
 (define-type pairs (listof (tupleof symbol symbol) acyclic))
 ;; The trailmark `n` is in `ms`, defined there, or 0.
@@ -94,29 +95,46 @@
   (lambda (fail form found)
     (let* ((items (proper form)) (m (nth items 2)) (mitems (cdr (proper m)))
            (made (module-defined! fail mitems found (string-append "%syntax:m" (get form-key))
-                                  (syn-symbol (nth items 1)) (def-more-none) nil))
+                                  (syn-symbol (nth items 1)) (def-more-none) nil
+                                  (tuple nil m form)))
            (ins (extract made 1)))
       (tuple (mk-list (list (car items) (nth items 1)
-                            (mk-list (cons (car (proper m)) (items-marked mitems ins))
+                            (mk-list (cons (car (proper m))
+                                           (append (items-marked mitems ins) (extract made 3)))
                                      (syn-start m) (syn-end m)))
                       (syn-start form) (syn-end form))
              ins (extract made 2)))))
 ;; The macros of a module of items `mitems`, its `define-syntax`es `found`, each defined twice,
 ;; `key.in:x` and `key:x`, where the module is opened its values reached through the path a use
 ;; came by, or else the global `name` (kind 4, its tag `key`), the names bound around the module,
-;; `more`'s, refused there (`macros.rs`'s `module_macros_defined`); in its items, a template's use
-;; of a macro of a module around it, of `enclosing`, that one's as those items have it. The names
-;; its items have them by, and those what opens it has its shown ones by.
+;; `more`'s, there through its frame, a value its macros' text names, but those `at`'s first names,
+;; the macros of the modules around it, refused (`macros.rs`'s `module_macros_defined`); in its
+;; items, the module `at`'s second, in form `at`'s third, a template's use of a macro of a module
+;; around it, of `enclosing`, that one's as those items have it. The names its items have them by,
+;; those what opens it has its shown ones by, and its frame's item, in a list of one if any.
+(define-type module-at (tupleof names syn syn))
 (define module-defined!
-  (->* (fails syns-a found-syntax string symbol def-more pairs) (tupleof pairs pairs))
-  (lambda (fail mitems found key name more enclosing)
+  (->* (fails syns-a found-syntax string symbol def-more pairs module-at)
+       (tupleof pairs pairs syns-a))
+  (lambda (fail mitems found key name more enclosing at)
     (let* ((ns (item-names-of mitems #f (tuple (the names nil) (the names nil) (the names nil))))
            (ins (internal-pairs found (string-append key ".in:")))
            (outs (internal-pairs found (string-append key ":")))
+           (m (extract at 2))
+           (held (frame-held found ns (extract more 1) (extract at 1)))
+           (frame (if (null? held)
+                      '-
+                      (string->symbol (string-append "%frame:"
+                                                     (substring key 8 (string-length key))))))
            (h-in (tuple 5 'module (extract ns 1) (the pairs nil) '- (the names nil)
-                        (the names nil) (def-more-none)))
+                        (the names nil)
+                        (tuple (the names nil) (the names nil) #f
+                               (tuple (syn-start m) (syn-end m) (the names nil)) '-
+                               (the names nil))))
            (h-out (tuple 4 name (extract ns 2) (the pairs nil) (string->symbol key)
-                         (names-but (extract ns 1) (extract ns 2)) (extract ns 3) more))
+                         (names-but (extract ns 1) (extract ns 2)) (extract ns 3)
+                         (tuple (extract more 1) (extract more 2) (extract more 3)
+                                (extract more 4) frame held)))
            (before (get defined)) (marks-before (get marks)) (env (def-env-is))
            (made (prompt parse-tag
                          (begin (module-macros-each! fail found ins outs h-in h-out (extract ns 1)
@@ -134,7 +152,65 @@
         (set module-macro-names (append (pair-names ins) (get module-macro-names)))
         (set module-outside (append (outside-pairs ins (shown-pairs found outs))
                                     (get module-outside)))
-        (tuple ins (shown-pairs found outs))))))
+        (tuple ins (shown-pairs found outs)
+               (if (null? held) nil (list (frame-item frame held (extract at 3)))))))))
+;; The values a module's frame holds (`macros.rs`'s `module_frame`), its macros `found`, its items
+;; defining `ns` (values, shown, descriptions), `around` bound around it, `macros` of those the
+;; macros of modules around it: those its macros' text names that it hides, or that are bound
+;; around it, not its own, in name order; none if every macro is hidden.
+(define frame-held (->* (found-syntax item-names names names) names)
+  (lambda (found ns around macros)
+    (if (all-hidden? found)
+        nil
+        (held-sorted (found-symbols found nil) ns around macros nil))))
+(define all-hidden? (->* (found-syntax) bool)
+  (lambda (fs) (or (null? fs) (and (extract (car fs) 2) (all-hidden? (cdr fs))))))
+(define found-symbols (->* (found-syntax names) names)
+  (lambda (fs out)
+    (if (null? fs) out (found-symbols (cdr fs) (symbols-onto (list (extract (car fs) 1)) out)))))
+(define held-sorted (->* (names item-names names names names) names)
+  (lambda (xs ns around macros out)
+    (if (null? xs)
+        out
+        (held-sorted (cdr xs) ns around macros
+                     (let ((x (car xs)))
+                       (if (if (name-in? x (extract ns 1))
+                               (not (name-in? x (extract ns 2)))
+                               (and (name-in? x around) (not (name-in? x macros))))
+                           (name-inserted x out)
+                           out))))))
+(define name-inserted (->* (symbol names) names)
+  (lambda (x ys)
+    (cond ((null? ys) (list x))
+          ((symbol=? x (car ys)) ys)
+          ((string<? (symbol->string x) (symbol->string (car ys))) (cons x ys))
+          (else (cons (car ys) (name-inserted x (cdr ys)))))))
+;; A module's frame's item, `(define frame (let ((%fr:x x) …) (module (define x %fr:x) …)))`, of
+;; values `held`, at form `f`'s place.
+(define frame-item (->* (symbol names syn) syn)
+  (lambda (frame held f)
+    (let* ((a (syn-start f)) (b (syn-end f)) (w (lambda ((n string)) (mk-symbol n a b))))
+      (mk-list (list (w "#%fx::define") (w (symbol->string frame))
+                     (mk-list (list (w "#%fx::let") (mk-list (frame-binds held a b) a b)
+                                    (mk-list (cons (w "#%fx::module") (frame-defs held a b)) a b))
+                              a b))
+               a b))))
+(define frame-binds (->* (names int int) syns-a)
+  (lambda (xs a b)
+    (if (null? xs)
+        nil
+        (let ((x (symbol->string (car xs))))
+          (cons (mk-list (list (mk-symbol (string-append "%fr:" x) a b) (mk-symbol x a b)) a b)
+                (frame-binds (cdr xs) a b))))))
+(define frame-defs (->* (names int int) syns-a)
+  (lambda (xs a b)
+    (if (null? xs)
+        nil
+        (let ((x (symbol->string (car xs))))
+          (cons (mk-list (list (mk-symbol "#%fx::define" a b) (mk-symbol x a b)
+                               (mk-symbol (string-append "%fr:" x) a b))
+                         a b)
+                (frame-defs (cdr xs) a b))))))
 ;; Of `ps`, those whose name `qs` has not.
 (define pairs-but (->* (pairs pairs) pairs)
   (lambda (ps qs)
@@ -467,9 +543,9 @@
              (let* ((w (program-scoped fail (s-item) (modules-made form (placed-none cands) #t) #t
                                        nil))
                     (tops (form-binders fail (extract w 1) form))
-                    (made (nested-each fail cands cands (extract w 2) tops top 0 nil)))
+                    (made (nested-each fail cands cands (extract w 2) tops top form 0 nil)))
                (list (modules-made form made #f))))))))
-(define-type placed-pairs (listof (tupleof int int pairs) acyclic))
+(define-type placed-pairs (listof (tupleof int int pairs syns-a) acyclic))
 ;; The place of a top-level `define`'s module, `form`'s, whose macros are `top`; else none.
 (define top-place (->* (syn pairs) (tupleof int int))
   (lambda (form top)
@@ -509,11 +585,11 @@
   (lambda (ms)
     (if (null? ms)
         nil
-        (cons (tuple (syn-start (car ms)) (syn-end (car ms)) (the pairs nil))
+        (cons (tuple (syn-start (car ms)) (syn-end (car ms)) (the pairs nil) (the syns-a nil))
               (placed-none (cdr ms))))))
 ;; `s`, each `module` `made` places in it its items made: if `probe`, its `define-syntax`es
 ;; `(%module-syntax x x)`, which bind no name, and the probe last; else its macros by the names its
-;; items have them by, `made`'s.
+;; items have them by, `made`'s, and its frame's item last, if any.
 (define modules-made (->* (syn placed-pairs bool) syn)
   (lambda (s made probe)
     (tagcase s
@@ -526,7 +602,8 @@
                                   (if probe
                                       (append (items-marked (cdr xs) (self-pairs (cdr xs)))
                                               (list (probe-item (car xs))))
-                                      (items-marked (cdr xs) (car ins))))))
+                                      (append (items-marked (cdr xs) (extract (car ins) 3))
+                                              (extract (car ins) 4))))))
                     (lst ys (syn-datums ys) a b x))
                   (lst xs (syn-datums xs) a b x)))))
       (dotted (items t d a b x)
@@ -538,11 +615,10 @@
 (define made-each (->* (syns-a placed-pairs bool) syns-a)
   (lambda (xs made probe)
     (if (null? xs) nil (cons (modules-made (car xs) made probe) (made-each (cdr xs) made probe)))))
-(define placed-of (->* (int int placed-pairs) (listof pairs acyclic))
+(define placed-of (->* (int int placed-pairs) placed-pairs)
   (lambda (a b made)
     (cond ((null? made) nil)
-          ((and (= a (extract (car made) 1)) (= b (extract (car made) 2)))
-           (list (extract (car made) 3)))
+          ((and (= a (extract (car made) 1)) (= b (extract (car made) 2))) (list (car made)))
           (else (placed-of a b (cdr made))))))
 ;; Each macro's name module items `xs` define, with itself.
 (define self-pairs (->* (syns-a) pairs)
@@ -581,27 +657,29 @@
         (append (tagcase (car as) (atm-lit (b d) (list b)) (else y nil)) (atms-binders (cdr as))))))
 ;; Each of `cs`, `all`'s, from the `k`th, its macros defined, onto `made`: what is bound around it
 ;; its probe's environment in `found` says, but `tops`, the form's own; those of the modules
-;; around it, `top`'s too, in force in its items.
-(define nested-each (->* (fails syns-a syns-a found (listof int acyclic) pairs int placed-pairs)
-                         placed-pairs)
-  (lambda (fail cs all found tops top k made)
+;; around it, `top`'s too, in force in its items; its frame's item, at form `form`'s place.
+(define nested-each
+  (->* (fails syns-a syns-a found (listof int acyclic) pairs syn int placed-pairs) placed-pairs)
+  (lambda (fail cs all found tops top form k made)
     (if (null? cs)
         made
         (let* ((m (car cs)) (a (syn-start m)) (b (syn-end m))
                (env (probe-env (syn-start (car (proper m))) found))
                (more (if (null? env)
-                         (tuple (the names nil) (the names nil) #t (extract (def-more-none) 4))
+                         (tuple (the names nil) (the names nil) #t (extract (def-more-none) 4) '-
+                                (the names nil))
                          (around-levels (env-levels (car env)) m tops (def-more-none))))
-               (more (tuple (append (pair-names top) (append (enclosing-names m all)
-                                                             (extract more 1)))
-                            (extract more 2) (extract more 3) (extract more 4)))
+               (macros (append (pair-names top) (enclosing-names m all)))
+               (more (tuple (append macros (extract more 1)) (extract more 2) (extract more 3)
+                            (extract more 4) (extract more 5) (extract more 6)))
                (items (cdr (proper m)))
                (r (module-defined! fail items (syntax-items items #f)
                                    (string-append "%syntax:m" (get form-key) "." (int->string k))
-                                   '- more (append (enclosing-pairs a b made) top))))
+                                   '- more (append (enclosing-pairs a b made) top)
+                                   (tuple macros m form))))
           (begin (set module-scopes (cons (tuple a b (extract r 1)) (get module-scopes)))
-                 (nested-each fail (cdr cs) all found tops top (+ k 1)
-                              (cons (tuple a b (extract r 1)) made)))))))
+                 (nested-each fail (cdr cs) all found tops top form (+ k 1)
+                              (cons (tuple a b (extract r 1) (extract r 3)) made)))))))
 ;; The environment of the probe of the module whose head starts at `a`, in a list of one.
 (define probe-env (->* (int found) (listof env acyclic))
   (lambda (a fs)
@@ -629,7 +707,8 @@
             (lv-shape (n)
               (if (within-syn? (node-syn n) m)
                   out
-                  (tuple (extract out 1) (extract out 2) #t (extract out 4))))
+                  (tuple (extract out 1) (extract out 2) #t (extract out 4) (extract out 5)
+                         (extract out 6))))
             (else y out))))))
 (define around-atms (->* (atms syn (listof int acyclic) def-more) def-more)
   (lambda (as m tops out)
@@ -643,9 +722,9 @@
                 (k-binder (n e)
                   (cond ((or (within-syn? (node-syn b) m) (int-member? b tops)) out)
                         (d (tuple (extract out 1) (cons n (extract out 2)) (extract out 3)
-                                  (extract out 4)))
+                                  (extract out 4) (extract out 5) (extract out 6)))
                         (else (tuple (cons n (extract out 1)) (extract out 2) (extract out 3)
-                                     (extract out 4)))))
+                                     (extract out 4) (extract out 5) (extract out 6)))))
                 (else y out)))
             (else y out))))))
 (define int-member? (->* (int (listof int acyclic)) bool)

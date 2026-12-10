@@ -164,9 +164,12 @@ impl Checker {
     /// Module type `t` without what `(hide item …)` hid (`TODO.md` §69):
     /// each name a `%hidden:name` type marks (the parser's, or `included`'s
     /// for a hidden `include`), the markers too. A hidden abstract type an
-    /// exported type mentions is refused, for now (the user's, 2026-10-09);
-    /// a hidden abbreviation is in what it abbreviates already. Made of
-    /// the values left by position (a reshape, on any it has).
+    /// exported type mentions is refused, for now (the user's, 2026-10-09),
+    /// but one its frame's does (`%frame:…`, `TODO.md` §341, C's rest, step
+    /// 3), kept unnamed, `%hidden:t`, as `restrict` keeps one: abstract,
+    /// the existential's (the user's, 2026-12-10); a hidden abbreviation is
+    /// in what it abbreviates already. Made of the values left by position
+    /// (a reshape, on any it has).
     fn hiding(&mut self, e: ExpId, span: Span, t: TyId) -> R<TyId> {
         let Ty::Module { abs, descs, vals } = self.arena.get(t).clone() else {
             return Ok(t);
@@ -186,7 +189,7 @@ impl Checker {
         let shown = |_: &Self, n: Sym| !hidden.contains(&n);
         let shown_val = |_: &Self, n: Sym| !hidden_vals.contains(&n);
         let marker = |c: &Self, n: Sym| c.interner.name(n).starts_with("%hidden:") || c.interner.name(n).starts_with("%hiddenv:");
-        let (kept_abs, gone): (Vec<(Sym, DVar)>, Vec<(Sym, DVar)>) = abs.into_iter().partition(|(n, _)| shown(self, *n));
+        let gone: Vec<(Sym, DVar)> = abs.iter().filter(|(n, _)| !shown(self, *n)).copied().collect();
         let descs: Vec<(Sym, TyId)> = descs.into_iter().filter(|(n, _)| !marker(self, *n) && shown(self, *n)).collect();
         let at: Vec<Pick> = self.facts.reshaped.get(&e).cloned().unwrap_or_else(|| (0..vals.len()).map(Pick::Value).collect());
         let (mut out, mut path) = (Vec::new(), Vec::new());
@@ -196,10 +199,24 @@ impl Checker {
                 path.push(p);
             }
         }
+        let framed = |c: &Self, n: Sym| c.interner.name(n).starts_with("%frame:");
         for (n, t) in out.iter().chain(&descs) {
+            if framed(self, *n) {
+                continue;
+            }
             if let Some((h, _)) = gone.iter().find(|(_, v)| self.mentions_var(*t, *v)) {
                 let (n, h) = (self.interner.name(*n), self.interner.name(*h));
                 return Err(FxError::at(span, format!("`{n}`'s type mentions `{h}`, which is hidden in this module: show `{h}`, or hide `{n}` as well")));
+            }
+        }
+        let frames: Vec<TyId> = out.iter().filter(|(n, _)| framed(self, *n)).map(|(_, t)| *t).collect();
+        let mut kept_abs = Vec::new();
+        for (n, v) in abs {
+            if shown(self, n) {
+                kept_abs.push((n, v));
+            } else if frames.iter().any(|t| self.mentions_var(*t, v)) {
+                let hidden = format!("%hidden:{}", self.interner.name(n));
+                kept_abs.push((self.interner.intern(&hidden), v));
             }
         }
         if path.iter().enumerate().any(|(i, p)| *p != Pick::Value(i)) || path.len() != vals.len() {

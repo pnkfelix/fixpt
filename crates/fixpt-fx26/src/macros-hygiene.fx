@@ -111,7 +111,7 @@
                           ;; Every binder nearer than the one meant: a top-level module's
                           ;; macro's item of the module's, the item's (kind 5).
                           (within
-                           (let ((cs (captors-but (string->symbol base) d h env top)))
+                           (let ((cs (captors-but (string->symbol base) d h env top x)))
                              (tuple parts (captors-noted fail cs top base #f (node-syn at) x
                                                          (extract out 2)))))
                           ;; Through the path a `module`'s macro's use came by.
@@ -169,20 +169,82 @@
                            s)
                   nil))
           (else cs))))
-;; Whether alias `base` names a value a top-level module shows, its macro's
-;; `h` used where the module is opened (kind 4): `(with name base)`.
+;; Whether alias `base` names a value a module shows, or its frame holds, its macro's `h` used
+;; where the module is opened (kind 4): `(with name base)`, `(with (with name frame) base)`.
 (define member-named? (->* (string int bool def-env) bool)
   (lambda (base free d h)
     (and (= (extract h 1) 4) (not d) (or (= free 0) (= free 3))
-         (name-in? (string->symbol base) (extract h 3)))))
-;; Every binder of `n` in `env` but, where `n` is an item of the module whose macro's `h` is used
-;; in its items (kind 5), the item's: the outermost but those of `top`.
-(define captors-but (->* (symbol bool def-env env ints) ints)
-  (lambda (n d h env top)
+         (or (name-in? (string->symbol base) (extract h 3))
+             (name-in? (string->symbol base) (extract (extract h 8) 6))))))
+;; The frame `base` is reached through, `h`'s, in a list of one; none if the module shows it.
+(define framed-by (->* (string def-env) names)
+  (lambda (base h)
+    (if (name-in? (string->symbol base) (extract (extract h 8) 6))
+        (list (extract (extract h 8) 5))
+        nil)))
+;; Every binder of `n` in `env` but, where the module whose macro's `h` is used in its items (kind
+;; 5) is in form `x`, the one `n` means where the macro is defined (`inside_meant`).
+(define captors-but (->* (symbol bool def-env env ints syn) ints)
+  (lambda (n d h env top x)
     (let ((cs (captors-from n d env 0 nil)))
-      (if (and (= (extract h 1) 5) (name-in? n (extract h 3)))
-          (ints-but (outermost-of n d env 0 top -1) cs)
+      (if (= (extract h 1) 5)
+          (let* ((o (extract (extract h 8) 4))
+                 (ms (module-addr x (extract o 1) (extract o 2) nil)))
+            (if (null? ms)
+                cs
+                (ints-but (meant-from n d env (extract (car ms) 1) (extract (car ms) 2) 0) cs)))
           cs))))
+;; The binder `n` means in `env`, from its `from`th level, in the items of module `m` at path
+;; `mp`: the innermost of the module's items or around the module; -1 if none.
+(define meant-from (->* (symbol bool env addr syn int) int)
+  (lambda (n d env mp m from)
+    (let ((l (env-lookup env n d from binder-name)))
+      (case (extract l 1)
+        ((0) (let ((p (reverse (node-path (extract l 2)))))
+               (if (or (not (addr-prefix? mp p)) (own-item? m (list-tail-of p (addr-len mp 0))))
+                   (extract l 2)
+                   (meant-from n d env mp m (extract l 3)))))
+        ((1) (meant-from n d env mp m (extract l 3)))
+        (else -1)))))
+(define addr-prefix? (->* (addr addr) bool)
+  (lambda (p q)
+    (or (null? p) (and (not (null? q)) (eq? (car p) (car q)) (addr-prefix? (cdr p) (cdr q))))))
+(define addr-len (->* (addr int) int)
+  (lambda (p k) (if (null? p) k (addr-len (cdr p) (+ k 1)))))
+;; The `module` at `a`..`b` in `s`, its path from it, `rev` reversed, and itself, in a list of one.
+(define module-addr (->* (syn int int addr) (listof (tupleof addr syn) acyclic))
+  (lambda (s a b rev)
+    (tagcase s
+      (lst (items d a2 b2 y)
+        (if (and (= a2 a) (= b2 b) (string=? (head-name-of s) "module"))
+            (list (tuple (reverse rev) s))
+            (module-addr-each items a b rev)))
+      (dotted (items t d a2 b2 y) (module-addr-each items a b rev))
+      (else y nil))))
+(define module-addr-each (->* (syns-a int int addr) (listof (tupleof addr syn) acyclic))
+  (lambda (xs a b rev)
+    (if (null? xs)
+        nil
+        (let ((r (module-addr (car xs) a b (cons #t rev))))
+          (if (null? r) (module-addr-each (cdr xs) a b (cons #f rev)) r)))))
+;; Whether path `p`, from module `s`, outermost step first, is the name one of its items binds, a
+;; `hide`'s within (`hygiene.rs`'s `own_item`).
+(define own-item? (->* (syn addr) bool)
+  (lambda (s p)
+    (let ((items (tagcase s (lst (xs d a b y) xs) (else y nil))) (k (cdrs-of p 0)))
+      (if (or (= k 0) (null? (list-tail-of p k)) (>= k (len items)))
+          #f
+          (let* ((next (nth items k)) (rest (list-tail-of p (+ k 1))) (j (cdrs-of rest 0))
+                 (h0 (head-name-of next))
+                 (h (if (and (> (string-length h0) 6) (string=? (substring h0 0 6) "#%fx::"))
+                        (substring h0 6 (string-length h0))
+                        h0)))
+            (cond ((string=? h "hide") (own-item? next rest))
+                  ((or (string=? h "define") (string=? h "define*"))
+                   (and (= j 1) (= (addr-len rest 0) 2)))
+                  ((string=? h "define-rec")
+                   (and (>= j 1) (= (addr-len rest 0) (+ j 2)) (car (list-tail-of rest (+ j 1)))))
+                  (else #t)))))))
 (define ints-but (->* (int ints) ints)
   (lambda (k ks)
     (cond ((null? ks) nil) ((= k (car ks)) (cdr ks)) (else (cons (car ks) (ints-but k (cdr ks)))))))
@@ -193,14 +255,6 @@
         out
         (captors-noted fail (cdr cs) top base inst s x
                        (captor-noted fail (car cs) top base inst s x out)))))
-(define outermost-of (->* (symbol bool env int ints int) int)
-  (lambda (n d env from top found)
-    (let ((l (env-lookup env n d from binder-name)))
-      (case (extract l 1)
-        ((0) (outermost-of n d env (extract l 3) top
-                           (if (int-in? (extract l 2) top) found (extract l 2))))
-        ((1) (outermost-of n d env (extract l 3) top found))
-        (else found)))))
 ;; The binders at a use that would capture the instance `h` names (kind 3):
 ;; a path's first name's (`module-root`).
 (define inst-captors (->* (def-env env) ints)
@@ -401,13 +455,18 @@
                        (refused (string-append "where the module is opened by an expression no "
                                                "name holds: not yet, bind the module to a name "
                                                "and open that"))
-                       (mk-list (list (mk-symbol "with" a b) (opened-path (opened-names h) a b)
+                       (mk-list (list (mk-symbol "with" a b)
+                                      (opened-path (append (opened-names h) (framed-by base h))
+                                                   a b)
                                       (mk-symbol base a b))
                                 a b)))
                   ((member-named? base free d h)
                    (if (symbol=? (extract h 2) '-)
                        (refused "where its use came by no module opened: not yet")
-                       (with-of m)))
+                       (mk-list (list (mk-symbol "with" a b)
+                                      (path-from (module-named m a b) (framed-by base h) a b)
+                                      (mk-symbol base a b))
+                                a b)))
                   ((= free 2) (mk-symbol base a b))
                   ((and (not d) (name-in? x (extract h 6)))
                    (begin (fail-at fail (string-append "`" base "`, which a macro of a `module` "

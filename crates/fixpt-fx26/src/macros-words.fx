@@ -263,10 +263,11 @@
           i))))
 ;; A `module`'s macro's used where its module is opened (`hygiene.rs`'s `DefEnv::Module`'s rest):
 ;; the names bound around the module, values' and descriptions', which it may not name there;
-;; whether a module opened around it may give any; the path its use came by.
-(define-type def-more (tupleof names names bool opened))
+;; whether a module opened around it may give any; the path its use came by (in its items, kind 5,
+;; the module's place); its frame's name, `-` if none, and the values it holds (C's rest, step 3).
+(define-type def-more (tupleof names names bool opened symbol names))
 (define def-more-none (->* () def-more)
-  (lambda () (tuple (the names nil) (the names nil) #f (opened-none))))
+  (lambda () (tuple (the names nil) (the names nil) #f (opened-none) '- (the names nil))))
 ;; The type of `macros-nodes.fx`'s `def-env`, which a tuple's type is.
 (define-type def-env-w
   (tupleof int symbol names (listof (tupleof symbol symbol) acyclic) symbol names names def-more))
@@ -280,7 +281,7 @@
           (tuple 4 (extract h 2) (extract h 3) (extract h 4) (extract h 5) (extract h 6)
                  (extract h 7)
                  (tuple (extract m 1) (extract m 2) (extract m 3)
-                        (if (null? o) (opened-none) (car o))))))))
+                        (if (null? o) (opened-none) (car o)) (extract m 5) (extract m 6)))))))
 ;; The scopes of `module-scopes` around `s`, a list the program wrote, innermost first.
 (define scopes-around (->* (syn) (listof (tupleof int int (listof (tupleof symbol symbol) acyclic))
                                          acyclic))

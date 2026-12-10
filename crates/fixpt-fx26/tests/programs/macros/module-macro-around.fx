@@ -1,7 +1,7 @@
-;; ! `a`, which a macro of a `module` names, is bound around the module: not yet where the macro is used outside it
-;; A `module`'s macro whose template names what is bound around the module, a `lambda`'s
-;; parameter, used where its module is opened (`TODO.md` §341, C's rest, step 2): a slot of the
-;; module's frame, not yet. In its items it is the parameter.
+;; => (3 3)
+;; A `module`'s macro whose template names what is bound around the module, a `lambda`'s parameter
+;; (`TODO.md` §341, C's rest, steps 2 and 3): in its items, the parameter; where its module is
+;; opened, the parameter's value when the module was made, through the module's frame.
 (define mk (lambda ((a int))
   (module
     (define-syntax geta (syntax-rules ((_) a)))

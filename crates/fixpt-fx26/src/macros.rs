@@ -2311,26 +2311,29 @@ impl Macros {
             return Err(FxError::at(found[0].0.at(), "a `module`'s `define-syntax` in a module file's item: not yet, only in a program"));
         }
         let tag = format!("m{}", self.withs.form_key);
-        self.module_macros_defined(form.at(), items, &found, &tag, Some(name), (Rc::default(), false), None, interner).map(Some)
+        self.module_macros_defined((form.at(), m.at()), items, &found, &tag, Some(name), (Rc::default(), HashSet::default(), false), None, interner).map(Some)
     }
 
     /// The macros of a module of items `items`, the `define-syntax`es
-    /// among them `found`, at `at`, each defined twice, `%syntax:tag.in:x`
+    /// among them `found`, of a form at `at`, the module at `place`, each defined twice, `%syntax:tag.in:x`
     /// and `%syntax:tag:x` (`module_syntax_defined`): where the module is
     /// opened, the module's names reached through the path a use came by,
     /// or else the global `name` (`DefEnv::Module`), a name bound around
-    /// the module, `around`, refused there, or any if `around_unknown`.
+    /// the module, `around`, there through its frame, a value its macros'
+    /// text names (`module_frame`), but a macro's of a module around it,
+    /// `around_macros`, refused, as is any if `around_unknown`.
     /// In its items, a template's use of a macro of a module around it,
     /// `enclosing`, that one's as those items have it.
     #[allow(clippy::too_many_arguments)]
-    fn module_macros_defined(&mut self, at: At, items: &[Syn], found: &[(Syn, bool)], tag: &str, name: Option<Sym>, (around, around_unknown): (Rc<HashSet<(Sym, Ns)>>, bool), enclosing: Option<&HashMap<Sym, Sym>>, interner: &mut Interner) -> R<ModuleSyntax> {
+    fn module_macros_defined(&mut self, (at, place): (At, At), items: &[Syn], found: &[(Syn, bool)], tag: &str, name: Option<Sym>, (around, around_macros, around_unknown): (Rc<HashSet<(Sym, Ns)>>, HashSet<Sym>, bool), enclosing: Option<&HashMap<Sym, Sym>>, interner: &mut Interner) -> R<ModuleSyntax> {
         self.ensure_kernel(interner)?;
         let (mut values, mut shown, mut descs) = (HashSet::default(), HashSet::default(), HashSet::default());
         module_item_names(items, false, interner, &mut values, &mut shown, &mut descs);
+        let (frame, frame_item) = module_frame(at, found, tag, (&values, &shown), (&around, &around_macros), interner);
         let values = Rc::new(values);
-        let inside_env = hygiene::DefEnv::ModuleInside { items: values.clone() };
+        let inside_env = hygiene::DefEnv::ModuleInside { place };
         let tag_sym = interner.intern(tag);
-        let outside_env = hygiene::DefEnv::Module { name, tag: tag_sym, items: values.clone(), shown: Rc::new(shown), descs: Rc::new(descs), around, around_unknown, opened: None };
+        let outside_env = hygiene::DefEnv::Module { name, tag: tag_sym, items: values.clone(), shown: Rc::new(shown), descs: Rc::new(descs), around, around_unknown, opened: None, frame };
         let (mut inside, mut outside): (HashMap<Sym, Sym>, Vec<(Sym, Sym)>) = (HashMap::default(), Vec::new());
         // Each macro's names, ahead, which a template may name before it
         // is defined.
@@ -2454,7 +2457,7 @@ impl Macros {
         for (n, i) in &inside {
             self.withs.module_outside.insert(*i, made.get(n).copied());
         }
-        Ok(ModuleSyntax { inside: Rc::new(inside), outside })
+        Ok(ModuleSyntax { inside: Rc::new(inside), outside, frame: frame_item })
     }
 
     /// Program's top-level form `form`, each `module` in it a program wrote
@@ -2500,7 +2503,7 @@ impl Macros {
             Some(std::iter::once(items[0]).chain(marked).chain(std::iter::once(item)).collect())
         });
         let top_names: Vec<Sym> = top.map(|t| t.inside.keys().copied().collect()).unwrap_or_default();
-        let mut arounds: Vec<(HashSet<(Sym, Ns)>, bool)> = Vec::new();
+        let mut arounds: Vec<(HashSet<(Sym, Ns)>, HashSet<Sym>, bool)> = Vec::new();
         {
             let none = HashMap::default();
             let (a, root, found, _) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), &probed, true, &HashSet::default())?;
@@ -2551,19 +2554,22 @@ impl Macros {
                     }
                 }
                 // The macros of the modules around it.
+                let mut macros: HashSet<Sym> = HashSet::default();
                 for (q2, s2) in &cands {
                     if q2 != q && q.starts_with(*q2) {
-                        around.extend(syntax_names(s2, interner).into_iter().map(|n| (n, Ns::Value)));
+                        macros.extend(syntax_names(s2, interner));
                     }
                 }
                 if skip.is_some_and(|t| q.starts_with(t)) {
-                    around.extend(top_names.iter().map(|n| (*n, Ns::Value)));
+                    macros.extend(top_names.iter().copied());
                 }
-                arounds.push((around, unknown));
+                around.extend(macros.iter().map(|n| (*n, Ns::Value)));
+                arounds.push((around, macros, unknown));
             }
         }
         let mut made: HashMap<Path, Rc<HashMap<Sym, Sym>>> = HashMap::default();
-        for (k, ((q, m), (around, unknown))) in cands.iter().zip(arounds).enumerate() {
+        let mut frames: HashMap<Path, Syn> = HashMap::default();
+        for (k, ((q, m), (around, macros, unknown))) in cands.iter().zip(arounds).enumerate() {
             let listed = m.list().unwrap_or_default();
             let mut found = Vec::new();
             module_syntax_items(&listed[1..], false, interner, &mut found);
@@ -2577,11 +2583,12 @@ impl Macros {
                 }
             }
             let tag = format!("m{}.{k}", self.withs.form_key);
-            let ms = self.module_macros_defined(form.at(), &listed[1..], &found, &tag, None, (Rc::new(around), unknown), Some(&enclosing), interner)?;
+            let ms = self.module_macros_defined((form.at(), m.at()), &listed[1..], &found, &tag, None, (Rc::new(around), macros, unknown), Some(&enclosing), interner)?;
             self.withs.module_scopes.insert(m.at(), ms.inside.clone());
             made.insert(*q, ms.inside);
+            frames.extend(ms.frame.map(|f| (*q, f)));
         }
-        Ok(rebuilt(form, Path::ROOT, interner, &mut |p, items, interner| made.get(&p).map(|m| std::iter::once(items[0]).chain(module_items_marked(&items[1..], m, interner)).collect())))
+        Ok(rebuilt(form, Path::ROOT, interner, &mut |p, items, interner| made.get(&p).map(|m| std::iter::once(items[0]).chain(module_items_marked(&items[1..], m, interner)).chain(frames.get(&p).copied()).collect())))
     }
 
     /// `out`, a form `modules_syntax_nested` read, expanded: each of its
@@ -3320,7 +3327,7 @@ impl Macros {
         let top = self.module_syntax_defined(form, interner)?;
         let nested = self.modules_syntax_nested(form, top.as_ref(), interner)?;
         if let Some(ms) = top {
-            let form = module_syntax_marked(&nested, &ms.inside, interner);
+            let form = module_syntax_marked(&nested, &ms.inside, ms.frame.as_ref(), interner);
             let was = self.withs.given_around.replace(ms.inside.clone());
             let r = self.expand(&form, interner);
             self.withs.given_around.replace(was);
@@ -6632,6 +6639,49 @@ struct Written {
 pub(crate) struct ModuleSyntax {
     pub(crate) inside: Rc<HashMap<Sym, Sym>>,
     pub(crate) outside: Vec<(Sym, Sym)>,
+    /// Its frame's item, put last in its items, if it has one.
+    pub(crate) frame: Option<Syn>,
+}
+
+/// The frame of a module of macros `found`, at `at`, of tag `tag`, whose
+/// items define values `values`, `shown` those not hidden, bound where
+/// `around` is, those macros' names `around_macros` (`TODO.md` §341, C's
+/// rest, step 3): the values its macros' text names that it hides, or
+/// that are bound around it, not its own, as `Frame`, and as its item,
+/// `(define %frame:tag (let ((%fr:x x) …) (module (define x %fr:x) …)))`,
+/// in name order: none if no such value, or if every macro is hidden. Each is so the module's when it
+/// is made, which never changes, as no variable does.
+fn module_frame(at: At, found: &[(Syn, bool)], tag: &str, (values, shown): (&HashSet<Sym>, &HashSet<Sym>), (around, around_macros): (&HashSet<(Sym, Ns)>, &HashSet<Sym>), interner: &mut Interner) -> (Frame, Option<Syn>) {
+    fn names(s: &Syn, out: &mut HashSet<Sym>) {
+        match s.view() {
+            V::Symbol(n) => _ = out.insert(n),
+            V::List { items, tail } => items.iter().chain(tail.as_ref()).for_each(|i| names(i, out)),
+            V::Vector(items) => items.iter().for_each(|i| names(i, out)),
+            _ => {}
+        }
+    }
+    // None if no macro is used where the module is opened.
+    if found.iter().all(|(_, hidden)| *hidden) {
+        return (None, None);
+    }
+    let mut text = HashSet::default();
+    found.iter().for_each(|(i, _)| names(i, &mut text));
+    let mut held: Vec<Sym> = text.into_iter().filter(|n| if values.contains(n) { !shown.contains(n) } else { around.contains(&(*n, Ns::Value)) && !around_macros.contains(n) }).collect();
+    if held.is_empty() {
+        return (None, None);
+    }
+    held.sort_by(|a, b| interner.name(*a).cmp(interner.name(*b)));
+    let name = interner.intern(&format!("%frame:{tag}"));
+    let w = |n: &str, interner: &mut Interner| Syn::named(at, n, interner);
+    let (mut binds, mut defs) = (Vec::new(), vec![w("#%fx::module", interner)]);
+    for x in &held {
+        let fr = format!("%fr:{}", interner.name(*x));
+        binds.push(Syn::lst(at, vec![w(&fr, interner), Syn::symbol(at, *x, interner)]));
+        defs.push(Syn::lst(at, vec![w("#%fx::define", interner), Syn::symbol(at, *x, interner), w(&fr, interner)]));
+    }
+    let made = Syn::lst(at, vec![w("#%fx::let", interner), Syn::lst(at, binds), Syn::lst(at, defs)]);
+    let item = Syn::lst(at, vec![w("#%fx::define", interner), Syn::symbol(at, name, interner), made]);
+    (Some(Rc::new(FrameOf { name, values: held.into_iter().collect(), descs: HashSet::default() })), Some(item))
 }
 
 /// The head of list `s`, if a name.
@@ -6685,11 +6735,13 @@ fn module_item_names(items: &[Syn], hidden: bool, interner: &Interner, values: &
 /// Form `form`, `(define name (module item …))`, its module's each
 /// `define-syntax` and `define-syntax-rec` made its names' `(%module-syntax
 /// name made)`, `made` the name its items have its macro by: binding no
-/// name, which a walk would read as a value's.
-fn module_syntax_marked(form: &Syn, made: &HashMap<Sym, Sym>, interner: &mut Interner) -> Syn {
+/// name, which a walk would read as a value's; its frame's item, `frame`,
+/// put last.
+fn module_syntax_marked(form: &Syn, made: &HashMap<Sym, Sym>, frame: Option<&Syn>, interner: &mut Interner) -> Syn {
     let listed = form.list().unwrap_or_default();
     let mlisted = listed[2].list().unwrap_or_default();
-    let items = module_items_marked(&mlisted[1..], made, interner);
+    let mut items = module_items_marked(&mlisted[1..], made, interner);
+    items.extend(frame.copied());
     let module = Syn::lst(listed[2].at(), std::iter::once(mlisted[0].clone()).chain(items).collect());
     Syn::lst(form.at(), vec![listed[0].clone(), listed[1].clone(), module])
 }

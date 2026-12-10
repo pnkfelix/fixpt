@@ -1,6 +1,6 @@
-;; ! `k`, which a macro of a `module` names, is hidden in that module: not where the macro is used outside it
-;; A `module`'s macro used where the module is opened names what the
-;; module gives (`TODO.md` §341, 5, C): not a value it hides.
+;; => (22 22)
+;; A `module`'s macro used where the module is opened, its template naming a value the module hides
+;; (`TODO.md` §341, 5, C; C's rest, step 3): that value, through the module's frame.
 (define m (module
   (hide (define k int 10))
   (define-syntax twice (syntax-rules ((_ e) (* 2 (+ e k)))))
