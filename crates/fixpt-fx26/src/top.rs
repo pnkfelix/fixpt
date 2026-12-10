@@ -1634,6 +1634,16 @@ impl Checker {
                 && self.macros.file_gives_macros(&crate::macros::shapes::load_key(self.base_dir.as_deref(), &path, false).1)
             {
                 self.import_file_macros(&f, lib, None)?;
+            } else if let Some([h, lib]) = f.list().as_deref()
+                && h.sym().is_some_and(|h| self.interner.name(h) == "include")
+                && let Some(lib) = lib.sym()
+                && !self.load_defs.contains_key(&lib)
+                && !self.macros.withs.shapes.macro_names.is_empty()
+            {
+                // Of a module of the program's that gives macros, by the
+                // shapes of the forms before.
+                self.shapes_ahead(&out);
+                self.macros.module_macros_included(lib);
             }
             // `(import-with-syntax lib)`: the file's macros defined, and the
             // rest of what it gives as `(include lib)` gives it.

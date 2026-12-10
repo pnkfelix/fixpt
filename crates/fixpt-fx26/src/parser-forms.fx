@@ -733,6 +733,20 @@
                #t)
               (else #f))))
       (else y #t))))
+;; Of a module's item `f`: 1 if a top-level module's macro's, `(%module-syntax name made)`,
+;; which its shape reads (`macros.rs`'s `module_syntax_written`); 2 if a `define-syntax`, which
+;; only such a module has, there; else 0.
+(define syntax-item (->* (syn) int)
+  (lambda (f)
+    (tagcase f
+      (lst (xs d a b xpn)
+        (if (null? xs)
+            0
+            (case (syn-head (car xs))
+              ((%module-syntax) 1)
+              ((define-syntax define-syntax-rec) 2)
+              (else 0))))
+      (else y 0))))
 ;; How many expressions among the items of the module being read have been
 ;; made hidden definitions.
 (define run-count (ref int rs) (new 0))

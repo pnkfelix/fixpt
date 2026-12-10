@@ -45,13 +45,12 @@
     (cond ((null? ms) nil)
           ((symbol=? n (extract (car ms) 1)) (list (car ms)))
           (else (member-of n (cdr ms))))))
-;; Members by name, for as many as the top level has (`top-vals`): a tree
-;; by each name's hash (`symbol-name-hash`, FNV-1a, so as deep as a
-;; tree of random keys), a name of the same hash as a node's but another
-;; to its right; persistent, so that each form's reading state keeps the
-;; top level's as they were (`shapes-after!`) for nothing. Added and found
-;; in the tree's depth, where a list of them was copied whole for each name
-;; added (`with-member`) and walked for each found (`member-of`).
+;; Members by name, for as many as the top level has (`top-vals`): a tree by each name's hash
+;; (`symbol-name-hash`, FNV-1a, so as deep as a tree of random keys), a name of the same hash as a
+;; node's but another to its right; persistent, so that each form's reading state keeps the top
+;; level's as they were (`shapes-after!`) for nothing. Added and found in the tree's depth, where a
+;; list of them was copied whole for each name added (`with-member`) and walked for each found
+;; (`member-of`).
 (define-datatype name-tree (nm-leaf) (nm-node int symbol shapes name-tree name-tree))
 ;; Member `n` of `t`, in a list of one, as `member-of` gives it.
 (define names-find (->* (symbol name-tree) (listof (tupleof symbol shapes) acyclic))
@@ -64,8 +63,7 @@
               ((and (= h k) (symbol=? n m)) (list (tuple m s)))
               (else (names-find-hashed n h r))))
       (else y nil))))
-;; `t` with `n` (its shape `s`) in its place, a later one of a name in its
-;; place.
+;; `t` with `n` (its shape `s`) in its place, a later one of a name in its place.
 (define names-with (->* (name-tree symbol shapes) name-tree)
   (lambda (t n s) (names-with-hashed t n (symbol-name-hash n) s)))
 (define names-with-hashed (->* (name-tree symbol int shapes) name-tree)
@@ -113,8 +111,7 @@
   (lambda (xs) (cond ((null? xs) -1) ((null? (cdr xs)) (car xs)) (else (last-int (cdr xs))))))
 (define int-at (->* ((listof int acyclic) int) int)
   (lambda (xs k) (cond ((null? xs) -1) ((= k 0) (car xs)) (else (int-at (cdr xs) (- k 1))))))
-;; `ms` with `n` (its shape `s`) in its place, a later one of a name in its
-;; place.
+;; `ms` with `n` (its shape `s`) in its place, a later one of a name in its place.
 (define with-member (->* (members symbol shapes) members)
   (lambda (ms n s) (append (without-member ms n) (the members (list (tuple n s))))))
 (define without-member (->* (members symbol) members)
@@ -210,8 +207,7 @@
 (define inputs-at (ref (listof int acyclic) rs) (new nil))
 (define load-input-at? (->* (int) bool)
   (lambda (a) (int-in? a (get inputs-at))))
-;; The program's top level and files forgotten, for another; its files
-;; `fs`.
+;; The program's top level and files forgotten, for another; its files `fs`.
 (define shapes-reset! (->* (loaded-files) unit)
   (lambda (fs)
     (begin (set top-vals (nm-leaf)) (set top-descs (nm-leaf)) (set file-shapes nil)
@@ -223,10 +219,9 @@
 
 ;;; ------------------------------------------------------------ one walk's shapes
 
-;; The walk's: each node's environment if the walk found it (its tree:
-;; `macros-tree.fx`); each node's shape as an expression and as a type, once
-;; found (0 not yet, 1 being found, 2 found); what each module, by its
-;; expression's node, was asked; and whether each node is in a module an
+;; The walk's: each node's environment if the walk found it (its tree: `macros-tree.fx`); each
+;; node's shape as an expression and as a type, once found (0 not yet, 1 being found, 2 found); what
+;; each module, by its expression's node, was asked; and whether each node is in a module an
 ;; `include` includes.
 (define envs (ref (arrayof env rs) rs) (new (make-array 1 env-empty)))
 (define exp-state (ref (arrayof int rs) rs) (new (make-array 1 0)))
@@ -248,8 +243,7 @@
 (define given-done (ref (arrayof bool rs) rs) (new (make-array 1 #f)))
 (define given-vals (ref (arrayof name-tree rs) rs) (new (make-array 1 (nm-leaf))))
 (define given-descs (ref (arrayof name-tree rs) rs) (new (make-array 1 (nm-leaf))))
-;; The walk of form `form`'s state made, its root `root`, what it found
-;; `found`.
+;; The walk of form `form`'s state made, its root `root`, what it found `found`.
 (define shaper-begin! (->* (int found) unit)
   (lambda (root found)
     (let ((n (get nnodes)))
@@ -316,10 +310,9 @@
 (define head-is? (->* (syn symbol) bool) (lambda (s n) (symbol=? (head-sym s) n)))
 ;;; ------------------------------------------------------------ where a value comes from
 
-;; Where binder `b`'s value comes from (`macros/shapes.rs`'s `Source`): the
-;; expression bound (0), a type declared (1), a member of the module at a
-;; node (2, its name), the `k`th parameter of the procedure type a name
-;; names (3), parameter `i` of the function given as argument `k` to the
+;; Where binder `b`'s value comes from (`macros/shapes.rs`'s `Source`): the expression bound (0), a
+;; type declared (1), a member of the module at a node (2, its name), the `k`th parameter of the
+;; procedure type a name names (3), parameter `i` of the function given as argument `k` to the
 ;; operator at a node (4); none (-1).
 (define-type source (tupleof int int int int symbol))
 (define no-source source (tuple -1 0 0 0 '-))
@@ -368,9 +361,8 @@
                   (tuple 1 second 0 0 '-))
                  (else no-source))))
         (else no-source)))))
-;; The `k`th parameter of lambda `f` as the type it is declared at writes
-;; it: a typed `define`'s or a `the`'s, through `plambda`s, in a `subr` or
-;; `->` under `poly`s and `allof`s.
+;; The `k`th parameter of lambda `f` as the type it is declared at writes it: a typed `define`'s or
+;; a `the`'s, through `plambda`s, in a `subr` or `->` under `poly`s and `allof`s.
 (define declared-param (->* (int int) source)
   (lambda (f k)
     (let ((t (declared-type f)))
@@ -703,15 +695,30 @@
                       (k-binder (n d) (binder-shape fail p))
                       (else y (ty-shape fail (elem p 1))))))
               (map-shapes fail (cdr ps))))))
-;; The shape of the module whose items are the nodes `items`: the names each
-;; exports, but a `module-parameters`'; without what a `hide` holds or
-;; gives, though the module define it too.
-;; Each item's members gathered onto `vs`, `ds` (and what a `hide` holds,
-;; onto `hvs`, `hds`), the last first, so that gathering copies nothing;
-;; at the end each name once, where its last definition puts it
-;; (`members-latest`), as `with-member` one at a time would have it.
+;; The shape of the module whose items are the nodes `items`: the names each exports, but a
+;; `module-parameters`'; without what a `hide` holds or gives, though the module define it too. Each
+;; item's members gathered onto `vs`, `ds` (and what a `hide` holds, onto `hvs`, `hds`), the last
+;; first, so that gathering copies nothing; at the end each name once, where its last definition
+;; puts it (`members-latest`), as `with-member` one at a time would have it.
 (define module-shape (->* (fails (listof int acyclic)) shapes)
-  (lambda (fail items) (module-from fail items nil nil nil nil)))
+  (lambda (fail items)
+    (let ((s (module-from fail items nil nil nil nil)) (ms (syntax-members items)))
+      (if (or (null? s) (null? ms))
+          s
+          (tagcase (car s) (sh-module (vs ds n) (one (sh-module vs ds ms))) (else y s))))))
+;; A top-level module's macros, its items `items`' `(%module-syntax name made)`s
+;; (`macros.rs`'s `module_syntax_written`).
+(define syntax-members (->* ((listof int acyclic)) macro-members)
+  (lambda (items)
+    (if (null? items)
+        nil
+        (let ((x (car items)) (rest (syntax-members (cdr items))))
+          (if (and (>= x 0) (string=? (head-of (node-syn x)) "%module-syntax"))
+              (let ((l (proper-items (node-syn x))))
+                (if (and (= (len l) 3) (syn-symbol? (nth l 1)) (syn-symbol? (nth l 2)))
+                    (cons (tuple (syn-symbol (nth l 1)) (syn-symbol (nth l 2))) rest)
+                    rest))
+              rest)))))
 (define module-from (->* (fails (listof int acyclic) members members members members) shapes)
   (lambda (fail items vs ds hvs hds)
     (if (null? items)

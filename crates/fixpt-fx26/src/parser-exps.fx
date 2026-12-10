@@ -14,7 +14,7 @@
 (define parser-module ((proj (load-module "fx26:parser.fx") rs re rm rc rp)))
 (define forms-module ((proj (load-module "fx26:parser-forms.fx") rs re rm rc rp)))
 (import forms-module process-form given-form processes module-file module-member module-with?
-        input-items item-form? run-item run-count
+        input-items item-form? run-item run-count syntax-item
         datum-form fresh-name written-relied relied-word? generative-conversions with-module
         via-rep-wrapped placing-in-exp type-loads?
         place-of-form placing-place)
@@ -790,6 +790,12 @@
              (parse-module-items-in (append (expand-datatype (car fs)) (cdr fs)) inc? hid?))
             ((import? (car fs))
              (parse-module-items-in (append (expand-import (car fs)) (cdr fs)) inc? hid?))
+            ;; A top-level module's macro, which its shape reads.
+            ((= (syntax-item (car fs)) 1) (parse-module-items-in (cdr fs) inc? hid?))
+            ((= (syntax-item (car fs)) 2)
+             (pfail (string-append "a `module`'s `define-syntax` is one of a program's top-level "
+                                   "`(define name (module …))`, for now")
+                    (car fs)))
             ;; An expression: run as the module is made (`run-item`).
             ((not (item-form? (car fs)))
              (parse-module-items-in (cons (run-item (car fs)) (cdr fs)) inc? hid?))

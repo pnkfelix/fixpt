@@ -36,6 +36,7 @@
 ;; walked, and the shapes of the modules its forms open written in (`macros-shapes.fx`).
 (define shapes-module ((proj (load-module "fx26:macros-shapes.fx") rs re rm rc rp)))
 (import shapes-module top-shaped forms-written-in shapes-at! shapes-after! files-shaped
+        include-macros
         shared-shaped! shape-definition? shape-defined! sealed-written aliases-resolved
         modules-given! given-places given-on top-vals top-descs nm-leaf shared-only global-vals
         names-find gives?
@@ -82,7 +83,8 @@
     (begin (form-begin! s) (made-syntax-taken!) (set program-walk #f) (set heads-on #f)
            (set open nil) (set checking #f))))
 (import imports-module import-file-macros note-load-def! import-in-file file-load-noted raw-files!
-        given-macros-defined! include-file-macros
+        given-macros-defined! include-file-macros module-syntax-defined! module-expanded
+        module-macros?
         raw-loaded imported-names params-loaded
         (type file-loads))
 (import macros-module expand expand-top define-macro defines-syntax? macros-at! macros-after!
@@ -325,12 +327,16 @@
            ;; as `import-with-syntax` brings them (`TODO.md` §341, 5, C); the
            ;; `include` itself as any is, as the Rust driver keeps it.
            ((and (form-of? written 'include)
-                 (let ((inc (include-file-macros pfail-at written (get loaded))))
+                 (let ((inc (include-file-macros pfail-at written (get loaded)
+                                                 (include-macros written))))
                    (begin (set included-macros inc) (not (null? inc)))))
             (let ((taken (globals-taken-now (imported-names) written))) (parse-made written)))
            ;; A macro its expansion defined: held to the globals, as a written
            ;; one is, its templates checked after its definitions.
-           (else (let* ((xs (begin (given-for! written) (expand-top pfail-at written)))
+           ;; A top-level module's macros defined, its items expanded with them.
+           (else (let* ((ms (module-syntax-defined! pfail-at written))
+                        (w (if (null? ms) written (extract (car ms) 1)))
+                        (xs (begin (given-for! w) (module-expanded pfail-at w ms)))
                         (ms (made-syntax-taken!))
                         (taken (globals-taken-now ms written)) (tops (expanded-tops xs)))
                    (append-tops tops (macro-checks ms))))))))
@@ -348,12 +354,11 @@
                (made (begin (note-load-def! x)
                             (unalias-tops (parse-made (type-loaded (written-top x)))))))
           (append-tops made (expanded-tops (cdr xs)))))))
-;; Top-level form `x`, after expansion, with what each module it opens was
-;; relied on for written in (`macros-shapes.fx`), the files it loads shaped
-;; first, and their forms so written given the parser (`forms-written-in`).
-;; Not a top-level `include`, an `import` or a datatype's definition, whose
-;; forms are shaped as each is made (`include-made`, `written-each`), as the
-;; Rust checker shapes them.
+;; Top-level form `x`, after expansion, with what each module it opens was relied on for written in
+;; (`macros-shapes.fx`), the files it loads shaped first, and their forms so written given the
+;; parser (`forms-written-in`). Not a top-level `include`, an `import` or a datatype's definition,
+;; whose forms are shaped as each is made (`include-made`, `written-each`), as the Rust checker
+;; shapes them.
 (define written-top (->* (syn) syn)
   (lambda (x)
     (if (or (form-of? x 'include) (import? x) (datatype? x))
@@ -368,22 +373,21 @@
                (k (begin (given-for! y) (marks-given!) (kernel-heads-written pfail-at y)))
                (shaped (begin (uses-unnoted! (get app-heads-out)) (top-shaped k))))
           (begin (files-written!) (set given-on #f) (given-taken! nil #f) shaped)))))
-;; What the modules form `x` opens give read where a list's head is
-;; (`modules-given!`, `TODO.md` §341, 5), if a macro's name or a kernel's
-;; word heads one in what one opens; else not.
+;; What the modules form `x` opens give read where a list's head is (`modules-given!`, `TODO.md`
+;; §341, 5), if a macro's name or a kernel's word heads one in what one opens; else not.
 (define given-for! (->* (syn) unit)
   (lambda (x)
-    (if (and (or (with-kernel-heads? x #f) (opens-macro? x #f) (files-give-macros?))
+    (if (and (or (with-kernel-heads? x #f) (opens-macro? x #f) (files-give-macros?)
+                 (module-macros?))
              (given-needed? x x))
         ;; And the macros they give defined, a file's (`TODO.md` §341, 5, C).
         (begin (modules-given! x)
                (given-macros-defined! pfail-at x (given-macros (get given-places)) (get loaded))
                (given-taken! (get given-places) #t))
         (begin (set given-on #f) (given-taken! nil #f)))))
-;; Whether what a module form `x` opens gives may bind a kernel's word or a
-;; macro's name heading a list in what it opens, at `s` in `x`: no, only
-;; where each such module is a name, written in `x` only where a module is,
-;; so of no binder in `x`, whose shape is known and gives none of them (a
+;; Whether what a module form `x` opens gives may bind a kernel's word or a macro's name heading a
+;; list in what it opens, at `s` in `x`: no, only where each such module is a name, written in `x`
+;; only where a module is, so of no binder in `x`, whose shape is known and gives none of them (a
 ;; walk, `modules-given!`, saved).
 (define given-needed? (->* (syn syn) bool)
   (lambda (x s)
@@ -395,7 +399,8 @@
   (lambda (x items)
     (and (not (null? items))
          (let ((h (car items)))
-           (or (and (opener-sym? h) (> (len items) 2)
+           (or (and (opener-sym? h) (module-macros?))
+               (and (opener-sym? h) (> (len items) 2)
                     (or (files-give-macros?)
                         (let ((hs (names-read (cdr (cdr items)))))
                           (and (not (null? hs)) (module-may-give? x (nth items 1) hs)))))
@@ -430,9 +435,8 @@
           ((or (reserved-sym? (car ns)) (macro? (car ns)))
            (cons (car ns) (kernel-or-macro (cdr ns))))
           (else (kernel-or-macro (cdr ns))))))
-;; Whether a macro's name heads a list in what a `with`, an `extend` or an
-;; `include` in `s` opens (`inside`: in one), outside a quoted datum
-;; (`macros.rs`'s `opens_macro_heads`).
+;; Whether a macro's name heads a list in what a `with`, an `extend` or an `include` in `s` opens
+;; (`inside`: in one), outside a quoted datum (`macros.rs`'s `opens_macro_heads`).
 (define opens-macro? (->* (syn bool) bool)
   (lambda (s inside)
     (tagcase s
@@ -470,8 +474,7 @@
 ;; Each of `xs`, `written-top`.
 (define written-each (->* (syns-a) syns-a)
   (lambda (xs) (if (null? xs) nil (cons (written-top (car xs)) (written-each (cdr xs))))))
-;; The loads' files, their forms as their shapes wrote them, once more are
-;; shaped.
+;; The loads' files, their forms as their shapes wrote them, once more are shaped.
 (define files-shaped-count (ref int rs) (new 0))
 (define files-written! (->* () unit)
   (lambda ()
@@ -495,10 +498,9 @@
         (append-tops (parse-made (aliases-resolved pfail-at (expand pfail-at (car cs))
                                                    (def-envs-given) captor-tag))
                      (parse-checks (cdr cs))))))
-;; A `define-syntax` (or `define-syntax-rec`) of a name a form before this
-;; parse defined as a global: refused, where it is
-;; (`Checker::macro_expanded`, which knows the globals checked; a program's
-;; own are refused where each is checked, `guard-defs`).
+;; A `define-syntax` (or `define-syntax-rec`) of a name a form before this parse defined as a
+;; global: refused, where it is (`Checker::macro_expanded`, which knows the globals checked; a
+;; program's own are refused where each is checked, `guard-defs`).
 (define global-macro (->* (syn) unit)
   (lambda (s) (globals-taken (syntax-names s) s)))
 (define globals-taken (->* (names syn) unit)
@@ -519,11 +521,10 @@
                                  "` is defined already: a macro may not take its name")
                   s))
           (else (globals-taken-now (cdr ns) s)))))
-;; Tops `ts`, each definition's names noted as globals, until one of them
-;; is a macro's: as the Rust checker refuses it where it is checked
-;; (`top_defining_kept`), a form refused there, said where the macro is if
-;; a form after this one (of `later`) makes it; else said at the
-;; definition, which an `import` or `include` made after expansion.
+;; Tops `ts`, each definition's names noted as globals, until one of them is a macro's: as the Rust
+;; checker refuses it where it is checked (`top_defining_kept`), a form refused there, said where
+;; the macro is if a form after this one (of `later`) makes it; else said at the definition, which
+;; an `import` or `include` made after expansion.
 (define guard-defs (->* (top-list syns-a) top-list)
   (lambda (ts later)
     (if (null? ts)
@@ -603,12 +604,11 @@
 
 ;;; ------------------------------------------------------------ aliases
 
-;; A procedural macro's aliases (`macros-procedural.fx`; `TODO.md` §228),
-;; decided where both the checker and the compiler read them: `%~K.N:x`, which
-;; an expansion bound, is a name of its own; one it left free is the top
-;; level's `x`, `(with #%toplevel x)` (`aliases.rs`). The aliases the top
-;; level defined so far, in the session: each read alone, as a REPL's entry
-;; or `fixpt eval`'s form; an alias is spelled once in a session.
+;; A procedural macro's aliases (`macros-procedural.fx`; `TODO.md` §228), decided where both the
+;; checker and the compiler read them: `%~K.N:x`, which an expansion bound, is a name of its own;
+;; one it left free is the top level's `x`, `(with #%toplevel x)` (`aliases.rs`). The aliases the
+;; top level defined so far, in the session: each read alone, as a REPL's entry or `fixpt eval`'s
+;; form; an alias is spelled once in a session.
 (define alias-defs (ref names rs) (new nil))
 (define alias? (->* (symbol) bool)
   (lambda (n) (not (string=? (label-name (symbol->string n)) (symbol->string n)))))

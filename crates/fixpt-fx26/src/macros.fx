@@ -22,7 +22,7 @@
 (define nodes-module (with align-module nodes-module))
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
         use-bound with-kernel-heads? given-places given-on given-around kernel-heads-fixed
-        (type given))
+        module-internal module-macro-names (type given))
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
@@ -329,13 +329,12 @@
                                                                        (extract (car file) 4)))))
                                out)
                          out)))
-          (type-actions fail (+ i 1) n file
-                        (if (and (not (null? file)) (tagcase kids (k-form (x) #t) (else y #f))
-                                 (not (null? head))
-                                 (not (null? (internal-of (car head) (extract (car file) 4)))))
-                            (let ((h (car (internal-of (car head) (extract (car file) 4)))))
-                              (cons (tuple path (act-macro-head h)) out2))
-                            out2))))))
+          ;; Of a top-level module's, by the name where it is used has it by.
+          (let* ((ins (if (null? file) (get module-internal) (extract (car file) 4)))
+                 (h (if (or (null? head) (not (tagcase kids (k-form (x) #t) (else y #f))))
+                        nil (internal-of (car head) ins)))
+                 (made (if (null? h) out2 (cons (tuple path (act-macro-head (car h))) out2))))
+            (type-actions fail (+ i 1) n file made))))))
 (define form-head-of (->* (int) (listof symbol acyclic))
   (lambda (i)
     (let ((items (proper (node-syn i))))

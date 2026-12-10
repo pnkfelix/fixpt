@@ -4580,6 +4580,15 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             if matches!(f.view(), V::Str(_)) {
                 continue;
             }
+            // A macro's name and the name what opens the module has it by,
+            // which its shape reads (`Macros::module_syntax_written`).
+            match self.head(&f.list().unwrap_or_default()) {
+                Some("%module-syntax") => continue,
+                Some("define-syntax" | "define-syntax-rec") => {
+                    return Err(FxError::at(f.span(), "a `module`'s `define-syntax` is one of a program's top-level `(define name (module …))`, for now"));
+                }
+                _ => {}
+            }
             // An expression: run for what it does as the module is made, in
             // order, as a hidden definition of its value (Heist's,
             // 2026-10-28; `parser.fx`'s `run-item`).

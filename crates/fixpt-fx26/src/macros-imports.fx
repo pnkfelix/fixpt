@@ -12,14 +12,16 @@
         head-name import-usage in-loaded-as internal-names internal-of len load-base load-of
         load-path loaded-path loads macro-names macro-of macro? mk-list mk-symbol name-filter
         names-shown not-macros nth proper shown-names syn-end syn-start syn-symbol syn-symbol?
-        taken? without-load marks for-syntax? for-syntax! key-dir frame-of
+        taken? without-load marks for-syntax? for-syntax! key-dir frame-of syntax-names
+        alias-form? trailmark-form syntax-type-form procedural-form module-internal
+        module-macro-names given-around
         (type fails file-macro files filter macro macro-env mades names scope syn syns-a marked))
 (define procedural-module (with macros-module procedural-module))
 (import procedural-module phase1-forms-now phase1-forms! def-env-is def-env-now! procedurals
-        (type procedural))
+        (type procedural def-env clauses pvars))
 (define fresh-module (with macros-module fresh-module))
 (import fresh-module file-prefix instance-prefix file-keys-begin! file-keys-end! use-begin! use-end!
-        form-begin! module-named module-root)
+        form-begin! module-named module-root form-key)
 (import macros-module expand-top made-syntax-taken! makes-top-defns? imports-syntax? hide-form?
         defines-syntax? name-in?)
 (define files-module (with macros-module files-module))
@@ -27,11 +29,26 @@
 (define parser-module (with macros-module parser-module))
 (import parser-module parse-tag p-ok pfail-at (type loaded-file presult))
 
+(define-type pairs (listof (tupleof symbol symbol) acyclic))
 ;; `(include lib)`, `form`, `lib` a name defined as `(load-module "path")` of
 ;; a file that gives macros: as `(import-with-syntax lib)` is, its macros
 ;; defined by their names, and the `include` of the rest, in a list of one;
 ;; else none (`TODO.md` §341, 5, C). Of `fs`, the files the driver read.
-(define include-file-macros (->* (fails syn files) syns-a)
+;; Of a top-level module's, `ms`, its macros so, by its shape.
+(define include-file-macros (->* (fails syn files pairs) syns-a)
+  (lambda (fail form fs ms)
+    (let ((f (include-file-macros-of fail form fs)))
+      (if (and (null? f) (not (null? ms))) (macros-included! form ms) f))))
+(define macros-included! (->* (syn pairs) syns-a)
+  (lambda (form ms)
+    (if (null? ms)
+        (list form)
+        (let ((m (macro-of (extract (car ms) 2) (get defined))))
+          (begin (if (null? m)
+                     #u
+                     (set defined (cons (tuple (extract (car ms) 1) (car m)) (get defined))))
+                 (macros-included! form (cdr ms)))))))
+(define include-file-macros-of (->* (fails syn files) syns-a)
   (lambda (fail form fs)
     (let* ((items (proper form))
            (lib (if (and (= (len items) 2) (syn-symbol? (nth items 1)))
@@ -608,3 +625,292 @@
     (cond ((null? ps) nil)
           ((symbol=? n (extract (car ps) 1)) (list (car ps)))
           (else (procedural-entry n (cdr ps))))))
+;;; ------------------------------------------------------------ a top-level module's macros
+
+;; A top-level `(define name (module item …))` whose items define macros (`TODO.md` §341, 5, C;
+;; `macros.rs`'s `module_syntax_defined`): each defined twice, `%syntax:mK.in:x` for its items, its
+;; names as written there (kind 5), and `%syntax:mK:x` for what opens the module, its values
+;; reached through `name` (kind 4). The form, each `define-syntax` made its names' `(%module-syntax
+;; name made)`, binding none; the name each has inside; and outside (none of a hidden one's): in a
+;; list of one, none if the form is no such definition.
+(define-type module-syntax (tupleof syn pairs pairs))
+(define-type found-syntax (listof (tupleof syn bool) acyclic))
+(define module-syntax-defined! (->* (fails syn) (listof module-syntax acyclic))
+  (lambda (fail form)
+    (let ((items (proper form)))
+      (if (not (and (= (len items) 3) (string=? (head-name form) "define")
+                    (syn-symbol? (nth items 1)) (string=? (head-name (nth items 2)) "module")))
+          nil
+          (let ((found (syntax-items (cdr (proper (nth items 2))) #f)))
+            (cond ((null? found) nil)
+                  ((not (= (extract (def-env-is) 1) 0))
+                   (begin (fail-at fail (string-append "a `module`'s `define-syntax` in a module "
+                                                       "file's item: not yet, only in a program's "
+                                                       "top-level `(define name (module …))`")
+                                   (extract (car found) 1))
+                          nil))
+                  (else (list (module-macros-defined! fail form found)))))))))
+(define module-macros-defined! (->* (fails syn found-syntax) module-syntax)
+  (lambda (fail form found)
+    (let* ((items (proper form)) (m (nth items 2)) (mitems (cdr (proper m)))
+           (ns (item-names-of mitems #f (tuple (the names nil) (the names nil) (the names nil))))
+           (key (string-append "%syntax:m" (get form-key)))
+           (ins (internal-pairs found (string-append key ".in:")))
+           (outs (internal-pairs found (string-append key ":")))
+           (h-in (tuple 5 'module (extract ns 1) (the pairs nil) '- (the names nil)
+                        (the names nil)))
+           (h-out (tuple 4 (syn-symbol (nth items 1)) (extract ns 2) (the pairs nil) '-
+                         (names-but (extract ns 1) (extract ns 2)) (extract ns 3)))
+           (before (get defined)) (env (def-env-is))
+           (made (prompt parse-tag
+                         (begin (module-macros-each! fail found ins outs h-in h-out (extract ns 1))
+                                (p-ok nil))
+                         (lambda ((r presult)) r))))
+      (begin
+        (def-env-now! env) (set module-internal nil)
+        ;; The names the expander has them by kept; their own, as before.
+        (set defined (append (pairs-defined ins (get defined))
+                             (append (pairs-defined outs (get defined)) before)))
+        (tagcase made (p-err (msg a b) (fail msg a b)) (else y #u))
+        (set module-macro-names (append (pair-names ins) (get module-macro-names)))
+        (tuple (mk-list (list (car items) (nth items 1)
+                              (mk-list (cons (car (proper m)) (items-marked mitems ins))
+                                       (syn-start m) (syn-end m)))
+                        (syn-start form) (syn-end form))
+               ins (shown-pairs found outs))))))
+;; Each item of `found`'s macros defined, both ways, in order; the earlier
+;; by their own names too, for the templates after them.
+(define module-macros-each! (->* (fails found-syntax pairs pairs def-env def-env names) unit)
+  (lambda (fail found ins outs h-in h-out values)
+    (if (null? found)
+        #u
+        (let* ((x (extract (car found) 1)) (ns (syntax-names x)))
+          (begin
+            (cond ((or (alias-form? x) (not (null? (trailmark-form x)))
+                       (not (null? (syntax-type-form x))) (not (null? (procedural-form x))))
+                   (fail-at fail (string-append "a `module`'s macro is a `syntax-rules` one, not "
+                                                "yet a procedural one, an alias, a trailmark or a "
+                                                "syntax type")
+                            x))
+                  ((not (null? (names-in ns values)))
+                   (fail-at fail (string-append "`" (symbol->string (car (names-in ns values)))
+                                                "` is defined twice in this module, as a value "
+                                                "and as a macro")
+                            x))
+                  (else #u))
+            (def-env-now! h-out) (set module-internal outs)
+            (let ((out (begin (define-macro fail x nil) (macros-named ns))))
+              (begin
+                (def-env-now! h-in) (set module-internal ins)
+                (define-macro fail x nil)
+                (if (typed-holes? (macros-named ns))
+                    (fail-at fail "a `module`'s macro whose parts are typed, not yet" x)
+                    #u)
+                (set defined (append (internal-defined ns ins (macros-named ns))
+                                     (append (internal-defined ns outs out) (get defined))))
+                (module-macros-each! fail (cdr found) ins outs h-in h-out values))))))))
+(define macros-named (->* (names) (listof macro acyclic))
+  (lambda (ns)
+    (if (null? ns) nil (append (macro-of (car ns) (get defined)) (macros-named (cdr ns))))))
+;; Each of `ns`, by the name `ps` gives it, its macro of `ms`.
+(define internal-defined (->* (names pairs (listof macro acyclic)) macro-env)
+  (lambda (ns ps ms)
+    (if (or (null? ns) (null? ms))
+        nil
+        (let ((i (internal-of (car ns) ps)))
+          (if (null? i)
+              (internal-defined (cdr ns) ps (cdr ms))
+              (cons (tuple (car i) (car ms)) (internal-defined (cdr ns) ps (cdr ms))))))))
+;; Each of `ps`' second, its macro as `ms` has it under its first.
+(define pairs-defined (->* (pairs macro-env) macro-env)
+  (lambda (ps ms)
+    (if (null? ps)
+        nil
+        (let ((m (macro-of (extract (car ps) 2) ms)))
+          (if (null? m)
+              (pairs-defined (cdr ps) ms)
+              (cons (tuple (extract (car ps) 2) (car m)) (pairs-defined (cdr ps) ms)))))))
+(define typed-holes? (->* ((listof macro acyclic)) bool)
+  (lambda (ms)
+    (and (not (null? ms))
+         (or (clauses-typed? (extract (car ms) 2)) (typed-holes? (cdr ms))))))
+(define clauses-typed? (->* (clauses) bool)
+  (lambda (cs)
+    (and (not (null? cs)) (or (pvars-typed? (extract (car cs) 4)) (clauses-typed? (cdr cs))))))
+(define pvars-typed? (->* (pvars) bool)
+  (lambda (ps)
+    (and (not (null? ps))
+         (or (not (null? (extract (extract (car ps) 2) 4))) (pvars-typed? (cdr ps))))))
+;; A module's items' `define-syntax`s and `define-syntax-rec`s, a `hide`'s
+;; within, each with whether it is hidden.
+(define syntax-items (->* (syns-a bool) found-syntax)
+  (lambda (xs hidden)
+    (if (null? xs)
+        nil
+        (let ((h (head-name (car xs))) (rest (syntax-items (cdr xs) hidden)))
+          (cond ((or (string=? h "define-syntax") (string=? h "define-syntax-rec"))
+                 (cons (tuple (car xs) hidden) rest))
+                ((string=? h "hide") (append (syntax-items (cdr (proper (car xs))) #t) rest))
+                (else rest))))))
+;; Each name `found` defines, with its name `prefix` and it make.
+(define internal-pairs (->* (found-syntax string) pairs)
+  (lambda (found prefix)
+    (if (null? found)
+        nil
+        (append (prefixed (syntax-names (extract (car found) 1)) prefix)
+                (internal-pairs (cdr found) prefix)))))
+(define prefixed (->* (names string) pairs)
+  (lambda (ns prefix)
+    (if (null? ns)
+        nil
+        (cons (tuple (car ns) (string->symbol (string-append prefix (symbol->string (car ns)))))
+              (prefixed (cdr ns) prefix)))))
+(define pair-names (->* (pairs) names)
+  (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (pair-names (cdr ps))))))
+;; Of `outs`, those not of a hidden item's of `found`.
+(define shown-pairs (->* (found-syntax pairs) pairs)
+  (lambda (found outs)
+    (if (null? found)
+        nil
+        (append (if (extract (car found) 2)
+                    nil
+                    (prefixed-of (syntax-names (extract (car found) 1)) outs))
+                (shown-pairs (cdr found) outs)))))
+(define prefixed-of (->* (names pairs) pairs)
+  (lambda (ns ps)
+    (if (null? ns)
+        nil
+        (let ((i (internal-of (car ns) ps)))
+          (if (null? i)
+              (prefixed-of (cdr ns) ps)
+              (cons (tuple (car ns) (car i)) (prefixed-of (cdr ns) ps)))))))
+(define names-in (->* (names names) names)
+  (lambda (ns xs)
+    (cond ((null? ns) nil)
+          ((name-in? (car ns) xs) (cons (car ns) (names-in (cdr ns) xs)))
+          (else (names-in (cdr ns) xs)))))
+(define names-but (->* (names names) names)
+  (lambda (ns xs)
+    (cond ((null? ns) nil)
+          ((name-in? (car ns) xs) (names-but (cdr ns) xs))
+          (else (cons (car ns) (names-but (cdr ns) xs))))))
+;; Module items `xs`, each `define-syntax` made its names' `(%module-syntax
+;; name made)`, `ps` the names they are made, a `hide`'s within.
+(define items-marked (->* (syns-a pairs) syns-a)
+  (lambda (xs ps)
+    (if (null? xs)
+        nil
+        (let* ((x (car xs)) (h (head-name x)) (rest (items-marked (cdr xs) ps)))
+          (cond ((or (string=? h "define-syntax") (string=? h "define-syntax-rec"))
+                 (append (marks-made (syntax-names x) ps (syn-start x) (syn-end x)) rest))
+                ((string=? h "hide")
+                 (cons (mk-list (cons (car (proper x)) (items-marked (cdr (proper x)) ps))
+                                (syn-start x) (syn-end x))
+                       rest))
+                (else (cons x rest)))))))
+(define marks-made (->* (names pairs int int) syns-a)
+  (lambda (ns ps a b)
+    (if (null? ns)
+        nil
+        (cons (mk-list (list (mk-symbol "%module-syntax" a b)
+                             (mk-symbol (symbol->string (car ns)) a b)
+                             (mk-symbol (symbol->string (car (internal-of (car ns) ps))) a b))
+                       a b)
+              (marks-made (cdr ns) ps a b)))))
+;; `out`, a form `module-syntax-defined!` made, expanded: each `(%module-syntax name inside)` made
+;; `(%module-syntax name made)`, `outs` the names what opens the module has them by, which its
+;; shape reads; none of a hidden one, nor a `hide` left empty (`module_syntax_written`).
+(define module-syntax-written (->* (syn pairs) syn)
+  (lambda (out outs)
+    (let ((items (proper out)))
+      (if (not (= (len items) 3))
+          out
+          (let ((m (nth items 2)))
+            (mk-list (list (car items) (nth items 1)
+                           (mk-list (cons (car (proper m)) (items-remarked (cdr (proper m)) outs))
+                                    (syn-start m) (syn-end m)))
+                     (syn-start out) (syn-end out)))))))
+(define items-remarked (->* (syns-a pairs) syns-a)
+  (lambda (xs outs)
+    (if (null? xs)
+        nil
+        (let* ((x (car xs)) (h (head-name x)) (rest (items-remarked (cdr xs) outs)))
+          (cond ((string=? h "%module-syntax")
+                 (let* ((l (proper x)) (o (internal-of (syn-symbol (nth l 1)) outs)))
+                   (if (null? o)
+                       rest
+                       (cons (mk-list (list (car l) (nth l 1)
+                                            (mk-symbol (symbol->string (car o)) (syn-start x)
+                                                       (syn-end x)))
+                                      (syn-start x) (syn-end x))
+                             rest))))
+                ((string=? h "hide")
+                 (let ((inner (items-remarked (cdr (proper x)) outs)))
+                   (if (null? inner)
+                       rest
+                       (cons (mk-list (cons (car (proper x)) inner) (syn-start x) (syn-end x))
+                             rest))))
+                (else (cons x rest)))))))
+;; The values a module's items `xs` define, those not hidden, and its
+;; descriptions, onto `out`'s (`macros.rs`'s `module_item_names`).
+(define-type item-names (tupleof names names names))
+(define item-names-of (->* (syns-a bool item-names) item-names)
+  (lambda (xs hidden out)
+    (if (null? xs) out (item-names-of (cdr xs) hidden (item-names-one (car xs) hidden out)))))
+(define item-names-one (->* (syn bool item-names) item-names)
+  (lambda (x hidden out)
+    (let* ((l (proper x)) (rest (if (null? l) nil (cdr l))) (h (plain-word (head-name x)))
+           (vals (cond ((or (string=? h "define") (string=? h "define*")
+                            (string=? h "define-syscall") (string=? h "define-optional-syscall"))
+                        (if (and (not (null? rest)) (syn-symbol? (car rest)))
+                            (list (syn-symbol (car rest)))
+                            nil))
+                       ((string=? h "define-rec") (named-each rest))
+                       ((string=? h "define-datatype")
+                        (if (null? rest) nil (named-each (cdr rest))))
+                       (else nil)))
+           (descs (if (and (not (null? rest))
+                           (or (string=? h "define-type") (string=? h "define-effect")
+                               (string=? h "define-generative") (string=? h "define-convention")
+                               (string=? h "define-datatype")))
+                      (named-each (list (car rest)))
+                      nil)))
+      (if (string=? h "hide")
+          (item-names-of rest #t out)
+          (tuple (append vals (extract out 1))
+                 (if hidden (extract out 2) (append vals (extract out 2)))
+                 (append descs (extract out 3)))))))
+(define plain-word (->* (string) string)
+  (lambda (h)
+    (if (and (> (string-length h) 6) (string=? (substring h 0 6) "#%fx::"))
+        (substring h 6 (string-length h))
+        h)))
+;; Each of `xs`' name: a name's, or a list's head's.
+(define named-each (->* (syns-a) names)
+  (lambda (xs)
+    (cond ((null? xs) nil)
+          ((syn-symbol? (car xs)) (cons (syn-symbol (car xs)) (named-each (cdr xs))))
+          ((and (not (null? (proper (car xs)))) (syn-symbol? (car (proper (car xs)))))
+           (cons (syn-symbol (car (proper (car xs)))) (named-each (cdr xs))))
+          (else (named-each (cdr xs))))))
+;; Form `x` expanded (`expand-top`); a top-level module's, of `ms`, its items
+;; with its macros, and made as `module-syntax-written` makes it.
+(define module-expanded (->* (fails syn (listof module-syntax acyclic)) syns-a)
+  (lambda (fail x ms)
+    (if (null? ms)
+        (expand-top fail x)
+        (let* ((around (get given-around))
+               (r (prompt parse-tag
+                          (begin (set given-around (extract (car ms) 2))
+                                 (set module-made (expand-top pfail-at x))
+                                 (p-ok nil))
+                          (lambda ((r presult)) r))))
+          (begin (set given-around around)
+                 (tagcase r (p-err (msg a b) (fail msg a b)) (else y #u))
+                 (written-each (get module-made) (extract (car ms) 3)))))))
+(define module-made (ref syns-a rs) (new nil))
+(define written-each (->* (syns-a pairs) syns-a)
+  (lambda (xs outs)
+    (if (null? xs) nil (cons (module-syntax-written (car xs) outs) (written-each (cdr xs) outs)))))
+;; Whether a top-level module gives macros (`module-macro-names`).
+(define module-macros? (->* () bool) (lambda () (not (null? (get module-macro-names)))))

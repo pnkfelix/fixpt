@@ -35,6 +35,7 @@
 (define words-module (with nodes-module words-module))
 (import words-module gives-macro-at macro-by given-macro-name? scoped-given given-path given-around
         given-paths given-toggled around-any? addr-without all-given-macros names-ungiven
+        macro-names-onto
         at-places at-place rebuilt list-at pt-use pt-path pt-app path-named? part-here index-path
         uses-sorted uses-in uses-past (type ixs part uses))
 
@@ -894,7 +895,10 @@
         (uses-of (cdr rs) bound
                  (let* ((at (extract (car rs) 1)) (env (extract (car rs) 3))
                         (by (given-path (node-path at) (get scoped-given)))
-                        (g (macros-given-at env (all-given-macros (get given-places) nil))))
+                        ;; And those around the form (`Withs::given_around`).
+                        (g (macros-given-at env (all-given-macros (get given-places)
+                                                                  (macro-names-onto
+                                                                   (get given-around) nil)))))
                    (cond ((not (null? by))
                           (cons (tuple (index-path (node-path at))
                                        (pt-use (names-ungiven (names-bound (macro-names-in

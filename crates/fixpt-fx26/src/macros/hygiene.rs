@@ -43,6 +43,18 @@ pub(crate) enum DefEnv {
     /// any standard one (`TODO.md` §300).
     File { shared: Sym, values: Rc<HashSet<Sym>>, instance: bool, internal: Rc<HashMap<Sym, Sym>>, frame: super::Frame },
     Within,
+    /// A top-level `module`'s item's (`TODO.md` §341, 5, C;
+    /// `Macros::module_syntax_defined`), used where its module is opened:
+    /// each of the module's values, `items`, it names the module's, `(with
+    /// name x)`, `name` the global the module is, a binder at the use that
+    /// would capture it renamed, if the module shows it (`shown`), else
+    /// refused, as is a description of the module's, `descs`; any other
+    /// name the top level's.
+    Module { name: Sym, items: Rc<HashSet<Sym>>, shown: Rc<HashSet<Sym>>, descs: Rc<HashSet<Sym>> },
+    /// The same, used in its module's items: each name as written, as
+    /// `Within`; one of `items` the module's own where no binder nearer
+    /// the use binds it.
+    ModuleInside { items: Rc<HashSet<Sym>> },
 }
 
 /// What an alias is written as: the top level's value or qualified name, or
@@ -100,8 +112,13 @@ impl Macros {
                     _ => None,
                 })
             };
+            // What each module opened around an alias gives, where its
+            // shape is known (`TODO.md` §341, 5, C).
+            let aliased: Vec<usize> = found.iter().filter(|(at, ..)| matches!(a.nodes[*at].kids, Kids::Ref(n, ..) if alias_base(a.name(n)).is_some())).map(|(at, ..)| *at).collect();
+            let given = a.modules_given_at(&found, &aliased);
             // The binder a name `n` refers to in `env`, innermost first; or
-            // whether a module's names come first, which may have it.
+            // whether a module's names come first, which may have it: one
+            // whose shape is known and gives no value `n`, not.
             let innermost = |env: &Env, n: Sym, ns: Ns| -> Result<Option<usize>, ()> {
                 for level in env.levels() {
                     match level {
@@ -110,11 +127,26 @@ impl Macros {
                                 return Ok(Some(b));
                             }
                         }
+                        Level::Shape(m) if ns == Ns::Value && given.get(m).is_some_and(|(vals, _)| !vals.contains(&n)) => {}
                         Level::Shape(_) => return Err(()),
                         Level::Cage(_) => {}
                     }
                 }
                 Ok(None)
+            };
+            // The outermost binder of `n` in `env` the form binds below
+            // the top level: in a top-level `module`'s item, the item's.
+            let outermost = |env: &Env, n: Sym, ns: Ns| -> Option<usize> {
+                let mut out = None;
+                for level in env.levels() {
+                    if let Level::Rib(atoms) | Level::Earlier(atoms) = level
+                        && let Some(b) = binder_named(atoms, n, ns)
+                        && !top.contains(&b)
+                    {
+                        out = Some(b);
+                    }
+                }
+                out
             };
             // The binders at uses that would capture a name a file's own
             // macro introduces.
@@ -165,6 +197,36 @@ impl Macros {
                         Made::Plain(base.to_string())
                     }
                     None | Some(DefEnv::Top) => top_made(free, ns, base),
+                    // A module's macro in its items: the item, so named,
+                    // where nothing nearer binds it.
+                    Some(DefEnv::ModuleInside { items }) => {
+                        if let Some(x) = a.interner.get(base) {
+                            let own = items.contains(&x) && matches!((innermost(env, x, ns), outermost(env, x, ns)), (Ok(Some(i)), Some(o)) if i == o);
+                            if !own {
+                                captured(x, ns, false)?;
+                            }
+                        }
+                        Made::Plain(base.to_string())
+                    }
+                    Some(DefEnv::Module { name, items, shown, descs }) => {
+                        let x = a.interner.get(base);
+                        let of = |set: &HashSet<Sym>| x.is_some_and(|x| set.contains(&x));
+                        let at = a.nodes[*at].syn.at();
+                        match (free, ns) {
+                            (Free::Plain, _) => Made::Plain(base.to_string()),
+                            (_, Ns::Value) if of(shown) => {
+                                captured(*name, Ns::Value, true)?;
+                                Made::Of(*name, base.to_string())
+                            }
+                            (_, Ns::Value) if of(items) => {
+                                return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, is hidden in that module: not where the macro is used outside it")));
+                            }
+                            (_, Ns::Desc) if of(descs) => {
+                                return Err(crate::error::FxError::at(at, format!("`{base}`, a description of a `module`'s, which a macro of it names: not yet where the macro is used outside it")));
+                            }
+                            _ => top_made(free, ns, base),
+                        }
+                    }
                     // An instance's value, `(with lib name)`, and its name
                     // as a type's module, `(select lib T)` (`InstanceType`):
                     // `lib` the importer's, which nothing at the use captures.

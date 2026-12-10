@@ -11178,6 +11178,52 @@ Choices 63 to 72. Tests:
 `modules/with-macros-file.fx`, with `module-files/gives-macros.fx` and
 `module-files/with-macros-items.fx`.
 
+Built (2026-12-10), C's second piece, both front ends: a program's
+top-level `(define m (module item …))` may define macros among its items
+(`Macros::module_syntax_defined`; `module-syntax-defined!`). Each is
+defined twice, under names no program writes: `%syntax:mK.in:x` for the
+module's items, its template's names as written there
+(`DefEnv::ModuleInside`, kind 5, the module's item no captor where
+nothing nearer binds it), and `%syntax:mK:x` for where the module is
+opened, its module's values `(with m x)`, a binder at the use of `m`
+renamed (`DefEnv::Module`, kind 4), a hidden value or a description of
+the module's refused; a template's use of another of the module's
+macros that one by the same place's name (`Withs::module_internal`;
+`module-internal`). The items are expanded with the inside names around
+them (`given_around`), the `define-syntax`es first made `(%module-syntax
+x made)`, which bind no name; after, each made the outside name, which
+the shapes read into `m`'s members (`Shaper::module`; `module-shape`) and
+the parsers pass over, none for a hidden one. A top-level `(include m)`
+brings them by their names (`Macros::module_macros_included`;
+`include-macros`, `macros-included!`). The hygiene's walk looks past a
+module opened whose shape is known and gives no value of the name
+(`modules_given_at`; `captor-from`, `known-at?`), as a `with` of `m` is
+around every use outside it. A module's item that includes a module
+opens it for the items after it, for the shapes read ahead
+(`opens_macro_heads`). FX-26: what a use of a module's macro expands to
+is read with the macros around the form too (`uses-of`), as Rust's is;
+a top-level module's macro's template writing a kernel's word refuses a
+later macro of that name, as Rust does (`writer-of`, by the clauses'
+kind); the hygiene moved to `macros-hygiene.fx`. Error traces name a
+module's or file's macro by its own name (`macro_shown`). Not yet: a
+`module`'s `define-syntax` elsewhere; procedural macros, aliases,
+trailmarks, syntax types and typed parts among a module's macros; a
+captor inside the module (refused as for any macro there); a module
+that includes `m` re-giving `m`'s macros. Choices 73 to 80. Tests:
+`modules/module-gives-macros.fx` (22 22 60 40 5 22 26 20 11 21),
+`top-include/module-macro-include.fx` (22 46),
+`macros/module-macro-hidden.fx`, `macros/module-macro-nested.fx`,
+`macros/module-macro-value.fx`, `macros/module-macro-captor.fx`,
+`macros/module-macro-writes-if.fx`.
+
+Found on the way, not this piece's (2026-12-10): a lambda whose whole
+body is a macro's use is named in its compiled word by its body's place,
+which the two front ends write apart (Rust the template's place,
+`lambda@42`; FX-26 its expansion's, `lambda@1126899:906843238`), so
+`rust_compiler`'s comparisons differ on it; no program those compare had
+one. `(define-syntax twice (syntax-rules ((_ e) (* 2 e)))) (define f
+(lambda ((x int)) (twice x)))` shows it.
+
 ## 342. A program that starts with no kernel words (the user's, 2026-12-09: "Yes this all sounds fine", to recording it)
 
 R6RS's library starts from what it imports, `(import (only (rnrs) …))`;

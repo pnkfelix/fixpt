@@ -31,6 +31,12 @@ fn parse_origin(arg: &str) -> Option<(String, usize, usize)> {
     (!file.is_empty()).then(|| (file.to_string(), line, col))
 }
 
+/// A macro's name as the program has it: a module's or a file's, which the
+/// expander has by `%syntax:key:name` (`TODO.md` §341, 5, C), by `name`.
+fn macro_shown(n: &str) -> &str {
+    if n.starts_with("%syntax:") { n.rsplit(':').next().unwrap_or(n) } else { n }
+}
+
 fn located(name: &str, text: &str, e: &fixpt_fx26::FxError) -> String {
     // An error in the front end itself says where in it, not in `text`.
     if e.span.file == fixpt_fx26::FRONT_END_FILE {
@@ -41,7 +47,7 @@ fn located(name: &str, text: &str, e: &fixpt_fx26::FxError) -> String {
     out.push_str(&promise_broken(&trace));
     // Text a macro's template made: each use that made it, innermost first.
     for use_ in trace {
-        out.push_str(&format!("\n  in the expansion of `{}` at {}", use_.name, place(name, text, use_.at)));
+        out.push_str(&format!("\n  in the expansion of `{}` at {}", macro_shown(&use_.name), place(name, text, use_.at)));
     }
     out
 }
@@ -78,7 +84,7 @@ fn located_in(session: &Fx26Session, name: &str, text: &str, e: &fixpt_fx26::FxE
     let trace = fixpt_read::expansion_trace(e.span);
     out.push_str(&promise_broken(&trace));
     for use_ in trace {
-        out.push_str(&format!("\n  in the expansion of `{}` at {}", use_.name, at(use_.at)));
+        out.push_str(&format!("\n  in the expansion of `{}` at {}", macro_shown(&use_.name), at(use_.at)));
     }
     out
 }

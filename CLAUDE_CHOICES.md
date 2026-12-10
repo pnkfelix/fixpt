@@ -495,3 +495,51 @@ questions, answered". What I decided within them:
     checker and compiler harnesses run programs without a driver, and a
     top-level `include` needs one; the `top-include` harness has it.
 
+73. **A `module`'s `define-syntax` only in a program's top-level `(define
+    m (module …))`, for now.** There `m` is a global, so a macro used
+    where the module is opened reaches the module's values as `(with m
+    x)`, whatever the use's scope binds; a module in a `let`, a
+    module's item or a module file has no such name, and its macros'
+    names would need the path the use reached them by. Refused
+    elsewhere with a message saying so, in both parsers.
+
+74. **No hidden global for the module.** I first bound the module to a
+    hidden `%module:K` too, so that a later `(define m …)` could not
+    change what its macros reach; but a top-level redefinition already
+    runs again what uses `m` ("every use sees the new one"), so the
+    macros follow `m` as any use of it does, and the hidden global added
+    nothing.
+
+75. **Each module macro is defined twice**, once for the module's items
+    (its names as written, as a module file's own macros see theirs) and
+    once for where the module is opened (its module's values through
+    `m`), rather than one definition whose expansion asks where it is.
+    A clause already carries where its macro is defined, so this reuses
+    that.
+
+76. **A module's macros are in force in all its items, before and after
+    their definition**, as its values are (a `letrec*`'s): the
+    definitions are read first, then the items expanded with them.
+
+77. **A module that includes `m` gives none of `m`'s macros** (only its
+    own), as a file gives none it imports: re-exporting is the open item
+    from the first piece.
+
+78. **A macro of the module's of a value's name is refused** ("defined
+    twice in this module, as a value and as a macro"); so are procedural
+    macros, aliases, trailmarks, syntax types and typed parts among a
+    module's macros, "not yet": each needs its own look at where it is
+    defined.
+
+79. **The hygiene's walk looks past a module opened whose shape is known
+    and gives no value of the name** (both front ends): every use of a
+    module's macro outside it is inside `(with m …)`, which would
+    otherwise refuse each of its template's names. This also applies to
+    files' and the top level's macros; it only lets through what the
+    shape proves the module does not give.
+
+80. **The FX-26 hygiene moved to its own file, `macros-hygiene.fx`**
+    (from `macros-shapes.fx`, which was over its limit), as Rust's is in
+    `macros/hygiene.rs`; `macros-shapes.fx` takes the expander's parts'
+    instances from it.
+

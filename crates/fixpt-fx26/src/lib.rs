@@ -531,6 +531,10 @@ pub const MACROS_TREE: &str = include_str!("macros-tree.fx");
 /// `Macros::shaped`).
 pub const MACROS_SHAPES: &str = include_str!("macros-shapes.fx");
 
+/// Hygiene: each alias an expansion left free made the name it stands for
+/// where its macro is defined (`macros/hygiene.rs`).
+pub const MACROS_HYGIENE: &str = include_str!("macros-hygiene.fx");
+
 /// What binds what in a template's nodes, walked by Herman's rules, and a
 /// pattern variable placed checked (`macros.rs`'s `walk`, `placed`).
 pub const MACROS_SCOPES: &str = include_str!("macros-scopes.fx");
@@ -855,7 +859,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 234] = [
+pub const FRONT_END_MODULES: [(&str, &str); 235] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -928,6 +932,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 234] = [
     ("macros-tree.fx", MACROS_TREE),
     ("macros-shaper.fx", MACROS_SHAPER),
     ("macros-shapes.fx", MACROS_SHAPES),
+    ("macros-hygiene.fx", MACROS_HYGIENE),
     ("macros-match.fx", MACROS_MATCH),
     ("macros-exports.fx", MACROS_EXPORTS),
     ("macros-facts.fx", MACROS_FACTS),

@@ -953,10 +953,22 @@ impl<'a, 'm> Shaper<'a, 'm> {
     /// each exports, but a `hide`'s and a `module-parameters`'.
     fn module(&mut self, items: &[Option<usize>]) -> Option<Rc<Shape>> {
         let (mut given, mut hidden) = (Members::default(), Members::default());
+        let mut macros = Vec::new();
         let a = self.a;
         for x in items {
             let x = (*x)?;
             let head = self.head(&a.nodes[x].syn);
+            // A top-level module's macro, by the name what opens the module
+            // has it by (`Macros::module_syntax_written`).
+            if head == Some("%module-syntax") {
+                let l = a.nodes[x].syn.list().unwrap_or_default();
+                if let [_, n, i] = &l[..]
+                    && let (Some(n), Some(i)) = (n.sym(), i.sym())
+                {
+                    macros.push((n, i));
+                }
+                continue;
+            }
             // A macro's name, which a walk binds as a value's, is a macro
             // member, which the expander gives the shape of a file's
             // (`Macros::file_macros_given`; `TODO.md` §341, 5, C).
@@ -1002,7 +1014,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
         }
         given.vals.retain(|(n, _)| !hidden.vals.iter().any(|(m, _)| m == n));
         given.descs.retain(|(n, _)| !hidden.descs.iter().any(|(m, _)| m == n));
-        Some(Rc::new(Shape::Module { vals: given.vals, descs: given.descs, macros: Vec::new() }))
+        Some(Rc::new(Shape::Module { vals: given.vals, descs: given.descs, macros }))
     }
 
     /// The shape of `(modnames member …)`, its members `members`: each
@@ -1144,11 +1156,18 @@ impl Aligner<'_> {
     /// the shapes' walk writes into the form (`#:relied`), which the
     /// checkers hold the module's type to.
     pub(super) fn modules_given(&self, found: &super::Found) -> HashMap<usize, Given> {
+        let pending: Vec<usize> = self.pending.iter().map(|(at, _)| *at).collect();
+        self.modules_given_at(found, &pending)
+    }
+
+    /// What each module opened around the nodes `at` of the walk `found`
+    /// gives (`modules_given`).
+    pub(super) fn modules_given_at(&self, found: &super::Found, at: &[usize]) -> HashMap<usize, Given> {
         let mut out = HashMap::default();
         let Some(globals) = self.m.withs.given.clone() else { return out };
         let envs: HashMap<usize, &super::Env> = found.iter().map(|(at, env, ..)| (*at, env)).collect();
         let mut opened: Vec<usize> = Vec::new();
-        for (at, _) in &self.pending {
+        for at in at {
             for level in envs.get(at).into_iter().flat_map(|env| env.levels()) {
                 if let Level::Shape(m) = level
                     && !opened.contains(m)
@@ -1173,6 +1192,27 @@ impl Aligner<'_> {
 }
 
 impl Macros {
+    /// A top-level `(include n)` of a module that gives macros, by the
+    /// shapes of the forms before it (`TODO.md` §341, 5, C): each the
+    /// module shows defined by its name, as `import-with-syntax` brings a
+    /// file's. The names.
+    pub(crate) fn module_macros_included(&mut self, n: Sym) -> Vec<Sym> {
+        let top = match &self.withs.shapes.ahead {
+            Some((ahead, ..)) => ahead,
+            None => &self.withs.shapes.top,
+        };
+        let Some(Some(sh)) = top.vals.get(&n) else { return Vec::new() };
+        let Shape::Module { macros, .. } = &**sh else { return Vec::new() };
+        let mut out = Vec::new();
+        for (x, i) in macros.clone() {
+            if let Some(m) = self.defined.get(&i).cloned() {
+                self.defined.insert(x, m);
+                out.push(x);
+            }
+        }
+        out
+    }
+
     /// How many of the forms before the one a program's expansion reads now,
     /// `before` of them, the shapes ahead have (`Known::ahead`), begun
     /// again from the top level's where they are not of these forms.

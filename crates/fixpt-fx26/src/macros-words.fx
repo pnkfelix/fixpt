@@ -173,7 +173,9 @@
 ;; Whether a module the form read now opens may give `n` as a macro: a
 ;; list it heads is read by its scope (`macros.rs`'s `Known::macro_names`).
 (define given-macro-name? (->* (symbol) bool)
-  (lambda (n) (given-macro-each? n (get given-places))))
+  (lambda (n)
+    (or (name-in? n (get module-macro-names)) (not (null? (macro-by n (get given-around))))
+        (given-macro-each? n (get given-places)))))
 (define given-macro-each? (->* (symbol given) bool)
   (lambda (n gs)
     (and (not (null? gs))
@@ -189,6 +191,12 @@
           ((addr=? p (extract (car gs) 1)) (list (extract (car gs) 2)))
           (else (given-path p (cdr gs))))))
 (define given-around (ref (listof (tupleof symbol symbol) acyclic) rs) (new nil))
+;; While a top-level `module`'s macros are defined, the name each is had by where the one defined
+;; now is used, which a template's use of it names (`macros.rs`'s `Withs::module_internal`); and
+;; the names top-level modules' macros are by, a list one heads read by its scope
+;; (`Known::macro_names`, as `module_syntax_defined` adds to it).
+(define module-internal (ref (listof (tupleof symbol symbol) acyclic) rs) (new nil))
+(define module-macro-names (ref names rs) (new nil))
 ;; `s`, an expansion `made` of a file's macro made, each list whose head its
 ;; template wrote, a kernel's form's word a macro is named here (`named`),
 ;; headed `#%fx::w`: that form, whatever binds the word where `s` is
@@ -225,6 +233,14 @@
   (lambda (n ts)
     (and (not (null? ts)) (or (symbol=? n (extract (car ts) 1)) (named-has? n (cdr ts))))))
 ;; Whether the module whose expression is `m` gives a value `n`.
+;; Whether the shape of the module whose expression is `m` is known (`given-places` has it).
+(define known-at? (->* (syn) bool)
+  (lambda (m) (known-in? (syn-start m) (syn-end m) (get given-places))))
+(define known-in? (->* (int int given) bool)
+  (lambda (s e gs)
+    (and (not (null? gs))
+         (or (and (= s (extract (car gs) 1)) (= e (extract (car gs) 2)))
+             (known-in? s e (cdr gs))))))
 (define gives-at? (->* (syn symbol) bool)
   (lambda (m n) (gives-in? (syn-start m) (syn-end m) n (get given-places))))
 (define gives-in? (->* (int int symbol given) bool)

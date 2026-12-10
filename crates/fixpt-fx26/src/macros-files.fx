@@ -341,13 +341,11 @@
                  (kept (without-load n ls)))
             (if (and (not (null? path)) (<= (len items) 4)) (cons (tuple n (car path)) kept) kept))
           ls))))
-;; Of forms `xs`, those a scan for where a later form makes a name a
-;; macro (`macro-sites`) reads anything of, each by its place in `xs`:
-;; each `define-syntax` and `import-with-syntax`, and each `define` of a
-;; name a load is defined as, in loads `ls` or by a form of `xs`
-;; (`load-noted`). Found once, so that each form's scan reads these alone,
-;; not every form after it (each definition's names scanned for, by
-;; `parser-top.fx`'s `bad-name`, read the program's square).
+;; Of forms `xs`, those a scan for where a later form makes a name a macro (`macro-sites`) reads
+;; anything of, each by its place in `xs`: each `define-syntax` and `import-with-syntax`, and each
+;; `define` of a name a load is defined as, in loads `ls` or by a form of `xs` (`load-noted`). Found
+;; once, so that each form's scan reads these alone, not every form after it (each definition's
+;; names scanned for, by `parser-top.fx`'s `bad-name`, read the program's square).
 (define macro-relevant (->* (syns-a load-defs) (listof (tupleof int syn) acyclic))
   (lambda (xs ls) (relevant-from xs (loads-named xs (load-def-names ls)) 0)))
 (define load-def-names (->* (load-defs) names)
@@ -550,21 +548,33 @@
            (let ((w (syn-name name)) (by (writer-of (get defined) (syn-symbol name))))
              (if (null? by)
                  ""
-                 (string-append "`" w "` is written by `" (symbol->string (car by))
-                                "`'s template, where it is the kernel's `" w
-                                "`: a macro of that name would change what `"
-                                (symbol->string (car by)) "` makes")))))))
+                 (let ((m (own-name (symbol->string (car by)))))
+                   (string-append "`" w "` is written by `" m "`'s template, where it is the "
+                                  "kernel's `" w "`: a macro of that name would change what `" m
+                                  "` makes"))))))))
+;; A macro's name as the program has it: a top-level module's, `%syntax:mK:x`, `x`.
+(define own-name (->* (string) string)
+  (lambda (x) (if (internal-name? x) (after-colon x (- (string-length x) 1)) x)))
+(define after-colon (->* (string int) string)
+  (lambda (x k)
+    (cond ((< k 0) x)
+          ((char=? (string-ref x k) #\:) (substring x (+ k 1) (string-length x)))
+          (else (after-colon x (- k 1))))))
+(define internal-name? (->* (string) bool)
+  (lambda (x) (and (> (string-length x) 8) (string=? (substring x 0 8) "%syntax:"))))
 ;; The names macros of `ms` are by.
 (define env-names (->* (macro-env) names)
   (lambda (ms) (if (null? ms) nil (cons (extract (car ms) 1) (env-names (cdr ms))))))
 ;; The first macro of `ms` whose template writes `n`, in a list of one.
 ;; A file's, by the name the expander has it by, the kernel's word its
-;; template writes (`kernel-heads-fixed`; `TODO.md` §341, 5, C): none.
+;; template writes (`kernel-heads-fixed`; `TODO.md` §341, 5, C): none; a
+;; top-level module's, whose clauses say so (kinds 4 and 5), one.
 (define writer-of (->* (macro-env symbol) names)
   (lambda (ms n)
     (cond ((null? ms) nil)
-          ((let ((x (symbol->string (extract (car ms) 1))))
-             (and (> (string-length x) 8) (string=? (substring x 0 8) "%syntax:")))
+          ((and (internal-name? (symbol->string (extract (car ms) 1)))
+                (let ((cs (extract (extract (car ms) 2) 2)))
+                  (or (null? cs) (< (extract (extract (car cs) 6) 1) 4))))
            (writer-of (cdr ms) n))
           ((clauses-write? (extract (extract (car ms) 2) 2) n) (list (extract (car ms) 1)))
           (else (writer-of (cdr ms) n)))))

@@ -236,7 +236,8 @@
     (definition module-parameters (data))
     (definition import-with-syntax (union (export (expr) (shape A)) (export (expr data) (shape A))))
     (definition define-syntax data)
-    (definition define-syntax-rec data))))
+    (definition define-syntax-rec data)
+    (definition %module-syntax data))))
 
 ;; The kernel's keywords (`top::KEYWORDS`, which a test holds this to); with
 ;; `#%fx`, `#%toplevel` and `define-syntax`, the names that are reserved.

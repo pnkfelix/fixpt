@@ -42,7 +42,7 @@
         quoting? with-kernel-heads? given-places given-on gives-at? with-words-on opener? opener-in?
         opener-sym? heads-in symbols-in written-count module-count lit-named? (type given))
 (import words-module given-macro-name? given-path scoped-given given-around kernel-heads-fixed
-        given-macros)
+        given-macros module-internal module-macro-names known-at?)
 (define-type env (select env-impl env))
 (import env-impl env-empty env-within env-lookup env-any-shape? env-levels)
 
