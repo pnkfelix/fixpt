@@ -296,6 +296,9 @@ enum Res {
     Free(Sym, Ns),
     /// Past a module whose shape is not known: what it is cannot be said.
     Unknown,
+    /// `#%opened`, the module the innermost `with` of an expression
+    /// around opens (`parse_with_form`), at its expression's node.
+    Opened(usize),
 }
 
 /// The key a load of `path` is known by, read from directory `dir`: the
@@ -575,10 +578,14 @@ impl<'a, 'm> Shaper<'a, 'm> {
     /// What reference `at`, of `n` in namespace `ns`, is bound by.
     fn resolve(&mut self, at: usize, n: Sym, ns: Ns) -> Res {
         let Some(env) = self.envs.get(&at).copied() else { return Res::Free(n, ns) };
+        let opened = ns == Ns::Value && self.name(n) == "#%opened";
         for chunk in env.0.iter().rev() {
             let segments = self.segments_of(chunk);
             for seg in segments.iter() {
                 match seg {
+                    // The module the innermost `with` of an expression around
+                    // opens, which nothing else binds.
+                    Segment::Shape(m, _) if opened && !self.a.nodes[at].path.starts_with(self.a.nodes[*m].path) && super::hygiene::with_opened(&self.a.nodes, *m, self.a.interner) => return Res::Opened(*m),
                     Segment::Ribs(index) => {
                         if let Some(b) = index.get(&(n, ns)) {
                             return Res::Binder(*b);
@@ -814,6 +821,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 None => self.desc_again(n).or_else(|| self.global_of(n, Ns::Desc, None)),
             },
             Res::Unknown => None,
+            Res::Opened(m) => self.exp(m),
         }
     }
 

@@ -6,6 +6,8 @@
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 (define shaper-module ((proj (load-module "fx26:macros-shaper.fx") rs re rm rc rp)))
 (define walk-module (with shaper-module walk-module))
+(define tree-module (with shaper-module tree-module))
+(import tree-module with-headed? expression-opened?)
 (define fresh-module ((proj (load-module "fx26:macros-fresh.fx") rs re rm rc rp)))
 (import fresh-module tag-char? module-named module-root)
 (define scopes-module (with walk-module scopes-module))
@@ -21,7 +23,7 @@
 (import align-module node-export node-imports node-syn node-kids node-path nnodes program-walk
         lv-rib lv-shape
         k-binder k-ref k-form atm-lit lv-earlier def-env-top
-        env-any-shape? env-lookup binder-name
+        env-any-shape? env-lookup env-levels binder-name
         (type levels found def-env def-envs env))
 (import walk-module walked pfail-walk walked-out show-renamed falses addr=? unshaped unshaped-items)
 (define nodes-module (with align-module nodes-module))
@@ -114,6 +116,15 @@
                            (let ((cs (captors-but (string->symbol base) d h env top x)))
                              (tuple parts (captors-noted fail cs top base #f (node-syn at) x
                                                          (extract out 2)))))
+                          ;; Through `#%opened`, the innermost `with` of an expression's module,
+                          ;; which nothing captures: its own, none nearer.
+                          ((and inst (opened? h) (null? (opened-names h)))
+                           (let* ((o (extract (extract h 8) 4))
+                                  (in (opened-reached? fail (env-levels env) (extract o 1)
+                                                       (extract o 2) x base (node-syn at))))
+                             (begin (opened-checked fail (if in nil (list -3)) "" base
+                                                    (node-syn at))
+                                    (tuple parts (extract out 2)))))
                           ;; Through the path a `module`'s macro's use came by.
                           ((and inst (opened? h))
                            (let ((root (symbol->string (module-root (car (opened-names h))))))
@@ -134,6 +145,45 @@
 (define opened? (->* (def-env) bool)
   (lambda (h) (and (= (extract h 1) 4) (>= (extract (extract (extract h 8) 4) 1) 0))))
 (define opened-names (->* (def-env) names) (lambda (h) (extract (extract (extract h 8) 4) 3)))
+;; Whether levels `ls` hold the module the expression at `a`..`b` opens, refused at `s` (alias
+;; `base`'s) if it is no `with`'s in form `x` or a `with` of another expression is nearer, which
+;; `#%opened` would name (`macros/hygiene.rs`'s).
+(define opened-reached? (->* (fails levels int int syn string syn) bool)
+  (lambda (fail ls a b x base s)
+    (and (not (null? ls))
+         (tagcase (car ls)
+           (lv-shape (n)
+             (let ((m (node-syn n)) (why (string-append "`" base "`, which a macro of a `module` "
+                                                        "names, where the module ")))
+               (cond ((and (= (syn-start m) a) (= (syn-end m) b))
+                      (or (with-opened-in? x m)
+                          (begin (fail-at fail (string-append why "is opened by an expression no "
+                                                              "name holds, not a `with`'s: not "
+                                                              "yet, bind the module to a name "
+                                                              "and open that")
+                                          s)
+                                 #f)))
+                     ((with-opened-in? x m)
+                      (begin (fail-at fail (string-append why "an expression makes is opened, "
+                                                          "within a `with` of another "
+                                                          "expression: not yet, bind the inner "
+                                                          "module to a name and open that")
+                                      s)
+                             #f))
+                     (else (opened-reached? fail (cdr ls) a b x base s)))))
+           (else y (opened-reached? fail (cdr ls) a b x base s))))))
+;; Whether `m` is the module a `with` in `s` opens that an expression makes (`with_opened`).
+(define with-opened-in? (->* (syn syn) bool)
+  (lambda (s m)
+    (tagcase s
+      (lst (items d a b y)
+        (or (and (> (len items) 2) (with-headed? s) (= (syn-start (nth items 1)) (syn-start m))
+                 (= (syn-end (nth items 1)) (syn-end m)) (expression-opened? m))
+            (with-opened-each? items m)))
+      (else y #f))))
+(define with-opened-each? (->* (syns-a syn) bool)
+  (lambda (xs m)
+    (and (not (null? xs)) (or (with-opened-in? (car xs) m) (with-opened-each? (cdr xs) m)))))
 ;; The binders at the use that would capture the first name of the path a `module`'s macro's use
 ;; came by, `h`'s: between the use and the module opened; -2 if a module opened between may give
 ;; it, -3 if that is not around the use (`macros/hygiene.rs`'s).
@@ -454,15 +504,14 @@
                                             s)
                                    s))))
             (cond ((and (member-named? base free d h) (opened? h))
-                   (if (null? (opened-names h))
-                       (refused (string-append "where the module is opened by an expression no "
-                                               "name holds: not yet, bind the module to a name "
-                                               "and open that"))
-                       (mk-list (list (mk-symbol "with" a b)
+                   (mk-list (list (mk-symbol "with" a b)
+                                  (if (null? (opened-names h))
+                                      (path-from (module-named "#%opened" a b) (framed-by base h)
+                                                 a b)
                                       (opened-path (append (opened-names h) (framed-by base h))
-                                                   a b)
-                                      (mk-symbol base a b))
-                                a b)))
+                                                   a b))
+                                  (mk-symbol base a b))
+                            a b))
                   ((member-named? base free d h)
                    (if (symbol=? (extract h 2) '-)
                        (refused "where its use came by no module opened: not yet")

@@ -637,3 +637,20 @@ questions, answered". What I decided within them:
 98. **In a module's items, the captor walk stops at the binder a name
     means**: binders beyond it capture nothing, so a `with` beyond the
     module's own item no longer refuses the use; one between still does.
+
+99. **A macro reaches a module an expression opens by `#%opened`, the
+    innermost such `with`'s**, not by a name of the place, so a form
+    written out and read again means the same; the binder is named by the
+    place, `%opened:start.end`, by the parser alone. A use where another
+    such `with` is nearer is refused rather than given a second name.
+
+100. **Its abstract types are shown `opened:start.end..t`** in messages,
+    byte offsets of the expression, rather than the expression's text:
+    the binding's name, as `%with:path`'s shows its path; readable text a
+    later step if wanted.
+
+101. **The shapes' walk reads `#%opened` as the module the innermost
+    `with` of an expression around opens** (`Res::Opened`), mirroring the
+    parser's `let`, rather than the expander writing the `let` before
+    expansion, which a kernel word rebound or a template's `with` would
+    complicate.

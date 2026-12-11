@@ -836,19 +836,35 @@
 (define relied-usage string
   (string-append "a module's shape: `((value …) (description …))`, "
                  "the names it gives that the program asked of it"))
-;; The module a `with` opens, `s`: a variable, or a path to a module
-;; (`path-written`), the binder of the `let` of it around the `with`,
-;; `%with:(with m x)`; a failure if neither (`parse_with_form`).
+;; The module a `with` opens, `s`: a variable (`#%opened`, the innermost `with` of an
+;; expression's module); or a path to a module (`path-written`) or an expression, the binder of
+;; the `let` of it around the `with`, `%with:(with m x)` or `%opened:start.end`, the expression's
+;; place (`parse_with_form`).
 (define with-module (->* (fails syn) symbol)
   (lambda (fail s)
     (let ((p (path-written s)))
       (cond ((not (string=? p "")) (string->symbol (string-append "%with:" p)))
-            ((syn-symbol? s) (syn-head s))
-            (else (begin (fail-at-syn fail (string-append "`with` opens a module named by a "
-                                                          "variable, or by a path to one, "
-                                                          "`(with module name)`")
-                                      s)
-                         '||))))))
+            ((and (syn-symbol? s) (symbol=? (syn-head s) '|#%opened|) (null? (get opened-stack)))
+             (begin (fail-at-syn fail (string-append "`#%opened`, the module a `with` of an "
+                                                     "expression around opens: none is around")
+                                 s)
+                    '||))
+            ((syn-symbol? s) (opened-named (syn-head s)))
+            (else (string->symbol (string-append "%opened:" (int->string (syn-start s)) "."
+                                                 (int->string (syn-end s)))))))))
+;; The names the `with`s of expressions being parsed bind their modules to, innermost first.
+(define opened-stack (ref names rs) (new nil))
+;; Name `n`, or, if it is `#%opened`, the innermost of `opened-stack`.
+(define opened-named (->* (symbol) symbol)
+  (lambda (n)
+    (if (and (symbol=? n '|#%opened|) (not (null? (get opened-stack))))
+        (car (get opened-stack))
+        n)))
+;; Whether `m`, a `with`'s module's name, is an expression's.
+(define opened-binder? (->* (symbol) bool)
+  (lambda (m)
+    (let ((n (symbol->string m)))
+      (and (> (string-length n) 8) (string=? (substring n 0 8) "%opened:")))))
 ;; A path to a module, `(with m x)`, `m` a variable or a path, `x` a value
 ;; of it, as written, the expander's records in it left out (`#:relied`);
 ;; "" if `s` is no path (`parse.rs`'s `module_named`).
@@ -863,7 +879,7 @@
                    (syn-symbol? (nth items 2)))
               (let* ((m (nth items 1)) (n (syn-name m))
                      (base (cond ((or (string=? n "#%fx") (string=? n "#%toplevel")) "")
-                                 ((syn-symbol? m) n)
+                                 ((syn-symbol? m) (symbol->string (opened-named (syn-symbol m))))
                                  (else (path-written m)))))
                 (if (string=? base "")
                     ""

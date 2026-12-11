@@ -1137,12 +1137,14 @@ impl Checker {
         // A hidden item's (`%extend-0`, …), the module's own making, keeps
         // the names its module has (`TODO.md` §69); a load's hidden global
         // names them for its file, `x.fx..t`, which every binding of a load
-        // of it shares (`strengthened`); a path's, by the path.
+        // of it shares (`strengthened`); a path's, by the path; an
+        // expression's a `with` opens, `%opened:place`, as `opened:place`,
+        // a binding as a `let`'s, its types named and kept in its scope.
         let n = self.interner.name(name);
         let n = match (n.strip_prefix("%shared:"), n.strip_prefix("%with:")) {
             (Some(key), _) => key.rsplit('/').next().unwrap_or(key).trim_start_matches("input:").to_string(),
             (_, Some(path)) => path.to_string(),
-            _ => n.to_string(),
+            _ => n.strip_prefix("%opened:").map_or_else(|| n.to_string(), |p| format!("opened:{p}")),
         };
         let holds = self.holds_abstract(&vals);
         // A dependent module type's members naming earlier ones' types

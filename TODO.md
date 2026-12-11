@@ -11346,6 +11346,27 @@ beyond it. Choices 96 to 98. Tests: `macros/module-macro-with-known.fx`
 (7 9 13 7 3 6 5 5), `macros/module-macro-with-desc.fx`;
 `macros/module-macro-around-with.fx` now of a list's element.
 
+Built (2026-12-11; question 3, the user's: "Okay seems like a sensible
+desugaring"), both front ends: `(with E body …)`, `E` no name or path, is
+`(let ((%opened:start.end E)) (with %opened:start.end body …))`, as a
+path's `with` is a `let` of `%with:path` (`parse_with_form`;
+`with-module`), the binding's abstract types named `opened:start.end..t`
+and kept in its scope (`name_module`; `k-binding-shown`). In its body
+`#%opened`, which no program's text writes, is the innermost such
+`with`'s module: a module's macro reaches its module by it
+(`Made::Opened`; `alias-written`), the shapes' walk reads it as that
+module (`Res::Opened`, `with_opened`; `with-opened?`). A first try named
+the reference by the place too, which the records' test caught: a form
+written out and read again has other places. `with` had taken a name or a
+path alone since M1. Found and fixed on the way: a binding of a `%` name
+kept no names for its abstract types, so without `opened:` the escape
+went unchecked (`(with (mk 3) z)` was `3 : t`). Refused: a macro's use
+where a `with` of another expression is nearer than its module's. Choices
+99 to 101. Tests: `macros/module-macro-unnamed.fx` now 8,
+`macros/module-macro-unnamed-nested.fx`, `modules/with-expression.fx` (3 3
+3 116 7), `with-expression-escape.fx`, `with-expression-instances.fx`;
+`parser.rs`'s `module_parse_errors_agree` a `|#%opened|` with none around.
+
 Found (2026-12-10), not fixed: `(select m (listof t))`, of any module (a
 `module`, a file's load, a `let`'s), is refused "`(select m t)`: `m` is
 not bound here", where `(select m t)` is read; a typed part of a

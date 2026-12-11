@@ -13,8 +13,12 @@
 (define scopes-module (with walk-module scopes-module))
 (define align-module (with scopes-module align-module))
 (define types-module (with align-module types-module))
-(import types-module (type addr))
-(import align-module node-kids node-path k-pair k-form k-desc k-seq)
+(import types-module proper-items (type addr))
+(define parser-module (with types-module parser-module))
+(define reader-types (with parser-module reader-types))
+(import reader-types (type syn))
+(import parser-module syn-symbol? syn-symbol len nth)
+(import align-module node-kids node-path node-syn k-pair k-form k-desc k-seq)
 (import walk-module addr=?)
 
 ;; Each node's parent (-1 for none); the list node each is an element of
@@ -181,3 +185,26 @@
           (let* ((q (parent-of m))
                  (top (if (and (>= q 0) (addr=? (node-path q) (node-path m))) (path-top q) m)))
             (begin (array-set! (get tops) m top) top))))))
+;; Whether node `m` is the module a `with` opens that an expression makes, no name or path, which
+;; `#%opened` names in its body (`parser-forms.fx`'s `with-module`; `macros/hygiene.rs`'s
+;; `with_opened`).
+(define with-opened? (->* (int) bool)
+  (lambda (m)
+    (let ((fi (position m)))
+      (and (= (extract fi 2) 1) (>= (extract fi 1) 0) (with-headed? (node-syn (extract fi 1)))
+           (expression-opened? (node-syn m))))))
+;; Whether `s`, a module a `with` opens, is no name or path.
+(define expression-opened? (->* (syn) bool)
+  (lambda (s) (not (or (syn-symbol? s) (path-syn? s)))))
+;; Whether `s` is a path to a module, `(with p x)`, `p` a name or a path.
+(define path-syn? (->* (syn) bool)
+  (lambda (s)
+    (let ((xs (proper-items s)))
+      (and (= (len xs) 3) (with-headed? s) (syn-symbol? (nth xs 2))
+           (or (syn-symbol? (nth xs 1)) (path-syn? (nth xs 1)))))))
+(define with-headed? (->* (syn) bool)
+  (lambda (s)
+    (let ((xs (proper-items s)))
+      (and (not (null? xs)) (syn-symbol? (car xs))
+           (or (symbol=? (syn-symbol (car xs)) 'with)
+               (symbol=? (syn-symbol (car xs)) '|#%fx::with|))))))

@@ -94,6 +94,17 @@ impl Opened {
     }
 }
 
+/// Whether node `m` is the module a `with` opens that an expression makes,
+/// no name or path, which `#%opened` names in its body (`parse_with_form`).
+pub(super) fn with_opened(nodes: &[super::Node], m: usize, interner: &Interner) -> bool {
+    let s = nodes[m].syn;
+    Opened::of(&s, interner).path.is_none()
+        && nodes.iter().any(|n| {
+            let items = n.syn.list().unwrap_or_default();
+            items.len() > 2 && items[1].at() == s.at() && items[0].sym().is_some_and(|h| super::kernel_path(interner.name(h)).unwrap_or(interner.name(h)) == "with")
+        })
+}
+
 impl DefEnv {
     /// A `module`'s macro's, used where its module is opened: the module's tag.
     pub(crate) fn module_tag(&self) -> Option<Sym> {
@@ -114,6 +125,9 @@ enum Made {
     Module(Sym),
     /// A value of the module a path names, `(with (with a b) x)`.
     Through(Rc<[Sym]>, String),
+    /// A value of the module the innermost `with` of an expression around
+    /// opens, `(with #%opened x)` (`parse_with_form`), its frame's if any.
+    Opened(Option<Sym>, String),
 }
 
 impl Macros {
@@ -272,10 +286,32 @@ impl Macros {
                             // Through the path the use came by: each binder
                             // of its first name between the use and where
                             // the module is opened renamed.
+                            // Opened by an expression no name holds: through
+                            // `#%opened`, the module of the innermost `with`
+                            // of an expression around, which nothing binds,
+                            // none nearer than its own.
+                            (_, Ns::Value) if (of(shown) || framed.is_some()) && let Some(o) = opened && o.path.is_none() => {
+                                let mut reached = false;
+                                for level in env.levels() {
+                                    let Level::Shape(m) = level else { continue };
+                                    if a.nodes[*m].syn.at() == o.at {
+                                        if !with_opened(&a.nodes, *m, a.interner) {
+                                            return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where the module is opened by an expression no name holds, not a `with`'s: not yet, bind the module to a name and open that")));
+                                        }
+                                        reached = true;
+                                        break;
+                                    }
+                                    if with_opened(&a.nodes, *m, a.interner) {
+                                        return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where the module an expression makes is opened, within a `with` of another expression: not yet, bind the inner module to a name and open that")));
+                                    }
+                                }
+                                if !reached {
+                                    return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where the module its use came by is not opened around it: not yet")));
+                                }
+                                Made::Opened(framed, base.to_string())
+                            }
                             (_, Ns::Value) if (of(shown) || framed.is_some()) && let Some(o) = opened => {
-                                let Some(path) = &o.path else {
-                                    return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where the module is opened by an expression no name holds: not yet, bind the module to a name and open that")));
-                                };
+                                let Some(path) = &o.path else { unreachable!("a path, the arm before taking none") };
                                 let root = super::path_root(path[0], a.interner);
                                 let mut reached = false;
                                 for level in env.levels() {
@@ -407,6 +443,14 @@ impl Macros {
                     let mut m = super::module_named(span, path[0], interner);
                     for x in &path[1..] {
                         m = Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, *x, interner)]);
+                    }
+                    Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, n, interner)])
+                }
+                Made::Opened(framed, n) => {
+                    let n = interner.intern(&n);
+                    let mut m = Syn::named(span, "#%opened", interner);
+                    if let Some(f) = framed {
+                        m = Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, f, interner)]);
                     }
                     Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, n, interner)])
                 }

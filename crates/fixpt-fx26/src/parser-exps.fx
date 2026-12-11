@@ -17,7 +17,7 @@
         input-items item-form? run-item run-count syntax-item
         datum-form fresh-name written-relied relied-word? generative-conversions with-module
         via-rep-wrapped placing-in-exp type-loads?
-        place-of-form placing-place)
+        place-of-form placing-place opened-stack opened-binder?)
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type data syn))
 (define syn->datum (with parser-module syn->datum))
@@ -428,7 +428,10 @@
          (let* ((m (begin (at-least items 2 "`(with module body …)`" a b)
                           (with-module pfail-at (nth items 1))))
                 (r (written-relied pfail-at (drop items 2)))
-                (w (e-with m (parse-body (extract r 2) a b) a b 0 0 (extract r 1))))
+                (o (get opened-stack))
+                (w (begin (if (opened-binder? m) (set opened-stack (cons m o)) #u)
+                          (e-with m (parse-body (extract r 2) a b) a b 0 0 (extract r 1))))
+                (w (begin (set opened-stack o) w)))
            (if (syn-symbol? (nth items 1)) w
                (e-let (list (product (1 m) (2 (parse-exp (nth items 1))))) w a b 0 0)))))
         (else

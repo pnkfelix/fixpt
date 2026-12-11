@@ -1,13 +1,12 @@
-;;; Binding shapes, in FX-26 (`docs/research/binding-shapes.md`;
-;;; `macros/shapes.rs`'s `Shaper`): what the modules a program's forms open
-;;; give, as its walk (`macros-walk.fx`) finds them bound, and what each
-;;; reference asks of them. Part of the expander: loaded by
+;;; Binding shapes, in FX-26 (`docs/research/binding-shapes.md`; `macros/shapes.rs`'s `Shaper`):
+;;; what the modules a program's forms open give, as its walk (`macros-walk.fx`) finds them
+;;; bound, and what each reference asks of them. Part of the expander: loaded by
 ;;; `macros-shapes.fx`, and loading `macros-walk.fx`.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 (define tree-module ((proj (load-module "fx26:macros-tree.fx") rs re rm rc rp)))
 (define walk-module (with tree-module walk-module))
-(import tree-module tree-begin! parent-of position elems elem under?)
+(import tree-module tree-begin! parent-of position elems elem under? with-opened?)
 (define scopes-module (with walk-module scopes-module))
 (define align-module (with scopes-module align-module))
 (define types-module (with align-module types-module))
@@ -21,10 +20,8 @@
 (import types-module kind-of proper-items s-item s-expr syn-keyword? split
         (type fails addr atm atms))
 (import align-module align node-export node-imports node-syn node-core node-kids node-path nnodes
-        nodes-reset!
         program-walk unplaced lv-rib lv-earlier lv-shape lv-cage k-binder k-ref k-form k-pair
-        k-desc k-seq atm-lit
-        env-empty env-lookup binder-name
+        nodes-reset! k-desc k-seq atm-lit env-empty env-lookup binder-name
         (type level levels found rooted env))
 (import scopes-module walk evaluate outside-of)
 (import walk-module walked pfail-walk walked-out show-renamed falses addr=? int-in?)
@@ -101,8 +98,7 @@
 (define result-of (->* (shapes) shapes)
   (lambda (s) (if (null? s) nil (tagcase (car s) (sh-fun (ps r) r) (else y nil)))))
 (define param-of (->* (shapes int) shapes)
-  (lambda (s k)
-    (if (null? s) nil (tagcase (car s) (sh-fun (ps r) (shape-at ps k)) (else y nil)))))
+  (lambda (s k) (if (null? s) nil (tagcase (car s) (sh-fun (ps r) (shape-at ps k)) (else y nil)))))
 ;; The `k`th of `ps`, or none.
 (define shape-at (->* ((listof shapes acyclic) int) shapes)
   (lambda (ps k) (cond ((null? ps) nil) ((= k 0) (car ps)) (else (shape-at (cdr ps) (- k 1))))))
@@ -441,16 +437,19 @@
       (case (extract l 1)
         ((0) (tuple m 0))
         ((1)
-         ;; A module's own expression is not in the scope of what it gives;
-         ;; nor is an `include`'s of what any includes.
-         (if (or (under? at m) (and (array-ref (get in-included) at) (included? m)))
-             (resolve-in fail at n d env next)
-             (let ((s (exp-shape fail m)))
-               (if (null? s)
-                   (begin (ask! m n d #f #t) (tuple -2 0))
-                   (let ((given (node-gives? m s n d)))
-                     (begin (ask! m n d given #f)
-                            (if given (tuple -3 m) (resolve-in fail at n d env next))))))))
+         ;; A module's own expression is not in the scope of what it gives; nor is an `include`'s
+         ;; of what any includes. `#%opened`, the innermost `with` of an expression's module: -4.
+         (cond ((and (not d) (symbol=? n '|#%opened|) (not (under? at m)) (with-opened? m))
+                (tuple -4 m))
+               ((or (under? at m) (and (array-ref (get in-included) at) (included? m)))
+                (resolve-in fail at n d env next))
+               (else
+                (let ((s (exp-shape fail m)))
+                  (if (null? s)
+                      (begin (ask! m n d #f #t) (tuple -2 0))
+                      (let ((given (node-gives? m s n d)))
+                        (begin (ask! m n d given #f)
+                               (if given (tuple -3 m) (resolve-in fail at n d env next)))))))))
         (else (tuple -1 0))))))
 (define binder-named (->* (symbol bool atms) int)
   (lambda (n d as)
@@ -513,6 +512,7 @@
     (let* ((r (resolve fail at n d)) (b (extract r 1)))
       (cond ((>= b 0) (binder-shape fail b))
             ((= b -3) (node-member-shape (extract r 2) (exp-shape fail (extract r 2)) n d))
+            ((= b -4) (exp-shape fail (extract r 2)))
             ((= b -1) (top-shape n d))
             (else nil)))))
 ;; A top-level name's shape; a file's hidden global's, its file's.
@@ -584,8 +584,7 @@
           (cond
             ((= k 0) nil)
             ((string=? h "module") (module-shape fail (cdr e)))
-            ;; A hidden global's definition, `(%loaded "key" "path")`, too
-            ;; (`parse-loaded`).
+            ;; A hidden global's definition, `(%loaded "key" "path")`, too (`parse-loaded`).
             ((or (string=? h "load-module") (string=? h "load-input") (string=? h "%loaded"))
              (load-shape (syn-start-of-list s) #f))
             ((string=? h "the") (ty-shape fail (at-e 1)))
@@ -853,8 +852,7 @@
                (k (len items))
                (at-e (lambda ((i int)) (int-at e i))))
           (cond
-            ;; A template's free description name, the top level's,
-            ;; qualified.
+            ;; A template's free description name, the top level's, qualified.
             ((and (syn-symbol? s) (> (string-length (syn-name s)) 11)
                   (string=? (substring (syn-name s) 0 11) "#%toplevel:"))
              (let ((m (names-find (string->symbol (substring (syn-name s) 11
@@ -892,8 +890,7 @@
                (if (< (at-e (- j 1)) 0)
                    nil
                    (sh-fun-of (param-types fail (at-e (- j 1))) (ty-shape fail (at-e j))))))
-            ;; A description function applied: what it makes, whatever it
-            ;; is given.
+            ;; A description function applied: what it makes, whatever it is given.
             ((and (>= (at-e 0) 0) (tagcase (node-kids (at-e 0)) (k-ref (n d free) d) (else y #f)))
              (ty-shape fail (at-e 0)))
             (else nil)))))))

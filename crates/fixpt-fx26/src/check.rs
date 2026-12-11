@@ -678,6 +678,10 @@ pub struct Checker {
     /// the description names' lengths then: what is bound past them, the
     /// form binds (`toplevel_hidden`).
     pub(crate) form_began: Option<(usize, usize)>,
+    /// The names the `with`s of expressions being parsed bind their
+    /// modules to, innermost last, which `#%opened` names
+    /// (`parse_with_form`).
+    pub(crate) opened: Vec<Sym>,
     /// Each file loaded, by its path (`input:` before a `load-input`'s),
     /// and the hidden global its one value is (`%shared:…`): every load of
     /// a path is that value (`TODO.md` §68), made once, purely.
@@ -1684,6 +1688,7 @@ impl Checker {
             standard_dscope: 0,
             hidden: None,
             form_began: None,
+            opened: Vec::new(),
             shared_loads: HashMap::default(),
             shared_files: HashMap::default(),
             reading_deps: Vec::new(),

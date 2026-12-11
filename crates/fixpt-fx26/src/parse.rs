@@ -2849,19 +2849,30 @@ impl Checker {
             let member = Syn::lst(span, vec![with, Syn::symbol(span, lib, &self.interner), *x]);
             return self.parse_exp_syn(&member);
         }
+        // A module a path names, or an expression: bound by a `let`
+        // around the `with`, to `%with:path`, or to `%opened:place`, which
+        // `#%opened` names in its body, as a macro's template reaches the
+        // module (`hygiene::Made::Opened`).
         let path = match m.sym() {
             Some(_) => None,
             None => match self.module_named(m)? {
-                Some(p) => Some(p),
-                None => return Err(FxError::at(m.span(), "`with` opens a module named by a variable, or by a path to one, `(with module name)`")),
+                Some(p) => Some(self.interner.intern(&format!("%with:{}", self.path_shown(p)))),
+                None => Some(self.interner.intern(&format!("%opened:{}.{}", m.at().start, m.at().end))),
             },
         };
-        let module = match path {
-            Some(p) => self.interner.intern(&format!("%with:{}", self.path_shown(p))),
-            None => m.sym().expect("a name"),
+        let opened = path.filter(|p| self.name(*p).starts_with("%opened:"));
+        let module = match (path, m.sym()) {
+            (Some(p), _) => p,
+            (None, Some(n)) => self.opened_named(n, m.span())?,
+            (None, None) => unreachable!("a name or a path"),
         };
         let (shape, body) = self.written_shape(body)?;
-        let (body, past) = self.with_types_of(module, shape.clone().flatten(), |p| p.parse_body(span, body))?;
+        self.opened.extend(opened);
+        let parsed = self.with_types_of(module, shape.clone().flatten(), |p| p.parse_body(span, body));
+        if opened.is_some() {
+            self.opened.pop();
+        }
+        let (body, past) = parsed?;
         let e = self.arena.exp(span, Exp::With { module, body });
         if let Some(s) = shape {
             self.arena.withs.opened.insert(e, s);
@@ -2879,6 +2890,15 @@ impl Checker {
         }
         let init = self.parse_exp_syn(m)?;
         Ok(self.arena.exp(span, Exp::Let { bindings: vec![(module, init)], body: e }))
+    }
+
+    /// Module name `n`, or, if it is `#%opened`, the name the innermost
+    /// `with` of an expression around binds its module to.
+    fn opened_named(&self, n: Sym, span: fixpt_read::Span) -> R<Sym> {
+        if self.name(n) != "#%opened" {
+            return Ok(n);
+        }
+        self.opened.last().copied().ok_or_else(|| FxError::at(span, "`#%opened`, the module a `with` of an expression around opens: none is around"))
     }
 
     /// A module named by a path, `(with m x)`, `m` a variable or a path,
@@ -2900,7 +2920,7 @@ impl Checker {
         let Some(x) = x.sym() else { return Ok(None) };
         let m = match m.sym() {
             Some(m) if matches!(self.name(m), "#%fx" | "#%toplevel") => return Ok(None),
-            Some(m) => m,
+            Some(m) => self.opened_named(m, s.span())?,
             None => match self.module_named(m)? {
                 Some(p) => p,
                 None => return Ok(None),
@@ -5493,3 +5513,4 @@ mod takes_modules_tests {
 pub(crate) fn unnamed_conversions(name: &str) -> String {
     format!("a generative type names its conversions, `#:seal` and `#:unseal`: as they were, `(define-generative {name} … #:seal up-{name} #:unseal down-{name})`")
 }
+

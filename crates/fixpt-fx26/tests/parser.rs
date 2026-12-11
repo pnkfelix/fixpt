@@ -227,7 +227,7 @@ fn module_parse_errors_agree() {
         "(module (define-rec (f int)))",
         "(module (define-generative (t) int #:seal up-t #:unseal down-t))",
         "(module (define-type 3 int))",
-        "(with (module (define x 1)) x)",
+        "(with |#%opened| x)",
         "(with)",
         "(define m (module)) (with m)",
     ] {

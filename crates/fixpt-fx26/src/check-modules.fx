@@ -427,7 +427,8 @@
             (if (< (extract q 1) 0) k-no-path (k-component q (cdr (car p)))))))))
 ;; What a binding's abstract types are named for: its name; a load's hidden
 ;; global's, its file's, `x.fx`, which every binding of a load of it shares
-;; (`k-lookup-used`); a path's (`%with:(with m x)`), the path.
+;; (`k-lookup-used`); a path's (`%with:(with m x)`), the path; an expression's a `with` opens
+;; (`%opened:place`), `opened:place`, a binding as a `let`'s.
 (define k-binding-shown (->* (symbol) string)
   (lambda (name)
     (let ((n (symbol->string name)))
@@ -435,6 +436,8 @@
              (k-unprefixed (k-after-slashes (substring n 8 (string-length n)))))
             ((and (> (string-length n) 6) (string=? (substring n 0 6) "%with:"))
              (substring n 6 (string-length n)))
+            ((and (> (string-length n) 8) (string=? (substring n 0 8) "%opened:"))
+             (substring n 1 (string-length n)))
             (else n)))))
 ;; `key` after its last `/`, each found by `string-search`.
 (define k-after-slashes (->* (string) string)
