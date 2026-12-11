@@ -192,6 +192,7 @@
               (symbol int)
               unit))
    (val k-dscope (ref k-scope @t))
+   (val k-opened-stack (ref k-names @t))
    (val k-push-desc
         (subr (maxeff (alloc @t) (read @globals) spin (read @t) (write @t)) (symbol k-ds) unit))
    (val k-extracts (ref k-facts @t))

@@ -11367,6 +11367,33 @@ where a `with` of another expression is nearer than its module's. Choices
 3 116 7), `with-expression-escape.fx`, `with-expression-instances.fx`;
 `parser.rs`'s `module_parse_errors_agree` a `|#%opened|` with none around.
 
+Built (2026-12-11; the user's, "Okay do descriptions in the frame"), both
+front ends: a template's description of the module's, where the module is
+opened, `(select P t)` if it shows it; one it hides, or one bound around
+it, through its frame, which holds it by an alias, `%ft:t`, as a file's
+frame does (§300), `(select (with P frame) %ft:t)`, its kind read from
+its definition or a `plambda`'s `(t type)` or `(e effect)`
+(`desc_alias_item`, `around_desc_def`, `Made::Select`; `desc-alias-item`,
+`desc-def-at`, `desc-member?`, `def-more`'s seventh and eighth). Both
+checkers read `#%opened` in a `select` (`selected_module`; FX-26's
+`k-opened-stack`, as its checker reads types itself). Found and fixed on
+the way: a generative type's conversions were no values of the module's
+to the expander, so a template's `down-g` was the top level's of that
+name (999 for 5); now hidden values, held by the frame; and a type form's
+kernel word by its path, `(#%fx::subr …)`, `(#%fx::select (#%fx::with m
+x) t)`, as the scopes' test's renaming writes a template's in a `with`'s
+body (any module macro's type under a `with`, since §341, 5), was no type
+to either checker, nor such a path to the expander (`type_word_plain`;
+`k-type-word`; `modules/kernel-type-words.fx`, (7 1 3)). Still refused: a
+description a module of known shape around gives (its kind unknown to the
+expander); a place or a region bound around, or a name whose innermost
+binder around is one. Found, filed: §345, a verifier's gap. Choices 102
+to 105. Tests:
+`macros/module-macro-descs.fx` (1 2 3 4 5 8 7 14 9),
+`module-macro-descs-around.fx` (4 9 6 6), `module-macro-conversions.fx`
+(5), `module-macro-desc-place.fx`, `module-macro-desc-shadowed.fx`,
+`module-macro-desc-escape.fx`.
+
 Found (2026-12-10), not fixed: `(select m (listof t))`, of any module (a
 `module`, a file's load, a `let`'s), is refused "`(select m t)`: `m` is
 not bound here", where `(select m t)` is read; a typed part of a
@@ -11417,3 +11444,18 @@ standard procedures taking it implicitly as a place is, or explicitly as
 both needed, or one is the other's elaboration; what instantiating at a
 region variable does where a place is wanted; and what §341's step 3 left
 as forms that such evidence would free.
+
+## 345. The typed cells' verifier: a module a call makes, its frame keeping a hidden abstract type, in a global's item (found 2026-12-11, testing §341)
+
+`macros/module-macro-frame-global.fx`: `mk` makes a module that hides a
+generative type `g` and a value and a function over it, which its shown
+macro names, so its frame holds them and its type keeps `g` unnamed, `(abs
+%hidden:g type)` (choice 93). `(define n (module (define inner (mk 9))))`
+runs and both checkers accept it, but the verifier's `program` word fails:
+the stored module's type, as the verifier makes it, has the hidden type
+manifest, `(desc %hidden:g g)`, which it does not find within the
+checker's `(abs %hidden:g type)`. With `g` shown (`(abs g type)`), or `n`
+bound by a `let`, or `(define n (mk 9))`, every word verifies; so does the
+same frame written by hand. Since the frames (fb69f33c); found by §341's
+descriptions' test, which reaches the module through a `let` instead.
+Listed in `typed_cells.rs`'s `KNOWN_GAPS` until fixed.

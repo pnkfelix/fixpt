@@ -70,6 +70,18 @@
   (list 'arrayof 'narrayof 'bloblet 'composable 'dletrec 'icell 'listof 'mark-key 'moduleof 'mu
         'nat 'nlist 'oneshot 'pairof 'place 'poly 'productof 'prompt-tag 'proves 'ref 'select 'subr
         'sumof 'tupleof 'bool 'oneof 'union 'anyof 'allof '-> '->* 'restrict 'modnames))
+;; `n`, `#%fx::w`, `w` a type form's word and a kernel's, as `w`: a kernel word's path is the
+;; word, as a renamed template writes one in a `with`'s body (`parse.rs`'s `type_word_plain`);
+;; else `n`.
+(define k-type-word (->* (string) string)
+  (lambda (n)
+    (let ((w (if (and (> (string-length n) 6) (string=? (substring n 0 6) "#%fx::"))
+                 (substring n 6 (string-length n))
+                 "")))
+      (if (and (not (string=? w "")) (k-type-form? (string->symbol w))
+               (k-keyword? (string->symbol w)))
+          w
+          n))))
 ;; Whether `hd` heads a type form: not a name a `with` shadows.
 (define k-type-form? (->* (symbol) bool)
   (lambda (hd) (k-has-name? k-type-forms hd)))
@@ -226,7 +238,14 @@
 ;; The module a `select` names: a variable, or a path's name
 ;; (`k-module-named`); `||` if neither.
 (define k-selected-module (->* (syn) symbol)
-  (lambda (m) (if (syn-symbol? m) (k-toplevel-qualified (syn-head m)) (k-module-named m))))
+  (lambda (m) (if (syn-symbol? m) (k-toplevel-qualified (k-opened-named (syn-head m)))
+                  (k-module-named m))))
+;; Name `n`, or, if it is `#%opened`, the innermost of `k-opened-stack`.
+(define k-opened-named (->* (symbol) symbol)
+  (lambda (n)
+    (if (and (symbol=? n '|#%opened|) (not (null? (get k-opened-stack))))
+        (car (get k-opened-stack))
+        n)))
 ;; Each module path a `select` names, by the name it is given,
 ;; `%path:(with m x)`: its module and the value of it taken.
 (define k-select-paths (ref k-path-entries @t) (new nil))
@@ -288,10 +307,12 @@
       (lst (xs d a b x)
         (let ((items (k-unrelied xs)))
           (if (and (= (k-length items) 3) (syn-symbol? (car items))
-                   (string=? (syn-name (car items)) "with") (syn-symbol? (k-nth items 2)))
+                   (or (string=? (syn-name (car items)) "with")
+                       (string=? (syn-name (car items)) "#%fx::with"))
+                   (syn-symbol? (k-nth items 2)))
               (let* ((m0 (k-nth items 1)) (n0 (if (syn-symbol? m0) (syn-name m0) ""))
                      (m (cond ((or (string=? n0 "#%fx") (string=? n0 "#%toplevel")) '||)
-                              ((syn-symbol? m0) (syn-head m0))
+                              ((syn-symbol? m0) (k-opened-named (syn-head m0)))
                               (else (k-module-named m0)))))
                 (if (symbol=? m '||)
                     '||

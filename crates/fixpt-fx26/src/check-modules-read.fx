@@ -317,6 +317,10 @@
             (k-hold-exp (car (extract (car xs) 5)) (k-record-of wrl) (k-frame-past -1)))
           (else y #u))
         #u)))
+(define k-opened-binder? (->* (symbol) bool)
+  (lambda (m)
+    (let ((n (symbol->string m)))
+      (and (> (string-length n) 8) (string=? (substring n 0 8) "%opened:")))))
 (define k-length-items (->* (mod-items) int)
   (lambda (xs) (if (null? xs) 0 (+ 1 (k-length-items (cdr xs))))))
 ;; A quote's constant `x`'s type: the standard `(listof datum acyclic)` if
@@ -450,12 +454,15 @@
   ;; `(with m …)`: its body read with `m`'s type names shadowing
   ;; (`k-with-mark`), by its record (`rec`), where the expander wrote it,
   ;; and held to it where it is checked, with what is read past it; an
-  ;; `extend`'s, its first module's (`k-extend-held`).
+  ;; `extend`'s, its first module's (`k-extend-held`). An expression's,
+  ;; `%opened:start.end`, what `#%opened` names in it (`k-opened-stack`).
   (k-resolve-with (->* (symbol exp int int int int k-record) kx)
     (lambda (m body a b abk abkr rec)
       (let* ((saved (get k-dscope)) (f (k-with-mark m rec)) (past (k-frame-past f))
-             (x (k-resolve-exp body)))
-        (begin (set k-dscope saved) (k-with-unmark m f)
+             (opened (get k-opened-stack))
+             (x (begin (if (k-opened-binder? m) (set k-opened-stack (cons m opened)) #u)
+                       (k-resolve-exp body))))
+        (begin (set k-dscope saved) (k-with-unmark m f) (set k-opened-stack opened)
                (if (or (= (extract rec 1) 0) (symbol=? m '%extend-0))
                    #u
                    (k-note-opened! (product (1 (product (1 a) (2 b) (3 abk) (4 abkr))) (2 rec)

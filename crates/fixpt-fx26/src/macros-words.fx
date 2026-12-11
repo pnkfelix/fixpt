@@ -9,7 +9,7 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types lst dotted atom vec (type syn))
 (import parser-module syn-symbol? syn-symbol syn-name syn-start syn-end syn-expansion len nth
-        syn-datums syn->datum (type syns-a names))
+        syn-datums syn->datum mk-symbol mk-list (type syns-a names))
 (import types-module split unfold reserved-sym? name-in? s-union s-pair s-literal s-mark s-expr
         s-bvar s-id addr=? kernel-sigs kernel-definitions scope-sigs scope-definitions syn-nil?
         (type sty stys addr fails named))
@@ -264,10 +264,12 @@
 ;; A `module`'s macro's used where its module is opened (`hygiene.rs`'s `DefEnv::Module`'s rest):
 ;; the names bound around the module, values' and descriptions', which it may not name there;
 ;; whether a module opened around it may give any; the path its use came by (in its items, kind 5,
-;; the module's place); its frame's name, `-` if none, and the values it holds (C's rest, step 3).
-(define-type def-more (tupleof names names bool opened symbol names))
+;; the module's place); its frame's name, `-` if none, and the values it holds (C's rest, step 3);
+;; the descriptions the module shows, `(select P t)`, and those its frame holds, by their aliases.
+(define-type def-more (tupleof names names bool opened symbol names names names))
 (define def-more-none (->* () def-more)
-  (lambda () (tuple (the names nil) (the names nil) #f (opened-none) '- (the names nil))))
+  (lambda () (tuple (the names nil) (the names nil) #f (opened-none) '- (the names nil)
+                    (the names nil) (the names nil))))
 ;; The type of `macros-nodes.fx`'s `def-env`, which a tuple's type is.
 (define-type def-env-w
   (tupleof int symbol names (listof (tupleof symbol symbol) acyclic) symbol names names def-more))
@@ -281,7 +283,8 @@
           (tuple 4 (extract h 2) (extract h 3) (extract h 4) (extract h 5) (extract h 6)
                  (extract h 7)
                  (tuple (extract m 1) (extract m 2) (extract m 3)
-                        (if (null? o) (opened-none) (car o)) (extract m 5) (extract m 6)))))))
+                        (if (null? o) (opened-none) (car o)) (extract m 5) (extract m 6)
+                        (extract m 7) (extract m 8)))))))
 ;; The scopes of `module-scopes` around `s`, a list the program wrote, innermost first.
 (define scopes-around (->* (syn) (listof (tupleof int int (listof (tupleof symbol symbol) acyclic))
                                          acyclic))
@@ -656,3 +659,118 @@
           ((and (reserved-sym? (car ns)) (name-in? (car ns) seen) (not (name-in? (car ns) out)))
            (reserved-onto (cdr ns) seen (cons (car ns) out)))
           (else (reserved-onto (cdr ns) seen out)))))
+
+;;; ------------------------------------------------------------ the descriptions a frame aliases
+
+;; `s`'s items if a list; and its head's name, "" if none.
+(define listed (->* (syn) syns-a) (lambda (s) (tagcase s (lst (items d a b x) items) (else y nil))))
+(define head-word (->* (syn) string)
+  (lambda (s)
+    (let ((items (listed s)))
+      (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) ""))))
+;; Of definitions `defs`, the one of `x`, in a list of one.
+(define def-of (->* (symbol syns-a) syns-a)
+  (lambda (x defs)
+    (cond ((null? defs) nil)
+          ((symbol=? x (def-name (car defs))) (list (car defs)))
+          (else (def-of x (cdr defs))))))
+;; What definition `d` defines: a description definition's, or a `plambda`'s parameter's.
+(define def-name (->* (syn) symbol)
+  (lambda (d)
+    (let ((l (listed d)))
+      (cond ((null? l) '||)
+            ((desc-def? d)
+             (let ((t (if (null? (cdr l)) (car l) (nth l 1))))
+               (cond ((syn-symbol? t) (syn-symbol t))
+                     ((and (not (null? (listed t))) (syn-symbol? (car (listed t))))
+                      (syn-symbol (car (listed t))))
+                     (else '||))))
+            ((syn-symbol? (car l)) (syn-symbol (car l)))
+            (else '||)))))
+(define desc-def? (->* (syn) bool)
+  (lambda (d)
+    (let ((h (fx-word (head-word d))))
+      (or (string=? h "define-type") (string=? h "define-generative")
+          (string=? h "define-datatype") (string=? h "define-effect")))))
+;; The item that aliases in a frame what `d` defines, at `a`..`b`, in a list of one if its kind is
+;; one a module holds (`macros.rs`'s `desc_alias_item`): `(define-type %ft:t t)`, of a type;
+;; `(define-effect %ft:e e)`, of an effect; `(define-type (%ft:f (p k) …) (f p …))`, of a
+;; function of descriptions. `d` a description definition, or a `plambda`'s parameter `(t type)`.
+(define desc-alias-item (->* (syn int int) syns-a)
+  (lambda (d a b)
+    (let* ((l (listed d)) (param (not (desc-def? d)))
+           (kind (cond ((not param)
+                        (if (string=? (fx-word (head-word d)) "define-effect") "effect" "type"))
+                       ((and (= (len l) 2) (syn-symbol? (nth l 1))) (syn-name (nth l 1)))
+                       (else "")))
+           (target (if (or param (< (len l) 2)) (car l) (nth l 1)))
+           (params (cond (param nil)
+                         ((syn-symbol? target) (dlambda-params l))
+                         (else (cdr (listed target)))))
+           (n (cond ((syn-symbol? target) (syn-name target))
+                    ((and (not (null? (listed target))) (syn-symbol? (car (listed target))))
+                     (syn-name (car (listed target))))
+                    (else "")))
+           (w (lambda ((x string)) (mk-symbol x a b)))
+           (define (w (if (string=? kind "effect") "#%fx::define-effect" "#%fx::define-type")))
+           (alias (w (string-append "%ft:" n))))
+      (cond ((or (string=? n "") (not (or (string=? kind "type") (string=? kind "effect")))) nil)
+            ((null? params) (list (mk-list (list define alias (w n)) a b)))
+            ((not (params-named? params)) nil)
+            (else (list (mk-list (list define (mk-list (cons alias params) a b)
+                                       (mk-list (cons (w n) (param-names params a b)) a b))
+                                 a b)))))))
+;; A definition's, `l`'s, `dlambda`'s parameters: `(define-type t (dlambda ((p k) …) …))`'s.
+(define dlambda-params (->* (syns-a) syns-a)
+  (lambda (l)
+    (if (and (>= (len l) 3) (string=? (fx-word (head-word (nth l 2))) "dlambda")
+             (>= (len (listed (nth l 2))) 2))
+        (listed (nth (listed (nth l 2)) 1))
+        nil)))
+(define params-named? (->* (syns-a) bool)
+  (lambda (ps)
+    (or (null? ps)
+        (and (not (null? (listed (car ps)))) (syn-symbol? (car (listed (car ps))))
+             (params-named? (cdr ps))))))
+(define param-names (->* (syns-a int int) syns-a)
+  (lambda (ps a b)
+    (if (null? ps)
+        nil
+        (cons (mk-symbol (syn-name (car (listed (car ps)))) a b) (param-names (cdr ps) a b)))))
+;; The definition in `s` of the description binder `n` at `a`: a description definition whose
+;; name it is, or a `plambda`'s parameter `(n type)` or `(n effect)`; in a list of one.
+(define desc-def-at (->* (syn int symbol) syns-a)
+  (lambda (s a n)
+    (tagcase s
+      (lst (items d x0 x1 x) (desc-def-in s items a n))
+      (dotted (items t d x0 x1 x)
+        (let ((r (desc-def-in s items a n))) (if (null? r) (desc-def-at t a n) r)))
+      (else y nil))))
+(define desc-def-in (->* (syn syns-a int symbol) syns-a)
+  (lambda (s items a n)
+    (cond ((quoting? items) nil)
+          ((and (desc-def? s) (>= (len items) 2) (binder-at? (nth items 1) a n)) (list s))
+          ((and (string=? (fx-word (head-word s)) "plambda") (>= (len items) 2)
+                (not (null? (param-at (listed (nth items 1)) a n))))
+           (param-at (listed (nth items 1)) a n))
+          (else (desc-def-each items a n)))))
+(define desc-def-each (->* (syns-a int symbol) syns-a)
+  (lambda (xs a n)
+    (if (null? xs)
+        nil
+        (let ((r (desc-def-at (car xs) a n))) (if (null? r) (desc-def-each (cdr xs) a n) r)))))
+(define binder-at? (->* (syn int symbol) bool)
+  (lambda (x a n)
+    (if (syn-symbol? x)
+        (and (= (syn-start x) a) (symbol=? (syn-symbol x) n))
+        (and (not (null? (listed x))) (syn-symbol? (car (listed x)))
+             (binder-at? (car (listed x)) a n)))))
+(define param-at (->* (syns-a int symbol) syns-a)
+  (lambda (ps a n)
+    (cond ((null? ps) nil)
+          ((let ((p (listed (car ps))))
+             (and (= (len p) 2) (binder-at? (car p) a n) (syn-symbol? (nth p 1))
+                  (or (string=? (syn-name (nth p 1)) "type")
+                      (string=? (syn-name (nth p 1)) "effect"))))
+           (list (car ps)))
+          (else (param-at (cdr ps) a n)))))

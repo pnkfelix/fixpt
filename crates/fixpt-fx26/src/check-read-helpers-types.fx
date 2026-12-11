@@ -51,6 +51,7 @@
             (val k-arrow-star-only string)
             (val k-not-type-list (subr (maxeff (read @globals) spin) (symbol) string))
             (val k-type-form? (subr (maxeff (read @globals) spin (read @t)) (symbol) bool))
+            (val k-type-word (subr (maxeff (read @globals) spin (read @t)) (string) string))
             (val k-keyword? (subr (maxeff (read @globals) spin (read @t)) (symbol) bool))
             (val k-no-name symbol)
             (val k-fresh-named

@@ -50,14 +50,16 @@ pub(crate) enum DefEnv {
     /// else `name`, the global a top-level module is, a binder at the use
     /// of the path's first name that would capture it renamed, if the
     /// module shows it (`shown`), else refused, as is a description of the
-    /// module's, `descs`, and a name bound around the module, `around`, or
+    /// module's, `descs`, that it does not show (`shown_descs`, `(select P
+    /// t)`) nor its frame hold, and a name bound around the module, `around`, or
     /// any if a module opened around it may give it (`around_unknown`);
     /// any other name the top level's. `tag`, the module's, which no other
     /// has (`Withs::openings`). And `frame`, the module's frame (C's rest,
-    /// step 3), a shown item, `%frame:tag`, of the values its macros' text
-    /// names that it hides or that are bound around it: one of them is
-    /// `(with (with P frame) x)`, as a shown one is `(with P x)`.
-    Module { name: Option<Sym>, tag: Sym, items: Rc<HashSet<Sym>>, shown: Rc<HashSet<Sym>>, descs: Rc<HashSet<Sym>>, around: Rc<HashSet<(Sym, Ns)>>, around_unknown: bool, opened: Option<Opened>, frame: super::Frame },
+    /// step 3), a shown item, `%frame:tag`, of the values and descriptions
+    /// its macros' text names that it hides or that are bound around it: one
+    /// of them is `(with (with P frame) x)`, as a shown one is `(with P x)`,
+    /// a description `(select (with P frame) %ft:t)`.
+    Module { name: Option<Sym>, tag: Sym, items: Rc<HashSet<Sym>>, shown: Rc<HashSet<Sym>>, descs: Rc<HashSet<Sym>>, shown_descs: Rc<HashSet<Sym>>, around: Rc<HashSet<(Sym, Ns)>>, around_unknown: bool, opened: Option<Opened>, frame: super::Frame },
     /// The same, used in its module's items, the module at `place`: each
     /// name as written, as `Within`, what it is where the macro is
     /// defined, the module's item or what is bound around the module, each
@@ -128,6 +130,9 @@ enum Made {
     /// A value of the module the innermost `with` of an expression around
     /// opens, `(with #%opened x)` (`parse_with_form`), its frame's if any.
     Opened(Option<Sym>, String),
+    /// A description of the module the one made names, `(select m t)` for
+    /// its `(with m t)`.
+    Select(Box<Made>),
 }
 
 impl Macros {
@@ -275,11 +280,25 @@ impl Macros {
                         }
                         Made::Plain(base.to_string())
                     }
-                    Some(DefEnv::Module { name, items, shown, descs, around, around_unknown, opened, frame, .. }) => {
+                    Some(DefEnv::Module { name, items, shown, descs, shown_descs, around, around_unknown, opened, frame, .. }) => {
                         let x = a.interner.get(base);
                         let of = |set: &HashSet<Sym>| x.is_some_and(|x| set.contains(&x));
-                        // One its frame holds, through the frame.
-                        let framed = frame.as_ref().filter(|_| ns == Ns::Value && !of(shown) && x.is_some_and(|x| super::frame_holds(frame, x))).map(|f| f.name);
+                        // A description, as a type's name is written: of
+                        // the module it reaches, `(select P t)`.
+                        let desc = ns == Ns::Desc && free == Free::Qualified;
+                        // One its frame holds, through the frame; a
+                        // description by its alias there.
+                        let framed = frame
+                            .as_ref()
+                            .filter(|_| match (desc, ns) {
+                                (true, _) => !of(shown_descs) && x.is_some_and(|x| super::frame_holds_desc(frame, x)),
+                                (false, Ns::Value) => !of(shown) && x.is_some_and(|x| super::frame_holds(frame, x)),
+                                (false, _) => false,
+                            })
+                            .map(|f| f.name);
+                        let reached = framed.is_some() || if desc { of(shown_descs) } else { ns == Ns::Value && of(shown) };
+                        let member = if desc && framed.is_some() { format!("%ft:{base}") } else { base.to_string() };
+                        let selected = |m: Made| if desc { Made::Select(Box::new(m)) } else { m };
                         let at = a.nodes[*at].syn.at();
                         match (free, ns) {
                             (Free::Plain, _) => Made::Plain(base.to_string()),
@@ -290,7 +309,7 @@ impl Macros {
                             // `#%opened`, the module of the innermost `with`
                             // of an expression around, which nothing binds,
                             // none nearer than its own.
-                            (_, Ns::Value) if (of(shown) || framed.is_some()) && let Some(o) = opened && o.path.is_none() => {
+                            _ if reached && let Some(o) = opened && o.path.is_none() => {
                                 let mut reached = false;
                                 for level in env.levels() {
                                     let Level::Shape(m) = level else { continue };
@@ -308,9 +327,9 @@ impl Macros {
                                 if !reached {
                                     return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where the module its use came by is not opened around it: not yet")));
                                 }
-                                Made::Opened(framed, base.to_string())
+                                selected(Made::Opened(framed, member))
                             }
-                            (_, Ns::Value) if (of(shown) || framed.is_some()) && let Some(o) = opened => {
+                            _ if reached && let Some(o) = opened => {
                                 let Some(path) = &o.path else { unreachable!("a path, the arm before taking none") };
                                 let root = super::path_root(path[0], a.interner);
                                 let mut reached = false;
@@ -340,17 +359,17 @@ impl Macros {
                                 if !reached {
                                     return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where the module its use came by is not opened around it: not yet")));
                                 }
-                                Made::Through(path.iter().copied().chain(framed).collect(), base.to_string())
+                                selected(Made::Through(path.iter().copied().chain(framed).collect(), member))
                             }
-                            (_, Ns::Value) if of(shown) || framed.is_some() => {
+                            _ if reached => {
                                 let Some(name) = name else {
                                     return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where its use came by no module opened: not yet")));
                                 };
                                 captured(*name, Ns::Value, true, None)?;
-                                match framed {
-                                    Some(f) => Made::Framed(*name, f, base.to_string()),
-                                    None => Made::Of(*name, base.to_string()),
-                                }
+                                selected(match framed {
+                                    Some(f) => Made::Framed(*name, f, member),
+                                    None => Made::Of(*name, member),
+                                })
                             }
                             (_, Ns::Value) if of(items) => {
                                 return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, is hidden in that module: not where the macro is used outside it")));
@@ -427,48 +446,58 @@ impl Macros {
         }
         self.withs.captors = next_fresh;
         self.withs.shapes.aliases_defined.extend(defined);
-        let (with, toplevel) = (interner.intern("with"), interner.intern("#%toplevel"));
         let mut written: HashMap<Path, Syn> = HashMap::default();
         for (p, span, m) in parts {
-            let s = match m {
-                Made::TopDesc(n) => Syn::named(span, &format!("#%toplevel:{n}"), interner),
-                Made::TopValue(n) => {
-                    let n = interner.intern(&n);
-                    Syn::lst(span, vec![Syn::symbol(span, with, interner), Syn::symbol(span, toplevel, interner), Syn::symbol(span, n, interner)])
-                }
-                Made::Plain(n) => Syn::named(span, &n, interner),
-                Made::Module(m) => super::module_named(span, m, interner),
-                Made::Through(path, n) => {
-                    let n = interner.intern(&n);
-                    let mut m = super::module_named(span, path[0], interner);
-                    for x in &path[1..] {
-                        m = Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, *x, interner)]);
-                    }
-                    Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, n, interner)])
-                }
-                Made::Opened(framed, n) => {
-                    let n = interner.intern(&n);
-                    let mut m = Syn::named(span, "#%opened", interner);
-                    if let Some(f) = framed {
-                        m = Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, f, interner)]);
-                    }
-                    Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, n, interner)])
-                }
-                Made::Of(m, n) => {
-                    let n = interner.intern(&n);
-                    let m = super::module_named(span, m, interner);
-                    Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, n, interner)])
-                }
-                Made::Framed(m, f, n) => {
-                    let n = interner.intern(&n);
-                    let m = super::module_named(span, m, interner);
-                    let inner = Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, f, interner)]);
-                    Syn::lst(span, vec![Syn::symbol(span, with, interner), inner, Syn::symbol(span, n, interner)])
-                }
-            };
+            let s = made_written(m, span, interner);
             written.insert(p, s);
         }
         Ok(written_at(form, Path::ROOT, &written))
+    }
+}
+
+/// What `m` stands for at `span`, as written.
+fn made_written(m: Made, span: At, interner: &mut Interner) -> Syn {
+    let (with, toplevel) = (interner.intern("with"), interner.intern("#%toplevel"));
+    match m {
+        Made::TopDesc(n) => Syn::named(span, &format!("#%toplevel:{n}"), interner),
+        Made::TopValue(n) => {
+            let n = interner.intern(&n);
+            Syn::lst(span, vec![Syn::symbol(span, with, interner), Syn::symbol(span, toplevel, interner), Syn::symbol(span, n, interner)])
+        }
+        Made::Plain(n) => Syn::named(span, &n, interner),
+        Made::Module(m) => super::module_named(span, m, interner),
+        Made::Through(path, n) => {
+            let n = interner.intern(&n);
+            let mut m = super::module_named(span, path[0], interner);
+            for x in &path[1..] {
+                m = Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, *x, interner)]);
+            }
+            Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, n, interner)])
+        }
+        Made::Opened(framed, n) => {
+            let n = interner.intern(&n);
+            let mut m = Syn::named(span, "#%opened", interner);
+            if let Some(f) = framed {
+                m = Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, f, interner)]);
+            }
+            Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, n, interner)])
+        }
+        Made::Of(m, n) => {
+            let n = interner.intern(&n);
+            let m = super::module_named(span, m, interner);
+            Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, n, interner)])
+        }
+        Made::Framed(m, f, n) => {
+            let n = interner.intern(&n);
+            let m = super::module_named(span, m, interner);
+            let inner = Syn::lst(span, vec![Syn::symbol(span, with, interner), m, Syn::symbol(span, f, interner)]);
+            Syn::lst(span, vec![Syn::symbol(span, with, interner), inner, Syn::symbol(span, n, interner)])
+        }
+        Made::Select(m) => {
+            let made = made_written(*m, span, interner);
+            let parts = made.list().unwrap_or_default();
+            Syn::lst(span, std::iter::once(Syn::named(span, "select", interner)).chain(parts[1..].iter().copied()).collect())
+        }
     }
 }
 

@@ -965,8 +965,9 @@
     (if (syn-symbol? s)
         (desc-values fail ps (list at) 1)
         (let ((items (proper-items s)))
-          (if (and (= (len items) 3) (syn-symbol? (car items))
-                   (string=? (syn-name (car items)) "with") (syn-symbol? (nth items 2)))
+          (if (and (= (len items) 3) (syn-symbol? (car items)) (syn-symbol? (nth items 2))
+                   (let ((h (syn-name (car items))))
+                     (or (string=? h "with") (string=? h "#%fx::with"))))
               (select-path fail ps (kid (desc-kids at items) 1) (nth items 1))
               (fail-at fail "a module's name, or a path to one, `(with module name)`" s))))))
 ;; The binders of the `poly`s at the top of the description at node `at`,

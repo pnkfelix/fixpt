@@ -488,6 +488,9 @@
   (lambda (n) (let ((st (table-ref (get k-fixed) n nil))) (and (not (null? st)) (car st)))))
 
 (define k-dscope (ref k-scope @t) (new nil))
+;; The names the `with`s of expressions being read bind their modules to, `%opened:start.end`,
+;; innermost first: what `#%opened` names (`parse.rs`'s `opened_named`).
+(define k-opened-stack (ref k-names @t) (new nil))
 (define k-find-desc (->* (k-scope symbol) (listof k-ds acyclic))
   (lambda (ds s)
     (cond ((null? ds) nil)

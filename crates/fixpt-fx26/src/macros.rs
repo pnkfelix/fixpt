@@ -2311,7 +2311,7 @@ impl Macros {
             return Err(FxError::at(found[0].0.at(), "a `module`'s `define-syntax` in a module file's item: not yet, only in a program"));
         }
         let tag = format!("m{}", self.withs.form_key);
-        self.module_macros_defined((form.at(), m.at()), items, &found, &tag, Some(name), (Rc::default(), HashSet::default(), false), None, interner).map(Some)
+        self.module_macros_defined((form.at(), m.at()), items, &found, &tag, Some(name), (Rc::default(), HashSet::default(), HashMap::default(), false), None, interner).map(Some)
     }
 
     /// The macros of a module of items `items`, the `define-syntax`es
@@ -2320,20 +2320,23 @@ impl Macros {
     /// opened, the module's names reached through the path a use came by,
     /// or else the global `name` (`DefEnv::Module`), a name bound around
     /// the module, `around`, there through its frame, a value its macros'
-    /// text names (`module_frame`), but a macro's of a module around it,
+    /// text names (`module_frame`), or a description whose definition
+    /// `around_descs` has, but a macro's of a module around it,
     /// `around_macros`, refused, as is any if `around_unknown`.
     /// In its items, a template's use of a macro of a module around it,
     /// `enclosing`, that one's as those items have it.
     #[allow(clippy::too_many_arguments)]
-    fn module_macros_defined(&mut self, (at, place): (At, At), items: &[Syn], found: &[(Syn, bool)], tag: &str, name: Option<Sym>, (around, around_macros, around_unknown): (Rc<HashSet<(Sym, Ns)>>, HashSet<Sym>, bool), enclosing: Option<&HashMap<Sym, Sym>>, interner: &mut Interner) -> R<ModuleSyntax> {
+    fn module_macros_defined(&mut self, (at, place): (At, At), items: &[Syn], found: &[(Syn, bool)], tag: &str, name: Option<Sym>, (around, around_macros, around_descs, around_unknown): (Rc<HashSet<(Sym, Ns)>>, HashSet<Sym>, HashMap<Sym, (Syn, bool)>, bool), enclosing: Option<&HashMap<Sym, Sym>>, interner: &mut Interner) -> R<ModuleSyntax> {
         self.ensure_kernel(interner)?;
-        let (mut values, mut shown, mut descs) = (HashSet::default(), HashSet::default(), HashSet::default());
-        module_item_names(items, false, interner, &mut values, &mut shown, &mut descs);
-        let (frame, frame_item) = module_frame(at, found, tag, (&values, &shown), (&around, &around_macros), interner);
-        let values = Rc::new(values);
+        let mut names = ItemNames::default();
+        module_item_names(items, false, interner, &mut names);
+        let (frame, frame_item) = module_frame(at, found, tag, &names, (&around, &around_macros, &around_descs), interner);
+        let shown_descs = Rc::new(names.descs.iter().filter(|(_, (_, s))| *s).map(|(d, _)| *d).collect());
+        let descs = Rc::new(names.descs.keys().copied().collect());
+        let (values, shown) = (Rc::new(names.values), names.shown);
         let inside_env = hygiene::DefEnv::ModuleInside { place };
         let tag_sym = interner.intern(tag);
-        let outside_env = hygiene::DefEnv::Module { name, tag: tag_sym, items: values.clone(), shown: Rc::new(shown), descs: Rc::new(descs), around, around_unknown, opened: None, frame };
+        let outside_env = hygiene::DefEnv::Module { name, tag: tag_sym, items: values.clone(), shown: Rc::new(shown), descs, shown_descs, around, around_unknown, opened: None, frame };
         let (mut inside, mut outside): (HashMap<Sym, Sym>, Vec<(Sym, Sym)>) = (HashMap::default(), Vec::new());
         // Each macro's names, ahead, which a template may name before it
         // is defined.
@@ -2503,7 +2506,7 @@ impl Macros {
             Some(std::iter::once(items[0]).chain(marked).chain(std::iter::once(item)).collect())
         });
         let top_names: Vec<Sym> = top.map(|t| t.inside.keys().copied().collect()).unwrap_or_default();
-        let mut arounds: Vec<(HashSet<(Sym, Ns)>, HashSet<Sym>, bool)> = Vec::new();
+        let mut arounds: Vec<(HashSet<(Sym, Ns)>, HashSet<Sym>, HashMap<Sym, (Syn, bool)>, bool)> = Vec::new();
         {
             let none = HashMap::default();
             let (a, root, found, _) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), &probed, true, &HashSet::default())?;
@@ -2532,6 +2535,11 @@ impl Macros {
             let members = a.modules_members_at(&found, &probed_at);
             for (k, (q, _)) in cands.iter().enumerate() {
                 let (mut around, mut unknown) = (HashSet::default(), false);
+                // Each description bound around it whose definition says
+                // its kind (`around_desc_def`): its innermost binder's, a
+                // name whose innermost has none, none (`seen`).
+                let mut descs: HashMap<Sym, (Syn, bool)> = HashMap::default();
+                let mut seen: HashSet<Sym> = HashSet::default();
                 let mut macros: HashSet<Sym> = HashSet::default();
                 match probes[k].and_then(|pn| found.iter().find(|f| f.0 == pn)) {
                     None => unknown = true,
@@ -2546,6 +2554,12 @@ impl Macros {
                                             && !tops.contains(b)
                                         {
                                             around.insert((n, *ns));
+                                            if *ns == Ns::Desc
+                                                && seen.insert(n)
+                                                && let Some(d) = around_desc_def(&probed, a.nodes[*b].path, a.interner)
+                                            {
+                                                descs.insert(n, d);
+                                            }
                                         }
                                     }
                                 }
@@ -2574,12 +2588,12 @@ impl Macros {
                     macros.extend(top_names.iter().copied());
                 }
                 around.extend(macros.iter().map(|n| (*n, Ns::Value)));
-                arounds.push((around, macros, unknown));
+                arounds.push((around, macros, descs, unknown));
             }
         }
         let mut made: HashMap<Path, Rc<HashMap<Sym, Sym>>> = HashMap::default();
         let mut frames: HashMap<Path, Syn> = HashMap::default();
-        for (k, ((q, m), (around, macros, unknown))) in cands.iter().zip(arounds).enumerate() {
+        for (k, ((q, m), (around, macros, descs, unknown))) in cands.iter().zip(arounds).enumerate() {
             let listed = m.list().unwrap_or_default();
             let mut found = Vec::new();
             module_syntax_items(&listed[1..], false, interner, &mut found);
@@ -2593,7 +2607,7 @@ impl Macros {
                 }
             }
             let tag = format!("m{}.{k}", self.withs.form_key);
-            let ms = self.module_macros_defined((form.at(), m.at()), &listed[1..], &found, &tag, None, (Rc::new(around), macros, unknown), Some(&enclosing), interner)?;
+            let ms = self.module_macros_defined((form.at(), m.at()), &listed[1..], &found, &tag, None, (Rc::new(around), macros, descs, unknown), Some(&enclosing), interner)?;
             self.withs.module_scopes.insert(m.at(), ms.inside.clone());
             made.insert(*q, ms.inside);
             frames.extend(ms.frame.map(|f| (*q, f)));
@@ -6004,7 +6018,8 @@ impl Aligner<'_> {
             V::List { items, tail: None } => items.clone(),
             _ => Vec::new(),
         };
-        let is_path = matches!(&items[..], [h, _, x] if h.sym().is_some_and(|h| self.name(h) == "with") && x.sym().is_some());
+        // `with`, or `#%fx::with`, as a renamed template writes it.
+        let is_path = matches!(&items[..], [h, _, x] if h.sym().is_some_and(|h| kernel_path(self.name(h)).unwrap_or(self.name(h)) == "with") && x.sym().is_some());
         if !is_path {
             return Err(FxError::at(s.at(), "a module's name, or a path to one, `(with module name)`"));
         }
@@ -6654,19 +6669,23 @@ pub(crate) struct ModuleSyntax {
 }
 
 /// The frame of a module of macros `found`, at `at`, of tag `tag`, whose
-/// items define values `values`, `shown` those not hidden, bound where
-/// `around` is, those macros' names `around_macros` (`TODO.md` §341, C's
-/// rest, step 3): the values its macros' text names that it hides, or
-/// that are bound around it, not its own, as `Frame`, and as its item,
-/// `(define %frame:tag (let ((%fr:x x) …) (module (define x %fr:x) …)))`,
-/// in name order: none if no such value, or if every macro is hidden. Each is so the module's when it
-/// is made, which never changes, as no variable does.
-fn module_frame(at: At, found: &[(Syn, bool)], tag: &str, (values, shown): (&HashSet<Sym>, &HashSet<Sym>), (around, around_macros): (&HashSet<(Sym, Ns)>, &HashSet<Sym>), interner: &mut Interner) -> (Frame, Option<Syn>) {
-    fn names(s: &Syn, out: &mut HashSet<Sym>) {
+/// items are `names`, bound where `around` is, those macros' names
+/// `around_macros`, and the descriptions bound around it whose definitions
+/// say their kinds `around_descs`, each's or a `plambda`'s parameter's
+/// (`around_desc_def`) (`TODO.md` §341, C's rest, step 3): the
+/// values and descriptions its macros' text names that it hides, or that
+/// are bound around it, not its own, as `Frame`, and as its item, `(define
+/// %frame:tag (let ((%fr:x x) …) (module (define x %fr:x) … (define-type
+/// %ft:t t) …)))`, in name order, each description by its alias
+/// (`desc_alias_item`): none if no such name, or if every macro is
+/// hidden. Each is so the module's when it is made, which never changes,
+/// as no variable does.
+fn module_frame(at: At, found: &[(Syn, bool)], tag: &str, names: &ItemNames, (around, around_macros, around_descs): (&HashSet<(Sym, Ns)>, &HashSet<Sym>, &HashMap<Sym, (Syn, bool)>), interner: &mut Interner) -> (Frame, Option<Syn>) {
+    fn named(s: &Syn, out: &mut HashSet<Sym>) {
         match s.view() {
             V::Symbol(n) => _ = out.insert(n),
-            V::List { items, tail } => items.iter().chain(tail.as_ref()).for_each(|i| names(i, out)),
-            V::Vector(items) => items.iter().for_each(|i| names(i, out)),
+            V::List { items, tail } => items.iter().chain(tail.as_ref()).for_each(|i| named(i, out)),
+            V::Vector(items) => items.iter().for_each(|i| named(i, out)),
             _ => {}
         }
     }
@@ -6675,12 +6694,26 @@ fn module_frame(at: At, found: &[(Syn, bool)], tag: &str, (values, shown): (&Has
         return (None, None);
     }
     let mut text = HashSet::default();
-    found.iter().for_each(|(i, _)| names(i, &mut text));
-    let mut held: Vec<Sym> = text.into_iter().filter(|n| if values.contains(n) { !shown.contains(n) } else { around.contains(&(*n, Ns::Value)) && !around_macros.contains(n) }).collect();
-    if held.is_empty() {
+    found.iter().for_each(|(i, _)| named(i, &mut text));
+    let mut held: Vec<Sym> = text.iter().copied().filter(|n| if names.values.contains(n) { !names.shown.contains(n) } else { around.contains(&(*n, Ns::Value)) && !around_macros.contains(n) }).collect();
+    // A description, by its alias, of a kind its definition says.
+    let mut aliases: Vec<(Sym, Syn)> = text
+        .iter()
+        .filter_map(|n| {
+            let (def, param) = match names.descs.get(n) {
+                Some((_, true)) => return None,
+                Some((def, false)) => (*def, false),
+                None if around.contains(&(*n, Ns::Desc)) => *around_descs.get(n)?,
+                None => return None,
+            };
+            Some((*n, desc_alias_item(&def, param, at, interner)?))
+        })
+        .collect();
+    if held.is_empty() && aliases.is_empty() {
         return (None, None);
     }
     held.sort_by(|a, b| interner.name(*a).cmp(interner.name(*b)));
+    aliases.sort_by(|a, b| interner.name(a.0).cmp(interner.name(b.0)));
     let name = interner.intern(&format!("%frame:{tag}"));
     let w = |n: &str, interner: &mut Interner| Syn::named(at, n, interner);
     let (mut binds, mut defs) = (Vec::new(), vec![w("#%fx::module", interner)]);
@@ -6689,9 +6722,98 @@ fn module_frame(at: At, found: &[(Syn, bool)], tag: &str, (values, shown): (&Has
         binds.push(Syn::lst(at, vec![w(&fr, interner), Syn::symbol(at, *x, interner)]));
         defs.push(Syn::lst(at, vec![w("#%fx::define", interner), Syn::symbol(at, *x, interner), w(&fr, interner)]));
     }
+    defs.extend(aliases.iter().map(|(_, a)| *a));
     let made = Syn::lst(at, vec![w("#%fx::let", interner), Syn::lst(at, binds), Syn::lst(at, defs)]);
     let item = Syn::lst(at, vec![w("#%fx::define", interner), Syn::symbol(at, name, interner), made]);
-    (Some(Rc::new(FrameOf { name, values: held.into_iter().collect(), descs: HashSet::default() })), Some(item))
+    (Some(Rc::new(FrameOf { name, values: held.into_iter().collect(), descs: aliases.into_iter().map(|(n, _)| n).collect() })), Some(item))
+}
+
+/// The item that aliases in a frame the description definition `def`
+/// defines, if its kind is one a module holds (`Checker::desc_alias`, a
+/// file's): `(define-type %ft:t t)`, of a type (a datatype's, a generative
+/// one's); `(define-effect %ft:e e)`, of an effect; of a function of
+/// descriptions, `(define-type (%ft:f (p k) …) (f p …))`. Of a
+/// `plambda`'s parameter, if `param`, `(t type)` or `(e effect)`, a type's
+/// or an effect's (`around_desc_def`).
+fn desc_alias_item(def: &Syn, param: bool, at: At, interner: &mut Interner) -> Option<Syn> {
+    let parts = def.list()?;
+    let head = interner.name(parts[usize::from(param)].sym()?);
+    let define = match (param, kernel_path(head).unwrap_or(head)) {
+        (false, "define-type" | "define-generative" | "define-datatype") | (true, "type") => "#%fx::define-type",
+        (false, "define-effect") | (true, "effect") => "#%fx::define-effect",
+        _ => return None,
+    };
+    let target = if param { parts.first()? } else { parts.get(1)? };
+    // Its parameters: `(name (p k) …)`'s, or a `dlambda`'s.
+    let (n, params): (Sym, Vec<Syn>) = match (target.sym(), target.list()) {
+        (Some(n), _) => {
+            let dl = parts.get(2).and_then(|d| d.list()).filter(|l| l.first().and_then(|h| h.sym()).is_some_and(|h| matches!(interner.name(h), "dlambda" | "#%fx::dlambda")));
+            (n, dl.and_then(|l| l.get(1).and_then(|ps| ps.list())).unwrap_or_default())
+        }
+        (None, Some(l)) => (l.first()?.sym()?, l[1..].to_vec()),
+        _ => return None,
+    };
+    let alias = interner.intern(&format!("%ft:{}", interner.name(n)));
+    let w = Syn::named(at, define, interner);
+    if params.is_empty() {
+        return Some(Syn::lst(at, vec![w, Syn::symbol(at, alias, interner), Syn::symbol(at, n, interner)]));
+    }
+    let mut names = vec![Syn::symbol(at, n, interner)];
+    for p in &params {
+        names.push(Syn::symbol(at, p.list()?.first()?.sym()?, interner));
+    }
+    let head = Syn::lst(at, std::iter::once(Syn::symbol(at, alias, interner)).chain(params.iter().copied()).collect());
+    Some(Syn::lst(at, vec![w, head, Syn::lst(at, names)]))
+}
+
+/// The definition that says the kind of the description binder at `path`
+/// in `form`, if one does: an item `(define-type t …)` or `(define-type (t
+/// (p k) …) …)` (an effect's, a generative type's, a datatype's), or a
+/// `plambda`'s parameter `(t type)` or `(e effect)`, with `true`
+/// (`desc_alias_item`); none of a place's, a region's, or a binder of
+/// another form.
+fn around_desc_def(form: &Syn, path: Path, interner: &Interner) -> Option<(Syn, bool)> {
+    // The list `steps` is an item of, and which.
+    fn list_of(steps: &[bool]) -> Option<(&[bool], usize)> {
+        let (last, before) = steps.split_last()?;
+        if !*last {
+            return None;
+        }
+        let k = before.iter().rev().take_while(|s| !**s).count();
+        Some((&before[..before.len() - k], k))
+    }
+    let at_path = |steps: &[bool]| -> Option<Syn> {
+        let mut s = *form;
+        for step in steps {
+            let (car, cdr) = s.split()?;
+            s = if *step { car } else { cdr };
+        }
+        Some(s)
+    };
+    let definition = |s: &Syn, interner: &Interner| head_named(s, interner).is_some_and(|h| matches!(kernel_path(h).unwrap_or(h), "define-type" | "define-effect" | "define-generative" | "define-datatype"));
+    let steps = path.steps();
+    let (l, k) = list_of(&steps)?;
+    let list = at_path(l)?;
+    if k == 1 {
+        return definition(&list, interner).then_some((list, false));
+    }
+    if k != 0 {
+        return None;
+    }
+    let (g, j) = list_of(l)?;
+    let outer = at_path(g)?;
+    if j == 1 && definition(&outer, interner) {
+        return Some((outer, false));
+    }
+    // A `plambda`'s parameter: `(t kind)` in the list its second is.
+    let (h, i) = list_of(g)?;
+    let lambda = at_path(h)?;
+    let parts = list.list()?;
+    let [_, kind] = &parts[..] else { return None };
+    if i != 1 || !head_named(&lambda, interner).is_some_and(|h| kernel_path(h).unwrap_or(h) == "plambda") || !kind.sym().is_some_and(|k| matches!(interner.name(k), "type" | "effect")) {
+        return None;
+    }
+    Some((list, true))
 }
 
 /// The head of list `s`, if a name.
@@ -6711,34 +6833,55 @@ fn module_syntax_items(items: &[Syn], hidden: bool, interner: &Interner, out: &m
     }
 }
 
-/// The values a module's items `items` define, onto `values`, those not in
-/// a `hide` onto `shown` too, and its descriptions onto `descs`: what a
-/// macro of the module may name of it (`DefEnv::Module`).
-fn module_item_names(items: &[Syn], hidden: bool, interner: &Interner, values: &mut HashSet<Sym>, shown: &mut HashSet<Sym>, descs: &mut HashSet<Sym>) {
+/// The names a module's items define (`module_item_names`): its values,
+/// `shown` those not in a `hide`, and its descriptions, each with its
+/// definition and whether it is shown: what a macro of the module may name
+/// of it (`DefEnv::Module`).
+#[derive(Default)]
+struct ItemNames {
+    values: HashSet<Sym>,
+    shown: HashSet<Sym>,
+    descs: HashMap<Sym, (Syn, bool)>,
+}
+
+/// The names a module's items `items` define, onto `out`, each hidden if
+/// `hidden`.
+fn module_item_names(items: &[Syn], hidden: bool, interner: &Interner, out: &mut ItemNames) {
     for i in items {
         let listed = i.list();
         let Some([h, rest @ ..]) = listed.as_deref() else { continue };
         let Some(h) = h.sym() else { continue };
         let named = |s: &Syn| s.sym().or_else(|| s.list().as_deref().and_then(|l| l.first().and_then(|n| n.sym())));
         let mut vals = Vec::new();
+        let mut desc = None;
         match kernel_path(interner.name(h)).unwrap_or(interner.name(h)) {
             "hide" => {
-                module_item_names(rest, true, interner, values, shown, descs);
+                module_item_names(rest, true, interner, out);
                 continue;
             }
             "define" | "define*" | "define-syscall" | "define-optional-syscall" => vals.extend(rest.first().and_then(|n| n.sym())),
             "define-rec" => vals.extend(rest.iter().filter_map(named)),
-            "define-type" | "define-effect" | "define-generative" | "define-convention" => descs.extend(rest.first().and_then(named)),
+            "define-type" | "define-effect" | "define-convention" => desc = rest.first().and_then(named),
+            // Its conversions, values of its items, which the module never
+            // gives (`#:seal up #:unseal down`).
+            "define-generative" => {
+                desc = rest.first().and_then(named);
+                let convs = rest.windows(2).filter(|w| matches!(w[0].view(), V::Keyword(k) if matches!(interner.name(k), "seal" | "unseal"))).filter_map(|w| w[1].sym());
+                out.values.extend(convs);
+            }
             "define-datatype" => {
-                descs.extend(rest.first().and_then(named));
+                desc = rest.first().and_then(named);
                 vals.extend(rest.iter().skip(1).filter_map(named));
             }
             _ => {}
         }
-        if !hidden {
-            shown.extend(vals.iter().copied());
+        if let Some(d) = desc {
+            out.descs.insert(d, (*i, !hidden));
         }
-        values.extend(vals);
+        if !hidden {
+            out.shown.extend(vals.iter().copied());
+        }
+        out.values.extend(vals);
     }
 }
 

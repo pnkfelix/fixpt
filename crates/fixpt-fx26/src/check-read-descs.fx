@@ -1,12 +1,10 @@
-;;; The checker, in FX-26: reading types, one knot (a module's `letrec*`):
-;;; type forms and effects (`check-syntax.fx`'s), descriptions and their
-;;; functions and kinds (`check-kinds.fx`'s and `check-args.fx`'s), module
-;;; types (`check-modules.fx`'s) and dependent parameters
-;;; (`check-dependent.fx`'s), each reading the others. After
-;;; `check-subst.fx`; part of the checker, `check-types.fx` first.
+;;; The checker, in FX-26: reading types, one knot (a module's `letrec*`): type forms and effects
+;;; (`check-syntax.fx`'s), descriptions and their functions and kinds (`check-kinds.fx`'s and
+;;; `check-args.fx`'s), module types (`check-modules.fx`'s) and dependent parameters
+;;; (`check-dependent.fx`'s), each reading the others. After `check-subst.fx`; part of the
+;;; checker, `check-types.fx` first.
 
-;; Its types, those it uses of the files before it, and the signatures of
-;; what it is given.
+;; Its types, those it uses of the files before it, and the signatures of what it is given.
 (let* ((check-types-types (load-module "fx26:check-types-types.fx"))
        (eager-reader-types ((proj (load-module "fx26:eager-reader-types.fx") @s @e @m @c)))
        (parser-types ((proj (load-module "fx26:parser-types.fx") @s @e @m @c @p)))
@@ -81,7 +79,7 @@
     (if (syn-symbol? s)
         (k-effect-named s)
         (let* ((items (k-items s "an effect"))
-               (head (k-head items))
+               (head (k-type-word (k-head items)))
                ;; `(select m e)`: module `m`'s effect `e`, found where the
                ;; type it is in is checked, as a type's `select` is.
                (selected (if (string=? head "select")
@@ -248,7 +246,7 @@
       ((syn-symbol? s) (k-type-named s))
       (else
        (let* ((items (k-items s "a type"))
-              (hd (if (null? items) '|()| (syn-head (car items))))
+              (hd (if (null? items) '|()| (string->symbol (k-type-word (syn-name (car items))))))
               ;; In `with` bodies, `(f d …)` is the modules' `f` first, as
               ;; names alone (`k-type-by-withs`).
               (r (if (or (symbol=? hd '|()|) (k-type-form? hd) (k-qualified? (car items)))
@@ -758,7 +756,7 @@
                                     "description)` or `(select module name)`")))
           (tagcase s
             (lst (items d a b xpn)
-              (let ((hd (k-symbol-head items)))
+              (let ((hd (k-type-word (k-symbol-head items))))
                 (case hd (("dlambda") (k-parse-dlambda s items want))
                          (("select") (k-parse-select s items))
                          (else

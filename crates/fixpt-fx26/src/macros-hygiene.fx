@@ -102,7 +102,8 @@
                 (let* ((base (alias-base (symbol->string n)))
                        (h (def-env-of (alias-made (symbol->string n)) hs))
                        (within (or (= (extract h 1) 2) (= (extract h 1) 5)))
-                       (inst (or (instance-named? base free h) (member-named? base free d h))))
+                       (inst (or (instance-named? base free h) (member-named? base free d h)
+                                 (desc-member? base free d h))))
                   (if (or (string=? base "") (bound-in? n d env)
                           (and (not within) (alias-defined? n d)))
                       out
@@ -226,6 +227,20 @@
     (and (= (extract h 1) 4) (not d) (or (= free 0) (= free 3))
          (or (name-in? (string->symbol base) (extract h 3))
              (name-in? (string->symbol base) (extract (extract h 8) 6))))))
+;; Whether `base`, a description the template names as a type is named (free 1), is one the
+;; module whose macro's `h` is shows, or its frame holds (`def-more`'s seventh and eighth).
+(define desc-member? (->* (string int bool def-env) bool)
+  (lambda (base free d h)
+    (and (= (extract h 1) 4) d (= free 1)
+         (or (name-in? (string->symbol base) (extract (extract h 8) 7))
+             (name-in? (string->symbol base) (extract (extract h 8) 8))))))
+;; The frame description `base` is reached through, `h`'s, in a list of one; none if shown.
+(define desc-framed-by (->* (string def-env) names)
+  (lambda (base h)
+    (if (and (not (name-in? (string->symbol base) (extract (extract h 8) 7)))
+             (name-in? (string->symbol base) (extract (extract h 8) 8)))
+        (list (extract (extract h 8) 5))
+        nil)))
 ;; The frame `base` is reached through, `h`'s, in a list of one; none if the module shows it.
 (define framed-by (->* (string def-env) names)
   (lambda (base h)
@@ -494,31 +509,33 @@
                 (else (mk-symbol (string-append "#%toplevel:" base) a b))))
         ((2 5) (mk-symbol base a b))
         ;; A `module`'s macro where the module is opened: a value it shows through the path the
-        ;; use came by, else the top-level module; one it hides, a description of its, or a name
-        ;; bound around it, refused; any other name the top level's (`macros/hygiene.rs`'s).
+        ;; use came by, else the top-level module, `(with P x)`, a description `(select P t)`; one
+        ;; its frame holds, through its frame, a description by its alias; one it hides otherwise,
+        ;; or a name bound around it, refused; any other the top level's (`macros/hygiene.rs`'s).
         ((4)
           (let* ((x (string->symbol base)) (m (symbol->string (extract h 2))) (more (extract h 8))
+                 (dm (desc-member? base free d h)) (vm (member-named? base free d h))
+                 (fr (if dm (desc-framed-by base h) (framed-by base h)))
+                 (made (lambda ((p syn))
+                         (mk-list (list (mk-symbol (if dm "select" "with") a b) p
+                                        (mk-symbol (if (and dm (not (null? fr)))
+                                                       (string-append "%ft:" base)
+                                                       base)
+                                                   a b))
+                                  a b)))
                  (refused (lambda ((why string))
                             (begin (fail-at fail (string-append "`" base "`, which a macro of a "
                                                                 "`module` names, " why)
                                             s)
                                    s))))
-            (cond ((and (member-named? base free d h) (opened? h))
-                   (mk-list (list (mk-symbol "with" a b)
-                                  (if (null? (opened-names h))
-                                      (path-from (module-named "#%opened" a b) (framed-by base h)
-                                                 a b)
-                                      (opened-path (append (opened-names h) (framed-by base h))
-                                                   a b))
-                                  (mk-symbol base a b))
-                            a b))
-                  ((member-named? base free d h)
+            (cond ((and (or vm dm) (opened? h))
+                   (made (if (null? (opened-names h))
+                             (path-from (module-named "#%opened" a b) fr a b)
+                             (opened-path (append (opened-names h) fr) a b))))
+                  ((or vm dm)
                    (if (symbol=? (extract h 2) '-)
                        (refused "where its use came by no module opened: not yet")
-                       (mk-list (list (mk-symbol "with" a b)
-                                      (path-from (module-named m a b) (framed-by base h) a b)
-                                      (mk-symbol base a b))
-                                a b)))
+                       (made (path-from (module-named m a b) fr a b))))
                   ((= free 2) (mk-symbol base a b))
                   ((and (not d) (name-in? x (extract h 6)))
                    (begin (fail-at fail (string-append "`" base "`, which a macro of a `module` "

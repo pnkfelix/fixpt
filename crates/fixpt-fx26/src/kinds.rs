@@ -345,6 +345,9 @@ impl Checker {
     }
 
     fn parse_fun_node(&mut self, s: &Syn, want: Option<Kind>) -> R<TyId> {
+        if let Some(plain) = self.type_word_plain(s) {
+            return self.parse_fun_node(&plain, want);
+        }
         if let Some(r) = self.read_qualified(s, |c, n| c.parse_fun_node(n, want)) {
             return r;
         }

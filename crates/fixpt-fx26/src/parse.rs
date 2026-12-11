@@ -349,6 +349,20 @@ impl Checker {
         }
     }
 
+    /// `s`, `(#%fx::w …)`, `w` a type form's word and a kernel's, written `(w …)`: a
+    /// kernel word's path is the word, in a type as in an expression, as a
+    /// renamed template writes a word at a list's head in a `with`'s body
+    /// (`template_words_qualified`). None if `s` is not one.
+    pub(crate) fn type_word_plain(&mut self, s: &Syn) -> Option<Syn> {
+        let items = s.list()?;
+        let h = items.first()?.sym()?;
+        let w = crate::macros::kernel_path(self.name(h)).filter(|w| TYPE_FORMS.contains(w))?.to_string();
+        let mut plain = items.to_vec();
+        let w = self.interner.intern(&w);
+        plain[0] = Syn::symbol(items[0].span(), w, &self.interner);
+        Some(Syn::lst(s.span(), plain))
+    }
+
     pub(crate) fn head(&self, items: &[Syn]) -> Option<&str> {
         items.first().and_then(|h| h.sym()).map(|h| self.name(h))
     }
@@ -675,6 +689,9 @@ impl Checker {
     }
 
     fn parse_effect_list(&mut self, s: &Syn) -> R<Effect> {
+        if let Some(plain) = self.type_word_plain(s) {
+            return self.parse_effect_list(&plain);
+        }
         let items = self.items(s, "an effect")?.to_vec();
         // `(select m e)`: module `m`'s effect `e`, found where the type it
         // is in is checked, as a type's `select` is (`resolve_selects`).
@@ -929,6 +946,9 @@ impl Checker {
     }
 
     fn parse_type_list(&mut self, s: &Syn) -> R<TyId> {
+        if let Some(plain) = self.type_word_plain(s) {
+            return self.parse_type_list(&plain);
+        }
         let items = self.items(s, "a type")?.to_vec();
         // `(#%toplevel:f d …)`: `f` the top level's, a function it binds or
         // else the type form of that name; `d …` read where they are.
@@ -1384,7 +1404,7 @@ impl Checker {
     /// (`module_named`).
     pub(crate) fn selected_module(&mut self, m: &Syn) -> R<Option<Sym>> {
         match m.sym() {
-            Some(m) => Ok(Some(m)),
+            Some(n) => self.opened_named(n, m.span()).map(Some),
             None => self.module_named(m),
         }
     }
@@ -2909,7 +2929,8 @@ impl Checker {
     pub(crate) fn module_named(&mut self, s: &Syn) -> R<Option<Sym>> {
         let Some(items) = s.list() else { return Ok(None) };
         let [h, m, rest @ ..] = &items[..] else { return Ok(None) };
-        if !h.sym().is_some_and(|h| self.name(h) == "with") {
+        // `with`, or `#%fx::with`, as a renamed template writes it.
+        if !h.sym().is_some_and(|h| matches!(self.name(h), "with" | "#%fx::with")) {
             return Ok(None);
         }
         // The expander's record of what the path's module gives

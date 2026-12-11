@@ -654,3 +654,24 @@ questions, answered". What I decided within them:
     parser's `let`, rather than the expander writing the `let` before
     expansion, which a kernel word rebound or a template's `with` would
     complicate.
+
+102. **A module's descriptions reach a template through its frame by
+    aliases of their own, `%ft:t`, as a file's frame holds them**, the
+    kind read from the definition, or a `plambda`'s parameter `(t type)`
+    or `(e effect)`; a shown one is `(select P t)`. A description whose
+    kind the expander cannot read (one a module of known shape gives, a
+    place, a region) stays refused, rather than the checkers taught an
+    alias of any kind.
+
+103. **The innermost binder around decides**: a description name whose
+    innermost binder around the module has no kind a frame holds (a
+    place) is refused, not aliased to an outer binder of its name.
+
+104. **A generative type's conversions are hidden values of the module**
+    to the expander (the module's type never gives them), so its frame
+    holds them; before, a template's `down-g` was the top level's.
+
+105. **FX-26's checker keeps its own stack of expression-`with`s'
+    names** for `#%opened` in a `select` (`k-opened-stack`, pushed in
+    `k-resolve-with`), as it reads types from syntax itself, rather than
+    the parser rewriting the types it hands on.
