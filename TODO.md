@@ -11394,6 +11394,26 @@ to 105. Tests:
 (5), `module-macro-desc-place.fx`, `module-macro-desc-shadowed.fx`,
 `module-macro-desc-escape.fx`.
 
+Built (2026-12-11; the user's, "Yes I think the identifiers in this case
+should carry the kinds"), both front ends: a description a module of known
+shape opened around the module gives, through its frame too, of the kind
+the shape carries: each description of a module's shape now has its kind
+where it is known (`shapes::DescKind`, `Shape::Module`'s `descs`' third;
+`members`' third in FX-26, a definition of no body, `(define-type t)`,
+`(define-effect e)`, `(define-type (f (p k) …))`), read as the frame's
+alias reads it, from the binder's definition or `plambda` parameter
+(`Shaper::binder_kind`; `macros-tree.fx`'s `binder-kind`) or a
+`moduleof`'s `(abs t k)`, `(abs (f (p k) …) k)`; not a `(desc t T)`'s, a
+`modnames`' `(abs t)`, nor what the checker gives the shape of from a type
+(FX-26's has no effect variable's kind apart from a type's), which stay
+refused. The innermost binder decides, a `with`'s over a `plambda`'s, as
+the frame's resolution does (before, a `plambda`'s kind was taken where a
+`with` nearer gave the name). Two shapes of one module's names are the
+same only of the same kinds. FX-26: the shapes' equality moved to
+`macros-tree.fx` with the kinds, for room. Choices 106 to 108. Tests:
+`macros/module-macro-with-desc.fx` now (1 2 3 4 6),
+`module-macro-with-desc-unknown.fx`.
+
 Found (2026-12-10), not fixed: `(select m (listof t))`, of any module (a
 `module`, a file's load, a `let`'s), is refused "`(select m t)`: `m` is
 not bound here", where `(select m t)` is read; a typed part of a

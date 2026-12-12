@@ -32,7 +32,8 @@ pub(crate) enum Shape {
     /// expander has that macro by, `%syntax:key:name`, which no program
     /// writes: a macro member is identified by its definition (`TODO.md`
     /// §341, 5, C), so two shapes of one name for different macros differ.
-    Module { vals: Vec<(Sym, Option<Rc<Shape>>)>, descs: Vec<(Sym, Option<Rc<Shape>>)>, macros: Vec<(Sym, Sym)> },
+    /// Each description with its kind, where it is known (`DescKind`).
+    Module { vals: Vec<(Sym, Option<Rc<Shape>>)>, descs: Vec<Desc>, macros: Vec<(Sym, Sym)> },
     /// A function's: the shapes of its parameters and of its result, each
     /// where it is known, so that a shape in any position a value reaches
     /// a binder from is (a callback's parameter, `(-> ((-> (S) X)) Y)`).
@@ -46,11 +47,119 @@ pub(crate) enum Shape {
     Product(Vec<(Sym, Rc<Shape>)>),
 }
 
+/// A description's kind, as a frame's alias of it is written (`TODO.md`
+/// §341, C's rest; `DescKind::alias`): an effect's or a type's (a
+/// generative one's, a datatype's), and a function's parameters, each `(p
+/// k)`, `k` as written. A module's shape carries each of its descriptions'
+/// where it is known, so a macro of a module that a `with` of it is around
+/// reaches what that `with` gives by the module's frame.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DescKind {
+    pub(crate) effect: bool,
+    pub(crate) params: Rc<[(Sym, KindForm)]>,
+}
+
+/// A module's description: its name, its own shape (a module type's), its
+/// kind.
+pub(crate) type Desc = (Sym, Option<Rc<Shape>>, Option<DescKind>);
+
+/// A kind as written: a word, or a list of kinds' forms.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum KindForm {
+    Word(Sym),
+    List(Rc<[KindForm]>),
+}
+
+impl KindForm {
+    fn read(s: &Syn) -> Option<KindForm> {
+        match s.view() {
+            V::Symbol(n) => Some(KindForm::Word(n)),
+            V::List { items, tail: None } => Some(KindForm::List(items.iter().map(KindForm::read).collect::<Option<_>>()?)),
+            _ => None,
+        }
+    }
+
+    fn written(&self, at: At, interner: &Interner) -> Syn {
+        match self {
+            KindForm::Word(n) => Syn::symbol(at, *n, interner),
+            KindForm::List(xs) => Syn::lst(at, xs.iter().map(|x| x.written(at, interner)).collect()),
+        }
+    }
+}
+
+impl DescKind {
+    /// The name description definition `def` defines, with its kind: a
+    /// type's, a generative type's, a datatype's, an effect's, each `(…
+    /// (name (p k) …) …)` a function's, or `(… name (dlambda ((p k) …)
+    /// …))`; or, if `param`, a `plambda`'s parameter's, `(t type)` or `(e
+    /// effect)`. None of another, nor of a parameter not so written.
+    pub(crate) fn of(def: &Syn, param: bool, interner: &Interner) -> Option<(Sym, DescKind)> {
+        let parts = def.list()?;
+        let head = interner.name(parts.get(usize::from(param))?.sym()?);
+        let effect = match (param, super::kernel_path(head).unwrap_or(head)) {
+            (false, "define-type" | "define-generative" | "define-datatype") | (true, "type") => false,
+            (false, "define-effect") | (true, "effect") => true,
+            _ => return None,
+        };
+        let target = if param { parts.first()? } else { parts.get(1)? };
+        // Its parameters: `(name (p k) …)`'s, or a `dlambda`'s.
+        let (n, params): (Sym, Vec<Syn>) = match (target.sym(), target.list()) {
+            (Some(n), _) if param => (n, Vec::new()),
+            (Some(n), _) => {
+                let dl = parts.get(2).and_then(|d| d.list()).filter(|l| l.first().and_then(|h| h.sym()).is_some_and(|h| matches!(interner.name(h), "dlambda" | "#%fx::dlambda")));
+                (n, dl.and_then(|l| l.get(1).and_then(|ps| ps.list())).unwrap_or_default())
+            }
+            (None, Some(l)) if !param => (l.first()?.sym()?, l[1..].to_vec()),
+            _ => return None,
+        };
+        let params = params.iter().map(|p| DescKind::param(p)).collect::<Option<_>>()?;
+        Some((n, DescKind { effect, params }))
+    }
+
+    /// A parameter `(p k)`, `k` a kind as written.
+    fn param(p: &Syn) -> Option<(Sym, KindForm)> {
+        match &p.list()?[..] {
+            [p, k] => Some((p.sym()?, KindForm::read(k)?)),
+            _ => None,
+        }
+    }
+
+    /// The kind an abstract description of a module type has, `(abs n
+    /// k)` or `(abs (n (p k) …) k)`, its parameters `params`, `k` the kind
+    /// written `kind`: a type's or an effect's; none of a region's, a
+    /// place's, or another written so.
+    fn of_abs(params: &[Syn], kind: &Syn, interner: &Interner) -> Option<DescKind> {
+        let effect = match interner.name(kind.sym()?) {
+            "effect" => true,
+            "region" | "place" => return None,
+            _ => false,
+        };
+        Some(DescKind { effect, params: params.iter().map(DescKind::param).collect::<Option<_>>()? })
+    }
+
+    /// The item that aliases description `n` of this kind in a frame, at
+    /// `at` (`Checker::desc_alias`, a file's): `(define-type %ft:t t)`, of
+    /// a type; `(define-effect %ft:e e)`, of an effect; of a function of
+    /// descriptions, `(define-type (%ft:f (p k) …) (f p …))`.
+    pub(crate) fn alias(&self, n: Sym, at: At, interner: &mut Interner) -> Syn {
+        let alias = interner.intern(&format!("%ft:{}", interner.name(n)));
+        let w = Syn::named(at, if self.effect { "#%fx::define-effect" } else { "#%fx::define-type" }, interner);
+        let name = Syn::symbol(at, n, interner);
+        if self.params.is_empty() {
+            return Syn::lst(at, vec![w, Syn::symbol(at, alias, interner), name]);
+        }
+        let params = self.params.iter().map(|(p, k)| Syn::lst(at, vec![Syn::symbol(at, *p, interner), k.written(at, interner)]));
+        let head = Syn::lst(at, std::iter::once(Syn::symbol(at, alias, interner)).chain(params).collect());
+        let applied = Syn::lst(at, std::iter::once(name).chain(self.params.iter().map(|(p, _)| Syn::symbol(at, *p, interner))).collect());
+        Syn::lst(at, vec![w, head, applied])
+    }
+}
+
 impl Shape {
     /// Its names, by namespace, as a set.
     fn name_set(&self) -> fixpt_hash::HashSet<(Sym, Ns)> {
         match self {
-            Shape::Module { vals, descs, .. } => vals.iter().map(|(n, _)| (*n, Ns::Value)).chain(descs.iter().map(|(n, _)| (*n, Ns::Desc))).collect(),
+            Shape::Module { vals, descs, .. } => vals.iter().map(|(n, _)| (*n, Ns::Value)).chain(descs.iter().map(|(n, ..)| (*n, Ns::Desc))).collect(),
             Shape::Fun { .. } | Shape::Cell(_) | Shape::Product(_) => Default::default(),
         }
     }
@@ -80,8 +189,10 @@ impl Shape {
     /// that is a module, a type that is a module's.
     fn member(&self, n: Sym, ns: Ns) -> Option<Rc<Shape>> {
         let Shape::Module { vals, descs, .. } = self else { return None };
-        let list = if ns == Ns::Value { vals } else { descs };
-        list.iter().find(|(v, _)| *v == n).and_then(|(_, s)| s.clone())
+        if ns == Ns::Value {
+            return vals.iter().find(|(v, _)| *v == n).and_then(|(_, s)| s.clone());
+        }
+        descs.iter().find(|(v, ..)| *v == n).and_then(|(_, s, _)| s.clone())
     }
 
     /// What a cell of this shape holds, if it is one.
@@ -230,14 +341,19 @@ enum Source {
 #[derive(Default)]
 struct Members {
     vals: Vec<(Sym, Option<Rc<Shape>>)>,
-    descs: Vec<(Sym, Option<Rc<Shape>>)>,
+    descs: Vec<Desc>,
 }
 
 impl Members {
-    fn add(&mut self, n: Sym, ns: Ns, s: Option<Rc<Shape>>) {
-        let list = if ns == Ns::Value { &mut self.vals } else { &mut self.descs };
-        list.retain(|(m, _)| *m != n);
-        list.push((n, s));
+    /// Name `n`, a value's or a description's (`k` its kind), of shape `s`.
+    fn add(&mut self, n: Sym, ns: Ns, s: Option<Rc<Shape>>, k: Option<DescKind>) {
+        if ns == Ns::Value {
+            self.vals.retain(|(m, _)| *m != n);
+            self.vals.push((n, s));
+        } else {
+            self.descs.retain(|(m, ..)| *m != n);
+            self.descs.push((n, s, k));
+        }
     }
 }
 
@@ -518,7 +634,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 let mine = |n: &Sym| !self.name(*n).starts_with('%') || self.name(*n).starts_with("%frame:");
                 Rc::new(Shape::Module {
                     vals: vals.iter().filter(|(n, _)| mine(n)).map(|(n, x)| (*n, x.as_ref().map(|x| self.own(x)))).collect(),
-                    descs: descs.iter().filter(|(n, _)| mine(n)).cloned().collect(),
+                    descs: descs.iter().filter(|(n, ..)| mine(n)).cloned().collect(),
                     macros: macros.clone(),
                 })
             }
@@ -807,6 +923,31 @@ impl<'a, 'm> Shaper<'a, 'm> {
         }
     }
 
+    /// The kind of description binder `b`, as its definition says it, or
+    /// its `plambda`'s parameter's form, `(t type)` or `(e effect)`
+    /// (`DescKind::of`; as `around_desc_def`): none of another.
+    fn binder_kind(&self, b: usize) -> Option<DescKind> {
+        let a = self.a;
+        let defining = |d: usize| self.head(&a.nodes[d].syn).is_some_and(|h| matches!(super::kernel_path(h).unwrap_or(h), "define-type" | "define-effect" | "define-generative" | "define-datatype"));
+        let (q, i) = self.position(b)?;
+        let (d, param) = match (i, self.position(q)) {
+            (1, _) if defining(q) => (q, false),
+            // A function's, `(define-type (f (p k) …) …)`.
+            (0, Some((d, 1))) if defining(d) => (d, false),
+            // A `plambda`'s parameter, `(t k)`, of the list its second is.
+            (0, Some((ps, _))) => {
+                let (l, 1) = self.position(ps)? else { return None };
+                let h = self.head(&a.nodes[l].syn)?;
+                if super::kernel_path(h).unwrap_or(h) != "plambda" {
+                    return None;
+                }
+                (q, true)
+            }
+            _ => return None,
+        };
+        DescKind::of(&a.nodes[d].syn, param, a.interner).map(|(_, k)| k)
+    }
+
     /// The shape of what a reference, at `at`, of `n` refers to.
     fn reference(&mut self, at: usize, n: Sym, ns: Ns) -> Option<Rc<Shape>> {
         match self.resolve(at, n, ns) {
@@ -873,7 +1014,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 };
                 let mut vals: Vec<_> = v0.iter().filter(|(n, _)| !v1.iter().any(|(m, _)| m == n)).cloned().collect();
                 vals.extend(v1.iter().cloned());
-                let mut descs: Vec<_> = d0.iter().filter(|(n, _)| !d1.iter().any(|(m, _)| m == n)).cloned().collect();
+                let mut descs: Vec<_> = d0.iter().filter(|(n, ..)| !d1.iter().any(|(m, ..)| m == n)).cloned().collect();
                 descs.extend(d1.iter().cloned());
                 let mut macros: Vec<_> = m0.iter().filter(|(n, _)| !m1.iter().any(|(m, _)| m == n)).copied().collect();
                 macros.extend(m1.iter().copied());
@@ -1000,16 +1141,17 @@ impl<'a, 'm> Shaper<'a, 'm> {
                             let Atom::Lit(b, ns) = atom else { continue };
                             let Kids::Binder(n, _) = a.nodes[b].kids else { continue };
                             let s = self.binder(b);
-                            got.add(n, ns, s);
+                            let k = if ns == Ns::Desc { self.binder_kind(b) } else { None };
+                            got.add(n, ns, s, k);
                         }
                     }
                     Level::Shape(m) => {
                         let Shape::Module { vals, descs, .. } = &*self.exp(m)? else { return None };
                         for (n, s) in vals {
-                            got.add(*n, Ns::Value, s.clone());
+                            got.add(*n, Ns::Value, s.clone(), None);
                         }
-                        for (n, s) in descs {
-                            got.add(*n, Ns::Desc, s.clone());
+                        for (n, s, k) in descs {
+                            got.add(*n, Ns::Desc, s.clone(), k.clone());
                         }
                     }
                     Level::Cage(_) => return None,
@@ -1020,21 +1162,21 @@ impl<'a, 'm> Shaper<'a, 'm> {
             // checkers' `hiding` leaves out each name marked).
             let into = if head == Some("hide") { &mut hidden } else { &mut given };
             for (n, s) in got.vals {
-                into.add(n, Ns::Value, s);
+                into.add(n, Ns::Value, s, None);
             }
-            for (n, s) in got.descs {
-                into.add(n, Ns::Desc, s);
+            for (n, s, k) in got.descs {
+                into.add(n, Ns::Desc, s, k);
             }
         }
         given.vals.retain(|(n, _)| !hidden.vals.iter().any(|(m, _)| m == n));
-        given.descs.retain(|(n, _)| !hidden.descs.iter().any(|(m, _)| m == n));
+        given.descs.retain(|(n, ..)| !hidden.descs.iter().any(|(m, ..)| m == n));
         Some(Rc::new(Shape::Module { vals: given.vals, descs: given.descs, macros }))
     }
 
     /// The shape of `(modnames member …)`, its members `members`: each
     /// value's name (`x`, `(val x)`), a module's with its own shape
     /// (`(modnames m member …)`), each description's (`(abs t)`, `(desc u)`,
-    /// `(eff e)`).
+    /// `(eff e)`, an effect's kind known).
     fn modnames_shape(&self, members: &[Syn]) -> Option<Rc<Shape>> {
         let (mut vals, mut descs) = (Vec::new(), Vec::new());
         for m in members {
@@ -1048,7 +1190,8 @@ impl<'a, 'm> Shaper<'a, 'm> {
             match self.name(w.sym()?) {
                 "val" => vals.push((n, None)),
                 "modnames" => vals.push((n, self.modnames_shape(rest))),
-                "abs" | "desc" | "eff" => descs.push((n, None)),
+                "abs" | "desc" => descs.push((n, None, None)),
+                "eff" => descs.push((n, None, Some(DescKind { effect: true, params: Rc::from([]) }))),
                 _ => return None,
             }
         }
@@ -1098,11 +1241,17 @@ impl<'a, 'm> Shaper<'a, 'm> {
                             let s = t.and_then(|t| self.ty(t));
                             vals.push((names[0], s));
                         }
-                        "abs" => descs.extend(names.into_iter().map(|n| (n, None))),
+                        // Its kind as written, `(abs t k)`, `(abs (t u) k)`,
+                        // `(abs (f (p k) …) k)`.
+                        "abs" => {
+                            let ps = parts[1].list().filter(|l| !l.iter().all(|n| n.sym().is_some())).map(|l| l[1..].to_vec()).unwrap_or_default();
+                            let kind = parts.get(at).and_then(|k| DescKind::of_abs(&ps, k, self.a.interner));
+                            descs.extend(names.into_iter().map(|n| (n, None, kind.clone())));
+                        }
                         "desc" => {
                             let t = e[k].and_then(|x| self.elem(x, at));
                             let s = t.and_then(|t| self.ty(t));
-                            descs.push((names[0], s));
+                            descs.push((names[0], s, None));
                         }
                         _ => return None,
                     }
@@ -1119,7 +1268,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 let kept: Vec<Sym> = items[2..].iter().filter_map(|n| n.sym()).collect();
                 Some(Rc::new(Shape::Module {
                     vals: vals.iter().filter(|(n, _)| kept.contains(n)).cloned().collect(),
-                    descs: descs.iter().filter(|(n, _)| kept.contains(n)).cloned().collect(),
+                    descs: descs.iter().filter(|(n, ..)| kept.contains(n)).cloned().collect(),
                     macros: Vec::new(),
                 }))
             }
@@ -1187,13 +1336,17 @@ impl Aligner<'_> {
     }
 
     /// What each module opened around the nodes `at` of the walk `found`
-    /// gives, its values', descriptions' and macros' names, by its
-    /// expression's node, where its shape is known (`modules_given`).
-    pub(super) fn modules_members_at(&self, found: &super::Found, at: &[usize]) -> HashMap<usize, (fixpt_hash::HashSet<(Sym, Ns)>, Vec<Sym>)> {
+    /// gives, its values', descriptions' and macros' names, and its
+    /// descriptions' kinds where they are known, by its expression's node,
+    /// where its shape is known (`modules_given`).
+    pub(super) fn modules_members_at(&self, found: &super::Found, at: &[usize]) -> HashMap<usize, (fixpt_hash::HashSet<(Sym, Ns)>, Vec<Sym>, HashMap<Sym, DescKind>)> {
         self.modules_shaped_at(found, at)
             .into_iter()
             .filter_map(|(m, sh)| match &*sh {
-                Shape::Module { macros, .. } => Some((m, (sh.name_set(), macros.iter().map(|(n, _)| *n).collect()))),
+                Shape::Module { macros, descs, .. } => {
+                    let kinds = descs.iter().filter_map(|(n, _, k)| Some((*n, k.clone()?))).collect();
+                    Some((m, (sh.name_set(), macros.iter().map(|(n, _)| *n).collect(), kinds)))
+                }
                 _ => None,
             })
             .collect()
@@ -1452,7 +1605,7 @@ impl Macros {
                     Level::Shape(m) => {
                         if let Some(Shape::Module { vals, descs, .. }) = c.exp(m).as_deref() {
                             out.defined.extend(vals.iter().map(|(n, s)| (*n, Ns::Value, s.clone())));
-                            out.defined.extend(descs.iter().map(|(n, s)| (*n, Ns::Desc, s.clone())));
+                            out.defined.extend(descs.iter().map(|(n, s, _)| (*n, Ns::Desc, s.clone())));
                         }
                     }
                     _ => {}

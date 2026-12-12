@@ -175,11 +175,13 @@ fn mutants_shard(k: usize) {
 /// Each verified word's latent effect made smaller by one atom, in turn:
 /// how many were, those that still verified, and those that verified only
 /// for the masked expressions' cells (`Cert::masks`) the certificate
-/// marks, which would be the verifier masking more than the checker did.
-fn weakened(s: &mut Fx26Session, name: &str, text: &str) -> (usize, Vec<String>, Vec<String>) {
-    let Ok((mut c, tops)) = checked_in(text, base_of(name)) else { return (0, Vec::new(), Vec::new()) };
+/// marks, which would be the verifier masking more than the checker did;
+/// and of those still verified, the reads of globals the word's cells do
+/// read, which the verifier then let go unseen.
+fn weakened(s: &mut Fx26Session, name: &str, text: &str) -> (usize, Vec<String>, Vec<String>, Vec<String>) {
+    let Ok((mut c, tops)) = checked_in(text, base_of(name)) else { return (0, Vec::new(), Vec::new(), Vec::new()) };
     fixpt_fx26::syn::set_load_base(Some(base_of(name)));
-    let (mut made, mut kept, mut by_masks) = (0, Vec::new(), Vec::new());
+    let (mut made, mut kept, mut by_masks, mut unseen) = (0, Vec::new(), Vec::new(), Vec::new());
     s.scheme.scope(|sc| {
         sc.make(|m| {
             let Ok((mut certs, unsettled)) = certified(m.heap(), &mut c, text, &tops) else { return Value::NULL };
@@ -188,9 +190,17 @@ fn weakened(s: &mut Fx26Session, name: &str, text: &str) -> (usize, Vec<String>,
             for raw in words {
                 let w = Value::from_raw(raw);
                 let Some(latent) = certs.words[&raw].effect.clone() else { continue };
-                if !verify(&mut c, m.heap(), &certs, w).verified() {
+                let first = verify(&mut c, m.heap(), &certs, w);
+                if !first.verified() {
                     continue;
                 }
+                // A global's read the cells do: one they name, or one the
+                // verifier found. A read the latent effect claims beyond them
+                // is the language's to allow (`(with m …)` may read `m`, and
+                // the compilers do not where the body uses none of its
+                // values), not the verifier's to see.
+                let done = first.effect.clone().unwrap_or_else(fixpt_fx26::ast::Effect::pure);
+                let named = first.named.clone();
                 let effects: Vec<_> = certs.words[&raw].variants.iter().map(|v| v.effect.clone()).collect();
                 for a in latent.0.iter() {
                     let mut less = latent.clone();
@@ -215,6 +225,14 @@ fn weakened(s: &mut Fx26Session, name: &str, text: &str) -> (usize, Vec<String>,
                             by_masks.push(what.clone());
                         }
                         certs.words.get_mut(&raw).expect("there").masks = masks;
+                        let read = match a {
+                            fixpt_fx26::ast::Atom::Read(fixpt_fx26::ast::Region::Global(g)) => Some(*g),
+                            _ => None,
+                        };
+                        let atom = fixpt_fx26::ast::Effect(std::iter::once(*a).collect());
+                        if read.is_some_and(|g| named.contains(&g)) || read.is_some() && atom.within(&done) {
+                            unseen.push(what.clone());
+                        }
                         kept.push(what);
                     }
                     for (var, e) in certs.words.get_mut(&raw).expect("there").variants.iter_mut().zip(&effects) {
@@ -226,7 +244,7 @@ fn weakened(s: &mut Fx26Session, name: &str, text: &str) -> (usize, Vec<String>,
             Value::NULL
         });
     });
-    (made, kept, by_masks)
+    (made, kept, by_masks, unseen)
 }
 
 // A latent effect weakened, in every program, a test for each shard of
@@ -236,18 +254,19 @@ common::sharded!(a_latent_effect_weakened_is_not_masked_away, latent_effects_sha
 /// A latent effect made smaller is not verified for what the verifier
 /// masks of expressions inside a word: it masks no more than the checker,
 /// whose latent effect keeps only what its masking did not drop; and a
-/// global's read is never left out unseen. (Some still verify, for what
+/// global's read its cells do is never left out unseen. (Some still verify, for what
 /// the verifier does not yet compute: `spin`, and what the scheduler's
 /// procedures, trusted at their forms' types, do to its private regions;
 /// `TODO.md` §117. `ALL` lists them.) Of shard `k` of the programs.
 fn latent_effects_shard(k: usize) {
     let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
-    let (mut made, mut kept, mut by_masks) = (0, Vec::new(), Vec::new());
+    let (mut made, mut kept, mut by_masks, mut reads) = (0, Vec::new(), Vec::new(), Vec::new());
     for (name, text) in common::shard(programs(), k) {
-        let (m, k, b) = weakened(&mut s, &name, &text);
+        let (m, k, b, r) = weakened(&mut s, &name, &text);
         made += m;
         kept.extend(k);
         by_masks.extend(b);
+        reads.extend(r);
     }
     eprintln!("{made} latent effects weakened, {} verified still, {} for the masks alone", kept.len(), by_masks.len());
     if std::env::var_os("ALL").is_some() {
@@ -260,7 +279,6 @@ fn latent_effects_shard(k: usize) {
     // lost its programs is caught, not one a few short of the mean.
     assert!(made > 10000 / common::SHARDS / 2, "too few weakened: {made}");
     assert!(by_masks.is_empty(), "weakened, and verified for the masks alone:\n{}", by_masks.join("\n"));
-    let reads: Vec<&String> = kept.iter().filter(|k| k.contains(": Read(Global(")).collect();
     assert!(reads.is_empty(), "a global's read left out, and verified:\n{reads:?}");
 }
 
@@ -557,7 +575,7 @@ fn a_prompt_delimits_only_where_nothing_else_reaches_its_region() {
     let mut t = Tally::default();
     verify_program(&mut s, name, text, &mut t);
     assert!(t.unverified.is_empty() && t.failed.is_empty(), "{:?} {:?}", t.unverified, t.failed);
-    let (made, kept, _) = weakened(&mut s, name, text);
+    let (made, kept, _, _) = weakened(&mut s, name, text);
     let gotos: Vec<&String> = kept.iter().filter(|k| k.contains("Goto(")).collect();
     assert!(made >= 3 && gotos.is_empty(), "{made} weakened; a `goto` left out and verified: {gotos:?}");
 }

@@ -569,7 +569,7 @@
         nil
         (let ((s (if d (k-desc-shape (car ns)) (k-val-shape (car ns))))
               (rest (k-shapes-of (cdr ns) d)))
-          (if (null? s) rest (cons (tuple (car ns) s) rest))))))
+          (if (null? s) rest (cons (tuple (car ns) s (the syns-a nil)) rest))))))
 (define k-val-shape (->* (symbol) shapes)
   (lambda (n) (let ((t (k-lookup n))) (if (< t 0) nil (k-type-shape t 0)))))
 (define k-desc-shape (->* (symbol) shapes)
@@ -584,7 +584,7 @@
     (if (null? ns)
         nil
         (let ((s (k-step-named-shape (extract (car ns) 1) ns)) (rest (k-named-shapes (cdr ns))))
-          (if (null? s) rest (cons (tuple (extract (car ns) 1) s) rest))))))
+          (if (null? s) rest (cons (tuple (extract (car ns) 1) s (the syns-a nil)) rest))))))
 (define k-step-named-shape (->* (symbol k-named-reps) shapes)
   (lambda (n ns)
     (cond ((null? ns) nil)
@@ -607,8 +607,8 @@
                   out)))))
 ;; The shape a module of type `t` has, as its type says: its values' names,
 ;; each with its own if it is a module's (or a procedure's that makes one),
-;; and its descriptions'; the checkers' own names (`%…`) left out, as no
-;; program reads them. As `Checker::type_shape` and `Shaper::own`.
+;; and its descriptions', no kind of each; the checkers' own names (`%…`) left
+;; out, as no program reads them. As `Checker::type_shape` and `Shaper::own`.
 (define k-type-shape (->* (int int) shapes)
   (lambda (t depth)
     (if (> depth 8)
@@ -635,21 +635,23 @@
         nil
         (let ((s (k-type-shape (extract (car ps) 2) depth))
               (rest (k-fields-shapes (cdr ps) depth)))
-          (if (null? s) rest (cons (tuple (extract (car ps) 1) s) rest))))))
+          (if (null? s) rest (cons (tuple (extract (car ps) 1) s (the syns-a nil)) rest))))))
 (define k-own-name? (->* (symbol) bool)
   (lambda (n) (not (string=? (substring (symbol->string n) 0 1) "%"))))
 (define k-parts-shapes (->* (k-parts int) members)
   (lambda (ps depth)
     (cond ((null? ps) nil)
           ((k-own-name? (extract (car ps) 1))
-           (cons (tuple (extract (car ps) 1) (k-type-shape (extract (car ps) 2) depth))
+           (cons (tuple (extract (car ps) 1) (k-type-shape (extract (car ps) 2) depth)
+                        (the syns-a nil))
                  (k-parts-shapes (cdr ps) depth)))
           (else (k-parts-shapes (cdr ps) depth)))))
 (define k-parts-unknown (->* (k-parts) members)
   (lambda (ps)
     (cond ((null? ps) nil)
           ((k-own-name? (extract (car ps) 1))
-           (cons (tuple (extract (car ps) 1) (the shapes nil)) (k-parts-unknown (cdr ps))))
+           (cons (tuple (extract (car ps) 1) (the shapes nil) (the syns-a nil))
+                 (k-parts-unknown (cdr ps))))
           (else (k-parts-unknown (cdr ps))))))
 (define k-ids-shapes (->* (k-ids int) (listof shapes acyclic))
   (lambda (ts depth)

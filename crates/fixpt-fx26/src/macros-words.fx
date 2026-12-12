@@ -147,9 +147,11 @@
 ;; `Aligner::modules_given`, `TODO.md` §341, 5). A head a module opened
 ;; around it gives is bound there, as by a binder. On (`given-on`) only
 ;; while a program's top-level form is read. And its macros, each with the
-;; name the expander has it by (`TODO.md` §341, 5, C); and its descriptions'.
+;; name the expander has it by (`TODO.md` §341, 5, C); and its descriptions',
+;; and the kinds of those whose kinds are known (`macros-tree.fx`'s
+;; `binder-kind`), each a definition of no body (`desc-alias-item`).
 (define-type given
-  (listof (tupleof int int names (listof (tupleof symbol symbol) acyclic) names) acyclic))
+  (listof (tupleof int int names (listof (tupleof symbol symbol) acyclic) names syns-a) acyclic))
 (define given-places (ref given rs) (new nil))
 (define given-on (ref bool rs) (new #f))
 ;; The name the expander has the macro `n` by that the module whose

@@ -1156,7 +1156,10 @@ impl Checker {
         match self.arena.get(self.arena.resolve(t)) {
             crate::ast::Ty::Module { abs, descs, vals } => Some(std::rc::Rc::new(Shape::Module {
                 vals: vals.iter().map(|(n, t)| (*n, self.type_shape(*t, depth + 1))).collect(),
-                descs: abs.iter().map(|(n, _)| (*n, None)).chain(descs.iter().map(|(n, _)| (*n, None))).collect(),
+                // No description's kind, which a type has not as written
+                // (`shapes::DescKind`), and which the checker written in
+                // FX-26 has not of an abstract one's variable.
+                descs: abs.iter().map(|(n, _)| (*n, None, None)).chain(descs.iter().map(|(n, _)| (*n, None, None))).collect(),
                 macros: Vec::new(),
             })),
             crate::ast::Ty::Subr { params, result, .. } => {

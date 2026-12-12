@@ -92,12 +92,15 @@
                       (tagcase (car sh)
                         (sh-module (vs ds ms)
                           (cons (tuple (syn-start (node-syn m)) (syn-end (node-syn m))
-                                       (member-names vs) ms (member-names ds))
+                                       (member-names vs) ms (member-names ds) (member-kinds ds))
                                 out))
                         (else y out))))
                 out))))))
 (define member-names (->* (members) names)
   (lambda (ms) (if (null? ms) nil (cons (extract (car ms) 1) (member-names (cdr ms))))))
+;; The kinds of descriptions `ms`, those known (`macros-tree.fx`'s `binder-kind`).
+(define member-kinds (->* (members) syns-a)
+  (lambda (ms) (if (null? ms) nil (append (extract (car ms) 3) (member-kinds (cdr ms))))))
 ;; What each module opened around a `module` that defines macros gives, its shape known, read
 ;; from `ps`, the form with its modules probed (`macros-modules.fx`'s `modules-probed`), in a list
 ;; of one, before their macros are defined, which read it (the expander's `given-places`, which

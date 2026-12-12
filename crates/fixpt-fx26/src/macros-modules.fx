@@ -836,7 +836,25 @@
           (tagcase (car ls)
             (lv-rib (as) (desc-defs-atms as m tops form out))
             (lv-earlier (as) (desc-defs-atms as m tops form out))
+            ;; A module opened there, its shape known: each description it gives, of the kind
+            ;; the shape carries (`given-of`); `(n)` of one whose kind it has not.
+            (lv-shape (k)
+              (let ((g (given-of (node-syn k))))
+                (if (or (null? g) (within-syn? (node-syn k) m))
+                    out
+                    (desc-defs-given (extract (car g) 5) (extract (car g) 6) out))))
             (else y out))))))
+(define desc-defs-given (->* (names syns-a syns-a) syns-a)
+  (lambda (ns kinds out)
+    (cond ((null? ns) out)
+          ((not (null? (def-of (car ns) out))) (desc-defs-given (cdr ns) kinds out))
+          (else (desc-defs-given
+                  (cdr ns) kinds
+                  (cons (let ((k (def-of (car ns) kinds)))
+                          (if (null? k)
+                              (mk-list (list (mk-symbol (symbol->string (car ns)) 0 0)) 0 0)
+                              (car k)))
+                        out))))))
 (define desc-defs-atms (->* (atms syn (listof int acyclic) syn syns-a) syns-a)
   (lambda (as m tops form out)
     (if (null? as)

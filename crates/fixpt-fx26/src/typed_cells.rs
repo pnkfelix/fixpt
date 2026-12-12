@@ -347,6 +347,12 @@ pub struct Outcome {
     /// The terms of values of finite lists, never written, each with its
     /// sort (`note_finite`).
     pub finite: Vec<(Term, crate::smt_theory::Sort)>,
+    /// The word's effect as its cells do it, masked as the checkers mask,
+    /// which the latent effect claimed must hold (if one is claimed).
+    pub effect: Option<Effect>,
+    /// The program's globals the word's cells name (`globals_named`), read
+    /// off the cells alone, whatever the verifier made of them.
+    pub named: Vec<Sym>,
 }
 
 impl Outcome {
@@ -1237,6 +1243,7 @@ impl Verifier<'_> {
                 let msg = format!("effect {} is not within the latent {}", self.c.show_effect(&effect), self.c.show_effect(latent));
                 self.out.open.push(msg);
             }
+            self.out.effect = Some(effect);
         }
     }
 
@@ -1253,6 +1260,12 @@ impl Verifier<'_> {
         for g in named {
             if let Some(t) = self.certs.globals.get(&g) {
                 seen.push(*t);
+            }
+            let n = self.heap.bloblet_slot(Value::from_raw(g), GLOBAL_NAME);
+            if self.heap.is_a(n, ObjType::Symbol)
+                && let Some(g) = self.c.interner.get(&self.heap.symbol_name(n))
+            {
+                self.out.named.push(g);
             }
         }
         let mut visible = fixpt_hash::HashSet::default();

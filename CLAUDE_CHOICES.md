@@ -675,3 +675,24 @@ questions, answered". What I decided within them:
     names** for `#%opened` in a `select` (`k-opened-stack`, pushed in
     `k-resolve-with`), as it reads types from syntax itself, rather than
     the parser rewriting the types it hands on.
+
+106. **A description's kind in a shape is the alias's ingredients, not a
+    checker kind**: whether an effect's, and a function's parameters `(p
+    k)` as written (Rust `DescKind`; FX-26 a definition of no body,
+    `(define-type (f (p k) …))`, compared by its names), read from the
+    same syntax the frame's alias is made from, rather than a kind the
+    checker infers, which the expander runs before.
+
+107. **Shapes from checked types carry no description kinds yet**, in
+    both front ends: such a description stays refused. Not for want of
+    the kind: an abstract component is a `type` or a type constructor
+    `(=> (k …) type)` in both checkers (Rust's "for now"; FX-26's
+    `k-abs-usage`), so the checkers know each one's. (A first rationale
+    here, that FX-26's checker could not tell an abstract effect from a
+    type, was wrong: no abstract component is an effect in either.)
+    Carrying them is the next step, with a program that reaches the path.
+
+108. **A `moduleof`'s `(desc t T)` has no kind in its shape**, though `T`
+    may say it (`int`, a `dlambda`): its kind is the checker's to infer;
+    an `(abs t k)`'s is written. Refused, with a test, rather than
+    guessed from `T`'s form.

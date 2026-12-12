@@ -25,7 +25,9 @@
 ;; `Shape`): its values' names, each with its own shape where it is known
 ;; and a module's (or a function's that makes one), and its descriptions'
 ;; (types, effects, functions of descriptions), each with its own where it
-;; is a module type's; or a function's, its parameters' shapes and its
+;; is a module type's, and with its kind where it is known, in a list of one,
+;; written as a definition of no body (`macros-tree.fx`'s `binder-kind`;
+;; `DescKind`), a value's none; or a function's, its parameters' shapes and its
 ;; result's; or a cell's, `(ref T r)`, what it holds (never none), or a
 ;; product's, `(productof (f T) …)`, its fields' of known shapes (TODO §304,
 ;; Heist's should-work note, entry 17). A shape where it may not be known
@@ -36,7 +38,7 @@
 ;; A module's macros: each name with the name the expander has the macro by,
 ;; `%syntax:key:name`, which identifies it (`TODO.md` §341, 5, C).
 (define-type macro-members (listof (tupleof symbol symbol) acyclic))
-(define-type members (listof (tupleof symbol shapes) acyclic))
+(define-type members (listof (tupleof symbol shapes syns-a) acyclic))
 
 ;;; ------------------------------------------------------------------ trees
 ;;; Each node ends with where it starts and ends, and which of the

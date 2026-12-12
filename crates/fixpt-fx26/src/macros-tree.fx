@@ -6,18 +6,21 @@
 ;;; template's tree is a few dozen nodes, and these were found by climbing
 ;;; it; a file's is many thousands (`TODO.md` §239). Part of the expander:
 ;;; loaded by `macros-shaper.fx`, and loading `macros-walk.fx`, so that the
-;;; shaper's nodes are these.
+;;; shaper's nodes are these. And what of a binder's tree its kind is, a
+;;; description's, which a module's shape carries; and whether two shapes
+;;; are the same.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 (define walk-module ((proj (load-module "fx26:macros-walk.fx") rs re rm rc rp)))
 (define scopes-module (with walk-module scopes-module))
 (define align-module (with scopes-module align-module))
 (define types-module (with align-module types-module))
-(import types-module proper-items (type addr))
+(import types-module proper-items reserved-sym? (type addr))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
 (import reader-types (type syn))
-(import parser-module syn-symbol? syn-symbol len nth)
+(import parser-module syn-symbol? syn-symbol syn-name mk-symbol mk-list len nth sh-module sh-fun
+        sh-cell sh-product (type syns-a shapes members macro-members))
 (import align-module node-kids node-path node-syn k-pair k-form k-desc k-seq)
 (import walk-module addr=?)
 
@@ -208,3 +211,147 @@
       (and (not (null? xs)) (syn-symbol? (car xs))
            (or (symbol=? (syn-symbol (car xs)) 'with)
                (symbol=? (syn-symbol (car xs)) '|#%fx::with|))))))
+
+;;; ------------------------------------------------------------ a description's kind
+
+;; The kind of description binder `b`, as a module's shape carries it, in a list of one
+;; (`macros/shapes.rs`'s `Shaper::binder_kind`, `DescKind`, `TODO.md` §341, C's rest): as its
+;; definition says it, `(define-type t …)` (a generative type's, a datatype's), `(define-effect e
+;; …)`, a function's `(define-type (f (p k) …) …)` or `(define-type f (dlambda ((p k) …) …))`; or
+;; a `plambda`'s parameter's, `(t type)`, `(e effect)`. Written as a definition of no body,
+;; `(define-type t)`, `(define-effect e)`, `(define-type (f (p k) …))`, at no place, as a frame's
+;; alias of it reads it (`macros-words.fx`'s `desc-alias-item`).
+(define binder-kind (->* (int) syns-a)
+  (lambda (b)
+    (let* ((pq (position b)) (q (extract pq 1)) (i (extract pq 2))
+           (fq (position q)) (d (extract fq 1)) (l (position d)))
+      (cond ((< q 0) nil)
+            ((and (= i 1) (defining? (node-syn q))) (def-kind (node-syn q)))
+            ((and (= i 0) (>= d 0) (= (extract fq 2) 1) (defining? (node-syn d)))
+             (def-kind (node-syn d)))
+            ((and (= i 0) (>= d 0) (>= (extract l 1) 0) (= (extract l 2) 1)
+                  (string=? (word-of (node-syn (extract l 1))) "plambda"))
+             (param-kind (node-syn q)))
+            (else nil)))))
+;; `s`'s head's name, `w` of `#%fx::w` a kernel's word; "" if none.
+(define word-of (->* (syn) string)
+  (lambda (s)
+    (let* ((xs (proper-items s))
+           (n (if (and (not (null? xs)) (syn-symbol? (car xs))) (syn-name (car xs)) ""))
+           (k (string-length n)))
+      (if (and (> k 6) (string=? (substring n 0 6) "#%fx::")
+               (reserved-sym? (string->symbol (substring n 6 k))))
+          (substring n 6 k)
+          n))))
+(define defining? (->* (syn) bool)
+  (lambda (s)
+    (let ((w (word-of s)))
+      (or (string=? w "define-type") (string=? w "define-effect")
+          (string=? w "define-generative") (string=? w "define-datatype")))))
+;; The kind description definition `d` says, in a list of one.
+(define def-kind (->* (syn) syns-a)
+  (lambda (d)
+    (let* ((l (proper-items d)) (t (if (< (len l) 2) d (nth l 1))) (ts (proper-items t))
+           (n (cond ((syn-symbol? t) t) ((and (not (null? ts)) (syn-symbol? (car ts))) (car ts))
+                    (else d)))
+           (ps (cond ((not (syn-symbol? t)) (if (null? ts) nil (cdr ts)))
+                     ((and (>= (len l) 3) (string=? (word-of (nth l 2)) "dlambda")
+                           (>= (len (proper-items (nth l 2))) 2))
+                      (proper-items (nth (proper-items (nth l 2)) 1)))
+                     (else nil))))
+      (if (syn-symbol? n)
+          (kind-written (string=? (word-of d) "define-effect") (syn-name n) ps)
+          nil))))
+;; The kind of a `plambda`'s parameter `p`, `(t type)` or `(e effect)`, in a list of one.
+(define param-kind (->* (syn) syns-a)
+  (lambda (p)
+    (let ((l (proper-items p)))
+      (if (and (= (len l) 2) (syn-symbol? (car l)) (syn-symbol? (nth l 1))
+               (or (string=? (syn-name (nth l 1)) "type") (string=? (syn-name (nth l 1)) "effect")))
+          (kind-written (string=? (syn-name (nth l 1)) "effect") (syn-name (car l)) nil)
+          nil))))
+;; The kind of a module type's abstract description `n`, `(abs n k)` or `(abs (n (p k) …) k)`,
+;; its parameters `ps`, `k` written `k`: a type's or an effect's; none of a region's, a place's, or
+;; another written so (`DescKind::of_abs`).
+(define abs-kind (->* (string syns-a syn) syns-a)
+  (lambda (n ps k)
+    (cond ((not (syn-symbol? k)) nil)
+          ((or (string=? (syn-name k) "region") (string=? (syn-name k) "place")) nil)
+          (else (kind-written (string=? (syn-name k) "effect") n ps)))))
+;; `(define-type n)`, `(define-effect n)`, or `(define-type (n (p k) …))`, at no place, in a list
+;; of one if each of `ps` is `(p k)`, `k` names and lists of them.
+(define kind-written (->* (bool string syns-a) syns-a)
+  (lambda (effect n ps)
+    (let ((w (mk-symbol (if effect "define-effect" "define-type") 0 0)) (x (mk-symbol n 0 0)))
+      (cond ((null? ps) (list (mk-list (list w x) 0 0)))
+            ((not (all-params? ps)) nil)
+            (else (list (mk-list (list w (mk-list (cons x (all-plain ps)) 0 0)) 0 0)))))))
+(define all-params? (->* (syns-a) bool)
+  (lambda (ps)
+    (or (null? ps)
+        (let ((l (proper-items (car ps))))
+          (and (= (len l) 2) (syn-symbol? (car l)) (plain? (nth l 1)) (all-params? (cdr ps)))))))
+(define plain? (->* (syn) bool)
+  (lambda (s) (tagcase s (lst (items d a b x) (all-plain? items)) (else y (syn-symbol? s)))))
+(define all-plain? (->* (syns-a) bool)
+  (lambda (xs) (or (null? xs) (and (plain? (car xs)) (all-plain? (cdr xs))))))
+;; `s`, names and lists of them, at no place.
+(define plain (->* (syn) syn)
+  (lambda (s)
+    (if (syn-symbol? s) (mk-symbol (syn-name s) 0 0) (mk-list (all-plain (proper-items s)) 0 0))))
+(define all-plain (->* (syns-a) syns-a)
+  (lambda (xs) (if (null? xs) nil (cons (plain (car xs)) (all-plain (cdr xs))))))
+;; Whether kinds `a` and `b`, each in a list of one or none, are the same.
+(define kinds-same? (->* (syns-a syns-a) bool)
+  (lambda (a b) (if (null? a) (null? b) (and (not (null? b)) (alike? (car a) (car b))))))
+(define alike? (->* (syn syn) bool)
+  (lambda (a b)
+    (cond ((syn-symbol? a) (and (syn-symbol? b) (symbol=? (syn-symbol a) (syn-symbol b))))
+          ((syn-symbol? b) #f)
+          (else (all-alike? (proper-items a) (proper-items b))))))
+(define all-alike? (->* (syns-a syns-a) bool)
+  (lambda (xs ys)
+    (if (null? xs)
+        (null? ys)
+        (and (not (null? ys)) (alike? (car xs) (car ys)) (all-alike? (cdr xs) (cdr ys))))))
+
+;;; ------------------------------------------------------------ whether two shapes are the same
+
+;; Whether two shapes are the same.
+(define shapes=? (->* (shapes shapes) bool)
+  (lambda (a b)
+    (cond ((null? a) (null? b))
+          ((null? b) #f)
+          (else
+           (tagcase (car a)
+             (sh-module (v0 d0 m0)
+               (tagcase (car b)
+                 (sh-module (v1 d1 m1) (and (members=? v0 v1) (members=? d0 d1) (macros=? m0 m1)))
+                        (else y #f)))
+             (sh-fun (p0 r0)
+               (tagcase (car b) (sh-fun (p1 r1) (and (shape-lists=? p0 p1) (shapes=? r0 r1)))
+                        (else y #f)))
+             (sh-cell (x0) (tagcase (car b) (sh-cell (x1) (shapes=? x0 x1)) (else y #f)))
+             (sh-product (f0)
+               (tagcase (car b) (sh-product (f1) (members=? f0 f1)) (else y #f))))))))
+(define members=? (->* (members members) bool)
+  (lambda (a b)
+    (cond ((null? a) (null? b))
+          ((null? b) #f)
+          (else (and (symbol=? (extract (car a) 1) (extract (car b) 1))
+                     (shapes=? (extract (car a) 2) (extract (car b) 2))
+                     (kinds-same? (extract (car a) 3) (extract (car b) 3))
+                     (members=? (cdr a) (cdr b)))))))
+;; Whether macro members `a` and `b` are the same macros, in order.
+(define macros=? (->* (macro-members macro-members) bool)
+  (lambda (a b)
+    (cond ((null? a) (null? b))
+          ((null? b) #f)
+          (else (and (symbol=? (extract (car a) 1) (extract (car b) 1))
+                     (symbol=? (extract (car a) 2) (extract (car b) 2))
+                     (macros=? (cdr a) (cdr b)))))))
+(define shape-lists=? (->* ((listof shapes acyclic) (listof shapes acyclic)) bool)
+  (lambda (a b)
+    (cond ((null? a) (null? b))
+          ((null? b) #f)
+          (else (and (shapes=? (car a) (car b)) (shape-lists=? (cdr a) (cdr b)))))))

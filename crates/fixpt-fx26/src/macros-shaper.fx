@@ -6,7 +6,8 @@
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 (define tree-module ((proj (load-module "fx26:macros-tree.fx") rs re rm rc rp)))
 (define walk-module (with tree-module walk-module))
-(import tree-module tree-begin! parent-of position elems elem under? with-opened?)
+(import tree-module tree-begin! parent-of position elems elem int-at under? with-opened?
+        binder-kind abs-kind kind-written shapes=?)
 (define scopes-module (with walk-module scopes-module))
 (define align-module (with scopes-module align-module))
 (define types-module (with align-module types-module))
@@ -37,7 +38,7 @@
 (define any-known? (->* ((listof shapes acyclic)) bool)
   (lambda (ps) (and (not (null? ps)) (or (not (null? (car ps))) (any-known? (cdr ps))))))
 ;; Member `n` of members `ms`, in a list of one.
-(define member-of (->* (symbol members) (listof (tupleof symbol shapes) acyclic))
+(define member-of (->* (symbol members) members)
   (lambda (n ms)
     (cond ((null? ms) nil)
           ((symbol=? n (extract (car ms) 1)) (list (car ms)))
@@ -105,11 +106,9 @@
 ;; The last of `xs`, or -1.
 (define last-int (->* ((listof int acyclic)) int)
   (lambda (xs) (cond ((null? xs) -1) ((null? (cdr xs)) (car xs)) (else (last-int (cdr xs))))))
-(define int-at (->* ((listof int acyclic) int) int)
-  (lambda (xs k) (cond ((null? xs) -1) ((= k 0) (car xs)) (else (int-at (cdr xs) (- k 1))))))
-;; `ms` with `n` (its shape `s`) in its place, a later one of a name in its place.
-(define with-member (->* (members symbol shapes) members)
-  (lambda (ms n s) (append (without-member ms n) (the members (list (tuple n s))))))
+;; `ms` with `m` in its place, a later one of a name in its place.
+(define with-member (->* (members (tupleof symbol shapes syns-a)) members)
+  (lambda (ms m) (append (without-member ms (extract m 1)) (the members (list m)))))
 (define without-member (->* (members symbol) members)
   (lambda (ms n)
     (cond ((null? ms) nil)
@@ -118,7 +117,7 @@
 (define members-onto (->* (members members) members)
   (lambda (xs ms)
           (if (null? xs) ms
-              (members-onto (cdr xs) (with-member ms (extract (car xs) 1) (extract (car xs) 2))))))
+              (members-onto (cdr xs) (with-member ms (car xs))))))
 ;; `xs` onto `out`, the last first.
 (define members-reversed (->* (members members) members)
   (lambda (xs out) (if (null? xs) out (members-reversed (cdr xs) (cons (car xs) out)))))
@@ -634,7 +633,9 @@
           (if (or (< x 0) (not (label? (car parts))))
               rest
               (let ((s (if ty (ty-shape fail x) (exp-shape fail x))))
-                (if (null? s) rest (cons (tuple (label-of (car parts)) s) rest))))))))
+                (if (null? s)
+                    rest
+                    (cons (tuple (label-of (car parts)) s (the syns-a nil)) rest))))))))
 (define product-shape (->* (members) shapes)
   (lambda (fs) (if (null? fs) nil (one (sh-product fs)))))
 ;; Field `f`'s shape in `s`, if it is a product's that knows it.
@@ -786,42 +787,12 @@
                 (k-binder (n e)
                   (let ((s (binder-shape fail b)))
                     (if d
-                        (tuple (extract got 1) (cons (tuple n s) (extract got 2)) #t)
-                        (tuple (cons (tuple n s) (extract got 1)) (extract got 2) #t))))
+                        (tuple (extract got 1) (cons (tuple n s (binder-kind b)) (extract got 2))
+                               #t)
+                        (tuple (cons (tuple n s (the syns-a nil)) (extract got 1)) (extract got 2)
+                               #t))))
                 (else y got)))
             (else y got))))))
-;; Whether two shapes are the same.
-(define shapes=? (->* (shapes shapes) bool)
-  (lambda (a b)
-    (cond ((null? a) (null? b))
-          ((null? b) #f)
-          (else
-           (tagcase (car a)
-             (sh-module (v0 d0 m0)
-               (tagcase (car b)
-                 (sh-module (v1 d1 m1) (and (members=? v0 v1) (members=? d0 d1) (macros=? m0 m1)))
-                        (else y #f)))
-             (sh-fun (p0 r0)
-               (tagcase (car b) (sh-fun (p1 r1) (and (shape-lists=? p0 p1) (shapes=? r0 r1)))
-                        (else y #f)))
-             (sh-cell (x0) (tagcase (car b) (sh-cell (x1) (shapes=? x0 x1)) (else y #f)))
-             (sh-product (f0)
-               (tagcase (car b) (sh-product (f1) (members=? f0 f1)) (else y #f))))))))
-(define members=? (->* (members members) bool)
-  (lambda (a b)
-    (cond ((null? a) (null? b))
-          ((null? b) #f)
-          (else (and (symbol=? (extract (car a) 1) (extract (car b) 1))
-                     (shapes=? (extract (car a) 2) (extract (car b) 2))
-                     (members=? (cdr a) (cdr b)))))))
-;; Whether macro members `a` and `b` are the same macros, in order.
-(define macros=? (->* (macro-members macro-members) bool)
-  (lambda (a b)
-    (cond ((null? a) (null? b))
-          ((null? b) #f)
-          (else (and (symbol=? (extract (car a) 1) (extract (car b) 1))
-                     (symbol=? (extract (car a) 2) (extract (car b) 2))
-                     (macros=? (cdr a) (cdr b)))))))
 ;; Macro members `xs` onto `ms`, each of `xs` in place of one of `ms` of its
 ;; name (`extend`'s, its second module's winning).
 (define macros-onto (->* (macro-members macro-members) macro-members)
@@ -835,11 +806,6 @@
     (cond ((null? ms) (reverse out))
           ((symbol=? (extract (car ms) 1) n) (macros-without (cdr ms) n out))
           (else (macros-without (cdr ms) n (cons (car ms) out))))))
-(define shape-lists=? (->* ((listof shapes acyclic) (listof shapes acyclic)) bool)
-  (lambda (a b)
-    (cond ((null? a) (null? b))
-          ((null? b) #f)
-          (else (and (shapes=? (car a) (car b)) (shape-lists=? (cdr a) (cdr b)))))))
 
 ;; The shape of type node `at`, if it describes a module (or a function
 ;; that makes one) whose shape is known.
@@ -896,7 +862,7 @@
             (else nil)))))))
 ;; The shape of `(modnames member …)`, its members `ms`: each value's name
 ;; (`x`, `(val x)`), a module's with its own shape (`(modnames m member
-;; …)`), each description's (`(abs t)`, `(desc u)`, `(eff e)`).
+;; …)`), each description's (`(abs t)`, `(desc u)`, `(eff e)`, an effect's kind known).
 (define modnames-shape (->* (syns-a) shapes)
   (lambda (ms) (modnames-from ms nil nil)))
 (define modnames-from (->* (syns-a members members) shapes)
@@ -907,16 +873,22 @@
                (w (if (and (> (len parts) 1) (syn-symbol? (car parts))) (syn-name (car parts)) ""))
                (n (if (> (len parts) 1) (nth parts 1) m)))
           (cond ((syn-symbol? m)
-                 (modnames-from (cdr ms) (cons (tuple (syn-symbol m) (the shapes nil)) vs) ds))
+                 (modnames-from (cdr ms) (cons (tuple (syn-symbol m) (the shapes nil) nil) vs) ds))
                 ((not (syn-symbol? n)) nil)
                 ((string=? w "val")
-                 (modnames-from (cdr ms) (cons (tuple (syn-symbol n) (the shapes nil)) vs) ds))
+                 (modnames-from (cdr ms) (cons (tuple (syn-symbol n) (the shapes nil) nil) vs) ds))
                 ((string=? w "modnames")
                  (modnames-from (cdr ms)
-                                (cons (tuple (syn-symbol n) (modnames-shape (cdr (cdr parts)))) vs)
+                                (cons (tuple (syn-symbol n) (modnames-shape (cdr (cdr parts))) nil)
+                                      vs)
                                 ds))
                 ((or (string=? w "abs") (string=? w "desc") (string=? w "eff"))
-                 (modnames-from (cdr ms) vs (cons (tuple (syn-symbol n) (the shapes nil)) ds)))
+                 (modnames-from (cdr ms) vs
+                                (cons (tuple (syn-symbol n) (the shapes nil)
+                                             (if (string=? w "eff")
+                                                 (kind-written #t (syn-name n) nil)
+                                                 nil))
+                                      ds)))
                 (else nil))))))
 ;; The shapes of a procedure type's parameters, node `ps` their list, each
 ;; a type or a dependent `(c : T)`.
@@ -978,16 +950,26 @@
             ((or (< (len parts) 2) (and (null? names) (not (string=? word "abs")))) nil)
             ((string=? word "val")
              (moduleof-shape fail (cdr ms) (if (null? es) nil (cdr es))
-                             (cons (tuple (car names) (t)) vs) ds))
+                             (cons (tuple (car names) (t) (the syns-a nil)) vs) ds))
             ((string=? word "abs")
-             (moduleof-shape fail (cdr ms) (if (null? es) nil (cdr es)) vs (abs-onto names ds)))
+             (moduleof-shape fail (cdr ms) (if (null? es) nil (cdr es)) vs
+                             (abs-onto names (if (all-symbols? (proper-items second)) nil
+                                                 (cdr (proper-items second)))
+                                       (if (> (len parts) at) (list (nth parts at)) nil) ds)))
             ((string=? word "desc")
              (moduleof-shape fail (cdr ms) (if (null? es) nil (cdr es)) vs
-                             (cons (tuple (car names) (t)) ds)))
+                             (cons (tuple (car names) (t) (the syns-a nil)) ds)))
             (else nil))))))
-(define abs-onto (->* ((listof symbol acyclic) members) members)
-  (lambda (ns ds)
-          (if (null? ns) ds (abs-onto (cdr ns) (cons (tuple (car ns) (the shapes nil)) ds)))))
+;; Abstract descriptions `ns` onto `ds`, each of the kind written `k` (in a list of one), of
+;; parameters `ps` (`abs-kind`).
+(define abs-onto (->* ((listof symbol acyclic) syns-a syns-a members) members)
+  (lambda (ns ps k ds)
+    (if (null? ns)
+        ds
+        (abs-onto (cdr ns) ps k
+                  (cons (tuple (car ns) (the shapes nil)
+                               (if (null? k) nil (abs-kind (symbol->string (car ns)) ps (car k))))
+                        ds)))))
 ;; What exports `ex` bind: levels, innermost first.
 (define exported (->* (fails rooted syn) levels)
   (lambda (fail ex s)
