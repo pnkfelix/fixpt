@@ -212,19 +212,35 @@ an out-of-line one:
   so a term that reads memory may be guarded by those before it (above,
   a value's generation is read only once it is known not a suffix ref).
 
+- **`check`** (optional): a routine the runtime offers for the checking
+  mode, `(check (entry state check) (in (slot r11) (value r9) (skip r10))
+  (keeps general))`, given what the routine is and, in `skip`'s register,
+  which skip held, counted from 1, or 0 if none did. It runs the heap's
+  own test: a skip that passed a store the heap needs remembered fails
+  (the trap of a primitive's failure, saying which skip and which store);
+  none holding, it does the routine's work. Code made in the checking mode
+  (`cvx-store-checked`, `cva-store-checked`) evaluates the skips as the
+  plain mode does, then calls `check` at every store: a declared fast path
+  tested store by store, for fixpt's declaration or another runtime's,
+  rather than trusted until a collection finds a stale field. A
+  generator asking for the checking mode of a convention that declares no
+  `check` is refused. Slower, a call at every store: a mode for testing,
+  not measuring.
+
 The routine's registers, and on arm64 the link, are the barrier's to use
 for its test and its call; a generator keeps nothing there across a
 store. On arm64 that means a leaf keeps its return address elsewhere
 around a store, as `made-code-arm64/barrier.fx`'s does.
 
-fixpt supports both declarations, generated from its tables
+fixpt supports both declarations (its routine's offering `check`,
+`common_check`, `barrier_check`, `Heap::needs_barrier_at`), generated from its tables
 (`native-x86_64.conv` and `native-x86_64-before.conv`, arm64's alike):
 the cards' after the store, as before, and the routine's, whose skips are
 fixpt's own barrier's test (`x86_64::stored`, `arm64::barrier`,
 `Heap::barrier_needs_heap`) and whose routine, `remember`, marks what the
 heap's barrier marks (`Heap::remember_at_address`), keeping every general
-register. Its state clause names the two fields that one reads (`gens`,
-`remember`). Kayak's would declare its own: a marking word in its state,
+register. Its state clause names the fields that one reads (`gens`, `remember`,
+`check`). Kayak's would declare its own: a marking word in its state,
 `(keeps all)`, and skips such as `(skip (eq (low new 3) (tag fixnum)) (eq
 (low old 3) (tag fixnum)))` and `(skip (eq (low new 3) (tag fixnum)) (eq
 (state marking) 0))`; `fx26:convention.fx` reads it as it reads ours

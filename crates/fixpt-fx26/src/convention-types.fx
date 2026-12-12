@@ -130,9 +130,15 @@
 ;; the field's address in `slot` and the value in `value`; it keeps
 ;; `keeps`, "all" registers or every "general" one (none of the
 ;; floating-point ones), but what the call itself writes (arm64's `x30`),
-;; and never collects. Then the skips.
+;; and never collects. With `checks`, the runtime offers a routine that
+;; checks what the skips decided, for code made in the checking mode: its
+;; entry, called as the routine is, given the same and, in `check-skip`,
+;; which skip held, counted from 1, or 0 if none; it fails if a skip passed
+;; a store the heap needs remembered, and does the routine's work if none
+;; held. Then the skips.
 (define-type cv-before
-  (productof (entry int) (slot int) (value int) (keeps string) (skips cv-skips)))
+  (productof (entry int) (slot int) (value int) (keeps string) (checks bool) (check-entry int)
+             (check-skip int) (check-keeps string) (skips cv-skips)))
 (define-type cv-barrier (sumof (cards cv-cards) (before cv-before)))
 
 (define-type convention

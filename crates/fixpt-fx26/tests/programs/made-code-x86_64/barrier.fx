@@ -10,8 +10,12 @@
 ;;; declared here. Each `put!` stores new strings, and fixnums, into a
 ;;; bloblet that collections have made old, collections between; a store
 ;;; the barrier did not remember would leave the field stale after a minor
-;;; collection. Where this machine runs no native code, the answers it
-;;; would give. `made-code-arm64/barrier.fx` is this on arm64.
+;;; collection. Then the checking mode (`cvx-store-checked`): every store
+;;; calls the runtime's `check`, told which skip held, which agrees with
+;;; the declared skips, and fails at the first store where a fast path
+;;; that always skips (a wrong one, read as data) passed a store the heap
+;;; needs remembered. Where this machine runs no native code, the answers
+;;; it would give. `made-code-arm64/barrier.fx` is this on arm64.
 
 (define-convention x86_64-native
   (target x86_64)
@@ -103,18 +107,20 @@
       (tag 0 3) (kind 3 8) (large 11 1) (fields-frozen 12 1) (suffix-frozen 13 1) (fields 14 18)
       (bytes 32 32))
     (kinds
-      (string 1) (symbol 2) (vector 3) (bytevector 4) (flonum 5) (bignum 6) (ratnum 7) (closure 8)
-      (code 9) (box 10) (record 11) (record-type 12) (port 13) (continuation 14) (values 15)
-      (promise 16) (hash-table 17) (environment 18) (primitive 19) (bloblet 32) (cellular-code 33)
-      (compiled-code 34) (env-frame 35) (sum 36) (product 37) (cellular-closure 38)
-      (cellular-continuation 39) (register-code 40) (native-closure 41) (flat-array 42) (eqtable 43)
-      (weak-pair 44) (native-frame 45) (icell 46) (mailbox 47) (keyword 48) (utf8 49)
-      (utf8-ascii 50) (utf8-slice 51) (bytes-slice 52) (str-slice 53) (mapped-table 54)))
+      (string 1) (symbol 2) (vector 3) (bytevector 4) (flonum 5) (bignum 6) (ratnum 7)
+      (closure 8) (code 9) (box 10) (record 11) (record-type 12) (port 13) (continuation 14)
+      (values 15) (promise 16) (hash-table 17) (environment 18) (primitive 19) (bloblet 32)
+      (cellular-code 33) (compiled-code 34) (env-frame 35) (sum 36) (product 37)
+      (cellular-closure 38) (cellular-continuation 39) (register-code 40) (native-closure 41)
+      (flat-array 42) (eqtable 43) (weak-pair 44) (native-frame 45) (icell 46) (mailbox 47)
+      (keyword 48) (utf8 49) (utf8-ascii 50) (utf8-slice 51) (bytes-slice 52) (str-slice 53)
+      (mapped-table 54)))
   (closures (kind 41) (code-field 2) (first-free-field 3) (code-always-runs))
   (code (runs-at reference plus (state delta)) (field-k-before-code 8))
   (frames
     (align 16) (header rbp -8) (link rbp 0) (return rbp 8)
-    (map rbp 16 (live-slots-below 48) (fields-above 48 link return map values) (all-live negative))
+    (map
+      rbp 16 (live-slots-below 48) (fields-above 48 link return map values) (all-live negative))
     (values-from rbp 24) (raw-after-values) (keeps-its-code)
     (map-stored-before calls routines-that-collect)
     (made pop return sub rsp store rbp rsp 8 store return rsp 16 lea rbp rsp 8) (stub 32))
@@ -123,7 +129,7 @@
     (rust-sp 0) (native-sp 136) (fp 144) (top 152) (words 160) (alloc-limit 168) (code 176)
     (clo 200) (delta 208) (code-lo 216) (trap-stub 280) (foreign 288) (closure 296) (cards 304)
     (stack-limit 16) (overflow 480) (poll 560) (cons 568) (bloblet 576) (gens 656) (remember 680)
-    (reg4 616) (reg5 624) (reg6 632) (reg7 640) (reg8 648))
+    (check 688) (reg4 616) (reg5 624) (reg6 632) (reg7 640) (reg8 648))
   (routines
     (foreign
       (entry state foreign)
@@ -149,9 +155,11 @@
   (fuel (state fuel) (subtract 1) (on entry back-edge) (borrow poll))
   (barrier
     (before-store (entry state remember) (in (slot r11) (value r9)) (keeps general))
+    (check (entry state check) (in (slot r11) (value r9) (skip r10)) (keeps general))
     (skip (eq (low (byte (state gens) slot 30) 7) 0))
     (skip
-      (ne (low new 3) (tag pair)) (ne (low new 3) (tag bloblet)) (ne (low new 3) (tag suffix-ref)))
+      (ne (low new 3) (tag pair)) (ne (low new 3) (tag bloblet))
+      (ne (low new 3) (tag suffix-ref)))
     (skip
       (ne (low new 3) (tag suffix-ref))
       (le (low (byte (state gens) slot 30) 7) (low (byte (state gens) new 30) 7)))
@@ -168,15 +176,19 @@
 (define-effect makes (maxeff (read @k) (read @globals) (alloc @k) (alloc @heap) (read @heap) spin))
 
 ;; `(put! b v)` for convention `c`, a leaf: `v`, the second argument,
-;; stored into field 0 of `b`, the first, with the convention's barrier;
-;; `v` returned. Scratch for the cards' mark: `r9` and `r11`.
-(define* put-code (subr makes (convention) (listof ins @heap))
-  (lambda (c)
+;; stored into field 0 of `b`, the first, with the convention's barrier,
+;; in the checking mode if `checked`; `v` returned. Scratch for the
+;; cards' mark: `r9` and `r11`.
+(define* put-code (subr makes (convention bool) (listof ins @heap))
+  (lambda (c checked)
     (let* ((rg (extract c registers)) (vs (extract c values))
            (b (car (extract rg arguments))) (v (car (cdr (extract rg arguments))))
            (field0 (- 0 (+ (* (extract vs field-k-before-suffix) 2)
                            (extract vs bloblet-past-suffix)))))
-      (list ((with cvx cvx-store) (extract c barrier) (extract rg state) b field0 v 9 11)
+      (list (if checked
+                ((with cvx cvx-store-checked) (extract c barrier) (extract rg state) b field0 v
+                                              9 11)
+                ((with cvx cvx-store) (extract c barrier) (extract rg state) b field0 v 9 11))
             ((with x86 x86-mov) (extract rg result) v)
             ((with x86 x86-ret))))))
 ;; `i`'s bytes, then `rest`.
@@ -192,9 +204,10 @@
   (lambda (b at bs)
     (if (null? bs) #u (begin (bloblet-set-byte! b at (car bs)) (put-all b (+ at 1) (cdr bs))))))
 ;; The code, sealed.
-(define* code (subr (maxeff makes (write @heap) (io native)) (convention) (bloblet (fields) @heap))
-  (lambda (c)
-    (let* ((bs (flat (put-code c)))
+(define* code (subr (maxeff makes (write @heap) (io native)) (convention bool)
+                    (bloblet (fields) @heap))
+  (lambda (c checked)
+    (let* ((bs (flat (put-code c checked)))
            (b (the (bloblet (fields) @heap) (make-bloblet (list-length bs)))))
       (begin (put-all b 0 bs) (seal-code b)))))
 
@@ -230,15 +243,44 @@
   (tagcase (car ((with cv cv-supported))) (ok c c) (refused why (error why))))
 (define before convention
   (tagcase (car (cdr ((with cv cv-supported)))) (ok c c) (refused why (error why))))
+;; The routine's convention, but for a fast path that always skips: wrong.
+(define wrong convention
+  (let* ((ts (the (listof string acyclic) (car (cdr (native-conventions)))))
+         (cut (letrec ((at (subr (maxeff (read @globals) spin) (string int) int)
+                             (lambda (t i)
+                               (if (string=? (substring t i (+ i 8)) " (skip (")
+                                   i
+                                   (at t (+ i 1))))))
+                at))
+         (fix (letrec ((each (subr (maxeff (read @globals) (alloc @heap) spin)
+                                   ((listof string acyclic)) (listof string acyclic))
+                               (lambda (ts)
+                                 (cond ((null? ts) nil)
+                                       ((string=? (substring (car ts) 0 8) "(barrier")
+                                        (cons (string-append (substring (car ts) 0 (cut (car ts) 0))
+                                                             " (skip))")
+                                              (each (cdr ts))))
+                                       (else (cons (car ts) (each (cdr ts))))))))
+                each)))
+    (tagcase ((with cv cv-read-clauses) (fix ts)) (ok c c) (refused why (error why)))))
 ;; Old: kept across the collections the garbage makes.
 (define b1 cell (make-bloblet 0 "a")) (define k1 count (make-bloblet 0 0))
 (define b2 cell (make-bloblet 0 "a")) (define k2 count (make-bloblet 0 0))
+(define b3 cell (make-bloblet 0 "a")) (define k3 count (make-bloblet 0 0))
 (garbage 20000 nil)
 (if (native-code?)
-    (stores (the puts (native-procedure (code cards)))
-            (the puts-int (native-procedure (code cards))) b1 k1 3000 0)
+    (stores (the puts (native-procedure (code cards #f)))
+            (the puts-int (native-procedure (code cards #f))) b1 k1 3000 0)
     3000)
 (if (native-code?)
-    (stores (the puts-before (native-procedure (code before)))
-            (the puts-int-before (native-procedure (code before))) b2 k2 3000 0)
+    (stores (the puts-before (native-procedure (code before #f)))
+            (the puts-int-before (native-procedure (code before #f))) b2 k2 3000 0)
     3000)
+(if (native-code?)
+    (stores (the puts-before (native-procedure (code before #t)))
+            (the puts-int-before (native-procedure (code before #t))) b3 k3 3000 0)
+    3000)
+(if (native-code?)
+    (stores (the puts-before (native-procedure (code wrong #t)))
+            (the puts-int-before (native-procedure (code wrong #t))) b3 k3 3000 0)
+    (error "the barrier's skip 1 passed a store that needs the barrier"))

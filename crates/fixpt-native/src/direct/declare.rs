@@ -156,7 +156,7 @@ fn state(x86: bool, before: bool) -> D {
         code_lo, trap_stub, foreign, closure, cards, stack_limit, overflow, poll, cons, bloblet,
     );
     if before {
-        fields.extend(state!(gens, remember));
+        fields.extend(state!(gens, remember, check));
     }
     if x86 {
         fields.extend((x64::IN_REGS.len()..=8).map(|k| c(&format!("reg{k}"), vec![i(offset_of!(DState, regs) + 8 * k)])));
@@ -230,8 +230,11 @@ fn barrier() -> D {
 /// than the place; not a suffix ref, young, and the place's card dirty
 /// already. A generation is the low bits of a byte of the biased table at
 /// the state's `gens`, by the address shifted; a card's byte the same of
-/// the table at `cards`.
-fn barrier_before(slot: D, value: D) -> D {
+/// the table at `cards`. And the routine that checks what the skips
+/// decided, for code made in the checking mode (`common_check`): given the
+/// same, and in `skip` which skip held, counted from 1, or 0; it traps if one passed a
+/// store the heap needs remembered, and does `remember`'s work if none held.
+fn barrier_before(slot: D, value: D, skip: D) -> D {
     let gen_of = |a: &str| c("low", vec![c("byte", vec![in_state("gens"), s(a), i(fixpt_heap::heap::GEN_ADDRESS_SHIFT)]), i(fixpt_heap::heap::GEN_WIDTH)]);
     let tag = || c("low", vec![s("new"), i(fixpt_heap::value::TAG_MASK.count_ones())]);
     let is = |op: &str, a: D, b: D| c(op, vec![a, b]);
@@ -244,7 +247,15 @@ fn barrier_before(slot: D, value: D) -> D {
                 "before-store",
                 vec![
                     c("entry", vec![s("state"), s("remember")]),
-                    c("in", vec![c("slot", vec![slot]), c("value", vec![value])]),
+                    c("in", vec![c("slot", vec![slot.clone()]), c("value", vec![value.clone()])]),
+                    c("keeps", vec![s("general")]),
+                ],
+            ),
+            c(
+                "check",
+                vec![
+                    c("entry", vec![s("state"), s("check")]),
+                    c("in", vec![c("slot", vec![slot]), c("value", vec![value]), c("skip", vec![skip])]),
                     c("keeps", vec![s("general")]),
                 ],
             ),
@@ -328,7 +339,7 @@ fn clauses_arm64(before: bool) -> Vec<D> {
         // keeps what it holds there, and on a loop's back edge; below zero,
         // `poll`.
         c("fuel", vec![c("register", vec![x(FUEL)]), c("subtract", vec![i(1)]), c("on", vec![s("entry"), s("back-edge")]), c("borrow", vec![s("poll")])]),
-        if before { barrier_before(x(X16), x(X17)) } else { barrier() },
+        if before { barrier_before(x(X16), x(X17), x(14)) } else { barrier() },
     ]
 }
 
@@ -432,7 +443,7 @@ fn clauses_x86_64(before: bool) -> Vec<D> {
         state(true, before),
         c("routines", routines),
         c("fuel", vec![in_state("fuel"), c("subtract", vec![i(1)]), c("on", vec![s("entry"), s("back-edge")]), c("borrow", vec![s("poll")])]),
-        if before { barrier_before(r(crate::x86_64::R11), r(crate::x86_64::R9)) } else { barrier() },
+        if before { barrier_before(r(crate::x86_64::R11), r(crate::x86_64::R9), r(crate::x86_64::R10)) } else { barrier() },
     ]
 }
 

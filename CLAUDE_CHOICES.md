@@ -827,3 +827,22 @@ protocol. However, you should build in the inline support at the outset".
     `allocated.fx` under both conventions: `allocated.fx` stores into an
     object just made, young, which the first skip passes, so the routine
     would never run; `barrier.fx` stores into objects made old.
+
+## The barrier's checking mode (TODO.md §347; 2026-12-12)
+
+The user's "Sure okay", to building the skip-checking mode.
+
+129. **`check` is a routine the runtime declares, optional, in the
+    `barrier` clause**: only the runtime knows its collector's full rule,
+    so the check is its own to offer; code asks for the mode, and a
+    convention that offers none refuses it (an `error` in the emitter).
+    Rather than a mode of the declaration itself.
+130. **The skip's number in a third register, counted from 1, 0 for none**
+    (x86_64 `r10`, arm64 `x14`): one more register the checking mode
+    loses; counted from 1 so that arm64 sets it with one `movz`, no
+    negative immediate. The check takes the slot and value in the
+    routine's registers, as the printer assumes.
+131. **A failed check is the trap of a primitive's failure**, its message
+    naming the skip and the store (`LAST_MESSAGE`), from the stub after
+    the registers are restored, the call's return the site: the program
+    sees an ordinary failure. Rather than a panic.

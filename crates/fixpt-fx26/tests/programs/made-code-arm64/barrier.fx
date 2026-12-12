@@ -10,8 +10,12 @@
 ;;; declared here. Each `put!` stores new strings, and fixnums, into a
 ;;; bloblet that collections have made old, collections between; a store
 ;;; the barrier did not remember would leave the field stale after a minor
-;;; collection. Where this machine runs no native code, the answers it
-;;; would give. `made-code-x86_64/barrier.fx` is this on x86_64.
+;;; collection. Then the checking mode (`cva-store-checked`): every store
+;;; calls the runtime's `check`, told which skip held, which agrees with
+;;; the declared skips, and fails at the first store where a fast path
+;;; that always skips (a wrong one, read as data) passed a store the heap
+;;; needs remembered. Where this machine runs no native code, the answers
+;;; it would give. `made-code-x86_64/barrier.fx` is this on x86_64.
 
 (define-convention arm64-native
   (target arm64)
@@ -115,7 +119,8 @@
     (fuel 24) (reserve 552) (trap 32) (pc 40) (args 48) (nargs 192) (aux 184) (callout 112)
     (rust-sp 0) (native-sp 136) (fp 144) (top 152) (words 160) (alloc-limit 168) (code 176)
     (clo 200) (delta 208) (code-lo 216) (trap-stub 280) (foreign 288) (closure 296) (cards 304)
-    (stack-limit 16) (overflow 480) (poll 560) (cons 568) (bloblet 576) (gens 656) (remember 680))
+    (stack-limit 16) (overflow 480) (poll 560) (cons 568) (bloblet 576) (gens 656) (remember 680)
+    (check 688))
   (routines
     (foreign
       (entry state foreign) (in (closure x10) (count x9) (arguments x1 x2 x3 x4 x5 x6 x7 x8))
@@ -137,6 +142,7 @@
   (fuel (register x28) (subtract 1) (on entry back-edge) (borrow poll))
   (barrier
     (before-store (entry state remember) (in (slot x16) (value x17)) (keeps general))
+    (check (entry state check) (in (slot x16) (value x17) (skip x14)) (keeps general))
     (skip (eq (low (byte (state gens) slot 30) 7) 0))
     (skip
       (ne (low new 3) (tag pair)) (ne (low new 3) (tag bloblet))
@@ -156,18 +162,22 @@
 (define-effect makes (maxeff (read @k) (read @globals) (alloc @k) (alloc @heap) (read @heap) spin))
 
 ;; `(put! b v)` for convention `c`, a leaf: `v`, the second argument,
-;; stored into field 0 of `b`, the first, with the convention's barrier;
-;; `v` returned. Its return address kept in `x15` across the store, whose
-;; routine's call, if the barrier makes one, writes the link. Scratch for
-;; the cards' mark: `x16` and `x17`.
-(define* put-code (subr makes (convention) (listof int @k))
-  (lambda (c)
+;; stored into field 0 of `b`, the first, with the convention's barrier,
+;; in the checking mode if `checked`; `v` returned. Its return address
+;; kept in `x15` across the store, whose routine's call, if the barrier
+;; makes one, writes the link. Scratch for the cards' mark: `x16` and `x17`.
+(define* put-code (subr makes (convention bool) (listof int @k))
+  (lambda (c checked)
     (let* ((rg (extract c registers)) (vs (extract c values))
            (b (car (extract rg arguments))) (v (car (cdr (extract rg arguments))))
            (field0 (- 0 (+ (* (extract vs field-k-before-suffix) 2)
                            (extract vs bloblet-past-suffix)))))
       (cons ((with a64 arm-mov) 15 (extract rg link))
-            (append ((with cva cva-store) (extract c barrier) (extract rg state) b field0 v 16 17)
+            (append (if checked
+                        ((with cva cva-store-checked) (extract c barrier) (extract rg state) b
+                                                      field0 v 16 17)
+                        ((with cva cva-store) (extract c barrier) (extract rg state) b field0 v
+                                              16 17))
                     (cons ((with a64 arm-mov) (extract rg link) 15)
                           (cons ((with a64 arm-mov) (extract rg result) v)
                                 (cons (with a64 arm-ret) nil))))))))
@@ -184,9 +194,10 @@
                  (bloblet-set-byte! b (+ at 3) (quotient w 16777216))
                  (put-all b (+ at 4) (cdr ws)))))))
 ;; The code, sealed.
-(define* code (subr (maxeff makes (write @heap) (io native)) (convention) (bloblet (fields) @heap))
-  (lambda (c)
-    (let* ((ws (put-code c))
+(define* code (subr (maxeff makes (write @heap) (io native)) (convention bool)
+                    (bloblet (fields) @heap))
+  (lambda (c checked)
+    (let* ((ws (put-code c checked))
            (b (the (bloblet (fields) @heap) (make-bloblet (* 4 (list-length ws))))))
       (begin (put-all b 0 ws) (seal-code b)))))
 
@@ -222,15 +233,44 @@
   (tagcase (car ((with cv cv-supported))) (ok c c) (refused why (error why))))
 (define before convention
   (tagcase (car (cdr ((with cv cv-supported)))) (ok c c) (refused why (error why))))
+;; The routine's convention, but for a fast path that always skips: wrong.
+(define wrong convention
+  (let* ((ts (the (listof string acyclic) (car (cdr (native-conventions)))))
+         (cut (letrec ((at (subr (maxeff (read @globals) spin) (string int) int)
+                             (lambda (t i)
+                               (if (string=? (substring t i (+ i 8)) " (skip (")
+                                   i
+                                   (at t (+ i 1))))))
+                at))
+         (fix (letrec ((each (subr (maxeff (read @globals) (alloc @heap) spin)
+                                   ((listof string acyclic)) (listof string acyclic))
+                               (lambda (ts)
+                                 (cond ((null? ts) nil)
+                                       ((string=? (substring (car ts) 0 8) "(barrier")
+                                        (cons (string-append (substring (car ts) 0 (cut (car ts) 0))
+                                                             " (skip))")
+                                              (each (cdr ts))))
+                                       (else (cons (car ts) (each (cdr ts))))))))
+                each)))
+    (tagcase ((with cv cv-read-clauses) (fix ts)) (ok c c) (refused why (error why)))))
 ;; Old: kept across the collections the garbage makes.
 (define b1 cell (make-bloblet 0 "a")) (define k1 count (make-bloblet 0 0))
 (define b2 cell (make-bloblet 0 "a")) (define k2 count (make-bloblet 0 0))
+(define b3 cell (make-bloblet 0 "a")) (define k3 count (make-bloblet 0 0))
 (garbage 20000 nil)
 (if (native-code?)
-    (stores (the puts (native-procedure (code cards)))
-            (the puts-int (native-procedure (code cards))) b1 k1 3000 0)
+    (stores (the puts (native-procedure (code cards #f)))
+            (the puts-int (native-procedure (code cards #f))) b1 k1 3000 0)
     3000)
 (if (native-code?)
-    (stores (the puts-before (native-procedure (code before)))
-            (the puts-int-before (native-procedure (code before))) b2 k2 3000 0)
+    (stores (the puts-before (native-procedure (code before #f)))
+            (the puts-int-before (native-procedure (code before #f))) b2 k2 3000 0)
     3000)
+(if (native-code?)
+    (stores (the puts-before (native-procedure (code before #t)))
+            (the puts-int-before (native-procedure (code before #t))) b3 k3 3000 0)
+    3000)
+(if (native-code?)
+    (stores (the puts-before (native-procedure (code wrong #t)))
+            (the puts-int-before (native-procedure (code wrong #t))) b3 k3 3000 0)
+    (error "the barrier's skip 1 passed a store that needs the barrier"))

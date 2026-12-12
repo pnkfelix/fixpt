@@ -649,6 +649,42 @@ pub(super) fn common_remember() -> Vec<u8> {
     a.finish().expect("no labels")
 }
 
+/// The common check, for code a program made in the checking mode, as
+/// `super::common_check` (`TODO.md` §347): from a `call`, the slot's
+/// address in `r11`, the value in `r9`, and in `r10` which of the
+/// barrier's skips held, counted from 1, or 0 (`barrier_check`). Every general register
+/// kept, as `common_remember` keeps them; then, if the check failed, the
+/// trap for a primitive's failure, its site the call's.
+pub(super) fn common_check() -> Vec<u8> {
+    const SAVED: [Reg; 10] = [RAX, RCX, RDX, RSI, RDI, R8, R9, R10, R11, RBX];
+    let mut a = Asm::new();
+    for r in SAVED {
+        a.e(push(r));
+    }
+    a.e(mov(RSI, R11));
+    a.e(mov(RDX, R9));
+    a.e(mov(RCX, R10));
+    a.e(load(RDI, st(offset_of!(DState, barrier_heap))));
+    a.e(mov(RBX, RSP));
+    a.e(and_imm(RSP, -16));
+    a.imm(RAX, super::barrier_check as *const () as u64);
+    a.e(call_r(RAX));
+    a.e(mov(RSP, RBX));
+    a.e(store(st(offset_of!(DState, alloc_limit)), RAX));
+    a.e(test(RDX, RDX));
+    // The flags as the test left them: no `pop` changes them.
+    for r in SAVED.iter().rev() {
+        a.e(pop(*r));
+    }
+    let failed = a.label();
+    a.jcc(Cond::Ne, failed);
+    a.e(ret());
+    a.bind(failed);
+    a.imm(X9, PRIM_FAILED as u64);
+    a.e(jmp_m(st(offset_of!(DState, trap_stub))));
+    a.finish().expect("labels bound")
+}
+
 /// Where a thunk a mark in tail position called returns: its mark's frame
 /// popped, and back to that frame's second word.
 pub(super) fn mark_ret() -> Vec<u8> {

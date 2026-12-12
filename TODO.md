@@ -11622,3 +11622,37 @@ do) runs on it. Reproduction, a leaf from `made-code-x86_64/leaves.fx`:
 (define apply2 (subr pure ((subr pure (int int) int)) int) (lambda (f) (f 20 22)))
 (if (native-code?) (apply2 (adder)) 42)
 ```
+
+The checking mode (2026-12-12; the user's "Sure okay", to: "every inline
+skip decision checked by the runtime instead of trusted"). The routine's
+form may declare a `check` routine, `(check (entry state check) (in (slot
+R) (value R) (skip R)) (keeps …))`; code made in the checking mode
+(`cvx-store-checked`, `cva-store-checked`) evaluates the skips, puts the
+number of the one that held (from 1; 0, none) in `skip`'s register, and
+calls it at every store. fixpt's (`common_check` on each machine,
+`barrier_check`) runs the heap's own test (`Heap::needs_barrier_at`): a
+skip that passed a store the heap needs remembered traps, naming the skip
+and the store; none holding, `remember`'s work. A generator asking for the
+checking mode of a convention with no `check` is refused. Test:
+`made-code-x86_64/barrier.fx`, the checked run 3000 of 3000, and a fast
+path read as data that always skips trapping at its first store ("the
+barrier's skip 1 passed a store that needs the barrier"), on every
+machine. The arm64 twin type-checked here only. CLAUDE_CHOICES.md 129 to
+131.
+
+## 349. `fx-regs-fxjit-nativecc` crashes where every other machine reports a refusal (found 2026-12-12)
+
+Found writing §347's checking mode. `made-code-x86_64/barrier.fx` as
+committed with that mode, but with the cut in `wrong`'s definition looking
+for `" (skip"` (6 characters) rather than `" (skip ("` (8), so that it
+cuts inside the `check` clause and the text read is malformed: on every
+other machine the program stops at `wrong`'s definition with
+`fx26:convention.fx`'s refusal ("the `barrier` clause is not one a
+convention holds: …"); on `fx-regs-fxjit-nativecc` it segfaults, nothing
+printed, every time (with and without `FIXPT_NURSERY=4096`). Not the
+refusal alone: the file cut after `wrong`'s definition reports it; so does
+the file through the next-to-last form; adding back the last form, the
+only later one that uses `wrong` (`(code wrong #t)`), crashes it, before
+anything is printed. Small programs whose top-level definition fails and
+whose later forms use it do not crash. Not yet narrowed further.
+

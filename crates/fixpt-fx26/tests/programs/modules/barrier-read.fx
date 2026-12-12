@@ -1,8 +1,9 @@
-;; => "cards; before general 4; before all 3; refused as said: #t"
+;; => "cards; before general 4 checked; before all 3; refused as said: #t"
 ;; Barriers read as data (`fx26:convention.fx`, `TODO.md` §347): the two
 ;; conventions this machine supports (`native-conventions`), the one whose
 ;; barrier marks a card after a store and the one whose barrier calls a
-;; routine before it, with its four tests in line; another runtime's, as
+;; routine before it, with its four tests in line and a routine that checks
+;; what they decide (`check`); another runtime's, as
 ;; kayak's would be, read as well: a word of its state the test reads (a
 ;; marking cycle's), its routine keeping every register, a test of the old
 ;; value; and a comparison it has no room for, refused as it says.
@@ -15,7 +16,8 @@
       (ok c (tagcase (extract c barrier)
               (cards x "cards")
               (before b (string-append "before " (extract b keeps) " "
-                                       (int->string (list-length (extract b skips)))))))
+                                       (int->string (list-length (extract b skips)))
+                                       (if (extract b checks) " checked" "")))))
       (refused w w))))
 (define all (listof (listof string acyclic) acyclic)
   (the (listof (listof string acyclic) acyclic) (native-conventions)))

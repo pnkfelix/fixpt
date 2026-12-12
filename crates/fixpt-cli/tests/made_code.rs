@@ -210,13 +210,19 @@ fn a_bloblet_made_by_the_routine() {
 /// barrier.fx`): the cards' after the store, and the routine's before it
 /// with its tests in line; new strings and fixnums stored into bloblets
 /// collections made old, a minor collection after nearly every one in a
-/// nursery of 4096 words, each field still holding what was stored.
+/// nursery of 4096 words, each field still holding what was stored. Then
+/// the checking mode: the runtime's `check` at every store agreeing with
+/// the declared skips, and failing at the first store a wrong fast path
+/// (one that always skips) passed.
 #[test]
 fn a_store_with_each_barrier_into_an_old_object() {
     let small = [("FIXPT_NURSERY", "4096")];
-    let runs: Vec<_> = machines().into_iter().map(|(m, _)| (m, std::thread::spawn(move || values_with(m, "barrier.fx", 2, &small)))).collect();
+    let runs: Vec<_> = machines().into_iter().map(|(m, _)| (m, std::thread::spawn(move || values_with(m, "barrier.fx", 5, &small)))).collect();
     for (m, t) in runs {
-        assert_eq!(t.join().expect("ran"), ["3000", "3000"], "{m}");
+        // The last form's value, none, then why it failed.
+        let got = t.join().expect("ran");
+        assert_eq!(got[..3], ["3000", "3000", "3000"], "{m}");
+        assert!(got[4].contains("the barrier's skip 1 passed a store that needs the barrier"), "{m}: {got:?}");
     }
 }
 

@@ -10,7 +10,10 @@
 ;;; card's byte marked), or a routine's before the store (each `skip`'s
 ;;; comparisons in line, in order, the first that holds going straight to
 ;;; the store; none, the routine called with the field's address and the
-;;; value in its registers; then the store).
+;;; value in its registers; then the store). In the checking mode
+;;; (`cvx-store-checked`), every store calls the runtime's `check` routine
+;;; instead, told which skip held, which fails where a skip passed a store
+;;; the heap needs remembered: a test of the declared skips, store by store.
 
 ;; A file of one expression (`load-input`): the module, of no state and
 ;; given nothing.
@@ -105,4 +108,48 @@
                                                  ((with x86 x86-store8-imm) t2 t1 1 0
                                                                             (extract c mark)))))))
         (before b (append (cvx-skips (extract b skips) b obj off v st) store))))))
+
+;; A skip's comparisons, each that fails jumping past the skip's end,
+;; `after` bytes past them.
+(define cvx-all (subr cvx-emits (cv-skip int int int int int int int) x86-bytes)
+  (lambda (as after ra rb obj off v st)
+    (if (null? as)
+        nil
+        (let* ((a (car as))
+               (rest (cvx-all (cdr as) after ra rb obj off v st))
+               (cmp (append (cvx-term (extract a a) ra obj off v st)
+                            (cvx-cmp (extract a b) ra rb obj off v st))))
+          (append cmp (append ((with x86 x86-jcc) (cvx-fails (extract a op))
+                                                  (+ (list-length rest) after))
+                              rest))))))
+;; The skips `ss`, the first numbered `k` (from 1): each that holds puts its
+;; number in the check's register and jumps to the check's call; none
+;; holding, 0 there.
+(define cvx-checks (subr cvx-emits (cv-skips cv-before int int int int int) x86-bytes)
+  (lambda (ss b k obj off v st)
+    (let ((ri (extract b check-skip)))
+      (if (null? ss)
+          ((with x86 x86-mov-imm) ri 0)
+          (let* ((rest (cvx-checks (cdr ss) b (+ k 1) obj off v st))
+                 (tail (append ((with x86 x86-mov-imm) ri k)
+                               ((with x86 x86-jmp) (list-length rest)))))
+            (append (cvx-all (car ss) (list-length tail) (extract b slot) (extract b value)
+                             obj off v st)
+                    (append tail rest)))))))
+;; `cvx-store`, in the checking mode: the routine's form calls the
+;; runtime's `check` at every store, told which skip held (`cvx-checks`),
+;; before the store. Lost besides: the check's register for the skip.
+;; Refused for a convention whose runtime offers no check.
+(define cvx-store-checked (subr cvx-emits (cv-barrier int int int int int int) x86-bytes)
+  (lambda (ba st obj off v t1 t2)
+    (tagcase ba
+      (cards c (cvx-store ba st obj off v t1 t2))
+      (before b
+        (if (extract b checks)
+            (append (cvx-checks (extract b skips) b 1 obj off v st)
+                    (append ((with x86 x86-lea) (extract b slot) obj off)
+                            (append ((with x86 x86-mov) (extract b value) v)
+                                    (append ((with x86 x86-call-m) st (extract b check-entry))
+                                            ((with x86 x86-store) obj off v)))))
+            (error "cvx-store-checked: the convention's runtime offers no check"))))))
 )))

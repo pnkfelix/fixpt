@@ -302,10 +302,15 @@
   (lambda (ba st tags)
     (if (cx-has? ba "before-store")
         (let* ((bs (cx-get ba "before-store")) (in (cx-get bs "in"))
-               (k (cx-name-of (cx-nth (cx-get bs "keeps") 0))))
+               (keeps (lambda ((xs cv-sxs))
+                        (let ((k (cx-name-of (cx-nth (cx-get xs "keeps") 0))))
+                          (if (or (string=? k "all") (string=? k "general")) k ""))))
+               (ch (cx-get ba "check")) (cin (cx-get ch "in")))
           (sum before (product (entry (cx-state-at bs "entry" st))
                                (slot (cx-reg-at st in "slot")) (value (cx-reg-at st in "value"))
-                               (keeps (if (or (string=? k "all") (string=? k "general")) k ""))
+                               (keeps (keeps bs)) (checks (cx-has? ba "check"))
+                               (check-entry (cx-state-at ch "entry" st))
+                               (check-skip (cx-reg-at st cin "skip")) (check-keeps (keeps ch))
                                (skips (cv-skips-of st tags ba)))))
         (sum cards (product (cards (cx-state-at ba "cards" st))
                             (card-shift (cx-int-at ba "card-shift"))
@@ -540,15 +545,26 @@
                              (cv-kv "card-shift" (extract c card-shift))
                              (cv-kv "mark" (extract c mark)))))
       (before b
-        (let ((in (lambda ((role string) (r int)) (cv-par role (list (cv-reg nm r))))))
+        (let* ((in (lambda ((role string) (r int)) (cv-par role (list (cv-reg nm r)))))
+               (slot (in "slot" (extract b slot))) (value (in "value" (extract b value)))
+               (check-skip (in "skip" (extract b check-skip)))
+               (skips (cv-pr-skips nm tags (extract b skips))))
           (cv-par "barrier"
                   (the cv-strs
                        (cons (cv-par "before-store"
                                      (list (cv-pr-entry (extract nm sn) (extract b entry))
-                                           (cv-par "in" (list (in "slot" (extract b slot))
-                                                              (in "value" (extract b value))))
+                                           (cv-par "in" (list slot value))
                                            (cv-par "keeps" (list (extract b keeps)))))
-                             (cv-pr-skips nm tags (extract b skips))))))))))
+                             (if (extract b checks)
+                                 (the cv-strs
+                                      (cons (cv-par "check"
+                                                    (list (cv-pr-entry (extract nm sn)
+                                                                       (extract b check-entry))
+                                                          (cv-par "in" (list slot value check-skip))
+                                                          (cv-par "keeps"
+                                                                  (list (extract b check-keeps)))))
+                                            skips))
+                                 skips)))))))))
 ;; How `c` names its places.
 (define cv-naming (->* (convention) cv-nm)
   (lambda (c)

@@ -212,6 +212,10 @@ struct DState {
     /// the barrier's call before a store, for code a program made under
     /// the convention that declares one (`TODO.md` §347).
     remember: u64,
+    /// The machine's `check` routine, where it runs (`common_check`): the
+    /// barrier's check of what its test in line decided, for code made in
+    /// the checking mode (§347).
+    check: u64,
 }
 
 /// What the stack cache did: overflows and collections, and the frames and
@@ -636,6 +640,7 @@ struct Runner {
     cons: u64,
     bloblet: u64,
     remember: u64,
+    check: u64,
     table: u64,
     /// The stack cache's size, and the most its chain may hold, in words.
     cache_words: u64,
@@ -1205,6 +1210,7 @@ pub struct DirectMachine {
     cons: Offset,
     bloblet: Offset,
     remember: Offset,
+    check: Offset,
     cache_words: u64,
     max_words: u64,
     /// The machine's own call-outs (`OWN_CALLOUTS`), which its code calls
@@ -1310,7 +1316,7 @@ impl DirectMachine {
         let a64 = |w: Vec<u32>| crate::arm64::bytes(&w);
         // Its own call-outs, in their order (`own_callouts`).
         let own: Box<[Callout]> = Box::new(own_callouts());
-        let pieces: [(Vec<u8>, &str); 11] = if X86 {
+        let pieces: [(Vec<u8>, &str); 12] = if X86 {
             [
                 (x64::trampoline(), "trampoline"),
                 (x64::mark_ret(), "a mark's return"),
@@ -1323,6 +1329,7 @@ impl DirectMachine {
                 (x64::common_cons(), "common cons"),
                 (x64::common_bloblet(), "common bloblet"),
                 (x64::common_remember(), "common remember"),
+                (x64::common_check(), "common check"),
             ]
         } else {
             [
@@ -1337,16 +1344,17 @@ impl DirectMachine {
                 (a64(common_cons()), "common cons"),
                 (a64(common_bloblet()), "common bloblet"),
                 (a64(common_remember()), "common remember"),
+                (a64(common_check()), "common check"),
             ]
         };
-        let mut at = [0; 11];
+        let mut at = [0; 12];
         for (k, (code, what)) in pieces.iter().enumerate() {
             at[k] = space.alloc(code.len(), 16).ok_or_else(|| format!("no room for the {what}"))?;
             space.write(at[k], code);
             space.flush(at[k], code.len());
             crate::symbols::note(space.exec_addr(at[k]), code.len(), &format!("native convention: {what}"));
         }
-        let [entry, mark_ret, trap_stub, foreign, closure, underflow, overflow, poll, cons, bloblet, remember] = at;
+        let [entry, mark_ret, trap_stub, foreign, closure, underflow, overflow, poll, cons, bloblet, remember, check] = at;
         let (cache_words, max_words) = stack_words_wanted();
         Ok(DirectMachine {
             space,
@@ -1361,6 +1369,7 @@ impl DirectMachine {
             cons,
             bloblet,
             remember,
+            check,
             cache_words,
             max_words,
             own,
@@ -1510,6 +1519,7 @@ impl DirectMachine {
             cons: self.space.exec_addr(self.cons) as u64,
             bloblet: self.space.exec_addr(self.bloblet) as u64,
             remember: self.space.exec_addr(self.remember) as u64,
+            check: self.space.exec_addr(self.check) as u64,
             table: self.own.as_ptr() as u64,
             cache_words: self.cache_words,
             max_words: self.max_words,
@@ -1598,7 +1608,7 @@ fn run(r: &Runner, rt: &mut fixpt_runtime::Runtime, p: Compiled, args: &[Value],
     st.delta = target.wrapping_sub(p.code.raw());
     st.code_lo = rt.heap.native_code_address() as u64;
     (st.mark_ret, st.trap_stub, st.foreign, st.closure) = (r.mark_ret, r.trap_stub, r.foreign, r.closure);
-    (st.poll, st.cons, st.bloblet, st.remember) = (r.poll, r.cons, r.bloblet, r.remember);
+    (st.poll, st.cons, st.bloblet, st.remember, st.check) = (r.poll, r.cons, r.bloblet, r.remember, r.check);
     // SAFETY: the trampoline follows the C convention, saves what it
     // must, runs on the machine's stack from `top` (which outlives the
     // call, and which nothing else uses below `top` while it runs),
@@ -1899,6 +1909,56 @@ fn common_remember() -> Vec<u32> {
     w.extend(PAIRS.iter().rev().map(|&(a, c)| ldp_post(a, c, SP, 16)));
     w.push(ret());
     w
+}
+
+/// The common check, for code a program made in the checking mode under
+/// the convention whose barrier calls a routine before a store (`TODO.md`
+/// §347): from its call, by `blr` (from `x30`), the slot's address in X16,
+/// the value about to be stored there in X17, and in X14 which of the
+/// barrier's skips held, counted from 1, or 0 if none did (`barrier_check`). Every general
+/// register but the link kept, as `common_remember` keeps them; then, if
+/// the check failed, the trap for a primitive's failure, its site the
+/// call's, the message `barrier_check` left.
+fn common_check() -> Vec<u32> {
+    const PAIRS: [(Reg, Reg); 10] = [(0, 1), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11), (12, 13), (14, 15), (16, 17), (30, 31)];
+    let mut w: Vec<u32> = PAIRS.iter().map(|&(a, c)| stp_pre(a, c, SP, -16)).collect();
+    w.extend([mov(1, X16), mov(2, X17), mov(3, 14), ldr(0, ST, st_off(offset_of!(DState, barrier_heap)))]);
+    w.extend(crate::arm64::mov_imm64(X16, barrier_check as *const () as u64));
+    w.extend([blr(X16), str(0, ST, st_off(offset_of!(DState, alloc_limit))), cmp_imm(1, 0)]);
+    w.extend(PAIRS.iter().rev().map(|&(a, c)| ldp_post(a, c, SP, 16)));
+    // The flags as the comparison left them: no load changes them.
+    w.extend([b_cond(Cond::Ne, 2), ret(), movz(X9, PRIM_FAILED, 0), ldr(X16, ST, st_off(offset_of!(DState, trap_stub))), br(X16)]);
+    w
+}
+
+/// What a barrier's check gives its stub: the allocation limit now, and
+/// whether the check failed.
+#[repr(C)]
+pub(crate) struct CheckOut {
+    limit: u64,
+    failed: u64,
+}
+
+/// The `check` routine's rest (`common_check`, `x64::common_check`): the
+/// store of `v` at address `at` that the barrier's test in line decided by
+/// skip `k`, counted from 1 (0: by none), checked against the heap's own
+/// test. A skip that
+/// passed a store the heap needs remembered fails, with a message; one
+/// that passed a store needing nothing is right; none holding, the
+/// heap's rest done as `barrier_remember` does it, if needed.
+pub(crate) extern "C" fn barrier_check(heap: *mut fixpt_heap::Heap, at: u64, v: u64, k: u64) -> CheckOut {
+    // SAFETY: as `barrier_store`'s.
+    let heap = unsafe { &mut *heap };
+    let v = Value::from_raw(v);
+    let needs = heap.needs_barrier_at(at, v);
+    let failed = k > 0 && needs;
+    if failed {
+        let m = format!("the barrier's skip {k} passed a store that needs the barrier: {v:?} into the word at {at:#x}");
+        LAST_MESSAGE.with(|c| *c.borrow_mut() = Some(m));
+    } else if needs {
+        heap.remember_at_address(at, v);
+    }
+    CheckOut { limit: heap.inline_limit() as u64, failed: failed as u64 }
 }
 
 /// What `%make-bloblet-filled` accepts: a suffix of 0 to 4 GiB, and a

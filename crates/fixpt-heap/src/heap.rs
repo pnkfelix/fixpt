@@ -926,6 +926,14 @@ impl Heap {
         self.barrier_slow(rel, v);
     }
 
+    /// For a barrier's check (`TODO.md` §347, `fixpt_native`'s
+    /// `barrier_check`): whether `v` stored at the word at address `at`, in
+    /// bytes, needs the barrier's rest, by the heap's own test, which every
+    /// barrier's test in line must agree with where it says none is needed.
+    pub fn needs_barrier_at(&self, at: u64, v: Value) -> bool {
+        self.barrier_needs_heap((at / 8) as usize - self.base, v)
+    }
+
     /// For machine code whose barrier calls a routine before the store
     /// (`TODO.md` §347; `fixpt_native`'s `barrier_remember`): the
     /// barrier's rest for `v` about to be stored at the word at address
