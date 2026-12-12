@@ -147,12 +147,17 @@ pub fn closures_before_stubs() -> String {
 }
 
 /// The state's fields code reads or writes, by offset: the same for both
-/// machines, x86_64's REG4…REG8 after them.
-fn state(x86: bool) -> D {
+/// machines, x86_64's REG4…REG8 after them. `before`, the convention whose
+/// barrier calls a routine before a store: the generation table its test
+/// reads, and the routine's entry, too.
+fn state(x86: bool, before: bool) -> D {
     let mut fields = state!(
         fuel, reserve, trap, pc, args, nargs, aux, callout, rust_sp, native_sp, fp, top, words, alloc_limit, code, clo, delta,
         code_lo, trap_stub, foreign, closure, cards, stack_limit, overflow, poll, cons, bloblet,
     );
+    if before {
+        fields.extend(state!(gens, remember));
+    }
     if x86 {
         fields.extend((x64::IN_REGS.len()..=8).map(|k| c(&format!("reg{k}"), vec![i(offset_of!(DState, regs) + 8 * k)])));
     }
@@ -215,9 +220,45 @@ fn barrier() -> D {
     c("barrier", vec![c("cards", vec![s("state"), s("cards")]), c("card-shift", vec![i(crate::arm64::CARD_SHIFT)]), c("mark", vec![i(1)])])
 }
 
+/// The barrier of the convention that calls a routine before a store
+/// (`TODO.md` §347): `remember`, given the slot's address and the value in
+/// `slot` and `value`, keeping every general register (`common_remember`),
+/// unless one of its `skip`s holds, each a test in line that all its
+/// comparisons hold, tried in order: the same test as fixpt's own barrier
+/// (`x86_64::stored`, `arm64::barrier`, `Heap::barrier_needs_heap`). The
+/// place young; the value no reference; not a suffix ref and no younger
+/// than the place; not a suffix ref, young, and the place's card dirty
+/// already. A generation is the low bits of a byte of the biased table at
+/// the state's `gens`, by the address shifted; a card's byte the same of
+/// the table at `cards`.
+fn barrier_before(slot: D, value: D) -> D {
+    let gen_of = |a: &str| c("low", vec![c("byte", vec![in_state("gens"), s(a), i(fixpt_heap::heap::GEN_ADDRESS_SHIFT)]), i(fixpt_heap::heap::GEN_WIDTH)]);
+    let tag = || c("low", vec![s("new"), i(fixpt_heap::value::TAG_MASK.count_ones())]);
+    let is = |op: &str, a: D, b: D| c(op, vec![a, b]);
+    let not_suffix = || is("ne", tag(), c("tag", vec![s("suffix-ref")]));
+    let card = c("byte", vec![in_state("cards"), s("slot"), i(crate::arm64::CARD_SHIFT)]);
+    c(
+        "barrier",
+        vec![
+            c(
+                "before-store",
+                vec![
+                    c("entry", vec![s("state"), s("remember")]),
+                    c("in", vec![c("slot", vec![slot]), c("value", vec![value])]),
+                    c("keeps", vec![s("general")]),
+                ],
+            ),
+            c("skip", vec![is("eq", gen_of("slot"), i(0))]),
+            c("skip", ["pair", "bloblet", "suffix-ref"].iter().map(|t| is("ne", tag(), c("tag", vec![s(t)]))).collect()),
+            c("skip", vec![not_suffix(), is("le", gen_of("slot"), gen_of("new"))]),
+            c("skip", vec![not_suffix(), is("eq", gen_of("new"), i(0)), is("ne", card, i(0))]),
+        ],
+    )
+}
+
 /// The clauses of fixpt's `native` convention on arm64, in the order
 /// written.
-fn clauses_arm64() -> Vec<D> {
+fn clauses_arm64(before: bool) -> Vec<D> {
     let mut routines = vec![
         c(
             "foreign",
@@ -281,19 +322,19 @@ fn clauses_arm64() -> Vec<D> {
                 c("stub", vec![i(STUB_FRAME)]),
             ],
         ),
-        state(false),
+        state(false, before),
         c("routines", routines),
         // One less on entry to a procedure that makes a frame, after it
         // keeps what it holds there, and on a loop's back edge; below zero,
         // `poll`.
         c("fuel", vec![c("register", vec![x(FUEL)]), c("subtract", vec![i(1)]), c("on", vec![s("entry"), s("back-edge")]), c("borrow", vec![s("poll")])]),
-        barrier(),
+        if before { barrier_before(x(X16), x(X17)) } else { barrier() },
     ]
 }
 
 /// The clauses of fixpt's `native` convention on x86_64 (`x64.rs`), in
 /// the order written: arm64's roles, its places x86_64's.
-fn clauses_x86_64() -> Vec<D> {
+fn clauses_x86_64(before: bool) -> Vec<D> {
     use x64::{CLO, FRAME, RESULT, SP, ST, X16, X17, X9};
     let mut routines = vec![
         c(
@@ -388,19 +429,30 @@ fn clauses_x86_64() -> Vec<D> {
                 c("stub", vec![i(STUB_FRAME)]),
             ],
         ),
-        state(true),
+        state(true, before),
         c("routines", routines),
         c("fuel", vec![in_state("fuel"), c("subtract", vec![i(1)]), c("on", vec![s("entry"), s("back-edge")]), c("borrow", vec![s("poll")])]),
-        barrier(),
+        if before { barrier_before(r(crate::x86_64::R11), r(crate::x86_64::R9)) } else { barrier() },
     ]
 }
 
 /// The declaration's clauses for `target` (`arm64` or `x86_64`), one to a
 /// line, canonical.
 pub fn native_convention_of(target: &str) -> String {
+    declaration(target, false)
+}
+
+/// The same, but for its barrier: a routine called before a store, unless
+/// a test in line says nothing is needed (`TODO.md` §347,
+/// `barrier_before`), and the state's fields those read.
+pub fn native_convention_before_of(target: &str) -> String {
+    declaration(target, true)
+}
+
+fn declaration(target: &str, before: bool) -> String {
     let clauses = match target {
-        "x86_64" => clauses_x86_64(),
-        _ => clauses_arm64(),
+        "x86_64" => clauses_x86_64(before),
+        _ => clauses_arm64(before),
     };
     clauses.iter().map(|d| text(d) + "\n").collect()
 }

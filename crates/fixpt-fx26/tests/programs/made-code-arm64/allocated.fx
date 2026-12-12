@@ -2,9 +2,10 @@
 ;;; declared-conventions.md`, routines): `(pack s k)` calls the convention's
 ;;; `bloblet` routine for a plain bloblet of `k` suffix bytes and two
 ;;; fields, which may collect, then stores `s` and `k` in its fields, each
-;;; store marking its card. A size the routine refuses, the trap. Made from
-;;; the convention read as data (`fx26:convention.fx`) by the arm64 encoder
-;;; written in FX-26. Where this machine runs no native code, the answer it
+;;; store with the barrier the convention declares (its card marked:
+;;; `fx26:convention-arm64.fx`'s `cva-store`). A size the routine refuses,
+;;; the trap. Made from the convention read as data (`fx26:convention.fx`)
+;;; by the arm64 encoder written in FX-26. Where this machine runs no native code, the answer it
 ;;; would give.
 (define-convention arm64-native
   (target arm64)
@@ -72,6 +73,10 @@
 (define cvt (load-module "fx26:convention-types.fx"))
 (define-type convention (select cvt convention))
 (define a64 (load-input "fx26:arm64.fx"))
+(define cva (load-input "fx26:convention-arm64.fx"))
+;; Words the emitters made, in the heap.
+(define* words (subr (maxeff (read @k) (alloc @heap) spin) ((listof int @k)) (listof int @heap))
+  (lambda (ws) (if (null? ws) nil (cons (car ws) (words (cdr ws))))))
 
 ;; The register `role` is in, of a routine's inputs; -1 if none.
 (define* role-reg (subr (maxeff (read @globals) spin)
@@ -87,10 +92,12 @@
 ;; its own code bloblet), all live; the stack's limit checked once it is
 ;; made (`overflow`); fuel (`poll` when it runs out); the bloblet made by
 ;; the `bloblet` routine; `s` and `k` stored in its fields 0 and 1, each
-;; store marking its card. Scratch: `x16` and `x17`, which no call keeps.
+;; store with the convention's barrier, whose words the branches past it
+;; count (the cards' seven, as each index below says). Scratch: `x15`,
+;; `x16`, `x17` and, its frame made, the link, which no call keeps.
 (define* pack-code
-         (subr (maxeff (read @globals) (alloc @heap) (read @heap) spin) (convention)
-               (listof int @heap))
+         (subr (maxeff (read @k) (read @globals) (alloc @k) (alloc @heap) (read @heap) spin)
+               (convention) (listof int @heap))
   (lambda (c)
     (let* ((rg (extract c registers)) (vs (extract c values)) (fr (extract c frames))
            (rs (extract c routines)) (bl (extract rs bloblet)) (ba (extract c barrier))
@@ -118,15 +125,12 @@
            (ldr (with a64 arm-ldr)) (str (with a64 arm-str)) (ldur (with a64 arm-ldur))
            (stur (with a64 arm-stur)) (movz (with a64 arm-movz)) (blr (with a64 arm-blr))
            (b (with a64 arm-b)) (b-cond (with a64 arm-b-cond)) (lo 3) (sp 31)
-           ;; The card of the field `off` from `x0` marked.
-           (mark (lambda ((off int))
-                   (the (listof int @heap)
-                        (list (sub-imm 16 out (- 0 off))
-                              ((with a64 arm-lsr-imm) 16 16 (extract ba card-shift))
-                              (ldr 17 s (extract ba cards))
-                              ((with a64 arm-add) 17 17 16)
-                              (movz 16 (extract ba mark) 0)
-                              ((with a64 arm-strb) 16 17))))))
+           ;; `x15` stored into field `off` of the bloblet, with the
+           ;; convention's barrier, one operation; and how many words past
+           ;; the cards' seven both are.
+           (put (lambda ((off int)) (words ((with cva cva-store) ba s out off 15 16 17))))
+           (put0 (put (field 0))) (put1 (put (field 1)))
+           (e (+ (- (list-length put0) 7) (- (list-length put1) 7))))
       (append
         (list
           (sub-imm sp sp size)                                          ;  0  the frame
@@ -134,7 +138,7 @@
           (add-imm fp sp (- 0 (extract fr header)))
           (add-imm 16 sp 0)                                             ;  3  past the limit?
           ((with a64 arm-cmp) 16 (extract rg stack-limit))
-          (b-cond lo 36)                                                ;  5  to 41
+          (b-cond lo (+ 36 e))                                          ;  5  to 41
           (ldur 16 cl code-at)                                          ;  6  its code
           (str a1 fp (slot 0))                                          ;  7  s
           (str a2 fp (slot 1))                                          ;  8  k
@@ -144,31 +148,28 @@
           (str 17 fp (extract fr map))
           ((with a64 arm-subs-imm) (extract rg fuel) (extract rg fuel)
                                    (extract (extract c fuel) subtract))
-          (b-cond lo 24)                                                ; 14  to 38
+          (b-cond lo (+ 24 e))                                          ; 14  to 38
           (ldr (role-reg (extract bl in) "bytes") fp (slot 1))          ; 15  k bytes
           (movz (role-reg (extract bl in) "fields") (fixnum 2) 0)       ; 16  two fields
           (ldr 16 s (extract bl entry))
           (blr 16)                                                      ; 18  the bloblet
-          (ldr 16 fp (slot 0))
-          (stur 16 out (field 0)))                                      ; 20  s
-        (mark (field 0))
-        (list
-          (ldr 16 fp (slot 1))                                          ; 27  k
-          (stur 16 out (field 1)))
-        (mark (field 1))
+          (ldr 15 fp (slot 0)))
+        put0                                                            ; 20  s
+        (list (ldr 15 fp (slot 1)))                                     ; 27  k
+        put1
         (list
           ((with a64 arm-ldp) fp lr sp (- (extract fr link) (extract fr header))) ; 35
           (add-imm sp sp size)
           (with a64 arm-ret)
           (ldr 16 s (extract (extract rs poll) entry))                  ; 38  `poll`
           (blr 16)
-          (b -25)                                                       ; 40  to 15
+          (b (- -25 e))                                                 ; 40  to 15
           (ldur (extract o code) cl code-at)                            ; 41  `overflow`
           (movz (extract o info) (+ (arithmetic-shift 2 (extract o held-at))
                                     (arithmetic-shift 1 (extract o closure-read))) 0)
           (ldr lr s (extract o entry))
           (blr lr)
-          (b -39))))))                                                  ; 45  to 6
+          (b (- -39 e)))))))                                            ; 45  to 6
 
 ;; The instructions from byte `at` of `b`'s suffix, little-endian.
 (define* put-all (subr (maxeff (write @heap) (read @heap) spin)
@@ -187,8 +188,8 @@
 (define-type packer
   (subr (conv arm64-native) (maxeff (alloc @heap) (read @globals) spin) (string int) packed))
 
-(define* pack (subr (maxeff (read @globals) (alloc @heap) (write @heap) (read @heap) spin
-                           (io native))
+(define* pack (subr (maxeff (read @k) (read @globals) (alloc @k) (alloc @heap) (write @heap)
+                           (read @heap) spin (io native))
                    (convention) packer)
   (lambda (c)
     (let* ((ws (pack-code c))

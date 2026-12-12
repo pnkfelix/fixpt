@@ -4141,6 +4141,23 @@ prims! {
     // constant's place"): the heap's, which a region handle that is no
     // fixnum means (`region_handle`).
     "%fx26-heap-place", 0, Some(0), simple!(|_rt, _a| Ok(Value::FALSE));
+    // Every native convention this implementation supports, each its
+    // clauses as `%fx26-native-convention` gives them, that one first
+    // (`TODO.md` §347): its barrier a card's mark after the store, or a
+    // routine before it.
+    "%fx26-native-conventions", 0, Some(0), simple!(|rt, _a| {
+        // As `%fx26-native-convention`'s: allocating here never collects.
+        let mut all = Value::NULL;
+        for conv in crate::NATIVE_CONVENTIONS.iter().rev() {
+            let mut list = Value::NULL;
+            for line in conv.lines().rev() {
+                let s = rt.heap.make_string(line);
+                list = rt.heap.cons(s, list);
+            }
+            all = rt.heap.cons(list, all);
+        }
+        Ok(all)
+    });
 }
 
 /// The store in directory `dir` as a mapped table, its description at root

@@ -661,6 +661,11 @@ pub const ARM64: &str = include_str!("arm64.fx");
 /// A native convention's declaration read as data a generator reads
 /// (`TODO.md` §97): a `load-input` file, its module of no state.
 pub const CONVENTION: &str = include_str!("convention.fx");
+/// A native convention's own operations, emitted for each machine from the
+/// convention read as data (`TODO.md` §347): a store of a value into a
+/// field, with the barrier the convention declares. `load-input` files.
+pub const CONVENTION_X86_64: &str = include_str!("convention-x86_64.fx");
+pub const CONVENTION_ARM64: &str = include_str!("convention-arm64.fx");
 
 /// The types of `native-x64.fx`, and the signature of what it is given of
 /// the x86_64 machine: a module file of no state (`TODO.md` §68).
@@ -866,7 +871,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 236] = [
+pub const FRONT_END_MODULES: [(&str, &str); 238] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -966,6 +971,8 @@ pub const FRONT_END_MODULES: [(&str, &str); 236] = [
     ("arm64.fx", ARM64),
     ("convention.fx", CONVENTION),
     ("x86_64.fx", X86_64),
+    ("convention-x86_64.fx", CONVENTION_X86_64),
+    ("convention-arm64.fx", CONVENTION_ARM64),
     ("native-x64-layout.fx", NATIVE_X64_LAYOUT),
     ("native-x64.fx", NATIVE_X64),
     ("native-x64-regs-layout.fx", NATIVE_X64_REGS_LAYOUT),

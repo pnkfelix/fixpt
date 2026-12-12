@@ -2,9 +2,10 @@
 ;;; declared-conventions.md`, routines), on x86_64: `(pack s k)` calls the
 ;;; convention's `bloblet` routine for a plain bloblet of `k` suffix bytes
 ;;; and two fields, which may collect, then stores `s` and `k` in its
-;;; fields, each store marking its card. A size the routine refuses, the
-;;; trap. Made from the convention read as data (`fx26:convention.fx`) by
-;;; the x86_64 encoder written in FX-26. Where this machine runs no native
+;;; fields, each store with the barrier the convention declares (its
+;;; card marked: `fx26:convention-x86_64.fx`'s `cvx-store`). A size the
+;;; routine refuses, the trap. Made from the convention read as data
+;;; (`fx26:convention.fx`) by the x86_64 encoder written in FX-26. Where this machine runs no native
 ;;; code, the answer it would give. `made-code-arm64/allocated.fx` is this on
 ;;; arm64.
 (define-convention x86_64-native
@@ -80,6 +81,7 @@
 (define cvt (load-module "fx26:convention-types.fx"))
 (define-type convention (select cvt convention))
 (define x86 (load-input "fx26:x86_64.fx"))
+(define cvx (load-input "fx26:convention-x86_64.fx"))
 ;; An instruction's bytes, as the encoder makes them.
 (define-type ins (listof int @k))
 (define-effect makes (maxeff (read @k) (read @globals) (alloc @k) (alloc @heap) (read @heap) spin))
@@ -102,7 +104,8 @@
 ;; bloblet), all live; the stack's limit checked once it is made
 ;; (`overflow`); fuel (`poll` when it runs out); the bloblet made by the
 ;; `bloblet` routine; `s` and `k` stored in its fields 0 and 1, each store
-;; marking its card. Scratch: `r11`, `r9` and `r14`, which no call keeps.
+;; with the convention's barrier. Scratch: `r11`, `r9` and `r14`, which no
+;; call keeps.
 (define* pack-code (subr makes (convention (listof int @heap)) (listof ins @heap))
   (lambda (c at)
     (let* ((rg (extract c registers)) (vs (extract c values)) (fr (extract c frames))
@@ -136,23 +139,17 @@
                          (if (>= p in-state)
                              ((with x86 x86-alu-rm) op r s (- p in-state))
                              ((with x86 x86-alu) op r p))))
-           ;; The card of the field `off` from the bloblet marked: four
-           ;; instructions, as the machine's own `card_mark`.
-           (mark (lambda ((off int))
-                   (the (listof ins @heap)
-                        (list ((with x86 x86-lea) r9 out off)
-                              ((with x86 x86-shift-imm) shr r9 (extract ba card-shift))
-                              (load r14 s (extract ba cards))
-                              ((with x86 x86-store8-imm) r14 r9 1 0 (extract ba mark)))))))
-      (append
-        (list
+           ;; The slot `k`'s value stored into field `off` of the bloblet,
+           ;; with the convention's barrier, one operation.
+           (put (lambda ((off int)) ((with cvx cvx-store) ba s out off r14 r9 r11))))
+      (list
           ((with x86 x86-pop) r11)                                      ;  0  the frame
           ((with x86 x86-alu-imm) sub sp size)
           (store sp link-at fp)
           (store sp return-at r11)
           ((with x86 x86-lea) fp sp (- 0 (extract fr header)))
           (with-place cmp sp (extract rg stack-limit))                  ;  5  past the limit?
-          (jcc b (to 6 39))
+          (jcc b (to 6 31))
           (load r9 cl code-at)                                          ;  7  its code
           (store fp (slot 0) a1)                                        ;  8  s
           (store fp (slot 1) a2)                                        ;  9  k
@@ -163,31 +160,27 @@
             (if (>= f in-state)                                         ; 13  fuel
                 ((with x86 x86-alu-mi) sub s (- f in-state) k)
                 ((with x86 x86-alu-imm) sub f k)))
-          (jcc b (to 14 37))
+          (jcc b (to 14 29))
           (load (role-reg (extract bl in) "bytes") fp (slot 1))         ; 15  k bytes
           ((with x86 x86-mov-imm) (role-reg (extract bl in) "fields") (fixnum 2)) ; two fields
           (call-m s (extract bl entry))                                 ; 17  the bloblet
-          (load r9 fp (slot 0))
-          (store out (field 0) r9))                                     ; 19  s
-        (mark (field 0))
-        (list
-          (load r9 fp (slot 1))                                         ; 24  k
-          (store out (field 1) r9))
-        (mark (field 1))
-        (list
-          (load r11 fp (extract fr return))                             ; 30  returned
+          (load r14 fp (slot 0))
+          (put (field 0))                                               ; 19  s
+          (load r14 fp (slot 1))
+          (put (field 1))                                               ; 21  k
+          (load r11 fp (extract fr return))                             ; 22  returned
           (load fp fp (extract fr link))
           ((with x86 x86-alu-imm) add sp (- size 8))
           (store sp 0 r11)
           ((with x86 x86-ret))
-          (call-m s (extract (extract rs poll) entry))                  ; 35  `poll`
-          (jmp (to 36 15))
-          (load (extract o code) cl code-at)                            ; 37  `overflow`
+          (call-m s (extract (extract rs poll) entry))                  ; 27  `poll`
+          (jmp (to 28 15))
+          (load (extract o code) cl code-at)                            ; 29  `overflow`
           ((with x86 x86-mov-imm) (extract o info)
                                   (+ (arithmetic-shift 2 (extract o held-at))
                                      (arithmetic-shift 1 (extract o closure-read))))
           (call-m s (extract o entry))
-          (jmp (to 40 7)))))))                                          ; 40  to 7
+          (jmp (to 32 7))))))                                           ; 32  to 7
 
 ;; Where each of `is` starts, from `at`, and where the last ends.
 (define* offsets (subr (maxeff (read @k) (read @heap) (alloc @heap) spin)

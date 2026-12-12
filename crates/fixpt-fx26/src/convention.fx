@@ -227,7 +227,8 @@
                (delta (at "delta")) (code-lo (at "code-lo")) (trap-stub (at "trap-stub"))
                (foreign (at "foreign")) (closure (at "closure")) (cards (at "cards"))
                (stack-limit (at "stack-limit")) (overflow (at "overflow")) (poll (at "poll"))
-               (cons (at "cons")) (bloblet (at "bloblet")) (reg4 (at "reg4"))))))
+               (cons (at "cons")) (bloblet (at "bloblet")) (reg4 (at "reg4"))
+               (names (cx-names st))))))
 (define cv-routine-of (->* (cv-sxs cv-sxs) cv-routine)
   (lambda (r st)
     (product (entry (cx-state-at r "entry" st)) (in (cx-in st (cx-get r "in")))
@@ -252,6 +253,63 @@
                (trap (product (entry (cx-state-at t "entry" st))
                               (kind (cx-reg-at st (cx-get t "in") "kind"))
                               (kinds (cx-numbered (cx-get t "kinds")))))))))
+;; The number of name `n` in `ns`; -1 if none.
+(define cv-number-of (->* (cv-names string) int)
+  (lambda (ns n)
+    (cond ((null? ns) -1)
+          ((string=? (extract (car ns) name) n) (extract (car ns) number))
+          (else (cv-number-of (cdr ns) n)))))
+;; A barrier's term, `tags` the values' (`cv-term`). What is none reads as
+;; one that prints back otherwise: a value of no name, a tag of no number.
+(define cv-term-of (->* (cv-sxs cv-names cv-sx) cv-term)
+  (lambda (st tags x)
+    (let ((n (cx-name-of x)) (r (cx-role x)) (xs (cx-items x)))
+      (cond ((or (string=? n "new") (string=? n "old") (string=? n "slot")) (ct-value n))
+            ((tagcase x (cx-int (k) #t) (else y #f)) (ct-int (cx-int-of x)))
+            ((string=? r "tag")
+             (ct-tag (product (name "") (number (cv-number-of tags (cx-name-of (cx-nth xs 1)))))))
+            ((string=? r "state") (ct-state (cx-int-at st (cx-name-of (cx-nth xs 1)))))
+            ((string=? r "low")
+             (ct-low (product (of (cv-term-of st tags (cx-nth xs 1)))
+                              (width (cx-int-of (cx-nth xs 2))))))
+            ((string=? r "byte")
+             (ct-byte (product (table (cx-int-at st
+                                                 (cx-name-of (cx-nth (cx-items (cx-nth xs 1)) 1))))
+                               (of (cv-term-of st tags (cx-nth xs 2)))
+                               (shift (cx-int-of (cx-nth xs 3))))))
+            (else (ct-value ""))))))
+;; `(op a b)`: an op not known reads as none, "".
+(define cv-atom-of (->* (cv-sxs cv-names cv-sx) cv-atom)
+  (lambda (st tags x)
+    (let ((xs (cx-items x)) (op (cx-role x)))
+      (product (op (if (or (string=? op "eq") (string=? op "ne") (string=? op "le")) op ""))
+               (a (cv-term-of st tags (cx-nth xs 1))) (b (cv-term-of st tags (cx-nth xs 2)))))))
+(define cv-atoms-of (->* (cv-sxs cv-names cv-sxs) cv-skip)
+  (lambda (st tags xs)
+    (if (null? xs)
+        nil
+        (the cv-skip (cons (cv-atom-of st tags (car xs)) (cv-atoms-of st tags (cdr xs)))))))
+;; Each `(skip …)` of `xs`, in order.
+(define cv-skips-of (->* (cv-sxs cv-names cv-sxs) cv-skips)
+  (lambda (st tags xs)
+    (cond ((null? xs) nil)
+          ((string=? (cx-role (car xs)) "skip")
+           (the cv-skips (cons (cv-atoms-of st tags (cdr (cx-items (car xs))))
+                               (cv-skips-of st tags (cdr xs)))))
+          (else (cv-skips-of st tags (cdr xs))))))
+;; The barrier: a routine's before the store, or the cards'.
+(define cv-barrier-of (->* (cv-sxs cv-sxs cv-names) cv-barrier)
+  (lambda (ba st tags)
+    (if (cx-has? ba "before-store")
+        (let* ((bs (cx-get ba "before-store")) (in (cx-get bs "in"))
+               (k (cx-name-of (cx-nth (cx-get bs "keeps") 0))))
+          (sum before (product (entry (cx-state-at bs "entry" st))
+                               (slot (cx-reg-at st in "slot")) (value (cx-reg-at st in "value"))
+                               (keeps (if (or (string=? k "all") (string=? k "general")) k ""))
+                               (skips (cv-skips-of st tags ba)))))
+        (sum cards (product (cards (cx-state-at ba "cards" st))
+                            (card-shift (cx-int-at ba "card-shift"))
+                            (mark (cx-int-at ba "mark")))))))
 ;; A declaration's clauses, read.
 (define cv-of (->* (cv-sxs) convention)
   (lambda (cs)
@@ -269,9 +327,7 @@
                                             (cx-reg-at st fu "register")
                                             (cx-reg st (cx-find fu "state"))))
                               (subtract (cx-int-at fu "subtract"))))
-               (barrier (product (cards (cx-state-at ba "cards" st))
-                                 (card-shift (cx-int-at ba "card-shift"))
-                                 (mark (cx-int-at ba "mark"))))))))
+               (barrier (cv-barrier-of ba st (cx-names (cx-get (cx-get cs "values") "tags"))))))))
 
 ;;; ------------------------------------------------------------ printing
 
@@ -323,36 +379,8 @@
         (the cv-strs
              (cons (cv-par (int->string (extract (car ns) number)) (list (extract (car ns) name)))
                            (cv-pr-numbered (cdr ns)))))))
-;; x86_64's REG4 … REG`k`, REG4 at `at`, before `acc`; none if `at` is 0.
-(define cv-reg-names (->* (int int cv-names) cv-names)
-  (lambda (at k acc)
-    (if (or (= at 0) (< k 4))
-        acc
-        (cv-reg-names at (- k 1)
-                      (the cv-names
-                           (cons (product (name (string-append "reg" (int->string k)))
-                                          (number (+ at (* 8 (- k 4)))))
-                                 acc))))))
 ;; The state's fields, each its name and offset, in the declaration's order.
-(define cv-state-names (->* (cv-state) cv-names)
-  (lambda (s)
-    (let ((f (lambda ((n string) (k int)) (product (name n) (number k)))))
-      (append
-       (list (f "fuel" (extract s fuel)) (f "reserve" (extract s reserve))
-             (f "trap" (extract s trap))
-             (f "pc" (extract s pc)) (f "args" (extract s args)) (f "nargs" (extract s nargs))
-             (f "aux" (extract s aux)) (f "callout" (extract s callout))
-             (f "rust-sp" (extract s rust-sp))
-             (f "native-sp" (extract s native-sp)) (f "fp" (extract s fp))
-             (f "top" (extract s top))
-             (f "words" (extract s words)) (f "alloc-limit" (extract s alloc-limit))
-             (f "code" (extract s code)) (f "clo" (extract s clo)) (f "delta" (extract s delta))
-             (f "code-lo" (extract s code-lo)) (f "trap-stub" (extract s trap-stub))
-             (f "foreign" (extract s foreign)) (f "closure" (extract s closure))
-             (f "cards" (extract s cards)) (f "stack-limit" (extract s stack-limit))
-             (f "overflow" (extract s overflow)) (f "poll" (extract s poll))
-             (f "cons" (extract s cons)) (f "bloblet" (extract s bloblet)))
-       (cv-reg-names (extract s reg4) 8 nil)))))
+(define cv-state-names (->* (cv-state) cv-names) (lambda (s) (extract s names)))
 
 (define cv-pr-registers (->* (cv-nm cv-registers) string)
   (lambda (nm r)
@@ -475,6 +503,52 @@
                                             (list (cv-par "kind"
                                                           (list (cv-reg nm (extract t kind))))))
                                     (cv-par "kinds" (cv-pr-numbered (extract t kinds)))))))))))
+;; A barrier's term, its tag by its number, its state's words by offset.
+(define cv-pr-term (->* (cv-nm cv-names cv-term) string)
+  (lambda (nm tags t)
+    (let ((field (lambda ((k int)) (cv-par "state" (list (cv-name-at (extract nm sn) k))))))
+      (tagcase t
+        (ct-value (n) n)
+        (ct-int (k) (int->string k))
+        (ct-tag (g) (cv-par "tag" (list (cv-name-at tags (extract g number)))))
+        (ct-state (k) (field k))
+        (ct-low (l) (cv-par "low" (list (cv-pr-term nm tags (extract l of))
+                                        (int->string (extract l width)))))
+        (ct-byte (b) (cv-par "byte" (list (field (extract b table))
+                                          (cv-pr-term nm tags (extract b of))
+                                          (int->string (extract b shift)))))))))
+(define cv-pr-atoms (->* (cv-nm cv-names cv-skip) cv-strs)
+  (lambda (nm tags as)
+    (if (null? as)
+        nil
+        (let ((a (car as)))
+          (the cv-strs (cons (cv-par (extract a op) (list (cv-pr-term nm tags (extract a a))
+                                                         (cv-pr-term nm tags (extract a b))))
+                             (cv-pr-atoms nm tags (cdr as))))))))
+(define cv-pr-skips (->* (cv-nm cv-names cv-skips) cv-strs)
+  (lambda (nm tags ss)
+    (if (null? ss)
+        nil
+        (the cv-strs (cons (cv-par "skip" (cv-pr-atoms nm tags (car ss)))
+                           (cv-pr-skips nm tags (cdr ss)))))))
+(define cv-pr-barrier (->* (cv-nm cv-names cv-barrier) string)
+  (lambda (nm tags ba)
+    (tagcase ba
+      (cards c (cv-par "barrier"
+                       (list (cv-par "cards"
+                                     (list "state" (cv-name-at (extract nm sn) (extract c cards))))
+                             (cv-kv "card-shift" (extract c card-shift))
+                             (cv-kv "mark" (extract c mark)))))
+      (before b
+        (let ((in (lambda ((role string) (r int)) (cv-par role (list (cv-reg nm r))))))
+          (cv-par "barrier"
+                  (the cv-strs
+                       (cons (cv-par "before-store"
+                                     (list (cv-pr-entry (extract nm sn) (extract b entry))
+                                           (cv-par "in" (list (in "slot" (extract b slot))
+                                                              (in "value" (extract b value))))
+                                           (cv-par "keeps" (list (extract b keeps)))))
+                             (cv-pr-skips nm tags (extract b skips))))))))))
 ;; How `c` names its places.
 (define cv-naming (->* (convention) cv-nm)
   (lambda (c)
@@ -510,10 +584,7 @@
                                      (cv-par "register" (list (cv-reg nm (extract fu register)))))
                                  (cv-kv "subtract" (extract fu subtract)) "(on entry back-edge)"
                                  "(borrow poll)"))
-            (cv-par "barrier"
-                    (list (cv-par "cards" (list "state" (cv-name-at sn (extract ba cards))))
-                          (cv-kv "card-shift" (extract ba card-shift))
-                          (cv-kv "mark" (extract ba mark))))))))
+            (cv-pr-barrier nm (extract (extract c values) tags) ba)))))
 
 ;;; ------------------------------------------------------------ reading back
 
@@ -557,4 +628,14 @@
       (if (string=? why "") (sum ok c) (sum refused why)))))
 ;; fixpt's own native convention, read.
 (define cv-native (->* () cv-read)
-  (lambda () (cv-read-clauses (the cv-strs (native-convention)))))))
+  (lambda () (cv-read-clauses (the cv-strs (native-convention)))))
+;; Each `ts`, read.
+(define cv-read-each (->* ((listof cv-strs acyclic)) (listof cv-read acyclic))
+  (lambda (ts)
+    (if (null? ts)
+        nil
+        (the (listof cv-read acyclic) (cons (cv-read-clauses (car ts)) (cv-read-each (cdr ts)))))))
+;; Every native convention this implementation supports, read, the one
+;; `cv-native` reads first (`native-conventions`, `TODO.md` §347).
+(define cv-supported (->* () (listof cv-read acyclic))
+  (lambda () (cv-read-each (the (listof cv-strs acyclic) (native-conventions)))))))

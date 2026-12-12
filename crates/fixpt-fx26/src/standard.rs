@@ -241,6 +241,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // The native convention's clauses, one to a string, as `define-convention`
     // compares them.
     ("native-convention", "(poly ((r region)) (subr (alloc r) () (listof string r)))"),
+    ("native-conventions", "(poly ((r region)) (subr (alloc r) () (listof (listof string r) r)))"),
     // The clock: monotonic nanoseconds since the run began, and a sleep
     // until a time on it. The program's own arguments.
     ("clock", "(subr (io clock-read) () i64)"),

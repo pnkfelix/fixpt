@@ -205,13 +205,29 @@ fn a_bloblet_made_by_the_routine() {
     }
 }
 
+/// A store into an object made code is given, with each barrier this
+/// implementation supports (`TODO.md` §347, `programs/made-code-arm64/
+/// barrier.fx`): the cards' after the store, and the routine's before it
+/// with its tests in line; new strings and fixnums stored into bloblets
+/// collections made old, a minor collection after nearly every one in a
+/// nursery of 4096 words, each field still holding what was stored.
+#[test]
+fn a_store_with_each_barrier_into_an_old_object() {
+    let small = [("FIXPT_NURSERY", "4096")];
+    let runs: Vec<_> = machines().into_iter().map(|(m, _)| (m, std::thread::spawn(move || values_with(m, "barrier.fx", 2, &small)))).collect();
+    for (m, t) in runs {
+        assert_eq!(t.join().expect("ran"), ["3000", "3000"], "{m}");
+    }
+}
+
 /// Both machines' declarations, read as data (`fx26:convention.fx`) on
 /// this one and printed back clause for clause: arm64's registers and
 /// x86_64's, and x86_64's places in the state (`(state reg4)`, `(state
-/// fuel)`, …) and its `pushed` return address.
+/// fuel)`, …) and its `pushed` return address; and each with the barrier
+/// that calls a routine before a store (§347).
 #[test]
 fn both_declarations_read_as_data() {
-    for target in ["arm64", "x86_64"] {
+    for target in ["arm64", "x86_64", "arm64-before", "x86_64-before"] {
         let conv = std::fs::read_to_string(format!("{}/../fixpt-runtime/src/native-{target}.conv", env!("CARGO_MANIFEST_DIR"))).expect("reads");
         let lines: Vec<String> = conv.lines().map(|l| format!("{l:?}")).collect();
         let program = format!(
@@ -222,7 +238,8 @@ fn both_declarations_read_as_data() {
         std::fs::write(&path, program).expect("writes");
         let out = Command::new(FIXPT).args(["--fx26-machine", "fx-cells-rsinterp", "eval", &path]).output().expect("fixpt runs");
         let text = String::from_utf8_lossy(&out.stdout);
-        assert!(text.lines().last().is_some_and(|l| l.starts_with(&format!("{target:?} :"))), "{target}: {text}{}", String::from_utf8_lossy(&out.stderr));
+        let machine = target.trim_end_matches("-before");
+        assert!(text.lines().last().is_some_and(|l| l.starts_with(&format!("{machine:?} :"))), "{target}: {text}{}", String::from_utf8_lossy(&out.stderr));
     }
 }
 

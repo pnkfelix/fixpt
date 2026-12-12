@@ -307,6 +307,12 @@ pub(crate) const GEN_CODE: u8 = 3;
 pub(crate) const GEN_STILL: u8 = 0x7f;
 pub(crate) const GEN_MASK: u8 = 0x7f;
 pub(crate) const GEN_IMMUTABLE: u8 = 0x80;
+/// For machine code that reads a generation (`gen_table_address`): an
+/// address's shift to its byte in the biased table, and how many of that
+/// byte's low bits are the generation.
+pub const GEN_ADDRESS_SHIFT: u32 = GEN_SHIFT + 3;
+pub const GEN_WIDTH: u32 = 7;
+const _: () = assert!(GEN_MASK as u32 == (1 << GEN_WIDTH) - 1, "the generation's bits the byte's low ones");
 
 const _: () = {
     let chunk = 1 << GEN_SHIFT;
@@ -917,6 +923,18 @@ impl Heap {
         self.debug_held(v);
         let rel = (at / 8) as usize - self.base;
         self.set_word(rel, v.raw());
+        self.barrier_slow(rel, v);
+    }
+
+    /// For machine code whose barrier calls a routine before the store
+    /// (`TODO.md` §347; `fixpt_native`'s `barrier_remember`): the
+    /// barrier's rest for `v` about to be stored at the word at address
+    /// `at`, in bytes, which marks only by the place and `v`, never by
+    /// what the word holds, so that the store may follow. Its precondition
+    /// is [`store_at_address`](Heap::store_at_address)'s.
+    pub fn remember_at_address(&mut self, at: u64, v: Value) {
+        self.debug_held(v);
+        let rel = (at / 8) as usize - self.base;
         self.barrier_slow(rel, v);
     }
 

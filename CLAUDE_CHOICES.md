@@ -774,3 +774,56 @@ evaluator's stage change, so `fx-ast-eval` runs it too.
     parameters' names and kinds, and an effect's if its body is an
     effect; anything else a type of no parameters. Rather than asking the
     checker's kind inference, which the shapes' code does not reach.
+
+## A runtime's own write barrier (TODO.md §347; 2026-12-12)
+
+The user's, on the design: "For the most part, I trust your judgement. We
+don't need to ask kayak for permission to put scratch registers in the
+protocol. However, you should build in the inline support at the outset".
+
+120. **The routine is declared in the `barrier` clause**, `(before-store
+    (entry state remember) (in …) (keeps …))`, not in `routines` as first
+    proposed: a barrier's alternatives stay one clause of one role, which
+    the comparison (clause by clause) and the reader (a sum) both take
+    whole; the `routines` clause, which kayak's runtime declares as ours,
+    is unchanged.
+121. **The inline part is `skip`s of comparisons over terms**: each skip a
+    conjunction, the skips tried in order, the first that holds going to
+    the store; `eq`, `ne`, `le` (unsigned); terms `new`, `old`, `slot`,
+    integers, `(tag t)`, `(state f)`, `(low t k)`, `(byte (state f) t
+    k)`. The smallest set that states both fixpt's own barrier's test and
+    kayak's fast path; `(low t k)` rather than a mask, which arm64 cannot
+    encode in general. Comparisons stop at the first that fails, so a
+    read can be guarded.
+122. **fixpt supports two whole declarations**, the second its own with
+    the routine's barrier, whose skips are fixpt's own barrier's test and
+    whose routine marks as the heap's barrier does; the state fields that
+    one reads (`gens`, `remember`) only in it, so every declaration
+    written so far (kayak's kcrt's among them) is accepted unchanged.
+    Rather than a routine in every declaration.
+123. **fixpt's routine `(keeps general)`**, the floating-point registers
+    lost, as fixpt's own barrier's call loses them; `(keeps all)` the
+    other word, kayak's.
+124. **The routine's registers are the barrier's temporaries**: x86_64
+    `r11` (slot) and `r9` (value), arm64 `x16` and `x17`; the test
+    computes into them, and on arm64 also into the link, whose `blr`
+    writes it anyway (the entry is loaded into `x30`). So what a store
+    loses is exactly the routine's registers, and arm64's link.
+125. **Any state field a declaration names is read and printed back**, in
+    its order (`cv-state`'s `names`), so another runtime's (a marking
+    word) reads; the product's fields stay for generators.
+126. **A standard operation, `native-conventions`**, gives every
+    convention supported, rather than programs carrying the second's text;
+    `native-convention` unchanged. Both conventions name `native` in
+    types: they differ only in what made code does at a store.
+127. **The store operation in a module per machine**
+    (`convention-x86_64.fx`, `convention-arm64.fx`): `convention.fx` stays
+    machine-neutral and the encoders know no conventions. Constants
+    compared by immediate, each skip's last test branching to the store;
+    terms recomputed per comparison, not shared, for simplicity (a young
+    place's store, the common case, costs seven instructions before it,
+    fixpt's own barrier six).
+128. **A new test program, `barrier.fx`**, rather than running
+    `allocated.fx` under both conventions: `allocated.fx` stores into an
+    object just made, young, which the first skip passes, so the routine
+    would never run; `barrier.fx` stores into objects made old.

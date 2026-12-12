@@ -11566,3 +11566,59 @@ Fixpt's own emitters of the card mark (`fixpt-native`'s `direct/x64.rs`,
 Kayak report, fix the general rule here rather than their instance
 (`kc/x64.kfx`'s `x64-barrier` is their side). Design to discuss before
 building.
+
+Discussed (2026-12-12), the user: "For the most part, I trust your
+judgement. We don't need to ask kayak for permission to put scratch
+registers in the protocol. However, you should build in the inline support
+at the outset; in practice all real world barriers have an inline and an
+out of line component".
+
+Built (2026-12-12). The clause has a second form, `(barrier (before-store
+(entry state F) (in (slot R) (value R)) (keeps all|general)) (skip …)
+…)`: a routine before the store, given the field's address and the value
+in registers the declaration names, never collecting, unless one of the
+`skip`s, tests in line tried in order, holds. A test compares terms (`eq`,
+`ne`, `le` unsigned): the new value, the old, the field's address, an
+integer, a tag by name, a state word, a term's low bits, a byte of a
+biased table at a term shifted (`docs/research/declared-conventions.md`,
+"A runtime's barrier"). It states fixpt's own barrier's test exactly, and
+kayak's (a marking word, the old value's tag). fixpt supports both
+declarations, generated from its tables (`native-*-before.conv`;
+`declare.rs`'s `barrier_before`, the state clause naming `gens` and
+`remember`): its `remember` routine (`common_remember` on each machine)
+marks what `Heap::set_slot`'s barrier marks (`Heap::remember_at_address`,
+`barrier_remember`), keeping every general register. Both checkers accept
+either (`NATIVE_CONVENTIONS`; a refusal names the difference from the one
+whose barrier is of the declaration's form); `native-conventions` gives a
+program every one (the evaluator too). `fx26:convention.fx` reads and
+prints the form back, and any state field a declaration names (kayak's
+marking word). A store is the convention's own operation:
+`fx26:convention-x86_64.fx`'s `cvx-store`, `fx26:convention-arm64.fx`'s
+`cva-store`, a constant compared by immediate and each skip's last test
+branching to the store. `made-code-*/allocated.fx` stores through it.
+Tests: `made-code-x86_64/barrier.fx` (one generator makes `put!` for both
+declarations; new strings and fixnums stored into old bloblets, a minor
+collection after nearly every store in a nursery of 4096 words; 3000 of
+3000 on every machine, and without its barrier the routine's form
+crashes on a stale field), `modules/barrier-read.fx` (both read, a
+kayak-like one read, a test of no known comparison refused), the
+declarations' generation test. Not run: the arm64 twins, type-checked
+here only with x86_64's declarations put in their place (this machine runs
+no arm64 code). CLAUDE_CHOICES.md 120 to 128.
+
+## 348. A native procedure passed where a plain one is expected cannot be called on `rs-scheme-vm` (found 2026-12-12)
+
+Found writing §347's test. A procedure `native-procedure` made, of type
+`(subr (conv native) pure (int int) int)`, passed to a parameter of type
+`(subr pure (int int) int)`, which the checker accepts (`native ≤ fx`),
+and called there: on `rs-scheme-vm` "attempt to call a non-procedure, with
+2 argument(s)"; on the cellular and register machines it runs (42). The
+VM seems not to make the conversion the checker inserts, or not to call a
+native closure through it. A program that keeps the native convention's
+type throughout (as `allocated.fx`'s `many` and `barrier.fx`'s `stores`
+do) runs on it. Reproduction, a leaf from `made-code-x86_64/leaves.fx`:
+
+```
+(define apply2 (subr pure ((subr pure (int int) int)) int) (lambda (f) (f 20 22)))
+(if (native-code?) (apply2 (adder)) 42)
+```

@@ -618,6 +618,37 @@ pub(super) fn common_bloblet() -> Vec<u8> {
     a.finish().expect("labels bound")
 }
 
+/// The common remember, for code a program made under the convention
+/// whose barrier calls a routine before a store, as
+/// `super::common_remember` (`TODO.md` §347): from a `call`, the slot's
+/// address in `r11` and the value about to be stored there in `r9`; what
+/// fixpt's heap marks for them (`barrier_remember`), and the allocation
+/// limit it gives written back. Every general register kept, as
+/// `x86_64::stored`'s call keeps them, `rbx` holding the stack pointer
+/// across the call, which is 16-aligned; the `xmm` registers and the flags
+/// lost (`(keeps general)`). It never collects: no frame, no map.
+pub(super) fn common_remember() -> Vec<u8> {
+    const SAVED: [Reg; 10] = [RAX, RCX, RDX, RSI, RDI, R8, R9, R10, R11, RBX];
+    let mut a = Asm::new();
+    for r in SAVED {
+        a.e(push(r));
+    }
+    a.e(mov(RSI, R11));
+    a.e(mov(RDX, R9));
+    a.e(load(RDI, st(offset_of!(DState, barrier_heap))));
+    a.e(mov(RBX, RSP));
+    a.e(and_imm(RSP, -16));
+    a.imm(RAX, crate::cellular::barrier_remember as *const () as u64);
+    a.e(call_r(RAX));
+    a.e(mov(RSP, RBX));
+    a.e(store(st(offset_of!(DState, alloc_limit)), RAX));
+    for r in SAVED.iter().rev() {
+        a.e(pop(*r));
+    }
+    a.e(ret());
+    a.finish().expect("no labels")
+}
+
 /// Where a thunk a mark in tail position called returns: its mark's frame
 /// popped, and back to that frame's second word.
 pub(super) fn mark_ret() -> Vec<u8> {

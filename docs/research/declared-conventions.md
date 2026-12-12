@@ -165,7 +165,82 @@ table) and `crates/fixpt-heap/src/layout.rs`.
   on a loop's back edge; at zero, the `poll` routine.
 - **`barrier`**: a store of a value into a heap object marks the byte for
   its card, `cards + (address >> 9)` (a card is 64 words), the biased
-  table's address in the state.
+  table's address in the state. Or, in the other declaration fixpt
+  supports, a routine called before the store unless a test in line says
+  nothing is needed: see "A runtime's barrier" below.
+
+### A runtime's barrier
+
+(`TODO.md` §347, kayak's request, 2026-12-12.) Which barrier a heap needs
+is its collector's choice: kayak's, generational with a precise
+remembered set and marking snapshot-at-the-beginning, must be told of a
+store *before* it, while the field still holds the old value, with the
+field's address and the new value; a card marked after the store cannot
+serve it. So the clause has a second form, a routine before the store
+with a test in line, as every barrier in practice has an inline part and
+an out-of-line one:
+
+```
+(barrier
+  (before-store (entry state remember) (in (slot r11) (value r9)) (keeps general))
+  (skip (eq (low (byte (state gens) slot 30) 7) 0))
+  (skip (ne (low new 3) (tag pair)) (ne (low new 3) (tag bloblet))
+        (ne (low new 3) (tag suffix-ref)))
+  (skip (ne (low new 3) (tag suffix-ref))
+        (le (low (byte (state gens) slot 30) 7) (low (byte (state gens) new 30) 7)))
+  (skip (ne (low new 3) (tag suffix-ref)) (eq (low (byte (state gens) new 30) 7) 0)
+        (ne (byte (state cards) slot 9) 0)))
+```
+
+- **`before-store`**: the routine, its entry in a state field, called
+  before the store with the field's address in `slot`'s register and the
+  value in `value`'s (it reads the old value itself, the field holding it
+  still). It never collects, so no map is stored for it. `(keeps all)`:
+  every register but what the call itself writes (arm64's link, `x30`);
+  `(keeps general)`: every general register, none of the floating-point
+  ones.
+- **`skip`**: a test in line, its comparisons all holding meaning the
+  routine is not needed; the skips tried in order, the first that holds
+  going straight to the store, none holding, the routine called. A
+  comparison is `(eq a b)`, `(ne a b)` or `(le a b)` (unsigned). A term
+  is `new`, the value to be stored; `old`, what the field holds; `slot`,
+  the field's address; an integer; `(tag t)`, a tag's number as the
+  `values` clause names it; `(state f)`, a word of the state; `(low t
+  k)`, the low `k` bits of a term; `(byte (state f) t k)`, the byte of a
+  table biased as the card table is, at a term shifted right by `k`.
+  Comparisons are evaluated in order and stop at the first that fails,
+  so a term that reads memory may be guarded by those before it (above,
+  a value's generation is read only once it is known not a suffix ref).
+
+The routine's registers, and on arm64 the link, are the barrier's to use
+for its test and its call; a generator keeps nothing there across a
+store. On arm64 that means a leaf keeps its return address elsewhere
+around a store, as `made-code-arm64/barrier.fx`'s does.
+
+fixpt supports both declarations, generated from its tables
+(`native-x86_64.conv` and `native-x86_64-before.conv`, arm64's alike):
+the cards' after the store, as before, and the routine's, whose skips are
+fixpt's own barrier's test (`x86_64::stored`, `arm64::barrier`,
+`Heap::barrier_needs_heap`) and whose routine, `remember`, marks what the
+heap's barrier marks (`Heap::remember_at_address`), keeping every general
+register. Its state clause names the two fields that one reads (`gens`,
+`remember`). Kayak's would declare its own: a marking word in its state,
+`(keeps all)`, and skips such as `(skip (eq (low new 3) (tag fixnum)) (eq
+(low old 3) (tag fixnum)))` and `(skip (eq (low new 3) (tag fixnum)) (eq
+(state marking) 0))`; `fx26:convention.fx` reads it as it reads ours
+(`programs/modules/barrier-read.fx`), any state field a declaration names
+now kept, in its order.
+
+A store is the convention's own operation: `fx26:convention-x86_64.fx`'s
+`cvx-store` and `fx26:convention-arm64.fx`'s `cva-store` emit a store of a
+value into a field with whichever barrier the convention declares, so a
+generator emits one operation and runs wherever the convention it is
+given is supported (`made-code-*/allocated.fx`, and `barrier.fx`, which
+makes `put!` for both declarations from one generator and runs both). A
+comparison against a constant is a `cmp` with an immediate, and each
+skip's last comparison branches to the store when it holds: a store into
+a young object costs seven instructions before it on x86_64, fixpt's own
+barrier six.
 
 ### Accepted, or refused
 
@@ -178,8 +253,15 @@ naming the first clause that differs from the nearest one supported
 ("`frames`: the stack map declared at `[x29 + 16]`; this implementation
 keeps it at …"), or the clause missing or not known.
 
-For the first deliverable the supported set is one declaration: fixpt's
-`native`, as it is. Later, an implementation may support more than one, an
+For the first deliverable the supported set was one declaration: fixpt's
+`native`, as it is. It is two now (`fixpt_runtime::NATIVE_CONVENTIONS`,
+§347): that one, and the same with the barrier that calls a routine
+before a store, its state clause naming the fields that one reads; a
+declaration of neither is refused naming its first difference from the
+one whose barrier is of its form, so a program written for cards is
+refused by a runtime that supports only the routine's, and the reverse.
+`native-conventions` gives a program every one supported, `native-
+convention`'s first. Later, an implementation may support more than one, an
 older declaration among them, with the conversions the checker already
 inserts between conventions (`docs/research/native-conventions.md`,
 "Conventions in types").

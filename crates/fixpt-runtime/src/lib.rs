@@ -20,6 +20,20 @@ pub const NATIVE_CONVENTION: &str = NATIVE_CONVENTION_ARM64;
 /// Each machine's, whichever this is.
 pub const NATIVE_CONVENTION_ARM64: &str = include_str!("native-arm64.conv");
 pub const NATIVE_CONVENTION_X86_64: &str = include_str!("native-x86_64.conv");
+/// The same, but for its barrier (`TODO.md` §347): a routine called
+/// before a store of a value, the slot's address and the value given,
+/// which marks what fixpt's heap needs, unless a test the declaration
+/// states, in line, says nothing is needed; and the state's fields those
+/// read. As `fixpt_native::direct::native_convention_before_of` makes it.
+pub const NATIVE_CONVENTION_BEFORE_ARM64: &str = include_str!("native-arm64-before.conv");
+pub const NATIVE_CONVENTION_BEFORE_X86_64: &str = include_str!("native-x86_64-before.conv");
+/// Every native convention this machine supports: `NATIVE_CONVENTION`
+/// first. Both checkers accept a declaration that is one of them, and
+/// `native-conventions` gives them to a program.
+#[cfg(target_arch = "x86_64")]
+pub const NATIVE_CONVENTIONS: [&str; 2] = [NATIVE_CONVENTION_X86_64, NATIVE_CONVENTION_BEFORE_X86_64];
+#[cfg(not(target_arch = "x86_64"))]
+pub const NATIVE_CONVENTIONS: [&str; 2] = [NATIVE_CONVENTION_ARM64, NATIVE_CONVENTION_BEFORE_ARM64];
 /// Clauses of the native convention as it was, which both checkers accept
 /// still in place of the current one of the same role, since code written
 /// to them still runs: the `closures` clause before every procedure's code

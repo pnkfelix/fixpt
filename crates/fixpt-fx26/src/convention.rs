@@ -1,9 +1,10 @@
 //! `(define-convention name clause …)` (`TODO.md` §97, `docs/research/
 //! declared-conventions.md`): a declaration is accepted when its clauses,
 //! each printed canonically and sorted by role, are those of a convention
-//! this implementation supports, which today is fixpt's `native`
-//! (`fixpt_runtime::NATIVE_CONVENTION`), or it with an older clause in
-//! place of one (`NATIVE_CONVENTION_OLDER`, `docs/research/code-stubs.md`). The checker written in FX-26 does
+//! this implementation supports (`fixpt_runtime::NATIVE_CONVENTIONS`:
+//! fixpt's `native`, and the same with a barrier that calls a routine
+//! before a store, `TODO.md` §347), or one with an older clause in place of
+//! one (`NATIVE_CONVENTION_OLDER`, `docs/research/code-stubs.md`). The checker written in FX-26 does
 //! the same (`check-program.fx`, `k-check-convention`), word for word.
 
 use crate::error::{FxError, R};
@@ -53,7 +54,24 @@ pub fn check(span: Span, clauses: &[Syn], name: &dyn Fn(Sym) -> String) -> R<()>
             return Err(FxError::at(w[1].2, format!("`define-convention`: two `{}` clauses", w[1].0)));
         }
     }
-    let mut theirs: Vec<(&str, &str)> = fixpt_runtime::NATIVE_CONVENTION.lines().map(|l| (role_of(l), l)).collect();
+    // One supported, it is that one; none, why not, by the one whose
+    // barrier is of the declaration's form, the routine's or the cards'.
+    let before = ours.iter().any(|o| o.0 == "barrier" && o.1.starts_with("(barrier (before-store"));
+    let mut why = None;
+    for (k, conv) in fixpt_runtime::NATIVE_CONVENTIONS.iter().enumerate() {
+        match compare(span, &ours, conv) {
+            Ok(()) => return Ok(()),
+            Err(e) if (k > 0) == before || why.is_none() => why = Some(e),
+            Err(_) => {}
+        }
+    }
+    Err(why.expect("a convention supported"))
+}
+
+/// Whether `ours`, sorted, are the clauses of `conv`, each its own or an
+/// older one of its role; else why not, at the first that differs.
+fn compare(span: Span, ours: &[(String, String, Span)], conv: &str) -> R<()> {
+    let mut theirs: Vec<(&str, &str)> = conv.lines().map(|l| (role_of(l), l)).collect();
     theirs.sort_by(|a, b| a.0.cmp(b.0));
     let (mut i, mut j) = (0, 0);
     while i < ours.len() || j < theirs.len() {

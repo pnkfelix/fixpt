@@ -1275,6 +1275,18 @@ pub(crate) extern "C" fn barrier_store(heap: *mut fixpt_heap::Heap, at: u64, v: 
     heap.inline_limit() as u64
 }
 
+/// The `remember` routine's rest, for code a program made under the
+/// convention whose barrier calls a routine before a store (`TODO.md`
+/// §347): what the heap marks for `v` about to be stored at address `at`
+/// (`Heap::remember_at_address`, as `barrier_store` marks); what the
+/// allocation limit is now, 0 if the remembered set's budget is spent.
+pub(crate) extern "C" fn barrier_remember(heap: *mut fixpt_heap::Heap, at: u64, v: u64) -> u64 {
+    // SAFETY: as `barrier_store`'s.
+    let heap = unsafe { &mut *heap };
+    heap.remember_at_address(at, fixpt_heap::Value::from_raw(v));
+    heap.inline_limit() as u64
+}
+
 /// What `pure_call` gives: the value, and whether the primitive failed.
 #[repr(C)]
 pub(crate) struct PureOut {

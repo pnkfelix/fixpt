@@ -53,7 +53,7 @@ use std::mem::offset_of;
 
 mod reps;
 mod declare;
-pub use declare::{closures_before_stubs, native_convention, native_convention_of};
+pub use declare::{closures_before_stubs, native_convention, native_convention_before_of, native_convention_of};
 mod x64;
 mod fx;
 pub use fx::{describe, fx_abandon, fx_begin, fx_emitted, fx_finish, fx_next, fx_park, fx_unpark, Each, FxCompile, FxEmitted, FxRequest};
@@ -208,6 +208,10 @@ struct DState {
     gens: u64,
     barrier: u64,
     barrier_heap: u64,
+    /// The machine's `remember` routine, where it runs (`common_remember`):
+    /// the barrier's call before a store, for code a program made under
+    /// the convention that declares one (`TODO.md` §347).
+    remember: u64,
 }
 
 /// What the stack cache did: overflows and collections, and the frames and
@@ -631,6 +635,7 @@ struct Runner {
     poll: u64,
     cons: u64,
     bloblet: u64,
+    remember: u64,
     table: u64,
     /// The stack cache's size, and the most its chain may hold, in words.
     cache_words: u64,
@@ -1199,6 +1204,7 @@ pub struct DirectMachine {
     poll: Offset,
     cons: Offset,
     bloblet: Offset,
+    remember: Offset,
     cache_words: u64,
     max_words: u64,
     /// The machine's own call-outs (`OWN_CALLOUTS`), which its code calls
@@ -1304,7 +1310,7 @@ impl DirectMachine {
         let a64 = |w: Vec<u32>| crate::arm64::bytes(&w);
         // Its own call-outs, in their order (`own_callouts`).
         let own: Box<[Callout]> = Box::new(own_callouts());
-        let pieces: [(Vec<u8>, &str); 10] = if X86 {
+        let pieces: [(Vec<u8>, &str); 11] = if X86 {
             [
                 (x64::trampoline(), "trampoline"),
                 (x64::mark_ret(), "a mark's return"),
@@ -1316,6 +1322,7 @@ impl DirectMachine {
                 (x64::common_poll(), "common poll"),
                 (x64::common_cons(), "common cons"),
                 (x64::common_bloblet(), "common bloblet"),
+                (x64::common_remember(), "common remember"),
             ]
         } else {
             [
@@ -1329,16 +1336,17 @@ impl DirectMachine {
                 (a64(common_poll()), "common poll"),
                 (a64(common_cons()), "common cons"),
                 (a64(common_bloblet()), "common bloblet"),
+                (a64(common_remember()), "common remember"),
             ]
         };
-        let mut at = [0; 10];
+        let mut at = [0; 11];
         for (k, (code, what)) in pieces.iter().enumerate() {
             at[k] = space.alloc(code.len(), 16).ok_or_else(|| format!("no room for the {what}"))?;
             space.write(at[k], code);
             space.flush(at[k], code.len());
             crate::symbols::note(space.exec_addr(at[k]), code.len(), &format!("native convention: {what}"));
         }
-        let [entry, mark_ret, trap_stub, foreign, closure, underflow, overflow, poll, cons, bloblet] = at;
+        let [entry, mark_ret, trap_stub, foreign, closure, underflow, overflow, poll, cons, bloblet, remember] = at;
         let (cache_words, max_words) = stack_words_wanted();
         Ok(DirectMachine {
             space,
@@ -1352,6 +1360,7 @@ impl DirectMachine {
             poll,
             cons,
             bloblet,
+            remember,
             cache_words,
             max_words,
             own,
@@ -1500,6 +1509,7 @@ impl DirectMachine {
             poll: self.space.exec_addr(self.poll) as u64,
             cons: self.space.exec_addr(self.cons) as u64,
             bloblet: self.space.exec_addr(self.bloblet) as u64,
+            remember: self.space.exec_addr(self.remember) as u64,
             table: self.own.as_ptr() as u64,
             cache_words: self.cache_words,
             max_words: self.max_words,
@@ -1588,7 +1598,7 @@ fn run(r: &Runner, rt: &mut fixpt_runtime::Runtime, p: Compiled, args: &[Value],
     st.delta = target.wrapping_sub(p.code.raw());
     st.code_lo = rt.heap.native_code_address() as u64;
     (st.mark_ret, st.trap_stub, st.foreign, st.closure) = (r.mark_ret, r.trap_stub, r.foreign, r.closure);
-    (st.poll, st.cons, st.bloblet) = (r.poll, r.cons, r.bloblet);
+    (st.poll, st.cons, st.bloblet, st.remember) = (r.poll, r.cons, r.bloblet, r.remember);
     // SAFETY: the trampoline follows the C convention, saves what it
     // must, runs on the machine's stack from `top` (which outlives the
     // call, and which nothing else uses below `top` while it runs),
@@ -1869,6 +1879,26 @@ fn common_bloblet() -> Vec<u32> {
     a.e(ldr(X16, ST, st_off(offset_of!(DState, trap_stub))));
     a.e(br(X16));
     a.finish().expect("labels bound")
+}
+
+/// The common remember, for code a program made under the convention
+/// whose barrier calls a routine before a store (`TODO.md` §347): from its
+/// call, by `blr` (from `x30`, which it so loses, as any call does), the
+/// slot's address in X16 and the value about to be stored there in X17;
+/// what fixpt's heap marks for them (`barrier_remember`), and the
+/// allocation limit it gives written back. Every general register but the
+/// link kept, the stack kept aligned: it never collects, so no frame and
+/// no map. The floating-point registers are lost, as the declaration says
+/// (`(keeps general)`).
+fn common_remember() -> Vec<u32> {
+    const PAIRS: [(Reg, Reg); 10] = [(0, 1), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11), (12, 13), (14, 15), (16, 17), (30, 31)];
+    let mut w: Vec<u32> = PAIRS.iter().map(|&(a, c)| stp_pre(a, c, SP, -16)).collect();
+    w.extend([mov(1, X16), mov(2, X17), ldr(0, ST, st_off(offset_of!(DState, barrier_heap)))]);
+    w.extend(crate::arm64::mov_imm64(X16, crate::cellular::barrier_remember as *const () as u64));
+    w.extend([blr(X16), str(0, ST, st_off(offset_of!(DState, alloc_limit)))]);
+    w.extend(PAIRS.iter().rev().map(|&(a, c)| ldp_post(a, c, SP, 16)));
+    w.push(ret());
+    w
 }
 
 /// What `%make-bloblet-filled` accepts: a suffix of 0 to 4 GiB, and a

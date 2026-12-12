@@ -419,12 +419,12 @@
   (lambda (message)
     (the val (o-product (list (cons 'kind (the val (o-sum 'refused the-unit)))
                               (cons 'message (the val message))
-                              (cons 'start (the val 0))
-                              (cons 'end (the val 0)))))))
+                              (cons 'start (the val 0)) (cons 'end (the val 0)))))))
 ;; Strings `ns`, as the evaluator's list of them.
 (define ev-strings (->* ((listof string @v)) val)
   (lambda (ns) (if (null? ns) nil (cons (car ns) (ev-strings (cdr ns))))))
-
+(define ev-strings-lists (->* ((listof (listof string @v) @v)) val)
+  (lambda (ns) (if (null? ns) nil (cons (ev-strings (car ns)) (ev-strings-lists (cdr ns))))))
 ;; The evaluator's list of strings `v`, as one of strings.
 (define ev-string-list (->* (val) (listof string @v))
   (lambda (v)
@@ -513,14 +513,16 @@
       (prim! '%syscall-available?
              (lambda (xs) (ev-sys-has? (as-str (ev-arg xs 0)) (as-str (ev-arg xs 1)))))
       (prim! '%syscall-require
-             (lambda (xs)
-               (ev-sys-require (as-str (ev-arg xs 0)) (as-str (ev-arg xs 1))
-                               (as-str (ev-arg xs 2)))))
+             (lambda (xs) (ev-sys-require (as-str (ev-arg xs 0)) (as-str (ev-arg xs 1))
+                                          (as-str (ev-arg xs 2)))))
       (prim! '%syscall0 ev-syscall) (prim! '%syscall1 ev-syscall) (prim! '%syscall2 ev-syscall)
       (prim! '%syscall3 ev-syscall) (prim! '%syscall4 ev-syscall) (prim! '%syscall5 ev-syscall)
       (prim! '%syscall6 ev-syscall)
       (prim! 'native-convention
              (lambda (xs) (ev-strings (the (listof string @v) (native-convention)))))
+      (prim! 'native-conventions
+             (lambda (xs)
+               (ev-strings-lists (the (listof (listof string @v) @v) (native-conventions)))))
       (prim! 'seal-code (lambda (xs) (efail "seal-code: this machine runs no native code")))
       (prim! 'native-procedure
              (lambda (xs) (efail "native-procedure: this machine runs no native code")))
@@ -530,8 +532,7 @@
       (prim! '%stage
              (lambda (xs)
                (the val (o-sum 'failed (ev-stage-refused "`%stage` is called only as `stage`")))))
-      ;; A bound made of exact evidence (`docs/fx26.md`, "Evidence"): the
-      ;; same text.
+      ;; A bound made of exact evidence (`docs/fx26.md`, "Evidence"): the same text.
       (prim! 'effect-bound (lambda (xs) (ev-arg xs 0)))
       (prim! 'type-bound (lambda (xs) (ev-arg xs 0)))
       ;; Sessions: `eval-core.fx`'s, but `%session-check`, named only as
@@ -557,8 +558,7 @@
                              (read-file (as-str (ev-arg xs 0))))
                  (data b (the val (o-sum 'data (o-bytes b))))
                  (failed e (ev-io-failed e)))))
-      (prim! 'type-at
-             (lambda (xs) (type-at (as-str (ev-arg xs 0)) (as-int (ev-arg xs 1)))))
+      (prim! 'type-at (lambda (xs) (type-at (as-str (ev-arg xs 0)) (as-int (ev-arg xs 1)))))
       (prim! 'list-dir
              (lambda (xs)
                (tagcase (the (sumof (names (listof string @v)) (failed io-error))

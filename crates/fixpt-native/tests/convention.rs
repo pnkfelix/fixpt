@@ -9,13 +9,20 @@
 fn the_declarations_are_generated_from_the_machines() {
     for target in ["arm64", "x86_64"] {
         let path = format!("{}/../fixpt-runtime/src/native-{target}.conv", env!("CARGO_MANIFEST_DIR"));
-        let made = fixpt_native::direct::native_convention_of(target);
-        if std::env::var_os("FIXPT_BLESS").is_some() {
-            std::fs::write(&path, &made).expect("written");
-        }
-        let file = std::fs::read_to_string(&path).expect("readable");
-        assert_eq!(file, made, "{path} is out of date: FIXPT_BLESS=1 cargo test -p fixpt-native --test convention");
+        same(&path, fixpt_native::direct::native_convention_of(target));
+        // The one whose barrier calls a routine before a store (§347).
+        let path = format!("{}/../fixpt-runtime/src/native-{target}-before.conv", env!("CARGO_MANIFEST_DIR"));
+        same(&path, fixpt_native::direct::native_convention_before_of(target));
     }
+}
+
+/// The file at `path` is `made`; written so, blessing.
+fn same(path: &str, made: String) {
+    if std::env::var_os("FIXPT_BLESS").is_some() {
+        std::fs::write(path, &made).expect("written");
+    }
+    let file = std::fs::read_to_string(path).expect("readable");
+    assert_eq!(file, made, "{path} is out of date: FIXPT_BLESS=1 cargo test -p fixpt-native --test convention");
 }
 
 /// The older `closures` clause both checkers still accept is what the

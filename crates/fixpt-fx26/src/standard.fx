@@ -531,6 +531,7 @@
          (else "")))
       ((18)
        (case n
+         (("native-conventions") "%fx26-native-conventions")
          (("string-fingerprint") "%fx26-string-fingerprint")
          (("%session-eval-make") "%fx26-make-session")
          (("session-directory!") "%fx26-session-directory!")
