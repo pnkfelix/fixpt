@@ -11655,4 +11655,25 @@ the file through the next-to-last form; adding back the last form, the
 only later one that uses `wrong` (`(code wrong #t)`), crashes it, before
 anything is printed. Small programs whose top-level definition fails and
 whose later forms use it do not crash. Not yet narrowed further.
+**Done (2026-12-12):** not the barrier, nor `fxjit-nativecc` alone.
+`fixpt run` stops showing at the first failure, but runs every form
+(only a refused one ends the run), and a top-level definition that
+failed left its name bound in both checkers, its global holding no value
+of its type: a later form read it (`rsjit-nativecc` crashed on the same
+file with the failing form placed differently; at the REPL, on both
+native machines, the second use panicked; the cellular machines gave
+`#<cellular-word undefined>` as an `int`). Now the session breaks a
+failed definition's names in both checkers (`break_failed`: the Rust
+checker's `break_global`, the FX-26 checker's `k-break-all` by the new
+entry `check-break!`), so a later use is refused: "`x` is broken, as its
+definition failed when it ran: define it again to use it". Definitions
+that would have run again after it, using it, are not run, and are
+broken too, as are the form's own names when a load it hoists fails.
+Each checker's break shown to refuse alone (the Rust one's taken out for
+a build: the FX-26 checker refused the use on every machine tried).
+Tests: `redefine.rs`'s `a_definition_that_failed_breaks_its_name`
+(lowered and compiled), `fixpt-cli`'s `failed_definitions.rs` (every
+machine, run whole and at the REPL); the file of the report runs to the
+refusal on every machine. `docs/fx26.md`, "Redefinition"; CLAUDE_CHOICES.md
+132 and 133.
 

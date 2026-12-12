@@ -69,6 +69,7 @@
 (define check-defer-reruns! (extract front-end-entries check-defer-reruns!))
 (define checked-settings (extract front-end-entries checked-settings))
 (define check-hold-breaks! (extract front-end-entries check-hold-breaks!))
+(define check-break! (extract front-end-entries check-break!))
 (define check-lines! (extract front-end-entries check-lines!))
 (define check-more (extract front-end-entries check-more))
 (define check-more-typed (extract front-end-entries check-more-typed))

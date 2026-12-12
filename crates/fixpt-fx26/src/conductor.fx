@@ -935,6 +935,7 @@
              (checked-reps (with check-program checked-reps))
              (checked-reps-again (with check-program checked-reps-again))
              (check-hold-breaks! (with check-program check-hold-breaks!))
+             (check-break! (with check-program k-break-all))
              (check-lines! (with check-program check-lines!))
              (check-more (with check-program check-more))
              (check-more-typed (with check-program check-more-typed))

@@ -846,3 +846,20 @@ The user's "Sure okay", to building the skip-checking mode.
     naming the skip and the store (`LAST_MESSAGE`), from the stub after
     the registers are restored, the call's return the site: the program
     sees an ordinary failure. Rather than a panic.
+
+## A definition that failed (TODO.md §349; 2026-12-12)
+
+The user's "Fix §349".
+
+132. **The failed definition's names broken, rather than the run stopped
+    at the first failure**: `run_forms` runs on past a form that failed by
+    design (only a refusal ends it), and the REPL must go on after one
+    anyway, where the same read crashed. Breaking reuses what redefinition
+    already has in both checkers, refuses every later use before it runs,
+    and needs no check at each read of a global. A whole program still
+    stops showing at the first failure, as before.
+133. **What would have run again after a failed definition, using it, is
+    skipped and broken too**, with its own reason ("not run: a definition
+    it needs failed"), rather than run against a global with no value;
+    the failed form's notice then names them as broken, not as run again.
+    Defining the name again runs them again, as any redefinition does.

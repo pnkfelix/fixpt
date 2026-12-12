@@ -241,3 +241,24 @@ fn reruns_wait_when_asked_compiled() {
     assert!(s.outdated().is_empty());
     assert_eq!(run(&mut s, "(g 1)"), ["100"]);
 }
+
+/// A definition that fails as it runs gives its global no value: its name
+/// is broken in both checkers until defined again, and what uses it is not
+/// run again, broken too (`TODO.md` §349: a native procedure's read of the
+/// global crashed). Lowered (the Rust checker) and compiled (both).
+#[test]
+fn a_definition_that_failed_breaks_its_name() {
+    for strategy in [Strategy::Lower, Strategy::Cellular] {
+        let mut s = session();
+        s.strategy = strategy;
+        let out = run(&mut s, include_str!("programs/redefine/failed.fx"));
+        let said = |i: usize, what: &str| assert!(out[i].contains(what), "{strategy:?}, {i}: {out:?}");
+        said(3, "!! no x");
+        said(3, "broken until defined again: `y` (not run: it failed)");
+        assert!(!out[3].contains("run again"), "{strategy:?}: {out:?}");
+        said(4, "`x` is broken, as its definition failed when it ran: define it again");
+        said(5, "`y` is broken, as it was not run: a definition it needs failed");
+        said(6, "run again, as they use it: `y`");
+        assert_eq!(out[7..], ["9", "6"], "{strategy:?}: defined again, both work");
+    }
+}

@@ -1208,6 +1208,12 @@ pub struct NativeKeeping {
 /// of the same code over the same values, or why not.
 pub type NativeCompiler = fn(&mut fixpt_heap::Heap, fixpt_heap::Value) -> Result<fixpt_heap::Value, String>;
 
+/// Why a global whose definition failed as it ran is broken
+/// (`Fx26Session::break_failed`).
+const FAILED: &str = "as its definition failed when it ran";
+/// Why one is that was not run, as a definition before it failed.
+const SKIPPED: &str = "as it was not run: a definition it needs failed when it ran";
+
 /// Whether a redefinition goes ahead that would break definitions (those
 /// that use the name and would no longer check). To keep a value as it was
 /// instead, a program binds it: `(define d (let ((g g)) …))`.
@@ -1856,21 +1862,41 @@ impl Fx26Session {
                 if syscall {
                     o.top = done.run[0].0.clone();
                 }
+                // Neither its global nor the form's, nor any run again, made.
+                let failed = checking(&mut self.checker, &mut self.scheme, |c| c.defined_names(&f));
+                self.break_failed(&failed, FAILED)?;
+                let mut skipped = Vec::new();
+                for (_, g) in &done.run {
+                    skipped.extend(checking(&mut self.checker, &mut self.scheme, |c| c.defined_names(g)));
+                }
+                self.break_failed(&skipped, SKIPPED)?;
                 return Ok(o);
             }
             self.shared_made.extend(shared);
             first.push_str(&o.printed);
         }
         let mut out = None;
+        let (mut failed, mut skipped) = (Vec::new(), Vec::new());
         for (i, (top, f)) in done.run.into_iter().enumerate() {
+            // What uses a definition that failed is not run again: broken too.
+            if out.as_ref().is_some_and(|o: &Outcome| o.value.is_err()) {
+                skipped.extend(checking(&mut self.checker, &mut self.scheme, |c| c.defined_names(&f)));
+                continue;
+            }
             let o = self.run_checked(top, &f, i > 0)?;
             if i == 0 {
+                if o.value.is_err() {
+                    failed.extend(names.iter().copied());
+                }
                 out = Some(o);
             } else if let Err(e) = &o.value {
                 let names = checking(&mut self.checker, &mut self.scheme, |c| c.defined_names(&f));
                 notes.push_str(&format!("; {} failed as it ran again: {e}\n", shown(&self.checker, &names)));
+                failed.extend(names);
             }
         }
+        self.break_failed(&failed, FAILED)?;
+        self.break_failed(&skipped, SKIPPED)?;
         let mut out = out.expect("the form itself runs first");
         out.printed.insert_str(0, &first);
         match &out.top {
@@ -1879,19 +1905,55 @@ impl Fx26Session {
             }
             _ if redefined => {
                 out.printed.push_str(&format!("; {} redefined", shown(&self.checker, &names)));
-                if !reran.is_empty() {
+                if !reran.is_empty() && skipped.is_empty() {
                     out.printed.push_str(&format!("; run again, as they use it: {}", shown(&self.checker, &reran)));
                 }
                 out.printed.push('\n');
             }
             _ => {}
         }
-        if !done.broken.is_empty() {
-            let list: Vec<String> = done.broken.iter().map(|(ns, why)| format!("{} ({why})", shown(&self.checker, ns))).collect();
+        let mut broken = done.broken;
+        if !skipped.is_empty() {
+            broken.push((skipped, "not run: it failed".to_string()));
+        }
+        if !broken.is_empty() {
+            let list: Vec<String> = broken.iter().map(|(ns, why)| format!("{} ({why})", shown(&self.checker, ns))).collect();
             out.printed.push_str(&format!("; broken until defined again: {}\n", list.join("; ")));
         }
         out.printed.push_str(&notes);
         Ok(out)
+    }
+
+    /// Each of `names`, globals whose definitions failed as they ran (`why`,
+    /// [`FAILED`]; or were not run, as one before failed, [`SKIPPED`]),
+    /// broken in both checkers, so that no
+    /// form after uses it until it is defined again (`TODO.md` §349): its
+    /// global was given no value of its type, and code reading it would read
+    /// what the global held before, of another type or none (a native
+    /// procedure's read of it crashed).
+    fn break_failed(&mut self, names: &[Sym], why: &str) -> R<()> {
+        if names.is_empty() {
+            return Ok(());
+        }
+        for n in names {
+            self.checker.break_global(*n, why.to_string());
+        }
+        // The FX-26 checker's, if it has begun.
+        if !crate::entries::bound(&self.scheme, "check-break!") {
+            return Ok(());
+        }
+        let texts: Vec<String> = names.iter().map(|n| self.checker.interner.name(*n).to_string()).collect();
+        let mark = self.scheme.root_mark();
+        let list = self.scheme.make(|m| {
+            let h = m.heap();
+            let syms: Vec<fixpt_heap::Value> = texts.iter().map(|t| h.intern(t)).collect();
+            syms.iter().rev().fold(fixpt_heap::Value::NULL, |l, &s| h.cons(s, l))
+        });
+        let text = self.scheme.make(|m| m.heap().make_string(why));
+        let r = crate::entries::call(&mut self.scheme, "check-break!", &[list, text]);
+        self.scheme.release_to(mark);
+        r.map_err(|e| FxError::at(Span::new(FileId(0), 0, 0), e.to_string()))?;
+        Ok(())
     }
 
     /// The next definition of `name` the compiler written in FX-26 makes a
@@ -3734,9 +3796,9 @@ impl Fx26Session {
 
     /// The front end's entry points the Rust side calls by name
     /// (`READER_PREFIX`), each rebound by [`Self::front_end_as_register_code`].
-    pub const FRONT_ENTRIES: [&'static str; 72] = [
+    pub const FRONT_ENTRIES: [&'static str; 73] = [
         "read-text-at", "stale-fasl-answer", "stale-fasl-policy!", "check-program", "check-more", "checked-tops", "checked-extracts", "checked-effects", "check-conv-native!", "checked-withs!", "checked-reshapes!",
-        "check-globals-effects!", "check-defer-reruns!", "check-hold-breaks!", "check-lines!", "parse-program", "loaded-files!", "includes-given!", "standard-names!", "check-macro-uses!", "keys-mirrored!", "expansions-made", "macro-source", "run-checked", "run-checked-more", "compile-program", "compile-checked", "compile-registers!", "compile-conv-native!",
+        "check-globals-effects!", "check-defer-reruns!", "check-hold-breaks!", "check-break!", "check-lines!", "parse-program", "loaded-files!", "includes-given!", "standard-names!", "check-macro-uses!", "keys-mirrored!", "expansions-made", "macro-source", "run-checked", "run-checked-more", "compile-program", "compile-checked", "compile-registers!", "compile-conv-native!",
         "compile-global-cell", "compile-new-global", "compile-adopt-globals!", "compile-adopt-broken?", "compile-name-word!", "compile-defining!", "compile-keep-global!", "compile-note-inline!", "compile-note-loaded!", "compile-forget-globals!", "native-assemble",
         "check-built-in!", "check-syscalls!", "checked-settings", "make-stage-check", "make-eval-stage!", "make-session-compiler",
         "native-assemble-x64", "native-assemble-x64-regs", "native-adapter-x64", "native-compile-x64-proc",
