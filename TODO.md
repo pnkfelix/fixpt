@@ -11497,3 +11497,57 @@ a session's steps with an FX-26 front end of the session's own
 (`sessions26.rs`, `session-step-of`); the evaluator's should run what that
 checks, its facts with it, as staged code now does. Then `fx-ast-eval`
 runs on FX-26 alone, as `rs-scheme-vm` does on Rust.
+
+## 347. A runtime declares its own write barrier: the convention's `barrier` clause says only "cards" (high priority; Kayak's request, `docs/requests/fixpt-runtime-chosen-barrier.md` on their `main`, C815, 2026-12-12; the user's, 2026-12-12: "add this as a new high priority todo")
+
+**High priority** (the user's). The native convention's `barrier` clause
+(`docs/research/declared-conventions.md`, "barrier") states one
+mechanism, Fixpt's own: after a store of a value into a heap object, mark
+the byte for its card, `(barrier (cards state cards) (card-shift 9) (mark
+1))`. Which barrier a heap needs is its collector's choice, though. kayak's
+collector is generational, with a precise remembered set of slots, and
+marks its old generation incrementally, snapshot-at-the-beginning. So its
+barrier runs *before* the store, while the slot still holds the old value,
+and is told the slot's address and the new value: `kc_remember(slot, new,
+state)`, which keeps every register and never collects. Its fast path is
+in line: a fixnum over a fixnum, or a non-pointer stored while no marking
+cycle runs (a per-thread word in the state), does nothing. A card marked
+after the store cannot meet this: by then the old value is gone. So made
+code that stores into an object it is given (`made-code-x86_64/
+allocated.fx` first, whose card mark `convention.fx` reads from the
+clause) cannot run correctly on kayak's heap. kayak lends made code no card
+table meanwhile, so a card mark fails loudly, and will not emulate cards.
+
+What they ask (the shape is ours to choose):
+- a declaration that can say "before the store, call this routine with the
+  slot's address and the new value", and state the routine's register
+  contract (theirs keeps all and never collects: no stack map at it);
+- `fx26:convention.fx` reading that form, and `made-code-*/allocated.fx`,
+  and every program that makes code that stores, emitting whichever the
+  declaration says, so one program runs on either runtime;
+- the supported-set comparison ("Accepted, or refused") treating the form
+  as part of the convention: a program written for cards is refused by a
+  runtime that declares a routine, and the reverse.
+
+Their suggestion, close to the clause's own principle ("routines, not
+inline sequences, are the contract wherever … too intricate to
+standardise"): make the obligation the convention's own operation, *a store
+of a value into a field*, with the barrier part of its lowering, so that a
+generator emits one operation (a `convention.fx` helper in place of
+`x86-store` plus a hand-written card mark), leaving room for a declared
+fast path (the tag tests the `values` clause already states, a read of a
+marking word through the state, then the routine). A plain call before
+every pointer store would be correct for them, only slower.
+
+Where to start: the clause's reading and writing in `convention.fx`
+(`cx-get cs "barrier"`, the `cards`/`card-shift` product, `cv-par
+"barrier"`); the generated declarations (`native-arm64.conv`,
+`native-x86_64.conv`, from `fixpt-native`'s tables; `fixpt-native/tests/
+convention.rs`); the card marks the made-code programs emit
+(`made-code-x86_64/allocated.fx`, `made-code-arm64/allocated.fx`); and
+Fixpt's own emitters of the card mark (`fixpt-native`'s `direct/x64.rs`,
+`direct.rs`, `x86_64.rs`, `arm64.rs`, `cellular/x64.rs`, `state.rs`;
+`arm64.fx`), which stay Fixpt's choice for its own heap. As with every
+Kayak report, fix the general rule here rather than their instance
+(`kc/x64.kfx`'s `x64-barrier` is their side). Design to discuss before
+building.
