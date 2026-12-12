@@ -11414,6 +11414,21 @@ same only of the same kinds. FX-26: the shapes' equality moved to
 `macros/module-macro-with-desc.fx` now (1 2 3 4 6),
 `module-macro-with-desc-unknown.fx`.
 
+Built (2026-12-12; the user's, "You can do it next, that's fine"), both
+front ends: the kinds in a shape the checker makes from a type too, so a
+staged module macro names the stage module's descriptions
+(`%stage-type`'s shape): an abstract component's kind from its variable's
+(Rust `abs_kind`; FX-26 `k-abs-kind`), a constructor's parameters named
+`%p0`, `%p1`, … (none for a region, a place, a size or a convention, which
+no abstract component is yet: both checkers refuse one); a
+defined description's from its `Lam`, its own parameters, an effect if
+its body is one, else a type of none (`desc_kind`; `k-desc-kind`). (The
+paragraph before's "FX-26's has no effect variable's kind apart from a
+type's" was wrong: no abstract component is an effect in either checker.)
+On every staging machine, `fx-ast-eval` too since its stage is checked by
+a front end of its own (§346). Choices 117 to 119. Test:
+`programs/stage/module-macro-kinds.fx` (41 3 4 5 7 8 9).
+
 Found (2026-12-10), not fixed: `(select m (listof t))`, of any module (a
 `module`, a file's load, a `let`'s), is refused "`(select m t)`: `m` is
 not bound here", where `(select m t)` is read; a typed part of a

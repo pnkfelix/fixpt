@@ -691,6 +691,7 @@ questions, answered". What I decided within them:
     here, that FX-26's checker could not tell an abstract effect from a
     type, was wrong: no abstract component is an effect in either.)
     Carrying them is the next step, with a program that reaches the path.
+    (Superseded: 117.)
 
 108. **A `moduleof`'s `(desc t T)` has no kind in its shape**, though `T`
     may say it (`int`, a `dlambda`): its kind is the checker's to infer;
@@ -748,3 +749,28 @@ end the compilers' machines stage with, ahead of the description kinds
 116. **Supersedes `CLAUDES_CHOICES.md`'s "Text, as `stage` there"
     (2026-10-31)** for `stage`: facts now go with staged code; a
     session's steps still go as text, with none (§346).
+
+## Description kinds in shapes made from checked types (TODO.md §341, C's rest; 2026-12-12)
+
+The user's: "You can do it next, that's fine", of carrying description
+kinds in shapes made from checked types, in both checkers, with a program
+that reaches the path (staging's `%stage-type`). Rebased onto the
+evaluator's stage change, so `fx-ast-eval` runs it too.
+
+117. **Shapes from checked types carry kinds** (superseding 107): an
+    abstract component's from its description variable's kind (Rust
+    `dvar_kind_known`; FX-26 `k-dvar-kind`), a type's or an effect's, or a
+    constructor's `(=> (k …) r)`; a region's, a place's, a size's or a
+    convention's none, as an alias of it has no form to be written in.
+    Untested, and unreachable for now: both checkers refuse an abstract
+    component of any kind but a type or a constructor (tried: `(abs r
+    region)`), so an effect's is unreachable too.
+118. **A constructor's parameters are named `%p0`, `%p1`, …**: the
+    checker keeps an abstract constructor's kind, not its binder's
+    parameter names, and the alias `(define-type (%ft:f (p k) …) (f p
+    …))` needs names; `%` names no program writes, so none is captured.
+    Rather than keeping the written names in the checker's types.
+119. **A defined description's kind is read off its `Lam`**: its own
+    parameters' names and kinds, and an effect's if its body is an
+    effect; anything else a type of no parameters. Rather than asking the
+    checker's kind inference, which the shapes' code does not reach.

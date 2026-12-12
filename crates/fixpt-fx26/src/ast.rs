@@ -1225,6 +1225,11 @@ impl Arena {
         }
     }
 
+    /// The most parameters an arrow kind made here has.
+    pub fn arrow_arity(&self) -> usize {
+        self.arrows.iter().map(|(p, _)| p.len()).max().unwrap_or(0)
+    }
+
     /// Description variable `v`'s kind.
     pub fn dvar_kind(&self, v: DVar) -> Kind {
         self.dvar_kinds[v.0 as usize]

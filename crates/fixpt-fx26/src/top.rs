@@ -1127,6 +1127,7 @@ impl Checker {
         // Each list's head read as expansion read it, a name a module
         // opened gives bound (`Withs::given`, `TODO.md` §341, 5).
         let given = top.then(|| self.given_globals(&form));
+        self.kind_words();
         let mut macros = std::mem::take(&mut self.macros);
         let was = std::mem::replace(&mut macros.withs.given, given);
         let prepared = macros.shapes_prepared(&mut self.interner);
@@ -1156,10 +1157,15 @@ impl Checker {
         match self.arena.get(self.arena.resolve(t)) {
             crate::ast::Ty::Module { abs, descs, vals } => Some(std::rc::Rc::new(Shape::Module {
                 vals: vals.iter().map(|(n, t)| (*n, self.type_shape(*t, depth + 1))).collect(),
-                // No description's kind, which a type has not as written
-                // (`shapes::DescKind`), and which the checker written in
-                // FX-26 has not of an abstract one's variable.
-                descs: abs.iter().map(|(n, _)| (*n, None, None)).chain(descs.iter().map(|(n, _)| (*n, None, None))).collect(),
+                // Each description's kind (`shapes::DescKind`): an abstract
+                // one's variable's, a `type` or a constructor `(=> (k …)
+                // type)`; a defined one's, its type's, a function's
+                // parameters its `Lam`'s.
+                descs: abs
+                    .iter()
+                    .map(|(n, v)| (*n, None, self.abs_kind(*v)))
+                    .chain(descs.iter().map(|(n, t)| (*n, None, self.desc_kind(*t))))
+                    .collect(),
                 macros: Vec::new(),
             })),
             crate::ast::Ty::Subr { params, result, .. } => {
@@ -1176,6 +1182,64 @@ impl Checker {
                 (!known.is_empty()).then(|| std::rc::Rc::new(Shape::Product(known)))
             }
             _ => None,
+        }
+    }
+
+    /// The names a description's kind is written with (`kind_form`), and
+    /// those a constructor's parameters are given (`abs_kind`), interned for
+    /// the shapes, which see the checker unchanging, to find.
+    fn kind_words(&mut self) {
+        for w in ["region", "place", "effect", "type", "data", "sendable", "flat", "size", "conv", "=>"] {
+            self.interner.intern(w);
+        }
+        for k in 0..self.arena.arrow_arity() {
+            self.interner.intern(&format!("%p{k}"));
+        }
+    }
+
+    /// Kind `k` as written, `type` or `(=> (type) type)`: of names
+    /// `kind_words` interned.
+    fn kind_form(&self, k: crate::ast::Kind) -> Option<crate::macros::shapes::KindForm> {
+        use crate::macros::shapes::KindForm;
+        if let Some((params, result)) = self.arena.arrow_parts(k) {
+            let ps = params.iter().map(|p| self.kind_form(*p)).collect::<Option<_>>()?;
+            let arrow = KindForm::Word(self.interner.get("=>")?);
+            return Some(KindForm::List(vec![arrow, KindForm::List(ps), self.kind_form(result)?].into()));
+        }
+        Some(KindForm::Word(self.interner.get(&self.show_kind(k))?))
+    }
+
+    /// The kind of an abstract description, of variable `v`: a type's, an
+    /// effect's, or a constructor's, its parameters named `%p0`, … (an
+    /// alias's own); none of a region's, a place's, a size's.
+    fn abs_kind(&self, v: crate::ast::DVar) -> Option<crate::macros::shapes::DescKind> {
+        use crate::ast::Kind;
+        let k = self.arena.dvar_kind_known(v)?;
+        let (params, result) = match self.arena.arrow_parts(k) {
+            Some((ps, r)) => (ps.to_vec(), r),
+            None => (Vec::new(), k),
+        };
+        let effect = match result {
+            Kind::Effect => true,
+            Kind::Type | Kind::Data | Kind::Sendable | Kind::Flat => false,
+            _ => return None,
+        };
+        let named = params.iter().enumerate().map(|(i, p)| Some((self.interner.get(&format!("%p{i}"))?, self.kind_form(*p)?)));
+        Some(crate::macros::shapes::DescKind { effect, params: named.collect::<Option<_>>()? })
+    }
+
+    /// The kind of a defined description, of type `t`: an effect's (a `Lam`
+    /// of none to an effect), a function's (a `Lam`'s, its parameters by
+    /// its own names), else a type's.
+    fn desc_kind(&self, t: TyId) -> Option<crate::macros::shapes::DescKind> {
+        use crate::ast::{Ty, D};
+        match self.arena.get(self.arena.resolve(t)) {
+            Ty::Lam { params, body } => {
+                let named = params.iter().map(|(v, k)| Some((self.arena.dvar_name(*v), self.kind_form(*k)?)));
+                let effect = matches!(body, D::Effect(_));
+                Some(crate::macros::shapes::DescKind { effect, params: named.collect::<Option<_>>()? })
+            }
+            _ => Some(crate::macros::shapes::DescKind { effect: false, params: std::rc::Rc::from([]) }),
         }
     }
 
@@ -1216,13 +1280,14 @@ impl Checker {
     /// The shapes of the globals form `s` writes, values and descriptions,
     /// as their checked types say (`type_shape`): what a walk of it reads
     /// of the modules it opens (`Withs::given`, `TODO.md` §341, 5).
-    fn given_globals(&self, s: &Syn) -> std::rc::Rc<fixpt_hash::HashMap<(Sym, crate::macros::Ns), std::rc::Rc<crate::macros::shapes::Shape>>> {
+    fn given_globals(&mut self, s: &Syn) -> std::rc::Rc<fixpt_hash::HashMap<(Sym, crate::macros::Ns), std::rc::Rc<crate::macros::shapes::Shape>>> {
         self.globals_shaped(s, true)
     }
 
     /// `given_globals`, of any form if not `opening`, else only of one that
     /// opens a module.
-    fn globals_shaped(&self, s: &Syn, opening: bool) -> std::rc::Rc<fixpt_hash::HashMap<(Sym, crate::macros::Ns), std::rc::Rc<crate::macros::shapes::Shape>>> {
+    fn globals_shaped(&mut self, s: &Syn, opening: bool) -> std::rc::Rc<fixpt_hash::HashMap<(Sym, crate::macros::Ns), std::rc::Rc<crate::macros::shapes::Shape>>> {
+        self.kind_words();
         fn names(s: &Syn, out: &mut fixpt_hash::HashSet<Sym>) {
             match s.view() {
                 crate::heap_syn::V::Symbol(n) => _ = out.insert(n),

@@ -124,6 +124,17 @@ fn staged_code_runs_with_what_its_checker_found() {
     }
 }
 
+/// Staged code's module macros name the stage module's descriptions, each
+/// with its kind, from the type it is checked as (`module-macro-kinds.fx`).
+#[test]
+fn staged_module_macros_name_the_modules_descriptions() {
+    let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "module-macro-kinds.fx")))).collect();
+    for (m, t) in runs {
+        let (status, out, err) = t.join().expect("ran");
+        assert_eq!((status, out.as_str()), (Some(0), "41\n3\n4\n5\n7\n8\n9\n"), "{m}: {err}");
+    }
+}
+
 /// A stage against a module whose type names the program's own generative
 /// types: the stage's checker makes each from the definition its rep
 /// carries (`TODO.md` §206); refused, by text, before.
