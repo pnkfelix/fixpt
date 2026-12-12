@@ -696,3 +696,55 @@ questions, answered". What I decided within them:
     may say it (`int`, a `dlambda`): its kind is the checker's to infer;
     an `(abs t k)`'s is written. Refused, with a test, rather than
     guessed from `T`'s form.
+
+## `stage` on the evaluator checked by a front end of its own (TODO.md §346; 2026-12-12)
+
+The user's, asked whether `fx-ast-eval`'s architecture was at fault: the
+evaluator ran staged code as its own parser read it again, after the Rust
+checker had checked the same text; agreed to move it onto the FX-26 front
+end the compilers' machines stage with, ahead of the description kinds
+(parked on a branch, to be rebased onto this).
+
+109. **The evaluator's stage front end is made in FX-26, lazily, through a
+    hook**: `front-end-entries`, where the evaluator is made, cannot name
+    `make-front-end`, which follows it (no forward reference at top
+    level, tried); so `eval-core.fx` is given an entry that calls what a
+    ref holds, set once by `make-eval-stage!` (after `make-front-end`),
+    which Rust calls at the first staging with the standard environment
+    (`stage.rs`'s `eval_stage_given`). Not Rust passing the checked trees
+    through a primitive: the standard environment's types cannot name the
+    checker's (`k-run`, `k-facts`), and the evaluator would take them on
+    trust. Typed in FX-26 from end to end: the entry's type,
+    `ev-stage-full`, is checked where the front end makes it.
+110. **The evaluator's effect grows by `checking`**: the checker's state
+    (`@t`, `@k`), what making a front end allocates, and the checker's
+    own escapes, `(goto @z)` and `(goto @y)`, which it catches but which no
+    type shows caught (a `prompt` masks no region a free variable names).
+    As `parses` and `reading` were added for the parser before.
+111. **Trees numbered past the other front end's**: the evaluator matches a
+    fact by its key alone (`ev-at-is?`), and in `path` mode a key is the
+    parser's count, each front end's its own; the stage front end's count
+    is set at least to the program's front end's before it parses, and
+    the program's moved past the stage's after (`stage-runs`, `walked`).
+    Found by `staged_code_sees_the_modules_included`: the program's own
+    forms after a staging took the staged code's facts. A first try,
+    reading each staging's text at places of its own, did nothing, places
+    being in no key; withdrawn. `digest`, `full` and `validate` run the
+    stage tests' probes alike.
+112. **`%stage-check` is now `%stage-wrap`** (and `stage_check`
+    `stage_wrap`), renamed in place in `PRIMITIVES`: it no longer checks,
+    only wraps the text, fills the rep's holes and lists the loads.
+113. **The `made` arm of the shared staging path is refused, not cast**,
+    where the evaluator's entry narrows it (`stage-runs`): one path for
+    both, compiled only when `run` is false, rather than two copies of
+    the read, parse and check.
+114. **The conductor's top-level entries are a file of their own**,
+    `conductor-entries.fx`, last of `FRONT_END_FILES`: the conductor was
+    67 lines past 1000. Moved whole, unchanged.
+115. **Rust's shaper gives a lambda's parameter the shape of a procedure
+    type known by name** (`%stage-type`'s), as FX-26's `param-of` did,
+    brought here from the parked description-kinds work so that a staged
+    module macro runs on `rs-scheme-vm` too, as the new test asks.
+116. **Supersedes `CLAUDES_CHOICES.md`'s "Text, as `stage` there"
+    (2026-10-31)** for `stage`: facts now go with staged code; a
+    session's steps still go as text, with none (§346).

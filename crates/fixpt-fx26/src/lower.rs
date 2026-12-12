@@ -245,7 +245,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("%macros:limit", "%fx26-macro-limit", true),
     ("type-at", "%fx26-type-at", true),
     ("%stage", "%fx26-stage", false),
-    ("%stage-check", "%fx26-stage-check", false),
+    ("%stage-wrap", "%fx26-stage-wrap", false),
     ("%reify-effect", "%fx26-reify-effect", false),
     ("%reify-region", "%fx26-reify-region", false),
     ("%reify-type", "%fx26-reify-type", false),

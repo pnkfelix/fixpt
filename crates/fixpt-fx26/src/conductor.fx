@@ -465,10 +465,6 @@
          (eval-prims ((load-input "fx26:eval-prims.fx") eval-values tables check-types))
          (eval-bloblets ((load-input "fx26:eval-bloblets.fx") eval-values
                          ((load-input "fx26:eval-data.fx") eval-values)))
-         (eval-core
-          ((load-input "fx26:eval-core.fx")
-           eval-values eval-prims eval-bloblets check-env check-resolve read-text-at
-           parse-program (lambda ((given loads-given)) (loaded-files! (step-loaded given)))))
          ;; The compiler's loop over a program's forms.
          (compile-programs
           ((load-input "fx26:compile-programs.fx")
@@ -606,12 +602,14 @@
             (sum failed (product (kind k) (message m) (start a) (end b)))))
          (clamp (lambda ((n int) (k int) (len int))
                   (let ((at (- n k))) (cond ((< at 0) 0) ((> at len) len) (else at)))))
-         (stage-check
-          (let* (;; The text checked, its trees `tops`.
+         (staged
+          (let* (;; The text checked, its trees `tops`: if `run`, what it
+                 ;; runs, and what the checker found of it, for the
+                 ;; evaluator; else compiled.
                  (checked
                   (lambda ((standard (listof syn acyclic)) (tops (listof top acyclic))
                            (k int) (len int) (native bool) (registers bool)
-                           (rep (bytevectorof @t)) (mode int))
+                           (rep (bytevectorof @t)) (mode int) (run bool))
                     (begin
                       ((with check-program check-lines!) #f)
                       ((with check-print-parts check-conv-native!) native)
@@ -623,12 +621,17 @@
                                  (fail (sum refused #u) m (clamp a k len) (clamp b k len)))
                                (k-done (t) (fail (sum refused #u) "not an expression" 0 len))
                                (k-ok (ls)
+                                 (if run
+                                  (sum ran (product (1 ((with check-program checked-tops)))
+                                                    (2 (get (with check-env k-extracts)))
+                                                    (3 (get (with check-env k-with-vals)))
+                                                    (4 (get (with check-env k-reshapes)))))
                                  (tagcase ((with compile-programs compile-checked)
                                            ((with check-program checked-tops))
                                            ((with check-env checked-extracts))
                                            (product (1 mode) (2 0) (3 nil)))
                                    (c-ok (w) (sum made w))
-                                   (c-err (m) (fail (sum refused #u) m 0 len)))))))
+                                   (c-err (m) (fail (sum refused #u) m 0 len))))))))
                         ;; The stage's bindings undone, the standard
                         ;; environment kept for the next (`check-staged`).
                         (begin ((with check-program check-staged-undo!)) out))))))
@@ -637,11 +640,11 @@
             ;; as a rep, which `whole` names `%stage-type`, if not empty
             ;; (`check-staged-program`). Read in no session's state but the
             ;; standard environment's (`begun`), with `rep` (`with-reps`),
-            ;; under its convention, by `mode` (`keys-in`).
-            (lambda ((standard (listof syn acyclic)) (whole string) (k int) (len int)
+            ;; under its convention, by `mode` (`keys-in`), at `at`.
+            (lambda ((standard (listof syn acyclic)) (whole string) (k0 int) (len int)
                      (native bool) (registers bool) (rep (bytevectorof @t)) (mode int)
-                     (given loads-given))
-              (let ((read (read-text-at whole 0)))
+                     (given loads-given) (at int) (run bool))
+              (let ((read (read-text-at whole at)) (k (+ at k0)))
                 (if (null? read)
                     (fail (sum unread #u) "the code is not one whole expression" 0 len)
                     (begin
@@ -657,7 +660,63 @@
                                  1))
                         (p-err (m a b)
                           (fail (sum malformed #u) m (clamp a k len) (clamp b k len)))
-                        (p-ok (tops) (checked standard tops k len native registers rep mode)))))))))
+                        (p-ok (tops)
+                          (checked standard tops k len native registers rep mode run)))))))))
+         (stage-check
+          (lambda ((standard (listof syn acyclic)) (whole string) (k int) (len int)
+                   (native bool) (registers bool) (rep (bytevectorof @t)) (mode int)
+                   (given loads-given))
+            (staged standard whole k len native registers rep mode given 0 #f)))
+         ;; And on the evaluator (`eval-core.fx`'s `ev-stage-run`), of a front
+         ;; end of its own: what the code runs, for it to run, read at `at`.
+         (eval-types (load-module "fx26:eval-types.fx"))
+         ;; Its trees numbered (`path`'s keys) from `walk`, past the other
+         ;; front end's, as one parser's go on (`parser-ids.fx`), so that no
+         ;; fact of theirs is taken for one of these; and how far, after.
+         (walked (with (with parser-top parser-ids-module) walked-total))
+         (stage-runs
+          (the (select eval-types ev-stage-full)
+               (lambda ((standard (listof syn acyclic)) (whole string) (k int) (len int) (at int)
+                        (rep (bytevectorof @t)) (given loads-given) (walk int))
+                 (begin
+                  (if (> walk (get walked)) (set walked walk) #u)
+                  ;; Not compiled when `run`: never `made`.
+                  (tagcase (staged standard whole k len #f #f rep 0 given at #t)
+                    (ran r (sum ran (product (1 (extract r 1)) (2 (extract r 2)) (3 (extract r 3))
+                                             (4 (extract r 4)) (5 (get walked)))))
+                    (failed f (sum failed f))
+                    (made w (fail (sum refused #u) "compiled" 0 0)))))))
+         ;; The evaluator's: that front end's entry, once made, given the
+         ;; standard environment (`eval-stage!`); none on a machine that
+         ;; does not stage.
+         (eval-stage (the (ref (listof (select eval-types ev-stage-entry) acyclic) @t) (new nil)))
+         ;; Given the standard environment and how to make that front end's
+         ;; entry (`make-eval-stage!`): made at the first staging, and kept.
+         (eval-stage!
+          (lambda ((standard (listof syn acyclic))
+                   (make (subr (select eval-types evals) () (select eval-types ev-stage-full))))
+            (let ((made (the (ref (listof (select eval-types ev-stage-full) acyclic) @t)
+                             (new nil))))
+              (set eval-stage
+                   (list (lambda ((whole string) (k int) (len int) (at int)
+                                  (rep (bytevectorof @t)) (given loads-given))
+                           (let* ((f (if (null? (get made))
+                                         (let ((f (make))) (begin (set made (list f)) f))
+                                         (car (get made))))
+                                  (out (f standard whole k len at rep given (get walked))))
+                             ;; This front end's numbers go on past that one's.
+                             (begin (tagcase out (ran r (set walked (extract r 5))) (else y #u))
+                                    out))))))))
+         (eval-core
+          ((load-input "fx26:eval-core.fx")
+           eval-values eval-prims eval-bloblets check-env check-resolve read-text-at
+           parse-program (lambda ((given loads-given)) (loaded-files! (step-loaded given)))
+           (lambda ((whole string) (k int) (len int) (at int) (rep (bytevectorof @t))
+                    (given loads-given))
+             (let ((h (get eval-stage)))
+               (if (null? h)
+                   (fail (sum refused #u) "this machine cannot stage code" 0 0)
+                   ((car h) whole k len at rep given))))))
          ;; A `.fasl`'s definition (`session.rs`'s `run_program_def`), its
          ;; text `whole`, which loads nothing, read by `mode` in the session's
          ;; state `s` (`keys-in`), parsed and checked as `check-more-typed`
@@ -909,92 +968,9 @@
              (k-err (with check-types k-err))
              (k-done (with check-types k-done))
              (stage-check stage-check)
+             (stage-runs stage-runs)
+             (eval-stage! eval-stage!)
              (session-compile session-compile)
              (session-step session-step))))
 ;;; The end of `front-end-entries`: `make-front-end`, made of its `let*`
 ;;; again, follows it in the front end (`lib.rs`'s `front_end`).
-
-;; A front end of its own for `stage`, whose checking leaves the
-;; program's alone: made when a program first stages code (`stage.rs`).
-(define make-stage-check (lambda () (extract (make-front-end) stage-check)))
-;; And one for each session on a machine that runs the compilers written in
-;; FX-26 (`sessions.rs`): its compiler, whose globals are the session's; how
-;; a global is made in it for the driver to fill (the session's module); and
-;; how a name's next definition keeps its global (one every use can take).
-(define make-session-compiler
-  (lambda ()
-    (let ((fe (make-front-end)))
-      (product (compile (extract fe session-compile)) (global (extract fe compile-new-global))
-               (keep (extract fe compile-keep-global!))
-               ;; And its checker (`sessions26.rs`): a step; whether re-runs wait; whether
-               ;; reading a global is an effect; a global's type and users; what the last
-               ;; step runs, by name (a session on the evaluator, which runs their texts).
-               (step (extract fe session-step)) (defer (extract fe check-defer-reruns!))
-               (globals-effects (extract fe check-globals-effects!))
-               (redefines (extract fe check-redefines)) (runs (extract fe checked-run-names))
-               ;; And a name's global, in a list, if it has one: what a phase-1
-               ;; namespace's definition made (`phase1.rs`); and the names a file's macro may name.
-               (cell (extract fe compile-global-cell)) (names (extract fe standard-names!))))))
-
-(define parse-program (extract front-end-entries parse-program))
-(define read-text-at (extract front-end-entries read-text-at))
-(define stale-fasl-answer (extract front-end-entries stale-fasl-answer))
-(define stale-fasl-policy! (extract front-end-entries stale-fasl-policy!))
-(define loaded-files! (extract front-end-entries loaded-files!))
-(define includes-given! (extract front-end-entries includes-given!))
-(define standard-names! (extract front-end-entries standard-names!))
-(define expansions-made (extract front-end-entries expansions-made))
-(define macro-source (extract front-end-entries macro-source))
-(define program-walked (extract front-end-entries program-walked))
-(define program-shaped (extract front-end-entries program-shaped))
-(define run-checked (extract front-end-entries run-checked))
-(define run-checked-more (extract front-end-entries run-checked-more))
-(define run-program (extract front-end-entries run-program))
-(define native-assemble (extract front-end-entries native-assemble))
-(define native-assemble-x64 (extract front-end-entries native-assemble-x64))
-(define native-assemble-x64-regs (extract front-end-entries native-assemble-x64-regs))
-(define native-adapter-x64 (extract front-end-entries native-adapter-x64))
-(define native-assemble-arm64-regs (extract front-end-entries native-assemble-arm64-regs))
-(define native-adapter-arm64 (extract front-end-entries native-adapter-arm64))
-(define native-compile-x64-proc (extract front-end-entries native-compile-x64-proc))
-(define native-compile-arm64-proc (extract front-end-entries native-compile-arm64-proc))
-(define compile-forget-globals! (extract front-end-entries compile-forget-globals!))
-(define compile-keep-global! (extract front-end-entries compile-keep-global!))
-(define compile-new-global (extract front-end-entries compile-new-global))
-(define compile-adopt-globals! (extract front-end-entries compile-adopt-globals!))
-(define compile-adopt-broken? (extract front-end-entries compile-adopt-broken?))
-(define compile-name-word! (extract front-end-entries compile-name-word!))
-(define compile-defining! (extract front-end-entries compile-defining!))
-(define compile-global-cell (extract front-end-entries compile-global-cell))
-(define compile-checked (extract front-end-entries compile-checked))
-(define compile-program (extract front-end-entries compile-program))
-(define compile-note-inline! (extract front-end-entries compile-note-inline!))
-(define compile-note-loaded! (extract front-end-entries compile-note-loaded!))
-(define compile-registers! (extract front-end-entries compile-registers!))
-(define compile-conv-native! (extract front-end-entries compile-conv-native!))
-(define check-defer-reruns! (extract front-end-entries check-defer-reruns!))
-(define checked-settings (extract front-end-entries checked-settings))
-(define check-hold-breaks! (extract front-end-entries check-hold-breaks!))
-(define check-lines! (extract front-end-entries check-lines!))
-(define check-more (extract front-end-entries check-more))
-(define check-more-typed (extract front-end-entries check-more-typed))
-(define check-text-typed (extract front-end-entries check-text-typed))
-(define import-types (extract front-end-entries import-types))
-(define check-program (extract front-end-entries check-program))
-(define check-macro-uses! (extract front-end-entries check-macro-uses!))
-(define keys-mirrored! (extract front-end-entries keys-mirrored!))
-(define check-global-shapes! (extract front-end-entries check-global-shapes!))
-(define checked-tops (extract front-end-entries checked-tops))
-(define checked-reps (extract front-end-entries checked-reps))
-(define checked-reps-again (extract front-end-entries checked-reps-again))
-(define check-conv-native! (extract front-end-entries check-conv-native!))
-(define check-globals-effects! (extract front-end-entries check-globals-effects!))
-(define check-built-in! (extract front-end-entries check-built-in!))
-(define check-syscalls! (extract front-end-entries check-syscalls!))
-(define checked-effects (extract front-end-entries checked-effects))
-(define checked-extracts (extract front-end-entries checked-extracts))
-(define checked-reshapes! (extract front-end-entries checked-reshapes!))
-(define checked-withs! (extract front-end-entries checked-withs!))
-(define k-ok (extract front-end-entries k-ok))
-(define k-err (extract front-end-entries k-err))
-(define k-done (extract front-end-entries k-done))

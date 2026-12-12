@@ -298,34 +298,58 @@ fn staged_loads(rt: &mut Runtime, whole: &str) -> Value {
 static STAGINGS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// `stage` on the evaluator written in FX-26 (`fx-ast-eval`), what
-/// `%fx26-stage-check` does with the code, written out, the names of the
+/// `%fx26-stage-wrap` does with the code, written out, the names of the
 /// variables its type names and their evidence (`given`), and what it is
-/// checked as, as a rep (`rep`, the checker's that checked the program, the
-/// FX-26 one's, which the Rust one's import takes:
-/// `docs/research/heap-types.md`, step 2), its holes filled by the
-/// evidence's reps: the code checked ([`checked`]), and the text that was,
-/// for the evaluator to parse and run, `(sum checked text)`; or the refusal.
-pub fn check_staged(rt: &mut Runtime, text: &str, given: &fixpt_runtime::evidence::Given, rep: Option<fixpt_reps::Rep>) -> Value {
+/// checked as, as a rep (`rep`, the checker's that checked the program),
+/// its holes filled by the evidence's reps: `(sum wrapped (product whole
+/// skip len rep loads))`, the code wrapped as every machine checks it, for
+/// the evaluator's own front end to check and the evaluator to run
+/// (`conductor.fx`'s `stage-runs`, as `stage-check` for the compilers); or
+/// the refusal. That front end is given the standard environment first,
+/// once (`make-eval-stage!`), and made at its first staging.
+pub fn wrap_staged(rt: &mut Runtime, text: &str, given: &fixpt_runtime::evidence::Given, rep: Option<fixpt_reps::Rep>) -> Value {
     let rep = rep.and_then(|r| if r.holes.is_empty() { Some(r) } else { given.filled(&r) });
     let Some(rep) = rep.map(|r| fixpt_reps::binary::encode(&r)) else { return no_rep(rt) };
-    let w = stage_wrapped(text);
-    match checked(rt, &w, &rep) {
-        Ok(_) => {
-            // The text, and the files it loads, for the evaluator's parser.
-            let given = staged_loads(rt, &w.whole);
-            let base = rt.heap.push_root(given);
-            let whole = rt.heap.make_string(&w.whole);
-            rt.heap.push_root(whole);
-            let (given, whole) = (rt.heap.root_at(base), rt.heap.root_at(base + 1));
-            let both = rt.heap.make_frozen(PRODUCT, &[whole, given]);
-            rt.heap.push_root(both);
-            let tag = rt.heap.intern("checked");
-            let both = rt.heap.root_at(base + 2);
-            rt.heap.pop_roots_to(base);
-            rt.heap.make_frozen(SUM, &[tag, both])
-        }
-        Err(refused) => refused,
+    if let Err(why) = eval_stage_given(rt) {
+        return fixpt_runtime::prim::stage_failed(rt, "refused", &why, 0, 0);
     }
+    let w = stage_wrapped(text);
+    let given = staged_loads(rt, &w.whole);
+    let base = rt.heap.push_root(given);
+    let whole = rt.heap.make_string(&w.whole);
+    rt.heap.push_root(whole);
+    let rep = rt.heap.make_bytevector(&rep);
+    rt.heap.push_root(rep);
+    let (given, whole, rep) = (rt.heap.root_at(base), rt.heap.root_at(base + 1), rt.heap.root_at(base + 2));
+    let all = rt.heap.make_frozen(PRODUCT, &[whole, Value::fixnum(w.skip), Value::fixnum(w.len), rep, given]);
+    rt.heap.push_root(all);
+    let tag = rt.heap.intern("wrapped");
+    let all = rt.heap.root_at(base + 3);
+    rt.heap.pop_roots_to(base);
+    rt.heap.make_frozen(SUM, &[tag, all])
+}
+
+/// The global that says the evaluator's front end was given the standard
+/// environment ([`eval_stage_given`]).
+const EVAL_GIVEN: &str = "fx26-stage:eval-given";
+/// The conductor's entry that gives it.
+const MAKE_EVAL: &str = "fx26-native:make-eval-stage!";
+
+/// The evaluator's `stage` front end given the standard environment as the
+/// front end read it (the session's [`settings`]), once; or why it cannot.
+fn eval_stage_given(rt: &mut Runtime) -> Result<(), String> {
+    if global(rt, EVAL_GIVEN).is_some() {
+        return Ok(());
+    }
+    let standard = standard(rt).ok_or("this machine cannot stage code")?;
+    let base = rt.heap.push_root(standard);
+    let make = global(rt, MAKE_EVAL);
+    let standard = rt.heap.root_at(base);
+    rt.heap.pop_roots_to(base);
+    let make = make.ok_or("this machine cannot stage code: its front end is not compiled")?;
+    fixpt_runtime::prim::call_front_end(rt, make, &[standard])?;
+    set_global(rt, EVAL_GIVEN, Value::TRUE);
+    Ok(())
 }
 
 /// `w` checked by a checker written in Rust of the standard environment

@@ -178,7 +178,7 @@ impl Shape {
     }
 
     /// Its `k`th parameter's shape, if it is a function's.
-    fn param(&self, k: usize) -> Option<Rc<Shape>> {
+    pub(crate) fn param(&self, k: usize) -> Option<Rc<Shape>> {
         match self {
             Shape::Fun { params, .. } => params.get(k).cloned().flatten(),
             _ => None,
@@ -1371,7 +1371,13 @@ impl Aligner<'_> {
         if opened.is_empty() {
             return out;
         }
-        let global = |n: Sym, ns: Ns, k: Option<usize>| if k.is_none() { globals.get(&(n, ns)).cloned() } else { None };
+        // A parameter's of a procedure type the checker has by name (a
+        // stage's wrapping's `%stage-type`): its shape's, as the FX-26
+        // shaper's `param-of`.
+        let global = |n: Sym, ns: Ns, k: Option<usize>| match k {
+            None => globals.get(&(n, ns)).cloned(),
+            Some(k) => globals.get(&(n, ns)).and_then(|s| s.param(k)),
+        };
         let shapes = &self.m.withs.shapes;
         let mut c = Shaper::new(self, found, &shapes.top, &shapes.files, shapes.dir.as_deref(), Some(&global));
         for m in opened {

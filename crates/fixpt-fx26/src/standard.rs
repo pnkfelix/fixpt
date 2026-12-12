@@ -293,9 +293,10 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // builds. Checked at each call, where `m`'s type is a module's
     // (`made_staged`): each checker gives the compilers `m`'s type, `E` and
     // `R`, printed, to give the checker that runs with `text`.
-    // On the evaluator written in FX-26, which runs what it is given:
-    // `stage`'s code checked by the checker written in Rust, the text as
-    // checked or why not (`stage.rs`'s `check_staged`).
+    // On the evaluator written in FX-26, which checks and runs it itself:
+    // `stage`'s code wrapped, the type it is checked as, as a rep, its
+    // holes filled, and the files it loads; or why not (`stage.rs`'s
+    // `wrap_staged`).
     // Evidence of an effect, a region and a type (`docs/research/eval.md`,
     // "Evidence"): the forms `reify-effect`, `reify-region` and
     // `reify-type`, each called with the evidence `given` it, a product,
@@ -314,11 +315,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // empty if none.
     ("%reify-rep", "(poly ((r region)) (subr (maxeff (alloc r) (read r)) (string wcell string (listof (bytevectorof r) acyclic)) (bytevectorof r)))"),
     (
-        "%stage-check",
+        "%stage-wrap",
         concat!(
-            "(poly ((r region)) (subr (maxeff spin (io fs-read) (read r)) (string string wcell ",
-            "(listof (bytevectorof r) acyclic)) (sumof (checked (productof (1 string) ",
-            "(2 (listof (productof (1 int) (2 int) (3 string) (4 string) (5 string) (6 string)) acyclic)))) ",
+            "(poly ((r region) (o region)) (subr (maxeff spin (io fs-read) (read r) (alloc o)) (string string wcell ",
+            "(listof (bytevectorof r) acyclic)) (sumof (wrapped (productof (1 string) (2 int) (3 int) (4 (bytevectorof o)) ",
+            "(5 (listof (productof (1 int) (2 int) (3 string) (4 string) (5 string) (6 string)) acyclic)))) ",
             "(failed stage-failure))))",
         ),
     ),

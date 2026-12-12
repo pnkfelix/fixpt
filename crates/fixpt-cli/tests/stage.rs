@@ -113,6 +113,17 @@ fn a_stage_leaves_nothing_bound_for_the_next() {
     }
 }
 
+/// Staged code runs with what its checker found: a module's macro, and the
+/// modules `extend` and `include` reshape (`checked-facts.fx`).
+#[test]
+fn staged_code_runs_with_what_its_checker_found() {
+    let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "checked-facts.fx")))).collect();
+    for (m, t) in runs {
+        let (status, out, err) = t.join().expect("ran");
+        assert_eq!((status, out.as_str()), (Some(0), "41\n321\n321\n"), "{m}: {err}");
+    }
+}
+
 /// A stage against a module whose type names the program's own generative
 /// types: the stage's checker makes each from the definition its rep
 /// carries (`TODO.md` §206); refused, by text, before.

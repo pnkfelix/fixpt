@@ -340,7 +340,7 @@
       ((546) "%fx26-stage-lower") ((547) "%fx26-make-session") ((548) "%fx26-session-check")
       ((549) "%fx26-session-redefines") ((550) "%fx26-session-ready")
       ((551) "%fx26-session-committed!") ((552) "%fx26-session-lower")
-      ((553) "%fx26-session-commit-lower") ((554) "%fx26-stage-check")
+      ((553) "%fx26-session-commit-lower") ((554) "%fx26-stage-wrap")
       ((555) "%fx26-session-eval-check") ((556) "%fx26-session-eval-ready")
       ((557) "%fx26-reify-effect") ((558) "%fx26-reify-region") ((559) "%fx26-reify-type")
       ((560) "%fx26-reify-rep") ((561) "%fx26-evidence-bound") ((562) "%fx26-rep-of-nodes")

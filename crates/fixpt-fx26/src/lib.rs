@@ -614,8 +614,11 @@ pub const EVAL_CORE: &str = include_str!("eval-core.fx");
 pub const EVAL_TYPES: &str = include_str!("eval-types.fx");
 
 /// The conductor: the front end's modules made and linked (`TODO.md` §68).
-/// Last of [`FRONT_END_FILES`].
+/// Last but one of [`FRONT_END_FILES`].
 pub const CONDUCTOR: &str = include_str!("conductor.fx");
+/// Last of [`FRONT_END_FILES`]: what Rust calls of the front end, named at
+/// top level after [`CONDUCTOR`] and `make-front-end`.
+pub const CONDUCTOR_ENTRIES: &str = include_str!("conductor-entries.fx");
 
 /// The compiler from FX-26 to cellular words, written in FX-26.
 pub const COMPILER: &str = include_str!("compile.fx");
@@ -1132,9 +1135,10 @@ pub const STANDARD_MODULES: [(&str, &str); 5] = [
 /// The front end's files, by name, in the order [`front_end`] joins them;
 /// [`bootstrap_program`] puts `bootstrap.fx` after them. The module files
 /// built in, [`FRONT_END_MODULES`], are loaded by the first.
-pub const FRONT_END_FILES: [(&str, &str); 2] = [
+pub const FRONT_END_FILES: [(&str, &str); 3] = [
     ("reader.fx", READER),
     ("conductor.fx", CONDUCTOR),
+    ("conductor-entries.fx", CONDUCTOR_ENTRIES),
 ];
 
 /// Where character `at` of [`front_end`] (or of [`bootstrap_program`]) is, as

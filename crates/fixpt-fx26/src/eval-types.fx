@@ -38,11 +38,48 @@
 (hide (define eager-reader-types ((proj (load-module "fx26:eager-reader-types.fx") @s @e @m @c))))
 (import eager-reader-types (effect reading))
 
+;; And checking it, by a front end of its own (`conductor.fx`'s
+;; `eval-stage!`): the checker's state, its escapes (which it catches, not
+;; shown so: a `prompt` masks no region a free variable names), and what
+;; making that front end's modules allocates.
+(define-effect checking
+  (maxeff (read @t) (write @t) (alloc @t) (read @s) (write @s) (alloc @s) (alloc @e) (alloc @m)
+          (alloc @p) (read @k) (write @k) (alloc @k) (alloc @z) (alloc @y) (goto @z) (goto @y)))
+
 (define-effect runs
-  (maxeff stores (read @x) (write @x) (alloc @x) io-any scheduling parses reading (read @c)
-          (alloc @c) gensym flush))
+  (maxeff stores (read @x) (write @x) (alloc @x) io-any scheduling parses reading checking
+          (read @c) (alloc @c) gensym flush))
 
 (define-effect evals (maxeff runs (goto @x) (comefrom @x) spin))
+
+;; What that front end gives the evaluator: the code checked, as what it
+;; runs and what the checker found of it (as `run-checked-more` is given
+;; them), and how many trees its parser has numbered; or why not, placed.
+(hide (define check-resolve-types (load-module "fx26:check-resolve-types.fx")))
+(define-type ev-staged-out
+  (sumof (ran (productof (1 (listof (select check-resolve-types k-run) acyclic))
+                         (2 (select check-env-types k-facts))
+                         (3 (select check-env-types k-with-list))
+                         (4 (select check-env-types k-reshape-list))
+                         (5 int)))
+         (failed (productof (kind (sumof (unread unit) (malformed unit) (refused unit)
+                                         (stale unit)))
+                            (message string) (start int) (end int)))))
+;; The files staged code loads: where each load is, its file's base, why
+;; not read, its path, its text and its key (`stage.rs`'s `staged_loads`).
+(define-type ev-loads
+  (listof (productof (1 int) (2 int) (3 string) (4 string) (5 string) (6 string)) acyclic))
+;; Its entry, given the standard environment: the code wrapped, `whole`,
+;; the code `len` characters at `k` of it, read at `at`; the type it is
+;; checked as, as a rep; the files it loads, moved to `at`; and how many
+;; trees were numbered before, which its numbers go on from.
+(define-type ev-stage-full
+  (subr evals ((listof (select parser-types syn) acyclic) string int int int (bytevectorof @t)
+               ev-loads int)
+        ev-staged-out))
+;; And as the evaluator calls it, the standard environment given.
+(define-type ev-stage-entry
+  (subr evals (string int int int (bytevectorof @t) ev-loads) ev-staged-out))
 
 ;; A value: as itself, or an `other`, the one sum among them.
 (define-type val

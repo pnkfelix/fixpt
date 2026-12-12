@@ -276,8 +276,9 @@ And the Rust checker's paths: on `rs-scheme-vm` it exports what it notes
 (`Staged::rep`, the lowered code making the rep from its binary form in
 hex, `%fx26-rep-of-hex`), and its stage check imports the rep and binds
 `%stage-type` as the FX-26 one does; on `fx-ast-eval` the FX-26 checker's
-rep is given to `%stage-check` and imported by the Rust checker (the two
-checkers' reps are one, step 2). Every stage of the stage tests takes the
+rep, its holes filled by Rust (`%stage-wrap`), is imported by the
+evaluator's own stage front end, an FX-26 one (2026-12-12; before, by the
+Rust checker: the two checkers' reps are one, step 2). Every stage of the stage tests takes the
 rep on `rs-scheme-vm`, evidence's included; on `fx-ast-eval`, those given
 no evidence (the evaluator's `reify-…` makes text alone).
 

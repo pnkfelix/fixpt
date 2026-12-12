@@ -54,7 +54,7 @@ pub use error::{Outcome, Thrown};
 pub use num::N;
 pub use prim::{integer_value, low_64_bits, never_collects, EngineOp, PrimDef, PrimKind, PRIMITIVES};
 pub use print::{display_value, write_value};
-pub use runtime::{CallNative, MachineCode, NativeExit, PlaceCode, RunWord, Runtime, Sink, Sessions, Stage, StageCheck, StageLower};
+pub use runtime::{CallNative, MachineCode, NativeExit, PlaceCode, RunWord, Runtime, Sink, Sessions, Stage, StageLower, StageWrap};
 
 use fixpt_heap::Value;
 

@@ -23,7 +23,8 @@
        (eager-reader-types ((proj (load-module "fx26:eager-reader-types.fx") @s @e @m @c))))
   ;; What it is given: the evaluator's values and primitives, and the
   ;; checker's environment (`check-env.fx`) and resolution (`check-resolve.fx`).
-  ;; And the reader's and the parser's entries, for `stage` (`ev-stage`).
+  ;; The reader's and the parser's entries, for a session's steps; and
+  ;; `stage`'s front end, its own (`ev-stage-run`).
   (lambda ((values (select eval-types eval-values-sig))
            (prims (select eval-types eval-prims-sig))
            (bloblets (select eval-types eval-bloblets-sig))
@@ -34,13 +35,9 @@
            (parse (subr (select eval-types evals)
                         ((select parser-types keys) (listof (select parser-types syn) acyclic))
                         (select parser-types keyed)))
-           ;; The files the next parse's text loads, as `stage` gives them
-           ;; (`%stage-check`): where each load is, its file's base, why not
-           ;; read, its path, its text and its key.
-           (loads! (subr (select eval-types evals)
-                         ((listof (productof (1 int) (2 int) (3 string) (4 string) (5 string)
-                                             (6 string)) acyclic))
-                         unit)))
+           ;; The files the next parse's text loads (`ev-loads`).
+           (loads! (subr (select eval-types evals) ((select eval-types ev-loads)) unit))
+           (stage-front (select eval-types ev-stage-entry)))
     (module
 (hide (include eval-types) (include parser-types) (include check-env-types)
       (include check-resolve-types) (include check-types-types) (include check-subst-types)
@@ -68,10 +65,10 @@
 
 ;;; ------------------------------------------------------------------- stage
 ;; `stage` (`docs/research/eval.md`), which this runs itself: the code, a
-;; datum the program made, written out and checked by the checker written
-;; in Rust (`%stage-check`) against what the checker noted at it
-;; (`n-staged`); then read, parsed and run here, in no environment but the
-;; standard one, and the procedure it makes given the module (`ev-stage`).
+;; datum the program made, written out, checked by a front end of its own
+;; against what the checker noted at it (`n-staged`), and run here, in no
+;; environment but the standard one: the procedure it makes, given the
+;; module (`ev-stage`).
 
 ;; What the checker noted at the code at `a` `b` `k`: `fresh` or "" (a
 ;; `reify-region`'s of a region of its own), the names of the variables
@@ -155,16 +152,11 @@
 (define ev-stage-refused (->* (string) val)
   (lambda (m)
     (ev-stage-failure (product (kind (sum refused #u)) (message m) (start 0) (end 0)))))
-;; Where the code `stage` runs is read from: past any place of a program's,
-;; so that no fact of the program's is taken for one of it.
+;; Where the code `stage` runs is read: past any place of a program's.
 (define ev-stage-base int 1000000000000)
-;; The files staged code loads, as `%stage-check` gives them: where each
-;; load is, its file's base (0 if not read), why not, its path, text and key.
-(define-type ev-loads
-  (listof (productof (1 int) (2 int) (3 string) (4 string) (5 string) (6 string)) acyclic))
-;; Staged code's loads, each where the code is read, and each file read
-;; past it too (`ev-stage-base`): past every place of the program's own
-;; files, so that no fact of theirs is taken for one of these.
+;; Staged code's loads (`ev-loads`), each where the code is read, and each
+;; file read past it too (`ev-stage-base`): past every place of the
+;; program's own files.
 (define ev-moved-loads (->* (ev-loads) ev-loads)
   (lambda (ls)
     (if (null? ls)
@@ -508,9 +500,9 @@
       (ev-staged args e
                  (lambda ((m val) (text string) (ns string)
                           (gr (listof (bytevectorof @v) acyclic)) (rp wcell))
-                   (tagcase (%stage-check text ns rp gr)
+                   (tagcase ((proj %stage-wrap @v @t) text ns rp gr)
                      (failed f (ev-stage-failure f))
-                     (checked w (ev-stage-run (extract w 1) (extract w 2) m)))))))
+                     (wrapped w (ev-stage-run w m)))))))
   ;; A `reify-…`'s call, of the evidence it is given: what the checker
   ;; noted at it, the effect (or a region), or the type, given the evidence.
   (ev-reify (->* (bool (listof exp acyclic) env) val)
@@ -577,21 +569,29 @@
                      (ok d (tagcase d
                              (definition p (ev-sum2 'ok 'definition (the val (o-host p))))))
                      (failed f (ev-stage-failure f)))))))
-  ;; The code as checked, `w`, read, parsed and run in no environment but
-  ;; the standard one: the procedure of the module it makes, given `m`.
-  ;; The files it loads, `given`, read by the parse, their places moved to
-  ;; where it is read (`ev-moved-loads`); its forms run (`ev-stage-tops`).
-  (ev-stage-run (->* (string ev-loads val) val)
-    (lambda (w given m)
-      (let ((read (read-text w ev-stage-base)))
-        (if (null? read)
-            (ev-stage-refused "the code as checked does not read")
-            (let ((parsed (begin (loads! (ev-moved-loads given))
-                                 (let ((p (extract (parse ev-keys (car read)) 1)))
-                                   (begin (loads! nil) p)))))
-              (tagcase parsed
-                (p-err (msg a b) (ev-stage-refused msg))
-                (p-ok (tops) (ev-stage-tops (the vglobals (new nil)) (get ev-top) tops m))))))))
+  ;; The code wrapped, `w` (`stage.rs`'s `wrap_staged`), read, parsed and
+  ;; checked by `stage`'s own front end, as on the compilers' machines, its
+  ;; trees numbered past every other (`conductor.fx`'s `eval-stage!`); its
+  ;; forms run in no environment but the standard one (`ev-stage-tops`),
+  ;; with what the checker found of them, as `run-checked-more`'s are: the
+  ;; procedure of the module it makes, given `m`. Or the refusal, placed.
+  (ev-stage-run (->* ((productof (1 string) (2 int) (3 int) (4 (bytevectorof @t)) (5 ev-loads))
+                      val)
+                     val)
+    (lambda (w m)
+      (let ((whole (extract w 1)))
+        (tagcase (stage-front whole (extract w 2) (extract w 3) ev-stage-base (extract w 4)
+                              (ev-moved-loads (extract w 5)))
+          (failed f (ev-stage-failure f))
+          (ran r
+            (begin
+              (set ev-facts (append (extract r 2) (get ev-facts)))
+              (set ev-withs (append (extract r 3) (get ev-withs)))
+              (set ev-reshapes (append (extract r 4) (get ev-reshapes)))
+              (ev-stage-tops (the vglobals (new nil)) (get ev-top) (ev-run-tops (extract r 1))
+                             m)))))))
+  (ev-run-tops (->* ((listof k-run acyclic)) (listof top acyclic))
+    (lambda (rs) (if (null? rs) nil (cons (extract (car rs) 1) (ev-run-tops (cdr rs))))))
   ;; Staged code's forms run: the definitions before the code, its files'
   ;; modules' hidden globals, in globals `g` of its own, which the code, the
   ;; last, runs in, given `m`; `top` the top level again after each.

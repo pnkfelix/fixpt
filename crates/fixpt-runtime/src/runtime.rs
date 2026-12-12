@@ -72,9 +72,9 @@ pub struct Runtime {
     /// (`stage` lowered: `fixpt-fx26` installs it): a datum, or the
     /// refusal. None: it says it cannot.
     pub stage_lower: Option<StageLower>,
-    /// How `%fx26-stage-check` checks code a program gives, for the
-    /// evaluator written in FX-26 to run (`fixpt-fx26` installs it).
-    pub stage_check: Option<StageCheck>,
+    /// How `%fx26-stage-wrap` wraps code a program gives, for the
+    /// evaluator written in FX-26 to check and run (`fixpt-fx26` installs it).
+    pub stage_wrap: Option<StageWrap>,
     /// How sessions' primitives (`%fx26-session-…`) do what needs a
     /// checker (`fixpt-fx26` installs it): by the operation's name.
     pub sessions: Option<Sessions>,
@@ -146,7 +146,7 @@ pub type StageLower = fn(&mut Runtime, Value, Value) -> Result<Value, String>;
 /// How `stage` on the evaluator written in FX-26 checks code: of the
 /// module's type, the effect, the result type and the code, as text, the
 /// sum `(checked text)`, the code as checked, or `(failed why)`.
-pub type StageCheck = fn(&mut Runtime, &str, &crate::evidence::Given, Option<fixpt_reps::Rep>) -> Value;
+pub type StageWrap = fn(&mut Runtime, &str, &crate::evidence::Given, Option<fixpt_reps::Rep>) -> Value;
 /// A session's operation, by name, on its arguments: what the primitive
 /// gives, or why it could not try, which the program sees as a refusal.
 pub type Sessions = fn(&mut Runtime, &str, &[Value]) -> Result<Value, String>;
@@ -235,7 +235,7 @@ impl Runtime {
             type_at: None,
             stage: None,
             stage_lower: None,
-            stage_check: None,
+            stage_wrap: None,
             sessions: None,
             procedural: None,
             dump_heap: None,
@@ -334,7 +334,7 @@ impl Runtime {
             type_at: None,
             stage: None,
             stage_lower: None,
-            stage_check: None,
+            stage_wrap: None,
             sessions: None,
             procedural: None,
             dump_heap: None,

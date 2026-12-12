@@ -6614,7 +6614,7 @@ written in Rust, the native cellular machine and the direct machine honour
   value below the call stale if the run it starts collects.
 
 Nothing ensures the list is right, either: a primitive runs code through
-the runtime's hooks (`stage_check`, `stage_lower`, `sessions`,
+the runtime's hooks (`stage_wrap`, `stage_lower`, `sessions`,
 `run_word`, `call_native`, …), which no reading by name sees.
 
 The fix, by construction:
@@ -11479,3 +11479,21 @@ bound by a `let`, or `(define n (mk 9))`, every word verifies; so does the
 same frame written by hand. Since the frames (fb69f33c); found by §341's
 descriptions' test, which reaches the module through a `let` instead.
 Listed in `typed_cells.rs`'s `KNOWN_GAPS` until fixed.
+
+## 346. Sessions on the evaluator: checked by one front end, run as another parses them (found 2026-12-12; the user's, "should we consider a rewrite or refactor of the fx-ast-eval machine?")
+
+On `fx-ast-eval` a session's step is checked by the checker written in
+Rust (`sessions.rs`, "evaluated"), which hands back its forms as text; the
+evaluator parses them again with the program's front end's parser and no
+checker behind it, and runs that parse with no facts of it
+(`eval-core.fx`'s `ev-session-tops`). One text expanded twice, by two
+front ends, the one checked and the other run: what expansion takes from
+the checker (a module macro's shapes) and what running takes from it (a
+module reshaped by `extend` or `include`, a blobref's layout, an
+`identity-of`'s description) may differ or be missing. `stage` had the
+same seam and was moved onto a front end of its own (2026-12-12:
+`conductor.fx`'s `stage-runs`, choice 109). The compilers' machines check
+a session's steps with an FX-26 front end of the session's own
+(`sessions26.rs`, `session-step-of`); the evaluator's should run what that
+checks, its facts with it, as staged code now does. Then `fx-ast-eval`
+runs on FX-26 alone, as `rs-scheme-vm` does on Rust.

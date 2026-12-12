@@ -1200,7 +1200,10 @@ impl Checker {
             self.syn(|c| {
                 let mut macros = std::mem::take(&mut c.macros);
                 let mut interner = std::mem::take(&mut c.interner);
-                let global = |n: Sym, ns: crate::macros::Ns, k: Option<usize>| if k.is_none() { globals.get(&(n, ns)).cloned() } else { None };
+                let global = |n: Sym, ns: crate::macros::Ns, k: Option<usize>| match k {
+                    None => globals.get(&(n, ns)).cloned(),
+                    Some(k) => globals.get(&(n, ns)).and_then(|s| s.param(k)),
+                };
                 let was = macros.shapes_dir_set(c.base_dir.clone());
                 macros.shaped_ahead(f, Some(&global), &mut interner);
                 macros.shapes_dir_set(was);

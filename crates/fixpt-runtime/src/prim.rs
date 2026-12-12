@@ -3434,11 +3434,10 @@ prims! {
             Err(why) => stage_refused(rt, &why),
         })
     });
-    // `stage` on the evaluator written in FX-26 (`fx-ast-eval`): the
-    // module's type, the effect, the result type and the code, as text,
-    // checked by the checker written in Rust (the session installs it,
-    // `stage_check`): `(sum checked text)`, the code as checked, for the
-    // evaluator to parse and run; or `(sum failed why)`.
+    // `stage` on the evaluator written in FX-26 (`fx-ast-eval`): the code,
+    // as text, wrapped, with the type it is checked as and the files it
+    // loads (the session installs it, `stage_wrap`), for the evaluator's
+    // own front end to check and the evaluator to run; or `(sum failed why)`.
     // Sessions (`docs/research/eval.md`, "Sessions"): one made, of module
     // `a[0]`, a vector of it, the number of its state, kept by the checker's
     // side (`fixpt-fx26`'s `sessions.rs`), none yet, and that side's own
@@ -3464,12 +3463,12 @@ prims! {
     // The evaluator's `stage` (`fx-ast-eval`): its code as text, the names of
     // the variables its type names, what it is checked as, as a rep (or
     // `#f`), and the evidence's reps' binary forms.
-    "%fx26-stage-check", 4, Some(4), reenters!(|rt, a| {
+    "%fx26-stage-wrap", 4, Some(4), reenters!(|rt, a| {
         let text = get_string(rt, a[0])?;
         let given = crate::evidence::Given::of_bytes(rt, a[1], a[3]);
         let rep = fixpt_reps::heap::from_heap(&rt.heap, a[2], true).ok();
-        Ok(match rt.stage_check {
-            Some(check) => check(rt, &text, &given, rep),
+        Ok(match rt.stage_wrap {
+            Some(wrap) => wrap(rt, &text, &given, rep),
             None => stage_refused(rt, "this machine cannot stage code"),
         })
     });
