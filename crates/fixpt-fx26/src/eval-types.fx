@@ -56,12 +56,14 @@
 ;; runs and what the checker found of it (as `run-checked-more` is given
 ;; them), and how many trees its parser has numbered; or why not, placed.
 (hide (define check-resolve-types (load-module "fx26:check-resolve-types.fx")))
+(define-type ev-ran
+  (productof (1 (listof (select check-resolve-types k-run) acyclic))
+             (2 (select check-env-types k-facts))
+             (3 (select check-env-types k-with-list))
+             (4 (select check-env-types k-reshape-list))
+             (5 int)))
 (define-type ev-staged-out
-  (sumof (ran (productof (1 (listof (select check-resolve-types k-run) acyclic))
-                         (2 (select check-env-types k-facts))
-                         (3 (select check-env-types k-with-list))
-                         (4 (select check-env-types k-reshape-list))
-                         (5 int)))
+  (sumof (ran ev-ran)
          (failed (productof (kind (sumof (unread unit) (malformed unit) (refused unit)
                                          (stale unit)))
                             (message string) (start int) (end int)))))
@@ -80,6 +82,15 @@
 ;; And as the evaluator calls it, the standard environment given.
 (define-type ev-stage-entry
   (subr evals (string int int int (bytevectorof @t) ev-loads) ev-staged-out))
+;; A session's front end on the evaluator (`conductor.fx`'s `session-take`,
+;; `session-walk!`): what the steps it kept since last asked run, and what
+;; its checker found of them, taken; and how many trees were numbered
+;; elsewhere, which its numbers go on from.
+(define-type ev-session-take (subr evals () ev-ran))
+(define-type ev-session-walk (subr evals (int) unit))
+;; And as the evaluator asks for a session's, by its number
+;; (`ev-session-ran`): those, or why not.
+(define-type ev-session-entry (subr evals (int) ev-staged-out))
 
 ;; A value: as itself, or an `other`, the one sum among them.
 (define-type val

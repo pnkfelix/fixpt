@@ -27,9 +27,10 @@
 //!   given what the checker found (`rust_facts`); a commit compiles the
 //!   definition, and what runs again, as it is readied, into the procedure
 //!   the program then calls to run them;
-//! - **evaluated** (`fx-ast-eval`): each step's forms given back as text,
-//!   for the evaluator to run in the session's environment, which it keeps
-//!   (`eval-core.fx`'s `ev-session-…`), `m`'s as `stage-module`.
+//!
+//! On `fx-ast-eval` a session is always the checker written in FX-26's
+//! (`sessions26.rs`): the evaluator runs what that checker checked of each
+//! step, never a text read again (`TODO.md` §346).
 
 use crate::check::Checker;
 use crate::lower::Globals;
@@ -48,7 +49,7 @@ const PRODUCT: u8 = fixpt_heap::layout::kind("product");
 
 /// A session's state: its checker, the lowering's names of its globals,
 /// how many commits it has had, what defines `m`'s values' globals until
-/// the first step runs it first (as Scheme, lowered; as text, evaluated),
+/// the first step runs it first (as Scheme, lowered),
 /// the texts it has read, by file (tries among them), and the reading of
 /// the last its checker kept.
 struct State {
@@ -56,7 +57,6 @@ struct State {
     globals: Globals,
     generation: i64,
     seeds: Code,
-    seed_texts: Vec<String>,
     texts: HashMap<u32, String>,
     /// The session's state as its checker kept it (the standard
     /// environment's as it begins, `ids::standard_state`): the
@@ -84,7 +84,6 @@ impl State {
 enum Mode {
     Lowered,
     Compiled,
-    Evaluated,
 }
 
 thread_local! {
@@ -124,17 +123,17 @@ pub fn op(rt: &mut Runtime, op: &str, a: &[Value]) -> Result<Value, String> {
     let on26 = |rt: &mut Runtime| crate::sessions26::takes(rt, a[0]);
     let out = match op {
         "lower" => lower(rt, base, a[1], a[2]),
-        "eval-loads" => Ok(crate::sessions26::eval_loads(rt, base, &text(rt, a[1]))),
         "commit-lower" => commit_lower(rt, base, a[1], a[2]),
         "check" if on26(rt) => crate::sessions26::check(rt, base, a[1], a[2]),
         "check" => check(rt, base, a[1], a[2]),
         "eval-check" if crate::sessions26::takes(rt, a[0]) => crate::sessions26::eval_check(rt, base, &a[1..]),
-        "eval-check" => eval_check(rt, base, &a[1..]),
         "eval-ready" if rt.heap.obj_ref(a[0], S_INDEX).as_fixnum() <= -2 => {
             let decision = text(rt, a[2]);
             crate::sessions26::ready(rt, base, a[1], &decision, true)
         }
-        "eval-ready" => eval_ready(rt, base, a[1], a[2]),
+        // The evaluator's steps run as the checker written in FX-26 checked
+        // them; with no such checker here, none.
+        "eval-check" | "eval-ready" => Err("this machine cannot keep sessions: its front end is not compiled".to_string()),
         "ready" if rt.heap.obj_ref(a[0], S_INDEX).as_fixnum() <= -2 => {
             let decision = decided(rt, a[2]);
             crate::sessions26::ready(rt, base, a[1], &decision, false)
@@ -173,8 +172,7 @@ pub(crate) fn failed(rt: &mut Runtime, kind: &str, why: &str) -> Value {
 /// `stage-module`, and each of `m`'s values as a global of its name. Their
 /// Scheme runs before the first code given `eval` (`State::seeds`); or,
 /// compiled, a compiler is made for the session, `m` put in its global,
-/// and theirs compiled and run now; or, evaluated, their texts run before
-/// the first step's (`State::seed_texts`), the evaluator binding `m`.
+/// and theirs compiled and run now.
 fn seeded<T>(rt: &mut Runtime, base: usize, parts: &Parts, mode: Mode, f: impl FnOnce(&mut Runtime, &mut State) -> T) -> Result<T, String> {
     // Its types by rep, each named for the step (`stage::step_reps`;
     // `docs/research/heap-types.md`, step 6); its callers refuse a step
@@ -193,7 +191,7 @@ fn seeded<T>(rt: &mut Runtime, base: usize, parts: &Parts, mode: Mode, f: impl F
         // Reading a session's global is reading the session, which its
         // forms' types say (`(read r)`), not part of the code's `E`.
         checker.globals_effects = false;
-        let mut state = State { checker, globals: Globals::with_prefix(&format!("fx26-session-{i}:")), generation: 0, seeds: Code::default(), seed_texts: Vec::new(), texts: HashMap::default(), kept: crate::ids::standard_state() };
+        let mut state = State { checker, globals: Globals::with_prefix(&format!("fx26-session-{i}:")), generation: 0, seeds: Code::default(), texts: HashMap::default(), kept: crate::ids::standard_state() };
         let module = state.checker.interner.intern("stage-module");
         let depth = bind_step_names(&mut state.checker, reps.as_ref());
         let seed = define(&mut state, &format!("(define stage-module (the {mt} %fasl-value))"));
@@ -232,8 +230,6 @@ fn seeded<T>(rt: &mut Runtime, base: usize, parts: &Parts, mode: Mode, f: impl F
             let text = &state.texts[&file.0];
             if compiled {
                 made.push((text.clone(), FormFacts::of(&state.checker, &[&top], file, text, true)));
-            } else if mode == Mode::Evaluated {
-                state.seed_texts.push(text.clone());
             } else {
                 let code = crate::session::lower_top(&state.checker, &mut state.globals, &top);
                 state.seeds.extend(code);
@@ -639,7 +635,7 @@ fn committed<T>(
     d: Value,
     decision: &str,
     mut then: impl FnMut(&Checker, &mut Globals, &str, FileId, &Top) -> T,
-) -> Result<(Vec<T>, Code, Vec<String>), (&'static str, String)> {
+) -> Result<(Vec<T>, Code), (&'static str, String)> {
     let s = rt.heap.root_at(base);
     if !is_pending(rt, d) || rt.heap.obj_ref(d, P_SESSION) != s {
         return Err(("stale", "this definition was checked against another session".to_string()));
@@ -667,7 +663,7 @@ fn committed<T>(
         let done = done?;
         state.keep(&settings, &form);
         let mut made = Vec::new();
-        let State { checker, globals, generation, seeds, seed_texts, texts, .. } = state;
+        let State { checker, globals, generation, seeds, texts, .. } = state;
         for (top, _) in done.hoisted.iter().chain(&done.run) {
             let exp = match top {
                 Top::Define { exp, .. } | Top::Exp(crate::check::Checked { exp, .. }) => Some(*exp),
@@ -680,7 +676,7 @@ fn committed<T>(
             made.push(then(checker, globals, text, file, top));
         }
         *generation += 1;
-        Ok((made, std::mem::take(seeds), std::mem::take(seed_texts)))
+        Ok((made, std::mem::take(seeds)))
     });
     match done {
         None => Err(("stale", "this definition was checked against a session with no state".to_string())),
@@ -698,7 +694,7 @@ fn committed<T>(
 fn commit_lower(rt: &mut Runtime, base: usize, d: Value, decision: Value) -> Result<Value, String> {
     let decision = decided(rt, decision);
     match committed(rt, base, d, &decision, |c, g, _, _, top| crate::session::lower_top(c, g, top)) {
-        Ok((made, mut code, _)) => {
+        Ok((made, mut code)) => {
             for c in made {
                 code.extend(c);
             }
@@ -717,7 +713,7 @@ fn ready(rt: &mut Runtime, base: usize, d: Value, decision: Value) -> Result<Val
     let decision = decided(rt, decision);
     let made = committed(rt, base, d, &decision, |c, _, text, file, top| (text.to_string(), FormFacts::of(c, &[top], file, text, true), keeps(c, top)));
     let made = match made {
-        Ok((made, _, _)) => made,
+        Ok((made, _)) => made,
         Err((kind, why)) => return Ok(failed(rt, kind, &why)),
     };
     let (mut whole, mut all) = (String::new(), FormFacts::none());
@@ -751,84 +747,6 @@ fn keeps(c: &Checker, top: &Top) -> Vec<String> {
         Top::DefineRec { bindings, assigns: true } => bindings.iter().map(|(n, _, _)| c.interner.name(*n).to_string()).collect(),
         _ => Vec::new(),
     }
-}
-
-/// Evaluated, what `%fx26-session-eval-check` does with the session at
-/// `base`, the code as text, the names of the variables its type names,
-/// that type as a rep and the evidence's reps' binary forms (`a`): an
-/// expression, `(sum run texts)`, the forms to run, the
-/// last's value the procedure that evaluates it; a definition, pending;
-/// or the refusal.
-fn eval_check(rt: &mut Runtime, base: usize, a: &[Value]) -> Result<Value, String> {
-    let text = self::text(rt, a[0]);
-    let given = fixpt_runtime::evidence::Given::of_bytes(rt, a[1], a[3]);
-    let parts = Parts { rep: crate::stage::given_rep(rt, a[2], &given) };
-    if !has_step_reps(&parts) {
-        return Ok(crate::stage::no_rep(rt));
-    }
-    let mut interner = std::mem::take(&mut rt.interner);
-    let read = fixpt_read::Reader::new(&text, FileId(0), fixpt_read::SyntaxProfile::FX91, &mut interner).read_all();
-    rt.interner = interner;
-    let code = match read.as_deref() {
-        Ok([one]) => fixpt_runtime::port::syntax_to_value(rt, one),
-        Ok(_) => return Ok(failed(rt, "unread", "the code is not one whole expression")),
-        Err(e) => return Ok(failed(rt, "unread", &e.message)),
-    };
-    if let Some(name) = syntax_name(rt, code) {
-        return syntax_pending(rt, base, &parts, &name, &text, Mode::Evaluated);
-    }
-    if is_definition(rt, code) {
-        return check_define(rt, base, &parts, code, &text, Mode::Evaluated);
-    }
-    let w = step_expression(&text);
-    let made = seeded(rt, base, &parts, Mode::Evaluated, |rt, state| {
-        tried(rt, state, &w, |_, _, _, _| ()).map(|()| {
-            let mut texts = std::mem::take(&mut state.seed_texts);
-            texts.push(w.whole.clone());
-            texts
-        })
-    })?;
-    match made {
-        Ok(texts) => {
-            let list = strings(rt, texts.iter().map(|t| (t.as_str(), None)));
-            Ok(sum(rt, "run", list))
-        }
-        Err(refused) => Ok(refused),
-    }
-}
-
-/// `texts` as a list of strings; each given a flag, of the product of it
-/// and its flag.
-pub(crate) fn strings<'a>(rt: &mut Runtime, texts: impl DoubleEndedIterator<Item = (&'a str, Option<bool>)>) -> Value {
-    let base = rt.heap.push_root(Value::NULL);
-    for (t, flag) in texts.rev() {
-        let mut v = rt.heap.make_string(t);
-        if let Some(flag) = flag {
-            v = rt.heap.make_frozen(PRODUCT, &[v, Value::boolean(flag)]);
-        }
-        let rest = rt.heap.root_at(base);
-        let list = rt.heap.cons(v, rest);
-        rt.heap.set_root_at(base, list);
-    }
-    let list = rt.heap.root_at(base);
-    rt.heap.pop_roots_to(base);
-    list
-}
-
-/// Evaluated, `%session-ready`'s work: `d` committed as `decision` (its
-/// tag, as text) says; then `(sum run forms)`, each form's text and
-/// whether it keeps its globals, for the evaluator to run in the session;
-/// or the refusal.
-fn eval_ready(rt: &mut Runtime, base: usize, d: Value, decision: Value) -> Result<Value, String> {
-    let decision = text(rt, decision);
-    let made = committed(rt, base, d, &decision, |c, _, text, _, top| (text.to_string(), !keeps(c, top).is_empty()));
-    let (made, _, seeds) = match made {
-        Ok(m) => m,
-        Err((kind, why)) => return Ok(failed(rt, kind, &why)),
-    };
-    let forms: Vec<(String, bool)> = seeds.into_iter().map(|t| (t, false)).chain(made).collect();
-    let list = strings(rt, forms.iter().map(|(t, k)| (t.as_str(), Some(*k))));
-    Ok(sum(rt, "run", list))
 }
 
 /// The session at `base`'s compiler, made at its first use (its third

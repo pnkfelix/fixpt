@@ -262,7 +262,6 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("%stage-eval-directory!", "%fx26-stage-directory!", false),
     ("session-directory!", "%fx26-session-directory!", false),
     ("%session-eval-directory!", "%fx26-session-directory!", false),
-    ("%session-eval-loads", "%fx26-session-eval-loads", false),
     ("%session-check", "%fx26-session-check", false),
     ("session-redefines", "%fx26-session-redefines", false),
     ("%session-ready", "%fx26-session-ready", false),

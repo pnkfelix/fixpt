@@ -21,14 +21,21 @@
       (product (compile (extract fe session-compile)) (global (extract fe compile-new-global))
                (keep (extract fe compile-keep-global!))
                ;; And its checker (`sessions26.rs`): a step; whether re-runs wait; whether
-               ;; reading a global is an effect; a global's type and users; what the last
-               ;; step runs, by name (a session on the evaluator, which runs their texts).
+               ;; reading a global is an effect; a global's type and users; what the steps
+               ;; kept run, taken (a session on the evaluator, `eval-sessions.fx`).
                (step (extract fe session-step)) (defer (extract fe check-defer-reruns!))
                (globals-effects (extract fe check-globals-effects!))
-               (redefines (extract fe check-redefines)) (runs (extract fe checked-run-names))
+               (redefines (extract fe check-redefines)) (take (extract fe session-take))
                ;; And a name's global, in a list, if it has one: what a phase-1
                ;; namespace's definition made (`phase1.rs`); and the names a file's macro may name.
-               (cell (extract fe compile-global-cell)) (names (extract fe standard-names!))))))
+               (cell (extract fe compile-global-cell)) (names (extract fe standard-names!))
+               ;; And how far the program's front end has numbered trees, which its go past.
+               (walk (extract fe session-walk!))))))
+;; A session's front end on the evaluator, given by number, which it runs
+;; the steps of as that front end checked them (`eval-sessions.fx`); and
+;; told, before each step, how far this one has numbered trees.
+(define eval-session! (extract front-end-entries eval-session!))
+(define eval-session-sync! (extract front-end-entries eval-session-sync!))
 
 (define parse-program (extract front-end-entries parse-program))
 (define read-text-at (extract front-end-entries read-text-at))

@@ -3452,7 +3452,7 @@ prims! {
     // (`fixpt-fx26`'s `sessions26.rs`).
     "%fx26-make-session", 1, Some(1), simple!(|rt, a| {
         let n = SESSIONS_MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Ok(rt.heap.vector_from(&[a[0], Value::fixnum(-1), Value::FALSE, Value::FALSE, Value::FALSE, Value::NULL, Value::fixnum(n as i64), Value::NULL, Value::NULL, Value::NULL]))
+        Ok(rt.heap.vector_from(&[a[0], Value::fixnum(-1), Value::FALSE, Value::FALSE, Value::FALSE, Value::NULL, Value::fixnum(n as i64), Value::NULL]))
     });
     "%fx26-session-check", 3, Some(3), reenters!(|rt, a| session_op(rt, "check", a));
     "%fx26-session-redefines", 2, Some(2), reenters!(|rt, a| session_op(rt, "redefines", a));
@@ -3784,9 +3784,6 @@ prims! {
         rt.heap.obj_set(a[0], SESSION_DIR, s);
         Ok(Value::UNIT)
     });
-    // The evaluator's (`fx-ast-eval`): the files a session's text loads, for
-    // its parser, before it runs the text.
-    "%fx26-session-eval-loads", 2, Some(2), reenters!(|rt, a| session_op(rt, "eval-loads", a));
     // `(identity-of T)` (`TODO.md` §317): its operand, `T`'s keys'
     // description, a constant the checker put there, which `make-eqtable`
     // keeps (`crate::eqtable`).
@@ -4439,15 +4436,9 @@ fn byte_int_set(rt: &mut Runtime, bv: Value, k: Value, x: Value, code: i64) -> O
 pub const SESSION_DIR: usize = 4;
 pub const SESSION_MADE: usize = 5;
 pub const SESSION_NUMBER: usize = 6;
-/// The keys of the files whose modules the evaluator has made in it
-/// (`fx-ast-eval`, `%fx26-session-eval-loads`).
-pub const SESSION_EVAL_MADE: usize = 7;
-/// Its macros committed, each `(name . text)`, newest first: what the
-/// evaluator reads before each of its texts (`fx-ast-eval`).
-pub const SESSION_SYNTAX: usize = 8;
 /// Its definitions committed of a name by a load, `(define m (load-module
 /// "path"))`, each `(m . path)`: what an `import-with-syntax` of `m` reads.
-pub const SESSION_LOADS: usize = 9;
+pub const SESSION_LOADS: usize = 7;
 
 /// How many sessions have been made, each its number.
 static SESSIONS_MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

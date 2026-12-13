@@ -674,6 +674,11 @@
          ;; front end's, as one parser's go on (`parser-ids.fx`), so that no
          ;; fact of theirs is taken for one of these; and how far, after.
          (walked (with (with parser-top parser-ids-module) walked-total))
+         ;; A session's steps on the evaluator, checked by its front end and
+         ;; run by the evaluator (`eval-sessions.fx`), numbered past this one.
+         (eval-sessions
+          ((load-input "fx26:eval-sessions.fx")
+           (lambda () (get walked)) (lambda ((w int)) (if (> w (get walked)) (set walked w) #u))))
          (stage-runs
           (the (select eval-types ev-stage-full)
                (lambda ((standard (listof syn acyclic)) (whole string) (k int) (len int) (at int)
@@ -709,14 +714,14 @@
                                     out))))))))
          (eval-core
           ((load-input "fx26:eval-core.fx")
-           eval-values eval-prims eval-bloblets check-env check-resolve read-text-at
-           parse-program (lambda ((given loads-given)) (loaded-files! (step-loaded given)))
+           eval-values eval-prims eval-bloblets check-env check-resolve
            (lambda ((whole string) (k int) (len int) (at int) (rep (bytevectorof @t))
                     (given loads-given))
              (let ((h (get eval-stage)))
                (if (null? h)
                    (fail (sum refused #u) "this machine cannot stage code" 0 0)
-                   ((car h) whole k len at rep given))))))
+                   ((car h) whole k len at rep given))))
+           (with eval-sessions session-front)))
          ;; A `.fasl`'s definition (`session.rs`'s `run_program_def`), its
          ;; text `whole`, which loads nothing, read by `mode` in the session's
          ;; state `s` (`keys-in`), parsed and checked as `check-more-typed`
@@ -804,7 +809,13 @@
                               (begin
                                (set step-state r)
                                (if (not make)
-                                   (sum checked #u)
+                                   (begin
+                                    ((with eval-sessions eval-keep!)
+                                     ((with check-program checked-tops))
+                                     (get (with check-env k-extracts))
+                                     (get (with check-env k-with-vals))
+                                     (get (with check-env k-reshapes)))
+                                    (sum checked #u))
                                    (let ((runs ((with check-program checked-tops)))
                                          (facts ((with check-env checked-extracts))))
                                      (tagcase (if deferred
@@ -931,7 +942,6 @@
              (check-defer-reruns! (with check-program check-defer-reruns!))
              (checked-settings (with check-program checked-settings))
              (check-redefines (with check-program check-redefines))
-             (checked-run-names (with check-program checked-run-names))
              (checked-reps (with check-program checked-reps))
              (checked-reps-again (with check-program checked-reps-again))
              (check-hold-breaks! (with check-program check-hold-breaks!))
@@ -972,6 +982,10 @@
              (stage-runs stage-runs)
              (eval-stage! eval-stage!)
              (session-compile session-compile)
-             (session-step session-step))))
+             (session-step session-step)
+             (session-take (with eval-sessions session-take))
+             (session-walk! (with eval-sessions session-walk!))
+             (eval-session! (with eval-sessions eval-session!))
+             (eval-session-sync! (with eval-sessions eval-session-sync!)))))
 ;;; The end of `front-end-entries`: `make-front-end`, made of its `let*`
 ;;; again, follows it in the front end (`lib.rs`'s `front_end`).

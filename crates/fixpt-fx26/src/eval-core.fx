@@ -23,33 +23,20 @@
        (eager-reader-types ((proj (load-module "fx26:eager-reader-types.fx") @s @e @m @c))))
   ;; What it is given: the evaluator's values and primitives, and the
   ;; checker's environment (`check-env.fx`) and resolution (`check-resolve.fx`).
-  ;; The reader's and the parser's entries, for a session's steps; and
-  ;; `stage`'s front end, its own (`ev-stage-run`).
+  ;; `stage`'s front end, its own (`ev-stage-run`); and what a session's
+  ;; front end checked of its steps, by the session's number
+  ;; (`eval-sessions.fx`, `ev-session-ran`).
   (lambda ((values (select eval-types eval-values-sig))
            (prims (select eval-types eval-prims-sig))
            (bloblets (select eval-types eval-bloblets-sig))
            (env (select check-env-types check-env-sig))
            (resolve (select check-resolve-types check-resolve-sig))
-           (read-text (subr (select eval-types evals) (string int)
-                            (listof (listof (select parser-types syn) acyclic) acyclic)))
-           (parse (subr (select eval-types evals)
-                        ((select parser-types keys) (listof (select parser-types syn) acyclic))
-                        (select parser-types keyed)))
-           ;; The files the next parse's text loads (`ev-loads`).
-           (loads! (subr (select eval-types evals) ((select eval-types ev-loads)) unit))
-           (stage-front (select eval-types ev-stage-entry)))
+           (stage-front (select eval-types ev-stage-entry))
+           (session-front (select eval-types ev-session-entry)))
     (module
 (hide (include eval-types) (include parser-types) (include check-env-types)
       (include check-resolve-types) (include check-types-types) (include check-subst-types)
       (include eager-reader-types))
-;; What the code read here (`stage`'s, a session's forms) is numbered by
-;; (`parser-types.fx`'s `keys`): in `path`, by the parser's count, which
-;; the program's own forms were numbered by too, so that no fact of the
-;; program's, which it runs among (`ev-withs`, `ev-facts`), is taken for
-;; one of it. In no session's state, 0, under no switches: in the other
-;; modes, its forms' readings are not a program's, whose switches name a
-;; convention.
-(define ev-keys keys (product (1 0) (2 0) (3 "")))
 ;; What it uses of the modules it is given.
 (import values apply-val apply1 ev-poll as-bool as-fields as-other as-str as-tag efail
         efail-expected ev-eq? eval-tag show-val the-unit ev-intern ev-datum-val ev-zero-list?)
@@ -565,7 +552,8 @@
                  (lambda ((s val) (text string) (ns string)
                           (gr (listof (bytevectorof @v) acyclic)) (rp wcell))
                    (tagcase (%session-eval-check (ev-host s) text ns rp gr)
-                     (run ts (ev-sum2 'ok 'expression (ev-session-run s ts)))
+                     (run n (ev-session-ran s n (lambda ((go ev-go))
+                                                  (ev-sum2 'ok 'expression (go)))))
                      (ok d (tagcase d
                              (definition p (ev-sum2 'ok 'definition (the val (o-host p))))))
                      (failed f (ev-stage-failure f)))))))
@@ -818,10 +806,10 @@
 
 ;;; ---------------------------------------------------------------- sessions
 ;; Sessions (`docs/research/eval.md`, "Sessions"), kept here: a session,
-;; and a pending definition, are the runtime's, which the checker written
-;; in Rust keeps the state of (`sessions.rs`, "evaluated"), given here as
-;; arrays never looked in; a session's globals beside it, the module's
-;; `stage-module`.
+;; and a pending definition, are the runtime's, whose state is a front end
+;; of the session's own (`sessions26.rs`), given here as arrays never looked
+;; in; a session's globals beside it, the module's `stage-module`. What
+;; each step runs is what that front end checked (`ev-session-ran`).
 (define ev-sessions (ref (listof (pairof val vglobals @v) @v) @v) (new nil))
 
 ;; Session `s`'s globals.
@@ -843,55 +831,35 @@
 (define ev-sum2 (->* (symbol symbol val) val)
   (lambda (t1 t2 v) (the val (o-sum t1 (the val (o-sum t2 v))))))
 
-;; A session's form, as text, read and parsed, given the files it loads
-;; (`%session-eval-loads`): its forms, the definitions of those files'
-;; modules' hidden globals before it, if it makes them.
-(define ev-session-tops (->* (val string) (listof top acyclic))
-  (lambda (s w)
-    (let ((read (read-text w ev-stage-base)))
-      (if (null? read)
-          (efail "a session's form does not read")
-          (let ((parsed (begin (loads! (ev-moved-loads (%session-eval-loads (ev-host s) w)))
-                               (let ((p (extract (parse ev-keys (car read)) 1)))
-                                 (begin (loads! nil) p)))))
-            (tagcase parsed
-              (p-err (msg a b) (efail msg))
-              (p-ok (tops) (if (null? tops) (efail "a session's form is no form") tops))))))))
-
-;; Forms `ts` run in session `s`, each in turn: the last's value.
-(define ev-session-run (->* (val (listof string acyclic)) val)
-  (lambda (s ts)
-    (let ((g (ev-session-globals s)))
-      (letrec ((go (subr (maxeff evals spin) ((listof string acyclic) val) val)
-                 (lambda (ts last)
-                   (if (null? ts)
-                       last
-                       (go (cdr ts) (ev-session-each g (ev-session-tops s (car ts)) last))))))
-        (go ts the-unit)))))
-;; Forms `ts` run in globals `g`, each in turn: the last's value, or `last`.
-(define ev-session-each (->* (vglobals (listof top acyclic) val) val)
-  (lambda (g ts last)
-    (if (null? ts)
+;; What session `s`'s front end checked of the steps it kept since last
+;; asked (session `n`'s, `eval-sessions.fx`), taken now: what the checker
+;; found of them beside what it found of every form before (a closure made
+;; before may run now), as `run-checked-more` keeps them; and `k` of what
+;; runs them in the session's globals, each in turn, those that assign
+;; keeping their globals' cells, the last expression's value (`ev-runs-in`):
+;; `session-check`'s, at once; a commit's, when the program calls `go`.
+(define-type ev-go (subr (maxeff evals spin) () val))
+(define ev-session-ran (->* (val int (subr (maxeff evals spin) (ev-go) val)) val)
+  (lambda (s n k)
+    (tagcase (session-front n)
+      (failed f (ev-stage-failure f))
+      (ran r
+        (let ((g (ev-session-globals s)) (runs (extract r 1)))
+          (begin
+            (set ev-facts (append (extract r 2) (get ev-facts)))
+            (set ev-withs (append (extract r 3) (get ev-withs)))
+            (set ev-reshapes (append (extract r 4) (get ev-reshapes)))
+            (k (lambda () (ev-runs-in g runs the-unit)))))))))
+;; Runs `rs` in globals `g`, each in turn, as `eval-runs` runs a program's:
+;; the last expression's value, or `last`.
+(define ev-runs-in (->* (vglobals (listof k-run acyclic) val) val)
+  (lambda (g rs last)
+    (if (null? rs)
         last
-        (let ((t (car ts))) (ev-session-each g (cdr ts) (ev-last t (eval-top-in g t) last))))))
-
-;; A commit's forms run in session `s`, each in turn, those that assign
-;; keeping their globals' cells.
-(define ev-session-commit (->* (val (listof (productof (text string) (keeps bool)) acyclic)) val)
-  (lambda (s fs)
-    (let ((g (ev-session-globals s)))
-      (letrec ((go (subr (maxeff evals spin) ((listof (productof (text string) (keeps bool))
-                                                       acyclic))
-                         val)
-                 (lambda (fs)
-                   (if (null? fs)
-                       the-unit
-                       (let* ((ts (ev-session-tops s (extract (car fs) text)))
-                              (t (car (reverse ts))))
-                         (begin (if (extract (car fs) keeps) (ev-keep-names t) #u)
-                                (ev-session-each g ts the-unit)
-                                (go (cdr fs))))))))
-        (go fs)))))
+        (let* ((r (car rs))
+               (kept (if (extract r 2) (ev-keep-names (extract r 1)) #u))
+               (v (eval-top-in g (extract r 1))))
+          (ev-runs-in g (cdr rs) (ev-last (extract r 1) v last))))))
 
 ;; Strings `ns`, as the evaluator's list of them.
 (define ev-string-vals (->* ((listof string acyclic)) val)
@@ -942,8 +910,9 @@
                            (o-sum (t v) (symbol->string t))
                            (else y ""))))
                (tagcase (%session-eval-ready (ev-host s) (ev-host (car (cdr xs))) tag)
-                 (run fs (the val (o-sum 'go (the val (lambda ((ys vals))
-                                                       (ev-session-commit s fs))))))
+                 (run n (ev-session-ran s n (lambda ((go ev-go))
+                                              (the val (o-sum 'go (the val (lambda ((ys vals))
+                                                                             (go))))))))
                  (failed f (ev-stage-failure f))))))
     (prim! '%session-committed!
            (lambda (xs)

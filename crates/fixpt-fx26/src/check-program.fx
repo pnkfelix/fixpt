@@ -962,18 +962,6 @@
                                 (again ((with check-reps k-ty-rep) back)))
                            (cons (product (1 n) (2 r) (3 again)) (go (cdr xs))))))))
       (go (checked-reps)))))
-(define checked-run-names (->* () (listof (productof (1 string) (2 bool)) acyclic))
-  (lambda ()
-    (letrec ((go (subr kreads ((listof k-run acyclic))
-                       (listof (productof (1 string) (2 bool)) acyclic))
-                   (lambda (rs)
-                     (if (null? rs)
-                         nil
-                         (let ((ns (k-top-names (extract (car rs) 1))))
-                           (cons (product (1 (if (null? ns) "" (symbol->string (car ns))))
-                                          (2 (extract (car rs) 2)))
-                                 (go (cdr rs))))))))
-      (go (checked-tops)))))
 
 ;; For a driver (`session-redefines`): global `n`'s type now, printed whole
 ;; (no `define-type` named), and the definitions that use it, their names;

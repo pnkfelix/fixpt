@@ -608,6 +608,9 @@ pub const EVAL_PRIMS: &str = include_str!("eval-prims.fx");
 pub const EVAL_BLOBLETS: &str = include_str!("eval-bloblets.fx");
 pub const EVAL_DATA: &str = include_str!("eval-data.fx");
 pub const EVAL_CORE: &str = include_str!("eval-core.fx");
+/// `eval-sessions.fx`: a session's steps on the evaluator, checked by its
+/// own front end, run as that checker found them (`TODO.md` §346).
+pub const EVAL_SESSIONS: &str = include_str!("eval-sessions.fx");
 
 /// The evaluator's types and the signatures of its modules: a module file of
 /// no state (`TODO.md` §68).
@@ -871,7 +874,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 238] = [
+pub const FRONT_END_MODULES: [(&str, &str); 239] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -966,6 +969,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 238] = [
     ("eval-bloblets.fx", EVAL_BLOBLETS),
     ("eval-data.fx", EVAL_DATA),
     ("eval-core.fx", EVAL_CORE),
+    ("eval-sessions.fx", EVAL_SESSIONS),
     ("native-layout.fx", NATIVE_LAYOUT),
     ("native-arm64-regs-layout.fx", NATIVE_ARM64_REGS_LAYOUT),
     ("arm64.fx", ARM64),

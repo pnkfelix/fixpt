@@ -875,3 +875,32 @@ The user's "Okay §348".
     such a conversion has nothing to do there. Conversions to the native
     convention stay as they were.
 
+## Sessions on the evaluator (TODO.md §346; 2026-12-12)
+
+The user's "And after this, do §346, sessions on the evaluator".
+
+135. **The session's front end keeps what its steps run until the
+    evaluator takes them**, rather than Rust handing them back through
+    `%session-eval-check`: what a step runs and its facts are the front
+    end's own types, which the standard environment, where the primitive's
+    type is written, does not have. Taking them in FX-26 keeps them typed
+    end to end. Kept per step it keeps, taken all at once, so that what an
+    earlier step (`m`'s values, a load's modules) kept runs first.
+136. **The program's front end holds each session's front end by the
+    session's number**, given by Rust when it makes one, and tells it how
+    far it has numbered trees before each step (Rust calls
+    `eval-session-sync!`), taking the session's count back as the evaluator
+    takes its runs: the evaluator matches facts by key alone, as for
+    `stage` (choice 109's reason). By number rather than by the session
+    value, which the evaluator holds as an array it never looks in.
+137. **The Rust checker's evaluated mode removed, with the evaluator's
+    loads primitive and the session's fields only it used**, rather than
+    kept as a fallback: a fallback would keep the seam §346 is about. A
+    machine whose front end is not compiled cannot stage on the evaluator
+    either. The primitive went from the middle of `PRIMITIVES`, its number
+    only the layout's (blessed again) and `.fasl`s' (made by this build).
+138. **`eval-sessions.fx`, a module of its own**, which each front end
+    makes of how far its parser has numbered: the conductor was at its
+    1000 lines, and the evaluator's half and the session front end's half
+    of this one exchange are easier read together.
+

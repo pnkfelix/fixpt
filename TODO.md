@@ -11512,6 +11512,28 @@ a session's steps with an FX-26 front end of the session's own
 (`sessions26.rs`, `session-step-of`); the evaluator's should run what that
 checks, its facts with it, as staged code now does. Then `fx-ast-eval`
 runs on FX-26 alone, as `rs-scheme-vm` does on Rust.
+**Done (2026-12-12; the user's, "And after this, do §346"):** the
+session's own front end (the one the compilers' machines check with)
+checks each step on `fx-ast-eval` too, and keeps what each step it keeps
+and does not compile runs (`checked-tops`) with what its checker found
+(`eval-sessions.fx`'s `eval-keep!`); the evaluator takes them and runs
+them in the session's globals as `run-checked-more` runs a form's
+(`eval-core.fx`'s `ev-session-ran`, `ev-runs-in`), a commit's when the
+program calls `go`. `%session-eval-check` and `%session-eval-ready` give
+back only the session's number (`(sum run n)`); the program's front end
+holds each session's front end by number (`eval-session!`, given it by
+`sessions26.rs` when it makes it) and tells it, before each step, how far
+it has numbered trees (`eval-session-sync!`), so that no fact of one is
+taken for the other's, as `stage`'s front end does. Gone: the texts the
+evaluator read and parsed again (the seeds, the commit's re-run texts by
+name, a session's syntax read before each), the evaluator's loads for
+them (`%fx26-session-eval-loads`, the session's fields for it), and the
+Rust checker's evaluated mode (`sessions.rs`): `fx-ast-eval` keeps
+sessions on FX-26 alone, and refuses them where its front end is not
+compiled. Test: `stage/session-checked-facts.fx` (a module macro, `extend`
+in an expression and in a definition committed, used after: on the
+evaluator "unbound variable `a`" before; 41 321 defined 321 41 on every
+staging machine). docs/fx26.md; CLAUDE_CHOICES.md 135 to 138.
 
 ## 347. A runtime declares its own write barrier: the convention's `barrier` clause says only "cards" (high priority; Kayak's request, `docs/requests/fixpt-runtime-chosen-barrier.md` on their `main`, C815, 2026-12-12; the user's, 2026-12-12: "add this as a new high priority todo")
 

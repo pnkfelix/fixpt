@@ -117,7 +117,7 @@
       ((585) "%fx26-bytes-u8-ref")
       ((589) "%fx26-str-length")
       ((590) "%fx26-str-ref")
-      ((655) "%region-make-frozen")
+      ((654) "%region-make-frozen")
       (else ""))))
 
 ;; The number of the runtime primitive register code names `name`.
@@ -173,7 +173,7 @@
       (("%fx26-sub") 383)
       (("%fx26-int-less") 386)
       (("%fx26-int-eq") 387)
-      (("%region-make-frozen") 655)
+      (("%region-make-frozen") 654)
       (else -1))))
 
 ;; Whether runtime primitive `p` never collects (`fixpt_runtime::never_collects`).
@@ -432,13 +432,13 @@
       ((590) #t)  ; %fx26-str-ref
       ((592) #t)  ; %fx26-str=?
       ((593) #t)  ; %fx26-str<?
-      ((600) #t)  ; %fx26-equal?
-      ((601) #t)  ; %fx26-eqv-by?
-      ((604) #t)  ; %fx26-flatarray-ref-at
-      ((605) #t)  ; %fx26-flatarray-set-at!
-      ((625) #t)  ; %fx26-bytevector-int-ref-at
-      ((626) #t)  ; %fx26-bytevector-int-set-at!
-      ((627) #t)  ; %fx26-bytes-int-ref-at
+      ((599) #t)  ; %fx26-equal?
+      ((600) #t)  ; %fx26-eqv-by?
+      ((603) #t)  ; %fx26-flatarray-ref-at
+      ((604) #t)  ; %fx26-flatarray-set-at!
+      ((624) #t)  ; %fx26-bytevector-int-ref-at
+      ((625) #t)  ; %fx26-bytevector-int-set-at!
+      ((626) #t)  ; %fx26-bytes-int-ref-at
       (else #f))))
 
 ;; The `i`th kind shape test `name` takes a bloblet of (`shape_test`), or -1.

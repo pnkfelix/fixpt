@@ -15,7 +15,7 @@
 //! commit, into the procedure `go` calls), or tried and not kept (a
 //! pending definition, its type found).
 
-use crate::sessions::{failed, is_definition, is_pending, strings, sum, text};
+use crate::sessions::{failed, is_definition, is_pending, sum, text};
 use crate::stage::{staged_parts, Wrapped};
 use fixpt_heap::Value;
 use fixpt_runtime::Runtime;
@@ -24,23 +24,31 @@ const PRODUCT: u8 = fixpt_heap::layout::kind("product");
 const S_MODULE: usize = 0;
 const S_INDEX: usize = 1;
 const S_COMPILER: usize = 2;
-/// On the evaluator, what is run of the session as text: a pair of the
-/// texts that define `m`'s values, not yet run, and each definition
-/// committed, by name, its form's text, newest first.
-const S_TEXTS: usize = 3;
+/// Whether the session is the evaluator's (`fx-ast-eval`), `#t`: its front
+/// end given the program's (`eval-session!`), which runs what each step it
+/// keeps checked (`eval-sessions.fx`).
+const S_EVALUATED: usize = 3;
 
 /// The conductor's entry that makes a session's front end, and the fields
 /// of what it makes, from 1: a global made, a step, whether re-runs wait,
-/// whether reading a global is an effect, a global's type and users.
+/// whether reading a global is an effect, a global's type and users, what
+/// the steps it kept run (on the evaluator).
 const MAKE_COMPILER: &str = "fx26-native:make-session-compiler";
 const E_GLOBAL: usize = 2;
 const E_STEP: usize = 4;
 const E_DEFER: usize = 5;
 const E_GLOBALS_EFFECTS: usize = 6;
 const E_REDEFINES: usize = 7;
+const E_TAKE: usize = 8;
 /// The standard bindings' names, which a file's macro may name, given it.
 const E_NAMES: usize = 10;
-const E_RUNS: usize = 8;
+/// How far another front end has numbered trees, which its numbers go past.
+const E_WALK: usize = 11;
+/// The program's front end's entries for a session on the evaluator: one
+/// given the session's front end, by number; and one called before each of
+/// its steps (`eval-sessions.fx`).
+const EVAL_SESSION: &str = "fx26-native:eval-session!";
+const EVAL_SESSION_SYNC: &str = "fx26-native:eval-session-sync!";
 
 /// How `session-step` checks: the first step, checked alone; more, kept;
 /// tried, not kept.
@@ -133,9 +141,10 @@ fn set_generation(rt: &mut Runtime, base: usize, g: i64) {
 /// as an `import` names them, and its values each a global of its name,
 /// which the session's own may shadow.
 ///
-/// On the evaluator (`evaluated`), nothing is compiled: the texts of `m`'s
-/// values' definitions are kept, for the evaluator to run before the next
-/// step's (`S_TEXTS`).
+/// On the evaluator (`evaluated`), nothing is compiled: the session's
+/// front end is given the program's by the session's number, before its
+/// first step, and what each step it keeps runs is kept there for the
+/// evaluator to take (`eval-sessions.fx`), `m`'s values' definitions first.
 fn front_end(rt: &mut Runtime, base: usize, evaluated: bool) -> Result<Result<Value, Value>, String> {
     let s = rt.heap.root_at(base);
     let made = rt.heap.obj_ref(s, S_COMPILER);
@@ -146,6 +155,16 @@ fn front_end(rt: &mut Runtime, base: usize, evaluated: bool) -> Result<Result<Va
     let fe = fixpt_runtime::prim::call_front_end(rt, make, &[])?;
     let s = rt.heap.root_at(base);
     rt.heap.obj_set(s, S_COMPILER, fe);
+    if evaluated {
+        let given = crate::stage::global(rt, EVAL_SESSION).ok_or("this machine cannot keep sessions: its front end is not compiled")?;
+        let s = rt.heap.root_at(base);
+        let fe = rt.heap.obj_ref(s, S_COMPILER);
+        let n = rt.heap.obj_ref(s, fixpt_runtime::prim::SESSION_NUMBER);
+        let (take, walk) = (rt.heap.product_field(fe, E_TAKE), rt.heap.product_field(fe, E_WALK));
+        fixpt_runtime::prim::call_front_end(rt, given, &[n, take, walk])?;
+        let s = rt.heap.root_at(base);
+        rt.heap.obj_set(s, S_EVALUATED, Value::TRUE);
+    }
     call(rt, base, E_GLOBALS_EFFECTS, &[Value::FALSE])?;
     call(rt, base, E_DEFER, &[Value::TRUE])?;
     // So that a file a step imports macros from may name them, as a
@@ -178,12 +197,6 @@ fn front_end(rt: &mut Runtime, base: usize, evaluated: bool) -> Result<Result<Va
             Ok(_) => {}
             Err(refused) => return Ok(Err(refused)),
         }
-    }
-    if evaluated {
-        let seeds = crate::sessions::strings(rt, defines.iter().map(|t| (t.as_str(), None)));
-        let texts = rt.heap.cons(seeds, Value::NULL);
-        let s = rt.heap.root_at(base);
-        rt.heap.obj_set(s, S_TEXTS, texts);
     }
     set_generation(rt, base, 0);
     Ok(Ok(rt.heap.obj_ref(rt.heap.root_at(base), S_COMPILER)))
@@ -255,6 +268,19 @@ fn step_making(rt: &mut Runtime, base: usize, w: &Wrapped, how: i64, name: &str,
     let [standard, whole, name, rep, named] = [0, 1, 2, 3, 4].map(|i| rt.heap.root_at(mark + i));
     rt.heap.pop_roots_to(mark);
     let args = [standard, whole, Value::fixnum(w.skip), Value::fixnum(w.len), Value::fixnum(how), name, Value::boolean(made), Value::boolean(deferred), Value::boolean(native), Value::boolean(registers), rep, named, Value::fixnum(crate::ids::mode() as i64), given];
+    let mark = rt.heap.push_root(Value::NULL);
+    for a in args {
+        rt.heap.push_root(a);
+    }
+    // On the evaluator, its trees numbered past the program's front end's,
+    // whose facts the evaluator holds too.
+    if rt.heap.obj_ref(rt.heap.root_at(base), S_EVALUATED) == Value::TRUE {
+        let sync = crate::stage::global(rt, EVAL_SESSION_SYNC).ok_or("this machine cannot keep sessions: its front end is not compiled")?;
+        let n = rt.heap.obj_ref(rt.heap.root_at(base), fixpt_runtime::prim::SESSION_NUMBER);
+        fixpt_runtime::prim::call_front_end(rt, sync, &[n])?;
+    }
+    let args: Vec<Value> = (0..args.len()).map(|i| rt.heap.root_at(mark + 1 + i)).collect();
+    rt.heap.pop_roots_to(mark);
     let out = call(rt, base, E_STEP, &args)?;
     let tag = rt.heap.symbol_name(rt.heap.sum_tag(out));
     let payload = rt.heap.sum_payload(out);
@@ -275,29 +301,11 @@ fn step_making(rt: &mut Runtime, base: usize, w: &Wrapped, how: i64, name: &str,
 /// session has made in a step it kept given as made (base -1), so that
 /// every load of a path in the session is one module. And the keys read.
 fn step_loads(rt: &mut Runtime, base: usize, whole: &str) -> (Value, Vec<String>) {
-    step_loads_by(rt, base, whole, fixpt_runtime::prim::SESSION_MADE)
-}
 
-/// The evaluator's (`%fx26-session-eval-loads`): the files the text
-/// `whole` loads, as its parser takes them (`step_loads`), those it has run
-/// none of the session's texts to make given as read, and noted as made,
-/// as it runs the text next.
-pub(crate) fn eval_loads(rt: &mut Runtime, base: usize, whole: &str) -> Value {
-    let slot = fixpt_runtime::prim::SESSION_EVAL_MADE;
-    let (given, read) = step_loads_by(rt, base, whole, slot);
-    let at = rt.heap.push_root(given);
-    made_loads_in(rt, base, &read, slot);
-    let given = rt.heap.root_at(at);
-    rt.heap.pop_roots_to(at);
-    given
-}
-
-/// [`step_loads`], the session's made files those its field `slot` holds.
-fn step_loads_by(rt: &mut Runtime, base: usize, whole: &str, slot: usize) -> (Value, Vec<String>) {
-    use fixpt_runtime::prim::{SESSION_NUMBER, session_dir};
+    use fixpt_runtime::prim::{SESSION_MADE, SESSION_NUMBER, session_dir};
     let s = rt.heap.root_at(base);
     let n = rt.heap.obj_ref(s, SESSION_NUMBER).as_fixnum();
-    let made: Vec<String> = rt.heap.list_to_vec(rt.heap.obj_ref(s, slot)).unwrap_or_default().into_iter().map(|k| rt.heap.string_to_rust(k)).collect();
+    let made: Vec<String> = rt.heap.list_to_vec(rt.heap.obj_ref(s, SESSION_MADE)).unwrap_or_default().into_iter().map(|k| rt.heap.string_to_rust(k)).collect();
     let mut loads = crate::syn::loads_given(whole, session_dir(rt, s));
     let mut read = Vec::new();
     let mut texts = Vec::new();
@@ -353,15 +361,9 @@ fn make_loads(rt: &mut Runtime, base: usize, text: &str, evaluated: bool) -> Res
     let made_n = rt.heap.list_to_vec(rt.heap.obj_ref(rt.heap.root_at(base), SESSION_MADE)).map_or(0, |l| l.len());
     let t = format!("(define %session-loads-{made_n} (lambda () (begin {} #u)))", loads.join(" "));
     let w = Wrapped::of(String::new(), &t, "\n", &t, 0);
-    // On the evaluator, checked, and its text run first after (a seed's).
+    // On the evaluator, checked and kept, for it to run first after.
     if evaluated {
-        return Ok(match step_checked(rt, base, &w)? {
-            Ok(_) => {
-                add_seed(rt, base, &t);
-                Ok(())
-            }
-            Err(refused) => Err(refused),
-        });
+        return Ok(step_checked(rt, base, &w)?.map(|_| ()));
     }
     match step(rt, base, &w, MORE, "", false)? {
         Ok(word) => {
@@ -375,10 +377,7 @@ fn make_loads(rt: &mut Runtime, base: usize, text: &str, evaluated: bool) -> Res
 
 /// `keys` made by a step the session at `base` kept (`step_loads`).
 fn made_loads(rt: &mut Runtime, base: usize, keys: &[String]) {
-    made_loads_in(rt, base, keys, fixpt_runtime::prim::SESSION_MADE);
-}
-
-fn made_loads_in(rt: &mut Runtime, base: usize, keys: &[String], slot: usize) {
+    let slot = fixpt_runtime::prim::SESSION_MADE;
     for k in keys {
         let k = rt.heap.make_string(k);
         let s = rt.heap.root_at(base);
@@ -450,8 +449,7 @@ fn syntax_pending(rt: &mut Runtime, base: usize, name: &str, text: &str) -> Resu
 /// loaded a file into (`SESSION_LOADS`): the file loaded again, a module
 /// of the same path, so the same module, under a name of its own, which the
 /// import names instead. So the import's text loads the file, which the
-/// step's files then hold (`step_loads`), and the evaluator's (which reads
-/// a session's syntax before each text, `with_syntax`). Any other, as it is.
+/// step's files then hold (`step_loads`). Any other, as it is.
 fn imported(rt: &Runtime, base: usize, m: &str, text: &str) -> String {
     let head = format!("(import-with-syntax {} ", fixpt_read::escape_symbol(m));
     let loads = rt.heap.list_to_vec(rt.heap.obj_ref(rt.heap.root_at(base), fixpt_runtime::prim::SESSION_LOADS)).unwrap_or_default();
@@ -551,9 +549,9 @@ pub(crate) fn redefines(rt: &mut Runtime, base: usize, d: Value) -> Result<Value
 /// into the procedure that runs them, `(sum go p)`, for the program to
 /// call; or the refusal.
 ///
-/// On the evaluator (`evaluated`), nothing is compiled: `(sum run forms)`,
-/// each form's text and whether it keeps its globals, what defines `m`'s
-/// values first if not yet run, for the evaluator to run in the session.
+/// On the evaluator (`evaluated`), nothing is compiled: `(sum run n)`, the
+/// definition and what runs again kept by the session's front end, after
+/// what its steps before kept, for the evaluator to take and run (`run`).
 pub(crate) fn ready(rt: &mut Runtime, base: usize, d: Value, decision: &str, evaluated: bool) -> Result<Value, String> {
     let s = rt.heap.root_at(base);
     if !is_pending(rt, d) || rt.heap.obj_ref(d, crate::sessions::P_SESSION) != s {
@@ -586,19 +584,9 @@ pub(crate) fn ready(rt: &mut Runtime, base: usize, d: Value, decision: &str, eva
         let bytes: Vec<u8> = (0..rt.heap.bytevector_len(rep)).map(|i| rt.heap.bytevector_ref(rep, i)).collect();
         (bytes, text(rt, rt.heap.obj_ref(d, crate::sessions::P_REP_FORM)))
     });
-    // What the evaluator runs: the form; by rep, the form without its type,
-    // checked already, which the evaluator does not check (nor read again).
-    let syntax = text(rt, rt.heap.obj_ref(rt.heap.root_at(mark), crate::sessions::P_TYPE)) == "syntax";
     let load_def = crate::sessions::load_definition(&form);
-    let run_form = match &by_rep {
-        Some((_, checked)) => checked.replacen(" %stage-type ", " ", 1),
-        // The evaluator reads a session's syntax before each text
-        // (`with_syntax`), so of a syntax step's form it runs the rest.
-        None if syntax => crate::sessions::syntax_global(&form).to_string(),
-        None => form.clone(),
-    };
     let made = match (evaluated, by_rep) {
-        // Checked and kept; the evaluator runs the form's text after.
+        // Checked and kept; the evaluator runs what it checked, after.
         (true, Some((bytes, checked))) => step_making(rt, base, &Wrapped::of(String::new(), &checked, "\n", &checked, 0), MORE, "", false, false, &bytes),
         (true, None) => step_checked(rt, base, &w),
         (false, Some((bytes, checked))) => step_by_rep(rt, base, &Wrapped::of(String::new(), &checked, "\n", &checked, 0), MORE, "", true, &bytes),
@@ -624,14 +612,9 @@ pub(crate) fn ready(rt: &mut Runtime, base: usize, d: Value, decision: &str, eva
         return match made? {
             Ok(_) => {
                 rt.heap.obj_set(d, crate::sessions::P_USED, Value::TRUE);
-                if syntax {
-                    let at = rt.heap.push_root(d);
-                    note_syntax(rt, base, &name, &form[..form.len() - crate::sessions::syntax_global(&form).len()]);
-                    rt.heap.pop_roots_to(at);
-                }
                 let g = generation(rt, base);
                 set_generation(rt, base, g + 1);
-                run_texts(rt, base, &name, &run_form)
+                Ok(run(rt, base))
             }
             Err(refused) => Ok(refused),
         };
@@ -649,31 +632,6 @@ pub(crate) fn ready(rt: &mut Runtime, base: usize, d: Value, decision: &str, eva
     }
 }
 
-/// The syntax `text` the session at `base` committed, defining `name`, kept
-/// for the evaluator, in place of what defined `name` before.
-fn note_syntax(rt: &mut Runtime, base: usize, name: &str, text: &str) {
-    use fixpt_runtime::prim::SESSION_SYNTAX;
-    let kept = rt.heap.list_to_vec(rt.heap.obj_ref(rt.heap.root_at(base), SESSION_SYNTAX)).unwrap_or_default();
-    let mut entries: Vec<(String, String)> = kept.iter().map(|e| (self::text(rt, rt.heap.car(*e)), self::text(rt, rt.heap.cdr(*e)))).filter(|(n, _)| n != name).collect();
-    entries.insert(0, (name.to_string(), text.trim_end().to_string()));
-    let mark = rt.heap.push_root(Value::NULL);
-    for (n, t) in entries.iter().rev() {
-        let n = rt.heap.make_string(n);
-        rt.heap.push_root(n);
-        let t = rt.heap.make_string(t);
-        let n = rt.heap.root_at(mark + 1);
-        rt.heap.pop_roots_to(mark + 1);
-        let e = rt.heap.cons(n, t);
-        let l = rt.heap.root_at(mark);
-        let l = rt.heap.cons(e, l);
-        rt.heap.set_root_at(mark, l);
-    }
-    let l = rt.heap.root_at(mark);
-    rt.heap.pop_roots_to(mark);
-    let s = rt.heap.root_at(base);
-    rt.heap.obj_set(s, SESSION_SYNTAX, l);
-}
-
 /// A definition committed of `m` by a load of `path` (`SESSION_LOADS`).
 fn note_load(rt: &mut Runtime, base: usize, m: &str, path: &str) {
     use fixpt_runtime::prim::SESSION_LOADS;
@@ -688,101 +646,20 @@ fn note_load(rt: &mut Runtime, base: usize, m: &str, path: &str) {
     rt.heap.obj_set(s, SESSION_LOADS, l);
 }
 
-/// `t`, a text the evaluator runs, after the session's syntax, oldest
-/// first: the evaluator reads each text alone, in no session's state, so
-/// that it reads with the session's macros only so.
-fn with_syntax(rt: &Runtime, base: usize, t: &str) -> String {
-    let kept = rt.heap.list_to_vec(rt.heap.obj_ref(rt.heap.root_at(base), fixpt_runtime::prim::SESSION_SYNTAX)).unwrap_or_default();
-    let mut out: String = kept.iter().rev().map(|e| format!("{}\n", text(rt, rt.heap.cdr(*e)))).collect();
-    out.push_str(t);
-    out
-}
-
-/// `text` run among the seeds, after those there.
-fn add_seed(rt: &mut Runtime, base: usize, text: &str) {
-    let texts = rt.heap.obj_ref(rt.heap.root_at(base), S_TEXTS);
-    if !texts.is_pair() {
-        return;
-    }
-    let t = rt.heap.make_string(text);
-    let at = rt.heap.push_root(t);
-    let texts = rt.heap.obj_ref(rt.heap.root_at(base), S_TEXTS);
-    let mut seeds = rt.heap.list_to_vec(rt.heap.car(texts)).unwrap_or_default();
-    seeds.push(rt.heap.root_at(at));
-    let l = rt.heap.list_from(&seeds);
-    let texts = rt.heap.obj_ref(rt.heap.root_at(base), S_TEXTS);
-    rt.heap.set_car(texts, l);
-    rt.heap.pop_roots_to(at);
-}
-
-/// The seeds not yet run, taken: the texts that define `m`'s values.
-fn take_seeds(rt: &mut Runtime, base: usize) -> Vec<String> {
-    let texts = rt.heap.obj_ref(rt.heap.root_at(base), S_TEXTS);
-    if !texts.is_pair() {
-        return Vec::new();
-    }
-    let seeds: Vec<String> = rt.heap.list_to_vec(rt.heap.car(texts)).unwrap_or_default().iter().map(|v| text(rt, *v)).collect();
-    rt.heap.set_car(texts, Value::NULL);
-    seeds
-}
-
-/// Each definition committed, by name, its form's text.
-fn committed_texts(rt: &Runtime, base: usize) -> Vec<(String, String)> {
-    let texts = rt.heap.obj_ref(rt.heap.root_at(base), S_TEXTS);
-    if !texts.is_pair() {
-        return Vec::new();
-    }
-    let entries = rt.heap.list_to_vec(rt.heap.cdr(texts)).unwrap_or_default();
-    entries.iter().filter(|e| e.is_pair()).map(|e| (text(rt, rt.heap.car(*e)), text(rt, rt.heap.cdr(*e)))).collect()
-}
-
-/// After a commit of `name`, its form `form`, on the evaluator: `form`
-/// recorded as `name`'s; then `(sum run forms)`, what defines `m`'s values
-/// if not yet run, and each run the checker says the commit makes (it, and
-/// each definition run again), its text, and whether it keeps its globals.
-fn run_texts(rt: &mut Runtime, base: usize, name: &str, form: &str) -> Result<Value, String> {
-    let runs = call(rt, base, E_RUNS, &[])?;
-    let runs: Vec<(String, bool)> = rt.heap.list_to_vec(runs).unwrap_or_default().iter().map(|r| (text(rt, rt.heap.product_field(*r, 1)), rt.heap.product_field(*r, 2) != Value::FALSE)).collect();
-    let known = committed_texts(rt, base);
-    let mut forms: Vec<(String, bool)> = take_seeds(rt, base).into_iter().map(|t| (t, false)).collect();
-    for (n, keeps) in runs {
-        let t = if n == name { Some(form.to_string()) } else { known.iter().find(|(k, _)| *k == n).map(|(_, t)| t.clone()) };
-        if let Some(t) = t {
-            forms.push((t, keeps));
-        }
-    }
-    // `name`'s form recorded, before those of other names.
-    let mark = rt.heap.push_root(Value::NULL);
-    for t in [name, form] {
-        let v = rt.heap.make_string(t);
-        rt.heap.push_root(v);
-    }
-    let (n, f) = (rt.heap.root_at(mark + 1), rt.heap.root_at(mark + 2));
-    let entry = rt.heap.cons(n, f);
-    rt.heap.set_root_at(mark, entry);
-    let texts = rt.heap.obj_ref(rt.heap.root_at(base), S_TEXTS);
-    let rest = if texts.is_pair() { rt.heap.cdr(texts) } else { Value::NULL };
-    let entry = rt.heap.root_at(mark);
-    let rest = rt.heap.cons(entry, rest);
-    let texts = rt.heap.obj_ref(rt.heap.root_at(base), S_TEXTS);
-    if texts.is_pair() {
-        rt.heap.set_cdr(texts, rest);
-    } else {
-        let t = rt.heap.cons(Value::NULL, rest);
-        let s = rt.heap.root_at(base);
-        rt.heap.obj_set(s, S_TEXTS, t);
-    }
-    rt.heap.pop_roots_to(mark);
-    let forms: Vec<(String, bool)> = forms.into_iter().map(|(t, k)| (with_syntax(rt, base, &t), k)).collect();
-    let list = strings(rt, forms.iter().map(|(t, k)| (t.as_str(), Some(*k))));
-    Ok(sum(rt, "run", list))
+/// `(sum run n)`: what the steps the session at `base` kept since the
+/// evaluator last took them run, for it to take from the session's front
+/// end, `n` the session's number (`eval-sessions.fx`).
+fn run(rt: &mut Runtime, base: usize) -> Value {
+    let n = rt.heap.obj_ref(rt.heap.root_at(base), fixpt_runtime::prim::SESSION_NUMBER);
+    sum(rt, "run", n)
 }
 
 /// What `%fx26-session-eval-check` does on this checker: the code as
 /// text, the names of the variables its type names, that type as a rep and
 /// the evidence's reps' binary forms (`a`): an expression,
-/// `(sum run texts)`, the forms to run, the last's value the procedure
-/// that evaluates it; a definition, pending; or the refusal.
+/// `(sum run n)`, what runs taken from the session's front end
+/// (`run`), the last's value the procedure that evaluates it; a
+/// definition, pending; or the refusal.
 pub(crate) fn eval_check(rt: &mut Runtime, base: usize, a: &[Value]) -> Result<Value, String> {
     let code_text = text(rt, a[0]);
     let given = fixpt_runtime::evidence::Given::of_bytes(rt, a[1], a[3]);
@@ -816,13 +693,7 @@ pub(crate) fn eval_check(rt: &mut Runtime, base: usize, a: &[Value]) -> Result<V
     }
     let w = step_expression(&code_text);
     match step_checked(rt, base, &w)? {
-        Ok(_) => {
-            let mut texts = take_seeds(rt, base);
-            texts.push(w.whole.clone());
-            let texts: Vec<String> = texts.iter().map(|t| with_syntax(rt, base, t)).collect();
-            let list = strings(rt, texts.iter().map(|t| (t.as_str(), None)));
-            Ok(sum(rt, "run", list))
-        }
+        Ok(_) => Ok(run(rt, base)),
         Err(refused) => Ok(refused),
     }
 }

@@ -554,7 +554,6 @@
          (("socket-read-exactly") "%fx26-socket-read-exactly")
          (("%session-eval-check") "%fx26-session-eval-check")
          (("%session-eval-ready") "%fx26-session-eval-ready")
-         (("%session-eval-loads") "%fx26-session-eval-loads")
          (("%session-committed!") "%fx26-session-committed!")
          (("process-close-input") "%fx26-process-close-input")
          (("bytevector-u16-set!") "bytevector-u16-set!")
