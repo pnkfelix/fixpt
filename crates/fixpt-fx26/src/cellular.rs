@@ -2057,9 +2057,40 @@ impl<'a> Compiler<'a> {
     /// arguments, it is a `let` of them.
     pub(crate) fn applied_lambda(&self, f: ExpId, n: usize) -> Option<(Vec<Sym>, ExpId)> {
         match self.lambda_of(f)? {
-            (ps, body, None) if ps.len() == n => Some((ps, body)),
+            (ps, body, None) if ps.len() == n && !self.dependent_lambda(f) => Some((ps, body)),
             _ => None,
         }
+    }
+
+    /// Whether lambda `f` (under forms that compile to nothing) is a
+    /// dependent procedure: a parameter's type, as written, selects from an
+    /// earlier parameter, or from a path from one (`(select o t)`,
+    /// `(select (with o m) t)`). Applied at once, it is called, not made a
+    /// `let`: its body is of the earlier parameter's types as opened, which
+    /// only a call instantiates from its arguments for the cells' verifier
+    /// (`TODO.md` §220). As the compiler written in FX-26's
+    /// `c-dependent-params?`.
+    fn dependent_lambda(&self, mut f: ExpId) -> bool {
+        let params = loop {
+            match self.exp_at(f) {
+                Exp::PLambda { body, .. } | Exp::The { exp: body, .. } | Exp::Convention { exp: body, .. } => f = *body,
+                Exp::RLambda { lambda, .. } => f = *lambda,
+                Exp::Lambda { params, .. } => break params.clone(),
+                _ => return false,
+            }
+        };
+        params.iter().enumerate().any(|(i, (_, t))| {
+            let Some(t) = t else { return false };
+            let mut found = Vec::new();
+            self.c.selects_in(*t, &mut crate::ast::TySet::default(), &mut found);
+            found.iter().any(|(m, _, _)| {
+                let mut base = *m;
+                while let Some(&(within, _)) = self.c.arena.withs.paths.get(&base) {
+                    base = within;
+                }
+                params[..i].iter().any(|(n, _)| *n == base)
+            })
+        })
     }
 
     #[allow(clippy::too_many_arguments)]

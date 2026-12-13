@@ -26,13 +26,49 @@
     (module
 (hide (include compile-types) (include parser-types) (include check-env-types)
       (include check-types-types))
-(import eager-reader-types atom)
+(import eager-reader-types atom lst)
 ;; The types it uses of the files before it.
 (define-type table (select table-types table))
 ;; What it uses of the modules it is given.
 (define load-base (with parser load-base))
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include layout) (include check-resolve) (include check-env) (include tables))
+
+;; Whether lambda parameters `ps` make a dependent procedure: a parameter's
+;; type, as written, selects from an earlier parameter (`seen`, those before
+;; it), or from a path from one (`(select o t)`, `(select (with o m) t)`).
+;; Applied at once, it is called, not made a `let` (`c-applied-let`), as
+;; the Rust compiler's `dependent_lambda` finds it (`TODO.md` §220).
+(define c-dependent-params? (->* (c-params names) bool)
+  (lambda (ps seen)
+    (letrec ((in? (subr (maxeff (read @globals) spin) (symbol names) bool)
+                    (lambda (n ns)
+                      (and (not (null? ns)) (or (symbol=? n (car ns)) (in? n (cdr ns))))))
+             (base (subr (maxeff (read @globals) spin) (syn) names)
+                     (lambda (s)
+                       (tagcase s
+                         (atom (d a b k) (if (symbol? d) (the names (list d)) nil))
+                         (lst (xs d a b k)
+                           (if (and (not (null? xs)) (not (null? (cdr xs)))
+                                    (equal? (base (car xs)) (list 'with)))
+                               (base (car (cdr xs)))
+                               nil))
+                         (else y nil))))
+             (selects? (subr (maxeff (read @globals) spin) (syns-a) bool)
+                         (lambda (ss)
+                           (and (not (null? ss))
+                                (or (tagcase (car ss)
+                                      (lst (xs d a b k)
+                                        (or (and (not (null? xs)) (not (null? (cdr xs)))
+                                                 (equal? (base (car xs)) (list 'select))
+                                                 (let ((m (base (car (cdr xs)))))
+                                                   (and (not (null? m)) (in? (car m) seen))))
+                                            (selects? xs)))
+                                      (else y #f))
+                                    (selects? (cdr ss)))))))
+      (and (not (null? ps))
+           (or (selects? (extract (car ps) 2))
+               (c-dependent-params? (cdr ps) (cons (extract (car ps) 1) seen)))))))
 
 ;; The checker's facts for the program being compiled.
 (define c-facts (ref k-facts @k) (new nil))

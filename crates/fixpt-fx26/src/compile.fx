@@ -62,7 +62,7 @@
 ;; What the checker found, by expression (`compile-facts.fx`): all it
 ;; defines, given on.
 (import compile-facts c-facts c-int-hash c-int=? c-span-key c-at-hash c-at-is? c-at=? c-noted-in
-        c-absolute-at c-set-numbering! c-validate-facts!
+        c-absolute-at c-set-numbering! c-validate-facts! c-dependent-params?
         c-noted-at c-noted-of c-note! c-new-by-at c-fact-table c-lifts c-lift-count c-lifted
         c-lifting-added c-summary-table c-convert-table c-conversion-at c-staged-texts c-staged-at
         c-staged-find c-shares-table c-frozen-table c-plain-table c-plain-fx-at c-frozen-define-at
@@ -709,7 +709,8 @@
           nil
           (tagcase (car lam)
             (e-lambda (ps body a b abk abkr)
-              (if (= (c-count-params ps) (c-count-exps args))
+              (if (and (= (c-count-params ps) (c-count-exps args))
+                       (not (c-dependent-params? ps nil)))
                   (the (listof (productof (1 c-binds) (2 exp)) @k)
                     (cons (product (1 (c-param-bindings ps args)) (2 body)) nil))
                   nil))

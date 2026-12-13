@@ -5504,6 +5504,28 @@ a lambda in place does not take the module argument for `o` in the
 parameters' `(select o t)` once the body opens `o`. Found while testing a template's `(with m
 name)` (`macros/with-value.fx`, which binds by `define` instead).
 
+**Done (2026-12-12; the user's, "address all actual bug in FX26"):** two
+gaps, neither the checkers' (they gave the lambda its dependent type,
+`(select $1 t)`, and refused a wrong argument). (1) Both compilers made a
+lambda applied where it is written a `let` of its parameters, no closure
+and no call: its body is of the first parameter's types as opened
+(`o..t`), which only a call instantiates from its arguments, so in the
+`let` the verifier had `3` where an `o..t` was wanted, with or without a
+`with` in the body. Now a dependent lambda (a parameter's written type
+selects from an earlier parameter, or a path from one) is called, not made
+a `let` (`cellular.rs`'s `dependent_lambda`, `compile-facts.fx`'s
+`c-dependent-params?`, by one rule, so both compilers make the same
+words). (2) A call of a dependent procedure given a global's module of an
+abstract type, reshaped to the parameter's type, did not verify however
+the procedure was bound (`(f c seven)`: "c..t is not within t"): the
+reshaped module, made of the global's fields, had a fresh abstract type.
+Now each of its abstract types is the global's of that name, where each of
+its members is the global's member of the same name, as a reshape picks
+them (`typed_cells.rs`'s `unpack`; and a binding's own module, or a path's
+from one, its path's variables). Tests: `modules/functor-max-in-place.fx`
+(5), `modules/dependent-global-arg.fx` (7), both verified;
+`modules/dependent-later.fx` still verified, now through the call.
+
 ## 221. Signatures inferred: what is not yet (the user's, 2026-11-08)
 
 `syntax-rules` with its signature left out (`docs/research/typed-macros.md`,

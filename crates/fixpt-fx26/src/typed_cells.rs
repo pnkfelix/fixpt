@@ -3607,8 +3607,85 @@ impl Verifier<'_> {
         let Some(Ty::Module { abs, .. }) = o.ty.map(|x| self.c.arena.get(self.c.arena.resolve(x)).clone()) else { return t };
         let term = self.canonical(&o.term);
         let mut map: HashMap<crate::ast::DVar, crate::ast::D> = HashMap::default();
+        // A module binding's, or a path's from one (`paths_from`): each
+        // abstract type as the checkers name it, the path's (`c..t`), as a
+        // member read from it has it (`open_path`; `TODO.md` §220: a
+        // dependent procedure given a global's module).
+        // Or a module made here of fields of one such, as a module is
+        // reshaped to a type of fewer members (`Checker::reshape`), whose
+        // abstract types, by name, are that module's.
+        let source = |v: &Term| match v {
+            Term::App("field", parts) => parts.get(1).cloned(),
+            _ => None,
+        };
+        let picked = self.made_of.iter().find(|(m, _)| *m == o.term).and_then(|(_, vs)| {
+            let first = source(vs.first()?)?;
+            vs.iter().all(|v| source(v).as_ref() == Some(&first)).then_some(first)
+        });
+        let path = [Some(o.term.clone()), picked.clone()]
+            .into_iter()
+            .flatten()
+            .find_map(|x| self.paths_from.iter().find(|(p, ..)| *p == x).map(|(_, a, s)| (*a, s.clone())));
+        // Of a module picked so from a global's, each of its members the
+        // global's of the same name (a reshape's picks: the checkers matched
+        // their types by name), each abstract type the global's type's of
+        // that name: as a member read from the global has it.
+        let made_names: Vec<Sym> = match o.ty.map(|x| self.c.arena.get(self.c.arena.resolve(x)).clone()) {
+            Some(Ty::Module { vals, .. }) => vals.iter().map(|(n, _)| *n).collect(),
+            _ => Vec::new(),
+        };
+        let picks: Vec<usize> = self
+            .made_of
+            .iter()
+            .find(|(m, _)| *m == o.term)
+            .map(|(_, vs)| {
+                vs.iter()
+                    .filter_map(|v| match v {
+                        Term::App("field", parts) => match parts.first() {
+                            Some(Term::Lit(k)) if k.is_fixnum() => usize::try_from(k.as_fixnum() - 2).ok(),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let from_global: Vec<(Sym, crate::ast::D)> = match &picked {
+            Some(Term::App("global", g)) => match &g[..] {
+                [Term::Lit(cell)] => match self.certs.globals.get(&cell.raw()).map(|t| self.c.arena.get(self.c.arena.resolve(*t)).clone()) {
+                    Some(Ty::Module { abs, descs, vals })
+                        if picks.len() == made_names.len() && picks.iter().zip(&made_names).all(|(k, n)| vals.get(*k).is_some_and(|(m, _)| m == n)) =>
+                    {
+                        abs
+                        .iter()
+                        .map(|(a, v)| {
+                            let var = self.c.arena.ty(Ty::Var(*v));
+                            (*a, if self.c.arena.dvar_kind(*v) == crate::ast::Kind::Type { crate::ast::D::Type(var) } else { crate::ast::D::Fun(var) })
+                        })
+                            .chain(descs.iter().map(|(a, d)| (*a, crate::ast::D::Type(*d))))
+                            .collect()
+                    }
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
         for (a, w) in abs {
-            if !self.c.mentions_var(t, w) || self.owns(&term, w) {
+            if !self.c.mentions_var(t, w) {
+                continue;
+            }
+            if let Some((_, d)) = from_global.iter().find(|(x, _)| *x == a) {
+                map.insert(w, d.clone());
+                continue;
+            }
+            if let Some(v) = path.as_ref().and_then(|(anchor, steps)| self.certs.path_vars.get(&(*anchor, steps.clone(), a)).copied()) {
+                let var = self.c.arena.ty(Ty::Var(v));
+                let d = if self.c.arena.dvar_kind(w) == crate::ast::Kind::Type { crate::ast::D::Type(var) } else { crate::ast::D::Fun(var) };
+                map.insert(w, d);
+                continue;
+            }
+            if self.owns(&term, w) {
                 continue;
             }
             if self.witnesses.iter().any(|(x, v)| *x == term && *v == w) {
