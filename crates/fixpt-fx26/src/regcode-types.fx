@@ -49,7 +49,12 @@
   (rc-int int) (rc-bool bool) (rc-char char) (rc-nil) (rc-data wcell)
   ;; A symbol, and a pair of constants: the parts of a constant list
   ;; (`TODO.md` §44), made where a cell needs it.
-  (rc-sym symbol) (rc-pair rconst rconst))
+  (rc-sym symbol) (rc-pair rconst rconst)
+  ;; A quoted constant: its cell, as written (interned, its `eqv?` plan
+  ;; where it has one), and what it is made of, as constants, which `car`
+  ;; and `cdr` fold (`TODO.md` §343: as the Rust compiler's `r_const` of the
+  ;; datum in the heap).
+  (rc-quoted wcell rconst))
 (define-type rconsts (listof rconst @k))
 ;; The globals defined as constants (`TODO.md` §42), each cell and value,
 ;; newest first; each module's literal members, by the module's global; and,

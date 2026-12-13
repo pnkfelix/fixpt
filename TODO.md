@@ -11584,6 +11584,19 @@ words without register code (`every_test_program_compiles_the_same`). So
 a test of a constant's part where a branch is: likely one compiler folds
 it and the other does not. Not looked into; no test program had one.
 
+**Done (2026-12-12; the user's, "address all actual bug in FX26"):** the
+Rust register compiler took a quoted datum for its value in the heap
+(`r_const`'s `quote_at`), whose `car` and `cdr` fold, so `(symbol? (car
+'(a)))` tested the constant `a`, and `(null? (car '(())))` was decided
+outright; the one written in FX-26 took a quoted datum for an opaque cell
+(`rc-data`), and folded neither. Now a quoted constant is known as its
+cell, emitted as before (interned, or its `eqv?` plan), and as what it is
+made of, constants, which `car` and `cdr` fold (`regcode-types.fx`'s
+`rc-quoted`; `regcode.fx`'s `r-quoted-shape`, `r-unquoted`). Test:
+`datum/quoted-part-test.fx` ((1 0 0 1); `rust_compiler.rs`'s
+`every_test_program_has_the_same_register_code`, 113 fields and 94
+before).
+
 ## 344. Regions and places, `plambda` and `lambda`, beside how types reach values (`eqv?` and such) (the user's, 2026-12-10: "double check the design of region vs place when it comes to plambda vs lambda, and compare it to how types are reflected into the value space for things like eqv? and such (I think)")
 
 To review, not yet looked at. A region is a description, erased at run

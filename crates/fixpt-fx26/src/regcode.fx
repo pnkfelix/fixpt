@@ -28,7 +28,8 @@
        (compile-plan-types (load-module "fx26:compile-plan-types.fx"))
        (table-types (load-module "fx26:table-types.fx"))
        (layout-types (load-module "fx26:layout-types.fx"))
-       (standard-types (load-module "fx26:standard-types.fx")))
+       (standard-types (load-module "fx26:standard-types.fx"))
+       (eager-reader-types ((proj (load-module "fx26:eager-reader-types.fx") @s @e @m @c))))
   ;; What it is given: the modules of the files before it that it uses.
   (lambda ((compile (select compile-types compile-sig))
            (compile-exps (select compile-exps-types compile-exps-sig))
@@ -40,8 +41,10 @@
            (standard (select standard-types standard-sig))
            (compile-state (select compile-state-types compile-state-sig)))
     (module
+(import eager-reader-types atom lst dotted vec)
 (import regcode-types r-cell r-label r-branch r-brancht r-frame r-guard-to r-pos rc-int rc-bool
-        rc-char rc-nil rc-data rc-sym rc-pair rl-reg rl-slot rl-free rl-global rl-loop rl-pending
+        rc-char rc-nil rc-data rc-sym rc-pair rc-quoted rl-reg rl-slot rl-free rl-global rl-loop
+        rl-pending
         rl-const rl-join rl-lifted rl-test a-e a-v a-thunk a-slot a-lexical a-name a-as-is s-op2
         s-op1 s-op2imm s-field s-prim s-pure s-cellular s-identity s-set s-special s-apply s-list
         s-none
@@ -362,7 +365,25 @@
       (rc-nil () (wcell-nil))
       (rc-data (w) w)
       (rc-sym (s) (wcell-symbol s))
-      (rc-pair (a d) (wcell-pair (r-const-cell a) (r-const-cell d))))))
+      (rc-pair (a d) (wcell-pair (r-const-cell a) (r-const-cell d)))
+      (rc-quoted (w s) w))))
+;; What quoted datum `s` is made of, as constants: a list's pairs, each
+;; integer, symbol, boolean, character and `()`; any other part its datum's
+;; cell (`rc-quoted`).
+(define r-quoted-shape (->* (syn) rconst)
+  (lambda (s)
+    (letrec ((items (->* ((listof syn acyclic) rconst) rconst)
+                      (lambda (xs tail)
+                        (if (null? xs)
+                            tail
+                            (rc-pair (r-quoted-shape (car xs)) (items (cdr xs) tail))))))
+      (tagcase s
+        (atom (d a b k)
+          (cond ((datum-int? d) (rc-int d)) ((symbol? d) (rc-sym d)) ((bool? d) (rc-bool d))
+                ((char? d) (rc-char d)) (else (rc-data (wcell-datum d)))))
+        (lst (xs d a b k) (items xs (rc-nil)))
+        (dotted (xs tail d a b k) (items xs (r-quoted-shape tail)))
+        (vec (xs d a b k) (rc-data (wcell-datum d)))))))
 ;; Constants' cells, in order.
 (define r-const-cells (->* (rconsts) wcells)
   (lambda (cs) (if (null? cs) nil (cons (r-const-cell (car cs)) (r-const-cells (cdr cs))))))
@@ -670,6 +691,9 @@
                    (("int->u64") (>= n 0))
                    (else #f)))
       (else y #f))))
+;; Constant `c`, a quoted one as what it is made of.
+(define r-unquoted (->* (rconst) rconst)
+  (lambda (c) (tagcase c (rc-quoted (w s) s) (else y c))))
 ;; Standard operation `name` on constants `vs`, folded, if it is one that
 ;; folds.
 (define r-fold (->* (string rconsts) rconsts)
@@ -696,9 +720,11 @@
             ;; A constant list is at a region nothing writes: its parts are
             ;; constants too.
             ((and one (string=? name "car"))
-             (tagcase (car vs) (rc-pair (x d) (the rconsts (cons x nil))) (else y nil)))
+             (tagcase (r-unquoted (car vs))
+               (rc-pair (x d) (the rconsts (cons x nil))) (else y nil)))
             ((and one (string=? name "cdr"))
-             (tagcase (car vs) (rc-pair (x d) (the rconsts (cons d nil))) (else y nil)))
+             (tagcase (r-unquoted (car vs))
+               (rc-pair (x d) (the rconsts (cons d nil))) (else y nil)))
             ((and two (string=? name "char=?"))
              (tagcase (car vs)
                (rc-char (x) (tagcase (car (cdr vs)) (rc-char (y) (bool (char=? x y))) (else z nil)))
@@ -718,7 +744,8 @@
         (e-int (n a b abk abkr) (r-known-as (rc-int n)))
         (e-bool (v a b abk abkr) (r-known-as (rc-bool v)))
         (e-char (v a b abk abkr) (r-known-as (rc-char v)))
-        (e-quote (v a b abk abkr) (r-known-as (rc-data (c-quoted v a b abk abkr))))
+        (e-quote (v a b abk abkr)
+          (r-known-as (rc-quoted (c-quoted v a b abk abkr) (r-quoted-shape v))))
         (e-var (n a b abk abkr)
           (let ((l (r-where env n)))
             (if (null? l)
@@ -788,6 +815,7 @@
             (tagcase (car k)
               (rc-pair (x d) nil)
               (rc-data (w) nil)
+              (rc-quoted (w s) nil)
               (else y (cons (rl-const (car k)) nil)))))))
   ;; Each of `es`' constants, in order, onto `acc` reversed, in a list; none
   ;; if one is not a constant.
