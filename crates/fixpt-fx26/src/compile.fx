@@ -523,13 +523,18 @@
 (define c-included-names (->* (mod-items) c-included)
   (lambda (items)
     (let ((none (the c-included (product (1 nil) (2 nil) (3 nil)))))
+      ;; A module read from a file: its item that says so (`loaded-mark`,
+      ;; its kind the file's base) read past, `%include` its first value
+      ;; there too (`TODO.md` §133), as the Rust compiler finds it.
+      (if (and (not (null? items)) (>= (extract (car items) 1) load-base))
+          (c-included-names (cdr items))
       (if (or (null? items)
               (not (= (extract (car items) 1) 2))
               (not (string=? (symbol->string (car (extract (car items) 2))) "%include")))
           none
           (let* ((inc (c-included-items (cdr items) none (make-table c-int-hash c-int=?)))
                  (old (c-included-oldest (extract inc 1) (extract inc 2) nil nil)))
-            (product (1 (extract old 1)) (2 (extract old 2)) (3 (extract inc 3))))))))
+            (product (1 (extract old 1)) (2 (extract old 2)) (3 (extract inc 3)))))))))
 (define c-note-withs! (->* (exps) unit)
   (lambda (ws)
     (if (null? ws)

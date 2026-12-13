@@ -3470,6 +3470,19 @@ that says the file). Repro: a file `(include (load-module "c.fx"))
 (define z (subr (alloc @heap) () (ref int @heap)) mk)`, `c.fx` defining
 `mk`; loaded by a program in `programs/modules`.
 
+**Done (2026-12-12; the user's, "address all actual bug in FX26 wrt fx26
+language"):** not the facts' keys, which agree. A module read from a file
+has, as its first item, the item that says so (`loaded-mark`, its kind
+the file's base), so the compiler written in FX-26 found no `%include` as
+the first item (`c-included-names`) and took none of the included names:
+each item's `(with %include …)` compiled as any `with`, loading the
+value it names into a slot of its own, where the Rust compiler binds the
+names once, after `%include`. Both ran alike. Now that item is read past
+(`compile.fx`); `compile-plan.fx` uses the same. Test:
+`modules/included-item-main.fx`, its module `module-files/included-item.fx` (14; `rust_compiler.rs`'s
+`every_test_program_compiles_the_same`, which compared 123 fields and 122
+before).
+
 ## 134. `load-typeof` and `load-input-typeof`: a file's value's type (2026-10-27)
 
 Beside `load-moduleof` and `load-input-moduleof` (`DONE.md` §136), which
