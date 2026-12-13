@@ -5462,6 +5462,20 @@ binding of `#%toplevel:x` likewise is never what `#%toplevel:x` reads; but
 the rule the docs state is not the one checked. Refuse every `#%` name as
 a binder or a definition's name, value or description, in both checkers.
 
+**Done (2026-12-12; the user's, "address all actual bug in FX26"):** both
+front ends refuse a `#%` name where it would be bound or defined, saying
+"`#%fx` may not be bound or defined: a `#%` name is the language's": each
+expression's binders as it is parsed (a `lambda`'s parameters, a `let`'s
+and `letrec`'s, a `tagcase`'s, a module's items: `parse.rs`'s
+`parse_exp_syn` over `parse_exp_syn_made`, FX-26's `parse-exp` over
+`parse-exp-made` with `parser-forms.fx`'s `exp-bindable!`); each top-level
+definition's name, a value's, a type's, an effect's, a generative type's
+or a convention's (`top.rs`'s `top_names_bindable`, in `top_syn` and
+`declare_ahead_syn`; FX-26's `parse-made` with `tops-bindable!`); and a
+`plambda`'s or `letregion`'s binders (`parse.rs`'s binders,
+`check-read.fx`'s `k-bindable`). `(with #%fx n)` as before. Test:
+`checker.rs`'s `nothing_binds_a_hash_percent_name`.
+
 ## 219. `define-datatype` as a macro, the macro system's spike goal (the user's, 2026-11-08)
 A user macro whose uses expand to what the built-in `define-datatype`
 does. It needs repetition that splices into one form (ellipsis in

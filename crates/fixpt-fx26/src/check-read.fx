@@ -293,6 +293,16 @@
 (define k-note-bound (->* (int k-regions) unit)
   (lambda (v bound)
     (if (null? bound) #u (set k-bounds (cons (cons v (car bound)) (get k-bounds))))))
+;; Binder `n`, written `s`, one that may be bound: no `#%` name (as `parse.rs`'s
+;; `bindable`; `TODO.md` §218).
+(define k-bindable (->* (symbol syn) unit)
+  (lambda (n s)
+    (let ((t (symbol->string n)))
+      (if (and (>= (string-length t) 2) (string=? (substring t 0 2) "#%"))
+          (k-sfail (string-append "`" t "` may not be bound or defined: "
+                                  "a `#%` name is the language's")
+                   s)
+          #u))))
 (define k-binders-each (->* (k-syns) k-binders)
   (lambda (bs)
     (if (null? bs)
@@ -304,6 +314,7 @@
                (pair (if distinct (k-drop-last whole) whole)))
           (if (or (= (k-length pair) 2) (= (k-length pair) 3))
               (let* ((name (k-name-of (car pair) "a binder's name"))
+                     (named (k-bindable name (car pair)))
                      (kind (k-parse-kind (k-nth pair 1)))
                      (bound (k-parse-bound (cdr (cdr pair)) kind))
                      (within (k-within-of (cdr (cdr pair)) kind))

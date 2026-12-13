@@ -9,7 +9,7 @@
 (define parser-exps-module ((proj (load-module "fx26:parser-exps.fx") rs re rm rc rp)))
 (define parser-module (with parser-exps-module parser-module))
 (define forms-module (with parser-exps-module forms-module))
-(import forms-module generative-conversions via-rep-wrapped)
+(import forms-module generative-conversions via-rep-wrapped tops-bindable!)
 (define parser-ids-module (with parser-module parser-ids-module))
 (import parser-ids-module walk-of number-form walk-state walk-count walk-given walk-wrong
         walk-done! (type seen))
@@ -216,11 +216,12 @@
 ;; What top-level form `x` makes: a generative type's or a datatype's several forms, or one.
 (define parse-made (->* (syn) top-list)
   (lambda (x)
-    (cond ((generative? x) (parse-generative x))
-          ((datatype? x) (parse-each-top (written-each (expand-datatype x))))
-          ((import? x) (parse-each-top (written-each (expand-import x))))
-          ((form-of? x 'include) (cons (included-mark x) (include-made x)))
-          (else (the top-list (cons (parse-top x) nil))))))
+    (tops-bindable! pfail-at x
+     (cond ((generative? x) (parse-generative x))
+           ((datatype? x) (parse-each-top (written-each (expand-datatype x))))
+           ((import? x) (parse-each-top (written-each (expand-import x))))
+           ((form-of? x 'include) (cons (included-mark x) (include-made x)))
+           (else (the top-list (cons (parse-top x) nil)))))))
 ;; Where a top-level `include` is, `x`: the end of what is declared ahead,
 ;; a type or effect defined after it read in order (`k-included?`), as the
 ;; Rust checker makes the `include` there (`declare_each`).

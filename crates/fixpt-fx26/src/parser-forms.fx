@@ -17,13 +17,75 @@
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module syn-symbol? syn-symbol syn-name syn-head syn-start syn-end len nth drop
         rl-none rl-unknown rl-names e-var e-with e-app e-let e-tagcase e-begin e-sum e-if
-        e-letrec e-the e-product e-bloblet
-        (type syns-a exp names relied exp-list let-list arm-list)
+        e-letrec e-the e-product e-bloblet e-lambda e-module t-define t-define-rec t-define-type
+        t-define-effect t-define-convention t-define-generative
+        (type syns-a exp names relied exp-list let-list arm-list top top-list letrec-list)
         (effect parses))
 
 ;; How a form here fails: the caller's `pfail-at`, as this file's instance
 ;; of `parser.fx` is not the caller's, and its prompt tag no prompt's.
 (define-type fails (subr parses (string int int) void))
+;; Names `ns` bound or defined at `a`…`b`, each one that may be: no `#%` name (`#%fx`,
+;; `#%toplevel`, their qualified names: the language's; as `parse.rs`'s `bindable`; §218).
+(define bindable! (->* (fails names int int) unit)
+  (lambda (fail ns a b)
+    (cond ((null? ns) #u)
+          ((let ((n (symbol->string (car ns))))
+             (and (>= (string-length n) 2) (string=? (substring n 0 2) "#%")))
+           (fail (string-append "`" (symbol->string (car ns))
+                                "` may not be bound or defined: a `#%` name is the language's")
+                 a b))
+          (else (bindable! fail (cdr ns) a b)))))
+;; The names a `let`'s, `letrec`'s, `tagcase`'s, module's and `lambda`'s lists bind.
+(define let-names (->* (let-list) names)
+  (lambda (xs) (if (null? xs) nil (cons (extract (car xs) 1) (let-names (cdr xs))))))
+(define rec-names (->* (letrec-list) names)
+  (lambda (xs) (if (null? xs) nil (cons (extract (car xs) 1) (rec-names (cdr xs))))))
+(define arm-names (->* (arm-list) names)
+  (lambda (xs) (if (null? xs) nil (append (extract (car xs) 3) (arm-names (cdr xs))))))
+(define item-names
+  (->* ((listof (productof (1 int) (2 names) (3 syns-a) (4 exp-list)) acyclic)) names)
+  (lambda (xs) (if (null? xs) nil (append (extract (car xs) 2) (item-names (cdr xs))))))
+(define param-names (->* ((listof (productof (1 symbol) (2 syns-a)) acyclic)) names)
+  (lambda (xs) (if (null? xs) nil (cons (extract (car xs) 1) (param-names (cdr xs))))))
+;; `x`, parsed from `a`…`b`, each name it binds one that may be (`bindable!`).
+(define exp-bindable! (->* (fails exp int int) exp)
+  (lambda (fail x a b)
+    (begin
+      (bindable! fail
+                 (tagcase x
+                   (e-lambda (ps body la lb k kr) (param-names ps))
+                   (e-let (bs body la lb k kr) (let-names bs))
+                   (e-letrec (bs body la lb k kr) (rec-names bs))
+                   (e-tagcase (s arms els g la lb k kr) (append (arm-names arms) (let-names els)))
+                   (e-module (is la lb k kr) (item-names is))
+                   (else y nil))
+                 a b)
+      x)))
+;; A definition's name `s`, or its head's (`(define-type (t …) …)`).
+(define head-name (->* (syn) names)
+  (lambda (s)
+    (tagcase s
+      (atom (d da db x) (if (symbol? d) (the names (list d)) nil))
+      (lst (xs d la lb x) (if (null? xs) nil (head-name (car xs))))
+      (else y nil))))
+;; `ts`, the top-level forms parsed from `s`, each name they define one that may be.
+(define tops-bindable! (->* (fails syn top-list) top-list)
+  (lambda (fail s ts)
+    (if (null? ts) ts
+        (begin
+          (bindable! fail
+                     (tagcase (car ts)
+                       (t-define (n ty x la lb) (the names (list n)))
+                       (t-define-rec (bs la lb) (rec-names bs))
+                       (t-define-type (n ty la lb) (head-name n))
+                       (t-define-effect (n e la lb) (head-name n))
+                       (t-define-convention (n f la lb) (head-name n))
+                       (t-define-generative (h r cs la lb) (head-name h))
+                       (else y nil))
+                     (syn-start s) (syn-end s))
+          (tops-bindable! fail s (cdr ts))
+          ts))))
 ;; `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"), its parts parsed,
 ;; at `a`…`b`, as `parse.rs`'s `parse_placing_in_form`: `(let ((%placing-in p)) e')`, `e'`
 ;; being `e` with each sum, product or `cons` it builds made in the place (`placed`; a pair

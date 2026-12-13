@@ -446,7 +446,9 @@ impl Checker {
                 [name, kind, bound] => (name, kind, Some(bound)),
                 _ => return Err(FxError::at(b.span(), "a binder is `(name kind)`, `(name region place)` or `(name data place)`, a region's perhaps `distinct` last")),
             };
-            let name = name.sym().ok_or_else(|| FxError::at(name.span(), "a binder's name"))?;
+            let at = name.span();
+            let name = name.sym().ok_or_else(|| FxError::at(at, "a binder's name"))?;
+            self.bindable(name, at)?;
             let kind = self.parse_kind(kind)?;
             // `(r region p)`: a region that won't outlive `p`, a place
             // bound before it. `(t data p)`: data at `p` or the heap
@@ -2086,7 +2088,46 @@ impl Checker {
         op(self, "+", vec![scaled, lo])
     }
 
+    /// Whether `n` may be bound or defined: no `#%` name may, `#%fx` and
+    /// `#%toplevel`, and the qualified names of either, being the
+    /// language's, which `with` reads by their spelling (`docs/fx26.md`,
+    /// "`#%fx`"; `TODO.md` §218).
+    pub(crate) fn bindable(&self, n: Sym, span: fixpt_read::Span) -> R<()> {
+        let name = self.name(n);
+        if name.starts_with("#%") {
+            return Err(FxError::at(span, format!("`{name}` may not be bound or defined: a `#%` name is the language's")));
+        }
+        Ok(())
+    }
+
+    /// `s` parsed: an expression, each name it binds one that may be bound
+    /// (`bindable`): a `lambda`'s parameters, a `let`'s or `letrec`'s, a
+    /// `tagcase`'s, and a module's items.
     pub(crate) fn parse_exp_syn(&mut self, s: &Syn) -> R<ExpId> {
+        let e = self.parse_exp_syn_made(s)?;
+        let span = s.span();
+        let names: Vec<Sym> = match self.arena.exp_at(e) {
+            Exp::Lambda { params, .. } => params.iter().map(|(n, _)| *n).collect(),
+            Exp::Let { bindings, .. } => bindings.iter().map(|(n, _)| *n).collect(),
+            Exp::Letrec { bindings, .. } => bindings.iter().map(|(n, _, _)| *n).collect(),
+            Exp::TagCase { arms, els, .. } => arms.iter().flat_map(|a| a.names()).chain(els.iter().map(|(n, _)| *n)).collect(),
+            Exp::Module(items) => items
+                .iter()
+                .flat_map(|i| match i {
+                    ModItem::Abs { name, up, down, .. } => vec![*name, *up, *down],
+                    ModItem::Desc { name, .. } | ModItem::Val { name, .. } => vec![*name],
+                    ModItem::Rec(group) => group.iter().map(|(n, _, _)| *n).collect(),
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        for n in names {
+            self.bindable(n, span)?;
+        }
+        Ok(e)
+    }
+
+    fn parse_exp_syn_made(&mut self, s: &Syn) -> R<ExpId> {
         let span = s.span();
         crate::debug_stack::enter("parse", span);
         match &s.view() {

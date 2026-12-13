@@ -608,6 +608,28 @@ impl Checker {
         olds.iter().all(|(n, t)| !self.binds_abstract(*t) && news.iter().any(|(m, u)| m == n && self.subtype(*u, *t)))
     }
 
+    /// Each name top-level `form` defines, a value's (`defined_names_syn`)
+    /// or a description's (`define-type`, `define-generative`,
+    /// `define-effect`, `define-convention`, `define-datatype`), one that may
+    /// be bound: no `#%` name (`Checker::bindable`; `TODO.md` §218).
+    fn top_names_bindable(&self, form: &Syn) -> R<()> {
+        for n in self.defined_names_syn(form) {
+            self.bindable(n, form.span())?;
+        }
+        let listed = form.list();
+        let Some(items) = listed.as_deref() else { return Ok(()) };
+        let head = items.first().and_then(|h| h.sym()).map(|h| self.interner.name(h));
+        if let Some("define-type" | "define-generative" | "define-effect" | "define-convention" | "define-datatype") = head.map(|n| crate::macros::kernel_path(n).unwrap_or(n))
+            && let Some(named) = items.get(1)
+        {
+            let name = named.sym().or_else(|| named.list().as_deref()?.first()?.sym());
+            if let Some(n) = name {
+                self.bindable(n, named.span())?;
+            }
+        }
+        Ok(())
+    }
+
     /// The names a form defines: `(define name …)`'s, and each of
     /// `(define-rec (name type lambda) …)`'s.
     pub(crate) fn defined_names_syn(&self, form: &Syn) -> Vec<Sym> {
@@ -2367,6 +2389,7 @@ impl Checker {
     pub(crate) fn top_syn(&mut self, form: &Syn) -> R<Top> {
         // Its phase (`TODO.md` §252).
         let _phase = fixpt_memmgmt::phases::enter("rust-front");
+        self.top_names_bindable(form)?;
         // Where the top level ends as it begins: past it, what the form
         // binds (`toplevel_hidden`).
         let outer = self.form_began.replace((self.env.len(), self.dscope.len()));
@@ -2941,6 +2964,9 @@ impl Checker {
     /// form, whether it is finished with (the abbreviations are). The second
     /// pass is `top` on the rest, in order.
     pub(crate) fn declare_ahead_syn(&mut self, forms: &[Syn]) -> R<Vec<bool>> {
+        for f in forms {
+            self.top_names_bindable(f)?;
+        }
         // Each type abbreviation defined once, by name, is in scope before
         // any is read, so that types may name each other in any order.
         let twice: Vec<Sym> = self.types_defined_again_syn(forms).into_iter().map(|(n, _)| n).collect();

@@ -67,6 +67,21 @@ fn both(program: &str) -> Result<Vec<String>, (String, u32, u32)> {
     ours
 }
 
+/// No `#%` name may be bound or defined (`docs/fx26.md`, "`#%fx`";
+/// `TODO.md` §218): each of these refused by both front ends, saying so;
+/// `#%fx`'s `+` still the standard one.
+#[test]
+fn nothing_binds_a_hash_percent_name() {
+    let said = "may not be bound or defined: a `#%` name is the language's";
+    for p in ["((lambda ((#%toplevel int)) 1) 2)", "(define #%fx int 3)", "(define-type #%fx int)", "(let ((#%toplevel:x 1)) 2)", "(plambda ((#%fx type)) 1)", "(let ((#%fx 1)) (with #%fx =))"] {
+        assert!(rust_check(p).is_err_and(|(m, _, _)| m.contains(said)), "Rust, {p}");
+        let fx = common::with_own(|s| s.check_with_own_checker(p).map(|r| r.map(|_| ())));
+        let fx = match fx { Err(e) => String::from(e.message), Ok(Err(e)) => String::from(e.message), Ok(Ok(())) => String::new() };
+        assert!(fx.contains(said), "FX-26, {p}: {fx}");
+    }
+    assert!(both("((with #%fx +) 1 2)").is_ok());
+}
+
 #[test]
 fn small_programs() {
     // Two naturals add to a natural of their sum.
@@ -319,7 +334,6 @@ fn the_standard_module_is_used_only_so() {
         ("(with #%fx cwcc)", "is named only to call it"),
         ("(with #%fx (+ 1 2))", "names one standard binding"),
         ("(with #%fx nope)", "names one standard binding"),
-        ("(let ((#%fx 1)) (with #%fx =))", "which nothing else may be"),
     ] {
         let err = both(program).expect_err(program);
         assert!(err.0.contains(why), "{program}: {err:?}");

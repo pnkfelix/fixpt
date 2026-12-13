@@ -16,7 +16,7 @@
 (import forms-module process-form given-form processes module-file module-member module-with?
         input-items item-form? run-item run-count syntax-item
         datum-form fresh-name written-relied relied-word? generative-conversions with-module
-        via-rep-wrapped placing-in-exp type-loads?
+        via-rep-wrapped placing-in-exp type-loads? exp-bindable!
         place-of-form placing-place opened-stack opened-binder?)
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type data syn))
@@ -196,7 +196,10 @@
       (cond ((null? forms) (pfail-at "an empty body" a b))
             ((null? (cdr forms)) (parse-exp (car forms)))
             (else (e-begin (parse-exps forms) a b 0 0)))))
+  ;; Each name an expression binds one that may be (`exp-bindable!`).
   (parse-exp (->* (syn) exp)
+    (lambda (s) (exp-bindable! pfail-at (parse-exp-made s) (syn-start s) (syn-end s))))
+  (parse-exp-made (->* (syn) exp)
     (lambda (s)
       (tagcase s
         (atom (d a b xpn)
