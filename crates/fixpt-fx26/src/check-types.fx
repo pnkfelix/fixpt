@@ -203,7 +203,9 @@
         to)))
 ;; Given on, all `check-types-arena.fx` defines.
 (import check-types-arena k-tys k-ntys k-copy-array k-mix k-ty-hash k-ty-same? k-internable?
-        k-cyc-at k-cyc-hash k-cyc-same? (type k-cyc-key))
+        k-cyc-at k-cyc-hash k-cyc-same? (type k-cyc-key) k-stringof k-heap-frozen? k-bytevectorof
+        k-bytesof k-strof k-view-of? k-views-related? k-frozen-base k-base-frozen k-string-norm
+        k-string-as-named)
 
 ;; Each cycle interned, by its canonical form from each of its nodes.
 (define k-cyclic (ref (table k-cyc-key int @t) @t) (new (make-table k-cyc-hash k-cyc-same?)))
@@ -215,8 +217,11 @@
 ;; resolve: what it reduced to, made once (`k-apply-fun`; a `.fasl`'s
 ;; families are applied where each was written out).
 (define k-applied (ref (table k-ty k-desc @t) @t) (new (make-table k-ty-hash k-ty-same?)))
-;; Entries past which the table is let go and begun again.
-(define k-intern-budget int 400000)
+;; Begun again with the arena alone (`k-reset`, where the nodes start from
+;; 0 again), never apart from it: so that one type is one id for as long as
+;; the id is, which the checker relies on (an id compared with `k-int`, a
+;; member found by its id; `TODO.md` §209). Its nodes are kept by the arena
+;; anyway, so letting the table go alone saved only the table.
 (define k-intern-reset (subr kstate () unit)
   (lambda ()
     (begin (set k-interned (make-table k-ty-hash k-ty-same?))
@@ -231,66 +236,6 @@
                              (k-ty k-desc)
                               unit)
   (lambda (key d) (table-set! (get k-applied) key d)))
-;; `stringof`'s number among the generative types (`check::STRINGOF`).
-(define k-stringof int 14)
-;; Whether `ds` is `const` or `acyclic`, the heap's frozen data, alone.
-(define k-heap-frozen? (subr pure (k-descs) bool)
-  (lambda (ds)
-    (and (not (null? ds)) (null? (cdr ds))
-         (tagcase (car ds)
-           (dr (r) (tagcase r (r-frozen (p f) (= p -1)) (else y #f)))
-           (else y #f)))))
-;; `bytevectorof`'s (`check::BYTEVECTOROF`), and the views' (§310).
-(define k-bytevectorof int 8)
-(define k-bytesof int 22)
-(define k-strof int 23)
-;; Whether `g` is a whole buffer's generative type and `h` its view's
-;; (`check::VIEWS`).
-(define k-view-of? (subr pure (int int) bool)
-  (lambda (g h)
-    (or (and (= g k-bytevectorof) (= h k-bytesof)) (and (= g k-stringof) (= h k-strof)))))
-;; Whether `g` and `h` are a whole buffer's and its view's, either way
-;; round (`views_related`).
-(define k-views-related? (subr pure (int int) bool)
-  (lambda (g h) (or (k-view-of? g h) (k-view-of? h g))))
-;; The base type a frozen generative type `g` is made as, if any ('||):
-;; `string` `(stringof const)`, `bytevector` `(bytevectorof const)`, and
-;; the views', `bytes` and `str` (`Arena::frozen_bases`).
-(define k-frozen-base (subr pure (int) symbol)
-  (lambda (g)
-    (cond ((= g k-stringof) 'string) ((= g k-bytevectorof) 'bytevector)
-          ((= g k-bytesof) 'bytes) ((= g k-strof) 'str) (else '||))))
-;; The generative type base type `s` is the frozen one of, or -1.
-(define k-base-frozen (subr pure (symbol) int)
-  (lambda (s)
-    (cond ((symbol=? s 'string) k-stringof) ((symbol=? s 'bytevector) k-bytevectorof)
-          ((symbol=? s 'bytes) k-bytesof) ((symbol=? s 'str) k-strof) (else -1))))
-;; `string` where `t` is `(stringof const)`, `bytevector` where it is
-;; `(bytevectorof const)`, and so the views': the one type (`Arena::ty`).
-(define k-string-norm (subr pure (k-ty) k-ty)
-  (lambda (t)
-    (tagcase t
-      (ty-named (g ds)
-        (if (and (not (symbol=? (k-frozen-base g) '||)) (k-heap-frozen? ds))
-            (ty-base (k-frozen-base g))
-            t))
-      (else y t))))
-;; `t`, a frozen base type, as the generative type it is, where `other` is
-;; that type or of its family, named or a frozen base type too, to match
-;; them region by region (`string_as_named`).
-(define k-string-as-named (subr pure (k-ty k-ty) k-ty)
-  (lambda (t other)
-    (tagcase t
-      (ty-base (s)
-        (let* ((g (k-base-frozen s))
-               (h (tagcase other
-                    (ty-named (w ds) w)
-                    (ty-base (o) (let ((q (k-base-frozen o))) (if (= q g) -1 q)))
-                    (else y -1))))
-          (if (and (>= g 0) (>= h 0) (or (= h g) (k-views-related? g h)))
-              (ty-named g (list (dr (r-frozen -1 #f))))
-              t)))
-      (else y t))))
 ;; Node `t0`, made: the id of one of the same parts, if interning has one;
 ;; its parts each followed through its links first.
 (define k-ty-new (subr (maxeff kstate spin) (k-ty) int)
@@ -300,11 +245,7 @@
           (let ((had (table-ref (get k-interned) t -1)))
             (if (>= had 0)
                 had
-                (let ((n (k-ty-push t)))
-                  (begin
-                    (if (> (table-count (get k-interned)) k-intern-budget) (k-intern-reset) #u)
-                    (table-set! (get k-interned) t n)
-                    n))))
+                (let ((n (k-ty-push t))) (begin (table-set! (get k-interned) t n) n))))
           (k-ty-push t)))))
 ;; Node `n`, each type part followed through its links.
 (define k-resolve-parts (subr (maxeff kstate spin) (k-ty) k-ty)

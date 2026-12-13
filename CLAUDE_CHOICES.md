@@ -904,3 +904,16 @@ The user's "And after this, do §346, sessions on the evaluator".
     1000 lines, and the evaluator's half and the session front end's half
     of this one exchange are easier read together.
 
+## The FX-26 checker's interning (TODO.md §209; 2026-12-12)
+
+The user's "address all actual bug in FX26 wrt fx26 language".
+
+139. **Interning begun again only with the arena, the 400 000-entry budget
+    gone** (supersedes the user's budget of 2026-10-28, choice 149's "only a
+    cache"), rather than entering the base types again after a reset (tried:
+    with a budget of 200, both ways, the checkers disagreed on 240 test
+    programs): the checker relies on one type being one id in many places,
+    and the reset freed only the table, the nodes being the arena's until
+    the checker's own reset. Entries now live as long as the ids they map
+    to, so nothing that compares by id can be wrong past a size.
+

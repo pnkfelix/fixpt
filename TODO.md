@@ -3945,6 +3945,21 @@ program sleeps out the 30 s deadline a `pselect` passed over before it
 deadlocks, about 25 s, where lowered it does not. A waker left on the
 deadline's event some of the time.
 
+**Not reproduced at 03338d37 (2026-12-12; the user's, "address all actual
+bug in FX26"; their advice, `rr` for what is not deterministic):** 227
+runs of the test, none slept: 12 alone; 15 recorded under `rr record
+--chaos`; 96 in rounds of 24 at once, under load; 80 over 40 schedule
+seeds (`FIXPT_SCHED_SEED`) at time slices 3 and 7 (`FIXPT_SLICE`), so
+that preemption falls at many places in a `pselect`'s `give-all` and
+`undo-all`. (At a slice of 1 the test's session does not load its
+prelude, "evaluation step limit exceeded": a setting no program uses.)
+Changed since the report, and either may be what removed it:
+fd18a6ec (2026-11-13, the scheduler fires what is due each time round,
+§270) and b7396c3a (2026-12-02, a reset forgets every waker and stop that
+names a task it ends). Not called fixed: no failing run was had to show
+which. The test stays in the suite, failing in 10 s if it comes back;
+then record it with `rr` before anything else.
+
 ## 164. A call-out's encoding in the instruction, not a field (the user's, 2026-10-28)
 
 Since a call-out's field holds the call-out itself, encoded, the same in
@@ -5172,6 +5187,21 @@ by id (`check-specs.fx`'s `(= r k-int)`) would then fail, as the Rust
 checker's did before Heist's report (`fixpt-nat-int-from-fasl.md`). Not
 seen to happen. Either the reset enters the base types again, or the
 import finds them in `k-base` (which `check-reps.fx` does not see now).
+
+**Done (2026-12-12; the user's, "address all actual bug in FX26"):**
+larger than the base types. Tried with the budget made 200, so that the
+table was let go many times in each check: the checkers disagreed on 240
+test programs ("a t cannot be in a `oneof`: its shape at run time is not
+known", and others), with the base types entered again after each reset
+too. So the checker relies on one type being one id well beyond `(= r
+k-int)`, though choice 149 (2026-10-28) took interning for only a cache.
+And letting the table go saved only the table: its nodes stay in the
+arena until the checker's reset. Now the table is begun again with the
+arena alone (`k-reset`, ids from 0 again), never apart: no id outlives the
+table that made it the one id of its type (`check-types.fx`'s
+`k-ty-new`, `k-intern-reset`; the budget gone). The Rust checker has no
+such budget. To fit, `check-types.fx`'s frozen-base helpers moved to
+`check-types-arena.fx`. CLAUDE_CHOICES.md 139.
 
 ## 210. The cellular machine's code in its words' bloblets, as the native convention's is (the user's, 2026-11-01)
 

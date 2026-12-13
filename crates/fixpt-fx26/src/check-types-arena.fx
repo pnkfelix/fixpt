@@ -59,8 +59,10 @@
 ;; their parts, is looked up by its parts, each followed through its links,
 ;; first: one made with the same parts is given again (`k-ty-new`), so that
 ;; a type built twice, as each module a maker makes builds its types, is
-;; one id, and comparing it with itself is `(= a b)`. Only a cache: entries
-;; may go at any time, and do past a budget (the user's, 2026-10-28). The
+;; one id, and comparing it with itself is `(= a b)`. Not only a cache: the
+;; checker relies on one type being one id, so the table goes only with the
+;; arena (`k-intern-reset`; `TODO.md` §209: a budget, 2026-10-28, let it go
+;; alone, past which ids compared wrongly). The
 ;; printer names a type by its shape, not its id (`k-fits?`), and `->*`'s
 ;; mark is on a node of its own (`k-ty-fresh`).
 (define k-mix (subr pure (int int) int)
@@ -248,4 +250,64 @@
   (lambda (a b)
     (cond ((null? a) (null? b))
           ((null? b) #f)
-          (else (and (k-ty-same? (car a) (car b)) (k-cyc-same? (cdr a) (cdr b))))))))))
+          (else (and (k-ty-same? (car a) (car b)) (k-cyc-same? (cdr a) (cdr b)))))))
+;; `stringof`'s number among the generative types (`check::STRINGOF`).
+(define k-stringof int 14)
+;; Whether `ds` is `const` or `acyclic`, the heap's frozen data, alone.
+(define k-heap-frozen? (subr pure (k-descs) bool)
+  (lambda (ds)
+    (and (not (null? ds)) (null? (cdr ds))
+         (tagcase (car ds)
+           (dr (r) (tagcase r (r-frozen (p f) (= p -1)) (else y #f)))
+           (else y #f)))))
+;; `bytevectorof`'s (`check::BYTEVECTOROF`), and the views' (§310).
+(define k-bytevectorof int 8)
+(define k-bytesof int 22)
+(define k-strof int 23)
+;; Whether `g` is a whole buffer's generative type and `h` its view's
+;; (`check::VIEWS`).
+(define k-view-of? (subr pure (int int) bool)
+  (lambda (g h)
+    (or (and (= g k-bytevectorof) (= h k-bytesof)) (and (= g k-stringof) (= h k-strof)))))
+;; Whether `g` and `h` are a whole buffer's and its view's, either way
+;; round (`views_related`).
+(define k-views-related? (subr pure (int int) bool)
+  (lambda (g h) (or (k-view-of? g h) (k-view-of? h g))))
+;; The base type a frozen generative type `g` is made as, if any ('||):
+;; `string` `(stringof const)`, `bytevector` `(bytevectorof const)`, and
+;; the views', `bytes` and `str` (`Arena::frozen_bases`).
+(define k-frozen-base (subr pure (int) symbol)
+  (lambda (g)
+    (cond ((= g k-stringof) 'string) ((= g k-bytevectorof) 'bytevector)
+          ((= g k-bytesof) 'bytes) ((= g k-strof) 'str) (else '||))))
+;; The generative type base type `s` is the frozen one of, or -1.
+(define k-base-frozen (subr pure (symbol) int)
+  (lambda (s)
+    (cond ((symbol=? s 'string) k-stringof) ((symbol=? s 'bytevector) k-bytevectorof)
+          ((symbol=? s 'bytes) k-bytesof) ((symbol=? s 'str) k-strof) (else -1))))
+;; `string` where `t` is `(stringof const)`, `bytevector` where it is
+;; `(bytevectorof const)`, and so the views': the one type (`Arena::ty`).
+(define k-string-norm (subr pure (k-ty) k-ty)
+  (lambda (t)
+    (tagcase t
+      (ty-named (g ds)
+        (if (and (not (symbol=? (k-frozen-base g) '||)) (k-heap-frozen? ds))
+            (ty-base (k-frozen-base g))
+            t))
+      (else y t))))
+;; `t`, a frozen base type, as the generative type it is, where `other` is
+;; that type or of its family, named or a frozen base type too, to match
+;; them region by region (`string_as_named`).
+(define k-string-as-named (subr pure (k-ty k-ty) k-ty)
+  (lambda (t other)
+    (tagcase t
+      (ty-base (s)
+        (let* ((g (k-base-frozen s))
+               (h (tagcase other
+                    (ty-named (w ds) w)
+                    (ty-base (o) (let ((q (k-base-frozen o))) (if (= q g) -1 q)))
+                    (else y -1))))
+          (if (and (>= g 0) (>= h 0) (or (= h g) (k-views-related? g h)))
+              (ty-named g (list (dr (r-frozen -1 #f))))
+              t)))
+      (else y t)))))))
