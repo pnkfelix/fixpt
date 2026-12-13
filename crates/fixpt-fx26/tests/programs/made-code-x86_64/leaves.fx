@@ -49,3 +49,9 @@
         (begin (churn 200000 nil)
                (if (eq? (read) (bloblet-ref h 0)) (car (read)) -1))))
     41)
+
+;; Passed where a procedure of the program's convention is expected (`native`
+;; below `fx`), and called there (`TODO.md` §348: the lowering made it a
+;; cellular adapter, which `rs-scheme-vm` cannot call).
+(define apply2 (subr pure ((subr pure (int int) int)) int) (lambda (f) (f 19 21)))
+(if here (apply2 (adder)) 40)

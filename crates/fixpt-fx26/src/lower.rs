@@ -1109,10 +1109,15 @@ impl Lowerer<'_> {
             }
         };
         // A conversion shows where it went; a Scheme procedure is of
-        // neither convention, so it gives the procedure back.
+        // neither convention, so it gives the procedure back. Only one to
+        // the native convention: the engine calls a native closure as it is
+        // (`vm.rs`'s `apply`), so a procedure of the program's own convention
+        // needs none, and a cellular adapter, which a conversion to it would
+        // make of a native closure, is the one procedure the engine cannot
+        // call (`TODO.md` §348).
         let code = match self.c.facts.conversion_code(e) {
-            Some(k) => Sx::call("%fx26-convert", [code, Sx::int(k as i64)]),
-            None => code,
+            Some(k) if k & 3 == 2 => Sx::call("%fx26-convert", [code, Sx::int(k)]),
+            _ => code,
         };
         // A `stage`'s code, with what it is checked against, as the
         // compilers written in FX-26 give it (`n-staged`), and the names of

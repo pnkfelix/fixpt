@@ -58,12 +58,13 @@ fn values_with(machine: &str, name: &str, n: usize, vars: &[(&str, &str)]) -> Ve
 }
 
 /// A leaf that adds two fixnums, and one that reads its own field, a pair,
-/// across the collections a loop's allocation makes.
+/// across the collections a loop's allocation makes; the adder again,
+/// passed as a procedure of the program's convention and called so.
 #[test]
 fn leaves_made_and_run() {
-    let runs: Vec<_> = machines().into_iter().map(|(m, native)| (m, native, std::thread::spawn(move || values(m, "leaves.fx", 3)))).collect();
+    let runs: Vec<_> = machines().into_iter().map(|(m, native)| (m, native, std::thread::spawn(move || values(m, "leaves.fx", 5)))).collect();
     for (m, native, t) in runs {
-        let want = [if native { "#t" } else { "#f" }, "42", "41"];
+        let want = [if native { "#t" } else { "#f" }, "42", "41", "apply2", "40"];
         assert_eq!(t.join().expect("ran"), want, "{m}");
     }
 }

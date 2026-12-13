@@ -863,3 +863,15 @@ The user's "Fix §349".
     it needs failed"), rather than run against a global with no value;
     the failed form's notice then names them as broken, not as run again.
     Defining the name again runs them again, as any redefinition does.
+
+## A native procedure on the engine (TODO.md §348; 2026-12-12)
+
+The user's "Okay §348".
+
+134. **The lowering drops conversions to the program's convention**,
+    rather than teaching the engine to call a cellular adapter or making
+    `%fx26-convert` know which machine runs it: the engine calls native
+    closures itself, and a Scheme procedure is of neither convention, so
+    such a conversion has nothing to do there. Conversions to the native
+    convention stay as they were.
+

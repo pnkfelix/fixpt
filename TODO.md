@@ -11606,6 +11606,23 @@ declarations' generation test. Not run: the arm64 twins, type-checked
 here only with x86_64's declarations put in their place (this machine runs
 no arm64 code). CLAUDE_CHOICES.md 120 to 128.
 
+The checking mode (2026-12-12; the user's "Sure okay", to: "every inline
+skip decision checked by the runtime instead of trusted"). The routine's
+form may declare a `check` routine, `(check (entry state check) (in (slot
+R) (value R) (skip R)) (keeps …))`; code made in the checking mode
+(`cvx-store-checked`, `cva-store-checked`) evaluates the skips, puts the
+number of the one that held (from 1; 0, none) in `skip`'s register, and
+calls it at every store. fixpt's (`common_check` on each machine,
+`barrier_check`) runs the heap's own test (`Heap::needs_barrier_at`): a
+skip that passed a store the heap needs remembered traps, naming the skip
+and the store; none holding, `remember`'s work. A generator asking for the
+checking mode of a convention with no `check` is refused. Test:
+`made-code-x86_64/barrier.fx`, the checked run 3000 of 3000, and a fast
+path read as data that always skips trapping at its first store ("the
+barrier's skip 1 passed a store that needs the barrier"), on every
+machine. The arm64 twin type-checked here only. CLAUDE_CHOICES.md 129 to
+131.
+
 ## 348. A native procedure passed where a plain one is expected cannot be called on `rs-scheme-vm` (found 2026-12-12)
 
 Found writing §347's test. A procedure `native-procedure` made, of type
@@ -11623,22 +11640,17 @@ do) runs on it. Reproduction, a leaf from `made-code-x86_64/leaves.fx`:
 (if (native-code?) (apply2 (adder)) 42)
 ```
 
-The checking mode (2026-12-12; the user's "Sure okay", to: "every inline
-skip decision checked by the runtime instead of trusted"). The routine's
-form may declare a `check` routine, `(check (entry state check) (in (slot
-R) (value R) (skip R)) (keeps …))`; code made in the checking mode
-(`cvx-store-checked`, `cva-store-checked`) evaluates the skips, puts the
-number of the one that held (from 1; 0, none) in `skip`'s register, and
-calls it at every store. fixpt's (`common_check` on each machine,
-`barrier_check`) runs the heap's own test (`Heap::needs_barrier_at`): a
-skip that passed a store the heap needs remembered traps, naming the skip
-and the store; none holding, `remember`'s work. A generator asking for the
-checking mode of a convention with no `check` is refused. Test:
-`made-code-x86_64/barrier.fx`, the checked run 3000 of 3000, and a fast
-path read as data that always skips trapping at its first store ("the
-barrier's skip 1 passed a store that needs the barrier"), on every
-machine. The arm64 twin type-checked here only. CLAUDE_CHOICES.md 129 to
-131.
+**Done (2026-12-12):** the lowering converted the native closure to the
+program's convention by `%fx26-convert`, which made it a cellular adapter:
+a cellular closure, the one procedure the engine cannot call (it calls a
+native closure as it is, `vm.rs`'s `apply`). The lowering now converts
+only to the native convention (`lower.rs`); to the program's own, nothing.
+Test: `made-code-*/leaves.fx`'s last form, the adder passed to `apply2`
+(40 on every machine; `made_code.rs`'s `leaves_made_and_run`).
+Not looked at, suspected: the other way, a Scheme procedure of the
+lowered program converted to the native convention is given back as it
+is (`%fx26-convert`: no adapter from it), so made code that calls a
+procedure it is passed would jump into a Scheme closure.
 
 ## 349. `fx-regs-fxjit-nativecc` crashes where every other machine reports a refusal (found 2026-12-12)
 
