@@ -5432,6 +5432,14 @@ several forms of one text (each added once since). Keep the text of each
 entry's forms as written, those of an entry that failed up to the
 failure.
 
+**Done (2026-12-12; the user's, "address all actual bug in FX26"):** so:
+the program `,verify` verifies takes each entry's text as written, up to
+the first form the checker refused, in place of each expanded form's
+text (`fx26.rs`'s REPL loop): a `define-syntax`, which makes no form, is
+in it with the forms that use it, and a use of a macro that makes several
+definitions from one text is taken once. Test: `dialects.rs`'s
+`verify_at_the_repl_keeps_a_macro` ("unbound variable `twice`" before).
+
 
 ## 217. Lang items: the standard library's special names, tagged (the user's, 2026-11-08)
 `listof`, `pairof`, `int` and the other built-in type constructors are a

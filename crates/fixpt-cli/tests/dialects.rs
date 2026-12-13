@@ -345,6 +345,17 @@ fn verify_says_which_words_verify() {
     assert!(out.contains("; `good`: verified") && out.contains("; `bad`: not verified"), "{out}");
 }
 
+/// The REPL's `,verify` of what a macro defined there is used by: its
+/// `define-syntax`, which makes no form, kept in the program it verifies
+/// (`TODO.md` §216: "unbound variable `twice`" before).
+#[test]
+fn verify_at_the_repl_keeps_a_macro() {
+    let macro_ = "(define-syntax twice (syntax-rules ((_ e) (+ e e))))";
+    let input = format!("{macro_}\n(define* f (subr pure (int) int) (lambda (x) (twice x)))\n,verify\n");
+    let (_, out, _) = fx91(&["repl", "--dialect", "fx26"], &input);
+    assert!(out.contains("; `f`: verified") && !out.contains("unbound"), "{out}");
+}
+
 /// `fixpt ARGS` with `stdin`, no dialect given: whether it succeeded, and
 /// its standard output.
 fn fixpt(args: &[&str], stdin: &str) -> (bool, String) {
