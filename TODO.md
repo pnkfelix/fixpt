@@ -5564,6 +5564,13 @@ meanings: the use's environment's against the macro's
 (`docs/research/typed-macros.md`, "Syntactic closures: what an expansion
 means"). Both front ends.
 
+**Done (2026-12-12; the user's, "address all actual bug in FX26"):** by
+eaf634ee (2026-11-14), which made a `syntax-rules`' literal a trailmark, a
+binding, `(define-syntax in (trailmark))`, matched by its binding in both
+front ends; this entry was not marked then. Both of its cases now run so:
+a local variable `in` is not the trailmark (`macros/trailmark-shadowed.fx`,
+refused, "no clause of it matches"), and an alias of `in` another macro's
+template passes on is (`macros/trailmark-passed-on.fx`, `(2 4 6)`).
 
 ## 223. A repeated binder's atom is one repetition's or every one's, unsaid (found 2026-11-08)
 
@@ -5637,6 +5644,8 @@ waits, (await @q), on what nothing outside it sees" (`waits_spun`,
 `const`) says no why; and no wait is known fulfilled, even one whose cell
 the same expression fills first, which a proof of fulfilment would let
 masking drop with no `spin`.
+
+**Done (2026-11-09):** as said above; marked so on 2026-12-12.
 
 ## 225. The `io` capabilities that sometimes wait, split (kayak's request, 2026-11-09; done 2026-11-09)
 
@@ -7015,6 +7024,8 @@ sleeper wake. Now `main-wait` fires what is due each time round
 (`processes.fx`); op 30 returns at once when nothing waits on a timer, the
 input or a process. Test: `processes/race-deadline.fx`.
 
+**Done (2026-11-13):** as said above; marked so on 2026-12-12.
+
 ## 271. A top-level `define-generative` run form by form (found 2026-11-14)
 
 `fixpt eval "(define-generative meters int) (define d meters (up-meters 5))
@@ -7027,6 +7038,21 @@ the conversions' definitions reach the FX-26 checker apart from the
 `define-generative` that marks them its own (`k-inside`, set where the
 form is declared), or after the mark is taken. The REPL is likely the
 same. Not yet looked into.
+
+**Done (2026-12-12; the user's, "address all actual bug in FX26"):** the
+reader writes a `define-generative`'s conversions as definitions of their
+own after it, and the front end written in FX-26 makes them of the form
+itself, its own conversions seeing inside the type then (`k-inside`, taken
+once). A whole program's run marks those definitions its own and checks
+them no more (`run_forms`'s `own_made`); run form by form (`fixpt eval` of
+an expression, the REPL), nothing did, so the FX-26 checker checked each
+alone, where it does not see inside: refused (on the native machines by
+`native_define`, on the others as the form compiled). Now the session,
+running a `define-generative` form by form, notes its conversions, and the
+reader's definitions of them that follow at once are its own, once each;
+any other form ends that, so a later definition of the name is checked
+and run as any is (`session.rs`'s `generative_made`, in `run_expanded`).
+Test: `fixpt-cli`'s `generative_forms.rs` (every machine, `5`).
 
 ## 272. Two macros' `mu` signatures of one list, written from opposite ends, not taken (found 2026-11-14; *resolved* 2026-11-15: the signature was wrong)
 
@@ -7437,6 +7463,8 @@ form that makes a name a macro (`later-macro-site`, as the Rust checker's
 holds each macro an import defines to the globals at the import itself
 (`top-made`), refused as the Rust checker refuses it, where the import is
 (`main-makes-global-before.fx`).
+
+**Done (2026-11-17):** as said above; marked so on 2026-12-12.
 
 ## 288. The old `(macro (export σ β) defn)` taken out (2026-11-15)
 

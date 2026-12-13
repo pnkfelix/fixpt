@@ -127,6 +127,11 @@ pub struct Fx26Session {
     /// Whether the form running is one the pieces written in FX-26 made
     /// already (`run_forms`).
     own_made: bool,
+    /// The conversions of a `define-generative` the session ran form by
+    /// form, which the pieces written in FX-26 made of the form itself, not
+    /// yet run as the reader's definitions of them: each such definition is
+    /// one they made (`own_made`), once (`TODO.md` §271).
+    generative_made: Vec<Sym>,
     /// Under `Strategy::Cellular` with the native convention: how an
     /// expression form is run, in place of the cellular machine.
     pub native_runner: Option<NativeRunner>,
@@ -1368,6 +1373,7 @@ impl Fx26Session {
             entries_running: 0,
             breaks_held: false,
             own_made: false,
+            generative_made: Vec::new(),
             own_begun: false,
             own_state: 0,
             built_in_depth: 0,
@@ -1734,7 +1740,39 @@ impl Fx26Session {
             last.printed = printed;
             return Ok(last);
         }
+        // The reader's definition of a conversion of a `define-generative`
+        // run here, which the pieces written in FX-26 made of it: theirs.
+        let conversion = (self.strategy != Strategy::Lower)
+            .then(|| checking(&mut self.checker, &mut self.scheme, |c| c.defined_names(form)))
+            .and_then(|ns| match ns[..] {
+                [n] => self.generative_made.iter().position(|m| *m == n),
+                _ => None,
+            });
+        // They follow it at once (the reader's expansion): any other form
+        // ends them, so that no later definition of the name is taken for one.
+        let own = self.own_made;
+        match conversion {
+            Some(i) => {
+                self.generative_made.remove(i);
+                self.own_made = true;
+            }
+            None => self.generative_made.clear(),
+        }
         let out = self.run_defining(form);
+        self.own_made = own;
+        // A `define-generative` run here: its conversions, which follow.
+        if self.strategy != Strategy::Lower && matches!(&out, Ok(o) if o.value.is_ok()) {
+            let parts = checking(&mut self.checker, &mut self.scheme, |c| {
+                let generative = c.head_of(form).is_some_and(|h| c.interner.name(h) == "define-generative");
+                generative.then(|| c.syn(|c| {
+                    let items = form.get().list().unwrap_or_default();
+                    c.generative_parts(&items, form.span()).map(|(_, _, s, u)| (s.sym(), u.sym()))
+                }))
+            });
+            if let Some(Ok((Some(s), Some(u)))) = parts {
+                self.generative_made.extend([s, u]);
+            }
+        }
         // A run that failed leaves no process to resume: a failure in any
         // ends the run (`docs/fx26.md`, "Processes").
         let failed = !matches!(&out, Ok(o) if o.value.is_ok());
