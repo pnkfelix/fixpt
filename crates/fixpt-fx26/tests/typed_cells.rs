@@ -393,9 +393,9 @@ fn every_directory_surveyed() {
 }
 
 /// The words not yet verified, each a rule the certificate does not yet
-/// carry what it needs for (`TODO.md` §117): a module a call makes, its
-/// frame keeping a hidden abstract type, stored in a global's (§345).
-const KNOWN_GAPS: &[&str] = &["macros/module-macro-frame-global.fx `program`"];
+/// carry what it needs for (`TODO.md` §117): none now (§345's verified,
+/// 2026-12-13).
+const KNOWN_GAPS: &[&str] = &[];
 
 // Every word verified, a test for each shard of the programs
 // (`common::shard`), which nextest runs at once.

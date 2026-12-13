@@ -796,29 +796,44 @@ impl Verifier<'_> {
     /// is at any witness. None if none is found. As the checker's
     /// `left_members_types` lets a type wanted say a member left out's
     /// type abstractly (`dependent-moduleof.md`, §4.5).
+    /// And so each of its values' module types, packed at what `s`'s value
+    /// of that name has (`TODO.md` §345: a module made of a module a call
+    /// made, whose hidden type that value's type has manifest).
     fn packed_at_witnesses(&mut self, s: TyId, t: TyId) -> Option<TyId> {
         let Ty::Module { abs, descs, vals } = self.c.arena.get(self.c.arena.resolve(t)).clone() else { return None };
-        let Ty::Module { abs: sa, descs: sd, .. } = self.c.arena.get(self.c.arena.resolve(s)).clone() else { return None };
+        let Ty::Module { abs: sa, descs: sd, vals: sv } = self.c.arena.get(self.c.arena.resolve(s)).clone() else { return None };
         let mut own = Vec::new();
-        for n in sa.iter().map(|(n, _)| *n).chain(sd.iter().map(|(n, _)| *n)) {
+        for n in sa.iter().map(|(n, _)| *n) {
             own.push(self.c.bare_name(n));
         }
         let mut vars = Vec::new();
+        let mut found = HashMap::default();
         for (n, w) in &abs {
-            if !own.contains(&self.c.bare_name(*n)) {
+            // A type `s` has of that name, manifest: the witness itself.
+            if let Some((_, d)) = sd.iter().find(|(m, _)| self.c.bare_name(*m) == self.c.bare_name(*n)) {
+                found.insert(*w, *d);
+            } else if !own.contains(&self.c.bare_name(*n)) {
                 vars.push(*w);
             }
         }
-        let mut found = HashMap::default();
-        self.c.witnesses_matched(s, t, &vars, &mut found);
-        if found.is_empty() {
-            return None;
+        if !vars.is_empty() {
+            self.c.witnesses_matched(s, t, &vars, &mut found);
         }
         let map = self.witness_map(&found);
+        let mut nested = false;
+        let mut packed_vals = Vec::new();
+        for (n, x) in vals {
+            let x = if map.is_empty() { x } else { self.c.subst(x, &map) };
+            let inner = sv.iter().find(|(m, _)| *m == n).and_then(|(_, y)| self.packed_at_witnesses(*y, x));
+            nested |= inner.is_some();
+            packed_vals.push((n, inner.unwrap_or(x)));
+        }
+        if found.is_empty() && !nested {
+            return None;
+        }
         let abs = abs.into_iter().filter(|(_, w)| !found.contains_key(w)).collect();
         let descs = descs.into_iter().map(|(n, x)| (n, self.c.subst(x, &map))).collect();
-        let vals = vals.into_iter().map(|(n, x)| (n, self.c.subst(x, &map))).collect();
-        Some(self.c.arena.ty(Ty::Module { abs, descs, vals }))
+        Some(self.c.arena.ty(Ty::Module { abs, descs, vals: packed_vals }))
     }
 
     /// Each variable `found` gives a witness of, to it, a description of

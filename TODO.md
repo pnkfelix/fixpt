@@ -11634,6 +11634,16 @@ same frame written by hand. Since the frames (fb69f33c); found by §341's
 descriptions' test, which reaches the module through a `let` instead.
 Listed in `typed_cells.rs`'s `KNOWN_GAPS` until fixed.
 
+**Done (2026-12-13; the user's, "address all actual bug in FX26"):** the
+verifier packed a module's value at an abstract type only at the module
+itself (`packed_at_witnesses`), and took a type the value's module type has
+of that name, manifest, as needing no witness, which plain subtyping then
+refused. Now each of a module type's values that is a module is packed
+too, at what the value of that name has, and a manifest type of the name
+is the witness itself (`typed_cells.rs`); the subtyping after checks the
+rest, so a witness found wrongly can only refuse. `KNOWN_GAPS` is empty;
+`macros/module-macro-frame-global.fx` verified.
+
 ## 346. Sessions on the evaluator: checked by one front end, run as another parses them (found 2026-12-12; the user's, "should we consider a rewrite or refactor of the fx-ast-eval machine?")
 
 On `fx-ast-eval` a session's step is checked by the checker written in
