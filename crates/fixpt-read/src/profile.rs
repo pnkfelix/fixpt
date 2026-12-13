@@ -88,6 +88,9 @@ pub struct SyntaxProfile {
     /// `#utf8"…"`, UTF-8 text (`Datum::Utf8`); and `#u8"…"`, a bytevector
     /// written as text (`Datum::Bytevector`, SRFI 207's spelling).
     pub utf8_literals: bool,
+    /// An exact ratio, `1/2`, a number (`Num::Ratio`); off, a read error
+    /// where it is written (FX-26 has none; `TODO.md` §320).
+    pub ratios: bool,
 }
 
 impl SyntaxProfile {
@@ -106,6 +109,7 @@ impl SyntaxProfile {
         fx_module: false,
         keywords: false,
         utf8_literals: false,
+        ratios: true,
     };
 
     pub const FX87: SyntaxProfile = SyntaxProfile {
@@ -122,6 +126,7 @@ impl SyntaxProfile {
         fx_module: false,
         keywords: false,
         utf8_literals: false,
+        ratios: true,
     };
 
     pub const FX91: SyntaxProfile = SyntaxProfile {
@@ -139,6 +144,7 @@ impl SyntaxProfile {
         fx_module: false,
         keywords: false,
         utf8_literals: false,
+        ratios: true,
     };
 
     /// FX-26: Scheme's lexical syntax, with `#u` as unit beside `#u8(`, and
@@ -158,6 +164,7 @@ impl SyntaxProfile {
         fx_module: true,
         keywords: true,
         utf8_literals: true,
+        ratios: false,
     };
 
     pub fn by_name(name: &str) -> Option<SyntaxProfile> {

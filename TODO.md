@@ -9506,6 +9506,17 @@ FX-26 does not read: 1/2" (`heap_syn.rs`'s `view`). The shared reader
 reads an exact ratio in every profile; FX-26 has none. Its profile should
 refuse one where it is read, as a read error at the literal.
 
+**Done (2026-12-12; the user's, "address all actual bug in FX26"):** so,
+in both readers: the shared Rust reader's profile says whether it reads
+exact ratios (`SyntaxProfile::ratios`, off in FX-26's), and refuses one
+where it is written, "`1/2` is an exact ratio: FX-26 has none"
+(`reader.rs`'s `number`); the reader written in FX-26 refuses a token
+`parse-number` reads as neither an integer nor a real, the same
+(`eager-reader.fx`'s `atom-finish`). `a/b` is a symbol, as before. Tests:
+`fixpt-read`'s `a_ratio_is_fx26s_read_error`; `dialects.rs`'s
+`a_ratio_is_refused_where_it_is_read` (the REPL's reader and `fixpt
+eval`'s; an internal error before).
+
 ## 321. ~~`equal?`, of data at any region, cyclic or not~~ (the user's, 2026-11-29: "I *want* it to be able to handle cyclic data"; done the same day)
 
 For a typed `match` (§319) whose literals `eq?` compared by identity, so

@@ -170,6 +170,17 @@ fn raw_strings_hold_their_text_as_written() {
     assert!(matches!(&forms[0].datum, Datum::Utf8(t) if t == "a \"# \\n") && matches!(&forms[1].datum, Datum::Utf8(t) if t.is_empty()));
 }
 
+/// An exact ratio: a number in Scheme's profile; in FX-26's, which has
+/// none, a read error at the literal (`TODO.md` §320), `a/b` a symbol still.
+#[test]
+fn a_ratio_is_fx26s_read_error() {
+    let (forms, _) = read(SyntaxProfile::SCHEME, "1/2");
+    assert!(matches!(&forms[0].datum, Datum::Number(fixpt_read::Num::Ratio(..))));
+    assert_eq!(err(SyntaxProfile::FX26, "(f 1/2)"), "`1/2` is an exact ratio: FX-26 has none");
+    let (forms, _) = read(SyntaxProfile::FX26, "a/b #x10");
+    assert!(matches!(&forms[0].datum, Datum::Symbol(_)) && matches!(&forms[1].datum, Datum::Number(_)));
+}
+
 #[test]
 fn string_escapes() {
     let (forms, _) = read(SyntaxProfile::SCHEME, r#" "a\nb\tc\\d\"e\x41;f" "#);

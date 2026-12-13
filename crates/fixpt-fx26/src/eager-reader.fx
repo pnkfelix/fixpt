@@ -538,9 +538,10 @@
     (if (and (string=? text "") (not escaped))
         (fail cur (string-append "unexpected `" (char-string c) "`"))
         (let ((n (as-number text escaped)))
-          (if (null? n)
-              (atom-at (string->symbol text) (extract in start) cur)
-              (atom-at (car n) (extract in start) cur))))))
+          (cond ((null? n) (atom-at (string->symbol text) (extract in start) cur))
+                ((not (or (int? (car n)) (f64? (car n)))) ; a ratio, as Rust's (`TODO.md` §320)
+                 (fail cur (string-append "`" text "` is an exact ratio: FX-26 has none")))
+                (else (atom-at (car n) (extract in start) cur)))))))
 
 (define-rec
   ;; Each has the character `c` at `pos` in hand, and reads the next itself.

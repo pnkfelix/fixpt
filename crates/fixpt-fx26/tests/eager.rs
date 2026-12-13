@@ -59,7 +59,7 @@ const DATA: &[&str] = &[
     "#(1 2 (3)) #() #u8(0 1 255) #u8()",
     "'x `(a ,b ,@c) ',@d '(quote x)",
     "#t #f #true #false #T",
-    "0 -1 +5 1/2 -3/4 1.5 -0.25 1e3 #x1F #b101 #o17 #e1.5 #i1/2 12345678901234567890",
+    "0 -1 +5 1.5 -0.25 1e3 #x1F #b101 #o17 #e1.5 #i1/2 12345678901234567890",
     "+ - ... a.b .5 -. |a b| |weird\\|bar| a\\ b <=? ->x",
     "(a ; comment\n b) #| block #| nested |# |# c #;(ignored datum) d",
     "(define (f x) (let loop ((i 0)) (if (< i x) (loop (+ i 1)) i)))",

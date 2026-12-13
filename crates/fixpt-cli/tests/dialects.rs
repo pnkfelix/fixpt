@@ -345,6 +345,19 @@ fn verify_says_which_words_verify() {
     assert!(out.contains("; `good`: verified") && out.contains("; `bad`: not verified"), "{out}");
 }
 
+/// An exact ratio, read by the FX-26 reader written in FX-26 (the REPL's)
+/// and by the Rust one (`fixpt eval`): a read error at the literal, which
+/// panicked the front end (`TODO.md` §320).
+#[test]
+fn a_ratio_is_refused_where_it_is_read() {
+    let said = "`1/2` is an exact ratio: FX-26 has none";
+    let (_, out, err) = fx91(&["repl", "--dialect", "fx26"], "'1/2\n'a/b\n");
+    assert!(format!("{out}{err}").contains(said) && out.contains("a/b : symbol"), "{out}{err}");
+    let out = Command::new(FIXPT).args(["--dialect", "fx26", "eval", "(+ 1 1/2)"]).output().expect("runs");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.code() == Some(1) && err.contains(said) && !err.contains("internal error"), "{err}");
+}
+
 /// The REPL's `,verify` of what a macro defined there is used by: its
 /// `define-syntax`, which makes no form, kept in the program it verifies
 /// (`TODO.md` §216: "unbound variable `twice`" before).

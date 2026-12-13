@@ -937,6 +937,15 @@ impl<'a, B: Build> Reader<'a, B> {
     }
 
     /// [`Reader::read_atom`]'s datum, and where it is, before it is built.
+    /// Number `n`, written `text`: a datum, unless it is an exact ratio and
+    /// the profile has none (FX-26's: `TODO.md` §320), a read error there.
+    fn number(&self, span: Span, text: &str, n: Num) -> ReadResult<(Span, Datum)> {
+        if !self.profile.ratios && matches!(n, Num::Ratio(..)) {
+            return Err(ReadError::at(span, format!("`{text}` is an exact ratio: FX-26 has none")));
+        }
+        Ok((span, Datum::Number(n)))
+    }
+
     fn read_atom_datum(&mut self) -> ReadResult<(Span, Datum)> {
         let start = self.pos;
         // The common atom, with no `|…|` and no `\c`: its text a slice of
@@ -949,7 +958,7 @@ impl<'a, B: Build> Reader<'a, B> {
             self.pos = end;
             let (text, span) = (&src[start..end], self.span_from(start));
             if let Some(n) = parse_number(text, 10, None) {
-                return Ok((span, Datum::Number(n)));
+                return self.number(span, text, n);
             }
             let s = if self.profile.case_fold { self.interner.intern(&text.to_lowercase()) } else { self.interner.intern(text) };
             return Ok((span, Datum::Symbol(s)));
@@ -1001,7 +1010,7 @@ impl<'a, B: Build> Reader<'a, B> {
         if !escaped
             && let Some(n) = parse_number(&text, 10, None)
         {
-            return Ok((span, Datum::Number(n)));
+            return self.number(span, &text, n);
         }
         let name = if self.profile.case_fold && !escaped { text.to_lowercase() } else { text };
         let s = self.interner.intern(&name);
