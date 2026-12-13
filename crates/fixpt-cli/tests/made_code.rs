@@ -250,6 +250,24 @@ fn both_declarations_read_as_data() {
     }
 }
 
+/// A closure of the program's passed to made code as a procedure of the
+/// native convention, called there with no test of what it is
+/// (`programs/made-code-arm64/callback.fx`, `TODO.md` §348): an adapter
+/// that runs it; on the bytecode VM, the Scheme procedure itself, whose
+/// code field is the `foreign` stub, so `foreign` refuses the call.
+#[test]
+fn a_closure_passed_as_native_code_runs_or_is_refused() {
+    let runs: Vec<_> = machines().into_iter().map(|(m, _)| (m, std::thread::spawn(move || values(m, "callback.fx", 1)))).collect();
+    for (m, t) in runs {
+        let got = t.join().expect("ran");
+        if m == "rs-scheme-vm" {
+            assert!(got[0].contains("native code cannot call back a procedure of the bytecode VM"), "{m}: {got:?}");
+            continue;
+        }
+        assert_eq!(got, ["43"], "{m}");
+    }
+}
+
 /// Every procedure's code runs (`docs/research/code-stubs.md`,
 /// `programs/made-code-arm64/stubs.fx`): made code declared with
 /// `(code-always-runs)` calls what it is given with no test, its code at

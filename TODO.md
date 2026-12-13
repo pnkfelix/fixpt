@@ -11669,10 +11669,18 @@ native closure as it is, `vm.rs`'s `apply`). The lowering now converts
 only to the native convention (`lower.rs`); to the program's own, nothing.
 Test: `made-code-*/leaves.fx`'s last form, the adder passed to `apply2`
 (40 on every machine; `made_code.rs`'s `leaves_made_and_run`).
-Not looked at, suspected: the other way, a Scheme procedure of the
-lowered program converted to the native convention is given back as it
-is (`%fx26-convert`: no adapter from it), so made code that calls a
-procedure it is passed would jump into a Scheme closure.
+Suspected then, and looked at (2026-12-12; the user's, "it would be good
+to know early on if we have a bug there"): the other way, a Scheme
+procedure of the lowered program converted to the native convention is
+given back as it is, and made code calls what it is given with no test
+(`(code-always-runs)`). No bug, by construction: every closure of the
+bytecode VM has the `foreign` stub as its code (`Heap::make_closure`'s
+`CLOSURE_STUB`), so the jump enters `foreign`, which refuses it ("native
+code cannot call back a procedure of the bytecode VM"), as it refuses
+the VM's continuations. Test: `made-code-*/callback.fx` (`stubs.fx`'s
+made code given a closure of the program's typed native; 43 elsewhere;
+`made_code.rs`'s `a_closure_passed_as_native_code_runs_or_is_refused`).
+The arm64 twin checked here with x86_64's declaration put in its place.
 
 ## 349. `fx-regs-fxjit-nativecc` crashes where every other machine reports a refusal (found 2026-12-12)
 
