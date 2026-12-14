@@ -11925,6 +11925,33 @@ a native closure, nor call one, since fixpt's code keeps the heap pointer
 in a cell and uses `r12`/`r13` as scratch; "fixpt's runtime supports both"
 above is wrong as written until the model says how the two meet.
 
+
+**Done, phase A (2026-12-14; the user's "Go ahead with A"):** the
+declaration's `heap` clause (`(next place … (home place …))`, `(limit …)`;
+a place a register, `(state f)` or `(through (state f))`, `(index 8
+(state words))` an index's translation), which may be left out, meaning the
+first convention's; fixpt's own declarations state theirs, in the home.
+fixpt supports a third declaration on x86_64, `native-x86_64-held.conv`:
+the next word and limit in `r12` and `r13`, required and ensured by every
+call and routine, its routines fixpt's but giving the next word back first
+and taking both again before every way back (`x64::held_save`,
+`held_load`; `held-cons` … `held-trap`). Both checkers accept it, and refuse
+its name in any type until §352 (`DScope::ConvHeld`, `ds-conv-held`).
+`fx26:convention.fx` reads and prints the clause; `convention-x86_64.fx`'s
+`cvx-bump`, `cvx-heap-load`, `cvx-heap-save` (arm64's `cva-…`, type-checked
+only). Tests: `made-code-x86_64/heap.fx` (both states, every machine,
+100000 deep with a 1024-word stack cache and a 4096-word nursery; the
+entry's save left out, or the held code calling fixpt's own `cons`, makes
+it fail), `made-code-arm64/heap.fx` (its twin, fixpt's state only,
+type-checked here with x86_64's declaration in place), `checker.rs`'s
+`declared_conventions_alike`, `made_code.rs`'s read-back of the held
+declaration, the generated declarations. Run by the test: `held-cons`,
+`held-poll`, `held-overflow` and the underflow into held frames; not run
+by any test: `held-bloblet`, `held-foreign` and `held-trap`, built as the
+others are (no held code in A calls them: no value of the held state can
+be given to it, and `build` makes no bloblet and fails nowhere). No table
+of return points' states (CLAUDE_CHOICES.md 143). CLAUDE_CHOICES.md 140
+to 147.
 ## 351. Convention states: what a call assumes on entry, what it establishes on exit (the user's, 2026-12-14: "we need a way to specify that some of the properties can only be assumed to hold on entry, and the called routine may then trash their state. And other routines will make *different* assumptions, and do the work to establish the desired invariant on exit. And with this in place, we may need to associate distinct convention states with different *continuations*")
 
 A design to settle point by point with the user, then checked for

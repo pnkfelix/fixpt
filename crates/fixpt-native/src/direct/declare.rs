@@ -150,13 +150,16 @@ pub fn closures_before_stubs() -> String {
 /// machines, x86_64's REG4…REG8 after them. `before`, the convention whose
 /// barrier calls a routine before a store: the generation table its test
 /// reads, and the routine's entry, too.
-fn state(x86: bool, before: bool) -> D {
+fn state(x86: bool, before: bool, held: bool) -> D {
     let mut fields = state!(
         fuel, reserve, trap, pc, args, nargs, aux, callout, rust_sp, native_sp, fp, top, words, alloc_limit, code, clo, delta,
         code_lo, trap_stub, foreign, closure, cards, stack_limit, overflow, poll, cons, bloblet,
     );
     if before {
         fields.extend(state!(gens, remember, check));
+    }
+    if held {
+        fields.extend(state!(held_cons, held_bloblet, held_poll, held_foreign, held_overflow, held_trap));
     }
     if x86 {
         fields.extend((x64::IN_REGS.len()..=8).map(|k| c(&format!("reg{k}"), vec![i(offset_of!(DState, regs) + 8 * k)])));
@@ -183,13 +186,13 @@ fn map(fp: D) -> D {
 
 /// The routines that take what they take in registers alike: `poll`,
 /// `cons` and `bloblet`, the first two arguments' registers given.
-fn routines_alike(result: D, a1: D, a2: D) -> Vec<D> {
+fn routines_alike(result: D, a1: D, a2: D, held: bool) -> Vec<D> {
     vec![
-        c("poll", vec![c("entry", vec![s("state"), s("poll")]), c("in", vec![]), c("may-collect", vec![]), c("traps-when-spent", vec![i(OUT_OF_FUEL)])]),
+        c("poll", vec![entry("poll", held), c("in", vec![]), c("may-collect", vec![]), c("traps-when-spent", vec![i(OUT_OF_FUEL)])]),
         c(
             "cons",
             vec![
-                c("entry", vec![s("state"), s("cons")]),
+                entry("cons", held),
                 c("in", vec![c("car", vec![a1.clone()]), c("cdr", vec![a2.clone()])]),
                 c("out", vec![result.clone()]),
                 c("may-collect", vec![]),
@@ -200,7 +203,7 @@ fn routines_alike(result: D, a1: D, a2: D) -> Vec<D> {
         c(
             "bloblet",
             vec![
-                c("entry", vec![s("state"), s("bloblet")]),
+                entry("bloblet", held),
                 c("in", vec![c("bytes", vec![a1.clone()]), c("fields", vec![a2.clone()])]),
                 c("out", vec![result]),
                 c("may-collect", vec![]),
@@ -209,6 +212,34 @@ fn routines_alike(result: D, a1: D, a2: D) -> Vec<D> {
             ],
         ),
     ]
+}
+
+/// Where the heap's next free word and its limit are (`TODO.md` §350,
+/// `docs/research/convention-states.md`), for an allocation made in line:
+/// `next + bytes <= limit`, the object written from `next`, `next` moved
+/// past it; else the `cons` or `bloblet` routine. fixpt's own: both in its
+/// home, a word's index, the next word's in the word the state's `top`
+/// points to, the limit in the state's `alloc-limit`, each an address
+/// `8 × index` past the state's `words`. `held`, the convention whose heap
+/// pointer is in registers: the next word's address in `next`, the limit's
+/// in `limit`, required on entry and ensured on exit of every call and
+/// routine, their homes as fixpt's.
+fn heap(held: Option<(D, D)>) -> D {
+    let index = || c("index", vec![i(8), in_state("words")]);
+    let next_home = || vec![c("through", vec![in_state("top")]), index()];
+    let limit_home = || vec![in_state("alloc-limit"), index()];
+    match held {
+        None => c("heap", vec![c("next", next_home()), c("limit", limit_home())]),
+        Some((next, limit)) => c(
+            "heap",
+            vec![c("next", vec![next, c("home", next_home())]), c("limit", vec![limit, c("home", limit_home())])],
+        ),
+    }
+}
+
+/// An entry of a routine, in the state's field `f`, or `held-f` if `held`.
+fn entry(f: &str, held: bool) -> D {
+    c("entry", vec![s("state"), s(&if held { format!("held-{f}") } else { f.to_string() })])
 }
 
 /// The trap's kinds, by number.
@@ -293,7 +324,7 @@ fn clauses_arm64(before: bool) -> Vec<D> {
             ],
         ),
     ];
-    routines.extend(routines_alike(x(RESULT), x(1), x(2)));
+    routines.extend(routines_alike(x(RESULT), x(1), x(2), false));
     routines.push(c("trap", vec![c("entry", vec![s("state"), s("trap-stub")]), c("in", vec![c("kind", vec![x(X9)])]), trap_kinds()]));
     vec![
         c("target", vec![s("arm64")]),
@@ -333,25 +364,29 @@ fn clauses_arm64(before: bool) -> Vec<D> {
                 c("stub", vec![i(STUB_FRAME)]),
             ],
         ),
-        state(false, before),
+        state(false, before, false),
         c("routines", routines),
         // One less on entry to a procedure that makes a frame, after it
         // keeps what it holds there, and on a loop's back edge; below zero,
         // `poll`.
         c("fuel", vec![c("register", vec![x(FUEL)]), c("subtract", vec![i(1)]), c("on", vec![s("entry"), s("back-edge")]), c("borrow", vec![s("poll")])]),
+        heap(None),
         if before { barrier_before(x(X16), x(X17), x(14)) } else { barrier() },
     ]
 }
 
 /// The clauses of fixpt's `native` convention on x86_64 (`x64.rs`), in
 /// the order written: arm64's roles, its places x86_64's.
-fn clauses_x86_64(before: bool) -> Vec<D> {
+/// `held`: the convention whose heap pointer is in registers, `r12` and
+/// `r13` (`TODO.md` §350): its routines' entries their own, `held-…`, and
+/// every call keeping those two as the `heap` clause says.
+fn clauses_x86_64(before: bool, held: bool) -> Vec<D> {
     use x64::{CLO, FRAME, RESULT, SP, ST, X16, X17, X9};
     let mut routines = vec![
         c(
             "foreign",
             vec![
-                c("entry", vec![s("state"), s("foreign")]),
+                entry("foreign", held),
                 c("in", vec![c("closure", vec![r(CLO)]), c("count", vec![r(X9)]), c("arguments", x86_regs(8))]),
                 c("out", vec![r(RESULT)]),
                 c("may-collect", vec![]),
@@ -364,14 +399,15 @@ fn clauses_x86_64(before: bool) -> Vec<D> {
             "overflow",
             vec![
                 c("when", vec![r(SP), s("below"), in_state("stack-limit"), s("after-frame-made")]),
-                c("entry", vec![s("state"), s("overflow"), s("by"), s("call")]),
+                c("entry", vec![s("state"), s(if held { "held-overflow" } else { "overflow" }), s("by"), s("call")]),
                 c("in", vec![c("code", vec![r(X16)]), c("info", vec![r(X17), c("arguments-held", vec![i(0), i(8)]), c("closure-read", vec![i(8)]), c("variadic", vec![i(9)])])]),
                 c("keeps", [vec![r(RESULT)], x86_regs(8), vec![r(X9), r(CLO)]].concat()),
             ],
         ),
     ];
-    routines.extend(routines_alike(r(RESULT), x86_regs(1).remove(0), x86_regs(2).remove(1)));
-    routines.push(c("trap", vec![c("entry", vec![s("state"), s("trap-stub")]), c("in", vec![c("kind", vec![r(X9)])]), trap_kinds()]));
+    routines.extend(routines_alike(r(RESULT), x86_regs(1).remove(0), x86_regs(2).remove(1), held));
+    let trap = c("entry", vec![s("state"), s(if held { "held-trap" } else { "trap-stub" })]);
+    routines.push(c("trap", vec![trap, c("in", vec![c("kind", vec![r(X9)])]), trap_kinds()]));
     vec![
         c("target", vec![s("x86_64")]),
         c(
@@ -394,7 +430,7 @@ fn clauses_x86_64(before: bool) -> Vec<D> {
                         c("code-distance", vec![in_state("delta")]),
                     ],
                 ),
-                c("lost-across-calls", vec![s("all-but-pinned")]),
+                c("lost-across-calls", vec![s(if held { "all-but-pinned-and-heap" } else { "all-but-pinned" })]),
             ],
         ),
         values(),
@@ -440,9 +476,10 @@ fn clauses_x86_64(before: bool) -> Vec<D> {
                 c("stub", vec![i(STUB_FRAME)]),
             ],
         ),
-        state(true, before),
+        state(true, before, held),
         c("routines", routines),
         c("fuel", vec![in_state("fuel"), c("subtract", vec![i(1)]), c("on", vec![s("entry"), s("back-edge")]), c("borrow", vec![s("poll")])]),
+        heap(held.then(|| (r(crate::x86_64::R12), r(crate::x86_64::R13)))),
         if before { barrier_before(r(crate::x86_64::R11), r(crate::x86_64::R9), r(crate::x86_64::R10)) } else { barrier() },
     ]
 }
@@ -450,19 +487,25 @@ fn clauses_x86_64(before: bool) -> Vec<D> {
 /// The declaration's clauses for `target` (`arm64` or `x86_64`), one to a
 /// line, canonical.
 pub fn native_convention_of(target: &str) -> String {
-    declaration(target, false)
+    declaration(target, false, false)
 }
 
 /// The same, but for its barrier: a routine called before a store, unless
 /// a test in line says nothing is needed (`TODO.md` §347,
 /// `barrier_before`), and the state's fields those read.
 pub fn native_convention_before_of(target: &str) -> String {
-    declaration(target, true)
+    declaration(target, true, false)
 }
 
-fn declaration(target: &str, before: bool) -> String {
+/// The same as `native_convention_of`, but its heap pointer in registers
+/// (`TODO.md` §350, `heap`): x86_64's only, `r12` and `r13`; arm64 has none.
+pub fn native_convention_held_of(target: &str) -> Option<String> {
+    (target == "x86_64").then(|| declaration(target, false, true))
+}
+
+fn declaration(target: &str, before: bool, held: bool) -> String {
     let clauses = match target {
-        "x86_64" => clauses_x86_64(before),
+        "x86_64" => clauses_x86_64(before, held),
         _ => clauses_arm64(before),
     };
     clauses.iter().map(|d| text(d) + "\n").collect()

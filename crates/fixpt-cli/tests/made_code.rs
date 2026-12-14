@@ -227,14 +227,33 @@ fn a_store_with_each_barrier_into_an_old_object() {
     }
 }
 
+/// An allocation made in line, in each state of the heap (`TODO.md` §350,
+/// `programs/made-code-x86_64/heap.fx`): a list 100000 long, each pair made
+/// by `cvx-bump` after a recursive call, or by `cons`, in fixpt's own state
+/// and in the one that holds the heap's next word and limit in registers
+/// (`held-cons`, `held-poll`, `held-overflow`), each entered from fixpt's;
+/// collections in a nursery of 4096 words, and a stack cache of 1024 words,
+/// its frames flushed and returned into. On arm64, fixpt's own state only:
+/// it supports no convention that holds the heap in registers.
+#[test]
+fn a_heap_allocated_in_line_in_each_state() {
+    let small = [("FIXPT_NURSERY", "4096"), ("FIXPT_NATIVE_STACK_CACHE", "1024")];
+    let n = if cfg!(target_arch = "x86_64") { 2 } else { 1 };
+    let runs: Vec<_> = machines().into_iter().map(|(m, _)| (m, std::thread::spawn(move || values_with(m, "heap.fx", n, &small)))).collect();
+    for (m, t) in runs {
+        assert_eq!(t.join().expect("ran"), vec!["5000050000"; n], "{m}");
+    }
+}
+
 /// Both machines' declarations, read as data (`fx26:convention.fx`) on
 /// this one and printed back clause for clause: arm64's registers and
 /// x86_64's, and x86_64's places in the state (`(state reg4)`, `(state
 /// fuel)`, …) and its `pushed` return address; and each with the barrier
-/// that calls a routine before a store (§347).
+/// that calls a routine before a store (§347); and x86_64's that holds the
+/// heap's next word and limit in registers (§350).
 #[test]
 fn both_declarations_read_as_data() {
-    for target in ["arm64", "x86_64", "arm64-before", "x86_64-before"] {
+    for target in ["arm64", "x86_64", "arm64-before", "x86_64-before", "x86_64-held"] {
         let conv = std::fs::read_to_string(format!("{}/../fixpt-runtime/src/native-{target}.conv", env!("CARGO_MANIFEST_DIR"))).expect("reads");
         let lines: Vec<String> = conv.lines().map(|l| format!("{l:?}")).collect();
         let program = format!(
@@ -245,7 +264,7 @@ fn both_declarations_read_as_data() {
         std::fs::write(&path, program).expect("writes");
         let out = Command::new(FIXPT).args(["--fx26-machine", "fx-cells-rsinterp", "eval", &path]).output().expect("fixpt runs");
         let text = String::from_utf8_lossy(&out.stdout);
-        let machine = target.trim_end_matches("-before");
+        let machine = target.trim_end_matches("-before").trim_end_matches("-held");
         assert!(text.lines().last().is_some_and(|l| l.starts_with(&format!("{machine:?} :"))), "{target}: {text}{}", String::from_utf8_lossy(&out.stderr));
     }
 }

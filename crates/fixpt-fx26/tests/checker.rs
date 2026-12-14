@@ -703,6 +703,17 @@ fn declared_conventions_alike() {
     // differs, `code`'s (where the code distance is).
     let other = if cfg!(target_arch = "x86_64") { fixpt_runtime::NATIVE_CONVENTION_ARM64 } else { fixpt_runtime::NATIVE_CONVENTION_X86_64 };
     refused(other.lines().map(String::from).collect(), "the `code` clause is not this implementation's");
+    // Its `heap` clause left out: the first convention's (`TODO.md` §350).
+    assert!(both(&program(&with(&|cs| cs.retain(|c| !c.starts_with("(heap"))))).is_ok());
+    // The one whose heap pointer is in registers: accepted, but no type
+    // names it until conversions between states are built (§352).
+    if let Some(held) = fixpt_runtime::NATIVE_CONVENTIONS.get(2) {
+        let cs: Vec<String> = held.lines().map(String::from).collect();
+        refused(cs.clone(), "`kayak-arm64` is a convention of another state");
+        assert!(both(&format!("(define-convention h\n  {})\n42", cs.join("\n  "))).is_ok());
+        let bare = cs.into_iter().filter(|c| !c.starts_with("(heap")).collect();
+        refused(bare, "the `registers` clause is not this implementation's");
+    }
 }
 
 /// Both checkers on a runtime's own program (`--syscalls`), which may

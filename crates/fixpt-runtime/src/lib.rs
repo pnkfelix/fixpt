@@ -27,13 +27,23 @@ pub const NATIVE_CONVENTION_X86_64: &str = include_str!("native-x86_64.conv");
 /// read. As `fixpt_native::direct::native_convention_before_of` makes it.
 pub const NATIVE_CONVENTION_BEFORE_ARM64: &str = include_str!("native-arm64-before.conv");
 pub const NATIVE_CONVENTION_BEFORE_X86_64: &str = include_str!("native-x86_64-before.conv");
+/// The same as `NATIVE_CONVENTION_X86_64`, but its heap pointer in
+/// registers (`TODO.md` §350, `docs/research/convention-states.md`): the
+/// heap's next free word and its limit in `r12` and `r13`, kept so by
+/// every call and routine, its routines fixpt's but giving the heap back to
+/// its home and taking it again (`held-…`). As
+/// `fixpt_native::direct::native_convention_held_of` makes it. arm64 has
+/// none.
+pub const NATIVE_CONVENTION_HELD_X86_64: &str = include_str!("native-x86_64-held.conv");
 /// Every native convention this machine supports: `NATIVE_CONVENTION`
 /// first. Both checkers accept a declaration that is one of them, and
-/// `native-conventions` gives them to a program.
+/// `native-conventions` gives them to a program. A procedure of one whose
+/// `heap` clause is not the first's is of another state (§350): until
+/// conversions between states are built (§352), no type names it.
 #[cfg(target_arch = "x86_64")]
-pub const NATIVE_CONVENTIONS: [&str; 2] = [NATIVE_CONVENTION_X86_64, NATIVE_CONVENTION_BEFORE_X86_64];
+pub const NATIVE_CONVENTIONS: &[&str] = &[NATIVE_CONVENTION_X86_64, NATIVE_CONVENTION_BEFORE_X86_64, NATIVE_CONVENTION_HELD_X86_64];
 #[cfg(not(target_arch = "x86_64"))]
-pub const NATIVE_CONVENTIONS: [&str; 2] = [NATIVE_CONVENTION_ARM64, NATIVE_CONVENTION_BEFORE_ARM64];
+pub const NATIVE_CONVENTIONS: &[&str] = &[NATIVE_CONVENTION_ARM64, NATIVE_CONVENTION_BEFORE_ARM64];
 /// Clauses of the native convention as it was, which both checkers accept
 /// still in place of the current one of the same role, since code written
 /// to them still runs: the `closures` clause before every procedure's code

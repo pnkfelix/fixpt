@@ -216,6 +216,9 @@
   (ds-eff k-eff)
   ;; A convention given for an abbreviation's convention parameter.
   (ds-conv k-conv)
+  ;; A name `define-convention` bound to a convention of another state, its
+  ;; heap pointer in registers (`TODO.md` §350): in no type until §352.
+  (ds-conv-held)
   ;; A name for a description function: `define-type` of a `dlambda`, or a
   ;; type family's parameter of an arrow kind given one.
   (ds-fun int))

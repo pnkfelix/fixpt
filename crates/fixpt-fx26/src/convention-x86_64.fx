@@ -152,4 +152,96 @@
                                     (append ((with x86 x86-call-m) st (extract b check-entry))
                                             ((with x86 x86-store) obj off v)))))
             (error "cvx-store-checked: the convention's runtime offers no check"))))))
+
+;;; ------------------------------------------------------------ the heap
+;;; An allocation made in line (`TODO.md` §350, `cv-heap`), and the heap's
+;;; next word and limit, where the convention holds them in registers,
+;;; taken from their homes and given back (`docs/research/
+;;; convention-states.md`, Q6): what a routine of the convention does
+;;; around its work (`fixpt_native`'s `held_save` and `held_load`), and an
+;;; entry from code of another state around what it calls.
+
+;; `d` := what place `p` holds, `t` the word it is read through.
+(define cvx-place-load (subr cvx-emits (cv-place int int int) x86-bytes)
+  (lambda (p st d t)
+    (cond ((>= (extract p reg) 0) ((with x86 x86-mov) d (extract p reg)))
+          ((extract p through)
+           (append ((with x86 x86-load) t st (extract p state)) ((with x86 x86-load) d t 0)))
+          (else ((with x86 x86-load) d st (extract p state))))))
+;; Place `p` := `v`, `t` as `cvx-place-load`'s.
+(define cvx-place-store (subr cvx-emits (cv-place int int int) x86-bytes)
+  (lambda (p st v t)
+    (cond ((>= (extract p reg) 0) ((with x86 x86-mov) (extract p reg) v))
+          ((extract p through)
+           (append ((with x86 x86-load) t st (extract p state)) ((with x86 x86-store) t 0 v)))
+          (else ((with x86 x86-store) st (extract p state) v)))))
+;; How far 1 is shifted to make `k`, a power of two.
+(define cvx-log2 (subr spin (int) int)
+  (lambda (k) (if (<= k 1) 0 (+ 1 (cvx-log2 (arithmetic-shift k -1))))))
+;; `d`, a word's index as place `p` holds it, as an address: shifted by
+;; its scale, plus the state's word at its base; as it is, if `p` holds an
+;; address.
+(define cvx-address (subr cvx-emits (cv-place int int) x86-bytes)
+  (lambda (p st d)
+    (if (= (extract p scale) 0)
+        nil
+        (append ((with x86 x86-shift-imm) 4 d (cvx-log2 (extract p scale)))
+                ((with x86 x86-alu-rm) 0 d st (extract p base))))))
+;; The reverse: address `d` as the index place `p` holds.
+(define cvx-index (subr cvx-emits (cv-place int int) x86-bytes)
+  (lambda (p st d)
+    (if (= (extract p scale) 0)
+        nil
+        (append ((with x86 x86-alu-rm) 5 d st (extract p base))
+                ((with x86 x86-shift-imm) 5 d (cvx-log2 (extract p scale)))))))
+;; Room for `words` words, made in line: the first's address in `d`, the
+;; heap's next word moved past them; if there is none, a jump `miss` bytes
+;; past the end of what this emits, nothing moved, for the generator's
+;; call of the routine. Lost: `t1`, `t2` and the flags; none of them may be
+;; `d`, `st`, or a register the `heap` clause names. Refused for a
+;; convention that states no heap, or whose next word and limit are not
+;; alike (both addresses, or both indexes of one base), or whose limit is
+;; read through a word. What is made is the generator's to fill, whole,
+;; before anything that may collect.
+(define cvx-bump (subr cvx-emits (cv-heap int int int int int int) x86-bytes)
+  (lambda (h st words d t1 t2 miss)
+    (let* ((n (extract (extract h next) at)) (l (extract (extract h limit) at))
+           (k (if (= (extract n scale) 0) (* 8 words) words)))
+      (if (or (not (extract h stated)) (not (= (extract n scale) (extract l scale)))
+              (and (> (extract n scale) 0) (not (= (extract n base) (extract l base))))
+              (extract l through))
+          (error "cvx-bump: the convention states no heap this allocates in")
+          (let ((tail (append (cvx-place-store n st t2 t1) (cvx-address n st d))))
+            (append (cvx-place-load n st d t1)
+                    (append ((with x86 x86-lea) t2 d k)
+                            (append (if (>= (extract l reg) 0)
+                                        ((with x86 x86-alu) 7 t2 (extract l reg))
+                                        ((with x86 x86-alu-rm) 7 t2 st (extract l state)))
+                                    (append ((with x86 x86-jcc) 7 (+ (list-length tail) miss))
+                                            tail)))))))))
+;; A value the convention holds in a register, taken from its home.
+(define cvx-held-load (subr cvx-emits (cv-held int int) x86-bytes)
+  (lambda (v st t)
+    (let ((r (extract (extract v at) reg)))
+      (if (and (extract v homed) (>= r 0))
+          (append (cvx-place-load (extract v home) st r t) (cvx-address (extract v home) st r))
+          nil))))
+;; The heap's next word and limit, where the convention holds them in
+;; registers, taken from their homes: before code of the convention runs,
+;; entered from code that keeps the heap there. Lost: `t`.
+(define cvx-heap-load (subr cvx-emits (cv-heap int int) x86-bytes)
+  (lambda (h st t)
+    (append (cvx-held-load (extract h next) st t) (cvx-held-load (extract h limit) st t))))
+;; The heap's next word, where the convention holds it in a register, given
+;; back to its home: before a return to code that keeps the heap there.
+;; The limit is never written by code, so there is nothing of it to give
+;; back. Lost: `t1` and `t2`.
+(define cvx-heap-save (subr cvx-emits (cv-heap int int int) x86-bytes)
+  (lambda (h st t1 t2)
+    (let* ((v (extract h next)) (r (extract (extract v at) reg)))
+      (if (and (extract v homed) (>= r 0))
+          (append ((with x86 x86-mov) t1 r)
+                  (append (cvx-index (extract v home) st t1)
+                          (cvx-place-store (extract v home) st t1 t2)))
+          nil))))
 )))

@@ -13,6 +13,11 @@ fn the_declarations_are_generated_from_the_machines() {
         // The one whose barrier calls a routine before a store (§347).
         let path = format!("{}/../fixpt-runtime/src/native-{target}-before.conv", env!("CARGO_MANIFEST_DIR"));
         same(&path, fixpt_native::direct::native_convention_before_of(target));
+        // The one whose heap pointer is in registers (§350): x86_64's only.
+        if let Some(held) = fixpt_native::direct::native_convention_held_of(target) {
+            let path = format!("{}/../fixpt-runtime/src/native-{target}-held.conv", env!("CARGO_MANIFEST_DIR"));
+            same(&path, held);
+        }
     }
 }
 

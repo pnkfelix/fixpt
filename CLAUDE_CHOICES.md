@@ -917,3 +917,52 @@ The user's "address all actual bug in FX26 wrt fx26 language".
     the checker's own reset. Entries now live as long as the ids they map
     to, so nothing that compares by id can be wrong past a size.
 
+
+## A runtime's heap pointer in registers, phase A (TODO.md §350; 2026-12-14)
+
+Kayak's request; the user's "Go ahead with A", after the model was settled
+(`docs/research/convention-states.md`).
+
+140. **The `heap` clause may be left out**, meaning the first convention's
+    (the heap in its home, no allocation in line stated), rather than
+    required: every declaration written before it (kayak's, the test
+    programs') stays accepted, and a generator given one without it calls
+    the routines, as before.
+141. **A held declaration accepted, its name refused in every type**
+    (`DScope::ConvHeld`, `ds-conv-held`: "is a convention of another
+    state … until conversions between states are built"), rather than a
+    convention of its own in the type system now: no value can have such a
+    type, so nothing can call one from code of the default state, nor pass
+    one; §352 gives it a place in the types with the conversions.
+142. **The held state on fixpt is x86_64's only**, `r12` and `r13` (fixpt's
+    own code uses them as scratch); arm64 supports no held declaration.
+    arm64's own declaration states its `heap` clause, and
+    `convention-arm64.fx` has `cva-bump`, `cva-heap-load` and
+    `cva-heap-save`, type-checked here only, as its twin test is.
+143. **No table of return points' states in phase A**, though the design's
+    phase A named one: nothing in A returns into a held frame but a held
+    callee (by `ret`) and the stack cache's underflow, which keeps `r12` and
+    `r13` as they are (Rust keeps them across its call-out, and an
+    underflow never collects: `quiet`); no continuation or abort can target
+    one, since no FX-26 code runs above held frames while no type names the
+    state. Built, the table would have been run by nothing. §352 decides
+    whether adapters, which do run FX-26 code above held frames, need it.
+144. **One rule of modes for the registers a `heap` clause names**,
+    required on entry and ensured on exit of every call and routine (`lost-
+    across-calls all-but-pinned-and-heap`), rather than the per-routine
+    modes of the design's Q7 written out now: no routine needs another
+    mode yet; the syntax comes with the first that does.
+145. **No size cap in the clause**: fixpt has no separate space for large
+    objects, so a request past the limit simply goes to the routine;
+    `cvx-bump` takes a constant number of words, and what it makes is the
+    generator's to fill whole (its header, if any, from the `values`
+    clause) before anything that may collect.
+146. **The limit is never given back**: made code never writes it, and
+    writing back a stale one would undo a runtime's lowering of it (fixpt's
+    `remember` lowers it, for one). Only the next word is saved
+    (`held_save`, `cvx-heap-save`).
+147. **The routines of the held state are fixpt's, each with the save
+    first and the load before every way back** (`x64::held_save`,
+    `held_load`; state fields `held-cons` … `held-trap`), rather than one
+    wrapper that calls the routine: a wrapper's return address would sit
+    where the frames' walkers expect made code's.

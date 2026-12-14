@@ -315,6 +315,29 @@
         (sum cards (product (cards (cx-state-at ba "cards" st))
                             (card-shift (cx-int-at ba "card-shift"))
                             (mark (cx-int-at ba "mark")))))))
+;; A place of the `heap` clause, the first of `xs`: a register, `(state
+;; f)`, or `(through (state f))`; then `(index scale (state base))` if it
+;; holds a word's index.
+(define cv-place-of (->* (cv-sxs cv-sxs) cv-place)
+  (lambda (st xs)
+    (let* ((x (cx-nth xs 0)) (th (string=? (cx-role x) "through"))
+           (p (if th (cx-nth (cx-items x) 1) x)) (in (string=? (cx-role p) "state"))
+           (ix (cx-get xs "index")) (indexed (cx-has? xs "index")))
+      (product (reg (if in -1 (cx-reg st p)))
+               (state (if in (cx-int-at st (cx-name-of (cx-nth (cx-items p) 1))) -1))
+               (through th) (scale (if indexed (cx-int-of (cx-nth ix 0)) 0))
+               (base (if indexed (cx-int-at st (cx-name-of (cx-nth (cx-items (cx-nth ix 1)) 1)))
+                         -1))))))
+;; `(next place … (home place …))`'s, after the role.
+(define cv-held-of (->* (cv-sxs cv-sxs) cv-held)
+  (lambda (st xs)
+    (product (at (cv-place-of st xs)) (homed (cx-has? xs "home"))
+             (home (cv-place-of st (cx-get xs "home"))))))
+(define cv-heap-of (->* (cv-sxs cv-sxs) cv-heap)
+  (lambda (cs st)
+    (let ((h (cx-get cs "heap")))
+      (product (stated (cx-has? cs "heap")) (next (cv-held-of st (cx-get h "next")))
+               (limit (cv-held-of st (cx-get h "limit")))))))
 ;; A declaration's clauses, read.
 (define cv-of (->* (cv-sxs) convention)
   (lambda (cs)
@@ -332,7 +355,8 @@
                                             (cx-reg-at st fu "register")
                                             (cx-reg st (cx-find fu "state"))))
                               (subtract (cx-int-at fu "subtract"))))
-               (barrier (cv-barrier-of ba st (cx-names (cx-get (cx-get cs "values") "tags"))))))))
+               (barrier (cv-barrier-of ba st (cx-names (cx-get (cx-get cs "values") "tags"))))
+               (heap (cv-heap-of cs st))))))
 
 ;;; ------------------------------------------------------------ printing
 
@@ -387,8 +411,8 @@
 ;; The state's fields, each its name and offset, in the declaration's order.
 (define cv-state-names (->* (cv-state) cv-names) (lambda (s) (extract s names)))
 
-(define cv-pr-registers (->* (cv-nm cv-registers) string)
-  (lambda (nm r)
+(define cv-pr-registers (->* (cv-nm cv-registers bool) string)
+  (lambda (nm r held)
     (let ((one (lambda ((role string) (n int)) (cv-par role (list (cv-reg nm n))))))
       (cv-par "registers"
               (list (cv-par "arguments" (cv-pr-regs nm (extract r arguments)))
@@ -400,7 +424,9 @@
                             (list (one "state" (extract r state)) (one "fuel" (extract r fuel))
                                            (one "stack-limit" (extract r stack-limit))
                                            (one "code-distance" (extract r code-distance))))
-                    "(lost-across-calls all-but-pinned)")))))
+                    (if held
+                        "(lost-across-calls all-but-pinned-and-heap)"
+                        "(lost-across-calls all-but-pinned)"))))))
 (define cv-pr-bits (->* (cv-bits) cv-strs)
   (lambda (bs)
     (if (null? bs)
@@ -565,18 +591,46 @@
                                                                   (list (extract b check-keeps)))))
                                             skips))
                                  skips)))))))))
+;; A place of the `heap` clause, as `cv-place-of` reads it.
+(define cv-pr-place (->* (cv-nm cv-place) cv-strs)
+  (lambda (nm p)
+    (let* ((field (lambda ((k int)) (cv-par "state" (list (cv-name-at (extract nm sn) k)))))
+           (at (if (>= (extract p reg) 0) (cv-reg nm (extract p reg)) (field (extract p state))))
+           (at (if (extract p through) (cv-par "through" (list at)) at)))
+      (if (= (extract p scale) 0)
+          (list at)
+          (list at (cv-par "index" (list (int->string (extract p scale))
+                                         (field (extract p base)))))))))
+(define cv-pr-held (->* (cv-nm string cv-held) string)
+  (lambda (nm role h)
+    (cv-par role (if (extract h homed)
+                     (append (cv-pr-place nm (extract h at))
+                             (list (cv-par "home" (cv-pr-place nm (extract h home)))))
+                     (cv-pr-place nm (extract h at))))))
+;; Whether the heap's next free word is in a register.
+(define cv-heap-held? (->* (convention) bool)
+  (lambda (c)
+    (let ((h (extract c heap)))
+      (and (extract h stated) (>= (extract (extract (extract h next) at) reg) 0)))))
 ;; How `c` names its places.
 (define cv-naming (->* (convention) cv-nm)
   (lambda (c)
     (product (x86 (string=? (extract c target) "x86_64"))
              (sn (cv-state-names (extract c state))))))
+;; `xs` but the empty ones.
+(define cv-stated (->* (cv-strs) cv-strs)
+  (lambda (xs)
+    (cond ((null? xs) nil)
+          ((string=? (car xs) "") (cv-stated (cdr xs)))
+          (else (the cv-strs (cons (car xs) (cv-stated (cdr xs))))))))
 ;; A convention's clauses, as a declaration says them, in fixpt's order.
 (define cv-print (->* (convention) cv-strs)
   (lambda (c)
     (let* ((rg (extract c registers)) (cl (extract c closures)) (nm (cv-naming c))
            (sn (extract nm sn)) (fu (extract c fuel)) (ba (extract c barrier)))
-      (list (cv-par "target" (list (extract c target)))
-            (cv-pr-registers nm rg)
+      (cv-stated
+       (list (cv-par "target" (list (extract c target)))
+            (cv-pr-registers nm rg (cv-heap-held? c))
             (cv-pr-values (extract c values))
             (cv-par "closures"
                     (list (cv-kv "kind" (extract cl kind))
@@ -600,7 +654,13 @@
                                      (cv-par "register" (list (cv-reg nm (extract fu register)))))
                                  (cv-kv "subtract" (extract fu subtract)) "(on entry back-edge)"
                                  "(borrow poll)"))
-            (cv-pr-barrier nm (extract (extract c values) tags) ba)))))
+            ;; Only if it was stated (`TODO.md` §350).
+            (let ((h (extract c heap)))
+              (if (extract h stated)
+                  (cv-par "heap" (list (cv-pr-held nm "next" (extract h next))
+                                       (cv-pr-held nm "limit" (extract h limit))))
+                  ""))
+            (cv-pr-barrier nm (extract (extract c values) tags) ba))))))
 
 ;;; ------------------------------------------------------------ reading back
 

@@ -403,6 +403,49 @@ fn keep(a: &mut Asm, n: usize, back: bool) {
     }
 }
 
+/// The heap's next free word, which code of the convention whose heap
+/// pointer is in registers holds in `r12` (`TODO.md` §350, `docs/research/
+/// convention-states.md`), given back to its home: the heap's top, a word's
+/// index, in the word the state's `top` points to. A routine of that
+/// convention does this first, so that what it calls finds the heap as
+/// fixpt keeps it. Uses `X13` and `X14`, in which no routine is given
+/// anything.
+fn held_save(a: &mut Asm) {
+    a.e(mov(X13, R12));
+    a.e(alu_rm(Alu::Sub, X13, st(offset_of!(DState, words))));
+    a.e(shr_imm(X13, 3));
+    a.e(load(X14, st(offset_of!(DState, top))));
+    a.e(store(m(X14, 0), X13));
+}
+
+/// The heap's next free word and its limit taken again from their homes,
+/// into `r12` and `r13`, as addresses: what a routine of that convention
+/// does before it returns, whatever moved the heap while it ran. Uses
+/// `X13`.
+fn held_load(a: &mut Asm) {
+    a.e(load(X13, st(offset_of!(DState, top))));
+    a.e(load(R12, m(X13, 0)));
+    a.e(shl_imm(R12, 3));
+    a.e(alu_rm(Alu::Add, R12, st(offset_of!(DState, words))));
+    a.e(load(R13, st(offset_of!(DState, alloc_limit))));
+    a.e(shl_imm(R13, 3));
+    a.e(alu_rm(Alu::Add, R13, st(offset_of!(DState, words))));
+}
+
+/// `held_save`, if `held`.
+fn save_if(a: &mut Asm, held: bool) {
+    if held {
+        held_save(a);
+    }
+}
+
+/// `held_load`, if `held`.
+fn load_if(a: &mut Asm, held: bool) {
+    if held {
+        held_load(a);
+    }
+}
+
 /// The stack cache's underflow: where the last frame on the cache returns,
 /// its value in `RESULT` (REG1…REG8 kept too), as `super::common_underflow`.
 pub(super) fn common_underflow(n: usize) -> Vec<u8> {
@@ -426,9 +469,10 @@ pub(super) fn common_underflow(n: usize) -> Vec<u8> {
 /// a `call` from the site's stub, its code bloblet in `X16`, which of its
 /// registers hold values in `X17`. The return address is kept where
 /// arm64's link is (`kept[11]`), and returned to by pushing it again.
-pub(super) fn common_overflow(n: usize) -> Vec<u8> {
+pub(super) fn common_overflow(n: usize, held: bool) -> Vec<u8> {
     let mut a = Asm::new();
     let kept = offset_of!(DState, kept);
+    save_if(&mut a, held);
     a.e(pop(X11));
     a.e(store(st(kept + 88), X11));
     keep(&mut a, 9, false);
@@ -444,6 +488,7 @@ pub(super) fn common_overflow(n: usize) -> Vec<u8> {
     keep(&mut a, 9, true);
     a.e(load(X9, st(kept + 72)));
     a.e(load(CLO, st(kept + 80)));
+    load_if(&mut a, held);
     a.e(push_m(st(kept + 88)));
     a.e(ret());
     a.bind(failed);
@@ -456,8 +501,9 @@ pub(super) fn common_overflow(n: usize) -> Vec<u8> {
 /// address, one past its site's stub, a `call`); then, for a task of a
 /// monitored process, its failure an abort to the scheduler's prompt
 /// (`Callout::Failed`), on from there; else back to Rust.
-pub(super) fn common_trap() -> Vec<u8> {
+pub(super) fn common_trap(held: bool) -> Vec<u8> {
     let mut a = Asm::new();
+    save_if(&mut a, held);
     a.e(store(st(offset_of!(DState, trap)), X9));
     a.e(pop(X9));
     a.e(sub_imm(X9, 5));
@@ -517,8 +563,9 @@ fn stub_return(a: &mut Asm) {
 /// The common call of what is not native code, as `super::common_foreign`:
 /// the arguments' count in `X9`, the callee in `CLO`, from a `call` or, in
 /// a tail call, a `jmp` (the return address on the stack either way).
-pub(super) fn common_foreign(n: usize) -> Vec<u8> {
+pub(super) fn common_foreign(n: usize, held: bool) -> Vec<u8> {
     let mut a = Asm::new();
+    save_if(&mut a, held);
     push_frame_ret(&mut a, STUB_FRAME);
     a.e(store(st(offset_of!(DState, nargs)), X9));
     a.e(store(st(offset_of!(DState, aux)), CLO));
@@ -529,9 +576,11 @@ pub(super) fn common_foreign(n: usize) -> Vec<u8> {
     // Back with an abort to a prompt in these frames: resumed there.
     a.e(alu_mi(Alu::Cmp, st(offset_of!(DState, foreign_resume)), 0));
     a.jcc(Cond::Ne, resumed);
+    load_if(&mut a, held);
     stub_return(&mut a);
     a.bind(resumed);
     a.e(store_imm(st(offset_of!(DState, foreign_resume)), 0));
+    load_if(&mut a, held);
     resume(&mut a);
     a.bind(failed);
     fail_here(&mut a, PRIM_FAILED);
@@ -561,14 +610,16 @@ pub(super) fn common_closure(n: usize) -> Vec<u8> {
 /// fuel spent, its site the poll's call; the scheduler's `preempt` called
 /// if it would have another task run; and back, every register but the
 /// pinned ones lost.
-pub(super) fn common_poll() -> Vec<u8> {
+pub(super) fn common_poll(held: bool) -> Vec<u8> {
     let mut a = Asm::new();
+    save_if(&mut a, held);
     let spent = a.label();
     a.e(alu_mi(Alu::Cmp, st(offset_of!(DState, reserve)), 0));
     a.jcc(Cond::E, spent);
     push_frame_ret(&mut a, STUB_FRAME);
     call_out(&mut a, POLL);
     preempt(&mut a);
+    load_if(&mut a, held);
     stub_return(&mut a);
     a.bind(spent);
     a.imm(X9, OUT_OF_FUEL as u64);
@@ -593,11 +644,13 @@ fn preempt(a: &mut Asm) {
 
 /// The common cons, for code a program made, as `super::common_cons`: the
 /// car in REG1 and the cdr in REG2, from a `call`; the pair in `RESULT`.
-pub(super) fn common_cons() -> Vec<u8> {
+pub(super) fn common_cons(held: bool) -> Vec<u8> {
     let mut a = Asm::new();
+    save_if(&mut a, held);
     push_frame_ret(&mut a, STUB_FRAME);
     a.regs_to_args(2);
     call_out(&mut a, CONS);
+    load_if(&mut a, held);
     stub_return(&mut a);
     a.finish().expect("labels bound")
 }
@@ -605,13 +658,15 @@ pub(super) fn common_cons() -> Vec<u8> {
 /// The common bloblet, for code a program made, as `super::common_bloblet`:
 /// the suffix's bytes in REG1 and the count of fields in REG2, fixnums,
 /// from a `call`; a plain bloblet in `RESULT`, or the trap.
-pub(super) fn common_bloblet() -> Vec<u8> {
+pub(super) fn common_bloblet(held: bool) -> Vec<u8> {
     let mut a = Asm::new();
+    save_if(&mut a, held);
     push_frame_ret(&mut a, STUB_FRAME);
     a.regs_to_args(2);
     call_out(&mut a, BLOBLET);
     let failed = a.label();
     trapped(&mut a, failed);
+    load_if(&mut a, held);
     stub_return(&mut a);
     a.bind(failed);
     fail_here(&mut a, PRIM_FAILED);

@@ -53,7 +53,7 @@ use std::mem::offset_of;
 
 mod reps;
 mod declare;
-pub use declare::{closures_before_stubs, native_convention, native_convention_before_of, native_convention_of};
+pub use declare::{closures_before_stubs, native_convention, native_convention_before_of, native_convention_held_of, native_convention_of};
 mod x64;
 mod fx;
 pub use fx::{describe, fx_abandon, fx_begin, fx_emitted, fx_finish, fx_next, fx_park, fx_unpark, Each, FxCompile, FxEmitted, FxRequest};
@@ -216,6 +216,17 @@ struct DState {
     /// barrier's check of what its test in line decided, for code made in
     /// the checking mode (§347).
     check: u64,
+    /// The routines of the convention whose heap pointer is in registers
+    /// (`TODO.md` §350): each as its own, but the heap's next free word
+    /// given back to its home first and taken again with the limit before
+    /// it returns (`x64::held_save`, `held_load`); x86_64's only, 0 on
+    /// arm64, which supports no such convention.
+    held_cons: u64,
+    held_bloblet: u64,
+    held_poll: u64,
+    held_foreign: u64,
+    held_overflow: u64,
+    held_trap: u64,
 }
 
 /// What the stack cache did: overflows and collections, and the frames and
@@ -641,6 +652,9 @@ struct Runner {
     bloblet: u64,
     remember: u64,
     check: u64,
+    /// The routines of the convention whose heap is in registers, where
+    /// they run; 0 where there are none.
+    held: [u64; 6],
     table: u64,
     /// The stack cache's size, and the most its chain may hold, in words.
     cache_words: u64,
@@ -1211,6 +1225,10 @@ pub struct DirectMachine {
     bloblet: Offset,
     remember: Offset,
     check: Offset,
+    /// The routines of the convention whose heap pointer is in registers
+    /// (`TODO.md` §350): `cons`, `bloblet`, `poll`, `foreign`, `overflow`
+    /// and the trap, as `DState`'s `held_*`; x86_64's only.
+    held: Option<[Offset; 6]>,
     cache_words: u64,
     max_words: u64,
     /// The machine's own call-outs (`OWN_CALLOUTS`), which its code calls
@@ -1316,23 +1334,31 @@ impl DirectMachine {
         let a64 = |w: Vec<u32>| crate::arm64::bytes(&w);
         // Its own call-outs, in their order (`own_callouts`).
         let own: Box<[Callout]> = Box::new(own_callouts());
-        let pieces: [(Vec<u8>, &str); 12] = if X86 {
-            [
+        // x86_64's then has the routines of the convention whose heap
+        // pointer is in registers (§350), in `held`'s order.
+        let pieces: Vec<(Vec<u8>, &str)> = if X86 {
+            vec![
                 (x64::trampoline(), "trampoline"),
                 (x64::mark_ret(), "a mark's return"),
-                (x64::common_trap(), "common trap"),
-                (x64::common_foreign(0), "common foreign call"),
+                (x64::common_trap(false), "common trap"),
+                (x64::common_foreign(0, false), "common foreign call"),
                 (x64::common_closure(1), "common closure"),
                 (x64::common_underflow(2), "stack cache underflow"),
-                (x64::common_overflow(3), "stack cache overflow"),
-                (x64::common_poll(), "common poll"),
-                (x64::common_cons(), "common cons"),
-                (x64::common_bloblet(), "common bloblet"),
+                (x64::common_overflow(3, false), "stack cache overflow"),
+                (x64::common_poll(false), "common poll"),
+                (x64::common_cons(false), "common cons"),
+                (x64::common_bloblet(false), "common bloblet"),
                 (x64::common_remember(), "common remember"),
                 (x64::common_check(), "common check"),
+                (x64::common_cons(true), "common cons, heap held"),
+                (x64::common_bloblet(true), "common bloblet, heap held"),
+                (x64::common_poll(true), "common poll, heap held"),
+                (x64::common_foreign(0, true), "common foreign call, heap held"),
+                (x64::common_overflow(3, true), "stack cache overflow, heap held"),
+                (x64::common_trap(true), "common trap, heap held"),
             ]
         } else {
-            [
+            vec![
                 (a64(trampoline()), "trampoline"),
                 (a64(vec![ldp(FRAME, LINK, SP, 8), add_imm(SP, SP, CONTROL_FRAME as u32), ret()]), "a mark's return"),
                 (a64(common_trap()), "common trap"),
@@ -1347,14 +1373,15 @@ impl DirectMachine {
                 (a64(common_check()), "common check"),
             ]
         };
-        let mut at = [0; 12];
+        let mut at = vec![0; pieces.len()];
         for (k, (code, what)) in pieces.iter().enumerate() {
             at[k] = space.alloc(code.len(), 16).ok_or_else(|| format!("no room for the {what}"))?;
             space.write(at[k], code);
             space.flush(at[k], code.len());
             crate::symbols::note(space.exec_addr(at[k]), code.len(), &format!("native convention: {what}"));
         }
-        let [entry, mark_ret, trap_stub, foreign, closure, underflow, overflow, poll, cons, bloblet, remember, check] = at;
+        let held = at.get(12..18).map(|h| <[Offset; 6]>::try_from(h).expect("six"));
+        let [entry, mark_ret, trap_stub, foreign, closure, underflow, overflow, poll, cons, bloblet, remember, check] = <[Offset; 12]>::try_from(&at[..12]).expect("twelve");
         let (cache_words, max_words) = stack_words_wanted();
         Ok(DirectMachine {
             space,
@@ -1370,6 +1397,7 @@ impl DirectMachine {
             bloblet,
             remember,
             check,
+            held,
             cache_words,
             max_words,
             own,
@@ -1520,6 +1548,7 @@ impl DirectMachine {
             bloblet: self.space.exec_addr(self.bloblet) as u64,
             remember: self.space.exec_addr(self.remember) as u64,
             check: self.space.exec_addr(self.check) as u64,
+            held: self.held.map_or([0; 6], |h| h.map(|o| self.space.exec_addr(o) as u64)),
             table: self.own.as_ptr() as u64,
             cache_words: self.cache_words,
             max_words: self.max_words,
@@ -1609,6 +1638,7 @@ fn run(r: &Runner, rt: &mut fixpt_runtime::Runtime, p: Compiled, args: &[Value],
     st.code_lo = rt.heap.native_code_address() as u64;
     (st.mark_ret, st.trap_stub, st.foreign, st.closure) = (r.mark_ret, r.trap_stub, r.foreign, r.closure);
     (st.poll, st.cons, st.bloblet, st.remember, st.check) = (r.poll, r.cons, r.bloblet, r.remember, r.check);
+    [st.held_cons, st.held_bloblet, st.held_poll, st.held_foreign, st.held_overflow, st.held_trap] = r.held;
     // SAFETY: the trampoline follows the C convention, saves what it
     // must, runs on the machine's stack from `top` (which outlives the
     // call, and which nothing else uses below `top` while it runs),

@@ -292,6 +292,13 @@
                         (tagcase (car d)
                           (ds-var (v k) (if (= k 6) (cv-var v) (k-sfail no s)))
                           (ds-conv (c) c)
+                          (ds-conv-held ()
+                            (k-sfail (k-cat3 "`" n (string-append
+                                                    "` is a convention of another state, its heap "
+                                                    "pointer in registers: no type names it until "
+                                                    "conversions between states are built "
+                                                    "(`TODO.md` §352)"))
+                                     s))
                           (else x (k-sfail no s))))))))))))
 ;; `(conv C)`: the convention `C`.
 (define k-parse-conv-form (->* (syn) k-conv)

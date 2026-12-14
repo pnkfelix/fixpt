@@ -160,4 +160,86 @@
                                   ((with a64 arm-blr) cva-link)
                                   ((with a64 arm-stur) v obj off))))
             (error "cva-store-checked: the convention's runtime offers no check"))))))
+
+;;; ------------------------------------------------------------ the heap
+;;; An allocation made in line, and the heap's next word and limit taken
+;;; from their homes and given back (`TODO.md` §350), as
+;;; `convention-x86_64.fx`'s `cvx-bump`, `cvx-heap-load` and
+;;; `cvx-heap-save`; the link a third register they may use.
+
+;; `d` := what place `p` holds, `t` the word it is read through.
+(define cva-place-load (subr cva-emits (cv-place int int int) arm-code)
+  (lambda (p st d t)
+    (cond ((>= (extract p reg) 0) (cva-one ((with a64 arm-mov) d (extract p reg))))
+          ((extract p through)
+           (list ((with a64 arm-ldr) t st (extract p state)) ((with a64 arm-ldr) d t 0)))
+          (else (cva-one ((with a64 arm-ldr) d st (extract p state)))))))
+;; Place `p` := `v`, `t` as `cva-place-load`'s.
+(define cva-place-store (subr cva-emits (cv-place int int int) arm-code)
+  (lambda (p st v t)
+    (cond ((>= (extract p reg) 0) (cva-one ((with a64 arm-mov) (extract p reg) v)))
+          ((extract p through)
+           (list ((with a64 arm-ldr) t st (extract p state)) ((with a64 arm-str) v t 0)))
+          (else (cva-one ((with a64 arm-str) v st (extract p state)))))))
+;; How far 1 is shifted to make `k`, a power of two.
+(define cva-log2 (subr spin (int) int)
+  (lambda (k) (if (<= k 1) 0 (+ 1 (cva-log2 (arithmetic-shift k -1))))))
+;; `d`, a word's index as place `p` holds it, as an address; as it is, if
+;; `p` holds an address. Lost: the link.
+(define cva-address (subr cva-emits (cv-place int int) arm-code)
+  (lambda (p st d)
+    (if (= (extract p scale) 0)
+        nil
+        (list ((with a64 arm-lsl-imm) d d (cva-log2 (extract p scale)))
+              ((with a64 arm-ldr) cva-link st (extract p base))
+              ((with a64 arm-add) d d cva-link)))))
+;; The reverse: address `d` as the index place `p` holds. Lost: the link.
+(define cva-index (subr cva-emits (cv-place int int) arm-code)
+  (lambda (p st d)
+    (if (= (extract p scale) 0)
+        nil
+        (list ((with a64 arm-ldr) cva-link st (extract p base))
+              ((with a64 arm-sub) d d cva-link)
+              ((with a64 arm-lsr-imm) d d (cva-log2 (extract p scale)))))))
+;; Room for `words` words, made in line, as `cvx-bump`: if there is none, a
+;; branch `miss` words past the end of what this emits. Lost: `t1`, `t2`,
+;; the link and the flags.
+(define cva-bump (subr cva-emits (cv-heap int int int int int int) arm-code)
+  (lambda (h st words d t1 t2 miss)
+    (let* ((n (extract (extract h next) at)) (l (extract (extract h limit) at))
+           (k (if (= (extract n scale) 0) (* 8 words) words)))
+      (if (or (not (extract h stated)) (not (= (extract n scale) (extract l scale)))
+              (and (> (extract n scale) 0) (not (= (extract n base) (extract l base))))
+              (extract l through))
+          (error "cva-bump: the convention states no heap this allocates in")
+          (let ((tail (append (cva-place-store n st t2 t1) (cva-address n st d))))
+            (append (cva-place-load n st d t1)
+                    (append (cva-plus t2 d k)
+                            (append (if (>= (extract l reg) 0)
+                                        (cva-one ((with a64 arm-cmp) t2 (extract l reg)))
+                                        (list ((with a64 arm-ldr) cva-link st (extract l state))
+                                              ((with a64 arm-cmp) t2 cva-link)))
+                                    (cons ((with a64 arm-b-cond) 8
+                                                                 (+ (+ (list-length tail) miss) 1))
+                                          tail)))))))))
+;; A value the convention holds in a register, taken from its home.
+(define cva-held-load (subr cva-emits (cv-held int int) arm-code)
+  (lambda (v st t)
+    (let ((r (extract (extract v at) reg)))
+      (if (and (extract v homed) (>= r 0))
+          (append (cva-place-load (extract v home) st r t) (cva-address (extract v home) st r))
+          nil))))
+;; As `cvx-heap-load`. Lost: `t` and the link.
+(define cva-heap-load (subr cva-emits (cv-heap int int) arm-code)
+  (lambda (h st t)
+    (append (cva-held-load (extract h next) st t) (cva-held-load (extract h limit) st t))))
+;; As `cvx-heap-save`. Lost: `t1`, `t2` and the link.
+(define cva-heap-save (subr cva-emits (cv-heap int int int) arm-code)
+  (lambda (h st t1 t2)
+    (let* ((v (extract h next)) (r (extract (extract v at) reg)))
+      (if (and (extract v homed) (>= r 0))
+          (cons ((with a64 arm-mov) t1 r)
+                (append (cva-index (extract v home) st t1)
+                        (cva-place-store (extract v home) st t1 t2)))
+          nil))))
 )))

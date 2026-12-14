@@ -141,10 +141,26 @@
              (check-skip int) (check-keeps string) (skips cv-skips)))
 (define-type cv-barrier (sumof (cards cv-cards) (before cv-before)))
 
+;; Where the heap's next free word and its limit are (`TODO.md` §350,
+;; `docs/research/convention-states.md`), for an allocation made in line:
+;; `next + bytes <= limit`, the object written from `next` and `next` moved
+;; past it; else the `cons` or `bloblet` routine. A place: a register's
+;; number (`reg`); or -1, and a word of the state (`state`, its offset),
+;; or the word that word points to (`through`). A place that holds a word's
+;; index holds an address `scale` times it past the state's word at `base`
+;; (`scale` 0: an address). A value in a register is required on entry and
+;; ensured on exit of every call and routine; its `home`, if it has one
+;; (`homed`), is where it is given back and taken again from. `stated`:
+;; whether the declaration has a `heap` clause; with none, nothing is made
+;; in line.
+(define-type cv-place (productof (reg int) (state int) (through bool) (scale int) (base int)))
+(define-type cv-held (productof (at cv-place) (homed bool) (home cv-place)))
+(define-type cv-heap (productof (stated bool) (next cv-held) (limit cv-held)))
+
 (define-type convention
   (productof (target string) (registers cv-registers) (values cv-values)
              (closures cv-closures) (code cv-code) (frames cv-frames) (state cv-state)
-             (routines cv-routines) (fuel cv-fuel) (barrier cv-barrier)))
+             (routines cv-routines) (fuel cv-fuel) (barrier cv-barrier) (heap cv-heap)))
 
 ;; How a convention names its places, as printed: x86_64's or arm64's
 ;; registers, and the state's fields, each its name and offset.

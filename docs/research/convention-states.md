@@ -375,6 +375,18 @@ waiting on kayak.
 Each as always: both front ends and the evaluator, nothing called
 available before it has run.
 
+Built, A (2026-12-14): `TODO.md` §350, `declared-conventions.md`, "The
+heap, and a runtime that keeps its pointer in registers";
+`CLAUDE_CHOICES.md` 140 to 147. Two differences from the words above.
+The modes are written as one rule for the registers a `heap` clause names
+(required on entry, ensured on exit, of every call and routine), not per
+routine: none needs another yet. And no table of return points' states
+was built: in A nothing returns into a held frame but a held callee and
+the stack cache's underflow, which keeps the registers and never
+collects, and no continuation or abort can target one while no type names
+the state; built, nothing would have run it. §352 decides whether its
+adapters need it.
+
 ## Order
 
 Q1, Q2 and Q5 first: they decide whether this refines conventions or is a

@@ -258,6 +258,64 @@ skip's last comparison branches to the store when it holds: a store into
 a young object costs seven instructions before it on x86_64, fixpt's own
 barrier six.
 
+### The heap, and a runtime that keeps its pointer in registers
+
+`TODO.md` §350, phase A of `docs/research/convention-states.md` (Kayak's
+request, their `docs/requests/fixpt-heap-pointer-register.md`). The `heap`
+clause says where the heap's next free word and its limit are, so that a
+generator allocates in line: `next + bytes <= limit`, the object written
+from `next` and `next` moved past it; else the `cons` or `bloblet` routine.
+fixpt's own keeps both in their home, the state, as words' indexes:
+
+```
+(heap (next (through (state top)) (index 8 (state words)))
+      (limit (state alloc-limit) (index 8 (state words))))
+```
+
+A place is a register, `(state f)`, or `(through (state f))`, the word
+the state's word points to; `(index s (state b))` says it holds an index,
+whose address is `s` times it past the state's word `b`. The clause may
+be left out, meaning the first convention's, with nothing allocated in
+line stated: declarations written before it stay accepted.
+
+A convention may hold them in registers instead, each with its home, where
+it is given back and taken again from:
+
+```
+(heap (next r12 (home (through (state top)) (index 8 (state words))))
+      (limit r13 (home (state alloc-limit) (index 8 (state words)))))
+```
+
+Registers so named are required on entry and ensured on exit of every
+call and routine (the registers clause's `(lost-across-calls
+all-but-pinned-and-heap)`): a callee that allocates moves `next`, and
+gives it back where it found it. Such a convention is of another state
+than fixpt's own: fixpt's code keeps the heap pointer in its home and uses
+`r12` and `r13` as scratch, so neither may call the other directly. fixpt
+supports one on x86_64 (`native-x86_64-held.conv`, generated as the rest
+are), its routines fixpt's own but each giving the next word back to its
+home first and taking both again before every way back (`x64::held_save`,
+`held_load`; the state's `held-cons`, `held-bloblet`, `held-poll`,
+`held-foreign`, `held-overflow`, `held-trap`). The stack cache's underflow
+keeps both registers as they are, and never collects. Both checkers accept
+its declaration, but no type names it until conversions between states
+are built (§352): "`h` is a convention of another state, its heap pointer
+in registers: …". A kayak-like runtime of that state alone declares the
+registers with no homes.
+
+The generators' operations (`convention-x86_64.fx`; arm64's alike,
+`cva-…`): `cvx-bump`, room for a constant number of words, the first's
+address in a register, or a jump to the generator's call of the routine;
+`cvx-heap-load`, the registers taken from their homes, before code of the
+held state runs, entered from fixpt's; `cvx-heap-save`, the next word given
+back (the limit is never written, so never given back), before a return to
+fixpt's code. Test: `made-code-x86_64/heap.fx`, one generator making a
+recursive `build` 100000 deep, its pairs made in line after each call, for
+fixpt's own state and the held one (entered from fixpt's), collections in a
+small nursery and the stack cache flushing frames and returning into them;
+left out, the entry's save makes the list wrong, and the held state calling
+fixpt's own `cons` routine makes the run fail.
+
 ### Accepted, or refused
 
 A program's declaration is normalised (clauses sorted by role, each
@@ -276,6 +334,10 @@ before a store, its state clause naming the fields that one reads; a
 declaration of neither is refused naming its first difference from the
 one whose barrier is of its form, so a program written for cards is
 refused by a runtime that supports only the routine's, and the reverse.
+On x86_64 there is a third (§350): fixpt's own, its heap's next word and
+limit in registers; a refusal names its first difference from the one
+whose barrier and heap are of the declaration's forms. A procedure of
+that one is of another state, and named in no type yet.
 `native-conventions` gives a program every one supported, `native-
 convention`'s first. Later, an implementation may support more than one, an
 older declaration among them, with the conversions the checker already
