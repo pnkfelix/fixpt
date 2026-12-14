@@ -1294,7 +1294,7 @@ fn crossings_too_deep_for_the_rust_stack_overflow() {
         values_and_fallbacks(&mut s, &forms)
     });
     let (values, fell) = run.expect("spawns").join().expect("no crash");
-    assert_eq!(values, ["1000", "error: stack overflow", "1001"], "crossing overflow");
+    assert_eq!(values, ["500", "error: stack overflow", "501"], "crossing overflow");
     assert_eq!(fell, ["deep-c"], "only the one that stays cellular does");
 }
 

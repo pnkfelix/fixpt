@@ -11976,3 +11976,19 @@ values), in both checkers and the evaluator written in FX-26, as it does
 between conventions now; `fx` takes a native procedure of another state
 through one, at the default states. Built of §350's parts. Kayak's
 feedback on §350, if it has come, folded in first.
+
+## 353. A cache image is not made of its sources alone: it records how many collections moved objects (found 2026-12-14, by §350's debug suite)
+
+`fixpt_heap::image`'s meta section holds the heap's `move_count` (8 bytes
+at offset 400 of an image), which is how many collections moved objects
+while the image's heap was built: so it depends on how the run that built
+it collected, not only on the sources. The front end's image made by the
+first `fixpt` run after a build is the shared cache's for that build
+(named by `FIXPT_BUILD_HASH`, which leaves out the profile, §265); made by
+a run with `FIXPT_NURSERY=4096` (a made-code test run before the suite's
+prewarm), its `move_count` differed from a prewarm's, as did the bootstrap
+image made from it, and `shared_caches.rs`'s
+`a_debug_and_a_release_prewarm_make_the_same_caches` failed: the two bytes
+and the checksum, nothing else. Either the image leaves the count out, or
+says why a reader needs it and makes it the same however it was built.
+Look first at what reads `move_count` back from an image.
