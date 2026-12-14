@@ -11794,6 +11794,11 @@ barrier's skip 1 passed a store that needs the barrier"), on every
 machine. The arm64 twin type-checked here only. CLAUDE_CHOICES.md 129 to
 131.
 
+**Done (2026-12-14; the user's, "Is §347 done?"):** built (8d6c8a65) and
+its checking mode (90657b00), both on main; kayak moved its pin to
+526e4d0e (C818) and declares kc's barrier with it (C819, made code storing
+with kc's own). Still not run here: the arm64 twins, type-checked only.
+
 ## 348. A native procedure passed where a plain one is expected cannot be called on `rs-scheme-vm` (found 2026-12-12)
 
 Found writing §347's test. A procedure `native-procedure` made, of type
@@ -11868,3 +11873,79 @@ machine, run whole and at the REPL); the file of the report runs to the
 refusal on every machine. `docs/fx26.md`, "Redefinition"; CLAUDE_CHOICES.md
 132 and 133.
 
+## 350. A runtime keeps its heap pointer in registers, and states its allocation's fast path (high priority; Kayak's request, `docs/requests/fixpt-heap-pointer-register.md` on their `main`, C825, revised C826, 2026-12-13; the user's, 2026-12-14: "This sounds good", to the design below)
+
+The native convention pins the state, fuel, stack limit and code distance
+(`convention.fx`'s `cv-registers-of`); made code allocates only by calling
+`cons` and `bloblet`. kc keeps the heap's next free word in `r12` and its
+end in `r13` for the whole of a run and bumps in line; its collector's
+routine gives both back moved. For kcrt to declare the convention kc's
+code really uses (so that made code calls kc's closures directly, not
+through a stub into `foreign`, and kc's emitter reads its allocation from
+the declaration), a declaration must say where the heap's next word and
+limit are, and the fast path in line.
+
+The design (2026-12-14):
+- An `allocate` clause: where `next` and `limit` are and in what unit,
+  `(next (register r12) bytes) (limit (register r13))` for kayak's,
+  `(next (through (state top)) words (base (state words))) (limit (state
+  alloc-limit))` for fixpt's own (`direct/x64.rs`'s `bump`), so that one
+  generator emits either and the fast path is tested here.
+- Registers so named are *threaded*, not pinned (their draft's "as it
+  found them when it returns" is wrong: a callee that allocates moves
+  `next`): at every call, return and routine they hold the current values;
+  a call in made code may change them, and every routine that may collect
+  (`cons`, `bloblet`, `poll`, `foreign`, `overflow`) gives them back.
+- The convention's own operation, `cvx-alloc` / `cva-alloc`: the bump and
+  its test in line, the header from the `values` clause, the routine
+  otherwise; a size past a declared cap always the routine. An object made
+  in line is whole (header and every field) before the next call that may
+  collect.
+- fixpt's runtime supports both: a declaration with the pair in registers
+  (`native-*-regheap.conv`), its routines' entries moving them to and from
+  the `top` cell, so a `made-code-x86_64` program allocating between calls
+  runs under both, with a small nursery so collections move the heap.
+- A checking mode, as §347's: each routine that may collect checks that
+  `next` and `limit` lie in the nursery, trapping and naming the call.
+- The checkers take the clause as part of the convention: a program for
+  one form is refused by a runtime that declares the other.
+- Region allocation stays fixpt's own; the arm64 twins type-checked only.
+
+Superseded in part by §351 (2026-12-14), which this is now phase A of:
+`docs/research/convention-states.md`, Q9's "A" (the declaration's states,
+homes and translation, routines in every state, the return points' table,
+the generators' loads, saves and allocation in line, both checkers
+accepting and refusing where states differ; kayak's heap pointer is a
+runtime value of one state there, no home). What follows was the first
+design.
+
+It waited on §351 (the user's, 2026-12-14: "Let's settle the model first"):
+on fixpt's runtime a procedure of the registers' form cannot be called as
+a native closure, nor call one, since fixpt's code keeps the heap pointer
+in a cell and uses `r12`/`r13` as scratch; "fixpt's runtime supports both"
+above is wrong as written until the model says how the two meet.
+
+## 351. Convention states: what a call assumes on entry, what it establishes on exit (the user's, 2026-12-14: "we need a way to specify that some of the properties can only be assumed to hold on entry, and the called routine may then trash their state. And other routines will make *different* assumptions, and do the work to establish the desired invariant on exit. And with this in place, we may need to associate distinct convention states with different *continuations*")
+
+A design to settle point by point with the user, then checked for
+coherence as a whole: `docs/research/convention-states.md`, its questions
+Q1 to Q9 (what a property is, the modes, continuations, types, mixed
+stacks, establishing a property, routines, `cellular` and `native`, where
+it lands). Found by §350.
+
+**Settled (2026-12-14):** each question decided with the user, then the
+pass over the whole ("Coherence"), which amended three answers (scratch
+registers a third kind, references in them never across what may collect,
+`register-roots` a request a runtime may refuse; the state register of no
+home; a home only of a value a runtime has two states of). Built in two
+phases: §350 (A) and §352 (B), the second straight after the first.
+
+## 352. Conversions between convention states (phase B of §351; the user's, 2026-12-14: "Why wait on phase B?", and "Yea" to doing it straight after §350)
+
+`docs/research/convention-states.md`, Q4, Q8, Q9: where a procedure of one
+state is given where another is expected, the checker inserts an adapter
+(loads from the homes, the call, saves to them; a shuffle of a call's own
+values), in both checkers and the evaluator written in FX-26, as it does
+between conventions now; `fx` takes a native procedure of another state
+through one, at the default states. Built of §350's parts. Kayak's
+feedback on §350, if it has come, folded in first.
