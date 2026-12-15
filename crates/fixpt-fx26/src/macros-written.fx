@@ -26,17 +26,21 @@
           ((null? (cdr xs)) (syn-text (car xs)))
           (else (string-append (syn-text (car xs)) " " (syns-text (cdr xs)))))))
 
-;; `d`, an atom, as text the reader reads back.
+;; `d`, an atom, as text the reader reads back: each kind the reader makes
+;; (`#u` a symbol in it), as `write_syntax` writes it; any other refused,
+;; not written as something else.
 (define datum-text (->* (datum) string)
   (lambda (d)
     (cond ((null? d) "()")
           ;; As the machines write it, by their writer (`%written`): a
-          ;; symbol between bars where it would not read back bare.
-          ((or (symbol? d) (keyword? d) (string? d) (char? d)) (%written d))
+          ;; symbol between bars where it would not read back bare, a `utf8`
+          ;; `#utf8"…"`, a bytevector `#u8(…)`.
+          ((or (symbol? d) (keyword? d) (string? d) (char? d) (utf8? d) (bytevector? d))
+           (%written d))
           ((int? d) (int->string d))
           ((f64? d) (f64->string d))
           ((bool? d) (if d "#t" "#f"))
-          (else "#u"))))
+          (else (error "datum-text: an atom of no kind the reader reads")))))
 
 ;;; ------------------------------------------------------------ phase 1
 

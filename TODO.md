@@ -12036,3 +12036,22 @@ read (`datum` of bloblet operations, `n-keys` and `n-eqv-plan`, `n-equal`,
 for each, whether its absence makes the code wrong or only slower; resolve
 the first kind into the body as extracts are, or keep the body whole.
 
+
+## 355. The FX-26 expander's writer wrote a `utf8` and a bytevector as `#u` (Kayak's report, 2026-12-15) — Done
+
+`macros-written.fx`'s `datum-text`, which writes an atom as text the
+reader reads back (`syn-text`), knew null, symbols, keywords, strings,
+characters, integers, `f64`s and booleans; anything else, a `utf8` and a
+bytevector among them, it wrote `#u`. `syn-text` writes a procedural
+macro's transformer as text for phase 1 (`define-procedural`), so a
+transformer holding `#u8(…)` or `#utf8"…"` was refused by the FX-26 front
+end (`fixpt check`: "argument 1 is a unit, where a (bytevectorof r) is
+expected"), the Rust one accepting it; and it writes a use as text where
+the runtime calls no transformer itself (`Runtime::procedural` None, the
+`apart` branch), where such a use reached the transformer as `#u`. Done:
+both written by `%written`, as `write_syntax` does (`#utf8"…"`, `#u8(…)`);
+an atom of any other kind an error, not text of something else. Tests:
+`procedural/byte-constants.fx` and `byte-uses.fx` (both expanders alike,
+`macros_both.rs`), and `phase1.rs`'s
+`the_expander_written_in_fx26_writes_a_use_as_it_reads`, with no
+`Runtime::procedural`; each failed with the old writer.

@@ -1021,3 +1021,9 @@ Decided without asking:
 156. **The test is x86_64's only** (`made-code-x86_64/states.fx`), with no
     arm64 twin: arm64's runtime has no second state, so there is nothing to
     convert to there.
+157. **`datum-text` refuses an atom it cannot write** (`error`), rather
+    than writing `#u` (TODO.md §355, Kayak's suggestion): text that reads
+    back as another datum is a wrong program, not a slower one. Every kind
+    the reader makes is written (`#u` itself a symbol there); a `utf8` and a
+    bytevector by `%written`, the runtime's writer, so the FX-26 expander,
+    the machines and `write_syntax` write them alike.

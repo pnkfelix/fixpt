@@ -144,6 +144,21 @@ fn the_expander_written_in_fx26_defines_in_phase_1_inside_its_parse() {
     }
 }
 
+/// Where the runtime calls no transformer itself (`Runtime::procedural`
+/// None), the expander written in FX-26 runs one apart, the use written as
+/// text (`syn-text`): as it reads, `#utf8"…"` and `#u8(…)` too, not `#u`
+/// (Kayak's report, 2026-12-15). Each lost would make a string, not an `int`.
+#[test]
+fn the_expander_written_in_fx26_writes_a_use_as_it_reads() {
+    let dir = format!("{}/tests/programs/procedural", env!("CARGO_MANIFEST_DIR"));
+    let mut s = session();
+    s.scheme.runtime_unrooted().procedural = None;
+    let text = std::fs::read_to_string(format!("{dir}/byte-uses.fx")).expect("reads");
+    let checked = s.check_with_own_checker(&text).expect("checks");
+    let last = checked.as_ref().ok().and_then(|ts| ts.last().cloned()).unwrap_or_default();
+    assert!(last.starts_with("(listof int acyclic)"), "{checked:?}");
+}
+
 /// Both checkers on a program (`fixpt check`, the comparisons): the Rust one
 /// a fresh checker of the session's heap (`Fx26Session::fresh`), so both
 /// call their transformers in one namespace, made once: the same closures.
