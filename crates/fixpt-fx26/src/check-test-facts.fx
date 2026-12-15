@@ -367,8 +367,10 @@
         (tagcase cv
           (cv-native () te)
           (cv-fx () te)
+          (cv-held () te)
           (else z (k-fail (string-append "`native-procedure` makes a native procedure: "
-                                         "state `(conv native)` in its type")
+                                         "state `(conv native)` in its type, or a convention "
+                                         "a `define-convention` names")
                           a b))))
       (else y (k-fail (string-append "`native-procedure` makes a procedure, of the type stated: "
                                      "`(the (subr …) (native-procedure c))`")

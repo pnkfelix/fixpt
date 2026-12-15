@@ -83,7 +83,8 @@
   (lambda (a) (tagcase a (a-var (v) v) (a-app (v ds) v) (else y -1))))
 ;; A convention as a number: one of FX-26's own, or its binder.
 (define k-conv-code (->* (k-conv) int)
-  (lambda (c) (tagcase c (cv-cellular () -1) (cv-native () -2) (cv-fx () -3) (cv-var (v) v))))
+  (lambda (c)
+    (tagcase c (cv-cellular () -1) (cv-native () -2) (cv-fx () -3) (cv-held () -4) (cv-var (v) v))))
 ;; What an effect application was given; none for any other atom.
 (define k-atom-args (->* (k-atom) (listof k-desc acyclic))
   (lambda (a) (tagcase a (a-app (v ds) ds) (else y nil))))

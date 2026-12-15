@@ -2566,25 +2566,43 @@ prims! {
         Ok(rt.heap.intern("#u"))
     });
     // A procedure converted to a convention (`docs/research/native-conventions.md`):
-    // `a[1]` is its arity times 4, plus 1 for `cellular` or 2 for `native`.
-    // A procedure already of that convention is itself; one of the other,
-    // an adapter (`Runtime::adapt`); anything else is itself, as every
-    // machine's call looks at its callee's kind.
+    // `a[1]` is its arity times `convert::ARITY`, plus what it is converted
+    // to (`runtime::convert`). Of the program's own state, a procedure
+    // already of that convention is itself; one of the other, an adapter
+    // (`Runtime::adapt`); anything else is itself, as every machine's call
+    // looks at its callee's kind. To or from the other state (`TODO.md`
+    // §352), always an adapter: nothing at run time says a native closure's
+    // state, so the checker's knowing it is what makes the call sound; into
+    // it, any procedure but a native closure made native first.
     "%fx26-convert", 2, Some(2), simple!(|rt, a| {
+        use crate::runtime::{convert, AdaptTo};
         let (f, code) = (a[0], a[1].as_fixnum());
-        let native = code & 3 == 2;
-        let is = |rt: &Runtime, k: &str| f.is_bloblet() && rt.heap.bloblet_kind(f) == fixpt_heap::layout::kind(k);
-        let (cellular, is_native) = (is(rt, "cellular-closure") || is(rt, "cellular-continuation"), is(rt, "native-closure"));
-        if (native && cellular) || (!native && is_native) {
-            let Some(adapt) = rt.adapt else {
-                return rt.fail("no procedure of the other convention can be made here", &[f]);
-            };
-            return match adapt(rt, f, (code >> 2) as usize, native) {
-                Ok(v) => Ok(v),
-                Err(m) => rt.fail(&m, &[f]),
+        let (n, to) = ((code / convert::ARITY) as usize, code % convert::ARITY);
+        let is = |rt: &Runtime, f: Value, k: &str| f.is_bloblet() && rt.heap.bloblet_kind(f) == fixpt_heap::layout::kind(k);
+        let cellular = |rt: &Runtime, f: Value| is(rt, f, "cellular-closure") || is(rt, f, "cellular-continuation");
+        let steps: &[AdaptTo] = match to {
+            convert::NATIVE if cellular(rt, f) => &[AdaptTo::Native],
+            convert::CELLULAR if is(rt, f, "native-closure") => &[AdaptTo::Cellular],
+            convert::HELD if is(rt, f, "native-closure") => &[AdaptTo::IntoHeld],
+            convert::HELD => &[AdaptTo::Native, AdaptTo::IntoHeld],
+            convert::HELD_TO_NATIVE => &[AdaptTo::OutOfHeld],
+            convert::HELD_TO_CELLULAR => &[AdaptTo::OutOfHeld, AdaptTo::Cellular],
+            _ => &[],
+        };
+        if steps.is_empty() {
+            return Ok(f);
+        }
+        let Some(adapt) = rt.adapt else {
+            return rt.fail("no procedure of the other convention can be made here", &[f]);
+        };
+        let mut v = f;
+        for &step in steps {
+            v = match adapt(rt, v, n, step) {
+                Ok(v) => v,
+                Err(m) => return rt.fail(&m, &[f]),
             };
         }
-        Ok(f)
+        Ok(v)
     });
     // The closure an `nclosure`'s adapter calls, which a `letrec`'s patch
     // writes into (`TODO.md` §97). Natively nothing: the closure made there
@@ -3187,7 +3205,7 @@ prims! {
             let Some(adapt) = rt.adapt else {
                 return rt.fail("no closure in the native convention can be made here", &[c]);
             };
-            if let Err(m) = adapt(rt, c, 0, true) {
+            if let Err(m) = adapt(rt, c, 0, crate::runtime::AdaptTo::Native) {
                 return rt.fail(&m, &[c]);
             }
         }

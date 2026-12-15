@@ -676,7 +676,6 @@
           (ds-eff (e) (de e))
           (ds-size (z) (dz z))
           (ds-conv (c) (dc c))
-          (ds-conv-held () (dc (k-parse-conv s)))
           (else x (k-parse-conv-or-type s))))))
 ;; A `proj` argument that is a name.
 (define k-parse-d-name (->* (syn) k-desc)

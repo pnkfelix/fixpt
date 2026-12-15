@@ -100,14 +100,20 @@
         #u)))
 ;; Note, for the compilers, call `x` of `f`, of type `ft` (on parameters
 ;; `params`): its callee's convention, which the call is compiled in, noted
-;; at `f` (`n-call`; the Rust checker's `call_convs`); whether it is `apply` of a
+;; at `f` (`n-call`; the Rust checker's `call_convs`), one of the other state
+;; called through an adapter, `f` converted to `native` (`TODO.md` §352,
+;; Rust's `note_call_conv`); whether it is `apply` of a
 ;; list at `acyclic` (below); and, of `equal?`, what it runs as (`k-note-equal`),
 ;; its operands' types those synthesized (`done`).
 (define k-note-call (->* (kx kx int k-ids k-done) unit)
   (lambda (x f ft params done)
     (begin (tagcase (k-get (k-resolve ft))
              (ty-subr (e ps r cv spc)
-               (set k-extracts (cons (product (1 (k-at-of f)) (2 (n-call cv))) (get k-extracts))))
+               (let ((called (tagcase cv (cv-held () (cv-native)) (else y cv))))
+                 (begin (tagcase cv (cv-held () (k-convert-at f ft (cv-native))) (else y #u))
+                        (set k-extracts
+                             (cons (product (1 (k-at-of f)) (2 (n-call called)))
+                                   (get k-extracts))))))
              (else y #u))
            (k-note-apply-shares x f params)
            (k-note-equal x f done)

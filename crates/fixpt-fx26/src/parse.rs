@@ -44,10 +44,6 @@ pub enum DScope {
     SizeVal(Size),
     /// A convention given for an abbreviation's convention parameter.
     ConvVal(Conv),
-    /// A name `define-convention` bound to a convention of another state
-    /// than the program's, its heap pointer in registers (`TODO.md` §350):
-    /// named in no type until conversions between states are built (§352).
-    ConvHeld,
     /// A name bound by `define-effect`: an effect.
     Eff(crate::ast::Effect),
     /// A name bound by `define-generative`: the `n`th generative type.
@@ -428,13 +424,6 @@ impl Checker {
             _ => match self.lookup_desc(sym) {
                 Some(DScope::Var(v, Kind::Conv)) => Ok(Conv::Var(v)),
                 Some(DScope::ConvVal(c)) => Ok(c),
-                Some(DScope::ConvHeld) => Err(FxError::at(
-                    s.span(),
-                    format!(
-                        "`{}` is a convention of another state, its heap pointer in registers: no type names it until conversions between states are built (`TODO.md` §352)",
-                        self.name(sym)
-                    ),
-                )),
                 _ => Err(FxError::at(s.span(), format!("`{}` is not a convention", self.name(sym)))),
             },
         }
@@ -2026,7 +2015,6 @@ impl Checker {
                 Some(DScope::SizeVal(z)) => Ok(D::Size(z)),
                 Some(DScope::Var(v, Kind::Conv)) => Ok(D::Conv(Conv::Var(v))),
                 Some(DScope::ConvVal(c)) => Ok(D::Conv(c)),
-                Some(DScope::ConvHeld) => Ok(D::Conv(self.parse_conv(s)?)),
                 _ if matches!(name, "cellular" | "native" | "fx") => Ok(D::Conv(self.parse_conv(s)?)),
                 _ => Ok(D::Type(self.parse_type_syn(s)?)),
             };

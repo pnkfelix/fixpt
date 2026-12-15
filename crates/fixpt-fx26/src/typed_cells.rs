@@ -3246,14 +3246,18 @@ impl Verifier<'_> {
                         }
                     },
                     // A procedure converted to a convention (`( p k -- p' )`,
-                    // `k` its arity times 4, and 1 for `cellular`, 2 for
-                    // `native`): the same procedure in that convention, as
-                    // `Checker::conversion` types it.
+                    // `k` its arity times `convert::ARITY`, and what it is
+                    // made, `fixpt_runtime::runtime::convert`): the same
+                    // procedure in that convention, as `Checker::conversion`
+                    // types it.
                     "%fx26-convert" => {
+                        use fixpt_runtime::runtime::convert;
                         let (k, f) = (self.pop(s, at)?, self.pop(s, at)?);
-                        let to = match constant(&k.term).map(|k| (k / 4, k % 4)) {
-                            Some((n, 1)) => (n, crate::ast::Conv::Cellular),
-                            Some((n, 2)) => (n, crate::ast::Conv::Native),
+                        let a = convert::ARITY as i128;
+                        let to = match constant(&k.term).map(|k| (k / a, (k % a) as i64)) {
+                            Some((n, convert::CELLULAR | convert::HELD_TO_CELLULAR)) => (n, crate::ast::Conv::Cellular),
+                            Some((n, convert::NATIVE | convert::HELD_TO_NATIVE)) => (n, crate::ast::Conv::Native),
+                            Some((n, convert::HELD)) => (n, crate::ast::Conv::Held),
                             _ => {
                                 self.out.failed.push(format!("{at}: a conversion to no convention"));
                                 return Err(());

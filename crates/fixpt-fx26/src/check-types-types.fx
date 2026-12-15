@@ -104,7 +104,7 @@
 ;; constant and terms (variable . coefficient), in variable order.
 ;; A procedure's convention (`docs/research/native-conventions.md`):
 ;; `cellular`, `native`, `fx`, or a binder.
-(define-datatype k-conv (cv-cellular) (cv-native) (cv-fx) (cv-var int))
+(define-datatype k-conv (cv-cellular) (cv-native) (cv-fx) (cv-var int) (cv-held))
 ;; A size's terms: each a variable and its coefficient.
 (define-type k-terms (listof (pairof int int acyclic) acyclic))
 (define-datatype k-size (sz-finite) (sz-lin int k-terms))
@@ -216,9 +216,6 @@
   (ds-eff k-eff)
   ;; A convention given for an abbreviation's convention parameter.
   (ds-conv k-conv)
-  ;; A name `define-convention` bound to a convention of another state, its
-  ;; heap pointer in registers (`TODO.md` §350): in no type until §352.
-  (ds-conv-held)
   ;; A name for a description function: `define-type` of a `dlambda`, or a
   ;; type family's parameter of an arrow kind given one.
   (ds-fun int))

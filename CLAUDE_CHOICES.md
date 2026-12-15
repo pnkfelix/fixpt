@@ -966,3 +966,58 @@ Kayak's request; the user's "Go ahead with A", after the model was settled
     `held_load`; state fields `held-cons` … `held-trap`), rather than one
     wrapper that calls the routine: a wrapper's return address would sit
     where the frames' walkers expect made code's.
+
+## Conversions between convention states, phase B (TODO.md §352; 2026-12-14)
+
+The user's "Yeah do phase B" (2026-12-14), after §351 settled the model.
+Decided without asking:
+
+148. **The other state is a fourth convention in types**, `Conv::Held`
+    (`cv-held`), bound to the name a `define-convention` of the held
+    declaration gives; no keyword of its own, so that only a program that
+    declares it (on the machine that supports it) can name it. Printed
+    `native-held` where a type is shown.
+149. **`%fx26-convert`'s operand is the arity times 8**, plus 1 (to
+    `cellular`), 2 (to `native`), 3 (into the held state), 5 or 6 (out of
+    it, to `cellular` or to `native` and `fx`) (`fixpt_runtime::runtime::
+    convert`), and `Runtime::adapt` takes an `AdaptTo` in place of its
+    `bool`: the checker knows the state statically, and nothing at run time
+    says it (Q4), so the encoding must carry the direction.
+150. **Two adapters, in machine code** (`x64::held_adapter`), each a stub
+    frame keeping nothing: out of the held state, `r12`/`r13` taken from
+    their homes, the call, the next word given back; into it, the reverse.
+    Their code bloblets are made once and kept by globals (`%fx26-held-in-
+    code`, `%fx26-held-out-code`), as the native adapter's is.
+151. **Still no table of return points' states** (choice 143's question):
+    the runtime returns into a frame itself only at a continuation's
+    capturer, a prompt's frame or a foreign call's stub, all code of the
+    program's own state (an adapter's call into fixpt's state returns to a
+    point of fixpt's state, which then loads the registers); every point of
+    the held state is returned to by its callee's `ret` or the stack cache's
+    underflow, which keeps the registers.
+152. **A call of a held procedure from the program converts its operator
+    at each call**: an adapter is made per call. A program that calls one
+    often binds it converted once (`(define g (subr (conv native) …) f)`);
+    `,code` shows the `%fx26-convert`.
+153. **A convention binder ranges over the program's own state**: a binder
+    solved by a held procedure's type is solved to `native` (the procedure
+    then converted), `proj` at a held convention is refused, and so is a
+    held procedure given where a bound binder is expected, or converted to
+    one with `convention`: the compilers make one copy per instantiation,
+    and none of fixpt's compilers makes code of the held state.
+154. **Into the held state, any procedure but a native closure is made
+    native first** (a cellular closure, and on the bytecode VM a Scheme
+    closure, which native code then cannot call back, refused as any call
+    back from native code there is).
+155. **A body with a conversion, a reshaped module or a `stage`'s code is
+    never inlined, specialized or unrolled**, in both compilers (`room`,
+    `c-room`): found by §352's test, the REPL in the native convention
+    (`compile-note-inline!`) kept a small procedure's body to inline into
+    later forms, compiled with their facts, so its conversions were lost
+    (the program's procedure given to held code unadapted). True before
+    §352 of conversions to `cellular` and `native` and of reshaped modules.
+    Whether other facts a kept body's code reads are lost so is `TODO.md`
+    §354.
+156. **The test is x86_64's only** (`made-code-x86_64/states.fx`), with no
+    arm64 twin: arm64's runtime has no second state, so there is nothing to
+    convert to there.

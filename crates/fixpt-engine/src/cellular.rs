@@ -1753,7 +1753,7 @@ fn as_native(cx: &mut Ctx, c: Value) -> Result<Value, Trap> {
         return Ok(c);
     }
     let Some(adapt) = rt.adapt else { return Err(Trap::Prim("no closure in the native convention can be made here".into())) };
-    adapt(rt, c, 0, true).map_err(Trap::Prim)
+    adapt(rt, c, 0, fixpt_runtime::runtime::AdaptTo::Native).map_err(Trap::Prim)
 }
 
 /// `v`, called by a routine with `n` values (a thunk, a procedure given a

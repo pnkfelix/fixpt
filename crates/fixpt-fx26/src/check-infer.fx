@@ -372,11 +372,16 @@
     (cond ((null? ts) #f)
           ((k-mentions-unknown-type? (car ts) kinds solved) #t)
           (else (k-any-unknown-type? (cdr ts) kinds solved)))))
-;; A convention binder takes the actual's convention, if nothing has yet.
+;; A convention binder takes the actual's convention, if nothing has yet;
+;; `native` for one of the other state, a binder being of the program's own
+;; (the procedure then converted: `k-conversion`; Rust's `unify_conv`).
 (define k-unify-conv (->* (k-conv k-conv k-binders k-solved) unit)
   (lambda (pc ac kinds solved)
     (tagcase pc
-      (cv-var (v) (if (k-open? kinds solved v) (k-solve solved v (dc ac)) #u))
+      (cv-var (v)
+        (if (k-open? kinds solved v)
+            (k-solve solved v (dc (tagcase ac (cv-held () (cv-native)) (else y ac))))
+            #u))
       (else y #u))))
 ;; A region binder takes the actual region; a place frozen into, `(acyclic
 ;; p)` or `(const p)`, takes the actual's place where that is a place

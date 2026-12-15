@@ -2536,7 +2536,7 @@ impl Checker {
                 };
                 let name = self.binder_name(name)?;
                 let held = crate::convention::check(form.span(), clauses, &|s| self.interner.name(s).to_string())?;
-                let d = if held { crate::parse::DScope::ConvHeld } else { crate::parse::DScope::ConvVal(crate::ast::Conv::Native) };
+                let d = crate::parse::DScope::ConvVal(if held { crate::ast::Conv::Held } else { crate::ast::Conv::Native });
                 self.dscope.push((name, d));
                 Ok(Top::DefineConvention { name })
             }
@@ -3195,7 +3195,7 @@ impl Checker {
                     ("generative", format!("{head} = {}", self.show_ty(family.rep)))
                 }
                 DScope::Fun(t) => ("function", format!("{n} = {}", self.show_ty(*t))),
-                DScope::Var(..) | DScope::Region(_) | DScope::SizeVal(_) | DScope::ConvVal(_) | DScope::ConvHeld | DScope::With(..) => continue,
+                DScope::Var(..) | DScope::Region(_) | DScope::SizeVal(_) | DScope::ConvVal(_) | DScope::With(..) => continue,
             };
             out.push((*name, entry.0, entry.1));
         }

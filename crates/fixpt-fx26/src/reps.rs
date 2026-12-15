@@ -428,6 +428,7 @@ impl Ex<'_> {
             Conv::Cellular => self.node("cellular", vec![]),
             Conv::Native => self.node("native", vec![]),
             Conv::Fx => self.node("fx", vec![]),
+            Conv::Held => self.node("held", vec![]),
             Conv::Var(v) => self.var(v),
         }
     }
@@ -920,6 +921,7 @@ impl Im<'_, '_> {
             "cellular" => Conv::Cellular,
             "native" => Conv::Native,
             "fx" => Conv::Fx,
+            "held" => Conv::Held,
             other => return Err(format!("no convention `{other}`")),
         })
     }

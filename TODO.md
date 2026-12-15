@@ -11977,6 +11977,35 @@ between conventions now; `fx` takes a native procedure of another state
 through one, at the default states. Built of §350's parts. Kayak's
 feedback on §350, if it has come, folded in first.
 
+**Done (2026-12-14; the user's "Yeah do phase B"):** the held state a
+fourth convention in types (`Conv::Held`, `cv-held`), named by the
+`define-convention` that binds the held declaration, printed `native-held`.
+Where it meets the program's own, both checkers convert, as between
+conventions: an argument, a binding, a result, `(convention C e)`; a call of
+a held procedure converts its operator (`note_call_conv`, `k-note-call`); as
+`fx`, out of it (`native ≤ fx` free only of the default state). A
+convention binder ranges over the program's own state: solved to `native`
+by a held procedure (then converted), `proj` at it and a held procedure
+converted to a bound binder refused. `%fx26-convert`'s operand the arity
+times 8 plus what it is made (`fixpt_runtime::runtime::convert`: 3 into
+the held state, 5 and 6 out of it), `Runtime::adapt` an `AdaptTo`; the
+adapters `x64::held_adapter` (stub frames; out: registers loaded, the
+call, the next word saved; in: the reverse), kept by globals. No table of
+return points' states (CLAUDE_CHOICES.md 151). Found by the test: a body
+the REPL in the native convention kept to inline into later forms lost
+its conversions there (their facts are per form); a body with a
+conversion, a reshaped module or a `stage`'s code is now never copied, in
+both compilers (`room`, `c-room`; §354 for other facts). Tests:
+`made-code-x86_64/states.fx` (`made_code.rs`'s
+`procedures_of_another_state_called_and_given`: `walk`, held made code
+calling the program's procedure, which allocates, between pairs it makes
+in line, 20000 deep in a 4096-word nursery and a 1024-word stack cache,
+called directly, as `fx`, as `native`, through a polymorphic procedure and
+from a small procedure's body, every machine; the bytecode VM refusing the
+call back as always), `checker.rs`'s `declared_conventions_alike` (both
+checkers alike: types naming it, conversions, the two refusals).
+CLAUDE_CHOICES.md 148 to 156. x86_64's only: arm64's runtime has one state.
+
 ## 353. A cache image is not made of its sources alone: it records how many collections moved objects (found 2026-12-14, by §350's debug suite)
 
 `fixpt_heap::image`'s meta section holds the heap's `move_count` (8 bytes
@@ -11992,3 +12021,18 @@ image made from it, and `shared_caches.rs`'s
 and the checksum, nothing else. Either the image leaves the count out, or
 says why a reader needs it and makes it the same however it was built.
 Look first at what reads `move_count` back from an image.
+
+## 354. What a body kept to inline into later forms reads of its own form's facts (found 2026-12-14, by §352)
+
+The REPL in the native convention (`compile-note-inline!`, and the
+specializing and unrolling beside it) keeps a small procedure's body and
+compiles it into later forms, whose code facts are theirs: the FX-26
+compiler's tables are set per form (`c-set-facts!`). `c-record-inline`
+resolves a kept body's `extract`s first (`c-resolve-extracts`), and since
+§352 a body with a conversion, a reshaped module or a `stage`'s code is
+never kept (`c-room`). Not yet looked at: each other fact a body's code may
+read (`datum` of bloblet operations, `n-keys` and `n-eqv-plan`, `n-equal`,
+`n-plain-fx`, `n-frozen-define`, `n-apply-shares`, `n-call`, summaries):
+for each, whether its absence makes the code wrong or only slower; resolve
+the first kind into the body as extracts are, or keep the body whole.
+

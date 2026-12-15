@@ -92,6 +92,13 @@ reference native code is tested against.
   that cares names a convention and calls directly. `cellular` and
   `native` are not related to each other, and nothing goes from `fx` back
   to a specific convention but a conversion.
+- **Another state** (`TODO.md` §352, `docs/research/convention-states.md`):
+  native code of a runtime's other state (x86_64's, the heap's next word and
+  limit in `r12` and `r13`), named by the `define-convention` that binds its
+  declaration. Not below `fx`: nothing at run time says a native closure's
+  state, so it meets the program's own only through adapters (`%fx26-
+  convert`'s codes 3, 5 and 6), a call of one through an adapter of its
+  operator. A convention binder ranges over the program's own state.
 - **Conventions compare** as equal, or by the subsumption into `fx`, in
   both checkers' `sub`. A mismatch is an error that says so, and names the
   conversion.

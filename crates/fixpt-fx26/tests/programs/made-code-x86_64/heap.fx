@@ -85,8 +85,8 @@
   (barrier (cards state cards) (card-shift 9) (mark 1)))
 
 ;; The program types the entry, in fixpt's own state; the convention that
-;; holds the heap in registers is read as data only (no type names it,
-;; §352).
+;; holds the heap in registers is read as data only (`states.fx` names it,
+;; `TODO.md` §352).
 
 (define cv (load-input "fx26:convention.fx"))
 (define cvt (load-module "fx26:convention-types.fx"))

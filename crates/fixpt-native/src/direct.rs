@@ -723,10 +723,24 @@ pub fn compile_closure(heap: &mut Heap, closure: Value) -> Result<Value, String>
 /// machine, so only where that machine runs it (`compile_when_adapting`):
 /// compiled code names its call-outs by their number in the machine that
 /// compiled it.
-pub fn adapt(rt: &mut fixpt_runtime::Runtime, f: Value, arity: usize, native: bool) -> Result<Value, String> {
+///
+/// Into or out of the other state (`TODO.md` §352): a native closure over
+/// `f` of the code `held_adapter_code` makes, `IntoHeld`'s given only
+/// native closures (`%fx26-convert` makes a cellular one native first).
+pub fn adapt(rt: &mut fixpt_runtime::Runtime, f: Value, arity: usize, to: fixpt_runtime::runtime::AdaptTo) -> Result<Value, String> {
+    use fixpt_runtime::runtime::AdaptTo;
     let heap = &mut rt.heap;
-    if !native {
-        return Ok(fixpt_engine::cellular::cellular_adapter(heap, f, arity));
+    match to {
+        AdaptTo::Cellular => return Ok(fixpt_engine::cellular::cellular_adapter(heap, f, arity)),
+        AdaptTo::Native => {}
+        AdaptTo::IntoHeld | AdaptTo::OutOfHeld => {
+            let into = to == AdaptTo::IntoHeld;
+            if !(f.is_bloblet() && heap.bloblet_kind(f) == const { fixpt_heap::layout::kind("native-closure") }) {
+                return Err(format!("only a native closure is adapted {} the other state", if into { "into" } else { "out of" }));
+            }
+            let blob = held_adapter_code(heap, into)?;
+            return Ok(native_closure(heap, blob, &[f]));
+        }
     }
     if COMPILE_ADAPTED.get()
         && heap.bloblet_kind(f) == const { fixpt_heap::layout::kind("cellular-closure") }
@@ -753,6 +767,31 @@ pub fn native_adapter_code(heap: &mut Heap) -> Result<Value, String> {
     heap.flush_code(blob);
     crate::symbols::note(heap.code_exec_address(blob), bytes.len(), "native convention: an adapter");
     heap.set_adapter_code(blob);
+    Ok(blob)
+}
+
+/// The code of the adapters into and out of the other state (`adapt`,
+/// `TODO.md` §352, `x64::held_adapter`): made once each and kept by a
+/// global, as `native_adapter_code` is. Only x86_64's runtime supports
+/// that state (`native-x86_64-held.conv`).
+fn held_adapter_code(heap: &mut Heap, into: bool) -> Result<Value, String> {
+    if !X86 {
+        return Err("this machine's runtime has no convention of another state".into());
+    }
+    let name = if into { "%fx26-held-in-code" } else { "%fx26-held-out-code" };
+    let sym = heap.intern(name);
+    let have = heap.global_of(sym);
+    if have.is_bloblet() {
+        return Ok(have);
+    }
+    let bytes = x64::held_adapter(into);
+    let blob = heap.make_code_bloblet(const { fixpt_heap::layout::kind("bloblet") }, 1, bytes.len(), false);
+    heap.set_bloblet_slot(blob, CODE_SELF, blob);
+    heap.set_bloblet_bytes(blob, 0, &bytes).map_err(|e| format!("{e:?}"))?;
+    heap.flush_code(blob);
+    let what = if into { "an adapter into the other state" } else { "an adapter out of the other state" };
+    crate::symbols::note(heap.code_exec_address(blob), bytes.len(), &format!("native convention: {what}"));
+    heap.set_global_of(sym, blob);
     Ok(blob)
 }
 

@@ -1620,7 +1620,12 @@ impl<'a> Compiler<'a> {
     /// How many of `n` parser-tree nodes are left once `x`'s are counted,
     /// as `compile.fx`'s `c-inline-room` counts them: negative, and counted
     /// no further, once they run out, or at a form that makes a closure,
-    /// which an inlined body would have to capture its slots in.
+    /// which an inlined body would have to capture its slots in; or at an
+    /// expression whose value is changed as it is given (converted to a
+    /// convention, a module reshaped) or a `stage`'s code, which its form's
+    /// facts say how to make: a driver that compiles form by form (the REPL
+    /// in the native convention, `compile-note-inline!`) keeps a body to
+    /// inline into later forms, whose facts are theirs (`TODO.md` §352).
     fn inline_room(&self, x: ExpId, n: i64) -> i64 {
         self.room(x, n, false)
     }
@@ -1634,6 +1639,9 @@ impl<'a> Compiler<'a> {
             return n;
         }
         let all = |xs: &[ExpId], n: i64| xs.iter().fold(n, |n, a| if n < 0 { n } else { self.room(*a, n, withs) });
+        if self.c.facts.changed(x) || self.c.facts.staged.contains_key(&x) {
+            return -1;
+        }
         match self.exp_at(x).clone() {
             Exp::With { body, .. } if withs => self.room(body, n, withs),
             Exp::Lambda { .. } | Exp::RLambda { .. } | Exp::Letrec { .. } | Exp::Prompt { .. } | Exp::Module(_) | Exp::With { .. } => -1,

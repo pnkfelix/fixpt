@@ -162,6 +162,7 @@
         (cv-cellular () (rp-node "cellular" nil))
         (cv-native () (rp-node "native" nil))
         (cv-fx () (rp-node "fx" nil))
+        (cv-held () (rp-node "held" nil))
         (cv-var (v) (rp-var v))))))
 
 ;; The relation of code `o`, as the Rust checker's `Rel` writes it.
@@ -585,6 +586,7 @@
           (let ((h (ri-head (ri-child a))))
             (cond ((string=? h "cellular") (cv-cellular))
                   ((string=? h "native") (cv-native))
+                  ((string=? h "held") (cv-held))
                   (else (cv-fx))))))))
 
 (define ri-rel-code (->* (string) int)

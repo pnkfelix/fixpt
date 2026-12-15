@@ -961,9 +961,10 @@ pub struct NodeFacts {
     /// `extract`'s field, a blobref operation's layout, size or length.
     pub datum: HashMap<ExpId, Datum>,
     /// Procedures converted to another convention, by the checker or by
-    /// `(convention C e)`: the convention each is converted to, and how
-    /// many arguments the procedure takes.
-    pub converted: HashMap<ExpId, (Conv, usize)>,
+    /// `(convention C e)`: the convention each is converted to, how many
+    /// arguments the procedure takes, and whether it is converted out of
+    /// the other state (`Conv::Held`, `TODO.md` §352).
+    pub converted: HashMap<ExpId, (Conv, usize, bool)>,
     /// The expressions whose effect masking changed (`Checker::mask`): the
     /// compilers say where each one's cells are, for the cells' verifier.
     pub masked: HashSet<ExpId>,
@@ -1031,7 +1032,7 @@ pub struct NodeFacts {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CodeFact {
     Datum(Datum),
-    Converted(Conv, usize),
+    Converted(Conv, usize, bool),
     ApplyShares,
     FrozenDefine,
     FxPlain(ExpId),
@@ -1086,7 +1087,7 @@ impl NodeFacts {
     pub(crate) fn code_facts(&self) -> HashMap<(ExpId, u8), CodeFact> {
         let mut out = HashMap::default();
         out.extend(self.datum.iter().map(|(e, d)| ((*e, 0), CodeFact::Datum(*d))));
-        out.extend(self.converted.iter().map(|(e, (c, n))| ((*e, 1), CodeFact::Converted(*c, *n))));
+        out.extend(self.converted.iter().map(|(e, (c, n, h))| ((*e, 1), CodeFact::Converted(*c, *n, *h))));
         out.extend(self.apply_shares.iter().map(|e| ((*e, 2), CodeFact::ApplyShares)));
         out.extend(self.frozen_defines.iter().map(|e| ((*e, 3), CodeFact::FrozenDefine)));
         out.extend(self.fx_plain.iter().map(|(e, x)| ((*e, 4), CodeFact::FxPlain(*x))));
@@ -1169,7 +1170,7 @@ impl NodeFacts {
     pub(crate) fn code_insert(&mut self, (e, _): (ExpId, u8), fact: CodeFact) {
         match fact {
             CodeFact::Datum(d) => _ = self.datum.insert(e, d),
-            CodeFact::Converted(c, n) => _ = self.converted.insert(e, (c, n)),
+            CodeFact::Converted(c, n, h) => _ = self.converted.insert(e, (c, n, h)),
             CodeFact::ApplyShares => _ = self.apply_shares.insert(e),
             CodeFact::FrozenDefine => _ = self.frozen_defines.insert(e),
             CodeFact::FxPlain(x) => _ = self.fx_plain.insert(e, x),
@@ -1197,7 +1198,7 @@ impl NodeFacts {
 #[derive(Clone)]
 pub(crate) struct CodeSaved {
     datum: HashMap<ExpId, Datum>,
-    converted: HashMap<ExpId, (Conv, usize)>,
+    converted: HashMap<ExpId, (Conv, usize, bool)>,
     apply_shares: HashSet<ExpId>,
     frozen_defines: HashSet<ExpId>,
     fx_plain: HashMap<ExpId, ExpId>,
@@ -1295,10 +1296,6 @@ impl NodeFacts {
         self.equal_as.retain(|e, _| e.0 < first);
     }
 
-    /// What the compilers give `%fx26-convert` for `e`'s conversion: its
-    /// arity times 4, plus 1 to make it `cellular` or 2 to make it
-    /// `native`. None if `e` is not converted to one of those; a
-    /// conversion to `fx` or to a binder does nothing at run time.
     /// Whether `e`'s value is changed as it is given: converted to a
     /// convention, or a module reshaped.
     pub fn changed(&self, e: ExpId) -> bool {
@@ -1317,12 +1314,23 @@ impl NodeFacts {
         }
     }
 
+    /// What the compilers give `%fx26-convert` for `e`'s conversion
+    /// (`fixpt_runtime::runtime::convert`): its arity times `ARITY`, plus
+    /// what it is made. None if nothing is done at run time: a conversion
+    /// to `fx` or to a binder from the program's own state. Out of the
+    /// other state, always an adapter: to `fx` as to `native`.
     pub fn conversion_code(&self, e: ExpId) -> Option<i64> {
-        match self.converted.get(&e)? {
-            (Conv::Cellular, n) => Some(4 * *n as i64 + 1),
-            (Conv::Native, n) => Some(4 * *n as i64 + 2),
-            _ => None,
-        }
+        use fixpt_runtime::runtime::convert;
+        let &(to, n, held) = self.converted.get(&e)?;
+        let to = match (held, to) {
+            (false, Conv::Cellular) => convert::CELLULAR,
+            (false, Conv::Native) => convert::NATIVE,
+            (false, Conv::Held) => convert::HELD,
+            (true, Conv::Cellular) => convert::HELD_TO_CELLULAR,
+            (true, _) => convert::HELD_TO_NATIVE,
+            _ => return None,
+        };
+        Some(convert::ARITY * n as i64 + to)
     }
 }
 
@@ -3401,7 +3409,10 @@ impl Checker {
             return Err(FxError::at(span, format!("`convention` takes a procedure, and this is a {}", self.show_ty(t))));
         };
         if from != conv {
-            self.convert_at(e, conv, params.len());
+            if from == Conv::Held && matches!(conv, Conv::Var(_)) {
+                return Err(FxError::at(span, "a convention binder is of the program's own state: convert the procedure, of another, to `native` first"));
+            }
+            self.convert_at(e, conv, params.len(), from == Conv::Held);
         }
         Ok((self.arena.ty(Ty::Subr { conv, effect, params, result, spec }), eff))
     }
@@ -3458,6 +3469,15 @@ impl Checker {
             if !self.d_fits(&d, *k) {
                 let word = self.kind_word(*k);
                 return Err(FxError::at(span, format!("`{}` is bound as a {word}, and the description given is not one", self.interner.name(self.arena.dvar_name(*v)))));
+            }
+            if matches!(d, D::Conv(Conv::Held)) {
+                return Err(FxError::at(
+                    span,
+                    format!(
+                        "`{}` is a convention binder, of the program's own state, and the convention given is of another (`TODO.md` §352): its procedures are converted, not instantiated at",
+                        self.interner.name(self.arena.dvar_name(*v))
+                    ),
+                ));
             }
             if self.record_types {
                 given.push(d.clone());

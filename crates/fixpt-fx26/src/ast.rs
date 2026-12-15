@@ -50,21 +50,29 @@ pub enum Kind {
 
 /// How a procedure is called: a cellular closure, run by an inner
 /// interpreter; native code, run by being called; either of FX-26's own,
-/// which a call finds out from the value (`fx`); or a variable of kind
-/// `conv` (`docs/research/native-conventions.md`).
+/// which a call finds out from the value (`fx`); native code of another
+/// state, its heap's next word and limit in registers (`Held`, a name
+/// `define-convention` binds to `native-x86_64-held.conv`: `TODO.md` §352,
+/// `docs/research/convention-states.md`); or a variable of kind `conv`
+/// (`docs/research/native-conventions.md`), which ranges over the
+/// program's own state only.
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Conv {
     Cellular,
     Native,
     Fx,
+    Held,
     Var(DVar),
 }
 
 impl Conv {
     /// Whether a procedure called in `self` may be used as one called in
-    /// `want`: the same convention, or any of FX-26's own as `fx`.
+    /// `want`: the same convention, or any of FX-26's own as `fx`. Not
+    /// one of another state: nothing at run time says a closure's state,
+    /// so it meets `fx` only through an adapter (`convention-states.md`,
+    /// Q8).
     pub fn fits(self, want: Conv) -> bool {
-        self == want || (want == Conv::Fx && !matches!(self, Conv::Var(_)))
+        self == want || (want == Conv::Fx && !matches!(self, Conv::Var(_) | Conv::Held))
     }
 }
 

@@ -1113,10 +1113,15 @@ impl Lowerer<'_> {
         // (`vm.rs`'s `apply`), so a procedure of the program's own convention
         // needs none, and a cellular adapter, which a conversion to it would
         // make of a native closure, is the one procedure the engine cannot
-        // call (`TODO.md` §348).
-        let code = match self.c.facts.conversion_code(e) {
-            Some(k) if k & 3 == 2 => Sx::call("%fx26-convert", [code, Sx::int(k)]),
-            _ => code,
+        // call (`TODO.md` §348). Into or out of the other state, always:
+        // out of it to `native` where the program asked `cellular` (§352).
+        let code = {
+            use fixpt_runtime::runtime::convert;
+            match self.c.facts.conversion_code(e).map(|k| (k - k % convert::ARITY, k % convert::ARITY)) {
+                Some((_, convert::CELLULAR)) | None => code,
+                Some((n, convert::HELD_TO_CELLULAR)) => Sx::call("%fx26-convert", [code, Sx::int(n + convert::HELD_TO_NATIVE)]),
+                Some((n, to)) => Sx::call("%fx26-convert", [code, Sx::int(n + to)]),
+            }
         };
         // A `stage`'s code, with what it is checked against, as the
         // compilers written in FX-26 give it (`n-staged`), and the names of

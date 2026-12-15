@@ -705,12 +705,23 @@ fn declared_conventions_alike() {
     refused(other.lines().map(String::from).collect(), "the `code` clause is not this implementation's");
     // Its `heap` clause left out: the first convention's (`TODO.md` §350).
     assert!(both(&program(&with(&|cs| cs.retain(|c| !c.starts_with("(heap"))))).is_ok());
-    // The one whose heap pointer is in registers: accepted, but no type
-    // names it until conversions between states are built (§352).
+    // The one whose heap pointer is in registers: a convention of another
+    // state, which types name; converted where it meets the program's own
+    // (§352): called, made `fx` and `native`, a procedure of the program's
+    // made one of it. A convention binder is of the program's own state:
+    // instantiated at it, or a procedure of it converted to one, refused.
     if let Some(held) = fixpt_runtime::NATIVE_CONVENTIONS.get(2) {
         let cs: Vec<String> = held.lines().map(String::from).collect();
-        refused(cs.clone(), "`kayak-arm64` is a convention of another state");
-        assert!(both(&format!("(define-convention h\n  {})\n42", cs.join("\n  "))).is_ok());
+        let accepted = both(&program(&cs));
+        assert!(accepted.as_ref().is_ok_and(|ls| ls.last().is_some_and(|l| l.contains("(conv native-held)"))), "{accepted:?}");
+        let with_h = |rest: &str| both(&format!("(define-convention h\n  {})\n{rest}", cs.join("\n  ")));
+        let h = "(define f (subr (conv h) pure (int) int) (native-procedure (seal-code (make-bloblet 8))))";
+        let met = with_h(&format!("{h}\n(define g (subr (conv fx) pure (int) int) f)\n(define k (subr (conv h) pure (int) int) (lambda ((x int)) x))\n(+ (f 1) ((convention native k) 2))"));
+        assert!(met.as_ref().is_ok_and(|ls| ls.last().is_some_and(|l| l.starts_with("int"))), "{met:?}");
+        let r = with_h("(proj (plambda ((c conv)) 42) h)");
+        assert!(r.as_ref().is_err_and(|(m, _, _)| m.contains("`c` is a convention binder, of the program's own state")), "{r:?}");
+        let r = with_h(&format!("{h}\n(plambda ((c conv)) (convention c f))"));
+        assert!(r.as_ref().is_err_and(|(m, _, _)| m.contains("a convention binder is of the program's own state")), "{r:?}");
         let bare = cs.into_iter().filter(|c| !c.starts_with("(heap")).collect();
         refused(bare, "the `registers` clause is not this implementation's");
     }

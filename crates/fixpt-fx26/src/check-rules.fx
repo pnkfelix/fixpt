@@ -133,7 +133,7 @@
           (let* ((r (k-synth e)) (t (k-resolve (extract r 1))))
             (tagcase (k-get t)
               (ty-subr (fe ps res from spc)
-                (begin (if (k-conv=? from c) #u (k-convert-at x t c))
+                (begin (k-convention-at x t from c a b)
                        (k-te (k-ty-new (ty-subr fe ps res c spc)) (extract r 2))))
               (else y (k-fail-ty "`convention` takes a procedure, and this is a " t a b)))))
         (x-plambda (bs body a b abk abkr)

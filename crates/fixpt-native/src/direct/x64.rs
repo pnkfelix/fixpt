@@ -768,6 +768,33 @@ pub(super) fn adapter() -> Vec<u8> {
     a.finish().expect("no labels")
 }
 
+/// `super::held_adapter_code`'s code (`TODO.md` §352, `docs/research/
+/// convention-states.md`): the closure called now `f`, its free value 0,
+/// called as native code calls any closure, its arguments and count as its
+/// caller passed them, in a stub's frame, which keeps nothing, so that
+/// whatever runs inside may walk and flush it. Out of the other state
+/// (code of fixpt's calling code of the state that holds the heap's next
+/// word and limit in `r12` and `r13`): both taken from their homes first,
+/// the next word given back after. Into it (code of that state calling
+/// fixpt's): the next word given back first, both taken again after. No
+/// return point in either is the runtime's to return to but by the
+/// callee's `ret` or the stack cache's underflow, which keeps the
+/// registers: so each point's state is the one its callee ensures.
+pub(super) fn held_adapter(into: bool) -> Vec<u8> {
+    let mut a = Asm::new();
+    save_if(&mut a, into);
+    push_frame_ret(&mut a, STUB_FRAME);
+    load_if(&mut a, !into);
+    a.e(load(CLO, fld(CLO, CLOSURE_FREE0)));
+    a.e(load(X16, fld(CLO, CLOSURE_WORD)));
+    a.e(alu_rm(Alu::Add, X16, st(offset_of!(DState, delta))));
+    a.e(call_r(X16));
+    save_if(&mut a, !into);
+    load_if(&mut a, into);
+    stub_return(&mut a);
+    a.finish().expect("no labels")
+}
+
 /// The continuation procedure's code, as `super::continuation_code`:
 /// given the value (in REG1), the closure in `CLO`, in a frame of its own
 /// it calls out (`n`, its `Callout::Reinstate`) to put the continuation's

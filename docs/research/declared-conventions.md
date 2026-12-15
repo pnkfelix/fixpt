@@ -297,11 +297,16 @@ are), its routines fixpt's own but each giving the next word back to its
 home first and taking both again before every way back (`x64::held_save`,
 `held_load`; the state's `held-cons`, `held-bloblet`, `held-poll`,
 `held-foreign`, `held-overflow`, `held-trap`). The stack cache's underflow
-keeps both registers as they are, and never collects. Both checkers accept
-its declaration, but no type names it until conversions between states
-are built (§352): "`h` is a convention of another state, its heap pointer
-in registers: …". A kayak-like runtime of that state alone declares the
-registers with no homes.
+keeps both registers as they are, and never collects. A program names it
+in types by the name its `define-convention` binds (`(subr (conv h) …)`,
+shown `native-held`), and the checkers convert where it meets the
+program's own state (§352): a held procedure called by the program, made
+`fx` or `native`, through an adapter out of its state (`r12` and `r13`
+taken from their homes, the call, the next word given back); a procedure
+of the program's given as a held one, through an adapter into it (the
+reverse). A convention binder ranges over the program's own state. A
+kayak-like runtime of that state alone declares the registers with no
+homes.
 
 The generators' operations (`convention-x86_64.fx`; arm64's alike,
 `cva-…`): `cvx-bump`, room for a constant number of words, the first's
@@ -337,7 +342,8 @@ refused by a runtime that supports only the routine's, and the reverse.
 On x86_64 there is a third (§350): fixpt's own, its heap's next word and
 limit in registers; a refusal names its first difference from the one
 whose barrier and heap are of the declaration's forms. A procedure of
-that one is of another state, and named in no type yet.
+that one is of another state: called, and given procedures, through
+adapters the checkers insert (`convention-states.md`, §352).
 `native-conventions` gives a program every one supported, `native-
 convention`'s first. Later, an implementation may support more than one, an
 older declaration among them, with the conversions the checker already

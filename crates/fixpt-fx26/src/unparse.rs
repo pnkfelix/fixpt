@@ -215,6 +215,9 @@ impl Checker {
             Conv::Cellular => "cellular".into(),
             Conv::Native => "native".into(),
             Conv::Fx => "fx".into(),
+            // No name of its own: a program writes the one its
+            // `define-convention` binds.
+            Conv::Held => "native-held".into(),
             Conv::Var(v) => self.dvar_text(v, 'f'),
         }
     }

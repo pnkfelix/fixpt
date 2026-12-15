@@ -296,7 +296,7 @@
           (k-push-desc n (ds-eff e))))
       (t-define-convention (name form a b)
         (let ((n (k-name-of name "expected a name")))
-          (k-push-desc n (if (k-check-convention form) (ds-conv-held) (ds-conv (cv-native))))))
+          (k-push-desc n (ds-conv (if (k-check-convention form) (cv-held) (cv-native))))))
       (t-define-generative (head rep ns a b)
         (let* ((via (k-via-rep? rep))
                (name (k-define-generative head (if via (k-via-rep-inner rep) rep)))

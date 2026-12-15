@@ -679,7 +679,7 @@ impl Checker {
                 .collect();
             return Err(FxError::at(span, format!("this call fits no member of a {}: its arguments are {}", self.show_ty(ft), shown.join(", "))));
         };
-        self.facts.call_convs.insert(fun, conv);
+        self.note_call_conv(fun, conv, tys.len());
         // An argument converted or reshaped for a member is one value made
         // once: so only where every member it fits takes the same there.
         for (i, t) in tys.iter().enumerate() {
@@ -784,8 +784,8 @@ impl Checker {
         if self.subtype(got, want) {
             return Ok(());
         }
-        if let Some((c, n)) = self.conversion(got, want) {
-            self.convert_at(e, c, n);
+        if let Some((c, n, held)) = self.conversion(got, want) {
+            self.convert_at(e, c, n, held);
             return Ok(());
         }
         if let Some((at, chosen)) = self.reshape(got, want) {
@@ -813,27 +813,49 @@ impl Checker {
 
     /// The convention `want` asks of `got`, where a procedure differs from
     /// what is expected only in its convention, so that a conversion makes
-    /// it one (`docs/research/native-conventions.md`); and its arity.
-    fn conversion(&mut self, got: TyId, want: TyId) -> Option<(Conv, usize)> {
+    /// it one (`docs/research/native-conventions.md`); its arity; and
+    /// whether it is of the other state (`Conv::Held`, `TODO.md` §352). A
+    /// convention binder is of the program's own state, so none is made of
+    /// a procedure of the other: a binder solved by one is solved to
+    /// `native` (`unify_conv`), and one already bound refuses it.
+    fn conversion(&mut self, got: TyId, want: TyId) -> Option<(Conv, usize, bool)> {
         let (g, w) = (self.arena.resolve(got), self.arena.resolve(want));
         let (Ty::Subr { conv: from, effect, params, result, spec }, Ty::Subr { conv: to, .. }) = (self.arena.get(g).clone(), self.arena.get(w).clone()) else {
             return None;
         };
-        if from == to {
+        if from == to || (from == Conv::Held && matches!(to, Conv::Var(_))) {
             return None;
         }
         let n = params.len();
         let t = self.arena.ty(Ty::Subr { conv: to, effect, params, result, spec });
-        self.subtype(t, want).then_some((to, n))
+        self.subtype(t, want).then_some((to, n, from == Conv::Held))
     }
 
-    /// A conversion of `e`'s procedure, of `arity` arguments, to `to`. To
-    /// `fx` or to a convention binder it does nothing at run time; to
-    /// `cellular` or `native` it is `%fx26-convert`, which gives the value
-    /// if it is already one of those, and otherwise an adapter: a
-    /// procedure of the convention asked for that calls it.
-    pub(crate) fn convert_at(&mut self, e: ExpId, to: Conv, arity: usize) {
-        self.facts.converted.insert(e, (to, arity));
+    /// A conversion of `e`'s procedure, of `arity` arguments, to `to`, from
+    /// the other state if `held`. From the program's own state to `fx` or
+    /// to a convention binder it does nothing at run time; to `cellular`
+    /// or `native` it is `%fx26-convert`, which gives the value if it is
+    /// already one of those, and otherwise an adapter: a procedure of the
+    /// convention asked for that calls it. Into or out of the other state,
+    /// always an adapter (`NodeFacts::conversion_code`).
+    pub(crate) fn convert_at(&mut self, e: ExpId, to: Conv, arity: usize, held: bool) {
+        self.facts.converted.insert(e, (to, arity, held));
+    }
+
+    /// A call whose operator is `fun`, of `arity` arguments, in its
+    /// callee's convention `conv`, noted so for the compilers
+    /// (`NodeFacts::call_conv`). A procedure of the other state is called
+    /// through an adapter, made of it as the call is (a conversion to
+    /// `native` at the operator, every compiler making the operator's
+    /// value as any expression's): the program's code is of its own state
+    /// (`TODO.md` §352).
+    pub(crate) fn note_call_conv(&mut self, fun: ExpId, conv: Conv, arity: usize) {
+        if conv == Conv::Held {
+            self.convert_at(fun, Conv::Native, arity, true);
+            self.facts.call_convs.insert(fun, Conv::Native);
+        } else {
+            self.facts.call_convs.insert(fun, conv);
+        }
     }
 
     // --------------------------------------------------------------- lambda
@@ -1340,8 +1362,8 @@ impl Checker {
         let t = self.arena.resolve(t);
         let span = self.arena.span_of(e);
         match self.arena.get(t) {
-            Ty::Subr { conv: crate::ast::Conv::Native | crate::ast::Conv::Fx, .. } => Ok(t),
-            Ty::Subr { .. } => Err(FxError::at(span, "`native-procedure` makes a native procedure: state `(conv native)` in its type")),
+            Ty::Subr { conv: crate::ast::Conv::Native | crate::ast::Conv::Fx | crate::ast::Conv::Held, .. } => Ok(t),
+            Ty::Subr { .. } => Err(FxError::at(span, "`native-procedure` makes a native procedure: state `(conv native)` in its type, or a convention a `define-convention` names")),
             _ => Err(FxError::at(span, "`native-procedure` makes a procedure, of the type stated: `(the (subr …) (native-procedure c))`")),
         }
     }
@@ -1579,13 +1601,13 @@ impl Checker {
         match found {
             Some((t, eff)) => {
                 if !self.subtype(t, p) {
-                    let Some((c, n)) = self.conversion(t, p) else {
+                    let Some((c, n, held)) = self.conversion(t, p) else {
                         return Err(FxError::at(
                             self.arena.span_of(a),
                             format!("argument {} is a {}, where a {} is expected{}", i + 1, self.show_ty(t), self.show_ty(p), self.spec_delta(t, p)),
                         ));
                     };
-                    self.convert_at(a, c, n);
+                    self.convert_at(a, c, n, held);
                 }
                 Ok(eff)
             }
@@ -1640,8 +1662,8 @@ impl Checker {
         // Called in its callee's convention, which the compilers read
         // (`NodeFacts::call_conv`), noted at the operator, which every
         // place a compiler makes the call has.
-        if let Ty::Subr { conv, .. } = callee {
-            self.facts.call_convs.insert(fun, conv);
+        if let Ty::Subr { conv, ref params, .. } = callee {
+            self.note_call_conv(fun, conv, params.len());
         }
         if params.len() != args.len() {
             return Err(FxError::at(span, format!("expected {} argument(s), got {}", params.len(), args.len())));
@@ -3066,13 +3088,15 @@ impl Checker {
         }
     }
 
-    /// A convention binder takes the actual's convention, if nothing has yet.
+    /// A convention binder takes the actual's convention, if nothing has
+    /// yet; `native` for one of the other state, a binder being of the
+    /// program's own (the procedure then converted: `conversion`).
     fn unify_conv(&self, pattern: Conv, actual: Conv, u: &mut Unknowns) {
         if let Conv::Var(v) = pattern
             && u.is_unknown(v)
             && !u.solved.contains_key(&v)
         {
-            u.solved.insert(v, D::Conv(actual));
+            u.solved.insert(v, D::Conv(if actual == Conv::Held { Conv::Native } else { actual }));
         }
     }
 

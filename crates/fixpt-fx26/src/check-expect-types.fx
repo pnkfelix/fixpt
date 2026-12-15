@@ -60,6 +60,16 @@
                                spin)
                        (kx int k-conv)
                        unit))
+            (val k-convention-at
+                 (subr (maxeff (alloc @t)
+                               (goto @z)
+                               (read @globals)
+                               (read @s)
+                               (read @t)
+                               (write @t)
+                               spin)
+                       (kx int k-conv k-conv int int)
+                       unit))
             (val k-expect
                  (subr (maxeff (alloc @t)
                                (goto @z)

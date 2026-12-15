@@ -100,7 +100,7 @@
                     (dz (z) (tagcase z (sz-finite () "finite") (sz-lin (k ts) (int->string k))))
                     (dc (c) (tagcase c
                               (cv-cellular () "cellular") (cv-native () "native") (cv-fx () "fx")
-                              (cv-var (v) (k-dvar-string v))))
+                              (cv-held () "native-held") (cv-var (v) (k-dvar-string v))))
                     (else y "?"))
                   (k-eargs-show (cdr ds))))))
   ;; An effect inside one given an effect function: `pure`, an atom, or
@@ -202,6 +202,9 @@
       (cv-cellular () "cellular")
       (cv-native () "native")
       (cv-fx () "fx")
+      ;; No name of its own: a program writes the one its `define-convention`
+      ;; binds (Rust's `show_conv`).
+      (cv-held () "native-held")
       (cv-var (v) (k-dvar-string v)))))
 ;; The program's convention: what a subroutine type that names none has,
 ;; and what a convention nothing solves defaults to. Cellular, unless a

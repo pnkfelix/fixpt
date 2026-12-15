@@ -245,6 +245,33 @@ fn a_heap_allocated_in_line_in_each_state() {
     }
 }
 
+/// Procedures of the other state and the program's meeting through the
+/// adapters the checkers insert (`TODO.md` §352, `programs/made-code-x86_64/
+/// states.fx`): `walk`, made code holding the heap's next word and limit in
+/// registers, called by the program, as `fx`, as `native`, through a
+/// procedure polymorphic in its argument's convention and from a small
+/// procedure's body; given the program's procedure, which allocates, as
+/// one of its state; collections moving the heap under it and the stack
+/// cache flushing its frames. x86_64's alone: arm64's runtime has no second
+/// state. On the bytecode VM, `walk`'s call of the program's procedure is
+/// refused, as any call back from native code is.
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn procedures_of_another_state_called_and_given() {
+    let small = [("FIXPT_NURSERY", "4096"), ("FIXPT_NATIVE_STACK_CACHE", "1024")];
+    let runs: Vec<_> = machines().into_iter().map(|(m, _)| (m, std::thread::spawn(move || values_with(m, "states.fx", 11, &small)))).collect();
+    for (m, t) in runs {
+        let got = t.join().expect("ran");
+        if m == "rs-scheme-vm" {
+            assert!(got[10].contains("native code cannot call back a procedure of the bytecode VM"), "{m}: {got:?}");
+            continue;
+        }
+        // The values, past the names of the definitions among them.
+        let values: Vec<&String> = got.iter().filter(|l| l.bytes().all(|b| b.is_ascii_digit())).collect();
+        assert_eq!(values, vec!["600030000"; 6], "{m}: {got:?}");
+    }
+}
+
 /// Both machines' declarations, read as data (`fx26:convention.fx`) on
 /// this one and printed back clause for clause: arm64's registers and
 /// x86_64's, and x86_64's places in the state (`(state reg4)`, `(state

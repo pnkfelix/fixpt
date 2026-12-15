@@ -387,6 +387,22 @@ collects, and no continuation or abort can target one while no type names
 the state; built, nothing would have run it. §352 decides whether its
 adapters need it.
 
+Built, B (2026-12-14): `TODO.md` §352; `CLAUDE_CHOICES.md` 148 to 156. The
+held state is a fourth convention in types, named by the `define-convention`
+that binds its declaration; both checkers convert where it meets the
+program's own, as Q4 says, a call of a held procedure through an adapter
+made of its operator; binders range over the program's own state. Two
+adapters in machine code, each a stub frame that keeps nothing: out of the
+held state, the registers taken from their homes, the call, the next word
+given back; into it, the reverse. Still no table of return points' states:
+the runtime returns into a frame itself only at a continuation's capturer,
+a prompt's frame or a foreign call's stub, each of the program's own state,
+since only the program's code captures, sets prompts and calls what is not
+native; each return point of the held state, an adapter's among them, is
+returned to by its callee's `ret` or by the stack cache's underflow, which
+keeps the registers. Q3's condition 2 holds of the adapters as of the
+routines. arm64's runtime has one state, so nothing there converts.
+
 ## Order
 
 Q1, Q2 and Q5 first: they decide whether this refines conventions or is a

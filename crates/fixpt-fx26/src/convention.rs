@@ -11,8 +11,8 @@
 //! convention's: the heap in its home, the state, with no allocation in line
 //! stated. A convention whose `heap` clause is not the first's is of
 //! another state, its heap pointer in registers (`docs/research/
-//! convention-states.md`): accepted, but, until conversions between states
-//! are built (§352), its name stands in no type.
+//! convention-states.md`), its name `Conv::Held` in types, converted where
+//! it meets the program's own (§352).
 
 use crate::error::{FxError, R};
 use crate::heap_syn::{Syn, V};

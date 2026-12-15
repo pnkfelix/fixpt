@@ -87,14 +87,19 @@
 
 ;; The convention `want` asks of `got`, where a procedure differs from what
 ;; is expected only in its convention, so that a conversion makes it one
-;; (`docs/research/native-conventions.md`).
+;; (`docs/research/native-conventions.md`). A convention binder is of the
+;; program's own state, so none is made of a procedure of the other (`TODO.md`
+;; §352): a binder solved by one is solved to `native` (`k-unify-conv`), and
+;; one already bound refuses it.
 (define k-conversion (->* (int int) (listof k-conv acyclic))
   (lambda (got want)
     (tagcase (k-get (k-resolve got))
       (ty-subr (e ps r from spc)
         (tagcase (k-get (k-resolve want))
           (ty-subr (e2 ps2 r2 to spc)
-            (if (and (not (k-conv=? from to)) (k-subtype (k-ty-new (ty-subr e ps r to spc)) want))
+            (if (and (not (k-conv=? from to))
+                     (not (and (k-held? from) (tagcase to (cv-var (v) #t) (else y #f))))
+                     (k-subtype (k-ty-new (ty-subr e ps r to spc)) want))
                 (cons to nil)
                 nil))
           (else y nil)))
@@ -104,22 +109,41 @@
   (lambda (x code)
     (let ((fact (product (1 (k-at-of x)) (2 (n-conversion code)))))
       (set k-extracts (cons fact (get k-extracts))))))
-;; A conversion of `x`'s procedure, of type `t`, to `to`. To `fx` or to a
-;; convention binder it does nothing at run time; to `cellular` or `native`
-;; it is `%fx26-convert`, which gives the value if it is already one of
-;; those, and otherwise an adapter: a procedure of the convention asked
-;; for that calls it. The compiler learns of it as a fact of `x`
-;; (`n-conversion`): the arity times 4, plus 1 for `cellular` or 2 for
-;; `native`.
+;; `(convention c e)` at `x`, `e`'s procedure of type `t` and convention
+;; `from`: converted, unless already of `c`; refused to a binder, of the
+;; program's own state, from the other (`TODO.md` §352).
+(define k-convention-at (->* (kx int k-conv k-conv int int) unit)
+  (lambda (x t from c a b)
+    (cond ((k-conv=? from c) #u)
+          ((and (k-held? from) (tagcase c (cv-var (v) #t) (else y #f)))
+           (k-fail (string-append "a convention binder is of the program's own state: convert "
+                                  "the procedure, of another, to `native` first")
+                   a b))
+          (else (k-convert-at x t c)))))
+;; Whether `c` is the other state's (`TODO.md` §352).
+(define k-held? (->* (k-conv) bool)
+  (lambda (c) (tagcase c (cv-held () #t) (else y #f))))
+;; A conversion of `x`'s procedure, of type `t`, to `to`. From the program's
+;; own state to `fx` or to a convention binder it does nothing at run time;
+;; to `cellular` or `native` it is `%fx26-convert`, which gives the value if
+;; it is already one of those, and otherwise an adapter: a procedure of the
+;; convention asked for that calls it. Into or out of the other state, always
+;; an adapter. The compiler learns of it as a fact of `x` (`n-conversion`):
+;; the arity times 8, plus what it is made (Rust's `NodeFacts::conversion_code`,
+;; `fixpt_runtime::runtime::convert`).
 (define k-convert-at (->* (kx int k-conv) unit)
   (lambda (x t to)
-    (let ((n (tagcase (k-get (k-resolve t))
-               (ty-subr (e ps r cv spc) (* 4 (k-length ps)))
-               (else y 0))))
-      (tagcase to
-        (cv-cellular () (k-note-conversion x (+ n 1)))
-        (cv-native () (k-note-conversion x (+ n 2)))
-        (else y #u)))))
+    (let* ((from (tagcase (k-get (k-resolve t)) (ty-subr (e ps r cv spc) cv) (else y (cv-fx))))
+           (n (tagcase (k-get (k-resolve t))
+                (ty-subr (e ps r cv spc) (* 8 (k-length ps)))
+                (else y 0))))
+      (if (k-held? from)
+          (k-note-conversion x (+ n (tagcase to (cv-cellular () 5) (else y 6))))
+          (tagcase to
+            (cv-cellular () (k-note-conversion x (+ n 1)))
+            (cv-native () (k-note-conversion x (+ n 2)))
+            (cv-held () (k-note-conversion x (+ n 3)))
+            (else y #u))))))
 (define k-latent-of (->* (int) k-effs)
   (lambda (t)
     (tagcase (k-get (k-resolve t))
@@ -382,11 +406,18 @@
                ;; A function given as a `select`: resolved first.
                (d (k-proj-effect (k-select-fun (car ds) k a b) k))
                (ok (k-desc-of-kind? d k)))
-          (if ok
-              (cons (cons v d) (k-proj-map (cdr bs) (cdr ds) a b))
-              (k-fail (k-cat4 (k-quote-dvar v) " is bound as a " (k-kind-word k)
-                              ", and the description given is not one")
-                      a b))))))
+          (cond ((not ok)
+                 (k-fail (k-cat4 (k-quote-dvar v) " is bound as a " (k-kind-word k)
+                                 ", and the description given is not one")
+                         a b))
+                ((tagcase d (dc (c) (k-held? c)) (else y #f))
+                 (k-fail (k-cat3 (k-quote-dvar v)
+                                 (string-append " is a convention binder, of the program's own "
+                                                "state, and the convention given is of another "
+                                                "(`TODO.md` §352): its procedures are converted, ")
+                                 "not instantiated at")
+                         a b))
+                (else (cons (cons v d) (k-proj-map (cdr bs) (cdr ds) a b))))))))
 (define k-param-types (->* (k-typed-params k-ids int int) k-bindings)
   (lambda (ps hint a b)
     (if (null? ps)

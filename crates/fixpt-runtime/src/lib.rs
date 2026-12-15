@@ -38,8 +38,9 @@ pub const NATIVE_CONVENTION_HELD_X86_64: &str = include_str!("native-x86_64-held
 /// Every native convention this machine supports: `NATIVE_CONVENTION`
 /// first. Both checkers accept a declaration that is one of them, and
 /// `native-conventions` gives them to a program. A procedure of one whose
-/// `heap` clause is not the first's is of another state (§350): until
-/// conversions between states are built (§352), no type names it.
+/// `heap` clause is not the first's is of another state (§350), which a
+/// type names by the declaration's name, converted where it meets the
+/// first's (§352).
 #[cfg(target_arch = "x86_64")]
 pub const NATIVE_CONVENTIONS: &[&str] = &[NATIVE_CONVENTION_X86_64, NATIVE_CONVENTION_BEFORE_X86_64, NATIVE_CONVENTION_HELD_X86_64];
 #[cfg(not(target_arch = "x86_64"))]

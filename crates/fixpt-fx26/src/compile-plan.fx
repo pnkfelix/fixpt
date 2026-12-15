@@ -112,11 +112,17 @@
 ;; word that the stack code of a form inlining the body would not have made
 ;; (`c-standard-word`), so none.
 (define-rec
+  ;; `x`'s nodes counted from `n0`: negative, and counted no further, once
+  ;; they run out, or at a form that makes a closure; or at an expression
+  ;; whose value is changed as it is given, or a `stage`'s code, which its
+  ;; form's facts say how to make, and a body kept to inline into later forms
+  ;; (`compile-note-inline!`) is compiled with theirs (`TODO.md` §352; Rust's
+  ;; `Compiler::room`).
   (c-room (->* (exp int bool) int)
     (lambda (x n0 w)
       (let ((n (- n0 1)))
-        (if (< n 0)
-            n
+        (if (or (< n 0) (c-changed? x))
+            (if (< n 0) n -1)
             (tagcase x
               (e-lambda (ps body a b abk abkr) -1)
               (e-rlambda (r l a b abk abkr) -1)

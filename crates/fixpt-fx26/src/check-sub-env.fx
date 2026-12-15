@@ -60,6 +60,9 @@
   (lambda (a b ea eb)
     (tagcase a
       (cv-var (x) (tagcase b (cv-var (y) (k-benv-var=? x y ea eb)) (else z #f)))
+      ;; Not one of another state: nothing at run time says a closure's
+      ;; state, so it meets `fx` only through an adapter (§352).
+      (cv-held () (k-conv=? a b))
       (else y (or (k-conv=? a b) (tagcase b (cv-fx () #t) (else z #f)))))))
 ;; Whether two conventions are the same, binders by what they stand for.
 (define k-conv-same? (->* (k-conv k-conv k-benv k-benv) bool)
