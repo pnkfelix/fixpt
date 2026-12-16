@@ -294,6 +294,17 @@ fn a_program_fasl_linked_to_a_global_defined_again_runs_its_source() {
     assert_eq!(out, fout, "{err}{ferr}");
 }
 
+/// A file that is no module file (its making not pure), compiled without
+/// `--program`, compiled as a program's: and why it was no module file
+/// said, not hidden (Heist's report, 2026-12-16).
+#[test]
+fn a_file_compiled_as_a_programs_says_why() {
+    let dir = scratch("as-program");
+    std::fs::write(dir.join("p.fx"), "(define bv (make-bytevector 2 (int->u8 0)))\n(bytevector-u8-set! bv 0 (int->u8 1))\n").expect("written");
+    let (ok, out, err) = fixpt(&dir, &["compile-file", "p.fx"], &[]);
+    assert!(ok && err.contains("`p.fx` compiled as a program's file: as a module file, ") && err.contains("making it must be pure"), "{out}{err}");
+}
+
 /// A keyword a module's `.fasl` holds is the loader's keyword of that
 /// name (`fasl::Link::Keyword`), spliced or copied in: one object for each
 /// name, as from source.

@@ -2569,13 +2569,19 @@ impl Fx26Session {
     /// The file at `path` (from the program's directory, as a load's)
     /// compiled to a `.fasl` beside it (`docs/research/fasl.md`): as a
     /// program's file if `program`; else as a module file, or, if it is none
-    /// (its making is not pure, say), a program's. `fixpt compile-file`, the
+    /// (its making is not pure, say), a program's, and why it was no module
+    /// file then said (a note, `fasl_notes`: Heist's report, 2026-12-16, of
+    /// a fault of the front end's that this hid). `fixpt compile-file`, the
     /// REPL's `,compile-file` and a program's `(compile-file "path")`.
     pub fn compile_file(&mut self, path: &str, program: bool) -> Result<std::path::PathBuf, String> {
         if program {
             return self.compile_program_file(path);
         }
-        self.compile_module_file(path).or_else(|module| self.compile_program_file(path).map_err(|p| format!("{module}\n  and as a program's file: {p}")))
+        self.compile_module_file(path).or_else(|module| {
+            let made = self.compile_program_file(path).map_err(|p| format!("{module}\n  and as a program's file: {p}"))?;
+            self.checker.fasl_notes.push(format!("`{path}` compiled as a program's file: as a module file, {module}"));
+            Ok(made)
+        })
     }
 
     /// The module file at `path` (from the program's directory, as a

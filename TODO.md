@@ -12055,3 +12055,30 @@ an atom of any other kind an error, not text of something else. Tests:
 `macros_both.rs`), and `phase1.rs`'s
 `the_expander_written_in_fx26_writes_a_use_as_it_reads`, with no
 `Runtime::procedural`; each failed with the old writer.
+
+## 356. An imported macro's expansion holding `()` ended the FX-26 front end (Heist's report, 2026-12-16) — Done, but for 3
+
+Heist's `docs/requests/fixpt-imported-macro-empty-list.md`: a use of a
+file's macro whose expansion holds `()` (kit's `loop` with no bindings,
+`(lambda () …)`, a type's `()`), `fixpt check` and `compile-file` failing
+"cellular word: car or cdr of a non-pair". FX-26's syntax has two `()`s,
+the atom the reader makes and `(lst nil …)`, which templates and the
+parser make (`(lambda () x)`); `macros-words.fx`'s `kernel-heads-fixed`
+(097acc36, §341 5 C), walking what a file's macro made, took the head of a
+list of no items (the Rust twin's view of `()` is no list). Done:
+1. It, `quoting?` (`kernel-paths-plain`, `modules-made`,
+   `any-names-macro?`), `app-headed` and `word-begun` take a list of no
+   items as it is: each list walk of the expander's that took `(car items)`
+   looked at (a sweep of `macros*.fx`), the others safe (a use, a dotted
+   list, a length tested first).
+2. Test: `import-with-syntax/empty-list.fx`, `main-empty-list.fx` and
+   `empty-list-module.fx` (`import_with_syntax.rs`'s
+   `an_imported_macros_expansion_may_hold_an_empty_list`: every machine,
+   `check`, `check --module`, `compile-file`; `macros_both.rs` too).
+3. Asked if cheap. `compile-file` of a file no module file, compiled as a
+   program's, now says why it was none (a note, `fasl_notes`; `fasl.rs`'s
+   `a_file_compiled_as_a_programs_says_why`), rather than hiding it; not
+   refused, since which refusals are the front end's own faults is not
+   typed (CLAUDE_CHOICES.md 159). Not done: a trap in the native front end
+   saying the word it was in. `FIXPT_FRONT_END_CELLULAR=1
+   FIXPT_TRAP_WHERE=1` names it (here `kernel-heads-fixed`'s lambda).

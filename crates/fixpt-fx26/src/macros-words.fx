@@ -327,9 +327,11 @@
   (lambda (fail s made named)
     (tagcase s
       (lst (items d a b x)
-        (if (and (not (null? items)) (syn-symbol? (car items))
-                 (or (symbol=? (syn-symbol (car items)) 'quote)
-                     (symbol=? (syn-symbol (car items)) 'quasiquote)))
+        ;; `()`, a list of no items, as a template may write it: nothing to fix.
+        (if (or (null? items)
+                (and (syn-symbol? (car items))
+                     (or (symbol=? (syn-symbol (car items)) 'quote)
+                         (symbol=? (syn-symbol (car items)) 'quasiquote))))
             s
             (let ((xs (heads-fixed-each fail items made named)))
               (lst (if (and (kernel-head? fail (car xs) made)

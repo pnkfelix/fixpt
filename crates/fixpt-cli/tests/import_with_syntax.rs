@@ -415,3 +415,31 @@ fn a_bundle_over_a_bundle_gives_its_members_types() {
     assert!(said.contains("argument 2 is a") && said.contains("both checkers agree"), "{said}{}", String::from_utf8_lossy(&out.stderr));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// An imported macro whose expansion holds `()`, a list of no items (Heist's
+/// report, 2026-12-16): the FX-26 expander's fix of its template's kernel
+/// heads (`kernel-heads-fixed`) took the head of none. Run on every machine,
+/// checked by both front ends, a program and a module file with a parameter
+/// as Heist's are, and the module file compiled.
+#[test]
+fn an_imported_macros_expansion_may_hold_an_empty_list() {
+    for m in MACHINES {
+        let (out, err) = eval(m, "main-empty-list.fx");
+        assert!(out.lines().last().is_some_and(|l| l.starts_with("(7 8 9 10) : ")), "{m}: {out}{err}");
+    }
+    let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/import-with-syntax");
+    for args in [&["check", "main-empty-list.fx"][..], &["check", "--module", "empty-list-module.fx"]] {
+        let out = Command::new(FIXPT).args(args).current_dir(&from).output().expect("runs");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("both checkers agree"), "{args:?}: {said}{}", String::from_utf8_lossy(&out.stderr));
+    }
+    let dir = std::env::temp_dir().join(format!("fixpt-iws-empty-list-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("made");
+    for name in ["empty-list.fx", "empty-list-module.fx"] {
+        std::fs::copy(from.join(name), dir.join(name)).expect("copied");
+    }
+    let out = Command::new(FIXPT).args(["compile-file", "empty-list-module.fx"]).current_dir(&dir).output().expect("runs");
+    assert!(out.status.success() && dir.join("empty-list-module.fasl").exists(), "{}", String::from_utf8_lossy(&out.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}

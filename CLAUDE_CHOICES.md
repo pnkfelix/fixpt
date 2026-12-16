@@ -1027,3 +1027,11 @@ Decided without asking:
     the reader makes is written (`#u` itself a symbol there); a `utf8` and a
     bytevector by `%written`, the runtime's writer, so the FX-26 expander,
     the machines and `write_syntax` write them alike.
+158. **The FX-26 expander's walks take `(lst nil …)` as it is**, each
+    guarded where it took a head (TODO.md §356), rather than making every
+    `()` one form: both are made on purpose (the reader's atom; templates'
+    and the parser's lists), and other walks rely on each.
+159. **`compile-file`'s fall back to a program's file says why** the file
+    was no module file, as a note, and is not refused (TODO.md §356, Heist's
+    ask 3): telling a front end's fault from a refusal would need its
+    failures typed, not matched by their text.
