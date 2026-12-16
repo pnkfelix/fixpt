@@ -471,6 +471,10 @@ pub struct Checker {
     /// binding names it (`m..t`, or the module's own while it is checked):
     /// the type its values compare as (`keys.rs`, `TODO.md` §324).
     pub(crate) keyed: HashMap<DVar, TyId>,
+    /// Each `display`'s or `write`'s quote of its description, by its call
+    /// (`shown.rs`): made once, so that a body checked under each member of
+    /// an `allof`, its code facts put back between, notes one quote.
+    pub(crate) shown_quotes: HashMap<ExpId, ExpId>,
     /// The generative types whose insides the definition being checked may
     /// see: its own `up-name` and `down-name`.
     pub(crate) transparent: Vec<u32>,
@@ -1023,6 +1027,11 @@ pub struct NodeFacts {
     /// `TODO.md` §325). An `(identity-of T)`'s is a value a program may
     /// show, so it stays its description, on every machine alike.
     pub eqv_plans: HashSet<ExpId>,
+    /// Each call of the standard `display` or `write` (`TODO.md` §357):
+    /// how its operand's type is printed, written out for the compiler
+    /// written in FX-26 (`n-shown`), and the quote of it the Rust
+    /// compilers give the call first (`cellular::run_as`; `shown.rs`).
+    pub shown: HashMap<ExpId, (Vec<crate::keys::KeyTok>, ExpId)>,
 }
 
 /// The facts the compilers read of each expression (`rust_facts.rs`), but
@@ -1042,6 +1051,7 @@ pub(crate) enum CodeFact {
     Keys(Vec<crate::keys::KeyTok>),
     EqualAs(Option<EqualAs>),
     EqvPlan,
+    Shown(Vec<crate::keys::KeyTok>, ExpId),
 }
 
 /// What an `equal?` runs as, by its operands' types (`TODO.md` §326, 3):
@@ -1097,6 +1107,7 @@ impl NodeFacts {
         out.extend(self.keys.iter().map(|(e, k)| ((*e, 8), CodeFact::Keys(k.clone()))));
         out.extend(self.equal_as.iter().map(|(e, k)| ((*e, EQUAL_AS_KIND), CodeFact::EqualAs(*k))));
         out.extend(self.eqv_plans.iter().map(|e| ((*e, 10), CodeFact::EqvPlan)));
+        out.extend(self.shown.iter().map(|(e, (d, q))| ((*e, 11), CodeFact::Shown(d.clone(), *q))));
         out
     }
 
@@ -1115,6 +1126,7 @@ impl NodeFacts {
             keys: self.keys.clone(),
             equal_as: self.equal_as.clone(),
             eqv_plans: self.eqv_plans.clone(),
+            shown: self.shown.clone(),
         }
     }
 
@@ -1133,6 +1145,7 @@ impl NodeFacts {
         s.keys.retain(|x, _| !inside(*x));
         s.equal_as.retain(|x, _| !inside(*x));
         s.eqv_plans.retain(|x| !inside(*x));
+        s.shown.retain(|x, _| !inside(*x));
         s
     }
 
@@ -1141,6 +1154,7 @@ impl NodeFacts {
         (self.datum, self.converted, self.apply_shares, self.frozen_defines) = (s.datum, s.converted, s.apply_shares, s.frozen_defines);
         (self.fx_plain, self.call_convs, self.with_vals, self.reshaped) = (s.fx_plain, s.call_convs, s.with_vals, s.reshaped);
         (self.reshape_bases, self.keys, self.equal_as, self.eqv_plans) = (s.reshape_bases, s.keys, s.equal_as, s.eqv_plans);
+        self.shown = s.shown;
     }
 }
 
@@ -1180,6 +1194,7 @@ impl NodeFacts {
             CodeFact::Keys(k) => _ = self.keys.insert(e, k),
             CodeFact::EqualAs(k) => self.note_equal(e, k),
             CodeFact::EqvPlan => _ = self.eqv_plans.insert(e),
+            CodeFact::Shown(d, q) => _ = self.shown.insert(e, (d, q)),
         }
     }
 
@@ -1209,6 +1224,7 @@ pub(crate) struct CodeSaved {
     keys: HashMap<ExpId, Vec<crate::keys::KeyTok>>,
     equal_as: HashMap<ExpId, Option<EqualAs>>,
     eqv_plans: HashSet<ExpId>,
+    shown: HashMap<ExpId, (Vec<crate::keys::KeyTok>, ExpId)>,
 }
 
 /// The kind of code fact `equal_as`'s are (`NodeFacts::code_facts`): one
@@ -1636,6 +1652,7 @@ impl Checker {
             regions_open: std::cell::Cell::new(false),
             generatives: Vec::new(),
             keyed: HashMap::default(),
+            shown_quotes: HashMap::default(),
             transparent: Vec::new(),
             inside: Vec::new(),
             conversions: Vec::new(),

@@ -720,6 +720,8 @@ impl Compiler<'_> {
                     || arms.iter().any(|a| self.r_collects(a.body, e, this, tail))
                     || els.is_some_and(|(_, b)| self.r_collects(b, e, this, tail))
             }
+            // `(display e)`, `(write e)`: run as a call-out (`run_as`).
+            Exp::App { .. } if self.c.facts.shown.contains_key(&x) => true,
             Exp::App { fun, args } => {
                 let args_collect = args.iter().any(|y| self.r_collects(*y, e, this, false));
                 // A loop: a call of the procedure itself, in tail position.
@@ -1530,7 +1532,8 @@ impl Compiler<'_> {
         {
             return self.r_self_guarded(g, cell, start, f, args, env, te, tail);
         }
-        if let Some((name, args)) = self.r_standard_name(env, f).map(|s| super::run_as(self.c, x, s, args)) {
+        if let Some((name, ran)) = self.r_standard_name(env, f).map(|s| super::run_as(self.c, x, s, args)) {
+            let args = &*ran;
             // A multi-byte integer of bytes read or written whose
             // endianness is a quoted `little` or `big` (`TODO.md` §337, 1):
             // in line, by its code (`prim3imm`, `prim4imm`).

@@ -39,7 +39,8 @@
       (include eager-reader-types))
 ;; What it uses of the modules it is given.
 (import values apply-val apply1 ev-poll as-bool as-fields as-other as-str as-tag efail
-        efail-expected ev-eq? eval-tag show-val the-unit ev-intern ev-datum-val ev-zero-list?)
+        efail-expected ev-eq? eval-tag show-val the-unit ev-intern ev-datum-val ev-zero-list?
+        ev-shown ev-arg)
 (import prims prim! standard)
 (import bloblets ev-bloblet ev-bref ev-blobref ev-flat-tag ev-label-is? ev-views!)
 ;; What it uses of the modules it is given: all of each, hidden.
@@ -433,7 +434,7 @@
                 ((ev-stage-op? f e '%reify-region) (ev-reify #t args e))
                 ((ev-stage-op? f e '%reify-type) (ev-reify #f args e))
                 (else (let* ((fv (eval f e)) (xs (eval-all args e)))
-                        (begin (ev-poll) (apply-val fv xs))))))
+                        (begin (ev-poll) (apply-val fv (ev-shown-args f xs a b abk abkr)))))))
         (e-plambda (d body a b abk abkr) (eval body e))
         ;; Regions and places are erased: a `letrena`'s or `letreap`'s
         ;; allocation is the heap's, and its name, the place as a value, is
@@ -924,7 +925,43 @@
 (define ev-begin! (->* (k-reshape-list k-with-list k-facts) unit)
   (lambda (rs ws fs)
     (begin (set genv nil) (set ev-keep nil) (set ev-reshapes rs) (set ev-withs ws)
-           (set ev-facts fs) (set ev-sessions nil) (ev-session-prims!) (ev-views! prim!))))
+           (set ev-facts fs) (set ev-sessions nil) (ev-session-prims!) (ev-views! prim!)
+           (ev-show-prims!))))
+;; `(display e)` and `(write e)` (`TODO.md` §357): run with the description of
+;; `e`'s type first (`ev-shown-args`), printed as it says (`ev-shown`); unit.
+(define ev-show-prims! (->* () unit)
+  (lambda ()
+    (let ((shown (lambda ((xs vals) (w bool)) (ev-shown (ev-arg xs 0) (ev-arg xs 1) w))))
+      (begin (prim! 'display (lambda (xs) (ev-show-out "display" (shown xs #f))))
+             (prim! 'write (lambda (xs) (ev-show-out "write" (shown xs #t))))))))
+(define ev-show-out (->* (string string) val)
+  (lambda (op s)
+    (tagcase (write-out s)
+      (done u the-unit)
+      (failed f (efail (string-append op ": the standard output"))))))
+;; A call of the standard `display` or `write`, `f` on `xs`, at `a` `b` `k` `kr`:
+;; its operands, its description (`n-shown`) first; any other call's as they are.
+(define ev-shown-args (->* (exp vals int int int int) vals)
+  (lambda (f xs a b k kr)
+    (if (ev-show-op? f)
+        (let ((d (ev-shown-in (get ev-facts) a b k kr)))
+          (if (null? d) xs (cons (ev-datum-val (car d)) xs)))
+        xs)))
+(define ev-show-op? (->* (exp) bool)
+  (lambda (f)
+    (tagcase f
+      (e-var (n a b k kr) (or (symbol=? n 'display) (symbol=? n 'write)))
+      (e-proj (body ds a b k kr) (ev-show-op? body))
+      (e-with (m body a b k kr rl) (ev-show-op? body))
+      (else y #f))))
+(define ev-shown-in (->* (k-facts int int int int) (listof datum acyclic))
+  (lambda (fs a b k kr)
+    (cond ((null? fs) nil)
+          ((ev-at-is? (extract (car fs) 1) a b k kr)
+           (tagcase (extract (car fs) 2)
+             (n-shown (d) (list d))
+             (else y (ev-shown-in (cdr fs) a b k kr))))
+          (else (ev-shown-in (cdr fs) a b k kr)))))
 
 ;; The entry point for a program the checker written in FX-26 checked: what
 ;; it runs (`checked-tops`, under redefinition), run; its value shown, or

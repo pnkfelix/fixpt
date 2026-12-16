@@ -226,6 +226,8 @@
             (val c-apply-shares-at (subr (maxeff (read @globals) spin (read @k))
                                          (int int int int) bool))
             (val c-equal-at (subr (maxeff (read @globals) spin (read @k)) (int int int int) int))
+            (val c-shown-at
+                 (subr (maxeff (read @globals) spin (read @k)) (int int int int) c-keys-list))
             (val c-with-at
                  (subr (maxeff (alloc @k) (read @globals) spin (read @k))
                        (int int int int) c-with-names))

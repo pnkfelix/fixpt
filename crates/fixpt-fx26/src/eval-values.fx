@@ -755,11 +755,11 @@
       (o-vec (xs) (k-cat3 "#(" (show-vec xs (- (array-length xs) 1) "") ")"))
       (o-eqt (es d n o s) "#<mapping>")
       (o-walk (t n p) "#<mapping-walk>")
-      (o-mstr (m) (%written (list->string (string->list m))))
+      (o-mstr (m) (let ((t (list->string (string->list m)))) (if (get ev-writing) (%written t) t)))
       (o-bytesv (s)
         (let ((b (the (bytevectorof @v) (bytes->bytevector s))))
           (k-cat3 "#u8(" (show-bytes b (- (bytevector-length b) 1) "") ")")))
-      (o-strv (s) (%written (str->string s)))
+      (o-strv (s) (if (get ev-writing) (%written (str->string s)) (str->string s)))
       (o-tag (t) "#<prompt-tag>")
       (o-cont (k) "#<continuation>")
       (o-once (k s) "#<continuation>")
@@ -795,6 +795,9 @@
                    (and (>= k 97) (<= k 122)) (= k 45))
                (tag-chars? s (+ i 1)))))))
 
+;; Whether a value is written, as `write` writes it, or displayed: its text as
+;; itself (`ev-show-whole`).
+(define ev-writing (ref bool @v) (new #t))
 ;; A value as Scheme would write it. A list may be cyclic (built with
 ;; `set-cdr!`), so the walk has fuel: past it, `…`. The car of a pair gets
 ;; half what is left, so a cycle through cars and cdrs alike stays bounded.
@@ -807,13 +810,15 @@
         (int n (int->string n))
         (bool b (if b "#t" "#f"))
         ;; An atom with text, as the machines write it, by their writer.
-        (string s (%written s))
-        (char c (%written c))
-        (symbol s (%written s))
-        (keyword k (%written k))
-        (utf8 u (%written u))
+        ;; Displayed (`ev-writing` false, `ev-show-whole`): text as itself.
+        (string s (if (get ev-writing) (%written s) s))
+        (char c (if (get ev-writing) (%written c) (list->string (list c))))
+        (symbol s (if (get ev-writing) (%written s) (symbol->string s)))
+        (keyword k (if (get ev-writing) (%written k)
+                       (string-append "#:" (symbol->string (keyword->symbol k)))))
+        (utf8 u (if (get ev-writing) (%written u) (utf8->string u)))
         (nil z "()")
-        (pair p (let ((t (show-tagged p)))
+        (pair p (let ((t (if (get ev-writing) (show-tagged p) "")))
                   (cond ((not (string=? t "")) t)
                         ((<= fuel 0) "…")
                         (else (k-cat3 "(" (show-items p fuel) ")")))))
@@ -833,4 +838,147 @@
                (if (<= fuel 1)
                    (string-append head " …")
                    (k-cat3 head " " (show-items tail (- fuel 1)))))
-              (else (k-cat3 head " . " (show-val-in tail (- fuel 1))))))))))))
+              (else (k-cat3 head " . " (show-val-in tail (- fuel 1)))))))))
+
+;;; ------------------------------------------------------------ display, write
+
+;; `(display e)` and `(write e)` (`TODO.md` §357), run as `(display d e)`: `v`
+;; as its description `d` says, as `fixpt_runtime::show` prints it (whose
+;; comment says how), by `write` if `w`, else `display`; past 10000 values,
+;; `…`, counted alike.
+(define ev-show-fuel (ref int @v) (new 0))
+(define ev-shown (->* (val val bool) string)
+  (lambda (d v w) (begin (set ev-show-fuel 10000) (ev-show-put d v w nil))))
+(hide (define-type show-named (productof (1 val) (2 key-names))))
+;; `d` with each `(9 n d)` and `(10 n)` looked through; and the names in force.
+(define ev-show-unnamed (->* (val key-names) show-named)
+  (lambda (d names)
+    (case (ev-key-code (ev-key-nth d 0))
+      ((9) (let ((e (ev-key-nth d 2)))
+             (ev-show-unnamed e (cons (cons (ev-key-code (ev-key-nth d 1)) e) names))))
+      ((10) (ev-show-unnamed (ev-key-named names (ev-key-code (ev-key-nth d 1))) names))
+      (else (product (1 d) (2 names))))))
+;; Of `r`, looked through, a list's next element's description and its
+;; rest's, in a list of one: a pair's (7), or reader data's own (14).
+(define ev-show-parts (->* (val) (listof (pairof val val @v) @v))
+  (lambda (r)
+    (case (ev-key-code (ev-key-nth r 0))
+      ((7) (list (cons (ev-key-nth r 1) (ev-key-nth r 2))))
+      ((14) (list (cons r r)))
+      (else nil))))
+;; Reader data, whole: written, or displayed.
+(define ev-show-whole (->* (val bool) string)
+  (lambda (v w)
+    (if w
+        (show-val v)
+        (begin (set ev-writing #f) (let ((s (show-val v))) (begin (set ev-writing #t) s))))))
+(define ev-show-tuple? (->* (val int) bool)
+  (lambda (fs i)
+    (typecase fs
+      (pair p (and (typecase (ev-key-nth (car p) 0)
+                     (symbol s (string=? (symbol->string s) (int->string i)))
+                     (else #f))
+                   (ev-show-tuple? (cdr p) (+ i 1))))
+      (else #t))))
+(define ev-show-field (->* (key-fields symbol) val)
+  (lambda (xs l)
+    (cond ((null? xs) nil) ((symbol=? (car (car xs)) l) (cdr (car xs)))
+          (else (ev-show-field (cdr xs) l)))))
+(define ev-show-arm (->* (val symbol) val)
+  (lambda (arms t)
+    (typecase arms
+      (pair p (if (typecase (ev-key-nth (car p) 0) (symbol s (symbol=? s t)) (else #f))
+                  (ev-key-nth (car p) 1)
+                  (ev-show-arm (cdr p) t)))
+      (else nil))))
+(define-rec
+  (ev-show-put (->* (val val bool key-names) string)
+    (lambda (d v w names)
+      (if (<= (get ev-show-fuel) 0)
+          "…"
+          (begin (set ev-show-fuel (- (get ev-show-fuel) 1))
+                 (let ((u (ev-show-unnamed d names)))
+                   (ev-show-at (extract u 1) v w (extract u 2)))))))
+  ;; `ev-show-put`, of a description looked through, with no fuel taken.
+  (ev-show-at (->* (val val bool key-names) string)
+    (lambda (d v w names)
+      (cond ((>= (ev-key-code d) 0) (ev-show-whole v w))
+            ((= (ev-key-code (ev-key-nth d 0)) 2)
+             (k-cat3 "#<" (typecase (ev-key-nth d 1) (symbol s (symbol->string s)) (else "?")) ">"))
+            ((null? v) "()")
+            (else
+             (case (ev-key-code (ev-key-nth d 0))
+               ((5) (let ((fs (ev-key-tail d)))
+                      (k-cat3 (if (ev-show-tuple? fs 1) "(tuple" "(product")
+                              (ev-show-fields fs (ev-key-fields v) (ev-show-tuple? fs 1) w names)
+                              ")")))
+               ((6) (ev-show-sum (ev-key-tail d) v w names))
+               ;; A pair (7); reader data (14): a pair as a list, a vector by
+               ;; its elements, an atom whole.
+               ((7 14)
+                (typecase v
+                  (pair p (let* ((ps (car (ev-show-parts d)))
+                                 (head (ev-show-put (car ps) (car p) w names))
+                                 (tail (ev-show-rest (cdr ps) (cdr p) w names)))
+                            (k-cat3 "(" head (string-append tail ")"))))
+                  (sum o (tagcase o
+                           (o-vec (xs) (k-cat3 "#(" (ev-show-elems d xs 0 w names "") ")"))
+                           (else y (ev-show-whole v w))))
+                  (else (ev-show-whole v w))))
+               ((11) (k-cat3 "#<ref "
+                             (ev-show-put (ev-key-nth d 1) (typecase v (box r (get r)) (else nil)) w
+                                          names)
+                             ">"))
+               ((12) (k-cat3 "#("
+                             (typecase v (bloblet a (ev-show-elems (ev-key-nth d 1) a 0 w names ""))
+                               (else ""))
+                             ")"))
+               (else "#<?>"))))))
+  (ev-show-fueled (->* (val val bool key-names) string)
+    (lambda (d v w names)
+      (if (<= (get ev-show-fuel) 0)
+          "…"
+          (begin (set ev-show-fuel (- (get ev-show-fuel) 1)) (ev-show-at d v w names)))))
+  ;; A product's fields `fs`, its values `xs` by label.
+  (ev-show-fields (->* (val key-fields bool bool key-names) string)
+    (lambda (fs xs tuple w names)
+      (typecase fs
+        (pair p
+          (let* ((l (typecase (ev-key-nth (car p) 0) (symbol s s) (else '?)))
+                 (one (ev-show-put (ev-key-nth (car p) 1) (ev-show-field xs l) w names))
+                 (part (if tuple
+                           (string-append " " one)
+                           (k-cat5 " (#:" (symbol->string l) " " one ")"))))
+            (string-append part (ev-show-fields (cdr p) xs tuple w names))))
+        (else ""))))
+  (ev-show-sum (->* (val val bool key-names) string)
+    (lambda (arms v w names)
+      (tagcase (as-other v "a sum")
+        (o-sum (t x)
+          (let* ((arm (ev-show-arm arms t))
+                 (one (if (null? arm) "#<?>" (ev-show-put arm x w names))))
+            (k-cat5 "(sum #:" (symbol->string t) " " one ")")))
+        (else y "#<?>"))))
+  ;; A list's tail `v`, `rest` its description: each element, or `. tail`.
+  (ev-show-rest (->* (val val bool key-names) string)
+    (lambda (rest v w names)
+      (cond ((null? v) "")
+            ((<= (get ev-show-fuel) 0) " …")
+            (else
+             (let* ((u (ev-show-unnamed rest names)) (r (extract u 1)) (ns (extract u 2)))
+               (typecase v
+                 (pair p
+                   (if (null? (ev-show-parts r))
+                       (string-append " . " (ev-show-fueled r v w ns))
+                       (let* ((ps (car (ev-show-parts r)))
+                              (one (ev-show-put (car ps) (car p) w ns)))
+                         (k-cat3 " " one (ev-show-rest (cdr ps) (cdr p) w names)))))
+                 (else (string-append " . " (ev-show-fueled r v w ns)))))))))
+  ;; An array's elements from `i`, after `acc`.
+  (ev-show-elems (->* (val (arrayof val @v) int bool key-names string) string)
+    (lambda (e a i w names acc)
+      (if (>= i (array-length a))
+          acc
+          (let ((one (ev-show-put e (array-ref a i) w names)))
+            (ev-show-elems e a (+ i 1) w names (k-cat3 acc (if (= i 0) "" " ") one)))))))
+)))

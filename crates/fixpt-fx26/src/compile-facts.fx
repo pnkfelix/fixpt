@@ -144,7 +144,8 @@
           ((with c-readings fold-text) ((with c-readings fold-text) (f 8 d) fresh) names))
         (n-keys (d) (c-datum-digest 9 d))
         (n-equal (k) (f 11 k))
-        (n-eqv-plan () 12)))))
+        (n-eqv-plan () 12)
+        (n-shown (d) (c-datum-digest 13 d))))))
 ;; A description's (`n-keys`): its integers and symbols, in order.
 (define c-datum-digest (->* (int datum) int)
   (lambda (h d)
@@ -330,6 +331,12 @@
 ;; `eqv?`'s witness (`n-eqv-plan`, at `c-plan-ats`) made its plan, a datum,
 ;; once (`%keys-plan`, `TODO.md` §325).
 (define c-keys-texts (ref c-keys-list @k) (new nil))
+;; Each call of the standard `display` or `write`: how its operand's type is
+;; printed (`n-shown`, `TODO.md` §357), the first of what is at `a` `b` `k`
+;; `kr`, if any, which `c-run-args` gives it first.
+(define c-shown-texts (ref c-keys-list @k) (new nil))
+(define c-shown-at (->* (int int int int) c-keys-list)
+  (lambda (a b k kr) (c-keys-at (get c-shown-texts) a b k kr)))
 (define c-plan-ats (ref (listof k-at acyclic) @k) (new nil))
 (define c-quoted (->* (syn int int int int) wcell)
   (lambda (x a b k kr)

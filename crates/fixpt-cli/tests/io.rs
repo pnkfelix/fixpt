@@ -283,3 +283,37 @@ fn each_form_runs_once() {
         assert_eq!((status, out.as_str()), (Some(42), "define x\nan expression\nthe process\nmain\n"), "{m}: {err}");
     }
 }
+
+/// `display` and `write` (`TODO.md` §357): each value printed by its type
+/// where the call is checked, the same on every machine.
+#[test]
+fn display_and_write_print_by_type() {
+    let want = concat!(
+        "a\"b\"a\\\"b\"5\n", "a#\\a\n", "(1 two #:three a b)\n", "(1 \"two\" #:three |a b|)\n", "(sum #:done 5)\n",
+        "(product (#:x 1) (#:y \"a\"))(product (#:x 1) (#:y a))\n", "(tuple 1 #\\a 2.5)\n", "((sum #:ok 1) (sum #:err \"no\"))\n",
+        "#<procedure>\n", "#<ref 7>#(#t #t #t)\n", "#<?>\n", "#<t>\n",
+    );
+    for (m, (status, out, err)) in on_every_machine("display-write.fx") {
+        assert_eq!((status, out.as_str(), err.as_str()), (Some(0), want, ""), "{m}");
+    }
+}
+
+/// A program's own `display` is its, as Heist's editor has one; `write` a
+/// parameter's name.
+#[test]
+fn a_programs_own_display_is_its() {
+    for (m, (status, out, err)) in on_every_machine("display-own.fx") {
+        assert_eq!((status, out.as_str(), err.as_str()), (Some(0), "35", ""), "{m}");
+    }
+}
+
+/// A cycle in data at a region, written: as far as the walk's fuel goes,
+/// then `…`, the same on every machine (no datum labels on one, fuel on
+/// another).
+#[test]
+fn a_cycle_written_ends_alike() {
+    let want = format!("({} …)", vec!["1"; 9999].join(" "));
+    for (m, (status, out, err)) in on_every_machine("display-cycle.fx") {
+        assert_eq!((status, out.as_str(), err.as_str()), (Some(0), want.as_str(), ""), "{m}");
+    }
+}

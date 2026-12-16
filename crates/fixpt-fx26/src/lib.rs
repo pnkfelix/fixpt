@@ -1223,6 +1223,7 @@ pub(crate) mod syscall;
 pub mod ids;
 pub mod infer;
 pub mod keys;
+pub mod shown;
 mod kinds;
 pub mod macros;
 pub mod licence;

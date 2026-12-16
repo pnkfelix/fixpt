@@ -104,6 +104,9 @@ impl FormFacts {
         facts.extend(c.facts.keys.iter().filter(|(e, _)| ours(e)).map(|(e, t)| (place(*e), "n-keys", Noted::Keys(t.clone()))));
         // Of those, each `eqv?`'s witness, which the compilers make its plan.
         facts.extend(c.facts.eqv_plans.iter().filter(|e| ours(e)).map(|e| (place(*e), "n-eqv-plan", Noted::None)));
+        // Each call of the standard `display` or `write`, how its operand's
+        // type is printed (`k-note-shown`, `shown.rs`).
+        facts.extend(c.facts.shown.iter().filter(|(e, _)| ours(e)).map(|(e, (t, _))| (place(*e), "n-shown", Noted::Keys(t.clone()))));
         // Each `with`'s module's values it names, and their positions.
         let withs = c
             .facts
@@ -228,7 +231,7 @@ impl FormFacts {
 
 /// Every name a fact notes, or a tag it holds: what one read back
 /// ([`FormFacts::from_bytes`]) is one of.
-const NAMES: [&str; 13] = ["n-datum", "n-summary", "n-conversion", "n-apply-shares", "n-frozen-define", "n-plain-fx", "n-call", "cv-cellular", "cv-native", "cv-fx", "n-keys", "n-equal", "n-eqv-plan"];
+const NAMES: [&str; 14] = ["n-datum", "n-summary", "n-conversion", "n-apply-shares", "n-frozen-define", "n-plain-fx", "n-call", "cv-cellular", "cv-native", "cv-fx", "n-keys", "n-equal", "n-eqv-plan", "n-shown"];
 
 /// A description written out (`KeyTok`s), as the datum it is.
 fn datum_of(heap: &mut Heap, toks: &[KeyTok]) -> Value {

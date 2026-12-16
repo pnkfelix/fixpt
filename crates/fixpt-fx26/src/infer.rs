@@ -1674,6 +1674,15 @@ impl Checker {
             effect = effect.union(&self.argument(*a, i, *p, found)?);
         }
         let mut effect = effect.union(&latent);
+        // `(display e)`, `(write e)`: its operand's type, as instantiated
+        // and its operand checked, described for the compilers, and a read
+        // of each region printing it reads (`shown.rs`).
+        if matches!(self.facts.standard_operator.get(&e), Some(s) if matches!(self.interner.name(*s), "display" | "write"))
+            && let [p] = params[..]
+        {
+            let reads = self.note_shown(e, p, span)?;
+            effect = effect.union(&crate::ast::Effect(reads.into_iter().map(Atom::Read).collect()));
+        }
         if self.may_spin(fun, ft, args) {
             effect.0.insert(Atom::Spin);
         }

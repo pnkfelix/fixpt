@@ -104,8 +104,9 @@
 ;; called through an adapter, `f` converted to `native` (`TODO.md` §352,
 ;; Rust's `note_call_conv`); whether it is `apply` of a
 ;; list at `acyclic` (below); and, of `equal?`, what it runs as (`k-note-equal`),
-;; its operands' types those synthesized (`done`).
-(define k-note-call (->* (kx kx int k-ids k-done) unit)
+;; its operands' types those synthesized (`done`). The reads of a `display`'s or
+;; a `write`'s printing (`k-note-shown`), else none.
+(define k-note-call (->* (kx kx int k-ids k-done) k-eff)
   (lambda (x f ft params done)
     (begin (tagcase (k-get (k-resolve ft))
              (ty-subr (e ps r cv spc)
@@ -122,7 +123,192 @@
            ;; what it runs as (`k-note-eqv`).
            (if (and (string=? (k-std-op f) "%eqv?") (= (k-length params) 3))
                (k-note-eqv x (car (cdr params)) (k-eqv-keys x (car (cdr params))))
-               #u))))
+               #u)
+           (k-note-shown x f params))))
+
+;;; ------------------------------------------------------------ display, write
+
+;; `(display e)`, `(write e)` (`TODO.md` §357), call `x` of `f` on `params`: how
+;; its operand's type, as the call is instantiated, is printed, noted for the
+;; compilers (`n-shown`); and the reads printing it does. Else none. As Rust's
+;; `note_shown` (`shown.rs`, whose comment says what is printed), and alike.
+(define k-note-shown (->* (kx kx k-ids) k-eff)
+  (lambda (x f params)
+    (let ((op (k-std-op f)))
+      (if (and (or (string=? op "display") (string=? op "write")) (= (k-length params) 1))
+          (let ((p (begin (set k-shown-read nil) (k-shown (car params) nil))))
+            (begin
+              (set k-extracts
+                   (cons (product (1 (k-at-of x)) (2 (n-shown (extract p 1)))) (get k-extracts)))
+              (k-shown-reads (get k-shown-read))))
+          nil))))
+;; The regions a description's walk reads, each a read.
+(define k-shown-read (ref k-regions @t) (new nil))
+(define k-shown-reads (->* (k-regions) k-eff)
+  (lambda (rs) (if (null? rs) nil (cons (a-read (car rs)) (k-shown-reads (cdr rs))))))
+(define k-shown-at! (->* (k-region) unit)
+  (lambda (r) (set k-shown-read (cons r (get k-shown-read)))))
+;; A description, and the levels it names of the types it is inside (each by
+;; its depth among them, from 0).
+(define-type k-shown-part (productof (1 datum) (2 k-ids)))
+(define k-shown-list (->* (int (listof datum acyclic)) datum)
+  (lambda (head items) (the datum (cons (the datum head) items))))
+(define k-shown-whole (->* () k-shown-part)
+  (lambda () (product (1 (the datum 1)) (2 (the k-ids nil)))))
+(define k-shown-opaque (->* (string) k-shown-part)
+  (lambda (s)
+    (product (1 (k-shown-list 2 (list (the datum (string->symbol s))))) (2 (the k-ids nil)))))
+(define k-shown-wrap (->* (int k-shown-part) k-shown-part)
+  (lambda (c p) (product (1 (k-shown-list c (list (extract p 1)))) (2 (extract p 2)))))
+;; Values of type `t0`, inside the types `inside`, innermost first.
+(define k-shown (->* (int k-ids) k-shown-part)
+  (lambda (t0 inside)
+    (let* ((t (k-resolve t0)) (lvl (k-shown-level t inside (k-length inside))))
+      (if (>= lvl 0)
+          (product (1 (k-shown-list 10 (list (the datum lvl)))) (2 (the k-ids (list lvl))))
+          (k-shown-of t inside)))))
+;; `t`'s level among `inside`, `n` of them, the innermost found; -1 if none.
+(define k-shown-level (->* (int k-ids int) int)
+  (lambda (t inside n)
+    (cond ((null? inside) -1)
+          ((= (car inside) t) (- n 1))
+          (else (k-shown-level t (cdr inside) (- n 1))))))
+(define k-shown-of (->* (int k-ids) k-shown-part)
+  (lambda (t inside)
+    (tagcase (k-get t)
+      (ty-base (s) (let ((n (symbol->string s)))
+                     (if (k-shown-atom? n) (k-shown-whole) (k-shown-opaque n))))
+      (ty-nat (z) (k-shown-whole))
+      (ty-nil () (k-shown-whole))
+      (ty-false () (k-shown-whole))
+      ;; Text and bytes, at their region: whole. A generative type, never
+      ;; unfolded: by its declared name.
+      (ty-named (g ds)
+        (if (or (= g 14) (= g 8) (= g 22) (= g 23))
+            (begin (if (null? ds) #u (tagcase (car ds) (dr (r) (k-shown-at! r)) (else y #u)))
+                   (k-shown-whole))
+            (k-shown-opaque (symbol->string (extract (k-gen-of g) 1)))))
+      (ty-ref (e r) (begin (k-shown-at! r) (k-shown-wrap 11 (k-shown e inside))))
+      (ty-array (e z r) (begin (k-shown-at! r) (k-shown-wrap 12 (k-shown e inside))))
+      (ty-pair (h tl r n) (begin (k-shown-at! r) (k-shown-compound 7 t (list h tl) nil inside)))
+      (ty-nlist (e z r) (begin (k-shown-at! r) (k-shown-nlist t e inside)))
+      (ty-product (ps r)
+        (begin (k-shown-at! r) (k-shown-compound 5 t (k-shown-types ps) (k-shown-tags ps) inside)))
+      (ty-sum (ps r)
+        (begin (k-shown-at! r) (k-shown-compound 6 t (k-shown-types ps) (k-shown-tags ps) inside)))
+      (ty-union (ms) (k-shown-union ms inside))
+      (ty-subr (e ps r c sp) (k-shown-opaque "procedure"))
+      (ty-allof (ms) (k-shown-opaque "procedure"))
+      (ty-comp (a b e r o) (k-shown-opaque "procedure"))
+      (ty-poly (bs body) (k-shown-opaque "procedure"))
+      (ty-module (a d v) (k-shown-opaque "module"))
+      (ty-icell (e r) (k-shown-opaque "icell"))
+      (ty-tag (a b e r) (k-shown-opaque "prompt-tag"))
+      (ty-markkey (e r) (k-shown-opaque "mark-key"))
+      (ty-place (r) (k-shown-opaque "place"))
+      (ty-bloblet (fs fr r) (k-shown-opaque "bloblet"))
+      ;; A module's abstract type, outside it, `m..t`: by its label `t`,
+      ;; never a binder's name; a type variable, `?`.
+      (ty-var (v) (k-shown-opaque (k-shown-label (symbol->string (k-dvar-name v)))))
+      (else y (k-shown-opaque "?")))))
+(define k-shown-atom? (->* (string) bool)
+  (lambda (n)
+    (case n
+      (("int" "bool" "char" "unit" "symbol" "keyword" "f64" "f32" "i8" "u8" "i32" "u32" "i64"
+        "u64" "string" "utf8" "bytevector" "vector" "datum")
+       #t)
+      (else #f))))
+;; What follows the last `..` in `n`, if anything does; else "?".
+(define k-shown-label (->* (string) string)
+  (lambda (n) (k-shown-label-at n (- (string-length n) 2))))
+(define k-shown-label-at (->* (string int) string)
+  (lambda (n i)
+    (cond ((< i 0) "?")
+          ((and (char=? (string-ref n i) #\.) (char=? (string-ref n (+ i 1)) #\.))
+           (if (= (+ i 2) (string-length n)) "?" (substring n (+ i 2) (string-length n))))
+          (else (k-shown-label-at n (- i 1))))))
+(define k-shown-types (->* (k-parts) k-ids)
+  (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 2) (k-shown-types (cdr ps))))))
+(define k-shown-tags (->* (k-parts) (listof symbol acyclic))
+  (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (k-shown-tags (cdr ps))))))
+;; The parts `ts` described in order, inside `inside`: their descriptions,
+;; and the levels they name.
+(define k-shown-all (->* (k-ids k-ids) (productof (1 (listof datum acyclic)) (2 k-ids)))
+  (lambda (ts inside)
+    (if (null? ts)
+        (product (1 (the (listof datum acyclic) nil)) (2 (the k-ids nil)))
+        (let* ((p (k-shown (car ts) inside)) (rest (k-shown-all (cdr ts) inside)))
+          (product (1 (cons (extract p 1) (extract rest 1)))
+                   (2 (append (extract p 2) (extract rest 2))))))))
+;; Each of `ds` as `(tag d)`, `tags` theirs.
+(define k-shown-arms (->* ((listof symbol acyclic) (listof datum acyclic)) (listof datum acyclic))
+  (lambda (tags ds)
+    (if (null? ds)
+        nil
+        (cons (the datum (list (the datum (car tags)) (car ds)))
+              (k-shown-arms (cdr tags) (cdr ds))))))
+(define k-shown-without (->* (int k-ids) k-ids)
+  (lambda (n xs)
+    (cond ((null? xs) nil)
+          ((= (car xs) n) (k-shown-without n (cdr xs)))
+          (else (cons (car xs) (k-shown-without n (cdr xs)))))))
+;; Compound `t` of code `c`, of the parts `ts` (labeled `tags`, a product's
+;; or a sum's): named by its level if a part within it is it again.
+(define k-shown-compound (->* (int int k-ids (listof symbol acyclic) k-ids) k-shown-part)
+  (lambda (c t ts tags inside)
+    (let* ((lvl (k-length inside))
+           (ps (k-shown-all ts (cons t inside)))
+           (items (if (= c 7) (extract ps 1) (k-shown-arms tags (extract ps 1))))
+           (d (k-shown-list c items)))
+      (product (1 (if (k-shown-names? lvl (extract ps 2))
+                      (k-shown-list 9 (list (the datum lvl) d))
+                      d))
+               (2 (k-shown-without lvl (extract ps 2)))))))
+(define k-shown-names? (->* (int k-ids) bool)
+  (lambda (n xs) (and (not (null? xs)) (or (= (car xs) n) (k-shown-names? n (cdr xs))))))
+;; A frozen list of `e`: `(9 n (7 e (10 n)))`, `n` its level.
+(define k-shown-nlist (->* (int int k-ids) k-shown-part)
+  (lambda (t e inside)
+    (let* ((lvl (k-length inside))
+           (p (k-shown e (cons t inside)))
+           (back (k-shown-list 10 (list (the datum lvl))))
+           (pair (k-shown-list 7 (list (extract p 1) back))))
+      (product (1 (k-shown-list 9 (list (the datum lvl) pair)))
+               (2 (k-shown-without lvl (extract p 2)))))))
+;; A union: of `nil` and one other, that other's (whose walk prints `nil` as
+;; `()`); of reader data (`datum`, `k-shown-reader?`), `(14)`; else `?`. The
+;; levels every member names.
+(define k-shown-union (->* (k-ids k-ids) k-shown-part)
+  (lambda (ms inside)
+    (let* ((ps (k-shown-all ms inside)) (others (k-shown-others ms (extract ps 1))))
+      (product (1 (cond ((and (not (null? others)) (null? (cdr others))) (car others))
+                        ((k-shown-readers? others) (k-shown-list 14 nil))
+                        (else (k-shown-list 2 (list (the datum '?))))))
+               (2 (extract ps 2))))))
+(define k-shown-others (->* (k-ids (listof datum acyclic)) (listof datum acyclic))
+  (lambda (ms ds)
+    (cond ((or (null? ms) (null? ds)) nil)
+          ((tagcase (k-get (k-resolve (car ms))) (ty-nil () #t) (else y #f))
+           (k-shown-others (cdr ms) (cdr ds)))
+          (else (cons (car ds) (k-shown-others (cdr ms) (cdr ds)))))))
+(define k-shown-readers? (->* ((listof datum acyclic)) bool)
+  (lambda (ds) (or (null? ds) (and (k-shown-reader? (car ds)) (k-shown-readers? (cdr ds))))))
+;; Whether a description is of reader data, which the runtime's writer writes
+;; as it would: written whole, a pair or an array of such, or the type it is
+;; inside. As Rust's `Shown::reader`.
+(define k-shown-reader? (->* (datum) bool)
+  (lambda (d)
+    (if (pair? d)
+        (let ((c (car d)) (ps (cdr d)))
+          (cond ((or (equal? c (the datum 10)) (equal? c (the datum 14))) #t)
+                ((equal? c (the datum 7))
+                 (and (pair? ps) (k-shown-reader? (car ps)) (pair? (cdr ps))
+                      (k-shown-reader? (car (cdr ps)))))
+                ((equal? c (the datum 12)) (and (pair? ps) (k-shown-reader? (car ps))))
+                ((equal? c (the datum 9))
+                 (and (pair? ps) (pair? (cdr ps)) (k-shown-reader? (car (cdr ps)))))
+                (else #f)))
+        (equal? d (the datum 1)))))
 ;; Type `t`'s layout as a flat scalar's (`k-flat-code`), -1 if it is none.
 (define k-base-flat-code (->* (int) int)
   (lambda (t) (tagcase (k-get (k-resolve t)) (ty-base (s) (k-flat-code s)) (else y -1))))

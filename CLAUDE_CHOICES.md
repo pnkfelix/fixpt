@@ -1035,3 +1035,37 @@ Decided without asking:
     was no module file, as a note, and is not refused (TODO.md §356, Heist's
     ask 3): telling a front end's fault from a refusal would need its
     failures typed, not matched by their text.
+160. **`display` and `write` are standard bindings, not forms** (TODO.md
+    §357): Heist's editor defines `display` itself, and `write` is already
+    an effect's word. Both checkers know a call of the standard binding
+    (`standard_ref`, `k-std-op`) and note its argument's type's description
+    on the call (`n-shown`); every compiler runs it as `(%display d e)`
+    (`run_as`, `c-run-as`, `c-run-args`); the evaluator gives `d` first.
+161. **Its own description, not `identity-of`'s**: printing needs a
+    product's labels, a sum's tags, and opaque cases (`#<procedure>`,
+    `#<t>`, `#<?>`) a key's description refuses. Codes kept apart from
+    `eqtable`'s where they mean otherwise.
+162. **A union**: of `nil` and one other, that other's (the walk prints
+    `nil` as `()`); of reader data (`datum`, `(datumof r)`), walked by the
+    printer itself (`(14)`), not written whole by each machine's own
+    writer, so that a cycle in data at a region ends alike everywhere
+    (datum labels on one, fuel on another, before); else `#<?>`.
+163. **An abstract type's label** is what follows the last `..` of its
+    variable's name, `m..t` for the binding of module `m` (the declared
+    label, never the binder's name); a generative type's values print by
+    its declared name everywhere, as it is never unfolded.
+164. **One walk, fuel 10000 values**, then `…`, counted alike by the
+    runtime's printer and the evaluator's, a list's elements each one.
+165. **Mutable containers print their contents** (`#<ref 7>`, `#(…)`), the
+    call reading their regions, as I proposed and the user agreed
+    ("okay this sounds good").
+166. **Under an `allof`**, `n-shown` is compared as `n-keys` is: a body
+    described differently under two members is refused. The Rust
+    checker's quote is made once per call (`shown_quotes`), outside the
+    facts put back between members, so the facts compare alike.
+167. **A shown call is a call-out** for the register compilers' leaf
+    analysis (`r_collects`, `r-collects-as-is`). And a body kept for a
+    later form: the compiler written in FX-26 bakes the description into
+    it, `((with #%fx %display) 'd e)` (`c-resolve-extracts`), as it bakes
+    `eqv?`'s; the Rust compilers keep no such body (`room`). Found by
+    `fx-regs-rsjit-nativecc`, whose register code is made later.

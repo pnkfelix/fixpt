@@ -171,7 +171,7 @@ fn every_field_placed(c: &Checker) {
         // Each read only for an error inside its span: one a check thrown
         // away left is what the same text did. Cleared by `scratch`.
         waits_spun: _,
-        generatives: _, keyed: _, transparent: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
+        generatives: _, keyed: _, shown_quotes: _, transparent: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
         certified_nats: _, certified_lengths: _, narrowed: _, path_narrowed: _, closure_depth: _, pending_unions: _,
         checked_call: _, skolems: _, to_end_sizes: _, module_vars: _, module_anchors: _, module_paths: _, anchored_vars: _, path_steps: _, path_members: _, abstract_funs: _, effect_selects: _,
         with_effect_fallback: _, subst_keep: _, select_map: _, param_map: _, member_map: _, size_facts: _, operator_at: _,
@@ -3221,6 +3221,8 @@ impl Checker {
         // So with an abstract type said `#:identity-via-rep`: its variable's
         // number may be another's after the reset (`keys.rs`).
         self.keyed.retain(|v, t| arena.has_dvar(*v) && arena.has_ty(*t));
+        // A `display`'s quote, by its call: both may be another's.
+        self.shown_quotes.retain(|e, q| arena.has_exp(*e) && arena.has_exp(*q));
         self.arena.reset(arena);
         self.regions_memo.borrow_mut().clear();
         self.fv_memo.clear();

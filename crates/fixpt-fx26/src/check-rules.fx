@@ -408,11 +408,10 @@
           ((not (= (k-length (extract (car callee) 2)) n))
            (k-fail-arg-count (k-length (extract (car callee) 2)) n a b))
           (else
-           (let* ((c (car callee))
-                  (e (k-app-args args (extract c 2) 0 done (extract rf 2))))
-             (begin
-               (k-note-call x f ft (extract c 2) done)
-               (k-app-result x f ft args e (extract c 1) (extract c 3)))))))))
+           ;; Noted after its arguments; a `display`'s reads (`k-note-shown`).
+           (let* ((c (car callee)) (e (k-app-args args (extract c 2) 0 done (extract rf 2)))
+                  (shown (k-note-call x f ft (extract c 2) done)))
+             (k-app-result x f ft args (k-union e shown) (extract c 1) (extract c 3))))))))
   (k-app-args (->* (kxs k-ids int k-done k-eff) k-eff)
     (lambda (args params i done e)
       (if (null? args) e

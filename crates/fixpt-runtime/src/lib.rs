@@ -68,6 +68,7 @@ pub mod num;
 pub mod port;
 pub mod prim;
 pub mod print;
+pub mod show;
 pub mod runtime;
 pub mod sched;
 pub mod sockets;

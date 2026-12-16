@@ -533,6 +533,8 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("equal?", "%fx26-equal?", false),
     ("eqv-by?", "%fx26-eqv-by?", false),
     ("%eqv?", "%fx26-eqv-by?", false),
+    ("%display", "%fx26-display", false),
+    ("%write", "%fx26-write", false),
     ("make-mapping", "%fx26-make-eqtable", false),
     ("mapping-ref", "%fx26-eqtable-ref", false),
     ("mapping-has?", "%fx26-eqtable-has?", false),
@@ -856,7 +858,7 @@ impl Lowerer<'_> {
                 // as each is lowered, `eqv?`'s witness left out.
                 let run_as = self.c.facts.standard_operator.get(&e).and_then(|s| {
                     let name = self.c.interner.name(*s).to_string();
-                    let ran = matches!(name.as_str(), "equal?" | "%eqv?").then(|| crate::cellular::run_as(self.c, e, name.clone(), &args));
+                    let ran = matches!(name.as_str(), "equal?" | "%eqv?" | "display" | "write").then(|| crate::cellular::run_as(self.c, e, name.clone(), &args));
                     ran.filter(|(r, _)| *r != name)
                 });
                 let lowered = run_as.as_ref().and_then(|(n, ran)| STANDARD.iter().find(|(m, _, _)| m == n).map(|(_, l, _)| (Sx::sym(*l), ran.to_vec())));

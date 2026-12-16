@@ -225,6 +225,17 @@
           (t-exp (x) (t-exp (c-plain-fx x)))
           (else y t)))))
 
+;; The name of operator `f`, under its instantiations and annotations; "" if
+;; it is no name.
+(define c-shown-op (->* (exp) string)
+  (lambda (f)
+    (tagcase f
+      (e-var (n a b k kr) (symbol->string n))
+      (e-proj (body ds a b k kr) (c-shown-op body))
+      (e-the (d body a b k kr) (c-shown-op body))
+      (e-plambda (d body a b k kr) (c-shown-op body))
+      (else y ""))))
+
 ;; `x`, each `extract` in it that the checker's facts give a field made the
 ;; `bloblet-ref` of that field, which compiles as it would, and each other
 ;; fact (a blobref's field, a scalar's layout, a flat sum's) kept in its node
@@ -236,8 +247,15 @@
     (lambda (x)
       (tagcase x
         (e-lambda (ps body a b abk abkr) (e-lambda ps (c-resolve-extracts body) a b abk abkr))
+        ;; `(display e)`, `(write e)`: as it runs, `((with #%fx %display) 'd e)`,
+        ;; its description `d` in it (`n-shown`, `c-run-args`).
         (e-app (f args a b abk abkr)
-               (e-app (c-resolve-extracts f) (c-resolve-all args) a b abk abkr))
+          (let ((n (c-shown-op f)) (xs (c-resolve-all args)))
+            (if (c-shown-ran? n args a b abk abkr)
+                (e-app (e-with '#%fx (e-var (string->symbol (string-append "%" n)) a b 0 0)
+                               a b 0 0 (rl-none))
+                       (c-run-args n xs a b abk abkr) a b abk abkr)
+                (e-app (c-resolve-extracts f) xs a b abk abkr))))
         (e-plambda (d body a b abk abkr) (e-plambda d (c-resolve-extracts body) a b abk abkr))
         (e-proj (body ds a b abk abkr) (e-proj (c-resolve-extracts body) ds a b abk abkr))
         (e-if (t c el a b abk abkr)

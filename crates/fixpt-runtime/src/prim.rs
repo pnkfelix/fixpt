@@ -4173,6 +4173,22 @@ prims! {
         }
         Ok(all)
     });
+    // FX-26's `(display e)` and `(write e)` (`TODO.md` §357), run as
+    // `(%display d e)`: `e` printed on the standard output as `d`, the
+    // description its type made, says (`show.rs`); unit, a failed write
+    // the run's failure. Last, so that no primitive's number moves.
+    "%fx26-display", 2, Some(2), simple!(|rt, a| fx26_show(rt, a[0], a[1], false));
+    "%fx26-write", 2, Some(2), simple!(|rt, a| fx26_show(rt, a[0], a[1], true));
+}
+
+/// `v` printed as description `d` says, on the standard output: unit, or
+/// the run's failure where the write fails.
+fn fx26_show(rt: &mut Runtime, d: Value, v: Value, write: bool) -> Outcome<Value> {
+    let text = crate::show::shown(&rt.heap, d, v, write);
+    match rt.world.write(crate::world::Stream::Stdout, text.as_bytes()) {
+        Ok(()) => Ok(Value::UNIT),
+        Err(e) => rt.fail(&format!("{}: the standard output: {e}", if write { "write" } else { "display" }), &[]),
+    }
 }
 
 /// The store in directory `dir` as a mapped table, its description at root

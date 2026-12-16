@@ -1639,7 +1639,9 @@ impl<'a> Compiler<'a> {
             return n;
         }
         let all = |xs: &[ExpId], n: i64| xs.iter().fold(n, |n, a| if n < 0 { n } else { self.room(*a, n, withs) });
-        if self.c.facts.changed(x) || self.c.facts.staged.contains_key(&x) {
+        // A `display`'s or `write`'s description is its form's fact too
+        // (`NodeFacts::shown`, `TODO.md` §357).
+        if self.c.facts.changed(x) || self.c.facts.staged.contains_key(&x) || self.c.facts.shown.contains_key(&x) {
             return -1;
         }
         match self.exp_at(x).clone() {
@@ -2134,10 +2136,11 @@ impl<'a> Compiler<'a> {
             self.op1(code, if tail { "ttailcall" } else { "tcall" }, Value::fixnum((added.len() + n) as i64));
             return Ok(());
         }
-        let (standard, args) = match self.standard_name(f, e).map(|s| run_as(self.c, x, s, args)) {
+        let (standard, ran) = match self.standard_name(f, e).map(|s| run_as(self.c, x, s, args)) {
             Some((s, ran)) => (Some(s), ran),
-            None => (None, args),
+            None => (None, std::borrow::Cow::Borrowed(args)),
         };
+        let args = &*ran;
         // `(string->symbol "name")`: the quote `'name`.
         if let Some(t) = standard.as_deref().and_then(|s| symbol_literal(self.c, s, args)) {
             let v = self.heap.intern(&t);
@@ -3580,27 +3583,36 @@ pub(crate) fn symbol_literal(c: &Checker, name: &str, args: &[ExpId]) -> Option<
 /// theirs to keep, not this rule's to assume); else what its operands'
 /// types say it runs as (`NodeFacts::equal_as`). And `(eqv? a b)`, read
 /// `(%eqv? w a b)`, as its witness's description says, on `a` and `b`
-/// alone (`w` a constant: nothing is lost not making it). With the
+/// alone (`w` a constant: nothing is lost not making it). And `(display
+/// e)`, `(write e)` as `(%display d e)`, `(%write d e)`, `d` the quote of
+/// how `e`'s type is printed (`NodeFacts::shown`, `TODO.md` §357). With the
 /// operands it runs on.
-pub(crate) fn run_as<'a>(c: &Checker, x: ExpId, name: String, args: &'a [ExpId]) -> (String, &'a [ExpId]) {
+pub(crate) fn run_as<'a>(c: &Checker, x: ExpId, name: String, args: &'a [ExpId]) -> (String, std::borrow::Cow<'a, [ExpId]>) {
+    use std::borrow::Cow;
+    if matches!(name.as_str(), "display" | "write")
+        && let [a] = args
+        && let Some((_, q)) = c.facts.shown.get(&x)
+    {
+        return (format!("%{name}"), Cow::Owned(vec![*q, *a]));
+    }
     if name == "%eqv?"
         && let [_, ab @ ..] = args
         && ab.len() == 2
         && let Some(Some(k)) = c.facts.equal_as.get(&x)
     {
-        return (k.name().to_string(), ab);
+        return (k.name().to_string(), Cow::Borrowed(ab));
     }
     if name != "equal?" || args.len() != 2 {
-        return (name, args);
+        return (name, Cow::Borrowed(args));
     }
     let atom = |a: &ExpId| match c.arena.exp_at(*a) {
         Exp::Int(n) => fixpt_heap::Value::try_fixnum(*n).is_some(),
         x => matches!(x, Exp::Symbol(_) | Exp::Char(_) | Exp::Bool(_) | Exp::Unit),
     };
     if args.iter().any(atom) {
-        return ("eq?".to_string(), args);
+        return ("eq?".to_string(), Cow::Borrowed(args));
     }
-    (crate::check::EqualAs::name_of(c.facts.equal_as.get(&x).copied().flatten()).to_string(), args)
+    (crate::check::EqualAs::name_of(c.facts.equal_as.get(&x).copied().flatten()).to_string(), Cow::Borrowed(args))
 }
 
 /// Of `s`, a call of the standard `mapping-lookup` (`name` its operator's

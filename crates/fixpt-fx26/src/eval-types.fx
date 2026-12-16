@@ -239,6 +239,7 @@
    (val eval-tag (prompt-tag eresult eresult (maxeff runs spin) @x))
    (val list->val (subr (maxeff (read @globals) (read @x) (alloc @v) spin) ((listof val @x)) val))
    (val show-val (subr (maxeff (read @globals) (read @v) (alloc @v) spin) (val) string))
+   (val ev-shown (subr (maxeff evals spin) (val val bool) string))
    (val the-unit val)
    (val val->vals (subr (maxeff (read @globals) (read @v) (alloc @v) spin) (val) vals))
    (val vals->val (subr (maxeff (read @globals) (read @v) (alloc @v) spin) (vals) val))))

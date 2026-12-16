@@ -12082,3 +12082,47 @@ list of no items (the Rust twin's view of `()` is no list). Done:
    typed (CLAUDE_CHOICES.md 159). Not done: a trap in the native front end
    saying the word it was in. `FIXPT_FRONT_END_CELLULAR=1
    FIXPT_TRAP_WHERE=1` names it (here `kernel-heads-fixed`'s lambda).
+
+## 357. `display` and `write`, by the static type; `rep-of` (the user's, 2026-12-16)
+
+Settled with the user, 2026-12-16 ("okay this sounds good"):
+
+- `(display e)` and `(write e)`, of type `unit`: a failed write ends the
+  run. `write` as Scheme's (strings and characters quoted and escaped, a
+  symbol between bars where it would not read back), `display` their
+  text. No `print`: a printer of a program's own, or multimethods, later,
+  perhaps as macros.
+- What is printed is by the static type, at each use: reader data as
+  Scheme writes it; a sum, a product, a tuple as the expression that makes
+  it, `(sum #:done 5)`, `(product (#:x 1) (#:y "a"))`, `(tuple 1 #\a 2.5)`;
+  a procedure `#<procedure>`, a module `#<module>`; an abstract type's
+  value, outside its module, `#<t>`, `t` the label its module declares (its
+  interface's, not a binder's), and inside it by its representation; a
+  value of a type variable `#<?>`. **Output never depends on a binder's
+  name**, only on values and the labels of types.
+- Printing reads what it prints: a call's effect is `(io stdout)` and a
+  read of each region of the argument's type.
+- `(rep T E)`: a description of `T`, a first-class value, `E` (static only,
+  phantom) the effect of reading through it, the reads of `T`'s regions.
+  `(rep-of T)` makes one, as `identity-of` does; `(rep-of a)` of a type
+  variable, or of an abstract type outside its module, an opaque one.
+  `display/type` and `write/type`, `(poly ((a type) (e effect)) (subr
+  (maxeff (io stdout) e) ((rep a e) a) unit))`, procedures, first-class.
+  `(display e)` is `(display/type (rep-of T) e)`, `T` the type of `e` as the
+  call is instantiated (as `eqv?`'s operand is described, `keys.rs`).
+- Later, not now: a module's own printer for its abstract type (a rep's
+  node holding a procedure, as `%keys-t` says how a table compares one);
+  the checker finding a `(rep a e)` in scope for `(rep-of a)`. A
+  constraint on any later walk of reps that refines a value's type
+  (`typecase` on a rep): a rep of an abstract type its module gave out
+  would let a client take its values apart.
+
+Steps: 1. `display` and `write` as `%display`, `%write`, their first
+operand the description (both checkers, the runtime's primitive, the
+evaluator written in FX-26, every machine) — **done** (`shown.rs`,
+`k-note-shown`, `fixpt_runtime::show`, `ev-shown`; `docs/fx26.md`,
+"`display` and `write`"; CLAUDE_CHOICES.md 160 to 167; tests: `fixpt-cli`'s
+`io.rs`, `programs/io/display-*.fx`, and `fixpt-fx26`'s
+`programs/io/display-*.fx`); 2. `(rep T E)`, `rep-of`, `display/type`,
+`write/type`: first look at what `reify-type` (`TYPEREP_INDEX`) already
+gives, a type's representation as a value, and build on it if it serves.

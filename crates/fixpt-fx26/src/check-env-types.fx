@@ -84,7 +84,10 @@
   ;; Of the `n-keys`, an `eqv?`'s witness, which no program sees: the
   ;; compilers make it its plan (`%keys-plan`, `TODO.md` §325); an
   ;; `identity-of`'s is a value a program may show, and stays as it is.
-  (n-eqv-plan))
+  (n-eqv-plan)
+  ;; A call of the standard `display` or `write`: how its operand's type is
+  ;; printed, a description (`k-note-shown`, `TODO.md` §357).
+  (n-shown datum))
 ;; Each keyed by the expression (its identity, `k-at`).
 (define-type k-fact (productof (1 k-at) (2 k-noted)))
 (define-type k-facts (listof k-fact acyclic))
