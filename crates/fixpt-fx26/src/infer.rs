@@ -994,6 +994,8 @@ impl Checker {
         // each region of a part compared by identity (`keys.rs`).
         let writes = self.identity_of_call(fun, args)?;
         let (t, eff) = self.synth_app_split(e, fun, args, expected)?;
+        // `(rep-of T)`: a `(rep T E)` (`shown.rs`).
+        let t = self.rep_of_call(e, fun, args)?.unwrap_or(t);
         let eff = if writes.is_empty() {
             eff
         } else {

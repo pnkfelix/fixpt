@@ -142,6 +142,36 @@
                    (cons (product (1 (k-at-of x)) (2 (n-shown (extract p 1)))) (get k-extracts)))
               (k-shown-reads (get k-shown-read))))
           nil))))
+;; `te`, call `x`'s type and effect, as `k-sized` makes them; and, of `(rep-of
+;; T)`, read `((proj %rep-of T))`, of no operand: `T`'s description noted at the
+;; call (`n-shown`), which the compilers give it, so that no program writes it;
+;; its type `(rep T E)`, `E` the reads printing through it does. As Rust's
+;; `rep_of_call`, and alike.
+(define k-sized-of (->* (kx k-te) k-te)
+  (lambda (x te) (k-rep-typed x (k-sized x te))))
+(define k-rep-gen int 29)
+(define k-rep-typed (->* (kx k-te) k-te)
+  (lambda (x te)
+    (tagcase x
+      (x-app (f args a b abk abkr)
+        (tagcase f
+          (x-proj (body ds c d cdk cdkr)
+            (if (and (string=? (k-std-op body) "%rep-of") (= (k-length ds) 1) (null? args))
+                ;; `T` as the call is instantiated, `(rep T pure)` its type so far.
+                (tagcase (k-get (k-resolve (extract te 1)))
+                  (ty-named (g gs)
+                    (let* ((t (tagcase (car gs) (dt (u) u) (else y (k-fail "`(rep-of type)`" a b))))
+                           (p (begin (set k-shown-read nil) (k-shown t nil)))
+                           (e (k-shown-reads (get k-shown-read))))
+                      (begin
+                        (set k-extracts (cons (product (1 (k-at-of x)) (2 (n-shown (extract p 1))))
+                                              (get k-extracts)))
+                        (k-te (k-ty-new (ty-named k-rep-gen (list (dt t) (de e))))
+                              (extract te 2)))))
+                  (else y te))
+                te))
+          (else y te)))
+      (else y te))))
 ;; The regions a description's walk reads, each a read.
 (define k-shown-read (ref k-regions @t) (new nil))
 (define k-shown-reads (->* (k-regions) k-eff)

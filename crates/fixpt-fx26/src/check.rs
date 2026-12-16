@@ -170,6 +170,13 @@ pub const ORDERED_MAPPING: &str = "(ordered-mapping (k type) (v type) (r region)
 /// (`fixpt_runtime::sockets`). To safety's analyses an atom.
 pub const SOCKET: &str = "socket int";
 pub const LISTENER: &str = "listener int";
+/// A description of how values of type `t` are printed (`TODO.md` §357),
+/// generative type 29, which only `(rep-of t)` makes: at run time the
+/// description (`shown.rs`), as `display` is given it; `e` the reads
+/// printing through it does, of `t`'s regions, static only. Invariant in
+/// `t`, so that a rep says exactly what it describes; covariant in `e`.
+pub const REP: &str = "(rep (t type) (e effect +)) (mu d (oneof int symbol nil (pairof d d acyclic)))";
+pub(crate) const REP_INDEX: u32 = 29;
 /// A suffix ref (`TODO.md` §77), generative type 5: a pointer to a flat `f`
 /// in the suffix of a bloblet of type `b`, its owner, which it keeps alive.
 /// To safety's analyses it is its owner (its regions, its storage); `b`
@@ -1787,7 +1794,7 @@ impl Checker {
             (BYTESOF_INDEX, c.interner.intern("bytes")),
             (STROF_INDEX, c.interner.intern("str")),
         ];
-        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY, MAPPING_WALK, ORDERED_MAPPING, SOCKET, LISTENER] {
+        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY, MAPPING_WALK, ORDERED_MAPPING, SOCKET, LISTENER, REP] {
             c.syn(|c| {
                 let forms = c.read(decl).expect("reads");
                 c.define_generative(&forms[0], &forms[1]).unwrap_or_else(|e| panic!("`{decl}` is wrong: {e}"));
@@ -3187,7 +3194,7 @@ impl Checker {
     /// there: named only as a call's operator, so that no other name, and
     /// no procedure given one, can call them unchecked (F15, F16).
     pub(crate) fn second_class(&self, s: Sym) -> bool {
-        matches!(self.interner.name(s), "cwcc" | "certify-length" | "certify-acyclic" | "certify-nat" | "native-procedure" | "%stage" | "%identity-of" | "%eqv?" | "%data->bytes" | "%bytes->data" | "%mapping->file" | "%mmap-mapping-file" | "%mmap-mapping-store" | "%mapping-store-add!" | "%mapping-store-merge!" | "%mapping-store-commit!")
+        matches!(self.interner.name(s), "cwcc" | "certify-length" | "certify-acyclic" | "certify-nat" | "native-procedure" | "%stage" | "%identity-of" | "%rep-of" | "%eqv?" | "%data->bytes" | "%bytes->data" | "%mapping->file" | "%mmap-mapping-file" | "%mmap-mapping-store" | "%mapping-store-add!" | "%mapping-store-merge!" | "%mapping-store-commit!")
     }
 
     pub(crate) fn named_only_to_call(&self, span: fixpt_read::Span, s: Sym) -> FxError {

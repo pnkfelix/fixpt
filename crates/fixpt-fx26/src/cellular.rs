@@ -2136,7 +2136,13 @@ impl<'a> Compiler<'a> {
             self.op1(code, if tail { "ttailcall" } else { "tcall" }, Value::fixnum((added.len() + n) as i64));
             return Ok(());
         }
-        let (standard, ran) = match self.standard_name(f, e).map(|s| run_as(self.c, x, s, args)) {
+        // `(rep-of T)`, `((proj %rep-of T))`: as `run_as` says, though
+        // under its instantiation.
+        let name = self.standard_name(f, e).or_else(|| match *self.exp_at(f) {
+            Exp::Proj { body, .. } if self.c.facts.shown.contains_key(&x) => self.standard_name(body, e),
+            _ => None,
+        });
+        let (standard, ran) = match name.map(|s| run_as(self.c, x, s, args)) {
             Some((s, ran)) => (Some(s), ran),
             None => (None, std::borrow::Cow::Borrowed(args)),
         };
@@ -2566,6 +2572,13 @@ impl<'a> Compiler<'a> {
             let own = self.c.interner.get(name).and_then(|s| self.c.standard_type(s)).is_some_and(|t| self.c.binders_of(t).0.is_empty());
             let inst = if own { Vec::new() } else { self.c.facts.insts.get(&x).cloned().unwrap_or_default() };
             let inst = self.eqv_run_inst(x, name).unwrap_or(inst);
+            // `(rep-of T)`, run as `%identity-of` (`run_as`): said as
+            // checked, `%rep-of` at its type `(rep T E)`, which an
+            // `(identity-of T)` is not.
+            let (name, inst) = match self.c.facts.types.get(&x) {
+                Some(&t) if name == "%identity-of" && self.c.facts.shown.contains_key(&x) => ("%rep-of", vec![crate::ast::D::Type(t)]),
+                _ => (name, inst),
+            };
             self.ops.push((name.to_string(), inst));
             self.fact_of.insert((true, self.ops.len() - 1), (x, Fact::Insts));
             code.push(Item::Op(self.ops.len() - 1));
@@ -3584,16 +3597,18 @@ pub(crate) fn symbol_literal(c: &Checker, name: &str, args: &[ExpId]) -> Option<
 /// types say it runs as (`NodeFacts::equal_as`). And `(eqv? a b)`, read
 /// `(%eqv? w a b)`, as its witness's description says, on `a` and `b`
 /// alone (`w` a constant: nothing is lost not making it). And `(display
-/// e)`, `(write e)` as `(%display d e)`, `(%write d e)`, `d` the quote of
-/// how `e`'s type is printed (`NodeFacts::shown`, `TODO.md` §357). With the
-/// operands it runs on.
+/// e)`, `(write e)` as `(display/type d e)`, `(write/type d e)`, `d` the
+/// quote of how `e`'s type is printed (`NodeFacts::shown`, `TODO.md` §357),
+/// and `(rep-of T)`, `((proj %rep-of T))`, as `(%identity-of d)`, its value
+/// that description. With the operands it runs on.
 pub(crate) fn run_as<'a>(c: &Checker, x: ExpId, name: String, args: &'a [ExpId]) -> (String, std::borrow::Cow<'a, [ExpId]>) {
     use std::borrow::Cow;
-    if matches!(name.as_str(), "display" | "write")
-        && let [a] = args
-        && let Some((_, q)) = c.facts.shown.get(&x)
-    {
-        return (format!("%{name}"), Cow::Owned(vec![*q, *a]));
+    if let Some((_, q)) = c.facts.shown.get(&x) {
+        match (name.as_str(), args) {
+            ("display" | "write", [a]) => return (format!("{name}/type"), Cow::Owned(vec![*q, *a])),
+            ("%rep-of", []) => return ("%identity-of".to_string(), Cow::Owned(vec![*q])),
+            _ => {}
+        }
     }
     if name == "%eqv?"
         && let [_, ab @ ..] = args

@@ -1069,3 +1069,33 @@ Decided without asking:
     it, `((with #%fx %display) 'd e)` (`c-resolve-extracts`), as it bakes
     `eqv?`'s; the Rust compilers keep no such body (`room`). Found by
     `fx-regs-rsjit-nativecc`, whose register code is made later.
+168. **A rep of its own, not `typerep`** (§357, step 2, decided without
+    asking, as the step said "build on it if it serves"): `(typerep T)` is
+    exact evidence of a type's text for staging, naming binders; printing
+    from it would need each named type's definition at run time and must
+    never show a binder's name. A rep's value is step 1's description;
+    `rep` is generative type 29, invariant in `T`, covariant in `E`.
+169. **`rep-of` has no operand**: the description is noted at the call
+    (`n-shown`) and the compilers give it, run as `(%identity-of d)`, the
+    existing identity primitive, so no program writes a description. An
+    operand overwritten by the checker, as `identity-of`'s, was found
+    forgeable on the compilers written in FX-26 (§358).
+170. **`display` runs as `display/type`**, and `%display`, `%write` are
+    gone: the hole of step 1, a program calling `%display` with a datum
+    of its own, closed by construction, since `display/type` takes only a
+    rep.
+171. **`(rep T E)`'s `E` set by the checkers at the call** (`rep_of_call`,
+    `k-rep-typed`), the declared `%rep-of` saying `(rep t pure)`; `%rep-of`
+    is second class, so no call escapes that. The FX-26 checker takes `T`
+    from the call's instantiated type, the same as Rust's resolved `T`.
+172. **`rep-of` is a reserved word**, as `identity-of` is; `native-reps.fx`'s
+    parameter of that name renamed `rep-for`. Kayak's snapshot uses only
+    longer names (`rep-of-nodes`). No rep made of a variable's rep given
+    it, nor found in scope, yet: §357's "later".
+173. **The typed-cells verifier takes a shown call as the checker
+    described it**: `display` at `(t)`, run as `display/type` on its
+    description, typed as `%display` was (`display`'s type, a datum
+    first); `(rep-of T)`, run as `%identity-of`, certified as `%rep-of` at
+    the call's type `(rep T E)` (`note_op`, `op_type`), since an
+    `(identity-of T)` at the same instantiation is another type. The
+    description is the checker's, trusted as `eqv?`'s witness is.

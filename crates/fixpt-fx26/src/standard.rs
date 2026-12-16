@@ -1058,12 +1058,19 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // `(display e)` and `(write e)` (`TODO.md` §357): `e` printed on the
     // standard output by its type where the call is checked, which each
     // checker describes (`shown.rs`), reading each region printing it
-    // reads; a failed write ends the run. Run as `(%display d e)` and
-    // `(%write d e)`, `d` the description, a constant (`cellular::run_as`).
+    // reads; a failed write ends the run. Run as `(display/type d e)` and
+    // `(write/type d e)`, `d` the description, a constant (`cellular::run_as`).
     ("display", "(poly ((t type)) (subr (io stdout) (t) unit))"),
     ("write", "(poly ((t type)) (subr (io stdout) (t) unit))"),
-    ("%display", "(poly ((t type)) (subr (io stdout) (datum t) unit))"),
-    ("%write", "(poly ((t type)) (subr (io stdout) (datum t) unit))"),
+    // A rep (`TODO.md` §357): `(rep-of T)`, read as `((proj %rep-of T))`,
+    // a description of `T` its value, which the checker notes at the call
+    // and makes its type `(rep T E)`, `E` the reads of `T`'s regions; run
+    // as `(%identity-of d)`, `d` the description, a constant, which no
+    // program writes. `display/type` and `write/type` print by a rep, as
+    // `display` and `write` run.
+    ("%rep-of", "(poly ((t type)) (subr pure () (rep t pure)))"),
+    ("display/type", "(poly ((t type) (e effect)) (subr (maxeff (io stdout) e) ((rep t e) t) unit))"),
+    ("write/type", "(poly ((t type) (e effect)) (subr (maxeff (io stdout) e) ((rep t e) t) unit))"),
 ];
 
 /// The initial environment as text, for the checker written in FX-26:
@@ -1102,6 +1109,7 @@ pub fn standard_text() -> String {
         crate::check::ORDERED_MAPPING,
         crate::check::SOCKET,
         crate::check::LISTENER,
+        crate::check::REP,
     ]
         .iter()
         // Its conversions named as they were (`docs/research/generative-types.md`

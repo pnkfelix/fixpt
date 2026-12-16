@@ -80,6 +80,10 @@
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (symbol exp) string))
             (val c-standard-name
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (exp cenv) string))
+            (val c-shown-name
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
+                       (exp cenv int int int int)
+                       string))
             (val c-run-as
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
                        (string exps int int int int)

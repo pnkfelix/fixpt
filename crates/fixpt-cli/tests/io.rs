@@ -307,6 +307,17 @@ fn a_programs_own_display_is_its() {
     }
 }
 
+/// Reps (`TODO.md` §357): `(rep-of T)` a value, printed by through a
+/// polymorphic procedure (`display/type`, `write/type`); a type variable's
+/// `#<?>`; `display/type` given as a value.
+#[test]
+fn a_rep_prints_as_display_does() {
+    let want = concat!("(sum #:circle (tuple 1))\n", "(sum #:rect (tuple 2 3))\n", "a\nb\n", "(\"x\" \"y\")#<ref 5>#<?>9\n");
+    for (m, (status, out, err)) in on_every_machine("display-rep.fx") {
+        assert_eq!((status, out.as_str(), err.as_str()), (Some(0), want, ""), "{m}");
+    }
+}
+
 /// A cycle in data at a region, written: as far as the walk's fuel goes,
 /// then `…`, the same on every machine (no datum labels on one, fuel on
 /// another).

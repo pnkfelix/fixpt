@@ -247,12 +247,12 @@
     (lambda (x)
       (tagcase x
         (e-lambda (ps body a b abk abkr) (e-lambda ps (c-resolve-extracts body) a b abk abkr))
-        ;; `(display e)`, `(write e)`: as it runs, `((with #%fx %display) 'd e)`,
-        ;; its description `d` in it (`n-shown`, `c-run-args`).
+        ;; `(display e)`, `(write e)`, `(rep-of T)`: as it runs, `((with #%fx
+        ;; display/type) 'd e)`, its description `d` in it (`n-shown`, `c-run-args`).
         (e-app (f args a b abk abkr)
           (let ((n (c-shown-op f)) (xs (c-resolve-all args)))
             (if (c-shown-ran? n args a b abk abkr)
-                (e-app (e-with '#%fx (e-var (string->symbol (string-append "%" n)) a b 0 0)
+                (e-app (e-with '#%fx (e-var (string->symbol (c-run-as n args a b abk abkr)) a b 0 0)
                                a b 0 0 (rl-none))
                        (c-run-args n xs a b abk abkr) a b abk abkr)
                 (e-app (c-resolve-extracts f) xs a b abk abkr))))

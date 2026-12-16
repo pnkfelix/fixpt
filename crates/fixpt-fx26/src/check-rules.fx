@@ -298,7 +298,7 @@
           (("cons")
            (let ((r (k-nlist-cons x args expected)))
              (if (null? r) (k-synth-app-plain x f args expected) (car r))))
-          (else (let ((te (k-path-te x (k-sized x (k-synth-app-plain x f args expected)))))
+          (else (let ((te (k-path-te x (k-sized-of x (k-synth-app-plain x f args expected)))))
                   (if (null? w) te (k-te (extract te 1) (k-union w (extract te 2)))))))))))))
   ;; `+` and `-` of naturals: a natural, of a size when both are known. Only what has a type of its
   ;; own is asked for it; anything else is told it is an int, a wrong one named, as for any call.

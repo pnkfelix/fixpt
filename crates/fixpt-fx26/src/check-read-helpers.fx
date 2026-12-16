@@ -103,7 +103,7 @@
         'placing-in 'place-of 'vlambda 'stage 'session-check 'typecase 'reify-type
         'reify-effect 'reify-region 'confirm-length 'confirm-nat 'convention 'extend 'load-input
         'quasiquote 'letregion 'letfreeze 'spawn 'spawn-monitored 'par 'race
-        'attempt 'attempt-within 'pselect 'acyclic 'identity-of 'eqv?
+        'attempt 'attempt-within 'pselect 'acyclic 'identity-of 'rep-of 'eqv?
         'data->bytes 'bytes->data 'mapping->file 'mmap-mapping-file
         'mmap-mapping-store 'mapping-store-add! 'mapping-store-merge! 'mapping-store-commit!))
 (define k-no-name symbol '||)

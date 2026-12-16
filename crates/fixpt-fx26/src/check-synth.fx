@@ -77,7 +77,7 @@
       (include check-subtype) (include check-calls) (include check-subst))
 
 ;; Given on, all `check-synth-parts.fx` defines.
-(import check-synth-parts k-fail-no-arm k-acyclic-list? k-note-frozen-define k-note-call
+(import check-synth-parts k-fail-no-arm k-acyclic-list? k-note-frozen-define k-note-call k-sized-of
         k-note-apply-shares k-partial-pair-arg k-union-pairs k-te-masked k-masked k-app-result
         k-te-onto
         k-as-expected k-claims-proved k-new-subr k-new-subr-spec k-nlist-te k-new-trail k-bind-place

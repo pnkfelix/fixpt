@@ -12124,5 +12124,36 @@ evaluator written in FX-26, every machine) — **done** (`shown.rs`,
 "`display` and `write`"; CLAUDE_CHOICES.md 160 to 167; tests: `fixpt-cli`'s
 `io.rs`, `programs/io/display-*.fx`, and `fixpt-fx26`'s
 `programs/io/display-*.fx`); 2. `(rep T E)`, `rep-of`, `display/type`,
-`write/type`: first look at what `reify-type` (`TYPEREP_INDEX`) already
-gives, a type's representation as a value, and build on it if it serves.
+`write/type` — **done**: not built on `reify-type`'s `(typerep T)`, which is
+evidence of a type's text for staging (exact, naming binders, its named
+types needing their definitions at run time to print), but a rep of its
+own, generative type 29, its value the description of step 1. `(rep-of
+T)` is `((proj %rep-of T))`, of no operand: its description noted at the
+call (`n-shown`, `rep_of_call`, `k-rep-typed`), which the compilers give
+it, run as `(%identity-of d)`; the type `(rep T E)` set by both checkers.
+`display` and `write` now run as `(display/type d e)`, `(write/type d e)`:
+`%display` and `%write` are gone, which closed a hole of step 1 (a
+program calling `((proj %display int) '(5 (x 1)) 7)` was accepted, and
+the printer read a fixnum as a product, the heap panicking). `rep-of` a
+reserved word (`native-reps.fx`'s parameter renamed). CLAUDE_CHOICES.md
+168 to 173; tests `io.rs`'s `a_rep_prints_as_display_does` (every
+machine), `fixpt-fx26`'s `programs/io/rep-reads.fx`, `rep-forged.fx`,
+`rep-named-only.fx`, `rep-show.fx` (its words verified).
+
+## 358. A description operand a program writes (found 2026-12-16, §357)
+
+`(identity-of T)` is read `((proj %identity-of T) 0)` (Rust) or `'(0)`
+(FX-26), the operand made `T`'s description where it is checked; so are
+`data->bytes`, `bytes->data` and the mapping files' forms. A program may
+write the call itself, its operand any datum: the Rust checker replaces
+the operand, but the compilers written in FX-26 and the evaluator find
+the checker's description by the operand's place (and the evaluator only
+where the operand is `(0)`), which a program's own operand need not
+match. `((proj %identity-of int) '(5 (x 1)))` given to `make-mapping` ran
+on `fx-cells-rsinterp` and `fx-regs-rsjit-nativecc` with the program's
+description, the runtime's table panicking (`eqtable.rs`, "no
+description has code …"). To do, as `rep-of` is made (§357): each such
+form read with no description operand, the description noted at the
+call and given by the compilers, so that no program writes one; the
+`data->bytes` family checked the same way, whose descriptions say how
+bytes are read back as values.

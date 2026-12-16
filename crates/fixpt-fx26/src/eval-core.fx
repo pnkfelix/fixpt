@@ -933,7 +933,11 @@
   (lambda ()
     (let ((shown (lambda ((xs vals) (w bool)) (ev-shown (ev-arg xs 0) (ev-arg xs 1) w))))
       (begin (prim! 'display (lambda (xs) (ev-show-out "display" (shown xs #f))))
-             (prim! 'write (lambda (xs) (ev-show-out "write" (shown xs #t))))))))
+             (prim! 'write (lambda (xs) (ev-show-out "write" (shown xs #t))))
+             ;; By a rep, its value the description (`TODO.md` §357).
+             (prim! 'display/type (lambda (xs) (ev-show-out "display" (shown xs #f))))
+             (prim! 'write/type (lambda (xs) (ev-show-out "write" (shown xs #t))))
+             (prim! '%rep-of (lambda (xs) (ev-arg xs 0)))))))
 (define ev-show-out (->* (string string) val)
   (lambda (op s)
     (tagcase (write-out s)
@@ -950,7 +954,7 @@
 (define ev-show-op? (->* (exp) bool)
   (lambda (f)
     (tagcase f
-      (e-var (n a b k kr) (or (symbol=? n 'display) (symbol=? n 'write)))
+      (e-var (n a b k kr) (or (symbol=? n 'display) (or (symbol=? n 'write) (symbol=? n '%rep-of))))
       (e-proj (body ds a b k kr) (ev-show-op? body))
       (e-with (m body a b k kr rl) (ev-show-op? body))
       (else y #f))))

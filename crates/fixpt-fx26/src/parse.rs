@@ -2234,6 +2234,18 @@ impl Checker {
                 let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
                 self.parse_exp_syn(&Syn::lst(span, vec![proj, zero]))
             }
+            // `(rep-of T)`, a description of how values of type `T` are
+            // printed (`TODO.md` §357): `((proj %rep-of T))`, of no operand,
+            // the description noted at the call where it is checked
+            // (`shown.rs`), which the compilers give it: no program writes it.
+            "rep-of" => {
+                let [_, t] = items else {
+                    return Err(FxError::at(span, "`(rep-of type)`"));
+                };
+                let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
+                let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "%rep-of"), t.clone()]);
+                self.parse_exp_syn(&Syn::lst(span, vec![proj]))
+            }
             // `(data->bytes T x)` and `(bytes->data T b)`, data of type `T`
             // as bytes and back (`TODO.md` §337, 3): `((proj %data->bytes T)
             // 0 x)`, its first operand made `T`'s data description where it

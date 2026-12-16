@@ -23,6 +23,9 @@
 //!
 //! Printing reads what it prints: each region a part read is at is read by
 //! the call (`Atom::Read`), as `car` and `get` read theirs.
+//!
+//! `(rep-of T)` makes the description a value, a `(rep T E)`, `E` those
+//! reads, which `display/type` and `write/type` print by.
 
 use crate::ast::{D, Exp, ExpId, Region, Ty, TyId};
 use crate::check::Checker;
@@ -100,6 +103,23 @@ impl Checker {
         };
         self.facts.shown.insert(e, (toks, q));
         Ok(walk.regions)
+    }
+
+    /// A call `e` of `(proj %rep-of T)`, as `(rep-of T)` is read, on no
+    /// operand: `T`'s description noted at the call, as `display`'s is,
+    /// which the compilers give it (`cellular::run_as`), so that no program
+    /// writes it; its type `(rep T E)`, `E` the reads printing through it
+    /// does. None, if it is no such call (another is refused as any call).
+    pub(crate) fn rep_of_call(&mut self, e: ExpId, fun: ExpId, args: &[ExpId]) -> R<Option<TyId>> {
+        let Exp::Proj { body, args: ds } = self.arena.exp_at(fun).clone() else { return Ok(None) };
+        let Some(op) = self.standard_ref(body).filter(|op| self.interner.name(*op) == "%rep-of") else { return Ok(None) };
+        let ([D::Type(t)], []) = (&ds[..], args) else { return Ok(None) };
+        let span = self.arena.span_of(e);
+        let t = self.resolve_selects(*t, span)?;
+        let reads = self.note_shown(e, t, span)?;
+        self.facts.standard_operator.insert(e, op);
+        let eff = crate::ast::Effect(reads.into_iter().map(crate::ast::Atom::Read).collect());
+        Ok(Some(self.arena.ty(Ty::Named { which: crate::check::REP_INDEX, args: vec![D::Type(t), D::Effect(eff)] })))
     }
 
     /// The description of values of type `t`.

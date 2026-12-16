@@ -3139,6 +3139,8 @@ impl Verifier<'_> {
                             // A `tagcase` on a lookup reads the entry, taken
                             // here as the sum (`TODO.md` §324).
                             | ("mapping-lookup", "%fx26-mapping-entry")
+                            // `(rep-of T)`: its description (`op_type`).
+                            | ("%rep-of", "%fx26-identity-of")
                     );
                 if !runs {
                     self.out.failed.push(format!("{at}: said to run `{op}`, and runs {pname}"));
@@ -3994,6 +3996,23 @@ impl Verifier<'_> {
     }
 
     fn op_type(&mut self, op: &str, inst: &[crate::ast::D], n: usize, own: bool) -> Option<(Vec<TyId>, TyId, Effect)> {
+        // Run as the checker described them (`cellular::run_as`, `TODO.md`
+        // §357): `(display e)` at `(t)` as `display/type` on its
+        // description first, a constant the compiler gives, which is
+        // `display`'s own type with a datum before; `(rep-of T)` as
+        // `%rep-of` on it, at the call's type `(rep T E)`. The description
+        // is the checker's, taken as `eqv?`'s witness is.
+        match (op, inst) {
+            ("display/type" | "write/type", [_]) if !own => {
+                let (mut params, result, effect) = self.op_type(op.split_once('/').expect("a name").0, inst, n, own)?;
+                params.insert(0, self.c.standard_datum()?);
+                return Some((params, result, effect));
+            }
+            ("%rep-of", [crate::ast::D::Type(t)]) => {
+                return Some((vec![self.c.standard_datum()?], *t, Effect::pure()));
+            }
+            _ => {}
+        }
         let sym = self.c.interner.intern(op);
         let t = self.c.standard_type(sym)?;
         let (kinds, inner) = self.c.binders_of(t);

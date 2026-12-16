@@ -388,11 +388,13 @@
 ;; assume); else what its operands' types say it runs as (`c-equal-at`, the
 ;; checker's `n-equal`). And `(eqv? a b)`, read `(%eqv? w a b)`, as its
 ;; witness's description says, on `a` and `b` alone (`c-run-args`). And
-;; `(display e)`, `(write e)` as `(%display d e)`, `(%write d e)`, `d` how
-;; `e`'s type is printed (`n-shown`, `TODO.md` §357; `cellular::run_as`).
+;; `(display e)`, `(write e)` as `(display/type d e)`, `(write/type d e)`, `d`
+;; how `e`'s type is printed (`n-shown`, `TODO.md` §357; `cellular::run_as`),
+;; and `(rep-of T)`, `((proj %rep-of T))`, as `(%identity-of d)`.
 (define c-run-as (->* (string exps int int int int) string)
   (lambda (name args a b k kr)
-    (cond ((c-shown-ran? name args a b k kr) (string-append "%" name))
+    (cond ((c-shown-ran? name args a b k kr)
+           (if (string=? name "%rep-of") "%identity-of" (string-append name "/type")))
           ((c-eqv-ran? name args a b k kr) (c-equal-name (c-equal-at a b k kr)))
           ((not (and (string=? name "equal?") (= (c-count-exps args) 2))) name)
           ((c-atom-among? args) "eq?")
@@ -408,8 +410,18 @@
           (else args))))
 (define c-shown-ran? (->* (string exps int int int int) bool)
   (lambda (name args a b k kr)
-    (and (or (string=? name "display") (string=? name "write")) (= (c-count-exps args) 1)
+    (and (or (and (or (string=? name "display") (string=? name "write"))
+                  (= (c-count-exps args) 1))
+             (and (string=? name "%rep-of") (null? args)))
          (not (null? (c-shown-at a b k kr))))))
+;; The standard operation a call at `a` `b` `k` `kr` of `f` names, as
+;; `c-standard-name`; or, `(rep-of T)`'s, under its instantiation, where its
+;; description is noted (`n-shown`).
+(define c-shown-name (->* (exp cenv int int int int) string)
+  (lambda (f e a b k kr)
+    (tagcase f
+      (e-proj (body ds c d ck ckr) (if (null? (c-shown-at a b k kr)) "" (c-standard-name body e)))
+      (else y (c-standard-name f e)))))
 (define c-eqv-ran? (->* (string exps int int int int) bool)
   (lambda (name args a b k kr)
     (and (string=? name "%eqv?") (and (= (c-count-exps args) 3) (> (c-equal-at a b k kr) 0)))))

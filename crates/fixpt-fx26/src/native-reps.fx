@@ -532,10 +532,10 @@
                      (begin (if (= r skip) #u (nr-need r (want-of r))) (go (+ r 1)))))))
       (go 1))))
 (define nr-set-regs (subr da-assembles (int (subr pure (int) int)) unit)
-  (lambda (n rep-of)
+  (lambda (n rep-for)
     (letrec ((go (subr da-assembles (int) unit)
                (lambda (r)
-                 (if (or (> r n) (> r 8)) #u (begin (nr-set r (rep-of r)) (go (+ r 1)))))))
+                 (if (or (> r n) (> r 8)) #u (begin (nr-set r (rep-for r)) (go (+ r 1)))))))
       (go 1))))
 
 ;; The calls and call-outs (`step`'s): their operands values (or as a
