@@ -115,6 +115,15 @@ impl Printer<'_> {
             self.out.push_str(&s);
             return;
         }
+        // A rep named (`rep-named`, `TODO.md` §359): `#<name …>`, its
+        // name a string, around what its own description prints.
+        if code == 15 {
+            let s = self.heap.string_to_rust(self.nth(d, 1));
+            self.out.push_str(&format!("#<{s} "));
+            self.put(self.nth(d, 2), v);
+            self.out.push('>');
+            return;
+        }
         // `nil`, where a type has it beside a compound.
         if v.is_null() {
             self.out.push_str("()");

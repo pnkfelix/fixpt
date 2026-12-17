@@ -1119,3 +1119,8 @@ Decided without asking:
     call** (`described_inst`: the `proj`'s types, then what is inferred
     there), made anew at each check, for the verifier: such a call now
     compiles as the standard operation, not as a call of its value.
+178. **`rep-named`'s name is a run-time string**, not a literal the
+    checker reads (§359): a string is a value, which no hygiene renames,
+    and a rep stays made only from a rep, so the printer still reads a
+    value only by its own type's description. `pure`, as `string-append`
+    is, though it allocates the description `(15 s d)`.

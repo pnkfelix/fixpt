@@ -318,6 +318,17 @@ fn a_rep_prints_as_display_does() {
     }
 }
 
+/// `rep-named` (`TODO.md` §359): a rep printing `#<name …>` around its
+/// own printing, exported by a module for its abstract type, given to a
+/// polymorphic procedure, named within another; its name a string.
+#[test]
+fn a_named_rep_prints_its_name() {
+    let want = concat!("#<t> #<counter 7> #<s \"x\"> #<outer #<in ner (1 2)>> #<l ()>\n", "#<counter 1> #<counter 2> \n");
+    for (m, (status, out, err)) in on_every_machine("rep-named.fx") {
+        assert_eq!((status, out.as_str(), err.as_str()), (Some(0), want, ""), "{m}");
+    }
+}
+
 /// A cycle in data at a region, written: as far as the walk's fuel goes,
 /// then `…`, the same on every machine (no datum labels on one, fuel on
 /// another).

@@ -1,0 +1,20 @@
+;; `rep-named` (`TODO.md` §359): a module exports its abstract type's rep,
+;; named, which prints `#<counter 7>` where `display` of the type prints `#<t>`;
+;; a rep named within another, and of a list's `nil`.
+(define m (the (moduleof (abs t type) (val mk (subr pure (int) t)) (val r (rep t pure)))
+               (module (define-type t int)
+                       (define mk (subr pure (int) t) (lambda (n) n))
+                       (define r (rep t pure) (rep-named "counter" (rep-of t))))))
+(define* show-all (poly ((t type) (e effect))
+                    (subr (maxeff (io stdout) e spin) ((rep t e) (listof t acyclic)) unit))
+  (lambda (r xs)
+    (if (null? xs) #u (begin (display/type r (car xs)) (display " ") (show-all r (cdr xs))))))
+(define main (lambda ()
+  (let ((v ((with m mk) 7)))
+    (begin (display v) (display " ") (display/type (with m r) v) (display " ")
+           (write/type (rep-named "s" (rep-of string)) "x") (display " ")
+           (display/type (rep-named "outer" (rep-named "in ner" (rep-of (listof int acyclic))))
+                         (list 1 2))
+           (display " ") (display/type (rep-named "l" (rep-of (listof int acyclic))) nil)
+           (display "\n")
+           (show-all (with m r) (list ((with m mk) 1) ((with m mk) 2))) (display "\n") 0))))

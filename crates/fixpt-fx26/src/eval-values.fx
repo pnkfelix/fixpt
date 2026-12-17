@@ -899,6 +899,10 @@
       (cond ((>= (ev-key-code d) 0) (ev-show-whole v w))
             ((= (ev-key-code (ev-key-nth d 0)) 2)
              (k-cat3 "#<" (typecase (ev-key-nth d 1) (symbol s (symbol->string s)) (else "?")) ">"))
+            ;; A rep named (`rep-named`, §359): `#<name …>`.
+            ((= (ev-key-code (ev-key-nth d 0)) 15)
+             (k-cat3 (string-append "#<" (typecase (ev-key-nth d 1) (string s s) (else "?")))
+                     (string-append " " (ev-show-put (ev-key-nth d 2) v w names)) ">"))
             ((null? v) "()")
             (else
              (case (ev-key-code (ev-key-nth d 0))

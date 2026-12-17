@@ -285,6 +285,7 @@
          (("string>=?") "%fx26-string>=?")
          (("parse-nat") "%fx26-parse-nat")
          (("%place-of") "%fx26-heap-place")
+         (("rep-named") "%fx26-rep-named")
          (("icell-get") "%fx26-icell-get")
          (("make-word") "%make-word")
          (("tword-int") "%tword-int")

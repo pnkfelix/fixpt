@@ -926,11 +926,13 @@
              ;; By a rep, its value the description (`TODO.md` §357).
              (prim! 'display/type (lambda (xs) (ev-show-out "display" (shown xs #f))))
              (prim! 'write/type (lambda (xs) (ev-show-out "write" (shown xs #t))))
-             (prim! '%rep-of (lambda (xs) (ev-arg xs 0)))))))
+             (prim! '%rep-of (lambda (xs) (ev-arg xs 0)))
+             (prim! 'rep-named
+                    (lambda (xs) ; cons-chain: a `val`, which a `list` is not
+                      (the val (cons 15 (cons (ev-arg xs 0) (cons (ev-arg xs 1) nil))))))))))
 (define ev-show-out (->* (string string) val)
   (lambda (op s)
-    (tagcase (write-out s)
-      (done u the-unit)
+    (tagcase (write-out s) (done u the-unit)
       (failed f (efail (string-append op ": the standard output"))))))
 ;; A call of the standard `display` or `write`, `f` on `xs`, at `a` `b` `k` `kr`, or
 ;; another given a description (`c-described?`, §358): its operands, its
@@ -954,8 +956,7 @@
     (case n
       (("display" "write" "%rep-of" "%identity-of" "%eqv?" "%data->bytes" "%bytes->data"
         "%mapping->file" "%mmap-mapping-file" "%mmap-mapping-store" "%mapping-store-add!"
-        "%mapping-store-merge!" "%mapping-store-commit!")
-       #t)
+        "%mapping-store-merge!" "%mapping-store-commit!") #t)
       (else #f))))
 (define ev-shown-in (->* (k-facts int int int int) (listof datum acyclic))
   (lambda (fs a b k kr)

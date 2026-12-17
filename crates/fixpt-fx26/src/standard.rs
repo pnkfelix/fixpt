@@ -1072,6 +1072,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("%rep-of", "(poly ((t type)) (subr pure () (rep t pure)))"),
     ("display/type", "(poly ((t type) (e effect)) (subr (maxeff (io stdout) e) ((rep t e) t) unit))"),
     ("write/type", "(poly ((t type) (e effect)) (subr (maxeff (io stdout) e) ((rep t e) t) unit))"),
+    // `(rep-named s r)` (`TODO.md` §359): `r`, printing `#<s …>` around
+    // what it prints; `s` a string, a value, which no hygiene renames. So
+    // a module exports its abstract type's rep, `(rep-named "counter"
+    // (rep-of t))`, for code that knows `t` only abstractly.
+    ("rep-named", "(poly ((t type) (e effect)) (subr pure (string (rep t e)) (rep t e)))"),
 ];
 
 /// The initial environment as text, for the checker written in FX-26:

@@ -12202,7 +12202,13 @@ solver kept. A seal may give a new name, its module's types being new.
 
 And `(rep-named S r)`, a rep printing `#<S …>` around `r`'s printing, so a
 module exports `(rep-named "counter" (rep-of t))` for code that has `t`
-only abstractly (a functor's parameter): `#<counter 7>`.
+only abstractly (a functor's parameter): `#<counter 7>`. **Done**
+(2026-12-16, step 1 of this entry's three, the user's "Do §359"): `S` a
+string value, `pure`; the description `(15 S d)`, a runtime primitive,
+last (`%fx26-rep-named`), the evaluator's printer alike; and the module's
+exported rep documented (`docs/fx26.md`, "Reps"). Test `io.rs`'s
+`a_named_rep_prints_its_name`. Steps 2, `#:show` on `define-generative`,
+and 3, on binders and `abs` items, to come.
 
 Found while discussing it, to document: a module may already export
 `(rep-of t)` of its abstract `t` as a `(rep t pure)` (inside, `t` is its

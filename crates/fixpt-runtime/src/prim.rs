@@ -4179,6 +4179,13 @@ prims! {
     // the run's failure. Last, so that no primitive's number moves.
     "%fx26-display", 2, Some(2), simple!(|rt, a| fx26_show(rt, a[0], a[1], false));
     "%fx26-write", 2, Some(2), simple!(|rt, a| fx26_show(rt, a[0], a[1], true));
+    // `(rep-named s r)` (`TODO.md` §359): rep `r`'s description named `s`,
+    // `(15 s d)`, printed `#<s …>` around what `d` prints (`show.rs`). Last.
+    "%fx26-rep-named", 2, Some(2), simple!(|rt, a| {
+        let tail = rt.heap.cons(a[1], Value::NULL);
+        let tail = rt.heap.cons(a[0], tail);
+        Ok(rt.heap.cons(Value::fixnum(15), tail))
+    });
 }
 
 /// `v` printed as description `d` says, on the standard output: unit, or

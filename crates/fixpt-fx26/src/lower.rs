@@ -533,6 +533,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("equal?", "%fx26-equal?", false),
     ("eqv-by?", "%fx26-eqv-by?", false),
     ("%eqv?", "%fx26-eqv-by?", false),
+    ("rep-named", "%fx26-rep-named", false),
     ("display/type", "%fx26-display", false),
     ("write/type", "%fx26-write", false),
     ("make-mapping", "%fx26-make-eqtable", false),
