@@ -41,23 +41,23 @@
   (match body
     [`(-> ,Ps pure ,R)
      (define w0 (first ws))
-     (when (check-duplicates (for/list ([P Ps] #:when (eq? (car P) 'binder)) (third P)))
-       (fail "two binders to one world"))
-     ;; Each binder's second world new, and its first reached before it.
+     (define links (filter-map link-of Ps))
+     (when (check-duplicates (map cdr links)) (fail "two binders to one world"))
+     ;; Each link's new world new, and the worlds it needs reached before it.
      (define reached
-       (let loop ([reached (list w0 'empty)] [todo (filter (λ (p) (eq? (car p) 'binder)) Ps)])
-         (define ready (filter (λ (p) (memq (second p) reached)) todo))
+       (let loop ([reached (list w0 'empty)] [todo links])
+         (define ready (filter (λ (l) (andmap (λ (w) (memq w reached)) (car l))) todo))
          (cond [(null? todo) reached]
                [(null? ready) (fail "a binder whose world no binder reaches")]
                [else
-                (for ([p ready])
-                  (when (memq (third p) reached) (fail "two binders to one world")))
-                (loop (append reached (map third ready)) (remove* ready todo))])))
+                (for ([l ready])
+                  (when (memq (cdr l) reached) (fail "two binders to one world")))
+                (loop (append reached (map cdr ready)) (remove* ready todo))])))
      (for ([P Ps])
        (match P
-         [`(binder ,_ ,_) (void)]
          [`(code ,w) (unless (memq w reached) (fail "code of a world no binder reaches"))]
-         [_ (fail (format "a parameter ~s neither a binder nor code" P))]))
+         [_ (unless (link-of P)
+              (fail (format "a parameter ~s neither a binder, clauses nor code" P)))]))
      (match R
        [`(code ,(== w0)) (void)]
        [`(form ,(== w0) ,w) (unless (memq w reached) (fail "a result past every binder"))]
@@ -65,6 +65,15 @@
      (values ws Ps R)]
     [`(-> ,_ io ,_) (fail "a transformer that is not pure")]
     [_ (fail "not a procedure")]))
+
+;; A parameter that brings names in: the worlds it needs, and the one it
+;; makes.
+(define (link-of P)
+  (match P
+    [`(binder ,a ,b) (cons (list a) b)]
+    [`(rib ,o ,a ,b) (cons (list o a) b)]
+    [`(tele ,a ,b) (cons (list a) b)]
+    [_ #f]))
 
 ;; ------------------------------------------------------------ expansion
 
@@ -126,19 +135,47 @@
     (error 'expand "`~a` takes ~a operands, given ~a" m (length Ps) (length args)))
   (define worlds (make-hasheq (list (cons (first ws) env) (cons 'empty '()))))
   (define vals (make-vector (length Ps) #f))
-  ;; Binders, as their worlds are reached.
-  (let loop ([todo (for/list ([P Ps] [a args] [i (in-naturals)]
-                              #:when (eq? (car P) 'binder))
+  ;; Binders and clauses, as their worlds are reached.
+  (let loop ([todo (for/list ([P Ps] [a args] [i (in-naturals)] #:when (link-of P))
                      (list P a i))])
     (unless (null? todo)
       (define-values (ready rest)
-        (partition (λ (t) (hash-has-key? worlds (second (first t)))) todo))
+        (partition (λ (t) (andmap (λ (w) (hash-has-key? worlds w)) (car (link-of (first t)))))
+                   todo))
+      (when (null? ready) (error 'expand "`~a`: a binder no world reaches" m))
       (for ([t ready])
-        (match-define (list `(binder ,w1 ,w2) a i) t)
-        (unless (symbol? a) (error 'expand "`~a`: ~s is where a name goes" m a))
-        (define a2 (rename a))
-        (hash-set! worlds w2 (cons (cons a a2) (hash-ref worlds w1)))
-        (vector-set! vals i `(bnd ,a2)))
+        (match-define (list P a i) t)
+        (define (name-of a)
+          (unless (symbol? a) (error 'expand "`~a`: ~s is where a name goes" m a))
+          (rename a))
+        (define (clauses-of a)
+          (match a
+            [`((,(? symbol? xs) ,es) ...) (map list xs es)]
+            [_ (error 'expand "`~a`: ~s is where clauses go" m a)]))
+        (match P
+          [`(binder ,w1 ,w2)
+           (define a2 (name-of a))
+           (hash-set! worlds w2 (cons (cons a a2) (hash-ref worlds w1)))
+           (vector-set! vals i `(bnd ,a2))]
+          ;; Each init in W0's names; the binders chained from W1.
+          [`(rib ,w0 ,w1 ,w2)
+           (define-values (env out)
+             (for/fold ([env (hash-ref worlds w1)] [out '()]) ([c (clauses-of a)])
+               (define x2 (name-of (first c)))
+               (values (cons (cons (first c) x2) env)
+                       (cons `((bnd ,x2) (quoted ,(expand (second c) (hash-ref worlds w0) macros)))
+                             out))))
+           (hash-set! worlds w2 env)
+           (vector-set! vals i `(rib-v ,@(reverse out)))]
+          ;; Each init in the names its clause starts with.
+          [`(tele ,w1 ,w2)
+           (define-values (env out)
+             (for/fold ([env (hash-ref worlds w1)] [out '()]) ([c (clauses-of a)])
+               (define x2 (name-of (first c)))
+               (values (cons (cons (first c) x2) env)
+                       (cons `((bnd ,x2) (quoted ,(expand (second c) env macros))) out))))
+           (hash-set! worlds w2 env)
+           (vector-set! vals i `(rib-v ,@(reverse out)))]))
       (loop rest)))
   ;; Code, each operand in its world's names.
   (for ([P Ps] [a args] [i (in-naturals)])

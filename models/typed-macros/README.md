@@ -12,7 +12,7 @@ This model is that prototype. Nothing in Fixpt depends on it.
 ## Running it
 
 ```
-raco test models/typed-macros/examples.rkt     # the request's programs, 20 checks
+raco test models/typed-macros/examples.rkt     # the request's programs, 32 checks
 racket models/typed-macros/random.rkt 6000     # random templates against the claims
 ```
 
@@ -47,6 +47,40 @@ Pottier, "A fresh look at programming with names and binders" (ICFP 2010):
   `(c-define b e)` is a `(form W1 W2)`; `(c-seq f1 f2)` meets `f1`'s end
   to `f2`'s start; `(c-block f)` masks.
 
+**A binder is bound at most once on any path** (the user's choice,
+2026-12-17, made now because migrating to it later would break every
+template that rebinds). The judgment's last output, `U`, is the binders an
+expression may bind.
+- Siblings in the code made may each bind one. These are an `if`'s arms,
+  an operator's operands, and a `let`'s init beside its body.
+- A `let`'s body may not bind its own binder again. Nor may a binder be
+  bound in a world that already includes it.
+- Sequencing at the meta level shares none: a call's operands, a `let`, a
+  `seq`, and `c-seq`, whose second form is in the scope of what the first
+  defines.
+- A `λ` may bind only the binders it is given, since a closure may be
+  called twice.
+
+This is an affine discipline for binders alone; references (`c-ref`) are
+free.
+
+A template may bind the use's binder in a world wider than its source,
+one with the template's own binders in it, so that a temporary can be
+bound first. It may not bind it in a world that already has it.
+
+**Clause lists** come in two kinds:
+- `(rib W0 W1 W2)`: inits of `W0`'s code, binders chained from `W1` to
+  `W2`, as in a parallel `let`. Hygiene keeps each init from seeing the
+  new names, since they are renamed apart.
+- `(tele W1 W2)`: each init in the world its clause starts at, as in
+  `let*`.
+
+`(rib-case r T nil ((w x c rest) cons))` takes them apart. The empty case
+learns `W1 = W2`, the refinement a GADT's `tagcase` would give. The cons
+case gets a new world `w`, the clause's binder from `W1` to `w`, its init,
+and the rest from `w`. `(fix (f T) e)` recurs at the type given, so at a
+new world each step: polymorphic recursion.
+
 The one judgment, `types`, checks a transformer at its definition and the
 program its uses expand to.
 
@@ -55,6 +89,8 @@ program its uses expand to.
 - a `(binder W1 W2)` parameter takes an identifier, renamed fresh;
 - a `(code W)` parameter takes an expression of `W`'s names, expanded
   first;
+- a `(rib W0 W1 W2)` or `(tele W1 W2)` parameter takes clauses
+  `((x e) …)`;
 - `R = (code w0)` is an expression. `R = (form w0 Wn)` defines what `Wn`
   has past `w0`, and the enclosing `seq` (the handler) gives those names to
   the forms after the use.
@@ -78,8 +114,17 @@ expression's and a definition form's. In 6000 draws (seed 26):
 
 | signature | distinct | accepted | accepted, ill-scoped | refused | refused, well-scoped unchecked |
 |---|---|---|---|---|---|
-| expression | 2947 | 198 | **0** | 2749 | 324 |
-| forms | 3335 | 15 | **0** | 3320 | 34 |
+| expression | 2947 | 192 | **0** | 2755 | 330 |
+| forms | 3335 | 14 | **0** | 3321 | 35 |
+
+Of the accepted templates, none binds a binder inside its own scope.
+Before the binding-once rule, 5 did. Against the checker without that rule:
+- 7 templates are now refused; 6 of them rebind.
+- The seventh binds `z1` with a `let` in a `c-seq`'s first form and
+  defines it in the second. That is not nested; it's `c-seq`'s
+  conservative rule, the one known over-strict spot.
+- One more is accepted: it binds the template's own fresh binder in the
+  use's world (the wider `c-let`).
 
 Without the checker, every draw is run as written.
 
@@ -88,6 +133,15 @@ The examples (`examples.rkt`) are the request's targets 1–3:
 - `my-or`, whose binder is made fresh and not captured by a use's `t`;
 - `define-two` and `define-chain`, macros that define. Wrong orders and
   self-reference are refused.
+- `my-let` (parallel) and `my-let*` over any number of clauses, each one
+  transformer, recursive at a new world per clause. Swapping `x` and `y`
+  gives 5 in parallel and 6 in sequence. A clause that names a later
+  binder is refused at the use. A template that drops a clause's binder, or
+  binds one twice, is refused at the definition (target 2).
+- Binding once: a nested rebinding is refused, directly, through a `let`'d
+  code value, or through a procedure given the binder twice. Siblings (the
+  body copied into both arms) are fine. The rewrite with a temporary of
+  the template's own is accepted.
 - A broken contract is refused when defined.
 - A transformer that is not pure, or not the type it says, is refused.
 
@@ -105,15 +159,19 @@ The examples (`examples.rkt`) are the request's targets 1–3:
 - **The signature orders definitions.** A chain `s → s1 → s2` is a
   telescope (`let*`, `define*`). Templates that define the same names in
   another order were refused even when well-scoped (most of the 34). A
-  parallel rib needs a signature of its own. The request's `(rib o v w)`
-  is the next thing to model.
-- **One binder bound twice on a path is accepted.** For example,
-  `(c-let x i (c-let x 0 b))`: with names, `b` sees the inner binding,
-  while de Bruijn weakening would read it as the outer. That is not a
-  scoping fault, but the two readings differ, so the rule must be chosen.
-  Forbidding it makes binders linear in binding position. That is where
-  the request's `many` (placed once) and the 2027 lollipop arrows meet
-  this design. (`rebind` in `examples.rkt` pins today's reading.)
+  parallel rib needs a signature of its own: `(rib W0 W1 W2)`, built for
+  `let`. A rib of definitions (`define-values`) is not modelled yet.
+- **Binding once is cheap to check.** It needs no linear types in
+  general: an affine rule for binders, and union, not disjointness, where
+  parts of the code made are siblings. Clause lists are affine too, and
+  walking them by recursion costs nothing extra: each `rest` is consumed
+  once.
+- **Clause lists need two things FX-26 lacks in general:** refinement in
+  a case's empty arm (`W1 = W2`), and polymorphic recursion at the index
+  (FX-26 has the latter where a type is said). The model builds them in
+  for clause lists alone. FX-26 would get them from GADTs
+  (`docs/research/gadts.md`) or as built-in clause types, which is the
+  request's "standard term type" question again.
 - **Most refused-but-well-scoped templates are honest refusals.** They
   include:
   - a form where an expression was wanted, which is what the signature
@@ -125,16 +183,14 @@ The examples (`examples.rkt`) are the request's targets 1–3:
 
 ## Not yet modelled (the gaps, in order)
 
-1. Ribs: any number of clauses, `(rib o v w)`. It needs lists of binders
-   whose worlds fan out from one.
-2. Binders of descriptions: type, region and effect variables in object
+1. Binders of descriptions: type, region and effect variables in object
    code. A `letregion` template binds in the index language.
-3. Keywords and trailmarks: evidence `(has w else)`, handed by the
+2. Keywords and trailmarks: evidence `(has w else)`, handed by the
    expander.
-4. Datum transformers given an environment `(env w)`. Hygiene by
+3. Datum transformers given an environment `(env w)`. Hygiene by
    parametricity; only a parse failure is left for the use.
-5. Quotation, and `syntax-rules` elaborated into this core. When that
+4. Quotation, and `syntax-rules` elaborated into this core. When that
    works, the separate macro checker is not needed.
-6. Layer 3: code indexed by its type as well, with GADT refinement.
-7. A template's free references to its own module's definitions
+5. Layer 3: code indexed by its type as well, with GADT refinement.
+6. A template's free references to its own module's definitions
    (`#%fx`-qualified names); only primitives today.

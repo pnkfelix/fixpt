@@ -1305,3 +1305,14 @@ Decided without asking:
     a `seq`'s definitions bind what follows them, which binding forms do not
     say simply; binders are kept distinct instead. A `seq` in a `seq`'s
     place is spliced before running, and a `(form W W)` is code of `W`.
+211. **"Bound once" in the model means once on a path of the code made, not
+    once in all** (the user's "Sure", 2026-12-17): siblings (an `if`'s arms,
+    operands, a `let`'s init beside its body) may each bind a binder, as a
+    template that copies the body into both arms needs. `c-seq` shares none,
+    conservatively; a world that has the binder may not bind it again. A
+    `c-let` may bind the use's binder in a wider world, a temporary's, so
+    the rewrite of a rebinding template is expressible.
+212. **Clause lists are built into the model** (`rib`, `tele`, `rib-case`
+    with the empty case's refinement, `fix` at a said type), not derived
+    from GADTs, which the model lacks; FX-26's choice between the two is
+    left open in the README.

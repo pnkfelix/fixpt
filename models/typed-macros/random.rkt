@@ -125,6 +125,7 @@
                (printf "refused, well-scoped unchecked (~a): ~s\n" kind body)))]
           [(list ok? rb? e)
            (set! accepted (add1 accepted))
+           (when (getenv "SHOW_ACCEPTED") (printf "ACC ~a ~s\n" kind body))
            (when rb?
              (set! rebound (add1 rebound))
              (when (<= rebound 2) (printf "rebinding (~a): ~s\n  expands to ~s\n" kind body e)))

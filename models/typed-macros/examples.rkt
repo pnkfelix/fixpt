@@ -132,12 +132,110 @@
 (check-equal? (third (type-of '(block (seq (define a 1) a)))) '())
 ;; A λ's body is a block.
 (check-false (type-of '(seq ((λ () (define a 1))) a)))
-;; ---- open: one binder bound twice on a path (README.md, "Findings").
-;; Accepted; with names the body sees the inner binding (de Bruijn
-;; weakening would read it as the outer).
+;; ---- one binder bound at most once on a path (README.md, "Binding
+;; once"; the user's "Sure", 2026-12-17).
+
+;; Bound twice, one inside the other: refused at the definition.
 (define rebind
   '(define-syntax rebind
      (Λ (s world) (Λ (s1 world)
        (λ ((x (binder s s1)) (i (code s)) (b (code s1)))
          (c-let x i (c-let x (c-lit 0) b)))))))
-(check-equal? (value-of `(seq ,rebind (rebind p 7 p))) 0)
+(check-regexp-match #rx"does not check" (refused? `(seq ,rebind 0)))
+
+;; The same through a value: code that binds `x`, put under `x`.
+(define rebind-via-let
+  '(define-syntax rebind
+     (Λ (s world) (Λ (s1 world)
+       (λ ((x (binder s s1)) (i (code s)) (b (code s1)))
+         (let ((c (c-let x i b))) (c-let x i c)))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,rebind-via-let 0)))
+
+;; ...or through a procedure given it twice.
+(define rebind-via-call
+  '(define-syntax rebind
+     (Λ (s world) (Λ (s1 world)
+       (λ ((x (binder s s1)) (i (code s)) (b (code s1)))
+         ((λ ((p (binder s s1)) (q (binder s s1))) (c-let p i (c-let q i b))) x x))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,rebind-via-call 0)))
+
+;; Side by side, it is fine: the body copied into both arms.
+(define both-arms
+  '(define-syntax both-arms
+     (Λ (s world) (Λ (s1 world)
+       (λ ((x (binder s s1)) (t (code s)) (i (code s)) (b (code s1)))
+         (c-if t (c-let x i b) (c-let x (c-op + i (c-lit 1)) b)))))))
+(check-equal? (value-of `(seq ,both-arms (both-arms p #f 7 (+ p p)))) 16)
+
+;; And the rewriting: a temporary of the template's own, the user's binder
+;; bound once, inside it, to something computed from it.
+(define rebind-rewritten
+  '(define-syntax incr-let
+     (Λ (s world) (Λ (s1 world)
+       (λ ((x (binder s s1)) (i (code s)) (b (code s1)))
+         (fresh (w t) s
+           (c-let t i (c-let x (c-op + (c-ref t) (c-lit 1)) b))))))))
+(check-equal? (value-of `(seq ,rebind-rewritten (define t 100) (incr-let p 7 (+ p t)))) 108)
+
+;; ---- 2. Clause lists: a parallel `let` and `let*`, of any number.
+
+;; Taken apart clause by clause, recurring at a new world each time.
+(define (let-by kind name)
+  (define clauses (if (eq? kind 'rib) '(rib s a s1) '(tele a s1)))
+  `(define-syntax ,name
+     (Λ (s world) (Λ (s1 world)
+       (λ ((r ,(if (eq? kind 'rib) '(rib s s s1) '(tele s s1))) (body (code s1)))
+         ((inst (fix (go (all (a world) (-> (,clauses (code s1)) pure (code a))))
+                  (Λ (a world)
+                    (λ ((r ,clauses) (b (code s1)))
+                      (rib-case r (code a) b
+                        ((w x c rest) (c-let x c ((inst go w) rest b)))))))
+                s)
+          r body))))))
+
+(define my-let (let-by 'rib 'my-let))
+(define my-let* (let-by 'tele 'my-let*))
+
+;; In parallel the inits see the outer `x` and `y`; in sequence, the new.
+(check-equal? (value-of `(seq ,my-let (define x 1) (define y 2)
+                              (my-let ((x y) (y x)) (+ x (+ x y))))) 5)
+(check-equal? (value-of `(seq ,my-let* (define x 1) (define y 2)
+                              (my-let* ((x y) (y x)) (+ x (+ x y))))) 6)
+(check-equal? (value-of `(seq ,my-let (my-let () 7))) 7)
+(check-equal? (value-of `(seq ,my-let (my-let ((a 1) (b 2) (c 3)) (+ a (+ b c))))) 6)
+
+;; A clause that names a later binder: refused at the use.
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,my-let* (my-let* ((x y) (y 1)) x))))
+;; In parallel, an init that names a binder of its own list: refused.
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,my-let (my-let ((x 1) (y x)) y))))
+
+;; A template that drops a clause's binder: refused at the definition (the
+;; rest's code is of the new world, not the clause's first).
+(define drops-binder
+  '(define-syntax bad
+     (Λ (s world) (Λ (s1 world)
+       (λ ((r (rib s s s1)) (body (code s1)))
+         ((inst (fix (go (all (a world) (-> ((rib s a s1) (code s1)) pure (code a))))
+                  (Λ (a world)
+                    (λ ((r (rib s a s1)) (b (code s1)))
+                      (rib-case r (code a) b
+                        ((w x c rest) ((inst go w) rest b))))))
+                s)
+          r body))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,drops-binder 0)))
+
+;; One that binds a clause's binder twice: refused.
+(define binds-twice
+  '(define-syntax bad
+     (Λ (s world) (Λ (s1 world)
+       (λ ((r (rib s s s1)) (body (code s1)))
+         ((inst (fix (go (all (a world) (-> ((rib s a s1) (code s1)) pure (code a))))
+                  (Λ (a world)
+                    (λ ((r (rib s a s1)) (b (code s1)))
+                      (rib-case r (code a) b
+                        ((w x c rest) (c-let x c (c-let x c ((inst go w) rest b))))))))
+                s)
+          r body))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,binds-twice 0)))
