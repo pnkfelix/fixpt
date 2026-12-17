@@ -33,7 +33,8 @@ fn bounded_on(m: &str) {
         .output()
         .expect("runs");
     let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    assert!(stdout.lines().last().is_some_and(|l| l.starts_with("10000 : int")), "{m}: {stdout}{stderr}");
+    let last: Vec<&str> = stdout.lines().rev().take(2).collect();
+    assert!(last.len() == 2 && last[0] == "10000" && last[1].starts_with(": int "), "{m}: {stdout}{stderr}");
     let cards: Vec<u64> = stderr
         .lines()
         .filter(|l| l.starts_with("; gc minor"))

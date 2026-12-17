@@ -72,7 +72,8 @@ fn contracts_are_held_to_unless_turned_off() {
     let held = run("1");
     assert!(held.contains("its expansion places `x` where its contract does not put it in `x`'s scope"), "{held}");
     let off = run("0");
-    assert!(off.lines().last().is_some_and(|l| l.starts_with("104 : int")), "{off}");
+    let lines: Vec<_> = off.lines().collect();
+    assert!(matches!(lines[..], [.., typed, "104"] if typed.starts_with(": int")), "{off}");
     let wrong = run("yes");
     assert!(wrong.contains("`FIXPT_MACRO_CONTRACTS` is `yes`: it is 0 or 1"), "{wrong}");
 }

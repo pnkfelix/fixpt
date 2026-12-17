@@ -28,7 +28,8 @@ hold up in real use, here and in [Heist](https://github.com/pnkfelix/heist)
 ```
 $ fixpt eval sum.fx
 sum-to : (subr pure (int) int) ! pure
-5050 : int ! (read (globals sum-to))
+: int ! (read (globals sum-to))
+5050
 ```
 
 `sum-to` allocates a reference cell and writes it a hundred times, and its
@@ -73,8 +74,10 @@ continuation, both are masked:
 
 ```
 $ fixpt eval control.fx
-42 : int ! pure                  ; (+ 1 (cwcc (lambda (k) (k 41))))
-10 : int ! pure                  ; a prompt catching an abort to its tag
+: int ! pure                      ; (+ 1 (cwcc (lambda (k) (k 41))))
+42
+: int ! pure                      ; a prompt catching an abort to its tag
+10
 ```
 
 Delimited control (prompts, tags, `abort-current-continuation`,
@@ -105,7 +108,8 @@ members apart. Here a tree is an `int`, or a list of trees:
 ```
 ```
 leaves : (subr pure ((mu %2 (oneof int (listof %2 acyclic)))) int) ! pure
-5 : int ! (read (globals leaves))
+: int ! (read (globals leaves))
+5
 ```
 
 `int?` narrows `x`, so `car` and `cdr` see a list. `(cdr x)` is a list
@@ -132,7 +136,8 @@ integers is wanted:
 (vars two-plus-three)
 ```
 ```
-0 : int ! (read (globals two-plus-three vars))
+: int ! (read (globals two-plus-three vars))
+0
 ```
 
 The other way is refused. A variable is not among `two-plus-three`'s
@@ -215,9 +220,11 @@ whose type depends on the module it is given:
 ```
 ```
 counter : (moduleof (desc t counter.fx..t) (val zero counter.fx..t) (val inc (subr pure (counter.fx..t) counter.fx..t)) (val value (subr pure (counter.fx..t) int))) ! (read (globals %shared:counter.fx))
-2 : int ! (read (globals counter))
+: int ! (read (globals counter))
+2
 twice : (subr pure ((moduleof (abs t type) (val inc (subr pure (t) t))) (select $1 t)) (select $1 t)) ! pure
-2 : int ! (read (globals counter twice))
+: int ! (read (globals counter twice))
+2
 fixpt: main.fx:6:18: argument 1 is a counter.fx..t, where a int is expected
 ```
 
@@ -259,7 +266,8 @@ awaits on `@r`:
 ```
 doubler : (addr req @srv) ! (maxeff (alloc @srv) (init @r) spin nondet)
 ask : (subr (maxeff (alloc @r) (await @r) (send @srv) (read (globals doubler))) (int) int) ! pure
-42 : int ! (maxeff (alloc @r) (await @r) (send @srv) (read (globals ask doubler)))
+: int ! (maxeff (alloc @r) (await @r) (send @srv) (read (globals ask doubler)))
+42
 ```
 
 `nondet` is an effect: a receiver may see messages in any order its
@@ -332,8 +340,9 @@ them on the machine that runs the lowering:
 $ fixpt --machine rs-scheme-vm
 fx26> ,code
 fx26> (+ 1 2)
+: (nat 3) ! pure
 ; (begin '(%fx-note (integrable %fx26-add) (pure) (basis checked) (because "pure")) (%fx26-add 1 2))
-3 : (nat 3) ! pure
+3
 ```
 
 On the other machines, `,code` shows the words the compiler written in
@@ -388,8 +397,10 @@ $ cargo run --release -- help         # the commands
 
 Each of these takes a file, `-` for the standard input, or program text:
 
-- `fixpt eval INPUT` runs a program and prints each form's value, type and
-  effect.
+- `fixpt eval INPUT` runs a program and prints, for each form, what
+  checking found as soon as it is found (an expression's `: type ! effect`,
+  a definition's `name : type ! effect`), before the form runs, then what
+  it printed, then its value on a line of its own.
 - `fixpt check INPUT` runs both checkers and prints what they found.
 - `fixpt compile INPUT` runs both compilers and shows the code.
 - `fixpt test INPUT [RUNS]` checks specifications as the program runs,

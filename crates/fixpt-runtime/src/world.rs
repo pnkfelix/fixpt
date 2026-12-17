@@ -39,6 +39,26 @@ pub struct World {
     pub sockets: crate::sockets::Sockets,
 }
 
+/// Whether what a program last wrote to the standard output, by
+/// `World::write` or `Runtime::emit`, left a line unended: so that a driver
+/// starts a line of its own on a line of its own (`take_stdout_mid_line`).
+/// Not what a program writes to its descriptor 1 itself (a syscall's
+/// `write`), which nothing here sees.
+static STDOUT_MID_LINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `bytes`, about to be written to the standard output, noted.
+pub fn note_stdout(bytes: &[u8]) {
+    if let Some(last) = bytes.last() {
+        STDOUT_MID_LINE.store(*last != b'\n', std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Whether a program left the standard output in the middle of a line since
+/// this was last asked; no longer, after.
+pub fn take_stdout_mid_line() -> bool {
+    STDOUT_MID_LINE.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// One of the standard streams a program writes.
 #[derive(Clone, Copy)]
 pub enum Stream {
@@ -66,6 +86,7 @@ impl World {
             }
             (false, Stream::Stdout) => {
                 let mut out = std::io::stdout().lock();
+                note_stdout(bytes);
                 out.write_all(bytes)?;
                 out.flush()
             }

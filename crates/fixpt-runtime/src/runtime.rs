@@ -325,6 +325,7 @@ impl Runtime {
             Sink::Stdout => {
                 use std::io::Write as _;
                 let mut so = std::io::stdout().lock();
+                crate::world::note_stdout(s.as_bytes());
                 let _ = so.write_all(s.as_bytes());
                 let _ = so.flush();
             }

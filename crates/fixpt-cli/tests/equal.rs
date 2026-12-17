@@ -33,12 +33,13 @@ fn machines() -> Vec<&'static str> {
 }
 
 /// What `fixpt --machine machine eval` of program `run/NAME` says, each
-/// line as far as its type.
+/// line as far as its type, but the lines of what the check found of an
+/// expression, each before its value.
 fn values(machine: &str, name: &str) -> Vec<String> {
     let path = format!("{}/../fixpt-fx26/tests/programs/run/{name}", env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(FIXPT).args(["--machine", machine, "eval", &path]).output().expect("fixpt runs");
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    text.lines().map(|l| l.split(" : ").next().unwrap_or(l).to_string()).collect()
+    text.lines().filter(|l| !l.starts_with(": ")).map(|l| l.split(" : ").next().unwrap_or(l).to_string()).collect()
 }
 
 #[test]

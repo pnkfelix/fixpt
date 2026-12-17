@@ -32,14 +32,20 @@ fn machines() -> Vec<&'static str> {
 }
 
 /// `fixpt --machine machine [--syscalls] eval` of `programs/syscalls/name`:
-/// the last `n` lines, each as far as its type.
+/// the last `n` lines, a definition's its name, an expression's type line
+/// `: T` without its effect, a value's or a failure's as it is.
 fn values(machine: &str, name: &str, n: usize, syscalls: bool) -> Vec<String> {
     let path = format!("{}/../fixpt-fx26/tests/programs/syscalls/{name}", env!("CARGO_MANIFEST_DIR"));
     let flag = if syscalls { &["--syscalls"][..] } else { &[] };
     let out = Command::new(FIXPT).args(["--machine", machine]).args(flag).args(["eval", &path]).output().expect("fixpt runs");
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let lines: Vec<&str> = text.lines().collect();
-    lines[lines.len().saturating_sub(n)..].iter().map(|l| l.split(" : ").next().unwrap_or(l).to_string()).collect()
+    let short = |l: &&str| match l.split_once(" : ") {
+        Some((name, _)) if !l.starts_with(": ") => name.to_string(),
+        _ if l.starts_with(": ") => l.split(" ! ").next().unwrap_or(l).to_string(),
+        _ => l.to_string(),
+    };
+    lines[lines.len().saturating_sub(n)..].iter().map(short).collect()
 }
 
 /// Each of `programs/syscalls/name` on every machine, alike: what it says.
@@ -60,7 +66,7 @@ fn on_every_machine(name: &'static str, n: usize) -> Vec<String> {
 /// no view of a flat array, which moves when collected; nothing to flush.
 #[test]
 fn the_runtimes_own_syscalls() {
-    assert_eq!(on_every_machine("present.fx", 4), ["#t", "#t", "-1", "#u"]);
+    assert_eq!(on_every_machine("present.fx", 8), [": bool", "#t", ": bool", "#t", ": int", "-1", ": unit", "#u"]);
 }
 
 /// A pure one (Kayak's, a string's length in UTF-8): called from a pure
@@ -68,7 +74,7 @@ fn the_runtimes_own_syscalls() {
 /// declaration fails as it loads.
 #[test]
 fn a_pure_syscall() {
-    assert_eq!(on_every_machine("pure.fx", 3), ["joined-length", "#t", "11"]);
+    assert_eq!(on_every_machine("pure.fx", 5), ["joined-length", ": bool", "#t", ": int", "11"]);
     let says = "! evaluation failed: syscall utf8-length (\"kayak:string-utf8-length/1\"): \
                 declared (subr (io sys) (string) int); this runtime's is (subr pure (string) int)";
     assert_eq!(on_every_machine("pure-declared-io.fx", 1), [says]);
@@ -79,7 +85,7 @@ fn a_pure_syscall() {
 #[test]
 fn an_optional_syscall_absent() {
     let failed = "! evaluation failed: syscall frob (\"test:frob/1\"): not available on this runtime";
-    assert_eq!(on_every_machine("absent.fx", 3), ["#f", "", failed]);
+    assert_eq!(on_every_machine("absent.fx", 4), [": bool", "#f", ": int", failed]);
 }
 
 /// A required one the runtime has not, and one it has at another type: the

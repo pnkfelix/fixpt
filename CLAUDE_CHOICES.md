@@ -1172,3 +1172,28 @@ Decided without asking:
     third is a keyword**, `(t type #:show "text")`, as one of two
     (`desc_binders`, `desc-binders-from`); any keyword, alike in both,
     the checkers refusing all but `#:show`.
+
+## What `fixpt eval` prints first (2026-12-17; the user's "That request first", of `docs/requests/eval-type-and-effect-first.md`)
+
+187. **The two-line form, `: T ! E` then the value**, of the request's
+    two: the one it proposed, the book's checker already tells it apart,
+    and a type and an effect are paired so elsewhere. The three-line one
+    (`! E`, `: T`, value) not taken.
+188. **A definition's line printed before it runs too**, as the request
+    allowed: one rule for every form, the session telling the driver when
+    a form's check is done (`Told::Checked`) and when it is done
+    (`Told::Ran`), so `fixpt eval FILE` shows each form as it runs rather
+    than all at the end. The forms a session runs for its own ends (a
+    file compiled to a `.fasl`, a definition run again for
+    `,rerun-outdated`) are not told (`untold`).
+189. **The driver's lines start on a line of their own**: a program's
+    output left unended (`(display "hi")`) is followed by a newline before
+    the value, which before ran into it (`hi#u`). Known from the runtime's
+    two writers to the standard output (`world::note_stdout`); a
+    syscall's `write` to descriptor 1 is not seen.
+190. **A form that ends the run with `exit` now shows what it printed** and
+    its `: T ! E` (it was dropped whole before, though the program's own
+    writes, made directly, were not); the status is still `exit`'s.
+191. **FX-87 and FX-91 unchanged**: the request left them to the team, the
+    book uses FX-26 alone, and their layout is the 1987 top level's,
+    documented as such (`docs/repository.md`).

@@ -15,11 +15,18 @@ fn eval(machine: &str, name: &str) -> (String, String) {
     (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
 }
 
+/// Whether what `out` printed ends with `value`, its line before what the
+/// check found of the form, `: ty`.
+fn ends_with(out: &str, value: &str, ty: &str) -> bool {
+    let lines: Vec<&str> = out.lines().collect();
+    matches!(lines[..], [.., found, last] if last == value && found.starts_with(&format!(": {ty}")))
+}
+
 #[test]
 fn a_files_macros_mean_what_they_meant_there() {
     for m in MACHINES {
         let (out, err) = eval(m, "main.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("2099 : int")), "{m}: {out}{err}");
+        assert!(ends_with(&out, "2099", "int"), "{m}: {out}{err}");
     }
 }
 
@@ -27,7 +34,7 @@ fn a_files_macros_mean_what_they_meant_there() {
 fn a_files_macros_types_are_its_own() {
     for m in MACHINES {
         let (out, err) = eval(m, "main-types.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("12 : int")), "{m}: {out}{err}");
+        assert!(ends_with(&out, "12", "int"), "{m}: {out}{err}");
     }
 }
 
@@ -35,7 +42,7 @@ fn a_files_macros_types_are_its_own() {
 fn a_files_macro_makes_definitions() {
     for m in MACHINES {
         let (out, err) = eval(m, "main-defn.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("18 : int")), "{m}: {out}{err}");
+        assert!(ends_with(&out, "18", "int"), "{m}: {out}{err}");
     }
 }
 
@@ -45,7 +52,7 @@ fn a_files_macro_makes_definitions() {
 fn a_files_aliases_are_its_macros() {
     for m in MACHINES {
         let (out, err) = eval(m, "main-alias.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("(1 3 0 1 2) : ")), "{m}: {out}{err}");
+        assert!(ends_with(&out, "(1 3 0 1 2)", ""), "{m}: {out}{err}");
     }
 }
 
@@ -55,7 +62,7 @@ fn a_files_aliases_are_its_macros() {
 fn a_files_macro_defines_a_macro_of_its_names() {
     for m in MACHINES {
         let (out, err) = eval(m, "main-defines-macro.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("13 : int")), "{m}: {out}{err}");
+        assert!(ends_with(&out, "13", "int"), "{m}: {out}{err}");
     }
 }
 
@@ -65,10 +72,10 @@ fn a_files_macro_defines_a_macro_of_its_names() {
 /// the file is imported, as before.
 #[test]
 fn a_file_uses_its_own_macros() {
-    for (name, want) in [("main-own.fx", "(3 10 8 8 10) : "), ("main-within.fx", "32 : int"), ("main-procedural.fx", "66 : int")] {
+    for (name, value, ty) in [("main-own.fx", "(3 10 8 8 10)", ""), ("main-within.fx", "32", "int"), ("main-procedural.fx", "66", "int")] {
         for m in MACHINES {
             let (out, err) = eval(m, name);
-            assert!(out.lines().last().is_some_and(|l| l.starts_with(want)), "{name} on {m}: {out}{err}");
+            assert!(ends_with(&out, value, ty), "{name} on {m}: {out}{err}");
         }
     }
 }
@@ -79,7 +86,7 @@ fn a_file_uses_its_own_macros() {
 fn a_files_phase_1_is_its_own() {
     for m in MACHINES {
         let (out, err) = eval(m, "main-for-syntax.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("1044 : ")), "{m}: {out}{err}");
+        assert!(ends_with(&out, "1044", ""), "{m}: {out}{err}");
     }
 }
 
@@ -88,10 +95,10 @@ fn a_files_phase_1_is_its_own() {
 /// write it whatever the importer takes.
 #[test]
 fn a_files_trailmark_is_its_own() {
-    for (name, want) in [("main-marks.fx", "(9 7) : "), ("main-marks-only.fx", "7 : int")] {
+    for (name, value, ty) in [("main-marks.fx", "(9 7)", ""), ("main-marks-only.fx", "7", "int")] {
         for m in MACHINES {
             let (out, err) = eval(m, name);
-            assert!(out.lines().last().is_some_and(|l| l.starts_with(want)), "{name} on {m}: {out}{err}");
+            assert!(ends_with(&out, value, ty), "{name} on {m}: {out}{err}");
         }
     }
 }
@@ -101,10 +108,10 @@ fn a_files_trailmark_is_its_own() {
 /// the importer takes, which names it then by no name.
 #[test]
 fn a_files_syntax_type_is_its_own() {
-    for (name, want) in [("main-stypes.fx", "((y x) (p q)) : "), ("main-stypes-only.fx", "(y x) : ")] {
+    for (name, value, ty) in [("main-stypes.fx", "((y x) (p q))", ""), ("main-stypes-only.fx", "(y x)", "")] {
         for m in MACHINES {
             let (out, err) = eval(m, name);
-            assert!(out.lines().last().is_some_and(|l| l.starts_with(want)), "{name} on {m}: {out}{err}");
+            assert!(ends_with(&out, value, ty), "{name} on {m}: {out}{err}");
         }
     }
     let (out, err) = eval(MACHINES[0], "main-stypes-unnamed.fx");
@@ -115,10 +122,10 @@ fn a_files_syntax_type_is_its_own() {
 fn only_and_except_take_macros_and_names_alike() {
     // A file of macros alone: its `include` gives nothing, and is nothing
     // (Heist's).
-    for (name, want) in [("main-only.fx", "1020 : int"), ("main-except.fx", "1030 : int"), ("main-except-all.fx", "2 : int"), ("main-macros-only.fx", "10 : int")] {
+    for (name, value, ty) in [("main-only.fx", "1020", "int"), ("main-except.fx", "1030", "int"), ("main-except-all.fx", "2", "int"), ("main-macros-only.fx", "10", "int")] {
         for m in MACHINES {
             let (out, err) = eval(m, name);
-            assert!(out.lines().last().is_some_and(|l| l.starts_with(want)), "{name} on {m}: {out}{err}");
+            assert!(ends_with(&out, value, ty), "{name} on {m}: {out}{err}");
         }
     }
 }
@@ -129,10 +136,10 @@ fn only_and_except_take_macros_and_names_alike() {
 /// where it is used (`typed-macros.md`, "Decided: macros come with a file").
 #[test]
 fn a_files_macros_descriptions_hold_their_binders_and_a_uses_parts() {
-    for (name, want) in [("main-poly.fx", "4 : int"), ("main-pairs.fx", "16 : int")] {
+    for (name, value, ty) in [("main-poly.fx", "4", "int"), ("main-pairs.fx", "16", "int")] {
         for m in MACHINES {
             let (out, err) = eval(m, name);
-            assert!(out.lines().last().is_some_and(|l| l.starts_with(want)), "{name} on {m}: {out}{err}");
+            assert!(ends_with(&out, value, ty), "{name} on {m}: {out}{err}");
         }
     }
 }
@@ -143,10 +150,10 @@ fn a_files_macros_descriptions_hold_their_binders_and_a_uses_parts() {
 /// are; `only` taking of them alike.
 #[test]
 fn a_module_file_imports_a_files_macros() {
-    for (name, want) in [("main-imports-in-file.fx", "(6 10 10) : "), ("main-imports-hidden.fx", "(4 12 0) : "), ("main-imports-only.fx", "10 : int")] {
+    for (name, value, ty) in [("main-imports-in-file.fx", "(6 10 10)", ""), ("main-imports-hidden.fx", "(4 12 0)", ""), ("main-imports-only.fx", "10", "int")] {
         for m in MACHINES {
             let (out, err) = eval(m, name);
-            assert!(out.lines().last().is_some_and(|l| l.starts_with(want)), "{name} on {m}: {out}{err}");
+            assert!(ends_with(&out, value, ty), "{name} on {m}: {out}{err}");
         }
     }
 }
@@ -157,7 +164,7 @@ fn a_module_file_imports_a_files_macros() {
 fn a_files_made_macro_is_given_on() {
     for m in MACHINES {
         let (out, err) = eval(m, "main-makes.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("(10 3 10) : ")), "{m}: {out}{err}");
+        assert!(ends_with(&out, "(10 3 10)", ""), "{m}: {out}{err}");
     }
 }
 
@@ -169,7 +176,7 @@ fn a_files_made_macro_is_given_on() {
 fn an_instances_macros_name_it() {
     for m in MACHINES {
         let (out, err) = eval(m, "main-instances.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("(206 12 5) : ")), "{m}: {out}{err}");
+        assert!(ends_with(&out, "(206 12 5)", ""), "{m}: {out}{err}");
     }
 }
 
@@ -237,7 +244,7 @@ fn a_files_macro_expanding_to_its_procedural_one() {
     for name in ["main-via-module.fx", "main-via-er.fx", "main-via-er-module.fx"] {
         for m in MACHINES {
             let (out, err) = eval(m, name);
-            assert!(out.lines().last().is_some_and(|l| l.starts_with("7 : int")), "{name} on {m}: {out}{err}");
+            assert!(ends_with(&out, "7", "int"), "{name} on {m}: {out}{err}");
         }
         let path = format!("{}/tests/programs/import-with-syntax/{name}", env!("CARGO_MANIFEST_DIR"));
         let out = Command::new(FIXPT).args(["check", &path]).output().expect("runs");
@@ -294,11 +301,11 @@ fn a_module_files_frame_holds_what_its_macros_may_reach() {
 /// both checkers agreeing.
 #[test]
 fn a_files_macro_reaches_what_the_file_hides() {
-    let cases = [("main-frame-rules.fx", "42 : int"), ("main-frame-er.fx", "5 : int"), ("main-frame-shadow.fx", "99 : int"), ("main-frame-type.fx", "6 : int")];
-    for (name, want) in cases {
+    let cases = [("main-frame-rules.fx", "42", "int"), ("main-frame-er.fx", "5", "int"), ("main-frame-shadow.fx", "99", "int"), ("main-frame-type.fx", "6", "int")];
+    for (name, value, ty) in cases {
         for m in MACHINES {
             let (out, err) = eval(m, name);
-            assert!(out.lines().last().is_some_and(|l| l.starts_with(want)), "{name} on {m}: {out}{err}");
+            assert!(ends_with(&out, value, ty), "{name} on {m}: {out}{err}");
         }
         let path = format!("{}/tests/programs/import-with-syntax/{name}", env!("CARGO_MANIFEST_DIR"));
         let out = Command::new(FIXPT).args(["check", &path]).output().expect("runs");
@@ -318,7 +325,7 @@ fn a_files_macro_reaches_what_the_file_hides() {
 fn a_module_parameters_macros_are_imported_in_a_hide() {
     for m in MACHINES {
         let (out, err) = eval(m, "param/main-param.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("11 : int")), "on {m}: {out}{err}");
+        assert!(ends_with(&out, "11", "int"), "on {m}: {out}{err}");
     }
     let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/import-with-syntax/param");
     let out = Command::new(FIXPT).args(["check", "main-param.fx"]).current_dir(&from).output().expect("runs");
@@ -357,11 +364,11 @@ fn a_module_parameters_macros_are_imported_in_a_hide() {
 fn a_paths_instances_macros_are_imported() {
     for m in MACHINES {
         let (out, err) = eval(m, "path/main-path.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("1115 : int")), "on {m}: {out}{err}");
+        assert!(ends_with(&out, "1115", "int"), "on {m}: {out}{err}");
         let (out, err) = eval(m, "path/main-top.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("12 : int")), "on {m}: {out}{err}");
+        assert!(ends_with(&out, "12", "int"), "on {m}: {out}{err}");
         let (out, err) = eval(m, "path/main-framed.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("3 : int")), "on {m}: {out}{err}");
+        assert!(ends_with(&out, "3", "int"), "on {m}: {out}{err}");
     }
     let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/import-with-syntax/path");
     for name in ["main-path.fx", "main-top.fx", "main-framed.fx"] {
@@ -386,7 +393,7 @@ fn a_paths_instances_macros_are_imported() {
 fn a_bundle_over_a_bundle_gives_its_members_types() {
     for m in MACHINES {
         let (out, err) = eval(m, "bundles/main.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("23 : int")), "on {m}: {out}{err}");
+        assert!(ends_with(&out, "23", "int"), "on {m}: {out}{err}");
     }
     let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/import-with-syntax/bundles");
     let out = Command::new(FIXPT).args(["check", "main.fx"]).current_dir(&from).output().expect("runs");
@@ -425,7 +432,7 @@ fn a_bundle_over_a_bundle_gives_its_members_types() {
 fn an_imported_macros_expansion_may_hold_an_empty_list() {
     for m in MACHINES {
         let (out, err) = eval(m, "main-empty-list.fx");
-        assert!(out.lines().last().is_some_and(|l| l.starts_with("(7 8 9 10) : ")), "{m}: {out}{err}");
+        assert!(ends_with(&out, "(7 8 9 10)", ""), "{m}: {out}{err}");
     }
     let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/import-with-syntax");
     for args in [&["check", "main-empty-list.fx"][..], &["check", "--module", "empty-list-module.fx"]] {

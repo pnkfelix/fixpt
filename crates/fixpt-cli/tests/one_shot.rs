@@ -28,24 +28,28 @@ fn machines() -> Vec<&'static str> {
     .collect()
 }
 
-/// The last line `fixpt --fx26-machine machine eval` prints for
-/// `programs/run/name`.
-fn last_line(machine: &str, name: &str) -> String {
+/// The last two lines `fixpt --fx26-machine machine eval` prints for
+/// `programs/run/name`: what checking found of the last form, and its value
+/// or failure.
+fn last_lines(machine: &str, name: &str) -> (String, String) {
     let path = format!("{}/../fixpt-fx26/tests/programs/run/{name}", env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(FIXPT).args(["--fx26-machine", machine, "eval", &path]).output().expect("fixpt runs");
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    text.lines().last().unwrap_or("").to_string()
+    let lines: Vec<_> = text.lines().collect();
+    let at = |i: usize| lines.len().checked_sub(i).map_or("", |i| lines[i]).to_string();
+    (at(2), at(1))
 }
 
 #[test]
 fn resumed_once_it_answers_and_twice_it_fails() {
     let runs: Vec<_> = machines()
         .into_iter()
-        .map(|m| (m, std::thread::spawn(move || (last_line(m, "oneshot-once.fx"), last_line(m, "oneshot-twice.fx")))))
+        .map(|m| (m, std::thread::spawn(move || (last_lines(m, "oneshot-once.fx"), last_lines(m, "oneshot-twice.fx")))))
         .collect();
     for (m, t) in runs {
         let (once, twice) = t.join().expect("ran");
-        assert!(once.starts_with("43 : int"), "{m}, once: {once}");
-        assert!(twice.contains("! evaluation failed") && twice.contains(fixpt_heap::ONE_SHOT_TWICE), "{m}, twice: {twice}");
+        assert!(once.0.starts_with(": int") && once.1 == "43", "{m}, once: {once:?}");
+        assert!(twice.0.starts_with(": int"), "{m}, twice: {twice:?}");
+        assert!(twice.1.contains("! evaluation failed") && twice.1.contains(fixpt_heap::ONE_SHOT_TWICE), "{m}, twice: {twice:?}");
     }
 }

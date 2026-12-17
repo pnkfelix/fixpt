@@ -41,6 +41,7 @@ fn a_generative_type_run_form_by_form() {
     for (m, t) in runs {
         let out = t.join().expect("ran");
         let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert!(out.status.success() && said.lines().last().unwrap_or("").starts_with("5 : int"), "{m}: {said}");
+        let lines: Vec<_> = said.lines().collect();
+        assert!(out.status.success() && matches!(lines[..], [.., typed, "5"] if typed.starts_with(": int")), "{m}: {said}");
     }
 }

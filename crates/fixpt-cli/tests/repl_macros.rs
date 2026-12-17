@@ -16,6 +16,19 @@ fn repl(input: &str) -> String {
     format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
 }
 
+/// Whether `out` shows a value `value` whose checked type, on the line
+/// before it past the prompts, starts `: ty`.
+fn shows(out: &str, value: &str, ty: &str) -> bool {
+    let lines: Vec<&str> = out.lines().collect();
+    lines.windows(2).any(|w| {
+        let mut checked = w[0];
+        while let Some(rest) = checked.strip_prefix("fx26> ") {
+            checked = rest;
+        }
+        w[1] == value && checked.starts_with(&format!(": {ty}"))
+    })
+}
+
 /// A use in a later entry than its macro's definition runs (it once took
 /// the entry's text by the template's place, past its end), and an error in
 /// what its template made is said in the entry that defined it.
@@ -23,7 +36,7 @@ fn repl(input: &str) -> String {
 fn a_macro_is_used_in_a_later_entry() {
     let def = "(define-syntax foo (macro (_ (x @ bvar e @ expr) body @ expr) expr (bind x in body)) (syntax-rules ((_ (x e) body) (let ((x e)) body))))\n";
     let out = repl(&format!("{def}(foo (hey \"dude\") hey)\n(define-syntax bad (macro (_ expr) expr) (syntax-rules ((_ e) (+ e #t))))\n(bad 3)\n"));
-    assert!(out.contains("\"dude\" : string"), "{out}");
+    assert!(shows(&out, "\"dude\"", "string"), "{out}");
     assert!(out.contains("<fx26:3>:1:68: argument 2 is a bool") && !out.contains("panicked"), "{out}");
     assert!(out.contains("  in the expansion of `bad` at <fx26:4>:1:1"), "{out}");
 }
@@ -38,7 +51,7 @@ fn a_macro_makes_definitions_in_later_entries() {
     // Each use's own, named by its form's key (`Macros::form_begin`).
     let counts: Vec<&str> = out.lines().filter_map(|l| l.split(" : (ref int").next().filter(|_| l.contains(" : (ref int"))?.rsplit(' ').next()).collect();
     assert!(counts.len() >= 2 && counts.iter().all(|c| c.starts_with("%count:") && c.ends_with(".1")) && counts[0] != counts[1], "{out}");
-    assert!(out.contains("3 : int") && !out.contains("panicked"), "{out}");
+    assert!(shows(&out, "3", "int") && !out.contains("panicked"), "{out}");
 }
 
 /// A module file's own expansion that made a macro (`own.fx`'s
@@ -50,7 +63,7 @@ fn a_macro_makes_definitions_in_later_entries() {
 fn a_files_own_made_macro_is_not_the_loaders() {
     let own = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/import-with-syntax/own.fx");
     let out = repl(&format!("(define clamp 7)\n(define lib (load-module \"{own}\"))\n(with lib clamped)\nclamp\n"));
-    assert!(!out.contains("defined already") && out.contains("10 : int") && out.contains("7 : int ! (read (globals clamp))"), "{out}");
+    assert!(!out.contains("defined already") && shows(&out, "10", "int") && shows(&out, "7", "int ! (read (globals clamp))"), "{out}");
 }
 
 /// A procedural macro's alias, `%~K.N:x`, is of its form and the

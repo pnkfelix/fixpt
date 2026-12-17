@@ -12,6 +12,30 @@ use std::process::Command;
 
 const FIXPT: &str = env!("CARGO_BIN_EXE_fixpt");
 
+/// Whether FX-26's `eval` or REPL shows an expression's value `value`: a
+/// line of it alone, the line before it, past any prompts, what checking
+/// found, starting `: ty` (`""` for any type).
+fn shows(out: &str, value: &str, ty: &str) -> bool {
+    let lines: Vec<&str> = out.lines().collect();
+    lines.windows(2).any(|w| w[1] == value && checked(w[0]).starts_with(&format!(": {ty}")))
+}
+
+/// A line past the REPL's prompts.
+fn checked(line: &str) -> &str {
+    let mut line = line;
+    while let Some(rest) = line.strip_prefix("fx26> ") {
+        line = rest;
+    }
+    line
+}
+
+/// The values FX-26's `eval` shows, in order: each line after one of what
+/// checking found, `: T ! E`.
+fn values_shown(out: &str) -> Vec<&str> {
+    let lines: Vec<&str> = out.lines().collect();
+    lines.windows(2).filter(|w| checked(w[0]).starts_with(": ")).map(|w| w[1]).collect()
+}
+
 fn fx91(args: &[&str], stdin: &str) -> (bool, String, String) {
     use std::io::Write as _;
     let mut child = Command::new(FIXPT)
@@ -164,7 +188,7 @@ fn fx26_runs_cellular_on_each_machine() {
             .output()
             .expect("fixpt runs");
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.contains("610 : int"), "{machine}: {stdout}{}", String::from_utf8_lossy(&out.stderr));
+        assert!(shows(&stdout, "610", "int"), "{machine}: {stdout}{}", String::from_utf8_lossy(&out.stderr));
     }
     let out = Command::new(FIXPT).args(["--machine", "forth", "eval", "1"]).output().expect("fixpt runs");
     assert!(!out.status.success(), "an unknown machine is refused");
@@ -191,7 +215,7 @@ fn the_fx26_repl_shows_cellular_code() {
     child.stdin.take().expect("piped").write_all(input.as_bytes()).expect("writes");
     let out = child.wait_with_output().expect("finishes");
     let out = String::from_utf8_lossy(&out.stdout);
-    assert!(out.contains("55 : int"), "{out}");
+    assert!(shows(&out, "55", "int"), "{out}");
     for line in ["0branch", "global f", "call 1", "return"] {
         assert!(out.contains(line), "no `{line}` in:\n{out}");
     }
@@ -283,14 +307,11 @@ fn the_fx26_repl_compiles_in_the_native_convention() {
         "832040",
         // Expressions, run as machine code: a call, closures made and passed,
         // and a closure as the value.
-        "75025 : int",
-        "42 : int",
         "#<native-closure",
         // A lambda applied at once is a `let`: `(+ 41 1)`, folded.
         "movz x0, #0x150",
         // State kept from form to form: each is compiled alone, against
         // the globals the ones before made.
-        "1041 : int",
         // `,disassemble` shows what a native procedure was compiled from,
         // `,disassemble-asm` its machine code.
         "compiled from the register code below",
@@ -299,10 +320,15 @@ fn the_fx26_repl_compiles_in_the_native_convention() {
     ] {
         assert!(out.contains(want), "no `{want}` in:\n{out}");
     }
+    // Expressions, run as machine code: a call, closures made and passed,
+    // and a closure as the value; state kept from form to form.
+    for value in ["75025", "42", "1041"] {
+        assert!(shows(&out, value, "int"), "no `{value}` of an `int` in:\n{out}");
+    }
     assert!(!out.contains("not in the native convention yet"), "{out}");
     // A cellular procedure is called from native code, and a native one
     // given where a cellular one is expected is converted: an adapter.
-    assert!(out.contains("2001 : int"), "{out}");
+    assert!(shows(&out, "2001", "int"), "{out}");
     // The parts' options are gone, and say so.
     let out = Command::new(FIXPT).args(["--calling-convention", "native", "eval", "1"]).output().expect("fixpt runs");
     let err = String::from_utf8_lossy(&out.stderr);
@@ -321,7 +347,7 @@ fn the_step_limit_can_be_set_or_lifted() {
     let (code, _, err) = run(&["eval", "--dialect", "fx26", "--step-limit", "1000", long]);
     assert!(code != Some(0) && err.contains("step limit"), "{err}");
     let (code, out, err) = run(&["eval", "--dialect", "fx26", "--step-limit", "none", long]);
-    assert!(code == Some(0) && out.starts_with('0'), "{out}{err}");
+    assert!(code == Some(0) && out.starts_with(": int") && out.lines().nth(1) == Some("0"), "{out}{err}");
     let (code, _, err) = run(&["eval", "--step-limit", "lots", "1"]);
     assert!(code == Some(2) && err.contains("--step-limit"), "{err}");
     let (_, out, _) = fx91(&["repl", "--dialect", "fx26"], ",step-limit\n,step-limit none\n,step-limit\n");
@@ -352,7 +378,7 @@ fn verify_says_which_words_verify() {
 fn a_ratio_is_refused_where_it_is_read() {
     let said = "`1/2` is an exact ratio: FX-26 has none";
     let (_, out, err) = fx91(&["repl", "--dialect", "fx26"], "'1/2\n'a/b\n");
-    assert!(format!("{out}{err}").contains(said) && out.contains("a/b : symbol"), "{out}{err}");
+    assert!(format!("{out}{err}").contains(said) && shows(&out, "a/b", "symbol"), "{out}{err}");
     let out = Command::new(FIXPT).args(["--dialect", "fx26", "eval", "(+ 1 1/2)"]).output().expect("runs");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.code() == Some(1) && err.contains(said) && !err.contains("internal error"), "{err}");
@@ -397,9 +423,9 @@ fn fx26_checks_compiles_and_evaluates_a_file_or_text() {
     assert!(ok && out.contains("its register code") && out.ends_with("; both compilers made this\n"), "{out}");
     // A `.fx` file is FX-26, and a whole program.
     let (ok, out) = fixpt(&["eval", file], "");
-    assert!(ok && out.contains("3 : int"), "{out}");
+    assert!(ok && shows(&out, "3", "int"), "{out}");
     let (ok, out) = fixpt(&["--machine", "fx-cells-rsinterp", "--eval", "(+ 1 2)"], "");
-    assert!(ok && out.contains("3 : "), "{out}");
+    assert!(ok && shows(&out, "3", ""), "{out}");
 }
 
 /// `check --reps` (kayak's request): a line for each name defined, a
@@ -444,7 +470,7 @@ fn an_unused_failing_call_still_fails_on_every_machine() {
     for call in ["(error \"boom\")", "(quotient 1 0)", "(car (the (listof int @heap) nil))"] {
         let program = format!("(define f (subr pure () int) (lambda () (begin {call} 3)))\n(f)\n");
         for (m, text) in on_every_machine(&program) {
-            assert!(!text.contains("3 : int"), "{call} on {m:?} did not fail: {text}");
+            assert!(!shows(&text, "3", "int"), "{call} on {m:?} did not fail: {text}");
         }
     }
 }
@@ -455,8 +481,8 @@ fn an_unused_failing_call_still_fails_on_every_machine() {
 #[test]
 fn standard_values_and_parse_nat_on_every_machine() {
     for (m, text) in on_every_machine(include_str!("programs/standard-values.fx")) {
-        assert!(text.contains("\"hello\" : string"), "{m:?}: {text}");
-        assert!(text.contains("254 : int"), "{m:?}: {text}");
+        assert!(shows(&text, "\"hello\"", "string"), "{m:?}: {text}");
+        assert!(shows(&text, "254", "int"), "{m:?}: {text}");
         assert!(text.contains("a radix is from 2 to 36"), "{m:?}: {text}");
     }
 }
@@ -466,7 +492,7 @@ fn standard_values_and_parse_nat_on_every_machine() {
 #[test]
 fn ints_are_bignums_on_every_machine() {
     for (m, text) in on_every_machine(include_str!("programs/overflow.fx")) {
-        assert!(text.contains("1180591620717411303424 : int"), "{m:?}: {text}");
+        assert!(shows(&text, "1180591620717411303424", "int"), "{m:?}: {text}");
     }
 }
 
@@ -475,8 +501,7 @@ fn ints_are_bignums_on_every_machine() {
 #[test]
 fn fixed_width_integers_on_every_machine() {
     for (m, text) in on_every_machine(include_str!("programs/fixed-width.fx")) {
-        let values: Vec<&str> = text.lines().filter(|l| !l.starts_with("fnv") && !l.starts_with(';')).map(|l| l.split(" : ").next().unwrap_or("")).collect();
-        assert_eq!(values, ["1335831723", "-2147483648", "1", "(-4 1073741820 -1)"], "{m:?}: {text}");
+        assert_eq!(values_shown(&text), ["1335831723", "-2147483648", "1", "(-4 1073741820 -1)"], "{m:?}: {text}");
     }
 }
 
@@ -512,7 +537,7 @@ fn eval_raw_prints_a_string_exactly() {
 #[test]
 fn fixed_width_64_literals_on_every_machine() {
     for (m, text) in on_every_machine(include_str!("../../fixpt-fx26/tests/programs/sizes/fixed-width-64-literals.fx")) {
-        assert!(text.contains("(3 9223372036854775805 18446744073709551615 -9223372036854775808) : "), "{m:?}: {text}");
+        assert!(shows(&text, "(3 9223372036854775805 18446744073709551615 -9223372036854775808)", ""), "{m:?}: {text}");
     }
 }
 
@@ -521,8 +546,7 @@ fn fixed_width_64_literals_on_every_machine() {
 #[test]
 fn union_shapes_on_every_machine() {
     for (m, text) in on_every_machine(include_str!("programs/unions.fx")) {
-        let values: Vec<&str> = text.lines().filter(|l| l.starts_with('(')).map(|l| l.split(" : ").next().unwrap_or("")).collect();
-        assert_eq!(values, ["(1 2 1 2 3 9 500 -1 7)", "(2 50 -1 7)", "(0 0 0 1 0 1 1 0)", "(0 42)", "(2 1 3 3 1 7)"], "{m:?}: {text}");
+        assert_eq!(values_shown(&text), ["(1 2 1 2 3 9 500 -1 7)", "(2 50 -1 7)", "(0 0 0 1 0 1 1 0)", "(0 42)", "(2 1 3 3 1 7)"], "{m:?}: {text}");
     }
 }
 
@@ -532,7 +556,7 @@ fn union_shapes_on_every_machine() {
 #[test]
 fn quotes_interned_on_every_machine() {
     for (m, text) in on_every_machine(include_str!("programs/quote-identity.fx")) {
-        assert!(text.contains("(#t #t #t #t #f) : "), "{m:?}: {text}");
+        assert!(shows(&text, "(#t #t #t #t #f)", ""), "{m:?}: {text}");
     }
 }
 
@@ -542,7 +566,7 @@ fn quotes_interned_on_every_machine() {
 fn bitwise_on_every_machine() {
     for (m, text) in on_every_machine(include_str!("programs/bitwise.fx")) {
         assert!(
-            text.contains("(8 14 6 -6 48 -5 1180591620717411303424 1180591620717411303424 255 -18446744073709551617) : "),
+            shows(&text, "(8 14 6 -6 48 -5 1180591620717411303424 1180591620717411303424 255 -18446744073709551617)", ""),
             "{m:?}: {text}"
         );
     }
@@ -616,7 +640,7 @@ fn the_fx26_repl_for_emacs_places_errors_where_forms_were_sent_from() {
     let out = child.wait_with_output().expect("finishes");
     let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(!stdout.contains("     | "), "a continuation prompt:\n{stdout}");
-    assert!(stdout.contains("fx26> 3 : "), "{stdout}");
+    assert!(shows(&stdout, "3", ""), "{stdout}");
     assert!(stderr.contains("/some dir/f.fx:41:8: argument 1 is a int"), "{stderr}");
     assert!(stderr.contains("<fx26:3>:1:6: argument 1 is a int"), "{stderr}");
 }
@@ -644,11 +668,11 @@ fn the_fx26_repl_reruns_outdated_definitions_when_asked() {
     let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let said = |s: &str| assert!(stdout.contains(s), "not said: {s}\n{stdout}\n{stderr}");
     said("; out of date (1), using what was defined again: `g`; `,rerun-outdated` runs them again");
-    said("fx26> 3 : int");
+    assert!(shows(&stdout, "3", "int"), "not said: 3\n{stdout}\n{stderr}");
     said("; `g` uses `f`, defined again since at another type");
     said("; `g` stays out of date: argument 1 is a int, where a string is expected");
     said("; `g` redefined: every use sees the new one");
-    said("fx26> 200 : int");
+    assert!(shows(&stdout, "200", "int"), "not said: 200\n{stdout}\n{stderr}");
     said("fx26> ; nothing is out of date");
     assert!(!stdout.contains("run again, as they use it"), "{stdout}");
 }
@@ -668,7 +692,7 @@ fn a_word_too_long_for_its_branches_runs() {
             .output()
             .expect("fixpt runs");
         let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert!(stdout.lines().last().is_some_and(|l| l.starts_with("30 : int")), "{convention}:\n{stdout}\n{stderr}");
+        assert!(values_shown(&stdout).last() == Some(&"30") && shows(&stdout, "30", "int"), "{convention}:\n{stdout}\n{stderr}");
     }
 }
 
@@ -830,6 +854,6 @@ fn a_type_defined_twice_is_warned_of() {
     let out = child.wait_with_output().expect("fixpt finishes");
     let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     // `t` is `bool`'s alias, which abbreviates nothing: `bool` is shown.
-    assert!(out.status.success() && stdout.contains("#t : bool"), "{stdout}\n{stderr}");
+    assert!(out.status.success() && shows(&stdout, "#t", "bool"), "{stdout}\n{stderr}");
     assert_eq!(stderr, format!("fixpt: <stdin>:2:1: {warning}\n"));
 }

@@ -10,7 +10,7 @@
 
 use crate::lineedit::{Line, LineReader, Note};
 use fixpt_engine::Backend;
-use fixpt_fx26::session::{Fx26Session, Outcome, Strategy};
+use fixpt_fx26::session::{Fx26Session, Outcome, Strategy, Told};
 use fixpt_fx26::{Checker, Top};
 use fixpt_fx26::heap_syn::Form;
 use fixpt_read::{FileId, Sym, SyntaxProfile};
@@ -124,10 +124,11 @@ fn warn_types_again(session: &mut Fx26Session, name: &str, text: &str, forms: &[
     }
 }
 
-/// What checking found, as the REPL prints it after the value.
+/// What checking found, as `eval` and the REPL print it before the form
+/// runs: an expression's `: T ! E`, then its value on a line of its own.
 fn report(c: &Checker, top: &Top) -> String {
     match top {
-        Top::Exp(k) => format!(" : {} ! {}", c.show_ty(k.ty), c.show_effect(&k.effect)),
+        Top::Exp(k) => format!(": {} ! {}", c.show_ty(k.ty), c.show_effect(&k.effect)),
         Top::Define { name, ty, effect, .. } => {
             format!("{} : {} ! {}", c.interner.name(*name), c.show_ty(*ty), c.show_effect(effect))
         }
@@ -163,26 +164,106 @@ fn shadowing_said(session: &Fx26Session, top: &Top) {
     }
 }
 
-fn show(session: &Fx26Session, out: &Outcome, show_code: bool) {
-    if show_code && !out.code.is_empty() {
-        for line in out.code.to_string().lines() {
-            println!("; {line}");
+/// How a driver shows each form as its session tells of it
+/// (`fixpt_fx26::session::Told`; `docs/requests/eval-type-and-effect-first.md`):
+/// what checking found, on a line of its own, as soon as the check is done,
+/// before the form runs, so that it is on the screen during a long run; then
+/// what the form printed; then its value, on a line of its own, or why
+/// running it failed. A prediction, then what became of it.
+#[derive(Default)]
+struct Showing {
+    /// `,code`: what each form became, after what checking found.
+    show_code: bool,
+    /// `,disassemble`: the value alone, a string, as its characters.
+    disassembling: bool,
+    /// What checking found for the form running now is shown.
+    announced: bool,
+    /// A failure left to the driver to say (`eval_program`, which looks
+    /// for `exit` first), after which nothing more is shown.
+    keep_failure: bool,
+    stopped: bool,
+}
+
+type Shown = std::rc::Rc<std::cell::RefCell<Showing>>;
+
+/// `session` made to show its forms as it runs them, as `state` says.
+fn showing(session: &mut Fx26Session, state: Showing) -> Shown {
+    let shown = Shown::new(std::cell::RefCell::new(state));
+    let it = shown.clone();
+    session.told = Some(Box::new(move |c, told| it.borrow_mut().tell(c, told)));
+    shown
+}
+
+/// A line of the driver's own, begun on a line of its own however the
+/// program left the last.
+fn own_line(line: &str) {
+    if fixpt_runtime::world::take_stdout_mid_line() {
+        println!();
+    }
+    println!("{line}");
+}
+
+/// What checking found, shown: not of a macro's template's check, which the
+/// program does not name.
+fn found(c: &Checker, top: &Top) -> Option<String> {
+    match top {
+        Top::Define { name, .. } if fixpt_fx26::macros::template_check(c.interner.name(*name)) => None,
+        _ => Some(report(c, top)),
+    }
+}
+
+impl Showing {
+    fn tell(&mut self, c: &Checker, told: Told<'_>) {
+        if self.stopped {
+            return;
+        }
+        match told {
+            Told::Checked(top) => {
+                if !self.disassembling
+                    && let Some(line) = found(c, top)
+                {
+                    own_line(&line);
+                }
+                self.announced = true;
+            }
+            Told::Ran(out) => self.show(c, out),
         }
     }
-    print!("{}", out.printed);
-    // Not a macro's template's check, which the program does not name.
-    if let Top::Define { name, .. } = &out.top
-        && fixpt_fx26::macros::template_check(session.checker.interner.name(*name))
-    {
-        return;
-    }
-    let found = report(&session.checker, &out.top);
-    match &out.value {
-        Ok(Some(v)) => println!("{v}{found}"),
-        Ok(None) => println!("{found}"),
-        Err(e) => {
-            println!("{found}");
-            eprintln!("! evaluation failed: {e}");
+
+    fn show(&mut self, c: &Checker, out: &Outcome) {
+        // Told nothing of its check (a definition read from a `.fasl`).
+        if !std::mem::take(&mut self.announced)
+            && !self.disassembling
+            && let Some(line) = found(c, &out.top)
+        {
+            own_line(&line);
+        }
+        if self.show_code && !out.code.is_empty() {
+            for line in out.code.to_string().lines() {
+                own_line(&format!("; {line}"));
+            }
+        }
+        print!("{}", out.printed);
+        fixpt_runtime::world::note_stdout(out.printed.as_bytes());
+        match &out.value {
+            Ok(Some(v)) if self.disassembling => print!("{}", unwrite_string(v).unwrap_or_else(|| format!("{v}\n"))),
+            Ok(Some(v)) => own_line(v),
+            Ok(None) => {}
+            // Left to the driver, which may find the program exited.
+            Err(_) if self.keep_failure => {
+                self.stopped = true;
+                return;
+            }
+            Err(e) => {
+                if fixpt_runtime::world::take_stdout_mid_line() {
+                    println!();
+                }
+                eprintln!("! evaluation failed: {e}");
+            }
+        }
+        // A definition's own printing ended, so that the next line is one.
+        if fixpt_runtime::world::take_stdout_mid_line() {
+            println!();
         }
     }
 }
@@ -331,7 +412,7 @@ pub fn repl(backend: Backend) -> i32 {
     };
     let mut reader = LineReader::new(".fixpt_fx26_history", SyntaxProfile::FX26);
     let mut show_code = false;
-    let mut disassembling;
+    let shown = showing(&mut session, Showing::default());
     let mut n = 0usize;
     // `--emacs`: where the next form was sent from (`,at`), as a file's name
     // and its line and column, so that its errors are said there.
@@ -603,7 +684,7 @@ pub fn repl(backend: Backend) -> i32 {
                 continue;
             }
             Some(e) if !e.trim().is_empty() => {
-                disassembling = true;
+                shown.borrow_mut().disassembling = true;
                 // A polymorphic value projected first, any description
                 // standing in for each binder: `proj` compiles to nothing,
                 // so the code shown is the same, and it is checked as
@@ -619,7 +700,7 @@ pub fn repl(backend: Backend) -> i32 {
                 }
             }
             _ => {
-                disassembling = false;
+                shown.borrow_mut().disassembling = false;
                 text
             }
         };
@@ -642,6 +723,7 @@ pub fn repl(backend: Backend) -> i32 {
             "" => continue,
             ",code" => {
                 show_code = !show_code;
+                shown.borrow_mut().show_code = show_code;
                 let what = if session.strategy == Strategy::Cellular { "cellular words" } else { "lowered Scheme" };
                 session.show_words = show_code && session.strategy == Strategy::Cellular;
                 println!("; {what}: {}", if show_code { "on" } else { "off" });
@@ -677,7 +759,7 @@ pub fn repl(backend: Backend) -> i32 {
                 continue;
             }
             Consider::Completes(names) => {
-                complete_pending(&mut session, &forms, &names, &name, &text, show_code);
+                complete_pending(&mut session, &forms, &names, &name, &text);
                 continue;
             }
             Consider::Run => {}
@@ -719,17 +801,14 @@ pub fn repl(backend: Backend) -> i32 {
                 sources.push(fixpt_fx26::query::Source { name: name.clone(), text: own, base: session.checker.base_dir.clone() });
             }
             match ran {
-                // A top-level `include`'s forms, each shown.
+                // A top-level `include`'s forms, each shown as it ran.
                 Ok(outs) => {
                     for out in outs {
-                        match &out.value {
-                            Ok(Some(v)) if disassembling => print!("{}", unwrite_string(v).unwrap_or_else(|| format!("{v}\n"))),
-                            _ => show(&session, &out, show_code),
-                        }
                         shadowing_said(&session, &out.top);
                     }
                 }
                 Err(e) => {
+                    shown.borrow_mut().announced = false;
                     eprintln!("{}", located_in(&session, &name, &text, &e));
                     if let Some(note) = pending_note(&mut session, &e.message) {
                         eprintln!("{note}");
@@ -751,7 +830,7 @@ pub fn repl(backend: Backend) -> i32 {
         // What this entry defined may be what the entries waiting lacked.
         if !session.pending.is_empty() && session.awaiting().is_empty() {
             let names: Vec<String> = session.pending.iter().flat_map(|p| p.defines.clone()).collect();
-            complete_pending(&mut session, &[], &names, &name, &text, show_code);
+            complete_pending(&mut session, &[], &names, &name, &text);
         }
     }
 }
@@ -773,13 +852,13 @@ fn pending_note(session: &mut Fx26Session, message: &str) -> Option<String> {
 }
 
 /// The entries waiting, with `forms`, run now that nothing is missing.
-fn complete_pending(session: &mut Fx26Session, forms: &[Form], names: &[String], name: &str, text: &str, show_code: bool) {
+/// Each shown as it ran (`Showing`).
+fn complete_pending(session: &mut Fx26Session, forms: &[Form], names: &[String], name: &str, text: &str) {
     match session.complete(forms) {
         Ok(outs) => {
             for o in outs {
-                match o {
-                    Ok(out) => show(session, &out, show_code),
-                    Err(e) => eprintln!("{}", located_in(session, name, text, &e)),
+                if let Err(e) = o {
+                    eprintln!("{}", located_in(session, name, text, &e));
                 }
             }
             let names: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
@@ -1690,6 +1769,19 @@ impl GcStats {
 }
 
 fn eval_program_in(session: &mut Fx26Session, name: &str, text: &str, raw: bool) -> i32 {
+    // Each form shown as it runs (`Showing`), the first failure left to
+    // what follows to say; `--raw`, nothing. The driver's own put back after
+    // (the REPL's, for `,load`).
+    let outer = session.told.take();
+    if !raw {
+        showing(session, Showing { keep_failure: true, ..Showing::default() });
+    }
+    let code = eval_program_told(session, name, text, raw);
+    session.told = outer;
+    code
+}
+
+fn eval_program_told(session: &mut Fx26Session, name: &str, text: &str, raw: bool) -> i32 {
     let forms = match session.read_program(FileId(0), text) {
         Ok(f) => f,
         Err(e) => {
@@ -1725,14 +1817,16 @@ fn eval_program_in(session: &mut Fx26Session, name: &str, text: &str, raw: bool)
                     return print_raw(session, &out);
                 }
             }
+            // Shown as it ran; its failure said here.
             Ok(out) => {
-                if out.value.is_err()
-                    && let Some(status) = exited(session)
-                {
-                    return status;
-                }
-                show(session, &out, false);
-                if out.value.is_err() {
+                if let Err(e) = &out.value {
+                    if let Some(status) = exited(session) {
+                        return status;
+                    }
+                    if fixpt_runtime::world::take_stdout_mid_line() {
+                        println!();
+                    }
+                    eprintln!("! evaluation failed: {e}");
                     return 1;
                 }
             }
@@ -1825,16 +1919,15 @@ pub fn eval(backend: Backend, text: &str) -> i32 {
             return 1;
         }
     };
+    let _shown = showing(&mut session, Showing::default());
     for form in &forms {
         let ran = session.run_each(form);
         say_fasl_notes(&mut session);
         match ran {
+            // Each shown as it ran (`Showing`).
             Ok(outs) => {
-                for out in &outs {
-                    show(&session, out, false);
-                    if out.value.is_err() {
-                        return 1;
-                    }
+                if outs.iter().any(|o| o.value.is_err()) {
+                    return 1;
                 }
             }
             Err(e) => {

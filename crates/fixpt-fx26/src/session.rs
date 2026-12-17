@@ -179,6 +179,11 @@ pub struct Fx26Session {
     /// What the next such redefinition does, said ahead of it (the REPL's
     /// `,redefine`), in place of asking.
     pub next_redefine: Option<Redefine>,
+    /// The driver told as each form is checked, before it runs, and as each
+    /// outcome is done ([`Told`]), so that it shows them as they happen.
+    pub told: Option<Box<dyn FnMut(&Checker, Told<'_>)>>,
+    /// How many outcomes `told` was told of.
+    outcomes_told: usize,
     /// Under `Strategy::Cellular`: whether each form's [`Outcome::code`] is
     /// the words the compiler written in FX-26 made for it, those not shown
     /// for an earlier form, rather than its lowering to Scheme.
@@ -1146,9 +1151,18 @@ impl std::fmt::Display for Made {
     }
 }
 
+/// What a session tells its driver as it happens (`Fx26Session::told`).
+pub enum Told<'a> {
+    /// A form's check is done, and it is about to run: what checking found,
+    /// which `Outcome::top` will be, unless a load it makes first fails.
+    Checked(&'a Top),
+    /// A form is done: what `run_each` (or `run_forms`) returns for it.
+    Ran(&'a Outcome),
+}
+
 /// What one form did.
 pub struct Outcome {
-    /// What checking found, as the REPL prints it after the value.
+    /// What checking found, as the REPL prints it before the value.
     pub top: Top,
     /// What it became, as `,code` shows it: none for a `define-type`.
     pub code: Made,
@@ -1383,6 +1397,8 @@ impl Fx26Session {
             source_loaded: fixpt_hash::HashMap::default(),
             redefine: None,
             next_redefine: None,
+            told: None,
+            outcomes_told: 0,
             show_words: false,
             words_shown: Default::default(),
             standard26: None,
@@ -1647,7 +1663,15 @@ impl Fx26Session {
             if !done {
                 self.own_made = self.strategy != Strategy::Lower && checking(&mut self.checker, &mut self.scheme, |c| conversion(c, f));
                 let out = match fasl.as_ref().and_then(|p| Some((p, p.defs.get(&i)?))) {
-                    Some((p, group)) => self.run_program_def(f, group, p).map(|o| vec![o]),
+                    // Told here unless it ran from its source (`run_each`).
+                    Some((p, group)) => {
+                        let told = self.outcomes_told;
+                        let o = self.run_program_def(f, group, p);
+                        if let (Ok(o), true) = (&o, self.outcomes_told == told) {
+                            self.tell_ran(o);
+                        }
+                        o.map(|o| vec![o])
+                    }
                     None => {
                         if let Some(p) = &fasl {
                             p.unsure.set(true);
@@ -1681,6 +1705,23 @@ impl Fx26Session {
         Ok(outs)
     }
 
+    /// `f`, of forms the session runs for its own ends (a file compiled, a
+    /// definition run again), not told to the driver.
+    fn untold<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let told = self.told.take();
+        let r = f(self);
+        self.told = told;
+        r
+    }
+
+    /// `o`, done, told to the driver (`told`).
+    fn tell_ran(&mut self, o: &Outcome) {
+        self.outcomes_told += 1;
+        if let Some(tell) = self.told.as_mut() {
+            tell(&self.checker, Told::Ran(o));
+        }
+    }
+
     /// `run`, each outcome: of a top-level `include`, the forms it is made
     /// (`include_forms`), each run as one, so that each front end is given
     /// them, until one fails; of any other form, its own.
@@ -1689,7 +1730,11 @@ impl Fx26Session {
     }
 
     fn run_each_expanded(&mut self, form: &Form) -> R<Vec<Outcome>> {
-        let Some(forms) = checking(&mut self.checker, &mut self.scheme, |c| c.include_forms(form))? else { return Ok(vec![self.run(form)?]) };
+        let Some(forms) = checking(&mut self.checker, &mut self.scheme, |c| c.include_forms(form))? else {
+            let o = self.run(form)?;
+            self.tell_ran(&o);
+            return Ok(vec![o]);
+        };
         // Of a module that gives nothing, or `(include m (except name …))`
         // of all it gives (`import-with-syntax` of a file of macros alone,
         // Heist's): nothing done, nothing to show, as both checkers take it.
@@ -1699,6 +1744,7 @@ impl Fx26Session {
         let mut out = Vec::new();
         for f in &forms {
             let o = self.run(f)?;
+            self.tell_ran(&o);
             let failed = o.value.is_err();
             out.push(o);
             if failed {
@@ -1876,6 +1922,10 @@ impl Fx26Session {
         }
         let redefined = names.iter().any(|n| self.checker.global_type(*n).is_some());
         let done = checking(&mut self.checker, &mut self.scheme, |c| c.top_defining(form))?;
+        // Checked: said before anything runs, the loads it makes first too.
+        if let Some(tell) = self.told.as_mut() {
+            tell(&self.checker, Told::Checked(&done.run[0].0));
+        }
         let reran: Vec<Sym> = done.run[1..].iter().flat_map(|(_, f)| checking(&mut self.checker, &mut self.scheme, |c| c.defined_names(f))).collect();
         let mut notes = String::new();
         // The hidden globals of the files it loads first, quietly.
@@ -2610,7 +2660,7 @@ impl Fx26Session {
         let loader = if one_exp { "load-input" } else { "load-module" };
         let load = format!("({loader} {})", crate::fasl::string_literal(path));
         let form = checking(&mut self.checker, &mut self.scheme, |c| c.read_in(FileId(0), &load)).map_err(|e| e.message)?;
-        let out = self.run(&form[0]).map_err(|e| e.message)?;
+        let out = self.untold(|s| s.run(&form[0])).map_err(|e| e.message)?;
         out.value?;
         self.write_module_fasl(path, &at, &text, one_exp, &crate::fasl::path_for(&at))
     }
@@ -3315,7 +3365,7 @@ impl Fx26Session {
         };
         self.program_ran = self.checker.value_names().into_iter().filter(|n| self.checker.global_type(*n).is_some()).collect();
         self.program_record = Some(Vec::new());
-        let ran = self.run_forms(&forms);
+        let ran = self.untold(|s| s.run_forms(&forms));
         let record = self.program_record.take().unwrap_or_default();
         self.checker.base_dir = outer;
         for o in ran.map_err(|e| format!("in `{path}`: {}", e.message))? {
@@ -3774,7 +3824,7 @@ impl Fx26Session {
         let mut tried: Vec<Vec<Sym>> = Vec::new();
         let mut outs = Vec::new();
         while let Some((ns, _, form)) = self.checker.outdated().into_iter().find(|(ns, _, _)| !tried.contains(ns)) {
-            let out = self.run(&form);
+            let out = self.untold(|s| s.run(&form));
             outs.push((ns.iter().map(|n| self.checker.interner.name(*n).to_string()).collect(), out));
             tried.push(ns);
         }

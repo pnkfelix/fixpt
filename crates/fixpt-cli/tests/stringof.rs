@@ -34,13 +34,19 @@ fn machines() -> Vec<&'static str> {
     .collect()
 }
 
-/// What `fixpt --machine machine eval` of program `run/NAME` says, each
-/// line as far as its type.
+/// What `fixpt --machine machine eval` of program `run/NAME` says: a
+/// definition's line as far as its type, an expression's type line `: T`
+/// without its effect, a value's as it is.
 fn values(machine: &str, name: &str) -> Vec<String> {
     let path = format!("{}/../fixpt-fx26/tests/programs/run/{name}", env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(FIXPT).args(["--machine", machine, "eval", &path]).output().expect("fixpt runs");
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    text.lines().map(|l| l.split(" : ").next().unwrap_or(l).to_string()).collect()
+    let short = |l: &str| match l.split_once(" : ") {
+        Some((name, _)) if !l.starts_with(": ") => name.to_string(),
+        _ if l.starts_with(": ") => l.split(" ! ").next().unwrap_or(l).to_string(),
+        _ => l.to_string(),
+    };
+    text.lines().map(short).collect()
 }
 
 #[test]
@@ -48,12 +54,12 @@ fn strings_at_a_region_on_every_machine() {
     let want = [
         "joined",
         "upcased!",
-        "\"abcdéfg\"",
-        "#t",
-        "\"HELLO, WORLD\"",
-        "(#\\b #\\c #\\b)",
-        "#t",
-        "#utf8\"é!\"",
+        ": string", "\"abcdéfg\"",
+        ": bool", "#t",
+        ": string", "\"HELLO, WORLD\"",
+        ": (listof char acyclic)", "(#\\b #\\c #\\b)",
+        ": bool", "#t",
+        ": utf8", "#utf8\"é!\"",
     ];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "stringof.fx")))).collect();
     for (m, t) in runs {
@@ -66,27 +72,27 @@ fn utf8_text_on_every_machine() {
     let want = [
         "t",
         "walk",
-        "4",
-        "8",
-        "(#\\a #\\é #\\😀 #\\z)",
-        "#utf8\"é😀\"",
-        "\"😀z\"",
-        "(#t #f #t #f)",
-        "#t",
-        "1",
-        "4",
+        ": nat", "4",
+        ": nat", "8",
+        ": (listof char @heap)", "(#\\a #\\é #\\😀 #\\z)",
+        ": utf8", "#utf8\"é😀\"",
+        ": string", "\"😀z\"",
+        ": (listof bool acyclic)", "(#t #f #t #f)",
+        ": bool", "#t",
+        ": int", "1",
+        ": int", "4",
         "count",
-        "(3 1 4)",
+        ": (listof nat acyclic)", "(3 1 4)",
         "s",
-        "#utf8\"é😀\"",
-        "(2 6)",
-        "\"é😀\"",
-        "#t",
-        "(#\\a #\\é #\\😀 #\\z)",
+        ": utf8", "#utf8\"é😀\"",
+        ": (listof nat acyclic)", "(2 6)",
+        ": string", "\"é😀\"",
+        ": bool", "#t",
+        ": (listof char @heap)", "(#\\a #\\é #\\😀 #\\z)",
         "w",
-        "#utf8\"world\"",
-        "(5 5)",
-        "(#\\w #\\o #\\r #\\l #\\d)",
+        ": utf8", "#utf8\"world\"",
+        ": (listof nat acyclic)", "(5 5)",
+        ": (listof char @heap)", "(#\\w #\\o #\\r #\\l #\\d)",
     ];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "utf8.fx")))).collect();
     for (m, t) in runs {
@@ -101,19 +107,19 @@ fn utf8_text_on_every_machine() {
 fn utf8_literals_on_every_machine() {
     let want = [
         "t",
-        "#utf8\"aé😀z\"",
-        "(4 8)",
-        "#t",
-        "#\\e",
-        "#utf8\"quoted\"",
+        ": utf8", "#utf8\"aé😀z\"",
+        ": (listof nat acyclic)", "(4 8)",
+        ": bool", "#t",
+        ": char", "#\\e",
+        ": utf8", "#utf8\"quoted\"",
         "d",
-        "9",
-        "(#t #f)",
+        ": int", "9",
+        ": (listof bool acyclic)", "(#t #f)",
         "once",
-        "#t",
-        "#utf8\"\"",
-        "#\\λ",
-        "3",
+        ": bool", "#t",
+        ": utf8", "#utf8\"\"",
+        ": char", "#\\λ",
+        ": nat", "3",
     ];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "utf8-literals.fx")))).collect();
     for (m, t) in runs {
@@ -128,20 +134,20 @@ fn utf8_literals_on_every_machine() {
 fn byte_strings_on_every_machine() {
     let want = [
         "t",
-        "#u8(97 98 128 255 10 92 122)",
-        "7",
-        "#t",
-        "65",
-        "#u8(113 117 111 116 101 100)",
+        ": bytevector", "#u8(97 98 128 255 10 92 122)",
+        ": nat", "7",
+        ": bool", "#t",
+        ": u8", "65",
+        ": bytevector", "#u8(113 117 111 116 101 100)",
         "d",
-        "9",
-        "(#t #f)",
+        ": int", "9",
+        ": (listof bool acyclic)", "(#t #f)",
         "once",
-        "#t",
-        "#u8()",
-        "#t",
-        "2",
-        "-1",
+        ": bool", "#t",
+        ": bytevector", "#u8()",
+        ": bool", "#t",
+        ": int", "2",
+        ": int", "-1",
     ];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "byte-strings.fx")))).collect();
     for (m, t) in runs {
@@ -155,13 +161,13 @@ fn byte_strings_on_every_machine() {
 fn tagged_literals_on_every_machine() {
     let want = [
         "literal:twice",
-        "6",
-        "0",
-        "5",
-        "#Limg\"iVBORw0KGgo=\"",
-        "literal:img",
-        "#t",
-        "(a #L-A1\"y\" (literal:x \"plain\") (literal:x #utf8\"z\" 1))",
+        ": int", "6",
+        ": int", "0",
+        ": int", "5",
+        ": datum", "#Limg\"iVBORw0KGgo=\"",
+        ": datum", "literal:img",
+        ": bool", "#t",
+        ": datum", "(a #L-A1\"y\" (literal:x \"plain\") (literal:x #utf8\"z\" 1))",
     ];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "tagged-literals.fx")))).collect();
     for (m, t) in runs {
@@ -226,34 +232,34 @@ fn views_on_every_machine() {
     let want = [
         "s",
         "len",
-        "12",
+        ": nat", "12",
         "w",
-        "\"world\"",
-        "5",
-        "#\\w",
-        "\"or\"",
-        "(#t #t #f)",
-        "\"world\"",
-        "\"orl\"",
-        "#utf8\"world\"",
+        ": str", "\"world\"",
+        ": nat", "5",
+        ": char", "#\\w",
+        ": str", "\"or\"",
+        ": (listof bool acyclic)", "(#t #t #f)",
+        ": string", "\"world\"",
+        ": string", "\"orl\"",
+        ": utf8", "#utf8\"world\"",
         "seen",
-        "#\\z",
+        ": char", "#\\z",
         "bv",
         "bs",
-        "#u8(7 7)",
-        "2",
-        "7",
-        "#t",
-        "#u8(7 7)",
-        "#u8(7)",
-        "#utf8\"bc\"",
+        ": bytes", "#u8(7 7)",
+        ": nat", "2",
+        ": u8", "7",
+        ": bool", "#t",
+        ": (bytevectorof @r2.1)", "#u8(7 7)",
+        ": (bytevectorof @r2.1)", "#u8(7)",
+        ": utf8", "#utf8\"bc\"",
         "fb",
         "u",
-        "#utf8\"héllo\"",
-        "(5 6)",
-        "#utf8\"é\"",
-        "1",
-        "#utf8\"llo\"",
+        ": utf8", "#utf8\"héllo\"",
+        ": (listof nat acyclic)", "(5 6)",
+        ": utf8", "#utf8\"é\"",
+        ": int", "1",
+        ": utf8", "#utf8\"llo\"",
     ];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "views.fx")))).collect();
     for (m, t) in runs {

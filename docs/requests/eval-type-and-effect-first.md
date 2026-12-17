@@ -109,3 +109,14 @@ and, for a run that fails:
   prints for `5` to decide whether to, so it needs no change when this
   lands, if the form is the two-line one. If the team chooses the
   three-line one, the book follows.
+
+## Answered (2026-12-17)
+
+Done as proposed, the two-line form: `fixpt eval` (a file's forms each as
+it runs) and the REPL print what checking found, `: T ! E` or `name : T
+! E`, when the check is done and before the form runs, flushed; then what
+the form prints; then the value on a line of its own, or the failure on
+the standard error. Where a program's output leaves a line unended, the
+next line starts on a new one, so `(display "hi")` gives `: unit ! (io
+stdout)`, `hi`, `#u`. FX-87 and FX-91 are unchanged. `docs/fx26.md`,
+"What `fixpt eval` and the REPL print"; `CLAUDE_CHOICES.md` 187 to 191.

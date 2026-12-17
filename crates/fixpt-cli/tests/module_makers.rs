@@ -78,6 +78,8 @@ fn on(machine: &str, items: usize) {
     assert!(out.status.success(), "{text}");
     assert!(!text.contains("not in the native convention yet"), "{text}");
     // 1+2+3+4+5, 100, 0+…+8, and one; the last item.
-    let values: Vec<&str> = text.lines().filter(|l| l.contains(" : int")).filter_map(|l| l.split(" : ").next()).collect();
+    // Each the line after its checked type, `: int …`.
+    let lines: Vec<&str> = text.lines().collect();
+    let values: Vec<&str> = lines.windows(2).filter(|w| w[0].starts_with(": int")).map(|w| w[1]).collect();
     assert_eq!(values[values.len() - 2..], ["152", &(items - 1).to_string()[..]], "{text}");
 }

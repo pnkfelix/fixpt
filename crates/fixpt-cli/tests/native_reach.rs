@@ -25,6 +25,13 @@ fn run(name: &str, text: &str) -> (String, String) {
     (String::from_utf8_lossy(&out.stdout).into_owned(), names)
 }
 
+/// Whether `out` shows a value `value`, the line before it its checked
+/// type, starting `: ty`.
+fn shows(out: &str, value: &str, ty: &str) -> bool {
+    let lines: Vec<&str> = out.lines().collect();
+    lines.windows(2).any(|w| w[1] == value && w[0].starts_with(&format!(": {ty}")))
+}
+
 fn has_native(names: &str, prefix: &str) -> bool {
     names.lines().any(|l| l.splitn(3, ' ').nth(2).is_some_and(|n| n.starts_with(&format!("native {prefix}"))))
 }
@@ -35,7 +42,7 @@ fn has_native(names: &str, prefix: &str) -> bool {
 #[test]
 fn a_wide_records_accessor_is_native() {
     let (out, names) = run("wide", include_str!("programs/native-reach/wide-accessor.fx"));
-    assert!(out.contains("8 : int"), "{out}");
+    assert!(shows(&out, "8", "int"), "{out}");
     assert!(!out.contains("not in the native convention"), "{out}");
     assert!(has_native(&names, "big-8"), "no native `big-8`:\n{names}");
 }
@@ -47,7 +54,7 @@ fn a_wide_records_accessor_is_native() {
 #[test]
 fn a_closure_cellular_code_makes_is_native() {
     let (out, names) = run("made", include_str!("programs/native-reach/made-closure.fx"));
-    assert!(out.contains("5000 : int"), "{out}");
+    assert!(shows(&out, "5000", "int"), "{out}");
     assert!(has_native(&names, "adder@"), "no native `adder`:\n{names}");
 }
 
@@ -76,7 +83,7 @@ fn a_wide_closure_is_native() {
     xs.push("x".into());
     let wide = format!("(define wide-sum (subr pure (int) int)\n  (lambda (n) (let* ({a} (f (lambda ((x int)) {}))) (f 1))))\n(wide-sum 10)\n", sum(&xs));
     let (out, names) = run("wide-closure", &wide);
-    assert!(out.contains("1181 : int"), "{out}");
+    assert!(shows(&out, "1181", "int"), "{out}");
     assert!(!out.contains("not in the native convention"), "{out}");
     assert!(has_native(&names, "wide-sum/f@"), "no native closure:\n{names}");
 
@@ -88,7 +95,7 @@ fn a_wide_closure_is_native() {
         sum(&xs)
     );
     let (out, names) = run("far-closure", &far);
-    assert!(out.contains("95941 : int"), "{out}");
+    assert!(shows(&out, "95941", "int"), "{out}");
     assert!(!out.contains("not in the native convention"), "{out}");
     assert!(has_native(&names, "far-sum/g/f@"), "no native closure:\n{names}");
 }

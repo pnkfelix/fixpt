@@ -24,8 +24,9 @@ fn a_variable_is_read_on_every_machine() {
             .output()
             .expect("runs");
         let (out, err) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        let want = r#"("=a b" "=" "unset" "unset" "unset") : "#;
-        assert!(out.lines().last().is_some_and(|l| l.starts_with(want)), "{m}: {out}{err}");
+        let want = r#"("=a b" "=" "unset" "unset" "unset")"#;
+        let lines: Vec<_> = out.lines().collect();
+        assert!(matches!(lines[..], [.., typed, value] if typed.starts_with(": ") && value == want), "{m}: {out}{err}");
     }
 }
 

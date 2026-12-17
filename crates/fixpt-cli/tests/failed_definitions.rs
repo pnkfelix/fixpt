@@ -70,6 +70,7 @@ fn the_repl_refuses_a_failed_definitions_name() {
         assert_eq!(out.status.code(), Some(0), "{m}: {text}");
         let refused = text.matches("`x` is broken, as its definition failed when it ran: define it again to use it").count();
         assert_eq!(refused, 2, "{m}: {text}");
-        assert!(text.contains("9 : int"), "{m}: {text}");
+        let lines: Vec<_> = text.lines().collect();
+        assert!(lines.windows(2).any(|w| w[0].trim_start_matches("fx26> ").starts_with(": int") && w[1] == "9"), "{m}: {text}");
     }
 }

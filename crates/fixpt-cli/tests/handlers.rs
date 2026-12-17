@@ -40,6 +40,7 @@ fn a_deep_handler_resumes_in_its_region() {
     for (m, t) in runs {
         let out = t.join().expect("ran");
         let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert!(text.lines().last().unwrap_or("").starts_with("20 : int"), "{m}: {text}");
+        let lines: Vec<_> = text.lines().collect();
+        assert!(matches!(lines[..], [.., typed, "20"] if typed.starts_with(": int")), "{m}: {text}");
     }
 }

@@ -67,11 +67,13 @@ fn as_said(name: &str, machines: &[&str], slice: Option<u64>) {
 fn as_said_in(dir: &str, name: &str, machines: &[&str], slice: Option<u64>) {
     let path = format!("{}/../fixpt-fx26/tests/programs/{dir}/{name}", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(&path).expect("readable");
-    let want = format!("{} : int", text.lines().next().and_then(|l| l.strip_prefix(";; => ")).expect("says"));
+    let want = text.lines().next().and_then(|l| l.strip_prefix(";; => ")).expect("says");
+    // The value on a line of its own, the line before it its type's.
+    let said = |out: &str| out.lines().collect::<Vec<_>>().windows(2).any(|w| w[0].starts_with(": int ") && w[1] == want);
     let mut wrong = Vec::new();
     for m in machines {
         match run(m, &path, slice, Duration::from_secs(60)) {
-            Some(out) if out.contains(&want) => {}
+            Some(out) if said(&out) => {}
             Some(out) => wrong.push(format!("{m}: {out}")),
             None => wrong.push(format!("{m}: still running after a minute")),
         }

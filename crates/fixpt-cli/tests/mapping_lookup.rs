@@ -39,7 +39,8 @@ fn path(name: &str) -> String {
 }
 
 /// What `fixpt --machine machine eval` of program `NAME` says, each line as
-/// far as its type, and the millions of words it allocated.
+/// far as its type, but the lines of what the check found of an expression,
+/// each before its value; and the millions of words it allocated.
 fn run(machine: &str, name: &str) -> (Vec<String>, f64) {
     run_path(machine, &path(name))
 }
@@ -59,7 +60,7 @@ fn run_path(machine: &str, path: &str) -> (Vec<String>, f64) {
         .and_then(|s| s.rsplit(' ').next())
         .and_then(|n| n.parse().ok())
         .unwrap_or_else(|| panic!("{machine}, {name}: no summary in {text}"));
-    (text.lines().filter(|l| !l.starts_with(';')).map(|l| l.split(" : ").next().unwrap_or(l).to_string()).collect(), words)
+    (text.lines().filter(|l| !l.starts_with(';') && !l.starts_with(": ")).map(|l| l.split(" : ").next().unwrap_or(l).to_string()).collect(), words)
 }
 
 #[test]
@@ -169,8 +170,8 @@ fn walks_on_every_machine() {
         "64",
         "(0 1)",
     ];
-    let changed = ["ms", "mapping-fold", "m", "filled", "", "! evaluation failed: mapping-walk: the mapping changed during the walk"];
-    let nowhere = ["m", "filled", "", "! evaluation failed: mapping-walk: the walk is at no entry"];
+    let changed = ["ms", "mapping-fold", "m", "filled", "! evaluation failed: mapping-walk: the mapping changed during the walk"];
+    let nowhere = ["m", "filled", "! evaluation failed: mapping-walk: the walk is at no entry"];
     let runs: Vec<_> = machines()
         .into_iter()
         .map(|m| {

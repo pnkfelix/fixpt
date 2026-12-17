@@ -32,17 +32,23 @@ fn machines() -> Vec<&'static str> {
 }
 
 /// What `fixpt --machine machine eval` of program `NAME` says, each
-/// line as far as its type.
+/// line as far as its type: a definition's name and its ` :`, an
+/// expression's `:` alone, a value whole.
 fn values(machine: &str, name: &str) -> Vec<String> {
     let path = format!("{}/../fixpt-fx26/tests/programs/{name}", env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(FIXPT).args(["--machine", machine, "eval", &path]).output().expect("fixpt runs");
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    text.lines().map(|l| l.split(" : ").next().unwrap_or(l).to_string()).collect()
+    text.lines()
+        .map(|l| match l.split_once(": ") {
+            Some((name, _)) if name.is_empty() || name.ends_with(' ') => format!("{name}:"),
+            _ => l.to_string(),
+        })
+        .collect()
 }
 
 #[test]
 fn a_typed_match_runs_on_every_machine() {
-    let want = ["d", "none", "((1 2 3) () (1 mul (2 3)) (3) (outer 1 (mul 2 3)) (x) (ok))"];
+    let want = ["d :", "none :", ":", "((1 2 3) () (1 mul (2 3)) (3) (outer 1 (mul 2 3)) (x) (ok))"];
     let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "macros/match-quasi.fx")))).collect();
     for (m, t) in runs {
         assert_eq!(t.join().expect("ran"), want, "{m}");

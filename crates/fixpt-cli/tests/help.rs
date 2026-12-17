@@ -39,6 +39,19 @@ fn repl_with(dialect: Option<&str>, engine: Option<&str>, input: &str) -> String
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
+/// Whether FX-26's REPL shows a value `value`, the line before it, past
+/// the prompts, its checked type, starting `: ty`.
+fn shows(out: &str, value: &str, ty: &str) -> bool {
+    let lines: Vec<&str> = out.lines().collect();
+    lines.windows(2).any(|w| {
+        let mut checked = w[0];
+        while let Some(rest) = checked.strip_prefix("fx26> ") {
+            checked = rest;
+        }
+        w[1] == value && checked.starts_with(&format!(": {ty}"))
+    })
+}
+
 /// `,load FILE` runs a file's forms at the REPL, which then knows what
 /// they define.
 #[test]
@@ -46,14 +59,14 @@ fn load_runs_a_files_forms() {
     let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixpt-fx26/tests/programs/modules/counter.fx");
     let out = repl(Some("fx26"), &format!(",load {file}\n(with counter (value zero))\n,load\n,load no-such-file.fx\n"));
     assert!(out.contains("counter : (moduleof"), "the file's definitions shown: {out}");
-    assert!(out.contains("2 : int"), "and its last form's value: {out}");
-    assert!(out.contains("0 : int"), "and what it defined known after: {out}");
+    assert!(shows(&out, "2", "int"), "and its last form's value: {out}");
+    assert!(shows(&out, "0", "int"), "and what it defined known after: {out}");
     assert!(out.contains("`,load FILE`"), "bare `,load` says how: {out}");
     assert!(out.contains("cannot read `no-such-file.fx`"), "{out}");
 }
 
 /// `,time E` runs E as any form is, and says how long each phase took and
-/// what the heap did, on one line before E's value.
+/// what the heap did, on one line after E's value.
 #[test]
 fn time_reports_each_phase() {
     let defs = "(define* f (subr spin (int) int) (lambda (n) (if (< n 2) n (+ (f (- n 1)) (f (- n 2))))))\n";
@@ -62,7 +75,7 @@ fn time_reports_each_phase() {
     for part in ["check ", " ms, codegen ", " ms, run ", " M words allocated", "collections"] {
         assert!(line.contains(part), "{part:?} in {line:?}");
     }
-    assert!(out.contains("610 : int"), "E's value as well: {out}");
+    assert!(shows(&out, "610", "int"), "E's value as well: {out}");
     assert!(out.contains("`,time E`: run E"), "bare `,time` says how to use it: {out}");
 }
 

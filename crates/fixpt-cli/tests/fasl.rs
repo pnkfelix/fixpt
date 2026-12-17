@@ -20,6 +20,20 @@ fn scratch(name: &str) -> Scratch {
     Scratch::new(&format!("fasl-{name}"))
 }
 
+/// Whether `out`, what `fixpt eval` printed, shows `value` as a form's
+/// value: a line of it, the line before what the check found of the form,
+/// `: ty…`.
+fn shows(out: &str, value: &str, ty: &str) -> bool {
+    let lines: Vec<&str> = out.lines().collect();
+    lines.windows(2).any(|w| w[1] == value && w[0].starts_with(&format!(": {ty}")))
+}
+
+/// Whether `out` ends with `value` shown as a form's value, as `shows` says.
+fn ends_with(out: &str, value: &str, ty: &str) -> bool {
+    let lines: Vec<&str> = out.lines().collect();
+    matches!(lines[..], [.., found, last] if last == value && found.starts_with(&format!(": {ty}")))
+}
+
 /// `fixpt ARGS…` in `dir`, with `envs`: whether it succeeded, its output and
 /// its errors.
 fn fixpt(dir: &Path, args: &[&str], envs: &[(&str, &str)]) -> (bool, String, String) {
@@ -180,7 +194,11 @@ fn a_program_fasl_keeps_its_types_as_one_rep() {
         let (ok, out, err) = fixpt(&dir, &["eval", "prog.fx"], envs);
         // The abbreviation named as a run from source names it.
         let named = out.contains("get-x : (subr pure (pt) int)") && out.contains("same : (poly ((t type)) (subr pure (t) t))");
-        assert!(ok && out.starts_with("5 even\n") && named && err.contains("`prog.fx` is read from `prog.fasl`"), "{envs:?}: {out}{err}");
+        // Each `write-out` what it wrote, after what the check found of it,
+        // a line ended for it, and before its value.
+        let ran: Vec<&str> = out.lines().skip_while(|l| !l.starts_with(": ")).collect();
+        let wrote = matches!(ran[..], [a, "5", "#<sum done>", b, " even", "#<sum done>"] if a.starts_with(": (sumof") && b.starts_with(": (sumof"));
+        assert!(ok && wrote && named && err.contains("`prog.fx` is read from `prog.fasl`"), "{envs:?}: {out}{err}");
     }
 }
 
@@ -262,7 +280,7 @@ fn a_region_made_up_is_one_from_source_or_a_fasl() {
     let main = "(define x (load-module \"other.fx\"))\n(define u (load-module \"user.fx\"))\n(define d (load-module \"dep.fx\"))\n(+ (with u (peek)) (with d (get (extract (g) #:c))))\n";
     std::fs::write(dir.join("main.fx"), main).expect("written");
     let (_, out, err) = fixpt(&dir, &["eval", "main.fx"], &[("FIXPT_NO_FASL", "1")]);
-    assert!(out.contains("10 : int ! (maxeff (read @r.%shared:dep.fx.2) (alloc @r.%shared:dep.fx.2) (read (globals d u)))"), "{out}{err}");
+    assert!(shows(&out, "10", "int ! (maxeff (read @r.%shared:dep.fx.2) (alloc @r.%shared:dep.fx.2) (read (globals d u)))"), "{out}{err}");
     for f in ["other.fx", "dep.fx", "user.fx"] {
         let (ok, fout, ferr) = fixpt(&dir, &["compile-file", f], &[]);
         assert!(ok, "{fout}{ferr}");
@@ -290,7 +308,7 @@ fn a_program_fasl_linked_to_a_global_defined_again_runs_its_source() {
     let (_, out, err) = fixpt(&dir, &["eval", "p.fx"], &[("FIXPT_NO_FASL", "1")]);
     let (_, fout, ferr) = fixpt(&dir, &["eval", "p.fx"], &[("FIXPT_FASL_SAY", "1")]);
     assert!(ferr.contains("`p.fx` is read from `p.fasl`") && ferr.contains("is defined again: `get2` and the definitions after are run from their source"), "{fout}{ferr}");
-    assert!(out.contains("7 : int"), "{out}{err}");
+    assert!(shows(&out, "7", "int"), "{out}{err}");
     assert_eq!(out, fout, "{err}{ferr}");
 }
 
@@ -317,7 +335,7 @@ fn a_fasls_keywords_are_the_loaders() {
     assert!(ok, "{out}{err}");
     for envs in [&[("FIXPT_FASL_SAY", "1")][..], &[("FIXPT_FASL_SAY", "1"), ("FIXPT_IMAGE_COPY", "1")][..]] {
         let (ok, out, err) = fixpt(&dir, &["eval", "main.fx"], envs);
-        assert!(ok && err.contains("`k.fx` is read from `k.fasl`") && out.contains("#t : bool"), "{envs:?}: {out}{err}");
+        assert!(ok && err.contains("`k.fx` is read from `k.fasl`") && shows(&out, "#t", "bool"), "{envs:?}: {out}{err}");
     }
 }
 
@@ -335,7 +353,8 @@ fn a_fasls_utf8_text_is_as_written() {
                 (cons (with m u) (cons (with m b) ((with m g))))\n";
     std::fs::write(dir.join("main.fx"), main).expect("written");
     let (ok, out, err) = fixpt(&dir, &["eval", "main.fx"], &[]);
-    let values = |out: &str| out.contains("(3 4) :") && out.contains("#t : bool") && out.contains("(#utf8\"aéz\" #u8(98 121 255) . #u8(1 105 110 32 99 111 100 101)) :");
+    let values =
+        |out: &str| shows(out, "(3 4)", "") && shows(out, "#t", "bool") && shows(out, "(#utf8\"aéz\" #u8(98 121 255) . #u8(1 105 110 32 99 111 100 101))", "");
     assert!(ok && values(&out), "{out}{err}");
     let (ok, out, err) = fixpt(&dir, &["compile-file", "u.fx"], &[]);
     assert!(ok, "{out}{err}");
@@ -367,21 +386,21 @@ fn a_stale_fasl_is_said_and_its_source_loaded() {
     assert!(ok, "{out}{err}");
     assert!(out.contains("; compiled `lib/a.fx` to `lib/a.fasl`") && out.contains("; compiled `lib/b.fx` to `lib/b.fasl`"), "{out}");
     let (ok, out, err) = fixpt(&dir, &["eval", "main.fx"], &[("FIXPT_FASL_SAY", "1")]);
-    assert!(ok && out.contains("41 : int"), "{out}{err}");
+    assert!(ok && shows(&out, "41", "int"), "{out}{err}");
     assert_eq!(err.lines().filter(|l| l.contains("is read from")).count(), 2, "{err}");
     // `a.fx` changed: both stale, `b`'s as `a` is below it.
     std::fs::write(dir.join("lib/a.fx"), "(define-generative t int #:seal up-t #:unseal down-t)\n(define zero t (up-t 1))\n(define value (subr pure (t) int) (lambda (v) (down-t v)))\n").expect("written");
     let (ok, out, err) = fixpt(&dir, &["eval", "main.fx"], &[]);
-    assert!(ok && out.contains("42 : int"), "{out}{err}");
+    assert!(ok && shows(&out, "42", "int"), "{out}{err}");
     assert!(err.contains("`lib/a.fasl` is stale (its source changed): `lib/a.fx` is loaded from its source"), "{err}");
     assert!(err.contains("`lib/b.fasl` is stale (`a.fx` changed): `lib/b.fx` is loaded from its source"), "{err}");
     // `a` compiled again: `b` still stale, made against the `a` before.
     assert!(fixpt(&dir, &["compile-file", "lib/a.fx"], &[]).0);
     let (_, out, err) = fixpt(&dir, &["eval", "main.fx"], &[]);
-    assert!(out.contains("42 : int") && !err.contains("a.fasl") && err.contains("`lib/b.fasl` is stale (`a.fx` changed)"), "{out}{err}");
+    assert!(shows(&out, "42", "int") && !err.contains("a.fasl") && err.contains("`lib/b.fasl` is stale (`a.fx` changed)"), "{out}{err}");
     // Made for one convention, stale in the other.
     let (_, out, err) = fixpt(&dir, &["--machine", "fx-cells-rsinterp", "eval", "main.fx"], &[]);
-    assert!(out.contains("42 : int") && err.contains("is stale (it is for the "), "{out}{err}");
+    assert!(shows(&out, "42", "int") && err.contains("is stale (it is for the "), "{out}{err}");
 }
 
 #[test]
@@ -395,7 +414,7 @@ fn a_program_compiles_a_file_and_another_machine_reads_its_own() {
     assert!(ok && err.contains("; compiled `lib/b.fx` to `"), "{out}{err}");
     assert!(dir.join("lib/a.fasl").exists() && dir.join("lib/b.fasl").exists());
     let (ok, out, err) = fixpt(&dir, &[&machine[..], &["eval", "main.fx"]].concat(), &[("FIXPT_FASL_SAY", "1")]);
-    assert!(ok && out.contains("41 : int"), "{out}{err}");
+    assert!(ok && shows(&out, "41", "int"), "{out}{err}");
     assert_eq!(err.lines().filter(|l| l.contains("is read from")).count(), 2, "{err}");
 }
 
@@ -473,7 +492,7 @@ fn a_load_of_a_load_is_named_by_its_route() {
     assert!(ok, "{out}{err}");
     assert_eq!(header(), alone);
     let (ok, out, err) = fixpt(&top.join("modules"), &["eval", "load-layers.fx"], &[("FIXPT_FASL_SAY", "1")]);
-    assert!(ok && out.lines().last().is_some_and(|l| l.starts_with("6 : int")) && err.contains("is read from") && !err.contains("stale"), "{out}{err}");
+    assert!(ok && ends_with(&out, "6", "int") && err.contains("is read from") && !err.contains("stale"), "{out}{err}");
 }
 
 /// A chain of module files, each taking those before it as module
@@ -526,7 +545,7 @@ fn a_fasl_whose_load_cannot_be_made_is_refused() {
     let (ok, out, err) = fixpt(&editor, &["eval", "main.fx"], &[]);
     assert!(!ok && err.contains("`buffer.fasl` is not as a build left it (a load it makes cannot be made here") && err.contains("FIXPT_STALE_FASL=source"), "{out}{err}");
     let (ok, out, err) = fixpt(&editor, &["eval", "main.fx"], &[("FIXPT_STALE_FASL", "source")]);
-    assert!(ok && out.lines().last().is_some_and(|l| l.starts_with("8 : int")), "{out}{err}");
+    assert!(ok && ends_with(&out, "8", "int"), "{out}{err}");
     assert!(err.contains("`buffer.fasl` is stale (a load it makes cannot be made here"), "{err}");
 }
 
@@ -606,7 +625,7 @@ fn a_fasl_keeps_native_code_or_with_cellular_its_words_alone() {
         let fasl = String::from_utf8_lossy(&std::fs::read(dir.join("m.fasl")).expect("read")).to_string();
         assert!(fasl.lines().any(|l| l == code), "{code}");
         let (ok, out, err) = fixpt(&dir, &["eval", "p.fx"], &[("FIXPT_FASL_SAY", "1")]);
-        assert!(ok && err.contains("`m.fx` is read from `m.fasl`") && out.contains("16 : int"), "{out}{err}");
+        assert!(ok && err.contains("`m.fx` is read from `m.fasl`") && shows(&out, "16", "int"), "{out}{err}");
     }
 }
 
@@ -651,7 +670,7 @@ fn a_nat_is_an_int_of_a_type_read_from_a_fasl() {
         assert!(ok, "{file}: {out}{err}");
     }
     let (ok, out, err) = fixpt(&dir, &["eval", "a.fx"], &[("FIXPT_FASL_SAY", "1")]);
-    assert!(ok && err.contains("`a.fx` is read from `a.fasl`") && out.contains("4 : int"), "{out}{err}");
+    assert!(ok && err.contains("`a.fx` is read from `a.fasl`") && shows(&out, "4", "int"), "{out}{err}");
     let (ok, out, err) = fixpt(&dir, &["run", "f.fx", "g.fx"], &[("FIXPT_FASL_SAY", "1")]);
     assert!(ok && err.contains("`f.fx` is read from `f.fasl`") && out == "4", "{out}{err}");
 }

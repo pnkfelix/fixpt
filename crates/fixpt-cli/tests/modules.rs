@@ -52,6 +52,29 @@ const MODES: [&[&str]; 11] = [
     &["--machine", "fx-regs-rsjit-nativecc"],
 ];
 
+/// The value `fixpt eval` shows last, its last line, with the line of its
+/// checked type before it, `: T ! E`.
+fn last_shown(out: &str) -> Option<(&str, &str)> {
+    let lines: Vec<&str> = out.lines().filter(|l| !l.is_empty()).collect();
+    match lines[..] {
+        [.., checked, value] if checked.starts_with(": ") => Some((checked, value)),
+        _ => None,
+    }
+}
+
+/// Whether the REPL shows `value` as an expression's, the line before it
+/// its checked type past the prompts, `: T ! E`.
+fn shows(out: &str, value: &str) -> bool {
+    let lines: Vec<&str> = out.lines().collect();
+    lines.windows(2).any(|w| {
+        let mut checked = w[0];
+        while let Some(rest) = checked.strip_prefix("fx26> ") {
+            checked = rest;
+        }
+        w[1] == value && checked.starts_with(": ")
+    })
+}
+
 /// Whether a mode's machine runs here: every one on arm64 and x86_64 (the
 /// stencils where the build made them, `stencils_built`); elsewhere only
 /// those of no machine code.
@@ -121,7 +144,7 @@ fn module_programs_run_alike_in_every_mode() {
                     let file = format!("{p}.fx");
                     let eval: Vec<&str> = mode.iter().copied().chain(["eval", file.as_str()]).collect();
                     match fixpt(&eval, "", &dir()) {
-                        Ok(out) if out.lines().filter(|l| !l.is_empty()).last().is_some_and(|l| l.starts_with(&format!("{want} :"))) => {}
+                        Ok(out) if last_shown(&out).is_some_and(|(_, v)| v == want) => {}
                         got => wrong.push(format!("{p} {mode:?}, eval: {got:?}, want {want}")),
                     }
                     if !AT_THE_REPL.contains(p) {
@@ -129,7 +152,7 @@ fn module_programs_run_alike_in_every_mode() {
                     }
                     let repl: Vec<&str> = ["--dialect", "fx26"].into_iter().chain(mode.iter().copied()).chain(["repl"]).collect();
                     match fixpt(&repl, forms, &dir()) {
-                        Ok(out) if out.contains(&format!(" {want} : ")) => {}
+                        Ok(out) if shows(&out, want) => {}
                         got => wrong.push(format!("{p} {mode:?}, repl: {got:?}, want {want}")),
                     }
                     wrong
@@ -154,6 +177,6 @@ fn a_built_in_load_past_the_modules_length_is_found() {
         let text = format!("{before};{}\n(define c (load-module \"fx26:conditions.fx\"))\n42", "-".repeat(3000));
         let out = Command::new(FIXPT).args(["eval", &text]).output().expect("fixpt runs");
         let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert!(out.status.success() && stdout.contains("42 : int"), "{before:?}: {stdout}{stderr}");
+        assert!(out.status.success() && last_shown(&stdout).is_some_and(|(t, v)| t.starts_with(": int") && v == "42"), "{before:?}: {stdout}{stderr}");
     }
 }
