@@ -1,0 +1,100 @@
+// The fixpt module in a worker (`docs/web.md`), so that a long check or
+// run never stops the page; `fixpt.js` talks to it. One session a worker.
+//
+// From the page: {type: 'start', base, machine} once, then {type: 'eval',
+// id, text} for each entry. To the page: {type: 'progress', text},
+// {type: 'ready', machine, ms} or {type: 'failed', text}; then, for each
+// entry, {type: 'event', id, event} as it happens and {type: 'done', id,
+// status}.
+
+import { instantiate, MemFS } from './fixpt-core.js';
+
+let session = null;
+let current = null;
+const post = (m) => self.postMessage(m);
+
+/** Bytes from `url`, telling progress as they come. */
+async function fetchBytes(url, what) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${what}: ${r.status} ${r.statusText} (${url})`);
+  const total = Number(r.headers.get('content-length')) || 0;
+  if (!r.body || !total) return new Uint8Array(await r.arrayBuffer());
+  const chunks = [];
+  let got = 0, told = 0;
+  for (const reader = r.body.getReader(); ;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    if (got - told > total / 10) { told = got; post({ type: 'progress', text: `${what}: ${Math.round((100 * got) / total)}%` }); }
+  }
+  const all = new Uint8Array(got);
+  let at = 0;
+  for (const c of chunks) { all.set(c, at); at += c.length; }
+  return all;
+}
+
+/** The front end's image kept by an earlier visit that had to make it. */
+const db = () => new Promise((ok, no) => {
+  const r = indexedDB.open('fixpt', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('files');
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+async function kept(path) {
+  try {
+    const d = await db();
+    return await new Promise((ok) => { const r = d.transaction('files').objectStore('files').get(path); r.onsuccess = () => ok(r.result ?? null); r.onerror = () => ok(null); });
+  } catch { return null; }
+}
+async function keep(path, bytes) {
+  try {
+    const d = await db();
+    d.transaction('files', 'readwrite').objectStore('files').put(bytes, path);
+  } catch { /* no storage: made again next time */ }
+}
+
+async function start({ base, machine }) {
+  const t0 = performance.now();
+  const manifest = await (await fetch(new URL('manifest.json', base))).json();
+  post({ type: 'progress', text: 'loading the toolchain' });
+  const wasm = WebAssembly.compileStreaming
+    ? await WebAssembly.compileStreaming(fetch(new URL(manifest.wasm, base))).catch(async () => WebAssembly.compile(await fetchBytes(new URL(manifest.wasm, base), 'the toolchain')))
+    : await WebAssembly.compile(await fetchBytes(new URL(manifest.wasm, base), 'the toolchain'));
+  const fs = new MemFS();
+  const lowered = machine === 'rs-scheme-vm';
+  // The FX-26 front end's image, which every machine but the lowered one
+  // runs: from the distribution, else from an earlier visit, else made
+  // here (half a minute and more), and kept for the next.
+  const missing = [];
+  if (!lowered) {
+    for (const img of manifest.images ?? []) {
+      let bytes = await fetchBytes(new URL(img.url, base), 'the front end').catch(() => null);
+      bytes ??= await kept(img.path);
+      if (bytes) fs.writeFile(img.path, bytes);
+      else missing.push(img.path);
+    }
+    if (missing.length) post({ type: 'progress', text: 'checking and compiling the front end written in FX-26 (once: half a minute or more)' });
+  }
+  session = await instantiate(wasm, {
+    fs,
+    onEvent: (event) => (current !== null ? post({ type: 'event', id: current, event }) : event.kind === 'note' || post({ type: 'progress', text: event.text })),
+  });
+  if (session.start(machine ?? '') !== 0) throw new Error('the session did not start');
+  for (const p of missing) {
+    const made = fs.readFile(p);
+    if (made) await keep(p, made.slice());
+  }
+  post({ type: 'ready', machine: machine || manifest.machines?.[0], ms: performance.now() - t0 });
+}
+
+self.onmessage = async ({ data }) => {
+  if (data.type === 'start') {
+    try { await start(data); } catch (e) { post({ type: 'failed', text: String(e.message ?? e) }); }
+  } else if (data.type === 'eval') {
+    current = data.id;
+    const status = session ? session.eval(data.text) : -1;
+    current = null;
+    post({ type: 'done', id: data.id, status });
+  }
+};

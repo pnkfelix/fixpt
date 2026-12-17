@@ -15,3 +15,4 @@
 # and stale as soon as the file or a file it loads changes
 # (`docs/research/fasl.md`).
 *.fasl
+/target-wasm

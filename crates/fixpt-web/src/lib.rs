@@ -1,0 +1,244 @@
+//! FX-26 for a web page (`docs/web.md`): the toolchain compiled to
+//! WebAssembly (wasm32-wasip1), driven by `web/fixpt.js` in a worker.
+//!
+//! A page asks for a session on one of the machines that need no machine
+//! code (`rs-scheme-vm`, `fx-ast-eval`, `fx-cells-rsinterp`), then gives it
+//! text to run, a REPL entry at a time; definitions persist between
+//! entries, as at the CLI's REPL. What each form does is told as it
+//! happens, one event a line on the standard output (WASI's `fd_write`),
+//! which the worker hands to the page at once: what checking found, before
+//! the form runs; what it printed; its value or why it failed. So a long
+//! run shows its type and effect first, as the CLI does
+//! (`docs/requests/eval-type-and-effect-first.md`).
+//!
+//! An event is a line that starts with U+001E (record separator) and is a
+//! JSON object: `{"kind": K, "text": T}`, K one of `checked`, `printed`,
+//! `value`, `error`, `note`. Any other output (a program writing the
+//! standard output itself) is the program's own, and shown as it is.
+//!
+//! The session and its text live in this module's statics: a page's worker
+//! has one thread, and one session. Text goes in through a buffer the page
+//! writes into ([`exports`]), so that nothing here reads memory it did not
+//! hand out.
+
+use fixpt_engine::Backend;
+use fixpt_fx26::session::{Fx26Session, Outcome, Strategy, Told};
+use fixpt_fx26::{Checker, Top};
+use fixpt_read::FileId;
+use std::cell::RefCell;
+use std::io::Write as _;
+
+pub mod exports;
+
+/// The machines a page may ask for: those that run no machine code. The
+/// first is the default.
+pub const MACHINES: [(&str, Strategy, &str); 3] = [
+    ("fx-cells-rsinterp", Strategy::Cellular, "cellular words by the compiler written in FX-26, interpreted by Rust"),
+    ("rs-scheme-vm", Strategy::Lower, "lowered to Scheme by Rust, run on the bytecode VM"),
+    ("fx-ast-eval", Strategy::Evaluate, "run by the evaluator written in FX-26"),
+];
+
+/// The session, once started.
+pub struct Web {
+    session: Fx26Session,
+    /// Which machine, by name.
+    pub machine: &'static str,
+}
+
+thread_local! {
+    static WEB: RefCell<Option<Web>> = const { RefCell::new(None) };
+}
+
+/// One event, on the standard output: a line of its own, flushed, so that
+/// the page has it before the next form runs.
+pub fn emit(kind: &str, text: &str) {
+    let line = event_line(kind, text);
+    let mut out = std::io::stdout().lock();
+    let _ = out.write_all(line.as_bytes());
+    let _ = out.flush();
+}
+
+/// An event as its line: the separator, the JSON object, a newline.
+pub fn event_line(kind: &str, text: &str) -> String {
+    format!("\u{1e}{{\"kind\":{},\"text\":{}}}\n", json_string(kind), json_string(text))
+}
+
+/// `s` as a JSON string.
+pub fn json_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 || c == '\u{2028}' || c == '\u{2029}' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// What checking found, as the CLI's REPL says it before the value.
+fn report(c: &Checker, top: &Top) -> String {
+    match top {
+        Top::Exp(k) => format!(": {} ! {}", c.show_ty(k.ty), c.show_effect(&k.effect)),
+        Top::Define { name, ty, effect, .. } => format!("{} : {} ! {}", c.interner.name(*name), c.show_ty(*ty), c.show_effect(effect)),
+        Top::DefineRec { bindings, .. } => {
+            bindings.iter().map(|(n, t, _)| format!("{} : {} ! pure", c.interner.name(*n), c.show_ty(*t))).collect::<Vec<_>>().join("\n")
+        }
+        Top::DefineType { name, ty } => format!("{} = {}", c.interner.name(*name), c.show_definition(*ty)),
+        Top::DefineTypeFamily { name } => format!("{}: a type with parameters", c.interner.name(*name)),
+        Top::DefineGenerative { name, .. } => format!("{}: a new type", c.interner.name(*name)),
+        Top::DefineEffect { name, effect } => format!("{} = {}", c.interner.name(*name), c.show_effect(effect)),
+        Top::DefineConvention { name } => format!("{}: the native convention", c.interner.name(*name)),
+    }
+}
+
+/// Whether a definition is a macro's template's check, which the program
+/// does not name: not told, as the CLI does not show it.
+fn shown(c: &Checker, top: &Top) -> bool {
+    !matches!(top, Top::Define { name, .. } if fixpt_fx26::macros::template_check(c.interner.name(*name)))
+}
+
+/// Each form told as it is checked and as it runs, by events.
+#[derive(Default)]
+struct Telling {
+    /// What checking found for the form running now is told.
+    announced: bool,
+}
+
+impl Telling {
+    fn tell(&mut self, c: &Checker, told: Told<'_>) {
+        match told {
+            Told::Checked(top) => {
+                if shown(c, top) {
+                    emit("checked", &report(c, top));
+                }
+                self.announced = true;
+            }
+            Told::Ran(out) => self.ran(c, out),
+        }
+    }
+
+    fn ran(&mut self, c: &Checker, out: &Outcome) {
+        // Told nothing of its check (a definition read from a `.fasl`).
+        if !std::mem::take(&mut self.announced) && shown(c, &out.top) {
+            emit("checked", &report(c, &out.top));
+        }
+        if !out.printed.is_empty() {
+            emit("printed", &out.printed);
+        }
+        match &out.value {
+            Ok(Some(v)) => emit("value", v),
+            Ok(None) => {}
+            Err(e) => emit("error", &format!("evaluation failed: {e}")),
+        }
+    }
+}
+
+/// The machine named `name`, if a page may have it.
+pub fn machine(name: &str) -> Option<(&'static str, Strategy)> {
+    let name = if name.is_empty() { MACHINES[0].0 } else { name };
+    MACHINES.iter().find(|(n, ..)| *n == name).map(|(n, s, _)| (*n, *s))
+}
+
+/// A session on machine `name` (the default if empty), replacing any: as
+/// the CLI starts one (`fixpt-cli`'s `fx26::start`), without native code.
+/// The FX-26 front end's cache is read from the cache directory, which the
+/// page fills (`web/fixpt.js`); if it is not there, the front end is
+/// checked and compiled now, and kept there.
+pub fn start(name: &str) -> Result<&'static str, String> {
+    let (machine, strategy) = machine(name).ok_or_else(|| {
+        let names: Vec<&str> = MACHINES.iter().map(|(n, ..)| *n).collect();
+        format!("no machine `{name}` here: one of {}", names.join(", "))
+    })?;
+    WEB.with(|w| w.borrow_mut().take());
+    let mut s = Fx26Session::with_backend_preloaded_in(Backend::Bytecode, None, false, strategy).map_err(|e| e.to_string())?;
+    s.scheme.runtime_unrooted().run_word = Some(fixpt_engine::cellular::run_word);
+    s.front_end_native = false;
+    s.native_keeping = None;
+    s.scheme.runtime_unrooted().front_end_run_word = Some(fixpt_engine::cellular::run_word);
+    s.front_end_compiled = true;
+    // The front end loaded now, not at the first entry (`read_program`
+    // loads it): a page is told it is ready when it is.
+    s.read_program(FileId(0), "0").map_err(|e| e.message.to_string())?;
+    let telling = std::rc::Rc::new(RefCell::new(Telling::default()));
+    s.told = Some(Box::new(move |c, told| telling.borrow_mut().tell(c, told)));
+    WEB.with(|w| *w.borrow_mut() = Some(Web { session: s, machine }));
+    Ok(machine)
+}
+
+/// Where error `e` is, in `text`, as the CLI says it: `<input>:LINE:COL:`,
+/// then the message.
+fn located(session: &Fx26Session, text: &str, e: &fixpt_fx26::FxError) -> String {
+    if e.span.file == fixpt_fx26::FRONT_END_FILE {
+        return e.message.to_string();
+    }
+    if e.span.file == FileId(0) {
+        let (line, col) = fixpt_fx26::chars::line_col(text, e.span.start as usize);
+        return format!("<input>:{line}:{col}: {}", e.message);
+    }
+    let (n, line, col) = session.place(e.span);
+    format!("{n}:{line}:{col}: {}", e.message)
+}
+
+/// Run `text`'s forms in the session, each told as it goes; whether all
+/// ran. The first that fails to check or run stops the rest, as at the
+/// CLI's REPL.
+pub fn eval(text: &str) -> Result<bool, String> {
+    WEB.with(|w| {
+        let mut w = w.borrow_mut();
+        let web = w.as_mut().ok_or("no session: start one first")?;
+        let s = &mut web.session;
+        let forms = match s.read_program(FileId(0), text) {
+            Ok(f) => f,
+            Err(e) => {
+                emit("error", &format!("read error: {}", located(s, text, &e)));
+                return Ok(false);
+            }
+        };
+        for form in &forms {
+            match s.run_each(form) {
+                Ok(outs) => {
+                    if outs.iter().any(|o| o.value.is_err()) {
+                        return Ok(false);
+                    }
+                }
+                Err(e) => {
+                    emit("error", &located(s, text, &e));
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_strings_escape_what_json_must() {
+        assert_eq!(json_string("a\"b\\c\nd\u{1}"), "\"a\\\"b\\\\c\\nd\\u0001\"");
+        assert_eq!(json_string("λ ✓"), "\"λ ✓\"");
+    }
+
+    #[test]
+    fn events_are_one_line_each() {
+        let line = event_line("value", "1\n2");
+        assert_eq!(line, "\u{1e}{\"kind\":\"value\",\"text\":\"1\\n2\"}\n");
+        assert_eq!(line.matches('\n').count(), 1);
+    }
+
+    #[test]
+    fn machines_by_name() {
+        assert_eq!(machine("").map(|m| m.0), Some("fx-cells-rsinterp"));
+        assert_eq!(machine("rs-scheme-vm").map(|m| m.0), Some("rs-scheme-vm"));
+        assert!(machine("fx-regs-rsjit-nativecc").is_none());
+    }
+}

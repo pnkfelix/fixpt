@@ -18,6 +18,7 @@ members = [
     "crates/fixpt-tools",
     "crates/fixpt-native",
     "crates/fixpt-reps",
+    "crates/fixpt-web",
 ]
 # All but the tools' binaries, which have no tests: so that `cargo run`
 # finds one binary, `fixpt`, and starts the FX-26 REPL. The tools are
@@ -39,6 +40,7 @@ default-members = [
     "crates/fixpt-tidy",
     "crates/fixpt-native",
     "crates/fixpt-reps",
+    "crates/fixpt-web",
 ]
 
 [workspace.package]

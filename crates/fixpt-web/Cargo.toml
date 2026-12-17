@@ -1,0 +1,20 @@
+[package]
+name = "fixpt-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The toolchain for a web page (`docs/web.md`): built for wasm32-wasip1 as a
+# reactor module (`cdylib`), which `web/fixpt.js` instantiates in a worker.
+# The `rlib` is for this crate's tests, on the host.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fixpt-engine = { path = "../fixpt-engine" }
+fixpt-fx26 = { path = "../fixpt-fx26" }
+fixpt-read = { path = "../fixpt-read" }
+fixpt-runtime = { path = "../fixpt-runtime" }
+
+[lints]
+workspace = true
