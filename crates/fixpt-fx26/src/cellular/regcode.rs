@@ -686,6 +686,9 @@ impl Compiler<'_> {
                 !tail || Self::vsubr_list_op(self.name(n)).is_some()
             }
             Exp::Var(_) | Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => false,
+            // `(%identity-of 'd)`, a call-out, as `run_as` runs a described
+            // call.
+            Exp::Materialize { .. } => true,
             // A closure made as the value: its call-out may collect, but
             // nothing is used after it (`r_lambda`); past `REGS` free
             // values, though, they are a call-out's operands, made in a
@@ -971,6 +974,22 @@ impl Compiler<'_> {
             Exp::Quote { datum, .. } => {
                 let v = self.quote_at(x, &datum);
                 g.op("const", &[v]);
+                g.done(tail);
+            }
+            // A value made where it was checked (`TODO.md` §360):
+            // `(%identity-of 'd)`, `d` its datum, noted at it, as stack
+            // code runs it.
+            Exp::Materialize { .. } => {
+                let (_, q) = self.c.facts.shown.get(&x)?;
+                let q = *q;
+                match self.r_standard("%identity-of", 1)? {
+                    Std::Prim(p) => self.r_call_out(g, "prim", p, &[Arg::E(q)], env, te)?,
+                    Std::Pure(p) => {
+                        self.r_exp(g, q, env, te, false)?;
+                        g.op("prim1", &[Value::fixnum(p)]);
+                    }
+                    _ => return self.decline("a materialized value"),
+                }
                 g.done(tail);
             }
             Exp::Unit => {

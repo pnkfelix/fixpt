@@ -628,6 +628,7 @@
           (let ((m (k-sc-member sc s)))
             (if (>= m 0) (k-sc-escape m) #u)))
         (x-const (t v a b abk abkr) #u)
+        (x-materialize (k t a b abk abkr) #u)
         (x-app (f args a b abk abkr)
           (let
            ((to

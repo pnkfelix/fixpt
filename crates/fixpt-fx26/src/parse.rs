@@ -2254,29 +2254,19 @@ impl Checker {
             // …))`, the operand where what it is of is noted; `reify-region`
             // and `reify-type` alike.
             // `(identity-of T)`, how a table compares keys of type `T`
-            // (`TODO.md` §317): `((proj %identity-of T))`, of no operand,
-            // `T`'s description noted at the call where it is checked
-            // (`keys.rs`), which the compilers give it: no program writes
-            // it (§358).
-            "identity-of" => {
-                let [_, t] = items else {
-                    return Err(FxError::at(span, "`(identity-of type)`"));
+            // (`TODO.md` §317), and `(rep-of T)`, how values of type `T`
+            // print (§357): each a value made of `T` where it is checked,
+            // which no program writes (`materialize.rs`, §360).
+            head @ ("identity-of" | "rep-of") => {
+                let (kind, usage) = match head {
+                    "identity-of" => (crate::ast::MatKind::Identity, "`(identity-of type)`"),
+                    _ => (crate::ast::MatKind::Rep, "`(rep-of type)`"),
                 };
-                let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
-                let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "%identity-of"), t.clone()]);
-                self.parse_exp_syn(&Syn::lst(span, vec![proj]))
-            }
-            // `(rep-of T)`, a description of how values of type `T` are
-            // printed (`TODO.md` §357): `((proj %rep-of T))`, of no operand,
-            // the description noted at the call where it is checked
-            // (`shown.rs`), which the compilers give it: no program writes it.
-            "rep-of" => {
                 let [_, t] = items else {
-                    return Err(FxError::at(span, "`(rep-of type)`"));
+                    return Err(FxError::at(span, usage));
                 };
-                let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
-                let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "%rep-of"), t.clone()]);
-                self.parse_exp_syn(&Syn::lst(span, vec![proj]))
+                let ty = self.parse_type_syn(t)?;
+                Ok(self.arena.exp(span, Exp::Materialize { kind, ty }))
             }
             // `(data->bytes T x)` and `(bytes->data T b)`, data of type `T`
             // as bytes and back (`TODO.md` §337, 3): `((proj %data->bytes T)

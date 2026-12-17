@@ -730,16 +730,13 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // Identical values are equal; equal ones (two bignums) may not be
     // identical, so the else branch proves nothing.
     ("eq?", "(poly ((t type)) (subr pure (t t) (bool (then (= 0 1)) (else))))"),
-    // `(identity-of T)` (`TODO.md` §317, §324), read as `((proj
-    // %identity-of T))`, of no operand: the checker notes `T`'s
-    // description, the witness at run time, at the call (`keys.rs`), which
-    // the compilers give it first (`cellular::run_as`), so that no program
-    // writes it (§358); and if a part of `T` is compared by identity, the
-    // call writes that part's region, so that no witness compares frozen
-    // data by identity, whose answers would depend on what the compilers
-    // shared: the one place that is guarded, so that a mapping's
-    // operations need not be.
-    ("%identity-of", "(poly ((k type)) (subr pure () (identity k)))"),
+    // `(identity-of T)` (`TODO.md` §317, §324) is no operation: a value
+    // made of `T` where it is checked (`materialize.rs`, §360), an
+    // `(identity T)`, which nothing else makes; and if a part of `T` is
+    // compared by identity, making it writes that part's region, so that
+    // no witness compares frozen data by identity, whose answers would
+    // depend on what the compilers shared: the one place that is guarded,
+    // so that a mapping's operations need not be.
     // `(place-of @c)`, read as `((proj %place-of @c))` (Kayak's,
     // 2026-12-08): a place's value, the heap's at run time, which may stand
     // for any place, since what is allocated in the heap never ends. The
@@ -1063,13 +1060,10 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // `(write/type d e)`, `d` the description, a constant (`cellular::run_as`).
     ("display", "(poly ((t type)) (subr (io stdout) (t) unit))"),
     ("write", "(poly ((t type)) (subr (io stdout) (t) unit))"),
-    // A rep (`TODO.md` §357): `(rep-of T)`, read as `((proj %rep-of T))`,
-    // a description of `T` its value, which the checker notes at the call
-    // and makes its type `(rep T E)`, `E` the reads of `T`'s regions; run
-    // as `(%identity-of d)`, `d` the description, a constant, which no
-    // program writes. `display/type` and `write/type` print by a rep, as
-    // `display` and `write` run.
-    ("%rep-of", "(poly ((t type)) (subr pure () (rep t pure)))"),
+    // A rep (`TODO.md` §357): `(rep-of T)`, a value made of `T` where it
+    // is checked (`materialize.rs`, §360), a `(rep T E)`, `E` the reads of
+    // `T`'s regions, which nothing else makes. `display/type` and
+    // `write/type` print by a rep, as `display` and `write` run.
     ("display/type", "(poly ((t type) (e effect)) (subr (maxeff (io stdout) e) ((rep t e) t) unit))"),
     ("write/type", "(poly ((t type) (e effect)) (subr (maxeff (io stdout) e) ((rep t e) t) unit))"),
     // `(rep-named s r)` (`TODO.md` §359): `r`, printing `#<s …>` around

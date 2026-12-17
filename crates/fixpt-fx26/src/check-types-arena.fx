@@ -28,7 +28,7 @@
         ds-region cv-held
         ds-eff ds-conv ds-fun x-var x-const x-lambda x-app x-plambda x-letregion x-rlambda x-proj
         x-if x-letrec x-let x-begin x-prompt x-the x-convention x-bloblet x-product x-extract x-sum
-        x-tagcase x-module x-with k-ok k-err k-done st-car st-cdr st-field
+        x-tagcase x-module x-with x-materialize k-ok k-err k-done st-car st-cdr st-field
         (type k-region k-atom
         k-eff k-vsub k-ids k-term k-prop k-props k-binders k-parts k-names k-strings k-conv k-terms
         k-size k-desc k-descs k-ty k-map k-ds kx kxs k-item k-items k-te k-result k-narrows

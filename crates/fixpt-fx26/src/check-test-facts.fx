@@ -599,13 +599,11 @@
                 (else nil))))))
 ;;; ------------------------------------------------------------ identity-of
 
-;; `(identity-of T)` (`TODO.md` §317), read as `((proj %identity-of T))`, call
-;; `x` of no operand: how a table compares keys of type `T`, a description
-;; (`fixpt_runtime::eqtable` says how it is written) noted at the call, which the
-;; compilers give it first (`n-shown`), so that no program writes it (§358); and
-;; the writes of the call, `f`: of each region of a part compared by identity
-;; (`TODO.md` §324), so that no witness compares frozen data so. As Rust's
-;; `keys.rs`, and alike.
+;; How a table compares keys of type `T` (`TODO.md` §317), a description
+;; (`fixpt_runtime::eqtable` says how it is written): made by `(identity-of T)`
+;; (`k-identity-made`), and by the data forms at their calls (`k-identity-of`),
+;; noted where it is made, which the compilers give (`n-shown`), so that no
+;; program writes it (§358, §360). As Rust's `keys.rs`, and alike.
 (define-type k-resolver
   (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z) spin)
         (int int int)
@@ -615,9 +613,7 @@
     (tagcase f
       (x-proj (body ds a b abk abkr)
         (let ((op (k-std-op body)) (n (k-length ds)) (at (k-at-of x)))
-          (cond ((and (= n 1) (string=? op "%identity-of"))
-                 (k-identity-made (car ds) at args resolve a b))
-                ((and (= n 1) (or (string=? op "%data->bytes") (string=? op "%bytes->data")))
+          (cond ((and (= n 1) (or (string=? op "%data->bytes") (string=? op "%bytes->data")))
                  (k-data-made op ds 1 at args resolve a b))
                 ((and (= n 2) (string=? op "%mmap-mapping-file"))
                  (k-data-made op ds 1 at args resolve a b))
@@ -703,22 +699,16 @@
       (else y -1))))
 ;; What a description is derived for, as its refusals name it.
 (define k-key-what (ref string @t) (new "identity-of"))
-;; Of `(proj %identity-of T)`, `d` `T`: its description noted at the call, `at`,
-;; and the writes of each region of a part compared by identity.
-(define k-identity-made (->* (k-desc k-at kxs k-resolver int int) k-eff)
-  (lambda (d at args resolve a b)
-    (tagcase d
-      (dt (t0)
-        (if (not (null? args))
-            (k-fail "`(identity-of type)`" a b)
-            (let* ((t (resolve t0 a b)) (what (set k-key-what "identity-of"))
-                   (p (k-key-desc t t nil nil a b)))
-              (begin
-                (set k-extracts
-                     (cons (product (1 at) (2 (n-shown (extract p 1))))
-                           (get k-extracts)))
-                (k-identity-writes (extract p 3))))))
-      (else y nil))))
+;; `(identity-of T)`, materialized at `x` (`TODO.md` §360), `t` `T`: an `(identity
+;; T)`, its description noted at `x`, and its writes those of each region of a
+;; part compared by identity. As Rust's `synth_materialize`, and alike.
+(define k-identity-made (->* (kx int int int) k-te)
+  (lambda (x t a b)
+    (let* ((what (set k-key-what "identity-of")) (p (k-key-desc t t nil nil a b)))
+      (begin
+        (set k-extracts (cons (product (1 (k-at-of x)) (2 (n-shown (extract p 1))))
+                              (get k-extracts)))
+        (k-te (k-ty-new (ty-named 3 (list (dt t)))) (k-identity-writes (extract p 3)))))))
 (define k-identity-writes (->* (k-key-region) k-eff)
   (lambda (rg)
     (if (null? rg) nil (cons (a-write (extract (car rg) 1)) (k-identity-writes (cdr rg))))))

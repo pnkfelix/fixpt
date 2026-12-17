@@ -129,6 +129,7 @@
         (x-the (t0 e a b abk abkr)
           (if (pair? (k-sealed-members t0)) (k-the-sealed e t0 k-synth k-expect)
               (let ((t (k-resolve-selects t0 a b))) (k-sized e (k-te t (k-check e t))))))
+        (x-materialize (kd t a b abk abkr) (k-materialized x kd (k-resolve-selects t a b) a b))
         (x-convention (c e a b abk abkr)
           (let* ((r (k-synth e)) (t (k-resolve (extract r 1))))
             (tagcase (k-get t)
@@ -298,7 +299,7 @@
           (("cons")
            (let ((r (k-nlist-cons x args expected)))
              (if (null? r) (k-synth-app-plain x f args expected) (car r))))
-          (else (let ((te (k-path-te x (k-sized-of x (k-synth-app-plain x f args expected)))))
+          (else (let ((te (k-path-te x (k-sized x (k-synth-app-plain x f args expected)))))
                   (if (null? w) te (k-te (extract te 1) (k-union w (extract te 2)))))))))))))
   ;; `+` and `-` of naturals: a natural, of a size when both are known. Only what has a type of its
   ;; own is asked for it; anything else is told it is an int, a wrong one named, as for any call.
@@ -611,8 +612,7 @@
               (cond
                ;; `nil` is a `nlist` of no elements, or of some.
                ((and (string=? (symbol->string s) "nil") (>= t 0) (k-std-binding? s t)
-                     (k-may-be-empty? et))
-                nil)
+                     (k-may-be-empty? et)) nil)
                ((and (>= t 0) (tagcase (k-get t) (ty-poly (bs body) #t) (else y #f)))
                 (let ((inst (k-instantiate-against t expected a b)))
                   (begin (k-expect x inst expected) (k-naming-effect s t))))

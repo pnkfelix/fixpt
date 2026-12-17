@@ -106,6 +106,7 @@
               (let ((t (if (k-has-name? bound s) -1 (k-lookup s))))
                 (if (< t 0) rs (k-drop-regions rs (k-regions-in t)))))
             (x-const (t v a b abk abkr) rs)
+            (x-materialize (k t a b abk abkr) rs)
             (x-lambda (ps body a b abk abkr) (k-unseen body (k-param-names ps bound) rs))
             (x-app (f args a b abk abkr) (k-unseen-list args bound (k-unseen f bound rs)))
             (x-plambda (bs body a b abk abkr) (k-unseen body bound rs))

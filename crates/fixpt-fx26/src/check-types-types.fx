@@ -264,7 +264,10 @@
   (x-module (listof (productof (1 int) (2 k-names) (3 int) (4 k-ids) (5 (listof kx acyclic)))
                     acyclic)
             int int int int)
-  (x-with symbol kx int int int int))
+  (x-with symbol kx int int int int)
+  ;; A value made of a type where it is checked (`TODO.md` §360): its kind
+  ;; (`identity`, `rep`) and the type.
+  (x-materialize symbol int int int int int))
 (define-type kxs (listof kx acyclic))
 (define-type k-item (productof (1 int) (2 k-names) (3 int) (4 k-ids) (5 kxs)))
 (define-type k-items (listof k-item acyclic))

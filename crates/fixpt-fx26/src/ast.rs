@@ -904,6 +904,24 @@ pub enum ShapeMember {
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub struct ExpId(pub u32);
 
+/// What a `Materialize` makes (`TODO.md` §360): how keys of its type
+/// compare, an `(identity T)`; how values of it print, a `(rep T E)`.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum MatKind {
+    Identity,
+    Rep,
+}
+
+impl MatKind {
+    /// Its name, as the node is written (`sexp.rs`) and refused.
+    pub fn name(self) -> &'static str {
+        match self {
+            MatKind::Identity => "identity",
+            MatKind::Rep => "rep",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Exp {
     Var(Sym),
@@ -952,6 +970,13 @@ pub enum Exp {
     The { ty: TyId, exp: ExpId },
     /// `(convention C expression)`: the procedure converted to `C`.
     Convention { conv: Conv, exp: ExpId },
+    /// A value made from a type where it is checked, which no program
+    /// writes (`TODO.md` §360): `(identity-of T)` and `(rep-of T)`, read
+    /// as this node of kind `identity` and `rep`. What it is made of, a
+    /// constant, is noted at the node (`NodeFacts::shown`), and every
+    /// machine runs it as that, `(%identity-of 'd)`; its type, which
+    /// nothing else makes, says what it describes.
+    Materialize { kind: MatKind, ty: TyId },
     /// The bloblet forms, which are syntax because a field's index must be
     /// known to know its type.
     Bloblet { op: BlobletOp, args: Vec<ExpId> },

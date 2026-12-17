@@ -133,6 +133,7 @@
         (e-quote (x a b abk abkr)
           (begin (c-lit c (c-quoted x a b abk abkr)) (c-done c tail)))
         (e-unit (a b abk abkr) (begin (c-lit c (wcell-unit)) (c-done c tail)))
+        (e-materialize (kd t a b abk abkr) (c-exp (c-materialized a b abk abkr) e depth c tail))
         (e-lambda (ps body a b abk abkr)
                   (begin (c-lambda ps body e depth c nil nil) (c-done c tail)))
         (e-rlambda (r l a b abk abkr)

@@ -51,6 +51,7 @@
   (lambda (x)
     (tagcase x
       (x-var (s a b abk abkr) a) (x-const (t v a b abk abkr) a) (x-lambda (ps e a b abk abkr) a)
+      (x-materialize (k t a b abk abkr) a)
       (x-app (f xs a b abk abkr) a) (x-plambda (bs e a b abk abkr) a) (x-proj (e ds a b abk abkr) a)
       (x-if (p c d a b abk abkr) a) (x-letrec (bs e a b abk abkr) a) (x-let (bs e a b abk abkr) a)
       (x-begin (xs a b abk abkr) a) (x-prompt (t e h a b abk abkr) a) (x-the (t e a b abk abkr) a)
@@ -65,6 +66,7 @@
   (lambda (x)
     (tagcase x
       (x-var (s a b abk abkr) b) (x-const (t v a b abk abkr) b) (x-lambda (ps e a b abk abkr) b)
+      (x-materialize (k t a b abk abkr) b)
       (x-app (f xs a b abk abkr) b) (x-plambda (bs e a b abk abkr) b) (x-proj (e ds a b abk abkr) b)
       (x-if (p c d a b abk abkr) b) (x-letrec (bs e a b abk abkr) b) (x-let (bs e a b abk abkr) b)
       (x-begin (xs a b abk abkr) b) (x-prompt (t e h a b abk abkr) b) (x-the (t e a b abk abkr) b)
@@ -79,6 +81,7 @@
   (lambda (x)
     (tagcase x
       (x-var (s a b abk abkr) abk) (x-const (t v a b abk abkr) abk)
+      (x-materialize (k t a b abk abkr) abk)
       (x-lambda (ps e a b abk abkr) abk)
       (x-app (f xs a b abk abkr) abk) (x-plambda (bs e a b abk abkr) abk)
       (x-proj (e ds a b abk abkr) abk)
@@ -107,6 +110,7 @@
   (lambda (x)
     (tagcase x
       (x-var (s a b abk abkr) abkr) (x-const (t v a b abk abkr) abkr)
+      (x-materialize (k t a b abk abkr) abkr)
       (x-lambda (ps e a b abk abkr) abkr)
       (x-app (f xs a b abk abkr) abkr) (x-plambda (bs e a b abk abkr) abkr)
       (x-proj (e ds a b abk abkr) abkr)
@@ -199,6 +203,7 @@
       (e-str (v a b abk abkr) a)
       (e-char (v a b abk abkr) a) (e-float (v a b abk abkr) a) (e-sym (v a b abk abkr) a)
       (e-quote (v a b abk abkr) a)
+      (e-materialize (k t a b abk abkr) a)
       (e-unit (a b abk abkr) a)
       (e-lambda (ps x a b abk abkr) a) (e-app (f xs a b abk abkr) a)
       (e-plambda (bs x a b abk abkr) a)
@@ -218,6 +223,7 @@
       (e-str (v a b abk abkr) b)
       (e-char (v a b abk abkr) b) (e-float (v a b abk abkr) b) (e-sym (v a b abk abkr) b)
       (e-quote (v a b abk abkr) b)
+      (e-materialize (k t a b abk abkr) b)
       (e-unit (a b abk abkr) b)
       (e-lambda (ps x a b abk abkr) b) (e-app (f xs a b abk abkr) b)
       (e-plambda (bs x a b abk abkr) b)
@@ -237,6 +243,7 @@
       (e-str (v a b abk abkr) abk) (e-char (v a b abk abkr) abk) (e-float (v a b abk abkr) abk)
       (e-sym (v a b abk abkr) abk)
       (e-quote (v a b abk abkr) abk) (e-unit (a b abk abkr) abk)
+      (e-materialize (k t a b abk abkr) abk)
       (e-lambda (ps x a b abk abkr) abk)
       (e-app (f xs a b abk abkr) abk) (e-plambda (bs x a b abk abkr) abk)
       (e-proj (x ds a b abk abkr) abk)
@@ -281,6 +288,7 @@
       (e-str (v a b abk abkr) abkr) (e-char (v a b abk abkr) abkr) (e-float (v a b abk abkr) abkr)
       (e-sym (v a b abk abkr) abkr)
       (e-quote (v a b abk abkr) abkr) (e-unit (a b abk abkr) abkr)
+      (e-materialize (k t a b abk abkr) abkr)
       (e-lambda (ps x a b abk abkr) abkr)
       (e-app (f xs a b abk abkr) abkr) (e-plambda (bs x a b abk abkr) abkr)
       (e-proj (x ds a b abk abkr) abkr)
@@ -835,6 +843,7 @@
       (tagcase x
         (x-var (s a b abk abkr) (k-note s bound out))
         (x-const (t v a b abk abkr) out)
+        (x-materialize (k t a b abk abkr) out)
         (x-lambda (ps body a b abk abkr) (k-free-in body (k-param-names ps bound) ls out))
         (x-app (f args a b abk abkr) (k-free-list args bound ls (k-free-in f bound ls out)))
         (x-plambda (bs body a b abk abkr) (k-free-in body bound ls out))

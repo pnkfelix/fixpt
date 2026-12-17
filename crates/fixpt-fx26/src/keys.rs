@@ -93,17 +93,14 @@ pub(crate) const STORE_USAGE: [&str; 4] = [
 ];
 
 impl Checker {
-    /// A call `e` of `(proj %identity-of T)`, as `(identity-of T)` is
-    /// read, of no operand: `T`'s description noted at the call
-    /// (`NodeFacts::shown`), which the compilers give it first
+    /// A call `e` of a data form, `(data->bytes T x)` read as `((proj
+    /// %data->bytes T) x)` and the rest: `T`'s data description noted at
+    /// the call (`NodeFacts::shown`), which the compilers give it first
     /// (`cellular::run_as`), so that no program writes it (`TODO.md` §358);
-    /// and the regions of the parts compared by identity, which the call
-    /// writes (§324), so that a witness never compares frozen data by
-    /// identity: where such a region is a variable, whatever instantiates
-    /// it `const` writes frozen data, and is refused. The data forms
-    /// alike, their description data's. `fun` and `args` are the call's;
-    /// none, if it is no such call. And the types the `proj` gives, which
-    /// begin the call's instantiation (`described_inst`).
+    /// none of its parts compared by identity, so no regions written.
+    /// `fun` and `args` are the call's; none, if it is no such call. And
+    /// the types the `proj` gives, which begin the call's instantiation
+    /// (`described_inst`).
     pub(crate) fn identity_of_call(&mut self, e: ExpId, fun: ExpId, args: &[ExpId]) -> R<(Vec<Region>, Vec<TyId>)> {
         let span = self.arena.span_of(fun);
         let none = || Ok((Vec::new(), Vec::new()));
@@ -116,7 +113,6 @@ impl Checker {
         // Each: its name, whether its description is data's, its shape, how
         // many types and operands it has.
         let (what, data, usage, types, operands) = match name.as_deref() {
-            Some("%identity-of") => ("identity-of", false, "`(identity-of type)`", 1, 0),
             Some("%data->bytes") => ("data->bytes", true, "`(data->bytes type value)`", 1, 1),
             Some("%bytes->data") => ("bytes->data", true, "`(bytes->data type bytes)`", 1, 1),
             Some("%mmap-mapping-file") => ("mmap-mapping-file", true, "`(mmap-mapping-file key-type value-type path)`", 2, 1),
@@ -155,6 +151,19 @@ impl Checker {
         // made anew (`described_inst`).
         self.facts.insts.remove(&e);
         Ok((walk.regions, ts))
+    }
+
+    /// `(identity-of T)`, materialized at `e` (`materialize.rs`): `t`'s
+    /// description noted at it, and the regions of the parts compared by
+    /// identity, which making it writes (§324), so that a witness never
+    /// compares frozen data by identity: where such a region is a
+    /// variable, whatever instantiates it `const` writes frozen data, and
+    /// is refused.
+    pub(crate) fn identity_desc(&mut self, e: ExpId, t: TyId, span: Span) -> R<Vec<Region>> {
+        let mut walk = Walk { inside: Vec::new(), regions: Vec::new(), what: "identity-of", data: false };
+        let d = self.key_desc(t, t, &mut walk, span)?;
+        self.note_keys(e, &d, span);
+        Ok(walk.regions)
     }
 
     /// A described call `e` whose `proj` gave `ts`: its instantiation, for

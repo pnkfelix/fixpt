@@ -12254,7 +12254,26 @@ round: the checker's kinds. The expander's (quoted syntax and the like): to
 do, fitting the same fact and rule. `reify-…`: a materialized part with
 its run-time evidence, if it fits. Steps: within, first (one form, one fact,
 the hidden calls as sugar, no change to the language); then `(materialize
-KIND T…)` written by programs once the kinds settle. Not started.
+KIND T…)` written by programs once the kinds settle.
+
+Step 1, the user's "Go ahead" (2026-12-17), the design agreed: one node,
+not a reserved call; one fact keyed by it; one rule on every machine;
+the hidden operations protected by their types (taking an `(identity T)`
+or a `(rep T E)` as an ordinary operand), not by a list of names. In four
+commits, each through the release suite:
+
+1. Done: the node, its fact and its rule, for `identity-of` and `rep-of`.
+   `Exp::Materialize { kind, ty }` (`MatKind`), FX-26's `e-materialize`
+   and `x-materialize`; `materialize.rs` and `k-materialized`; run as
+   `(%identity-of 'd)` everywhere, register code included, the verifier
+   taking the cell at the node's type (`%materialize`). `%identity-of`
+   and `%rep-of` name nothing now (`CLAUDE_CHOICES.md` 197–200).
+2. `display` and `write` as `display/type` on a `rep` node.
+3. `eqv?` and the data and mapping file forms, each given an `identity`
+   node as an ordinary operand, its type filled in at the call.
+4. The old machinery removed: `DESCRIBED`, `run_as`'s described branch,
+   `described_inst`, the second-class names, `c-described?`,
+   `ev-described?`.
 
 ## 361. A `listof` where a recursive union of `nil` and pairs is expected (found 2026-12-16, §359; the user's "Yes") — Done: a mistaken finding; the refusal says why now
 

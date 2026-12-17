@@ -131,7 +131,11 @@
             int int int int)
   ;; `(with module body …)`: the body, with the module's values in scope;
   ;; what the expander relied on of the module (`relied`).
-  (e-with symbol exp int int int int relied))
+  (e-with symbol exp int int int int relied)
+  ;; A value made of a type where it is checked, which no program writes
+  ;; (`TODO.md` §360): `(identity-of T)` of kind `identity`, `(rep-of T)` of
+  ;; `rep`; its datum noted at it, which every machine runs it as.
+  (e-materialize symbol syn int int int int))
 
 ;; A top-level form. A definition's type is a list of none or one; a
 ;; `define*`'s, of it and the `define*`.

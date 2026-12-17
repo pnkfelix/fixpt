@@ -1223,3 +1223,30 @@ Decided without asking:
 196. **§361 closed as mistaken, not built**: `list` checked as its conses
     against what is expected, or typed with a lower bound, offered; the
     user chose the message.
+
+## `materialize`, step 1 (TODO.md §360; the user's "Go ahead", 2026-12-17)
+
+197. **A node of its own, `Exp::Materialize { kind, ty }` and FX-26's
+    `e-materialize` / `x-materialize`, not a call of a reserved name**:
+    what a node is made of and what it runs as are then the node's, and no
+    compiler finds them by an operator's name. Its fact is
+    `NodeFacts::shown` (`n-shown`) keyed by the node, as before by the
+    call. Its kind a symbol in FX-26 (`identity`, `rep`) and `MatKind` in
+    Rust; a kind's datum, type and refusals are `materialize.rs`'s, which
+    calls `keys.rs` and `shown.rs`; `k-materialized` the same in FX-26.
+198. **Run as `(%identity-of 'd)` on every machine, register code
+    included**, though `%fx26-identity-of` gives its operand as it is: the
+    verifier takes the cell at the node's type (op `%materialize`,
+    `note_op`), and the Rust and FX-26 compilers must make the same code;
+    a call-out in register code, as the call it replaces was.
+199. **`%identity-of` and `%rep-of` lose their standard types**: with the
+    node the only way to make an `(identity T)` or a `(rep T E)`, a
+    program naming them would make one of no datum (found by
+    `described-proj.fx`: "`%fx26-identity-of` got 0 argument(s)"). Both
+    now name nothing; the compilers keep `%identity-of` only as the
+    runtime primitive's name. The test programs that wrote `((proj
+    %identity-of int))` say `(identity-of int)`, and the forged ones are
+    refused as unbound.
+200. **The FX-26 compiler's `c-room` counts the node as a leaf** while
+    Rust's `room` gives it no room (its fact): as before for the call it
+    replaces, where the two also differed and made the same code.

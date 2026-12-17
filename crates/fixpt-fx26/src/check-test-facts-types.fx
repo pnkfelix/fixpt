@@ -57,6 +57,11 @@
                                      (int int int)
                                      int))
                        k-eff))
+            (val k-identity-made
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
+                               spin)
+                       (kx int int int)
+                       k-te))
             (val k-generative-via-rep
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
                                spin)

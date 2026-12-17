@@ -3139,8 +3139,9 @@ impl Verifier<'_> {
                             // A `tagcase` on a lookup reads the entry, taken
                             // here as the sum (`TODO.md` §324).
                             | ("mapping-lookup", "%fx26-mapping-entry")
-                            // `(rep-of T)`: its description (`op_type`).
-                            | ("%rep-of", "%fx26-identity-of")
+                            // A value materialized (`TODO.md` §360): its
+                            // datum (`op_type`).
+                            | ("%rep-of" | "%materialize", "%fx26-identity-of")
                     );
                 if !runs {
                     self.out.failed.push(format!("{at}: said to run `{op}`, and runs {pname}"));
@@ -4016,7 +4017,9 @@ impl Verifier<'_> {
                 params.insert(0, self.c.standard_datum()?);
                 return Some((params, result, effect));
             }
-            ("%rep-of", [crate::ast::D::Type(t)]) => {
+            // A value materialized (`TODO.md` §360): of its datum, at the
+            // type it was made at, which only the checker makes.
+            ("%rep-of" | "%materialize", [crate::ast::D::Type(t)]) => {
                 return Some((vec![self.c.standard_datum()?], *t, Effect::pure()));
             }
             _ => {}

@@ -785,7 +785,7 @@ impl<'a> Compiler<'a> {
                 }
                 self.free(scrutinee, bound, acc);
             }
-            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => {}
+            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Materialize { .. } | Exp::Unit => {}
         }
     }
 
@@ -990,6 +990,15 @@ impl<'a> Compiler<'a> {
             Exp::Quote { datum, .. } => {
                 let v = self.quote_at(x, &datum);
                 self.lit(code, v);
+                self.done(code, tail);
+            }
+            // A value made where it was checked (`TODO.md` §360): its
+            // datum, noted at it, as `%identity-of` gives it, which the
+            // verifier takes at the node's type (`note_op`).
+            Exp::Materialize { .. } => {
+                let (_, q) = self.c.facts.shown.get(&x).ok_or("a materialized value with nothing noted")?;
+                let q = *q;
+                self.standard(x, "%identity-of", &[q], e, depth, code)?;
                 self.done(code, tail);
             }
             Exp::Unit => {
@@ -1664,7 +1673,7 @@ impl<'a> Compiler<'a> {
                 let n = all(&arms.iter().map(|a| a.body).collect::<Vec<_>>(), self.room(scrutinee, n, withs));
                 all(&els.map(|(_, b)| b).into_iter().collect::<Vec<_>>(), n)
             }
-            Exp::Var(_) | Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => n,
+            Exp::Var(_) | Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Materialize { .. } | Exp::Unit => n,
         }
     }
 
@@ -1709,7 +1718,7 @@ impl<'a> Compiler<'a> {
                     && els.is_none_or(|(y, b)| y != p && y != f && self.call_only(b, p, f, k, n, arity))
             }
             Exp::Lambda { .. } | Exp::RLambda { .. } | Exp::Letrec { .. } | Exp::Prompt { .. } => false,
-            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => true,
+            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Materialize { .. } | Exp::Unit => true,
         }
     }
 
@@ -1750,7 +1759,7 @@ impl<'a> Compiler<'a> {
                     && arms.iter().all(|a| a.names().contains(&f) || self.called_only(a.body, f, n))
                     && els.is_none_or(|(y, b)| y == f || self.called_only(b, f, n))
             }
-            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => true,
+            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Materialize { .. } | Exp::Unit => true,
         }
     }
 
@@ -1925,7 +1934,7 @@ impl<'a> Compiler<'a> {
                     && arms.iter().all(|a| a.names().contains(&f) || self.loops_only(a.body, f, n, tail))
                     && els.is_none_or(|(y, b)| y == f || self.loops_only(b, f, n, tail))
             }
-            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => true,
+            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Materialize { .. } | Exp::Unit => true,
         }
     }
 
@@ -2572,12 +2581,10 @@ impl<'a> Compiler<'a> {
             let own = self.c.interner.get(name).and_then(|s| self.c.standard_type(s)).is_some_and(|t| self.c.binders_of(t).0.is_empty());
             let inst = if own { Vec::new() } else { self.c.facts.insts.get(&x).cloned().unwrap_or_default() };
             let inst = self.eqv_run_inst(x, name).unwrap_or(inst);
-            // `(rep-of T)`, run as `%identity-of` (`run_as`): said as
-            // checked, `%rep-of` at its type `(rep T E)`, which an
-            // `(identity-of T)`'s, an `identity`, is not.
-            let rep = |t: crate::ast::TyId| matches!(self.c.arena.get(self.c.arena.resolve(t)), crate::ast::Ty::Named { which: crate::check::REP_INDEX, .. });
-            let (name, inst) = match self.c.facts.types.get(&x) {
-                Some(&t) if name == "%identity-of" && rep(t) => ("%rep-of", vec![crate::ast::D::Type(t)]),
+            // A value materialized (`TODO.md` §360), run as `%identity-of`
+            // on its datum: said as made, at the node's type.
+            let (name, inst) = match (self.exp_at(x), self.c.facts.types.get(&x)) {
+                (Exp::Materialize { .. }, Some(&t)) => ("%materialize", vec![crate::ast::D::Type(t)]),
                 _ => (name, inst),
             };
             self.ops.push((name.to_string(), inst));

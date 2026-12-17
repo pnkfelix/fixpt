@@ -142,36 +142,22 @@
                    (cons (product (1 (k-at-of x)) (2 (n-shown (extract p 1)))) (get k-extracts)))
               (k-shown-reads (get k-shown-read))))
           nil))))
-;; `te`, call `x`'s type and effect, as `k-sized` makes them; and, of `(rep-of
-;; T)`, read `((proj %rep-of T))`, of no operand: `T`'s description noted at the
-;; call (`n-shown`), which the compilers give it, so that no program writes it;
-;; its type `(rep T E)`, `E` the reads printing through it does. As Rust's
-;; `rep_of_call`, and alike.
-(define k-sized-of (->* (kx k-te) k-te)
-  (lambda (x te) (k-rep-typed x (k-sized x te))))
+;; A value made of type `t` where it is checked, `x`, of kind `kd` (`TODO.md`
+;; §360): an identity (`k-identity-made`) or a rep. As Rust's `synth_materialize`.
+(define k-materialized (->* (kx symbol int int int) k-te)
+  (lambda (x kd t a b) (if (symbol=? kd 'rep) (k-rep-made x t) (k-identity-made x t a b))))
+;; `(rep-of T)`, materialized at `x` (`TODO.md` §360), `t` `T`: how values of it
+;; print, noted at `x` (`n-shown`), which every machine runs it as; its type `(rep T
+;; E)`, `E` the reads printing through it does. As Rust's `synth_materialize`.
 (define k-rep-gen int 29)
-(define k-rep-typed (->* (kx k-te) k-te)
-  (lambda (x te)
-    (tagcase x
-      (x-app (f args a b abk abkr)
-        (tagcase f
-          (x-proj (body ds c d cdk cdkr)
-            (if (and (string=? (k-std-op body) "%rep-of") (= (k-length ds) 1) (null? args))
-                ;; `T` as the call is instantiated, `(rep T pure)` its type so far.
-                (tagcase (k-get (k-resolve (extract te 1)))
-                  (ty-named (g gs)
-                    (let* ((t (tagcase (car gs) (dt (u) u) (else y (k-fail "`(rep-of type)`" a b))))
-                           (p (begin (set k-shown-read nil) (k-shown t nil)))
-                           (e (k-shown-reads (get k-shown-read))))
-                      (begin
-                        (set k-extracts (cons (product (1 (k-at-of x)) (2 (n-shown (extract p 1))))
-                                              (get k-extracts)))
-                        (k-te (k-ty-new (ty-named k-rep-gen (list (dt t) (de e))))
-                              (extract te 2)))))
-                  (else y te))
-                te))
-          (else y te)))
-      (else y te))))
+(define k-rep-made (->* (kx int) k-te)
+  (lambda (x t)
+    (let* ((p (begin (set k-shown-read nil) (k-shown t nil)))
+           (e (k-shown-reads (get k-shown-read))))
+      (begin
+        (set k-extracts
+             (cons (product (1 (k-at-of x)) (2 (n-shown (extract p 1)))) (get k-extracts)))
+        (k-te (k-ty-new (ty-named k-rep-gen (list (dt t) (de e)))) nil)))))
 ;; The regions a description's walk reads, each a read.
 (define k-shown-read (ref k-regions @t) (new nil))
 (define k-shown-reads (->* (k-regions) k-eff)

@@ -114,7 +114,7 @@ fn descriptions_are_the_checkers_on_every_machine() {
         assert_eq!(t.join().expect("ran"), want, "{m}");
     }
     let forged = [
-        ("identity-of-forged.fx", "5:52: `(identity-of type)`"),
+        ("identity-of-forged.fx", "5:58: unbound variable `%identity-of`"),
         ("eqv-forged.fx", "5:1: expected 2 argument(s), got 3"),
         ("data-forged.fx", "5:2: `(data->bytes type value)`"),
     ];

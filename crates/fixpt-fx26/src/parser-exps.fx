@@ -27,7 +27,7 @@
         import? expand-import e-var e-int e-bool e-str e-char e-float e-sym e-quote e-unit e-lambda
         e-app e-plambda e-proj e-if e-letrec e-let e-begin e-prompt e-letregion e-rlambda e-the
         kw-sum e-convention e-bloblet e-product e-extract e-sum e-tagcase e-module e-with rl-none
-        rl-unknown rl-names t-define
+        rl-unknown rl-names t-define e-materialize
         t-exp p-ok p-err sym-true sym-false sym-unit at-least vlambda-usage stage-usage parse-vparam
         region-form? confirm-length-k bloblet-form? syn-string? syn-string parse-params freeze-pair
         region-kind region-name-error one-let call-tmp standard-ref field-index bloblet-untagged?
@@ -270,13 +270,15 @@
         ((eqv?) (begin (arity items 3 "`(eqv? a b)`" a b)
                        (e-app (e-var '%eqv? a b 0 0)
                               (list (parse-nth items 1) (parse-nth items 2)) a b 0 0)))
-        ((rep-of) (begin (arity items 2 "`(rep-of type)`" a b) ; `((proj %rep-of T))`, §357
-                         (e-app (e-proj (e-var '%rep-of a b 0 0) (keep (cdr items)) a b 0 0)
-                                nil a b 0 0)))
+        ;; `(identity-of T)`, `(rep-of T)`: made of `T` where checked (§360), as `parse.rs`.
+        ((identity-of rep-of)
+         (let ((rep? (symbol=? head 'rep-of)))
+           (begin (arity items 2 (if rep? "`(rep-of type)`" "`(identity-of type)`") a b)
+                  (e-materialize (if rep? 'rep 'identity) (nth items 1) a b 0 0))))
         ;; A type's description noted at the call (`TODO.md` §358), as `parse.rs`:
-        ;; `(identity-of T)` is `((proj %identity-of T))`, `(data->bytes T x)`
-        ;; `((proj %data->bytes T) x)`, `(mmap-mapping-file K V p)` of two types.
-        ((identity-of data->bytes bytes->data mapping->file mmap-mapping-file mmap-mapping-store
+        ;; `(data->bytes T x)` is `((proj %data->bytes T) x)`, `(mmap-mapping-file K V p)`
+        ;; of two types.
+        ((data->bytes bytes->data mapping->file mmap-mapping-file mmap-mapping-store
           mapping-store-add! mapping-store-merge! mapping-store-commit!)
          (let ((t (desc-form-types head)))
            (begin (arity items (desc-form-arity head) (desc-form-usage head) a b)

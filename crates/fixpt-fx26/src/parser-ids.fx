@@ -21,7 +21,7 @@
 (import parser-types e-var e-int e-bool e-str e-char e-float e-sym e-quote e-unit e-lambda e-app
         e-plambda e-proj e-if e-letrec e-let e-begin e-prompt e-letregion e-rlambda e-the
         e-convention e-bloblet e-product e-extract e-sum e-tagcase e-module e-with t-define
-        t-define-rec t-exp
+        t-define-rec t-exp e-materialize
         (type exp top exp-list let-list letrec-list arm-list mod-items top-list keys given))
 (define readings ((proj (load-module "fx26:readings.fx") rs re rm rc)))
 (import readings fold1 read-again-reading)
@@ -149,6 +149,9 @@
         (e-unit (a b k kr)
                 (let ((n (next-kth t a b)))
                      (if (and (= n k) (= reading kr)) x (e-unit a b n reading))))
+        (e-materialize (kd ty a b k kr)
+          (let ((n (next-kth t a b)))
+            (if (and (= n k) (= reading kr)) x (e-materialize kd ty a b n reading))))
         (e-lambda (ps body a b k kr)
           (let* ((n (next-kth t a b)) (body2 (number-exp t body)))
             (if (and (= n k) (= reading kr) (eq? body body2)) x (e-lambda ps body2 a b n reading))))

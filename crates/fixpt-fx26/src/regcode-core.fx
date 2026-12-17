@@ -73,6 +73,7 @@
         (e-sym (s a b abk abkr) (r-const-value g (wcell-symbol s) tail))
         (e-quote (x a b abk abkr) (r-const-value g (c-quoted x a b abk abkr) tail))
         (e-unit (a b abk abkr) (r-const-value g (wcell-unit) tail))
+        (e-materialize (kd t a b abk abkr) (r-exp g (c-materialized a b abk abkr) env te tail))
         (e-plambda (d body a b abk abkr) (r-exp g body env te tail))
         (e-proj (body ds a b abk abkr) (r-exp g body env te tail))
         (e-the (d body a b abk abkr) (r-exp g body env te tail))
@@ -332,8 +333,7 @@
                        ;; Copied, unless the checker found it at `acyclic`.
                        (if copy
                            (begin (r-opnn g rop-prim (runtime-primitive "%fx26-list-copy") 1)
-                                  (r-opn g rop-setreg 1))
-                           #u)
+                                  (r-opn g rop-setreg 1)) #u)
                        (r-opn g rop-stack s) (r-invoke g 1 tail rconv-fx)))
               (r-restore g regs slots))))))
   ;; A call: the arguments into REG1…REGn, the procedure in RESULT.

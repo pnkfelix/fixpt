@@ -97,10 +97,10 @@
                                spin)
                        (k-parts kx)
                        void))
-            (val k-sized-of
+            (val k-materialized
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
                                spin)
-                       (kx k-te)
+                       (kx symbol int int int)
                        k-te))
             (val k-note-call
                  (subr (maxeff (alloc @t)

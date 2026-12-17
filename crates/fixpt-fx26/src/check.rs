@@ -177,6 +177,7 @@ pub const LISTENER: &str = "listener int";
 /// `t`, so that a rep says exactly what it describes; covariant in `e`.
 pub const REP: &str = "(rep (t type) (e effect +)) (mu d (oneof int symbol nil (pairof d d acyclic)))";
 pub(crate) const REP_INDEX: u32 = 29;
+pub(crate) const IDENTITY_INDEX: u32 = 3;
 /// A suffix ref (`TODO.md` §77), generative type 5: a pointer to a flat `f`
 /// in the suffix of a bloblet of type `b`, its owner, which it keeps alive.
 /// To safety's analyses it is its owner (its regions, its storage); `b`
@@ -3372,6 +3373,7 @@ impl Checker {
             Exp::Float(_) => Ok((self.f64_, Effect::pure())),
             Exp::Symbol(_) => Ok((self.symbol, Effect::pure())),
             Exp::Quote { ty, .. } => Ok((ty, Effect::pure())),
+            Exp::Materialize { kind, ty } => self.synth_materialize(e, kind, ty),
             Exp::Unit => Ok((self.unit, Effect::pure())),
             Exp::Lambda { .. } => self.synth_lambda(e, None),
             Exp::RLambda { region, lambda } => self.synth_rlambda(e, region, lambda, None),
@@ -4035,7 +4037,7 @@ impl Checker {
                     out.push(s);
                 }
             }
-            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => {}
+            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Materialize { .. } | Exp::Unit => {}
             Exp::Lambda { params, body } => {
                 let depth = bound.len();
                 bound.extend(params.iter().map(|(n, _)| *n));

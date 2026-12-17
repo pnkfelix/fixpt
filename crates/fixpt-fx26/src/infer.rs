@@ -1002,13 +1002,10 @@ impl Checker {
     /// polymorphic. `expected` is the type the application should have, when
     /// that is known; it helps solve the operator's binders.
     pub(crate) fn synth_app(&mut self, e: ExpId, fun: ExpId, args: &[ExpId], expected: Option<TyId>) -> R<(TyId, Effect)> {
-        // `(identity-of T)`: `T`'s description noted at the call, and a
-        // write of each region of a part compared by identity (`keys.rs`).
+        // The data forms: `T`'s description noted at the call (`keys.rs`).
         let (writes, given) = self.identity_of_call(e, fun, args)?;
         let (t, eff) = self.synth_app_split(e, fun, args, expected)?;
         self.described_inst(e, given);
-        // `(rep-of T)`: a `(rep T E)` (`shown.rs`).
-        let t = self.rep_of_call(e, fun, args)?.unwrap_or(t);
         let eff = if writes.is_empty() {
             eff
         } else {
@@ -1811,7 +1808,7 @@ impl Checker {
             Exp::If { test, then, els } => all(vec![test, then, els]),
             Exp::Begin(items) | Exp::Bloblet { args: items, .. } => all(items),
             Exp::Product(fields) => all(fields.into_iter().map(|(_, x)| x).collect()),
-            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => true,
+            Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Materialize { .. } | Exp::Unit => true,
         }
     }
 

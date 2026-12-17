@@ -249,6 +249,7 @@
       (tagcase x
         (x-var (s a b abk abkr) (not (symbol=? s k)))
         (x-const (t v a b abk abkr) #t)
+        (x-materialize (k t a b abk abkr) #t)
         (x-app (f args a b abk abkr)
           (and (or (tagcase f (x-var (s fa fb fafbk fafbkr) (symbol=? s k)) (else y #f))
                    (k-only-called? f k))

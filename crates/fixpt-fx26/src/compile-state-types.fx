@@ -98,6 +98,8 @@
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
                        (string exps int int int int)
                        exps))
+            (val c-materialized
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (int int int int) exp))
             (val c-shown-ran?
                  (subr (maxeff (read @globals) (read @k) spin) (string exps int int int int) bool))
             (val c-run-args-of

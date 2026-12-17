@@ -414,6 +414,7 @@
         (e-sym (s a b abk abkr) s)
         (e-quote (v a b abk abkr) (ev-intern (ev-quoted v a b abk abkr)))
         (e-unit (a b abk abkr) the-unit)
+        (e-materialize (kd t a b k kr) (ev-datum-val (car (ev-shown-in (get ev-facts) a b k kr))))
         ;; A closure: the host's procedure of its arguments.
         (e-lambda (ps body a b abk abkr) (lambda ((xs vals)) (eval body (bind ps xs e))))
         (e-app (f args a b abk abkr)
@@ -926,7 +927,6 @@
              ;; By a rep, its value the description (`TODO.md` §357).
              (prim! 'display/type (lambda (xs) (ev-show-out "display" (shown xs #f))))
              (prim! 'write/type (lambda (xs) (ev-show-out "write" (shown xs #t))))
-             (prim! '%rep-of (lambda (xs) (ev-arg xs 0)))
              (prim! 'rep-named
                     (lambda (xs) ; cons-chain: `val`'s own pairs, written (§361)
                       (the val (cons 15 (cons (ev-arg xs 0) (cons (ev-arg xs 1) nil))))))))))
@@ -954,7 +954,7 @@
 (define ev-described? (->* (string) bool)
   (lambda (n)
     (case n
-      (("display" "write" "%rep-of" "%identity-of" "%eqv?" "%data->bytes" "%bytes->data"
+      (("display" "write" "%eqv?" "%data->bytes" "%bytes->data"
         "%mapping->file" "%mmap-mapping-file" "%mmap-mapping-store" "%mapping-store-add!"
         "%mapping-store-merge!" "%mapping-store-commit!") #t)
       (else #f))))

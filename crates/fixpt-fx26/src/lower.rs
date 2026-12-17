@@ -843,6 +843,12 @@ impl Lowerer<'_> {
             Exp::Float(x) => Sx::Float(x),
             Exp::Char(c) => Sx::Char(c),
             Exp::Unit => Sx::sym("%fx26-unit"),
+            // A value made where it was checked (`TODO.md` §360): its datum,
+            // noted at it, as `%identity-of` gives it.
+            Exp::Materialize { .. } => {
+                let (_, q) = *self.c.facts.shown.get(&e).expect("checked: a materialized value's datum noted");
+                Sx::call("%fx26-identity-of", [self.go(q)])
+            }
             Exp::Lambda { params, body } => {
                 let names: Vec<Sym> = params.iter().map(|(n, _)| *n).collect();
                 let ps: Vec<Sx> = names.iter().map(|n| self.local(*n)).collect();

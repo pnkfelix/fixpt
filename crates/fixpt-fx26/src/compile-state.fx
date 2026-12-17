@@ -413,6 +413,14 @@
                           a b k kr)
                  args))
           (else args))))
+;; A value materialized at `a` `b` `k` `kr` (`TODO.md` §360): `(%identity-of 'd)`,
+;; `d` its datum noted there (`n-shown`), as every machine runs it.
+(define c-materialized (->* (int int int int) exp)
+  (lambda (a b k kr)
+    (e-app (e-with '#%fx (e-var '%identity-of a b 0 0) a b 0 0 (rl-none))
+           (list (e-quote (atom (c-keyed (extract (car (c-shown-at a b k kr)) 2) a b k kr) a b 0)
+                          a b k kr))
+           a b k kr)))
 (define c-shown-ran? (->* (string exps int int int int) bool)
   (lambda (name args a b k kr)
     (and (or (and (or (string=? name "display") (string=? name "write"))
@@ -423,7 +431,7 @@
 (define c-described? (->* (string) bool)
   (lambda (n)
     (case n
-      (("%identity-of" "%eqv?" "%data->bytes" "%bytes->data" "%mapping->file"
+      (("%eqv?" "%data->bytes" "%bytes->data" "%mapping->file"
         "%mmap-mapping-file" "%mmap-mapping-store" "%mapping-store-add!"
         "%mapping-store-merge!" "%mapping-store-commit!")
        #t)
