@@ -1004,15 +1004,7 @@ impl Checker {
     /// polymorphic. `expected` is the type the application should have, when
     /// that is known; it helps solve the operator's binders.
     pub(crate) fn synth_app(&mut self, e: ExpId, fun: ExpId, args: &[ExpId], expected: Option<TyId>) -> R<(TyId, Effect)> {
-        // The data forms: `T`'s description noted at the call (`keys.rs`).
-        let (writes, given) = self.identity_of_call(e, fun, args)?;
         let (t, eff) = self.synth_app_split(e, fun, args, expected)?;
-        self.described_inst(e, given);
-        let eff = if writes.is_empty() {
-            eff
-        } else {
-            eff.union(&crate::ast::Effect(writes.into_iter().map(crate::ast::Atom::Write).collect()))
-        };
         let t = self.array_sized(e, fun, args, t);
         // `native-procedure` (`TODO.md` §97) makes a native closure: the
         // type stated is of the native convention, or `fx`.
@@ -1666,22 +1658,22 @@ impl Checker {
         {
             self.facts.apply_shares.insert(e);
         }
-        // `(eqv? a b)`: its operands' type, as instantiated, described at
-        // the call (`keys.rs`), whether `%eqv?` is named alone or under a
-        // `proj`: no call of it goes undescribed (`TODO.md` §358).
+        // `(eqv? a b)`, read `(%eqv? w a b)`, `w` its operands' type's
+        // identity (`keys.rs`, `TODO.md` §360): the call noted as `%eqv?`'s
+        // at `k`, for what it runs as (`cellular::run_as`), whether `%eqv?`
+        // is named alone or under a `proj`.
         let mut op = fun;
         while let Exp::Proj { body, .. } | Exp::The { exp: body, .. } = self.arena.exp_at(op) {
             op = *body;
         }
         if let Some(s) = self.standard_ref(op).filter(|s| self.interner.name(*s) == "%eqv?")
-            && let [k, ..] = params[..]
+            && let [_, k, ..] = params[..]
         {
             self.facts.standard_operator.insert(e, s);
             // Under a `proj`, instantiated there: so at the call too.
             if self.record_types && op != fun {
                 self.facts.insts.insert(e, vec![D::Type(k)]);
             }
-            self.eqv_keys(e, k, span)?;
         }
         // Called in its callee's convention, which the compilers read
         // (`NodeFacts::call_conv`), noted at the operator, which every

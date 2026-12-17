@@ -424,7 +424,7 @@
                 ((ev-stage-op? f e '%reify-region) (ev-reify #t args e))
                 ((ev-stage-op? f e '%reify-type) (ev-reify #f args e))
                 (else (let* ((fv (eval f e)) (xs (eval-all args e)))
-                        (begin (ev-poll) (apply-val fv (ev-shown-args f xs a b abk abkr)))))))
+                        (begin (ev-poll) (apply-val fv xs))))))
         (e-plambda (d body a b abk abkr) (eval body e))
         ;; Regions and places are erased: a `letrena`'s or `letreap`'s
         ;; allocation is the heap's, and its name, the place as a value, is
@@ -917,15 +917,12 @@
     (begin (set genv nil) (set ev-keep nil) (set ev-reshapes rs) (set ev-withs ws)
            (set ev-facts fs) (set ev-sessions nil) (ev-session-prims!) (ev-views! prim!)
            (ev-show-prims!))))
-;; `(display e)` and `(write e)` (`TODO.md` §357): run with the description of
-;; `e`'s type first (`ev-shown-args`), printed as it says (`ev-shown`); unit.
+;; `(display e)` and `(write e)` (`TODO.md` §357), `display/type` and `write/type`
+;; given a rep made of `e`'s type (§360), printed as it says (`ev-shown`); unit.
 (define ev-show-prims! (->* () unit)
   (lambda ()
     (let ((shown (lambda ((xs vals) (w bool)) (ev-shown (ev-arg xs 0) (ev-arg xs 1) w))))
-      (begin (prim! 'display (lambda (xs) (ev-show-out "display" (shown xs #f))))
-             (prim! 'write (lambda (xs) (ev-show-out "write" (shown xs #t))))
-             ;; By a rep, its value the description (`TODO.md` §357).
-             (prim! 'display/type (lambda (xs) (ev-show-out "display" (shown xs #f))))
+      (begin (prim! 'display/type (lambda (xs) (ev-show-out "display" (shown xs #f))))
              (prim! 'write/type (lambda (xs) (ev-show-out "write" (shown xs #t))))
              (prim! 'rep-named
                     (lambda (xs) ; cons-chain: `val`'s own pairs, written (§361)
@@ -934,30 +931,7 @@
   (lambda (op s)
     (tagcase (write-out s) (done u the-unit)
       (failed f (efail (string-append op ": the standard output"))))))
-;; A call of the standard `display` or `write`, `f` on `xs`, at `a` `b` `k` `kr`, or
-;; another given a description (`c-described?`, §358): its operands, its
-;; description (`n-shown`) first; any other call's as they are.
-(define ev-shown-args (->* (exp vals int int int int) vals)
-  (lambda (f xs a b k kr)
-    (if (ev-show-op? f)
-        (let ((d (ev-shown-in (get ev-facts) a b k kr)))
-          (if (null? d) xs (cons (ev-datum-val (car d)) xs)))
-        xs)))
-(define ev-show-op? (->* (exp) bool)
-  (lambda (f)
-    (tagcase f
-      (e-var (n a b k kr) (ev-described? (symbol->string n)))
-      (e-proj (body ds a b k kr) (ev-show-op? body))
-      (e-with (m body a b k kr rl) (ev-show-op? body))
-      (else y #f))))
-;; The standard operations given a description first (`cellular::DESCRIBED`).
-(define ev-described? (->* (string) bool)
-  (lambda (n)
-    (case n
-      (("display" "write" "%eqv?" "%data->bytes" "%bytes->data"
-        "%mapping->file" "%mmap-mapping-file" "%mmap-mapping-store" "%mapping-store-add!"
-        "%mapping-store-merge!" "%mapping-store-commit!") #t)
-      (else #f))))
+;; The datum noted at `a` `b` `k` `kr` (`n-shown`): a value materialized there's (§360).
 (define ev-shown-in (->* (k-facts int int int int) (listof datum acyclic))
   (lambda (fs a b k kr)
     (cond ((null? fs) nil)

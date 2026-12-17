@@ -104,8 +104,8 @@
 ;; called through an adapter, `f` converted to `native` (`TODO.md` §352,
 ;; Rust's `note_call_conv`); whether it is `apply` of a
 ;; list at `acyclic` (below); and, of `equal?`, what it runs as (`k-note-equal`),
-;; its operands' types those synthesized (`done`). The reads of a `display`'s or
-;; a `write`'s printing (`k-note-shown`), else none.
+;; its operands' types those synthesized (`done`). No effect of its own (a
+;; `display`'s reads are its rep's: `k-rep-made`).
 (define k-note-call (->* (kx kx int k-ids k-done) k-eff)
   (lambda (x f ft params done)
     (begin (tagcase (k-get (k-resolve ft))
@@ -119,38 +119,23 @@
            (k-note-apply-shares x f params)
            (k-note-equal x f done)
            (k-note-flat-at x f ft)
-           ;; `(eqv? a b)`: its operands' type described (`k-eqv-keys`), and
-           ;; what it runs as (`k-note-eqv`).
-           (if (and (string=? (k-std-op (k-under f)) "%eqv?") (= (k-length params) 2))
-               (k-note-eqv x (car params) (k-eqv-keys x (car params)))
-               #u)
-           (k-note-shown x f params))))
+           (the k-eff nil))))
 
-;;; ------------------------------------------------------------ display, write
-
-;; `(display e)`, `(write e)` (`TODO.md` §357), call `x` of `f` on `params`: how
-;; its operand's type, as the call is instantiated, is printed, noted for the
-;; compilers (`n-shown`); and the reads printing it does. Else none. As Rust's
-;; `note_shown` (`shown.rs`, whose comment says what is printed), and alike.
-(define k-note-shown (->* (kx kx k-ids) k-eff)
-  (lambda (x f params)
-    (let ((op (k-std-op f)))
-      (if (and (or (string=? op "display") (string=? op "write")) (= (k-length params) 1))
-          (let ((p (begin (set k-shown-read nil) (k-shown (car params) nil))))
-            (begin
-              (set k-extracts
-                   (cons (product (1 (k-at-of x)) (2 (n-shown (extract p 1)))) (get k-extracts)))
-              (k-shown-reads (get k-shown-read))))
-          nil))))
-;; A value made of type `t` where it is checked, `x`, of kind `kd` (`TODO.md`
-;; §360): an identity (`k-identity-made`) or a rep. As Rust's `synth_materialize`.
+;; A value made of type `t` where it is checked, `x`, by form `fm` (`TODO.md` §360),
+;; of its kind: a rep (`k-rep-made`), an identity (`k-identity-made`; `eqv?`'s, its
+;; plan and what the call runs as noted at it, `k-note-eqv`, and no writes), or a
+;; data description (`k-data-made`). As Rust's `synth_materialize`.
 (define k-materialized (->* (kx symbol int int int) k-te)
-  (lambda (x kd t a b)
-    (cond ((< t 0)
-           (k-fail (string-append "what `" (symbol->string kd) "-of` describes is not known here")
-                   a b))
-          ((symbol=? kd 'rep) (k-rep-made x t))
-          (else (k-identity-made x t a b)))))
+  (lambda (x fm t a b)
+    (let ((f (symbol->string fm)))
+      (cond ((< t 0) (k-fail (string-append "what `" f "` describes is not known here") a b))
+            ((or (string=? f "rep-of") (string=? f "display") (string=? f "write"))
+             (k-rep-made x t))
+            ((string=? f "identity-of") (k-identity-made x t a b))
+            ((string=? f "eqv?")
+             (begin (k-note-eqv x t (k-eqv-keys x t a b))
+                    (k-te (k-ty-new (ty-named 3 (list (dt t)))) nil)))
+            (else (k-data-made x f t a b))))))
 ;; `x`, argument `i` of a call, `_` (`k-told-made?`): made of the type its parameter
 ;; `p`'s first type argument is, solved by now, as Rust's `told_argument`.
 (define k-made-told (->* (kx int int k-binders k-solved) k-te)

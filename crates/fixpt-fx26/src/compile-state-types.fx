@@ -80,10 +80,6 @@
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (symbol exp) string))
             (val c-standard-name
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (exp cenv) string))
-            (val c-shown-name
-                 (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
-                       (exp cenv int int int int)
-                       string))
             (val c-run-as
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
                        (string exps int int int int)
@@ -100,8 +96,7 @@
                        exps))
             (val c-materialized
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (int int int int) exp))
-            (val c-shown-ran?
-                 (subr (maxeff (read @globals) (read @k) spin) (string exps int int int int) bool))
+            (val c-eqv-ran? (subr (maxeff (read @globals) (read @k) spin) (string exps) bool))
             (val c-run-args-of
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin) (string exps exp) exps))
             (val c-quote-cell (subr pure (syn) wcell))

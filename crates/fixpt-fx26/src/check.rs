@@ -178,6 +178,12 @@ pub const LISTENER: &str = "listener int";
 pub const REP: &str = "(rep (t type) (e effect +)) (mu d (oneof int symbol nil (pairof d d acyclic)))";
 pub(crate) const REP_INDEX: u32 = 29;
 pub(crate) const IDENTITY_INDEX: u32 = 3;
+/// How data of type `t` is written as bytes (`TODO.md` §337, 3; §360),
+/// generative type 30, which only a data form's materialized value makes:
+/// at run time the data description (`fixpt_runtime::data`), given the
+/// data forms' operations first. Invariant in `t`.
+pub const DATAREP: &str = "(datarep (t type)) (mu d (oneof int symbol nil (pairof d d acyclic)))";
+pub(crate) const DATAREP_INDEX: u32 = 30;
 /// A suffix ref (`TODO.md` §77), generative type 5: a pointer to a flat `f`
 /// in the suffix of a bloblet of type `b`, its owner, which it keeps alive.
 /// To safety's analyses it is its owner (its regions, its storage); `b`
@@ -1033,19 +1039,17 @@ pub struct NodeFacts {
     /// reshape of it checked again is made onto, not the reshape itself.
     pub reshape_bases: HashMap<ExpId, Option<Vec<Pick>>>,
     /// Of the quotes `shown` gives, each `eqv?`'s witness (`n-eqv-plan`
-    /// at its call): one no program sees, which the compilers make its
+    /// at it): one no program sees, which the compilers make its
     /// plan (`fixpt_runtime::eqtable::plan_of`, `TODO.md` §325). An
     /// `(identity-of T)`'s is a value a program may show, so it stays its
     /// description, on every machine alike.
     pub eqv_plans: HashSet<ExpId>,
-    /// Each call the compilers give a description first, which no program
-    /// writes (`TODO.md` §357, §358): of the standard `display` or
-    /// `write`, how its operand's type is printed (`shown.rs`); of
-    /// `rep-of`, the same of its type; of `identity-of`, `eqv?`, the data
-    /// forms and a mapping's file's and store's, how keys compare or data
-    /// is held (`keys.rs`). Written out for the compiler written in FX-26
-    /// (`n-shown`), and the quote of it the Rust compilers give the call
-    /// first (`cellular::run_as`).
+    /// Each value materialized (`Exp::Materialize`, `TODO.md` §357, §358,
+    /// §360), which no program writes: what it is made of, a rep's how
+    /// values of its type print (`shown.rs`), an identity's how keys
+    /// compare, a data description's how data is held (`keys.rs`). Written
+    /// out for the compiler written in FX-26 (`n-shown`), and the quote of
+    /// it, which every Rust compiler runs the node as, `(%identity-of 'd)`.
     pub shown: HashMap<ExpId, (Vec<crate::keys::KeyTok>, ExpId)>,
 }
 
@@ -1797,7 +1801,7 @@ impl Checker {
             (BYTESOF_INDEX, c.interner.intern("bytes")),
             (STROF_INDEX, c.interner.intern("str")),
         ];
-        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY, MAPPING_WALK, ORDERED_MAPPING, SOCKET, LISTENER, REP] {
+        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY, MAPPING_WALK, ORDERED_MAPPING, SOCKET, LISTENER, REP, DATAREP] {
             c.syn(|c| {
                 let forms = c.read(decl).expect("reads");
                 c.define_generative(&forms[0], &forms[1]).unwrap_or_else(|e| panic!("`{decl}` is wrong: {e}"));
@@ -3197,7 +3201,7 @@ impl Checker {
     /// there: named only as a call's operator, so that no other name, and
     /// no procedure given one, can call them unchecked (F15, F16).
     pub(crate) fn second_class(&self, s: Sym) -> bool {
-        matches!(self.interner.name(s), "cwcc" | "certify-length" | "certify-acyclic" | "certify-nat" | "native-procedure" | "%stage" | "%identity-of" | "%rep-of" | "%eqv?" | "%data->bytes" | "%bytes->data" | "%mapping->file" | "%mmap-mapping-file" | "%mmap-mapping-store" | "%mapping-store-add!" | "%mapping-store-merge!" | "%mapping-store-commit!")
+        matches!(self.interner.name(s), "cwcc" | "certify-length" | "certify-acyclic" | "certify-nat" | "native-procedure" | "%stage" | "%eqv?" | "%data->bytes" | "%bytes->data" | "%mapping->file" | "%mmap-mapping-file" | "%mmap-mapping-store" | "%mapping-store-add!" | "%mapping-store-merge!" | "%mapping-store-commit!")
     }
 
     pub(crate) fn named_only_to_call(&self, span: fixpt_read::Span, s: Sym) -> FxError {
@@ -3377,7 +3381,7 @@ impl Checker {
             Exp::Float(_) => Ok((self.f64_, Effect::pure())),
             Exp::Symbol(_) => Ok((self.symbol, Effect::pure())),
             Exp::Quote { ty, .. } => Ok((ty, Effect::pure())),
-            Exp::Materialize { kind, ty } => self.synth_materialize(e, kind, ty),
+            Exp::Materialize { kind, ty, form } => self.synth_materialize(e, kind, ty, form),
             Exp::Unit => Ok((self.unit, Effect::pure())),
             Exp::Lambda { .. } => self.synth_lambda(e, None),
             Exp::RLambda { region, lambda } => self.synth_rlambda(e, region, lambda, None),

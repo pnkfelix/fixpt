@@ -100,10 +100,10 @@ impl FormFacts {
             };
             (place(*e), "n-call", Noted::Tag(cv))
         }));
-        // Each call given a description first (`k-note-shown`, `shown.rs`,
-        // `keys.rs`): `display`'s, `identity-of`'s and the rest.
+        // Each value materialized, what it is made of (`materialize.rs`,
+        // `k-materialized`).
         facts.extend(c.facts.shown.iter().filter(|(e, _)| ours(e)).map(|(e, (t, _))| (place(*e), "n-shown", Noted::Keys(t.clone()))));
-        // Of those, each `eqv?`'s, whose witness the compilers make its plan.
+        // Of those, each `eqv?`'s witness, which the compilers make its plan.
         let plans = c.facts.shown.iter().filter(|(e, (_, q))| ours(e) && c.facts.eqv_plans.contains(q));
         facts.extend(plans.map(|(e, _)| (place(*e), "n-eqv-plan", Noted::None)));
         // Each `with`'s module's values it names, and their positions.

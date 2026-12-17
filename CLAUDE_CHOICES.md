@@ -1270,3 +1270,27 @@ Decided without asking:
     type into the tree, so a body checked again finds `_` again. `(rep-of
     _)` written by a program refused, in both parsers, so the hole stays
     the parsers' own.
+204. **A third kind, `data`, of a type of its own, `datarep` (generative
+    type 30)**, not `identity`: the data forms' description is data's
+    (atoms by kind, nothing mutable, products by label), another datum
+    than a key's, so an `(identity T)` given to them would be read wrong.
+    The plan said `identity`; found writing step 3.
+205. **A mapping's file's and store's forms take one `(datarep (pairof K V
+    const))`**, the parsers writing that type: its datum is exactly the
+    `(7 k v)` the runtime reads. Its description made of `K` and `V` each
+    as itself, so a refusal names the key or value type, as before.
+206. **The node keeps the form that made it** (`Exp::Materialize::form`;
+    FX-26's symbol is the form, its kind following from it), so refusals
+    still say "`eqv?`: …", "`mmap-mapping-file`: …".
+207. **`eqv?`'s witness writes nothing**, unlike `identity-of`'s: as
+    before, it compares and keeps nothing. Its plan and what the call runs
+    as are noted at the witness (`eqv_plans`, `equal_as`; `n-eqv-plan`,
+    `n-equal`), and the compilers read them there (`run_as`,
+    `c-eqv-ran?`), an inlined body's settled while its facts are at hand
+    (`c-resolve-extracts`).
+208. **The hidden operations stay named only to call them** (`%eqv?`, the
+    data forms'), though their types now guard them: calling one as a
+    value needs a compiled value of it, which is no part of this step.
+    Written directly, each takes its witness as an operand
+    (`described-proj.fx`); a datum given for one is refused by type
+    (`eqv-forged.fx`, `data-forged.fx`).

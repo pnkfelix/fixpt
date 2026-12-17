@@ -12273,11 +12273,19 @@ commits, each through the release suite:
    as an argument needing telling is (`told_materialize`, `k-made-told`);
    named as a value refused, the user's choice (a value of either was
    taken and failed on every machine) (`CLAUDE_CHOICES.md` 201–203).
-3. `eqv?` and the data and mapping file forms, each given an `identity`
-   node as an ordinary operand, its type filled in at the call.
-4. The old machinery removed: `DESCRIBED`, `run_as`'s described branch,
-   `described_inst`, the second-class names, `c-described?`,
-   `ev-described?`.
+3. Done: `eqv?` given an `identity` node told its type, `(%eqv? w a b)`;
+   the data and mapping file forms a `data` node, a `(datarep T)`
+   (generative type 30; a mapping's of `(pairof K V const)`), not an
+   identity, their description being data's. Each operation takes its
+   witness as an ordinary operand of its type, so a datum given for one is
+   refused by type. Nothing is given a description first any more, so the
+   old machinery went with it: `DESCRIBED`, `run_as`'s described branch,
+   `identity_of_call`, `described_inst`, `eqv_keys`, `k-identity-of`,
+   `k-note-shown`, `c-described?`, `c-shown-ran?`, `ev-described?`,
+   `ev-shown-args` (`CLAUDE_CHOICES.md` 204–208).
+4. What is left: `%identity-of` kept as the primitive's name only, the
+   evaluator's unreachable `%identity-of` prim, and a pass over the
+   comments that still say "at the call".
 
 ## 361. A `listof` where a recursive union of `nil` and pairs is expected (found 2026-12-16, §359; the user's "Yes") — Done: a mistaken finding; the refusal says why now
 

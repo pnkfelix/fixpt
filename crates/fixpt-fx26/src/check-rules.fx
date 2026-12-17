@@ -288,7 +288,7 @@
         (else y (k-fail-at "a lambda" x)))))
   ;;; ------------------------------------------------------------ application
   (k-synth-app (->* (kx kx kxs int) k-te)
-    (lambda (x f args expected) (let ((w (k-identity-of x f args k-resolve-selects)))
+    (lambda (x f args expected)
       (let ((op (begin (k-note-fx-plain-op f) (k-std-op f))) (lop (k-library-op f args)))
         (cond
           ((string=? lop "spawn-process") (k-spawn-te x f args expected k-synth))
@@ -300,8 +300,7 @@
           (("cons")
            (let ((r (k-nlist-cons x args expected)))
              (if (null? r) (k-synth-app-plain x f args expected) (car r))))
-          (else (let ((te (k-path-te x (k-sized x (k-synth-app-plain x f args expected)))))
-                  (if (null? w) te (k-te (extract te 1) (k-union w (extract te 2)))))))))))))
+          (else (k-path-te x (k-sized x (k-synth-app-plain x f args expected))))))))))
   ;; `+` and `-` of naturals: a natural, of a size when both are known. Only what has a type of its
   ;; own is asked for it; anything else is told it is an int, a wrong one named, as for any call.
   (k-nat-arith (->* (kx string kxs) k-te)
@@ -410,7 +409,7 @@
           ((not (= (k-length (extract (car callee) 2)) n))
            (k-fail-arg-count (k-length (extract (car callee) 2)) n a b))
           (else
-           ;; Noted after its arguments; a `display`'s reads (`k-note-shown`).
+           ;; Noted after its arguments (`k-note-call`).
            (let* ((c (car callee)) (e (k-app-args args (extract c 2) 0 done (extract rf 2)))
                   (shown (k-note-call x f ft (extract c 2) done)))
              (k-app-result x f ft args (k-union e shown) (extract c 1) (extract c 3))))))))

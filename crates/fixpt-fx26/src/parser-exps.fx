@@ -261,35 +261,37 @@
                                       a b 0 0)
                                (keep (list (nth items 1))) a b 0 0)
                        (list (parse-exp (given-form pfail-at items 2 a b))) a b 0 0)))
-        ;; `(eqv? a b)` (`TODO.md` §322, §358) is `(%eqv? a b)`, as `parse.rs`.
-        ((eqv?) (begin (arity items 3 "`(eqv? a b)`" a b)
-                       (e-app (e-var '%eqv? a b 0 0)
-                              (list (parse-nth items 1) (parse-nth items 2)) a b 0 0)))
-        ;; `(identity-of T)`, `(rep-of T)`: made of `T` where checked (§360), `_` the parsers'
-        ;; own; `(display e)`, `(write e)`: `display/type` given a rep of the type its call
-        ;; tells it; as `parse.rs`.
-        ((identity-of rep-of display write)
-         (let* ((h (symbol->string head)) (p? (or (string=? h "display") (string=? h "write")))
-                (use (string-append "`(" h (if p? " expression)`" " type)`")))
-                (x (begin (arity items 2 use a b) (nth items 1))))
-           (cond (p? (e-app (standard-ref (string->symbol (string-append h "/type")) a b)
-                            (list (e-materialize 'rep (atom '_ a b 0) a b 0 0) (parse-exp x))
-                            a b 0 0))
+        ;; `(eqv? a b)` (§322) is `(%eqv? w a b)`, `(display e)` `((with #%fx display/type) r e)`,
+        ;; `w` and `r` made of the type the call tells them (`_`, the parsers' own: §360);
+        ;; `(identity-of T)`, `(rep-of T)` made of `T`; as `parse.rs`.
+        ((eqv? identity-of rep-of display write)
+         (let* ((h (symbol->string head)) (eqv (string=? h "eqv?"))
+                (p? (or (string=? h "display") (string=? h "write")))
+                (use (cond (eqv "`(eqv? a b)`") (p? (string-append "`(" h " expression)`"))
+                           (else (string-append "`(" h " type)`"))))
+                (x (begin (arity items (if eqv 3 2) use a b) (nth items 1)))
+                (told (e-materialize head (atom '_ a b 0) a b 0 0)))
+           (cond (eqv (e-app (e-var '%eqv? a b 0 0) (list told (parse-exp x) (parse-nth items 2))
+                             a b 0 0))
+                 (p? (e-app (standard-ref (string->symbol (string-append h "/type")) a b)
+                            (list told (parse-exp x)) a b 0 0))
                  ((and (syn-symbol? x) (string=? (syn-name x) "_"))
                   (begin (arity nil 2 use a b) (e-unit a b 0 0)))
-                 (else (e-materialize (if (string=? h "rep-of") 'rep 'identity) x a b 0 0)))))
-        ;; A type's description noted at the call (`TODO.md` §358), as `parse.rs`:
-        ;; `(data->bytes T x)` is `((proj %data->bytes T) x)`, `(mmap-mapping-file K V p)`
-        ;; of two types.
+                 (else (e-materialize head x a b 0 0)))))
+        ;; The data forms (`TODO.md` §337), as `parse.rs`: `(data->bytes T x)` is `((proj
+        ;; %data->bytes T) d x)`, `d` made of `T` (§360); `(mmap-mapping-file K V p)` of two
+        ;; types, `d` of `(pairof K V const)`.
         ((data->bytes bytes->data mapping->file mmap-mapping-file mmap-mapping-store
           mapping-store-add! mapping-store-merge! mapping-store-commit!)
-         (let ((t (desc-form-types head)))
-           (begin (arity items (desc-form-arity head) (desc-form-usage head) a b)
-                  (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))
-                                        a b 0 0)
-                                 (keep (if (= t 1) (list (nth items 1))
-                                           (list (nth items 1) (nth items 2)))) a b 0 0)
-                         (parse-exps (drop items (+ 1 t))) a b 0 0))))
+         (let* ((t (begin (arity items (desc-form-arity head) (desc-form-usage head) a b)
+                          (desc-form-types head)))
+                (ts (if (= t 1) (list (nth items 1)) (list (nth items 1) (nth items 2))))
+                (d (if (= t 1) (car ts)
+                       (mk-form "pairof" (list (car ts) (nth items 2) (mk-symbol "const" a b))
+                                a b))))
+           (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head))) a b 0 0)
+                          (keep ts) a b 0 0)
+                  (cons (e-materialize head d a b 0 0) (parse-exps (drop items (+ 1 t)))) a b 0 0)))
         ((placing-in)
          (begin (arity items 3 "`(placing-in place expression)`" a b)
                 (placing-in-exp pfail-at (parse-exp (placing-place (nth items 1)))
@@ -329,8 +331,7 @@
                ((not (syn-symbol? (nth items 1)))
                 (e-var 'syscall-available? (syn-start (nth items 1)) (syn-end (nth items 1)) 0 0))
                (else (e-var (string->symbol (string-append "%syscall-available:"
-                                                           (syn-name (nth items 1))))
-                            a b 0 0))))
+                                                           (syn-name (nth items 1)))) a b 0 0))))
         ;; Processes and `par` (`parser-forms.fx`).
         ((spawn spawn-monitored par race attempt attempt-within pselect)
          (parse-exp (process-form pfail-at items (parse-loaded processes #f #f a b) a b)))
@@ -749,8 +750,7 @@
     (lambda (op descs items k a b)
       (e-tagcase (e-app (e-proj (e-var op a b 0 0) descs a b 0 0)
                         (list (parse-nth items 1) (parse-nth items k)
-                              (parse-exp (given-form pfail-at items (+ k 3) a b)))
-                        a b 0 0)
+                              (parse-exp (given-form pfail-at items (+ k 3) a b))) a b 0 0)
                  (list (stage-arm 'ok (nth items (+ k 1))) (stage-arm 'failed (nth items (+ k 2))))
                  nil nil a b 0 0)))
   ;; An arm of `stage`, `(name body …)`, as `tagcase`'s `(tag name body …)`.

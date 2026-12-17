@@ -2145,12 +2145,7 @@ impl<'a> Compiler<'a> {
             self.op1(code, if tail { "ttailcall" } else { "tcall" }, Value::fixnum((added.len() + n) as i64));
             return Ok(());
         }
-        // `(rep-of T)`, `((proj %rep-of T))`: as `run_as` says, though
-        // under its instantiation.
-        let name = self.standard_name(f, e).or_else(|| match *self.exp_at(f) {
-            Exp::Proj { body, .. } if self.c.facts.shown.contains_key(&x) => self.standard_name(body, e),
-            _ => None,
-        });
+        let name = self.standard_name(f, e);
         let (standard, ran) = match name.map(|s| run_as(self.c, x, s, args)) {
             Some((s, ran)) => (Some(s), ran),
             None => (None, std::borrow::Cow::Borrowed(args)),
@@ -3602,46 +3597,15 @@ pub(crate) fn symbol_literal(c: &Checker, name: &str, args: &[ExpId]) -> Option<
 /// tested here (the parsers write a larger one as arithmetic, but that is
 /// theirs to keep, not this rule's to assume); else what its operands'
 /// types say it runs as (`NodeFacts::equal_as`). And `(eqv? a b)`, read
-/// `(%eqv? w a b)`, as its witness's description says, on `a` and `b`
-/// alone. And `(display e)`, `(write e)` as `(display/type d e)`,
-/// `(write/type d e)`, `d` the quote of how `e`'s type is printed
-/// (`NodeFacts::shown`, `TODO.md` §357), and `(rep-of T)`, `((proj %rep-of
-/// T))`, as `(%identity-of d)`, its value that description; and each other
-/// call given a description, `identity-of`'s and the rest (`keys.rs`,
-/// §358), on it first, an `eqv?`'s witness made its plan (`quote_at`). With
-/// the operands it runs on.
-/// The standard operations whose calls the checkers note a description
-/// at, which the compilers give them first, a constant no program writes
-/// (`keys.rs`, `TODO.md` §358): their types say the operands after it.
-pub(crate) const DESCRIBED: [&str; 10] = [
-    "%identity-of",
-    "%eqv?",
-    "%data->bytes",
-    "%bytes->data",
-    "%mapping->file",
-    "%mmap-mapping-file",
-    "%mmap-mapping-store",
-    "%mapping-store-add!",
-    "%mapping-store-merge!",
-    "%mapping-store-commit!",
-];
-
+/// `(%eqv? w a b)`, as its witness `w` says, noted at it (`keys.rs`,
+/// §360), on `a` and `b` alone. With the operands it runs on.
 pub(crate) fn run_as<'a>(c: &Checker, x: ExpId, name: String, args: &'a [ExpId]) -> (String, std::borrow::Cow<'a, [ExpId]>) {
     use std::borrow::Cow;
     if name == "%eqv?"
-        && args.len() == 2
-        && let Some(Some(k)) = c.facts.equal_as.get(&x)
+        && let [w, a, b] = args
+        && let Some(Some(k)) = c.facts.equal_as.get(w)
     {
-        return (k.name().to_string(), Cow::Borrowed(args));
-    }
-    if let Some((_, q)) = c.facts.shown.get(&x) {
-        let given = |name: String| (name, Cow::Owned([*q].into_iter().chain(args.iter().copied()).collect()));
-        match (name.as_str(), args) {
-            ("display" | "write", [_]) => return given(format!("{name}/type")),
-            ("%rep-of", []) => return given("%identity-of".to_string()),
-            (n, _) if DESCRIBED.contains(&n) => return given(name),
-            _ => {}
-        }
+        return (k.name().to_string(), Cow::Owned(vec![*a, *b]));
     }
     if name != "equal?" || args.len() != 2 {
         return (name, Cow::Borrowed(args));

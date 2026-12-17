@@ -631,11 +631,8 @@
         (e-tagcase (s arms els got a b abk abkr)
           (or (r-collects s e this #f)
               (or (r-collects-arms arms e this tail) (r-collects-else els e this tail))))
-        ;; `(display e)`, `(write e)`, `(rep-of T)`: run as a call-out (`c-run-as`).
         (e-app (f args a b abk abkr)
-          (let* ((args-collect (or (r-collects-all args e this)
-                                   (c-shown-ran? (c-shown-name f e a b abk abkr) args
-                                                 a b abk abkr)))
+          (let* ((args-collect (r-collects-all args e this))
                  ;; A loop: a call of the procedure itself, in tail position.
                  (loop-call (and tail (r-self-call? f args e this)))
                  (inline (r-inline-op? f args e))

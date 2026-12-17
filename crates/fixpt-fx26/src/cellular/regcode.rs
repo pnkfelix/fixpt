@@ -686,8 +686,7 @@ impl Compiler<'_> {
                 !tail || Self::vsubr_list_op(self.name(n)).is_some()
             }
             Exp::Var(_) | Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => false,
-            // `(%identity-of 'd)`, a call-out, as `run_as` runs a described
-            // call.
+            // `(%identity-of 'd)`, a call-out.
             Exp::Materialize { .. } => true,
             // A closure made as the value: its call-out may collect, but
             // nothing is used after it (`r_lambda`); past `REGS` free
@@ -723,8 +722,6 @@ impl Compiler<'_> {
                     || arms.iter().any(|a| self.r_collects(a.body, e, this, tail))
                     || els.is_some_and(|(_, b)| self.r_collects(b, e, this, tail))
             }
-            // `(display e)`, `(write e)`: run as a call-out (`run_as`).
-            Exp::App { .. } if self.c.facts.shown.contains_key(&x) => true,
             Exp::App { fun, args } => {
                 let args_collect = args.iter().any(|y| self.r_collects(*y, e, this, false));
                 // A loop: a call of the procedure itself, in tail position.

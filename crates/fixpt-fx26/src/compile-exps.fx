@@ -488,7 +488,7 @@
           (c-app-other x f args e depth c tail))))
   (c-app-other (->* (exp exp exps cenv int code bool) unit)
     (lambda (x f args e depth c tail)
-      (let* ((std (c-shown-name f e (exp-start x) (exp-end x) (exp-kth x) (exp-reading x)))
+      (let* ((std (c-standard-name f e))
              (k (c-lifted-at f e)) (standard (c-run-as-of std args x))
              (args (c-run-args-of std args x)))
         (cond ((>= k 0) (c-app-lifted k args e depth c tail))

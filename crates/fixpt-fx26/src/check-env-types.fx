@@ -82,11 +82,10 @@
   ;; compilers make it its plan (`%keys-plan`, `TODO.md` §325); an
   ;; `identity-of`'s is a value a program may show, and stays as it is.
   (n-eqv-plan)
-  ;; A call the compilers give a description first, which no program writes
-  ;; (`TODO.md` §357, §358): of the standard `display` or `write`, how its
-  ;; operand's type is printed (`k-note-shown`); of `rep-of`, its type's; of
-  ;; `identity-of`, `eqv?`, the data forms, a mapping's file's and store's, how
-  ;; keys compare or data is held (`k-identity-of`, `k-eqv-keys`).
+  ;; A value materialized, which no program writes (`TODO.md` §357, §358, §360):
+  ;; what it is made of, a rep's how values of its type print (`k-rep-made`), an
+  ;; identity's how keys compare, a data description's how data is held
+  ;; (`k-identity-made`, `k-eqv-keys`, `k-data-made`).
   (n-shown datum))
 ;; Each keyed by the expression (its identity, `k-at`).
 (define-type k-fact (productof (1 k-at) (2 k-noted)))

@@ -111,7 +111,7 @@ fn show_exp(c: &Checker, e: ExpId, kth: &Kth) -> String {
         Exp::Float(x) => format!("(e-float {} {a} {b})", fixpt_runtime::num::format_flonum(x)),
         Exp::Symbol(s) => format!("(e-sym {} {a} {b})", name(s)),
         Exp::Quote { .. } => format!("(e-quote _ {a} {b})"),
-        Exp::Materialize { kind, .. } => format!("(e-materialize {} _ {a} {b})", kind.name()),
+        Exp::Materialize { form, .. } => format!("(e-materialize {form} _ {a} {b})"),
         Exp::Unit => format!("(e-unit {a} {b})"),
         Exp::Lambda { params, body } => {
             let ps = params

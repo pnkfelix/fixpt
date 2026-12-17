@@ -15,7 +15,7 @@
 //! What is derived is the description `fixpt_runtime::eqtable` reads, a
 //! constant (its comment says how it is written).
 
-use crate::ast::{D, DVar, Exp, ExpId, Region, Ty, TyId};
+use crate::ast::{D, DVar, ExpId, Region, Ty, TyId};
 use crate::check::{Checker, EqualAs};
 use crate::error::{FxError, R};
 use crate::heap_syn::Syn;
@@ -93,117 +93,55 @@ pub(crate) const STORE_USAGE: [&str; 4] = [
 ];
 
 impl Checker {
-    /// A call `e` of a data form, `(data->bytes T x)` read as `((proj
-    /// %data->bytes T) x)` and the rest: `T`'s data description noted at
-    /// the call (`NodeFacts::shown`), which the compilers give it first
-    /// (`cellular::run_as`), so that no program writes it (`TODO.md` §358);
-    /// none of its parts compared by identity, so no regions written.
-    /// `fun` and `args` are the call's; none, if it is no such call. And
-    /// the types the `proj` gives, which begin the call's instantiation
-    /// (`described_inst`).
-    pub(crate) fn identity_of_call(&mut self, e: ExpId, fun: ExpId, args: &[ExpId]) -> R<(Vec<Region>, Vec<TyId>)> {
-        let span = self.arena.span_of(fun);
-        let none = || Ok((Vec::new(), Vec::new()));
-        let Exp::Proj { body, args: ds } = self.arena.exp_at(fun).clone() else { return none() };
-        // `(data->bytes T x)` and `(bytes->data T b)` (`TODO.md` §337, 3),
-        // read as `((proj %data->bytes T) x)`: `T`'s data description, so.
-        // A mapping's file (§337, 5), `((proj %mmap-mapping-file K V)
-        // path)`: the pair of `K`'s and `V`'s, `(7 k v)`.
-        let name = self.standard_ref(body).map(|s| self.interner.name(s).to_string());
-        // Each: its name, whether its description is data's, its shape, how
-        // many types and operands it has.
-        let (what, data, usage, types, operands) = match name.as_deref() {
-            Some("%data->bytes") => ("data->bytes", true, "`(data->bytes type value)`", 1, 1),
-            Some("%bytes->data") => ("bytes->data", true, "`(bytes->data type bytes)`", 1, 1),
-            Some("%mmap-mapping-file") => ("mmap-mapping-file", true, "`(mmap-mapping-file key-type value-type path)`", 2, 1),
-            Some("%mapping->file") => ("mapping->file", true, "`(mapping->file key-type value-type mapping path)`", 2, 2),
-            Some("%mmap-mapping-store") => ("mmap-mapping-store", true, STORE_USAGE[0], 2, 1),
-            Some("%mapping-store-add!") => ("mapping-store-add!", true, STORE_USAGE[1], 2, 3),
-            Some("%mapping-store-merge!") => ("mapping-store-merge!", true, STORE_USAGE[2], 2, 1),
-            Some("%mapping-store-commit!") => ("mapping-store-commit!", true, STORE_USAGE[3], 2, 3),
-            _ => return none(),
-        };
-        let mut ts = Vec::new();
-        for d in &ds {
-            let D::Type(t) = d else { return none() };
-            ts.push(self.resolve_selects(*t, span)?);
-        }
-        if ts.len() != types {
-            return none();
-        }
-        if args.len() != operands {
-            return Err(FxError::at(span, usage));
-        }
-        let mut walk = Walk { inside: Vec::new(), regions: Vec::new(), what, data };
-        let mut parts = Vec::new();
-        for t in &ts {
-            parts.push(self.key_desc(*t, *t, &mut walk, span)?);
-        }
-        let d = match <[Desc; 2]>::try_from(parts) {
-            Ok([k, v]) => Desc::Pair(Box::new(k), Box::new(v)),
-            Err(mut one) => one.pop().expect("one type"),
-        };
-        self.note_keys(e, &d, span);
-        if let Some(op) = self.standard_ref(body) {
-            self.facts.standard_operator.insert(e, op);
-        }
-        // Checked again (an `allof`'s body, a binding's): its instantiation
-        // made anew (`described_inst`).
-        self.facts.insts.remove(&e);
-        Ok((walk.regions, ts))
-    }
-
-    /// `(identity-of T)`, materialized at `e` (`materialize.rs`): `t`'s
-    /// description noted at it, and the regions of the parts compared by
-    /// identity, which making it writes (§324), so that a witness never
-    /// compares frozen data by identity: where such a region is a
-    /// variable, whatever instantiates it `const` writes frozen data, and
-    /// is refused.
-    pub(crate) fn identity_desc(&mut self, e: ExpId, t: TyId, span: Span) -> R<Vec<Region>> {
-        let mut walk = Walk { inside: Vec::new(), regions: Vec::new(), what: "identity-of", data: false };
+    /// A value of kind `identity` made at `e` (`materialize.rs`) by `form`
+    /// (`identity-of`, `eqv?`), of type `t`: its description noted at it,
+    /// and the regions of the parts compared by identity, which making it
+    /// writes (§324), so that a witness never compares frozen data by
+    /// identity: where such a region is a variable, whatever instantiates
+    /// it `const` writes frozen data, and is refused. Made by `eqv?`, its
+    /// plan (`eqv_plans`) and what the call runs as (`eqv_as`, read by
+    /// `cellular::run_as`), noted at it as code facts, so that a body
+    /// checked again (an `allof`'s, under each member) is so only where
+    /// each check finds them the same.
+    pub(crate) fn identity_desc(&mut self, e: ExpId, form: &'static str, t: TyId, span: Span) -> R<Vec<Region>> {
+        let mut walk = Walk { inside: Vec::new(), regions: Vec::new(), what: form, data: false };
         let d = self.key_desc(t, t, &mut walk, span)?;
-        self.note_keys(e, &d, span);
+        let q = self.note_keys(e, &d, span);
+        if form == "eqv?" {
+            self.facts.eqv_plans.insert(q);
+            let ran = self.eqv_as(&d, t);
+            self.facts.note_equal(e, ran);
+        }
         Ok(walk.regions)
     }
 
-    /// A described call `e` whose `proj` gave `ts`: its instantiation, for
-    /// the verifier (`facts.insts`), those first, then what was inferred
-    /// at the call (an inner `poly`'s regions), as `binders_of` orders a
-    /// standard operation's binders. A call of a standard operation through
-    /// a `proj` is otherwise compiled as a value's.
-    pub(crate) fn described_inst(&mut self, e: ExpId, ts: Vec<TyId>) {
-        if !self.record_types || ts.is_empty() {
-            return;
-        }
-        let mut inst: Vec<D> = ts.into_iter().map(D::Type).collect();
-        inst.extend(self.facts.insts.get(&e).cloned().unwrap_or_default());
-        self.facts.insts.insert(e, inst);
+    /// A value of kind `data` made at `e` by `form`, a data form (`TODO.md`
+    /// §337, 3 and 5), of type `t`: its data description noted at it. Of a
+    /// mapping's file's or store's form, `t` is the `(pairof K V const)`
+    /// the parsers write: the pair of `K`'s and `V`'s, `(7 k v)`, each
+    /// refused as itself.
+    pub(crate) fn data_desc(&mut self, e: ExpId, form: &'static str, t: TyId, span: Span) -> R<()> {
+        let mut walk = Walk { inside: Vec::new(), regions: Vec::new(), what: form, data: true };
+        let d = match self.arena.get(self.arena.resolve(t)).clone() {
+            Ty::Pair(k, v, ..) if !matches!(form, "data->bytes" | "bytes->data") => {
+                let k = self.key_desc(k, k, &mut walk, span)?;
+                let v = self.key_desc(v, v, &mut walk, span)?;
+                Desc::Pair(Box::new(k), Box::new(v))
+            }
+            _ => self.key_desc(t, t, &mut walk, span)?,
+        };
+        self.note_keys(e, &d, span);
+        Ok(())
     }
 
-    /// Description `d` noted at call `e`, which the compilers give it first
-    /// (`NodeFacts::shown`, as `display`'s is): its quote made once
-    /// (`Checker::note_described`). The quote.
+    /// Description `d` noted at node `e` (`NodeFacts::shown`), which every
+    /// machine runs it as: its quote made once (`Checker::note_described`).
+    /// The quote.
     fn note_keys(&mut self, e: ExpId, d: &Desc, span: Span) -> ExpId {
         let datum = self.desc_syn(d, span);
         let mut toks = Vec::new();
         self.desc_toks(d, &mut toks);
         self.note_described(e, datum, toks, span)
-    }
-
-    /// A call `e` of `%eqv?`, as `(eqv? a b)` is read, `k` the type it is
-    /// instantiated at: `k`'s description noted at the call, given first,
-    /// as `(identity-of k)`'s (`TODO.md` §358), and made its plan
-    /// (`eqv_plans`). Noted as a code fact, so that a body checked again
-    /// (an `allof`'s, under each member) is so only where each check finds
-    /// it the same; and the call noted as what it runs as (`eqv_as`).
-    pub(crate) fn eqv_keys(&mut self, e: ExpId, k: TyId, span: Span) -> R<()> {
-        let mut walk = Walk { inside: Vec::new(), regions: Vec::new(), what: "eqv?", data: false };
-        let d = self.key_desc(k, k, &mut walk, span)?;
-        let q = self.note_keys(e, &d, span);
-        self.facts.eqv_plans.insert(q);
-        let ran = self.eqv_as(&d, k);
-        self.facts.note_equal(e, ran);
-        Ok(())
     }
 
     /// What `eqv?` of values of type `k`, described `d`, runs as (`TODO.md`

@@ -905,29 +905,13 @@ pub enum ShapeMember {
 pub struct ExpId(pub u32);
 
 /// What a `Materialize` makes (`TODO.md` §360): how keys of its type
-/// compare, an `(identity T)`; how values of it print, a `(rep T E)`.
+/// compare, an `(identity T)`; how values of it print, a `(rep T E)`; how
+/// data of it is written as bytes, a `(datarep T)`.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum MatKind {
     Identity,
     Rep,
-}
-
-impl MatKind {
-    /// Its name, as the node is written (`sexp.rs`) and refused.
-    pub fn name(self) -> &'static str {
-        match self {
-            MatKind::Identity => "identity",
-            MatKind::Rep => "rep",
-        }
-    }
-
-    /// The form a program writes for it.
-    pub fn form(self) -> &'static str {
-        match self {
-            MatKind::Identity => "identity-of",
-            MatKind::Rep => "rep-of",
-        }
-    }
+    Data,
 }
 
 #[derive(Clone, Debug)]
@@ -987,7 +971,9 @@ pub enum Exp {
     /// parsers make the node of a form, `(display e)` read as
     /// `(display/type (%materialize rep _) e)`: its type the one its call
     /// tells it, as its parameter is instantiated.
-    Materialize { kind: MatKind, ty: Option<TyId> },
+    /// `form` the one written, as refusals name it and the FX-26 parser
+    /// keeps it (its kind follows from it: `materialize::FORMS`).
+    Materialize { kind: MatKind, ty: Option<TyId>, form: &'static str },
     /// The bloblet forms, which are syntax because a field's index must be
     /// known to know its type.
     Bloblet { op: BlobletOp, args: Vec<ExpId> },

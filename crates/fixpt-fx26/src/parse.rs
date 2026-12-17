@@ -2258,10 +2258,8 @@ impl Checker {
             // print (§357): each a value made of `T` where it is checked,
             // which no program writes (`materialize.rs`, §360).
             head @ ("identity-of" | "rep-of") => {
-                let (kind, usage) = match head {
-                    "identity-of" => (crate::ast::MatKind::Identity, "`(identity-of type)`"),
-                    _ => (crate::ast::MatKind::Rep, "`(rep-of type)`"),
-                };
+                let (form, kind) = crate::materialize::form_of(head).expect("a form");
+                let usage = format!("`({form} type)`");
                 let [_, t] = items else {
                     return Err(FxError::at(span, usage));
                 };
@@ -2270,17 +2268,17 @@ impl Checker {
                     return Err(FxError::at(span, usage));
                 }
                 let ty = Some(self.parse_type_syn(t)?);
-                Ok(self.arena.exp(span, Exp::Materialize { kind, ty }))
+                Ok(self.arena.exp(span, Exp::Materialize { kind, ty, form }))
             }
             // `(data->bytes T x)` and `(bytes->data T b)`, data of type `T`
             // as bytes and back (`TODO.md` §337, 3): `((proj %data->bytes T)
-            // x)`, `T`'s data description noted at the call, as
-            // `identity-of`'s is.
+            // d x)`, `d` a `(datarep T)` made where it is checked (§360).
             // A mapping's file (§337, 5): `(mapping->file K V m path)` and
-            // `(mmap-mapping-file K V path)`, of two types, so; a mapping's
-            // store's three too.
+            // `(mmap-mapping-file K V path)`, of two types, so, `d` a
+            // `(datarep (pairof K V const))`; a mapping's store's three too.
             head @ ("data->bytes" | "bytes->data" | "mapping->file" | "mmap-mapping-file" | "mmap-mapping-store" | "mapping-store-add!" | "mapping-store-merge!" | "mapping-store-commit!") => {
-                let (types, arity, usage) = match head {
+                let (form, kind) = crate::materialize::form_of(head).expect("a form");
+                let (types, arity, usage) = match form {
                     "data->bytes" => (1, 3, "`(data->bytes type value)`"),
                     "bytes->data" => (1, 3, "`(bytes->data type bytes)`"),
                     "mmap-mapping-file" => (2, 4, "`(mmap-mapping-file key-type value-type path)`"),
@@ -2293,40 +2291,44 @@ impl Checker {
                 if items.len() != arity {
                     return Err(FxError::at(span, usage));
                 }
-                let op = format!("%{head}");
+                let op = format!("%{form}");
                 let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
                 let mut proj = vec![sym(self, "proj"), sym(self, &op)];
                 proj.extend(items[1..=types].iter().cloned());
-                let mut call = vec![Syn::lst(span, proj)];
-                call.extend(items[types + 1..].iter().cloned());
-                self.parse_exp_syn(&Syn::lst(span, call))
+                let fun = self.parse_exp_syn(&Syn::lst(span, proj))?;
+                let described = match types {
+                    1 => items[1].clone(),
+                    _ => Syn::lst(span, vec![sym(self, "pairof"), items[1].clone(), items[2].clone(), sym(self, "const")]),
+                };
+                let ty = Some(self.parse_type_syn(&described)?);
+                let mut args = vec![self.arena.exp(span, Exp::Materialize { kind, ty, form })];
+                for x in &items[types + 1..] {
+                    args.push(self.parse_exp_syn(x)?);
+                }
+                Ok(self.arena.exp(span, Exp::App { fun, args }))
             }
-            // `(eqv? a b)`, two values compared as a table of their type
-            // compares its keys (`TODO.md` §322): `(%eqv? a b)`, their
-            // type's description noted at the call where it is checked.
             // `(display e)` and `(write e)` (`TODO.md` §357): how values
             // of `e`'s type print, a rep made where the call tells what
             // that type is, given to `display/type` (§360). The standard
             // one, whatever the program names so: `(with #%fx
-            // display/type)`.
-            head @ ("display" | "write") => {
-                let head = head.to_string();
-                let [_, x] = items else {
-                    return Err(FxError::at(span, format!("`({head} expression)`")));
-                };
+            // display/type)`. `(eqv? a b)`, two values compared as a table
+            // of their type compares its keys (§322): `(%eqv? w a b)`, `w`
+            // an identity made where the call tells what that type is.
+            head @ ("display" | "write" | "eqv?") => {
+                let (form, kind) = crate::materialize::form_of(head).expect("a form");
                 let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
-                let op = Syn::lst(span, vec![sym(self, "with"), sym(self, "#%fx"), sym(self, &format!("{head}/type"))]);
-                let fun = self.parse_exp_syn(&op)?;
-                let rep = self.arena.exp(span, Exp::Materialize { kind: crate::ast::MatKind::Rep, ty: None });
-                let x = self.parse_exp_syn(x)?;
-                Ok(self.arena.exp(span, Exp::App { fun, args: vec![rep, x] }))
-            }
-            "eqv?" => {
-                let [_, x, y] = items else {
-                    return Err(FxError::at(span, "`(eqv? a b)`"));
+                let (fun, operands) = match (form, items) {
+                    ("eqv?", [_, x, y]) => (sym(self, "%eqv?"), vec![x.clone(), y.clone()]),
+                    ("eqv?", _) => return Err(FxError::at(span, "`(eqv? a b)`")),
+                    (_, [_, x]) => (Syn::lst(span, vec![sym(self, "with"), sym(self, "#%fx"), sym(self, &format!("{form}/type"))]), vec![x.clone()]),
+                    _ => return Err(FxError::at(span, format!("`({form} expression)`"))),
                 };
-                let op = Syn::named(span, "%eqv?", &mut self.interner);
-                self.parse_exp_syn(&Syn::lst(span, vec![op, x.clone(), y.clone()]))
+                let fun = self.parse_exp_syn(&fun)?;
+                let mut args = vec![self.arena.exp(span, Exp::Materialize { kind, ty: None, form })];
+                for x in &operands {
+                    args.push(self.parse_exp_syn(x)?);
+                }
+                Ok(self.arena.exp(span, Exp::App { fun, args }))
             }
             head @ ("reify-effect" | "reify-region" | "reify-type") => {
                 let head = head.to_string();

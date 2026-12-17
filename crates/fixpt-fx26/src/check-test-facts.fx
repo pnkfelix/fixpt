@@ -600,70 +600,26 @@
 ;;; ------------------------------------------------------------ identity-of
 
 ;; How a table compares keys of type `T` (`TODO.md` §317), a description
-;; (`fixpt_runtime::eqtable` says how it is written): made by `(identity-of T)`
-;; (`k-identity-made`), and by the data forms at their calls (`k-identity-of`),
-;; noted where it is made, which the compilers give (`n-shown`), so that no
-;; program writes it (§358, §360). As Rust's `keys.rs`, and alike.
-(define-type k-resolver
-  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z) spin)
-        (int int int)
-        int))
-(define k-identity-of (->* (kx kx kxs k-resolver) k-eff)
-  (lambda (x f args resolve)
-    (tagcase f
-      (x-proj (body ds a b abk abkr)
-        (let ((op (k-std-op body)) (n (k-length ds)) (at (k-at-of x)))
-          (cond ((and (= n 1) (or (string=? op "%data->bytes") (string=? op "%bytes->data")))
-                 (k-data-made op ds 1 at args resolve a b))
-                ((and (= n 2) (string=? op "%mmap-mapping-file"))
-                 (k-data-made op ds 1 at args resolve a b))
-                ((and (= n 2) (string=? op "%mapping->file"))
-                 (k-data-made op ds 2 at args resolve a b))
-                ((and (= n 2) (or (string=? op "%mapping-store-add!")
-                                  (string=? op "%mapping-store-commit!")))
-                 (k-data-made op ds 3 at args resolve a b))
-                ((and (= n 2) (or (string=? op "%mmap-mapping-store")
-                                  (string=? op "%mapping-store-merge!")))
-                 (k-data-made op ds 1 at args resolve a b))
-                (else nil))))
-      (else y nil))))
-;; `(data->bytes T x)`, `(bytes->data T b)` (`TODO.md` §337, 3), read as
-;; `((proj %data->bytes T) x)`: `T`'s data description noted at the call, `at`,
-;; as `k-identity-made` notes a description; no writes. A mapping's file (§337,
-;; 5), of `K` and `V`: the pair of theirs, `(7 k v)`. `n` operands. As `keys.rs`.
-(define k-data-made (->* (string k-descs int k-at kxs k-resolver int int) k-eff)
-  (lambda (op ds n at args resolve a b)
-    (if (not (= (k-length args) n))
-        (k-fail (k-data-usage op) a b)
-        (let* ((what (set k-key-what (substring op 1 (string-length op))))
-               (ps (k-data-parts ds resolve a b)))
-          (begin
-            (set k-extracts
-                 (cons (product (1 at)
-                                (2 (n-shown (if (null? (cdr ps)) (car ps) (k-key-list 7 ps a b)))))
-                       (get k-extracts)))
-            nil)))))
-(define k-data-parts (->* (k-descs k-resolver int int) (listof datum acyclic))
-  (lambda (ds resolve a b)
-    (if (null? ds)
-        nil
-        (tagcase (car ds)
-          (dt (t0) (let* ((t (resolve t0 a b)) (p (k-key-desc t t nil nil a b)))
-                     (cons (extract p 1) (k-data-parts (cdr ds) resolve a b))))
-          (else y (k-data-parts (cdr ds) resolve a b))))))
-(define k-data-usage (->* (string) string)
-  (lambda (op)
-    (case op
-      (("%data->bytes") "`(data->bytes type value)`")
-      (("%bytes->data") "`(bytes->data type bytes)`")
-      (("%mmap-mapping-file") "`(mmap-mapping-file key-type value-type path)`")
-      (("%mmap-mapping-store") "`(mmap-mapping-store key-type value-type directory)`")
-      (("%mapping-store-add!")
-       "`(mapping-store-add! key-type value-type directory changes removed)`")
-      (("%mapping-store-merge!") "`(mapping-store-merge! key-type value-type directory)`")
-      (("%mapping-store-commit!")
-       "`(mapping-store-commit! key-type value-type snapshot changes removed)`")
-      (else "`(mapping->file key-type value-type mapping path)`"))))
+;; (`fixpt_runtime::eqtable` says how it is written), and how data of it is held
+;; as bytes (§337): made by `identity-of` and `eqv?` (`k-identity-made`,
+;; `k-eqv-keys`) and the data forms (`k-data-made`), each a value made where it is
+;; checked (§360), noted there, which every machine runs it as (`n-shown`), so that
+;; no program writes it. As Rust's `keys.rs`, and alike.
+;; A value of kind `data` made at `x` by form `f` (`TODO.md` §337, §360), `t` its type:
+;; its data description noted at `x`; of a mapping's file's or store's form, `t` the
+;; `(pairof K V const)` the parsers write, the pair of `K`'s and `V`'s, `(7 k v)`, each
+;; refused as itself. A `(datarep T)`. As Rust's `data_desc`, and alike.
+(define k-data-made (->* (kx string int int int) k-te)
+  (lambda (x f t a b)
+    (let* ((what (set k-key-what f))
+           (whole (lambda ((u int)) (extract (k-key-desc u u nil nil a b) 1)))
+           (d (if (or (string=? f "data->bytes") (string=? f "bytes->data"))
+                  (whole t)
+                  (tagcase (k-get (k-resolve t))
+                    (ty-pair (h tl r fr) (k-key-list 7 (list (whole h) (whole tl)) a b))
+                    (else y (whole t))))))
+      (begin (set k-extracts (cons (product (1 (k-at-of x)) (2 (n-shown d))) (get k-extracts)))
+             (k-te (k-ty-new (ty-named 30 (list (dt t)))) nil)))))
 ;; Whether a data description is being derived: atoms by kind, nothing mutable or
 ;; abstract, a product's fields labeled.
 (define k-key-data? (->* () bool)
@@ -682,21 +638,16 @@
 (define k-key-kind-in (->* (string (listof string @t) int) int)
   (lambda (n ks k)
     (cond ((null? ks) -1) ((string=? (car ks) n) k) (else (k-key-kind-in n (cdr ks) (+ k 1))))))
-;; `(eqv? a b)`, read as `(%eqv? a b)`, call `x`: noted at it the description of
-;; `k`, the type the call is instantiated at, given first as `identity-of`'s
-;; (§358), made its plan; the code it compares whole by, -1 a compound's. As
-;; Rust's `eqv_keys`.
-(define k-eqv-keys (->* (kx int) int)
-  (lambda (x k)
-    (tagcase x
-      (x-app (f args a b abk abkr)
-        (let ((p (begin (set k-key-what "eqv?") (k-key-desc k k nil nil a b)))
-              (at (k-at-of x)))
-          (begin
-            (set k-extracts (cons (product (1 at) (2 (n-shown (extract p 1))))
-                                  (cons (product (1 at) (2 (n-eqv-plan))) (get k-extracts))))
-            (extract p 4))))
-      (else y -1))))
+;; `(eqv? a b)`, read as `(%eqv? w a b)`, `w` an identity made at `x` of `k`, the type
+;; the call tells it (`TODO.md` §360): noted at it `k`'s description, made its plan; the
+;; code it compares whole by, -1 a compound's. As Rust's `identity_desc`.
+(define k-eqv-keys (->* (kx int int int) int)
+  (lambda (x k a b)
+    (let ((p (begin (set k-key-what "eqv?") (k-key-desc k k nil nil a b))) (at (k-at-of x)))
+      (begin
+        (set k-extracts (cons (product (1 at) (2 (n-shown (extract p 1))))
+                              (cons (product (1 at) (2 (n-eqv-plan))) (get k-extracts))))
+        (extract p 4)))))
 ;; What a description is derived for, as its refusals name it.
 (define k-key-what (ref string @t) (new "identity-of"))
 ;; `(identity-of T)`, materialized at `x` (`TODO.md` §360), `t` `T`: an `(identity

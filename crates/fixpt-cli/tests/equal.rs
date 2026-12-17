@@ -115,8 +115,8 @@ fn descriptions_are_the_checkers_on_every_machine() {
     }
     let forged = [
         ("identity-of-forged.fx", "5:58: unbound variable `%identity-of`"),
-        ("eqv-forged.fx", "5:1: expected 2 argument(s), got 3"),
-        ("data-forged.fx", "5:2: `(data->bytes type value)`"),
+        ("eqv-forged.fx", "5:19: argument 1 is a datum, where a (identity int) is expected"),
+        ("data-forged.fx", "5:26: argument 1 is a datum, where a (datarep int) is expected"),
     ];
     for m in machines() {
         for (name, why) in forged {
