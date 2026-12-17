@@ -135,13 +135,13 @@ impl Checker {
     }
 
     /// Description `d` noted at node `e` (`NodeFacts::shown`), which every
-    /// machine runs it as: its quote made once (`Checker::note_described`).
+    /// machine runs it as: its quote made once (`Checker::note_materialized`).
     /// The quote.
     fn note_keys(&mut self, e: ExpId, d: &Desc, span: Span) -> ExpId {
         let datum = self.desc_syn(d, span);
         let mut toks = Vec::new();
         self.desc_toks(d, &mut toks);
-        self.note_described(e, datum, toks, span)
+        self.note_materialized(e, datum, toks, span)
     }
 
     /// What `eqv?` of values of type `k`, described `d`, runs as (`TODO.md`

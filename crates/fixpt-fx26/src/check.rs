@@ -488,7 +488,7 @@ pub struct Checker {
     /// binding names it (`m..t`, or the module's own while it is checked):
     /// the type its values compare as (`keys.rs`, `TODO.md` §324).
     pub(crate) keyed: HashMap<DVar, TyId>,
-    /// Each `display`'s or `write`'s quote of its description, by its call
+    /// Each value materialized's quote of its datum, by its node
     /// (`shown.rs`): made once, so that a body checked under each member of
     /// an `allof`, its code facts put back between, notes one quote.
     pub(crate) shown_quotes: HashMap<ExpId, ExpId>,

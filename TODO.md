@@ -12283,9 +12283,16 @@ commits, each through the release suite:
    `identity_of_call`, `described_inst`, `eqv_keys`, `k-identity-of`,
    `k-note-shown`, `c-described?`, `c-shown-ran?`, `ev-described?`,
    `ev-shown-args` (`CLAUDE_CHOICES.md` 204–208).
-4. What is left: `%identity-of` kept as the primitive's name only, the
-   evaluator's unreachable `%identity-of` prim, and a pass over the
-   comments that still say "at the call".
+4. Done: `%identity-of` kept as the runtime primitive's name only (the
+   compilers', `lower::STANDARD`, `standard.fx`); the evaluator's
+   unreachable `%identity-of` prim gone; `note_described` now
+   `note_materialized`; the comments that said "given a description
+   first" say what is made.
+
+So step 1 of this item (within) is done, 2026-12-17. What it leaves: the
+written form `(materialize KIND T…)` once the kinds settle, and the
+expander's kinds (quoted syntax and the like), `place-of`, `stage`'s code
+and `reify-…`, each to be fitted as a kind if it fits.
 
 ## 361. A `listof` where a recursive union of `nil` and pairs is expected (found 2026-12-16, §359; the user's "Yes") — Done: a mistaken finding; the refusal says why now
 

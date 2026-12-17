@@ -942,7 +942,7 @@
                                 (make-bytevector (ev-list-length v 0) (int->u8 0)))))
                    (begin (ev-fill-bytes b v 0) (the val (o-bytes b))))))
         ;; Mappings (`eval-values.fx`), each given its keys' description:
-        ;; `%identity-of`'s operand, that constant (`TODO.md` §317).
+        ;; an `(identity-of T)`'s value, that constant (`TODO.md` §317, §360).
         (prim! 'make-mapping (lambda (xs) (ev-make-eqt (ev-arg xs 0) #f)))
         (prim! 'make-ordered-mapping (lambda (xs) (ev-make-eqt (ev-arg xs 0) #t)))
         (prim! 'ordered-mapping->mapping (lambda (xs) (ev-arg xs 0)))
@@ -963,7 +963,6 @@
         (prim! '%mapping-entry-value (lambda (xs) (ev-eqt-entry-value (ev-arg xs 0) (ev-arg xs 1))))
         (prim! '%mapping-entry-set!
                (lambda (xs) (ev-eqt-set! (ev-arg xs 0) (ev-arg xs 2) (ev-arg xs 3))))
-        (prim! '%identity-of (lambda (xs) (ev-arg xs 0)))
         (prim! 'eqv-by? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
         (prim! '%eqv? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))))))
 

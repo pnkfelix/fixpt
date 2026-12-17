@@ -324,8 +324,8 @@
     (cond ((null? l) nil)
           ((c-at-is? (extract (car l) 1) a b k kr) (the c-staged-list (cons (car l) nil)))
           (else (c-staged-find (cdr l) a b k kr)))))
-;; Each call given a description (`n-shown`, `TODO.md` §357, §358): the first of
-;; what is at `a` `b` `k` `kr`, if any, which `c-run-args` gives it first, an
+;; Each value materialized (`n-shown`, `TODO.md` §360): the first of what is at
+;; `a` `b` `k` `kr`, if any, its datum, which `c-materialized` runs it as, an
 ;; `eqv?`'s witness (`n-eqv-plan`, at `c-plan-ats`) made its plan, a datum, once
 ;; (`%keys-plan`, `TODO.md` §325).
 (define c-shown-texts (ref c-keys-list @k) (new nil))
