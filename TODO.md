@@ -12269,3 +12269,43 @@ left, its tail compared coinductively as every cycle is (Amadio and
 Cardelli's assumption set, `Checker::subtype`). Both checkers, alike; the
 evaluator written in FX-26 then builds a `val` with `list`, not a cons
 chain (`eval-core.fx`'s `rep-named`, marked `; cons-chain:`). After §359.
+
+## 362. Abstraction functions, pure math types, ghost state (The Effectful Fixer's challenge, `docs/requests/abstraction-functions-and-math-types.md`; the user's, 2026-12-17: "more of a moonshot that might better off waiting until we have totally unified with Kayak, since it might be a HUGE job") — Deferred
+
+Five steps, each worth having alone: (1) a sealed type's own
+implementation proved, the prover seeing through `#:seal`/`#:unseal`
+(today `inc` and a wrong `inc` get the same "not proved"), in a `module`
+too; (2) a representation invariant, said where the generative type is
+made, owed at each seal, known at each unseal; (3) math types (sequence,
+set, bag, finite map) with no run-time representation, a queue of two
+lists proved first-in-first-out through `(abs q)`; (4) `old` and cells in
+`ensures`, a write-free effect as the frame; (5) ghost state, erasable
+code whose effect writes only ghost regions and has no `spin`, then
+prophecy. What makes it Fixpt's: effects are already the frame, `pure`
+already what a logic function must be, seal and unseal already where an
+invariant is owed and assumed. Not started until the unification with
+Kayak, unless the user says otherwise.
+
+What the request found that is smaller, a fault each, not the challenge,
+and may be taken apart from it, when the user says:
+
+- `fixpt test` refuses the request's first program (`up` declared
+  `(subr pure (int) tally)`, "a tally is expected here, and this is a
+  int"): a generative type's conversions as `fixpt test` checks them.
+- `(lambda (c) (down c))` refused as a logic function's body for reading
+  the global `down`, where `(let ((down down)) …)` is taken: a
+  conversion's global read as an effect a contract cannot have.
+- In a `module`, `(ensures r (= (value r) …))` gives "`r` is not an
+  `int`": a member's result of the module's abstract type in a
+  proposition.
+
+## 363. A nursery of 4096 words: a forwarding pointer outside a collection on rs-scheme-vm (found 2026-12-17, by an agent updating tests)
+
+`FIXPT_NURSERY=4096 fixpt --machine rs-scheme-vm eval
+crates/fixpt-fx26/tests/programs/made-code-x86_64/generated.fx` (and
+`run`) panics, `heap.rs:1863`, "no forwarding pointers outside a
+collection"; `frames.fx` there fails "attempt to call a non-procedure"
+where it says native code cannot call back the bytecode VM. Without the
+small nursery, as it should. Before d3e9ab8a's change too (`fixpt run`,
+which it does not touch, panics alike). A root not kept across native
+code made at run time, likely; to be found with `rr`.
