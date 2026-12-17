@@ -12350,3 +12350,29 @@ where it says native code cannot call back the bytecode VM. Without the
 small nursery, as it should. Before d3e9ab8a's change too (`fixpt run`,
 which it does not touch, panics alike). A root not kept across native
 code made at run time, likely; to be found with `rr`.
+
+## 364. FX-26 in a web page: what is left (the user's, 2026-12-17)
+
+What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
+- **A Stage B that emits WebAssembly.** Register code would become a
+  module, instantiated at run time and sharing the session's memory.
+  Registers become locals, and tail calls become `return_call`. A word
+  that captures a continuation stays on the cellular machine.
+  `docs/web.md` has the sketch. Deferred because the first goal was the
+  toolchain in a page at all: the cellular machine runs every program,
+  only more slowly.
+- **The REPL's help as you type.** The command-line REPL underlines an
+  error in a finished subform and shows what the argument at the cursor
+  must be. `<fx-repl>` checks only when an entry is run. This needs an
+  export that checks without running, and a worker that drops a check
+  the reader has already typed past.
+- **A smaller download.** The image is 4.3 MB gzipped, and 2.2 MB with
+  xz. Brotli on the server, or an image of only what a session uses
+  first, would shrink it. The module could lose the machines it cannot
+  run (`fixpt-native`'s encoders are linked in but unused).
+- **Interrupting a form.** Today Stop throws the session away. A flag in
+  shared memory that the machines poll, as they poll for signals, would
+  keep the session's definitions. It needs `SharedArrayBuffer`, and so
+  cross-origin isolation from the page.
+- **Tests in CI.** `web/build.mjs` checks the distribution, but nothing
+  runs it automatically. It needs the `wasm32-wasip1` target and Node.

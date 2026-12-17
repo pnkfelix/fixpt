@@ -414,6 +414,21 @@ the cursor must be. `,help` lists the commands. `editors/emacs/fx26-mode.el`
 gives Emacs highlighting, indentation, both checkers as you type, and
 `M-x run-fx26` (`editors/emacs/README.md`).
 
+### In a web page
+
+The toolchain also runs in a browser, compiled to WebAssembly, with
+nothing running on a server. Two lines put a REPL in any page:
+
+```html
+<script type="module" src="https://example.org/fixpt/fx-repl.js"></script>
+<fx-repl>(define sq (subr pure (int) int) (lambda (x) (* x x)))
+(sq 7)</fx-repl>
+```
+
+[`docs/web.md`](docs/web.md) covers building the distribution, embedding
+it, driving a session from script, and why the work is split as it is
+between WebAssembly, JavaScript and HTML (and why asm.js is not used).
+
 ## Reading further
 
 - [`docs/fx26.md`](docs/fx26.md): the language, feature by feature, with

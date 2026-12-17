@@ -102,6 +102,7 @@ machine, `x86_64-linux-gnu-as` for x86_64).
 | `fixpt-fx87`    | the FX-87 front end                                  |
 | `fixpt-fx26`    | FX-26, the tooling's own language                    |
 | `fixpt-tidy`    | checks on the repository itself, run by `cargo test` |
+| `fixpt-web`     | the toolchain for web pages (`docs/web.md`)          |
 
 Test programs of more than four lines or 240 characters live in files beside
 their tests — `crates/*/tests/programs/<suite>/` — and come in with

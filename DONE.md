@@ -4549,3 +4549,23 @@ other frozen data: covariant in lifetimes, kept in its place, read by
 which allocates it in the arena; tests in `regions.rs`, `register_code.rs`
 and `programs/regions/data-*.fx`. Found on the way: the FX-26 checker's
 interning compared a sum's parts and not its region.
+
+## 2026-12-17: FX-26 in a web page (the user's; what is left is `TODO.md` §364)
+
+The toolchain builds for `wasm32-wasip1`. A page embeds it as
+`<fx-repl>`, or drives it through `Fixpt` (`docs/web.md`). The work:
+- **Memory.** `fixpt-memmgmt` has WebAssembly twins of its modules that
+  make system calls (`src/wasm/`).
+- **The heap.** `fixpt-heap` has a 32-bit layout, about 820 MB per heap.
+  Its collection budget gives way instead of running out.
+- **The rest of the workspace.** The runtime, the native crate and the
+  CLI build there without signals, sockets, terminals, threads or
+  process ids (`fixpt_memmgmt::pid`).
+- **The module and its host.** The new crate `fixpt-web` is the module.
+  `web/` holds the JavaScript host (WASI over a file system in memory, a
+  worker), the element, and a demo page. `web/build.mjs` makes the
+  front end's image and tests the distribution.
+
+What it does: the README's examples give the same output as the command
+line, in Node and in headless Chromium. `fx-cells-rsinterp` is ready
+0.9 s after loading, from the image. A page of another origin embeds it.
