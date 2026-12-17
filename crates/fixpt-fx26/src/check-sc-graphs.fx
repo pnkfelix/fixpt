@@ -234,18 +234,35 @@
         (let ((m (k-sc-meet-one (car ks) ls)) (rest (k-sc-meet (cdr ks) ls)))
           (if (null? m) rest (the k-trs (cons (car m) rest)))))))
 ;; Whether `f` names a generative type's `up-` or `down-` conversion, the
-;; identity.
+;; identity, its value of the type it gives (`k-sc-converted`).
 (define k-sc-conversion? (->* (kx k-tscope) bool)
   (lambda (f sc)
     (tagcase (k-under f)
       (x-var (s a b abk abkr) (k-sc-named-in? (get k-conversions) sc s (k-lookup s)))
       (else y #f))))
-(define k-sc-forget-types (->* (k-trs) k-trs)
-  (lambda (ks)
+;; The type conversion `f` gives, under its binders (its regions are what is
+;; known of it, which no binder changes): an unseal's, the representation, whose
+;; pairs at `acyclic` a `car` or `cdr` takes apart. As Rust's `conversion_result`.
+(define k-sc-converted (->* (kx) int)
+  (lambda (f)
+    (tagcase (k-under f)
+      (x-var (s a b abk abkr) (k-sc-result-of (k-lookup s)))
+      (else y -1))))
+(define k-sc-result-of (->* (int) int)
+  (lambda (t)
+    (if (< t 0)
+        -1
+        (tagcase (k-get (k-resolve t))
+          (ty-poly (bs body) (k-sc-result-of body))
+          (ty-subr (e ps r cv spc) r)
+          (else y -1)))))
+;; What is known of a conversion's value, `ks` its operand's, of type `t`.
+(define k-sc-retyped (->* (k-trs int) k-trs)
+  (lambda (ks t)
     (if (null? ks)
         nil
-        (let ((k (tagcase (car ks) (tr-part (p s t) (tr-part p s -1)) (else y (car ks)))))
-          (the k-trs (cons k (k-sc-forget-types (cdr ks))))))))
+        (let ((k (tagcase (car ks) (tr-part (p s u) (tr-part p s t)) (else y (car ks)))))
+          (the k-trs (cons k (k-sc-retyped (cdr ks) t)))))))
 (define-rec
   ;; What is known of `x`'s value.
   (k-sc-tracked (->* (kx k-tscope) k-trs)
@@ -263,7 +280,7 @@
     (lambda (f args sc)
       (let ((op (k-sc-op f sc)))
         (cond ((and (k-sc-one? args) (k-sc-conversion? f sc))
-               (k-sc-forget-types (k-sc-tracked (car args) sc)))
+               (k-sc-retyped (k-sc-tracked (car args) sc) (k-sc-converted f)))
               ((and (k-sc-one? args) (k-op-either? op "car" "cdr"))
                (k-sc-pair-parts (k-sc-tracked (car args) sc) (string=? op "car")))
               ((and (k-sc-two? args) (k-op-either? op "+" "-"))

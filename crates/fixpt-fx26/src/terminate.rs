@@ -32,9 +32,10 @@ use crate::check::Checker;
 #[derive(Clone, Copy, Debug)]
 enum Tracked {
     /// The parameter, or (`strict`) a part of it; of type `ty`.
-    /// The type is `None` where it is not known, as past a generative
-    /// type's conversion: a `tagcase` or `extract` still proves a sum or a
-    /// product, but a `car` or `cdr` needs to know the list is finite.
+    /// The type is `None` where it is not known: a `tagcase` or `extract`
+    /// still proves a sum or a product, but a `car` or `cdr` needs to know
+    /// the list is finite. Past a generative type's conversion, the type
+    /// the conversion gives (`conversion_result`).
     Part { param: usize, strict: bool, ty: Option<TyId> },
     /// The integer parameter plus `offset`.
     Int { param: usize, offset: i64 },
@@ -375,6 +376,18 @@ impl Walk<'_> {
         }
     }
 
+    /// The type conversion `e` gives, under its binders if a generative
+    /// type of parameters has it (what is known of it is its regions, which
+    /// no binder changes).
+    fn conversion_result(&self, e: ExpId) -> Option<TyId> {
+        let Exp::Var(s) = self.c.arena.exp_at(strip(self.c, e)) else { return None };
+        let mut t = self.c.lookup(*s)?;
+        while let Ty::Poly { body, .. } = self.c.arena.get(self.c.arena.resolve(t)) {
+            t = *body;
+        }
+        self.c.arena.get(self.c.arena.resolve(t)).as_subr().map(|(_, _, r)| r)
+    }
+
     /// Whether `e` names the standard binding `name`.
     fn is_op(&self, e: ExpId, name: &str) -> bool {
         match self.c.arena.exp_at(strip(self.c, e)) {
@@ -634,15 +647,20 @@ impl Walk<'_> {
                     Some(Tracked::Part { param, strict: true, ty: t })
                 })
                 .collect(),
-            // A generative type's conversion is the identity.
-            Exp::App { fun, args } if args.len() == 1 && self.conversion(fun) => self
-                .tracked(args[0])
-                .into_iter()
-                .map(|k| match k {
-                    Tracked::Part { param, strict, .. } => Tracked::Part { param, strict, ty: None },
-                    k => k,
-                })
-                .collect(),
+            // A generative type's conversion is the identity, its value of
+            // the type it gives: an unseal's, the representation, whose
+            // pairs at `acyclic` a `car` or `cdr` takes apart (a tree of
+            // `(pairof tree tree acyclic)`: The Effectful Fixer's, 2026-12-17).
+            Exp::App { fun, args } if args.len() == 1 && self.conversion(fun) => {
+                let ty = self.conversion_result(fun);
+                self.tracked(args[0])
+                    .into_iter()
+                    .map(|k| match k {
+                        Tracked::Part { param, strict, .. } => Tracked::Part { param, strict, ty },
+                        k => k,
+                    })
+                    .collect()
+            }
             Exp::App { fun, args } => match (self.std_op(fun), &args[..]) {
                 (Some(op @ ("car" | "cdr")), [x]) => self
                     .tracked(*x)

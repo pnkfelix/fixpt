@@ -12289,10 +12289,16 @@ commits, each through the release suite:
    `note_materialized`; the comments that said "given a description
    first" say what is made.
 
-So step 1 of this item (within) is done, 2026-12-17. What it leaves: the
-written form `(materialize KIND T…)` once the kinds settle, and the
-expander's kinds (quoted syntax and the like), `place-of`, `stage`'s code
-and `reify-…`, each to be fitted as a kind if it fits.
+So step 1 of this item (within) is done, 2026-12-17. Closed there, the
+user's "Okay" (2026-12-17), what was left looked at: `place-of` makes
+nothing from what a phase knows (it runs as the heap's place), `reify-…`
+takes run-time evidence, and `stage` runs code at run time, so none is a
+kind, and each stays an operation. The written form `(materialize KIND
+T…)` adds nothing over `identity-of` and `rep-of`, and would let a program
+make a `datarep`, which nothing needs: not built, unless asked. The
+expander's kinds (quoted syntax and the like) go with
+`docs/requests/macros-as-typed-procedures.md`'s quotation, designed with
+it.
 
 ## 361. A `listof` where a recursive union of `nil` and pairs is expected (found 2026-12-16, §359; the user's "Yes") — Done: a mistaken finding; the refusal says why now
 
@@ -12369,3 +12375,22 @@ where it says native code cannot call back the bytecode VM. Without the
 small nursery, as it should. Before d3e9ab8a's change too (`fixpt run`,
 which it does not touch, panics alike). A root not kept across native
 code made at run time, likely; to be found with `rr`.
+
+## 364. A macro as a typed procedure over scoped terms (The Effectful Fixer's request, `docs/requests/macros-as-typed-procedures.md`; the user's, 2026-12-17)
+
+A second way to write a transformer, between `syntax-rules` with a
+signature and a `datum` transformer: an ordinary procedure over terms
+indexed by the scope of their free variables, so that its type is its
+signature and the checker proves its scoping once, at the definition
+(`poly ((v type))` the hygiene). What Fixpt would add, the bridge: (1) a
+term type for FX-26's core syntax indexed by scope, descriptions' binders
+included; (2) a use read by the transformer's type; (3) quotation, a
+template elaborated to the constructors (where §360's expander kinds go);
+(4) a written signature elaborated to such a type, so `define-syntax`
+prints one. Layer 3 (terms that know their type) needs GADT refinement
+(`docs/research/gadts.md`). Its separate small report, a walk of a
+generative tree of `(pairof tree tree acyclic)` refused as not ending, is
+done: the type a conversion gives is kept past it
+(`terminate.rs`'s `conversion_result`, `k-sc-converted`;
+`programs/terminate/generative-pair-tree.fx`). Next, the user's: a design
+for item 4, discussed first.
