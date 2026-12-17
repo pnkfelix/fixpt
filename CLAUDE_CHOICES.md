@@ -1294,3 +1294,14 @@ Decided without asking:
     Written directly, each takes its witness as an operand
     (`described-proj.fx`); a datum given for one is refused by type
     (`eqv-forged.fx`, `data-forged.fx`).
+209. **The typed-macros model uses Pouillard and Pottier's worlds, not the
+    request's nested de Bruijn types** (`models/typed-macros/`, branch
+    `typed-macros-model`; the user's "Do that in a redex model", 2026-12-17):
+    weakening is then inclusion, free, which was a gap to measure; the
+    expander renames every binder apart so names at run time never collide.
+    Definitions are an effect at both levels: `X` from the judgment, read by
+    `seq`, and `(form W1 W2)` for code.
+210. **The model's substitution is its own, not Redex's `#:binding-forms`**:
+    a `seq`'s definitions bind what follows them, which binding forms do not
+    say simply; binders are kept distinct instead. A `seq` in a `seq`'s
+    place is spliced before running, and a `(form W W)` is code of `W`.
