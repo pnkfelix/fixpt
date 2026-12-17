@@ -217,6 +217,19 @@ pub fn error_kind(e: &std::io::Error) -> &'static str {
     }
 }
 
+/// `path` opened to read, without waiting (`O_NONBLOCK`) where the system
+/// has the flag; on WebAssembly (`docs/web.md`), whose files are the
+/// host's, plainly.
+fn open_without_waiting(path: &str) -> std::io::Result<std::fs::File> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)
+    }
+    #[cfg(not(unix))]
+    std::fs::File::open(path)
+}
+
 /// The file at `path`, read whole, if it is a regular file: anything else
 /// (a FIFO, a device, a socket) could wait on another party for as long as
 /// it likes, and `read-file`'s effect, `(io fs-read)`, does not wait
@@ -225,8 +238,7 @@ pub fn error_kind(e: &std::io::Error) -> &'static str {
 /// the open wait.
 pub fn read_regular_file(path: &str) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)?;
+    let mut f = open_without_waiting(path)?;
     let meta = f.metadata()?;
     if meta.is_dir() {
         return Err(std::io::Error::new(std::io::ErrorKind::IsADirectory, "is a directory"));
@@ -263,8 +275,7 @@ impl std::ops::Deref for FileBytes {
 /// mappings left, `ENOMEM`): the same bytes, so a failure is only the
 /// read's.
 pub fn map_regular_file(path: &str) -> std::io::Result<FileBytes> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)?;
+    let f = open_without_waiting(path)?;
     let meta = f.metadata()?;
     if meta.is_dir() {
         return Err(std::io::Error::new(std::io::ErrorKind::IsADirectory, "is a directory"));
@@ -347,7 +358,6 @@ pub struct FileInfo {
 }
 
 pub fn file_info(path: &str) -> std::io::Result<FileInfo> {
-    use std::os::unix::fs::MetadataExt;
     let m = std::fs::symlink_metadata(path)?;
     let t = m.file_type();
     let kind = if t.is_symlink() {
@@ -359,7 +369,19 @@ pub fn file_info(path: &str) -> std::io::Result<FileInfo> {
     } else {
         "other"
     };
-    Ok(FileInfo { kind, size: m.len() as i64, modified: m.mtime(), mode: (m.mode() & 0o7777) as i64 })
+    #[cfg(unix)]
+    let (modified, mode) = {
+        use std::os::unix::fs::MetadataExt;
+        (m.mtime(), (m.mode() & 0o7777) as i64)
+    };
+    // No modes on WebAssembly's files (`docs/web.md`); the time, if the
+    // host says it.
+    #[cfg(not(unix))]
+    let (modified, mode) = (
+        m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64),
+        if m.permissions().readonly() { 0o444 } else { 0o644 },
+    );
+    Ok(FileInfo { kind, size: m.len() as i64, modified, mode })
 }
 
 /// The target symbolic link `path` names, as it is written; one that is not
@@ -400,7 +422,7 @@ pub fn replace_file_with(path: &str, flush: Flush, write: impl FnOnce(&mut dyn s
     let name = target.file_name().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("no file name in {path:?}")))?;
     let mut temp_name = std::ffi::OsString::from(".");
     temp_name.push(name);
-    temp_name.push(format!(".fixpt-{}.tmp", std::process::id()));
+    temp_name.push(format!(".fixpt-{}.tmp", fixpt_memmgmt::pid()));
     let temp = target.with_file_name(temp_name);
     let written = (|| {
         let mut w = std::io::BufWriter::new(std::fs::File::create(&temp)?);
@@ -548,7 +570,6 @@ impl World {
     /// output has all been read, so that a last `process_output` after
     /// gives the rest.
     pub fn process_status(&mut self, p: i64) -> ProcessStatus {
-        use std::os::unix::process::ExitStatusExt as _;
         let Some(proc) = self.process(p) else { return ProcessStatus::Unknown };
         if proc.status.is_none() {
             proc.status = proc.child.try_wait().ok().flatten();
@@ -556,7 +577,7 @@ impl World {
         match proc.status {
             Some(s) if proc.output.lock().unwrap().ended => {
                 proc.seen_end = true;
-                match (s.code(), s.signal()) {
+                match (s.code(), exit_signal(&s)) {
                     (Some(c), _) => ProcessStatus::Exited(c),
                     (None, Some(sig)) => ProcessStatus::Signalled(sig),
                     (None, None) => ProcessStatus::Unknown,
@@ -608,7 +629,6 @@ impl World {
     /// reader may still be behind, and a `process-output` just after would
     /// miss the rest (found under load).
     pub fn process_exit(&mut self, p: i64) -> ProcessStatus {
-        use std::os::unix::process::ExitStatusExt as _;
         loop {
             let Some(proc) = self.process(p) else { return ProcessStatus::Unknown };
             if proc.status.is_none() {
@@ -617,7 +637,7 @@ impl World {
             match proc.status {
                 Some(s) if proc.output.lock().unwrap().ended => {
                     proc.seen_end = true;
-                    return match (s.code(), s.signal()) {
+                    return match (s.code(), exit_signal(&s)) {
                         (Some(c), _) => ProcessStatus::Exited(c),
                         (None, Some(sig)) => ProcessStatus::Signalled(sig),
                         (None, None) => ProcessStatus::Unknown,
@@ -731,4 +751,19 @@ fn incomplete_tail(bytes: &[u8]) -> usize {
         }
     }
     0
+}
+
+/// The signal that ended a process, if one did; none on WebAssembly
+/// (`docs/web.md`), which starts no process.
+fn exit_signal(s: &std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt as _;
+        s.signal()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = s;
+        None
+    }
 }

@@ -47,7 +47,7 @@ pub fn bootstrap_compiled(sc: &mut crate::front::Front, registers: bool) -> fixp
         let w = m.get(word);
         let copy = alone.copy_graph_from(m.heap(), w);
         alone.push_root(copy);
-        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+        let tmp = path.with_extension(format!("tmp{}", fixpt_memmgmt::pid()));
         if std::fs::write(&tmp, fixpt_heap::image::dump_packed(&alone)).is_ok() && std::fs::rename(&tmp, &path).is_ok() {
             crate::session::note_made(&path);
         }

@@ -284,7 +284,14 @@ impl Heap {
     pub fn flush_code(&self, v: Value) {
         assert!(self.is_code_bloblet(v), "{v:?} is not in the code area");
         let bytes = self.bloblet_head(v).bytes;
-        let view = self.code_exec.as_ref().unwrap_or_else(|e| panic!("the code area has no execute view: {e}"));
+        let view = match self.code_exec.as_ref() {
+            Ok(view) => view,
+            // No execute view on WebAssembly (`docs/web.md`), where nothing
+            // runs the code area's instructions: they are bytes, copied
+            // (into an image) as they are.
+            Err(_) if cfg!(target_family = "wasm") => return,
+            Err(e) => panic!("the code area has no execute view: {e}"),
+        };
         view.flush(v.index() * 8, bytes.max(1));
     }
 

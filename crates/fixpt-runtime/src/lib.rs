@@ -73,6 +73,7 @@ pub mod runtime;
 pub mod sched;
 pub mod sockets;
 pub mod syscall;
+#[cfg_attr(not(unix), path = "wasm/tty.rs")]
 pub mod tty;
 pub mod world;
 

@@ -20,7 +20,9 @@
 
 use fixpt_hash::HashMap;
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+#[cfg(unix)]
+use std::os::fd::FromRawFd;
+use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 
 /// An operation submitted, as its submitter knows it: never made but by
 /// `submit`, so never one that was not.
@@ -293,6 +295,10 @@ fn try_now(p: &mut Pending) -> Option<Done> {
     let would_wait = |e: &io::Error| matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted);
     let raw = p.fd();
     match p {
+        // No sockets on WebAssembly (`docs/web.md`): an accept fails.
+        #[cfg(not(unix))]
+        Pending::Accept { .. } => Some(Done::Failed(io::Error::new(io::ErrorKind::Unsupported, "no sockets here"))),
+        #[cfg(unix)]
         Pending::Accept { .. } => {
             // SAFETY: `accept` on a listening descriptor; no address asked.
             let r = unsafe { libc::accept(raw, std::ptr::null_mut(), std::ptr::null_mut()) };
@@ -330,6 +336,7 @@ fn try_now(p: &mut Pending) -> Option<Done> {
     }
 }
 
+#[cfg(unix)]
 fn set_cloexec(fd: RawFd) {
     // SAFETY: `fcntl` on a descriptor just made; no memory.
     unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
@@ -345,7 +352,7 @@ const NO_SIGPIPE: libc::c_int = 0;
 /// Socket `fd` made never to raise `SIGPIPE` where the flag of a send
 /// cannot say so (the Mac); nothing on Linux.
 pub fn no_sigpipe(fd: &OwnedFd) {
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
         let one: libc::c_int = 1;
         // SAFETY: a socket option of an `int`, given its size.
@@ -353,7 +360,7 @@ pub fn no_sigpipe(fd: &OwnedFd) {
             libc::setsockopt(fd.as_raw_fd(), libc::SOL_SOCKET, libc::SO_NOSIGPIPE, (&one as *const libc::c_int).cast(), std::mem::size_of::<libc::c_int>() as libc::socklen_t)
         };
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", not(unix)))]
     let _ = fd;
 }
 

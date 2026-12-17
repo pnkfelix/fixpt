@@ -39,7 +39,7 @@ pub(crate) fn found(text: &str, conv: crate::ast::Conv, syscalls: bool, check: i
     if let Some(at) = at
         && crate::reads::count() == reads
     {
-        let tmp = at.with_extension(format!("tmp{}", std::process::id()));
+        let tmp = at.with_extension(format!("tmp{}", fixpt_memmgmt::pid()));
         if std::fs::write(&tmp, found.to_bytes()).is_ok() && std::fs::rename(&tmp, &at).is_ok() {
             crate::session::note_made(&at);
         }

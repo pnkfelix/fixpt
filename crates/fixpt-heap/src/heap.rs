@@ -231,7 +231,9 @@ impl std::fmt::Display for BlobletError {
 /// another here, has its references right as they are. 16 TiB, past
 /// where the system puts what it is not told where to put, on the 47- and
 /// 48-bit address spaces of x86_64 and arm64. One heap at a time has it.
+#[cfg(target_pointer_width = "64")]
 const FIXED_BASE: usize = 1 << 44;
+#[cfg(target_pointer_width = "64")]
 static FIXED_TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Words in each semispace at startup: enough that the old space holds the
@@ -239,19 +241,27 @@ static FIXED_TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// promotion short of `COLLECT_THRESHOLD`, so that the threshold, a backstop,
 /// does not come first. Only what is written is committed. Grows on demand;
 /// never shrinks.
+#[cfg(target_pointer_width = "64")]
 const DEFAULT_SEMI_WORDS: usize = 1 << 23;
 /// The most words a semispace may grow to: each has this much address space
 /// of its own, reserved when the heap is made, so it grows in place.
+#[cfg(target_pointer_width = "64")]
 const MAX_SEMI_WORDS: usize = 1 << 31;
 /// Past the two semispaces, the arenas' area (`regions`), as large; and
 /// past that, the reaps', as large again.
+#[cfg(target_pointer_width = "64")]
 const ARENA_BASE: usize = 2 * MAX_SEMI_WORDS;
+#[cfg(target_pointer_width = "64")]
 const ARENA_WORDS: usize = 1 << 31;
+#[cfg(target_pointer_width = "64")]
 const REAP_BASE: usize = ARENA_BASE + ARENA_WORDS;
+#[cfg(target_pointer_width = "64")]
 const REAP_WORDS: usize = 1 << 31;
 /// Past the reaps' area, the nursery (`young`): where a generational heap
 /// allocates everything first.
+#[cfg(target_pointer_width = "64")]
 const NURSERY_BASE: usize = REAP_BASE + REAP_WORDS;
+#[cfg(target_pointer_width = "64")]
 const NURSERY_MAX: usize = 1 << 30;
 /// Past the nursery, the static area (`TODO.md` §161): what an image put
 /// there never moves, nor is copied, and lives as long as the heap. Two
@@ -264,25 +274,82 @@ const NURSERY_MAX: usize = 1 << 30;
 /// (`young::scan_dirty_cards`). Before the code area, not past
 /// it: a closure whose code field is at or past the code area's native part
 /// is taken for native code.
+#[cfg(target_pointer_width = "64")]
 const STATIC_BASE: usize = NURSERY_BASE + NURSERY_MAX;
+#[cfg(target_pointer_width = "64")]
 const STATIC_WORDS: usize = 1 << 30;
+#[cfg(target_pointer_width = "64")]
 const STATIC_MUTABLE_BASE: usize = STATIC_BASE + STATIC_WORDS / 2;
 /// Past the static area, the tables area (`tables`, `TODO.md` §264): the
 /// globals' cells and the interned symbols an image brought, chunks that
 /// never move nor are freed, a generation of their own.
+#[cfg(target_pointer_width = "64")]
 const TABLES_BASE: usize = STATIC_BASE + STATIC_WORDS;
+#[cfg(target_pointer_width = "64")]
 const TABLES_WORDS: usize = 1 << 27;
 /// Last, the code area (`code`): bloblets that never move, collected by
 /// marking and sweeping. Last, since native code takes a callee whose code
 /// is at or past the code area's start to be native code.
+#[cfg(target_pointer_width = "64")]
 const CODE_BASE: usize = TABLES_BASE + TABLES_WORDS;
 /// The nursery's range ends with the native convention's stack
 /// (`fixpt-native`'s stack cache, `docs/research/deep-recursion.md`), which
 /// the nursery never allocates into: so that frames flushed where they are
 /// become objects of the nursery, which a collection moves out.
+#[cfg(target_pointer_width = "64")]
 const NATIVE_STACK_WORDS: usize = 1 << 26;
+#[cfg(target_pointer_width = "64")]
 const NATIVE_STACK_BASE: usize = NURSERY_BASE + NURSERY_MAX - NATIVE_STACK_WORDS;
+#[cfg(target_pointer_width = "64")]
 const CODE_WORDS: usize = 1 << 27;
+/// On a 32-bit machine (WebAssembly's, `docs/web.md`), the same areas in
+/// the same order, each smaller: a linear memory has at most 4 GiB, and
+/// several heaps live at once (three, checking the front end). About 820 MB
+/// of the memory for each heap, of which a page touches only what is
+/// written: semispaces of 256 MB, as checking the front end written in
+/// FX-26 keeps some 13 M words live, with a smaller budget
+/// (`Heap::budget_from`). No fixed base: an image's
+/// references are made for an address no heap here is at, and moved.
+#[cfg(target_pointer_width = "32")]
+const FIXED_BASE: usize = 1 << 30;
+#[cfg(target_pointer_width = "32")]
+static FIXED_TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(target_pointer_width = "32")]
+const DEFAULT_SEMI_WORDS: usize = 1 << 21;
+#[cfg(target_pointer_width = "32")]
+const MAX_SEMI_WORDS: usize = 1 << 25;
+#[cfg(target_pointer_width = "32")]
+const ARENA_BASE: usize = 2 * MAX_SEMI_WORDS;
+#[cfg(target_pointer_width = "32")]
+const ARENA_WORDS: usize = 1 << 21;
+#[cfg(target_pointer_width = "32")]
+const REAP_BASE: usize = ARENA_BASE + ARENA_WORDS;
+#[cfg(target_pointer_width = "32")]
+const REAP_WORDS: usize = 1 << 21;
+#[cfg(target_pointer_width = "32")]
+const NURSERY_BASE: usize = REAP_BASE + REAP_WORDS;
+#[cfg(target_pointer_width = "32")]
+const NURSERY_MAX: usize = 1 << 22;
+#[cfg(target_pointer_width = "32")]
+const STATIC_BASE: usize = NURSERY_BASE + NURSERY_MAX;
+#[cfg(target_pointer_width = "32")]
+const STATIC_WORDS: usize = 1 << 24;
+#[cfg(target_pointer_width = "32")]
+const STATIC_MUTABLE_BASE: usize = STATIC_BASE + STATIC_WORDS / 2;
+#[cfg(target_pointer_width = "32")]
+const TABLES_BASE: usize = STATIC_BASE + STATIC_WORDS;
+#[cfg(target_pointer_width = "32")]
+const TABLES_WORDS: usize = 1 << 21;
+#[cfg(target_pointer_width = "32")]
+const CODE_BASE: usize = TABLES_BASE + TABLES_WORDS;
+#[cfg(target_pointer_width = "32")]
+const NATIVE_STACK_WORDS: usize = 1 << 21;
+#[cfg(target_pointer_width = "32")]
+const NATIVE_STACK_BASE: usize = NURSERY_BASE + NURSERY_MAX - NATIVE_STACK_WORDS;
+/// The code area's cellular half 32 MB: no native half is used here, as
+/// nothing runs machine code; the front end's words are some 2 M.
+#[cfg(target_pointer_width = "32")]
+const CODE_WORDS: usize = 1 << 23;
 /// The whole of the heap's memory, in words.
 const MEM_WORDS: usize = CODE_BASE + CODE_WORDS;
 
@@ -290,7 +357,11 @@ const MEM_WORDS: usize = CODE_BASE + CODE_WORDS;
 /// generation (`GEN`): what the write barrier compares (Larceny's
 /// `gen_no`, by chunk). Every boundary between areas whose generations or
 /// flags differ is a chunk's, which the build checks below.
+#[cfg(target_pointer_width = "64")]
 pub(crate) const GEN_SHIFT: u32 = 27;
+/// Chunks of 2 Mi words on a 32-bit machine, whose areas are smaller.
+#[cfg(target_pointer_width = "32")]
+pub(crate) const GEN_SHIFT: u32 = 21;
 const GEN_CHUNKS: usize = MEM_WORDS >> GEN_SHIFT;
 /// A chunk's generation, in a byte's low seven bits, by how rarely its
 /// objects are collected (static ≫ code ≫ tables ≫ old ≫ nursery): the
@@ -356,7 +427,7 @@ pub(crate) fn gen_of(i: usize) -> u8 {
 }
 // A suffix ref holds its owner's word index in 34 bits (`value.rs`): a
 // larger reservation would corrupt them, so it fails to build instead.
-const _: () = assert!(MEM_WORDS < 1 << crate::value::SUFFIX_OWNER_BITS);
+const _: () = assert!((MEM_WORDS as u64) < 1u64 << crate::value::SUFFIX_OWNER_BITS);
 /// The cards the write barrier may make dirty between two collections, for
 /// a nursery of `words` (`Heap::card_budget`): half its words, in cards.
 const fn card_budget_of(words: usize) -> i64 {
@@ -501,7 +572,7 @@ pub struct Heap {
     /// kept, so that a symbol found costs no allocation.
     name_buf: String,
     /// `intern_static`'s: each name's address, and its symbol's index.
-    static_symbols: Vec<(usize, SymbolRef)>,
+    static_symbols: Vec<(u64, SymbolRef)>,
     /// The global slot holding the native adapters' shared code, once one
     /// is made (`set_adapter_code`).
     adapter_slot: Option<SymbolRef>,
@@ -1061,6 +1132,11 @@ impl Heap {
         let nursery = if self.generational { self.nursery_words } else { 0 };
         let need = old + self.major_budget() + nursery;
         let semi = need * COLLECT_THRESHOLD.1 / COLLECT_THRESHOLD.0 + 1;
+        // On a 32-bit machine (`docs/web.md`) the budget gives way to the
+        // linear memory: semispaces no larger than they may be, so long as
+        // what is live and the nursery fit, and major collections sooner.
+        #[cfg(target_pointer_width = "32")]
+        let semi = semi.min(MAX_SEMI_WORDS.max((old + nursery) * COLLECT_THRESHOLD.1 / COLLECT_THRESHOLD.0 + 1));
         if semi > self.semi {
             self.grow(semi);
         }
@@ -2585,7 +2661,8 @@ impl Heap {
     /// scheduler's, `fixpt_runtime::sched`): found again by where the name
     /// is kept, one comparison among a few, not by hashing it.
     pub fn intern_static(&mut self, name: &'static str) -> Value {
-        let key = name.as_ptr() as usize ^ name.len() << 48;
+        // In 64 bits on any machine: a 32-bit one's address and length kept apart.
+        let key = name.as_ptr() as usize as u64 ^ (name.len() as u64) << 48;
         if let Some((_, r)) = self.static_symbols.iter().find(|(k, _)| *k == key) {
             return self.symbol_of(r);
         }

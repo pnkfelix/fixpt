@@ -71,7 +71,13 @@ pub static mut __jit_debug_descriptor: Descriptor =
 pub extern "C" fn __jit_debug_register_code() {
     // SAFETY: an empty instruction sequence, with no effect; it only keeps
     // the call from being removed.
-    unsafe { std::arch::asm!("") }
+    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    unsafe {
+        std::arch::asm!("")
+    }
+    // No debugger reads JIT code on WebAssembly (`docs/web.md`).
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    std::hint::black_box(())
 }
 
 /// An object registered: its entry, the object it points at, and the

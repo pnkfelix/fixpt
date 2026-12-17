@@ -121,15 +121,31 @@ impl Sockets {
 
     /// A socket listening at `path`.
     pub fn listen(&mut self, heap: &mut Heap, path: &str) -> io::Result<Value> {
-        let l = std::os::unix::net::UnixListener::bind(path)?;
-        Ok(self.add(heap, l.into(), true))
+        #[cfg(unix)]
+        {
+            let l = std::os::unix::net::UnixListener::bind(path)?;
+            Ok(self.add(heap, l.into(), true))
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (heap, path);
+            Err(no_sockets())
+        }
     }
 
     /// A socket connected to the one listening at `path` (at once: a local
     /// connection waits only while the listener's queue is full).
     pub fn connect(&mut self, heap: &mut Heap, path: &str) -> io::Result<Value> {
-        let s = std::os::unix::net::UnixStream::connect(path)?;
-        Ok(self.add(heap, s.into(), false))
+        #[cfg(unix)]
+        {
+            let s = std::os::unix::net::UnixStream::connect(path)?;
+            Ok(self.add(heap, s.into(), false))
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (heap, path);
+            Err(no_sockets())
+        }
     }
 
     /// Socket `n`'s read or accept asked, if none is pending or done.
@@ -314,4 +330,10 @@ impl Sockets {
 
 fn closed() -> io::Error {
     io::Error::new(io::ErrorKind::NotConnected, "the socket is closed")
+}
+
+/// No local sockets on WebAssembly (`docs/web.md`).
+#[cfg(not(unix))]
+fn no_sockets() -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, "no sockets on WebAssembly")
 }

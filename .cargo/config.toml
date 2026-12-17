@@ -9,3 +9,11 @@ RUST_MIN_STACK = "8388608"
 # (`--call-graph fp`) through Rust's own code, which we profile often
 # (the user's, 2026-11-10). A percent or so of time, for stacks that walk.
 rustflags = ["-C", "force-frame-pointers=yes"]
+
+# WebAssembly (`docs/web.md`): the shadow stack in linear memory, where
+# Rust's frames live, as roomy as `RUST_MIN_STACK` asks above and more: the
+# checker's recursion is deep, and a wasm32-wasip1 program has one thread.
+# Replaces `build.rustflags` for this target (frame pointers mean nothing
+# there).
+[target.wasm32-wasip1]
+rustflags = ["-C", "link-arg=-zstack-size=67108864"]

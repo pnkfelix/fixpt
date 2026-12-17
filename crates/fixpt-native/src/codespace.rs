@@ -27,6 +27,7 @@ pub struct CodeSpace {
 // The views are plain memory owned by this value; nothing else aliases them.
 unsafe impl Send for CodeSpace {}
 
+#[cfg(unix)]
 fn page() -> usize {
     // SAFETY: sysconf has no preconditions.
     unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize }
@@ -40,6 +41,18 @@ impl CodeSpace {
         if !crate::CELLULAR_AVAILABLE {
             return Err(io::Error::new(io::ErrorKind::Unsupported, "machine code here is arm64 or x86_64, and this machine is neither"));
         }
+        Self::map(bytes)
+    }
+
+    /// No code space on WebAssembly (`docs/web.md`): `CELLULAR_AVAILABLE`
+    /// is false there, so `new` has refused already.
+    #[cfg(not(unix))]
+    fn map(_bytes: usize) -> io::Result<CodeSpace> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "no executable memory on WebAssembly"))
+    }
+
+    #[cfg(unix)]
+    fn map(bytes: usize) -> io::Result<CodeSpace> {
         let p = page();
         let size = bytes.max(1).div_ceil(p) * p;
         // SAFETY: a fresh anonymous shared mapping; nothing else refers to it.
@@ -144,7 +157,10 @@ impl CodeSpace {
     pub fn flush(&self, at: Offset, len: usize) {
         self.check(at, len);
         // SAFETY: the range is inside the RX view.
-        unsafe { fixpt_memmgmt::exec::flush_icache(self.rx.add(at) as *mut _, len) };
+        #[cfg(unix)]
+        unsafe {
+            fixpt_memmgmt::exec::flush_icache(self.rx.add(at) as *mut _, len)
+        };
     }
 
     /// The address `at` has in the executable view: what a branch, a return
@@ -203,6 +219,7 @@ impl Drop for CodeSpace {
         crate::jitdebug::forget(self.rx as usize, self.rx as usize + self.size);
         // SAFETY: both views were mapped by `new`, `size` long, and nothing
         // made by this space outlives it.
+        #[cfg(unix)]
         unsafe {
             libc::munmap(self.rx as *mut _, self.size);
             libc::munmap(self.rw as *mut _, self.size);

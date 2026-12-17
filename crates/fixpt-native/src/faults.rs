@@ -21,6 +21,11 @@ pub fn note(start: usize, len: usize, what: String) {
     }
 }
 
+/// No signals on WebAssembly (`docs/web.md`), and no machine code to fault.
+#[cfg(not(unix))]
+fn install() {}
+
+#[cfg(unix)]
 fn install() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -41,6 +46,7 @@ fn install() {
 ///
 /// # Safety
 /// `ctx` must be the ucontext a signal handler was given.
+#[cfg(unix)]
 unsafe fn registers(ctx: *mut libc::c_void) -> Option<(usize, Vec<(String, u64)>)> {
     let uc = ctx as *mut libc::ucontext_t;
     let xs = |x: &[u64]| x.iter().enumerate().map(|(i, v)| (format!("x{i}"), *v)).collect::<Vec<_>>();
@@ -93,6 +99,7 @@ unsafe fn registers(ctx: *mut libc::c_void) -> Option<(usize, Vec<(String, u64)>
     }
 }
 
+#[cfg(unix)]
 extern "C" fn handler(_sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void) {
     // SAFETY: the kernel's siginfo and ucontext for this thread.
     unsafe {

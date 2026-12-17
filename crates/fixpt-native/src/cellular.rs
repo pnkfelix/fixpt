@@ -1706,6 +1706,7 @@ fn callout_routine(heap: &mut Heap, st: &mut State, ds: &mut [Value], rs: &mut [
 
 /// A stack in memory of its own: `room` bytes below the base, a guard below
 /// that, and a guard of `above` bytes above the base.
+#[cfg_attr(not(unix), allow(dead_code))]
 struct Stack {
     map: *mut u8,
     len: usize,
@@ -1713,6 +1714,14 @@ struct Stack {
 }
 
 impl Stack {
+    /// No native stack on WebAssembly (`docs/web.md`), where no machine
+    /// of this crate's runs (`CELLULAR_AVAILABLE` is false).
+    #[cfg(not(unix))]
+    fn new(_room: usize, _above: usize) -> Stack {
+        unreachable!("no native machine on WebAssembly")
+    }
+
+    #[cfg(unix)]
     fn new(room: usize, above: usize) -> Stack {
         let p = page();
         let guard_lo = p;
@@ -1737,7 +1746,10 @@ impl Stack {
 impl Drop for Stack {
     fn drop(&mut self) {
         // SAFETY: the mapping made in `new`.
-        unsafe { libc::munmap(self.map as *mut _, self.len) };
+        #[cfg(unix)]
+        unsafe {
+            libc::munmap(self.map as *mut _, self.len)
+        };
     }
 }
 

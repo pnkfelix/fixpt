@@ -364,7 +364,7 @@ static PENDING: AtomicU64 = AtomicU64::new(0);
 impl Pending {
     fn write(dir: &str, write: impl FnOnce(&mut dyn io::Write) -> io::Result<()>) -> io::Result<Pending> {
         let n = PENDING.fetch_add(1, Ordering::Relaxed);
-        let p = Pending { path: path(dir, &format!(".pending-{}-{n}.fxm", std::process::id())) };
+        let p = Pending { path: path(dir, &format!(".pending-{}-{n}.fxm", fixpt_memmgmt::pid())) };
         crate::world::replace_file_with(&p.path, crate::world::Flush::Durable, write)?;
         Ok(p)
     }

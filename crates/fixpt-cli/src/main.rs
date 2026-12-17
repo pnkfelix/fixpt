@@ -200,12 +200,17 @@ fn main() {
     // pages are committed as they are touched. At about 3.5 KB a level in a
     // debug build, the expander's own limit of 2 000 nested macro uses needs
     // ~7 MB, more than the main thread is given.
+    #[cfg(not(target_family = "wasm"))]
     let code = std::thread::Builder::new()
         .name("fixpt".into())
         .stack_size(STACK)
         .spawn(move || run(&args))
         .expect("the main thread can be spawned")
         .join();
+    // No threads on wasm32-wasip1 (`docs/web.md`): on this one, whose stack
+    // the linker makes as large (`.cargo/config.toml`).
+    #[cfg(target_family = "wasm")]
+    let code: std::thread::Result<i32> = Ok(run(&args));
     // A program that put the terminal in raw mode leaves it as it found
     // it, however it ended (`TODO.md` §95).
     let _ = fixpt_runtime::tty::restore();

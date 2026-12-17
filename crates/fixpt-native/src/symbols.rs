@@ -32,7 +32,7 @@ use std::sync::{Mutex, OnceLock};
 fn files() -> &'static [(Mutex<std::fs::File>, bool)] {
     static FILES: OnceLock<Vec<(Mutex<std::fs::File>, bool)>> = OnceLock::new();
     FILES.get_or_init(|| {
-        let pid = std::process::id().to_string();
+        let pid = fixpt_memmgmt::pid().to_string();
         let symbols = std::env::var("FIXPT_SYMBOLS").ok().map(|p| (p.replace("%p", &pid), false, "FIXPT_SYMBOLS"));
         let perf = std::env::var_os("FIXPT_PERF_MAP").map(|_| (format!("/tmp/perf-{pid}.map"), true, "FIXPT_PERF_MAP"));
         symbols

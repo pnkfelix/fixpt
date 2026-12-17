@@ -477,7 +477,7 @@ pub fn reader_licensed() -> Result<(), String> {
     if let Some(m) = mark
         && m.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok())
     {
-        let tmp = m.with_extension(format!("tmp{}", std::process::id()));
+        let tmp = m.with_extension(format!("tmp{}", fixpt_memmgmt::pid()));
         if std::fs::write(&tmp, b"licensed").is_ok() && std::fs::rename(&tmp, &m).is_ok() {
             note_made(&m);
         }
@@ -930,7 +930,7 @@ fn dump_bytes(heap: &mut fixpt_heap::Heap, standard: fixpt_heap::Value, start: f
 /// `bytes` written to `path`: by a temporary file renamed, so that a
 /// reader never sees half of one.
 fn write_dump(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    let tmp = path.with_extension(format!("tmp{}", fixpt_memmgmt::pid()));
     std::fs::write(&tmp, bytes).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, path).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
@@ -988,7 +988,7 @@ fn write_cache(path: &std::path::Path, bytes: &[u8]) {
     if std::fs::create_dir_all(dir).is_err() {
         return;
     }
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    let tmp = path.with_extension(format!("tmp{}", fixpt_memmgmt::pid()));
     if std::fs::write(&tmp, bytes).is_ok() {
         match std::fs::rename(&tmp, path) {
             Ok(()) => note_made(path),
@@ -2732,7 +2732,7 @@ impl Fx26Session {
         };
         let (image, globals) = self.released(|s| s.fasl_image(&name, &dep_values)).map_err(|e| format!("`{path}`'s value cannot be kept: {e}"))?;
         header.globals = globals;
-        let tmp = fasl.with_extension(format!("fasl-tmp{}", std::process::id()));
+        let tmp = fasl.with_extension(format!("fasl-tmp{}", fixpt_memmgmt::pid()));
         std::fs::write(&tmp, header.file(&image)).map_err(|e| format!("cannot write `{}`: {e}", tmp.display()))?;
         std::fs::rename(&tmp, fasl).map_err(|e| format!("cannot write `{}`: {e}", fasl.display()))?;
         Ok(fasl.to_path_buf())
@@ -3529,7 +3529,7 @@ impl Fx26Session {
         let (image, globals) = self.released(|s| s.program_image(&names)).map_err(|e| format!("`{path}`'s definitions cannot be kept: {e}"))?;
         header.globals = globals;
         let fasl = crate::fasl::path_for(&at);
-        let tmp = fasl.with_extension(format!("fasl-tmp{}", std::process::id()));
+        let tmp = fasl.with_extension(format!("fasl-tmp{}", fixpt_memmgmt::pid()));
         std::fs::write(&tmp, header.file(&image)).map_err(|e| format!("cannot write `{}`: {e}", tmp.display()))?;
         std::fs::rename(&tmp, &fasl).map_err(|e| format!("cannot write `{}`: {e}", fasl.display()))?;
         Ok(fasl)
@@ -5064,7 +5064,7 @@ mod sweep_tests {
     /// builds, the `CACHE_BUILDS` most recently used, whole.
     #[test]
     fn a_sweep_keeps_this_builds_caches_and_files_being_written() {
-        let dir = std::env::temp_dir().join(format!("fixpt-sweep-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("fixpt-sweep-{}", fixpt_memmgmt::pid()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("made");
         let this = env!("FIXPT_BUILD_HASH");

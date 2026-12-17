@@ -5605,7 +5605,7 @@ mod takes_modules_tests {
     /// says later.
     #[test]
     fn a_maker_is_known_by_its_first_form_alone() {
-        let dir = std::env::temp_dir().join(format!("fixpt-takes-modules-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("fixpt-takes-modules-{}", fixpt_memmgmt::pid()));
         std::fs::create_dir_all(&dir).unwrap();
         let cases = [
             ("maker.fx", "(module-parameters ((z (load-moduleof \"z.fx\"))))\n(define v int 1)\n", true),

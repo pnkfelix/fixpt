@@ -20,7 +20,9 @@
 use std::collections::BTreeMap;
 use fixpt_hash::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
+#[cfg(unix)]
+use std::sync::atomic::AtomicI32;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -37,6 +39,7 @@ static THREADS: Mutex<Vec<Arc<Mutex<Thread>>>> = Mutex::new(Vec::new());
 /// When the file was last written, in milliseconds from `START`.
 static WRITTEN: AtomicU64 = AtomicU64::new(0);
 /// The pipe the signal handler writes the signal's number to.
+#[cfg(unix)]
 static SIGNAL_PIPE: AtomicI32 = AtomicI32::new(-1);
 
 /// Whether the times are kept: `FIXPT_PHASE_TIMES` names a directory.
@@ -51,9 +54,11 @@ fn begin() -> Option<PathBuf> {
     START.get_or_init(Instant::now);
     // SAFETY: `at_exit` is an `extern "C" fn()` that does not unwind (it
     // catches panics) and touches only this module's state.
+    #[cfg(unix)]
     unsafe {
         libc::atexit(at_exit);
     }
+    #[cfg(unix)]
     signals();
     Some(dir)
 }
@@ -256,7 +261,7 @@ fn write(how: &str) {
         }
     }
     let args: Vec<String> = std::env::args().collect();
-    let mut out = format!("# fixpt phase times\t{how}\n# pid\t{}\n# args\t{}\n", std::process::id(), args.join(" "));
+    let mut out = format!("# fixpt phase times\t{how}\n# pid\t{}\n# args\t{}\n", crate::pid(), args.join(" "));
     if missed > 0 {
         out.push_str(&format!("# threads not read\t{missed}\n"));
     }
@@ -264,7 +269,7 @@ fn write(how: &str) {
     for (p, t) in paths {
         out.push_str(&format!("{p}\t{}\t{}\t{}\t{}\n", t.nanos, t.entries, t.collections, t.copied));
     }
-    let path = dir.join(format!("{}.tsv", std::process::id()));
+    let path = dir.join(format!("{}.tsv", crate::pid()));
     let tmp = path.with_extension("tmp");
     if std::fs::write(&tmp, out).is_ok() {
         let _ = std::fs::rename(&tmp, &path);
@@ -284,13 +289,17 @@ fn locked_soon(t: &Mutex<Thread>) -> Option<std::sync::MutexGuard<'_, Thread>> {
     }
 }
 
+#[cfg(unix)]
 extern "C" fn at_exit() {
     let _ = std::panic::catch_unwind(|| write("exit"));
 }
 
 /// The signals that end a process by default, which the times are written
 /// at: each handled where nothing else handles it, by a write of its number
-/// to a pipe, which a thread of this module's reads.
+/// to a pipe, which a thread of this module's reads. None on WebAssembly,
+/// which has no signals; the times are written as a thread's last phase
+/// ends there.
+#[cfg(unix)]
 fn signals() {
     let mut fds = [0 as libc::c_int; 2];
     // SAFETY: `fds` is two ints, as `pipe` writes.
@@ -333,6 +342,7 @@ fn signals() {
     }
 }
 
+#[cfg(unix)]
 extern "C" fn on_signal(sig: libc::c_int) {
     let fd = SIGNAL_PIPE.load(Ordering::Relaxed);
     let b = sig as u8;
