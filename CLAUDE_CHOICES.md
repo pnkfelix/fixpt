@@ -1316,3 +1316,20 @@ Decided without asking:
     with the empty case's refinement, `fix` at a said type), not derived
     from GADTs, which the model lacks; FX-26's choice between the two is
     left open in the README.
+213. **The model's binders of descriptions share one world with values'**
+    (the user's "Keep working on the model", 2026-12-17): a binder's sort
+    (`val`, `ty`, `rgn`, `eff`) is in its type, `(binder σ W1 W2)`, and a
+    description's in `(desc σ W)`. One index per sort was the alternative;
+    nothing in the examples or the random draws needed it.
+214. **Regions are erased in the model's running** (every region is the heap)
+    and two effect variables joined are over-approximated by `io`: the stage
+    is about scoping and sorts, not the region or effect calculus.
+215. **The random tester's generator changed with descriptions**, so its
+    table is new, not comparable row for row with commit 7c2ffbe5's; it
+    gained the columns "missorted" (a direct check of each accepted
+    expansion) and "expansion checks" (a refused template whose expansion
+    would have type-checked).
+216. **The GADT characteristics are kept in `models/typed-macros/GADTS.md`**
+    (the user's "keep track of the GADT characteristics", 2026-12-17), each
+    against `docs/research/gadts.md`'s decisions: met, or expected and not
+    yet met.

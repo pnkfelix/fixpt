@@ -12,12 +12,13 @@ This model is that prototype. Nothing in Fixpt depends on it.
 ## Running it
 
 ```
-raco test models/typed-macros/examples.rkt     # the request's programs, 32 checks
+raco test models/typed-macros/examples.rkt     # the request's programs, 54 checks
 racket models/typed-macros/random.rkt 6000     # random templates against the claims
 ```
 
 Racket 8.2 with Redex, as installed. `fx.rkt` is the language, the
 judgment and the reduction relation; `expand.rkt` the expander.
+`GADTS.md` lists what the model asks of GADTs as it is met.
 
 ## The calculus
 
@@ -34,15 +35,16 @@ Pottier, "A fresh look at programming with names and binders" (ICFP 2010):
 | type | meaning |
 |---|---|
 | `(code W)` | an expression whose free names are world `W`'s |
-| `(binder W1 W2)` | a name that, bound, takes code from `W1` to `W2` |
+| `(binder σ W1 W2)` | a name of sort `σ` that, bound, takes code from `W1` to `W2` |
+| `(desc σ W)` | a type, region or effect (`σ` is `ty`, `rgn`, `eff`) whose free names are `W`'s |
 | `(form W1 W2)` | code that, run in `W1`, leaves `W2`: definitions as an effect, one level up |
 | `(all (w world) T)` | hygiene: the template is checked for every world, so names none it was not given |
 
 - A world is abstract. `W1 ⊆ W2` holds by a chain of binders in `Γ`, and
   is the only weakening. It is subtyping, and free: names at run time are
   never shifted, as de Bruijn indices would be.
-- `(fresh (w b) W e)` makes a world and its binder, as `letregion` makes a
-  region, and `w` may not escape `e`'s type.
+- `(fresh σ (w b) W e)` makes a world and its binder, as `letregion` makes
+  a region, and `w` may not escape `e`'s type.
 - `(c-let b init body)`: `init` in `b`'s first world, `body` in its second.
   `(c-define b e)` is a `(form W1 W2)`; `(c-seq f1 f2)` meets `f1`'s end
   to `f2`'s start; `(c-block f)` masks.
@@ -81,6 +83,17 @@ case gets a new world `w`, the clause's binder from `W1` to `w`, its init,
 and the rest from `w`. `(fix (f T) e)` recurs at the type given, so at a
 new world each step: polymorphic recursion.
 
+**Descriptions.** A binder has a sort: `val` for a value; `ty`, `rgn` and
+`eff` for a type, region and effect variable. One world holds names of
+every sort, so code of `W` may name any of them, each in its place, and
+inclusion is unchanged. Code binds them with `(c-Λ σ b e)`,
+`(c-letregion b e)`, and `(c-λ x D e)`, whose annotation `D` is a
+`(desc ty W1)`: it cannot name the value it annotates. Descriptions are
+built by `d-ref` (a binder of a description's sort), `d-int`, `d-bool`,
+`d-pure`, `d-io`, `d-box` and `d-arrow`. The value level gained what they
+describe: `Λ` over regions and effects, `letregion` (the body's type may
+not name its region), `new` and `get`, and effect variables in arrows.
+
 The one judgment, `types`, checks a transformer at its definition and the
 program its uses expand to.
 
@@ -89,14 +102,17 @@ program its uses expand to.
 - a `(binder W1 W2)` parameter takes an identifier, renamed fresh;
 - a `(code W)` parameter takes an expression of `W`'s names, expanded
   first;
+- a `(desc σ W)` parameter takes a type, region or effect of `W`'s names;
 - a `(rib W0 W1 W2)` or `(tele W1 W2)` parameter takes clauses
   `((x e) …)`;
 - `R = (code w0)` is an expression. `R = (form w0 Wn)` defines what `Wn`
   has past `w0`, and the enclosing `seq` (the handler) gives those names to
   the forms after the use.
 
-Every binder of the program is renamed apart, and a transformer's own are
-made fresh as it runs, so no two binders share a name.
+Every binder of the program, of every sort (`λ`, `let`, `define`, `Λ`,
+`letregion`, an `all` in an annotation), is renamed apart, and a
+transformer's own are made fresh as it runs, so no two binders share a
+name.
 
 A `(define-syntax m T e)` checks `e` against signature `T`. A signature is
 a type, and `define-syntax` without one prints the type it found.
@@ -107,18 +123,43 @@ a type, and `define-syntax` without one prints the type it found.
    names are the use's own.
 2. **Exports are honest.** A `(form w0 Wn)` defines exactly what `Wn` says,
    so the forms after a use see those names.
+3. **Sorts are kept.** An accepted template uses every name at its sort: a
+   value where a value goes, a type, region or effect variable where one
+   of those does.
 
-`random.rkt` draws templates: half from Redex's generator, half from one
-biased toward chains of definitions. It checks each at two signatures, an
-expression's and a definition form's. In 6000 draws (seed 26):
+`random.rkt` draws templates: half from Redex's generator, half from
+hand-written ones biased toward chains of definitions (forms) or toward
+binding descriptions and then values annotated with them (`poly`). Binders
+of every sort are drawn, so sorts get confused often. Each is checked at
+three signatures: an expression's (`let1`'s), a definition form's
+(`define-chain`'s), and `poly-λ`'s, which binds a type variable, then a
+value. The `poly` use's body names the type variable. In 6000 draws (seed
+26):
 
-| signature | distinct | accepted | accepted, ill-scoped | refused | refused, well-scoped unchecked |
-|---|---|---|---|---|---|
-| expression | 2947 | 192 | **0** | 2755 | 330 |
-| forms | 3335 | 14 | **0** | 3321 | 35 |
+| signature | distinct | accepted | ill-scoped | missorted | rebinding | refused | well-scoped unchecked | expansion checks |
+|---|---|---|---|---|---|---|---|---|
+| expression | 3767 | 129 | **0** | **0** | **0** | 3638 | 441 | 269 |
+| forms | 4069 | 14 | **0** | **0** | **0** | 4055 | 24 | 19 |
+| `poly` | 4535 | 94 | **0** | **0** | **0** | 4441 | 607 | 345 |
 
-Of the accepted templates, none binds a binder inside its own scope.
-Before the binding-once rule, 5 did. Against the checker without that rule:
+The last two columns count refused templates. "Well-scoped unchecked"
+means that, run without the checker, the template made a term with no
+free names. "Expansion checks" means that term also type-checked. The
+generator changed with descriptions, so these rows are not comparable to
+those of commit 7c2ffbe5 (192 accepted of 2947 for expressions).
+
+Of the refusals whose expansion checks, those sampled break the
+signature, not the one program: a value binder bound as a type or region
+(`(c-Λ ty z2 …)`), a binder bound before the one it follows, definitions
+in another order. The use happened not to depend on it.
+
+Of the accepted templates, 24 (expression) and 15 (`poly`) make a program
+that does not type-check: an `int` as an `if`'s condition, a value of one
+type passed where another is wanted. Scoping and sorts are what Layer 2
+promises; types are Layer 3's.
+
+Before the binding-once rule, 5 accepted templates rebound. Against the
+checker without that rule (commit 21a13524's generator):
 - 7 templates are now refused; 6 of them rebind.
 - The seventh binds `z1` with a `let` in a `c-seq`'s first form and
   defines it in the second. That is not nested; it's `c-seq`'s
@@ -144,6 +185,14 @@ The examples (`examples.rkt`) are the request's targets 1–3:
   the template's own is accepted.
 - A broken contract is refused when defined.
 - A transformer that is not pure, or not the type it says, is refused.
+- Descriptions: `typed-let1` takes a type operand, read in the use's
+  world, so it may name the use's type variables. `poly-λ` binds a type
+  variable and then a value of it; in the wrong order it is refused. Sorts
+  confused (a type variable as a value, a value in a type, a type
+  variable as a region) are refused at the definition. `with-region` binds
+  the use's region; `scratch` binds one of its own, which the use cannot
+  name and which is distinct from a use's region of the same name.
+  `eff-λ` binds an effect variable in an annotation's arrow.
 
 ## Findings
 
@@ -172,6 +221,16 @@ The examples (`examples.rkt`) are the request's targets 1–3:
   for clause lists alone. FX-26 would get them from GADTs
   (`docs/research/gadts.md`) or as built-in clause types, which is the
   request's "standard term type" question again.
+- **One world for every sort.** Mixed-sort scopes needed no index per
+  sort. A binder's sort is in its type, and a description's sort in
+  `desc`'s. Worlds, inclusion and hygiene are unchanged.
+- **A region's escape is found late at Layer 2.** `scratch-escapes` binds
+  its own region and returns a box in it. The template checks, because a
+  `(code W)` says nothing of its type, and every use of it is refused when
+  the expansion is checked. That is the request's sharpest case for
+  Layer 3. With code indexed by a type that is a description of a world,
+  the escape would be `fresh`'s check that a world may not escape
+  (`GADTS.md`, entry 8).
 - **Most refused-but-well-scoped templates are honest refusals.** They
   include:
   - a form where an expression was wanted, which is what the signature
@@ -183,14 +242,16 @@ The examples (`examples.rkt`) are the request's targets 1–3:
 
 ## Not yet modelled (the gaps, in order)
 
-1. Binders of descriptions: type, region and effect variables in object
-   code. A `letregion` template binds in the index language.
+1. Done: binders of descriptions, at Layer 2 (scoping and sorts). Not
+   done: a template taking a description apart, polymorphism over sorts,
+   a description's `all` written by a template.
 2. Keywords and trailmarks: evidence `(has w else)`, handed by the
    expander.
 3. Datum transformers given an environment `(env w)`. Hygiene by
    parametricity; only a parse failure is left for the use.
 4. Quotation, and `syntax-rules` elaborated into this core. When that
    works, the separate macro checker is not needed.
-5. Layer 3: code indexed by its type as well, with GADT refinement.
+5. Layer 3: code indexed by its type as well, with GADT refinement. The
+   region escape above is its first case.
 6. A template's free references to its own module's definitions
    (`#%fx`-qualified names); only primitives today.

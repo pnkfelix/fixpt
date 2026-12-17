@@ -20,13 +20,13 @@
 (define let1
   '(define-syntax let1
      (Λ (s world) (Λ (s1 world)
-       (λ ((x (binder s s1)) (init (code s)) (body (code s1)))
+       (λ ((x (binder val s s1)) (init (code s)) (body (code s1)))
          (c-let x init body))))))
 
 (define let1-wrong
   '(define-syntax let1
      (Λ (s world) (Λ (s1 world)
-       (λ ((x (binder s s1)) (init (code s)) (body (code s1)))
+       (λ ((x (binder val s s1)) (init (code s)) (body (code s1)))
          (c-let x body init))))))
 
 (check-equal? (value-of `(seq ,let1 (define y 10) (let1 z (+ y 1) (+ z y)))) 21)
@@ -37,7 +37,7 @@
 ;; Its type is its signature, and can be printed.
 (check-equal? (first (type-of (third let1)))
               '(all (s world) (all (s1 world)
-                 (-> ((binder s s1) (code s) (code s1)) pure (code s)))))
+                 (-> ((binder val s s1) (code s) (code s1)) pure (code s)))))
 
 ;; ---- hygiene: a binder of the template's own, made fresh.
 
@@ -45,7 +45,7 @@
   '(define-syntax my-or
      (Λ (s world)
        (λ ((a (code s)) (b (code s)))
-         (fresh (s1 t) s
+         (fresh val (s1 t) s
            (c-let t a (c-if (c-ref t) (c-ref t) b)))))))
 
 ;; The use's `t` is not the template's.
@@ -59,7 +59,7 @@
   '(define-syntax bad
      (Λ (s world)
        (λ ((a (code s)) (b (code s)))
-         (fresh (s1 t) s (c-ref t))))))
+         (fresh val (s1 t) s (c-ref t))))))
 (check-regexp-match #rx"does not check" (refused? `(seq ,my-or-escapes 0)))
 
 ;; ---- definitions as an effect: a macro that defines.
@@ -67,7 +67,7 @@
 (define define-two
   '(define-syntax define-two
      (Λ (s world) (Λ (s1 world) (Λ (s2 world)
-       (λ ((a (binder s s1)) (b (binder s1 s2)) (e1 (code s)) (e2 (code s)))
+       (λ ((a (binder val s s1)) (b (binder val s1 s2)) (e1 (code s)) (e2 (code s)))
          (c-seq (c-define a e1) (c-define b e2))))))))
 
 (check-equal? (value-of `(seq ,define-two (define-two p q 1 2) (+ p q))) 3)
@@ -77,7 +77,7 @@
 (define define-two-wrong
   '(define-syntax define-two
      (Λ (s world) (Λ (s1 world) (Λ (s2 world)
-       (λ ((a (binder s s1)) (b (binder s1 s2)) (e1 (code s)) (e2 (code s)))
+       (λ ((a (binder val s s1)) (b (binder val s1 s2)) (e1 (code s)) (e2 (code s)))
          (c-seq (c-define b e2) (c-define a e1))))))))
 (check-regexp-match #rx"does not check" (refused? `(seq ,define-two-wrong 0)))
 
@@ -85,7 +85,7 @@
 (define define-self
   '(define-syntax def1
      (Λ (s world) (Λ (s1 world)
-       (λ ((a (binder s s1)) (e (code s1)))
+       (λ ((a (binder val s s1)) (e (code s1)))
          (c-define a e))))))
 (check-regexp-match #rx"does not check" (refused? `(seq ,define-self 0)))
 
@@ -93,7 +93,7 @@
 (define define-chain
   '(define-syntax define-chain
      (Λ (s world) (Λ (s1 world) (Λ (s2 world)
-       (λ ((a (binder s s1)) (b (binder s1 s2)) (e1 (code s)) (e2 (code s1)))
+       (λ ((a (binder val s s1)) (b (binder val s1 s2)) (e1 (code s)) (e2 (code s1)))
          (c-seq (c-define a e1) (c-define b e2))))))))
 (check-equal? (value-of `(seq ,define-chain (define-chain p q 1 (+ p 1)) (+ p q))) 3)
 
@@ -103,9 +103,9 @@
 (define contract-broken
   '(define-syntax m
      (all (s world) (all (s1 world)
-       (-> ((binder s s1) (code s) (code s1)) pure (code s))))
+       (-> ((binder val s s1) (code s) (code s1)) pure (code s))))
      (Λ (s world) (Λ (s1 world)
-       (λ ((x (binder s s1)) (i (code s)) (b (code s1)))
+       (λ ((x (binder val s s1)) (i (code s)) (b (code s1)))
          (c-op + b (c-let x i b)))))))
 ;; Refused at the definition: the template is code of `s1`, not of `s`.
 (check-regexp-match #rx"not the" (refused? `(seq ,contract-broken 0)))
@@ -139,7 +139,7 @@
 (define rebind
   '(define-syntax rebind
      (Λ (s world) (Λ (s1 world)
-       (λ ((x (binder s s1)) (i (code s)) (b (code s1)))
+       (λ ((x (binder val s s1)) (i (code s)) (b (code s1)))
          (c-let x i (c-let x (c-lit 0) b)))))))
 (check-regexp-match #rx"does not check" (refused? `(seq ,rebind 0)))
 
@@ -147,7 +147,7 @@
 (define rebind-via-let
   '(define-syntax rebind
      (Λ (s world) (Λ (s1 world)
-       (λ ((x (binder s s1)) (i (code s)) (b (code s1)))
+       (λ ((x (binder val s s1)) (i (code s)) (b (code s1)))
          (let ((c (c-let x i b))) (c-let x i c)))))))
 (check-regexp-match #rx"does not check" (refused? `(seq ,rebind-via-let 0)))
 
@@ -155,15 +155,15 @@
 (define rebind-via-call
   '(define-syntax rebind
      (Λ (s world) (Λ (s1 world)
-       (λ ((x (binder s s1)) (i (code s)) (b (code s1)))
-         ((λ ((p (binder s s1)) (q (binder s s1))) (c-let p i (c-let q i b))) x x))))))
+       (λ ((x (binder val s s1)) (i (code s)) (b (code s1)))
+         ((λ ((p (binder val s s1)) (q (binder val s s1))) (c-let p i (c-let q i b))) x x))))))
 (check-regexp-match #rx"does not check" (refused? `(seq ,rebind-via-call 0)))
 
 ;; Side by side, it is fine: the body copied into both arms.
 (define both-arms
   '(define-syntax both-arms
      (Λ (s world) (Λ (s1 world)
-       (λ ((x (binder s s1)) (t (code s)) (i (code s)) (b (code s1)))
+       (λ ((x (binder val s s1)) (t (code s)) (i (code s)) (b (code s1)))
          (c-if t (c-let x i b) (c-let x (c-op + i (c-lit 1)) b)))))))
 (check-equal? (value-of `(seq ,both-arms (both-arms p #f 7 (+ p p)))) 16)
 
@@ -172,8 +172,8 @@
 (define rebind-rewritten
   '(define-syntax incr-let
      (Λ (s world) (Λ (s1 world)
-       (λ ((x (binder s s1)) (i (code s)) (b (code s1)))
-         (fresh (w t) s
+       (λ ((x (binder val s s1)) (i (code s)) (b (code s1)))
+         (fresh val (w t) s
            (c-let t i (c-let x (c-op + (c-ref t) (c-lit 1)) b))))))))
 (check-equal? (value-of `(seq ,rebind-rewritten (define t 100) (incr-let p 7 (+ p t)))) 108)
 
@@ -239,3 +239,122 @@
                 s)
           r body))))))
 (check-regexp-match #rx"does not check" (refused? `(seq ,binds-twice 0)))
+
+;; ---- Binders of descriptions: type, region and effect variables in the
+;; code a template makes (README.md, "Descriptions").
+
+;; A type operand, read in the use's world: it may name the use's type
+;; variables.
+(define typed-let1
+  '(define-syntax typed-let1
+     (Λ (s world) (Λ (s1 world)
+       (λ ((x (binder val s s1)) (t (desc ty s)) (i (code s)) (b (code s1)))
+         (c-app (c-λ x t b) i))))))
+(check-equal? (value-of `(seq ,typed-let1 (define y 10) (typed-let1 z int (+ y 1) (+ z y)))) 21)
+(check-equal? (value-of `(seq ,typed-let1
+                              ((inst (Λ (a type) (λ ((v a)) (typed-let1 z a v z))) int) 4)))
+              4)
+;; The operand is checked as a type where the expansion is: `bool` is not
+;; the init's.
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,typed-let1 (typed-let1 z bool 1 z))))
+
+;; A template that binds a type variable, then a value of that type.
+(define poly-λ
+  '(define-syntax poly-λ
+     (Λ (s world) (Λ (s1 world) (Λ (s2 world)
+       (λ ((a (binder ty s s1)) (x (binder val s1 s2)) (b (code s2)))
+         (c-Λ ty a (c-λ x (d-ref a) b))))))))
+(check-equal? (value-of `(seq ,poly-λ ((inst (poly-λ a x x) int) 5))) 5)
+;; The use's `a` and the use's outer `a` are distinct, as values' are.
+(check-equal? (value-of `(seq ,poly-λ
+                              ((inst (Λ (a type) (λ ((v a)) ((inst (poly-λ a x x) a) v))) int) 6)))
+              6)
+
+;; The binders in the wrong order: the annotation names `a` outside it.
+(define poly-λ-wrong
+  '(define-syntax poly-λ
+     (Λ (s world) (Λ (s1 world) (Λ (s2 world)
+       (λ ((a (binder ty s s1)) (x (binder val s s2)) (b (code s2)))
+         (c-λ x (d-ref a) (c-Λ ty a b))))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,poly-λ-wrong 0)))
+
+;; Sorts kept apart: a type variable is not a value, nor a value a type,
+;; nor a type variable a region.
+(define (sort-confused body)
+  `(define-syntax bad
+     (Λ (s world) (Λ (s1 world) (Λ (s2 world)
+       (λ ((a (binder ty s s1)) (x (binder val s1 s2)) (b (code s2)))
+         ,body))))))
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,(sort-confused '(c-Λ ty a (c-λ x (d-ref a) (c-ref a)))) 0)))
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,(sort-confused '(c-Λ ty a (c-λ x (d-ref x) b))) 0)))
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,(sort-confused '(c-letregion a (c-λ x (d-int) b))) 0)))
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,(sort-confused '(c-Λ rgn a (c-λ x (d-int) b))) 0)))
+
+;; A region binder given by the use.
+(define with-region
+  '(define-syntax with-region
+     (Λ (s world) (Λ (s1 world)
+       (λ ((r (binder rgn s s1)) (b (code s1)))
+         (c-letregion r b))))))
+(check-equal? (value-of `(seq ,with-region (with-region r (get (new r 5))))) 5)
+;; The region escapes in the use's body: found where the expansion is
+;; checked, not where `with-region` is defined (README.md, "Findings").
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,with-region (with-region r (new r 5)))))
+
+;; A region of the template's own: the use's code cannot name it, and a
+;; use's region of the same name is another.
+(define scratch
+  '(define-syntax scratch
+     (Λ (s world)
+       (λ ((e (code s)))
+         (fresh rgn (w r) s
+           (c-letregion r (c-get (c-new (d-ref r) e))))))))
+(check-equal? (value-of `(seq ,scratch (scratch 5))) 5)
+(check-equal? (value-of `(seq ,scratch ,with-region
+                              (with-region r (scratch (get (new r 7))))))
+              7)
+;; The use names `r` where only the template's is: unbound, refused.
+(check-regexp-match #rx"does not check" (refused? `(seq ,scratch (scratch (new r 7)))))
+
+;; The template's own region escaping: the template checks (scoping is
+;; all a `(code W)` says), and the expansion does not.  Layer 3's case.
+(define scratch-escapes
+  '(define-syntax scratch
+     (Λ (s world)
+       (λ ((e (code s)))
+         (fresh rgn (w r) s
+           (c-letregion r (c-new (d-ref r) e)))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,scratch-escapes (scratch 5))))
+(check-false (refused? `(seq ,scratch-escapes 0)))
+
+;; An effect variable bound by a template, in an annotation's arrow.
+(define eff-λ
+  '(define-syntax eff-λ
+     (Λ (s world) (Λ (s1 world) (Λ (s2 world)
+       (λ ((e (binder eff s s1)) (f (binder val s1 s2)) (b (code s2)))
+         (c-Λ eff e (c-λ f (d-arrow (d-int) (d-ref e) (d-int)) b))))))))
+(check-equal? (value-of `(seq ,eff-λ ((inst (eff-λ e f (f 3)) pure) (λ ((n int)) (+ n 1))))) 4)
+;; Its type says the effect is the one given: `pure`, so the call is pure.
+(check-equal? (first (go `(seq ,eff-λ ((inst (eff-λ e f (f 3)) pure) (λ ((n int)) (+ n 1))))))
+              'int)
+(check-equal? (second (type-of (third (go `(seq ,eff-λ
+                                               ((inst (eff-λ e f (f 3)) pure)
+                                                (λ ((n int)) (+ n 1)))))))) 'pure)
+
+;; An `all` in a use's annotation is a binder too, renamed with the rest.
+(check-equal? (value-of `(seq ,typed-let1
+                              (typed-let1 f (all (a type) (-> (a) pure a))
+                                          (Λ (b type) (λ ((v b)) v))
+                                          ((inst f int) 3))))
+              3)
+(check-regexp-match #rx"[(]all [(]a[.][0-9]+ type[)] [(]-> [(]a[.][0-9]+[)]"
+                    (format "~s" (third (go `(seq ,typed-let1
+                                                  (typed-let1 f (all (a type) (-> (a) pure a))
+                                                              (Λ (b type) (λ ((v b)) v))
+                                                              ((inst f int) 3)))))))

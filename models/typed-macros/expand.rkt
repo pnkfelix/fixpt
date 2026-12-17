@@ -8,8 +8,9 @@
 ;; is read by the parameters of `m`'s type,
 ;;   (all (w world) ... (-> (P ...) pure R)),
 ;; the first world being the use's:
-;;   (binder W1 W2)  an identifier, renamed fresh; W2 is W1 with it;
+;;   (binder σ W1 W2)  an identifier, renamed fresh; W2 is W1 with it;
 ;;   (code W)        an expression of the names of W, expanded first;
+;;   (desc σ W)      a type, region or effect of the names of W;
 ;; and R is `(code w0)`, an expression, or `(form w0 Wn)`, which defines
 ;; what Wn has past w0 for the forms after the use (definitions as an
 ;; effect, read by the enclosing `seq`, the handler).
@@ -55,7 +56,8 @@
                 (loop (append reached (map cdr ready)) (remove* ready todo))])))
      (for ([P Ps])
        (match P
-         [`(code ,w) (unless (memq w reached) (fail "code of a world no binder reaches"))]
+         [(or `(code ,w) `(desc ,_ ,w))
+          (unless (memq w reached) (fail "code of a world no binder reaches"))]
          [_ (unless (link-of P)
               (fail (format "a parameter ~s neither a binder, clauses nor code" P)))]))
      (match R
@@ -70,7 +72,7 @@
 ;; makes.
 (define (link-of P)
   (match P
-    [`(binder ,a ,b) (cons (list a) b)]
+    [`(binder ,_ ,a ,b) (cons (list a) b)]
     [`(rib ,o ,a ,b) (cons (list o a) b)]
     [`(tele ,a ,b) (cons (list a) b)]
     [_ #f]))
@@ -84,8 +86,17 @@
     [(? symbol? x) (cond [(assq x env) => cdr] [else x])]
     [`(λ ,ps ,body)
      (define new (for/list ([p ps]) (cons (first p) (rename (first p)))))
-     `(λ ,(for/list ([p ps] [n new]) (list (cdr n) (second p)))
+     `(λ ,(for/list ([p ps] [n new]) (list (cdr n) (expand-desc (second p) env)))
          ,(expand body (append (reverse new) env) macros))]
+    ;; Binders of descriptions are renamed apart as values' are.
+    [`(Λ (,a ,k) ,body)
+     (define a2 (rename a))
+     `(Λ (,a2 ,k) ,(expand body (cons (cons a a2) env) macros))]
+    [`(letregion (,r) ,body)
+     (define r2 (rename r))
+     `(letregion (,r2) ,(expand body (cons (cons r r2) env) macros))]
+    [`(inst ,e1 ,A) `(inst ,(expand e1 env macros) ,(expand-desc A env))]
+    [`(new ,ρ ,e1) `(new ,(expand-desc ρ env) ,(expand e1 env macros))]
     [`(let ((,x ,e1)) ,body)
      (define x2 (rename x))
      `(let ((,x2 ,(expand e1 env macros))) ,(expand body (cons (cons x x2) env) macros))]
@@ -153,7 +164,7 @@
             [`((,(? symbol? xs) ,es) ...) (map list xs es)]
             [_ (error 'expand "`~a`: ~s is where clauses go" m a)]))
         (match P
-          [`(binder ,w1 ,w2)
+          [`(binder ,_ ,w1 ,w2)
            (define a2 (name-of a))
            (hash-set! worlds w2 (cons (cons a a2) (hash-ref worlds w1)))
            (vector-set! vals i `(bnd ,a2))]
@@ -181,6 +192,7 @@
   (for ([P Ps] [a args] [i (in-naturals)])
     (match P
       [`(code ,w) (vector-set! vals i `(quoted ,(expand a (hash-ref worlds w) macros)))]
+      [`(desc ,_ ,w) (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds w))))]
       [_ (void)]))
   ;; The world arguments are erased at run time.
   (define call
@@ -192,6 +204,16 @@
                         (take all (- (length all) (length env))))]
       [_ '()]))
   (values out exports))
+
+;; A description: its names, as the scope has renamed them.
+(define (expand-desc d env)
+  (match d
+    [(? symbol? x) (cond [(assq x env) => cdr] [else x])]
+    [`(all (,a ,k) ,B)
+     (define a2 (rename a))
+     `(all (,a2 ,k) ,(expand-desc B (cons (cons a a2) env)))]
+    [(? list?) (for/list ([s d]) (expand-desc s env))]
+    [_ d]))
 
 ;; Code made a term again.
 (define (code->exp c)
@@ -205,6 +227,19 @@
     [`(c-define (bnd ,x) ,a) `(define ,x ,(code->exp a))]
     [`(c-seq ,a ,b) `(seq ,(code->exp a) ,(code->exp b))]
     [`(c-block ,a) `(block ,(code->exp a))]
+    [`(c-λ (bnd ,x) ,d ,b) `(λ ((,x ,(code->exp d))) ,(code->exp b))]
+    [`(c-Λ ,σ (bnd ,x) ,b) `(Λ (,x ,(sort-kind σ)) ,(code->exp b))]
+    [`(c-letregion (bnd ,x) ,b) `(letregion (,x) ,(code->exp b))]
+    [`(c-new ,d ,a) `(new ,(code->exp d) ,(code->exp a))]
+    [`(c-get ,a) `(get ,(code->exp a))]
+    [`(c-inst ,a ,d) `(inst ,(code->exp a) ,(code->exp d))]
+    [`(d-ref (bnd ,x)) x]
+    [`(d-int) 'int]
+    [`(d-bool) 'bool]
+    [`(d-pure) 'pure]
+    [`(d-io) 'io]
+    [`(d-box ,r ,t) `(box ,(code->exp r) ,(code->exp t))]
+    [`(d-arrow ,a ,e ,r) `(-> (,(code->exp a)) ,(code->exp e) ,(code->exp r))]
     [`(quoted ,e) e]
     [_ (error 'code->exp "not code: ~s" c)]))
 
@@ -216,8 +251,16 @@
 ;; what follows them).
 (define (free-names e)
   (match e
-    [(? symbol? x) (if (memq x '(unit)) '() (list x))]
-    [`(λ ,ps ,body) (remove* (map first ps) (free-names body))]
+    [(? symbol? x) (if (memq x '(unit int bool pure io heap)) '() (list x))]
+    [`(λ ,ps ,body) (append (append-map free-names (map second ps))
+                            (remove* (map first ps) (free-names body)))]
+    [`(Λ (,a ,_) ,body) (remq* (list a) (free-names body))]
+    [`(all (,a ,_) ,body) (remq* (list a) (free-names body))]
+    [`(letregion (,r) ,body) (remq* (list r) (free-names body))]
+    [`(-> ,As ,E ,R) (append (append-map free-names As) (free-names E) (free-names R))]
+    [`(,(or 'new 'box) ,ρ ,e1) (append (free-names ρ) (free-names e1))]
+    [`(inst ,e1 ,A) (append (free-names e1) (free-names A))]
+    [`(get ,e1) (free-names e1)]
     [`(let ((,x ,e1)) ,body) (append (free-names e1) (remq* (list x) (free-names body)))]
     [`(seq . ,forms)
      (let loop ([forms forms])
