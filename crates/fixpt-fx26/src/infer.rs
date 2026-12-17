@@ -813,7 +813,13 @@ impl Checker {
             self.facts.reshaped.insert(e, at);
             return Ok(());
         }
-        let (texts, hint) = self.show_apart(|c| vec![c.show_ty(want), c.show_ty(got), c.effect_delta(got, want)]);
+        // Where only what a place that can be written holds keeps it out,
+        // said (`TODO.md` §361).
+        let loosened = self.loosened(got, want);
+        let (texts, hint) = self.show_apart(|c| {
+            let note = loosened.map(|l| c.loosened_note(&l)).unwrap_or_default();
+            vec![c.show_ty(want), c.show_ty(got), c.effect_delta(got, want) + &note]
+        });
         Err(FxError::at(self.arena.span_of(e), format!("a {} is expected here, and this is a {}{}{hint}", texts[0], texts[1], texts[2])))
     }
 

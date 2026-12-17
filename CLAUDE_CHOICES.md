@@ -1197,3 +1197,29 @@ Decided without asking:
 191. **FX-87 and FX-91 unchanged**: the request left them to the team, the
     book uses FX-26 alone, and their layout is the 1987 top level's,
     documented as such (`docs/repository.md`).
+
+## Saying why what a written place holds is invariant (TODO.md §361; the user's "Ok", 2026-12-17)
+
+192. **How a checker knows the note is true**: the comparison again with
+    a written place's contents covariant (`SubState::covariant`,
+    `k-cov`); if it succeeds, invariance alone refused it. The place named
+    is the first of that derivation whose contents are not the type
+    expected both ways, asked as a question of its own; noted before what
+    it holds is compared, so an outer place before an inner. One noted in
+    a try that failed is forgotten with it: in Rust as `SubState` is put
+    back; in FX-26 by its trail then, which the question's at its end
+    still holds only if no try that made it failed (`k-loose-kept`).
+193. **Which places**: a pair's head and tail (not frozen), a reference's,
+    an i-cell's and an array's contents. Not a bloblet's fields, a mark
+    key's, a prompt tag's: rarer, and their own wording.
+194. **The wording**: "KIND at R can be written, so what it holds must be
+    the type expected, not one within it: in PART, a G where a W is
+    expected", and for a pair "(a frozen pair's need only fit)", which is
+    how to make it fit when the data need not be written.
+195. **`check-sub-env.fx` takes `k-name-binders`, `k-same-bounds?`,
+    `k-effect-bounds-sub?`, `k-bound-renamed` from `check-subtype.fx`**,
+    which the new code took past 1000 lines; they use only what
+    `check-sub-env.fx` already includes.
+196. **§361 closed as mistaken, not built**: `list` checked as its conses
+    against what is expected, or typed with a lower bound, offered; the
+    user chose the message.

@@ -194,12 +194,29 @@
 ;; variables of one name told apart (`k-show-apart`).
 (define k-expected-apart (->* (int int) string)
   (lambda (got want)
-    (let* ((on (set k-show-marks #t))
-           (w (k-show-ty want)) (g (k-show-ty got)) (d (k-effect-delta got want))
+    (let* ((lo (k-loosened got want))
+           (on (set k-show-marks #t))
+           (w (k-show-ty want)) (g (k-show-ty got))
+           (d (string-append (k-effect-delta got want) (k-loosened-note lo)))
            (off (set k-show-marks #f))
            (ss (k-show-apart (list w g d))))
       (k-cat3 (k-expected-here (car ss) (car (cdr ss))) (car (cdr (cdr ss)))
               (car (cdr (cdr (cdr ss))))))))
+;; The line an "is expected here" message adds where only what a place
+;; that can be written holds keeps `got` out (`k-loosened`; Rust's
+;; `loosened_note`, `TODO.md` §361): why, and where; or none.
+(define k-loosened-note (->* (k-looses) string)
+  (lambda (lo)
+    (if (null? lo)
+        ""
+        (let ((l (car lo)))
+          (string-append
+            (k-cat5 k-newline "  " (extract l 1) " at " (k-region-show (extract l 3)))
+            " can be written, so what it holds must be the type expected, not one within it: in "
+            (k-cat5 (extract l 2) ", a " (k-show-ty (extract l 4))
+                    " where a " (k-show-ty (extract l 5)))
+            " is expected"
+            (if (string=? (extract l 1) "a pair") " (a frozen pair's need only fit)" ""))))))
 ;; Bind each, the first first.
 (define k-bind-all (->* (k-bindings) unit)
   (lambda (bs)

@@ -87,50 +87,6 @@
           ((> n 0) (k-forgettable-past? (cdr fs) (- n 1) r z))
           (else (and (k-forgettable? (car fs) r z) (k-forgettable-past? (cdr fs) 0 r z))))))
 
-;; Name each pair of binders of two `poly` nodes `a` and `b` by the pair and
-;; its position: the environments inside, for each side, from `es`.
-(define k-name-binders (->* (k-binders k-binders int int int k-benvs k-labels) k-benvs)
-  (lambda (ba bb a b i es labels)
-    (if (null? ba)
-        es
-        (let* ((l (k-label labels a b i))
-               (ea (k-benv-set (car es) (extract (car ba) 1) l))
-               (eb (k-benv-set (cdr es) (extract (car bb) 1) l)))
-          (k-name-binders (cdr ba) (cdr bb) a b (+ i 1) (the k-benvs (cons ea eb)) labels)))))
-;; Bounded region binders must have the same bounds.
-(define k-same-bounds? (->* (k-binders k-binders k-benv k-benv) bool)
-  (lambda (ba bb ea eb)
-    (or (null? ba)
-        (let ((x (k-bound-of (extract (car ba) 1))) (y (k-bound-of (extract (car bb) 1))))
-          (and (cond ((and (null? x) (null? y)) #t)
-                     ((or (null? x) (null? y)) #f)
-                     (else (k-benv-region=? (car x) (car y) ea eb)))
-               ;; A `distinct` binder of `a`'s is one of `b`'s, whose
-               ;; callers promise at least what `a` needs.
-               (or (not (k-distinct-var? (extract (car ba) 1)))
-                   (k-distinct-var? (extract (car bb) 1)))
-               (k-same-bounds? (cdr ba) (cdr bb) ea eb))))))
-;; Each pair of effect binders' bounds (`TODO.md` §226): `b`'s within
-;; `a`'s, none the loosest, so that what may be given there may be given
-;; here; `b`'s noted for the pair's label, assumed in comparing the bodies.
-;; Every pair's is noted, none too, so that no label keeps another
-;; question's (`k-label-bounds`).
-(define k-effect-bounds-sub? (->* (k-binders k-binders k-benv k-benv) bool)
-  (lambda (ba bb ea eb)
-    (or (null? ba)
-        (let* ((va (extract (car ba) 1))
-               (l (k-atom-var (car (k-benv-effect ea (k-one (a-var va))))))
-               (x (k-bound-renamed va ea)) (y (k-bound-renamed (extract (car bb) 1) eb))
-               (noted (set k-label-bounds (cons (cons l y) (get k-label-bounds)))))
-          (and (cond ((null? x) #t)
-                     ((null? y) #f)
-                     (else (k-effect-le? (car y) (car x))))
-               (k-effect-bounds-sub? (cdr ba) (cdr bb) ea eb))))))
-;; The bound of effect binder `v`, renamed by `env`: none or one.
-(define k-bound-renamed (->* (int k-benv) (listof k-eff acyclic))
-  (lambda (v env)
-    (let ((b (k-effect-bound-of v)))
-      (if (null? b) b (the (listof k-eff acyclic) (cons (k-benv-effect env (car b)) nil))))))
 ;; Whether two nodes are the same generative type's.
 (define k-same-named? (->* (k-ty k-ty) bool)
   (lambda (ta tb)
@@ -157,6 +113,10 @@
 ;; `SPLIT_BUDGET`, `logical-types.md` §8.8, question 17).
 (define k-split-budget int 64)
 (define k-splits-left (ref int @t) (new 64))
+;; What a place that can be written holds compared covariantly, and each
+;; place so loosened, with the trail then (`k-loosened`; Rust's `SubState`).
+(define k-cov (ref bool @t) (new #f))
+(define k-loose (ref k-looses @t) (new nil))
 (define k-benv-eff=? (->* (k-eff k-eff k-benv k-benv) bool)
   (lambda (d e ea eb) (k-eff=? (k-benv-effect ea d) (k-benv-effect eb e))))
 (define-rec
@@ -169,6 +129,38 @@
   (k-inv (->* (int int k-benv k-benv k-strail k-labels) bool)
     (lambda (x y ea eb trail labels)
       (and (k-sub x y ea eb trail labels) (k-sub y x eb ea trail labels))))
+  ;; `x ≤ y` as what a place that can be written holds, at `r`: invariant;
+  ;; covariant where `k-cov` asks, a place whose contents only that lets fit
+  ;; noted first, so that an outer one is before an inner (Rust's `held`).
+  (k-held (->* (string string k-region int int k-benv k-benv k-strail k-labels) bool)
+    (lambda (kind part r x y ea eb trail labels)
+      (if (not (get k-cov))
+          (k-inv x y ea eb trail labels)
+          (begin
+            (if (k-strict-inv? x y ea eb)
+                #u
+                (set k-loose (cons (product (1 kind) (2 part) (3 r) (4 x) (5 y) (6 (get trail)))
+                                   (get k-loose))))
+            (k-sub x y ea eb trail labels)))))
+  ;; `x ≤ y` and `y ≤ x`, invariant, a question of its own.
+  (k-strict-inv? (->* (int int k-benv k-benv) bool)
+    (lambda (x y ea eb)
+      (let* ((cov (get k-cov)) (off (set k-cov #f)) (begun (k-question-begin!))
+             (t (the k-strail (new nil))) (l (the k-labels (new nil)))
+             (r (and (k-sub x y ea eb t l) (k-sub y x eb ea t l))))
+        (begin (k-strail-drop (get t) nil) (k-question-end!) (set k-cov cov) r))))
+  ;; Where `a ≤ b` fails only for what a place that can be written holds:
+  ;; the first such place of a derivation with them covariant, one noted
+  ;; where no failed try did (its trail still the found one's); or none.
+  (k-loosened (->* (int int) k-looses)
+    (lambda (a b)
+      (let* ((on (set k-cov #t)) (none (set k-loose nil)) (begun (k-question-begin!))
+             (trail (the k-strail (new nil))) (outer (get k-splits-left))
+             (budget (set k-splits-left k-split-budget))
+             (r (k-sub a b (the k-benv nil) (the k-benv nil) trail (the k-labels (new nil))))
+             (kept (if r (k-loose-kept (get k-loose) (get trail)) nil)))
+        (begin (k-strail-drop (get trail) nil) (k-question-end!) (set k-splits-left outer)
+               (set k-cov #f) (set k-loose nil) kept))))
   ;; `x ≤ y` as what a place holds: covariant if it is `frozen`, cannot be
   ;; written; otherwise invariant.
   (k-sub-held (->* (bool int int k-benv k-benv k-strail k-labels) bool)
@@ -521,7 +513,9 @@
                 (else z #f)))
             (ty-ref (x r)
               (tagcase tb
-                (ty-ref (y s) (and (k-benv-region=? r s ea eb) (k-inv x y ea eb trail labels)))
+                (ty-ref (y s)
+                  (and (k-benv-region=? r s ea eb)
+                       (k-held "a reference" "its contents" r x y ea eb trail labels)))
                 (else z #f)))
             ;; An array's length never changes, so it may be forgotten, as a
             ;; `nlist`'s is.
@@ -529,11 +523,13 @@
               (tagcase tb
                 (ty-array (y n s)
                   (and (k-benv-region=? r s ea eb) (k-size-le? m n)
-                       (k-inv x y ea eb trail labels)))
+                       (k-held "an array" "its elements" r x y ea eb trail labels)))
                 (else z #f)))
             (ty-icell (x r)
               (tagcase tb
-                (ty-icell (y s) (and (k-benv-region=? r s ea eb) (k-inv x y ea eb trail labels)))
+                (ty-icell (y s)
+                  (and (k-benv-region=? r s ea eb)
+                       (k-held "an i-cell" "its contents" r x y ea eb trail labels)))
                 (else z #f)))
             (ty-place (r) (tagcase tb (ty-place (s) (k-benv-region=? r s ea eb)) (else z #f)))
             (ty-pair (x1 x2 r n)
@@ -545,9 +541,10 @@
                        ;; Frozen pairs cannot be written, so, as a frozen
                        ;; bloblet's fields, their contents are covariant;
                        ;; and finite data may be seen as possibly cyclic.
-                       (let ((frozen (tagcase r (r-frozen (p f) #t) (else z #f))))
-                         (and (k-sub-held frozen x1 y1 ea eb trail labels)
-                              (k-sub-held frozen x2 y2 ea eb trail labels)))))
+                       (if (tagcase r (r-frozen (p f) #t) (else z #f))
+                           (and (k-sub x1 y1 ea eb trail labels) (k-sub x2 y2 ea eb trail labels))
+                           (and (k-held "a pair" "its head" r x1 y1 ea eb trail labels)
+                                (k-held "a pair" "its tail" r x2 y2 ea eb trail labels)))))
                 ;; A finite list is a `nlist` of some length.
                 (ty-nlist (y sz s)
                   (and (tagcase sz (sz-finite () #t) (else z #f))

@@ -376,4 +376,64 @@
   (k-forget-list (->* (k-ids k-region int) bool)
     (lambda (ts r seen)
       (or (null? ts) (and (k-forget-walk (car ts) r seen) (k-forget-list (cdr ts) r seen))))))
+
+;; Moved from `check-subtype.fx`, which compares `poly`s with them.
+;; Name each pair of binders of two `poly` nodes `a` and `b` by the pair and
+;; its position: the environments inside, for each side, from `es`.
+(define k-name-binders (->* (k-binders k-binders int int int k-benvs k-labels) k-benvs)
+  (lambda (ba bb a b i es labels)
+    (if (null? ba)
+        es
+        (let* ((l (k-label labels a b i))
+               (ea (k-benv-set (car es) (extract (car ba) 1) l))
+               (eb (k-benv-set (cdr es) (extract (car bb) 1) l)))
+          (k-name-binders (cdr ba) (cdr bb) a b (+ i 1) (the k-benvs (cons ea eb)) labels)))))
+;; Bounded region binders must have the same bounds.
+(define k-same-bounds? (->* (k-binders k-binders k-benv k-benv) bool)
+  (lambda (ba bb ea eb)
+    (or (null? ba)
+        (let ((x (k-bound-of (extract (car ba) 1))) (y (k-bound-of (extract (car bb) 1))))
+          (and (cond ((and (null? x) (null? y)) #t)
+                     ((or (null? x) (null? y)) #f)
+                     (else (k-benv-region=? (car x) (car y) ea eb)))
+               ;; A `distinct` binder of `a`'s is one of `b`'s, whose
+               ;; callers promise at least what `a` needs.
+               (or (not (k-distinct-var? (extract (car ba) 1)))
+                   (k-distinct-var? (extract (car bb) 1)))
+               (k-same-bounds? (cdr ba) (cdr bb) ea eb))))))
+;; Each pair of effect binders' bounds (`TODO.md` §226): `b`'s within
+;; `a`'s, none the loosest, so that what may be given there may be given
+;; here; `b`'s noted for the pair's label, assumed in comparing the bodies.
+;; Every pair's is noted, none too, so that no label keeps another
+;; question's (`k-label-bounds`).
+(define k-effect-bounds-sub? (->* (k-binders k-binders k-benv k-benv) bool)
+  (lambda (ba bb ea eb)
+    (or (null? ba)
+        (let* ((va (extract (car ba) 1))
+               (l (k-atom-var (car (k-benv-effect ea (k-one (a-var va))))))
+               (x (k-bound-renamed va ea)) (y (k-bound-renamed (extract (car bb) 1) eb))
+               (noted (set k-label-bounds (cons (cons l y) (get k-label-bounds)))))
+          (and (cond ((null? x) #t)
+                     ((null? y) #f)
+                     (else (k-effect-le? (car y) (car x))))
+               (k-effect-bounds-sub? (cdr ba) (cdr bb) ea eb))))))
+;; The bound of effect binder `v`, renamed by `env`: none or one.
+(define k-bound-renamed (->* (int k-benv) (listof k-eff acyclic))
+  (lambda (v env)
+    (let ((b (k-effect-bound-of v)))
+      (if (null? b) b (the (listof k-eff acyclic) (cons (k-benv-effect env (car b)) nil))))))
+;; Of `ls`, the places a covariant comparison loosened (`k-loosened`),
+;; newest first: the oldest noted where `final`, the question's trail at its
+;; end, still holds the trail it was noted at, so not in a try that failed,
+;; whose trail was put back (as Rust's `SubState` is, `loosened` with it).
+(define k-loose-kept (->* (k-looses k-assumed) k-looses)
+  (lambda (ls final)
+    (if (null? ls)
+        ls
+        (let ((older (k-loose-kept (cdr ls) final)))
+          (cond ((not (null? older)) older)
+                ((k-trail-holds? final (extract (car ls) 6)) (the k-looses (cons (car ls) nil)))
+                (else older))))))
+(define k-trail-holds? (->* (k-assumed k-assumed) bool)
+  (lambda (t at) (or (eq? t at) (and (pair? t) (k-trail-holds? (cdr t) at)))))
 )))

@@ -213,6 +213,30 @@ fn frozen_data_is_covariant_in_lifetimes() {
     }
 }
 
+/// What a place that can be written holds is the type expected, not one
+/// within it, and a refusal for that alone says so, and where (`TODO.md`
+/// §361; `Checker::loosened`, `k-loosened`): a list at such a region where
+/// a union of `nil` and its pairs is, a reference's, a pair's head, an
+/// array's; not a refusal that covariance would not lift.
+#[test]
+fn a_written_places_invariance_is_said() {
+    let why = "can be written, so what it holds must be the type expected, not one within it";
+    for (program, says) in [
+        (
+            include_str!("programs/regions/written-list-union.fx"),
+            "a pair at @t can be written, so what it holds must be the type expected, not one within it: in its tail, a (listof v @t) where a v is expected (a frozen pair's need only fit)",
+        ),
+        (include_str!("programs/regions/written-ref.fx"), "a reference at @r can be written, so what it holds must be the type expected, not one within it: in its contents, a (nat 3) where a int is expected"),
+        (include_str!("programs/regions/written-pair-head.fx"), "in its head, a (nat 1) where a int is expected (a frozen pair's"),
+        (include_str!("programs/regions/written-array.fx"), "an array at @t can be written, so what it holds must be the type expected, not one within it: in its elements, a (nat 1) where a int is expected"),
+    ] {
+        let e = check(program).expect_err("refused");
+        assert!(e.contains(says), "{says}: {e}");
+    }
+    let e = check(include_str!("programs/regions/written-not-why.fx")).expect_err("refused");
+    assert!(e.contains("is expected here") && !e.contains(why), "{e}");
+}
+
 /// Masking keeps `read` and `write` on a region the result's type mentions
 /// (Heist's report, 2026-10-29; `Checker::mask_keeps`): a procedure that
 /// writes what it allocated in its region parameter and returns says so, and

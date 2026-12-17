@@ -928,7 +928,7 @@
              (prim! 'write/type (lambda (xs) (ev-show-out "write" (shown xs #t))))
              (prim! '%rep-of (lambda (xs) (ev-arg xs 0)))
              (prim! 'rep-named
-                    (lambda (xs) ; cons-chain: a `val`, which a `list` is not
+                    (lambda (xs) ; cons-chain: `val`'s own pairs, written (§361)
                       (the val (cons 15 (cons (ev-arg xs 0) (cons (ev-arg xs 1) nil))))))))))
 (define ev-show-out (->* (string string) val)
   (lambda (op s)

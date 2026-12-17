@@ -13,6 +13,8 @@
 (import check-subtype-types (type k-assumed k-benv))
 (import check-types-types (type k-conv k-eff k-names))
 (import check-subtype-types (type k-label-entry k-label-list k-labels))
+(import check-subtype-types (type k-looses k-benvs))
+(define-type k-binders (select check-types-types k-binders))
 (define-type k-region (select check-types-types k-region))
 (define-type k-strail (select check-subtype-types k-strail))
 (define-type k-regions (select check-types-types k-regions))
@@ -94,6 +96,19 @@
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
                        (k-strail k-labels k-assumed k-label-list)
                        unit))
+            (val k-name-binders
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
+                       (k-binders k-binders int int int k-benvs k-labels)
+                       k-benvs))
+            (val k-same-bounds?
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
+                       (k-binders k-binders k-benv k-benv)
+                       bool))
+            (val k-effect-bounds-sub?
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
+                       (k-binders k-binders k-benv k-benv)
+                       bool))
+            (val k-loose-kept (subr (maxeff (read @globals) spin) (k-looses k-assumed) k-looses))
             (val k-label-of? (subr pure (k-label-entry int int int) bool))
             (val k-label
                  (subr (maxeff (alloc @t) (read @globals) spin (read @t) (write @t))

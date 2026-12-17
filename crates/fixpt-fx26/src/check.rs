@@ -5358,6 +5358,51 @@ impl Checker {
         }
     }
 
+    /// `x ≤ y` as what a place that can be written holds, at `r`: invariant,
+    /// since what is written through one type is read through the other.
+    /// Covariant where `st` asks ([`loosened`](Self::loosened)), the first
+    /// place whose contents only that lets fit noted, before what it holds
+    /// is compared, so that an outer place is named before an inner one.
+    fn held(&mut self, part: (&'static str, &'static str), r: Region, x: TyId, y: TyId, env: &BinderEnv, st: &mut SubState) -> bool {
+        if !st.covariant {
+            return self.sub(x, y, env, st) && self.sub(y, x, &env.flip(), st);
+        }
+        if st.loosened.is_none() {
+            let mut strict = SubState::default();
+            if !(self.sub(x, y, env, &mut strict) && self.sub(y, x, &env.flip(), &mut strict)) {
+                st.loosened = Some(Loosened { kind: part.0, part: part.1, region: r, got: x, want: y });
+            }
+        }
+        self.sub(x, y, env, st)
+    }
+
+    /// Where `got ≤ want` fails only because what a place that can be
+    /// written holds must be the type expected, not one within it: the
+    /// first such place of a derivation with those places covariant, as a
+    /// frozen pair's are. None if `got` is not below `want` even so.
+    pub(crate) fn loosened(&mut self, got: TyId, want: TyId) -> Option<Loosened> {
+        let mut st = SubState { covariant: true, ..SubState::default() };
+        let outer = std::mem::replace(&mut self.splits_left, SPLIT_BUDGET);
+        let r = self.sub(got, want, &BinderEnv::default(), &mut st);
+        self.splits_left = outer;
+        if r { st.loosened } else { None }
+    }
+
+    /// The line an "is expected here" message adds for [`loosened`]
+    /// (Self::loosened): why, and where.
+    pub(crate) fn loosened_note(&self, l: &Loosened) -> String {
+        let pair = l.kind == "a pair";
+        format!(
+            "\n  {} at {} can be written, so what it holds must be the type expected, not one within it: in {}, a {} where a {} is expected{}",
+            l.kind,
+            self.show_region(l.region),
+            l.part,
+            self.show_ty(l.got),
+            self.show_ty(l.want),
+            if pair { " (a frozen pair's need only fit)" } else { "" }
+        )
+    }
+
     /// `a ≤ b` by the rules alone: see [`sub`](Self::sub).
     fn sub_rules(&mut self, a: TyId, b: TyId, env: &BinderEnv, st: &mut SubState) -> bool {
         let (a, b) = (self.arena.resolve(a), self.arena.resolve(b));
@@ -5496,13 +5541,12 @@ impl Checker {
             // References and pairs are mutable, so their contents are
             // invariant: FX-87's `ref` rule, and its pairs.
             (Ty::Place(r), Ty::Place(s)) => ra(r) == rb(s),
-            (Ty::Ref(x, r), Ty::Ref(y, s)) | (Ty::ICell(x, r), Ty::ICell(y, s)) => {
-                ra(r) == rb(s) && self.sub(x, y, env, st) && self.sub(y, x, &flip, st)
-            }
+            (Ty::Ref(x, r), Ty::Ref(y, s)) => ra(r) == rb(s) && self.held(("a reference", "its contents"), r, x, y, env, st),
+            (Ty::ICell(x, r), Ty::ICell(y, s)) => ra(r) == rb(s) && self.held(("an i-cell", "its contents"), r, x, y, env, st),
             // An array's length never changes, so it may be forgotten, as a
             // `nlist`'s is.
             (Ty::Array(x, m, r), Ty::Array(y, n, s)) => {
-                ra(r) == rb(s) && self.size_le(&m, &n) && self.sub(x, y, env, st) && self.sub(y, x, &flip, st)
+                ra(r) == rb(s) && self.size_le(&m, &n) && self.held(("an array", "its elements"), r, x, y, env, st)
             }
             // Frozen pairs cannot be written, so, as a frozen bloblet's
             // fields, their contents are covariant.
@@ -5513,10 +5557,8 @@ impl Checker {
             (Ty::Pair(x1, x2, r, n), Ty::Pair(y1, y2, s, m)) => {
                 (!n || m)
                     && ra(r) == rb(s)
-                    && self.sub(x1, y1, env, st)
-                    && self.sub(y1, x1, &flip, st)
-                    && self.sub(x2, y2, env, st)
-                    && self.sub(y2, x2, &flip, st)
+                    && self.held(("a pair", "its head"), r, x1, y1, env, st)
+                    && self.held(("a pair", "its tail"), r, x2, y2, env, st)
             }
             // A tag both delivers and receives values of its types, so it is
             // invariant in all of them, as a reference is in its contents.
@@ -7054,6 +7096,24 @@ struct SubState {
     /// transparent ones: made once, so that a recursive type meets the same
     /// pair again, which the trail catches.
     modules: HashMap<(TyId, TyId), ModuleParts>,
+    /// What a place that can be written holds compared covariantly, as a
+    /// frozen pair's is (`Checker::loosened`), and the first such place
+    /// whose contents only that lets fit. Put back with the rest where a
+    /// comparison that failed is, so that it is of the derivation found.
+    covariant: bool,
+    loosened: Option<Loosened>,
+}
+
+/// A place that can be written whose contents fit only covariantly: a
+/// pair's head or tail, a reference's, an i-cell's or an array's contents,
+/// at its region; what it holds and what is expected there.
+#[derive(Clone, Copy)]
+pub(crate) struct Loosened {
+    kind: &'static str,
+    part: &'static str,
+    region: Region,
+    got: TyId,
+    want: TyId,
 }
 
 type ModuleParts = (Vec<(Sym, TyId)>, Vec<(Sym, TyId)>);

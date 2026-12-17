@@ -41,6 +41,11 @@
 (define-type k-parts (select check-types-types k-parts))
 ;; The types it names, from the files that define them.
 (import check-types-types (type k-region k-size k-ids))
+;; Each place a covariant comparison loosened (`k-loosened`): what it is,
+;; which of its parts, its region, what it holds and what is expected there,
+;; and the comparison's trail then.
+(define-type k-looses
+  (listof (productof (1 string) (2 string) (3 k-region) (4 int) (5 int) (6 k-assumed)) acyclic))
 ;; The types it names, from the files that define them.
 (define-type kx (select check-types-types kx))
 (define-type check-subtype-sig
@@ -52,6 +57,10 @@
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
                        (int k-size k-region)
                        int))
+            (val k-loosened
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
+                       (int int)
+                       k-looses))
             (val k-reshape
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
                        (int int)

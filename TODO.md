@@ -12256,19 +12256,41 @@ its run-time evidence, if it fits. Steps: within, first (one form, one fact,
 the hidden calls as sugar, no change to the language); then `(materialize
 KIND T…)` written by programs once the kinds settle. Not started.
 
-## 361. A `listof` where a recursive union of `nil` and pairs is expected (found 2026-12-16, §359; the user's "Yes")
+## 361. A `listof` where a recursive union of `nil` and pairs is expected (found 2026-12-16, §359; the user's "Yes") — Done: a mistaken finding; the refusal says why now
 
-`(define-type v (mu w (oneof int (oneof nil (pairof w w @t)))))`: a
-`(listof v @t)` where a `v` is expected is refused by both checkers, and a
-`(pairof v (listof v @t) @t)` too, though each of its values is a `v` (a
-bare `nil` is taken). A `listof` is one pair type that may be `nil`; a
-type fits a union by fitting one member, and a list fits none alone. The
-rule missing: a pair that may be `nil` fits a union where its `nil` fits a
-member and its pair case another, the standard rule for a union on the
-left, its tail compared coinductively as every cycle is (Amadio and
-Cardelli's assumption set, `Checker::subtype`). Both checkers, alike; the
-evaluator written in FX-26 then builds a `val` with `list`, not a cons
-chain (`eval-core.fx`'s `rep-named`, marked `; cons-chain:`). After §359.
+Found by me as a missing rule; it is not. `(define-type v (mu w (oneof int
+(oneof nil (pairof w w @t)))))`: a `(listof v @t)` where a `v` is
+expected is refused, rightly. Pairs at `@t` can be written, so their
+contents are invariant: were the list a `v`, `(set-cdr! y 7)` through the
+`v` would leave `xs`, still a `(listof v @t)`, with a tail of `7`. The
+rule for a union on the left, a pair that may be `nil` split, the tail
+compared coinductively, both checkers had: it holds for frozen pairs,
+`(listof v acyclic)` a `v` of `acyclic` pairs. The evaluator's `val` has
+pairs at `@v`, written, so `rep-named`'s description is built of `val`'s
+own pairs, a cons chain (`eval-core.fx`, `; cons-chain:`).
+
+What misled me was the message, two types and no reason (the user's,
+2026-12-17: "improve the error message so that you don't make the same
+mistake in the future"). Where only what a place that can be written
+holds keeps a type out, both checkers now say so, and where: a second
+comparison with those places covariant, as frozen pairs are, which, if it
+succeeds, names the first such place of its derivation (one noted in a
+try that failed forgotten with it): `Checker::loosened`, `held`,
+`loosened_note`; `k-loosened`, `k-held`, `k-loose-kept`,
+`k-loosened-note`. A pair's head or tail, a reference's, an i-cell's or
+an array's contents:
+
+```
+a v is expected here, and this is a (listof v @t)
+  a pair at @t can be written, so what it holds must be the type expected,
+  not one within it: in its tail, a (listof v @t) where a v is expected
+  (a frozen pair's need only fit)
+```
+
+Not built: `(list e …)` checked against what is expected as its conses,
+or a `list` typed with a lower bound (`(p type)` holding `nil` and its own
+pairs), either of which would let `list` make a `val`; offered, not
+asked for.
 
 ## 362. Abstraction functions, pure math types, ghost state (The Effectful Fixer's challenge, `docs/requests/abstraction-functions-and-math-types.md`; the user's, 2026-12-17: "more of a moonshot that might better off waiting until we have totally unified with Kayak, since it might be a HUGE job") — Deferred
 
