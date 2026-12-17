@@ -2541,8 +2541,15 @@ impl Checker {
                 Ok(Top::DefineConvention { name })
             }
             Some("define-generative") => {
-                let (head, rep, seal, unseal, via_rep) = self.generative_parts_via(items, form.span())?;
+                let (head, rep, seal, unseal, via_rep, show) = self.generative_parts_via(items, form.span())?;
                 let name = self.define_generative(&head, &rep)?;
+                if let Some(s) = show {
+                    let g = self.generatives.len() - 1;
+                    if !self.generatives[g].params.is_empty() {
+                        return Err(FxError::at(form.span(), crate::parse::SHOW_TYPE_ONLY));
+                    }
+                    self.generatives[g].show = Some(s);
+                }
                 if via_rep {
                     self.generative_via_rep(form.span())?;
                 }

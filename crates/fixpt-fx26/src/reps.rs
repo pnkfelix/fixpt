@@ -11,7 +11,7 @@
 //! | `(oneof T …)` | `(oneof T …)` |
 //! | a variable | bound (`#n.p`), or a hole |
 //! | `(subr C E (P …) Q spec)` | `(subr C E (params P …) Q)`, a spec after if it has one |
-//! | `(poly ((x k) …) T)` | `(poly {x …} (binder k distinct [bound]) … T)` |
+//! | `(poly ((x k) …) T)` | `(poly {x …} (binder k distinct [bound or show]) … T)` |
 //! | `(ref T R)` | `(ref T R)` |
 //! | `(pairof A B R)` | `(pairof A B R nil?)` |
 //! | `(prompt-tag A H D R)` | `(prompt-tag A H D R)` |
@@ -273,6 +273,11 @@ impl Ex<'_> {
                 if let Some(e) = self.c.arena.effect_bound(*v).cloned() {
                     args.push(self.effect(&e)?);
                 }
+                // A type binder's `#:show` (`TODO.md` §359), a name, in the
+                // place a bound is, which a type binder has none of.
+                if let Some(s) = self.c.arena.show_of(*v).map(str::to_string) {
+                    args.push(Arg::Sym(self.b.name(&s)));
+                }
                 Ok(self.node("binder", args))
             })
             .collect()
@@ -307,6 +312,10 @@ impl Ex<'_> {
             .collect();
         args.push(self.node("variances", vs));
         args.push(Arg::Node(self.ty(rep)?));
+        // Its `#:show` (§359), a name, last.
+        if let Some(s) = self.c.generatives[which as usize].show.clone() {
+            args.push(Arg::Sym(self.b.name(&s)));
+        }
         self.scope.truncate(mark);
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         self.b.fill(slot, "gendef", &names, args);
@@ -776,10 +785,13 @@ impl Im<'_, '_> {
         let (key, name) = (k.key, self.c.interner.intern(&k.name));
         let which = self.c.generatives.len() as u32;
         let slot = self.c.arena.ty(Ty::Link(None));
-        self.c.generatives.push(crate::check::Generative { name, params, variance, rep: slot, via_rep: false });
+        self.c.generatives.push(crate::check::Generative { name, params, variance, rep: slot, via_rep: false, show: None });
         self.gens.insert(key, which);
         let rep = self.ty(Self::child(*node.args.get(n + 1).ok_or("a generative type of no representation")?)?)?;
         self.c.arena.set_link(slot, rep);
+        if let Some(&Arg::Sym(s)) = node.args.get(n + 2) {
+            self.c.generatives[which as usize].show = Some(self.rep.name(s).to_string());
+        }
         Ok(which)
     }
 
@@ -806,6 +818,10 @@ impl Im<'_, '_> {
                 self.c.arena.set_distinct(*v);
             }
             match (args.get(2), self.c.arena.dvar_kind_known(*v)) {
+                (Some(&Arg::Sym(s)), _) => {
+                    let s = self.rep.name(s).to_string();
+                    self.c.arena.set_show(*v, s);
+                }
                 (Some(e), Some(Kind::Effect)) => {
                     let e = self.effect(*e)?;
                     self.c.arena.set_effect_bound(*v, e);

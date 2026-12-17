@@ -416,6 +416,7 @@ impl Checker {
             Ty::Poly { binders, .. } => {
                 for (v, k) in binders {
                     (var(*v), self.show_kind(*k), self.arena.is_distinct(*v), self.arena.bound(*v).map(|b| self.show_region(b))).hash(&mut h);
+                    self.arena.show_of(*v).hash(&mut h);
                     self.arena.effect_bound(*v).map(|e| self.show_effect(e)).hash(&mut h);
                 }
             }
@@ -442,7 +443,7 @@ impl Checker {
             }
             Ty::Module { abs, descs, vals } => {
                 for (n, v) in abs {
-                    (name(*n), self.arena.dvar_kind_known(*v).map(|k| self.show_kind(k))).hash(&mut h);
+                    (name(*n), self.arena.dvar_kind_known(*v).map(|k| self.show_kind(k)), self.arena.show_of(*v)).hash(&mut h);
                 }
                 descs.iter().chain(vals).for_each(|(l, _)| name(*l).hash(&mut h));
                 descs.len().hash(&mut h);
@@ -908,10 +909,11 @@ impl Checker {
             .map(|(v, k)| {
                 let k = self.show_kind(*k);
                 let d = if self.arena.is_distinct(*v) { " distinct" } else { "" };
+                let s = show_said(self.arena.show_of(*v));
                 match (self.arena.bound(*v), self.arena.effect_bound(*v)) {
                     (Some(b), _) => format!("({} {k} {}{d})", self.dvar_text(*v, 'b'), self.show_region(b)),
                     (None, Some(e)) => format!("({} {k} (within {}))", self.dvar_text(*v, 'b'), self.show_effect(e)),
-                    (None, None) => format!("({} {k}{d})", self.dvar_text(*v, 'b')),
+                    (None, None) => format!("({} {k}{d}{s})", self.dvar_text(*v, 'b')),
                 }
             })
             .collect();
@@ -933,7 +935,7 @@ impl Checker {
             // Bound here, as a `poly`'s binders are.
             let bound = self.dvar_text(*v, 'h');
             let k = self.arena.dvar_kind_known(*v).unwrap_or(crate::ast::Kind::Type);
-            out.push_str(&format!(" (abs {}{bound} {})", self.interner.name(*n), self.show_kind(k)));
+            out.push_str(&format!(" (abs {}{bound} {}{})", self.interner.name(*n), self.show_kind(k), show_said(self.arena.show_of(*v))));
         }
         // Each description's name, after it, names what it is.
         let mark = self.print_names.borrow().len();
@@ -1046,4 +1048,21 @@ fn numbered<'a, T: Eq + std::hash::Hash + 'a>(xs: impl Iterator<Item = &'a T>) -
         *seen.entry(x).or_insert(n)
     })
     .collect()
+}
+
+/// ` #:show "text"`, as a binder or an abstract type says it (`TODO.md`
+/// §359), written as the reader reads a string; none, nothing.
+pub(crate) fn show_said(s: Option<&str>) -> String {
+    let Some(s) = s else { return String::new() };
+    let mut out = String::from(" #:show \"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }

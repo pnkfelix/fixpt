@@ -745,6 +745,36 @@
   (lambda (v) (k-has-id? (get k-distincts) v)))
 (define k-set-distinct (subr kstate (int) unit)
   (lambda (v) (set k-distincts (cons v (get k-distincts)))))
+;; Each type variable's `#:show` text, and each generative type's, by number
+;; (`TODO.md` §359; `Arena::set_show`, `Generative::show`): what a value of it
+;; prints as, `#<…>`; part of the type.
+(define k-shows (ref (listof (pairof int string @t) acyclic) @t) (new nil))
+(define k-gen-shows (ref (listof (pairof int string @t) acyclic) @t) (new nil))
+(define-type k-show-list (listof (pairof int string @t) acyclic))
+(define k-show-in (subr kbuilds (k-show-list int) (listof string acyclic))
+  (lambda (l v)
+    (cond ((null? l) nil)
+          ((= (car (car l)) v) (list (cdr (car l))))
+          (else (k-show-in (cdr l) v)))))
+(define k-show-of (subr kbuilds (int) (listof string acyclic))
+  (lambda (v) (k-show-in (get k-shows) v)))
+(define k-set-show (subr kstate (int string) unit)
+  (lambda (v s) (set k-shows (cons (cons v s) (get k-shows)))))
+;; `w` made of `v` (a module's path variable, a functor call's own): `v`'s text.
+(define k-copy-show (subr kstate (int int) unit)
+  (lambda (v w) (let ((s (k-show-of v))) (if (null? s) #u (k-set-show w (car s))))))
+;; Whether binders `xs` and `ys`, paired, show alike: part of the type, so that what a
+;; body prints never depends on which of two a check kept.
+(define k-same-shows? (subr kbuilds (k-binders k-binders) bool)
+  (lambda (xs ys)
+    (or (null? xs)
+        (and (k-same-show? (extract (car xs) 1) (extract (car ys) 1))
+             (k-same-shows? (cdr xs) (cdr ys))))))
+;; Whether `v` and `w` show alike, both none or the same text.
+(define k-same-show? (subr kbuilds (int int) bool)
+  (lambda (v w)
+    (let ((s (k-show-of v)) (t (k-show-of w)))
+      (if (null? s) (null? t) (and (not (null? t)) (string=? (car s) (car t)))))))
 ;; The region and place variables bound around what is being read, by
 ;; expressions (not types), innermost first.
 (define k-lifetimes (ref k-ids @t) (new nil))

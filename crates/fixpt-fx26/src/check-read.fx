@@ -40,6 +40,26 @@
 
 (define k-sfail (->* (string syn) void)
   (lambda (m s) (k-fail m (syn-start s) (syn-end s))))
+;; `#:show "text"` (`TODO.md` §359; the Rust parser's `SHOW_TYPE_ONLY`): what a
+;; type given it prints as, refused anywhere but a type.
+(define k-show-type-only string
+  (string-append "`#:show \"text\"` is given to a type: a `(t type …)` binder, an "
+                 "`(abs t type …)`, a `define-generative` of no parameters"))
+(define k-show-string string "`#:show` gives a string")
+;; `items` ending `#:show "text"`, with `least` items before it at least: the
+;; text, in a list; none if not so ended; refused if `#:show` gives no string.
+(define k-show-ending (->* (k-syns int) (listof string acyclic))
+  (lambda (items least)
+    (let ((n (k-length items)))
+      (if (and (>= n (+ least 2))
+               (tagcase (k-nth items (- n 2))
+                 (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) 'show)))
+                 (else y #f)))
+          (let ((s (k-nth items (- n 1))))
+            (tagcase s
+              (atom (d a b x) (typecase d (string t (list t)) (else (k-sfail k-show-string s))))
+              (else y (k-sfail k-show-string s))))
+          nil))))
 (define k-items (->* (syn string) k-syns)
   (lambda (s what)
     (tagcase s
@@ -307,7 +327,10 @@
   (lambda (bs)
     (if (null? bs)
         nil
-        (let* ((whole (k-items (car bs) "a binder"))
+        (let* ((whole0 (k-items (car bs) "a binder"))
+               ;; `(t type #:show "text")` (`TODO.md` §359), stripped first.
+               (show (k-show-ending whole0 2))
+               (whole (if (null? show) whole0 (k-drop-last (k-drop-last whole0))))
                ;; A region binder marked `distinct`, last (`Checker::
                ;; parse_binders`).
                (distinct (k-distinct-marked? whole))
@@ -322,6 +345,8 @@
                             (k-sfail "only a region binder is `distinct`" (car bs))
                             (k-new-dvar-of name kind)))
                      (bounded (begin (k-note-bound v bound) (if distinct (k-set-distinct v) #u)))
+                     (shown (cond ((null? show) #u) ((= kind 2) (k-set-show v (car show)))
+                                  (else (k-sfail k-show-type-only (car bs)))))
                      (pending (if (null? within)
                                   #u
                                   (set k-pending-withins

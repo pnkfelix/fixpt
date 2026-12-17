@@ -55,4 +55,7 @@
                        (kx symbol int k-names int int)
                        unit))
             (val k-via-rep? (subr (maxeff (read @globals) spin) (syn) bool))
-            (val k-via-rep-inner (subr (maxeff (read @globals) spin) (syn) syn))))
+            (val k-via-rep-inner (subr (maxeff (read @globals) spin) (syn) syn))
+            (val k-show-wrapped
+                 (subr (maxeff (alloc @t) (read @globals) spin) (syn) (listof string acyclic)))
+            (val k-show-inner (subr (maxeff (read @globals) spin) (syn) syn))))

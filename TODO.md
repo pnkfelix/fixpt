@@ -12198,7 +12198,8 @@ Part of the type: an `abs` item compared by its label and its `#:show`,
 `poly` types alpha-equivalent only with the same kinds and `#:show`s
 (never binder names), since printing follows the type the checker holds
 at the call, and a name ignored in comparison would print as which side a
-solver kept. A seal may give a new name, its module's types being new.
+solver kept. (A seal of an abstract type restates its `#:show`: refused
+otherwise, as the comparison is, CLAUDE_CHOICES.md 180.)
 
 And `(rep-named S r)`, a rep printing `#<S …>` around `r`'s printing, so a
 module exports `(rep-named "counter" (rep-of t))` for code that has `t`
@@ -12208,7 +12209,17 @@ string value, `pure`; the description `(15 S d)`, a runtime primitive,
 last (`%fx26-rep-named`), the evaluator's printer alike; and the module's
 exported rep documented (`docs/fx26.md`, "Reps"). Test `io.rs`'s
 `a_named_rep_prints_its_name`. Steps 2, `#:show` on `define-generative`,
-and 3, on binders and `abs` items, to come.
+and 3, on binders and `abs` items: **done** (2026-12-16), as one, a module's
+`define-generative` being its `abs`: a type variable's attribute
+(`Arena::set_show`, `k-shows`) copied to each variable made of it (a
+module's path variable, a functor call's own), and a top-level generative
+type's (`Generative::show`, `k-gen-shows`); read by both parsers (the FX-26
+parser's `(%show "text" T)` for a `define-generative`), printed in types,
+kept by reps, compared in `poly_sub`, `module_sub`, a `plambda`'s check and
+the verifier's, and printed by `display` (`shown.rs`, `k-shown-of`).
+CLAUDE_CHOICES.md 179 to 186. Tests `io.rs`'s `a_type_shows_what_it_says`
+(every machine), `fixpt-fx26`'s `programs/io/show*.fx`, through `reps.rs`'s
+round trips. Not done: a datatype's type printing whole by a name.
 
 Found while discussing it, to document: a module may already export
 `(rep-of t)` of its abstract `t` as a `(rep t pure)` (inside, `t` is its
@@ -12244,3 +12255,17 @@ do, fitting the same fact and rule. `reify-…`: a materialized part with
 its run-time evidence, if it fits. Steps: within, first (one form, one fact,
 the hidden calls as sugar, no change to the language); then `(materialize
 KIND T…)` written by programs once the kinds settle. Not started.
+
+## 361. A `listof` where a recursive union of `nil` and pairs is expected (found 2026-12-16, §359; the user's "Yes")
+
+`(define-type v (mu w (oneof int (oneof nil (pairof w w @t)))))`: a
+`(listof v @t)` where a `v` is expected is refused by both checkers, and a
+`(pairof v (listof v @t) @t)` too, though each of its values is a `v` (a
+bare `nil` is taken). A `listof` is one pair type that may be `nil`; a
+type fits a union by fitting one member, and a list fits none alone. The
+rule missing: a pair that may be `nil` fits a union where its `nil` fits a
+member and its pair case another, the standard rule for a union on the
+left, its tail compared coinductively as every cycle is (Amadio and
+Cardelli's assumption set, `Checker::subtype`). Both checkers, alike; the
+evaluator written in FX-26 then builds a `val` with `list`, not a cons
+chain (`eval-core.fx`'s `rep-named`, marked `; cons-chain:`). After §359.

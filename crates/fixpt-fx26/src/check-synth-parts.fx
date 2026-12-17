@@ -176,8 +176,9 @@
 (define k-shown-read (ref k-regions @t) (new nil))
 (define k-shown-reads (->* (k-regions) k-eff)
   (lambda (rs) (if (null? rs) nil (cons (a-read (car rs)) (k-shown-reads (cdr rs))))))
-(define k-shown-at! (->* (k-region) unit)
-  (lambda (r) (set k-shown-read (cons r (get k-shown-read)))))
+(define k-shown-at! (->* (k-region) unit)   ; frozen data's none: reading it is pure
+  (lambda (r)
+    (tagcase r (r-frozen (q f) #u) (else y (set k-shown-read (cons r (get k-shown-read)))))))
 ;; A description, and the levels it names of the types it is inside (each by
 ;; its depth among them, from 0).
 (define-type k-shown-part (productof (1 datum) (2 k-ids)))
@@ -217,7 +218,8 @@
         (if (or (= g 14) (= g 8) (= g 22) (= g 23))
             (begin (if (null? ds) #u (tagcase (car ds) (dr (r) (k-shown-at! r)) (else y #u)))
                    (k-shown-whole))
-            (k-shown-opaque (symbol->string (extract (k-gen-of g) 1)))))
+            (let ((s (k-show-in (get k-gen-shows) g)))   ; its `#:show` (§359), else its name
+              (k-shown-opaque (if (null? s) (symbol->string (extract (k-gen-of g) 1)) (car s))))))
       (ty-ref (e r) (begin (k-shown-at! r) (k-shown-wrap 11 (k-shown e inside))))
       (ty-array (e z r) (begin (k-shown-at! r) (k-shown-wrap 12 (k-shown e inside))))
       (ty-pair (h tl r n) (begin (k-shown-at! r) (k-shown-compound 7 t (list h tl) nil inside)))
@@ -237,9 +239,12 @@
       (ty-markkey (e r) (k-shown-opaque "mark-key"))
       (ty-place (r) (k-shown-opaque "place"))
       (ty-bloblet (fs fr r) (k-shown-opaque "bloblet"))
-      ;; A module's abstract type, outside it, `m..t`: by its label `t`,
-      ;; never a binder's name; a type variable, `?`.
-      (ty-var (v) (k-shown-opaque (k-shown-label (symbol->string (k-dvar-name v)))))
+      ;; A type variable or an abstract type given `#:show` (§359): that text. A
+      ;; module's abstract type, outside it, `m..t`: by its label `t`, never a
+      ;; binder's name; a type variable, `?`.
+      (ty-var (v) (let ((s (k-show-of v)))
+                    (k-shown-opaque (if (null? s) (k-shown-label (symbol->string (k-dvar-name v)))
+                                        (car s)))))
       (else y (k-shown-opaque "?")))))
 (define k-shown-atom? (->* (string) bool)
   (lambda (n)

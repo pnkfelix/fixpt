@@ -571,7 +571,7 @@
 (define k-binder-show (->* (int int) string)
   (lambda (v kind)
     (let* ((b (k-bound-of v)) (named (k-cat3 (k-dvar-text v "b") " " (k-kind-text kind)))
-           (d (if (k-distinct-var? v) " distinct)" ")")))
+           (d (if (k-distinct-var? v) " distinct)" (string-append (k-show-said v) ")"))))
       (cond ((not (null? b)) (k-cat5 "(" named " " (k-region-show (car b)) d))
             ;; An effect binder's bound (`TODO.md` §226).
             ((not (null? (k-effect-bound-of v)))
@@ -634,7 +634,21 @@
     ;; `v` is bound here, as a `poly`'s binders are.
     (let ((bound (k-dvar-text v "h")))
       (k-cat5 " (abs " (symbol->string n) bound " "
-              (k-cat3 (k-kind-text (k-dvar-kind v)) ")" "")))))
+              (k-cat3 (k-kind-text (k-dvar-kind v)) (k-show-said v) ")")))))
+;; ` #:show "text"` of variable `v` (`TODO.md` §359; Rust's `show_said`), written
+;; as the reader reads a string; "" if it has none.
+(define k-show-said (->* (int) string)
+  (lambda (v)
+    (let ((s (k-show-of v)))
+      (if (null? s) "" (k-cat3 " #:show \"" (k-show-escaped (car s) 0 "") "\"")))))
+(define k-show-escaped (->* (string int string) string)
+  (lambda (s i acc)
+    (if (>= i (string-length s))
+        acc
+        (let* ((c (string-ref s i))
+               (e (cond ((char=? c #\") "\\\"") ((char=? c #\\) "\\\\")
+                        ((char=? c #\newline) "\\n") (else (char->string c)))))
+          (k-show-escaped s (+ i 1) (string-append acc e))))))
 ;; A module type's abstract types: ` (abs t type)` each.
 (define k-show-abs (->* (k-parts) string)
   (lambda (ps)

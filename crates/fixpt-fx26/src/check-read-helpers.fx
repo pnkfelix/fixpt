@@ -37,7 +37,8 @@
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include check-types) (include check-syntax) (include check-print-parts) (include check-env)
       (include check-subst) (include check-print) (include parser))
-(import check-read k-atom-head? k-sfail k-items k-any-typed-kind? k-arrow-syntax k-symbol-head)
+(import check-read k-atom-head? k-sfail k-items k-any-typed-kind? k-arrow-syntax k-symbol-head
+        k-show-ending k-show-type-only)
 (import check-effects k-one k-insert)
 ;; Flat data, given on (`check-flat.fx`).
 (import check-flat k-flat-not-type k-flat-var-type? k-is-flat? k-parse-flat k-flat-code
@@ -425,6 +426,24 @@
 ;; Abstract types `names`, each a variable of kind `k`, in scope from here
 ;; by its name, or by `binder` if it is one (not `%none`), onto `abs`; a type
 ;; constructor among `k-abstract-funs`.
+;; A component `c`'s items, an `abs`'s `#:show "text"` stripped (`TODO.md` §359);
+;; and, as `k-abs-bound`, its names bound, the one type's variable showing that.
+(define k-comp-parts (->* (syn) k-syns)
+  (lambda (c)
+    (let ((parts (k-items c "a module component")))
+      (if (and (string=? (k-symbol-head parts) "abs") (not (null? (k-show-ending parts 1))))
+          (k-but-last-two parts)
+          parts))))
+(define k-but-last-two (->* (k-syns) k-syns)
+  (lambda (xs)
+    (if (null? (cdr (cdr xs))) nil (the k-syns (cons (car xs) (k-but-last-two (cdr xs)))))))
+(define k-abs-bound-showing (->* (k-names int k-parts symbol syn) k-parts)
+  (lambda (names k abs binder c)
+    (let ((show (k-show-ending (k-items c "a module component") 1)))
+      (cond ((null? show) (k-abs-bound names k abs binder))
+            ((or (not (= k 2)) (not (= (k-length names) 1))) (k-sfail k-show-type-only c))
+            (else (let ((out (k-abs-bound names k abs binder)))
+                    (begin (k-set-show (extract (car out) 2) (car show)) out)))))))
 (define k-abs-bound (->* (k-names int k-parts symbol) k-parts)
   (lambda (names k abs binder)
     (if (null? names)

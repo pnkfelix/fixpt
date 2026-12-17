@@ -1,7 +1,6 @@
-;;; The forms of processes and `par` (`docs/fx26.md`, "Processes"), as the
-;;; Rust parser's `parse_process_form` expands them, into syntax the parser
-;;; then parses (`parser-exps.fx`): each a call of a procedure of the
-;;; scheduler's, `fx26:processes.fx`, through `lib`, the hidden global of
+;;; The forms of processes and `par` (`docs/fx26.md`, "Processes"), as the Rust parser's
+;;; `parse_process_form` expands them, into syntax the parser then parses (`parser-exps.fx`): each a
+;;; call of a procedure of the scheduler's, `fx26:processes.fx`, through `lib`, the hidden global of
 ;;; its load.
 ;;; - `(spawn (box M r) body …)`: `((with lib spawn-process) (plambda ((r
 ;;;   place)) (lambda ((box (inbox M r)) (r (place r))) body … #u)))`;
@@ -86,13 +85,12 @@
                      (syn-start s) (syn-end s))
           (tops-bindable! fail s (cdr ts))
           ts))))
-;; `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"), its parts parsed,
-;; at `a`…`b`, as `parse.rs`'s `parse_placing_in_form`: `(let ((%placing-in p)) e')`, `e'`
-;; being `e` with each sum, product or `cons` it builds made in the place (`placed`; a pair
-;; only where its type is the place's, `k-placed-pair`): each that is
-;; its value, through `if`, `let`, `letrec`, `begin`, `tagcase` and `the`; and each that is a
-;; field of one so made, unless the field's type is the heap's (`placed-field`). A value it
-;; does not build is refused, there, through `fail`.
+;; `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"), its parts parsed, at
+;; `a`…`b`, as `parse.rs`'s `parse_placing_in_form`: `(let ((%placing-in p)) e')`, `e'` being `e`
+;; with each sum, product or `cons` it builds made in the place (`placed`; a pair only where its
+;; type is the place's, `k-placed-pair`): each that is its value, through `if`, `let`, `letrec`,
+;; `begin`, `tagcase` and `the`; and each that is a field of one so made, unless the field's type is
+;; the heap's (`placed-field`). A value it does not build is refused, there, through `fail`.
 (define placing-none string
   (string-append "`placing-in` makes in its place the sums, products and pairs it builds, and this "
                  "value is not built here: build it here, or pass the place to what builds it"))
@@ -202,14 +200,13 @@
   (lambda (s)
     (and (syn-symbol? s)
          (let ((n (syn-name s))) (and (> (string-length n) 0) (char=? (string-ref n 0) #\@))))))
-;; A `define-generative`'s conversions' names, from its parts after its
-;; type, `rest`, `#:seal mk #:unseal get` (`docs/research/generative-types.md`
-;; §7), which it must name. What is wrong said through `fail`, at `s`, the
-;; form, or at the part; as the Rust checker's `generative_parts`, its
+;; A `define-generative`'s conversions' names, from its parts after its type, `rest`, `#:seal mk
+;; #:unseal get` (`docs/research/generative-types.md` §7), which it must name. What is wrong said
+;; through `fail`, at `s`, the form, or at the part; as the Rust checker's `generative_parts`, its
 ;; messages too.
 (define generative-conversions (->* (fails syns-a symbol syn) names)
   (lambda (fail rest n s)
-    (let ((given (gen-named fail rest '%none '%none #f s)) (t (symbol->string n)))
+    (let ((given (gen-named fail rest '%none '%none #f #f s)) (t (symbol->string n)))
       (if (null? given)
           (begin (fail-at-syn fail (string-append "a generative type names its conversions, "
                                                   "`#:seal` and `#:unseal`: as they were, "
@@ -221,14 +218,16 @@
 (define gen-usage
   (string-append "`(define-generative name type #:seal name #:unseal name)`, or "
                  "`(define-generative (name (param kind) …) type …)`, "
-                 "`#:identity-via-rep` after"))
+                 "`#:identity-via-rep` or `#:show \"text\"` after"))
+(define gen-both? (->* (symbol symbol) bool)
+  (lambda (seal unseal) (not (or (symbol=? seal '%none) (symbol=? unseal '%none)))))
 (define keyword-named? (->* (syn symbol) bool)
   (lambda (s k)
     (tagcase s (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) k))) (else y #f))))
-;; The names `rest`'s pairs give, `seal` and `unseal` so far (`%none` if
-;; not): both, or none; `#:identity-via-rep` once, if at all (`via`).
-(define gen-named (->* (fails syns-a symbol symbol bool syn) names)
-  (lambda (fail rest seal unseal via s)
+;; The names `rest`'s pairs give, `seal` and `unseal` so far (`%none` if not): both, or none;
+;; after them `#:identity-via-rep` once, if at all (`via`), and `#:show "text"` (`shown`).
+(define gen-named (->* (fails syns-a symbol symbol bool bool syn) names)
+  (lambda (fail rest seal unseal via shown s)
     (cond ((null? rest)
            (cond ((and (symbol=? seal '%none) (symbol=? unseal '%none)) (the names nil))
                  ((or (symbol=? seal '%none) (symbol=? unseal '%none))
@@ -237,25 +236,34 @@
                                                    "not yet")
                                s))
                  (else (the names (list seal unseal)))))
-          ((and (keyword-named? (car rest) 'identity-via-rep) (not via))
-           (gen-named fail (cdr rest) seal unseal #t s))
+          ((and (keyword-named? (car rest) 'identity-via-rep) (not via) (gen-both? seal unseal))
+           (gen-named fail (cdr rest) seal unseal #t shown s))
+          ((and (keyword-named? (car rest) 'show) (not shown) (not (null? (cdr rest)))
+                (syn-string? (car (cdr rest))) (gen-both? seal unseal))
+           (gen-named fail (cdr (cdr rest)) seal unseal via #t s))
           ((or (null? (cdr rest)) (not (syn-symbol? (car (cdr rest)))))
            (fail-at-syn fail gen-usage (car rest)))
           ((and (keyword-named? (car rest) 'seal) (symbol=? seal '%none))
-           (gen-named fail (cdr (cdr rest)) (syn-symbol (car (cdr rest))) unseal via s))
+           (gen-named fail (cdr (cdr rest)) (syn-symbol (car (cdr rest))) unseal via shown s))
           ((and (keyword-named? (car rest) 'unseal) (symbol=? unseal '%none))
-           (gen-named fail (cdr (cdr rest)) seal (syn-symbol (car (cdr rest))) via s))
+           (gen-named fail (cdr (cdr rest)) seal (syn-symbol (car (cdr rest))) via shown s))
           (else (fail-at-syn fail gen-usage (car rest))))))
-;; A generative type's representation `rep`, `(%identity-via-rep rep)` if
-;; its parts after it, `rest`, say `#:identity-via-rep` (`TODO.md` §324): so
-;; the checker, which reads the representation, finds it said
-;; (`k-unwrap-via-rep`), as the Rust parser's `generative_parts_via`.
+;; A generative type's representation `rep`, `(%identity-via-rep rep)` if its parts after
+;; it, `rest`, say `#:identity-via-rep` (`TODO.md` §324), that in `(%show "text" …)` if
+;; they say `#:show "text"` (§359): so the checker, which reads the representation, finds
+;; them said (`k-via-rep?`, `k-show-wrapped`), as the Rust parser's `generative_parts_via`.
 (define via-rep-wrapped (->* (syns-a syn) syn)
   (lambda (rest rep)
-    (if (gen-via-rep? rest)
-        (let ((a (syn-start rep)) (b (syn-end rep)))
-          (mk-list (list (mk-symbol "%identity-via-rep" a b) rep) a b))
-        rep)))
+    (let* ((a (syn-start rep)) (b (syn-end rep)) (t (gen-show-text rest))
+           (r (if (gen-via-rep? rest)
+                  (mk-list (list (mk-symbol "%identity-via-rep" a b) rep) a b)
+                  rep)))
+      (if (null? t) r (mk-list (list (mk-symbol "%show" a b) (car t) r) a b)))))
+(define gen-show-text (->* (syns-a) syns-a)
+  (lambda (rest)
+    (cond ((or (null? rest) (null? (cdr rest))) nil)
+          ((keyword-named? (car rest) 'show) (the syns-a (list (car (cdr rest)))))
+          (else (gen-show-text (cdr rest))))))
 (define gen-via-rep? (->* (syns-a) bool)
   (lambda (rest)
     (and (not (null? rest))
@@ -268,10 +276,9 @@
 ;; `message`, said of `s`, through `fail`.
 (define fail-at-syn (->* (fails string syn) void)
   (lambda (fail message s) (fail message (syn-start s) (syn-end s))))
-(import parser-module mk-symbol mk-list mk-int form-of?)
+(import parser-module mk-symbol mk-list mk-int form-of? syn-string?)
 
-;; The first atom of constant `x`, in the order written, that `bad?`
-;; refuses: `why`, there.
+;; The first atom of constant `x`, in the order written, that `bad?` refuses: `why`, there.
 (define refuse-atoms (->* (fails syn (subr pure (datum) bool) string) unit)
   (lambda (fail x bad? why)
     (letrec ((each (subr (maxeff (read @globals) spin parses) (syns-a) unit)
@@ -284,11 +291,9 @@
                    (dotted (items tail d a b xpn) (begin (each items) (one tail)))
                    (vec (items d a b xpn) (each items))))))
       (one x))))
-;; `(%datum x)`, which the quote rewrites make of a list or vector
-;; (`quoted-in`): `x`, one constant (TODO §229), its type the checker's
-;; (`k-resolve-exp`). It may hold no bytevector, and then no integer past a
-;; fixnum or ratio, each refused at the first. As
-;; `Checker::parse_datum_form`.
+;; `(%datum x)`, which the quote rewrites make of a list or vector (`quoted-in`): `x`, one constant
+;; (TODO §229), its type the checker's (`k-resolve-exp`). It may hold no bytevector, and then no
+;; integer past a fixnum or ratio, each refused at the first. As `Checker::parse_datum_form`.
 (define datum-form (->* (fails syns-a int int) syn)
   (lambda (fail items a b)
     (let ((x (begin (arity fail items 2 "`(%datum list-or-vector)`" a b) (nth items 1))))
@@ -310,9 +315,8 @@
 ;; form's operator is given; with no item `i`, `(product)`.
 (define given-usage string "evidence is given as `(given variable …)`")
 (define reify-usage string "`(reify-… description (given g …))`, the last if any")
-;; The forms whose operand is a type's description, made where it is checked
-;; (`TODO.md` §317, §337): how many types each names, how many items it has,
-;; and its shape.
+;; The forms whose operand is a type's description, made where it is checked (`TODO.md` §317, §337):
+;; how many types each names, how many items it has, and its shape.
 (define desc-form-types (->* (symbol) int)
   (lambda (h) (case (symbol->string h) (("identity-of" "data->bytes" "bytes->data") 1) (else 2))))
 (define desc-form-arity (->* (symbol) int)
@@ -446,12 +450,10 @@
 (define snoc (->* (syns-a syn) syns-a)
   (lambda (xs x) (if (null? xs) (the syns-a (list x)) (cons (car xs) (snoc (cdr xs) x)))))
 
-;; `(par ((x1 e1) … (xn en)) body …)`: `(let ((%par tree)) (let ((x1
-;; (extract %par 1)) (%par (extract %par 2))) … (let ((xn-1 (extract %par
-;; 1)) (xn (extract %par 2))) body …)))`, `tree` the branches as nested
-;; `par2`s (`par-tree`). What is made for a binding (its thunk, its
-;; `extract`s) is at the binding; the rest at the form (the Rust parser's
-;; `par_expansion`).
+;; `(par ((x1 e1) … (xn en)) body …)`: `(let ((%par tree)) (let ((x1 (extract %par 1)) (%par
+;; (extract %par 2))) … (let ((xn-1 (extract %par 1)) (xn (extract %par 2))) body …)))`, `tree` the
+;; branches as nested `par2`s (`par-tree`). What is made for a binding (its thunk, its `extract`s)
+;; is at the binding; the rest at the form (the Rust parser's `par_expansion`).
 (define par-form (->* (fails syns-a symbol int int) syn)
   (lambda (fail items lib a b)
     (let ((usage "`(par ((name expression) …) body …)`"))
@@ -558,15 +560,13 @@
                                 (nth items 3) (nth items 4))))))))
 ;;; ----------------------------------------------------------- pselect
 
-;; `(pselect (W0 x0 body0 …) … (Wn xn bodyn …))`, each `W` `(icell-get c)`,
-;; `(receive box)`, `(sleep-until t)` or `(read-byte)` (whose `c` is `#u`,
-;; at `W`, and which is called with none): `(let ((%sel-0 c0) … (%sel-n cn)) (let ((%sel (sync
-;; (or-event E0 (or-event E1 … En))))) (if (= %sel 0) (let ((x0
-;; (icell-get %sel-0))) body0 …) … (let ((xn …)) bodyn …))))`, each `E`
-;; `(cell-event %sel-i)`, `(mailbox-event %sel-i)`, `(clock-event %sel-i)` or
-;; `(stdin-event %sel-i)`, through `lib`. An arm's event, test and `let` at
-;; the arm, its `W` at the `W`; the rest at the form (the Rust parser's
-;; `select_expansion`).
+;; `(pselect (W0 x0 body0 …) … (Wn xn bodyn …))`, each `W` `(icell-get c)`, `(receive box)`,
+;; `(sleep-until t)` or `(read-byte)` (whose `c` is `#u`, at `W`, and which is called with none):
+;; `(let ((%sel-0 c0) … (%sel-n cn)) (let ((%sel (sync (or-event E0 (or-event E1 … En))))) (if (=
+;; %sel 0) (let ((x0 (icell-get %sel-0))) body0 …) … (let ((xn …)) bodyn …))))`, each `E`
+;; `(cell-event %sel-i)`, `(mailbox-event %sel-i)`, `(clock-event %sel-i)` or `(stdin-event
+;; %sel-i)`, through `lib`. An arm's event, test and `let` at the arm, its `W` at the `W`; the rest
+;; at the form (the Rust parser's `select_expansion`).
 (define select-form (->* (fails syns-a symbol int int) syn)
   (lambda (fail items lib a b)
     (let ((arms (cdr items)))

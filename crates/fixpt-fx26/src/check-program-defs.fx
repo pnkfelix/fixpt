@@ -82,7 +82,7 @@
 (import check-effects k-atom-region k-one k-insert k-contains?)
 (import check-resolve k-defs k-free-into k-has-region-in? k-last-uses k-reset k-runs k-def-name?
         k-def-names-set!)
-(import check-read k-items k-name-of k-sfail k-symbol-head)
+(import check-read k-items k-name-of k-sfail k-symbol-head k-show-type-only)
 (define k-names-onto (with check-modorder k-names-onto))
 
 ;; The generative type `name` may see inside, as one of its conversions, or
@@ -297,11 +297,17 @@
       (t-define-convention (name form a b)
         (let ((n (k-name-of name "expected a name")))
           (k-push-desc n (ds-conv (if (k-check-convention form) (cv-held) (cv-native))))))
-      (t-define-generative (head rep ns a b)
-        (let* ((via (k-via-rep? rep))
+      (t-define-generative (head rep0 ns a b)
+        (let* ((show (k-show-wrapped rep0)) (rep (if (null? show) rep0 (k-show-inner rep0)))
+               (via (k-via-rep? rep))
                (name (k-define-generative head (if via (k-via-rep-inner rep) rep)))
                (g (- (get k-ngens) 1)))
           (begin
+            ;; Said `#:show "text"` (`TODO.md` §359), of no parameters only.
+            (cond ((null? show) #u)
+                  ((tagcase head (lst (xs d c e x) (not (null? (cdr xs)))) (else y #f))
+                   (k-fail k-show-type-only a b))
+                  (else (set k-gen-shows (cons (cons g (car show)) (get k-gen-shows)))))
             ;; Said `#:identity-via-rep` (`TODO.md` §324).
             (if via (k-generative-via-rep g a b) #u)
             ;; Only its own conversions, which follow, see inside it: named

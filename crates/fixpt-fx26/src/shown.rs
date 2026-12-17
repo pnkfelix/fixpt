@@ -150,9 +150,10 @@ impl Checker {
                 }
                 Shown::Whole
             }
-            // A generative type, never unfolded: by its declared name.
+            // A generative type, never unfolded: by what it shows
+            // (`#:show`, `TODO.md` §359), else its declared name.
             Ty::Named { which, .. } => {
-                let name = self.generatives.get(which as usize).map_or("?".to_string(), |g| self.interner.name(g.name).to_string());
+                let name = self.generatives.get(which as usize).map_or("?".to_string(), |g| g.show.clone().unwrap_or_else(|| self.interner.name(g.name).to_string()));
                 Shown::Opaque(name)
             }
             Ty::Ref(a, r) => {
@@ -206,10 +207,12 @@ impl Checker {
             Ty::MarkKey(..) => opaque("mark-key"),
             Ty::Place(_) => opaque("place"),
             Ty::Bloblet { .. } => opaque("bloblet"),
-            // A module's abstract type, outside it: its variable named
-            // `m..t` for the binding of the module (`Ty::Module`), shown by
-            // the label `t` the module declares, never by a binder's name;
-            // a type variable, `?`.
+            // A type variable or an abstract type given `#:show` (§359):
+            // that text. A module's abstract type, outside it: its
+            // variable named `m..t` for the binding of the module
+            // (`Ty::Module`), shown by the label `t` the module declares,
+            // never by a binder's name; a type variable, `?`.
+            Ty::Var(v) if let Some(s) = self.arena.show_of(v) => opaque(s),
             Ty::Var(v) => {
                 let name = self.interner.name(self.arena.dvar_name(v));
                 match name.rsplit_once("..") {
@@ -222,8 +225,10 @@ impl Checker {
     }
 
     /// A read of region `r`, noted.
+    /// Frozen data's none: nothing writes it, so reading it is pure, as
+    /// `car` of a frozen list is (`TODO.md` §359, found by its test).
     fn shown_read(&mut self, r: Region, walk: &mut Walk) {
-        if !walk.regions.contains(&r) {
+        if !matches!(r, Region::Frozen(..)) && !walk.regions.contains(&r) {
             walk.regions.push(r);
         }
     }

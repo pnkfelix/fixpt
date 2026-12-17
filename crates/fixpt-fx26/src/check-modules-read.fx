@@ -119,6 +119,21 @@
       (else y #f))))
 (define k-via-rep-inner (->* (syn) syn)
   (lambda (s) (tagcase s (lst (xs d a b xpn) (car (cdr xs))) (else y s))))
+;; Of representation `s`, `(%show "text" T)` (a generative type said `#:show
+;; "text"`, `TODO.md` §359, the parser's `via-rep-wrapped`): the text, in a list,
+;; else none; and `T`.
+(define k-show-wrapped (->* (syn) (listof string acyclic))
+  (lambda (s)
+    (tagcase s
+      (lst (xs d a b xpn)
+        (if (and (= (k-length xs) 3) (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '%show))
+            (tagcase (car (cdr xs))
+              (atom (t c e x) (typecase t (string u (list u)) (else nil)))
+              (else y nil))
+            nil))
+      (else y nil))))
+(define k-show-inner (->* (syn) syn)
+  (lambda (s) (tagcase s (lst (xs d a b xpn) (car (cdr (cdr xs)))) (else y s))))
 ;; Whether `n` is a name `#:identity-via-rep` gives, `%keys-t`.
 (define k-keys-name? (->* (symbol) bool)
   (lambda (n)
@@ -523,7 +538,17 @@
   ;; Said `#:identity-via-rep` (the parser's `via-rep-wrapped`): read without
   ;; it, its variable noted as comparing as its representation (`k-keyed`),
   ;; checked when its module's type is made (`k-with-keys`).
+  ;; Said `#:show "text"` (`TODO.md` §359): its variable shows it, of no
+  ;; parameters only, as the Rust parser's.
   (k-resolve-abstract (->* (k-names syns-a exp-list) k-item)
+    (lambda (ns ts xs)
+      (let ((show (k-show-wrapped (car ts))))
+        (cond ((null? show) (k-resolve-abstract-via ns ts xs))
+              ((not (null? (cdr ts))) (k-sfail k-show-type-only (car ts)))
+              (else (let* ((ts (cons (k-show-inner (car ts)) (cdr ts)))
+                           (it (k-resolve-abstract-via ns ts xs)))
+                      (begin (k-set-show (extract it 3) (car show)) it)))))))
+  (k-resolve-abstract-via (->* (k-names syns-a exp-list) k-item)
     (lambda (ns ts xs)
       (if (k-via-rep? (car ts))
           (let ((it (k-resolve-abstract1 ns (cons (k-via-rep-inner (car ts)) (cdr ts)) xs)))

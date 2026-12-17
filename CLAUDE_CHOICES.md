@@ -1124,3 +1124,51 @@ Decided without asking:
     and a rep stays made only from a rep, so the printer still reads a
     value only by its own type's description. `pure`, as `string-append`
     is, though it allocates the description `(15 s d)`.
+179. **`#:show` is one attribute of a type variable** (§359), as `distinct`
+    is: a module's `define-generative` is its `abs`, a type variable, so
+    one mechanism covers it, a sealed `abs` and a `poly`'s binder; copied to
+    each variable made of one (`module_var`, `abs_taken`, the verifier's
+    unpacking; `k-rename-abs`, `k-abs-own`). A top-level generative type's
+    is its own field. Steps 2 and 3 of the entry done as one.
+180. **Part of the type, as the design said**: compared where binders or
+    abstract types are paired (`poly_sub`, `module_sub`, a `plambda`
+    against its `poly`, the verifier's `poly` pairing). So a module sealed
+    again must restate its abstract type's `#:show` (the entry had said a
+    seal may rename: corrected). A `poly` bound where another is wanted is
+    instantiated at the other's binders, an ordinary use, not a pairing,
+    so their `#:show`s may differ: its body's printing was fixed when it
+    was checked.
+181. **Given to a type alone**: a binder of kind `type` (not `data`,
+    `region`…), an `abs` of one type (not a constructor, nor several), a
+    `define-generative` of no parameters; refused otherwise, one message
+    (`SHOW_TYPE_ONLY`). A string; `#:show` again in a `define-generative`
+    is its usage error, in both parsers.
+182. **How it travels**: in reps, a type binder's third operand (a name,
+    where a bound would be, which a type binder has none of) and a
+    generative definition's last; in the FX-26 parser, a
+    `define-generative`'s representation wrapped `(%show "text" T)`, as
+    `#:identity-via-rep` wraps it; in types printed, ` #:show "text"`
+    written as the reader reads a string.
+183. **The kernel's `define-generative` takes data after its
+    conversions**: `#:identity-via-rep` and `#:show "text"`, in either
+    order, read by the checkers; a `label data` pattern could not be told
+    from `label label data`, a datum matching a keyword. So both parsers
+    now take `#:identity-via-rep` and `#:show` only after `#:seal` and
+    `#:unseal` (before, the usage error at the keyword): the Rust expander
+    read a module's names of such a form placed first, the FX-26 one's
+    kernel pattern not, and the checkers disagreed (`#:identity-via-rep`
+    first had the same gap; no program wrote it so).
+184. **A `plambda` showing otherwise than its `poly` is refused there**,
+    by name, rather than falling to the general path, whose message
+    (a parameter's type unknown) said nothing of why.
+185. **A description notes no read of frozen data** (found by §359's test,
+    a fault of §357's step 2): `(rep-of (listof int acyclic))` was a `(rep
+    … (read acyclic))`, a read the checkers drop everywhere else (`car` of
+    a frozen list is `pure`), so the verifier found a printing word's
+    effect beyond its latent. Now `(rep … pure)`, in both checkers
+    (`shown_read`, `k-shown-at!`): nothing writes frozen data, so no read
+    of it is an effect another part could conflict with.
+186. **The expanders' description walks take a binder of four items whose
+    third is a keyword**, `(t type #:show "text")`, as one of two
+    (`desc_binders`, `desc-binders-from`); any keyword, alike in both,
+    the checkers refusing all but `#:show`.

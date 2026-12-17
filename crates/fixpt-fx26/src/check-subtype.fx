@@ -601,7 +601,7 @@
             (ty-poly (ba xa)
               (tagcase tb
                 (ty-poly (bb xb)
-                  (and (= (k-length ba) (k-length bb)) (k-same-kinds? ba bb)
+                  (and (= (k-length ba) (k-length bb)) (k-same-kinds? ba bb) (k-same-shows? ba bb)
                        (let* ((named (k-name-binders ba bb a b 0 (the k-benvs (cons ea eb)) labels))
                               (ia (car named)) (ib (cdr named)))
                          (and (k-same-bounds? ba bb ia ib)
@@ -796,6 +796,8 @@
         (let* ((n (k-bare-name (extract (car ab) 1))) (x (k-bare-part-of aa n)))
           (cond
             ((and (>= x 0) (not (= (k-dvar-kind x) (k-dvar-kind (extract (car ab) 2))))) nil)
+            ;; Showing the same (`#:show`, `TODO.md` §359), as `poly`s' binders.
+            ((and (>= x 0) (not (k-same-show? x (extract (car ab) 2)))) nil)
             ((>= x 0)
              (let* ((l (k-label labels a b i))
                     (ea (k-benv-set (car es) x l))

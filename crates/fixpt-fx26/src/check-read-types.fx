@@ -36,7 +36,13 @@
 ;; The types it names, from the files that define them.
 (import check-types-types (type k-atom k-regions k-parts k-ty))
 (define-type check-read-sig
-  (moduleof (val k-sfail
+  (moduleof (val k-show-type-only string)
+            (val k-show-ending
+                 (subr (maxeff (alloc @t) (goto @z) (read @globals) spin (read @s) (read @t)
+                               (write @t))
+                       (k-syns int)
+                       (listof string acyclic)))
+            (val k-sfail
                  (subr (maxeff (alloc @t)
                                (goto @z)
                                (read @globals) spin

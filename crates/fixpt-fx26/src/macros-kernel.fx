@@ -38,7 +38,9 @@
     ;; or `distinct`; each in the scope of those before it.
     (define dbinders (mu b (union (export () (rho))
                                   (export ((dvar kind) . b) (rho (AA dvar) (D rib)))
-                                  (export ((dvar kind desc) . b) (rho (AA dvar) (D rib))))))
+                                  (export ((dvar kind desc) . b) (rho (AA dvar) (D rib)))
+                                  ;; A type binder's `#:show "text"` (`TODO.md` §359).
+                                  (export ((dvar kind label data) . b) (rho (AA dvar) (D rib))))))
     (define descs (mu ds (union () (desc . ds))))
     ;; A `tagcase` arm, `(#:tag x body …)` or `(else x body …)`: `x` in scope in
     ;; the body.
@@ -106,18 +108,14 @@
              (export ((dvar . dbinders) (import desc (rho (AA dvar) (DA rib)))) (rho (AA dvar)))))
     (definition define-effect (export (dvar desc) (rho (A dvar))))
     ;; A generative type, its conversions named, `#:seal mk #:unseal get`,
-    ;; values each (`docs/research/generative-types.md` §7); and
-    ;; `#:identity-via-rep` after, or not (`TODO.md` §324).
+    ;; values each (`docs/research/generative-types.md` §7); and after them
+    ;; `#:identity-via-rep` (`TODO.md` §324) and `#:show "text"` (§359), or
+    ;; not, data the checkers read.
     (definition define-generative
-      (union (export (dvar (import desc (rho (A dvar))) label bvar label bvar)
+      (union (export (dvar (import desc (rho (A dvar))) label bvar label bvar . data)
                      (rho (A dvar) (ADDD var) (ADDDDD var)))
              (export ((dvar . dbinders) (import desc (rho (AA dvar) (DA rib)))
-                      label bvar label bvar)
-                     (rho (AA dvar) (ADDD var) (ADDDDD var)))
-             (export (dvar (import desc (rho (A dvar))) label bvar label bvar label)
-                     (rho (A dvar) (ADDD var) (ADDDDD var)))
-             (export ((dvar . dbinders) (import desc (rho (AA dvar) (DA rib)))
-                      label bvar label bvar label)
+                      label bvar label bvar . data)
                      (rho (AA dvar) (ADDD var) (ADDDDD var)))))
     (definition begin defns))))
 

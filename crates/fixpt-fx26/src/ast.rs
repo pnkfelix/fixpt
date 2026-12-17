@@ -1099,6 +1099,10 @@ pub struct Arena {
     /// `(r region distinct)` binder, or a `letregion`'s fresh region
     /// (`docs/research/region-anti-aliasing.md`, variant (C)).
     dvar_distinct: Vec<bool>,
+    /// Each type binder's or abstract type's `#:show "…"` (`TODO.md` §359):
+    /// how a value of it prints, `#<…>`, where the type is known only as it.
+    /// Part of the type: compared wherever binders are paired.
+    dvar_shows: Vec<Option<String>>,
     /// The region and place variables bound around each one's binder, which
     /// it won't outlive: the order of lifetimes, by nesting.
     dvar_outer: Vec<Vec<DVar>>,
@@ -1208,6 +1212,7 @@ impl Arena {
         self.dvar_bounds.push(None);
         self.dvar_effect_bounds.push(None);
         self.dvar_distinct.push(false);
+        self.dvar_shows.push(None);
         self.dvar_outer.push(Vec::new());
         self.dvar_kinds.push(Kind::Type);
         DVar(last_id(self.dvar_names.len(), "description variables"))
@@ -1265,6 +1270,23 @@ impl Arena {
     /// Whether region `v` is distinct (`set_distinct`).
     pub fn is_distinct(&self, v: DVar) -> bool {
         self.dvar_distinct.get(v.0 as usize).copied().unwrap_or(false)
+    }
+
+    /// Give type variable `v` the text it shows (`#:show`, `TODO.md` §359).
+    pub fn set_show(&mut self, v: DVar, s: String) {
+        self.dvar_shows[v.0 as usize] = Some(s);
+    }
+    /// `w` made of `v` (a module's path variable of its type's abstract
+    /// type, a functor call's own): what `v` shows, `w` shows.
+    pub fn copy_show(&mut self, v: DVar, w: DVar) {
+        if let Some(s) = self.show_of(v).map(str::to_string) {
+            self.set_show(w, s);
+        }
+    }
+    /// The text type variable `v` shows, if it was given one; none for a
+    /// label a comparison made (`BinderEnv`).
+    pub fn show_of(&self, v: DVar) -> Option<&str> {
+        self.dvar_shows.get(v.0 as usize).and_then(|s| s.as_deref())
     }
 
     /// Give region binder `v` a bound: a region it won't outlive.
@@ -1348,6 +1370,7 @@ impl Arena {
         self.dvar_bounds.truncate(mark.dvars);
         self.dvar_effect_bounds.truncate(mark.dvars);
         self.dvar_distinct.truncate(mark.dvars);
+        self.dvar_shows.truncate(mark.dvars);
         self.dvar_outer.truncate(mark.dvars);
         self.dvar_kinds.truncate(mark.dvars);
     }

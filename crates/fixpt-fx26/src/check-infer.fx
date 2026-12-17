@@ -704,9 +704,20 @@
     (tagcase x
       (x-plambda (binders body a b abk abkr)
         (tagcase et
-          (ty-poly (bs want) (and (= (k-length bs) (k-length binders)) (k-same-kinds? bs binders)))
+          ;; Its binders showing as `poly`'s do (`#:show`, `TODO.md` §359), else refused.
+          (ty-poly (bs want) (and (= (k-length bs) (k-length binders)) (k-same-kinds? bs binders)
+                                  (k-shows-held binders bs a b)))
           (else y #f)))
       (else y #f))))
+(define k-shows-held (->* (k-binders k-binders int int) bool)
+  (lambda (xs ys a b)
+    (cond ((null? xs) #t)
+          ((k-same-show? (extract (car xs) 1) (extract (car ys) 1))
+           (k-shows-held (cdr xs) (cdr ys) a b))
+          (else (k-fail (k-cat3 "`" (symbol->string (k-dvar-name (extract (car xs) 1)))
+                                (string-append "` shows differently from the `poly` it is checked "
+                                               "against: `#:show` is part of the type"))
+                        a b)))))
 (define k-same-labels? (->* (k-let-bs k-parts) bool)
   (lambda (fs ps)
     (cond ((null? fs) (null? ps))

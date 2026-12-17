@@ -879,7 +879,7 @@
         (let ((ds (k-parts-reversed ds nil)) (vs (k-parts-reversed vs nil)))
           (k-ty-new (ty-module (k-parts-reversed abs nil) ds vs)))
         (let* ((c (car cs))
-               (parts (k-items c "a module component"))
+               (parts (k-comp-parts c))
                (binder (k-comp-binder parts))
                (shaped (k-shape (or (= (k-length parts) 3) (not (symbol=? binder '%none)))
                                 k-moduleof-usage c))
@@ -893,7 +893,8 @@
             (("abs")
              (let ((k (k-abs-kind (k-nth parts 1) what)))
                (if (or (= k 2) (and (k-arrow-kind? k) (= (k-arrow-result k) 2)))
-                   (k-moduleof-comps (cdr cs) (k-abs-bound names k abs binder) ds vs seen vseen)
+                   (k-moduleof-comps (cdr cs) (k-abs-bound-showing names k abs binder c) ds vs
+                                     seen vseen)
                    (k-sfail k-abs-usage what))))
             (("desc")
              (let ((d (k-moduleof-desc (if (symbol=? binder '%none) (car names) binder) what)))

@@ -262,6 +262,17 @@
                                spin)
                        (k-names k-names syn)
                        k-names))
+            (val k-comp-parts
+                 (subr (maxeff (alloc @t) (goto @z) (read @globals) (read @s) (read @t) (write @t)
+                               spin)
+                       (syn)
+                       k-syns))
+            (val k-but-last-two (subr (maxeff (alloc @t) (read @globals) spin) (k-syns) k-syns))
+            (val k-abs-bound-showing
+                 (subr (maxeff (alloc @t) (goto @z) (read @globals) (read @s) (read @t) (write @t)
+                               spin)
+                       (k-names int k-parts symbol syn)
+                       k-parts))
             (val k-abs-bound
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) spin)
                        (k-names int k-parts symbol)

@@ -764,7 +764,7 @@ impl Verifier<'_> {
         loop {
             match (self.c.arena.get(self.c.arena.resolve(s)).clone(), self.c.arena.get(self.c.arena.resolve(t)).clone()) {
                 (Ty::Poly { binders: a, body: x }, Ty::Poly { binders: b, body: y })
-                    if a.len() == b.len() && a.iter().zip(&b).all(|((_, j), (_, k))| j == k) =>
+                    if a.len() == b.len() && a.iter().zip(&b).all(|((v, j), (w, k))| j == k && self.c.arena.show_of(*v) == self.c.arena.show_of(*w)) =>
                 {
                     (s, t) = (x, self.c.renamed(y, &b, &a));
                 }
@@ -3721,6 +3721,7 @@ impl Verifier<'_> {
                 None => {
                     let kind = self.c.arena.dvar_kind(w);
                     let f = self.c.arena.dvar_of(a, kind);
+                    self.c.arena.copy_show(w, f);
                     if stable {
                         self.unpacked.push((term.clone(), w, f));
                     }

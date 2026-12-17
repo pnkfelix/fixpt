@@ -361,6 +361,9 @@ pub struct Generative {
     /// `#:identity-via-rep` (`TODO.md` §324): its values compare as its
     /// representation's do (`keys.rs`).
     pub via_rep: bool,
+    /// `#:show "…"` (`TODO.md` §359): how a value of it prints, `#<…>`,
+    /// in place of its name.
+    pub show: Option<String>,
 }
 
 /// A binding's anchor (`Checker::name_module`), as a module type of it
@@ -5618,9 +5621,11 @@ impl Checker {
     }
 
     /// `poly` ≤ `poly`, of `sub_rules`: the binders paired, of the same
-    /// kinds and bounds, and the bodies compared under them.
+    /// kinds and bounds, and showing the same (`#:show`, `TODO.md` §359:
+    /// part of the type, so that what a body prints never depends on which
+    /// of two types a check kept), and the bodies compared under them.
     fn poly_sub(&mut self, (a, b): (TyId, TyId), (ba, xa): (&[(DVar, Kind)], TyId), (bb, xb): (&[(DVar, Kind)], TyId), env: &BinderEnv, st: &mut SubState) -> bool {
-        if ba.len() != bb.len() || ba.iter().zip(bb).any(|((_, k1), (_, k2))| k1 != k2) {
+        if ba.len() != bb.len() || ba.iter().zip(bb).any(|((v1, k1), (v2, k2))| k1 != k2 || self.arena.show_of(*v1) != self.arena.show_of(*v2)) {
             return false;
         }
         // Each pair of binders is named by the pair of nodes and its
@@ -5762,6 +5767,8 @@ impl Checker {
         for (i, (n, y)) in ab.iter().enumerate() {
             match aa.iter().find(|(m, _)| m == n) {
                 Some((_, x)) if self.arena.dvar_kind_known(*x) != self.arena.dvar_kind_known(*y) => return false,
+                // Showing the same (`#:show`, §359), as `poly_sub`'s binders.
+                Some((_, x)) if self.arena.show_of(*x) != self.arena.show_of(*y) => return false,
                 Some((_, x)) => {
                     let k = st.labels.len() as u32;
                     let l = *st.labels.entry((a, b, i)).or_insert(DVar(u32::MAX - k));

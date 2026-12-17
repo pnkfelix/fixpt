@@ -292,6 +292,12 @@ impl Checker {
         let (Exp::PLambda { binders, body }, Ty::Poly { binders: bs, body: want }) = (self.arena.exp_at(e).clone(), self.arena.get(expected).clone()) else {
             unreachable!("check_node: a plambda against a poly")
         };
+        // Each binder showing as the one it is checked against does
+        // (`#:show`, `TODO.md` §359), as `poly_sub` pairs them.
+        if let Some((v, _)) = binders.iter().zip(&bs).map(|((v, _), (w, _))| (*v, *w)).find(|(v, w)| self.arena.show_of(*v) != self.arena.show_of(*w)) {
+            let n = self.interner.name(self.arena.dvar_name(v));
+            return Err(FxError::at(span, format!("`{n}` shows differently from the `poly` it is checked against: `#:show` is part of the type")));
+        }
         let want = self.renamed(want, &bs, &binders);
         self.note_generalized(e, &binders, false);
         let eff = self.check(body, want)?;

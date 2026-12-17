@@ -6067,6 +6067,12 @@ impl Aligner<'_> {
         let mut atoms = Vec::new();
         for (k, e) in ek.iter().zip(&entries) {
             let parts = e.list().map(|l| l.to_vec()).unwrap_or_default();
+            // `(t type #:show "text")` (`TODO.md` §359): its text a datum,
+            // which binds nothing (the checkers read the keyword).
+            let parts = match &parts[..] {
+                [n, k, w, _] if matches!(w.view(), V::Keyword(_)) => vec![n.clone(), k.clone()],
+                _ => parts,
+            };
             let ([n, _] | [n, _, _]) = &parts[..] else {
                 return Err(FxError::at(e.at(), "a binder is `(name kind)`"));
             };

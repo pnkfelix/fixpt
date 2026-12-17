@@ -595,6 +595,7 @@
                   (k (k-dvar-kind (extract (car abs) 2)))
                   (w (k-new-dvar-of a k))
                   (noted (if (= k 2) #u (set k-abstract-funs (cons w (get k-abstract-funs)))))
+                  (shown (k-copy-show (extract (car abs) 2) w))
                   (to (if (= k 2) (dt (k-ty-new (ty-var w))) (df (k-ty-new (ty-var w)))))
                   (rest (k-abs-own (cdr abs))))
              (product (1 (the k-parts (cons (product (1 a) (2 w)) (extract rest 1))))

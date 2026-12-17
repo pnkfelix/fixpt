@@ -1,10 +1,9 @@
-;;; Typed hygienic macros, in FX-26: syntax aligned with syntax types, as a
-;;; tree of nodes, walked for what binds what (Herman's rules), and a
-;;; macro's clause checked against its signature, as the Rust expander has
-;;; them (`macros.rs`). Part of the expander (`macros.fx`, which loads it,
-;;; and takes `types-module`, the one instance of `macros-types.fx`, from
-;;; it, so that every part sees one table of `mu`s); the macros defined and
-;;; the nodes are `macros-nodes.fx`'s, which this file gives on.
+;;; Typed hygienic macros, in FX-26: syntax aligned with syntax types, as a tree of nodes, walked
+;;; for what binds what (Herman's rules), and a macro's clause checked against its signature, as the
+;;; Rust expander has them (`macros.rs`). Part of the expander (`macros.fx`, which loads it, and
+;;; takes `types-module`, the one instance of `macros-types.fx`, from it, so that every part sees
+;;; one table of `mu`s); the macros defined and the nodes are `macros-nodes.fx`'s, which this file
+;;; gives on.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 (define nodes-module ((proj (load-module "fx26:macros-nodes.fx") rs re rm rc rp)))
@@ -46,9 +45,8 @@
 
 ;;; ------------------------------------------------------------ aligning
 
-;; `s`, at `path`, aligned with type `t`, in `mode` (0 a pattern, 1 a
-;; template, 2 a use); `root`, the node its addresses are from, if not
-;; itself (-1): its node.
+;; `s`, at `path`, aligned with type `t`, in `mode` (0 a pattern, 1 a template, 2 a use); `root`,
+;; the node its addresses are from, if not itself (-1): its node.
 (define align (->* (fails int pvars sty syn int addr) int)
   (lambda (fail mode ps t s root path)
     (let ((at (node-new s path t)))
@@ -98,10 +96,9 @@
             ((and (< mode 2) (ellipsis? s))
              (fail-at fail "`...` follows the part it repeats, last in a list" s))
             (else (fill-shape fail mode ps at t s root))))))
-;; Transformer `s` a template writes, at `at` (`s-rules`, `Aligner::rules`):
-;; each name a reference, but a word (`rules-word?`); a list, its parts so;
-;; `(... ...)` the defined macro's ellipsis, a quoted datum as it is.
-;; Nothing of it in another mode, where it is the defined macro's alone.
+;; Transformer `s` a template writes, at `at` (`s-rules`, `Aligner::rules`): each name a reference,
+;; but a word (`rules-word?`); a list, its parts so; `(... ...)` the defined macro's ellipsis, a
+;; quoted datum as it is. Nothing of it in another mode, where it is the defined macro's alone.
 (define fill-rules (->* (fails int pvars int syn int) unit)
   (lambda (fail mode ps at s root)
     (let ((items (rules-items s)))
@@ -123,9 +120,8 @@
              (begin (with-many at) (fill fail mode ps at (rules-define-sig) s root)))
             (else (begin (with-many at)
                          (fill fail mode ps at (s-pair (s-rules) (s-rules)) s root)))))))
-;; `(x ...)` at `at`, a pattern's or a template's: `x` aligned with the
-;; element type of list type `t`, repeated; the list exports what each
-;; element does.
+;; `(x ...)` at `at`, a pattern's or a template's: `x` aligned with the element type of list type
+;; `t`, repeated; the list exports what each element does.
 (define fill-seq (->* (fails int pvars int sty syn syn) unit)
   (lambda (fail mode ps at t s x)
     (let ((elem (seq-elem t)))
@@ -235,9 +231,8 @@
           (if (and (writes? mode) (not (syn-nil? s)) (not (null? (split s))))
               (form fail ps at s #t)
               (said (string-append (shown) " is not a definition"))))
-        ;; A description a template writes, name by name; the binders of the
-        ;; `poly`s at its top, what it exports (what a definition's type puts
-        ;; in scope in what it is defined as).
+        ;; A description a template writes, name by name; the binders of the `poly`s at its top,
+        ;; what it exports (what a definition's type puts in scope in what it is defined as).
         (s-type ()
           (if (writes? mode)
               (begin (set desc-roots (cons at (get desc-roots)))
@@ -718,7 +713,12 @@
   (lambda (fail ps ks es out)
     (if (or (null? es) (null? ks))
         out
-        (let* ((parts (proper-items (car es))) (n (len parts)))
+        (let* ((all (proper-items (car es)))
+               ;; `(t type #:show "text")` (§359): its text binds nothing.
+               (parts (if (and (= (len all) 4) (syn-keyword? (nth all 2)))
+                          (the syns-a (list (car all) (nth all 1)))
+                          all))
+               (n (len parts)))
           (if (or (= n 2) (= n 3))
               (let* ((p (desc-kids (car ks) parts))
                      (a (desc-binder fail ps (car p) (car parts))))

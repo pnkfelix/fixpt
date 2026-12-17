@@ -326,6 +326,7 @@ impl Checker {
             }
             let kind = self.arena.dvar_kind(*v);
             let w = self.arena.dvar_of(*a, kind);
+            self.arena.copy_show(*v, w);
             let d = match kind {
                 Kind::Type => D::Type(self.arena.ty(Ty::Var(w))),
                 _ => {
@@ -1197,6 +1198,7 @@ impl Checker {
         let named = self.interner.intern(named);
         let kind = self.arena.dvar_kind(v);
         let w = self.arena.dvar_of(named, kind);
+        self.arena.copy_show(v, w);
         self.module_vars.insert(w);
         if kind != Kind::Type {
             self.abstract_funs.insert(w);

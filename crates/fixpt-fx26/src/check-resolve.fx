@@ -520,7 +520,7 @@
     (begin
       (set k-dvars nil) (set k-ndvars 0) (set k-places nil) (set k-bounds nil) (set k-outers nil)
       (set k-effect-bounds nil) (set k-label-bounds nil)
-      (set k-distincts nil)
+      (set k-distincts nil) (set k-shows nil)
       (set k-lifetimes nil) (set k-freezing nil) (set k-written nil)
       (set k-arrow-vars nil) (set k-abstract-funs nil))))
 ;; Forget the names bound, and what is known of them.
@@ -557,7 +557,7 @@
       (set k-waits-spun nil)
       (k-forget-closed-named)
       (set k-gens nil) (set k-ngens 0) (set k-transparent nil) (set k-inside nil)
-      (set k-via-gens nil) (set k-keyed nil)
+      (set k-via-gens nil) (set k-gen-shows nil) (set k-keyed nil)
       (set k-conversions nil) (k-reset-facts)
       (set k-broken nil) (set k-defs nil) (k-def-names-remade!) (set k-runs nil)
       (set k-last-uses nil)

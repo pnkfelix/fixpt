@@ -329,6 +329,18 @@ fn a_named_rep_prints_its_name() {
     }
 }
 
+/// `#:show "text"` (`TODO.md` §359): a value of a type known only as it,
+/// printed as the text given where the type is made (a `poly`'s binder, a
+/// sealed module's `abs`, a `define-generative` in a module and at the top
+/// level), through a rep too; without it, as before.
+#[test]
+fn a_type_shows_what_it_says() {
+    let want = "#<elem> #<counter> #<a \"cnt\"> #<a \"cnt\"> #<gee> #<h> (#<gee>)\n";
+    for (m, (status, out, err)) in on_every_machine("show.fx") {
+        assert_eq!((status, out.as_str(), err.as_str()), (Some(0), want, ""), "{m}");
+    }
+}
+
 /// A cycle in data at a region, written: as far as the walk's fuel goes,
 /// then `…`, the same on every machine (no datum labels on one, fuel on
 /// another).

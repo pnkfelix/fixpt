@@ -434,6 +434,15 @@ impl Checker {
         let mut out = Vec::new();
         for b in &self.items(s, "binders")? {
             let pair = &self.items(b, "a binder")?[..];
+            // `(t type #:show "text")`: what a value of `t` prints as where
+            // it is known only as `t` (`TODO.md` §359).
+            let (pair, show) = match pair {
+                [rest @ .., k, t] if rest.len() >= 2 && matches!(k.view(), V::Keyword(w) if self.name(w) == "show") => match t.view() {
+                    V::Str(t) => (rest, Some(t)),
+                    _ => return Err(FxError::at(t.span(), "`#:show` gives a string")),
+                },
+                _ => (pair, None),
+            };
             // A region binder marked `distinct`, last: one that aliases no
             // other region its procedure sees (`docs/research/
             // region-anti-aliasing.md`, (C)).
@@ -486,6 +495,12 @@ impl Checker {
             }
             if distinct {
                 self.arena.set_distinct(v);
+            }
+            if let Some(t) = show {
+                if kind != Kind::Type || distinct || bound.is_some() {
+                    return Err(FxError::at(b.span(), SHOW_TYPE_ONLY));
+                }
+                self.arena.set_show(v, t);
             }
             self.dscope.push((name, DScope::Var(v, kind)));
             out.push((v, kind));
@@ -1801,26 +1816,42 @@ impl Checker {
     /// (`docs/research/generative-types.md` §7), which it must name: no
     /// name is made from the type's.
     pub(crate) fn generative_parts(&mut self, items: &[Syn], span: fixpt_read::Span) -> R<(Syn, Syn, Syn, Syn)> {
-        self.generative_parts_via(items, span).map(|(h, r, s, u, _)| (h, r, s, u))
+        self.generative_parts_via(items, span).map(|(h, r, s, u, _, _)| (h, r, s, u))
     }
 
     /// The same, and whether it says `#:identity-via-rep` (`TODO.md` §324):
     /// that its values compare, as a mapping's keys and by `eqv?`, as its
-    /// representation's do, wherever the type is seen.
-    pub(crate) fn generative_parts_via(&mut self, items: &[Syn], span: fixpt_read::Span) -> R<(Syn, Syn, Syn, Syn, bool)> {
-        let usage = "`(define-generative name type #:seal name #:unseal name)`, or `(define-generative (name (param kind) …) type …)`, `#:identity-via-rep` after";
+    /// representation's do, wherever the type is seen; and the text it
+    /// shows, `#:show "…"` (§359), if any.
+    pub(crate) fn generative_parts_via(&mut self, items: &[Syn], span: fixpt_read::Span) -> R<(Syn, Syn, Syn, Syn, bool, Option<String>)> {
+        let usage = "`(define-generative name type #:seal name #:unseal name)`, or `(define-generative (name (param kind) …) type …)`, `#:identity-via-rep` or `#:show \"text\"` after";
         let (head, rep, rest) = match items {
             [_, head, rep, rest @ ..] => (head, rep, rest),
             _ => return Err(FxError::at(span, usage)),
         };
-        let (mut seal, mut unseal, mut via) = (None, None, false);
+        let (mut seal, mut unseal, mut via, mut show) = (None, None, false, None);
         let mut rest = rest.iter();
         while let Some(k) = rest.next() {
+            // After both conversions, as the kernel reads the form's shape
+            // (`macros-kernel.fx`): else its usage error.
+            let named = seal.is_some() && unseal.is_some();
             if let V::Keyword(w) = k.view()
                 && self.interner.name(w) == "identity-via-rep"
                 && !via
+                && named
             {
                 via = true;
+                continue;
+            }
+            if let V::Keyword(w) = k.view()
+                && self.interner.name(w) == "show"
+                && show.is_none()
+                && named
+            {
+                match rest.next().map(|s| s.view()) {
+                    Some(V::Str(s)) => show = Some(s),
+                    _ => return Err(FxError::at(k.span(), usage)),
+                }
                 continue;
             }
             let slot = match k.view() {
@@ -1834,7 +1865,7 @@ impl Checker {
             }
         }
         match (seal, unseal) {
-            (Some(s), Some(u)) => Ok((head.clone(), rep.clone(), s, u, via)),
+            (Some(s), Some(u)) => Ok((head.clone(), rep.clone(), s, u, via, show)),
             (None, None) => {
                 let listed = head.list();
                 let name = match listed.as_deref() {
@@ -1893,7 +1924,7 @@ impl Checker {
         }
         let g = self.generatives.len() as u32;
         let slot = self.arena.ty(Ty::Link(None));
-        self.generatives.push(crate::check::Generative { name, params: binders, variance: declared, rep: slot, via_rep: false });
+        self.generatives.push(crate::check::Generative { name, params: binders, variance: declared, rep: slot, via_rep: false, show: None });
         // In scope in its own representation: recursion through the name.
         self.dscope.push((name, DScope::Generative(g)));
         let r = self.parse_type_syn(rep);
@@ -3808,6 +3839,15 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                 V::Keyword(k) => Some(k),
                 _ => None,
             };
+            // `(abs t type #:show "text")`: what a value of it prints as
+            // where it is known only as it (`TODO.md` §359).
+            let (parts, show) = match &parts[..] {
+                [rest @ .., k, s] if self.head(&parts) == Some("abs") && keyword(k).is_some_and(|k| self.interner.name(k) == "show") => match s.view() {
+                    V::Str(t) => (rest.to_vec(), Some(t)),
+                    _ => return Err(FxError::at(s.span(), "`#:show` gives a string")),
+                },
+                _ => (parts, None),
+            };
             let (head, name, binder, what) = match &parts[..] {
                 [head, label, binder, what] if keyword(label).is_some() && binder.sym().is_some() && self.head(&parts) != Some("val") => {
                     (head, label, binder.sym(), what)
@@ -3857,10 +3897,16 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                             _ => return Err(FxError::at(what.span(), "an abstract component is a `type`, or a type constructor `(=> (kind …) type)`, for now")),
                         },
                     };
+                    if show.is_some() && (kind != Kind::Type || names.len() != 1) {
+                        return Err(FxError::at(c.span(), SHOW_TYPE_ONLY));
+                    }
                     for n in names {
                         // Named for its label, as it prints; in scope by its
                         // binder's name.
                         let v = self.arena.dvar_of(n, kind);
+                        if let Some(s) = &show {
+                            self.arena.set_show(v, s.clone());
+                        }
                         if kind != Kind::Type {
                             self.abstract_funs.insert(v);
                         }
@@ -4720,7 +4766,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             }
             match (self.head(&parts), &parts[..]) {
                 (Some("define-generative"), [_, _, _, ..]) => {
-                    let (n, rep, seal, unseal, via_rep) = self.generative_parts_via(&parts, f.span())?;
+                    let (n, rep, seal, unseal, via_rep, show) = self.generative_parts_via(&parts, f.span())?;
                     let (n, rep) = (&n, &rep);
                     // `(define-generative (t (p k) …) rep)`: a type
                     // constructor, its representation a function of the
@@ -4741,6 +4787,12 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                     let var = self.arena.dvar_of(name, kind);
                     if kind != Kind::Type {
                         self.abstract_funs.insert(var);
+                    }
+                    if let Some(s) = show {
+                        if kind != Kind::Type {
+                            return Err(FxError::at(rep.span(), SHOW_TYPE_ONLY));
+                        }
+                        self.arena.set_show(var, s);
                     }
                     self.dscope.push((name, DScope::Var(var, kind)));
                     let inner = self.dscope.len();
@@ -5587,3 +5639,5 @@ pub(crate) fn unnamed_conversions(name: &str) -> String {
     format!("a generative type names its conversions, `#:seal` and `#:unseal`: as they were, `(define-generative {name} … #:seal up-{name} #:unseal down-{name})`")
 }
 
+/// Where `#:show` is refused (`TODO.md` §359).
+pub(crate) const SHOW_TYPE_ONLY: &str = "`#:show \"text\"` is given to a type: a `(t type …)` binder, an `(abs t type …)`, a `define-generative` of no parameters";

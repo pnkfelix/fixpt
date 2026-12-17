@@ -75,7 +75,10 @@
                        (int int int int)
                        int))
             (val k-plambda-matches?
-                 (subr (maxeff (read @globals) spin (read @t)) (kx k-ty) bool))
+                 (subr (maxeff (read @globals) spin (read @s) (read @t) (write @t) (alloc @t)
+                               (goto @z))
+                       (kx k-ty)
+                       bool))
             (val k-variants-not-named
                  (subr (maxeff (alloc @t) (read @globals) spin (read @t))
                        (k-parts k-arms)
