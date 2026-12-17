@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FX-26 in the browser</title>
+<script type="module" src="fx-repl.js"></script>
+<style>
+  :root { color-scheme: light dark; --ink: #1d1d1b; --paper: #fffefb; --muted: #6b6a66; --rule: #e4e1da; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e6e4df; --paper: #131416; --muted: #9a978f; --rule: #2c2d30; } }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 .5rem; letter-spacing: -0.01em; }
+  h2 { font-size: 1.15rem; margin: 2.5rem 0 .5rem; }
+  p { margin: .6rem 0; } .lede { color: var(--muted); }
+  code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .86em; }
+  pre.html { background: color-mix(in srgb, var(--ink) 5%, transparent); border-radius: 6px; padding: .8rem 1rem; overflow: auto; }
+  fx-repl { margin: 1rem 0; --fx-height: 22rem; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>FX-26, running in this page</h1>
+<p class="lede">FX-26 is an effect-typed language: a procedure's type says what it reads, writes and allocates, whether it may not end, and what control it captures. Everything below is the <code>fixpt</code> toolchain itself, compiled to WebAssembly: its checker and compiler, written in FX-26, check and compile what you type, here, with no server.</p>
+
+<fx-repl session="main" run="load">
+; Type an expression and press Enter. Shift+Enter for a new line.
+(+ 1 2)
+</fx-repl>
+
+<h2>Effects are masked where nothing outside can see them</h2>
+<p><code>sum-to</code> allocates a cell and writes it a hundred times, and its type still says <code>pure</code>: nothing outside can reach the cell's region <code>@a</code>.</p>
+<fx-repl>
+(define sum-to (subr pure (int) int)
+  (lambda (n)
+    (let ((acc (the (ref int @a) (new 0))))
+      (letrec ((go (subr (maxeff (read @a) (write @a)) (int) unit)
+                 (lambda (i) (if (&lt;= i 0) #u (begin (set acc (+ (get acc) i)) (go (- i 1)))))))
+        (begin (go n) (get acc))))))
+(sum-to 100)
+</fx-repl>
+
+<h2>Termination is an effect</h2>
+<p>A recursion that does not plainly count down to a bound must say <code>spin</code>, and the refusal says why.</p>
+<fx-repl>
+(define steps (subr pure (int) int)
+  (letrec ((go (subr pure (int int) int)
+             (lambda (n k) (if (= n 1) k (go (if (= 0 (remainder n 2)) (quotient n 2) (+ (* 3 n) 1)) (+ k 1))))))
+    (lambda (n) (go n 0))))
+</fx-repl>
+
+<h2>Recursive types need no names</h2>
+<fx-repl>
+(define leaves (subr pure ((mu t (oneof int (listof t acyclic)))) int)
+  (letrec ((leaves (subr pure ((mu t (oneof int (listof t acyclic)))) int)
+             (lambda (x)
+               (if (int? x)
+                   1
+                   (if (null? x) 0 (+ (leaves (car x)) (leaves (cdr x))))))))
+    leaves))
+(leaves (list 1 (list 2 3) (list (list 4)) 5))
+</fx-repl>
+
+<h2>Put one in your page</h2>
+<p>Two lines: the script, from wherever this distribution is served, and the element, whose text is a program run when it scrolls into view. Every REPL on a page shares one session (one worker), as a notebook's cells do, unless given a <code>session</code> of its own.</p>
+<pre class="html">&lt;script type="module" src="https://example.org/fixpt/fx-repl.js"&gt;&lt;/script&gt;
+
+&lt;fx-repl machine="fx-cells-rsinterp" run="visible"&gt;
+(define sq (subr pure (int) int) (lambda (x) (* x x)))
+(sq 7)
+&lt;/fx-repl&gt;</pre>
+<p>Or drive a session from script:</p>
+<pre class="html">import { Fixpt } from 'https://example.org/fixpt/fixpt.js';
+const fx = await Fixpt.start();
+await fx.eval('(+ 1 2)', (e) =&gt; console.log(e.kind, e.text));   // checked : (nat 3) ! pure, then value 3</pre>
+<p><code>machine="rs-scheme-vm"</code> starts quickest (no front end to load: some 4 MB to download, a quarter second to start), lowering FX-26 to Scheme with the checker written in Rust.</p>
+
+<footer>The <a href="https://github.com/pnkfelix/fixpt">fixpt</a> toolchain, built for <code>wasm32-wasip1</code>; see <code>docs/web.md</code> there for how it is put together.</footer>
+</main>
+</body>
+</html>

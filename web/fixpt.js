@@ -13,6 +13,16 @@
 
 const here = new URL('.', import.meta.url);
 
+/** A module worker running `url`: from another origin (a page that embeds
+ * the distribution from where it is served), by a module of the page's own
+ * that imports it, as a browser runs no worker script of another origin.
+ * The distribution's server must then allow the page's origin (CORS). */
+function worker(url) {
+  if (url.origin === location.origin) return new Worker(url, { type: 'module' });
+  const shim = URL.createObjectURL(new Blob([`import ${JSON.stringify(url.href)};`], { type: 'text/javascript' }));
+  return new Worker(shim, { type: 'module' });
+}
+
 export class Fixpt {
   /** A session, started: `machine` one of `fixpt-web`'s machines ('' the
    * default); `base` where the distribution is (this script's directory);
@@ -32,7 +42,7 @@ export class Fixpt {
   }
 
   spawn() {
-    this.worker = new Worker(new URL('fixpt-worker.js', here), { type: 'module' });
+    this.worker = worker(new URL('fixpt-worker.js', here));
     this.pending = new Map();
     this.nextId = 1;
     this.ready = new Promise((ok, no) => {
