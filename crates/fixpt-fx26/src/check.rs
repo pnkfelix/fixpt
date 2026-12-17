@@ -1025,19 +1025,20 @@ pub struct NodeFacts {
     /// first reshaped it (an `extend`'s positions, or none): what a
     /// reshape of it checked again is made onto, not the reshape itself.
     pub reshape_bases: HashMap<ExpId, Option<Vec<Pick>>>,
-    /// Each `(identity-of T)`'s operand, with `T`'s description, the
-    /// constant it is (`keys.rs`), for the compiler written in FX-26
-    /// (`n-keys`); the Rust compilers read it as the quote it was made.
-    pub keys: HashMap<ExpId, Vec<crate::keys::KeyTok>>,
-    /// Of those, each `eqv?`'s witness (`n-eqv-plan`): one no program sees,
-    /// which the compilers make its plan (`fixpt_runtime::eqtable::plan_of`,
-    /// `TODO.md` §325). An `(identity-of T)`'s is a value a program may
-    /// show, so it stays its description, on every machine alike.
+    /// Of the quotes `shown` gives, each `eqv?`'s witness (`n-eqv-plan`
+    /// at its call): one no program sees, which the compilers make its
+    /// plan (`fixpt_runtime::eqtable::plan_of`, `TODO.md` §325). An
+    /// `(identity-of T)`'s is a value a program may show, so it stays its
+    /// description, on every machine alike.
     pub eqv_plans: HashSet<ExpId>,
-    /// Each call of the standard `display` or `write` (`TODO.md` §357):
-    /// how its operand's type is printed, written out for the compiler
-    /// written in FX-26 (`n-shown`), and the quote of it the Rust
-    /// compilers give the call first (`cellular::run_as`; `shown.rs`).
+    /// Each call the compilers give a description first, which no program
+    /// writes (`TODO.md` §357, §358): of the standard `display` or
+    /// `write`, how its operand's type is printed (`shown.rs`); of
+    /// `rep-of`, the same of its type; of `identity-of`, `eqv?`, the data
+    /// forms and a mapping's file's and store's, how keys compare or data
+    /// is held (`keys.rs`). Written out for the compiler written in FX-26
+    /// (`n-shown`), and the quote of it the Rust compilers give the call
+    /// first (`cellular::run_as`).
     pub shown: HashMap<ExpId, (Vec<crate::keys::KeyTok>, ExpId)>,
 }
 
@@ -1055,7 +1056,6 @@ pub(crate) enum CodeFact {
     CallConv(Conv),
     WithVals(Vec<(Sym, usize)>),
     Reshaped(Vec<Pick>),
-    Keys(Vec<crate::keys::KeyTok>),
     EqualAs(Option<EqualAs>),
     EqvPlan,
     Shown(Vec<crate::keys::KeyTok>, ExpId),
@@ -1111,7 +1111,6 @@ impl NodeFacts {
         out.extend(self.call_convs.iter().map(|(e, c)| ((*e, 5), CodeFact::CallConv(*c))));
         out.extend(self.with_vals.iter().map(|(e, v)| ((*e, 6), CodeFact::WithVals(v.clone()))));
         out.extend(self.reshaped.iter().map(|(e, v)| ((*e, 7), CodeFact::Reshaped(v.clone()))));
-        out.extend(self.keys.iter().map(|(e, k)| ((*e, 8), CodeFact::Keys(k.clone()))));
         out.extend(self.equal_as.iter().map(|(e, k)| ((*e, EQUAL_AS_KIND), CodeFact::EqualAs(*k))));
         out.extend(self.eqv_plans.iter().map(|e| ((*e, 10), CodeFact::EqvPlan)));
         out.extend(self.shown.iter().map(|(e, (d, q))| ((*e, 11), CodeFact::Shown(d.clone(), *q))));
@@ -1130,7 +1129,6 @@ impl NodeFacts {
             with_vals: self.with_vals.clone(),
             reshaped: self.reshaped.clone(),
             reshape_bases: self.reshape_bases.clone(),
-            keys: self.keys.clone(),
             equal_as: self.equal_as.clone(),
             eqv_plans: self.eqv_plans.clone(),
             shown: self.shown.clone(),
@@ -1149,7 +1147,6 @@ impl NodeFacts {
         s.with_vals.retain(|x, _| !inside(*x));
         s.reshaped.retain(|x, _| !inside(*x));
         s.reshape_bases.retain(|x, _| !inside(*x));
-        s.keys.retain(|x, _| !inside(*x));
         s.equal_as.retain(|x, _| !inside(*x));
         s.eqv_plans.retain(|x| !inside(*x));
         s.shown.retain(|x, _| !inside(*x));
@@ -1160,7 +1157,7 @@ impl NodeFacts {
         let s = saved.clone();
         (self.datum, self.converted, self.apply_shares, self.frozen_defines) = (s.datum, s.converted, s.apply_shares, s.frozen_defines);
         (self.fx_plain, self.call_convs, self.with_vals, self.reshaped) = (s.fx_plain, s.call_convs, s.with_vals, s.reshaped);
-        (self.reshape_bases, self.keys, self.equal_as, self.eqv_plans) = (s.reshape_bases, s.keys, s.equal_as, s.eqv_plans);
+        (self.reshape_bases, self.equal_as, self.eqv_plans) = (s.reshape_bases, s.equal_as, s.eqv_plans);
         self.shown = s.shown;
     }
 }
@@ -1198,7 +1195,6 @@ impl NodeFacts {
             CodeFact::CallConv(c) => _ = self.call_convs.insert(e, c),
             CodeFact::WithVals(v) => _ = self.with_vals.insert(e, v),
             CodeFact::Reshaped(v) => _ = self.reshaped.insert(e, v),
-            CodeFact::Keys(k) => _ = self.keys.insert(e, k),
             CodeFact::EqualAs(k) => self.note_equal(e, k),
             CodeFact::EqvPlan => _ = self.eqv_plans.insert(e),
             CodeFact::Shown(d, q) => _ = self.shown.insert(e, (d, q)),
@@ -1228,7 +1224,6 @@ pub(crate) struct CodeSaved {
     with_vals: HashMap<ExpId, Vec<(Sym, usize)>>,
     reshaped: HashMap<ExpId, Vec<Pick>>,
     reshape_bases: HashMap<ExpId, Option<Vec<Pick>>>,
-    keys: HashMap<ExpId, Vec<crate::keys::KeyTok>>,
     equal_as: HashMap<ExpId, Option<EqualAs>>,
     eqv_plans: HashSet<ExpId>,
     shown: HashMap<ExpId, (Vec<crate::keys::KeyTok>, ExpId)>,

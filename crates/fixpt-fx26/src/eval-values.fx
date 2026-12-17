@@ -370,8 +370,7 @@
   (lambda (es i) (if (= i 0) (car es) (ev-eqt-nth (cdr es) (- i 1)))))
 (define ev-walk-key (->* (val) val) (lambda (w) (car (ev-walk-entry w))))
 (define ev-walk-value (->* (val) val) (lambda (w) (cdr (ev-walk-entry w))))
-;; A description, of integers and symbols in lists, as values; and whether
-;; `v` is `(0)`, what an `(identity-of T)`'s operand is as read.
+;; A description, of integers and symbols in lists, as values.
 (define ev-datum-val (->* (datum) val)
   (lambda (d)
     (typecase d
@@ -379,11 +378,6 @@
       (int n n)
       (symbol s s)
       (else nil))))
-(define ev-zero-list? (->* (val) bool)
-  (lambda (v)
-    (typecase v
-      (pair p (and (null? (cdr p)) (typecase (car p) (int n (= n 0)) (else #f))))
-      (else #f))))
 ;; A description's names (`(9 n d)`) in force, innermost first.
 (hide (define-type key-names (listof (pairof int val @v) @v)))
 (define ev-key-code (->* (val) int) (lambda (v) (typecase v (int n n) (else -1))))

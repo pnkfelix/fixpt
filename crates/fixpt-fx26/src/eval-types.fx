@@ -221,7 +221,6 @@
    (val ev-walk-key (subr (maxeff evals spin) (val) val))
    (val ev-walk-value (subr (maxeff evals spin) (val) val))
    (val ev-datum-val (subr (maxeff (alloc @v) spin) (datum) val))
-   (val ev-zero-list? (subr (read @v) (val) bool))
    (val ev-eqt-ref (subr (maxeff evals spin) (val val val) val))
    (val ev-eqt-has? (subr (maxeff evals spin) (val val) bool))
    (val ev-eqt-set! (subr (maxeff evals spin) (val val val) val))

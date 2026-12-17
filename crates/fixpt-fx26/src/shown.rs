@@ -85,11 +85,19 @@ impl Checker {
         let mut walk = Walk { inside: Vec::new(), regions: Vec::new() };
         let d = self.shown_desc(t, &mut walk);
         let datum = self.shown_syn(&d, span);
-        let Some(ty) = self.standard_datum() else { unreachable!("`datum` is standard") };
         let mut toks = Vec::new();
         self.shown_toks(&d, &mut toks);
-        // Checked again (an `allof`'s body, under each member): the quote
-        // made once (`shown_quotes`), its description the last.
+        self.note_described(e, datum, toks, span);
+        Ok(walk.regions)
+    }
+
+    /// Call `e` given a description first by the compilers, `datum`, `toks`
+    /// written out (`NodeFacts::shown`): `display`'s, `rep-of`'s, and
+    /// `identity-of`'s and the rest of `keys.rs` (`TODO.md` §358). Checked
+    /// again (an `allof`'s body, under each member): the quote made once
+    /// (`shown_quotes`), its description the last. The quote.
+    pub(crate) fn note_described(&mut self, e: ExpId, datum: Syn, toks: Vec<crate::keys::KeyTok>, span: Span) -> ExpId {
+        let Some(ty) = self.standard_datum() else { unreachable!("`datum` is standard") };
         let q = match self.shown_quotes.get(&e) {
             Some(q) => {
                 self.arena.replace_exp(*q, Exp::Quote { datum: crate::heap_syn::Form::new(datum), ty });
@@ -102,7 +110,7 @@ impl Checker {
             }
         };
         self.facts.shown.insert(e, (toks, q));
-        Ok(walk.regions)
+        q
     }
 
     /// A call `e` of `(proj %rep-of T)`, as `(rep-of T)` is read, on no

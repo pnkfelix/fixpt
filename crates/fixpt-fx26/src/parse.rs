@@ -2223,16 +2223,17 @@ impl Checker {
             // …))`, the operand where what it is of is noted; `reify-region`
             // and `reify-type` alike.
             // `(identity-of T)`, how a table compares keys of type `T`
-            // (`TODO.md` §317): `((proj %identity-of T) 0)`, its operand
-            // made `T`'s description where it is checked (`keys.rs`).
+            // (`TODO.md` §317): `((proj %identity-of T))`, of no operand,
+            // `T`'s description noted at the call where it is checked
+            // (`keys.rs`), which the compilers give it: no program writes
+            // it (§358).
             "identity-of" => {
                 let [_, t] = items else {
                     return Err(FxError::at(span, "`(identity-of type)`"));
                 };
                 let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
                 let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "%identity-of"), t.clone()]);
-                let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
-                self.parse_exp_syn(&Syn::lst(span, vec![proj, zero]))
+                self.parse_exp_syn(&Syn::lst(span, vec![proj]))
             }
             // `(rep-of T)`, a description of how values of type `T` are
             // printed (`TODO.md` §357): `((proj %rep-of T))`, of no operand,
@@ -2248,8 +2249,8 @@ impl Checker {
             }
             // `(data->bytes T x)` and `(bytes->data T b)`, data of type `T`
             // as bytes and back (`TODO.md` §337, 3): `((proj %data->bytes T)
-            // 0 x)`, its first operand made `T`'s data description where it
-            // is checked (`keys.rs`).
+            // x)`, `T`'s data description noted at the call, as
+            // `identity-of`'s is.
             // A mapping's file (§337, 5): `(mapping->file K V m path)` and
             // `(mmap-mapping-file K V path)`, of two types, so; a mapping's
             // store's three too.
@@ -2271,21 +2272,19 @@ impl Checker {
                 let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
                 let mut proj = vec![sym(self, "proj"), sym(self, &op)];
                 proj.extend(items[1..=types].iter().cloned());
-                let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
-                let mut call = vec![Syn::lst(span, proj), zero];
+                let mut call = vec![Syn::lst(span, proj)];
                 call.extend(items[types + 1..].iter().cloned());
                 self.parse_exp_syn(&Syn::lst(span, call))
             }
             // `(eqv? a b)`, two values compared as a table of their type
-            // compares its keys (`TODO.md` §322): `(%eqv? 0 a b)`, its first
-            // operand made their type's description where it is checked.
+            // compares its keys (`TODO.md` §322): `(%eqv? a b)`, their
+            // type's description noted at the call where it is checked.
             "eqv?" => {
                 let [_, x, y] = items else {
                     return Err(FxError::at(span, "`(eqv? a b)`"));
                 };
                 let op = Syn::named(span, "%eqv?", &mut self.interner);
-                let zero = Syn::datum(span, crate::heap_syn::V::Number(fixpt_read::Num::Int(0)));
-                self.parse_exp_syn(&Syn::lst(span, vec![op, zero, x.clone(), y.clone()]))
+                self.parse_exp_syn(&Syn::lst(span, vec![op, x.clone(), y.clone()]))
             }
             head @ ("reify-effect" | "reify-region" | "reify-type") => {
                 let head = head.to_string();

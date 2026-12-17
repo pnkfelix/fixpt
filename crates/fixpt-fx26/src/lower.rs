@@ -855,11 +855,13 @@ impl Lowerer<'_> {
                 }
                 // `equal?` and `eqv?` as their operands say they run
                 // (`cellular::run_as`): `eq?`, `=`, `string=?` and so on,
-                // as each is lowered, `eqv?`'s witness left out.
+                // as each is lowered, `eqv?`'s witness left out; and a call
+                // given its description first (`TODO.md` §357, §358).
                 let run_as = self.c.facts.standard_operator.get(&e).and_then(|s| {
                     let name = self.c.interner.name(*s).to_string();
-                    let ran = matches!(name.as_str(), "equal?" | "%eqv?" | "display" | "write" | "%rep-of").then(|| crate::cellular::run_as(self.c, e, name.clone(), &args));
-                    ran.filter(|(r, _)| *r != name)
+                    let ran = (matches!(name.as_str(), "equal?" | "display" | "write" | "%rep-of") || crate::cellular::DESCRIBED.contains(&name.as_str()))
+                        .then(|| crate::cellular::run_as(self.c, e, name.clone(), &args));
+                    ran.filter(|(r, ran)| *r != name || ran.len() != args.len())
                 });
                 let lowered = run_as.as_ref().and_then(|(n, ran)| STANDARD.iter().find(|(m, _, _)| m == n).map(|(_, l, _)| (Sx::sym(*l), ran.to_vec())));
                 let (head, args) = match lowered {

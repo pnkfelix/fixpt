@@ -74,19 +74,19 @@
   ;; rep's digest (`readings.fx`'s `fold-rep`; 0 for `#f`): the fact as
   ;; `validate` compares it, the cell being one only the runtime reads.
   (n-staged string string wcell int)
-  ;; An `(identity-of T)`'s operand: `T`'s description, the constant it is
-  ;; (`k-identity-of`).
-  (n-keys datum)
   ;; An `equal?`: what its operands' types say it runs as (`k-equal-as`;
   ;; the Rust checker's `EqualAs`), 0 itself. Not compared between an
   ;; `allof`'s members: where two differ, the compiler runs it as itself.
   (n-equal int)
-  ;; Of the `n-keys`, an `eqv?`'s witness, which no program sees: the
+  ;; Of the `n-shown`, an `eqv?`'s, its witness one no program sees: the
   ;; compilers make it its plan (`%keys-plan`, `TODO.md` §325); an
   ;; `identity-of`'s is a value a program may show, and stays as it is.
   (n-eqv-plan)
-  ;; A call of the standard `display` or `write`: how its operand's type is
-  ;; printed, a description (`k-note-shown`, `TODO.md` §357).
+  ;; A call the compilers give a description first, which no program writes
+  ;; (`TODO.md` §357, §358): of the standard `display` or `write`, how its
+  ;; operand's type is printed (`k-note-shown`); of `rep-of`, its type's; of
+  ;; `identity-of`, `eqv?`, the data forms, a mapping's file's and store's, how
+  ;; keys compare or data is held (`k-identity-of`, `k-eqv-keys`).
   (n-shown datum))
 ;; Each keyed by the expression (its identity, `k-at`).
 (define-type k-fact (productof (1 k-at) (2 k-noted)))

@@ -142,11 +142,10 @@
                          (cv-held () 4))))
         (n-staged (fresh names rep d)
           ((with c-readings fold-text) ((with c-readings fold-text) (f 8 d) fresh) names))
-        (n-keys (d) (c-datum-digest 9 d))
         (n-equal (k) (f 11 k))
         (n-eqv-plan () 12)
         (n-shown (d) (c-datum-digest 13 d))))))
-;; A description's (`n-keys`): its integers and symbols, in order.
+;; A description's (`n-shown`): its integers and symbols, in order.
 (define c-datum-digest (->* (int datum) int)
   (lambda (h d)
     (typecase d
@@ -325,24 +324,18 @@
     (cond ((null? l) nil)
           ((c-at-is? (extract (car l) 1) a b k kr) (the c-staged-list (cons (car l) nil)))
           (else (c-staged-find (cdr l) a b k kr)))))
-;; Each `(identity-of T)`'s operand, few (`n-keys`): its constant, `T`'s
-;; description. A quote's constant at `a` `b` `k` `kr`, `x` or that, as a
-;; constant's cell, made now and interned (as `c-quote-cell` makes one); an
-;; `eqv?`'s witness (`n-eqv-plan`, at `c-plan-ats`) made its plan, a datum,
-;; once (`%keys-plan`, `TODO.md` §325).
-(define c-keys-texts (ref c-keys-list @k) (new nil))
-;; Each call of the standard `display` or `write`: how its operand's type is
-;; printed (`n-shown`, `TODO.md` §357), the first of what is at `a` `b` `k`
-;; `kr`, if any, which `c-run-args` gives it first.
+;; Each call given a description (`n-shown`, `TODO.md` §357, §358): the first of
+;; what is at `a` `b` `k` `kr`, if any, which `c-run-args` gives it first, an
+;; `eqv?`'s witness (`n-eqv-plan`, at `c-plan-ats`) made its plan, a datum, once
+;; (`%keys-plan`, `TODO.md` §325).
 (define c-shown-texts (ref c-keys-list @k) (new nil))
 (define c-shown-at (->* (int int int int) c-keys-list)
   (lambda (a b k kr) (c-keys-at (get c-shown-texts) a b k kr)))
 (define c-plan-ats (ref (listof k-at acyclic) @k) (new nil))
+;; A quote's constant at `a` `b` `k` `kr`, `x`, as a constant's cell, made now
+;; and interned (as `c-quote-cell` makes one).
 (define c-quoted (->* (syn int int int int) wcell)
-  (lambda (x a b k kr)
-    (let ((l (c-keys-at (get c-keys-texts) a b k kr)))
-      (wcell-interned
-        (wcell-datum (if (null? l) (exp-quote-datum x) (c-keyed (extract (car l) 2) a b k kr)))))))
+  (lambda (x a b k kr) (wcell-interned (wcell-datum (exp-quote-datum x)))))
 ;; Description `d`, at `a` `b` `k` `kr`: its plan if an `eqv?`'s witness
 ;; is there, else itself.
 (define c-keyed (->* (datum int int int int) datum)
@@ -355,20 +348,6 @@
     (cond ((null? l) l)
           ((c-at-is? (extract (car l) 1) a b k kr) l)
           (else (c-keys-at (cdr l) a b k kr)))))
-;; `x`, a quote at `a` `b` `k` `kr`, made its constant where that is a
-;; description noted there (`n-keys`), an `eqv?`'s witness made its plan
-;; (`c-keyed`): for a body kept to be inlined or specialized in a later
-;; form, whose facts are gone by then (`c-resolve-extracts`), so that the
-;; plan goes where the body does, a `.fasl` too. Neither is a symbol, so
-;; its `atom` reads as itself (`exp-quote-datum`).
-(define c-quote-keyed (->* (syn int int int int) syn)
-  (lambda (x a b k kr) (c-keys-baked (get c-keys-texts) x a b k kr)))
-(define c-keys-baked (->* (c-keys-list syn int int int int) syn)
-  (lambda (l x a b k kr)
-    (cond ((null? l) x)
-          ((c-at-is? (extract (car l) 1) a b k kr)
-           (atom (c-keyed (extract (car l) 2) a b k kr) a b 0))
-          (else (c-keys-baked (cdr l) x a b k kr)))))
 ;; Each `apply` whose list the checker found at `acyclic` (`n-apply-shares`,
 ;; `k-note-apply-shares`). Every other `apply` copies its list.
 (define c-shares-table (ref c-by-at @k) (new (c-new-by-at)))

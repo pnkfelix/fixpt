@@ -266,17 +266,16 @@
                                (keep (list (nth items 1))) a b 0 0)
                        (list (parse-exp (given-form pfail-at items 2 a b)))
                        a b 0 0)))
-        ;; `(eqv? a b)` (`TODO.md` §322) is `(%eqv? '(0) a b)`, as `parse.rs`.
+        ;; `(eqv? a b)` (`TODO.md` §322, §358) is `(%eqv? a b)`, as `parse.rs`.
         ((eqv?) (begin (arity items 3 "`(eqv? a b)`" a b)
                        (e-app (e-var '%eqv? a b 0 0)
-                              (list (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
-                                    (parse-nth items 1) (parse-nth items 2)) a b 0 0)))
+                              (list (parse-nth items 1) (parse-nth items 2)) a b 0 0)))
         ((rep-of) (begin (arity items 2 "`(rep-of type)`" a b) ; `((proj %rep-of T))`, §357
                          (e-app (e-proj (e-var '%rep-of a b 0 0) (keep (cdr items)) a b 0 0)
                                 nil a b 0 0)))
-        ;; A type's description as an operand (`TODO.md` §317, §337), as `parse.rs`:
-        ;; `(identity-of T)` is `((proj %identity-of T) '(0))`, `(data->bytes T x)`
-        ;; `((proj %data->bytes T) '(0) x)`, `(mmap-mapping-file K V p)` of two types.
+        ;; A type's description noted at the call (`TODO.md` §358), as `parse.rs`:
+        ;; `(identity-of T)` is `((proj %identity-of T))`, `(data->bytes T x)`
+        ;; `((proj %data->bytes T) x)`, `(mmap-mapping-file K V p)` of two types.
         ((identity-of data->bytes bytes->data mapping->file mmap-mapping-file mmap-mapping-store
           mapping-store-add! mapping-store-merge! mapping-store-commit!)
          (let ((t (desc-form-types head)))
@@ -286,9 +285,7 @@
                                  (keep (if (= t 1) (list (nth items 1))
                                            (list (nth items 1) (nth items 2))))
                                  a b 0 0)
-                         (cons (e-quote (mk-list (list (atom 0 a b 0)) a b) a b 0 0)
-                               (parse-exps (drop items (+ 1 t))))
-                         a b 0 0))))
+                         (parse-exps (drop items (+ 1 t))) a b 0 0))))
         ((placing-in)
          (begin (arity items 3 "`(placing-in place expression)`" a b)
                 (placing-in-exp pfail-at (parse-exp (placing-place (nth items 1)))

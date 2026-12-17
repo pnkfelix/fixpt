@@ -121,8 +121,8 @@
            (k-note-flat-at x f ft)
            ;; `(eqv? a b)`: its operands' type described (`k-eqv-keys`), and
            ;; what it runs as (`k-note-eqv`).
-           (if (and (string=? (k-std-op f) "%eqv?") (= (k-length params) 3))
-               (k-note-eqv x (car (cdr params)) (k-eqv-keys x (car (cdr params))))
+           (if (and (string=? (k-std-op (k-under f)) "%eqv?") (= (k-length params) 2))
+               (k-note-eqv x (car params) (k-eqv-keys x (car params)))
                #u)
            (k-note-shown x f params))))
 

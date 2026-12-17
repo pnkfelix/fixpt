@@ -52,7 +52,7 @@
             (val k-identity-of
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
                                spin)
-                       (kx kxs (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t)
+                       (kx kx kxs (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t)
                                              (read @s) (goto @z) spin)
                                      (int int int)
                                      int))

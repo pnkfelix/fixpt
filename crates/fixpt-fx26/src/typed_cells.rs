@@ -4001,8 +4001,15 @@ impl Verifier<'_> {
         // description first, a constant the compiler gives, which is
         // `display`'s own type with a datum before; `(rep-of T)` as
         // `%rep-of` on it, at the call's type `(rep T E)`. The description
-        // is the checker's, taken as `eqv?`'s witness is.
+        // is the checker's, taken as `eqv?`'s witness is; so is each other
+        // call given a description first (`cellular::DESCRIBED`, `TODO.md`
+        // §358), whose type says the operands after it.
         match (op, inst) {
+            (op, _) if !own && crate::cellular::DESCRIBED.contains(&op) => {
+                let (mut params, result, effect) = self.op_type_of(op, inst, n, own)?;
+                params.insert(0, self.c.standard_datum()?);
+                return Some((params, result, effect));
+            }
             ("display/type" | "write/type", [_]) if !own => {
                 let (mut params, result, effect) = self.op_type(op.split_once('/').expect("a name").0, inst, n, own)?;
                 params.insert(0, self.c.standard_datum()?);
@@ -4013,6 +4020,12 @@ impl Verifier<'_> {
             }
             _ => {}
         }
+        self.op_type_of(op, inst, n, own)
+    }
+
+    /// Standard operation `op`'s type, at `inst`, as `op_type` but for
+    /// those run as the checker described them.
+    fn op_type_of(&mut self, op: &str, inst: &[crate::ast::D], n: usize, own: bool) -> Option<(Vec<TyId>, TyId, Effect)> {
         let sym = self.c.interner.intern(op);
         let t = self.c.standard_type(sym)?;
         let (kinds, inner) = self.c.binders_of(t);

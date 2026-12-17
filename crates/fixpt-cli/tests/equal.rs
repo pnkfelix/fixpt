@@ -100,6 +100,33 @@ fn values_compare_as_table_keys_on_every_machine() {
     }
 }
 
+/// The calls given a description no program writes (`TODO.md` §358;
+/// `programs/run/described-proj.fx`), written with `proj`, each run as the
+/// forms are, on every machine; and a description written as an operand,
+/// refused at the call, so that it never reaches the runtime's tables or
+/// its reader of bytes (`programs/datum/*-forged.fx`).
+#[test]
+fn descriptions_are_the_checkers_on_every_machine() {
+    let want = ["m", "4", "(#t #f #t #t)", "(7 8)"];
+    let runs: Vec<_> = machines().into_iter().map(|m| (m, std::thread::spawn(move || values(m, "described-proj.fx")))).collect();
+    for (m, t) in runs {
+        assert_eq!(t.join().expect("ran"), want, "{m}");
+    }
+    let forged = [
+        ("identity-of-forged.fx", "5:52: `(identity-of type)`"),
+        ("eqv-forged.fx", "5:1: expected 2 argument(s), got 3"),
+        ("data-forged.fx", "5:2: `(data->bytes type value)`"),
+    ];
+    for m in machines() {
+        for (name, why) in forged {
+            let path = format!("{}/../fixpt-fx26/tests/programs/datum/{name}", env!("CARGO_MANIFEST_DIR"));
+            let out = Command::new(FIXPT).args(["--machine", m, "eval", &path]).output().expect("fixpt runs");
+            let text = String::from_utf8_lossy(&out.stderr);
+            assert!(!out.status.success() && text.contains(why), "{m} {name}: {text}");
+        }
+    }
+}
+
 /// `equal?` as its operands' types say it runs (`TODO.md` §326, 3;
 /// `programs/run/equal-kinds.fx`): `eq?`, `=`, `string=?`, `utf8=?`,
 /// `bytevector=?`, or itself, each giving what `equal?` would, on every

@@ -2574,9 +2574,10 @@ impl<'a> Compiler<'a> {
             let inst = self.eqv_run_inst(x, name).unwrap_or(inst);
             // `(rep-of T)`, run as `%identity-of` (`run_as`): said as
             // checked, `%rep-of` at its type `(rep T E)`, which an
-            // `(identity-of T)` is not.
+            // `(identity-of T)`'s, an `identity`, is not.
+            let rep = |t: crate::ast::TyId| matches!(self.c.arena.get(self.c.arena.resolve(t)), crate::ast::Ty::Named { which: crate::check::REP_INDEX, .. });
             let (name, inst) = match self.c.facts.types.get(&x) {
-                Some(&t) if name == "%identity-of" && self.c.facts.shown.contains_key(&x) => ("%rep-of", vec![crate::ast::D::Type(t)]),
+                Some(&t) if name == "%identity-of" && rep(t) => ("%rep-of", vec![crate::ast::D::Type(t)]),
                 _ => (name, inst),
             };
             self.ops.push((name.to_string(), inst));
@@ -3596,26 +3597,45 @@ pub(crate) fn symbol_literal(c: &Checker, name: &str, args: &[ExpId]) -> Option<
 /// theirs to keep, not this rule's to assume); else what its operands'
 /// types say it runs as (`NodeFacts::equal_as`). And `(eqv? a b)`, read
 /// `(%eqv? w a b)`, as its witness's description says, on `a` and `b`
-/// alone (`w` a constant: nothing is lost not making it). And `(display
-/// e)`, `(write e)` as `(display/type d e)`, `(write/type d e)`, `d` the
-/// quote of how `e`'s type is printed (`NodeFacts::shown`, `TODO.md` §357),
-/// and `(rep-of T)`, `((proj %rep-of T))`, as `(%identity-of d)`, its value
-/// that description. With the operands it runs on.
+/// alone. And `(display e)`, `(write e)` as `(display/type d e)`,
+/// `(write/type d e)`, `d` the quote of how `e`'s type is printed
+/// (`NodeFacts::shown`, `TODO.md` §357), and `(rep-of T)`, `((proj %rep-of
+/// T))`, as `(%identity-of d)`, its value that description; and each other
+/// call given a description, `identity-of`'s and the rest (`keys.rs`,
+/// §358), on it first, an `eqv?`'s witness made its plan (`quote_at`). With
+/// the operands it runs on.
+/// The standard operations whose calls the checkers note a description
+/// at, which the compilers give them first, a constant no program writes
+/// (`keys.rs`, `TODO.md` §358): their types say the operands after it.
+pub(crate) const DESCRIBED: [&str; 10] = [
+    "%identity-of",
+    "%eqv?",
+    "%data->bytes",
+    "%bytes->data",
+    "%mapping->file",
+    "%mmap-mapping-file",
+    "%mmap-mapping-store",
+    "%mapping-store-add!",
+    "%mapping-store-merge!",
+    "%mapping-store-commit!",
+];
+
 pub(crate) fn run_as<'a>(c: &Checker, x: ExpId, name: String, args: &'a [ExpId]) -> (String, std::borrow::Cow<'a, [ExpId]>) {
     use std::borrow::Cow;
-    if let Some((_, q)) = c.facts.shown.get(&x) {
-        match (name.as_str(), args) {
-            ("display" | "write", [a]) => return (format!("{name}/type"), Cow::Owned(vec![*q, *a])),
-            ("%rep-of", []) => return ("%identity-of".to_string(), Cow::Owned(vec![*q])),
-            _ => {}
-        }
-    }
     if name == "%eqv?"
-        && let [_, ab @ ..] = args
-        && ab.len() == 2
+        && args.len() == 2
         && let Some(Some(k)) = c.facts.equal_as.get(&x)
     {
-        return (k.name().to_string(), Cow::Borrowed(ab));
+        return (k.name().to_string(), Cow::Borrowed(args));
+    }
+    if let Some((_, q)) = c.facts.shown.get(&x) {
+        let given = |name: String| (name, Cow::Owned([*q].into_iter().chain(args.iter().copied()).collect()));
+        match (name.as_str(), args) {
+            ("display" | "write", [_]) => return given(format!("{name}/type")),
+            ("%rep-of", []) => return given("%identity-of".to_string()),
+            (n, _) if DESCRIBED.contains(&n) => return given(name),
+            _ => {}
+        }
     }
     if name != "equal?" || args.len() != 2 {
         return (name, Cow::Borrowed(args));

@@ -46,7 +46,7 @@
 (import check-resolve k-at-of k-start k-end)
 (import check-subtype k-subtype)
 (import check-subst k-subst)
-(import check-env-types n-staged n-keys n-eqv-plan)
+(import check-env-types n-staged n-shown n-eqv-plan)
 ;; A rep's digest, for the fact that holds it (`n-staged`).
 (define readings ((proj (load-module "fx26:readings.fx") @s @e @m @c)))
 (define k-rep-digest (->* ((bytevectorof @t)) int)
@@ -599,53 +599,52 @@
                 (else nil))))))
 ;;; ------------------------------------------------------------ identity-of
 
-;; `(identity-of T)` (`TODO.md` §317), read as `((proj %identity-of T) '0)`:
-;; how a table compares keys of type `T`, a description (`fixpt_runtime::eqtable`
-;; says how it is written) noted at the operand, for the compilers to make it
-;; the constant there (`n-keys`), whatever a program writes there; and the
-;; writes of the call, `f`: of each region of a part compared by identity
+;; `(identity-of T)` (`TODO.md` §317), read as `((proj %identity-of T))`, call
+;; `x` of no operand: how a table compares keys of type `T`, a description
+;; (`fixpt_runtime::eqtable` says how it is written) noted at the call, which the
+;; compilers give it first (`n-shown`), so that no program writes it (§358); and
+;; the writes of the call, `f`: of each region of a part compared by identity
 ;; (`TODO.md` §324), so that no witness compares frozen data so. As Rust's
 ;; `keys.rs`, and alike.
 (define-type k-resolver
   (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z) spin)
         (int int int)
         int))
-(define k-identity-of (->* (kx kxs k-resolver) k-eff)
-  (lambda (f args resolve)
+(define k-identity-of (->* (kx kx kxs k-resolver) k-eff)
+  (lambda (x f args resolve)
     (tagcase f
       (x-proj (body ds a b abk abkr)
-        (let ((op (k-std-op body)) (n (k-length ds)))
+        (let ((op (k-std-op body)) (n (k-length ds)) (at (k-at-of x)))
           (cond ((and (= n 1) (string=? op "%identity-of"))
-                 (k-identity-made (car ds) args resolve a b))
+                 (k-identity-made (car ds) at args resolve a b))
                 ((and (= n 1) (or (string=? op "%data->bytes") (string=? op "%bytes->data")))
-                 (k-data-made op ds 2 args resolve a b))
+                 (k-data-made op ds 1 at args resolve a b))
                 ((and (= n 2) (string=? op "%mmap-mapping-file"))
-                 (k-data-made op ds 2 args resolve a b))
+                 (k-data-made op ds 1 at args resolve a b))
                 ((and (= n 2) (string=? op "%mapping->file"))
-                 (k-data-made op ds 3 args resolve a b))
+                 (k-data-made op ds 2 at args resolve a b))
                 ((and (= n 2) (or (string=? op "%mapping-store-add!")
                                   (string=? op "%mapping-store-commit!")))
-                 (k-data-made op ds 4 args resolve a b))
+                 (k-data-made op ds 3 at args resolve a b))
                 ((and (= n 2) (or (string=? op "%mmap-mapping-store")
                                   (string=? op "%mapping-store-merge!")))
-                 (k-data-made op ds 2 args resolve a b))
+                 (k-data-made op ds 1 at args resolve a b))
                 (else nil))))
       (else y nil))))
 ;; `(data->bytes T x)`, `(bytes->data T b)` (`TODO.md` §337, 3), read as
-;; `((proj %data->bytes T) '(0) x)`: `T`'s data description noted at the first
-;; operand, as `k-identity-made` notes a description; no writes. A mapping's
-;; file (§337, 5), of `K` and `V`: the pair of theirs, `(7 k v)`. `n` operands.
-;; As `keys.rs`.
-(define k-data-made (->* (string k-descs int kxs k-resolver int int) k-eff)
-  (lambda (op ds n args resolve a b)
+;; `((proj %data->bytes T) x)`: `T`'s data description noted at the call, `at`,
+;; as `k-identity-made` notes a description; no writes. A mapping's file (§337,
+;; 5), of `K` and `V`: the pair of theirs, `(7 k v)`. `n` operands. As `keys.rs`.
+(define k-data-made (->* (string k-descs int k-at kxs k-resolver int int) k-eff)
+  (lambda (op ds n at args resolve a b)
     (if (not (= (k-length args) n))
         (k-fail (k-data-usage op) a b)
         (let* ((what (set k-key-what (substring op 1 (string-length op))))
                (ps (k-data-parts ds resolve a b)))
           (begin
             (set k-extracts
-                 (cons (product (1 (k-at-of (car args)))
-                                (2 (n-keys (if (null? (cdr ps)) (car ps) (k-key-list 7 ps a b)))))
+                 (cons (product (1 at)
+                                (2 (n-shown (if (null? (cdr ps)) (car ps) (k-key-list 7 ps a b)))))
                        (get k-extracts)))
             nil)))))
 (define k-data-parts (->* (k-descs k-resolver int int) (listof datum acyclic))
@@ -687,35 +686,36 @@
 (define k-key-kind-in (->* (string (listof string @t) int) int)
   (lambda (n ks k)
     (cond ((null? ks) -1) ((string=? (car ks) n) k) (else (k-key-kind-in n (cdr ks) (+ k 1))))))
-;; `(eqv? a b)`, read as `(%eqv? '(0) a b)`, call `x`: its first operand noted the
-;; description of `k`, the type the call is instantiated at, whatever a program
-;; wrote there; the code it compares whole by, -1 a compound's. As Rust's `eqv_keys`.
+;; `(eqv? a b)`, read as `(%eqv? a b)`, call `x`: noted at it the description of
+;; `k`, the type the call is instantiated at, given first as `identity-of`'s
+;; (§358), made its plan; the code it compares whole by, -1 a compound's. As
+;; Rust's `eqv_keys`.
 (define k-eqv-keys (->* (kx int) int)
   (lambda (x k)
     (tagcase x
       (x-app (f args a b abk abkr)
         (let ((p (begin (set k-key-what "eqv?") (k-key-desc k k nil nil a b)))
-              (at (k-at-of (car args))))
+              (at (k-at-of x)))
           (begin
-            (set k-extracts (cons (product (1 at) (2 (n-keys (extract p 1))))
+            (set k-extracts (cons (product (1 at) (2 (n-shown (extract p 1))))
                                   (cons (product (1 at) (2 (n-eqv-plan))) (get k-extracts))))
             (extract p 4))))
       (else y -1))))
 ;; What a description is derived for, as its refusals name it.
 (define k-key-what (ref string @t) (new "identity-of"))
-;; Of `(proj %identity-of T)`, `d` `T`: its description noted, and the writes
-;; of each region of a part compared by identity.
-(define k-identity-made (->* (k-desc kxs k-resolver int int) k-eff)
-  (lambda (d args resolve a b)
+;; Of `(proj %identity-of T)`, `d` `T`: its description noted at the call, `at`,
+;; and the writes of each region of a part compared by identity.
+(define k-identity-made (->* (k-desc k-at kxs k-resolver int int) k-eff)
+  (lambda (d at args resolve a b)
     (tagcase d
       (dt (t0)
-        (if (not (= (k-length args) 1))
+        (if (not (null? args))
             (k-fail "`(identity-of type)`" a b)
             (let* ((t (resolve t0 a b)) (what (set k-key-what "identity-of"))
                    (p (k-key-desc t t nil nil a b)))
               (begin
                 (set k-extracts
-                     (cons (product (1 (k-at-of (car args))) (2 (n-keys (extract p 1))))
+                     (cons (product (1 at) (2 (n-shown (extract p 1))))
                            (get k-extracts)))
                 (k-identity-writes (extract p 3))))))
       (else y nil))))

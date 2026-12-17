@@ -731,14 +731,15 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // identical, so the else branch proves nothing.
     ("eq?", "(poly ((t type)) (subr pure (t t) (bool (then (= 0 1)) (else))))"),
     // `(identity-of T)` (`TODO.md` §317, §324), read as `((proj
-    // %identity-of T) 0)`: the checker puts `T`'s description, the witness
-    // at run time, in its operand (`keys.rs`), at whatever call of it a
-    // program writes; and if a part of `T` is compared by identity, the
+    // %identity-of T))`, of no operand: the checker notes `T`'s
+    // description, the witness at run time, at the call (`keys.rs`), which
+    // the compilers give it first (`cellular::run_as`), so that no program
+    // writes it (§358); and if a part of `T` is compared by identity, the
     // call writes that part's region, so that no witness compares frozen
     // data by identity, whose answers would depend on what the compilers
     // shared: the one place that is guarded, so that a mapping's
     // operations need not be.
-    ("%identity-of", "(poly ((k type)) (subr pure (datum) (identity k)))"),
+    ("%identity-of", "(poly ((k type)) (subr pure () (identity k)))"),
     // `(place-of @c)`, read as `((proj %place-of @c))` (Kayak's,
     // 2026-12-08): a place's value, the heap's at run time, which may stand
     // for any place, since what is allocated in the heap never ends. The
@@ -759,27 +760,27 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("blobref-owner", "(poly ((b type) (f flat)) (subr pure ((blobref b f)) b))"),
     ("blobref-offset", "(poly ((b type) (f flat)) (subr pure ((blobref b f)) int))"),
     // `(data->bytes T x)` and `(bytes->data T b)` (`TODO.md` §337, 3), read
-    // as `((proj %data->bytes T) 0 x)`: the checker puts `T`'s data
-    // description in the first operand (`keys.rs`), as `%identity-of`'s.
+    // as `((proj %data->bytes T) x)`: the checker notes `T`'s data
+    // description at the call, given first, as `%identity-of`'s.
     // Frozen data, so pure: no part of `T` is mutable. `bad`, the offset of
     // the first byte found wrong.
-    ("%data->bytes", "(poly ((t type)) (subr pure (datum t) (sumof (data bytes) (cyclic unit) (gensym unit))))"),
-    ("%bytes->data", "(poly ((t type)) (poly ((r region)) (subr (read r) (datum (bytesof r)) (sumof (data t) (bad int)))))"),
+    ("%data->bytes", "(poly ((t type)) (subr pure (t) (sumof (data bytes) (cyclic unit) (gensym unit))))"),
+    ("%bytes->data", "(poly ((t type)) (poly ((r region)) (subr (read r) ((bytesof r)) (sumof (data t) (bad int)))))"),
     // A mapping whose table lives in a file (`TODO.md` §337, 5): `(mapping->file
     // K V m path)` and `(mmap-mapping-file K V path)`, read as `((proj
-    // %mapping->file K V) 0 m path)`, the first operand the pair of `K`'s and
-    // `V`'s data descriptions (`keys.rs`). The mapping mapped is at `const`,
+    // %mapping->file K V) m path)`, the pair of `K`'s and `V`'s data
+    // descriptions noted at the call and given first (`keys.rs`). The mapping mapped is at `const`,
     // which nothing writes; `bad`, the offset of its header's byte found wrong.
-    ("%mapping->file", "(poly ((k type) (v type)) (poly ((r region)) (subr (maxeff (io fs-write) (read r)) (datum (mapping k v r) string) (sumof (done unit) (cyclic unit) (gensym unit) (failed io-error)))))"),
-    ("%mmap-mapping-file", "(poly ((k type) (v type)) (subr (io fs-read) (datum string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
+    ("%mapping->file", "(poly ((k type) (v type)) (poly ((r region)) (subr (maxeff (io fs-write) (read r)) ((mapping k v r) string) (sumof (done unit) (cyclic unit) (gensym unit) (failed io-error)))))"),
+    ("%mmap-mapping-file", "(poly ((k type) (v type)) (subr (io fs-read) (string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
     // A mapping's store (the user's, 2026-12-07): a directory of layers,
     // `(mmap-mapping-store K V dir)` one mapping, `(mapping-store-add! K V
     // dir changes removed)` a layer added, `(mapping-store-merge! K V dir)`
     // all made one; read as the two above are. `bad`, the offset of the
     // field found wrong, in the manifest or a layer's header.
-    ("%mmap-mapping-store", "(poly ((k type) (v type)) (subr (io fs-read) (datum string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
-    ("%mapping-store-add!", "(poly ((k type) (v type)) (poly ((r region) (s region)) (subr (maxeff (io fs-read) (io fs-write) (read r) (read s)) (datum string (mapping k v r) (listof k s)) (sumof (done unit) (cyclic unit) (gensym unit) (bad int) (failed io-error)))))"),
-    ("%mapping-store-merge!", "(poly ((k type) (v type)) (subr (maxeff (io fs-read) (io fs-write)) (datum string) (sumof (done unit) (bad int) (failed io-error))))"),
+    ("%mmap-mapping-store", "(poly ((k type) (v type)) (subr (io fs-read) (string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
+    ("%mapping-store-add!", "(poly ((k type) (v type)) (poly ((r region) (s region)) (subr (maxeff (io fs-read) (io fs-write) (read r) (read s)) (string (mapping k v r) (listof k s)) (sumof (done unit) (cyclic unit) (gensym unit) (bad int) (failed io-error)))))"),
+    ("%mapping-store-merge!", "(poly ((k type) (v type)) (subr (maxeff (io fs-read) (io fs-write)) (string) (sumof (done unit) (bad int) (failed io-error))))"),
     // Its transactions, optimistic (the user's, 2026-12-07): `(mapping-store-
     // commit! K V snapshot changes removed)`, a layer committed against the
     // snapshot an opening gave, `conflict` if the store moved since,
@@ -790,7 +791,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
         "%mapping-store-commit!",
         concat!(
             "(poly ((k type) (v type)) (poly ((q region) (r region) (s region)) (subr (maxeff (io fs-read) (io fs-write) (read q) (read r) (read s)) ",
-            "(datum (mapping k v q) (mapping k v r) (listof k s)) (sumof (done unit) (conflict unit) (cyclic unit) (gensym unit) (bad int) (unstored unit) (failed io-error)))))"
+            "((mapping k v q) (mapping k v r) (listof k s)) (sumof (done unit) (conflict unit) (cyclic unit) (gensym unit) (bad int) (unstored unit) (failed io-error)))))"
         ),
     ),
     ("%mapping-store-publish!", "(poly ((r region)) (subr (maxeff (io fs-read) (io fs-write) (read r)) (string (bytesof r) int bool) (sumof (done unit) (conflict unit) (bad int) (failed io-error))))"),
@@ -802,10 +803,10 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // by identity. Pure: what is compared by identity is mutable, whose
     // identity never changes, and the rest is frozen.
     ("eqv-by?", "(poly ((k type)) (subr pure ((identity k) k k) bool))"),
-    // `(eqv? a b)`, read as `(%eqv? 0 a b)`: the same, its first operand
-    // made the description of the type the call is instantiated at, where
-    // it is checked (`keys.rs`), whatever a program writes there.
-    ("%eqv?", "(poly ((k type)) (subr pure (datum k k) bool))"),
+    // `(eqv? a b)`, read as `(%eqv? a b)`: the same, the description of
+    // the type the call is instantiated at noted at the call (`keys.rs`)
+    // and given first, as `%identity-of`'s (§358).
+    ("%eqv?", "(poly ((k type)) (subr pure (k k) bool))"),
     // Mappings (`TODO.md` §324): keys `k` compared as the witness says,
     // values `v`, the mapping at `r`. A lookup reads `r` alone: a mapping
     // whose keys' hashes hold an address relinks its entries after a

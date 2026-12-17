@@ -12140,7 +12140,7 @@ reserved word (`native-reps.fx`'s parameter renamed). CLAUDE_CHOICES.md
 machine), `fixpt-fx26`'s `programs/io/rep-reads.fx`, `rep-forged.fx`,
 `rep-named-only.fx`, `rep-show.fx` (its words verified).
 
-## 358. A description operand a program writes (found 2026-12-16, §357)
+## 358. A description operand a program writes (found 2026-12-16, §357) — Done
 
 `(identity-of T)` is read `((proj %identity-of T) 0)` (Rust) or `'(0)`
 (FX-26), the operand made `T`'s description where it is checked; so are
@@ -12157,3 +12157,84 @@ form read with no description operand, the description noted at the
 call and given by the compilers, so that no program writes one; the
 `data->bytes` family checked the same way, whose descriptions say how
 bytes are read back as values.
+
+Found wider while doing it: `(proj %eqv? int)` with a datum of a
+program's crashed the runtime's tables on every machine of them,
+`rs-scheme-vm` too (the Rust checker described `%eqv?` only named
+alone); a description written as a variable, not a quote, was passed on
+by the compilers written in FX-26 even for `identity-of`. **Done**
+(2026-12-16, the user's "go ahead"): `identity-of`, `eqv?`, `data->bytes`,
+`bytes->data` and the five mapping file and store forms read with no
+description operand, their standard types without the `datum`; both
+checkers note the description at the call as `display`'s is
+(`NodeFacts::shown`, `n-shown`; `keys.rs`'s `note_keys`, `shown.rs`'s
+`note_described`, `k-identity-of`, `k-eqv-keys`), `%eqv?` under a `proj`
+too; every compiler and the evaluator give it first
+(`cellular::DESCRIBED`, `run_as`, `c-described?`, `ev-described?`), an
+`eqv?`'s made its plan. The position-keyed fact `n-keys` and every
+substitution by place (`c-quoted`'s, `c-quote-keyed`, `ev-keys-in`) are
+gone. The verifier types such a call as its standard type with a datum
+first, its instantiation recorded at a call through `proj` too
+(`described_inst`). CLAUDE_CHOICES.md 174 to 177. Tests
+`programs/datum/identity-of-forged.fx`, `eqv-forged.fx`, `data-forged.fx`
+(refused), `programs/run/described-proj.fx`; `equal.rs`'s
+`descriptions_are_the_checkers_on_every_machine` (every machine).
+
+## 359. A name a type shows, `#:show "…"`; `rep-named` (the user's, 2026-12-16)
+
+The rest of §357: what an unknown type prints as, not undermining hygiene,
+for reasonable introspection. Each place a type is made or bound may carry
+a string it shows, `#:show "…"`: `define-generative` (and a datatype's
+type, if it is to print whole), a `moduleof`'s `abs` item, `(abs t type
+#:show "counter")`, and a `poly`'s (and a `plambda`'s) binder, `(poly ((t
+type #:show "elem")) …)`. A value of that type, where the type is known
+only as it, prints `#<counter>`; without `#:show`, as today: a generative
+type by its declared name, an `abs` by its label, a binder `#<?>`. A
+string, not a name, so no renaming reaches it; fixed by the definition,
+never by an instantiation, so parametricity holds. Where the name lives:
+where the type's identity is made, so for a sealed module's abstract type
+the module type, not the `define-type` it seals, which is transparent.
+Part of the type: an `abs` item compared by its label and its `#:show`,
+`poly` types alpha-equivalent only with the same kinds and `#:show`s
+(never binder names), since printing follows the type the checker holds
+at the call, and a name ignored in comparison would print as which side a
+solver kept. A seal may give a new name, its module's types being new.
+
+And `(rep-named S r)`, a rep printing `#<S …>` around `r`'s printing, so a
+module exports `(rep-named "counter" (rep-of t))` for code that has `t`
+only abstractly (a functor's parameter): `#<counter 7>`.
+
+Found while discussing it, to document: a module may already export
+`(rep-of t)` of its abstract `t` as a `(rep t pure)` (inside, `t` is its
+representation; `rep` invariant), which prints the representation (run on
+every machine, 2026-12-16).
+
+Both front ends, the evaluator written in FX-26, every machine; not
+started.
+
+## 360. `materialize`: one way to make a run-time value from what a phase knows (the user's, 2026-12-16)
+
+Each value made from what only a phase knows grew its own way: `(identity-of
+T)`, `(rep-of T)`, `eqv?`'s witness, `display`'s description, the data and
+mapping file forms' descriptions, `(place-of @c)`, `stage`'s code, the
+`reify-…` forms' (with run-time evidence besides), and the expander's
+quoted syntax. §358 found one such way forgeable while another was not. One
+form, `(materialize KIND T…)`: of no operand; its value noted at the call
+and given first by every compiler and the evaluator (as `n-shown` is now,
+`cellular::DESCRIBED`), so that no program writes it; each kind giving its
+datum and its type, and its refusals. The surface forms kept as its
+definitions: `(identity-of T)` is `(materialize identity T)`, `(rep-of T)`
+`(materialize rep T)`; the hidden ones sugar, `(eqv? a b)` `(eqv-by?
+(materialize identity T) a b)`, `(display e)` `(display/type (materialize
+rep T) e)`, keeping what they run as (`eqv?`'s plan, `eq?` where the type
+says).
+
+**The phase is the kind's, not the design's** (the user's): which phase
+gives a kind's value (the checker, the expander, a later one) is said by
+that kind alone; nothing in the form, the fact or the compilers' rule
+assumes the checker made it, nor that its type came from checking. First
+round: the checker's kinds. The expander's (quoted syntax and the like): to
+do, fitting the same fact and rule. `reify-…`: a materialized part with
+its run-time evidence, if it fits. Steps: within, first (one form, one fact,
+the hidden calls as sugar, no change to the language); then `(materialize
+KIND T…)` written by programs once the kinds settle. Not started.

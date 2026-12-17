@@ -39,7 +39,7 @@
       (include eager-reader-types))
 ;; What it uses of the modules it is given.
 (import values apply-val apply1 ev-poll as-bool as-fields as-other as-str as-tag efail
-        efail-expected ev-eq? eval-tag show-val the-unit ev-intern ev-datum-val ev-zero-list?
+        efail-expected ev-eq? eval-tag show-val the-unit ev-intern ev-datum-val
         ev-shown ev-arg)
 (import prims prim! standard)
 (import bloblets ev-bloblet ev-bref ev-blobref ev-flat-tag ev-label-is? ev-views!)
@@ -252,19 +252,8 @@
           (else (ev-fact-in (cdr fs) a b k kr)))))
 (define ev-fact-at (->* (int int int int) k-datums)
   (lambda (a b k kr) (ev-fact-in (get ev-facts) a b k kr)))
-;; `x`, a quote's constant at `a` `b` `k` `kr`, as values; or, an `(identity-of T)`'s
-;; operand, `(0)` as read, `T`'s description, noted there (`n-keys`, `TODO.md` §317).
-(define ev-quoted (->* (syn int int int int) val)
-  (lambda (x a b k kr)
-    (let ((v (ev-constant x))) (if (ev-zero-list? v) (ev-keys-in (get ev-facts) v a b k kr) v))))
-(define ev-keys-in (->* (k-facts val int int int int) val)
-  (lambda (fs v a b k kr)
-    (cond ((null? fs) v)
-          ((ev-at-is? (extract (car fs) 1) a b k kr)
-           (tagcase (extract (car fs) 2)
-             (n-keys (d) (ev-datum-val d))
-             (else y (ev-keys-in (cdr fs) v a b k kr))))
-          (else (ev-keys-in (cdr fs) v a b k kr)))))
+;; `x`, a quote's constant at `a` `b` `k` `kr`, as values.
+(define ev-quoted (->* (syn int int int int) val) (lambda (x a b k kr) (ev-constant x)))
 ;; `(extract v l)`, `a` `b` `k`: a product's field; or, of a blobref, one to
 ;; its field, at the offset the checker found.
 (define ev-extract (->* (val symbol int int int int) val)
@@ -943,8 +932,9 @@
     (tagcase (write-out s)
       (done u the-unit)
       (failed f (efail (string-append op ": the standard output"))))))
-;; A call of the standard `display` or `write`, `f` on `xs`, at `a` `b` `k` `kr`:
-;; its operands, its description (`n-shown`) first; any other call's as they are.
+;; A call of the standard `display` or `write`, `f` on `xs`, at `a` `b` `k` `kr`, or
+;; another given a description (`c-described?`, §358): its operands, its
+;; description (`n-shown`) first; any other call's as they are.
 (define ev-shown-args (->* (exp vals int int int int) vals)
   (lambda (f xs a b k kr)
     (if (ev-show-op? f)
@@ -954,10 +944,19 @@
 (define ev-show-op? (->* (exp) bool)
   (lambda (f)
     (tagcase f
-      (e-var (n a b k kr) (or (symbol=? n 'display) (or (symbol=? n 'write) (symbol=? n '%rep-of))))
+      (e-var (n a b k kr) (ev-described? (symbol->string n)))
       (e-proj (body ds a b k kr) (ev-show-op? body))
       (e-with (m body a b k kr rl) (ev-show-op? body))
       (else y #f))))
+;; The standard operations given a description first (`cellular::DESCRIBED`).
+(define ev-described? (->* (string) bool)
+  (lambda (n)
+    (case n
+      (("display" "write" "%rep-of" "%identity-of" "%eqv?" "%data->bytes" "%bytes->data"
+        "%mapping->file" "%mmap-mapping-file" "%mmap-mapping-store" "%mapping-store-add!"
+        "%mapping-store-merge!" "%mapping-store-commit!")
+       #t)
+      (else #f))))
 (define ev-shown-in (->* (k-facts int int int int) (listof datum acyclic))
   (lambda (fs a b k kr)
     (cond ((null? fs) nil)

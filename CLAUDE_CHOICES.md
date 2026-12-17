@@ -1099,3 +1099,23 @@ Decided without asking:
     the call's type `(rep T E)` (`note_op`, `op_type`), since an
     `(identity-of T)` at the same instantiation is another type. The
     description is the checker's, trusted as `eqv?`'s witness is.
+174. **A description operand is gone, not checked** (§358): rather than
+    the checkers refusing an operand that is not the parser's `'(0)`,
+    the forms have no such operand at all, the description noted at the
+    call and given by the compilers, as `rep-of`'s; nothing finds a value
+    by its place any more, so `n-keys` and the substitutions by place are
+    removed, not kept unused.
+175. **`eqv?` in the same fix**, found while doing it, not in §358 as
+    recorded: `(proj %eqv? int)` with a program's datum crashed the
+    runtime on every machine with tables, the Rust lowering's too. Its
+    description is noted however `%eqv?` is named (alone, under `proj` or
+    `the`).
+176. **One fact for every described call**: `display`'s, `rep-of`'s and
+    the keys' and data forms' descriptions are all `n-shown` (Rust's
+    `NodeFacts::shown`), the field's name kept, its comments widened, to
+    avoid renaming it across both front ends; the operations listed once
+    per language (`cellular::DESCRIBED`, `c-described?`, `ev-described?`).
+177. **A described call through `proj` records its instantiation at the
+    call** (`described_inst`: the `proj`'s types, then what is inferred
+    there), made anew at each check, for the verifier: such a call now
+    compiles as the standard operation, not as a call of its value.

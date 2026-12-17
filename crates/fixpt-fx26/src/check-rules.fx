@@ -286,7 +286,7 @@
         (else y (k-fail-at "a lambda" x)))))
   ;;; ------------------------------------------------------------ application
   (k-synth-app (->* (kx kx kxs int) k-te)
-    (lambda (x f args expected) (let ((w (k-identity-of f args k-resolve-selects)))
+    (lambda (x f args expected) (let ((w (k-identity-of x f args k-resolve-selects)))
       (let ((op (begin (k-note-fx-plain-op f) (k-std-op f))) (lop (k-library-op f args)))
         (cond
           ((string=? lop "spawn-process") (k-spawn-te x f args expected k-synth))

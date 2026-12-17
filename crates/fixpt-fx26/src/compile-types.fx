@@ -41,8 +41,7 @@
 ;; the type it is checked as, as a rep, or `#f` (`k-staged-rep`).
 (define-type c-staged (productof (1 k-at) (2 string) (3 string) (4 wcell)))
 (define-type c-staged-list (listof c-staged acyclic))
-;; And each `(identity-of T)`'s operand, with `T`'s description, its constant
-;; (`n-keys`).
+;; And each call given a description, with it (`n-shown`).
 (define-type c-keys-list (listof (productof (1 k-at) (2 datum)) acyclic))
 ;; A `letrec`-bound procedure lambda-lifted, as Twobit's pass 2 lifts
 ;; (`pass2p2.sch`): its closure, over nothing, made while compiling; the
@@ -221,8 +220,8 @@
             (val c-staged-at (subr (maxeff (read @globals) spin (read @k)) (exp) c-staged-list))
             (val c-quoted
                  (subr (maxeff (read @globals) spin (read @k)) (syn int int int int) wcell))
-            (val c-quote-keyed
-                 (subr (maxeff (read @globals) spin (read @k)) (syn int int int int) syn))
+            (val c-keyed
+                 (subr (maxeff (read @globals) spin (read @k)) (datum int int int int) datum))
             (val c-apply-shares-at (subr (maxeff (read @globals) spin (read @k))
                                          (int int int int) bool))
             (val c-equal-at (subr (maxeff (read @globals) spin (read @k)) (int int int int) int))

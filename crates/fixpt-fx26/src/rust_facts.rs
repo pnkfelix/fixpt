@@ -29,7 +29,7 @@ enum Noted {
     Datum(Datum),
     /// A sum of no fields, by its constructor's name.
     Tag(&'static str),
-    /// A datum, written out: an `(identity-of T)`'s description.
+    /// A datum, written out: the description a call is given (`n-shown`).
     Keys(Vec<crate::keys::KeyTok>),
 }
 
@@ -100,13 +100,12 @@ impl FormFacts {
             };
             (place(*e), "n-call", Noted::Tag(cv))
         }));
-        // Each `(identity-of T)`'s operand, its constant `T`'s description.
-        facts.extend(c.facts.keys.iter().filter(|(e, _)| ours(e)).map(|(e, t)| (place(*e), "n-keys", Noted::Keys(t.clone()))));
-        // Of those, each `eqv?`'s witness, which the compilers make its plan.
-        facts.extend(c.facts.eqv_plans.iter().filter(|e| ours(e)).map(|e| (place(*e), "n-eqv-plan", Noted::None)));
-        // Each call of the standard `display` or `write`, how its operand's
-        // type is printed (`k-note-shown`, `shown.rs`).
+        // Each call given a description first (`k-note-shown`, `shown.rs`,
+        // `keys.rs`): `display`'s, `identity-of`'s and the rest.
         facts.extend(c.facts.shown.iter().filter(|(e, _)| ours(e)).map(|(e, (t, _))| (place(*e), "n-shown", Noted::Keys(t.clone()))));
+        // Of those, each `eqv?`'s, whose witness the compilers make its plan.
+        let plans = c.facts.shown.iter().filter(|(e, (_, q))| ours(e) && c.facts.eqv_plans.contains(q));
+        facts.extend(plans.map(|(e, _)| (place(*e), "n-eqv-plan", Noted::None)));
         // Each `with`'s module's values it names, and their positions.
         let withs = c
             .facts
@@ -231,7 +230,7 @@ impl FormFacts {
 
 /// Every name a fact notes, or a tag it holds: what one read back
 /// ([`FormFacts::from_bytes`]) is one of.
-const NAMES: [&str; 14] = ["n-datum", "n-summary", "n-conversion", "n-apply-shares", "n-frozen-define", "n-plain-fx", "n-call", "cv-cellular", "cv-native", "cv-fx", "n-keys", "n-equal", "n-eqv-plan", "n-shown"];
+const NAMES: [&str; 13] = ["n-datum", "n-summary", "n-conversion", "n-apply-shares", "n-frozen-define", "n-plain-fx", "n-call", "cv-cellular", "cv-native", "cv-fx", "n-equal", "n-eqv-plan", "n-shown"];
 
 /// A description written out (`KeyTok`s), as the datum it is.
 fn datum_of(heap: &mut Heap, toks: &[KeyTok]) -> Value {

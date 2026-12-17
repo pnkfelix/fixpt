@@ -386,34 +386,48 @@
 ;; integer that is a fixnum, tested here (`c-fixnum?`: the parsers write a
 ;; larger one as arithmetic, but that is theirs to keep, not this rule's to
 ;; assume); else what its operands' types say it runs as (`c-equal-at`, the
-;; checker's `n-equal`). And `(eqv? a b)`, read `(%eqv? w a b)`, as its
-;; witness's description says, on `a` and `b` alone (`c-run-args`). And
-;; `(display e)`, `(write e)` as `(display/type d e)`, `(write/type d e)`, `d`
-;; how `e`'s type is printed (`n-shown`, `TODO.md` §357; `cellular::run_as`),
-;; and `(rep-of T)`, `((proj %rep-of T))`, as `(%identity-of d)`.
+;; checker's `n-equal`). And `(eqv? a b)`, read `(%eqv? a b)`, as its
+;; description says. And `(display e)`, `(write e)` as `(display/type d e)`,
+;; `(write/type d e)`, `d` how `e`'s type is printed (`n-shown`, `TODO.md` §357;
+;; `cellular::run_as`), and `(rep-of T)`, `((proj %rep-of T))`, as
+;; `(%identity-of d)`; each other call given a description (§358), on it first.
 (define c-run-as (->* (string exps int int int int) string)
   (lambda (name args a b k kr)
-    (cond ((c-shown-ran? name args a b k kr)
-           (if (string=? name "%rep-of") "%identity-of" (string-append name "/type")))
-          ((c-eqv-ran? name args a b k kr) (c-equal-name (c-equal-at a b k kr)))
+    (cond ((c-eqv-ran? name args a b k kr) (c-equal-name (c-equal-at a b k kr)))
+          ((c-shown-ran? name args a b k kr)
+           (cond ((string=? name "%rep-of") "%identity-of")
+                 ((or (string=? name "display") (string=? name "write"))
+                  (string-append name "/type"))
+                 (else name)))
           ((not (and (string=? name "equal?") (= (c-count-exps args) 2))) name)
           ((c-atom-among? args) "eq?")
           (else (c-equal-name (c-equal-at a b k kr))))))
 ;; The operands `name`, called on `args` at `a` `b` `k` `kr`, runs on, as
-;; `c-run-as` says it runs: an `eqv?`'s run as another, its witness, a
-;; constant, left out.
+;; `c-run-as` says it runs: an `eqv?`'s run as another on `a` and `b`; a call
+;; given a description, it first, an `eqv?`'s witness made its plan (`c-keyed`).
 (define c-run-args (->* (string exps int int int int) exps)
   (lambda (name args a b k kr)
-    (cond ((c-shown-ran? name args a b k kr)
-           (cons (e-quote (atom (extract (car (c-shown-at a b k kr)) 2) a b 0) a b k kr) args))
-          ((c-eqv-ran? name args a b k kr) (cdr args))
+    (cond ((c-eqv-ran? name args a b k kr) args)
+          ((c-shown-ran? name args a b k kr)
+           (cons (e-quote (atom (c-keyed (extract (car (c-shown-at a b k kr)) 2) a b k kr) a b 0)
+                          a b k kr)
+                 args))
           (else args))))
 (define c-shown-ran? (->* (string exps int int int int) bool)
   (lambda (name args a b k kr)
     (and (or (and (or (string=? name "display") (string=? name "write"))
                   (= (c-count-exps args) 1))
-             (and (string=? name "%rep-of") (null? args)))
+             (or (and (string=? name "%rep-of") (null? args)) (c-described? name)))
          (not (null? (c-shown-at a b k kr))))))
+;; The standard operations given a description first (`cellular::DESCRIBED`).
+(define c-described? (->* (string) bool)
+  (lambda (n)
+    (case n
+      (("%identity-of" "%eqv?" "%data->bytes" "%bytes->data" "%mapping->file"
+        "%mmap-mapping-file" "%mmap-mapping-store" "%mapping-store-add!"
+        "%mapping-store-merge!" "%mapping-store-commit!")
+       #t)
+      (else #f))))
 ;; The standard operation a call at `a` `b` `k` `kr` of `f` names, as
 ;; `c-standard-name`; or, `(rep-of T)`'s, under its instantiation, where its
 ;; description is noted (`n-shown`).
@@ -424,7 +438,7 @@
       (else y (c-standard-name f e)))))
 (define c-eqv-ran? (->* (string exps int int int int) bool)
   (lambda (name args a b k kr)
-    (and (string=? name "%eqv?") (and (= (c-count-exps args) 3) (> (c-equal-at a b k kr) 0)))))
+    (and (string=? name "%eqv?") (and (= (c-count-exps args) 2) (> (c-equal-at a b k kr) 0)))))
 ;; The same of the call `x`.
 (define c-run-as-of (->* (string exps exp) string)
   (lambda (name args x) (c-run-as name args (exp-start x) (exp-end x) (exp-kth x) (exp-reading x))))

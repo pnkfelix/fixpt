@@ -990,10 +990,11 @@ impl Checker {
     /// polymorphic. `expected` is the type the application should have, when
     /// that is known; it helps solve the operator's binders.
     pub(crate) fn synth_app(&mut self, e: ExpId, fun: ExpId, args: &[ExpId], expected: Option<TyId>) -> R<(TyId, Effect)> {
-        // `(identity-of T)`: its operand `T`'s description, and a write of
-        // each region of a part compared by identity (`keys.rs`).
-        let writes = self.identity_of_call(fun, args)?;
+        // `(identity-of T)`: `T`'s description noted at the call, and a
+        // write of each region of a part compared by identity (`keys.rs`).
+        let (writes, given) = self.identity_of_call(e, fun, args)?;
         let (t, eff) = self.synth_app_split(e, fun, args, expected)?;
+        self.described_inst(e, given);
         // `(rep-of T)`: a `(rep T E)` (`shown.rs`).
         let t = self.rep_of_call(e, fun, args)?.unwrap_or(t);
         let eff = if writes.is_empty() {
@@ -1654,12 +1655,22 @@ impl Checker {
         {
             self.facts.apply_shares.insert(e);
         }
-        // `(eqv? a b)`: its operands' type, as instantiated, described in
-        // its first operand (`keys.rs`).
-        if matches!(self.facts.standard_operator.get(&e), Some(s) if self.interner.name(*s) == "%eqv?")
-            && let ([_, k, ..], [w, ..]) = (&params[..], args)
+        // `(eqv? a b)`: its operands' type, as instantiated, described at
+        // the call (`keys.rs`), whether `%eqv?` is named alone or under a
+        // `proj`: no call of it goes undescribed (`TODO.md` §358).
+        let mut op = fun;
+        while let Exp::Proj { body, .. } | Exp::The { exp: body, .. } = self.arena.exp_at(op) {
+            op = *body;
+        }
+        if let Some(s) = self.standard_ref(op).filter(|s| self.interner.name(*s) == "%eqv?")
+            && let [k, ..] = params[..]
         {
-            self.eqv_keys(e, *w, *k, span)?;
+            self.facts.standard_operator.insert(e, s);
+            // Under a `proj`, instantiated there: so at the call too.
+            if self.record_types && op != fun {
+                self.facts.insts.insert(e, vec![D::Type(k)]);
+            }
+            self.eqv_keys(e, k, span)?;
         }
         // Called in its callee's convention, which the compilers read
         // (`NodeFacts::call_conv`), noted at the operator, which every
