@@ -157,8 +157,7 @@
               (e-if
                (e-app (standard-ref '< a b) (list by (e-int (case-key-at es mid) a b 0 0)) a b 0 0)
                     (case-index by (case-take es mid) mid m bodies els a b)
-                    (case-index by (case-drop es mid) (- n mid) m bodies els a b)
-                    a b 0 0))))))
+                    (case-index by (case-drop es mid) (- n mid) m bodies els a b) a b 0 0))))))
 ;; The body of index `lo`..`hi` that `i` names, by halving.
 (define case-pick (->* (exp exp-list int int int int) exp)
   (lambda (i bodies lo hi a b)
@@ -167,8 +166,7 @@
         (let ((mid (quotient (+ (+ lo hi) 1) 2)))
           (e-if (e-app (standard-ref '< a b) (list i (e-int mid a b 0 0)) a b 0 0)
                 (case-pick i bodies lo (- mid 1) a b)
-                (case-pick i bodies mid hi a b)
-                a b 0 0)))))
+                (case-pick i bodies mid hi a b) a b 0 0)))))
 (define case-body-at (->* (exp-list int) exp)
   (lambda (es i) (if (= i 0) (car es) (case-body-at (cdr es) (- i 1)))))
 ;; Whether a `case`, `xs` its key and clauses, compares its key as it is:
@@ -218,8 +216,7 @@
                 ;; rewrites it).
                 ((keyword? d)
                  (e-app (standard-ref 'symbol->keyword a b)
-                        (list (e-sym (keyword->symbol d) a b 0 0))
-                        a b 0 0))
+                        (list (e-sym (keyword->symbol d) a b 0 0)) a b 0 0))
                 ((symbol? d)
                  (let ((n d))
                    (cond ((symbol=? n sym-true) (e-bool #t a b 0 0))
@@ -243,8 +240,7 @@
                 (let ((param (parse-vparam (nth items 1) a b)))
                   (e-app (e-var '%vlambda a b 0 0)
                          (cons (e-lambda (cons param nil) (parse-body (drop items 2) a b) a b 0 0)
-                               nil)
-                         a b 0 0))))
+                               nil) a b 0 0))))
         ;; Code a running program gives (`docs/research/eval.md`): `(stage m
         ;; E R text (p body …) (why else …))` is `(tagcase ((proj %stage E R)
         ;; m text) (ok p body …) (failed why else …))`, as `parse.rs`.
@@ -264,17 +260,24 @@
                 (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))
                                       a b 0 0)
                                (keep (list (nth items 1))) a b 0 0)
-                       (list (parse-exp (given-form pfail-at items 2 a b)))
-                       a b 0 0)))
+                       (list (parse-exp (given-form pfail-at items 2 a b))) a b 0 0)))
         ;; `(eqv? a b)` (`TODO.md` §322, §358) is `(%eqv? a b)`, as `parse.rs`.
         ((eqv?) (begin (arity items 3 "`(eqv? a b)`" a b)
                        (e-app (e-var '%eqv? a b 0 0)
                               (list (parse-nth items 1) (parse-nth items 2)) a b 0 0)))
-        ;; `(identity-of T)`, `(rep-of T)`: made of `T` where checked (§360), as `parse.rs`.
-        ((identity-of rep-of)
-         (let ((rep? (symbol=? head 'rep-of)))
-           (begin (arity items 2 (if rep? "`(rep-of type)`" "`(identity-of type)`") a b)
-                  (e-materialize (if rep? 'rep 'identity) (nth items 1) a b 0 0))))
+        ;; `(identity-of T)`, `(rep-of T)`: made of `T` where checked (§360), `_` the parsers'
+        ;; own; `(display e)`, `(write e)`: `display/type` given a rep of the type its call
+        ;; tells it; as `parse.rs`.
+        ((identity-of rep-of display write)
+         (let* ((h (symbol->string head)) (p? (or (string=? h "display") (string=? h "write")))
+                (use (string-append "`(" h (if p? " expression)`" " type)`")))
+                (x (begin (arity items 2 use a b) (nth items 1))))
+           (cond (p? (e-app (standard-ref (string->symbol (string-append h "/type")) a b)
+                            (list (e-materialize 'rep (atom '_ a b 0) a b 0 0) (parse-exp x))
+                            a b 0 0))
+                 ((and (syn-symbol? x) (string=? (syn-name x) "_"))
+                  (begin (arity nil 2 use a b) (e-unit a b 0 0)))
+                 (else (e-materialize (if (string=? h "rep-of") 'rep 'identity) x a b 0 0)))))
         ;; A type's description noted at the call (`TODO.md` §358), as `parse.rs`:
         ;; `(data->bytes T x)` is `((proj %data->bytes T) x)`, `(mmap-mapping-file K V p)`
         ;; of two types.
@@ -285,8 +288,7 @@
                   (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))
                                         a b 0 0)
                                  (keep (if (= t 1) (list (nth items 1))
-                                           (list (nth items 1) (nth items 2))))
-                                 a b 0 0)
+                                           (list (nth items 1) (nth items 2)))) a b 0 0)
                          (parse-exps (drop items (+ 1 t))) a b 0 0))))
         ((placing-in)
          (begin (arity items 3 "`(placing-in place expression)`" a b)
@@ -661,8 +663,7 @@
                        (case-index by sorted n m bodies (case-body-at bodies m) a b)
                        (let ((found (case-index by sorted n m nil (e-unit a b 0 0) a b)))
                          (e-let (one-let index found)
-                                (case-pick (e-var index a b 0 0) bodies 0 m a b)
-                                a b 0 0)))))
+                                (case-pick (e-var index a b 0 0) bodies 0 m a b) a b 0 0)))))
         (if (= k 0)
             tree
             (let ((op (if (= k 2) 'string-hash 'symbol-name-hash)))

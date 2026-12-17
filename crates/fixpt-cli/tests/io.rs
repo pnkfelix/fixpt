@@ -307,6 +307,23 @@ fn a_programs_own_display_is_its() {
     }
 }
 
+/// `display` and `write` are forms (`TODO.md` §360): shadowed, the
+/// binding's; called, printing by the operand's type, which the call tells
+/// the rep given `display/type`; named as a value, refused by both
+/// checkers, as `eqv?` is.
+#[test]
+fn display_is_a_form() {
+    for (m, (status, out, err)) in on_every_machine("display-form.fx") {
+        assert_eq!((status, out.as_str(), err.as_str()), (Some(0), "6#<ref 3>\"a\"(b)", ""), "{m}");
+    }
+    let path = format!("{}/../fixpt-fx26/tests/programs/io/display-value.fx", env!("CARGO_MANIFEST_DIR"));
+    for m in MACHINES {
+        let out = output(Command::new(FIXPT).args(["--fx26-machine", m, "eval", &path]).stdin(Stdio::null()));
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && err.contains("4:24: `display` is a form, named only to call it"), "{m}: {err}");
+    }
+}
+
 /// Reps (`TODO.md` §357): `(rep-of T)` a value, printed by through a
 /// polymorphic procedure (`display/type`, `write/type`); a type variable's
 /// `#<?>`; `display/type` given as a value.

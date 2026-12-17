@@ -920,6 +920,14 @@ impl MatKind {
             MatKind::Rep => "rep",
         }
     }
+
+    /// The form a program writes for it.
+    pub fn form(self) -> &'static str {
+        match self {
+            MatKind::Identity => "identity-of",
+            MatKind::Rep => "rep-of",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -975,8 +983,11 @@ pub enum Exp {
     /// as this node of kind `identity` and `rep`. What it is made of, a
     /// constant, is noted at the node (`NodeFacts::shown`), and every
     /// machine runs it as that, `(%identity-of 'd)`; its type, which
-    /// nothing else makes, says what it describes.
-    Materialize { kind: MatKind, ty: TyId },
+    /// nothing else makes, says what it describes. `ty` none where the
+    /// parsers make the node of a form, `(display e)` read as
+    /// `(display/type (%materialize rep _) e)`: its type the one its call
+    /// tells it, as its parameter is instantiated.
+    Materialize { kind: MatKind, ty: Option<TyId> },
     /// The bloblet forms, which are syntax because a field's index must be
     /// known to know its type.
     Bloblet { op: BlobletOp, args: Vec<ExpId> },

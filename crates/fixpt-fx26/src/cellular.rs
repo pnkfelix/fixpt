@@ -2582,11 +2582,10 @@ impl<'a> Compiler<'a> {
             let inst = if own { Vec::new() } else { self.c.facts.insts.get(&x).cloned().unwrap_or_default() };
             let inst = self.eqv_run_inst(x, name).unwrap_or(inst);
             // A value materialized (`TODO.md` §360), run as `%identity-of`
-            // on its datum: said as made, at the node's type.
-            let (name, inst) = match (self.exp_at(x), self.c.facts.types.get(&x)) {
-                (Exp::Materialize { .. }, Some(&t)) => ("%materialize", vec![crate::ast::D::Type(t)]),
-                _ => (name, inst),
-            };
+            // on its datum: said as made, at the type it was made at, its
+            // instantiation (`synth_materialize`), so an `allof`'s body's at
+            // each member's.
+            let name = if matches!(self.exp_at(x), Exp::Materialize { .. }) { "%materialize" } else { name };
             self.ops.push((name.to_string(), inst));
             self.fact_of.insert((true, self.ops.len() - 1), (x, Fact::Insts));
             code.push(Item::Op(self.ops.len() - 1));

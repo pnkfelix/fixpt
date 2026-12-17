@@ -167,6 +167,8 @@
     (form identity-of (desc))
     (form rep-of (desc))
     (form eqv? (expr expr))
+    (form display (expr))
+    (form write (expr))
     (form data->bytes (desc expr))
     (form bytes->data (desc expr))
     (form mapping->file (desc desc expr expr))
@@ -255,7 +257,7 @@
     blobref-variant! placing-in place-of vlambda stage session-check typecase
     reify-type reify-effect reify-region confirm-length confirm-nat convention extend load-input
     quasiquote letregion letfreeze spawn spawn-monitored par race attempt
-    attempt-within pselect acyclic identity-of rep-of eqv?
+    attempt-within pselect acyclic identity-of rep-of eqv? display
     data->bytes bytes->data mapping->file mmap-mapping-file mmap-mapping-store mapping-store-add!
     mapping-store-merge! mapping-store-commit!)))
 

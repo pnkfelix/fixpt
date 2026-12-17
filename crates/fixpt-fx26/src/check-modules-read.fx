@@ -441,7 +441,10 @@
             (x-the t x a b abk abkr)))
         (e-convention (c body a b abk abkr)
           (let* ((cv (k-parse-conv c)) (x (k-resolve-exp body))) (x-convention cv x a b abk abkr)))
-        (e-materialize (k ty a b abk abkr) (x-materialize k (k-parse-type ty) a b abk abkr))
+        ;; `_`, the parsers' own: the type its call tells it (`k-inst-told`), -1 here.
+        (e-materialize (k ty a b abk abkr)
+          (let ((told? (and (syn-symbol? ty) (symbol=? (syn-head ty) '_))))
+            (x-materialize k (if told? -1 (k-parse-type ty)) a b abk abkr)))
         (e-bloblet (op i args got a b abk abkr)
           (x-bloblet op i (k-label-const op args (k-resolve-all args)) a b abk abkr))
         (e-product (fs a b abk abkr) (x-product (k-resolve-fields fs nil a b) a b abk abkr))

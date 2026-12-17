@@ -129,7 +129,8 @@
         (x-the (t0 e a b abk abkr)
           (if (pair? (k-sealed-members t0)) (k-the-sealed e t0 k-synth k-expect)
               (let ((t (k-resolve-selects t0 a b))) (k-sized e (k-te t (k-check e t))))))
-        (x-materialize (kd t a b abk abkr) (k-materialized x kd (k-resolve-selects t a b) a b))
+        (x-materialize (kd t a b abk abkr)          ; `_`'s, -1, told it (`k-made-told`)
+          (k-materialized x kd (if (< t 0) t (k-resolve-selects t a b)) a b))
         (x-convention (c e a b abk abkr)
           (let* ((r (k-synth e)) (t (k-resolve (extract r 1))))
             (tagcase (k-get t)
@@ -468,11 +469,9 @@
   ;; What the arguments are, except the ones that need to be told.
   (k-inst-asked (->* (kxs k-ids int k-binders k-solved k-done) unit)
     (lambda (args params i kinds solved done)
-      (if (null? args)
-          #u
+      (if (null? args) #u
           (begin
-            (if (k-needs-telling? (car args))
-                #u
+            (if (k-needs-telling? (car args)) #u
                 (let ((p (k-subst (car params) (get solved))))
                   (if (not (k-mentions-any-unknown? p kinds solved))
                       (k-bounded-arg (car args) (car params) p kinds solved done i k-check k-synth)
@@ -485,15 +484,16 @@
   ;; as solved so far, and what it turns out to be solves more.
   (k-inst-told (->* (kxs k-ids int k-binders k-solved k-done k-ids) unit)
     (lambda (args params i kinds solved done keep)
-      (if (null? args)
-          #u
+      (if (null? args) #u
           (begin
-            (if (>= (array-ref (extract done 1) i) 0)
-                #u
+            (if (>= (array-ref (extract done 1) i) 0) #u
                 (let* ((arg (car args))
                        (defaulted (k-default-regions kinds solved keep))
                        (p (k-subst (car params) (get solved))))
                   (cond
+                    ((k-told-made? arg)          ; `_`: the type its parameter says (§360)
+                     (k-arg-unified (car params) kinds solved done i
+                                    (k-made-told arg i p kinds solved)))
                     ;; A thunk has no parameters to be told: told nothing, it
                     ;; says what it is, as any argument does.
                     ((and (k-needs-telling? arg) (null? (k-as-subr p)) (k-thunk-lambda? arg))

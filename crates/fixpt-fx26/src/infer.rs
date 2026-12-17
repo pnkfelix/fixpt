@@ -993,7 +993,9 @@ impl Checker {
     /// missing parameter types, or a thunk, whose body may need to know the
     /// result it must produce.
     fn needs_telling(&self, e: ExpId) -> bool {
-        self.unannotated_lambda(e) || matches!(self.arena.exp_at(e), Exp::Lambda { params, .. } if params.is_empty())
+        self.unannotated_lambda(e)
+            || matches!(self.arena.exp_at(e), Exp::Lambda { params, .. } if params.is_empty())
+            || matches!(self.arena.exp_at(e), Exp::Materialize { ty: None, .. })
     }
 
     // ----------------------------------------------------------- application
@@ -1696,15 +1698,6 @@ impl Checker {
             effect = effect.union(&self.argument(*a, i, *p, found)?);
         }
         let mut effect = effect.union(&latent);
-        // `(display e)`, `(write e)`: its operand's type, as instantiated
-        // and its operand checked, described for the compilers, and a read
-        // of each region printing it reads (`shown.rs`).
-        if matches!(self.facts.standard_operator.get(&e), Some(s) if matches!(self.interner.name(*s), "display" | "write"))
-            && let [p] = params[..]
-        {
-            let reads = self.note_shown(e, p, span)?;
-            effect = effect.union(&crate::ast::Effect(reads.into_iter().map(Atom::Read).collect()));
-        }
         if self.may_spin(fun, ft, args) {
             effect.0.insert(Atom::Spin);
         }
@@ -2010,6 +2003,24 @@ impl Checker {
                 ),
             )
         };
+        // A value materialized of the type its parameter's first type
+        // argument is, known by now (`TODO.md` §360): `display`'s rep, of
+        // its operand's type.
+        if let Exp::Materialize { ty: None, .. } = self.arena.exp_at(a) {
+            let t = match self.arena.get(self.arena.resolve(p)).clone() {
+                Ty::Named { args, .. } => match args.first() {
+                    Some(D::Type(t)) if !self.mentions_unknown_type(*t, u) => *t,
+                    _ => return Err(not_known(self, p)),
+                },
+                _ => return Err(not_known(self, p)),
+            };
+            self.told_materialize.insert(a, t);
+            let made = self.synth(a);
+            self.told_materialize.remove(&a);
+            let (t, eff) = made?;
+            self.unify(param, t, u, &mut HashSet::default());
+            return Ok((t, eff));
+        }
         if self.needs_telling(a) {
             // The parameter types must be known; the result helps if it
             // is, and otherwise the body says what it is.

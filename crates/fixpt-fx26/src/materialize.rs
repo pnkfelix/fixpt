@@ -17,10 +17,28 @@ use crate::check::Checker;
 use crate::error::R;
 
 impl Checker {
-    /// `Exp::Materialize` `e` of `kind`, of type `ty` as written.
-    pub(crate) fn synth_materialize(&mut self, e: ExpId, kind: MatKind, ty: TyId) -> R<(TyId, Effect)> {
+    /// `Exp::Materialize` `e` of `kind`, of type `ty` as written, or, of
+    /// none, the one its call tells it (`told_materialize`).
+    pub(crate) fn synth_materialize(&mut self, e: ExpId, kind: MatKind, ty: Option<TyId>) -> R<(TyId, Effect)> {
+        let made = self.materialized(e, kind, ty)?;
+        // The type it was made at, as an operation's instantiation, for the
+        // verifier (`cellular`'s `note_op`): an `allof`'s body's, at each
+        // member (`MemberFacts::insts`).
+        if self.record_types {
+            self.facts.insts.insert(e, vec![D::Type(made.0)]);
+        }
+        Ok(made)
+    }
+
+    fn materialized(&mut self, e: ExpId, kind: MatKind, ty: Option<TyId>) -> R<(TyId, Effect)> {
         let span = self.arena.span_of(e);
-        let t = self.resolve_selects(ty, span)?;
+        let t = match ty {
+            Some(ty) => self.resolve_selects(ty, span)?,
+            None => match self.told_materialize.get(&e) {
+                Some(&t) => t,
+                None => return Err(crate::error::FxError::at(span, format!("what `{}` describes is not known here", kind.form()))),
+            },
+        };
         match kind {
             MatKind::Identity => {
                 let writes = self.identity_desc(e, t, span)?;

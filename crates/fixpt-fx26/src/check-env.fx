@@ -279,7 +279,10 @@
                   (and (>= (string-length n) 19)
                    (string=? (substring n 0 19) "%syscall-available:")))
               "`syscall-available?` takes the name of a syscall declared"
-              (k-cat3 "unbound variable `" n "`"))
+              (if (or (string=? n "display") (string=? n "write") (string=? n "eqv?")) ; Rust's
+                  (k-cat3 "`" n (string-append "` is a form, named only to call it; a `lambda` "
+                                                "whose body calls it is a procedure"))
+                  (k-cat3 "unbound variable `" n "`")))
           (k-cat5 "`" n "` is broken, " (car why) ": define it again to use it")))))
 ;; Whether `at` is the identity `a`, `b`, `k`.
 (define k-at-is? (->* (k-at int int int int) bool)

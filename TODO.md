@@ -12268,7 +12268,11 @@ commits, each through the release suite:
    `(%identity-of 'd)` everywhere, register code included, the verifier
    taking the cell at the node's type (`%materialize`). `%identity-of`
    and `%rep-of` name nothing now (`CLAUDE_CHOICES.md` 197–200).
-2. `display` and `write` as `display/type` on a `rep` node.
+2. Done: `display` and `write` forms, as `eqv?` is, read as
+   `((with #%fx display/type) (%materialize rep _) e)`, `_` told its type
+   as an argument needing telling is (`told_materialize`, `k-made-told`);
+   named as a value refused, the user's choice (a value of either was
+   taken and failed on every machine) (`CLAUDE_CHOICES.md` 201–203).
 3. `eqv?` and the data and mapping file forms, each given an `identity`
    node as an ordinary operand, its type filled in at the call.
 4. The old machinery removed: `DESCRIBED`, `run_as`'s described branch,

@@ -145,7 +145,26 @@
 ;; A value made of type `t` where it is checked, `x`, of kind `kd` (`TODO.md`
 ;; §360): an identity (`k-identity-made`) or a rep. As Rust's `synth_materialize`.
 (define k-materialized (->* (kx symbol int int int) k-te)
-  (lambda (x kd t a b) (if (symbol=? kd 'rep) (k-rep-made x t) (k-identity-made x t a b))))
+  (lambda (x kd t a b)
+    (cond ((< t 0)
+           (k-fail (string-append "what `" (symbol->string kd) "-of` describes is not known here")
+                   a b))
+          ((symbol=? kd 'rep) (k-rep-made x t))
+          (else (k-identity-made x t a b)))))
+;; `x`, argument `i` of a call, `_` (`k-told-made?`): made of the type its parameter
+;; `p`'s first type argument is, solved by now, as Rust's `told_argument`.
+(define k-made-told (->* (kx int int k-binders k-solved) k-te)
+  (lambda (x i p kinds solved)
+    (let ((t (tagcase (k-get (k-resolve p))
+               (ty-named (g ds)
+                 (if (null? ds) -1 (tagcase (car ds) (dt (u) u) (else y -1))))
+               (else y -1))))
+      (tagcase x
+        (x-materialize (kd t0 a b abk abkr)
+          (if (or (< t 0) (k-mentions-unknown-type? t kinds solved))
+              (k-fail-not-known x i p)
+              (k-materialized x kd t a b)))
+        (else y (k-fail-not-known x i p))))))
 ;; `(rep-of T)`, materialized at `x` (`TODO.md` §360), `t` `T`: how values of it
 ;; print, noted at `x` (`n-shown`), which every machine runs it as; its type `(rep T
 ;; E)`, `E` the reads printing through it does. As Rust's `synth_materialize`.

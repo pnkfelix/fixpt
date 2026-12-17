@@ -458,8 +458,12 @@
 
 (define k-unannotated? (->* (kx) bool)
   (lambda (x) (tagcase x (x-lambda (ps body a b abk abkr) (k-some-untyped? ps)) (else y #f))))
-;; A `lambda` missing parameter types, or a thunk: better told than asked.
+;; A `lambda` missing parameter types, or a thunk, or a value materialized of the
+;; type its call tells it (`k-told-made?`): better told than asked.
 (define k-needs-telling? (->* (kx) bool)
   (lambda (x)
     (tagcase x (x-lambda (ps body a b abk abkr) (or (null? ps) (k-some-untyped? ps)))
-             (else y #f)))))))
+             (else y (k-told-made? x)))))
+;; A value materialized of no type written, `_` (`TODO.md` §360): `display`'s rep.
+(define k-told-made? (->* (kx) bool)
+  (lambda (x) (tagcase x (x-materialize (kd t a b abk abkr) (< t 0)) (else y #f)))))))

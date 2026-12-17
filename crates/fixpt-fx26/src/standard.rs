@@ -1053,13 +1053,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("%syscall4", "(poly ((e effect) (a1 type) (a2 type) (a3 type) (a4 type) (t type)) (subr e (string string string a1 a2 a3 a4) t))"),
     ("%syscall5", "(poly ((e effect) (a1 type) (a2 type) (a3 type) (a4 type) (a5 type) (t type)) (subr e (string string string a1 a2 a3 a4 a5) t))"),
     ("%syscall6", "(poly ((e effect) (a1 type) (a2 type) (a3 type) (a4 type) (a5 type) (a6 type) (t type)) (subr e (string string string a1 a2 a3 a4 a5 a6) t))"),
-    // `(display e)` and `(write e)` (`TODO.md` §357): `e` printed on the
-    // standard output by its type where the call is checked, which each
-    // checker describes (`shown.rs`), reading each region printing it
-    // reads; a failed write ends the run. Run as `(display/type d e)` and
-    // `(write/type d e)`, `d` the description, a constant (`cellular::run_as`).
-    ("display", "(poly ((t type)) (subr (io stdout) (t) unit))"),
-    ("write", "(poly ((t type)) (subr (io stdout) (t) unit))"),
+    // `(display e)` and `(write e)` (`TODO.md` §357) are forms, no
+    // operations: `e` printed on the standard output by its type where the
+    // call is checked, read as `(display/type (%materialize rep _) e)`, the
+    // rep made of the type the call tells it (§360), reading each region
+    // printing it reads; a failed write ends the run.
     // A rep (`TODO.md` §357): `(rep-of T)`, a value made of `T` where it
     // is checked (`materialize.rs`, §360), a `(rep T E)`, `E` the reads of
     // `T`'s regions, which nothing else makes. `display/type` and

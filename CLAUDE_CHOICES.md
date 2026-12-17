@@ -1236,8 +1236,10 @@ Decided without asking:
     calls `keys.rs` and `shown.rs`; `k-materialized` the same in FX-26.
 198. **Run as `(%identity-of 'd)` on every machine, register code
     included**, though `%fx26-identity-of` gives its operand as it is: the
-    verifier takes the cell at the node's type (op `%materialize`,
-    `note_op`), and the Rust and FX-26 compilers must make the same code;
+    verifier takes the cell at the type it was made at (op `%materialize`,
+    `note_op`), recorded as the node's instantiation so that an `allof`'s
+    body has each member's (found by `display-allof.fx` in step 2), and
+    the Rust and FX-26 compilers must make the same code;
     a call-out in register code, as the call it replaces was.
 199. **`%identity-of` and `%rep-of` lose their standard types**: with the
     node the only way to make an `(identity T)` or a `(rep T E)`, a
@@ -1250,3 +1252,21 @@ Decided without asking:
 200. **The FX-26 compiler's `c-room` counts the node as a leaf** while
     Rust's `room` gives it no room (its fact): as before for the call it
     replaces, where the two also differed and made the same code.
+201. **`display` and `write` named as a value refused** (the user's
+    choice, asked: "Refuse it"), with "`display` is a form, named only to
+    call it; a `lambda` whose body calls it is a procedure", in both
+    checkers (`top::unbound_says`, `k-unbound`); `eqv?` gets the same
+    words, where it said "unbound variable". Before, a value of either was
+    taken and failed on every machine.
+202. **`(display e)` read as `((with #%fx display/type) (%materialize rep
+    _) e)`**, the standard `display/type` whatever a program binds;
+    `display` joins the keywords (`write` was one, an effect's word) and
+    both are kernel forms of one expression, so a program's own binding
+    shadows the form as `eqv?`'s does. Their standard types gone.
+203. **`_` is a node of no type written, told it as an argument needing
+    telling is**: checked after the call's other arguments, its type the
+    first type argument of its parameter as solved, through
+    `told_materialize` (Rust) and `k-made-told` (FX-26), not by writing the
+    type into the tree, so a body checked again finds `_` again. `(rep-of
+    _)` written by a program refused, in both parsers, so the hole stays
+    the parsers' own.

@@ -123,6 +123,7 @@
             (val k-some-untyped?
                  (subr (maxeff (read @globals) spin (read @t)) (k-typed-params) bool))
             (val k-needs-telling? (subr (maxeff (read @globals) spin (read @t)) (kx) bool))
+            (val k-told-made? (subr (maxeff (read @globals) spin (read @t)) (kx) bool))
             (val k-proj-map
                  (subr (maxeff (alloc @t)
                                (goto @z)

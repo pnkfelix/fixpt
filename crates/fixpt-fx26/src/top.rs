@@ -171,7 +171,7 @@ fn every_field_placed(c: &Checker) {
         // Each read only for an error inside its span: one a check thrown
         // away left is what the same text did. Cleared by `scratch`.
         waits_spun: _,
-        generatives: _, keyed: _, shown_quotes: _, transparent: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
+        generatives: _, keyed: _, shown_quotes: _, told_materialize: _, transparent: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
         certified_nats: _, certified_lengths: _, narrowed: _, path_narrowed: _, closure_depth: _, pending_unions: _,
         checked_call: _, skolems: _, to_end_sizes: _, module_vars: _, module_anchors: _, module_paths: _, anchored_vars: _, path_steps: _, path_members: _, abstract_funs: _, effect_selects: _,
         with_effect_fallback: _, subst_keep: _, select_map: _, param_map: _, member_map: _, size_facts: _, operator_at: _,
@@ -3494,9 +3494,21 @@ pub const KEYWORDS: &[&str] = &[
     "vlambda", "stage", "session-check", "typecase", "reify-type", "reify-effect", "reify-region",
     "confirm-length", "confirm-nat", "convention", "extend", "load-input", "quasiquote", "letregion", "letfreeze",
     "spawn", "spawn-monitored", "par", "race", "attempt", "attempt-within", "pselect", "acyclic",
-    "identity-of", "rep-of", "eqv?", "data->bytes", "bytes->data", "mapping->file", "mmap-mapping-file",
+    "identity-of", "rep-of", "eqv?", "display", "data->bytes", "bytes->data", "mapping->file", "mmap-mapping-file",
     "mmap-mapping-store", "mapping-store-add!", "mapping-store-merge!", "mapping-store-commit!",
 ];
+
+/// What a use of `name`, bound to nothing, says (both checkers': `k-unbound`):
+/// of a form that is no operation (`display`, `write`, `eqv?`: `TODO.md`
+/// §360), how to have a procedure of it.
+pub fn unbound_says(name: &str) -> String {
+    match name {
+        "display" | "write" | "eqv?" => {
+            format!("`{name}` is a form, named only to call it; a `lambda` whose body calls it is a procedure")
+        }
+        _ => format!("unbound variable `{name}`"),
+    }
+}
 
 /// What `fixpt` says of type abbreviation `name`, which a whole program
 /// defines more than once (`Checker::types_defined_again`): a line of

@@ -486,6 +486,9 @@ pub struct Checker {
     /// (`shown.rs`): made once, so that a body checked under each member of
     /// an `allof`, its code facts put back between, notes one quote.
     pub(crate) shown_quotes: HashMap<ExpId, ExpId>,
+    /// Each `Exp::Materialize` of no type written, the type its call tells
+    /// it, while it is checked (`told_argument`, `TODO.md` §360).
+    pub(crate) told_materialize: HashMap<ExpId, TyId>,
     /// The generative types whose insides the definition being checked may
     /// see: its own `up-name` and `down-name`.
     pub(crate) transparent: Vec<u32>,
@@ -1659,6 +1662,7 @@ impl Checker {
             generatives: Vec::new(),
             keyed: HashMap::default(),
             shown_quotes: HashMap::default(),
+            told_materialize: HashMap::default(),
             transparent: Vec::new(),
             inside: Vec::new(),
             conversions: Vec::new(),
@@ -3363,7 +3367,7 @@ impl Checker {
                 Some(t) => Ok((t, self.naming_effect(s, t))),
                 None => match self.broken_why(s) {
                     Some(why) => Err(FxError::at(span, format!("`{}` is broken, {why}: define it again to use it", self.interner.name(s)))),
-                    None => Err(FxError::at(span, format!("unbound variable `{}`", self.interner.name(s)))),
+                    None => Err(FxError::at(span, crate::top::unbound_says(self.interner.name(s)))),
                 },
             },
             Exp::Int(_) => Ok((self.int, Effect::pure())),

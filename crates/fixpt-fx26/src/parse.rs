@@ -2265,7 +2265,11 @@ impl Checker {
                 let [_, t] = items else {
                     return Err(FxError::at(span, usage));
                 };
-                let ty = self.parse_type_syn(t)?;
+                // `_` is the parsers' own, a type a call tells the node.
+                if t.sym().is_some_and(|s| self.interner.name(s) == "_") {
+                    return Err(FxError::at(span, usage));
+                }
+                let ty = Some(self.parse_type_syn(t)?);
                 Ok(self.arena.exp(span, Exp::Materialize { kind, ty }))
             }
             // `(data->bytes T x)` and `(bytes->data T b)`, data of type `T`
@@ -2300,6 +2304,23 @@ impl Checker {
             // `(eqv? a b)`, two values compared as a table of their type
             // compares its keys (`TODO.md` §322): `(%eqv? a b)`, their
             // type's description noted at the call where it is checked.
+            // `(display e)` and `(write e)` (`TODO.md` §357): how values
+            // of `e`'s type print, a rep made where the call tells what
+            // that type is, given to `display/type` (§360). The standard
+            // one, whatever the program names so: `(with #%fx
+            // display/type)`.
+            head @ ("display" | "write") => {
+                let head = head.to_string();
+                let [_, x] = items else {
+                    return Err(FxError::at(span, format!("`({head} expression)`")));
+                };
+                let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
+                let op = Syn::lst(span, vec![sym(self, "with"), sym(self, "#%fx"), sym(self, &format!("{head}/type"))]);
+                let fun = self.parse_exp_syn(&op)?;
+                let rep = self.arena.exp(span, Exp::Materialize { kind: crate::ast::MatKind::Rep, ty: None });
+                let x = self.parse_exp_syn(x)?;
+                Ok(self.arena.exp(span, Exp::App { fun, args: vec![rep, x] }))
+            }
             "eqv?" => {
                 let [_, x, y] = items else {
                     return Err(FxError::at(span, "`(eqv? a b)`"));
