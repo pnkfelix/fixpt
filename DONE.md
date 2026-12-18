@@ -4605,3 +4605,18 @@ recently used, and the table's slots are used again. Under a 30 KB cap,
 nearly every compile is let go again, and the events stay the same: on
 the benchmarks, and on the 75 programs of `control` and `regions`, each
 word compiled at its 20th entry.
+
+Then, the same day, the code runs calls and returns
+(`docs/web.md`, "Calls and returns"). A call of a cellular closure, a
+word's cell, `return` and `exit` do the machine's stack work in code,
+which then goes on in the next word's code by a tail call. It finds that
+code by the word's address, in a table the compiler keeps in memory.
+`helpers.fx` went from 0.97× to 3.06×, `fib.fx` from 1.25× to 3.84×, and
+`lists-region.fx` from 2.82× to 2.21×. All 403 programs gave the same
+events, every word compiled at its first entry.
+
+Found on the way: in V8, a module that imports a table makes each later
+change to that table cost more, for each instance that imported it.
+After 40,000 installs, each 10,000 took 16 s, against 40 ms. So the
+modules import `go` from one small module, which alone imports the
+table.

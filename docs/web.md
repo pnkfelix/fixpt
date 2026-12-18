@@ -65,7 +65,7 @@ in Rust runs. `rs-scheme-vm` and `fx-ast-eval` also work.
 | `crates/fixpt-runtime/src/wasm/tty.rs` | no terminal: the standard input only              |
 | `web/wasi.js`               | WASI preview 1, with `MemFS`, a file system in memory         |
 | `crates/fixpt-native/src/wasm.rs` | cellular words compiled to WebAssembly (`fx-cells-wasmjit`) |
-| `web/fixpt-core.js`         | instantiate the module; its output as events; `jit_install`   |
+| `web/fixpt-core.js`         | instantiate the module; its output as events; `jit_install`, `go` |
 | `web/fixpt-worker.js`       | a session in a worker; the downloads, and IndexedDB           |
 | `web/fixpt.js`              | `Fixpt`: start, `eval`, `restart`, `terminate`                |
 | `web/fx-repl.js`            | `<fx-repl>`                                                   |
@@ -247,19 +247,44 @@ through that table, with no JavaScript in between.
 `fixpt_engine::cellular::CellJit`, whenever it enters a word, returns to
 one, takes a branch back, or has just run a cell that compiled code
 stopped at. Code runs the word's cells from there, on the machine's own
-data stack, and returns before the first cell it does not run. It runs:
+stacks, and returns before the first cell it does not run. It runs:
 - the stack's routines, `lit`, `slot`, `slot!`, `free` and `global`;
 - the fixnum arithmetic and comparisons, `int-` and plain;
 - `car`, `cdr`, `eq`, and `field` of a bloblet with a trailer;
-- `branch` and `0branch`, within the word.
+- `branch` and `0branch`, within the word;
+- `call`, `tailcall`, `tcall` and `ttailcall` of a cellular closure, and a
+  word's cell, which enters that word;
+- `return` and `exit`, to a word above the run's base.
 
-Everything else stops it: calls, returns, allocation, control, runtime
-primitives. So does each of those cells' slow way: a bignum, an
-overflow, a value of the wrong type, a field it cannot check. A cell it
-stops at has not run, so the machine runs it as it always would, and
-traps as it would. The machine stays the oracle. Fuel is spent cell by
-cell as the machine spends it, and the stack's limit is checked at a
-taken branch, as the machine checks it.
+Everything else stops it: allocation, control, runtime primitives, a
+call of anything but a cellular closure (an adapter, a native closure, a
+continuation), a return through a prompt or a mark. So does each of
+those cells' slow way: a bignum, an overflow, a value of the wrong type,
+a field it cannot check. A cell it stops at has not run, so the machine
+runs it as it always would, and traps as it would. The machine stays the
+oracle. Fuel is spent cell by cell as the machine spends it, and the
+stacks' limits are checked at a call and a taken branch, as the machine
+checks them.
+
+**Calls and returns.** A call or a return the code runs does the
+machine's work: it pushes or pops the return entry of four values, moves
+the frame, and slides a tail call's values down. Then the code goes on
+in the code of the word it went to, by a tail call, so WebAssembly's own
+stack does not grow, however deep the program recurses. The tail call is
+through `go(frame, f)`, a function of a module of one instruction that
+`fixpt-core.js` makes, `return_call_indirect` of the table's function
+`f`. Each module imports `go` rather than the table, because V8 makes
+each change to a table cost more for each instance that imported it,
+live or not. Each install cost more as installs went on: 1.8 s per
+10,000 at first, and 16 s per 10,000 at 40,000. Through `go`, it stays
+near 40 ms. It finds that code by the word's address, in a table of 4096
+entries the compiler keeps in memory, the *links*: each entry a word and
+its function. A word not there stops the code, at the word's cell it
+went to. The machine then asks the compiler for that word's code, which
+puts the word in the links, and runs it. The links are emptied when the
+heap's `move_count` changes and when code is let go. The machine gives
+the code room on both stacks, 16 values at first, doubled when code used
+most of it and halved when code used little, up to 4096.
 
 **The code holds no address.** An operand that is a reference, such as a
 `lit` of an object or a global's cell, is read from the word as the code
@@ -274,7 +299,7 @@ direct-mapped array, then a map.
 (`FIXPT_WASM_JIT_AFTER`). Fewer compiles hundreds of the front end's
 words that each run only a few times, costing more than they save. The
 code is entered only where it would run at least four cells, or reach a
-branch, before stopping. Entering costs about what interpreting a few
+branch, a call or a return, before stopping. Entering costs about what interpreting a few
 cells does. Words of more than 4096 cells are not compiled.
 
 **Letting code go.** Code that is not used is let go, and its slot in
@@ -298,21 +323,25 @@ These are the benchmarks of `crates/fixpt-fx26/tests/programs/bench`,
 best of 3 under Node, each an `eval` (its checking and compiling by the
 front end included), with no step limit (`FIXPT_STEP_LIMIT=none`):
 
-| program           | `fx-cells-rsinterp` | `fx-cells-wasmjit` | ratio  |
-| ----------------- | ------------------- | ------------------ | ------ |
-| `captures.fx`     | 184 ms              | 159 ms             | 1.16×  |
-| `closures.fx`     | 1499 ms             | 1118 ms            | 1.34×  |
-| `fib.fx`          | 438 ms              | 351 ms             | 1.25×  |
-| `helpers.fx`      | 2095 ms             | 2154 ms            | 0.97×  |
-| `lists-region.fx` | 1105 ms             | 392 ms             | 2.82×  |
-| `lists.fx`        | 1107 ms             | 722 ms             | 1.53×  |
-| `loop.fx`         | 1539 ms             | 125 ms             | 12.3×  |
-| `tak.fx`          | 188 ms              | 127 ms             | 1.48×  |
+| program           | `fx-cells-rsinterp` | `fx-cells-wasmjit` | ratio  | calls left to the machine |
+| ----------------- | ------------------- | ------------------ | ------ | ------------------------- |
+| `captures.fx`     | 174 ms              | 139 ms             | 1.25×  | 1.16×                     |
+| `closures.fx`     | 1440 ms             | 668 ms             | 2.16×  | 1.34×                     |
+| `fib.fx`          | 475 ms              | 124 ms             | 3.84×  | 1.25×                     |
+| `helpers.fx`      | 2034 ms             | 664 ms             | 3.06×  | 0.97×                     |
+| `lists-region.fx` | 1079 ms             | 488 ms             | 2.21×  | 2.82×                     |
+| `lists.fx`        | 1072 ms             | 468 ms             | 2.29×  | 1.53×                     |
+| `loop.fx`         | 1450 ms             | 135 ms             | 10.7×  | 12.3×                     |
+| `tak.fx`          | 188 ms              | 64 ms              | 2.91×  | 1.48×                     |
 
-Each gave the same events on both machines. A loop inside one word gains
-the most: it runs entirely in compiled code. A program of small
-procedures gains the least. `helpers.fx` averages three cells between a
-call and a return, so it stays on the machine.
+Each gave the same events on both machines. The last column is the ratio
+when calls and returns went back to the machine, as they did at first.
+Compiling them helps the programs of small procedures most: `helpers.fx`
+averages three cells between a call and a return. `lists-region.fx`
+lost some. Its code stops at each allocation, and entering code now
+costs a little more: more of the frame to fill and to read back, and
+room on two stacks rather than one. A loop inside one word still gains
+the most: it runs entirely in compiled code.
 
 The same comparison runs over the test corpora with every word compiled
 at its first entry (`FIXPT_WASM_JIT_AFTER=1`), so that compiled code
@@ -323,20 +352,18 @@ machine. All 403 programs of fourteen corpora (`run`, `regions`,
 same events on both.
 
 In a REPL the difference is small, either way. The first form after a
-start, which loads the front end's code, took 666 ms against 640 ms. A
-small form after it took 8 to 9 ms against 6 to 7 ms: the lookups at each
-call and return cost a little where nothing is hot enough to compile.
-Starting from the image took 0.45 s on both.
+start, which loads the front end's code, took about 615 ms on both. A
+small form after it took 8 to 10 ms against 6 to 8 ms: the lookups at
+each call and return cost a little where nothing is hot enough to
+compile. Starting from the image took 0.45 s on both.
 
 ### Next
 
-- **Calls and returns in compiled code.** This is what the call-heavy
-  programs need. Each call now goes back to the machine. Instead, code
-  would push the return entry itself, find the callee's code through a
-  table in linear memory that the compiler keeps by address, and go there
-  with `return_call_indirect`. Every current browser has that, so
-  WebAssembly's own stack would stay flat. A `return` would pop the entry
-  and go to the caller's code the same way.
+- **Allocation in compiled code.** Code now stops at every `cons` and
+  `closure`, and the machine runs it. A bump allocation in code, with
+  the machine's collection as the slow way, would keep list programs in
+  compiled code. The code would need a safepoint: its locals written
+  back to the stacks, as the machine's are.
 - **Register code.** The fastest machines elsewhere run register code.
   Its registers would become locals. That is a larger compiler.
 - **Continuations stay on the machine.** WebAssembly cannot read its own

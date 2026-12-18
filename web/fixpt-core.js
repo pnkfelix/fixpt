@@ -44,15 +44,42 @@ function lineSplitter(line) {
  * free slot of the table (its index, or -1); `uninstall` takes one out, so
  * that the slot is reused and the module can be collected.
  */
+/**
+ * The module of `go(frame, f)`: `return_call_indirect` of function f of the
+ * table it imports, `env.__indirect_function_table`, of type (i32) -> ().
+ */
+const GO = new Uint8Array([
+  0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+  // types: (i32) -> (), (i32, i32) -> ()
+  0x01, 0x0a, 0x02, 0x60, 0x01, 0x7f, 0x00, 0x60, 0x02, 0x7f, 0x7f, 0x00,
+  // import env.__indirect_function_table, a funcref table of at least 0
+  0x02, 0x23, 0x01, 0x03, 0x65, 0x6e, 0x76, 0x19,
+  ...new TextEncoder().encode('__indirect_function_table'), 0x01, 0x70, 0x00, 0x00,
+  // one function, of type 1, exported as go
+  0x03, 0x02, 0x01, 0x01,
+  0x07, 0x06, 0x01, 0x02, 0x67, 0x6f, 0x00, 0x00,
+  // local.get 0, local.get 1, return_call_indirect type 0 table 0
+  0x0a, 0x0b, 0x01, 0x09, 0x00, 0x20, 0x00, 0x20, 0x01, 0x13, 0x00, 0x00, 0x0b,
+]);
+
 function jitTable(getExports) {
   const free = [];
+  let env, fixpt;
   return {
     install(ptr, len) {
       const x = getExports();
       try {
-        const bytes = new Uint8Array(x.memory.buffer, ptr >>> 0, len >>> 0).slice();
-        const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory: x.memory } });
         const table = x.__indirect_function_table;
+        if (!env) {
+          // `go(frame, f)`: a tail call of the table's function f, which
+          // compiled code goes on through, to other words' code. This one
+          // instance imports the table: V8 makes each change to a table
+          // cost more for each instance that imported it.
+          env = { memory: x.memory };
+          fixpt = { go: new WebAssembly.Instance(new WebAssembly.Module(GO), { env: { __indirect_function_table: table } }).exports.go };
+        }
+        const bytes = new Uint8Array(x.memory.buffer, ptr >>> 0, len >>> 0).slice();
+        const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env, fixpt });
         const i = free.length ? free.pop() : table.grow(1);
         table.set(i, inst.exports.run);
         return i;

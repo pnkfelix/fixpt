@@ -130,9 +130,10 @@ impl Trap {
 /// What a compiler of cells into code this machine calls (`CellJit`) is
 /// given and gives back, by offset: the generated code reads and writes it
 /// (`fixpt_native::wasm`, `docs/web.md`). It runs the cells it can on the
-/// data stack in place, from cell `k` of `word`, and stops before the
-/// first it leaves to this machine, saying where: so a cell it stops at has
-/// not run, and this machine runs it as it would have.
+/// stacks in place, from cell `k` of `word`, and stops before the first it
+/// leaves to this machine, saying where: so a cell it stops at has not run,
+/// and this machine runs it as it would have. A call or a return it runs
+/// changes the word, the frame and the closure, as this machine's would.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct JitFrame {
@@ -152,7 +153,23 @@ pub struct JitFrame {
     pub steps: u64,
     /// The closure running (a Value), or `#f`.
     pub clo: u64,
+    /// The return stack's address, its height, the height it may grow to
+    /// (room made as for the data stack), and the run's base, below which
+    /// a return is this machine's.
+    pub rs: u64,
+    pub rs_len: u64,
+    pub rs_limit: u64,
+    pub rs_base: u64,
+    /// The compiler's: where its code finds the code of a word it calls or
+    /// returns to.
+    pub links: u64,
+    /// Why the code stopped: [`JIT_MISSED`], or 0, before a cell it leaves.
+    pub why: u64,
 }
+
+/// The code stopped at the start of a call or a return it ran, into a word
+/// it found no code for: the machine asks the compiler for that word.
+pub const JIT_MISSED: u64 = 1;
 
 /// A compiler of cells, which this machine asks about the word it is in,
 /// at the cell it is at, each time it enters a word, returns to one, takes
@@ -188,9 +205,12 @@ pub fn set_jit(jit: Option<&'static dyn CellJit>) {
     JIT.with(|j| j.set(jit));
 }
 
-/// The room made on the data stack each time compiled code runs: code
-/// that would push past it leaves, to be given more after the next cell.
+/// The room made on each stack, at least and at most, each time compiled
+/// code runs: code that would push past it leaves, to be given more after
+/// the next cell. The room doubles when code used most of it, as code that
+/// recurses does, and halves when code used little.
 const JIT_ROOM: usize = 16;
+const JIT_ROOM_MAX: usize = 4096;
 
 // ------------------------------------------------------------------ building
 
@@ -486,6 +506,8 @@ pub struct Machine {
     /// Which run this is, for the continuations it takes: 0 unless native
     /// code called it.
     run: u64,
+    /// The room given compiled code on each stack (`JIT_ROOM`).
+    jit_room: usize,
 }
 
 use fixpt_hash::HashMap;
@@ -567,7 +589,7 @@ impl Profile {
 
 impl Default for Machine {
     fn default() -> Machine {
-        Machine { ds: Vec::new(), rs: Vec::new(), rs_floor: 0, steps: 0, fuel: u64::MAX, reserve: 0, profile: None, nested: false, thrown: None, aborted: None, run: 0 }
+        Machine { ds: Vec::new(), rs: Vec::new(), rs_floor: 0, steps: 0, fuel: u64::MAX, reserve: 0, profile: None, nested: false, thrown: None, aborted: None, run: 0, jit_room: JIT_ROOM }
     }
 }
 
@@ -611,8 +633,8 @@ impl Machine {
             if let Some(jit) = jit
                 && (r.cur != jit_last || jit_again)
             {
+                jit_again = self.run_jit(cx.heap(), jit, &mut r, base);
                 jit_last = r.cur;
-                jit_again = self.run_jit(cx.heap(), jit, &mut r);
             }
             // A branch back, in a word with no code yet, counts as entering
             // it: a loop in one word is compiled, and goes on compiled.
@@ -848,36 +870,59 @@ impl Machine {
     }
 
     /// The compiled code of the word running, run from where it is, if it
-    /// has some (`CellJit`): the data stack given room, and taken back to
-    /// what the code left. Whether to ask again after the next cell.
-    fn run_jit(&mut self, heap: &mut Heap, jit: &dyn CellJit, r: &mut Regs) -> bool {
-        if !r.cur.is_bloblet() {
-            return false;
+    /// has some (`CellJit`): the stacks given room, and taken back to what
+    /// the code left. Code that called or returned into a word it had no
+    /// code for has the compiler asked for that word's, here. Whether to
+    /// ask again after the next cell: whether code ran and stopped at it.
+    fn run_jit(&mut self, heap: &mut Heap, jit: &dyn CellJit, r: &mut Regs, base: usize) -> bool {
+        loop {
+            if !r.cur.is_bloblet() {
+                return false;
+            }
+            let code = match jit.find(heap, r.cur, r.k) {
+                Found::Nothing | Found::NotHere => return false,
+                Found::Code(c) => c,
+            };
+            let room = self.jit_room;
+            let (len, rs_len) = (self.ds.len(), self.rs.len());
+            self.ds.resize(len + room, Value::FALSE);
+            self.rs.resize(rs_len + room, Value::FALSE);
+            let mut f = JitFrame {
+                word: r.cur.raw(),
+                ds: self.ds.as_mut_ptr() as usize as u64,
+                len: len as u64,
+                limit: (len + room) as u64,
+                fp: r.fp as u64,
+                k: r.k as u64,
+                fuel: self.fuel,
+                steps: 0,
+                clo: r.clo.raw(),
+                rs: self.rs.as_mut_ptr() as usize as u64,
+                rs_len: rs_len as u64,
+                rs_limit: (rs_len + room) as u64,
+                rs_base: base as u64,
+                links: 0,
+                why: 0,
+            };
+            jit.run(code, &mut f);
+            let (to, rs_to) = (f.len as usize, f.rs_len as usize);
+            debug_assert!(to <= len + room && rs_to <= rs_len + room && rs_to >= base && f.fuel <= self.fuel);
+            self.ds.truncate(to);
+            self.rs.truncate(rs_to);
+            (r.cur, r.k, r.fp, r.clo) = (Value::from_raw(f.word), f.k as usize, f.fp as usize, Value::from_raw(f.clo));
+            self.fuel = f.fuel;
+            self.steps += f.steps;
+            // Near either limit: more room next time; little used, less.
+            let used = to.saturating_sub(len).max(rs_to.saturating_sub(rs_len));
+            if used + 4 >= room {
+                self.jit_room = (room * 2).min(JIT_ROOM_MAX);
+            } else if used < room / 8 {
+                self.jit_room = (room / 2).max(JIT_ROOM);
+            }
+            if f.why != JIT_MISSED {
+                return true;
+            }
         }
-        let code = match jit.find(heap, r.cur, r.k) {
-            Found::Nothing | Found::NotHere => return false,
-            Found::Code(c) => c,
-        };
-        let len = self.ds.len();
-        self.ds.resize(len + JIT_ROOM, Value::FALSE);
-        let mut f = JitFrame {
-            word: r.cur.raw(),
-            ds: self.ds.as_mut_ptr() as usize as u64,
-            len: len as u64,
-            limit: (len + JIT_ROOM) as u64,
-            fp: r.fp as u64,
-            k: r.k as u64,
-            fuel: self.fuel,
-            steps: 0,
-            clo: r.clo.raw(),
-        };
-        jit.run(code, &mut f);
-        debug_assert!(f.len as usize <= len + JIT_ROOM && f.fuel <= self.fuel);
-        self.ds.truncate(f.len as usize);
-        r.k = f.k as usize;
-        self.fuel = f.fuel;
-        self.steps += f.steps;
-        true
     }
 
     fn check_limits(&self) -> Result<(), Trap> {
@@ -1549,7 +1594,7 @@ impl Machine {
     /// return stack's entries oldest first, each `(word, fixnum k, fixnum
     /// frame pointer, closure)` or a marker, as this machine keeps them.
     pub fn from_stacks(ds: Vec<Value>, rs: Vec<Value>) -> Machine {
-        Machine { ds, rs, rs_floor: 0, steps: 0, fuel: u64::MAX, reserve: 0, profile: None, nested: false, thrown: None, aborted: None, run: 0 }
+        Machine { ds, rs, rs_floor: 0, steps: 0, fuel: u64::MAX, reserve: 0, profile: None, nested: false, thrown: None, aborted: None, run: 0, jit_room: JIT_ROOM }
     }
 
     /// The stacks, as `from_stacks` takes them.
