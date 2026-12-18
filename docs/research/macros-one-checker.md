@@ -1,0 +1,154 @@
+# One checker for macros: Herman's signatures as FX-26 types
+
+Step 1 of the plan agreed with the user, 2026-12-17. The goal is "to unify
+the type systems, rather than have two totally different type systems".
+Today a macro's signature is checked by Herman's checker
+(`docs/fx26.md`, "Macros, the prototype"; `docs/research/typed-macros.md`)
+and its expansion by FX-26's.
+
+The plan:
+1. Map every signature construct the tests use to FX-26 types, or to the
+   expander, or name it as needing design. This note.
+2. Build a sealed library of term types in FX-26, and the elaboration of
+   signatures and templates into it, in both front ends.
+3. Shadow mode: both checkers on every macro definition, Herman's
+   deciding, every disagreement reported, until they agree or each
+   difference is decided.
+4. Flip: FX-26's checker decides; Herman's is retired. Procedural macros
+   then get typed transformers over the same library.
+
+The model behind the plan is `models/typed-macros/`: `EMBEDDING.md` for
+what FX-26 can say today, and "Herman and Wand, in FX-26 as it is" for
+the soundness argument.
+
+## The corpus
+
+`models/typed-macros/inventory/`: `python3 inventory.py`, then
+`tally.py`, `rules.py`, `heads.py`, `ellipsis.py`. They read every `.fx`
+test of both crates.
+
+| | count |
+|---|---|
+| test files read | 1866 |
+| macro definitions | 634 |
+| `syntax-rules`, signature written (`macro`, `macro/addressed`, `poly`) | 343 |
+| `syntax-rules`, signature inferred | 179 |
+| procedural (`er-`, `sc-`, `rsc-macro-transformer`) | 60, 24 with a contract |
+| trailmarks, syntax types, aliases | the rest |
+
+Of the `syntax-rules` macros, 459 have one clause and 63 several. 70 use
+an ellipsis in a template, 72 define something, 25 define a macro, and
+24 are recursive. Of those defined with a header saying what to expect,
+254 are in programs expected to run (`;; =>`) and 165 in refusals (`;; !`);
+103 are in tests without one, run by other means. So the shadow mode has
+an oracle on both sides.
+
+An inferred signature is shown only when it is refused, so the 179 are
+counted by their clauses; inference uses a subset of the written
+vocabulary (no literal kinds, no typed holes).
+
+## Signature constructs, and where each goes
+
+Counts are of the 365 written signatures that use each.
+
+| construct | uses | FX-26 | status |
+|---|---|---|---|
+| `expr` | 311 | `(code w)` | direct |
+| `bvar` | 150 | `(binder w w′)` | direct |
+| labels `@`, and `(bind a in b)` | 116, 67 | `b`'s world above `a`'s binder: an index | direct |
+| several levels, `(bind L … in b)` | in the 67 | a chain of worlds, outermost first | direct |
+| `defn`, `(defn x …)` | 85 | `(form w w′)` | direct |
+| a macro defined, `(defn (m (macro …)))` | 25 macros | a macro's binding as a name of the world | **design**, below |
+| ellipsis `...` | 54 (+18 inferred) | lists; with binders, a clause list exporting a rib | direct when passed whole; a map when reshaped (below) |
+| dotted tails `.` | 21 (+19 inferred) | the list's rest, or a recursive shape | direct |
+| `oneof`, `union` | 31 | a choice among shapes (`alt`), as in the model | direct |
+| narrowing by earlier clauses | — | the expander picks the alternative; the variable's type is the members left (a narrower sum) | expander |
+| `mu`, `letrec-shape` | 18 | a family per named shape, indexed by worlds | **design**, below |
+| `export`, `export*` | 9, 5 | what a form's world gains, one level or nested | direct |
+| `trailmark`, a kernel's word `(literal x)` | 17 | a `unit` part; the comparison by binding is the expander's | expander |
+| literal kinds, `atom`, `data` | about 20 | ordinary FX-26 types of the datum | direct |
+| `label`, `id`, `lambda` | 11, 4, 5 | a field name; an identifier; a narrower `code` | direct, small types |
+| `desc`, `dvar` | 26, 16 | `(desc σ w)`, binders of descriptions | direct (the model's sorts) |
+| `many` | 16 | not a type: a count of placements in the template, by the elaborator | elaborator |
+| typed holes `#:type`, `#:effect`, `poly` | 14 | typed code, `(tcode w T E)` | **design**, below |
+| `macro/addressed` (Herman's form) | 25 | the same constructs, addressed by path | as above |
+| `syntax-type` definitions | 7 | `define-type` | direct |
+
+## What templates make
+
+A template makes almost all of FX-26's syntax: `let` (92 clauses),
+`define` (66), `begin` (51), `the` (38), `lambda` (25), `letrec` (16),
+`define-type`, `subr`, `tupleof`, `sumof`, `plambda`, `tagcase`,
+`moduleof`, `define-generative`, `letrena`, contracts' `requires` and
+`ensures`, and `define-syntax` with `syntax-rules` (25). It also makes
+uses of the corpus's own macros (219).
+
+So the library cannot be a hand-written constructor per form. But
+`macros-kernel.fx` already gives every kernel form a signature in
+Herman's notation: 35 named shapes (`formals`, `let-bindings`,
+`let*-clauses`, `letrec-bindings`, …) for 103 forms. **One translation,
+signature to FX-26 type, serves both**:
+- a macro's parameters;
+- the constructor of every kernel form and every macro a template uses.
+
+A template then elaborates to applications of constructors typed by
+their forms' signatures, and FX-26's checker checks it. The kernel's
+signatures are data both expanders already read, so they stay the one
+source of binding structure.
+
+## The design problems, ranked
+
+**1. Recursive shapes, and shapes made from others** (44 macros reshape;
+the kernel's own shapes are recursive). A named shape with an import into
+its tail is a family whose world index changes from one element to the
+next. `formals` is one: each parameter in scope of the ones after.
+Such families are non-regular, so two of them cannot be compared
+structurally (`docs/research/gadts.md`). Two cases:
+- **Passed whole**: a use's part handed to a form whose operand has the
+  same shape (41 of 118 template ellipses). The types are the same family.
+- **Reshaped** (77): mostly projections. From `((x t i) ...)` a template
+  makes `(lambda (x ...) …)` and `(go i ...)`. A projection keeps a
+  family's world indices, so one `map` in the library, written and
+  trusted once, covers it. Zips of two of a pattern's ellipses come as
+  one list already.
+
+What needs deciding: whether a kernel shape and a macro's shape that
+read alike are one family (shapes compared as Herman compares them,
+before they become types), or different families with conversions.
+The first is simpler and keeps Herman's comparison as part of the
+elaborator. The second keeps every comparison in FX-26's checker.
+
+**2. Macros that define macros** (25). A template's `define-syntax` makes
+a macro whose own template is checked at each use of the outer one
+today ("Each use's definitions are checked where it is"). As code, it is
+a definition form whose binding is a macro of a signature: a name in the
+world of that sort, and a staged check. That needs designing before
+step 3 can cover these.
+
+**3. Typed holes** (14) are Layer 3 (`(tcode w T E)`). Today's check of a
+typed template, a hidden FX-26 definition over its holes, is already
+FX-26's checker; the unified form changes what it is given, not who
+checks it. It comes after the untyped core.
+
+**4. `many`, placed once** (16), stays a count the elaborator makes. FX-26
+has no affine types, and it is not part of the Herman–Wand criterion.
+
+**5. Procedural macros** keep their per-use contract until step 4. The 24
+with contracts are the first candidates for typed transformers.
+
+## What step 2 starts with
+
+The translation, signature to type, written once and applied to:
+- the kernel's signatures (`macros-kernel.fx`), all 103 forms; every one
+  must translate, or be named as not yet;
+- then the 365 written signatures of the tests.
+
+Run in shadow mode from the first day: a signature that does not
+translate is reported, not refused, so the counts above become the
+measure of progress. Problems 1 and 2 are decided before their macros
+are counted as covered.
+
+The model covered `expr`, `bvar`, `bind`, `defn`, clause lists,
+descriptions, alternatives and keywords. It did not cover Herman's
+general imports and exports by path, ribcages beyond `let*`'s, or
+families from user shapes. Those are where step 2's design work is.

@@ -1424,3 +1424,9 @@ Decided without asking:
     operands left (no ellipsis inside a pattern yet). An alternative's
     binders are renamed only if it is taken: each attempt reads into a copy
     of the worlds.
+237. **Step 1 of the unification is a note and scripts, not code**
+    (`docs/research/macros-one-checker.md`, `models/typed-macros/inventory/`;
+    the user's "Okay", 2026-12-17), kept on the model's branch until step 2
+    begins on main. Inferred signatures are counted by their clauses, as an
+    accepted one is shown nowhere; adding a switch to show them was not
+    needed for the counts.
