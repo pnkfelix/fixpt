@@ -159,3 +159,18 @@ fn worlds_alike(dir: &str, prefix: &str, wrong: &mut Vec<String>) -> usize {
     }
     said
 }
+
+/// One checker for macros, step 2b: both front ends say each kernel form's
+/// signature, and each definition's, as its constructor's FX-26 type over
+/// worlds alike (`Macros::kernel_worlds`, `macros-templates.fx`'s
+/// `kernel-worlds`); and every one translates.
+#[test]
+fn both_expanders_say_kernel_worlds_alike() {
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let rust = s.fresh(|mut c| compare::rust_kernel_worlds(&mut c));
+    let fx26 = s.own_kernel_worlds().expect("runs");
+    assert_eq!(rust, fx26);
+    assert!(rust.len() > 30, "{rust:?}");
+    let not: Vec<_> = rust.iter().filter(|l| l.contains("not translated")).collect();
+    assert!(not.is_empty(), "{not:?}");
+}

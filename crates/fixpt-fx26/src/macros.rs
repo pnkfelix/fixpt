@@ -1165,6 +1165,42 @@ impl Macros {
         self.k.literals.contains(&n)
     }
 
+    /// One checker for macros, step 2b: each kernel form's signature, and
+    /// each definition's, as the FX-26 type of its constructor over worlds,
+    /// one per member of a signature that is a choice (`name/i`), as step 2a
+    /// says a clause's (`worlds.rs`): its parts are a pattern's variables,
+    /// aligned with the signature. Sorted; or why the kernel is not read.
+    pub fn kernel_worlds(interner: &mut Interner) -> Vec<String> {
+        let mut m = Macros::default();
+        if let Err(e) = m.ensure_kernel(interner) {
+            return vec![format!("kernel: not read: {}", e.message)];
+        }
+        let k = m.k.clone();
+        let mut out = Vec::new();
+        for (made, table) in [(worlds::Made::Expr, &k.forms), (worlds::Made::Defn, &k.definitions)] {
+            for (name, t) in table {
+                let members: Vec<(String, Rc<STy>)> = match &**t {
+                    STy::Union(ms) => ms.iter().enumerate().map(|(i, s)| (format!("{name}/{i}"), s.clone())).collect(),
+                    _ => vec![(name.clone(), t.clone())],
+                };
+                for (n, s) in members {
+                    let text = worlds::pattern_text(&s, interner, &mut 0);
+                    let said = match crate::heap_syn::read_syn_unplaced(&text, interner) {
+                        Ok(p) if p.len() == 1 => match m.pattern_vars(&s, &p[0], matches!(made, worlds::Made::Defn), false, &[], &[], interner) {
+                            Ok((order, pvars, _)) => worlds::clause_worlds(&order, &pvars, made, interner).unwrap_or_else(|e| format!("not translated: {e}")),
+                            Err(e) => format!("not translated: {}", e.message),
+                        },
+                        _ => format!("not translated: no pattern, `{text}`"),
+                    };
+                    let what = if matches!(made, worlds::Made::Defn) { "definition" } else { "form" };
+                    out.push(format!("kernel {what} `{n}`: {said}"));
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
     fn ensure_kernel(&mut self, interner: &mut Interner) -> R<()> {
         if !self.k.forms.is_empty() {
             return Ok(());
@@ -2965,26 +3001,16 @@ impl Macros {
         Ok((poly, sig, defn, desc))
     }
 
-    /// A clause checked against signature `sig` (Herman's rules): its
-    /// pattern fits the signature, each of the pattern's variables is
-    /// placed in the template where the signature says what is in scope
-    /// there, and a reference to a pattern's binder is where no other
-    /// pattern binder may shadow it.
-    #[allow(clippy::too_many_arguments)]
-    fn clause(&self, name: Sym, c: &Syn, sig: &Rc<STy>, defn: bool, desc: bool, poly: &[Syn], lits: &[Sym], earlier: &[Syn], interner: &mut Interner, file: Option<&FileScope>) -> R<Clause> {
-        let usage = "a clause is `((_ . pattern) template)`";
-        let parts = c.list().ok_or_else(|| FxError::at(c.at(), usage))?;
-        let [pattern, template] = &parts[..] else {
-            return Err(FxError::at(c.at(), usage));
-        };
-        let Some((_, pattern)) = split(pattern) else {
-            return Err(FxError::at(pattern.at(), usage));
-        };
+    /// A clause's pattern, aligned with signature `sig`: its variables in
+    /// the order the pattern has them, each's type and declared environment;
+    /// and what a use defines, if its signature says (`defn`).
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn pattern_vars(&self, sig: &Rc<STy>, pattern: &Syn, defn: bool, desc: bool, lits: &[Sym], earlier: &[Syn], interner: &mut Interner) -> R<(Vec<Sym>, HashMap<Sym, PInfo>, Option<(Vec<Atom>, Vec<Sym>)>)> {
         // The pattern, aligned with the signature: each variable's type and
         // declared environment.
         let none = HashMap::default();
         let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: Some((sig, earlier)) };
-        let root = p.align(sig, &pattern, None, Path::ROOT)?;
+        let root = p.align(sig, pattern, None, Path::ROOT)?;
         // A `syntax-rules`' literals, each a name the signature has written
         // as it is, `(literal name)`, where the pattern has it; and no other.
         {
@@ -3028,6 +3054,25 @@ impl Macros {
                 return Err(FxError::at(p.nodes[at].syn.at(), "a macro that makes a description has no typed parts"));
             }
         }
+        Ok((order, pvars, declared))
+    }
+
+    /// A clause checked against signature `sig` (Herman's rules): its
+    /// pattern fits the signature, each of the pattern's variables is
+    /// placed in the template where the signature says what is in scope
+    /// there, and a reference to a pattern's binder is where no other
+    /// pattern binder may shadow it.
+    #[allow(clippy::too_many_arguments)]
+    fn clause(&self, name: Sym, c: &Syn, sig: &Rc<STy>, defn: bool, desc: bool, poly: &[Syn], lits: &[Sym], earlier: &[Syn], interner: &mut Interner, file: Option<&FileScope>) -> R<Clause> {
+        let usage = "a clause is `((_ . pattern) template)`";
+        let parts = c.list().ok_or_else(|| FxError::at(c.at(), usage))?;
+        let [pattern, template] = &parts[..] else {
+            return Err(FxError::at(c.at(), usage));
+        };
+        let Some((_, pattern)) = split(pattern) else {
+            return Err(FxError::at(pattern.at(), usage));
+        };
+        let (order, pvars, declared) = self.pattern_vars(sig, &pattern, defn, desc, lits, earlier, interner)?;
         // One checker for macros, step 2a: the clause's pattern variables as
         // FX-26 types over worlds, reported, never refusing.
         if worlds::reporting() {

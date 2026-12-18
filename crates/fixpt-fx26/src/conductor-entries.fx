@@ -48,6 +48,7 @@
 (define macro-source (extract front-end-entries macro-source))
 (define program-walked (extract front-end-entries program-walked))
 (define program-shaped (extract front-end-entries program-shaped))
+(define kernel-worlds (extract front-end-entries kernel-worlds))
 (define run-checked (extract front-end-entries run-checked))
 (define run-checked-more (extract front-end-entries run-checked-more))
 (define run-program (extract front-end-entries run-program))

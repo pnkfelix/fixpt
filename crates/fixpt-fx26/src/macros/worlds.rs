@@ -164,6 +164,27 @@ pub(crate) fn sty_text(t: &STy, interner: &Interner) -> String {
     }
 }
 
+/// A pattern for a kernel form's signature `t` (step 2b): its pairs, `()`
+/// and words as written, and each other part a pattern variable, `p0`, `p1`,
+/// … in order from `k`, so that the form's constructor has a parameter per
+/// part. Annotations stay in the signature the pattern is aligned with.
+pub(crate) fn pattern_text(t: &STy, interner: &Interner, k: &mut usize) -> String {
+    match t {
+        STy::Pair(a, d) => {
+            let a = pattern_text(a, interner, k);
+            let d = pattern_text(d, interner, k);
+            format!("({a} . {d})")
+        }
+        STy::Import(s, _) | STy::Export(s, _) => pattern_text(s, interner, k),
+        STy::Nil => "()".into(),
+        STy::Literal(s) | STy::Mark(s, _) => interner.name(*s).into(),
+        _ => {
+            *k += 1;
+            format!("p{}", *k - 1)
+        }
+    }
+}
+
 /// A clause's pattern variables, in the order its pattern has them, each
 /// with its FX-26 type over the clause's worlds; and what a use makes. Or
 /// why not, the first reason found.

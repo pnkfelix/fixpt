@@ -914,6 +914,11 @@
                   (if (null? read)
                       (the (listof string acyclic) nil)
                       ((with shapes-module shaped-forms) (car read) (get loaded))))))
+             ;; Each kernel form as its constructor's type over worlds
+             ;; (`macros-templates.fx`): for `tests/macros_both.rs`.
+             (kernel-worlds
+              (lambda ((text string))
+                ((with (with imports-module templates-module) kernel-worlds))))
              (run-checked (with eval-core run-checked))
              (run-checked-more (with eval-core run-checked-more))
              (run-program (with eval-core run-program))

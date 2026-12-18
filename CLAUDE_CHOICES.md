@@ -1450,3 +1450,17 @@ Decided without asking:
     macros both reported, as each may check more or fewer macros before
     its refusal (`main-instance-in-file.fx`: the FX-26 one checks the
     imported file's macros first).
+240. **Step 2b's kernel translation reuses step 2a's whole**: each kernel
+    form's signature (and each definition's) is aligned with a pattern made
+    from it, a pattern variable `p0`, `p1`, … at each part that is not a
+    pair, `()` or a word, and said as a clause's pattern variables are
+    (`Macros::kernel_worlds`, `macros-templates.fx`'s `kernel-worlds`).
+    A signature that is a choice gives one constructor per member,
+    `name/i`, as the model's alternatives were. The pattern half of
+    `Macros::clause` became `pattern_vars`, which both share; the FX-26
+    front end already had `pattern-vars`. Its twin lives in
+    `macros-templates.fx`, the first file above `macros.fx` with room. A
+    front-end entry, `kernel-worlds`, lets `macros_both.rs` compare the two
+    front ends. All 37 translate. A definition's result is still `(form w0
+    w0)`, which does not say what it binds: raised with the user as a
+    design question, not decided here.

@@ -9,6 +9,12 @@ use crate::top::Top;
 use fixpt_heap::Value;
 use fixpt_read::FileId;
 
+/// One checker for macros, step 2b: the kernel's forms as constructors over
+/// worlds, as the Rust expander says them (`Macros::kernel_worlds`).
+pub fn rust_kernel_worlds(c: &mut Checker) -> Vec<String> {
+    c.syn(|c| crate::macros::Macros::kernel_worlds(&mut c.interner))
+}
+
 /// What the Rust checker makes of `text`, as the FX-26 one says it (see
 /// [`Checked26`]); under redefinition, each form with what it runs again.
 pub fn check_with_rust_checker(c: &mut Checker, text: &str) -> Checked26 {

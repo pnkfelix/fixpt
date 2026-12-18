@@ -3890,7 +3890,7 @@ impl Fx26Session {
 
     /// The front end's entry points the Rust side calls by name
     /// (`READER_PREFIX`), each rebound by [`Self::front_end_as_register_code`].
-    pub const FRONT_ENTRIES: [&'static str; 75] = [
+    pub const FRONT_ENTRIES: [&'static str; 76] = [
         "read-text-at", "stale-fasl-answer", "stale-fasl-policy!", "check-program", "check-more", "checked-tops", "checked-extracts", "checked-effects", "check-conv-native!", "checked-withs!", "checked-reshapes!",
         "check-globals-effects!", "check-defer-reruns!", "check-hold-breaks!", "check-break!", "check-lines!", "parse-program", "loaded-files!", "includes-given!", "standard-names!", "check-macro-uses!", "keys-mirrored!", "expansions-made", "macro-source", "run-checked", "run-checked-more", "compile-program", "compile-checked", "compile-registers!", "compile-conv-native!",
         "compile-global-cell", "compile-new-global", "compile-adopt-globals!", "compile-adopt-broken?", "compile-name-word!", "compile-defining!", "compile-keep-global!", "compile-note-inline!", "compile-note-loaded!", "compile-forget-globals!", "native-assemble", "eval-session!", "eval-session-sync!",
@@ -3898,7 +3898,7 @@ impl Fx26Session {
         "native-assemble-x64", "native-assemble-x64-regs", "native-adapter-x64", "native-compile-x64-proc",
         "checked-reps", "checked-reps-again", "check-more-typed", "import-types", "check-text-typed",
         "native-assemble-arm64-regs", "native-adapter-arm64",
-        "native-compile-arm64-proc", "program-walked", "program-shaped", "check-global-shapes!",
+        "native-compile-arm64-proc", "program-walked", "program-shaped", "kernel-worlds", "check-global-shapes!",
         // The eager reader's (`crate::eager`), run compiled with the rest.
         "eager-start-fx26", "eager-feed", "eager-feed-string", "eager-status", "eager-state-kind", "eager-state-position",
         "eager-state-message", "eager-state-data", "eager-context", "eager-hole-closers", "eager-state-syntax",
@@ -4723,6 +4723,13 @@ fn names_its_word(c: &Checker, mut x: crate::ast::ExpId) -> bool {
         crate::syn::set_load_base(None);
         supplied?;
         self.own_strings_of("program-shaped", text)
+    }
+
+    /// One checker for macros, step 2b: the kernel's forms as constructors
+    /// over worlds, as the FX-26 expander says them (`macros-templates.fx`'s
+    /// `kernel-worlds`), for holding them to the Rust one's.
+    pub fn own_kernel_worlds(&mut self) -> R<Vec<String>> {
+        self.own_strings_of("kernel-worlds", "")
     }
 
     /// What FX-26 global `entry` makes of `text`: a list of strings.

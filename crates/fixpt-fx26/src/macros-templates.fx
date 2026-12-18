@@ -14,11 +14,16 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-symbol syn-name len nth mk-list mk-symbol
-        (type syns-a) (effect parses))
-(import types-module fail-at split (type fails))
+        parse-tag p-ok p-err (type syns-a presult) (effect parses))
+(import types-module fail-at split datum->syn kernel-sigs kernel-definitions s-pair s-import
+        s-export s-nil s-literal s-mark s-union (type fails sty stys named))
+(define nodes-module (with align-module nodes-module))
+(import nodes-module earlier-saved earlier-begin! earlier-restore! sorted-strings (type strings))
+(define worlds-module (with align-module worlds-module))
+(import worlds-module clause-worlds)
 (import align-module defined macro-of pvar-of atm-var lv-rib
         (type macro clause clauses pvars levels atms))
-(import macros-module transcribe checking list-at bound-of def-env! (type binds))
+(import macros-module transcribe checking list-at bound-of def-env! pattern-vars (type binds))
 (define fresh-module (with macros-module fresh-module))
 (import fresh-module fresh-tag)
 
@@ -225,3 +230,73 @@
 (define scope-calls (->* (scope-vars binds) syns-a)
   (lambda (vs bs)
     (if (null? vs) nil (append (bound-of (extract (car vs) 1) bs) (scope-calls (cdr vs) bs)))))
+
+;;; ------------------------------------------------------------ one checker, step 2b
+
+;; Each kernel form's signature, and each definition's, as the FX-26 type of its constructor over
+;; worlds, as `Macros::kernel_worlds` says them, the same text: one per member of a signature that
+;; is a choice (`name/i`); its parts a pattern's variables (`kernel-pattern`), aligned with the
+;; signature as a clause's are (`pattern-vars`), and said as step 2a says a clause's
+;; (`macros-worlds.fx`). Sorted.
+(define kernel-worlds (->* () strings)
+  (lambda ()
+    (sorted-strings
+     (append (kernel-said "form" (kernel-members (kernel-sigs pfail-kernel)) 0)
+             (kernel-said "definition" (kernel-members (kernel-definitions pfail-kernel)) 1))
+     nil)))
+(define pfail-kernel (->* (string int int) void)
+  (lambda (message a b) (abort-current-continuation parse-tag (p-err message a b))))
+(define-type members (listof (tupleof string sty) acyclic))
+;; Signatures `ns`, each by its name, as their members, each named.
+(define kernel-members (->* (named) members)
+  (lambda (ns)
+    (if (null? ns)
+        nil
+        (let ((n (symbol->string (extract (car ns) 1))) (t (extract (car ns) 2)))
+          (append (tagcase t (s-union (ms) (members-of n ms 0 nil)) (else y (list (tuple n t))))
+                  (kernel-members (cdr ns)))))))
+(define members-of (->* (string stys int members) members)
+  (lambda (n ms i out)
+    (if (null? ms)
+        (reverse out)
+        (members-of n (cdr ms) (+ i 1)
+                    (cons (tuple (string-append n "/" (int->string i)) (car ms)) out)))))
+;; Each member said, `kernel W `n`: T`, of what a use makes (`defn`).
+(define kernel-said (->* (string members int) strings)
+  (lambda (what ms defn)
+    (if (null? ms)
+        nil
+        (cons (string-append "kernel " what " `" (extract (car ms) 1) "`: "
+                             (kernel-world (extract (car ms) 2) defn))
+              (kernel-said what (cdr ms) defn)))))
+(define kernel-out (ref string rs) (new ""))
+(define kernel-world (->* (sty int) string)
+  (lambda (t defn)
+    (let ((saved (earlier-saved)))
+      (begin
+        (set kernel-count 0)
+        (earlier-begin! t)
+        (tagcase (prompt parse-tag
+                         (let ((pv (pattern-vars pfail-kernel t (kernel-pattern t) defn nil)))
+                           (begin (set kernel-out (clause-worlds (extract pv 1) defn)) (p-ok nil)))
+                         (lambda ((r presult)) r))
+          (p-err (why a b) (begin (earlier-restore! saved) (string-append "not translated: " why)))
+          (else y (begin (earlier-restore! saved) (get kernel-out))))))))
+;; A pattern for signature `t`, as `worlds.rs`'s `pattern_text` writes one: its pairs, `()` and
+;; words as written, each other part a pattern variable, `p0`, `p1`, … in order.
+(define kernel-count (ref int rs) (new 0))
+(define kernel-pattern (->* (sty) syn) (lambda (t) (datum->syn (kernel-datum t))))
+(define kernel-datum (->* (sty) datum)
+  (lambda (t)
+    (tagcase t
+      (s-pair (a d)
+        (let* ((x (kernel-datum a)) (y (kernel-datum d)))
+          (datum-dotted (the (listof datum acyclic) (list x)) y)))
+      (s-import (s b) (kernel-datum s))
+      (s-export (s b) (kernel-datum s))
+      (s-nil () (the datum (the (listof datum acyclic) nil)))
+      (s-literal (s) (the datum s))
+      (s-mark (s k) (the datum s))
+      (else y (let ((k (get kernel-count)))
+                (begin (set kernel-count (+ k 1))
+                       (the datum (string->symbol (string-append "p" (int->string k))))))))))
