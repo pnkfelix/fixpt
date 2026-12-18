@@ -1333,3 +1333,21 @@ Decided without asking:
     (the user's "keep track of the GADT characteristics", 2026-12-17), each
     against `docs/research/gadts.md`'s decisions: met, or expected and not
     yet met.
+217. **Layer 3 names a description variable by the world its binder made**,
+    `(tvar W)`, not by the binder (a term): types then never name terms, and
+    a region's escape is a world's, checked as a description's scoping. It
+    relies on one binder per world, which the model's sources of binders
+    give (a use's are distinct by `macro-shape`; `fresh` and `rib-case` make
+    new worlds); the random draws found no counterexample.
+218. **One set of code constructors for Layers 2 and 3**: each gives
+    `(tcode W D E)` when its parts are typed and agree, else `(code W)`, and
+    `(tcode W D E)` ≤ `(code W)`. Separate typed constructors were the
+    alternative; this keeps every Layer 2 template meaning what it did.
+219. **A typed value binder refuses, not falls back**: bound to code of
+    another type, or to untyped code, it is a refusal, since every reference
+    to it promises its type.
+220. **Layer 3 leaves forms, clause lists and operand checking at the use
+    for later**: `c-define`, `c-seq`, `c-block` give Layer 2's types (the
+    over-strict `(c-op + 0 (c-seq 0 0))` is recorded), and the expander
+    erases description parameters (instantiating them with `int`) and checks
+    the expansion, not the operands.

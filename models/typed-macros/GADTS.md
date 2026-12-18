@@ -70,20 +70,52 @@ refinement on `σ` was needed.
   alone, phantom indices with sealed constructors would do (E7 explains
   why they are then transparent unless nominal, G1).
 
+**7. An index that is itself scoped syntax** (Layer 3). Code is
+`(tcode W D E)`: of world `W`, of object type `D`, of effect at most `E`.
+`D` is type-level data: `int`, `(box R D)`, `(-> (D) E D)`,
+`(dall W D)`, and variables named by the world their binder made,
+`(tvar W)`. It has a binder (`dall`), and it is scoped: `D` must name only
+`W`'s worlds. A region's escape is then a world's (`scratch3-escapes` is
+refused at its definition, where at Layer 2 each use failed).
+- Built in: grammar `D`, `wf-desc?`, `desc-in?`.
+- Plan: nothing. Indices in G4 are types. Here an index is a term of a
+  datatype with binders, promoted to the type level, whose scoping is
+  checked as the index's well-formedness.
+
+**8. A kind indexed by an index.** A signature is polymorphic in an
+operand's type with `(all (τ (dty s)) …)`: τ ranges over descriptions of
+`s`'s names. The kind names a world bound before it, and is weakened
+along inclusion (a `(dty s)` is usable in `s1`).
+- Built in: kind `(dty W)`.
+- Plan: nothing; FX-26's kinds are not indexed.
+
+**9. Functions on indices.** The result's index is computed from the
+operands': `c-inst` substitutes a description for a variable,
+`D[w := A]`, and every constructor joins effects. Matching such a result
+against a signature needs the computation done at the type level.
+- Built in: `subst-desc`, `join-eff`, in the rules.
+- Plan: nothing. In GHC terms, these are type families.
+
+**10. An index forgotten is an existential.** Layer 2's `(code W)` is
+Layer 3's `(tcode W D E)` with `D` and `E` hidden, `∃D E. (tcode W D E)`.
+The model makes it a subtype, and each constructor falls back to it when
+its typed parts disagree. So Layer 2 and Layer 3 are one term type, not
+two.
+- Built in: `sub?`, and each rule's fallback.
+- Plan: G4's existentials would give the packing; the implicit subtyping
+  is the model's.
+
 ## Expected, not met yet
 
-**7. Refinement on the sort.** A template that takes a description apart,
+**11. Refinement on taking typed code apart.** A template that inspects
+an operand, for instance to fold `(+ 1 2)`, learns `D = int` in `c-op`'s
+arm. That is the plan's E1, the typed evaluator, with a world as well.
+Typed code in the model is only built, never taken apart, because
+operands are opaque `quoted` terms. This is where entry 1's refinement
+meets entry 7's index, and it is what Layer 3 for inspecting macros needs,
+as the request says.
+
+**12. Refinement on the sort.** A template that takes a description apart,
 for instance to print a record's fields by their types, would learn
 `σ = ty` in `d-box`'s arm. That is entry 1 over a closed kind, which is
 easier than over types.
-
-**8. An index that is itself scoped syntax.** Layer 3 is code indexed by
-its type as well, `(code W D)`, where `D` names variables of `W`. A
-template wrapping `letregion` returns code whose type must not name the
-region it bound. With `D` a description of a world, that is the check
-`fresh` already makes, that a world may not escape. Then the region
-escape that Layer 2 finds only in the expansion (`scratch-escapes` in
-`examples.rkt`) would be found at the definition. The index is no longer
-a type or an abstract world, but a type-level term with binders in it.
-The plan has nothing on this, and it is the case most likely to force the
-issue.

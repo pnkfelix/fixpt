@@ -45,6 +45,16 @@
 ;;    region, an effect) whose free names are W's.  A template can bind
 ;;    them in what it makes: `c-Λ`, `c-letregion`, and `c-λ`'s annotation.
 ;;
+;; 6. Layer 3: code that knows its type.  `(tcode W D E)` is code of world
+;;    W whose object type is the description D, of effect at most E.  A
+;;    description names a type, region or effect variable by the world its
+;;    binder made, `(tvar W)`, `(rvar W)`, `(evar W)`, so a type never names
+;;    a term, and a region's escape is a world's.  A value's binder may say
+;;    its type, `(binder (val D) W1 W2)`.  Each code constructor makes typed
+;;    code when its parts are typed and agree, else code of Layer 2:
+;;    `(tcode W D E)` is a `(code W)`.  A signature is polymorphic in an
+;;    operand's type by `(all (τ (dty W)) ...)`, a description of W's names.
+;;
 ;; The same judgment, `types`, checks a transformer at its definition and
 ;; the program its uses expand to.
 
@@ -71,11 +81,15 @@
   (n ::= integer)
   (b ::= boolean)
   (op ::= + <)
-  (κ ::= type world region effect)
-  (σ ::= val ty rgn eff)
-  (A ::= T W ρ E)
+  (κ ::= type world region effect (dty W))
+  (σ ::= val ty rgn eff (val D))
+  (A ::= T W ρ E D)
   (T ::= int bool unit x (-> (T ...) E T) (all (x κ) T) (box ρ T)
-     (code W) (form W W) (binder σ W W) (rib W W W) (tele W W) (desc σ W))
+     (code W) (form W W) (binder σ W W) (rib W W W) (tele W W) (desc σ W)
+     (tcode W D D) (tdesc D))
+  ;; Descriptions at the type level: Layer 3's index.
+  (D ::= int bool unit heap pure io (tvar W) (rvar W) (evar W)
+     (box D D) (-> (D ...) D D) (dall W D) x)
   (W ::= x empty)
   (ρ ::= x heap)
   (E ::= pure io x)
@@ -102,7 +116,7 @@
     ['() 'pure]
     [(list e) e]
     [_ 'io]))
-(define (sub-eff? e1 e2) (or (eq? e1 e2) (eq? e1 'pure) (eq? e2 'io)))
+(define (sub-eff? e1 e2) (or (equal? e1 e2) (eq? e1 'pure) (eq? e2 'io)))
 
 ;; A description's sort, as the kind of what it names.
 (define (sort-kind σ) (match σ ['ty 'type] ['rgn 'region] ['eff 'effect] [_ #f]))
@@ -133,11 +147,101 @@
 
 ;; Code's world, a `(form W W)` read as code of W.
 (define (code-world T)
-  (match T [`(code ,w) w] [`(form ,w ,w) w] [_ #f]))
-(define (desc-world σ T)
-  (match T [`(desc ,(== σ) ,w) w] [_ #f]))
+  (match T [`(code ,w) w] [`(tcode ,w ,_ ,_) w] [`(form ,w ,w) w] [_ #f]))
 (define (as-form T)
-  (match T [`(code ,w) `(form ,w ,w)] [`(form ,a ,b) T] [_ #f]))
+  (match T [`(code ,w) `(form ,w ,w)] [`(tcode ,w ,_ ,_) `(form ,w ,w)] [`(form ,a ,b) T] [_ #f]))
+
+;; ---- Layer 3's descriptions
+
+(define (tcode-parts T) (match T [`(tcode ,w ,d ,e) (list w d e)] [_ #f]))
+
+(define (desc-sort D)
+  (match D
+    [(or 'heap `(rvar ,_)) 'rgn]
+    [(or 'pure 'io `(evar ,_)) 'eff]
+    [_ 'ty]))
+
+;; The worlds a description names: its variables' binders' and its
+;; description variables' kinds'.
+(define (desc-worlds Γ D)
+  (match D
+    [`(,(or 'tvar 'rvar 'evar) ,w) (list w)]
+    [`(dall ,w ,B) (remove* (list w) (desc-worlds Γ B))]
+    [(? symbol? x) (match (lookup-kind Γ x) [`(dty ,w) (list w)] [_ '()])]
+    [(? list?) (append-map (λ (d) (desc-worlds Γ d)) D)]
+    [_ '()]))
+(define (desc-in? Γ D W) (andmap (λ (w) (incl? Γ w W)) (desc-worlds Γ D)))
+
+;; W made by a binder of sort σ (#f: of a description's sort) in Γ.
+(define (made-by? Γ σ w)
+  (for/or ([g Γ])
+    (match g
+      [`(,_ : (binder ,s ,_ ,(== w))) (if σ (equal? s σ) (and (memq s '(ty rgn eff)) #t))]
+      [_ #f])))
+
+(define (wf-desc? Γ D)
+  (define (of? d σ) (and (wf-desc? Γ d) (eq? (desc-sort d) σ)))
+  (match D
+    [(or 'int 'bool 'unit 'heap 'pure 'io) #t]
+    [`(tvar ,w) (made-by? Γ 'ty w)]
+    [`(rvar ,w) (made-by? Γ 'rgn w)]
+    [`(evar ,w) (made-by? Γ 'eff w)]
+    [`(box ,r ,t) (and (of? r 'rgn) (of? t 'ty))]
+    [`(-> ,As ,e ,r) (and (andmap (λ (a) (of? a 'ty)) As) (of? e 'eff) (of? r 'ty))]
+    [`(dall ,w ,B) (and (made-by? Γ #f w) (of? B 'ty))]
+    [(? symbol? x) (match (lookup-kind Γ x) [`(dty ,_) #t] [_ #f])]
+    [_ #f]))
+
+;; Typed code if its type and effect are of W's names, else code of W.
+(define (typed-result Γ W D E)
+  (if (and (desc-in? Γ D W) (desc-in? Γ E W)) `(tcode ,W ,D ,E) `(code ,W)))
+
+;; A description of sort σ: the least world of its names.
+(define (desc-world Γ σ T)
+  (match T
+    [`(desc ,(== σ) ,w) w]
+    [`(tdesc ,d) (and (eq? (desc-sort d) σ) (join-worlds Γ (desc-worlds Γ d)))]
+    [_ #f]))
+
+;; A value's binder bound to code of type T: an untyped binder takes any;
+;; a typed one, code of its type only.
+(define (binder-takes? σ T)
+  (match σ
+    ['val #t]
+    [`(val ,d) (match T [`(tcode ,_ ,d2 ,_) (equal? d d2)] [_ #f])]
+    [_ #f]))
+(define (val-sort? σ) (match σ ['val #t] [`(val ,_) #t] [_ #f]))
+
+;; Replacing a description variable (the one `w`'s binder made).
+(define (subst-desc D w A)
+  (match D
+    [`(,(or 'tvar 'rvar 'evar) ,(== w)) A]
+    [(? list?) (map (λ (d) (subst-desc d w A)) D)]
+    [_ D]))
+
+;; Code made of typed parts, typed when they agree: an application, an
+;; `if`, an operator.
+(define (app-type Γ Ts)
+  (define W (join-worlds Γ (map code-world Ts)))
+  (and W
+       (match (map tcode-parts Ts)
+         [(list (list _ `(-> ,As ,El ,R) Ef) (list _ Ds Es) ...)
+          #:when (equal? As Ds)
+          (typed-result Γ W R (apply join-eff El Ef Es))]
+         [_ `(code ,W)])))
+(define (if-type Γ Ts)
+  (define W (join-worlds Γ (map code-world Ts)))
+  (and W
+       (match (map tcode-parts Ts)
+         [(list (list _ 'bool E1) (list _ D E2) (list _ D E3)) (typed-result Γ W D (join-eff E1 E2 E3))]
+         [_ `(code ,W)])))
+(define (op-type Γ op Ts)
+  (define W (join-worlds Γ (map code-world Ts)))
+  (and W
+       (match (map tcode-parts Ts)
+         [(list (list _ 'int E1) (list _ 'int E2))
+          `(tcode ,W ,(if (eq? op '+) 'int 'bool) ,(join-eff E1 E2))]
+         [_ `(code ,W)])))
 
 ;; The least world including several, if they are ordered.
 (define (join-worlds Γ ws)
@@ -186,8 +290,19 @@
   (match T
     [(or 'int 'bool 'unit) #t]
     [(? symbol?) (eq? (lookup-kind Γ T) 'type)]
-    [`(-> ,Ts ,E ,R) (and (andmap (λ (t) (wf-type? Γ t)) Ts) (wf-eff? Γ E) (wf-type? Γ R))]
+    ;; A transformer's binder parameters are facts for its other types.
+    [`(-> ,Ts ,E ,R)
+     (let ([Γ (append Γ (params-as-facts Ts))])
+       (and (andmap (λ (t) (wf-type? Γ t)) Ts) (wf-eff? Γ E) (wf-type? Γ R)))]
+    [`(all (,x (dty ,w)) ,B)
+     (and (not (bound? Γ x)) (wf-world? Γ w) (wf-type? (append Γ `((,x :: (dty ,w)))) B))]
     [`(all (,x ,k) ,B) (and (not (bound? Γ x)) (wf-type? (append Γ `((,x :: ,k))) B))]
+    [`(tcode ,w ,d ,e)
+     (and (wf-world? Γ w) (wf-desc? Γ d) (eq? (desc-sort d) 'ty) (wf-desc? Γ e)
+          (eq? (desc-sort e) 'eff) (desc-in? Γ d w) (desc-in? Γ e w))]
+    [`(tdesc ,d) (wf-desc? Γ d)]
+    [`(binder (val ,d) ,a ,b)
+     (and (wf-world? Γ a) (wf-world? Γ b) (wf-desc? Γ d) (eq? (desc-sort d) 'ty) (desc-in? Γ d a))]
     [`(box ,ρ ,T) (and (wf-region? Γ ρ) (wf-type? Γ T))]
     [`(binder ,(or 'val 'ty 'rgn 'eff) ,a ,b) (and (wf-world? Γ a) (wf-world? Γ b))]
     [`(desc ,(or 'ty 'rgn 'eff) ,w) (wf-world? Γ w)]
@@ -196,8 +311,14 @@
 (define (wf-world? Γ w) (or (eq? w 'empty) (eq? (lookup-kind Γ w) 'world)))
 (define (wf-region? Γ ρ) (or (eq? ρ 'heap) (eq? (lookup-kind Γ ρ) 'region)))
 (define (wf-eff? Γ E) (or (and (memq E '(pure io)) #t) (eq? (lookup-kind Γ E) 'effect)))
+(define param-count 0)
+(define (params-as-facts Ts)
+  (for/list ([T Ts] #:when (and (pair? T) (memq (car T) '(binder rib tele))))
+    (set! param-count (add1 param-count))
+    (list (string->symbol (format "%param~a" param-count)) ': T)))
 (define (wf-arg? Γ A k)
   (match k
+    [`(dty ,w) (and (wf-desc? Γ A) (eq? (desc-sort A) 'ty) (desc-in? Γ A w))]
     ['world (wf-world? Γ A)]
     ['region (wf-region? Γ A)]
     ['effect (wf-eff? Γ A)]
@@ -217,13 +338,18 @@
     [(_ _) #:when (equal? S T) #t]
     [(`(code ,a) `(code ,b)) (incl? Γ a b)]
     [(`(desc ,σ ,a) `(desc ,σ ,b)) (incl? Γ a b)]
+    [(`(tcode ,a ,d ,e1) `(tcode ,b ,d ,e2)) (and (incl? Γ a b) (sub-eff? e1 e2))]
+    [(`(tcode ,a ,_ ,_) `(code ,b)) (incl? Γ a b)]
+    [(`(tcode ,a ,_ ,_) `(form ,b ,b)) (incl? Γ a b)]
+    [(`(tdesc ,d) `(desc ,σ ,w)) (and (eq? (desc-sort d) σ) (desc-in? Γ d w))]
+    [(`(binder (val ,_) ,a ,b) `(binder val ,a ,b)) #t]
     ;; Forms that define nothing are an expression.
     [(`(form ,a ,a) `(code ,b)) (incl? Γ a b)]
     [(`(-> ,As ,e1 ,R1) `(-> ,Bs ,e2 ,R2))
      (and (= (length As) (length Bs))
           (andmap (λ (a b) (sub? Γ b a)) As Bs)
           (sub-eff? e1 e2)
-          (sub? Γ R1 R2))]
+          (sub? (append Γ (params-as-facts Bs)) R1 R2))]
     [(`(all (,x ,k) ,B1) `(all (,y ,k) ,B2))
      (sub? (append Γ `((,x :: ,k))) B1 (if (eq? x y) B2 (subst B2 y x)))]
     [(_ _) #f]))
@@ -255,7 +381,8 @@
 
   ;; A λ's body is a block: what it defines stays in it.  It may bind only
   ;; the binders it is given: a closure may be called twice.
-  [(where #t ,(andmap (λ (t) (wf-type? (term (γ ...)) t)) (term (T ...))))
+  [(where #t ,(let ([Γ (append (term (γ ...)) (params-as-facts (term (T ...))))])
+                 (andmap (λ (t) (wf-type? Γ t)) (term (T ...)))))
    (where #t ,(not (check-duplicates (term (x ...)))))
    (types (γ ... (x : T) ...) e T_r E X U)
    (where () ,(minus (term U) (term (x ...))))
@@ -342,19 +469,24 @@
 
   [(types Γ e int E () U)
    ------------------------------------------- c-lit
-   (types Γ (c-lit e) (code empty) E () U)]
+   (types Γ (c-lit e) (tcode empty int pure) E () U)]
 
   ;; A reference names the binder; it does not bind it.
-  [(types Γ e (binder val W_1 W_2) E () U)
+  [(types Γ e (binder σ W_1 W_2) E () U)
+   (where T ,(match (term σ)
+               ['val (term (code W_2))]
+               [`(val ,d) `(tcode ,(term W_2) ,d pure)]
+               [_ #f]))
    ------------------------------------------- c-ref
-   (types Γ (c-ref e) (code W_2) E () ,(if (symbol? (term e)) '() (term U)))]
+   (types Γ (c-ref e) T E () ,(if (symbol? (term e)) '() (term U)))]
 
   ;; The init in the binder's first world, or in one that includes it, a
   ;; template's own binders' (made after the use's binder, as for a
   ;; temporary), never one that has the binder; the body in the binder's
   ;; second world, or in the init's.  The body may not bind it again.
-  [(types Γ e_b (binder val W_1 W_2) E_b () U_b)
+  [(types Γ e_b (binder σ W_1 W_2) E_b () U_b)
    (types Γ e_1 T_1 E_1 () U_1)
+   (where #t ,(binder-takes? (term σ) (term T_1)))
    (types Γ e_2 T_2 E_2 () U_2)
    (where W_i ,(code-world (term T_1)))
    (where W_r ,(cond [(incl? (term Γ) (term W_i) (term W_1)) (term W_1)]
@@ -365,31 +497,35 @@
    (where #t ,(let ([wb (code-world (term T_2))])
                 (and wb (or (incl? (term Γ) wb (term W_2)) (incl? (term Γ) wb (term W_r))))))
    (where () ,(filter (λ (x) (memq x (term U_2))) (term U_b)))
+   (where T ,(match* ((tcode-parts (term T_1)) (tcode-parts (term T_2)))
+               [((list _ _ E1) (list _ D E2)) (typed-result (term Γ) (term W_r) D (join-eff E1 E2))]
+               [(_ _) (term (code W_r))]))
    ------------------------------------------- c-let
-   (types Γ (c-let e_b e_1 e_2) (code W_r) ,(join-eff (term E_b) (term E_1) (term E_2)) ()
+   (types Γ (c-let e_b e_1 e_2) T ,(join-eff (term E_b) (term E_1) (term E_2)) ()
           ,(unio (term U_b) (term U_1) (term U_2)))]
 
   [(types* Γ (e ...) (T ...) (E ...) (U ...))
-   (where (code W) ,(join-code (term Γ) (term (T ...))))
+   (where T_r ,(app-type (term Γ) (term (T ...))))
    ------------------------------------------- c-app
-   (types Γ (c-app e ...) (code W) ,(apply join-eff 'pure (term (E ...))) ()
+   (types Γ (c-app e ...) T_r ,(apply join-eff 'pure (term (E ...))) ()
           ,(apply unio (term (U ...))))]
 
   [(types* Γ (e_1 e_2 e_3) (T ...) (E ...) (U ...))
-   (where (code W) ,(join-code (term Γ) (term (T ...))))
+   (where T_r ,(if-type (term Γ) (term (T ...))))
    ------------------------------------------- c-if
-   (types Γ (c-if e_1 e_2 e_3) (code W) ,(apply join-eff (term (E ...))) ()
+   (types Γ (c-if e_1 e_2 e_3) T_r ,(apply join-eff (term (E ...))) ()
           ,(apply unio (term (U ...))))]
 
   [(types* Γ (e_1 e_2) (T ...) (E ...) (U ...))
-   (where (code W) ,(join-code (term Γ) (term (T ...))))
+   (where T_r ,(op-type (term Γ) (term op) (term (T ...))))
    ------------------------------------------- c-op
-   (types Γ (c-op op e_1 e_2) (code W) ,(apply join-eff (term (E ...))) ()
+   (types Γ (c-op op e_1 e_2) T_r ,(apply join-eff (term (E ...))) ()
           ,(apply unio (term (U ...))))]
 
   ;; A definition of code: from the binder's first world to its second.
-  [(types Γ e_b (binder val W_1 W_2) E_b () U_b)
+  [(types Γ e_b (binder σ W_1 W_2) E_b () U_b)
    (types Γ e_1 T_1 E_1 () U_1)
+   (where #t ,(binder-takes? (term σ) (term T_1)))
    (where #t ,(and (code-world (term T_1)) (incl? (term Γ) (code-world (term T_1)) (term W_1))))
    ------------------------------------------- c-define
    (types Γ (c-define e_b e_1) (form W_1 W_2) ,(join-eff (term E_b) (term E_1)) ()
@@ -417,6 +553,7 @@
   ;; A world and its binder, of a sort, made new; the world may not escape.
   [(where #t ,(wf-world? (term (γ ...)) (term W)))
    (where #f ,(or (bound? (term (γ ...)) (term x_w)) (bound? (term (γ ...)) (term x_b))))
+   (where #t ,(wf-type? (term (γ ... (x_w :: world))) (term (binder σ W x_w))))
    (types (γ ... (x_w :: world) (x_b : (binder σ W x_w))) e T E () U)
    (where #f ,(free-in-type? (term x_w) (term T)))
    ------------------------------------------- fresh
@@ -427,14 +564,20 @@
   ;; A λ of one parameter, annotated: the annotation is a type of the
   ;; binder's first world (it cannot name the value it annotates), the body
   ;; of its second.  The body may not bind the parameter again.
-  [(types Γ e_b (binder val W_1 W_2) E_b () U_b)
+  ;; A typed parameter's annotation is its type.
+  [(types Γ e_b (binder σ W_1 W_2) E_b () U_b)
+   (where #t ,(val-sort? (term σ)))
    (types Γ e_d T_d E_d () U_d)
-   (where #t ,(let ([w (desc-world 'ty (term T_d))]) (and w (incl? (term Γ) w (term W_1)))))
+   (where #t ,(let ([w (desc-world (term Γ) 'ty (term T_d))]) (and w (incl? (term Γ) w (term W_1)))))
+   (where #t ,(match (term σ) [`(val ,d) (equal? (term T_d) `(tdesc ,d))] [_ #t]))
    (types Γ e_2 T_2 E_2 () U_2)
    (where #t ,(let ([w (code-world (term T_2))]) (and w (incl? (term Γ) w (term W_2)))))
    (where () ,(filter (λ (x) (memq x (term U_2))) (term U_b)))
+   (where T ,(match* ((term σ) (tcode-parts (term T_2)))
+               [(`(val ,d) (list _ Db Eb)) (typed-result (term Γ) (term W_1) `(-> (,d) ,Eb ,Db) 'pure)]
+               [(_ _) (term (code W_1))]))
    ------------------------------------------- c-λ
-   (types Γ (c-λ e_b e_d e_2) (code W_1) ,(join-eff (term E_b) (term E_d) (term E_2)) ()
+   (types Γ (c-λ e_b e_d e_2) T ,(join-eff (term E_b) (term E_d) (term E_2)) ()
           ,(unio (term U_b) (term U_d) (term U_2)))]
 
   ;; A Λ over a type, region or effect variable, and `letregion`: a binder
@@ -444,67 +587,97 @@
    (types Γ e_2 T_2 E_2 () U_2)
    (where #t ,(let ([w (code-world (term T_2))]) (and w (incl? (term Γ) w (term W_2)))))
    (where () ,(filter (λ (x) (memq x (term U_2))) (term U_b)))
+   ;; A Λ's body is pure; its type is over the variable that made W_2.
+   (where T ,(match (tcode-parts (term T_2))
+               [(list _ Db 'pure) (typed-result (term Γ) (term W_1) `(dall ,(term W_2) ,Db) 'pure)]
+               [_ (term (code W_1))]))
    ------------------------------------------- c-Λ
-   (types Γ (c-Λ σ e_b e_2) (code W_1) ,(join-eff (term E_b) (term E_2)) ()
+   (types Γ (c-Λ σ e_b e_2) T ,(join-eff (term E_b) (term E_2)) ()
           ,(unio (term U_b) (term U_2)))]
 
   [(types Γ e_b (binder rgn W_1 W_2) E_b () U_b)
    (types Γ e_2 T_2 E_2 () U_2)
    (where #t ,(let ([w (code-world (term T_2))]) (and w (incl? (term Γ) w (term W_2)))))
    (where () ,(filter (λ (x) (memq x (term U_2))) (term U_b)))
+   ;; The region's escape: a type naming it is not of W_1's names.
+   (where T ,(match (tcode-parts (term T_2))
+               [(list _ Db Eb) (typed-result (term Γ) (term W_1) Db Eb)]
+               [_ (term (code W_1))]))
    ------------------------------------------- c-letregion
-   (types Γ (c-letregion e_b e_2) (code W_1) ,(join-eff (term E_b) (term E_2)) ()
+   (types Γ (c-letregion e_b e_2) T ,(join-eff (term E_b) (term E_2)) ()
           ,(unio (term U_b) (term U_2)))]
 
   [(types Γ e_r T_r E_r () U_r)
    (types Γ e_1 T_1 E_1 () U_1)
-   (where W ,(join-worlds (term Γ) (list (desc-world 'rgn (term T_r)) (code-world (term T_1)))))
+   (where W ,(join-worlds (term Γ) (list (desc-world (term Γ) 'rgn (term T_r)) (code-world (term T_1)))))
+   (where T ,(match* ((term T_r) (tcode-parts (term T_1)))
+               [(`(tdesc ,r) (list _ D E)) `(tcode ,(term W) (box ,r ,D) ,E)]
+               [(_ _) (term (code W))]))
    ------------------------------------------- c-new
-   (types Γ (c-new e_r e_1) (code W) ,(join-eff (term E_r) (term E_1)) ()
+   (types Γ (c-new e_r e_1) T ,(join-eff (term E_r) (term E_1)) ()
           ,(unio (term U_r) (term U_1)))]
 
   [(types Γ e T E () U)
    (where W ,(code-world (term T)))
+   (where T_r ,(match (tcode-parts (term T))
+                 [(list _ `(box ,_ ,D) Ed) `(tcode ,(term W) ,D ,Ed)]
+                 [_ (term (code W))]))
    ------------------------------------------- c-get
-   (types Γ (c-get e) (code W) E () U)]
+   (types Γ (c-get e) T_r E () U)]
 
   [(types Γ e_1 T_1 E_1 () U_1)
-   (types Γ e_d (desc σ W_d) E_d () U_d)
+   (types Γ e_d T_d E_d () U_d)
+   (where W_d ,(for/or ([σ '(ty rgn eff)]) (desc-world (term Γ) σ (term T_d))))
    (where W ,(join-worlds (term Γ) (list (code-world (term T_1)) (term W_d))))
+   ;; Instantiated at a description of the sort its variable is.
+   (where T ,(match* ((tcode-parts (term T_1)) (term T_d))
+               [((list _ `(dall ,w ,D) Ed) `(tdesc ,A))
+                #:when (made-by? (term Γ) (desc-sort A) w)
+                (typed-result (term Γ) (term W) (subst-desc D w A) Ed)]
+               [(_ _) (term (code W))]))
    ------------------------------------------- c-inst
-   (types Γ (c-inst e_1 e_d) (code W) ,(join-eff (term E_1) (term E_d)) ()
+   (types Γ (c-inst e_1 e_d) T ,(join-eff (term E_1) (term E_d)) ()
           ,(unio (term U_1) (term U_d)))]
 
   ;; Descriptions: a binder of a description's sort named; constants, of
   ;; no world; and types built of descriptions.
   [(types Γ e (binder σ W_1 W_2) E () U)
    (where #t ,(and (sort-kind (term σ)) #t))
+   (where D ,(match (term σ) ['ty (term (tvar W_2))] ['rgn (term (rvar W_2))] ['eff (term (evar W_2))]))
    ------------------------------------------- d-ref
-   (types Γ (d-ref e) (desc σ W_2) E () ,(if (symbol? (term e)) '() (term U)))]
+   (types Γ (d-ref e) (tdesc D) E () ,(if (symbol? (term e)) '() (term U)))]
 
   [------------------------------- d-int
-   (types Γ (d-int) (desc ty empty) pure () ())]
+   (types Γ (d-int) (tdesc int) pure () ())]
   [------------------------------- d-bool
-   (types Γ (d-bool) (desc ty empty) pure () ())]
+   (types Γ (d-bool) (tdesc bool) pure () ())]
   [------------------------------- d-pure
-   (types Γ (d-pure) (desc eff empty) pure () ())]
+   (types Γ (d-pure) (tdesc pure) pure () ())]
   [------------------------------- d-io
-   (types Γ (d-io) (desc eff empty) pure () ())]
+   (types Γ (d-io) (tdesc io) pure () ())]
 
   [(types Γ e_r T_r E_r () U_r)
    (types Γ e_t T_t E_t () U_t)
-   (where W ,(join-worlds (term Γ) (list (desc-world 'rgn (term T_r)) (desc-world 'ty (term T_t)))))
+   (where W ,(join-worlds (term Γ) (list (desc-world (term Γ) 'rgn (term T_r))
+                                         (desc-world (term Γ) 'ty (term T_t)))))
+   (where T ,(match* ((term T_r) (term T_t))
+               [(`(tdesc ,r) `(tdesc ,t)) `(tdesc (box ,r ,t))]
+               [(_ _) (term (desc ty W))]))
    ------------------------------------------- d-box
-   (types Γ (d-box e_r e_t) (desc ty W) ,(join-eff (term E_r) (term E_t)) ()
+   (types Γ (d-box e_r e_t) T ,(join-eff (term E_r) (term E_t)) ()
           ,(unio (term U_r) (term U_t)))]
 
   [(types Γ e_a T_a E_a () U_a)
    (types Γ e_e T_e E_e () U_e)
    (types Γ e_r T_r E_r () U_r)
-   (where W ,(join-worlds (term Γ) (list (desc-world 'ty (term T_a)) (desc-world 'eff (term T_e))
-                                         (desc-world 'ty (term T_r)))))
+   (where W ,(join-worlds (term Γ) (list (desc-world (term Γ) 'ty (term T_a))
+                                         (desc-world (term Γ) 'eff (term T_e))
+                                         (desc-world (term Γ) 'ty (term T_r)))))
+   (where T ,(match* ((term T_a) (term T_e) (term T_r))
+               [(`(tdesc ,a) `(tdesc ,e) `(tdesc ,r)) `(tdesc (-> (,a) ,e ,r))]
+               [(_ _ _) (term (desc ty W))]))
    ------------------------------------------- d-arrow
-   (types Γ (d-arrow e_a e_e e_r) (desc ty W) ,(join-eff (term E_a) (term E_e) (term E_r)) ()
+   (types Γ (d-arrow e_a e_e e_r) T ,(join-eff (term E_a) (term E_e) (term E_r)) ()
           ,(unio (term U_a) (term U_e) (term U_r)))]
 
   ;; ---- regions, at the value level

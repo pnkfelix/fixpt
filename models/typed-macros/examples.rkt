@@ -358,3 +358,124 @@
                                                   (typed-let1 f (all (a type) (-> (a) pure a))
                                                               (Λ (b type) (λ ((v b)) v))
                                                               ((inst f int) 3)))))))
+
+;; ---- Layer 3: code that knows its type (README.md, "Layer 3").
+
+;; `my-or`, typed: its operands and result are `bool` code.  The template is
+;; checked against that at its definition.
+(define (my-or3 arm)
+  `(define-syntax my-or
+     (all (s world) (-> ((tcode s bool io) (tcode s bool io)) pure (tcode s bool io)))
+     (Λ (s world)
+       (λ ((a (tcode s bool io)) (b (tcode s bool io)))
+         (fresh (val bool) (s1 t) s
+           (c-let t a (c-if (c-ref t) ,arm b)))))))
+(check-equal? (value-of `(seq ,(my-or3 '(c-ref t)) (define t #t) (my-or #f t))) #t)
+(check-equal? (value-of `(seq ,(my-or3 '(c-ref t)) (my-or #f #f))) #f)
+;; An arm of another type: refused where it is defined (the request's "the
+;; branches are a bool and a int / in the expansion of `my-or`")...
+(check-regexp-match #rx"not the" (refused? `(seq ,(my-or3 '(c-lit 1)) 0)))
+;; ...where at Layer 2 it is accepted, and the use is what fails.
+(define my-or2-int-arm
+  '(define-syntax my-or
+     (Λ (s world)
+       (λ ((a (code s)) (b (code s)))
+         (fresh val (s1 t) s
+           (c-let t a (c-if (c-ref t) (c-lit 1) b)))))))
+(check-false (refused? `(seq ,my-or2-int-arm 0)))
+(check-regexp-match #rx"does not check" (refused? `(seq ,my-or2-int-arm (my-or #f #t))))
+
+;; A temporary of a type other than its init's: refused.
+(define my-or3-bad-temp
+  '(define-syntax my-or
+     (all (s world) (-> ((tcode s bool io) (tcode s bool io)) pure (tcode s bool io)))
+     (Λ (s world)
+       (λ ((a (tcode s bool io)) (b (tcode s bool io)))
+         (fresh (val int) (s1 t) s
+           (c-let t a (c-if a (c-lit 1) b)))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,my-or3-bad-temp 0)))
+
+;; `let1`, typed and polymorphic in its operands' types: the binder says
+;; its type, the init has it, and the result is the body's.
+(define let1-3
+  '(define-syntax let1
+     (all (s world) (all (s1 world) (all (τ (dty s)) (all (ρ (dty s))
+       (-> ((binder (val τ) s s1) (tcode s τ io) (tcode s1 ρ io)) pure (tcode s ρ io))))))
+     (Λ (s world) (Λ (s1 world) (Λ (τ (dty s)) (Λ (ρ (dty s))
+       (λ ((x (binder (val τ) s s1)) (init (tcode s τ io)) (body (tcode s1 ρ io)))
+         (c-let x init body))))))))
+(check-equal? (value-of `(seq ,let1-3 (define y 10) (let1 z (+ y 1) (+ z y)))) 21)
+(check-equal? (value-of `(seq ,let1-3 (let1 z #t (if z 1 2)))) 1)
+;; The two swapped: refused at the definition.
+(define let1-3-wrong
+  '(define-syntax let1
+     (all (s world) (all (s1 world) (all (τ (dty s)) (all (ρ (dty s))
+       (-> ((binder (val τ) s s1) (tcode s τ io) (tcode s1 ρ io)) pure (tcode s ρ io))))))
+     (Λ (s world) (Λ (s1 world) (Λ (τ (dty s)) (Λ (ρ (dty s))
+       (λ ((x (binder (val τ) s s1)) (init (tcode s τ io)) (body (tcode s1 ρ io)))
+         (c-let x body init))))))))
+(check-regexp-match #rx"does not check|not the" (refused? `(seq ,let1-3-wrong 0)))
+;; Binding the use's binder to code of the body's type, not its own: refused.
+(define let1-3-mixed
+  '(define-syntax let1
+     (all (s world) (all (s1 world) (all (τ (dty s)) (all (ρ (dty s))
+       (-> ((binder (val τ) s s1) (tcode s τ io) (tcode s ρ io)) pure (tcode s ρ io))))))
+     (Λ (s world) (Λ (s1 world) (Λ (τ (dty s)) (Λ (ρ (dty s))
+       (λ ((x (binder (val τ) s s1)) (init (tcode s τ io)) (other (tcode s ρ io)))
+         (c-let x other other))))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,let1-3-mixed 0)))
+
+;; A region of the template's own, typed: the result's type is the
+;; operand's, which cannot name the region.  Accepted.
+(define scratch3
+  '(define-syntax scratch
+     (all (s world) (all (τ (dty s)) (-> ((tcode s τ io)) pure (tcode s τ io))))
+     (Λ (s world) (Λ (τ (dty s))
+       (λ ((e (tcode s τ io)))
+         (fresh rgn (w r) s
+           (c-letregion r (c-get (c-new (d-ref r) e)))))))))
+(check-equal? (value-of `(seq ,scratch3 (scratch 5))) 5)
+;; The escape: a box in the template's region returned.  At Layer 2 every
+;; use failed; here the definition is refused, as the template's result is
+;; code whose type names a world it may not.  No signature can say its
+;; type, so try the nearest: a box in the heap.
+(define scratch3-escapes
+  '(define-syntax scratch
+     (all (s world) (all (τ (dty s)) (-> ((tcode s τ io)) pure (tcode s (box heap τ) io))))
+     (Λ (s world) (Λ (τ (dty s))
+       (λ ((e (tcode s τ io)))
+         (fresh rgn (w r) s
+           (c-letregion r (c-new (d-ref r) e))))))))
+(check-regexp-match #rx"not the" (refused? `(seq ,scratch3-escapes 0)))
+
+;; `poly-λ`, typed: the result is the identity's type, over the variable
+;; the use names.
+(define poly-λ3
+  '(define-syntax poly-λ
+     (all (s world) (all (s1 world) (all (s2 world)
+       (-> ((binder ty s s1) (binder (val (tvar s1)) s1 s2) (tcode s2 (tvar s1) pure))
+           pure (tcode s (dall s1 (-> ((tvar s1)) pure (tvar s1))) pure)))))
+     (Λ (s world) (Λ (s1 world) (Λ (s2 world)
+       (λ ((a (binder ty s s1)) (x (binder (val (tvar s1)) s1 s2)) (b (tcode s2 (tvar s1) pure)))
+         (c-Λ ty a (c-λ x (d-ref a) b))))))))
+(check-equal? (value-of `(seq ,poly-λ3 ((inst (poly-λ a x x) int) 5))) 5)
+;; The annotation of another type than the binder says: refused.
+(define poly-λ3-int
+  '(define-syntax poly-λ
+     (all (s world) (all (s1 world) (all (s2 world)
+       (-> ((binder ty s s1) (binder (val (tvar s1)) s1 s2) (tcode s2 (tvar s1) pure))
+           pure (tcode s (dall s1 (-> ((tvar s1)) pure (tvar s1))) pure)))))
+     (Λ (s world) (Λ (s1 world) (Λ (s2 world)
+       (λ ((a (binder ty s s1)) (x (binder (val (tvar s1)) s1 s2)) (b (tcode s2 (tvar s1) pure)))
+         (c-Λ ty a (c-λ x (d-int) b))))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,poly-λ3-int 0)))
+;; The template's own type variable may not leave in the result's type.
+(define tyvar-escapes
+  '(define-syntax m
+     (all (s world) (-> ((tcode s int pure)) pure (tcode s (-> (int) pure int) pure)))
+     (Λ (s world)
+       (λ ((e (tcode s int pure)))
+         (fresh ty (w a) s
+           (fresh (val (tvar w)) (w2 x) w
+             (c-λ x (d-ref a) (c-ref x))))))))
+(check-regexp-match #rx"does not check|not the" (refused? `(seq ,tyvar-escapes 0)))

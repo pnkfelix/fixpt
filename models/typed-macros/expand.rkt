@@ -11,6 +11,7 @@
 ;;   (binder σ W1 W2)  an identifier, renamed fresh; W2 is W1 with it;
 ;;   (code W)        an expression of the names of W, expanded first;
 ;;   (desc σ W)      a type, region or effect of the names of W;
+;;   (tcode W D E), (tdesc D)  the same, typed (Layer 3);
 ;; and R is `(code w0)`, an expression, or `(form w0 Wn)`, which defines
 ;; what Wn has past w0 for the forms after the use (definitions as an
 ;; effect, read by the enclosing `seq`, the handler).
@@ -32,13 +33,16 @@
 ;; A transformer's type taken apart, or an error saying what it lacks.
 (define (macro-shape m T)
   (define (fail why) (error 'define-syntax "`~a`: ~a, in ~s" m why T))
-  (define-values (ws body)
-    (let loop ([T T] [ws '()])
+  ;; Worlds, and descriptions of their names (an operand's type, Layer 3).
+  (define-values (alls body)
+    (let loop ([T T] [alls '()])
       (match T
-        [`(all (,w world) ,B) (loop B (cons w ws))]
-        [`(all (,w ,_) ,_) (fail "a parameter not a world")]
-        [_ (values (reverse ws) T)])))
-  (when (null? ws) (fail "no world for the use"))
+        [`(all (,w world) ,B) (loop B (cons (cons w 'world) alls))]
+        [`(all (,x (dty ,w)) ,B) (loop B (cons (cons x `(dty ,w)) alls))]
+        [`(all (,w ,_) ,_) (fail "a parameter neither a world nor a description")]
+        [_ (values (reverse alls) T)])))
+  (define ws (for/list ([a alls] #:when (eq? (cdr a) 'world)) (car a)))
+  (when (or (null? alls) (not (eq? (cdar alls) 'world))) (fail "no world for the use"))
   (match body
     [`(-> ,Ps pure ,R)
      (define w0 (first ws))
@@ -56,17 +60,25 @@
                 (loop (append reached (map cdr ready)) (remove* ready todo))])))
      (for ([P Ps])
        (match P
-         [(or `(code ,w) `(desc ,_ ,w))
+         [(or `(code ,w) `(desc ,_ ,w) `(tcode ,w ,_ ,_))
           (unless (memq w reached) (fail "code of a world no binder reaches"))]
+         [`(tdesc ,d)
+          (unless (memq (tdesc-world alls ws d) reached) (fail "a description of a world no binder reaches"))]
          [_ (unless (link-of P)
               (fail (format "a parameter ~s neither a binder, clauses nor code" P)))]))
      (match R
        [`(code ,(== w0)) (void)]
+       [`(tcode ,(== w0) ,_ ,_) (void)]
        [`(form ,(== w0) ,w) (unless (memq w reached) (fail "a result past every binder"))]
        [_ (fail "a result neither code nor a form of the use's world")])
-     (values ws Ps R)]
+     (values alls Ps R)]
     [`(-> ,_ io ,_) (fail "a transformer that is not pure")]
     [_ (fail "not a procedure")]))
+
+;; The world a typed description operand is read in: its variable's, or
+;; the use's.
+(define (tdesc-world alls ws d)
+  (match (assq d alls) [(cons _ `(dty ,w)) w] [_ (first ws)]))
 
 ;; A parameter that brings names in: the worlds it needs, and the one it
 ;; makes.
@@ -141,7 +153,8 @@
 
 (define (expand-use m args env macros)
   (match-define (macro T v) (hash-ref macros m))
-  (define-values (ws Ps R) (macro-shape m T))
+  (define-values (alls Ps R) (macro-shape m T))
+  (define ws (for/list ([a alls] #:when (eq? (cdr a) 'world)) (car a)))
   (unless (= (length Ps) (length args))
     (error 'expand "`~a` takes ~a operands, given ~a" m (length Ps) (length args)))
   (define worlds (make-hasheq (list (cons (first ws) env) (cons 'empty '()))))
@@ -192,11 +205,15 @@
   (for ([P Ps] [a args] [i (in-naturals)])
     (match P
       [`(code ,w) (vector-set! vals i `(quoted ,(expand a (hash-ref worlds w) macros)))]
+      [`(tcode ,w ,_ ,_) (vector-set! vals i `(quoted ,(expand a (hash-ref worlds w) macros)))]
       [`(desc ,_ ,w) (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds w))))]
+      [`(tdesc ,d)
+       (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds (tdesc-world alls ws d)))))]
       [_ (void)]))
-  ;; The world arguments are erased at run time.
+  ;; The world and description arguments are erased at run time.
   (define call
-    `(,(for/fold ([f v]) ([_ ws]) `(inst ,f empty)) ,@(vector->list vals)))
+    `(,(for/fold ([f v]) ([a alls]) `(inst ,f ,(if (eq? (cdr a) 'world) 'empty 'int)))
+      ,@(vector->list vals)))
   (define out (code->exp (run call)))
   (define exports
     (match R

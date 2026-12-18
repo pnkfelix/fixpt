@@ -23,19 +23,35 @@
   (W ::= s s1 s2 w empty)
   (o ::= i bo))
 
-;; Three signatures: an expression (`let1`'s), forms (`define-chain`'s),
-;; and an expression binding a type variable, then a value (`poly-λ`'s).
+;; Five signatures: an expression (`let1`'s), forms (`define-chain`'s), an
+;; expression binding a type variable, then a value (`poly-λ`'s); and, at
+;; Layer 3, typed: an `int` expression binding an `int` and a `bool`, and
+;; the identity over a type variable.  For the typed, the type the use's
+;; program has when the claim holds.
 (define sigs
   (list
    (list 'expr
          '(all (s world) (all (s1 world) (all (s2 world)
-            (-> ((binder val s s1) (binder val s1 s2) (code s) (code s1)) pure (code s))))))
+            (-> ((binder val s s1) (binder val s1 s2) (code s) (code s1)) pure (code s)))))
+         #f)
    (list 'form
          '(all (s world) (all (s1 world) (all (s2 world)
-            (-> ((binder val s s1) (binder val s1 s2) (code s) (code s1)) pure (form s s2))))))
+            (-> ((binder val s s1) (binder val s1 s2) (code s) (code s1)) pure (form s s2)))))
+         #f)
    (list 'poly
          '(all (s world) (all (s1 world) (all (s2 world)
-            (-> ((binder ty s s1) (binder val s1 s2) (code s) (code s2)) pure (code s))))))))
+            (-> ((binder ty s s1) (binder val s1 s2) (code s) (code s2)) pure (code s)))))
+         #f)
+   (list 'typed
+         '(all (s world) (all (s1 world) (all (s2 world)
+            (-> ((binder (val int) s s1) (binder (val bool) s1 s2) (tcode s int io) (tcode s1 bool io))
+                pure (tcode s int io)))))
+         'int)
+   (list 'poly3
+         '(all (s world) (all (s1 world) (all (s2 world)
+            (-> ((binder ty s s1) (binder (val (tvar s1)) s1 s2) (tcode s int io) (tcode s2 (tvar s1) io))
+                pure (tcode s (dall s1 (-> ((tvar s1)) io (tvar s1))) pure)))))
+         'int)))
 
 ;; The transformer at a signature: parameters `z1 z2 i bo`, of its types.
 (define (transformer sig body)
@@ -47,9 +63,12 @@
 ;; A use in a program with `u` defined; for a form, what follows names both
 ;; of its binders.
 (define (use-program kind)
-  `(seq (define u 5)
-        (m p q (+ u 1) ,(if (eq? kind 'poly) '(+ ((λ ((v p)) v) q) u) '(+ p u)))
-        ,@(if (eq? kind 'form) '((+ p q)) '())))
+  (match kind
+    ['typed '(seq (define u 5) (m p q (+ u 1) (< p u)))]
+    ['poly3 '(seq (define u 5) ((inst (m p q (+ u 1) q) int) 3))]
+    [_ `(seq (define u 5)
+             (m p q (+ u 1) ,(if (eq? kind 'poly) '(+ ((λ ((v p)) v) q) u) '(+ p u)))
+             ,@(if (eq? kind 'form) '((+ p q)) '()))]))
 
 ;; Rebinding: a `let` or `define` of a name some enclosing binding has.
 (define (rebinds? e [bound '()])
@@ -106,20 +125,21 @@
     (let ([e (flatten-seqs e)]) (list (null? (free-names e)) (rebinds? e) e))))
 
 ;; Without the checker: the transformer run as it is, unchecked.
-(define (unchecked-expansion kind sig body)
+(define (unchecked-expansion kind sig body expect)
   (with-handlers ([exn:fail? (λ (x) 'stuck)])
     (define macros (make-hasheq))
     (hash-set! macros 'm (macro sig (run (transformer sig body))))
     (define e (expand (use-program kind) '() macros))
     (and (null? (free-names (flatten-seqs e)))
-         (if (type-of e) 'checks #t))))
+         (let ([t (type-of e)])
+           (if (and t (or (not expect) (equal? (first t) expect))) 'checks #t)))))
 
 ;; Templates, by hand: Redex's own generator almost never makes a chain of
 ;; definitions, so forms are drawn here with a bias toward them.
 (define (pick . xs) (list-ref xs (random (length xs))))
 (define binders '(y z1 z2))
 (define worlds '(s s1 s2 w empty))
-(define sorts '(val val ty rgn eff))
+(define sorts '(val val ty rgn eff (val int) (val bool)))
 ;; Descriptions, `(d-pure)` for an arrow's effect.
 (define (gen-d d)
   (if (<= d 0)
@@ -135,7 +155,7 @@
         (case (random 13)
           [(0 1) (pick 'i 'bo `(c-ref ,(apply pick binders)))]
           [(2) `(c-let ,(apply pick binders) ,(gen-t d) ,(gen-t d))]
-          [(3) `(c-op + ,(gen-t d) ,(gen-t d))]
+          [(3) `(c-op ,(pick '+ '+ '<) ,(gen-t d) ,(gen-t d))]
           [(4) `(c-if ,(gen-t d) ,(gen-t d) ,(gen-t d))]
           [(5) `(fresh ,(apply pick sorts) (w y) ,(apply pick worlds) ,(gen-t d))]
           [(6) `(c-block ,(gen-f d))]
@@ -148,12 +168,13 @@
 ;; Biased toward binding descriptions, then values annotated with them.
 (define (gen-p d)
   (if (<= d 0)
-      (gen-t 1)
+      (pick 'bo 'bo (gen-t 1))
       (let ([d (sub1 d)])
         (case (random 6)
           [(0 1) `(c-Λ ,(pick 'ty 'ty 'rgn 'eff) ,(pick 'z1 'z1 'z2 'y) ,(gen-p d))]
-          [(2 3) `(c-λ ,(pick 'z2 'z2 'z1 'y) ,(gen-d 1) ,(gen-p d))]
-          [(4) `(fresh ,(apply pick sorts) (w y) ,(apply pick worlds) ,(gen-p d))]
+          [(2 3) `(c-λ ,(pick 'z2 'z2 'z1 'y) ,(pick '(d-ref z1) '(d-ref z1) (gen-d 1)) ,(gen-p d))]
+          [(4) `(fresh ,(apply pick '(val (val int) (val (tvar s1)) ty rgn)) (w y)
+                       ,(apply pick worlds) ,(gen-p d))]
           [else (gen-t d)]))))
 (define (gen-f d)
   (if (<= d 0)
@@ -170,7 +191,8 @@
 (define (main tries)
   (random-seed 26)
   (for ([s sigs])
-    (match-define (list kind sig) s)
+    (match-define (list kind sig expect) s)
+    (define wrong-type 0)
     (define accepted 0) (define bad 0) (define rebound 0) (define untyped 0) (define missorted 0)
     (define refused 0) (define refused-fine 0) (define refused-checks 0)
     (define seen (mutable-set))
@@ -178,14 +200,14 @@
       (define body
         (cond [(even? k) (generate-term Tmpl t (+ 2 (modulo k 5)) #:attempt-num (+ 10 (modulo k 400)))]
               [(eq? kind 'form) (gen-f (+ 1 (random 4)))]
-              [(eq? kind 'poly) (gen-p (+ 1 (random 4)))]
+              [(memq kind '(poly poly3)) (gen-p (+ 1 (random 4)))]
               [else (gen-t (+ 1 (random 4)))]))
       (unless (set-member? seen body)
         (set-add! seen body)
         (match (well-scoped-expansion kind sig body #:check? #t)
           ['refused
            (set! refused (add1 refused))
-           (define u (unchecked-expansion kind sig body))
+           (define u (unchecked-expansion kind sig body expect))
            (when (memq u '(#t checks))
              (set! refused-fine (add1 refused-fine)))
            (when (eq? u 'checks)
@@ -200,6 +222,13 @@
            (unless (sorts-ok? e)
              (set! missorted (add1 missorted))
              (printf "MISSORTED (~a): ~s\n  expands to ~s\n" kind body e))
+           ;; Layer 3's claim: operands of their types make an expansion of
+           ;; the type said.
+           (when expect
+             (define t (type-of e))
+             (unless (and t (equal? (first t) expect))
+               (set! wrong-type (add1 wrong-type))
+               (printf "TYPE-UNSOUND (~a): ~s\n  expands to ~s\n  of ~s\n" kind body e t)))
            (unless (type-of e)
              (set! untyped (add1 untyped))
              (when (getenv "SHOW_UNTYPED") (printf "UNTYPED ~a ~s\n  ~s\n" kind body e)))
@@ -210,7 +239,8 @@
              (set! bad (add1 bad))
              (printf "UNSOUND (~a): ~s\n  expands to ~s\n" kind body e))])))
     (printf "~a: ~a distinct templates; accepted ~a, of them ill-scoped ~a, missorted ~a, rebinding ~a, not checking ~a; refused ~a, of them well-scoped unchecked ~a, and its expansion checking ~a\n"
-            kind (set-count seen) accepted bad missorted rebound untyped refused refused-fine refused-checks)))
+            kind (set-count seen) accepted bad missorted rebound untyped refused refused-fine refused-checks)
+    (when expect (printf "  ~a: accepted of the wrong type ~a\n" kind wrong-type))))
 
 (module+ main
   (define tries

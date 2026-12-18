@@ -12,7 +12,7 @@ This model is that prototype. Nothing in Fixpt depends on it.
 ## Running it
 
 ```
-raco test models/typed-macros/examples.rkt     # the request's programs, 54 checks
+raco test models/typed-macros/examples.rkt     # the request's programs, 69 checks
 racket models/typed-macros/random.rkt 6000     # random templates against the claims
 ```
 
@@ -94,6 +94,27 @@ built by `d-ref` (a binder of a description's sort), `d-int`, `d-bool`,
 describe: `Λ` over regions and effects, `letregion` (the body's type may
 not name its region), `new` and `get`, and effect variables in arrows.
 
+**Layer 3: code that knows its type.** `(tcode W D E)` is code of world
+`W` whose object type is `D` and whose effect is at most `E`. `D` is a
+description at the type level: `int`, `bool`, `(box R D)`,
+`(-> (D …) E D)`, `(dall W D)`, or a variable. A variable is named by the
+world its binder made, `(tvar W)`, `(rvar W)` or `(evar W)`, so a type
+never names a term. `D` must name only `W`'s worlds, so a region whose
+binder is inside the code cannot appear in its type: a region's escape is
+a world's.
+- A value's binder may say its type, `(binder (val D) W1 W2)`. A reference
+  to it is code of type `D`, and it may be bound only to code of type `D`.
+- A signature is polymorphic in an operand's type with
+  `(all (τ (dty W)) …)`: τ is a description of `W`'s names.
+- There is one set of constructors. Each makes typed code when its parts
+  are typed and agree, and Layer 2's `(code W)` otherwise; a
+  `(tcode W D E)` is a `(code W)`. Layer 2 is Layer 3 with the type
+  forgotten. A typed signature refuses a template whose result fell back.
+- `c-Λ` gives `(dall W2 D)`, the type over the variable that made `W2`;
+  `c-inst` substitutes for it.
+- Forms are not typed: `c-define`, `c-seq` and `c-block` give Layer 2's
+  types.
+
 The one judgment, `types`, checks a transformer at its definition and the
 program its uses expand to.
 
@@ -103,6 +124,9 @@ program its uses expand to.
 - a `(code W)` parameter takes an expression of `W`'s names, expanded
   first;
 - a `(desc σ W)` parameter takes a type, region or effect of `W`'s names;
+- a `(tcode W D E)` or `(tdesc D)` parameter is read as `(code W)` or a
+  description; a `(dty W)` parameter is erased. The operand's type is not
+  checked at the use; the expansion is (see "Claims", 4);
 - a `(rib W0 W1 W2)` or `(tele W1 W2)` parameter takes clauses
   `((x e) …)`;
 - `R = (code w0)` is an expression. `R = (form w0 Wn)` defines what `Wn`
@@ -126,37 +150,60 @@ a type, and `define-syntax` without one prints the type it found.
 3. **Sorts are kept.** An accepted template uses every name at its sort: a
    value where a value goes, a type, region or effect variable where one
    of those does.
+4. **Types are kept (Layer 3).** At a typed signature, if each operand has
+   its parameter's type, an accepted template's expansion type-checks, at
+   the type the signature says. So a type error in an expansion is an
+   operand's, and can be reported at the use.
 
 `random.rkt` draws templates: half from Redex's generator, half from
 hand-written ones biased toward chains of definitions (forms) or toward
-binding descriptions and then values annotated with them (`poly`). Binders
-of every sort are drawn, so sorts get confused often. Each is checked at
-three signatures: an expression's (`let1`'s), a definition form's
-(`define-chain`'s), and `poly-λ`'s, which binds a type variable, then a
-value. The `poly` use's body names the type variable. In 6000 draws (seed
-26):
+binding descriptions and then values annotated with them (`poly`,
+`poly3`). Binders of every sort are drawn, so sorts get confused often.
+Each is checked at five signatures:
+- an expression's (`let1`'s);
+- a definition form's (`define-chain`'s);
+- `poly`: `poly-λ`'s, which binds a type variable, then a value; the use's
+  body names the type variable;
+- `typed`: an `int` expression binding an `int` and then a `bool`, with
+  `int` and `bool` operands;
+- `poly3`: the identity over a type variable, typed, instantiated at `int`
+  by the use.
 
-| signature | distinct | accepted | ill-scoped | missorted | rebinding | refused | well-scoped unchecked | expansion checks |
-|---|---|---|---|---|---|---|---|---|
-| expression | 3767 | 129 | **0** | **0** | **0** | 3638 | 441 | 269 |
-| forms | 4069 | 14 | **0** | **0** | **0** | 4055 | 24 | 19 |
-| `poly` | 4535 | 94 | **0** | **0** | **0** | 4441 | 607 | 345 |
+In 6000 draws (seed 26):
+
+| signature | distinct | accepted | ill-scoped | missorted | rebinding | of another type | refused | well-scoped unchecked | expansion checks |
+|---|---|---|---|---|---|---|---|---|---|
+| expression | 3819 | 139 | **0** | **0** | **0** | | 3680 | 439 | 270 |
+| forms | 4138 | 13 | **0** | **0** | **0** | | 4125 | 30 | 25 |
+| `poly` | 4132 | 92 | **0** | **0** | **0** | | 4040 | 546 | 296 |
+| `typed` | 3852 | 52 | **0** | **0** | **0** | **0** | 3800 | 501 | 137 |
+| `poly3` | 4060 | 4 | **0** | **0** | **0** | **0** | 4056 | 713 | 11 |
 
 The last two columns count refused templates. "Well-scoped unchecked"
 means that, run without the checker, the template made a term with no
-free names. "Expansion checks" means that term also type-checked. The
-generator changed with descriptions, so these rows are not comparable to
-those of commit 7c2ffbe5 (192 accepted of 2947 for expressions).
+free names. "Expansion checks" means that term also type-checked, at the
+signature's type where it says one. The generator changed with each
+stage, so rows are not comparable across commits.
+
+`poly3`'s four accepted templates are each the identity, `(c-Λ ty z1
+(c-λ z2 (d-ref z1) bo))`, alone or under an unused `fresh`.
+
+Of `typed`'s refusals whose expansion checks at `int`, those sampled are
+sort errors, ill-formed `fresh`es, and one over-strict refusal:
+`(c-op + (c-lit 0) (c-seq (c-lit 0) (c-lit 0)))`. Forms are not typed, so
+the `c-seq` falls back to `(code W)`, and the sum with it. Of `poly3`'s,
+most nest a `fresh` reusing the world name `w` (a limit of the model, as
+below); one is `∀a. a → int`, which the use's `int` happens to fit.
 
 Of the refusals whose expansion checks, those sampled break the
 signature, not the one program: a value binder bound as a type or region
 (`(c-Λ ty z2 …)`), a binder bound before the one it follows, definitions
 in another order. The use happened not to depend on it.
 
-Of the accepted templates, 24 (expression) and 15 (`poly`) make a program
+Of the accepted templates, 24 (expression) and 13 (`poly`) make a program
 that does not type-check: an `int` as an `if`'s condition, a value of one
 type passed where another is wanted. Scoping and sorts are what Layer 2
-promises; types are Layer 3's.
+promises; types are Layer 3's, where no accepted template did.
 
 Before the binding-once rule, 5 accepted templates rebound. Against the
 checker without that rule (commit 21a13524's generator):
@@ -193,6 +240,14 @@ The examples (`examples.rkt`) are the request's targets 1–3:
   the use's region; `scratch` binds one of its own, which the use cannot
   name and which is distinct from a use's region of the same name.
   `eff-λ` binds an effect variable in an annotation's arrow.
+- Layer 3: `my-or` typed, whose `int` arm is refused at the definition,
+  where at Layer 2 the same template is accepted and its use fails; a
+  temporary of the wrong type refused; `let1` polymorphic in its
+  operands' types, with the swapped and mixed templates refused; `scratch`
+  typed, accepted, and `scratch3-escapes`, which returns a box in its own
+  region, refused at the definition; `poly-λ` typed, giving the identity's
+  type, with an annotation of another type refused; a template's own type
+  variable kept from the result.
 
 ## Findings
 
@@ -224,13 +279,21 @@ The examples (`examples.rkt`) are the request's targets 1–3:
 - **One world for every sort.** Mixed-sort scopes needed no index per
   sort. A binder's sort is in its type, and a description's sort in
   `desc`'s. Worlds, inclusion and hygiene are unchanged.
-- **A region's escape is found late at Layer 2.** `scratch-escapes` binds
-  its own region and returns a box in it. The template checks, because a
-  `(code W)` says nothing of its type, and every use of it is refused when
-  the expansion is checked. That is the request's sharpest case for
-  Layer 3. With code indexed by a type that is a description of a world,
-  the escape would be `fresh`'s check that a world may not escape
-  (`GADTS.md`, entry 8).
+- **A region's escape is found late at Layer 2, early at Layer 3.**
+  `scratch-escapes` binds its own region and returns a box in it. At
+  Layer 2 the template checks, because a `(code W)` says nothing of its
+  type, and every use of it is refused when the expansion is checked. At
+  Layer 3 its result's type names the region's world, which the result's
+  world does not include, so the result falls back to `(code s)` and the
+  definition is refused. No new rule: it is the check that a world may not
+  escape (`GADTS.md`, entry 7).
+- **Layer 2 is Layer 3 with the type forgotten.** One set of constructors
+  serves both; typed code is a subtype of code. The two layers are one
+  term type, as the user's "a unified system" asks.
+- **A misuse is an operand's.** Claim 4 is what lets the error be put at
+  the use, about the operand. The model does not report it there: the
+  expander checks no operand at the use, and the expansion's check gives
+  no location (messages are not modelled).
 - **Most refused-but-well-scoped templates are honest refusals.** They
   include:
   - a form where an expression was wanted, which is what the signature
@@ -251,7 +314,9 @@ The examples (`examples.rkt`) are the request's targets 1–3:
    parametricity; only a parse failure is left for the use.
 4. Quotation, and `syntax-rules` elaborated into this core. When that
    works, the separate macro checker is not needed.
-5. Layer 3: code indexed by its type as well, with GADT refinement. The
-   region escape above is its first case.
+5. Layer 3, begun: typed code built. Not done: taking typed code apart
+   (GADT refinement, `GADTS.md` entry 11); typed forms and clause lists;
+   effect- and region-polymorphic signatures; reporting a misuse at the
+   use.
 6. A template's free references to its own module's definitions
    (`#%fx`-qualified names); only primitives today.
