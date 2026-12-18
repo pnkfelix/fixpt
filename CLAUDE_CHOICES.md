@@ -1412,3 +1412,9 @@ Decided without asking:
     the difference (`unreachable-escapes`, never).
 234. **The declared library's `syntax-rules` is Layer 2 only**: a typed
     template's temporaries would need their object types said to `fresh-t`.
+235. **The Herman–Wand probes are FX-26 programs with the library repeated in
+    each** (`fixpt check` reads one file), sealed by convention, worlds as
+    phantom `type`s, and the expander's work done by hand (operands built
+    as the expander would build them). They test the definition-time check
+    in Fixpt's checkers; the renaming expander they presuppose is the
+    model's, measured there.

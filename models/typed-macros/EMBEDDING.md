@@ -366,6 +366,95 @@ What it shows:
   typed, so `t-let`'s result type is never learnt. μFX says the transformer
   is not the type it says.
 
+## Herman and Wand, in FX-26 as it is
+
+The user, 2026-12-17: "All I'm trying to do is figure out if we can reach
+what Herman and Wand (and I guess Adams) define as the key criteria for
+correct expansion within a direct embedding into our existing type
+system, or a small extension thereof." And: "I had thought one could
+confirm it of a definition prior to expansion."
+
+**What Herman and Wand prove** ("A Theory of Hygienic Macros", ESOP 2008,
+`~/Dev/LangPlay/papers/`):
+- A macro's binding structure is part of its interface, written as a
+  shape type.
+- §4: the type checker confirms "that each macro definition conforms to
+  its specification and that each use of a macro conforms to its
+  interface". This happens before expansion.
+- Theorem 4, type soundness: a well-typed program expands to a fully
+  expanded, well-typed one.
+- Theorem 6, hygiene: if `⊢ e₀ : expr` and `e₀ =α e₀′`, their full
+  expansions are α-equivalent.
+
+So both well-formedness and α-respect are guaranteed of a checked
+definition, for every conforming use. Their α-equivalence of a program
+with macros is defined by the shapes, so it needs no expansion. Adams
+("Towards the Essence of Hygiene", POPL 2015, from memory) instead reads
+the input's binding structure off the expansion, so his criterion needs
+no declared shapes.
+
+**How the model's design meets it.** Two parts do the work:
+- **The expander renames every binder of the use apart, by the
+  signature**, and makes the template's own binders fresh. This does
+  Herman and Wand's variable conventions (`hygienic`, `transparent`): no
+  name can be captured.
+- **The template check (worlds) makes every use's output well-formed.**
+  This is their Theorem 4.
+
+Together they give Theorem 6, checked at the definition.
+
+Measured on μFX's expander (`racket alpha.rkt`) with random templates
+used twice under α-variant names: every well-scoped output was α-equivalent to its twin,
+150 of 150. That includes 81 templates the checker refuses: the renaming
+alone stops capture. The check's remaining job is well-formedness.
+
+**The model is looser than their checker.** Their rule T-PBody wants a
+body under exactly its declared pattern binders, in order. Their shadow
+restriction (§4.1, the aliasing of `(K x x)`) forbids naming a pattern
+binder past another one. Both stand in for renaming, which their
+expansion does not do per binder. With renaming apart:
+- an operand may sit under binders it was not declared under (weakening);
+- `(K x x)` expands as intended, the two `x`s renamed separately;
+- binding a binder twice is no hygiene matter (see above, on bind-once).
+
+Their `K′` rewrite, with a temporary, is `rebind-rewritten`.
+
+**In FX-26 as it is**, the definition-time check needs no extension.
+The ingredients:
+- worlds as phantom `type`s;
+- a library of sealed generative types (`code`, `binder`, `rib`);
+- `weaken`, given the binder linking two worlds, in place of inclusion;
+- a coercion handed to an arm, in place of refinement;
+- `fresh` by rank 2.
+
+`fx26-probes/hygiene-*.fx`, run in both checkers:
+- `hygiene-my-or.fx` checks and runs to `(5 7)`. The `7` is a use whose
+  operand names `t`, given its own `t`, not the template's.
+- `hygiene-my-or-escapes.fx`, the template's own binder escaping, is
+  refused at the definition: "a (code s) is expected here, and this is a
+  (code s1)".
+- `hygiene-my-or-unweakened.fx`, the use's code put under the template's
+  binder without `weaken`, is refused at the definition.
+- `hygiene-my-let.fx`, a parallel `let` of any number of clauses, one
+  recursive template, checks and runs to 5.
+
+What it costs, against μFX or the extensions:
+- **`weaken` calls** where μFX has inclusion. The `world` extension removes
+  them.
+- **Coercions in arms** where μFX refines. N4 removes them.
+- **Effects to write.** A callback's effect lists every global its calls
+  read, the library's own included (`define-effect cb …`). That is
+  FX-26's bookkeeping, as `conditions.md` found.
+- **`gensym`.** Making a name is FX-26's `gensym` effect, so a template
+  with its own binders is not `pure`. The criterion needs expansion to be
+  deterministic only up to α, which `gensym` is.
+- **`spin`.** `my-let`'s recursion goes through the eliminator's callback,
+  and FX-26 cannot see it end. Herman and Wand's theorem is conditional on
+  expansion ending too.
+- **Sealing.** The probes keep the conversions at top level, in reach. A
+  library would keep them in a module, which is what makes the
+  coercions sound.
+
 ## What this says about the "standard term type" question
 
 **Declared by users.** Written directly, the model's term types need, in
@@ -404,6 +493,11 @@ FX-26 has. Each was run with `fixpt check`, so both checkers, and
 | `rank2-type.fx` | 7 | checks; runs to 5 |
 | `rank2-arrow.fx` | 7, 12 | refused (above) |
 | `leibniz-wrapped.fx` | 7, 12 | refused (above) |
+| `hygiene-lib.fx` | Herman and Wand | the library alone; checks |
+| `hygiene-my-or.fx` | Herman and Wand | checks; runs to (5 7) |
+| `hygiene-my-or-escapes.fx` | Herman and Wand | refused: "a (code s) is expected here, and this is a (code s1)" |
+| `hygiene-my-or-unweakened.fx` | Herman and Wand | refused: "a (code s1) is expected here, and this is a (code s)" |
+| `hygiene-my-let.fx` | Herman and Wand | checks; runs to 5 |
 
 Not run, only read from `docs/fx26.md`:
 - **2, 8, 10, 15–18.**
