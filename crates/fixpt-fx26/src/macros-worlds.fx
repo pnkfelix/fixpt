@@ -2,10 +2,11 @@
 ;;; variables' types as FX-26 types over worlds, under the user's decision A (2026-12-17), as the
 ;;; Rust expander's `macros/worlds.rs` has them, which says why; the same text, character for
 ;;; character (`tests/macros_both.rs`). Each distinct environment the signature declares around a
-;;; pattern variable is a world, `w0` the use's; each binder of the use bound on one edge between
-;;; two, its type `(binder from to)`. Read-only: reported where `FIXPT_MACRO_WORLDS=1`, never
-;;; refusing a macro. Part of the expander: loaded by `macros-align.fx`, loading
-;;; `macros-nodes.fx`, which this file gives on.
+;;; pattern variable has a world, `w0` the use's, reached one binder at a time (a level is a
+;;; telescope, 2026-12-18); each binder of the use bound on one edge between two, its type
+;;; `(binder from to)`; what a definition exports first, its result the world after it. Read-only:
+;;; reported where `FIXPT_MACRO_WORLDS=1`, never refusing a macro. Part of the expander: loaded by
+;;; `macros-align.fx`, loading `macros-nodes.fx`, which this file gives on.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 (define nodes-module ((proj (load-module "fx26:macros-nodes.fx") rs re rm rc rp)))
@@ -15,51 +16,22 @@
         s-kind s-item s-rules atm-var atm-rib-of atm-lit (type sty stys atm atms))
 (import nodes-module lv-rib lv-cage lv-earlier lv-shape (type level levels pinfo pvars strings))
 
-;; The worlds of the clause being translated: each an environment, outermost level first, world
-;; `k` the `k`th (`w0` the use's, none); each binder of the use and the worlds it is bound
-;; between, the latest first; how many worlds a level of several binders has made, each after
-;; the first chained after the one before, numbered from 1000000; the parts' families, by their
-;; shapes' texts, in order; and why the clause is not translated, the first reason found ("" if
-;; none is).
-(define w-envs (ref (listof levels acyclic) rs) (new nil))
+;; The worlds of the clause being translated: each but the use's, `w0`, a binder after the world
+;; it is in, world `k` the `k`th, the latest first; each binder of the use and the worlds it is
+;; bound between, the latest first; each binder's rank, by which a level's are ordered: what the
+;; clause exports first, then the rest, each in the order the pattern has it; the parts' families,
+;; by their shapes' texts, in order; and why the clause is not translated, the first reason found
+;; ("" if none is).
+(define-type syms (listof symbol acyclic))
+(define w-edges (ref (listof (tupleof int symbol) acyclic) rs) (new nil))
+(define w-count (ref int rs) (new 1))
 (define w-bound (ref (listof (tupleof symbol int int) acyclic) rs) (new nil))
-(define w-extra (ref int rs) (new 0))
+(define w-rank (ref (listof (tupleof symbol int) acyclic) rs) (new nil))
 (define w-families (ref strings rs) (new nil))
 (define w-why (ref string rs) (new ""))
 (define why! (->* (string) unit)
   (lambda (s) (if (string=? (get w-why) "") (set w-why s) #u)))
 (define ok? (->* () bool) (lambda () (string=? (get w-why) "")))
-
-(define atm=? (->* (atm atm) bool)
-  (lambda (a b)
-    (tagcase a
-      (atm-var (s d k)
-        (tagcase b (atm-var (t e j) (and (symbol=? s t) (eq? d e) (= k j))) (else y #f)))
-      (atm-rib-of (s) (tagcase b (atm-rib-of (t) (symbol=? s t)) (else y #f)))
-      (atm-lit (n d) (tagcase b (atm-lit (m e) (and (= n m) (eq? d e))) (else y #f))))))
-(define atms=? (->* (atms atms) bool)
-  (lambda (a b)
-    (cond ((null? a) (null? b))
-          ((null? b) #f)
-          (else (and (atm=? (car a) (car b)) (atms=? (cdr a) (cdr b)))))))
-(define level=? (->* (level level) bool)
-  (lambda (a b)
-    (tagcase a
-      (lv-rib (x) (tagcase b (lv-rib (y) (atms=? x y)) (else z #f)))
-      (lv-cage (x) (tagcase b (lv-cage (y) (symbol=? x y)) (else z #f)))
-      (lv-earlier (x) (tagcase b (lv-earlier (y) (atms=? x y)) (else z #f)))
-      (lv-shape (x) (tagcase b (lv-shape (y) (= x y)) (else z #f))))))
-(define levels=? (->* (levels levels) bool)
-  (lambda (a b)
-    (cond ((null? a) (null? b))
-          ((null? b) #f)
-          (else (and (level=? (car a) (car b)) (levels=? (cdr a) (cdr b)))))))
-;; The world of environment `e`, among `es` from world `k` on; -1 if none is.
-(define env-index (->* (levels (listof levels acyclic) int) int)
-  (lambda (e es k)
-    (cond ((null? es) -1) ((levels=? e (car es)) k) (else (env-index e (cdr es) (+ k 1))))))
-(define count-envs (->* ((listof levels acyclic)) int)
-  (lambda (es) (if (null? es) 0 (+ 1 (count-envs (cdr es))))))
 
 ;; What binds binder `s`: its worlds, in a list of one; none if nothing does yet.
 (define bound-of (->* (symbol (listof (tupleof symbol int int) acyclic))
@@ -69,101 +41,97 @@
           ((symbol=? s (extract (car bs) 1))
            (list (tuple (extract (car bs) 2) (extract (car bs) 3))))
           (else (bound-of s (cdr bs))))))
-(define bind! (->* (symbol int int) unit)
-  (lambda (s from to) (set w-bound (cons (tuple s from to) (get w-bound)))))
-(define chained! (->* () int)
-  (lambda () (begin (set w-extra (+ (get w-extra) 1)) (+ 1000000 (get w-extra)))))
-(define world-name (->* (int) string)
-  (lambda (w)
-    (if (>= w 1000000)
-        (string-append "v" (int->string (- w 1000000)))
-        (string-append "w" (int->string w)))))
+(define world-name (->* (int) string) (lambda (w) (string-append "w" (int->string w))))
+;; The world after binder `s` from world `at`, among edges `es`, the latest, world `k`, first; -1
+;; if none is.
+(define edge-to (->* (int symbol (listof (tupleof int symbol) acyclic) int) int)
+  (lambda (at s es k)
+    (cond ((null? es) -1)
+          ((and (= (extract (car es) 1) at) (symbol=? (extract (car es) 2) s)) k)
+          (else (edge-to at s (cdr es) (- k 1))))))
+;; The world after binder `s` from world `at`, made if new; refused if `s` is bound from another
+;; (0, then).
+(define step! (->* (int symbol) int)
+  (lambda (at s)
+    (let ((w (edge-to at s (get w-edges) (- (get w-count) 1))))
+      (cond ((>= w 0) w)
+            ((not (null? (bound-of s (get w-bound))))
+             (begin (why! (string-append "`" (symbol->string s) "` is bound at two places of "
+                                         "the declared environments"))
+                    0))
+            (else (let ((n (get w-count)))
+                    (begin (set w-edges (cons (tuple at s) (get w-edges))) (set w-count (+ n 1))
+                           (set w-bound (cons (tuple s at n) (get w-bound)))
+                           n)))))))
+;; The world after binders `ss` from world `at`, in their ranks' order.
+(define steps! (->* (int syms) int)
+  (lambda (at ss) (steps-from! at (adjacent-once (ranked ss nil) nil))))
+(define steps-from! (->* (int syms) int)
+  (lambda (at ss) (if (or (null? ss) (not (ok?))) at (steps-from! (step! at (car ss)) (cdr ss)))))
+(define rank-of (->* (symbol (listof (tupleof symbol int) acyclic)) int)
+  (lambda (s rs)
+    (cond ((null? rs) 2000000000)
+          ((symbol=? s (extract (car rs) 1)) (extract (car rs) 2))
+          (else (rank-of s (cdr rs))))))
+;; Binders `ss` sorted by rank onto `out`, each after those of its rank already there.
+(define ranked (->* (syms syms) syms)
+  (lambda (ss out) (if (null? ss) out (ranked (cdr ss) (rank-into (car ss) out)))))
+(define rank-into (->* (symbol syms) syms)
+  (lambda (s ys)
+    (cond ((null? ys) (list s))
+          ((< (rank-of s (get w-rank)) (rank-of (car ys) (get w-rank))) (cons s ys))
+          (else (cons (car ys) (rank-into s (cdr ys)))))))
+(define adjacent-once (->* (syms syms) syms)
+  (lambda (ss out)
+    (cond ((null? ss) (reverse out))
+          ((and (not (null? out)) (symbol=? (car ss) (car out))) (adjacent-once (cdr ss) out))
+          (else (adjacent-once (cdr ss) (cons (car ss) out))))))
+;; Each binder's rank: of `ps`, from the `k`th, those in `exported` first.
+(define ranks-of (->* (pvars syms int (listof (tupleof symbol int) acyclic))
+                      (listof (tupleof symbol int) acyclic))
+  (lambda (ps exported k out)
+    (if (null? ps)
+        out
+        (let ((n (extract (car ps) 1)))
+          (ranks-of (cdr ps) exported (+ k 1)
+                    (cons (tuple n (if (sym-in? n exported) k (+ 1000000 k))) out))))))
+(define sym-in? (->* (symbol syms) bool)
+  (lambda (s ss) (and (not (null? ss)) (or (symbol=? s (car ss)) (sym-in? s (cdr ss))))))
 
-;; The world of environment `env` (innermost first, as declared), made with every world outside
-;; it if new; 0 once a reason not to translate is found.
+;; The world of environment `env` (innermost first, as declared); 0 once a reason not to
+;; translate is found.
 (define world-of (->* (levels) int)
-  (lambda (env) (worlds-down (the levels (reverse env)) nil 0)))
-(define worlds-down (->* (levels levels int) int)
-  (lambda (rest prefix at)
-    (if (or (null? rest) (not (ok?)))
+  (lambda (env) (levels-from! 0 (the levels (reverse env)))))
+(define levels-from! (->* (int levels) int)
+  (lambda (at ls)
+    (if (or (null? ls) (not (ok?)))
         at
-        (let* ((p (append prefix (the levels (list (car rest)))))
-               (found (env-index p (get w-envs) 0)))
-          (if (>= found 0)
-              (worlds-down (cdr rest) p found)
-              (let ((w (count-envs (get w-envs))))
-                (begin (set w-envs (append (get w-envs) (the (listof levels acyclic) (list p))))
-                       (edge! at w (car rest))
-                       (worlds-down (cdr rest) p w))))))))
-;; What the level from world `from` to world `to` binds. A binder in both namespaces (a place, a
-;; description and a value of it) is one binding: each name once, as first found.
-(define edge! (->* (int int level) unit)
-  (lambda (from to lv)
-    (tagcase lv
-      (lv-rib (as)
-        (if (any-lit? as)
-            (why! "a template's own binder in a declared environment")
-            (chain! (once (atm-syms as) nil) from to)))
-      (lv-cage (s) (chain! (list s) from to))
-      (lv-earlier (as) (why! "what earlier repetitions bound: not yet"))
-      (lv-shape (n) (why! "a module's names (`with`, `include`): not yet")))))
+        (tagcase (car ls)
+          (lv-rib (as)
+            (if (any-lit? as)
+                (begin (why! "a template's own binder in a declared environment") 0)
+                (levels-from! (steps! at (atm-syms as)) (cdr ls))))
+          (lv-cage (s) (levels-from! (steps! at (list s)) (cdr ls)))
+          (lv-earlier (as) (begin (why! "what earlier repetitions bound: not yet") 0))
+          (lv-shape (n) (begin (why! "a module's names (`with`, `include`): not yet") 0))))))
 (define any-lit? (->* (atms) bool)
   (lambda (as)
     (and (not (null? as))
          (or (tagcase (car as) (atm-lit (n d) #t) (else y #f)) (any-lit? (cdr as))))))
-(define atm-syms (->* (atms) (listof symbol acyclic))
+(define atm-syms (->* (atms) syms)
   (lambda (as)
     (if (null? as)
         nil
-        (cons (tagcase (car as) (atm-var (s d k) s) (atm-rib-of (s) s) (else y 'none))
-              (atm-syms (cdr as))))))
-(define once (->* ((listof symbol acyclic) (listof symbol acyclic)) (listof symbol acyclic))
-  (lambda (ss seen)
-    (cond ((null? ss) (reverse seen))
-          ((sym-in? (car ss) seen) (once (cdr ss) seen))
-          (else (once (cdr ss) (cons (car ss) seen))))))
-(define sym-in? (->* (symbol (listof symbol acyclic)) bool)
-  (lambda (s ss) (and (not (null? ss)) (or (symbol=? s (car ss)) (sym-in? s (cdr ss))))))
-;; Binders `ss` of one level, from world `at` to `to`: each after the one before.
-(define chain! (->* ((listof symbol acyclic) int int) unit)
-  (lambda (ss at to)
-    (if (null? ss)
-        #u
-        (let* ((next (if (null? (cdr ss)) to (chained!))) (b (bound-of (car ss) (get w-bound))))
-          (if (and (not (null? b))
-                   (not (and (= (extract (car b) 1) at) (= (extract (car b) 2) next))))
-              (why! (string-append "`" (symbol->string (car ss)) "` is bound at two places of "
-                                   "the declared environments"))
-              (begin (bind! (car ss) at next) (chain! (cdr ss) next to)))))))
+        (tagcase (car as)
+          (atm-var (s d k) (cons s (atm-syms (cdr as))))
+          (atm-rib-of (s) (cons s (atm-syms (cdr as))))
+          (else y (atm-syms (cdr as)))))))
 
-;; Every world named, the use's first, then the chained ones in order.
-(define all-worlds (->* () strings)
-  (lambda ()
-    (append (named-below (- (count-envs (get w-envs)) 1) nil)
-            (names-of (sorted-ints (chained-of (get w-bound)) nil)))))
+;; Every world named, the use's first.
+(define all-worlds (->* () strings) (lambda () (named-below (- (get w-count) 1) nil)))
 ;; Worlds `k` and those before it named, onto `out`.
 (define named-below (->* (int strings) strings)
   (lambda (k out) (if (< k 0) out (named-below (- k 1) (cons (world-name k) out)))))
-(define names-of (->* ((listof int acyclic)) strings)
-  (lambda (ws) (if (null? ws) nil (cons (world-name (car ws)) (names-of (cdr ws))))))
-(define chained-of (->* ((listof (tupleof symbol int int) acyclic)) (listof int acyclic))
-  (lambda (bs)
-    (if (null? bs)
-        nil
-        (let ((f (extract (car bs) 2)) (t (extract (car bs) 3)) (rest (chained-of (cdr bs))))
-          (cond ((and (>= f 1000000) (>= t 1000000)) (cons f (cons t rest)))
-                ((>= f 1000000) (cons f rest))
-                ((>= t 1000000) (cons t rest))
-                (else rest))))))
-;; Ints `xs` sorted onto `out`, each once.
-(define sorted-ints (->* ((listof int acyclic) (listof int acyclic)) (listof int acyclic))
-  (lambda (xs out) (if (null? xs) out (sorted-ints (cdr xs) (int-into (car xs) out)))))
-(define int-into (->* (int (listof int acyclic)) (listof int acyclic))
-  (lambda (x ys)
-    (cond ((null? ys) (list x))
-          ((< x (car ys)) (cons x ys))
-          ((= x (car ys)) ys)
-          (else (cons (car ys) (int-into x (cdr ys)))))))
 
 ;; A syntax type written out, canonically, as `sty_text` writes it: what names a part's family
 ;; until families are keyed by their graphs.
@@ -193,6 +161,18 @@
           (else (string-append (car ss) " " (spaced (cdr ss)))))))
 (define unmany (->* (sty) sty)
   (lambda (t) (tagcase t (s-many (s) (unmany s)) (else y t))))
+;; Whether syntax type `t` exports, at its top or in a choice's (`worlds.rs`'s `exports`).
+(define exports? (->* (sty) bool)
+  (lambda (t)
+    (tagcase t
+      (s-export (s b) #t)
+      (s-union (ms) (any-exports? ms))
+      (s-mu (s r p) (exports? s))
+      (s-import (s b) (exports? s))
+      (s-many (s) (exports? s))
+      (else y #f))))
+(define any-exports? (->* (stys) bool)
+  (lambda (ms) (and (not (null? ms)) (or (exports? (car ms)) (any-exports? (cdr ms))))))
 ;; The family of shape text `x`: its number, made if new.
 (define family (->* (string strings int) int)
   (lambda (x fs k)
@@ -238,9 +218,8 @@
   (lambda (n sort depth w)
     (let ((b (bound-of n (get w-bound))))
       (if (null? b)
-          (let ((after (chained!)))
-            (begin (bind! n w after)
-                   (string-append "(" sort " " (world-name w) " " (world-name after) ")")))
+          (let ((after (step! w n)))
+            (string-append "(" sort " " (world-name w) " " (world-name after) ")"))
           (string-append "(" sort (if (= depth 0) " " "s ") (world-name (extract (car b) 1)) " "
                          (world-name (extract (car b) 2)) ")")))))
 ;; A part of a compound shape: a family of its own, by its shape, at its world, and to the world
@@ -274,29 +253,51 @@
         nil
         (let ((w (world-of (extract (extract (car ps) 2) 2))))
           (cons w (worlds-of (cdr ps)))))))
+;; What a use of a macro of definitions (`defn` 1) defines, `declared` (`pattern-vars`'s, a list
+;; of one if its signature says), its binders; or, where the pattern is one part, `root`, whose
+;; shape exports (a `begin`'s definitions), that part.
+(define exported-of (->* (pvars int (listof (tupleof atms syms) acyclic) syms) syms)
+  (lambda (ps defn declared root)
+    (cond ((not (= defn 1)) nil)
+          ((not (null? declared))
+           (append (atm-syms (extract (car declared) 1)) (extract (car declared) 2)))
+          ((and (not (null? root)) (root-exports? (car root) ps)) root)
+          (else nil))))
+(define root-exports? (->* (symbol pvars) bool)
+  (lambda (r ps)
+    (and (not (null? ps))
+         (if (symbol=? r (extract (car ps) 1))
+             (let ((info (extract (car ps) 2)))
+               (and (= (extract info 5) 0) (exports? (extract info 1))))
+             (root-exports? r (cdr ps))))))
 ;; A clause's pattern variables `ps`, in the order its pattern has them, as `clause_worlds` says
-;; them, and what a use makes (`defn`: 0 an expression, 1 definitions, 2 a description): its
-;; type over the clause's worlds, or `not translated: ` and why, the first reason found.
-(define clause-worlds (->* (pvars int) string)
-  (lambda (ps defn)
-    (begin
-      (set w-envs (the (listof levels acyclic) (list nil))) (set w-bound nil) (set w-extra 0)
-      (set w-families nil) (set w-why "")
-      (let* ((ws (worlds-of ps)) (params (if (ok?) (params-of ps ws) nil)))
-        (if (ok?)
-            (string-append "(poly (" (spaced (worlds-said (all-worlds))) ") (subr pure ("
-                           (spaced params) ") "
-                           (cond ((= defn 1) "(form w0 w0)") ((= defn 2) "(desc w0)")
-                                 (else "(code w0)"))
-                           "))" (shapes-said (get w-families) 0))
-            (string-append "not translated: " (get w-why)))))))
+;; them, and what a use makes (`defn`: 0 an expression, 1 definitions, 2 a description), and what
+;; it defines (`exported-of`): its type over the clause's worlds, or `not translated: ` and why,
+;; the first reason found.
+(define clause-worlds (->* (pvars int (listof (tupleof atms syms) acyclic) syms) string)
+  (lambda (ps defn declared root)
+    (let ((exported (exported-of ps defn declared root)))
+      (begin
+        (set w-edges nil) (set w-count 1) (set w-bound nil)
+        (set w-rank (ranks-of ps exported 0 nil)) (set w-families nil) (set w-why "")
+        (let* ((after (steps! 0 exported)) (ws (if (ok?) (worlds-of ps) nil))
+               (params (if (ok?) (params-of ps ws) nil)))
+          (if (ok?)
+              (string-append "(poly (" (spaced (worlds-said (all-worlds))) ") (subr pure ("
+                             (spaced params) ") "
+                             (cond ((= defn 1) (string-append "(form w0 " (world-name after) ")"))
+                                   ((= defn 2) "(desc w0)")
+                                   (else "(code w0)"))
+                             "))" (shapes-said (get w-families) 0))
+              (string-append "not translated: " (get w-why))))))))
 (define worlds-said (->* (strings) strings)
   (lambda (ws)
     (if (null? ws) nil (cons (string-append "(" (car ws) " world)") (worlds-said (cdr ws))))))
-;; Clause of macro `name` reported, if `FIXPT_MACRO_WORLDS=1`, its pattern variables `ps`.
-(define worlds-report! (->* (symbol pvars int) unit)
-  (lambda (name ps defn)
+;; Clause of macro `name` reported, if `FIXPT_MACRO_WORLDS=1`, its pattern variables `ps`, what it
+;; defines, `declared`, and its pattern if it is one part, `root`.
+(define worlds-report! (->* (symbol pvars int (listof (tupleof atms syms) acyclic) syms) unit)
+  (lambda (name ps defn declared root)
     (if (string=? (%macros:limit "WORLDS") "=1")
         (%macros:worlds (string-append "worlds: `" (symbol->string name) "`: "
-                                       (clause-worlds ps defn)))
+                                       (clause-worlds ps defn declared root)))
         #u)))

@@ -95,7 +95,8 @@
                 (let* ((pattern (nth whole 1))
                        (pv (pattern-vars fail sig pattern defn lits)) (ps (extract pv 1))
                        ;; One checker for macros, step 2a: `ps` as FX-26 types over worlds.
-                       (u (worlds-report! name ps defn))
+                       (root (if (syn-symbol? pattern) (list (syn-symbol pattern)) nil))
+                       (u (worlds-report! name ps defn (extract pv 2) root))
                        (template (nth two 1))
                        (acts (template-actions fail ps template defn (extract pv 2) file)))
                   (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)

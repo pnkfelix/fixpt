@@ -1464,3 +1464,10 @@ Decided without asking:
     front ends. All 37 translate. A definition's result is still `(form w0
     w0)`, which does not say what it binds: raised with the user as a
     design question, not decided here.
+241. **Definition worlds (the user's "Okay", 2026-12-18)**: a level's
+    binders are ordered by their place in the pattern, which both front
+    ends share, not by symbol number, which they do not; exported binders
+    first. Where the pattern is one part whose shape exports and the
+    signature has no root export (`begin`, `define-rec`), the use defines
+    what that part does. A macro whose signature says `defn` and not what a
+    use defines keeps `(form w0 w0)`, rather than guessing from its parts.

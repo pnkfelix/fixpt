@@ -277,8 +277,11 @@
         (set kernel-count 0)
         (earlier-begin! t)
         (tagcase (prompt parse-tag
-                         (let ((pv (pattern-vars pfail-kernel t (kernel-pattern t) defn nil)))
-                           (begin (set kernel-out (clause-worlds (extract pv 1) defn)) (p-ok nil)))
+                         (let* ((p (kernel-pattern t)) (pv (pattern-vars pfail-kernel t p defn nil))
+                                (root (if (syn-symbol? p) (list (syn-symbol p)) nil)))
+                           (begin (set kernel-out
+                                       (clause-worlds (extract pv 1) defn (extract pv 2) root))
+                                  (p-ok nil)))
                          (lambda ((r presult)) r))
           (p-err (why a b) (begin (earlier-restore! saved) (string-append "not translated: " why)))
           (else y (begin (earlier-restore! saved) (get kernel-out))))))))

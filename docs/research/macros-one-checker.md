@@ -227,3 +227,47 @@ The model covered `expr`, `bvar`, `bind`, `defn`, clause lists,
 descriptions, alternatives and keywords. It did not cover Herman's
 general imports and exports by path, ribcages beyond `let*`'s, or
 families from user shapes. Those are where step 2's design work is.
+
+## Step 2b: definitions, and worlds one binder at a time
+
+The user's "Okay", 2026-12-18, after a look at higher-order abstract
+syntax (HOAS) for what it says here.
+
+**What HOAS confirms.** In HOAS a definition followed by the rest is
+`let e (λx. rest)`: a definition binds over its continuation, and binding
+is one variable at a time, `λx. λy. …`. Parametric HOAS (Chlipala 2008),
+`∀V. term V`, is what `fresh` already is for a template's own binders:
+rank 2 over a new world. The staged languages took the same path
+(MetaOCaml's binders, environment classifiers, close cousins of worlds).
+HOAS would also read a use's "`x` binds in `body`" as `body : binder →
+code`, which hides the use's names. That is option B, against decision A,
+and against what macros look at (literals, names compared or made, a
+list of binders walked). So worlds for what a use gives, HOAS-style
+`fresh` for what a template makes.
+
+**Built** (both front ends, `macros/worlds.rs`, `macros-worlds.fx`):
+- (a) A definition's result is the world after what it exports, `(form w0
+  wE)`: the root export its signature says, or, where the pattern is one
+  part whose shape exports (`begin`'s definitions, `define-rec`'s group),
+  what that part defines. `(define x e)`: `x : (binder w0 w1)`, `(form w0
+  w1)`.
+- (b) A world is reached one binder at a time: a level is a telescope.
+  Within one, what the clause exports comes first, then the rest in the
+  pattern's order (a level is a set; the order only names the worlds
+  between). So `(define x T e)`'s `e` is in a world beyond the result's.
+
+All 37 of the kernel's forms and definitions translate. Of the tests'
+clauses, 26 defining macros now say the world after what they define. 42
+still say `(form w0 w0)`: their signatures say `defn` and not what a use
+defines, which each use's check finds where it is. One "bound at two
+places" (`rec-alternating-flat`) was the old level-at-once reading's; it
+translates now, and is refused by Herman for another reason, the
+template's, which step 2b's template elaboration will meet.
+
+**Next, not built: (c) a description that binds.** In `(define x (poly
+(a) τ) e)`, `e` is in the scope of `T`'s binders. HOAS reads `e` as a
+function of them, `Λa. e`: a scope inside `x`'s, as FX-26's checker
+already has it, so `w0 →x→ w1 →(T's binders)→ w2`, `e` in `w2`, the rest
+in `w1`. A pattern variable's description does not know its binders
+until a use gives them, so they need a type of a description that exports
+a world, as a compound part's `(shape w0 wT)` does. Today `(desc w0)`.

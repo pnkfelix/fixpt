@@ -1187,7 +1187,7 @@ impl Macros {
                     let text = worlds::pattern_text(&s, interner, &mut 0);
                     let said = match crate::heap_syn::read_syn_unplaced(&text, interner) {
                         Ok(p) if p.len() == 1 => match m.pattern_vars(&s, &p[0], matches!(made, worlds::Made::Defn), false, &[], &[], interner) {
-                            Ok((order, pvars, _)) => worlds::clause_worlds(&order, &pvars, made, interner).unwrap_or_else(|e| format!("not translated: {e}")),
+                            Ok((order, pvars, declared)) => worlds::clause_worlds(&order, &pvars, made, declared.as_ref(), p[0].sym(), interner).unwrap_or_else(|e| format!("not translated: {e}")),
                             Err(e) => format!("not translated: {}", e.message),
                         },
                         _ => format!("not translated: no pattern, `{text}`"),
@@ -3077,7 +3077,7 @@ impl Macros {
         // FX-26 types over worlds, reported, never refusing.
         if worlds::reporting() {
             let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
-            match worlds::clause_worlds(&order, &pvars, made, interner) {
+            match worlds::clause_worlds(&order, &pvars, made, declared.as_ref(), pattern.sym(), interner) {
                 Ok(t) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: {t}", interner.name(name))),
                 Err(e) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: not translated: {e}", interner.name(name))),
             }
