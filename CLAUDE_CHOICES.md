@@ -1378,3 +1378,10 @@ Decided without asking:
 227. **One rule and no ellipses for now**: several rules need sums of shapes
     as operands; ellipses would elaborate to `fix` and `rib-case` over
     clause lists.
+228. **`EMBEDDING.md`'s probes stand worlds in as phantom `type`s**, since
+    FX-26 has no kind `world`; that is enough for what they test (rank 2,
+    lemmas, Leibniz equality), not for inclusion. They live beside the model
+    (`models/typed-macros/fx26-probes/`), not among the test programs, as
+    two of them record a refusal (rank 2 over an arrow-kinded binder) that
+    is a finding, not a test of intended behaviour. Not added to `TODO.md`
+    from this branch; offered to the user.

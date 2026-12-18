@@ -20,6 +20,8 @@ racket models/typed-macros/random-sr.rkt 3000  # random `syntax-rules` templates
 Racket 8.2 with Redex, as installed. `fx.rkt` is the language, the
 judgment and the reduction relation; `expand.rkt` the expander.
 `GADTS.md` lists what the model asks of GADTs as it is met.
+`EMBEDDING.md` asks what FX-26 would need to declare the model's types
+itself; `fx26-probes/` holds the FX-26 programs it ran.
 
 ## The calculus
 
