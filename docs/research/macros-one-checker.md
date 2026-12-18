@@ -380,3 +380,15 @@ that are binding structure: **a rib and its nesting are one world under
 `b`, reach the same world, so FX-26 accepts what Herman refuses. They
 differ only where a use gives `a` and `b` one name (a rib's duplicate,
 a nesting's shadowing).
+
+**Decided** (the user's "1 is fine here", 2026-12-18): a rib and its
+nesting are one world, a deliberate relaxation the shadow mode records.
+It is K's worry (a binder that may shadow another) raised by the use's
+code, not the template's: K itself, a reference the template writes under
+another binder, is refused (`m-ref` gives code of the world just after its
+binder). And in Fixpt as it is a rib and its nesting mean the same even
+with a name repeated: `let` gives the later binder (`(with2 (x x) x)` is 2
+either way, α-renaming either binder keeps it), so accepting the nesting
+opens no capture. A use repeating a name where a rib is declared misuses
+the macro; refusing it there (a rib-making form refusing a repeated
+binder) is a question of the language, raised, not decided.
