@@ -1048,6 +1048,10 @@ impl Heap {
     /// table's address (`GEN`), biased so that the byte for the word at
     /// address `a` is at this plus `a >> 30`, as the card table's is biased
     /// (`card_table_address`). No base to subtract.
+    /// How far right a word's byte address shifts to its byte of the
+    /// generation table (`gen_table_address`): 30 on a 64-bit machine.
+    pub const GEN_TABLE_SHIFT: u32 = GEN_SHIFT + 3;
+
     pub fn gen_table_address(&self) -> usize {
         (GEN.as_ptr() as usize).wrapping_sub((self.base << 3) >> (GEN_SHIFT + 3))
     }

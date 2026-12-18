@@ -205,6 +205,11 @@ pub fn jit_stats() -> fixpt_native::wasm::Stats {
     JIT.with(|j| j.stats())
 }
 
+/// Where compiled code stopped most (`WasmJit::stops`).
+pub fn jit_stops(n: usize) -> Vec<(String, u64)> {
+    JIT.with(|j| j.stops(n))
+}
+
 /// Where error `e` is, in `text`, as the CLI says it: `<input>:LINE:COL:`,
 /// then the message.
 fn located(session: &Fx26Session, text: &str, e: &fixpt_fx26::FxError) -> String {

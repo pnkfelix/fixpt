@@ -50,9 +50,9 @@ use fixpt_heap::layout::cellular::{
     operands, routine,
 };
 use fixpt_heap::heap::REGION_SLOTS;
-use fixpt_heap::layout::{T_DISTANCE, kind};
+use fixpt_heap::layout::{H_FIELDS, H_FIELDS_FROZEN, H_KIND, H_LARGE, KIND_EXTENSION, T_DISTANCE, kind};
 use fixpt_heap::value::make_header;
-use fixpt_heap::value::{TAG_BLOBLET, TAG_PAIR, TAG_TRAILER};
+use fixpt_heap::value::{TAG_BLOBLET, TAG_HEADER, TAG_PAIR, TAG_SUFFIX_REF, TAG_TRAILER};
 use fixpt_heap::{Heap, Value};
 use std::cell::RefCell;
 
@@ -173,8 +173,10 @@ const F_TOP: u64 = 120;
 const F_ALLOC_LIMIT: u64 = 128;
 const F_WORDS: u64 = 136;
 const F_REGIONS: u64 = 144;
+const F_GENS: u64 = 152;
 const _: () = {
     assert!(std::mem::offset_of!(JitFrame, regions) == F_REGIONS as usize);
+    assert!(std::mem::offset_of!(JitFrame, gens) == F_GENS as usize);
     assert!(std::mem::offset_of!(JitFrame, top) == F_TOP as usize);
     assert!(std::mem::offset_of!(JitFrame, alloc_limit) == F_ALLOC_LIMIT as usize);
     assert!(std::mem::offset_of!(JitFrame, words) == F_WORDS as usize);
@@ -454,7 +456,159 @@ impl Body {
         // The field's address.
         self.get(T).get(A).op(0xa7).op(0x6b).set(T)
     }
+
+    /// Leave where the machine's `prim`, a safepoint, would collect: the
+    /// heap's top at its inline limit, as `cons` leaves.
+    fn safepoint(&mut self, k: usize) -> &mut Self {
+        self.get(ST)
+            .load(F_TOP)
+            .op(0xa7)
+            .op(0x28)
+            .op(2)
+            .op(0)
+            .get(ST)
+            .load(F_ALLOC_LIMIT)
+            .op(0xa7)
+            .op(0x4f)
+            .exit_if(k)
+    }
+    /// Leave unless the i64 in `l` is a bloblet whose main header is found
+    /// as the heap finds it in the common case: just before its suffix, or
+    /// where a trailer there says. Its suffix's address then in `U`, its
+    /// header's in `T`, and the header in `R`.
+    fn header(&mut self, l: u32, k: usize) -> &mut Self {
+        self.get(l)
+            .i64c(7)
+            .op(0x83)
+            .i64c(TAG_BLOBLET as i64)
+            .op(0x52)
+            .exit_if(k);
+        self.get(l).op(0xa7).i32c(TAG_BLOBLET as i64).op(0x6b).set(U);
+        self.get(U).i32c(8).op(0x6b).load(0).set(R);
+        // A header or a trailer there: its tag less a trailer's, 0 or 1.
+        self.get(R)
+            .i64c(7)
+            .op(0x83)
+            .i64c(TAG_TRAILER as i64)
+            .op(0x7d)
+            .i64c(1)
+            .op(0x56)
+            .exit_if(k);
+        // The header: there, or a trailer's distance further back.
+        self.get(U)
+            .i32c(8)
+            .op(0x6b)
+            .get(R)
+            .op(0xa7)
+            .i32c(TAG_TRAILER as i64)
+            .op(0x6b)
+            .i32c(0)
+            .get(R)
+            .i64c(7)
+            .op(0x83)
+            .i64c(TAG_TRAILER as i64)
+            .op(0x51)
+            .op(0x1b)
+            .op(0x6b)
+            .set(T);
+        self.get(T).load(0).set(R);
+        // A main header, not an extension.
+        self.get(R)
+            .i64c(7)
+            .op(0x83)
+            .i64c(TAG_HEADER as i64)
+            .op(0x52)
+            .exit_if(k);
+        self.kind_is(KIND_EXTENSION).exit_if(k)
+    }
+    /// Whether the header in `R` is of kind `c`, an i32.
+    fn kind_is(&mut self, c: u8) -> &mut Self {
+        self.get(R)
+            .i64c(H_KIND.lo as i64)
+            .op(0x88)
+            .i64c(H_KIND.mask() as i64)
+            .op(0x83)
+            .i64c(c as i64)
+            .op(0x51)
+    }
+    /// Leave unless the i64 in `l` is a character.
+    fn char_in(&mut self, l: u32, k: usize) -> &mut Self {
+        self.get(l)
+            .i64c(0xff)
+            .op(0x83)
+            .i64c((CHAR0 & 0xff) as i64)
+            .op(0x52)
+            .exit_if(k)
+    }
+    /// Field `A` (a fixnum's raw bits) of the bloblet in `B` set to the
+    /// value `x` from the top, as `Heap::set_bloblet_field` sets it, of a
+    /// bloblet of kind `plain` if given; else leave. The write barrier's
+    /// test made here: a store of what is not a reference, or into the
+    /// nursery, needs nothing more; anything else is left to the machine.
+    fn set_field(&mut self, x: u64, plain: Option<u8>, k: usize) -> &mut Self {
+        self.get(A).i64c(7).op(0x83).i64c(0).op(0x52).exit_if(k);
+        self.trailer_field(B, None, k);
+        // The header, the trailer's distance back from the suffix: its
+        // fields not frozen.
+        self.get(B)
+            .op(0xa7)
+            .i32c(TAG_BLOBLET as i64 + 8)
+            .op(0x6b)
+            .get(R)
+            .op(0xa7)
+            .i32c(TAG_TRAILER as i64)
+            .op(0x6b)
+            .op(0x6b)
+            .load(0)
+            .set(R);
+        self.get(R)
+            .i64c(1 << H_FIELDS_FROZEN.lo)
+            .op(0x83)
+            .i64c(0)
+            .op(0x52)
+            .exit_if(k);
+        if let Some(c) = plain {
+            self.kind_is(c).op(0x45).exit_if(k);
+        }
+        // A value: not a trailer, a header or a forwarding pointer.
+        self.at(x).load(0).set(A);
+        self.get(A)
+            .i64c(7)
+            .op(0x83)
+            .i64c(TAG_TRAILER as i64)
+            .op(0x5a)
+            .exit_if(k);
+        // A reference (a pair, a suffix ref or a bloblet) stored outside
+        // the nursery: the machine's.
+        let refs = (1 << TAG_PAIR) | (1 << TAG_SUFFIX_REF) | (1 << TAG_BLOBLET);
+        self.i64c(refs)
+            .get(A)
+            .i64c(7)
+            .op(0x83)
+            .op(0x88)
+            .op(0xa7)
+            .i32c(1)
+            .op(0x71)
+            .get(ST)
+            .load(F_GENS)
+            .op(0xa7)
+            .get(T)
+            .i32c(Heap::GEN_TABLE_SHIFT as i64)
+            .op(0x76)
+            .op(0x6a)
+            .op(0x2d)
+            .op(0)
+            .op(0)
+            .i32c(0x7f)
+            .op(0x71)
+            .op(0x71)
+            .exit_if(k);
+        self.get(T).get(A).store(0)
+    }
 }
+
+/// A character's raw bits, less its code point's (`c << 8`).
+const CHAR0: u64 = Value::char('\0').raw();
 
 fn fixnum(c: u64) -> Option<i64> {
     let v = Value::from_raw(c);
@@ -462,20 +616,34 @@ fn fixnum(c: u64) -> Option<i64> {
 }
 
 /// The routines the code runs.
-const COMPILED: [&str; 33] = [
+const COMPILED: [&str; 35] = [
     "lit", "branch", "0branch", "dup", "drop", "swap", "over", "+", "-", "<", "eq", "car", "cdr",
-    "pair-car", "pair-cdr", "slot", "slot!", "free", "global", "field", "int-add", "int-sub",
-    "int-less", "int-eq", "call", "tailcall", "tcall", "ttailcall", "return", "exit", "cons",
-    "closure", "prim",
+    "pair-car", "pair-cdr", "slot", "slot!", "free", "global", "field", "field@", "field!",
+    "int-add", "int-sub", "int-less", "int-eq", "call", "tailcall", "tcall", "ttailcall", "return",
+    "exit", "cons", "closure", "prim",
 ];
 
-/// The runtime's primitives the code runs (`prim`), by number: only
-/// `%region-cons` (`rcons`), of three values.
-fn compiled_prim(p: i64, count: i64) -> bool {
-    count == 3
-        && fixpt_runtime::PRIMITIVES
-            .get(p as usize)
-            .is_some_and(|d| d.name == "%region-cons")
+/// The runtime's primitives the code runs (`prim`), each of the number of
+/// values it takes: `%region-cons` (`rcons`), and those the front end
+/// calls most, as the machine runs it (`WasmJit::stops`). Of each, the
+/// common case; anything else is left to the machine.
+const INLINE_PRIMS: [(&str, i64); 10] = [
+    ("%region-cons", 3),
+    ("char-whitespace?", 1),
+    ("%fx26-char-in?", 2),
+    ("%bloblet-fields", 1),
+    ("%bloblet-set!", 3),
+    ("string-length", 1),
+    ("string-ref", 2),
+    ("symbol?", 1),
+    ("%symbol-hash", 1),
+    ("%fx26-bitwise-and", 2),
+];
+
+/// The name of primitive `p`, if the code runs it of `count` values.
+fn compiled_prim(p: i64, count: i64) -> Option<&'static str> {
+    let name = fixpt_runtime::PRIMITIVES.get(usize::try_from(p).ok()?)?.name;
+    INLINE_PRIMS.iter().find(|&&(n, c)| n == name && c == count).map(|&(n, _)| n)
 }
 
 /// The most free values of a closure compiled.
@@ -531,7 +699,7 @@ fn does(cells: &[u64], k: usize) -> bool {
         && (name != "prim"
             || matches!(
                 (cells.get(k + 1 - WORD_CELL0).and_then(|&c| fixnum(c)), cells.get(k + 2 - WORD_CELL0).and_then(|&c| fixnum(c))),
-                (Some(p), Some(n)) if compiled_prim(p, n)
+                (Some(p), Some(n)) if compiled_prim(p, n).is_some()
             ))
         && (name != "closure"
             || cells
@@ -918,69 +1086,234 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                     .sp_by(-1);
             }
             "prim" => {
-                // `%region-cons`: a pair in the region whose handle is
-                // third from the top, in its current chunk, if it has room.
-                // Else the machine's: a handle that is no region's, a
-                // region with no chunk or a full one, which may give the
-                // heap. The machine's `prim` is a safepoint first: so the
-                // code leaves where that would collect, the heap's top at
-                // its limit, as for `cons`.
+                // The machine's `prim` is a safepoint first: so the code
+                // leaves where that would collect, the heap's top at its
+                // limit, as for `cons`.
+                let p = fix(operand(k).expect("a primitive's number")).expect("a fixnum");
+                let n = fix(cells[k + 2 - WORD_CELL0]).expect("a count");
+                let name = compiled_prim(p, n).expect("a primitive compiled");
+                b.need(n as u64, k).safepoint(k);
+                match name {
+                    "%region-cons" => {
+                        // A pair in the region whose handle is third from
+                        // the top, in its current chunk, if it has room.
+                        // Else the machine's: a handle that is no region's,
+                        // a region with no chunk or a full one, which may
+                        // give the heap.
+                    // The handle, a fixnum h < REGION_SLOTS: 8h, its raw bits.
+                    b.at(3).load(0).set(A);
+                    b.get(A).i64c(7).op(0x83).op(0x50).op(0x45).exit_if(k);
+                    b.get(A)
+                        .i64c(8 * REGION_SLOTS as i64)
+                        .op(0x5a)
+                        .exit_if(k);
+                    // Its entry, [fill, end], two `usize`s: on wasm32, 8 bytes,
+                    // at 8h.
+                    b.get(ST)
+                        .load(F_REGIONS)
+                        .op(0xa7)
+                        .get(A)
+                        .op(0xa7)
+                        .op(0x6a)
+                        .set(U);
+                    b.get(U).op(0x28).op(2).op(0).set(T);
+                    b.get(T)
+                        .i32c(2)
+                        .op(0x6a)
+                        .get(U)
+                        .op(0x28)
+                        .op(2)
+                        .op(4)
+                        .op(0x4b)
+                        .exit_if(k);
+                    b.get(U).get(T).i32c(2).op(0x6a).op(0x36).op(2).op(0);
+                    b.get(ST)
+                        .load(F_WORDS)
+                        .op(0xa7)
+                        .get(T)
+                        .i32c(3)
+                        .op(0x74)
+                        .op(0x6a)
+                        .set(T);
+                    b.get(T).at(2).load(0).store(0);
+                    b.get(T).at(1).load(0).store(8);
+                    b.at(3)
+                        .get(T)
+                        .op(0xad)
+                        .i64c(TAG_PAIR as i64)
+                        .op(0x7c)
+                        .store(0)
+                        .sp_by(-2);
+                    }
+                    "char-whitespace?" => {
+                        // Of an ASCII character: tab to carriage return, or
+                        // a space.
+                        b.at(1).load(0).set(A);
+                        b.char_in(A, k);
+                        b.get(A).i64c(8).op(0x88).set(B);
+                        b.get(B).i64c(128).op(0x5a).exit_if(k);
+                        b.at(1)
+                            .i64c(t)
+                            .i64c(f)
+                            .get(B)
+                            .i64c(9)
+                            .op(0x7d)
+                            .i64c(5)
+                            .op(0x54)
+                            .get(B)
+                            .i64c(32)
+                            .op(0x51)
+                            .op(0x72)
+                            .op(0x1b)
+                            .store(0);
+                    }
+                    "%fx26-char-in?" => {
+                        // Whether the string on top holds the character
+                        // under it: its length, then its characters, 32
+                        // bits each, after its header.
+                        b.at(2).load(0).set(A);
+                        b.char_in(A, k);
+                        b.get(A).i64c(8).op(0x88).set(A);
+                        b.at(1).load(0).set(B);
+                        b.header(B, k);
+                        b.kind_is(kind("string")).op(0x45).exit_if(k);
+                        b.get(T)
+                            .i32c(16)
+                            .op(0x6a)
+                            .get(T)
+                            .load(8)
+                            .op(0xa7)
+                            .i32c(2)
+                            .op(0x74)
+                            .op(0x6a)
+                            .set(U);
+                        b.get(T).i32c(16).op(0x6a).set(T);
+                        b.i64c(f).set(B);
+                        let done = b.block(0x02);
+                        let again = b.block(0x03);
+                        b.get(T).get(U).op(0x4f);
+                        b.block_if();
+                        b.br(done);
+                        b.end();
+                        b.get(T).op(0x35).op(2).op(0).get(A).op(0x51);
+                        b.block_if();
+                        b.i64c(t).set(B).br(done);
+                        b.end();
+                        b.get(T).i32c(4).op(0x6a).set(T);
+                        b.br(again);
+                        b.end();
+                        b.end();
+                        b.at(2).get(B).store(0).sp_by(-1);
+                    }
+                    "%bloblet-fields" => {
+                        b.at(1).load(0).set(A);
+                        b.header(A, k);
+                        b.get(R)
+                            .i64c(1 << H_LARGE.lo)
+                            .op(0x83)
+                            .i64c(0)
+                            .op(0x52)
+                            .exit_if(k);
+                        b.at(1)
+                            .get(R)
+                            .i64c(H_FIELDS.lo as i64)
+                            .op(0x88)
+                            .i64c(H_FIELDS.mask() as i64)
+                            .op(0x83)
+                            .i64c(3)
+                            .op(0x86)
+                            .store(0);
+                    }
+                    "%bloblet-set!" => {
+                        // Of a bloblet the program made: `(obj k x)`.
+                        b.at(2).load(0).set(A);
+                        b.at(3).load(0).set(B);
+                        b.set_field(1, Some(kind("bloblet")), k);
+                        b.at(3)
+                            .i64c(Value::UNSPECIFIED.raw() as i64)
+                            .store(0)
+                            .sp_by(-2);
+                    }
+                    "string-length" | "string-ref" => {
+                        let at = if name == "string-ref" { 2 } else { 1 };
+                        b.at(at).load(0).set(A);
+                        b.header(A, k);
+                        b.kind_is(kind("string")).op(0x45).exit_if(k);
+                        if name == "string-length" {
+                            b.at(1).get(T).load(8).i64c(3).op(0x86).store(0);
+                        } else {
+                            // An index, a fixnum short of the length.
+                            b.at(1).load(0).set(B);
+                            b.get(B).i64c(7).op(0x83).i64c(0).op(0x52).exit_if(k);
+                            b.get(B).i64c(3).op(0x88).set(B);
+                            b.get(B).get(T).load(8).op(0x5a).exit_if(k);
+                            b.at(2)
+                                .get(T)
+                                .get(B)
+                                .op(0xa7)
+                                .i32c(2)
+                                .op(0x74)
+                                .op(0x6a)
+                                .op(0x35)
+                                .op(2)
+                                .op(16)
+                                .i64c(8)
+                                .op(0x86)
+                                .i64c(CHAR0 as i64)
+                                .op(0x7c)
+                                .store(0)
+                                .sp_by(-1);
+                        }
+                    }
+                    "symbol?" => {
+                        b.at(1).load(0).set(A);
+                        b.i64c(f).set(B);
+                        let done = b.block(0x02);
+                        b.get(A).i64c(7).op(0x83).i64c(TAG_BLOBLET as i64).op(0x52);
+                        b.block_if();
+                        b.br(done);
+                        b.end();
+                        b.header(A, k);
+                        b.i64c(t).i64c(f).kind_is(kind("symbol")).op(0x1b).set(B);
+                        b.end();
+                        b.at(1).get(B).store(0);
+                    }
+                    "%symbol-hash" => {
+                        // Its first value after its name.
+                        b.at(1).load(0).set(A);
+                        b.header(A, k);
+                        b.kind_is(kind("symbol")).op(0x45).exit_if(k);
+                        b.at(1).get(T).load(16).store(0);
+                    }
+                    "%fx26-bitwise-and" => {
+                        b.at(2).load(0).set(A).at(1).load(0).set(B);
+                        b.get(A)
+                            .get(B)
+                            .op(0x84)
+                            .i64c(7)
+                            .op(0x83)
+                            .op(0x50)
+                            .op(0x45)
+                            .exit_if(k);
+                        b.at(2).get(A).get(B).op(0x83).store(0).sp_by(-1);
+                    }
+                    _ => unreachable!("{name} is not compiled"),
+                }
+            }
+            "field@" => {
+                // `(obj k)`: field k of a bloblet with a trailer.
+                b.need(2, k);
+                b.at(1).load(0).set(A).at(2).load(0).set(B);
+                b.get(A).i64c(7).op(0x83).i64c(0).op(0x52).exit_if(k);
+                b.trailer_field(B, None, k);
+                b.at(2).get(T).load(0).store(0).sp_by(-1);
+            }
+            "field!" => {
+                // `(x obj k)`: field k of a bloblet with a trailer set to x.
                 b.need(3, k);
-                b.get(ST)
-                    .load(F_TOP)
-                    .op(0xa7)
-                    .op(0x28)
-                    .op(2)
-                    .op(0)
-                    .get(ST)
-                    .load(F_ALLOC_LIMIT)
-                    .op(0xa7)
-                    .op(0x4f)
-                    .exit_if(k);
-                // The handle, a fixnum h < REGION_SLOTS: 8h, its raw bits.
-                b.at(3).load(0).set(A);
-                b.get(A).i64c(7).op(0x83).op(0x50).op(0x45).exit_if(k);
-                b.get(A)
-                    .i64c(8 * REGION_SLOTS as i64)
-                    .op(0x5a)
-                    .exit_if(k);
-                // Its entry, [fill, end], two `usize`s: on wasm32, 8 bytes,
-                // at 8h.
-                b.get(ST)
-                    .load(F_REGIONS)
-                    .op(0xa7)
-                    .get(A)
-                    .op(0xa7)
-                    .op(0x6a)
-                    .set(U);
-                b.get(U).op(0x28).op(2).op(0).set(T);
-                b.get(T)
-                    .i32c(2)
-                    .op(0x6a)
-                    .get(U)
-                    .op(0x28)
-                    .op(2)
-                    .op(4)
-                    .op(0x4b)
-                    .exit_if(k);
-                b.get(U).get(T).i32c(2).op(0x6a).op(0x36).op(2).op(0);
-                b.get(ST)
-                    .load(F_WORDS)
-                    .op(0xa7)
-                    .get(T)
-                    .i32c(3)
-                    .op(0x74)
-                    .op(0x6a)
-                    .set(T);
-                b.get(T).at(2).load(0).store(0);
-                b.get(T).at(1).load(0).store(8);
-                b.at(3)
-                    .get(T)
-                    .op(0xad)
-                    .i64c(TAG_PAIR as i64)
-                    .op(0x7c)
-                    .store(0)
-                    .sp_by(-2);
+                b.at(1).load(0).set(A).at(2).load(0).set(B);
+                b.set_field(3, None, k);
+                b.sp_by(-3);
             }
             "closure" => {
                 // A cellular closure of the word in the next cell over the
@@ -1435,6 +1768,9 @@ pub struct WasmJit {
     threshold: u32,
     host: Box<dyn Host>,
     cache: RefCell<Cache>,
+    /// With `FIXPT_WASM_JIT_STATS`: how often code stopped at each cell it
+    /// left to the machine, by the cell and, for `prim`, its primitive.
+    stops: Option<RefCell<HashMap<(u64, u64), u64>>>,
 }
 
 /// What a [`WasmJit`] has done.
@@ -1460,7 +1796,31 @@ impl WasmJit {
 
     pub fn with_host(threshold: u32, max_bytes: u64, host: Box<dyn Host>) -> WasmJit {
         let cache = Cache { max: max_bytes, ..Cache::default() };
-        WasmJit { threshold: threshold.max(1), host, cache: RefCell::new(cache) }
+        let stops = std::env::var_os("FIXPT_WASM_JIT_STATS").map(|_| RefCell::default());
+        WasmJit { threshold: threshold.max(1), host, cache: RefCell::new(cache), stops }
+    }
+
+    /// Where code stopped most, with `FIXPT_WASM_JIT_STATS`: the `n` cells
+    /// it left to the machine most often, by name, and how often.
+    pub fn stops(&self, n: usize) -> Vec<(String, u64)> {
+        let Some(stops) = &self.stops else { return Vec::new() };
+        let mut all: Vec<((u64, u64), u64)> = stops.borrow().iter().map(|(&k, &v)| (k, v)).collect();
+        all.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+        all.into_iter()
+            .take(n)
+            .map(|((cell, p), count)| {
+                let v = Value::from_raw(cell);
+                let name = match v.is_fixnum().then(|| v.as_fixnum()) {
+                    Some(r) if r > 0 && (r as usize) < PRIMITIVES => match ROUTINES[r as usize].0 {
+                        "prim" => format!("prim {}", fixpt_runtime::PRIMITIVES.get(p as usize).map_or("?", |d| d.name)),
+                        name => name.to_string(),
+                    },
+                    Some(_) => "?".to_string(),
+                    None => "<word>".to_string(),
+                };
+                (name, count)
+            })
+            .collect()
     }
 
     pub fn stats(&self) -> Stats {
@@ -1565,6 +1925,12 @@ impl CellJit for WasmJit {
     fn run(&self, code: usize, frame: &mut JitFrame) {
         frame.links = self.cache.borrow().links.as_ptr() as usize as u64;
         self.host.call(code, frame);
+        if let Some(stops) = &self.stops
+            && frame.why == 0
+        {
+            let (cell, p) = stopped_at(frame);
+            *stops.borrow_mut().entry((cell, p)).or_insert(0) += 1;
+        }
         let mut c = self.cache.borrow_mut();
         c.calls += 1;
         c.steps += frame.steps;
@@ -1614,6 +1980,28 @@ fn call(f: usize, frame: &mut JitFrame) {
     let run: extern "C" fn(*mut JitFrame) =
         unsafe { std::mem::transmute::<usize, extern "C" fn(*mut JitFrame)>(f) };
     run(frame);
+}
+
+/// The cell code stopped at, and the one after it (a `prim`'s primitive),
+/// read from the word in memory, as the code reads it.
+#[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
+fn stopped_at(frame: &JitFrame) -> (u64, u64) {
+    let field = |k: u64| (frame.word - TAG_BLOBLET - 8 * k) as usize as *const u64;
+    // SAFETY: the word is live (no collection since the code ran), so its
+    // fields, and its header before them, are memory of the heap's. Code
+    // stops at an instruction's first cell, an operand after it; or past
+    // the last cell, at the header or the word before it, which are then
+    // only counted.
+    unsafe {
+        let cell = *field(frame.k);
+        let next = *field(frame.k + 1);
+        (cell, Value::from_raw(next).is_fixnum().then(|| Value::from_raw(next).as_fixnum() as u64).unwrap_or(0))
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "wasm-jit")))]
+fn stopped_at(_: &JitFrame) -> (u64, u64) {
+    (0, 0)
 }
 
 #[cfg(not(all(target_arch = "wasm32", feature = "wasm-jit")))]
@@ -1786,10 +2174,14 @@ mod tests {
                 });
             }
             if r == "prim" {
-                // `%region-cons` of three.
+                // `%region-cons` of three, then each of the others.
                 let n = cells.len();
                 cells[n - 2] = x(rcons());
                 cells[n - 1] = x(3);
+                for &(name, count) in &INLINE_PRIMS[1..] {
+                    let p = fixpt_runtime::PRIMITIVES.iter().position(|d| d.name == name).expect("a primitive");
+                    cells.extend([w("prim"), x(p as i64), x(count)]);
+                }
             }
         }
         cells.push(REF);

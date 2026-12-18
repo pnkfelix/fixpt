@@ -256,7 +256,9 @@ stacks, and returns before the first cell it does not run. It runs:
   word's cell, which enters that word;
 - `return` and `exit`, to a word above the run's base;
 - `cons`, and `closure` of up to 16 free values, where the heap has room;
-- `rcons` (`prim` of `%region-cons`), where the region's chunk has room.
+- `rcons` (`prim` of `%region-cons`), where the region's chunk has room;
+- `field@` and `field!`, a field by number, and the runtime's primitives
+  the front end calls most (below).
 
 Everything else stops it: other allocation, control, runtime primitives, a
 call of anything but a cellular closure (an adapter, a native closure, a
@@ -285,6 +287,24 @@ native machines' register code does. Anything else is the machine's: a
 handle that is no region's, a region with no chunk, a full chunk. The
 machine's `prim` is a safepoint, so the code stops there too where that
 would collect.
+
+**Primitives.** The front end, which checks and compiles each form,
+runs most of the cells of a short program. The cells its compiled code
+stopped at most were calls of a few runtime primitives
+(`FIXPT_WASM_JIT_STATS` counts them). The code now runs these itself, in
+their common case: `char-whitespace?` of an ASCII character,
+`%fx26-char-in?`, `string-length`, `string-ref`, `symbol?`,
+`%symbol-hash`, `%bloblet-fields`, `%bloblet-set!` and
+`%fx26-bitwise-and` of fixnums. Each checks what the primitive checks,
+the object's kind from its header, and stops otherwise, so the machine
+reports the error. Each stops too where the machine's `prim`, a
+safepoint, would collect.
+
+A store into a field (`field!`, `%bloblet-set!`) makes the write
+barrier's test in line, as the native machines' code does: storing
+what is not a reference, or storing into the nursery, needs nothing
+more. The place's generation comes from the heap's table
+(`Heap::gen_table_address`). Any other store is left to the machine.
 
 **Calls and returns.** A call or a return the code runs does the
 machine's work: it pushes or pops the return entry of four values, moves
@@ -383,10 +403,11 @@ compile. Starting from the image took 0.45 s on both.
 
 ### Next
 
-- **More of the runtime's primitives.** Of them, code runs only
-  `rcons`. The native machines' register code makes more inline
-  (`regcode.rs`: `region-closure`, `rnew`, `box`, the shape tests); the
-  same would serve here, each where a program spends its time.
+- **More of the runtime's primitives.** The code stops most now at
+  `%make-frozen`, `string=?`, `symbol->string`, `substring`, `%fx26-mul`
+  and `pair?`. Those that allocate need the heap's inline allocation of a
+  bloblet with a suffix. The native machines' register code makes more
+  inline (`regcode.rs`: `region-closure`, `rnew`, `box`, the shape tests).
 - **Register code.** The fastest machines elsewhere run register code.
   Its registers would become locals. That is a larger compiler.
 - **Continuations stay on the machine.** WebAssembly cannot read its own

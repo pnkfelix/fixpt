@@ -175,6 +175,9 @@ pub struct JitFrame {
     pub words: u64,
     /// The regions' table of current chunks (`Heap::region_table_address`).
     pub regions: u64,
+    /// The generation table, for the write barrier's test
+    /// (`Heap::gen_table_address`).
+    pub gens: u64,
 }
 
 /// The code stopped at the start of a call or a return it ran, into a word
@@ -917,6 +920,7 @@ impl Machine {
                 alloc_limit: heap.inline_limit_strict() as u64,
                 words: heap.words_address() as usize as u64,
                 regions: heap.region_table_address() as usize as u64,
+                gens: heap.gen_table_address() as u64,
             };
             jit.run(code, &mut f);
             let (to, rs_to) = (f.len as usize, f.rs_len as usize);
