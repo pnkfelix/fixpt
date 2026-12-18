@@ -4660,3 +4660,19 @@ against 9% to 73% off, for 0.1% to 0.9% more cells (`docs/web.md`,
 "Register code"). So a WebAssembly backend for register code is all
 that is missing (`TODO.md` §364). All 403 programs gave the same events
 with it off and on.
+
+Then, the same day, register code compiled to WebAssembly
+(`fixpt-native/src/wasm/regcode.rs`), after the arm64 backend: its
+registers locals, a cellular word with register code entered by it.
+Calls and returns keep the cellular machine's frames and return
+entries, so stack code and register code call each other, and what the
+code leaves to the machine is a call-out (`JIT_CALLOUT`): the live
+registers pushed under the operands, the routine or primitive run as a
+cell would run it, and the code on at a point of its own. Nothing is in
+a register when the heap could collect. `cons`, `field@`, closures and
+the in-line primitives stay in line. A program's words now get register
+code by default on `fx-cells-wasmjit`. Against the same words' stack
+code compiled: `helpers.fx` 543 ms to 84 ms, `closures.fx` 396 to 262,
+`fib.fx` 98 to 65, `lists.fx` 188 to 123, `captures.fx` the same
+(`docs/web.md`, "Register code"). All 403 programs gave the same events,
+and the benchmarks with a nursery of 1024 words.

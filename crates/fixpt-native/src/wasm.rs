@@ -42,11 +42,12 @@
 //! nothing runs.
 
 use fixpt_engine::cellular::{
-    CellJit, DS_LIMIT, Found, JIT_MISSED, JitFrame, MARK_MARK, PROMPT_MARK, RS_LIMIT,
+    CALLOUT_PURE, CALLOUT_ROUTINE, CALLOUT_STORE, CellJit, DS_LIMIT, Found, JIT_CALLOUT, JIT_GROW, JIT_MISSED, JIT_POLL,
+    JitFrame, MARK_MARK, PROMPT_MARK, RS_LIMIT,
 };
 use fixpt_hash::HashMap;
 use fixpt_heap::layout::cellular::{
-    CLOSURE_FREE0, CLOSURE_WORD, GLOBAL_VALUE, PRIMITIVES, ROUTINES, WORD_CELL0, WORD_ENTRY,
+    CLOSURE_FREE0, CLOSURE_WORD, GLOBAL_VALUE, PRIMITIVES, ROUTINES, WORD_CELL0, WORD_ENTRY, WORD_TWIN,
     operands, routine,
 };
 use fixpt_heap::heap::REGION_SLOTS;
@@ -56,8 +57,12 @@ use fixpt_heap::value::{TAG_BLOBLET, TAG_HEADER, TAG_PAIR, TAG_SUFFIX_REF, TAG_T
 use fixpt_heap::{Heap, Value};
 use std::cell::RefCell;
 
+mod regcode;
+
 /// In a shape, where a cell is a reference: no cell is this.
 const REF: u64 = u64::MAX;
+/// A register word's shape begins with this, which no cell is.
+const REGISTER: u64 = u64::MAX - 1;
 
 /// A word's shape: its cells, from `WORD_CELL0`, each reference as `REF`.
 pub fn shape(heap: &Heap, w: Value) -> Vec<u64> {
@@ -174,9 +179,11 @@ const F_ALLOC_LIMIT: u64 = 128;
 const F_WORDS: u64 = 136;
 const F_REGIONS: u64 = 144;
 const F_GENS: u64 = 152;
+const F_AUX: u64 = 160;
 const _: () = {
     assert!(std::mem::offset_of!(JitFrame, regions) == F_REGIONS as usize);
     assert!(std::mem::offset_of!(JitFrame, gens) == F_GENS as usize);
+    assert!(std::mem::offset_of!(JitFrame, aux) == F_AUX as usize);
     assert!(std::mem::offset_of!(JitFrame, top) == F_TOP as usize);
     assert!(std::mem::offset_of!(JitFrame, alloc_limit) == F_ALLOC_LIMIT as usize);
     assert!(std::mem::offset_of!(JitFrame, words) == F_WORDS as usize);
@@ -206,6 +213,9 @@ struct Body {
     out: u32,
     /// The loop's depth, which a branch in the word goes round.
     top: u32,
+    /// Where a failed check goes instead of leaving (`exit_if`): register
+    /// code's slow path, which the machine cannot take over.
+    fail: Option<u32>,
 }
 
 impl Body {
@@ -270,6 +280,11 @@ impl Body {
     }
     /// Leave, cell `k` not run, if the i32 on the stack is not zero.
     fn exit_if(&mut self, k: usize) -> &mut Self {
+        if let Some(l) = self.fail {
+            self.block_if();
+            self.br(l);
+            return self.end();
+        }
         self.block_if();
         self.i32c(k as i64).set(K);
         let out = self.out;
@@ -278,6 +293,385 @@ impl Body {
     }
     fn block_if(&mut self) {
         self.block(0x04);
+    }
+    /// The machine's state from the frame into locals.
+    fn prologue(&mut self) {
+        self.get(ST).load(F_DS).op(0xa7).set(BASE);
+        self.get(BASE)
+            .get(ST)
+            .load(F_LEN)
+            .op(0xa7)
+            .i32c(3)
+            .op(0x74)
+            .op(0x6a)
+            .set(SP);
+        self.get(BASE)
+            .get(ST)
+            .load(F_LIMIT)
+            .op(0xa7)
+            .i32c(3)
+            .op(0x74)
+            .op(0x6a)
+            .set(LIM);
+        self.get(BASE)
+            .get(ST)
+            .load(F_FP)
+            .op(0xa7)
+            .i32c(3)
+            .op(0x74)
+            .op(0x6a)
+            .set(FPA);
+        self.get(ST)
+            .load(F_WORD)
+            .op(0xa7)
+            .i32c(TAG_BLOBLET as i64)
+            .op(0x6b)
+            .set(W);
+        self.get(ST).load(F_K).op(0xa7).set(K);
+        self.get(ST).load(F_FUEL).set(FUEL);
+        self.get(ST).load(F_STEPS).set(STEPS);
+        self.get(ST).load(F_CLO).set(CLO);
+    }
+    /// The state back to the frame; then on to another word's code if the
+    /// code went to one (`X`), by its links, else back to the machine.
+    fn epilogue(&mut self) {
+        // Back to the frame.
+        self.get(ST)
+            .get(SP)
+            .get(BASE)
+            .op(0x6b)
+            .i32c(3)
+            .op(0x76)
+            .op(0xad)
+            .store(F_LEN);
+        self.get(ST).get(K).op(0xad).store(F_K);
+        self.get(ST).get(FUEL).store(F_FUEL);
+        self.get(ST).get(STEPS).store(F_STEPS);
+        self.get(ST)
+            .get(W)
+            .op(0xad)
+            .i64c(TAG_BLOBLET as i64)
+            .op(0x7c)
+            .store(F_WORD);
+        self.get(ST)
+            .get(FPA)
+            .get(BASE)
+            .op(0x6b)
+            .i32c(3)
+            .op(0x76)
+            .op(0xad)
+            .store(F_FP);
+        self.get(ST).get(CLO).store(F_CLO);
+        // Gone to another word: on in its code, found by its address in the
+        // links (`Cache::links`), with WebAssembly's stack no deeper; else back
+        // to the machine, to ask for it.
+        self.get(X);
+        self.block_if();
+        self.get(W).op(0xad).i64c(TAG_BLOBLET as i64).op(0x7c).set(A);
+        self.get(ST)
+            .load(F_LINKS)
+            .op(0xa7)
+            .get(A)
+            .i64c(3)
+            .op(0x88)
+            .get(A)
+            .i64c(15)
+            .op(0x88)
+            .op(0x85)
+            .op(0xa7)
+            .i32c(LINKS as i64 - 1)
+            .op(0x71)
+            .i32c(4)
+            .op(0x74)
+            .op(0x6a)
+            .set(U);
+        self.get(U).load(0).get(A).op(0x51);
+        self.block_if();
+        // return_call of the host's `go` (function 0), which tail-calls the
+        // function at that index in the table.
+        self.get(ST).get(U).load(8).op(0xa7).op(0x12).op(0);
+        self.end();
+        self.get(ST).i64c(JIT_MISSED as i64).store(F_WHY);
+        self.end();
+    }
+    /// Primitive `name` of `INLINE_PRIMS` on the values on top, its value
+    /// in their place: its common case, else leave, at cell `k`, nothing
+    /// changed. The values are there, and the heap not at its limit
+    /// (`safepoint`).
+    fn inline_prim(&mut self, name: &str, k: usize) {
+        let (f, t) = (Value::FALSE.raw() as i64, Value::TRUE.raw() as i64);
+        match name {
+            "%region-cons" => {
+                // A pair in the region whose handle is third from
+                // the top, in its current chunk, if it has room.
+                // Else the machine's: a handle that is no region's,
+                // a region with no chunk or a full one, which may
+                // give the heap.
+                // The handle, a fixnum h < REGION_SLOTS: 8h, its raw bits.
+                self.at(3).load(0).set(A);
+                self.get(A).i64c(7).op(0x83).op(0x50).op(0x45).exit_if(k);
+                self.get(A)
+                    .i64c(8 * REGION_SLOTS as i64)
+                    .op(0x5a)
+                    .exit_if(k);
+                // Its entry, [fill, end], two `usize`s: on wasm32, 8 bytes,
+                // at 8h.
+                self.get(ST)
+                    .load(F_REGIONS)
+                    .op(0xa7)
+                    .get(A)
+                    .op(0xa7)
+                    .op(0x6a)
+                    .set(U);
+                self.get(U).op(0x28).op(2).op(0).set(T);
+                self.get(T)
+                    .i32c(2)
+                    .op(0x6a)
+                    .get(U)
+                    .op(0x28)
+                    .op(2)
+                    .op(4)
+                    .op(0x4b)
+                    .exit_if(k);
+                self.get(U).get(T).i32c(2).op(0x6a).op(0x36).op(2).op(0);
+                self.get(ST)
+                    .load(F_WORDS)
+                    .op(0xa7)
+                    .get(T)
+                    .i32c(3)
+                    .op(0x74)
+                    .op(0x6a)
+                    .set(T);
+                self.get(T).at(2).load(0).store(0);
+                self.get(T).at(1).load(0).store(8);
+                self.at(3)
+                    .get(T)
+                    .op(0xad)
+                    .i64c(TAG_PAIR as i64)
+                    .op(0x7c)
+                    .store(0)
+                    .sp_by(-2);
+            }
+            "char-whitespace?" => {
+                // Of an ASCII character: tab to carriage return, or
+                // a space.
+                self.at(1).load(0).set(A);
+                self.char_in(A, k);
+                self.get(A).i64c(8).op(0x88).set(B);
+                self.get(B).i64c(128).op(0x5a).exit_if(k);
+                self.at(1)
+                    .i64c(t)
+                    .i64c(f)
+                    .get(B)
+                    .i64c(9)
+                    .op(0x7d)
+                    .i64c(5)
+                    .op(0x54)
+                    .get(B)
+                    .i64c(32)
+                    .op(0x51)
+                    .op(0x72)
+                    .op(0x1b)
+                    .store(0);
+            }
+            "%fx26-char-in?" => {
+                // Whether the string on top holds the character
+                // under it: its length, then its characters, 32
+                // bits each, after its header.
+                self.at(2).load(0).set(A);
+                self.char_in(A, k);
+                self.get(A).i64c(8).op(0x88).set(A);
+                self.at(1).load(0).set(B);
+                self.header(B, k);
+                self.kind_is(kind("string")).op(0x45).exit_if(k);
+                self.get(T)
+                    .i32c(16)
+                    .op(0x6a)
+                    .get(T)
+                    .load(8)
+                    .op(0xa7)
+                    .i32c(2)
+                    .op(0x74)
+                    .op(0x6a)
+                    .set(U);
+                self.get(T).i32c(16).op(0x6a).set(T);
+                self.i64c(f).set(B);
+                let done = self.block(0x02);
+                let again = self.block(0x03);
+                self.get(T).get(U).op(0x4f);
+                self.block_if();
+                self.br(done);
+                self.end();
+                self.get(T).op(0x35).op(2).op(0).get(A).op(0x51);
+                self.block_if();
+                self.i64c(t).set(B).br(done);
+                self.end();
+                self.get(T).i32c(4).op(0x6a).set(T);
+                self.br(again);
+                self.end();
+                self.end();
+                self.at(2).get(B).store(0).sp_by(-1);
+            }
+            "%bloblet-fields" => {
+                self.at(1).load(0).set(A);
+                self.header(A, k);
+                self.get(R)
+                    .i64c(1 << H_LARGE.lo)
+                    .op(0x83)
+                    .i64c(0)
+                    .op(0x52)
+                    .exit_if(k);
+                self.at(1)
+                    .get(R)
+                    .i64c(H_FIELDS.lo as i64)
+                    .op(0x88)
+                    .i64c(H_FIELDS.mask() as i64)
+                    .op(0x83)
+                    .i64c(3)
+                    .op(0x86)
+                    .store(0);
+            }
+            "%bloblet-set!" => {
+                // Of a bloblet the program made: `(obj k x)`.
+                self.at(2).load(0).set(A);
+                self.at(3).load(0).set(B);
+                self.set_field(1, Some(kind("bloblet")), k);
+                self.at(3)
+                    .i64c(Value::UNSPECIFIED.raw() as i64)
+                    .store(0)
+                    .sp_by(-2);
+            }
+            "string-length" | "string-ref" => {
+                let at = if name == "string-ref" { 2 } else { 1 };
+                self.at(at).load(0).set(A);
+                self.header(A, k);
+                self.kind_is(kind("string")).op(0x45).exit_if(k);
+                if name == "string-length" {
+                    self.at(1).get(T).load(8).i64c(3).op(0x86).store(0);
+                } else {
+                    // An index, a fixnum short of the length.
+                    self.at(1).load(0).set(B);
+                    self.get(B).i64c(7).op(0x83).i64c(0).op(0x52).exit_if(k);
+                    self.get(B).i64c(3).op(0x88).set(B);
+                    self.get(B).get(T).load(8).op(0x5a).exit_if(k);
+                    self.at(2)
+                        .get(T)
+                        .get(B)
+                        .op(0xa7)
+                        .i32c(2)
+                        .op(0x74)
+                        .op(0x6a)
+                        .op(0x35)
+                        .op(2)
+                        .op(16)
+                        .i64c(8)
+                        .op(0x86)
+                        .i64c(CHAR0 as i64)
+                        .op(0x7c)
+                        .store(0)
+                        .sp_by(-1);
+                }
+            }
+            "symbol?" => {
+                self.at(1).load(0).set(A);
+                self.i64c(f).set(B);
+                let done = self.block(0x02);
+                self.get(A).i64c(7).op(0x83).i64c(TAG_BLOBLET as i64).op(0x52);
+                self.block_if();
+                self.br(done);
+                self.end();
+                self.header(A, k);
+                self.i64c(t).i64c(f).kind_is(kind("symbol")).op(0x1b).set(B);
+                self.end();
+                self.at(1).get(B).store(0);
+            }
+            "%symbol-hash" => {
+                // Its first value after its name.
+                self.at(1).load(0).set(A);
+                self.header(A, k);
+                self.kind_is(kind("symbol")).op(0x45).exit_if(k);
+                self.at(1).get(T).load(16).store(0);
+            }
+            "%fx26-bitwise-and" => {
+                self.at(2).load(0).set(A).at(1).load(0).set(B);
+                self.get(A)
+                    .get(B)
+                    .op(0x84)
+                    .i64c(7)
+                    .op(0x83)
+                    .op(0x50)
+                    .op(0x45)
+                    .exit_if(k);
+                self.at(2).get(A).get(B).op(0x83).store(0).sp_by(-1);
+            }
+            _ => unreachable!("{name} is not compiled"),
+        }
+    }
+    /// `cons` of the two on top (the car under the cdr), where the heap has
+    /// room; else leave, at cell `k`.
+    fn cons_top(&mut self, k: usize) {
+        // A pair of the two on top, the car under the cdr, where
+        // the heap has room; else the machine's, which may collect.
+        self.need(2, k).bump(2, k);
+        self.get(T).at(2).load(0).store(0);
+        self.get(T).at(1).load(0).store(8);
+        self.at(2)
+            .get(T)
+            .op(0xad)
+            .i64c(TAG_PAIR as i64)
+            .op(0x7c)
+            .store(0)
+            .sp_by(-1);
+    }
+    /// `field@` of the two on top, `(obj k)`; else leave, at cell `k`.
+    fn field_at_top(&mut self, k: usize) {
+        // `(obj k)`: field k of a bloblet with a trailer.
+        self.need(2, k);
+        self.at(1).load(0).set(A).at(2).load(0).set(B);
+        self.get(A).i64c(7).op(0x83).i64c(0).op(0x52).exit_if(k);
+        self.trailer_field(B, None, k);
+        self.at(2).get(T).load(0).store(0).sp_by(-1);
+    }
+    /// A cellular closure of the word in cell `k + 1` over the `c` values
+    /// on top, in their place; else leave, at cell `k`.
+    fn closure_top(&mut self, k: usize, c: i64) {
+        // A cellular closure of the word in the next cell over the
+        // `c` values on top, as `make_bloblet` lays one out: its
+        // header, its fields (the free values, then the word), its
+        // trailer, and no suffix.
+        let total = c as usize + 2;
+        self.get(SP)
+            .get(FPA)
+            .op(0x6b)
+            .i32c(8 * c)
+            .op(0x48)
+            .exit_if(k);
+        if c == 0 {
+            self.room(k);
+        }
+        self.bump(total + 1, k);
+        let header = make_header(kind("cellular-closure"), total, 0);
+        self.get(T).i64c(header as i64).store(0);
+        let trailer = T_DISTANCE.put(TAG_TRAILER, total as u64);
+        self.get(T).i64c(trailer as i64).store(8 * total as u64);
+        // Field j is at the suffix less 8j: the suffix is 8(total + 1)
+        // past the header.
+        let field = |j: usize| 8 * (total + 1 - j) as u64;
+        self.get(T).operand(k).store(field(CLOSURE_WORD));
+        for i in 0..c {
+            self.get(T)
+                .at((c - i) as u64)
+                .load(0)
+                .store(field(CLOSURE_FREE0 + i as usize));
+        }
+        self.sp_by(-c);
+        self.get(SP)
+            .get(T)
+            .op(0xad)
+            .i64c(8 * (total as i64 + 1) + TAG_BLOBLET as i64)
+            .op(0x7c)
+            .store(0)
+            .sp_by(1);
     }
     /// Leave unless the data stack holds `n` values.
     fn need(&mut self, n: u64, k: usize) -> &mut Self {
@@ -578,11 +972,16 @@ impl Body {
             .i64c(TAG_TRAILER as i64)
             .op(0x5a)
             .exit_if(k);
-        // A reference (a pair, a suffix ref or a bloblet) stored outside
-        // the nursery: the machine's.
+        self.barrier(A, T).exit_if(k);
+        self.get(T).get(A).store(0)
+    }
+    /// Whether a store of the i64 in `v` at the address in `a` needs the
+    /// write barrier's slow way, an i32: a reference (a pair, a suffix ref
+    /// or a bloblet) stored outside the nursery.
+    fn barrier(&mut self, v: u32, a: u32) -> &mut Self {
         let refs = (1 << TAG_PAIR) | (1 << TAG_SUFFIX_REF) | (1 << TAG_BLOBLET);
         self.i64c(refs)
-            .get(A)
+            .get(v)
             .i64c(7)
             .op(0x83)
             .op(0x88)
@@ -592,7 +991,7 @@ impl Body {
             .get(ST)
             .load(F_GENS)
             .op(0xa7)
-            .get(T)
+            .get(a)
             .i32c(Heap::GEN_TABLE_SHIFT as i64)
             .op(0x76)
             .op(0x6a)
@@ -602,8 +1001,6 @@ impl Body {
             .i32c(0x7f)
             .op(0x71)
             .op(0x71)
-            .exit_if(k);
-        self.get(T).get(A).store(0)
     }
 }
 
@@ -773,43 +1170,9 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
         depth: 0,
         out: 0,
         top: 0,
+        fail: None,
     };
-    // From the frame.
-    b.get(ST).load(F_DS).op(0xa7).set(BASE);
-    b.get(BASE)
-        .get(ST)
-        .load(F_LEN)
-        .op(0xa7)
-        .i32c(3)
-        .op(0x74)
-        .op(0x6a)
-        .set(SP);
-    b.get(BASE)
-        .get(ST)
-        .load(F_LIMIT)
-        .op(0xa7)
-        .i32c(3)
-        .op(0x74)
-        .op(0x6a)
-        .set(LIM);
-    b.get(BASE)
-        .get(ST)
-        .load(F_FP)
-        .op(0xa7)
-        .i32c(3)
-        .op(0x74)
-        .op(0x6a)
-        .set(FPA);
-    b.get(ST)
-        .load(F_WORD)
-        .op(0xa7)
-        .i32c(TAG_BLOBLET as i64)
-        .op(0x6b)
-        .set(W);
-    b.get(ST).load(F_K).op(0xa7).set(K);
-    b.get(ST).load(F_FUEL).set(FUEL);
-    b.get(ST).load(F_STEPS).set(STEPS);
-    b.get(ST).load(F_CLO).set(CLO);
+    b.prologue();
 
     b.out = b.block(0x02);
     b.top = b.block(0x03);
@@ -1072,18 +1435,7 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                     .sp_by(1);
             }
             "cons" => {
-                // A pair of the two on top, the car under the cdr, where
-                // the heap has room; else the machine's, which may collect.
-                b.need(2, k).bump(2, k);
-                b.get(T).at(2).load(0).store(0);
-                b.get(T).at(1).load(0).store(8);
-                b.at(2)
-                    .get(T)
-                    .op(0xad)
-                    .i64c(TAG_PAIR as i64)
-                    .op(0x7c)
-                    .store(0)
-                    .sp_by(-1);
+                b.cons_top(k);
             }
             "prim" => {
                 // The machine's `prim` is a safepoint first: so the code
@@ -1093,220 +1445,10 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                 let n = fix(cells[k + 2 - WORD_CELL0]).expect("a count");
                 let name = compiled_prim(p, n).expect("a primitive compiled");
                 b.need(n as u64, k).safepoint(k);
-                match name {
-                    "%region-cons" => {
-                        // A pair in the region whose handle is third from
-                        // the top, in its current chunk, if it has room.
-                        // Else the machine's: a handle that is no region's,
-                        // a region with no chunk or a full one, which may
-                        // give the heap.
-                    // The handle, a fixnum h < REGION_SLOTS: 8h, its raw bits.
-                    b.at(3).load(0).set(A);
-                    b.get(A).i64c(7).op(0x83).op(0x50).op(0x45).exit_if(k);
-                    b.get(A)
-                        .i64c(8 * REGION_SLOTS as i64)
-                        .op(0x5a)
-                        .exit_if(k);
-                    // Its entry, [fill, end], two `usize`s: on wasm32, 8 bytes,
-                    // at 8h.
-                    b.get(ST)
-                        .load(F_REGIONS)
-                        .op(0xa7)
-                        .get(A)
-                        .op(0xa7)
-                        .op(0x6a)
-                        .set(U);
-                    b.get(U).op(0x28).op(2).op(0).set(T);
-                    b.get(T)
-                        .i32c(2)
-                        .op(0x6a)
-                        .get(U)
-                        .op(0x28)
-                        .op(2)
-                        .op(4)
-                        .op(0x4b)
-                        .exit_if(k);
-                    b.get(U).get(T).i32c(2).op(0x6a).op(0x36).op(2).op(0);
-                    b.get(ST)
-                        .load(F_WORDS)
-                        .op(0xa7)
-                        .get(T)
-                        .i32c(3)
-                        .op(0x74)
-                        .op(0x6a)
-                        .set(T);
-                    b.get(T).at(2).load(0).store(0);
-                    b.get(T).at(1).load(0).store(8);
-                    b.at(3)
-                        .get(T)
-                        .op(0xad)
-                        .i64c(TAG_PAIR as i64)
-                        .op(0x7c)
-                        .store(0)
-                        .sp_by(-2);
-                    }
-                    "char-whitespace?" => {
-                        // Of an ASCII character: tab to carriage return, or
-                        // a space.
-                        b.at(1).load(0).set(A);
-                        b.char_in(A, k);
-                        b.get(A).i64c(8).op(0x88).set(B);
-                        b.get(B).i64c(128).op(0x5a).exit_if(k);
-                        b.at(1)
-                            .i64c(t)
-                            .i64c(f)
-                            .get(B)
-                            .i64c(9)
-                            .op(0x7d)
-                            .i64c(5)
-                            .op(0x54)
-                            .get(B)
-                            .i64c(32)
-                            .op(0x51)
-                            .op(0x72)
-                            .op(0x1b)
-                            .store(0);
-                    }
-                    "%fx26-char-in?" => {
-                        // Whether the string on top holds the character
-                        // under it: its length, then its characters, 32
-                        // bits each, after its header.
-                        b.at(2).load(0).set(A);
-                        b.char_in(A, k);
-                        b.get(A).i64c(8).op(0x88).set(A);
-                        b.at(1).load(0).set(B);
-                        b.header(B, k);
-                        b.kind_is(kind("string")).op(0x45).exit_if(k);
-                        b.get(T)
-                            .i32c(16)
-                            .op(0x6a)
-                            .get(T)
-                            .load(8)
-                            .op(0xa7)
-                            .i32c(2)
-                            .op(0x74)
-                            .op(0x6a)
-                            .set(U);
-                        b.get(T).i32c(16).op(0x6a).set(T);
-                        b.i64c(f).set(B);
-                        let done = b.block(0x02);
-                        let again = b.block(0x03);
-                        b.get(T).get(U).op(0x4f);
-                        b.block_if();
-                        b.br(done);
-                        b.end();
-                        b.get(T).op(0x35).op(2).op(0).get(A).op(0x51);
-                        b.block_if();
-                        b.i64c(t).set(B).br(done);
-                        b.end();
-                        b.get(T).i32c(4).op(0x6a).set(T);
-                        b.br(again);
-                        b.end();
-                        b.end();
-                        b.at(2).get(B).store(0).sp_by(-1);
-                    }
-                    "%bloblet-fields" => {
-                        b.at(1).load(0).set(A);
-                        b.header(A, k);
-                        b.get(R)
-                            .i64c(1 << H_LARGE.lo)
-                            .op(0x83)
-                            .i64c(0)
-                            .op(0x52)
-                            .exit_if(k);
-                        b.at(1)
-                            .get(R)
-                            .i64c(H_FIELDS.lo as i64)
-                            .op(0x88)
-                            .i64c(H_FIELDS.mask() as i64)
-                            .op(0x83)
-                            .i64c(3)
-                            .op(0x86)
-                            .store(0);
-                    }
-                    "%bloblet-set!" => {
-                        // Of a bloblet the program made: `(obj k x)`.
-                        b.at(2).load(0).set(A);
-                        b.at(3).load(0).set(B);
-                        b.set_field(1, Some(kind("bloblet")), k);
-                        b.at(3)
-                            .i64c(Value::UNSPECIFIED.raw() as i64)
-                            .store(0)
-                            .sp_by(-2);
-                    }
-                    "string-length" | "string-ref" => {
-                        let at = if name == "string-ref" { 2 } else { 1 };
-                        b.at(at).load(0).set(A);
-                        b.header(A, k);
-                        b.kind_is(kind("string")).op(0x45).exit_if(k);
-                        if name == "string-length" {
-                            b.at(1).get(T).load(8).i64c(3).op(0x86).store(0);
-                        } else {
-                            // An index, a fixnum short of the length.
-                            b.at(1).load(0).set(B);
-                            b.get(B).i64c(7).op(0x83).i64c(0).op(0x52).exit_if(k);
-                            b.get(B).i64c(3).op(0x88).set(B);
-                            b.get(B).get(T).load(8).op(0x5a).exit_if(k);
-                            b.at(2)
-                                .get(T)
-                                .get(B)
-                                .op(0xa7)
-                                .i32c(2)
-                                .op(0x74)
-                                .op(0x6a)
-                                .op(0x35)
-                                .op(2)
-                                .op(16)
-                                .i64c(8)
-                                .op(0x86)
-                                .i64c(CHAR0 as i64)
-                                .op(0x7c)
-                                .store(0)
-                                .sp_by(-1);
-                        }
-                    }
-                    "symbol?" => {
-                        b.at(1).load(0).set(A);
-                        b.i64c(f).set(B);
-                        let done = b.block(0x02);
-                        b.get(A).i64c(7).op(0x83).i64c(TAG_BLOBLET as i64).op(0x52);
-                        b.block_if();
-                        b.br(done);
-                        b.end();
-                        b.header(A, k);
-                        b.i64c(t).i64c(f).kind_is(kind("symbol")).op(0x1b).set(B);
-                        b.end();
-                        b.at(1).get(B).store(0);
-                    }
-                    "%symbol-hash" => {
-                        // Its first value after its name.
-                        b.at(1).load(0).set(A);
-                        b.header(A, k);
-                        b.kind_is(kind("symbol")).op(0x45).exit_if(k);
-                        b.at(1).get(T).load(16).store(0);
-                    }
-                    "%fx26-bitwise-and" => {
-                        b.at(2).load(0).set(A).at(1).load(0).set(B);
-                        b.get(A)
-                            .get(B)
-                            .op(0x84)
-                            .i64c(7)
-                            .op(0x83)
-                            .op(0x50)
-                            .op(0x45)
-                            .exit_if(k);
-                        b.at(2).get(A).get(B).op(0x83).store(0).sp_by(-1);
-                    }
-                    _ => unreachable!("{name} is not compiled"),
-                }
+                b.inline_prim(name, k);
             }
             "field@" => {
-                // `(obj k)`: field k of a bloblet with a trailer.
-                b.need(2, k);
-                b.at(1).load(0).set(A).at(2).load(0).set(B);
-                b.get(A).i64c(7).op(0x83).i64c(0).op(0x52).exit_if(k);
-                b.trailer_field(B, None, k);
-                b.at(2).get(T).load(0).store(0).sp_by(-1);
+                b.field_at_top(k);
             }
             "field!" => {
                 // `(x obj k)`: field k of a bloblet with a trailer set to x.
@@ -1316,44 +1458,8 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                 b.sp_by(-3);
             }
             "closure" => {
-                // A cellular closure of the word in the next cell over the
-                // `c` values on top, as `make_bloblet` lays one out: its
-                // header, its fields (the free values, then the word), its
-                // trailer, and no suffix.
                 let c = fix(cells[k + 2 - WORD_CELL0]).expect("a closure's count");
-                let total = c as usize + 2;
-                b.get(SP)
-                    .get(FPA)
-                    .op(0x6b)
-                    .i32c(8 * c)
-                    .op(0x48)
-                    .exit_if(k);
-                if c == 0 {
-                    b.room(k);
-                }
-                b.bump(total + 1, k);
-                let header = make_header(kind("cellular-closure"), total, 0);
-                b.get(T).i64c(header as i64).store(0);
-                let trailer = T_DISTANCE.put(TAG_TRAILER, total as u64);
-                b.get(T).i64c(trailer as i64).store(8 * total as u64);
-                // Field j is at the suffix less 8j: the suffix is 8(total + 1)
-                // past the header.
-                let field = |j: usize| 8 * (total + 1 - j) as u64;
-                b.get(T).operand(k).store(field(CLOSURE_WORD));
-                for i in 0..c {
-                    b.get(T)
-                        .at((c - i) as u64)
-                        .load(0)
-                        .store(field(CLOSURE_FREE0 + i as usize));
-                }
-                b.sp_by(-c);
-                b.get(SP)
-                    .get(T)
-                    .op(0xad)
-                    .i64c(8 * (total as i64 + 1) + TAG_BLOBLET as i64)
-                    .op(0x7c)
-                    .store(0)
-                    .sp_by(1);
+                b.closure_top(k, c);
             }
             "call" | "tailcall" | "tcall" | "ttailcall" => {
                 let n = fix(operand(k).expect("a call's count")).expect("a fixnum count");
@@ -1495,64 +1601,7 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
     b.i32c(hi as i64).set(K);
     b.end(); // the loop
     b.end(); // the exit
-    // Back to the frame.
-    b.get(ST)
-        .get(SP)
-        .get(BASE)
-        .op(0x6b)
-        .i32c(3)
-        .op(0x76)
-        .op(0xad)
-        .store(F_LEN);
-    b.get(ST).get(K).op(0xad).store(F_K);
-    b.get(ST).get(FUEL).store(F_FUEL);
-    b.get(ST).get(STEPS).store(F_STEPS);
-    b.get(ST)
-        .get(W)
-        .op(0xad)
-        .i64c(TAG_BLOBLET as i64)
-        .op(0x7c)
-        .store(F_WORD);
-    b.get(ST)
-        .get(FPA)
-        .get(BASE)
-        .op(0x6b)
-        .i32c(3)
-        .op(0x76)
-        .op(0xad)
-        .store(F_FP);
-    b.get(ST).get(CLO).store(F_CLO);
-    // Gone to another word: on in its code, found by its address in the
-    // links (`Cache::links`), with WebAssembly's stack no deeper; else back
-    // to the machine, to ask for it.
-    b.get(X);
-    b.block_if();
-    b.get(W).op(0xad).i64c(TAG_BLOBLET as i64).op(0x7c).set(A);
-    b.get(ST)
-        .load(F_LINKS)
-        .op(0xa7)
-        .get(A)
-        .i64c(3)
-        .op(0x88)
-        .get(A)
-        .i64c(15)
-        .op(0x88)
-        .op(0x85)
-        .op(0xa7)
-        .i32c(LINKS as i64 - 1)
-        .op(0x71)
-        .i32c(4)
-        .op(0x74)
-        .op(0x6a)
-        .set(U);
-    b.get(U).load(0).get(A).op(0x51);
-    b.block_if();
-    // return_call of the host's `go` (function 0), which tail-calls the
-    // function at that index in the table.
-    b.get(ST).get(U).load(8).op(0xa7).op(0x12).op(0);
-    b.end();
-    b.get(ST).i64c(JIT_MISSED as i64).store(F_WHY);
-    b.end();
+    b.epilogue();
     b.op(0x0b);
     assert_eq!(b.depth, 0);
     Some(b.code)
@@ -1561,7 +1610,15 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
 /// A module of one function, `run`, for a word of shape `cells`: it
 /// imports the memory as `env.memory`.
 pub fn compile(cells: &[u64]) -> Option<Vec<u8>> {
-    let body = function(cells)?;
+    Some(module(&function(cells)?, &LOCALS))
+}
+
+/// The locals after the parameter, as a function's code declares them: 7
+/// i32s, 6 i64s, 2 i32s.
+const LOCALS: [u8; 7] = [3, 7, 0x7f, 6, 0x7e, 2, 0x7f];
+
+/// A module of one function, `run`, of body `body` and locals `locals`.
+fn module(body: &[u8], locals: &[u8]) -> Vec<u8> {
     let mut m = b"\0asm\x01\0\0\0".to_vec();
     let section = |m: &mut Vec<u8>, id: u8, payload: &[u8]| {
         m.push(id);
@@ -1588,14 +1645,14 @@ pub fn compile(cells: &[u64]) -> Option<Vec<u8>> {
     section(&mut m, 3, &[1, 0]);
     // Exports: `run`, function 1, after the import.
     section(&mut m, 7, &[1, 3, b'r', b'u', b'n', 0, 1]);
-    // Code: the locals (7 i32s, 6 i64s, 2 i32s), then the body.
-    let mut f = vec![3, 7, 0x7f, 6, 0x7e, 2, 0x7f];
-    f.extend_from_slice(&body);
+    // Code: the locals, then the body.
+    let mut f = locals.to_vec();
+    f.extend_from_slice(body);
     let mut code = vec![1];
     uleb(&mut code, f.len() as u64);
     code.extend_from_slice(&f);
     section(&mut m, 10, &code);
-    Some(m)
+    m
 }
 
 // ----------------------------------------------------------- the machine's
@@ -1612,6 +1669,9 @@ struct Shape {
     /// The bytes of its module, while it has one.
     bytes: u64,
     last: u64,
+    /// Whether it is a register word's (its key begins `REGISTER`): code
+    /// any point of which is run, by the word, or its twin at its entry.
+    register: bool,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -1771,6 +1831,9 @@ pub struct WasmJit {
     /// With `FIXPT_WASM_JIT_STATS`: how often code stopped at each cell it
     /// left to the machine, by the cell and, for `prim`, its primitive.
     stops: Option<RefCell<HashMap<(u64, u64), u64>>>,
+    /// Whether a cellular word whose twin is register code is entered by
+    /// that code: unless `FIXPT_WASM_JIT_NO_REGISTER`, to compare.
+    register: bool,
 }
 
 /// What a [`WasmJit`] has done.
@@ -1797,7 +1860,8 @@ impl WasmJit {
     pub fn with_host(threshold: u32, max_bytes: u64, host: Box<dyn Host>) -> WasmJit {
         let cache = Cache { max: max_bytes, ..Cache::default() };
         let stops = std::env::var_os("FIXPT_WASM_JIT_STATS").map(|_| RefCell::default());
-        WasmJit { threshold: threshold.max(1), host, cache: RefCell::new(cache), stops }
+        let register = std::env::var_os("FIXPT_WASM_JIT_NO_REGISTER").is_none();
+        WasmJit { threshold: threshold.max(1), host, cache: RefCell::new(cache), stops, register }
     }
 
     /// Where code stopped most, with `FIXPT_WASM_JIT_STATS`: the `n` cells
@@ -1810,7 +1874,17 @@ impl WasmJit {
             .take(n)
             .map(|((cell, p), count)| {
                 let v = Value::from_raw(cell);
+                let prim = |p: u64| fixpt_runtime::PRIMITIVES.get(p as usize).map_or("?", |d| d.name);
                 let name = match v.is_fixnum().then(|| v.as_fixnum()) {
+                    None if cell == REF => match (p >> 56, p & 0xff) {
+                        (JIT_POLL, _) => "(poll)".to_string(),
+                        (JIT_GROW, _) => "(grow)".to_string(),
+                        (_, CALLOUT_ROUTINE) if (p >> 8) & 0xff_ffff == routine("prim") => format!("(callout prim {})", prim(p >> 32)),
+                        (_, CALLOUT_ROUTINE) => format!("(callout {})", ROUTINES.get(((p >> 8) & 0xff_ffff) as usize).map_or("?", |r| r.0)),
+                        (_, CALLOUT_PURE) => format!("(pure {})", prim((p >> 8) as u32 as u64)),
+                        (_, CALLOUT_STORE) => "(store)".to_string(),
+                        _ => "(callout ?)".to_string(),
+                    },
                     Some(r) if r > 0 && (r as usize) < PRIMITIVES => match ROUTINES[r as usize].0 {
                         "prim" => format!("prim {}", fixpt_runtime::PRIMITIVES.get(p as usize).map_or("?", |d| d.name)),
                         name => name.to_string(),
@@ -1860,16 +1934,33 @@ impl CellJit for WasmJit {
                     i
                 }
                 None => {
-                    if !heap.is_cellular_word(w) || !heap.word_runs_cells(w) {
-                        return Found::Nothing;
-                    }
-                    let s = shape(heap, w).into_boxed_slice();
+                    // A register word's code, or, for a cellular word whose
+                    // twin is register code compiled, that code, which it
+                    // is entered by.
+                    let register_shape = |rw: Value| {
+                        let mut s = vec![REGISTER];
+                        s.extend(shape(heap, rw));
+                        s
+                    };
+                    let (s, register) = if heap.is_register_word(w) {
+                        (register_shape(w), true)
+                    } else {
+                        if !heap.is_cellular_word(w) || !heap.word_runs_cells(w) {
+                            return Found::Nothing;
+                        }
+                        let rw = heap.bloblet_slot(w, WORD_TWIN);
+                        match (self.register && heap.is_register_word(rw)).then(|| register_shape(rw)).filter(|s| regcode::eligible(&s[1..])) {
+                            Some(s) => (s, true),
+                            None => (shape(heap, w), false),
+                        }
+                    };
+                    let s = s.into_boxed_slice();
                     let n = c.shapes.len();
                     let i = match c.by_shape.get(&s) {
                         Some(&i) => i,
                         None => {
                             c.by_shape.insert(s.clone(), n);
-                            c.shapes.push(Shape { key: s, ..Shape::default() });
+                            c.shapes.push(Shape { key: s, register, ..Shape::default() });
                             n
                         }
                     };
@@ -1884,15 +1975,18 @@ impl CellJit for WasmJit {
             Code::Fn(f) => f,
             Code::Failed => return Found::Nothing,
             Code::None => {
+                // A register word is run only by its code: made at once.
+                let register = c.shapes[i].register;
                 c.shapes[i].entries += 1;
-                if c.shapes[i].entries < self.threshold {
+                if c.shapes[i].entries < self.threshold && !(register && heap.is_register_word(w)) {
                     return Found::Nothing;
                 }
                 if std::env::var_os("FIXPT_WASM_JIT_TRACE").is_some() {
                     eprintln!("fixpt: compiling {}", describe(heap, w));
                 }
-                let cells = shape(heap, w);
-                let Some(m) = compile(&cells) else {
+                let cells = c.shapes[i].key.to_vec();
+                let made = if register { regcode::compile(&cells[1..]) } else { compile(&cells) };
+                let Some(m) = made else {
                     c.shapes[i].code = Code::Failed;
                     return Found::Nothing;
                 };
@@ -1901,7 +1995,8 @@ impl CellJit for WasmJit {
                 let s = &mut c.shapes[i];
                 match made {
                     Some(f) => {
-                        (s.code, s.bytes, s.runs) = (Code::Fn(f), m.len() as u64, runs(&cells));
+                        let runs = if register { Vec::new() } else { runs(&cells) };
+                        (s.code, s.bytes, s.runs) = (Code::Fn(f), m.len() as u64, runs);
                         c.compiled += 1;
                         c.bytes += m.len() as u64;
                         c.live += m.len() as u64;
@@ -1914,6 +2009,15 @@ impl CellJit for WasmJit {
                 }
             }
         };
+        if c.shapes[i].register {
+            if k != WORD_CELL0 && !heap.is_register_word(w) {
+                // A cellular word returned to, which ran as stack code
+                // before its twin's code was made.
+                return Found::Nothing;
+            }
+            c.links[slot] = [w.raw(), code as u64];
+            return Found::Code(code);
+        }
         c.links[slot] = [w.raw(), code as u64];
         if c.shapes[i].runs.get(k.wrapping_sub(WORD_CELL0)).copied().unwrap_or(false) {
             Found::Code(code)
@@ -1925,11 +2029,22 @@ impl CellJit for WasmJit {
     fn run(&self, code: usize, frame: &mut JitFrame) {
         frame.links = self.cache.borrow().links.as_ptr() as usize as u64;
         self.host.call(code, frame);
-        if let Some(stops) = &self.stops
-            && frame.why == 0
-        {
-            let (cell, p) = stopped_at(frame);
-            *stops.borrow_mut().entry((cell, p)).or_insert(0) += 1;
+        if let Some(stops) = &self.stops {
+            // A cell left to the machine; or register code's call-out (a
+            // `prim`'s primitive the cell at `k`), poll or growth, by `aux`.
+            let key = match frame.why {
+                0 => Some(stopped_at(frame)),
+                JIT_CALLOUT if frame.aux == CALLOUT_ROUTINE | routine("prim") << 8 => {
+                    let p = Value::from_raw(stopped_at(frame).0);
+                    Some((REF, frame.aux | (if p.is_fixnum() { p.as_fixnum() as u64 } else { 0 }) << 32))
+                }
+                JIT_CALLOUT => Some((REF, frame.aux)),
+                JIT_POLL | JIT_GROW => Some((REF, frame.why << 56)),
+                _ => None,
+            };
+            if let Some(key) = key {
+                *stops.borrow_mut().entry(key).or_insert(0) += 1;
+            }
         }
         let mut c = self.cache.borrow_mut();
         c.calls += 1;

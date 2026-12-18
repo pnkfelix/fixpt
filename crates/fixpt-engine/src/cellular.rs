@@ -178,11 +178,53 @@ pub struct JitFrame {
     /// The generation table, for the write barrier's test
     /// (`Heap::gen_table_address`).
     pub gens: u64,
+    /// What register code stopped for ([`JIT_CALLOUT`]): a `CALLOUT_`
+    /// kind in its low byte, and what it needs above.
+    pub aux: u64,
 }
 
 /// The code stopped at the start of a call or a return it ran, into a word
 /// it found no code for: the machine asks the compiler for that word.
 pub const JIT_MISSED: u64 = 1;
+
+/// Register code (PLAN.md 13h′), which this machine cannot run itself,
+/// stopped for it to do something (a call-out), as `aux` says; then the
+/// code goes on at `k`, a point of its own, which `k` names only to it.
+/// What may collect has nothing live in the code's registers (the
+/// compilers see to it); what may not has them on the data stack, under
+/// its operands, until the code takes them back.
+pub const JIT_CALLOUT: u64 = 2;
+/// Register code out of fuel at a poll, what is live on the data stack: a
+/// time slice's end, as this machine has at a cell, and on at `k`.
+pub const JIT_POLL: u64 = 3;
+/// Register code short of room on a stack, what is live on the data stack:
+/// more room made, and the code run again at `k`.
+pub const JIT_GROW: u64 = 4;
+
+/// A call-out's kinds ([`JitFrame::aux`]'s low byte). Routine `aux >> 8`,
+/// as a cell of it would run, `k` at its operands in the register word.
+pub const CALLOUT_ROUTINE: u64 = 1;
+/// Runtime primitive `(aux >> 8) as u32` of `aux >> 40` values, with no
+/// safepoint: one that never collects (`fixpt_runtime::never_collects`).
+pub const CALLOUT_PURE: u64 = 2;
+/// A store through the write barrier: field (a fixnum) of a bloblet, the
+/// value on top, each on the data stack.
+pub const CALLOUT_STORE: u64 = 3;
+/// The data stack past its limit: the trap.
+pub const CALLOUT_OVERFLOW: u64 = 4;
+
+/// What running compiled code came to (`run_jit`).
+enum JitOut {
+    /// It ran, or there was none to run; whether to ask again after the
+    /// next cell.
+    Ran(bool),
+    /// A call-out (`JIT_CALLOUT`), its `aux`.
+    Callout(u64),
+    /// A poll (`JIT_POLL`).
+    Poll,
+    /// A register word with no code: which only the compiler can run.
+    Lost,
+}
 
 /// A compiler of cells, which this machine asks about the word it is in,
 /// at the cell it is at, each time it enters a word, returns to one, takes
@@ -519,8 +561,11 @@ pub struct Machine {
     /// Which run this is, for the continuations it takes: 0 unless native
     /// code called it.
     run: u64,
-    /// The room given compiled code on each stack (`JIT_ROOM`).
+    /// The room given compiled code on each stack (`JIT_ROOM`), and the
+    /// least it shrinks to: raised where register code asked for more
+    /// (`JIT_GROW`), which it would ask for again.
     jit_room: usize,
+    jit_floor: usize,
 }
 
 use fixpt_hash::HashMap;
@@ -602,7 +647,7 @@ impl Profile {
 
 impl Default for Machine {
     fn default() -> Machine {
-        Machine { ds: Vec::new(), rs: Vec::new(), rs_floor: 0, steps: 0, fuel: u64::MAX, reserve: 0, profile: None, nested: false, thrown: None, aborted: None, run: 0, jit_room: JIT_ROOM }
+        Machine { ds: Vec::new(), rs: Vec::new(), rs_floor: 0, steps: 0, fuel: u64::MAX, reserve: 0, profile: None, nested: false, thrown: None, aborted: None, run: 0, jit_room: JIT_ROOM, jit_floor: JIT_ROOM }
     }
 }
 
@@ -642,12 +687,46 @@ impl Machine {
         // it made left to this machine.
         let jit = JIT.with(|j| j.get()).filter(|_| self.profile.is_none());
         let (mut jit_last, mut jit_again) = (Value::DEFAULT, false);
+        // Register code's call-out, run here as a cell of its routine would.
+        let mut callout = None;
         loop {
             if let Some(jit) = jit
                 && (r.cur != jit_last || jit_again)
             {
-                jit_again = self.run_jit(cx.heap(), jit, &mut r, base);
+                jit_again = true;
+                match self.run_jit(cx.heap(), jit, &mut r, base) {
+                    JitOut::Ran(again) => jit_again = again,
+                    JitOut::Callout(aux) => callout = Some(aux),
+                    // Out of fuel where register code polls: as at a
+                    // cell, but `k` is where the code goes on.
+                    JitOut::Poll => {
+                        jit_last = r.cur;
+                        if self.reserve == 0 {
+                            return Err(Trap::OutOfFuel);
+                        }
+                        self.poll(cx, &mut r, 0);
+                        continue;
+                    }
+                    JitOut::Lost => return Err(Trap::Prim("register code with no code made of it".into())),
+                }
                 jit_last = r.cur;
+            }
+            if let Some(aux) = callout.take() {
+                self.steps += 1;
+                self.fuel = self.fuel.saturating_sub(1);
+                match self.callout(cx, &mut r, aux) {
+                    Ok(Flow::Next) => {}
+                    Ok(Flow::Exit) => {
+                        if self.rs.len() == base {
+                            return Ok(());
+                        }
+                        self.pop_return(&mut r);
+                    }
+                    Ok(Flow::Halt) => return Ok(()),
+                    Err(t) => self.task_failed(cx, &mut r, t)?,
+                }
+                jit_again = true;
+                continue;
             }
             // A branch back, in a word with no code yet, counts as entering
             // it: a loop in one word is compiled, and goes on compiled.
@@ -662,7 +741,7 @@ impl Machine {
                 if self.reserve == 0 {
                     return Err(Trap::OutOfFuel);
                 }
-                if self.poll(cx, &mut r) {
+                if self.poll(cx, &mut r, 1) {
                     continue;
                 }
             }
@@ -697,7 +776,9 @@ impl Machine {
     /// `preempt` called first: the cell put back, a return to it pushed, and
     /// the trampoline word entered with `preempt` on the data stack. Whether
     /// it was.
-    fn poll(&mut self, cx: &mut Ctx, r: &mut Regs) -> bool {
+    /// `back` is how far before `k` the cell is: 1 at a cell fetched, 0
+    /// at register code's poll, whose `k` is where it goes on.
+    fn poll(&mut self, cx: &mut Ctx, r: &mut Regs, back: usize) -> bool {
         let take = self.reserve.min(fixpt_runtime::sched::slice());
         (self.fuel, self.reserve) = (take, self.reserve - take);
         let Ctx::Rt(rt) = cx else { return false };
@@ -721,7 +802,7 @@ impl Machine {
             rt.heap.take_grace();
             return false;
         }
-        r.k -= 1;
+        r.k -= back;
         self.push_return(r);
         (r.cur, r.k, r.fp, r.clo) = (t, WORD_CELL0, self.ds.len(), Value::FALSE);
         self.ds.push(f);
@@ -887,13 +968,14 @@ impl Machine {
     /// the code left. Code that called or returned into a word it had no
     /// code for has the compiler asked for that word's, here. Whether to
     /// ask again after the next cell: whether code ran and stopped at it.
-    fn run_jit(&mut self, heap: &mut Heap, jit: &dyn CellJit, r: &mut Regs, base: usize) -> bool {
+    fn run_jit(&mut self, heap: &mut Heap, jit: &dyn CellJit, r: &mut Regs, base: usize) -> JitOut {
         loop {
             if !r.cur.is_bloblet() {
-                return false;
+                return JitOut::Ran(false);
             }
             let code = match jit.find(heap, r.cur, r.k) {
-                Found::Nothing | Found::NotHere => return false,
+                Found::Nothing | Found::NotHere if heap.is_register_word(r.cur) => return JitOut::Lost,
+                Found::Nothing | Found::NotHere => return JitOut::Ran(false),
                 Found::Code(c) => c,
             };
             let room = self.jit_room;
@@ -921,6 +1003,7 @@ impl Machine {
                 words: heap.words_address() as usize as u64,
                 regions: heap.region_table_address() as usize as u64,
                 gens: heap.gen_table_address() as u64,
+                aux: 0,
             };
             jit.run(code, &mut f);
             let (to, rs_to) = (f.len as usize, f.rs_len as usize);
@@ -935,11 +1018,79 @@ impl Machine {
             if used + 4 >= room {
                 self.jit_room = (room * 2).min(JIT_ROOM_MAX);
             } else if used < room / 8 {
-                self.jit_room = (room / 2).max(JIT_ROOM);
+                self.jit_room = (room / 2).max(self.jit_floor);
             }
-            if f.why != JIT_MISSED {
-                return true;
+            match f.why {
+                JIT_MISSED => {}
+                JIT_GROW => {
+                    self.jit_room = (room * 2).min(JIT_ROOM_MAX);
+                    self.jit_floor = self.jit_floor.max(self.jit_room);
+                }
+                JIT_CALLOUT => return JitOut::Callout(f.aux),
+                JIT_POLL => return JitOut::Poll,
+                _ => return JitOut::Ran(true),
             }
+        }
+    }
+
+    /// Runtime primitive `p` of the `count` values on top, its value
+    /// pushed in their place: `prim`'s work.
+    fn call_prim(&mut self, cx: &mut Ctx, r: &mut Regs, p: usize, count: usize, safepoint: bool, name: &'static str) -> Result<(), Trap> {
+        if self.ds.len() < count {
+            return Err(Trap::Underflow { routine: name });
+        }
+        let Ctx::Rt(rt) = cx else { return Err(Trap::Prim("no runtime to call a primitive in".into())) };
+        let Some(def) = fixpt_runtime::PRIMITIVES.get(p) else { return Err(Trap::Prim(format!("no primitive {p}"))) };
+        let Some((f, reenters)) = def.kind.function() else { return Err(Trap::Prim(format!("`{}` needs an engine", def.name))) };
+        if count < def.min || def.max.is_some_and(|m| count > m) {
+            return Err(Trap::Prim(format!("`{}` given {count} argument(s)", def.name)));
+        }
+        // A primitive may allocate, and allocation never collects
+        // here, so this is a safepoint first (but for register code's
+        // call of one that never collects).
+        if safepoint {
+            let mut regs = [r.cur, r.clo];
+            rt.heap.maybe_collect(&mut [&mut self.ds, &mut self.rs, &mut regs]);
+            (r.cur, r.clo) = (regs[0], regs[1]);
+        }
+        let mut args = self.ds.split_off(self.ds.len() - count);
+        // One that runs code itself may collect as it runs: the
+        // stacks and registers kept where the collector finds them,
+        // and put back.
+        let out = if reenters {
+            let mut regs = [r.cur, r.clo];
+            let out = fixpt_runtime::prim::rooted_across(rt, &mut [&mut self.ds, &mut self.rs, &mut regs], |rt| f(rt, &mut args));
+            (r.cur, r.clo) = (regs[0], regs[1]);
+            out
+        } else {
+            fixpt_runtime::prim::call_leaf(rt, f, &mut args)
+        };
+        match out {
+            Ok(v) => self.ds.push(v),
+            Err(t) => return Err(Trap::Prim(describe(rt, t.obj))),
+        }
+        Ok(())
+    }
+
+    /// Register code's call-out `aux` (`JIT_CALLOUT`), at `r`.
+    fn callout(&mut self, cx: &mut Ctx, r: &mut Regs, aux: u64) -> Result<Flow, Trap> {
+        match aux & 0xff {
+            CALLOUT_ROUTINE => self.prim(cx, (aux >> 8) as i64, r),
+            CALLOUT_PURE => {
+                self.call_prim(cx, r, (aux >> 8) as u32 as usize, (aux >> 40) as usize, false, "prim")?;
+                Ok(Flow::Next)
+            }
+            CALLOUT_STORE => {
+                let v = self.pop("field!")?;
+                let k = self.fix("field!")?;
+                let obj = self.pop("field!")?;
+                // Register code's `setfield` operand, or a global's value.
+                // fields: what register code names, as `field!`'s.
+                cx.heap().set_bloblet_slot(obj, k as usize, v);
+                Ok(Flow::Next)
+            }
+            CALLOUT_OVERFLOW => Err(Trap::StackOverflow),
+            _ => Err(Trap::NotAWord),
         }
     }
 
@@ -1441,36 +1592,7 @@ impl Machine {
             PRIM => {
                 let p = Self::operand(cx.heap(), r).as_fixnum() as usize;
                 let count = Self::operand(cx.heap(), r).as_fixnum() as usize;
-                if self.ds.len() < count {
-                    return Err(Trap::Underflow { routine: name });
-                }
-                let Ctx::Rt(rt) = cx else { return Err(Trap::Prim("no runtime to call a primitive in".into())) };
-                let Some(def) = fixpt_runtime::PRIMITIVES.get(p) else { return Err(Trap::Prim(format!("no primitive {p}"))) };
-                let Some((f, reenters)) = def.kind.function() else { return Err(Trap::Prim(format!("`{}` needs an engine", def.name))) };
-                if count < def.min || def.max.is_some_and(|m| count > m) {
-                    return Err(Trap::Prim(format!("`{}` given {count} argument(s)", def.name)));
-                }
-                // A primitive may allocate, and allocation never collects
-                // here, so this is a safepoint first.
-                let mut regs = [r.cur, r.clo];
-                rt.heap.maybe_collect(&mut [&mut self.ds, &mut self.rs, &mut regs]);
-                (r.cur, r.clo) = (regs[0], regs[1]);
-                let mut args = self.ds.split_off(self.ds.len() - count);
-                // One that runs code itself may collect as it runs: the
-                // stacks and registers kept where the collector finds them,
-                // and put back.
-                let out = if reenters {
-                    let mut regs = [r.cur, r.clo];
-                    let out = fixpt_runtime::prim::rooted_across(rt, &mut [&mut self.ds, &mut self.rs, &mut regs], |rt| f(rt, &mut args));
-                    (r.cur, r.clo) = (regs[0], regs[1]);
-                    out
-                } else {
-                    fixpt_runtime::prim::call_leaf(rt, f, &mut args)
-                };
-                match out {
-                    Ok(v) => self.ds.push(v),
-                    Err(t) => return Err(Trap::Prim(describe(rt, t.obj))),
-                }
+                self.call_prim(cx, r, p, count, true, name)?;
             }
             PROMPT => {
                 let thunk = self.pop(name)?;
@@ -1612,7 +1734,7 @@ impl Machine {
     /// return stack's entries oldest first, each `(word, fixnum k, fixnum
     /// frame pointer, closure)` or a marker, as this machine keeps them.
     pub fn from_stacks(ds: Vec<Value>, rs: Vec<Value>) -> Machine {
-        Machine { ds, rs, rs_floor: 0, steps: 0, fuel: u64::MAX, reserve: 0, profile: None, nested: false, thrown: None, aborted: None, run: 0, jit_room: JIT_ROOM }
+        Machine { ds, rs, rs_floor: 0, steps: 0, fuel: u64::MAX, reserve: 0, profile: None, nested: false, thrown: None, aborted: None, run: 0, jit_room: JIT_ROOM, jit_floor: JIT_ROOM }
     }
 
     /// The stacks, as `from_stacks` takes them.

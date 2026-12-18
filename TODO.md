@@ -12354,20 +12354,14 @@ code made at run time, likely; to be found with `rr`.
 ## 364. FX-26 in a web page: what is left (the user's, 2026-12-17)
 
 What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
-- **Register code in `fx-cells-wasmjit`.** Its code runs calls,
-  returns, `cons`, `closure`, `rcons` and the front end's hottest
-  primitives now (`DONE.md`, 2026-12-18), up to 14× the interpreter on
-  the benchmarks. Next, register code compiled to WebAssembly, its
-  registers as locals. The front end makes register code already: its
-  own words always, a program's with `FIXPT_REGISTER_CODE`, and then
-  nearly every cell the benchmarks run is in a word with some
-  (`docs/web.md`, "Register code"). What it needs is a backend the size
-  of `fixpt-native`'s `regcode.rs`, and a way for registers to live
-  across a collection (or code that stops before one): the user's to
-  decide.
-  And more primitives inline: `%make-frozen`, `string=?`,
-  `symbol->string`, `substring`, `%fx26-mul`, `pair?` are where the
-  code stops most now. `docs/web.md`, "Compiled code", "Next".
+- **More of register code in line in `fx-cells-wasmjit`.** It runs
+  register code now (`DONE.md`, 2026-12-18; `docs/web.md`, "Register
+  code"), up to 6.5× its stack code. What it leaves to the machine is a
+  call-out, a trip out of WebAssembly and back: the arm64 backend's
+  shape tests, fixnum arithmetic in `prim2`, UTF-8 text, `%make-frozen`
+  and `box` in line would save most of them. And a call between register
+  procedures could pass the arguments in registers, not the frame.
+  `docs/web.md`, "Compiled code", "Next".
 - **`fx-cells-wasmjit` the default on the web.** It is faster on every
   benchmark but `captures.fx`, which moves between 0.9× and 1.4× from
   run to run; up to 12×. But a REPL's small form takes 1 to 3 ms

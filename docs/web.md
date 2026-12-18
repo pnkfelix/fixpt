@@ -374,8 +374,10 @@ front end included), with no step limit (`FIXPT_STEP_LIMIT=none`):
 | `loop.fx`         | 1377 ms             | 100 ms             | 13.8×  | 11.7×    | 12.0×      | 10.7×         | 12.3×    |
 | `tak.fx`          | 207 ms              | 83 ms              | 2.49×  | 2.15×    | 2.95×      | 2.91×         | 1.48×    |
 
-Each gave the same events on both machines. The last four columns are
-the ratios at the earlier steps: without the primitives in code, without
+These are of the cellular words' stack code, before register code ran
+on the web; with it, below ("Register code"), `fx-cells-wasmjit` is
+faster still. Each gave the same events on both machines. The last
+four columns are the ratios at the earlier steps: without the primitives in code, without
 `rcons` compiled, without allocation, and without calls and returns.
 The primitives cut the compiled times of the programs that allocate,
 whose front-end work is a larger share (`lists.fx` from 253 ms to
@@ -410,13 +412,55 @@ compile. Starting from the image took 0.45 s on both.
 The front end's own words come with register code, the code the native
 machines run (PLAN.md 13h′): the session compiles the front end with it
 (`Fx26Session::as_register_code`), and its cached image keeps it. A
-program's words get it too where `FIXPT_REGISTER_CODE` is set
-(`Fx26Session::register_code`). It is off by default: nothing on the web
-runs register code yet, so making it only costs time.
+program's words get it too on `fx-cells-wasmjit`, which runs it
+(`Fx26Session::register_code`). `FIXPT_REGISTER_CODE=0` turns that off,
+and `FIXPT_REGISTER_CODE=1` turns it on for the other machines, which
+only pay for it.
 
-Measured with each cell the cellular machine ran counted by whether its
-word has register code (`fx-cells-rsinterp`, one `eval` each), it is
-what a WebAssembly backend for register code would cover:
+`fx-cells-wasmjit` compiles register code to WebAssembly
+(`fixpt-native/src/wasm/regcode.rs`, after the arm64 backend,
+`cellular/regcode.rs`). `RESULT` and `REG1` to `REG8` are locals; `REG0`
+is the closure. A cellular word whose twin is register code is entered
+by that code, which moves its arguments from the frame into registers.
+Calls and returns keep the cellular machine's protocol, a frame of
+arguments and a return entry, so register code and stack code call each
+other either way, and a continuation or the collector sees only what it
+sees of stack code. A call of register code from register code goes on
+in the callee's code, as the cellular code's calls do.
+
+What register code leaves to the machine is a call-out: a routine (a
+`prim` that may collect, a `lambda`, a `cellular` routine, a call of
+anything but a cellular closure, a return through a prompt or a mark),
+a primitive that never collects, or a store the write barrier must see.
+The registers still live are pushed first, under the operands
+(`liveness`, as arm64 finds them). The machine runs the call-out as a
+cell would, then the code goes on at a point of its own, the registers
+popped (`JIT_CALLOUT` in `fixpt_engine::cellular`). So nothing is in a
+register when the heap could collect, and the machine needs no map of
+the registers. A time slice's end at a poll (a loop's branch back, an
+entry) and a data stack short of room are the same. `cons`, `field@`,
+closures and the primitives the cellular code runs in line are in line
+here too, with the call-out as their slow way.
+
+Best of three `eval`s on `fx-cells-wasmjit`, in ms, with the cellular
+words' stack code compiled (`FIXPT_WASM_JIT_NO_REGISTER`) and with
+their register code:
+
+| program           | stack code | register code |
+| ----------------- | ---------- | ------------- |
+| `captures.fx`     | 127        | 131           |
+| `closures.fx`     | 396        | 262           |
+| `fib.fx`          | 98         | 65            |
+| `helpers.fx`      | 543        | 84            |
+| `lists-region.fx` | 119        | 96            |
+| `lists.fx`        | 188        | 123           |
+| `loop.fx`         | 101        | 82            |
+| `tak.fx`          | 52         | 41            |
+
+`captures.fx` is mostly the machine's control (`callcomp`, `prompt`,
+`abort`), which neither compiles. Measured on `fx-cells-rsinterp`, with
+each cell counted by whether its word has register code, it is what
+register code can cover:
 
 | program           | cells, millions | with register code, off | on     |
 | ----------------- | --------------- | ----------------------- | ------ |
@@ -430,13 +474,11 @@ what a WebAssembly backend for register code would cover:
 | `loop.fx`         | 143             | 9.2%                    | 100.0% |
 | `tak.fx`          | 25.6            | 53.1%                   | 100.0% |
 
-Off, the cells with register code are the front end's: about 12 to 17
-million an `eval`, all of a trivial form's. On, nearly every cell is in
-a word with register code; under 1% is not. Making it
-costs the front end little: 0.1% to 0.9% more cells.
-All 403 programs of the fourteen corpora gave the same events with it
-off on `fx-cells-rsinterp` and on on `fx-cells-wasmjit` (every word
-compiled at its first entry).
+Making it costs the front end little: 0.1% to 0.9% more cells.
+All 403 programs of the fourteen corpora gave the same events on
+`fx-cells-rsinterp` and on `fx-cells-wasmjit` with register code, every
+word compiled at its first entry, and the benchmarks the same with a
+nursery of 1024 words, where call-outs meet collections all the time.
 
 ### Next
 
@@ -445,11 +487,12 @@ compiled at its first entry).
   and `pair?`. Those that allocate need the heap's inline allocation of a
   bloblet with a suffix. The native machines' register code makes more
   inline (`regcode.rs`: `region-closure`, `rnew`, `box`, the shape tests).
-- **Register code.** The fastest machines elsewhere run register code,
-  and the front end already makes it (above). What is missing is a
-  backend that compiles it to WebAssembly, its registers as locals, as
-  `fixpt-native`'s `cellular/regcode.rs` compiles it for arm64 and
-  `cellular/x64/regcode.rs` for x86_64 (each some 1,800 lines).
+- **More of register code in line.** The arm64 backend runs more in
+  line than this one: shape tests (`pair?`, `symbol?`), fixnum
+  arithmetic in `prim2`, UTF-8 text, `%make-frozen`, `box`. Here each is
+  a call-out, which costs a trip out of WebAssembly and back. And a call
+  from register code to register code could pass the arguments in
+  registers, not through the frame, as arm64 does.
 - **Continuations stay on the machine.** WebAssembly cannot read its own
   stack. Because the code keeps the machine's stacks, the machine can
   capture them, as it does now.

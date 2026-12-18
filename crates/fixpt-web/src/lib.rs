@@ -164,10 +164,14 @@ pub fn start(name: &str) -> Result<&'static str, String> {
     s.native_keeping = None;
     s.scheme.runtime_unrooted().front_end_run_word = Some(fixpt_engine::cellular::run_word);
     s.front_end_compiled = true;
-    // The program's words given register code too (`FIXPT_REGISTER_CODE`),
-    // as the front end's own words always are: nothing on the web runs it
-    // yet, so it is off by default (`docs/web.md`, "Register code").
-    s.register_code = std::env::var_os("FIXPT_REGISTER_CODE").is_some();
+    // The program's words given register code too, as the front end's own
+    // words always are, on `fx-cells-wasmjit`, which runs it; elsewhere it
+    // only costs time. `FIXPT_REGISTER_CODE` says otherwise: `0` off, else
+    // on (`docs/web.md`, "Register code").
+    s.register_code = match std::env::var("FIXPT_REGISTER_CODE") {
+        Ok(v) => v != "0",
+        Err(_) => machine == "fx-cells-wasmjit",
+    };
     // On `fx-cells-wasmjit`, the cellular machine's words compiled to
     // WebAssembly once entered, or looped in, often enough
     // (`FIXPT_WASM_JIT_AFTER` times, 1000 by default: fewer compiles more
