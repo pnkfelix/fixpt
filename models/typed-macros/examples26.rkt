@@ -121,6 +121,104 @@
      (poly ,w3 (subr pure ((effbinder s s1) (binder s1 s2) (code s2)) (code s)))
      (plambda ,w3 (lambda (e f b) (c-Λ-eff e (c-λ f (d-arrow d-int (d-ref-eff e) d-int) b))))))
 
+;; Layer 3: typed code.
+(define (my-or3-with arm)
+  `(define-syntax my-or
+     (poly ((s world)) (subr pure ((tcode s bool io) (tcode s bool io)) (tcode s bool io)))
+     (plambda ((s world))
+       (lambda (a b)
+         ((proj fresh-t s bool (tcode s bool io) pure)
+          (plambda ((s1 world (above s))) (lambda (t) (t-let t a (tif (t-ref t) ,arm b)))))))))
+(define let1-3-sig
+  `(poly ((s world) (s1 world (above s)) (τ type) (ρ type))
+     (subr pure ((tbinder s s1 τ) (tcode s τ io) (tcode s1 ρ io)) (tcode s ρ io))))
+(define (let1-3-with body [sig let1-3-sig])
+  `(define-syntax let1 ,sig
+     (plambda ((s world) (s1 world (above s)) (τ type) (ρ type)) (lambda (x init body) ,body))))
+(define scratch3-sig '(poly ((s world) (τ type)) (subr pure ((tcode s τ io)) (tcode s τ io))))
+(define scratch3
+  `(define-syntax scratch ,scratch3-sig
+     (plambda ((s world) (τ type))
+       (lambda (e)
+         ((proj fresh-rgn s (tcode s τ io) pure)
+          (plambda ((w world (above s)))
+            (lambda (r) (t-letregion r (t-get (t-new (d-ref-rt r) e))))))))))
+;; A use's region named in the result's type: the signature itself
+;; escapes.
+(define with-region3-escapes
+  `(define-syntax with-region
+     (poly ((s world) (s1 world (above s)) (τ type))
+       (subr pure ((rgnbinder s s1) (tcode s1 τ io)) (tcode s (box (rvar s1) τ) io)))
+     (plambda ((s world) (s1 world (above s)) (τ type))
+       (lambda (r b) (t-letregion r (t-new (d-ref-rt r) b))))))
+(define (poly-λ3-with d)
+  `(define-syntax poly-λ
+     (poly ,w3 (subr pure ((tybinder s s1) (tbinder s1 s2 (tvar s1)) (tcode s2 (tvar s1) pure))
+                 (tcode s (poly ((x type)) (subr pure (x) x)) pure)))
+     (plambda ,w3
+       (lambda (a x b) ((proj t-Λ s s1 (dlambda ((x type)) (subr pure (x) x))) a (t-λ x ,d b))))))
+
+;; Code taken apart: a GADT's `tagcase`, refining the operand's type.
+(define fold-sig '(poly ((s world) (τ type)) (subr pure ((tcode s τ io)) (tcode s τ io))))
+(define (fold-with body) `(define-syntax fold ,fold-sig (plambda ((s world) (τ type)) (lambda (e) ,body))))
+(define fold1
+  (fold-with '(tagcase e
+                (tplus (a b) (tagcase a
+                               (tlit (m) (tagcase b (tlit (n) (tlit (+ m n))) (else e)))
+                               (else e)))
+                (else e))))
+(define fold-wrong (fold-with '(tagcase e (tless (a b) (tlit 0)) (else e))))
+;; An arm no `bool` reaches, naming the template's own binder out of its
+;; scope: μFX checks it for scoping.
+(define unreachable-escapes
+  '(define-syntax m
+     (poly ((s world)) (subr pure ((tcode s bool io)) (tcode s bool io)))
+     (plambda ((s world))
+       (lambda (e)
+         ((proj fresh-t s int (tcode s bool io) pure)
+          (plambda ((w world (above s)))
+            (lambda (t) (tagcase e (tplus (a b) (t-ref t)) (else e)))))))))
+(define fold*
+  `(define-syntax fold* ,fold-sig
+     (plambda ((s world) (τ type))
+       (lambda (e0)
+         ((proj (fix (go (poly ((τ type)) (subr pure ((tcode s τ io)) (tcode s τ io))))
+                  (plambda ((τ type))
+                    (lambda (e)
+                      (tagcase e
+                        (tplus (a b)
+                          (let ((a2 (go a)))
+                            (let ((b2 (go b)))
+                              (tagcase a2
+                                (tlit (m) (tagcase b2 (tlit (n) (tlit (+ m n))) (else (tplus a2 b2))))
+                                (else (tplus a2 b2))))))
+                        (tless (a b)
+                          (let ((a2 (go a)))
+                            (let ((b2 (go b)))
+                              (tagcase a2
+                                (tlit (m) (tagcase b2 (tlit (n) (tbool (< m n))) (else (tless a2 b2))))
+                                (else (tless a2 b2))))))
+                        (tif (c x y)
+                          (let ((c2 (go c)))
+                            (tagcase c2 (tbool (t) (if t (go x) (go y))) (else (tif c2 (go x) (go y))))))
+                        (tapp (f a) (tapp (go f) (go a)))
+                        (else e)))))
+                τ)
+          e0)))))
+
+;; Names of the definition site, and keywords.
+(define inc
+  '(define-syntax inc (poly ((s world)) (subr pure ((code s) (has s step)) (code s)))
+     (plambda ((s world)) (lambda (a h) (c-plus a h)))))
+(define my-if
+  '(define-syntax my-if
+     (poly ((s world)) (subr pure ((code s) (kw then) (code s) (kw else) (code s)) (code s)))
+     (plambda ((s world)) (lambda (c k1 a k2 b) (c-if c a b)))))
+
+;; `syntax-rules`.
+(define (sr name sig rule [lits '()]) `(define-syntax ,name ,sig (syntax-rules ,lits ,rule)))
+(define let1-sig `(poly ,w2 (subr pure ((binder s s1) (code s) (code s1)) (code s))))
+
 ;; ------------------------------------------------------------ the examples
 
 ;; (name program what-μFX-does): `(value v)`, `refused`, or `(refused rx)`,
@@ -162,11 +260,57 @@
     (with-region-escapes (seq ,with-region (with-region r (new r 5))) (refused #rx"outside it"))
     (scratch (seq ,scratch (scratch 5)) (value 5))
     (scratch-escapes-use (seq ,scratch-escapes (scratch 5)) (refused #rx"outside it"))
-    (eff-λ (seq ,eff-λ ((proj (eff-λ e f (f 3)) pure) (lambda ((n int)) (+ n 1)))) (value 4))))
+    (eff-λ (seq ,eff-λ ((proj (eff-λ e f (f 3)) pure) (lambda ((n int)) (+ n 1)))) (value 4))
+    ;; Layer 3.
+    (my-or3 (seq ,(my-or3-with '(t-ref t)) (my-or #f #t)) (value #t))
+    ;; Refused; first-order inference reports the `if` it cannot type as a
+    ;; binder it cannot find.
+    (my-or3-int-arm (seq ,(my-or3-with '(tlit 1)) 0) (refused #rx"is expected here|cannot be inferred"))
+    (let1-3 (seq ,(let1-3-with '(t-let x init body)) (define y 10) (let1 z (+ y 1) (+ z y))) (value 21))
+    (let1-3-bool (seq ,(let1-3-with '(t-let x init body)) (let1 z #t (if z 1 2))) (value 1))
+    (let1-3-wrong (seq ,(let1-3-with '(t-let x body init)) 0) (refused #rx"is expected here"))
+    (scratch3 (seq ,scratch3 (scratch 5)) (value 5))
+    (with-region3-escapes (seq ,with-region3-escapes 0) (refused #rx"does not include"))
+    (poly-λ3 (seq ,(poly-λ3-with '(d-ref-tt a)) ((proj (poly-λ a x x) int) 5)) (value 5))
+    (poly-λ3-int (seq ,(poly-λ3-with 'd-int-t) 0) (refused #rx"is expected here"))
+    ;; Code taken apart.
+    (fold1 (seq ,fold1 (fold (+ 1 2))) (value 3))
+    (fold1-var (seq ,fold1 (define u 4) (fold (+ u 2))) (value 6))
+    (fold-wrong (seq ,fold-wrong 0) (refused #rx"is expected here"))
+    (unreachable-escapes (seq ,unreachable-escapes 0) (refused #rx"is expected here"))
+    (fold* (seq ,fold* (fold* (if (< 1 2) (+ 1 (+ 2 3)) 0))) (value 6))
+    ;; Names of the definition site, and keywords.
+    (inc (seq (define step 10) ,inc (inc 5)) (value 15))
+    (inc-shadowed (seq (define step 10) ,inc (let ((step 1)) (inc step))) (value 11))
+    (inc-undefined (seq ,inc (define step 10) (inc 5)) (refused #rx"not defined where"))
+    (my-if (seq ,my-if (my-if #f then 1 else 2)) (value 2))
+    (my-if-bound-else (seq ,my-if (let ((else 3)) (my-if #f then 1 else 2))) (refused #rx"keyword `else`"))
+    ;; `syntax-rules`.
+    (let1-sr (seq ,(sr 'let1 let1-sig '((_ x init body) (let ((x init)) body)))
+                  (define y 10) (let1 z (+ y 1) (+ z y))) (value 21))
+    (let1-sr-wrong (seq ,(sr 'let1 let1-sig '((_ x init body) (let ((x body)) init))) 0)
+                   (refused #rx"is expected here"))
+    (contract-sr (seq ,(sr 'm let1-sig '((_ x i b) (+ b (let ((x i)) b)))) 0)
+                 (refused #rx"is expected here"))
+    (my-or-sr (seq ,(sr 'my-or '(poly ((s world)) (subr pure ((code s) (code s)) (code s)))
+                        '((_ a b) (let ((t a)) (if t t b))))
+                   (define t #t) (my-or #f t)) (value #t))
+    (define-chain-sr (seq ,(sr 'define-chain
+                               `(poly ,w3 (subr pure ((binder s s1) (binder s1 s2) (code s) (code s1)) (form s s2)))
+                               '((_ a b e1 e2) (seq (define a e1) (define b e2))))
+                          (define-chain p q 1 (+ p 1)) (+ p q)) (value 3))
+    (inc-sr (seq (define step 10) ,(sr 'inc '(poly ((s world)) (subr pure ((code s)) (code s))) '((_ a) (+ a step)))
+                 (let ((step 1)) (inc step))) (value 11))
+    (my-if-sr (seq ,(sr 'my-if '(poly ((s world)) (subr pure ((code s) (kw then) (code s) (kw else) (code s)) (code s)))
+                        '((_ c then a else b) (if c a b)) '(then else))
+                   (my-if #f then 1 else 2)) (value 2))
+    (scratch-sr (seq ,(sr 'scratch '(poly ((s world)) (subr pure ((code s)) (code s)))
+                          '((_ e) (letregion (r) (get (new r e)))))
+                     (scratch 5)) (value 5))))
 
 ;; ------------------------------------------------------------ the matrix
 
-(define switch-names '(world affine refine rank2-fixed))
+(define switch-names '(world affine refine scoped rank2-fixed))
 ;; A setting: the switches on; `rank2-fixed` off means FX-26 as it is.
 (define (switches-of on)
   (append (remq 'rank2-fixed on) (if (memq 'rank2-fixed on) '() '(rank2-arrow-today))))
@@ -191,9 +335,10 @@
 
 (define (print-matrix)
   (printf "~a  ~a  as μFX at\n" (~a "example" #:min-width 22)
-          (string-join (map (λ (s) (~a s #:min-width 6)) '("today" "+world" "+w+aff" "+w+ref" "all"))))
+          (string-join (map (λ (s) (~a s #:min-width 6)) '("today" "+world" "+w+aff" "+w+ref" "+w+scp" "all"))))
   (for ([ex examples])
-    (define row (for/list ([on '(() (world) (world affine) (world refine) (world affine refine rank2-fixed))])
+    (define row (for/list ([on '(() (world) (world affine) (world refine) (world scoped)
+                                 (world affine refine scoped rank2-fixed))])
                   (if (agrees? ex on) "  ✓   " "  ·   ")))
     (define mins (minimal-settings ex))
     (printf "~a  ~a  ~a\n" (~a (first ex) #:min-width 22) (string-join row)
@@ -203,6 +348,6 @@
 
 ;; With every extension, the examples that do as μFX does.
 (module+ test
-  (define all '(world affine refine rank2-fixed))
-  (for ([ex examples] #:unless (memq (first ex) '(both-arms rebind-rewritten)))
+  (define all '(world affine refine scoped rank2-fixed))
+  (for ([ex examples] #:unless (memq (first ex) '(both-arms rebind-rewritten unreachable-escapes)))
     (test-true (format "~a, with every extension" (first ex)) (agrees? ex all))))

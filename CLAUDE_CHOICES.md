@@ -1402,3 +1402,13 @@ Decided without asking:
     reason matters (rebinding, scoping, sorts, escapes): a template that
     cannot be stated without `world` is refused for another reason, and
     that is shown as needing `world`.
+232. **The declared library's typed code is a GADT only under `refine`**; without
+    it the same constructors are plain primitives and no `code-case` exists
+    (a Leibniz eliminator for typed code was not written: `my-let/leibniz`
+    shows the shape). Its constructors are polymorphic in the world and the
+    effect, the covariant indices, so refinement never meets subsumption.
+233. **μFX-26's N4 skips an unreachable arm**, as `gadts.md` plans; μFX's
+    check of such an arm for scoping is not added to it, so the matrix shows
+    the difference (`unreachable-escapes`, never).
+234. **The declared library's `syntax-rules` is Layer 2 only**: a typed
+    template's temporaries would need their object types said to `fresh-t`.

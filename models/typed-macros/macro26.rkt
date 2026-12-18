@@ -104,6 +104,7 @@
                   (subr pure ((binder a w) (code a) (tele w b)) (tele a b)))
         (λ (x c r) `(con tcons ,x ,c ,r)))])
   (for ([fam '(rib tele)]) (hash-set! families fam (struct-copy family (hash-ref families fam) [affine? #t])))
+  (install-layer3!)
   ;; Without refinement: an eliminator whose empty arm is given a Leibniz
   ;; equality, and whose other arm is a `plambda` over the new world.
   (P 'rib-case '(poly ((o world) (a world) (b world) (t type))
@@ -127,6 +128,70 @@
          [`(con tnil) (apply-val nil (list (pclosure-id)))]
          [`(con tcons ,x ,c ,rest) (apply-val (inst-val cons) (list x c rest))]))))
 
+(define (install-layer3!)
+  (define (P name ty proc) (declare-prim! name ty proc))
+  ;; Object type, region and effect variables, named by the world their
+  ;; binder made.
+  (declare-family! 'tvar '(world) '(=) #:names-world #t)
+  (declare-family! 'rvar '(world) '(=) #:result 'region #:names-world #t)
+  (declare-family! 'evar '(world) '(=) #:result 'effect #:names-world #t)
+  (declare-family! 'tbinder '(world world type) '(= = =) #:affine #t)
+  (declare-family! 'tdesc '(type) '(=))
+  (declare-family! 'tdesc-rgn '(world region) '(+ =))
+  ;; Typed code: of a world, an object type, an effect at most.  Its
+  ;; constructors are polymorphic in the world and the effect, so that a
+  ;; refined arm never mistakes subsumption for a different constructor.
+  (define tcode-cons
+    '((tlit ((w world) (e effect)) (int) => (tcode w int e))
+      (tbool ((w world) (e effect)) (bool) => (tcode w bool e))
+      (tplus ((w world) (e effect)) ((tcode w int e) (tcode w int e)) => (tcode w int e))
+      (tless ((w world) (e effect)) ((tcode w int e) (tcode w int e)) => (tcode w bool e))
+      (tif ((w world) (t type) (e effect)) ((tcode w bool e) (tcode w t e) (tcode w t e)) => (tcode w t e))
+      (tapp ((w world) (a type) (t type) (e effect)) ((tcode w (subr e (a) t) e) (tcode w a e))
+            => (tcode w t e))))
+  (cond
+    [(on? 'refine) (declare-gadt! 'tcode '(world type effect) '(+ = +) tcode-cons)]
+    [else
+     (declare-family! 'tcode '(world type effect) '(+ = +))
+     (for ([c tcode-cons])
+       (match-define `(,tag ,bds ,fields => ,res) c)
+       (P tag `(poly ,bds (subr pure ,fields ,res)) (λ args `(con ,tag ,@args))))])
+  (hash-set! families 'tcode (struct-copy family (hash-ref families 'tcode) [scoped (cons 1 0)]))
+  (declare-lemma! '(proves (poly ((w world) (t type) (e effect)) (<= (tcode w t e) (code w)))))
+  ;; Typed binders, and code that binds.
+  (P 't-ref '(poly ((a world) (b world (above a)) (t type))
+               (subr pure ((borrow (tbinder a b t))) (tcode b t pure)))
+     (λ (x) `(c-ref ,x)))
+  (P 't-let '(poly ((a world) (b world (above a)) (t type) (u type) (e effect))
+               (subr pure ((tbinder a b t) (tcode a t e) (tcode b u e)) (tcode a u e)))
+     (λ (x i b) `(c-let ,x ,i ,b)))
+  (P 'fresh-t '(poly ((s world) (t0 type) (r type) (e effect))
+                 (subr e ((poly ((w world (above s))) (subr e ((tbinder s w t0)) r))) r))
+     (λ (k) (apply-val (inst-val k) (list `(bnd ,(fresh-name 't))))))
+  (P 't-λ '(poly ((a world) (b world (above a)) (t type) (u type) (e effect))
+             (subr pure ((tbinder a b t) (tdesc t) (tcode b u e)) (tcode a (subr e (t) u) pure)))
+     (λ (x d b) `(c-λ ,x ,d ,b)))
+  (P 'd-int-t '(tdesc int) '(d-int))
+  (P 'd-ref-tt '(poly ((a world) (b world (above a))) (subr pure ((borrow (tybinder a b))) (tdesc (tvar b))))
+     (λ (x) `(d-ref ,x)))
+  (P 'd-ref-rt '(poly ((a world) (b world (above a)))
+                  (subr pure ((borrow (rgnbinder a b))) (tdesc-rgn b (rvar b))))
+     (λ (x) `(d-ref ,x)))
+  ;; A Λ: its body's type is a function of the variable, said by `proj`
+  ;; (first-order inference cannot find `f`).
+  (P 't-Λ '(poly ((a world) (b world (above a)) (f (=> (type) type)))
+             (subr pure ((tybinder a b) (tcode b (f (tvar b)) pure)) (tcode a (poly ((x type)) (f x)) pure)))
+     (λ (x body) `(c-Λ type ,x ,body)))
+  (P 't-letregion '(poly ((a world) (b world (above a)) (t type) (e effect))
+                     (subr pure ((rgnbinder a b) (tcode b t e)) (tcode a t e)))
+     (λ (x body) `(c-letregion ,x ,body)))
+  (P 't-new '(poly ((w world) (r region) (t type) (e effect))
+               (subr pure ((tdesc-rgn w r) (tcode w t e)) (tcode w (box r t) e)))
+     (λ (d a) `(c-new ,d ,a)))
+  (P 't-get '(poly ((w world) (r region) (t type) (e effect))
+               (subr pure ((tcode w (box r t) e)) (tcode w t e)))
+     (λ (a) `(c-get ,a))))
+
 ;; The identity, as a Leibniz equality's value.
 (define (pclosure-id) (λ (x) x))
 
@@ -137,7 +202,16 @@
 
 ;; ------------------------------------------------------------ the expander
 
-(struct macro (type value) #:transparent)
+(struct macro (type value def-env) #:transparent)
+
+;; A signature as μFX-26 checks it: evidence `(has W x)` is a `(code W)`
+;; the expander fills (a labelled parameter), a keyword `(kw x)` a `unit`.
+(define (unlabel T)
+  (match T
+    [`(has ,W ,_) `(code ,W)]
+    [`(kw ,_) 'unit]
+    [(? list?) (map unlabel T)]
+    [_ T]))
 
 (define rename-count 0)
 (define (rename x)
@@ -158,6 +232,7 @@
 (define (link-of P)
   (match P
     [`(,(or 'binder 'tybinder 'rgnbinder 'effbinder) ,a ,b) (cons (list a) b)]
+    [`(tbinder ,a ,b ,_) (cons (list a) b)]
     [`(rib ,o ,a ,b) (cons (list o a) b)]
     [`(tele ,a ,b) (cons (list a) b)]
     [_ #f]))
@@ -204,7 +279,11 @@
 (define (expand-seq forms env macros)
   (for/fold ([out '()] [env env] #:result (values (reverse out) env)) ([f forms])
     (match f
-      [`(define-syntax ,m ,T ,t) (define-macro! m T t macros) (values out env)]
+      [`(define-syntax ,m ,T (syntax-rules ,lits ,rule))
+       (define-values (T2 t) (elaborate m T lits rule))
+       (define-macro! m T2 t macros env)
+       (values out env)]
+      [`(define-syntax ,m ,T ,t) (define-macro! m T t macros env) (values out env)]
       [`(define ,x ,e1)
        (define x2 (rename x))
        (values (cons `(define ,x2 ,(expand e1 env macros)) out) (cons (cons x x2) env))]
@@ -218,18 +297,27 @@
       [_ (values (cons (expand f env macros) out) env)])))
 
 ;; Checked by μFX-26 against its type, at its definition.
-(define (define-macro! m T t macros)
+(define (define-macro! m T t macros env)
   (define r (with-handlers ([exn:type? (λ (x) (error 'define-syntax "`~a`: ~a" m (exn-message x)))])
-              (tc '() t T)))
+              (kind-of '() (unlabel T))
+              (tc '() t (unlabel T))))
+  (for ([P (match T [`(poly ,_ (subr ,_ ,Ps ,_)) Ps] [_ '()])])
+    (match P
+      [`(has ,_ ,x) (unless (assq x env)
+                      (error 'define-syntax "`~a`: names `~a`, which is not defined where `~a` is" m x m))]
+      [_ (void)]))
   (unless (eq? (second r) 'pure) (error 'define-syntax "`~a`: its transformer is not pure" m))
   (macro-shape m T)
-  (hash-set! macros m (macro T (run t))))
+  (hash-set! macros m (macro T (run t) env)))
 
 (define (expand-use m args env macros)
-  (match-define (macro T v) (hash-ref macros m))
-  (define-values (bds Ps R) (macro-shape m T))
+  (match-define (macro T v def-env) (hash-ref macros m))
+  (define-values (bds Ps0 R) (macro-shape m T))
+  ;; Evidence takes no operand.
+  (define Ps (filter (λ (P) (not (match P [`(has ,_ ,_) #t] [_ #f]))) Ps0))
   (unless (= (length Ps) (length args))
     (error 'expand "`~a` takes ~a operands, given ~a" m (length Ps) (length args)))
+  (define (resolve x env) (cond [(assq x env) => cdr] [else x]))
   (define w0 (first (first bds)))
   (define worlds (make-hasheq (list (cons w0 env) (cons 'empty '()))))
   (define vals (make-vector (length Ps) #f))
@@ -248,7 +336,7 @@
       (for ([t ready])
         (match-define (list P a i) t)
         (match P
-          [`(,(or 'binder 'tybinder 'rgnbinder 'effbinder) ,w1 ,w2)
+          [(or `(,(or 'binder 'tybinder 'rgnbinder 'effbinder) ,w1 ,w2) `(tbinder ,w1 ,w2 ,_))
            (define a2 (name-of a))
            (hash-set! worlds w2 (cons (cons a a2) (hash-ref worlds w1)))
            (vector-set! vals i `(bnd ,a2))]
@@ -271,15 +359,147 @@
       (loop rest)))
   (for ([P Ps] [a args] [i (in-naturals)])
     (match P
+      [`(kw ,k)
+       (unless (and (symbol? a) (eq? a k) (eq? (resolve a env) (resolve k def-env)))
+         (error 'expand "`~a`: ~s is where the keyword `~a` goes" m a k))
+       (vector-set! vals i 'unit)]
       [`(code ,w) (vector-set! vals i `(quoted ,(expand a (hash-ref worlds w) macros)))]
+      ;; Typed code a template can take apart.
+      [`(tcode ,w ,_ ,_) (vector-set! vals i (exp->tcode (expand a (hash-ref worlds w) macros)))]
+      [`(tdesc ,_) (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds w0))))]
       [`(,(or 'desc-ty 'desc-rgn 'desc-eff) ,w) (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds w))))]
       [_ (void)]))
-  (define out (code->exp (apply-val (inst-val v) (vector->list vals))))
+  (define all-vals
+    (let loop ([Ps0 Ps0] [vs (vector->list vals)])
+      (match Ps0
+        ['() '()]
+        [(cons `(has ,_ ,x) rest) (cons `(quoted ,(resolve x def-env)) (loop rest vs))]
+        [(cons _ rest) (cons (car vs) (loop rest (cdr vs)))])))
+  (define out (code->exp (apply-val (inst-val v) all-vals)))
   (define exports
     (match R
       [`(form ,_ ,wn) (let ([all (hash-ref worlds wn)]) (take all (- (length all) (length env))))]
       [_ '()]))
   (values out exports))
+
+;; ------------------------------------------------------------ syntax-rules
+
+;; A `syntax-rules` macro of one rule, elaborated into calls of the library
+;; (as expand.rkt's `elaborate` makes μFX's constructors), then checked by
+;; μFX-26 as any transformer.  The template's own binders are `fresh`'s,
+;; each a `proj` and a `plambda` (rank 2: nothing infers them).  A free
+;; identifier is evidence, `(has w0 x)`, added to the signature.  Layer 2
+;; only: a typed template's temporaries would need their types said.
+(define elab-count 0)
+(define (elab-name base)
+  (set! elab-count (add1 elab-count))
+  (string->symbol (format "~a%~a" base elab-count)))
+
+(define (elaborate m T lits rule)
+  (define (fail fmt . args) (error 'define-syntax "`~a`: ~a" m (apply format fmt args)))
+  (match-define `(poly ,bds (subr pure ,Ps ,R)) T)
+  (define w0 (first (first bds)))
+  (match-define `((,_ . ,pats) ,tmpl) rule)
+  (unless (= (length pats) (length Ps))
+    (fail "its pattern has ~a operands, its signature ~a" (length pats) (length Ps)))
+  (define params
+    (for/list ([p pats] [P Ps])
+      (match P
+        [`(kw ,k) (unless (and (eq? p k) (memq k lits)) (fail "~s is where the keyword `~a` goes" p k))
+                  (list (elab-name 'kw) P)]
+        [_ (list p P)])))
+  (define pvars (for/hasheq ([p params]) (values (first p) (second p))))
+  (define has (make-hasheq))
+  (define (pbinder x)
+    (match (hash-ref pvars x #f)
+      [(and P `(,(or 'binder 'tybinder 'rgnbinder 'effbinder) ,_ ,w2)) P]
+      [_ #f]))
+  ;; A template's own binder of a sort: `fresh` at world `cur`.
+  (define (own fr cur k)
+    (define x2 (elab-name 'x))
+    (define w (elab-name 'w))
+    `((proj ,fr ,cur (code ,cur) pure)
+      (plambda ((,w world (above ,cur))) (lambda (,x2) ,(k x2 w)))))
+  (define (desc d tb)
+    (match d
+      ['int 'd-int] ['bool 'd-bool] ['pure 'd-pure] ['io 'd-io]
+      [(? symbol? x)
+       (match (or (hash-ref tb x #f) (pbinder x))
+         [`(tybinder . ,_) `(d-ref-ty ,(rn x tb))]
+         [`(rgnbinder . ,_) `(d-ref-rgn ,(rn x tb))]
+         [`(effbinder . ,_) `(d-ref-eff ,(rn x tb))]
+         [_ (match (hash-ref pvars x #f)
+              [`(,(or 'desc-ty 'desc-rgn 'desc-eff) ,_) x]
+              [_ (fail "`~a` is not a type here" x)])])]
+      [`(box ,r ,t) `(d-box ,(desc r tb) ,(desc t tb))]
+      [`(subr ,e (,a) ,r) `(d-arrow ,(desc a tb) ,(desc e tb) ,(desc r tb))]
+      [_ (fail "cannot elaborate the type ~s" d)]))
+  ;; tb: the template's own binders, name to (sort . renamed).
+  (define (rn x tb) (match (hash-ref tb x #f) [(cons _ x2) x2] [#f x]))
+  (define (el e cur tb)
+    ;; x a pattern binder of family `fam`, or one of the template's own.
+    (define (bind x fam fr k)
+      (match (pbinder x)
+        [(and P `(,(== fam) ,_ ,w2)) (k x w2 tb)]
+        [(? pair? P) (fail "`~a` is a ~s, not a ~a" x P fam)]
+        [#f (own fr cur (λ (x2 w) (k x2 w (hash-set tb x (cons fam x2)))))]))
+    (match e
+      [(? exact-integer?) `(c-lit ,e)]
+      [(? boolean?) `(c-bool ,e)]
+      [(? symbol? x)
+       (cond [(hash-ref tb x #f) `(c-ref ,(rn x tb))]
+             [(hash-ref pvars x #f)
+              => (λ (P) (match P
+                          [`(binder . ,_) `(c-ref ,x)]
+                          [`(code . ,_) x]
+                          [_ (fail "`~a` is not an expression here" x)]))]
+             [else (hash-ref! has x (λ () (elab-name 'has)))])]
+      [`(+ ,a ,b) `(c-plus ,(el a cur tb) ,(el b cur tb))]
+      [`(< ,a ,b) `(c-less ,(el a cur tb) ,(el b cur tb))]
+      [`(if ,c ,a ,b) `(c-if ,(el c cur tb) ,(el a cur tb) ,(el b cur tb))]
+      [`(let ((,x ,init)) ,b)
+       (define init2 (el init cur tb))
+       (bind x 'binder 'fresh (λ (x2 w2 tb) `(c-let ,x2 ,init2 ,(el b w2 tb))))]
+      [`(lambda ((,x ,t)) ,b)
+       (define d (desc t tb))
+       (bind x 'binder 'fresh (λ (x2 w2 tb) `(c-λ ,x2 ,d ,(el b w2 tb))))]
+      [`(plambda ((,a type)) ,b) (bind a 'tybinder 'fresh-ty (λ (x2 w2 tb) `(c-Λ-ty ,x2 ,(el b w2 tb))))]
+      [`(letregion (,r) ,b) (bind r 'rgnbinder 'fresh-rgn (λ (x2 w2 tb) `(c-letregion ,x2 ,(el b w2 tb))))]
+      [`(new ,r ,a) `(c-new ,(desc r tb) ,(el a cur tb))]
+      [`(get ,a) `(c-get ,(el a cur tb))]
+      [`(block ,f) `(c-block ,(first (el-form f cur tb)))]
+      [`(,(or 'seq 'define) . ,_) (first (el-form e cur tb))]
+      [`(,f ,a) `(c-app ,(el f cur tb) ,(el a cur tb))]
+      [_ (fail "cannot elaborate ~s" e)]))
+  (define (el-form f cur tb)
+    (match f
+      [`(define ,x ,e1)
+       (match (pbinder x)
+         [`(binder ,_ ,w2) (list `(c-define ,x ,(el e1 cur tb)) w2)]
+         [_ (fail "a template defines `~a`, which is not the use's" x)])]
+      [`(seq ,f1) (el-form f1 cur tb)]
+      [`(seq ,f1 . ,rest)
+       (match-define (list a w1) (el-form f1 cur tb))
+       (match-define (list b w2) (el-form `(seq . ,rest) w1 tb))
+       (list `(c-seq ,a ,b) w2)]
+      [_ (list (el f cur tb) cur)]))
+  (define body (el tmpl w0 (hash)))
+  (define has-params (for/list ([(x h) has]) (list h `(has ,w0 ,x))))
+  (values `(poly ,bds (subr pure ,(append Ps (map second has-params)) ,R))
+          `(plambda ,bds (lambda ,(map first (append params has-params)) ,body))))
+
+;; An operand made typed code's constructors: literals, `+`, `<`, `if`, a
+;; call of one argument; anything else a leaf, opaque.
+(define keywords '(lambda plambda proj let seq block define print new get letregion if + < the tuple))
+(define (exp->tcode e)
+  (match e
+    [(? exact-integer? n) `(con tlit ,n)]
+    [(? boolean? b) `(con tbool ,b)]
+    [`(+ ,a ,b) `(con tplus ,(exp->tcode a) ,(exp->tcode b))]
+    [`(< ,a ,b) `(con tless ,(exp->tcode a) ,(exp->tcode b))]
+    [`(if ,c ,a ,b) `(con tif ,(exp->tcode c) ,(exp->tcode a) ,(exp->tcode b))]
+    [`(,f ,a) #:when (not (memq f keywords)) `(con tapp ,(exp->tcode f) ,(exp->tcode a))]
+    [_ `(quoted ,e)]))
 
 ;; Code made a μFX-26 term.
 (define (code->exp c)
@@ -305,6 +525,12 @@
     [`(d-box ,r ,t) `(box ,(code->exp r) ,(code->exp t))]
     [`(d-arrow ,a ,e ,r) `(subr ,(code->exp e) (,(code->exp a)) ,(code->exp r))]
     [`(quoted ,e) e]
+    [`(con tlit ,n) n]
+    [`(con tbool ,b) b]
+    [`(con tplus ,a ,b) `(+ ,(code->exp a) ,(code->exp b))]
+    [`(con tless ,a ,b) `(< ,(code->exp a) ,(code->exp b))]
+    [`(con tif ,c ,a ,b) `(if ,(code->exp c) ,(code->exp a) ,(code->exp b))]
+    [`(con tapp ,f ,a) `(,(code->exp f) ,(code->exp a))]
     [_ (error 'code->exp "not code: ~s" c)]))
 
 ;; A `seq` in a `seq`'s place spliced in, for running.

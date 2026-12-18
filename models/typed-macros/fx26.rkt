@@ -53,7 +53,7 @@
      (if e e e) (op e e) (print e)
      (let ((x e)) e) (seq f ... e) (block e)
      (letregion (x) e) (new D e) (get e)
-     (tuple e ...) (tref e n) (sum x e) (tagcase e (x (x ...) e) ...)
+     (tuple e ...) (tref e n) (sum x e) (tagcase e (x (x ...) e) ... (else e))
      (the D e) (fix (x D) e) (e e ...))
   (pm ::= x (x D))
   (f ::= (define x e) (define x D e))
@@ -72,7 +72,9 @@
 ;; A family: its parameters' kinds and variances (+ - =), whether its
 ;; values are affine, and, if `scoped`, which type argument names only
 ;; the worlds below which world argument: (type-index . world-index).
-(struct family (kinds variances affine? scoped) #:transparent)
+;; Its result's kind is `result`; `names-world?` marks one that names a
+;; world's variable, `(tvar w)`, for `scoped`.
+(struct family (kinds variances affine? scoped result names-world?) #:transparent)
 ;; A GADT (`refine`): a family whose constructors state result types.
 ;; Each constructor: its own binders, its fields, its result's indices.
 (struct gadt-con (name binders fields result) #:transparent)
@@ -88,8 +90,9 @@
   (hash-clear! families) (hash-clear! gadts) (hash-clear! aliases)
   (set-box! lemmas '()) (hash-clear! prims))
 
-(define (declare-family! name kinds variances #:affine [affine #f] #:scoped [scoped #f])
-  (hash-set! families name (family kinds variances affine scoped)))
+(define (declare-family! name kinds variances #:affine [affine #f] #:scoped [scoped #f]
+                         #:result [result 'type] #:names-world [nw #f])
+  (hash-set! families name (family kinds variances affine scoped result nw)))
 (define (declare-alias! name D) (hash-set! aliases name D))
 (define (declare-lemma! D)
   (match D
@@ -235,7 +238,7 @@
     [(or 'pure 'io) 'effect]
     [(? symbol? x)
      (cond [(lookup-tv Γ x) => second+]
-           [(hash-ref families x #f) => (λ (f) `(=> ,(map norm-kind (family-kinds f)) type))]
+           [(hash-ref families x #f) => (λ (f) `(=> ,(map norm-kind (family-kinds f)) ,(family-result f)))]
            [else (type-error "`~a` is not a type here" x)])]
     [`(subr ,E ,Ps ,R)
      (kind-is Γ E 'effect)
@@ -272,7 +275,7 @@
 (define (scoped-ok Γ h args)
   (when (and (on? 'scoped) (on? 'world) (symbol? h))
     (match (hash-ref families h #f)
-      [(family _ _ _ (cons ti wi))
+      [(family _ _ _ (cons ti wi) _ _)
        (define W (list-ref args wi))
        (for ([w (worlds-named Γ (list-ref args ti))])
          (unless (incl? Γ w W)
@@ -281,7 +284,7 @@
 (define (worlds-named Γ D)
   (match D
     [`(,(? symbol? h) ,w)
-     #:when (match (hash-ref families h #f) [(family '(world) _ _ _) #t] [_ #f])
+     #:when (match (hash-ref families h #f) [(family _ _ _ _ _ #t) #t] [_ #f])
      (list w)]
     [`(dlambda ,bds ,B) (worlds-named Γ B)]
     [(? list?) (append-map (λ (d) (worlds-named Γ d)) D)]
@@ -474,7 +477,7 @@
 (define (affine-type? Γ D)
   (and (on? 'affine)
        (match (norm D)
-         [`(,(? symbol? h) . ,_) (match (hash-ref families h #f) [(family _ _ #t _) #t] [_ #f])]
+         [`(,(? symbol? h) . ,_) (match (hash-ref families h #f) [(family _ _ #t _ _ _) #t] [_ #f])]
          [_ #f])))
 (define (disj where . Us)
   (define all (append* Us))
@@ -632,7 +635,9 @@
            (with-handlers ([exn:type? (λ (_) #f)]) (first (tc Γ a)))))
        (define θ (infer-binders Γ bds Ps arg-types expected R))
        (check-inst Γ bds (map cdr θ))
-       (values (map (λ (P) (norm (subst-ty P θ))) Ps) (norm (subst-ty E θ)) (norm (subst-ty R θ)))]
+       (define R2 (norm (subst-ty R θ)))
+       (when (on? 'scoped) (kind-of Γ R2))
+       (values (map (λ (P) (norm (subst-ty P θ))) Ps) (norm (subst-ty E θ)) R2)]
       [`(subr ,E ,Ps ,R) (values Ps E R)]
       [_ (type-error "~s is called, and it is a ~s" f D)]))
   (unless (= (length Ps) (length args))
@@ -652,19 +657,24 @@
     (match (norm Ds)
       [`(sumof . ,sarms)
        (for/list ([a arms])
+         (match a
+           [`(else ,body) (tc Γ body expected)]
+           [_
          (match-define `(,tag ,xs ,body) a)
          (match (assq tag sarms)
            [#f (type-error "no arm `~a` in ~s" tag Ds)]
-           [(list _ T) (tc (append Γ (list `(var ,(first xs) ,T))) body expected)]))]
+           [(list _ T) (tc (append Γ (list `(var ,(first xs) ,T))) body expected)])]))]
       [`(,(? symbol? g) . ,idx)
        #:when (hash-ref gadts g #f)
        (unless (on? 'refine) (type-error "`tagcase` of a ~s: refinement (N4) is not on" Ds))
        (unless expected (type-error "a `tagcase` that refines needs its type said"))
        (for/list ([a arms])
-         (match-define `(,tag ,xs ,body) a)
-         (define c (or (findf (λ (c) (eq? (gadt-con-name c) tag)) (hash-ref gadts g))
-                       (type-error "no constructor `~a` of `~a`" tag g)))
-         (tc-gadt-arm Γ c idx xs body expected))]
+         (match a
+           [`(else ,body) (tc Γ body expected)]
+           [`(,tag ,xs ,body)
+            (define c (or (findf (λ (c) (eq? (gadt-con-name c) tag)) (hash-ref gadts g))
+                          (type-error "no constructor `~a` of `~a`" tag g)))
+            (tc-gadt-arm Γ c idx xs body expected)]))]
       [D (type-error "`tagcase` of a ~s" D)]))
   (define rs2 (filter values rs))
   (list (or expected (first (first rs2)))
@@ -690,14 +700,29 @@
   ;; variables.
   (define rigid (for/list ([g Γ] #:when (eq? (first g) 'tv)) (second g)))
   (define-values (θc ρ ok?)
-    (for/fold ([θc '()] [ρ '()] [ok? #t]) ([r result2] [i idx])
-      (define r2 (norm (subst-ty r θc)))
-      (define i2 (norm (subst-ty i ρ)))
-      (cond [(not ok?) (values θc ρ #f)]
-            [(equal? r2 i2) (values θc ρ #t)]
-            [(and (symbol? r2) (memq r2 cvs) (not (assq r2 θc))) (values (cons (cons r2 i2) θc) ρ #t)]
-            [(and (symbol? i2) (memq i2 rigid)) (values θc (cons (cons i2 r2) ρ) #t)]
-            [else (values θc ρ #f)])))
+    (let unify ([rs result2] [is idx] [θc '()] [ρ '()])
+      (cond
+        [(null? rs) (values θc ρ #t)]
+        [else
+         (define r2 (norm (subst-ty (car rs) θc)))
+         (define i2 (norm (subst-ty (car is) ρ)))
+         (define (next θc ρ) (unify (cdr rs) (cdr is) θc ρ))
+         (cond
+           [(equal? r2 i2) (next θc ρ)]
+           [(and (symbol? r2) (memq r2 cvs)) (next (cons (cons r2 i2) θc) ρ)]
+           [(and (symbol? i2) (memq i2 rigid)) (next θc (cons (cons i2 r2) ρ))]
+           ;; The same constructor of descriptions: their parts, in turn.
+           [(and (pair? r2) (pair? i2) (equal? (car r2) (car i2)) (= (length r2) (length i2))
+                 (not (memq (car r2) '(poly dlambda))))
+            (let-values ([(θc ρ ok?) (unify (cdr r2) (cdr i2) θc ρ)])
+              (if ok? (next θc ρ) (values θc ρ #f)))]
+           ;; Different constants or constructors: the arm is not reached.
+           [(and (not (symbol? r2)) (not (symbol? i2))) (values θc ρ #f)]
+           [(and (memq r2 tycons) (memq i2 tycons)) (values θc ρ #f)]
+           [(and (memq r2 tycons) (pair? i2)) (values θc ρ #f)]
+           [(and (memq i2 tycons) (pair? r2)) (values θc ρ #f)]
+           ;; Anything else is an equation this checker does not solve.
+           [else (type-error "cannot tell whether ~s is ~s" r2 i2)])])))
   (cond
     [(not ok?) #f]
     [else
@@ -763,10 +788,12 @@
     [`(tagcase ,s . ,arms)
      (define v (ev s ρ))
      (define-values (tag fields)
-       (match v [`(sum-v ,t ,x) (values t (list x))] [`(con ,t . ,xs) (values t xs)]))
-     (match (assq tag arms)
+       (match v [`(sum-v ,t ,x) (values t (list x))] [`(con ,t . ,xs) (values t xs)] [_ (values #f '())]))
+     (match (and tag (assq tag arms))
        [`(,_ ,xs ,body) (ev body (append (map cons xs fields) ρ))]
-       [#f (error 'run "no arm for ~a" tag)])]
+       [#f (match (assq 'else arms)
+             [`(else ,body) (ev body ρ)]
+             [#f (error 'run "no arm for ~a" tag)])])]
     [`(fix (,x ,_) ,e1)
      (define cell (box #f))
      (define v (ev e1 (cons (cons x cell) ρ)))

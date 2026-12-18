@@ -27,12 +27,12 @@ That is more than `docs/research/gadts.md` assumed when it was written
 | 4 | Inclusion `W1 ⊆ W2`; code covariant in it (weakening, free) | bounded *effect* variables, F<:'s rule | **small**: bounded world variables, `(s1 world (above s))` |
 | 5 | `fresh`: a new world that may not escape | rank 2: a `plambda` argument, as `handle` makes a region | nothing (run: `fresh-ok.fx`, `fresh-escape.fx`) |
 | 6 | Clause lists: the cons arm's world is existential | no existentials in variants; rank 2 instead | nothing, with an eliminator taking a `plambda` (CPS) |
-| 7 | Clause lists: the empty arm learns `W1 = W2` | no refinement (N4). Leibniz equality: the kind exists, but a parameter of `poly` type over an arrow-kinded binder is refused (run: `rank2-arrow.fx`) | **N4**, or **a fix**: rank 2 over arrow kinds, then casts by hand |
+| 7 | Clause lists: the empty arm learns `W1 = W2` | no refinement (N4). Leibniz equality: the kind exists, but a parameter of `poly` type over an arrow-kinded binder is refused (run: `rank2-arrow.fx`) | **N4**, or **a fix**: rank 2 over arrow kinds, then casts by hand (both run in μFX-26: `my-let/gadt`, `my-let/leibniz`) |
 | 8 | Polymorphic recursion at a world, a type | at a type said | nothing |
 | 9 | Binding once (affine binders) | no affine or linear types | **large**: an affine discipline for binders, with borrowing, and additive pairs for alternatives (see "In the Redex model") |
 | 10 | Layer 3: object types as indices, `(tvar w)`, `dall`, `inst`, effect join | `dlambda` and beta, `maxeff`, an abstract `(=> (world) type)` | nothing, given 3 |
-| 11 | Layer 3: an index scoped by another, `D` of `W`'s names | kinds are not indexed | **medium**: a well-formedness rule, or indexed kinds |
-| 12 | `code-case`: an arm learns `τ = int` | none (N4) | as 7 |
+| 11 | Layer 3: an index scoped by another, `D` of `W`'s names | kinds are not indexed | **medium**: a well-formedness rule, or indexed kinds (μFX-26's `scoped`; one example needs it) |
+| 12 | `code-case`: an arm learns `τ = int` | none (N4) | as 7, with constructors polymorphic in the covariant indices; an unreachable arm goes unchecked (μFX-26: `fold*`, `unreachable-escapes`) |
 | 13 | `code-case`: `app`'s argument type existential | none | nothing, with rank 2 (as 6) |
 | 14 | Typed code is code: `(tcode W D E) ≤ (code W)` | lemmas between nominal families (N3) | nothing (run: `lemma-forget.fx`) |
 | 15 | Evidence of a definition-site name, `(has W x)` | — | nothing: a labelled `(code W)` parameter the expander fills |
@@ -199,47 +199,104 @@ The extensions are switches:
 μFX-26 reproduces the six probes of `fx26-probes/`.
 
 `macro26.rkt` declares the term types as a library in μFX-26: families,
-lemmas, and primitives with μFX-26 types. Its expander reads a
-transformer's μFX-26 type, as `expand.rkt` reads μFX's. `examples26.rkt`
-writes examples.rkt's macros against it and runs each under all 16
-settings of `world`, `affine`, `refine` and the arrow-kind fix. A cell
-agrees when μFX-26 does what μFX does: the same value, or a refusal for
-the same reason.
+lemmas, GADTs (under `refine`), and primitives with μFX-26 types. Its
+expander reads a transformer's μFX-26 type, as `expand.rkt` reads μFX's,
+and its elaborator turns a `syntax-rules` rule into calls of the library.
+`examples26.rkt` writes 60 of examples.rkt's programs against it and runs
+each under all 32 settings of `world`, `affine`, `refine`, `scoped` and
+the arrow-kind fix. The programs cover Layer 2, clause lists,
+descriptions, Layer 3, code taken apart, evidence, keywords and
+`syntax-rules`. A cell agrees when μFX-26 does what μFX does: the same
+value, or a refusal for the same reason.
 
 ```
-example                 today  +world +w+aff +w+ref all     as μFX at
-let1                      ✓      ✓      ✓      ✓      ✓     {}
-let1-wrong                ✓      ✓      ✓      ✓      ✓     {}
-my-or                     ·      ✓      ✓      ✓      ✓     (world)
-define-two                ·      ✓      ✓      ✓      ✓     (world)
-define-chain              ✓      ✓      ✓      ✓      ✓     {}
-contract-broken           ·      ✓      ✓      ✓      ✓     (world)
-rebind                    ·      ·      ✓      ·      ✓     (world affine)
-rebind-via-let            ·      ·      ✓      ·      ✓     (world affine)
-rebind-via-call           ·      ·      ✓      ·      ✓     (world affine)
-both-arms                 ·      ✓      ·      ✓      ·     (world)
-rebind-rewritten          ·      ·      ·      ·      ·     never
-my-let/gadt               ·      ·      ·      ✓      ✓     (world refine)
-my-let*/gadt              ·      ·      ·      ✓      ✓     (refine)
-my-let/leibniz            ·      ·      ·      ·      ✓     (world rank2-fixed)
-my-let*/leibniz           ·      ·      ·      ·      ✓     (rank2-fixed)
-drops-binder              ·      ·      ·      ✓      ✓     (refine)
-binds-twice               ·      ·      ·      ·      ✓     (world affine refine)
-poly-λ                    ✓      ✓      ✓      ✓      ✓     {}
-with-region               ✓      ✓      ✓      ✓      ✓     {}
-scratch                   ·      ✓      ✓      ✓      ✓     (world)
-scratch-escapes-use       ·      ✓      ✓      ✓      ✓     (world)
-eff-λ                     ·      ✓      ✓      ✓      ✓     (world)
+example                 today  +world +w+aff +w+ref +w+scp all     as μFX at
+let1                      ✓      ✓      ✓      ✓      ✓      ✓     {}
+let1-shadow               ✓      ✓      ✓      ✓      ✓      ✓     {}
+let1-wrong                ✓      ✓      ✓      ✓      ✓      ✓     {}
+my-or                     ·      ✓      ✓      ✓      ✓      ✓     (world)
+my-or-escapes             ✓      ✓      ✓      ✓      ✓      ✓     {}
+define-two                ·      ✓      ✓      ✓      ✓      ✓     (world)
+define-two-wrong          ✓      ✓      ✓      ✓      ✓      ✓     {}
+define-self               ✓      ✓      ✓      ✓      ✓      ✓     {}
+define-chain              ✓      ✓      ✓      ✓      ✓      ✓     {}
+contract-broken           ·      ✓      ✓      ✓      ✓      ✓     (world)
+impure                    ✓      ✓      ✓      ✓      ✓      ✓     {}
+rebind                    ·      ·      ✓      ·      ·      ✓     (world affine)
+rebind-via-let            ·      ·      ✓      ·      ·      ✓     (world affine)
+rebind-via-call           ·      ·      ✓      ·      ·      ✓     (world affine)
+both-arms                 ·      ✓      ·      ✓      ✓      ·     (world)
+rebind-rewritten          ·      ·      ·      ·      ·      ·     never
+my-let/gadt               ·      ·      ·      ✓      ·      ✓     (world refine)
+my-let*/gadt              ·      ·      ·      ✓      ·      ✓     (refine)
+my-let/leibniz            ·      ·      ·      ·      ·      ✓     (world rank2-fixed)
+my-let*/leibniz           ·      ·      ·      ·      ·      ✓     (rank2-fixed)
+my-let-empty              ·      ·      ·      ✓      ·      ✓     (world refine)
+my-let*-later             ·      ·      ·      ✓      ·      ✓     (refine)
+drops-binder              ·      ·      ·      ✓      ·      ✓     (refine)
+binds-twice               ·      ·      ·      ·      ·      ✓     (world affine refine)
+typed-let1                ✓      ✓      ✓      ✓      ✓      ✓     {}
+poly-λ                    ✓      ✓      ✓      ✓      ✓      ✓     {}
+sort-value                ·      ✓      ✓      ✓      ✓      ✓     (world)
+sort-region               ·      ✓      ✓      ✓      ✓      ✓     (world)
+with-region               ✓      ✓      ✓      ✓      ✓      ✓     {}
+with-region-escapes       ✓      ✓      ✓      ✓      ✓      ✓     {}
+scratch                   ·      ✓      ✓      ✓      ✓      ✓     (world)
+scratch-escapes-use       ·      ✓      ✓      ✓      ✓      ✓     (world)
+eff-λ                     ·      ✓      ✓      ✓      ✓      ✓     (world)
+my-or3                    ·      ✓      ✓      ✓      ✓      ✓     (world)
+my-or3-int-arm            ✓      ✓      ✓      ✓      ✓      ✓     {}
+let1-3                    ✓      ✓      ✓      ✓      ✓      ✓     {}
+let1-3-bool               ✓      ✓      ✓      ✓      ✓      ✓     {}
+let1-3-wrong              ✓      ✓      ✓      ✓      ✓      ✓     {}
+scratch3                  ·      ✓      ✓      ✓      ✓      ✓     (world)
+with-region3-escapes      ·      ·      ·      ·      ✓      ✓     (world scoped)
+poly-λ3                   ✓      ✓      ✓      ✓      ✓      ✓     {}
+poly-λ3-int               ✓      ✓      ✓      ✓      ✓      ✓     {}
+fold1                     ·      ·      ·      ✓      ·      ✓     (world refine)
+fold1-var                 ·      ·      ·      ✓      ·      ✓     (world refine)
+fold-wrong                ·      ·      ·      ✓      ·      ✓     (world refine)
+unreachable-escapes       ·      ·      ·      ·      ·      ·     never
+fold*                     ·      ·      ·      ✓      ·      ✓     (world refine)
+inc                       ✓      ✓      ✓      ✓      ✓      ✓     {}
+inc-shadowed              ✓      ✓      ✓      ✓      ✓      ✓     {}
+inc-undefined             ✓      ✓      ✓      ✓      ✓      ✓     {}
+my-if                     ✓      ✓      ✓      ✓      ✓      ✓     {}
+my-if-bound-else          ✓      ✓      ✓      ✓      ✓      ✓     {}
+let1-sr                   ✓      ✓      ✓      ✓      ✓      ✓     {}
+let1-sr-wrong             ✓      ✓      ✓      ✓      ✓      ✓     {}
+contract-sr               ·      ✓      ✓      ✓      ✓      ✓     (world)
+my-or-sr                  ·      ✓      ✓      ✓      ✓      ✓     (world)
+define-chain-sr           ✓      ✓      ✓      ✓      ✓      ✓     {}
+inc-sr                    ✓      ✓      ✓      ✓      ✓      ✓     {}
+my-if-sr                  ✓      ✓      ✓      ✓      ✓      ✓     {}
+scratch-sr                ·      ✓      ✓      ✓      ✓      ✓     (world)
 ```
 
-`racket examples26.rkt` prints all 33 rows. "today" is FX-26 as it is;
-"all" is every extension with the fault fixed.
+The columns:
+- "today" is FX-26 as it is;
+- "+w+scp" is `world` and `scoped`;
+- "all" is every extension, with the fault fixed;
+- the last column lists the least settings that agree.
 
 What it shows:
-- **Today, a third of the examples can be written at all.** These are the
-  ones that never put an operand's code under a binder and use no
-  constant: `let1`, `define-chain`, `poly-λ`, `with-region`, and the
-  refusals that need only the signature.
+- **Today, 28 of the 60 do as μFX does.** In the last column:
+
+  | least settings | programs |
+  |---|---|
+  | none | 28 |
+  | `world` | 14 |
+  | `refine`, with or without `world` | 10 |
+  | `world` and `affine` | 3 |
+  | the arrow-kind fix, with or without `world` | 2 |
+  | `world`, `affine` and `refine` | 1 |
+  | `world` and `scoped` | 1 |
+  | never | 2 |
+
+  The 28 never put an operand's code under a template's binder and use
+  no constant, or are refusals that need only the signature: `let1`,
+  `define-chain`, `poly-λ`, `with-region`, `let1-3`, `poly-λ3`, `inc`,
+  `my-if`, most of the `syntax-rules` ones.
 - **`world` is the first extension**, and nearly every other row needs it.
   It covers two things: inclusion, to weaken an operand's code under a
   template's binder, and `empty`, the world of a constant. Without it,
@@ -269,6 +326,45 @@ What it shows:
   `(proj fresh s (code s) pure)`: inference stops there, as
   `conditions.md` says of rank 2. The recursion is `(proj (fix …) s)`. μFX
   has neither.
+- **Layer 3 needs less than Layer 2.**
+  - `let1` typed and polymorphic in its operands' types (`let1-3`), and
+    `poly-λ` typed (`poly-λ3`), work today.
+  - Typed `my-or` and `scratch` need only `world`.
+  - Object types are FX-26's own types: `(tvar w)` is a family applied to
+    a world, and a `Λ`'s type is a `poly` made by a `dlambda`.
+  - But `t-Λ` cannot infer that `dlambda` (first-order inference), so the
+    template says it: `(proj t-Λ s s1 (dlambda ((x type)) (subr pure (x)
+    x)))`.
+- **`scoped` is needed once:** for a signature that names a region of the
+  use's binder in its result (`with-region3-escapes`). A template's own
+  region is kept in by rank 2, with no extension.
+- **Code taken apart needs `refine`.** `fold1`, `fold-wrong` and `fold*` take
+  typed code apart by a GADT's `tagcase`. The `plus` arm refines τ to
+  `int`, and `fold*` recurs at the `app` arm's existential type. No
+  Leibniz version was written. It would be `my-let/leibniz`'s shape, with
+  six casts in `fold*`.
+- **A GADT's covariant indices must be its constructors' binders.** Typed
+  code is covariant in its world and its effect. If a literal were
+  `(tcode empty int pure)`, an arm on `(tcode s int io)` would unify `pure`
+  with `io`, find it impossible, and skip the arm though a literal reaches
+  it. So each constructor is polymorphic in the world and the effect:
+  `(tlit ((w world) (e effect)) (int) => (tcode w int e))`. This is E8's
+  rule, met in practice: refine only invariant indices.
+- **An unreachable arm is not checked (`unreachable-escapes`, never).** N4,
+  as `gadts.md` plans it, skips an arm whose equations cannot hold. μFX
+  checks such an arm for scoping (`GADTS.md`, entry 11), so that an
+  accepted template is well-scoped for any operands. With N4 alone, a
+  template's own binder may escape in dead code. The expansion is still
+  checked, so an ill-typed operand reaching the arm is refused there.
+- **Evidence and keywords need nothing.** `has` is a `(code w)` parameter
+  the expander fills, and `kw` is a `unit`. Both are checked as such.
+- **`syntax-rules` elaborates to the library and agrees wherever the
+  library does.** Its templates' own binders become
+  `(proj fresh …)` with a `plambda`, written by the elaborator.
+- **Messages get worse.** `my-or3-int-arm`'s `if` with an `int` arm is
+  reported as "`u` cannot be inferred … Use `proj`": the `if` cannot be
+  typed, so `t-let`'s result type is never learnt. μFX says the transformer
+  is not the type it says.
 
 ## What this says about the "standard term type" question
 
