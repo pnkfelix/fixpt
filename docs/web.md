@@ -405,6 +405,36 @@ small form after it took 8 to 10 ms against 6 to 8 ms: the lookups at
 each call and return cost a little where nothing is hot enough to
 compile. Starting from the image took 0.45 s on both.
 
+### Register code
+
+The front end's own words come with register code, the code the native
+machines run (PLAN.md 13h′): the session compiles the front end with it
+(`Fx26Session::as_register_code`), and its cached image keeps it. A
+program's words get it too where `FIXPT_REGISTER_CODE` is set
+(`Fx26Session::register_code`). It is off by default: nothing on the web
+runs register code yet, so making it only costs time.
+
+Measured with each cell the cellular machine ran counted by whether its
+word has register code (`fx-cells-rsinterp`, one `eval` each), it is
+what a WebAssembly backend for register code would cover:
+
+| program           | cells, millions | with register code, off | on     |
+| ----------------- | --------------- | ----------------------- | ------ |
+| `(define x 1)`    | 12.3            | 100%                    | 100%   |
+| `captures.fx`     | 21.3            | 73.4%                   | 99.1%  |
+| `closures.fx`     | 110             | 15.5%                   | 100.0% |
+| `fib.fx`          | 42.6            | 30.4%                   | 100.0% |
+| `helpers.fx`      | 149             | 9.5%                    | 100.0% |
+| `lists-region.fx` | 96.1            | 15.6%                   | 100.0% |
+| `lists.fx`        | 87.0            | 17.1%                   | 100.0% |
+| `loop.fx`         | 143             | 9.2%                    | 100.0% |
+| `tak.fx`          | 25.6            | 53.1%                   | 100.0% |
+
+Off, the cells with register code are the front end's: about 12 to 17
+million an `eval`, all of a trivial form's. On, nearly every cell is in
+a word with register code; under 1% is not. Making it
+costs the front end little: 0.1% to 0.9% more cells.
+
 ### Next
 
 - **More of the runtime's primitives.** The code stops most now at
@@ -412,8 +442,11 @@ compile. Starting from the image took 0.45 s on both.
   and `pair?`. Those that allocate need the heap's inline allocation of a
   bloblet with a suffix. The native machines' register code makes more
   inline (`regcode.rs`: `region-closure`, `rnew`, `box`, the shape tests).
-- **Register code.** The fastest machines elsewhere run register code.
-  Its registers would become locals. That is a larger compiler.
+- **Register code.** The fastest machines elsewhere run register code,
+  and the front end already makes it (above). What is missing is a
+  backend that compiles it to WebAssembly, its registers as locals, as
+  `fixpt-native`'s `cellular/regcode.rs` compiles it for arm64 and
+  `cellular/x64/regcode.rs` for x86_64 (each some 1,800 lines).
 - **Continuations stay on the machine.** WebAssembly cannot read its own
   stack. Because the code keeps the machine's stacks, the machine can
   capture them, as it does now.

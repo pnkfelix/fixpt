@@ -12358,10 +12358,13 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
   returns, `cons`, `closure`, `rcons` and the front end's hottest
   primitives now (`DONE.md`, 2026-12-18), up to 14× the interpreter on
   the benchmarks. Next, register code compiled to WebAssembly, its
-  registers as locals. That needs the web's front end to make register
-  words (it leaves `WORD_TWIN` unset: only the Rust compiler makes
-  them), a backend the size of `fixpt-native`'s `regcode.rs`, and
-  registers kept as roots across a collection: the user's to decide.
+  registers as locals. The front end makes register code already: its
+  own words always, a program's with `FIXPT_REGISTER_CODE`, and then
+  nearly every cell the benchmarks run is in a word with some
+  (`docs/web.md`, "Register code"). What it needs is a backend the size
+  of `fixpt-native`'s `regcode.rs`, and a way for registers to live
+  across a collection (or code that stops before one): the user's to
+  decide.
   And more primitives inline: `%make-frozen`, `string=?`,
   `symbol->string`, `substring`, `%fx26-mul`, `pair?` are where the
   code stops most now. `docs/web.md`, "Compiled code", "Next".
