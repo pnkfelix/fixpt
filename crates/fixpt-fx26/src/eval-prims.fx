@@ -500,6 +500,7 @@
       ;; No phase-1 namespace here: its expander's transformers run apart.
       (prim! '%macros:call-procedural (lambda (xs) (the val (o-sum 'apart the-unit))))
       (prim! '%macros:limit (lambda (xs) (%macros:limit (as-str (ev-arg xs 0)))))
+      (prim! '%macros:worlds (lambda (xs) (begin (%macros:worlds (as-str (ev-arg xs 0))) the-unit)))
       (prim! 'terminal-raw (lambda (xs) (ev-terminal-result (terminal-raw))))
       (prim! 'terminal-restore (lambda (xs) (ev-terminal-result (terminal-restore))))
       (prim! 'terminal-size

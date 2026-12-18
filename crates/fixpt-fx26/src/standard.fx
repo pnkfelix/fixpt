@@ -471,6 +471,7 @@
          (("flatarray-set!") "%fx26-flatarray-set!")
          (("make-directory") "%fx26-make-directory")
          (("listener-close") "%fx26-listener-close")
+         (("%macros:worlds") "%fx26-macro-worlds")
          (("%session-check") "%fx26-session-check")
          (("%session-ready") "%fx26-session-ready")
          (("process-output") "%fx26-process-output")

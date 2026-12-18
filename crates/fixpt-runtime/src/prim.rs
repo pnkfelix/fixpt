@@ -4186,6 +4186,13 @@ prims! {
         let tail = rt.heap.cons(a[0], tail);
         Ok(rt.heap.cons(Value::fixnum(15), tail))
     });
+    // A report of a clause's worlds, by the expander written in FX-26
+    // (`%macros:worlds`; `crate::syscall::worlds_said`, which the Rust
+    // expander's go to too). Last, so that no primitive's number moves.
+    "%fx26-macro-worlds", 1, Some(1), simple!(|rt, a| {
+        crate::syscall::worlds_said(&get_string(rt, a[0])?);
+        Ok(Value::UNIT)
+    });
 }
 
 /// `v` printed as description `d` says, on the standard output: unit, or

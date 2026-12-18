@@ -95,3 +95,67 @@ fn agree_seen(dir: &str, prefix: &str, made: fn(&str) -> String, seen: fn(&str) 
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// One checker for macros, step 2a (`docs/research/macros-one-checker.md`):
+/// both front ends say each `syntax-rules` clause's pattern variables as
+/// FX-26 types over worlds alike, character for character (`macros/worlds.rs`,
+/// `macros-worlds.fx`), on every program the tests above read: the same
+/// reports, or, where a program is refused, the same of each macro both
+/// reported (each front end may have checked more or fewer macros first).
+#[test]
+fn both_expanders_say_worlds_alike() {
+    let dir = env!("CARGO_MANIFEST_DIR");
+    let mut wrong = Vec::new();
+    let mut said = 0;
+    for (d, prefix) in [("tests/programs/macros", ""), ("tests/programs/procedural", ""), ("../fixpt-cli/tests/programs/import-with-syntax", "main")] {
+        said += worlds_alike(&format!("{dir}/{d}"), prefix, &mut wrong);
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(said > 100, "only {said} clauses reported");
+}
+
+/// [`both_expanders_say_worlds_alike`] in `dir`, programs whose names start
+/// with `prefix`: where they differ, onto `wrong`. How many reports there were.
+fn worlds_alike(dir: &str, prefix: &str, wrong: &mut Vec<String>) -> usize {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut names: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(prefix)).collect();
+    names.sort();
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let mut said = 0;
+    for path in names {
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let text = std::fs::read_to_string(&path).unwrap();
+        s.checker.base_dir = path.parent().map(|d| d.to_path_buf());
+        fixpt_fx26::syn::set_load_base(path.parent().map(|d| d.to_path_buf()));
+        // Each front end's reports, each clause's once (the Rust expander
+        // checks a clause twice).
+        let seen = |mut v: Vec<String>| {
+            v.sort();
+            v.dedup();
+            v
+        };
+        worlds_collect(true);
+        let refused = s.fresh(|mut c| {
+            let r = compare::check_with_rust_checker(&mut c, &text).is_err();
+            compare::tell_front_end(&mut c, &text);
+            r
+        });
+        let rust = seen(worlds_collect(true));
+        let refused = refused | !matches!(s.check_with_own_checker(&text), Ok(Ok(_)));
+        let fx26 = seen(worlds_collect(false));
+        said += rust.len();
+        // A report's macro, `worlds: `m`: …`.
+        let macro_of = |x: &String| x.split('`').nth(1).unwrap_or("").to_string();
+        let (rust, fx26) = if refused {
+            let both = |a: &Vec<String>, b: &Vec<String>| a.iter().filter(|x| b.iter().any(|y| macro_of(x) == macro_of(y))).cloned().collect::<Vec<_>>();
+            (both(&rust, &fx26), both(&fx26, &rust))
+        } else {
+            (rust, fx26)
+        };
+        if rust != fx26 {
+            let only = |a: &Vec<String>, b: &Vec<String>| a.iter().filter(|x| !b.contains(x)).cloned().collect::<Vec<_>>();
+            wrong.push(format!("{name}:\n  Rust only: {:?}\n  FX-26 only: {:?}", only(&rust, &fx26), only(&fx26, &rust)));
+        }
+    }
+    said
+}

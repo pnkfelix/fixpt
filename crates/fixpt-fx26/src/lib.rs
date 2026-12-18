@@ -509,6 +509,7 @@ pub const MACROS_ENV_INDEXED: &str = include_str!("macros-env-indexed.fx");
 
 pub const MACROS_WORDS: &str = include_str!("macros-words.fx");
 pub const MACROS_PARAMS: &str = include_str!("macros-params.fx");
+pub const MACROS_WORLDS: &str = include_str!("macros-worlds.fx");
 pub const MACROS_NODES: &str = include_str!("macros-nodes.fx");
 
 /// The expander's aligning of syntax with syntax types (`macros.rs`'s
@@ -874,7 +875,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 239] = [
+pub const FRONT_END_MODULES: [(&str, &str); 240] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -941,6 +942,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 239] = [
     ("macros-params.fx", MACROS_PARAMS),
     ("macros-words.fx", MACROS_WORDS),
     ("macros-nodes.fx", MACROS_NODES),
+    ("macros-worlds.fx", MACROS_WORLDS),
     ("macros-align.fx", MACROS_ALIGN),
     ("macros-scopes.fx", MACROS_SCOPES),
     ("macros-walk.fx", MACROS_WALK),

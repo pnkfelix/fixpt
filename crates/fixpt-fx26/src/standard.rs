@@ -284,6 +284,8 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // the phase-1 forms in force where it was defined.
     ("%macros:call-procedural", "(subr spin (int string datum string (listof string acyclic)) (sumof (ok datum) (failed string) (apart unit)))"),
     ("%macros:limit", "(subr spin (string) string)"),
+    // A report of a clause's worlds (`macros-worlds.fx`).
+    ("%macros:worlds", "(subr spin (string) unit)"),
     ("list-dir", "(poly ((r region)) (subr (maxeff (io fs-read) (alloc r)) (string) (sumof (names (listof string r)) (failed io-error))))"),
     // Heist's (`FIXPT-CHANGES.md` F3): the checker's type of the innermost
     // expression of a program text at a character (`typeat.rs`). Reading the

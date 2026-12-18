@@ -3,14 +3,14 @@
 ;;; Rust expander has them (`macros.rs`). Part of the expander (`macros.fx`, which loads it, and
 ;;; takes `types-module`, the one instance of `macros-types.fx`, from it, so that every part sees
 ;;; one table of `mu`s); the macros defined and the nodes are `macros-nodes.fx`'s, which this file
-;;; gives on.
+;;; gives on, and `macros-worlds.fx` (which loads it) on its way.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
-(define nodes-module ((proj (load-module "fx26:macros-nodes.fx") rs re rm rc rp)))
+(define worlds-module ((proj (load-module "fx26:macros-worlds.fx") rs re rm rc rp)))
+(define nodes-module (with worlds-module nodes-module))
 (define types-module (with nodes-module types-module))
 (define parser-module (with types-module parser-module))
-(define reader-types (with parser-module reader-types))
-(import reader-types atom (type syn))
+(define reader-types (with parser-module reader-types)) (import reader-types atom (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-name syn-symbol len nth syn-string?
         (type syns-a names) (effect parses))
 (import types-module fail-at split syn-nil? syn-keyword? show-syn reserved-syn? reserved? unfold

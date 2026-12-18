@@ -3033,8 +3033,8 @@ impl Macros {
         if worlds::reporting() {
             let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
             match worlds::clause_worlds(&order, &pvars, made, interner) {
-                Ok(t) => eprintln!("worlds: `{}`: {t}", interner.name(name)),
-                Err(e) => eprintln!("worlds: `{}`: not translated: {e}", interner.name(name)),
+                Ok(t) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: {t}", interner.name(name))),
+                Err(e) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: not translated: {e}", interner.name(name))),
             }
         }
         // The template, an expression or definitions, aligned with the

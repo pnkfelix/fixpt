@@ -1439,3 +1439,14 @@ Decided without asking:
     one binding. A compound part's family is named by its shape's text for
     now, until families are keyed by their graphs. Kept on a branch,
     `one-checker`, until the FX-26 front end has its twin.
+239. **The FX-26 front end's twin of step 2a is `macros-worlds.fx`**, loaded
+    between `macros-nodes.fx` and `macros-align.fx` (both files were at
+    their 1000-line limit). Both front ends' reports go through one sink in
+    the runtime (`syscall::worlds_said`, the primitive `%macros:worlds`),
+    which a test can collect on its thread (`worlds_collect`), so that
+    `macros_both.rs` compares them character for character.
+    `FIXPT_MACRO_WORLDS` is now read as the other expansion switches are,
+    0 or 1. On a program both front ends refuse, the test compares only the
+    macros both reported, as each may check more or fewer macros before
+    its refusal (`main-instance-in-file.fx`: the FX-26 one checks the
+    imported file's macros first).

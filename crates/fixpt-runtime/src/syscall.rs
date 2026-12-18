@@ -42,6 +42,12 @@ pub fn macro_limit(name: &str) -> Result<usize, String> {
         // contract, 1 (the default) or 0 (`typed-macros.md`, "Decided:
         // procedural macros checked by their contracts").
         "CONTRACTS" => (1, 0, 1),
+        // `WORLDS`: whether each `syntax-rules` clause's pattern variables
+        // are reported as FX-26 types over worlds, 0 (the default) or 1
+        // (`docs/research/macros-one-checker.md`, step 2); 1 while a
+        // thread collects the reports (`worlds_collect`).
+        "WORLDS" if WORLDS.with(|w| w.borrow().is_some()) => return Ok(1),
+        "WORLDS" => (0, 0, 1),
         _ => return Err(format!("no limit of macro expansion is named `{name}`")),
     };
     let var = format!("FIXPT_MACRO_{name}");
@@ -50,10 +56,31 @@ pub fn macro_limit(name: &str) -> Result<usize, String> {
         Some(v) if v.to_str().is_some_and(|s| s.trim().is_empty()) => Ok(default),
         Some(v) => match v.to_str().map(str::trim).and_then(|s| s.parse::<usize>().ok()) {
             Some(n) if (least..=most).contains(&n) => Ok(n),
-            _ if matches!(name, "RECHECK" | "CONTRACTS") => Err(format!("`{var}` is `{}`: it is 0 or 1", v.to_string_lossy())),
+            _ if matches!(name, "RECHECK" | "CONTRACTS" | "WORLDS") => Err(format!("`{var}` is `{}`: it is 0 or 1", v.to_string_lossy())),
             _ => Err(format!("`{var}` is `{}`: a limit of macro expansion is a whole number from 1 to 1000000000", v.to_string_lossy())),
         },
     }
+}
+
+thread_local! {
+    /// The reports of worlds collected on this thread, if a caller collects
+    /// them (`worlds_collect`); else they are written on standard error.
+    static WORLDS: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// One report of a clause's worlds, by either front end (`FIXPT_MACRO_WORLDS`;
+/// `%macros:worlds`): collected, or on standard error.
+pub fn worlds_said(line: &str) {
+    let kept = WORLDS.with(|w| w.borrow_mut().as_mut().map(|v| v.push(line.to_string())).is_some());
+    if !kept {
+        eprintln!("{line}");
+    }
+}
+
+/// The reports of worlds on this thread collected from now on, if `on`, as
+/// if `FIXPT_MACRO_WORLDS=1`; or no longer. What was collected so far.
+pub fn worlds_collect(on: bool) -> Vec<String> {
+    WORLDS.with(|w| std::mem::replace(&mut *w.borrow_mut(), on.then(Vec::new)).unwrap_or_default())
 }
 
 /// The most arguments a syscall takes.

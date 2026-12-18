@@ -20,6 +20,8 @@
 (define scopes-module (with exports-module scopes-module))
 (define align-module (with files-module align-module))
 (define nodes-module (with align-module nodes-module))
+(define worlds-module (with align-module worlds-module))
+(import worlds-module worlds-report!)
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
         use-bound with-kernel-heads? given-places given-on given-around kernel-heads-fixed
         module-internal module-macro-names use-given opened-by openings opened-around
@@ -92,6 +94,8 @@
                 (begin (fail-at fail clause-usage (car two)) (stub c))
                 (let* ((pattern (nth whole 1))
                        (pv (pattern-vars fail sig pattern defn lits)) (ps (extract pv 1))
+                       ;; One checker for macros, step 2a: `ps` as FX-26 types over worlds.
+                       (u (worlds-report! name ps defn))
                        (template (nth two 1))
                        (acts (template-actions fail ps template defn (extract pv 2) file)))
                   (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)

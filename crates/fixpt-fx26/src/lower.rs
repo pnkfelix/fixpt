@@ -244,6 +244,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("%macros:expand-procedural", "%fx26-expand-procedural", true),
     ("%macros:call-procedural", "%fx26-call-procedural", true),
     ("%macros:limit", "%fx26-macro-limit", true),
+    ("%macros:worlds", "%fx26-macro-worlds", true),
     ("type-at", "%fx26-type-at", true),
     ("%stage", "%fx26-stage", false),
     ("%stage-wrap", "%fx26-stage-wrap", false),
