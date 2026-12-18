@@ -3593,6 +3593,21 @@ impl Heap {
         }
     }
 
+    /// As [`inline_limit`](Heap::inline_limit), for code that must allocate
+    /// exactly where the Rust machine's safepoints would not collect
+    /// (`fixpt_native::wasm`): 0 unless the heap is generational, nothing
+    /// confines it to the nursery, and no collection is due for another
+    /// reason (a major one, the code area's), which allocation in the
+    /// nursery or a region's current chunk does not change. Then a
+    /// safepoint collects exactly when the nursery's top is at or past it.
+    pub fn inline_limit_strict(&self) -> usize {
+        if !self.generational || self.young_only > 0 || self.major_due() || self.code_due() {
+            0
+        } else {
+            self.inline_limit()
+        }
+    }
+
     /// Words allocated since the heap was made: in the semispaces and the
     /// nursery, in regions, and in the code area.
     pub fn allocated(&self) -> u64 {

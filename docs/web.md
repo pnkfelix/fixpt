@@ -255,7 +255,8 @@ stacks, and returns before the first cell it does not run. It runs:
 - `call`, `tailcall`, `tcall` and `ttailcall` of a cellular closure, and a
   word's cell, which enters that word;
 - `return` and `exit`, to a word above the run's base;
-- `cons`, and `closure` of up to 16 free values, where the heap has room.
+- `cons`, and `closure` of up to 16 free values, where the heap has room;
+- `rcons` (`prim` of `%region-cons`), where the region's chunk has room.
 
 Everything else stops it: other allocation, control, runtime primitives, a
 call of anything but a cellular closure (an adapter, a native closure, a
@@ -269,14 +270,21 @@ checks them.
 
 **Allocation.** Code allocates as the native machines' code does
 (`Heap::top_address`). It takes the words from the heap's top, short of
-its inline limit (`Heap::inline_limit`), and writes the object there: a
+a limit (`Heap::inline_limit_strict`), and writes the object there: a
 pair, or a closure laid out as `make_bloblet` lays one out. The limit is
 where the machine's next safepoint would collect, so a collection comes
-where it always would, whichever machine runs the program. Past it, the
-code stops before the cell, and the machine runs it, collecting first.
-The limit is 0 while the stress policy is on (`gc_every`), so then every
-allocation is the machine's. No collection happens while code runs, so
-the code needs no safepoint of its own.
+where it always would, whichever machine runs the program. It is 0
+whenever a collection is due already: a major one, the code area's, or
+under the stress policy (`gc_every`). Past it, the code stops before the
+cell, and the machine runs it, collecting first. No collection happens
+while code runs, so the code needs no safepoint of its own.
+
+An `rcons` takes its two words from the region's current chunk, through
+the heap's table of chunks (`Heap::region_table_address`), as the
+native machines' register code does. Anything else is the machine's: a
+handle that is no region's, a region with no chunk, a full chunk. The
+machine's `prim` is a safepoint, so the code stops there too where that
+would collect.
 
 **Calls and returns.** A call or a return the code runs does the
 machine's work: it pushes or pops the return entry of four values, moves
@@ -335,30 +343,29 @@ These are the benchmarks of `crates/fixpt-fx26/tests/programs/bench`,
 best of 3 under Node, each an `eval` (its checking and compiling by the
 front end included), with no step limit (`FIXPT_STEP_LIMIT=none`):
 
-| program           | `fx-cells-rsinterp` | `fx-cells-wasmjit` | ratio  | allocation left | calls left too |
-| ----------------- | ------------------- | ------------------ | ------ | --------------- | -------------- |
-| `captures.fx`     | 139 ms              | 114 ms             | 1.22×  | 1.25×           | 1.16×          |
-| `closures.fx`     | 1221 ms             | 375 ms             | 3.26×  | 2.16×           | 1.34×          |
-| `fib.fx`          | 369 ms              | 99 ms              | 3.71×  | 3.84×           | 1.25×          |
-| `helpers.fx`      | 1658 ms             | 532 ms             | 3.12×  | 3.06×           | 0.97×          |
-| `lists-region.fx` | 897 ms              | 379 ms             | 2.37×  | 2.21×           | 2.82×          |
-| `lists.fx`        | 871 ms              | 185 ms             | 4.71×  | 2.29×           | 1.53×          |
-| `loop.fx`         | 1189 ms             | 99 ms              | 12.0×  | 10.7×           | 12.3×          |
-| `tak.fx`          | 152 ms              | 52 ms              | 2.95×  | 2.91×           | 1.48×          |
+| program           | `fx-cells-rsinterp` | `fx-cells-wasmjit` | ratio  | no `rcons` | no allocation | no calls |
+| ----------------- | ------------------- | ------------------ | ------ | ---------- | ------------- | -------- |
+| `captures.fx`     | 140 ms              | 152 ms             | 0.92×  | 1.22×      | 1.25×         | 1.16×    |
+| `closures.fx`     | 1182 ms             | 395 ms             | 2.99×  | 3.26×      | 2.16×         | 1.34×    |
+| `fib.fx`          | 377 ms              | 98 ms              | 3.84×  | 3.71×      | 3.84×         | 1.25×    |
+| `helpers.fx`      | 1742 ms             | 553 ms             | 3.15×  | 3.12×      | 3.06×         | 0.97×    |
+| `lists-region.fx` | 1001 ms             | 169 ms             | 5.93×  | 2.37×      | 2.21×         | 2.82×    |
+| `lists.fx`        | 1029 ms             | 253 ms             | 4.06×  | 4.71×      | 2.29×         | 1.53×    |
+| `loop.fx`         | 1184 ms             | 101 ms             | 11.7×  | 12.0×      | 10.7×         | 12.3×    |
+| `tak.fx`          | 152 ms              | 71 ms              | 2.15×  | 2.95×      | 2.91×         | 1.48×    |
 
-Each gave the same events on both machines. The last two columns are
-the ratios at the two earlier steps: with allocation left to the
-machine, and with calls and returns left to it too. Compiling calls
-helped the programs of small procedures most: `helpers.fx` averages
-three cells between a call and a return. Compiling allocation helped
-the programs that allocate: `lists.fx` and `closures.fx`.
-`lists-region.fx` gained least. Its allocations in a region are runtime
-primitives, which stop the code, and entering code costs a little more
-since calls were compiled: more of the frame to fill and read back, and
-room on two stacks. A loop inside one word gains the most: it runs
-entirely in compiled code. (The times here are of one sitting; the
-machine ran faster than at the earlier steps, so only the ratios
-compare.)
+Each gave the same events on both machines. The last three columns are
+the ratios at the earlier steps: without `rcons` compiled, without
+allocation, and without calls and returns. Compiling calls helped the
+programs of small procedures most: `helpers.fx` averages three cells
+between a call and a return. Compiling allocation helped the programs
+that allocate, and `rcons`, `lists-region.fx`. A loop inside one word
+gains the most: it runs entirely in compiled code.
+
+The ratios of the short programs move by a third from run to run, mostly
+with the interpreter's times. Run again, best of 5, `captures.fx` took
+139 ms against 101 ms (1.37×) and `tak.fx` 273 ms against 60 ms. The
+compiled code's own times move less.
 
 The same comparison runs over the test corpora with every word compiled
 at its first entry (`FIXPT_WASM_JIT_AFTER=1`), so that compiled code
@@ -376,10 +383,10 @@ compile. Starting from the image took 0.45 s on both.
 
 ### Next
 
-- **Allocation in a region.** `lists-region.fx` allocates through
-  runtime primitives (`rcons` and the like), which stop the code. The
-  register code of the native machines makes those inline
-  (`regcode.rs`, `region-closure`, `rnew`); the same would serve here.
+- **More of the runtime's primitives.** Of them, code runs only
+  `rcons`. The native machines' register code makes more inline
+  (`regcode.rs`: `region-closure`, `rnew`, `box`, the shape tests); the
+  same would serve here, each where a program spends its time.
 - **Register code.** The fastest machines elsewhere run register code.
   Its registers would become locals. That is a larger compiler.
 - **Continuations stay on the machine.** WebAssembly cannot read its own

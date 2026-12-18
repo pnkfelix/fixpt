@@ -4630,3 +4630,13 @@ and the code needs no safepoint. `lists.fx` went from 2.29× to 4.71×,
 and `closures.fx` from 2.16× to 3.26×. All 403 programs gave the same
 events, every word compiled at its first entry. So did the benchmarks
 with a nursery of 1024 words, which collects all the time.
+
+Then, the same day, `rcons` (`prim` of `%region-cons`) in code, in the
+region's current chunk, through the heap's table of chunks, as the
+native machines' register code does it. `lists-region.fx` went from
+2.37× to 5.93×. And the code's limit is now
+`Heap::inline_limit_strict`, 0 while a major or a code area's collection
+is due: `inline_limit` alone looks at the nursery, so code could have
+allocated past a safepoint at which the machine would have collected.
+All 403 programs gave the same events, and the benchmarks with a
+nursery of 1024 words.

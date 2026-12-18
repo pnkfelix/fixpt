@@ -49,6 +49,7 @@ use fixpt_heap::layout::cellular::{
     CLOSURE_FREE0, CLOSURE_WORD, GLOBAL_VALUE, PRIMITIVES, ROUTINES, WORD_CELL0, WORD_ENTRY,
     operands, routine,
 };
+use fixpt_heap::heap::REGION_SLOTS;
 use fixpt_heap::layout::{T_DISTANCE, kind};
 use fixpt_heap::value::make_header;
 use fixpt_heap::value::{TAG_BLOBLET, TAG_PAIR, TAG_TRAILER};
@@ -171,7 +172,9 @@ const F_WHY: u64 = 112;
 const F_TOP: u64 = 120;
 const F_ALLOC_LIMIT: u64 = 128;
 const F_WORDS: u64 = 136;
+const F_REGIONS: u64 = 144;
 const _: () = {
+    assert!(std::mem::offset_of!(JitFrame, regions) == F_REGIONS as usize);
     assert!(std::mem::offset_of!(JitFrame, top) == F_TOP as usize);
     assert!(std::mem::offset_of!(JitFrame, alloc_limit) == F_ALLOC_LIMIT as usize);
     assert!(std::mem::offset_of!(JitFrame, words) == F_WORDS as usize);
@@ -459,12 +462,21 @@ fn fixnum(c: u64) -> Option<i64> {
 }
 
 /// The routines the code runs.
-const COMPILED: [&str; 32] = [
+const COMPILED: [&str; 33] = [
     "lit", "branch", "0branch", "dup", "drop", "swap", "over", "+", "-", "<", "eq", "car", "cdr",
     "pair-car", "pair-cdr", "slot", "slot!", "free", "global", "field", "int-add", "int-sub",
     "int-less", "int-eq", "call", "tailcall", "tcall", "ttailcall", "return", "exit", "cons",
-    "closure",
+    "closure", "prim",
 ];
+
+/// The runtime's primitives the code runs (`prim`), by number: only
+/// `%region-cons` (`rcons`), of three values.
+fn compiled_prim(p: i64, count: i64) -> bool {
+    count == 3
+        && fixpt_runtime::PRIMITIVES
+            .get(p as usize)
+            .is_some_and(|d| d.name == "%region-cons")
+}
 
 /// The most free values of a closure compiled.
 const MAX_FREE: i64 = 16;
@@ -516,6 +528,11 @@ fn does(cells: &[u64], k: usize) -> bool {
                 .get(k + 1 - WORD_CELL0)
                 .and_then(|&c| fixnum(c))
                 .is_some_and(|i| i >= 2))
+        && (name != "prim"
+            || matches!(
+                (cells.get(k + 1 - WORD_CELL0).and_then(|&c| fixnum(c)), cells.get(k + 2 - WORD_CELL0).and_then(|&c| fixnum(c))),
+                (Some(p), Some(n)) if compiled_prim(p, n)
+            ))
         && (name != "closure"
             || cells
                 .get(k + 2 - WORD_CELL0)
@@ -899,6 +916,71 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                     .op(0x7c)
                     .store(0)
                     .sp_by(-1);
+            }
+            "prim" => {
+                // `%region-cons`: a pair in the region whose handle is
+                // third from the top, in its current chunk, if it has room.
+                // Else the machine's: a handle that is no region's, a
+                // region with no chunk or a full one, which may give the
+                // heap. The machine's `prim` is a safepoint first: so the
+                // code leaves where that would collect, the heap's top at
+                // its limit, as for `cons`.
+                b.need(3, k);
+                b.get(ST)
+                    .load(F_TOP)
+                    .op(0xa7)
+                    .op(0x28)
+                    .op(2)
+                    .op(0)
+                    .get(ST)
+                    .load(F_ALLOC_LIMIT)
+                    .op(0xa7)
+                    .op(0x4f)
+                    .exit_if(k);
+                // The handle, a fixnum h < REGION_SLOTS: 8h, its raw bits.
+                b.at(3).load(0).set(A);
+                b.get(A).i64c(7).op(0x83).op(0x50).op(0x45).exit_if(k);
+                b.get(A)
+                    .i64c(8 * REGION_SLOTS as i64)
+                    .op(0x5a)
+                    .exit_if(k);
+                // Its entry, [fill, end], two `usize`s: on wasm32, 8 bytes,
+                // at 8h.
+                b.get(ST)
+                    .load(F_REGIONS)
+                    .op(0xa7)
+                    .get(A)
+                    .op(0xa7)
+                    .op(0x6a)
+                    .set(U);
+                b.get(U).op(0x28).op(2).op(0).set(T);
+                b.get(T)
+                    .i32c(2)
+                    .op(0x6a)
+                    .get(U)
+                    .op(0x28)
+                    .op(2)
+                    .op(4)
+                    .op(0x4b)
+                    .exit_if(k);
+                b.get(U).get(T).i32c(2).op(0x6a).op(0x36).op(2).op(0);
+                b.get(ST)
+                    .load(F_WORDS)
+                    .op(0xa7)
+                    .get(T)
+                    .i32c(3)
+                    .op(0x74)
+                    .op(0x6a)
+                    .set(T);
+                b.get(T).at(2).load(0).store(0);
+                b.get(T).at(1).load(0).store(8);
+                b.at(3)
+                    .get(T)
+                    .op(0xad)
+                    .i64c(TAG_PAIR as i64)
+                    .op(0x7c)
+                    .store(0)
+                    .sp_by(-2);
             }
             "closure" => {
                 // A cellular closure of the word in the next cell over the
@@ -1551,6 +1633,14 @@ fn call(_: usize, _: &mut JitFrame) {
 mod tests {
     use super::*;
 
+    /// `%region-cons`'s number.
+    fn rcons() -> i64 {
+        fixpt_runtime::PRIMITIVES
+            .iter()
+            .position(|d| d.name == "%region-cons")
+            .expect("rcons") as i64
+    }
+
     /// A host that installs nothing anywhere, and remembers what it let go.
     #[derive(Default)]
     struct Fake {
@@ -1673,6 +1763,9 @@ mod tests {
         assert!(!does(&[w("tailcall"), x(MAX_TAIL_ARGS + 1)], WORD_CELL0));
         assert!(does(&[w("closure"), REF, x(MAX_FREE)], WORD_CELL0));
         assert!(!does(&[w("closure"), REF, x(MAX_FREE + 1)], WORD_CELL0));
+        // Of the runtime's primitives, `rcons` alone.
+        assert!(does(&[w("prim"), x(rcons()), x(3)], WORD_CELL0));
+        assert!(!does(&[w("prim"), x(rcons() + 1), x(3)], WORD_CELL0));
         // A branch is worth entering for: a loop.
         let back = [w("slot"), x(0), w("branch"), x(-4)];
         assert_eq!(runs(&back), [true, false, true, false]);
@@ -1691,6 +1784,12 @@ mod tests {
                     "branch" | "0branch" => x(0),
                     _ => x(2),
                 });
+            }
+            if r == "prim" {
+                // `%region-cons` of three.
+                let n = cells.len();
+                cells[n - 2] = x(rcons());
+                cells[n - 1] = x(3);
             }
         }
         cells.push(REF);

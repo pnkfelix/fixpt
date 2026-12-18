@@ -167,12 +167,14 @@ pub struct JitFrame {
     pub why: u64,
     /// Allocation, as machine code does it (`Heap::top_address`): where the
     /// heap's top is (a `usize`, a word's number), how far code may take it
-    /// (`Heap::inline_limit`, short of where a safepoint would collect, so
-    /// that this machine collects where it always would), and where word 0
-    /// is (`Heap::words_address`).
+    /// (`Heap::inline_limit_strict`, short of where a safepoint would
+    /// collect, so that this machine collects where it always would), and
+    /// where word 0 is (`Heap::words_address`).
     pub top: u64,
     pub alloc_limit: u64,
     pub words: u64,
+    /// The regions' table of current chunks (`Heap::region_table_address`).
+    pub regions: u64,
 }
 
 /// The code stopped at the start of a call or a return it ran, into a word
@@ -912,8 +914,9 @@ impl Machine {
                 links: 0,
                 why: 0,
                 top: heap.top_address() as usize as u64,
-                alloc_limit: heap.inline_limit() as u64,
+                alloc_limit: heap.inline_limit_strict() as u64,
                 words: heap.words_address() as usize as u64,
+                regions: heap.region_table_address() as usize as u64,
             };
             jit.run(code, &mut f);
             let (to, rs_to) = (f.len as usize, f.rs_len as usize);
