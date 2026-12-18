@@ -29,7 +29,7 @@ That is more than `docs/research/gadts.md` assumed when it was written
 | 6 | Clause lists: the cons arm's world is existential | no existentials in variants; rank 2 instead | nothing, with an eliminator taking a `plambda` (CPS) |
 | 7 | Clause lists: the empty arm learns `W1 = W2` | no refinement (N4). Leibniz equality: the kind exists, but a parameter of `poly` type over an arrow-kinded binder is refused (run: `rank2-arrow.fx`) | **N4**, or **a fix**: rank 2 over arrow kinds, then casts by hand |
 | 8 | Polymorphic recursion at a world, a type | at a type said | nothing |
-| 9 | Binding once (affine binders) | no affine or linear types | **large**: an affine discipline, at least for binders |
+| 9 | Binding once (affine binders) | no affine or linear types | **large**: an affine discipline for binders, with borrowing, and additive pairs for alternatives (see "In the Redex model") |
 | 10 | Layer 3: object types as indices, `(tvar w)`, `dall`, `inst`, effect join | `dlambda` and beta, `maxeff`, an abstract `(=> (world) type)` | nothing, given 3 |
 | 11 | Layer 3: an index scoped by another, `D` of `W`'s names | kinds are not indexed | **medium**: a well-formedness rule, or indexed kinds |
 | 12 | `code-case`: an arm learns `τ = int` | none (N4) | as 7 |
@@ -172,6 +172,103 @@ type when it can, which a bidirectional checker does.
   printed signature says the name;
 - `kw` is a `unit` parameter, and the comparison by binding is the
   expander's.
+
+## In the Redex model
+
+The user, 2026-12-17: "Maybe incorporate the current type system into
+your Redex model, so that the conversation is concrete."
+
+`fx26.rkt` is μFX-26, a model of FX-26's type system as `docs/fx26.md`
+describes it, restricted to what a library of term types touches:
+- kinds, including arrow kinds;
+- `poly` with bounds compared by F<:'s rule, `plambda`, `proj`, rank 2;
+- first-order inference of a direct call's binders, and none through a
+  `poly` argument ("use `proj`");
+- `dlambda` and beta, families with variance, lemmas used implicitly;
+- effects as sets, `sumof`, `tupleof`, boxes at regions, `letregion`.
+
+The extensions are switches:
+- `world`: the kind, `empty`, bounds `(above …)`, and the join of
+  worlds in inference;
+- `affine`: affine families, `(borrow D)` parameters;
+- `refine`: N4, `define-gadt` and refinement in `tagcase`;
+- `scoped`: entry 11's rule;
+- the arrow-kind fault, reproduced as `rank2-arrow-today` and fixed by
+  turning it off.
+
+μFX-26 reproduces the six probes of `fx26-probes/`.
+
+`macro26.rkt` declares the term types as a library in μFX-26: families,
+lemmas, and primitives with μFX-26 types. Its expander reads a
+transformer's μFX-26 type, as `expand.rkt` reads μFX's. `examples26.rkt`
+writes examples.rkt's macros against it and runs each under all 16
+settings of `world`, `affine`, `refine` and the arrow-kind fix. A cell
+agrees when μFX-26 does what μFX does: the same value, or a refusal for
+the same reason.
+
+```
+example                 today  +world +w+aff +w+ref all     as μFX at
+let1                      ✓      ✓      ✓      ✓      ✓     {}
+let1-wrong                ✓      ✓      ✓      ✓      ✓     {}
+my-or                     ·      ✓      ✓      ✓      ✓     (world)
+define-two                ·      ✓      ✓      ✓      ✓     (world)
+define-chain              ✓      ✓      ✓      ✓      ✓     {}
+contract-broken           ·      ✓      ✓      ✓      ✓     (world)
+rebind                    ·      ·      ✓      ·      ✓     (world affine)
+rebind-via-let            ·      ·      ✓      ·      ✓     (world affine)
+rebind-via-call           ·      ·      ✓      ·      ✓     (world affine)
+both-arms                 ·      ✓      ·      ✓      ·     (world)
+rebind-rewritten          ·      ·      ·      ·      ·     never
+my-let/gadt               ·      ·      ·      ✓      ✓     (world refine)
+my-let*/gadt              ·      ·      ·      ✓      ✓     (refine)
+my-let/leibniz            ·      ·      ·      ·      ✓     (world rank2-fixed)
+my-let*/leibniz           ·      ·      ·      ·      ✓     (rank2-fixed)
+drops-binder              ·      ·      ·      ✓      ✓     (refine)
+binds-twice               ·      ·      ·      ·      ✓     (world affine refine)
+poly-λ                    ✓      ✓      ✓      ✓      ✓     {}
+with-region               ✓      ✓      ✓      ✓      ✓     {}
+scratch                   ·      ✓      ✓      ✓      ✓     (world)
+scratch-escapes-use       ·      ✓      ✓      ✓      ✓     (world)
+eff-λ                     ·      ✓      ✓      ✓      ✓     (world)
+```
+
+`racket examples26.rkt` prints all 33 rows. "today" is FX-26 as it is;
+"all" is every extension with the fault fixed.
+
+What it shows:
+- **Today, a third of the examples can be written at all.** These are the
+  ones that never put an operand's code under a binder and use no
+  constant: `let1`, `define-chain`, `poly-λ`, `with-region`, and the
+  refusals that need only the signature.
+- **`world` is the first extension**, and nearly every other row needs it.
+  It covers two things: inclusion, to weaken an operand's code under a
+  template's binder, and `empty`, the world of a constant. Without it,
+  the template is not refused for what μFX refuses it for; it cannot be
+  stated. `my-or` is refused because `(c-if (c-ref t) (c-ref t) b)` mixes
+  code of `s1` and of `s`.
+- **Affine binders catch rebinding (`rebind`, three ways), but refuse
+  `both-arms`.** In μFX, an `if`'s arms in the code made are siblings, and
+  each may bind `x`. In the library, `c-if` is a procedure, and its arms
+  are a call's operands: affine typing counts `x` twice. A declared library
+  needs a way to say a procedure's parameters are alternatives (linear
+  logic's additive pair, `&`). FX-26 has nothing like it.
+- **Affine binders also need borrowing.** `c-ref` names a binder without
+  binding it, so its parameter is `(borrow (binder a b))`. Without that,
+  `my-or`'s `(c-ref t)` and `(c-let t …)` would count `t` twice.
+- **`rebind-rewritten` is never accepted.** μFX's wider `c-let` binds the
+  use's binder in a world with the template's temporary, but never in one
+  that already has the binder. That is a negative bound, "`r` not above
+  `b`", which no `poly` bound says. Without it, the wider `c-let` would let
+  rebinding through, as μFX's own random tests found.
+- **Clause lists need refinement, either way.** `my-let` and `my-let*` check
+  and run, 5 and 6, either by a GADT's `tagcase` (`refine`) or by the
+  eliminator's Leibniz equality (the fault fixed). The Leibniz way is the
+  longer template: each use of the equality is a `proj` at a `dlambda`.
+  `my-let*` needs no `world`, as each init is in its own clause's world.
+- **Templates are longer.** `fresh` takes a `poly` argument, so it is always
+  `(proj fresh s (code s) pure)`: inference stops there, as
+  `conditions.md` says of rank 2. The recursion is `(proj (fix …) s)`. μFX
+  has neither.
 
 ## What this says about the "standard term type" question
 

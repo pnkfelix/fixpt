@@ -15,13 +15,18 @@ This model is that prototype. Nothing in Fixpt depends on it.
 raco test models/typed-macros/examples.rkt     # the request's programs, 103 checks
 racket models/typed-macros/random.rkt 6000     # random templates against the claims
 racket models/typed-macros/random-sr.rkt 3000  # random `syntax-rules` templates
+racket models/typed-macros/examples26.rkt      # the library declared in μFX-26: the matrix
+raco test models/typed-macros/examples26.rkt   # its checks, every extension on
 ```
 
 Racket 8.2 with Redex, as installed. `fx.rkt` is the language, the
 judgment and the reduction relation; `expand.rkt` the expander.
 `GADTS.md` lists what the model asks of GADTs as it is met.
 `EMBEDDING.md` asks what FX-26 would need to declare the model's types
-itself; `fx26-probes/` holds the FX-26 programs it ran.
+itself; `fx26-probes/` holds the FX-26 programs it ran. `fx26.rkt` is
+μFX-26, a model of FX-26's type system as it is, with the extensions as
+switches; `macro26.rkt` declares the term types in it, with an expander;
+`examples26.rkt` runs the examples under every setting.
 
 ## The calculus
 

@@ -1385,3 +1385,20 @@ Decided without asking:
     two of them record a refusal (rank 2 over an arrow-kinded binder) that
     is a finding, not a test of intended behaviour. Not added to `TODO.md`
     from this branch; offered to the user.
+229. **μFX-26's checker and evaluator are Racket functions over a Redex
+    grammar**, not judgment forms (the user chose "Host model + library",
+    "Both, by a switch", "Full expansion", 2026-12-17): a bidirectional
+    checker with inference, F<: bounds, lemmas and five switches reads
+    better so. It models FX-26's rules as `docs/fx26.md` states them; where
+    the document is silent (how inference joins lower bounds), the join of
+    worlds is put in the `world` switch, and other kinds must agree.
+230. **The declared library makes every code constructor a procedure**:
+    `c-if`'s arms are then a call's operands, which is why affine typing
+    refuses `both-arms` (recorded as the finding, not worked around), and
+    `c-ref` borrows its binder. Constants are of world `empty`, not
+    polymorphic in their world, since FX-26 does not instantiate a `poly`
+    value implicitly.
+231. **A matrix cell agrees only on a refusal for μFX's reason** where the
+    reason matters (rebinding, scoping, sorts, escapes): a template that
+    cannot be stated without `world` is refused for another reason, and
+    that is shown as needing `world`.
