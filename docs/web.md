@@ -434,6 +434,9 @@ Off, the cells with register code are the front end's: about 12 to 17
 million an `eval`, all of a trivial form's. On, nearly every cell is in
 a word with register code; under 1% is not. Making it
 costs the front end little: 0.1% to 0.9% more cells.
+All 403 programs of the fourteen corpora gave the same events with it
+off on `fx-cells-rsinterp` and on on `fx-cells-wasmjit` (every word
+compiled at its first entry).
 
 ### Next
 

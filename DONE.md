@@ -4651,3 +4651,12 @@ test in line, through the heap's generation table. `lists.fx`'s
 compiled time went from 253 ms to 192 ms, `captures.fx`'s from 152 ms to
 126 ms; the others moved within the noise. All 403 programs gave the
 same events, and the benchmarks with a nursery of 1024 words.
+
+Then, the same day, `FIXPT_REGISTER_CODE`: the web session gives a
+program's words register code, as the front end's own words always
+have. Off by default, since nothing on the web runs it yet. On, 99% to
+100% of the cells the benchmarks run are in words with register code,
+against 9% to 73% off, for 0.1% to 0.9% more cells (`docs/web.md`,
+"Register code"). So a WebAssembly backend for register code is all
+that is missing (`TODO.md` §364). All 403 programs gave the same events
+with it off and on.
