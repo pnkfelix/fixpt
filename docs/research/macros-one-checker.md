@@ -112,11 +112,33 @@ structurally (`docs/research/gadts.md`). Two cases:
   trusted once, covers it. Zips of two of a pattern's ellipses come as
   one list already.
 
-What needs deciding: whether a kernel shape and a macro's shape that
-read alike are one family (shapes compared as Herman compares them,
-before they become types), or different families with conversions.
-The first is simpler and keeps Herman's comparison as part of the
-elaborator. The second keeps every comparison in FX-26's checker.
+**Decided** (the user's "Okay", 2026-12-17): **a shape's family is its
+graph, up to equivalence.** A shape is a regular graph: finitely many
+nodes, each back edge a `mu`. The tests' written signatures are mostly
+acyclic (291 of 365), but 20 of the kernel's 28 named shapes have a `mu`
+(`formals`, `let-bindings`, `exprs`). The procedure:
+1. Normalize the binding annotations, pushed inward through unions and
+   recursion as Herman's import normalization does.
+2. Minimize the graph, merging bisimilar nodes, as an automaton is
+   minimized.
+3. Key the minimal graph by a canonical traversal, its labels and the
+   `mu` variables numbered by position.
+
+Two shapes are one family exactly when their keys are equal; a `mu` and
+its unrolled form share one. For a DAG this is hash-consing.
+
+Each key becomes one **nominal** family, a generative type with world
+parameters. It is non-regular where its world index changes from one
+element to the next, as FX-26 allows: such a family is compared by name
+and arguments, by its variance, never unfolded (`gadts.md`, N1 and N2,
+built). FX-26's checker never compares two different world-indexed
+families structurally.
+
+Shapes that differ but carry the same data, a family and another that
+reads it, are related by an N3 lemma, checked once as an erased identity
+coercion by FX-26's checker. A real projection, from `((x t i) ...)` to
+`(x ...)`, is no coercion; it is a `map`, ordinary FX-26 code over the
+library's eliminators.
 
 **2. Macros that define macros** (25). A template's `define-syntax` makes
 a macro whose own template is checked at each use of the outer one
