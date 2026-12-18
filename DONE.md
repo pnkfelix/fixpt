@@ -4676,3 +4676,15 @@ code compiled: `helpers.fx` 543 ms to 84 ms, `closures.fx` 396 to 262,
 `fib.fx` 98 to 65, `lists.fx` 188 to 123, `captures.fx` the same
 (`docs/web.md`, "Register code"). All 403 programs gave the same events,
 and the benchmarks with a nursery of 1024 words.
+
+2026-12-18: the web's register code (`fx-cells-wasmjit`) runs
+`%make-frozen`, `string=?`, `char-numeric?`, `pair?`, `modulo` and
+`%fx26-mul` in line, the front end's most frequent call-outs, and a
+procedure that calls itself stays inside its WebAssembly function: a
+return to the same code branches to its resume point. `fib.fx` went
+from 59 ms to 40, `tak.fx` 38 to 35, `closures.fx` 213 to 178; the
+in-line primitives alone moved little. The return's branch is emitted
+only in code with `invokeself`: in `loop.fx`, which never returns, it
+cost a fifth. All 404 corpus programs gave the same events, and the
+benchmarks with a nursery of 1024 words (`docs/web.md`, "Register
+code").

@@ -353,7 +353,7 @@ again. JavaScript's `jit_uninstall` empties the table's slot, so the
 engine can collect the module.
 
 `FIXPT_WASM_JIT_TRACE` prints each word as it is compiled, and
-`FIXPT_WASM_JIT_STATS` prints, after each `eval`, the words compiled,
+`FIXPT_WASM_JIT_STATS` (or `=N`, for the N most) prints, after each `eval`, the words compiled,
 their bytes, the bytes kept, the code let go and in how many sweeps,
 the calls into their code, and the cells those calls ran.
 
@@ -426,7 +426,12 @@ Calls and returns keep the cellular machine's protocol, a frame of
 arguments and a return entry, so register code and stack code call each
 other either way, and a continuation or the collector sees only what it
 sees of stack code. A call of register code from register code goes on
-in the callee's code, as the cellular code's calls do.
+in the callee's code, as the cellular code's calls do. A procedure that
+calls itself (`invokeself`) stays in its own WebAssembly function both
+ways: the call branches to its start, and a return whose entry is this
+same code branches to the resume point, not out through the dispatch.
+Only such code gets that branch back: in a loop that never returns it
+cost V8 about a fifth.
 
 What register code leaves to the machine is a call-out: a routine (a
 `prim` that may collect, a `lambda`, a `cellular` routine, a call of
@@ -440,7 +445,9 @@ register when the heap could collect, and the machine needs no map of
 the registers. A time slice's end at a poll (a loop's branch back, an
 entry) and a data stack short of room are the same. `cons`, `field@`,
 closures and the primitives the cellular code runs in line are in line
-here too, with the call-out as their slow way.
+here too, with the call-out as their slow way; so are `%make-frozen`,
+`string=?`, `char-numeric?`, `pair?`, `modulo` and `%fx26-mul`, the
+call-outs the front end made most after those.
 
 Best of three `eval`s on `fx-cells-wasmjit`, in ms, with the cellular
 words' stack code compiled (`FIXPT_WASM_JIT_NO_REGISTER`) and with
@@ -448,14 +455,14 @@ their register code:
 
 | program           | stack code | register code |
 | ----------------- | ---------- | ------------- |
-| `captures.fx`     | 127        | 131           |
-| `closures.fx`     | 396        | 262           |
-| `fib.fx`          | 98         | 65            |
-| `helpers.fx`      | 543        | 84            |
-| `lists-region.fx` | 119        | 96            |
-| `lists.fx`        | 188        | 123           |
-| `loop.fx`         | 101        | 82            |
-| `tak.fx`          | 52         | 41            |
+| `captures.fx`     | 157        | 117           |
+| `closures.fx`     | 357        | 197           |
+| `fib.fx`          | 105        | 43            |
+| `helpers.fx`      | 559        | 81            |
+| `lists-region.fx` | 119        | 93            |
+| `lists.fx`        | 203        | 130           |
+| `loop.fx`         | 106        | 78            |
+| `tak.fx`          | 54         | 37            |
 
 `captures.fx` is mostly the machine's control (`callcomp`, `prompt`,
 `abort`), which neither compiles. Measured on `fx-cells-rsinterp`, with
@@ -475,7 +482,7 @@ register code can cover:
 | `tak.fx`          | 25.6            | 53.1%                   | 100.0% |
 
 Making it costs the front end little: 0.1% to 0.9% more cells.
-All 403 programs of the fourteen corpora gave the same events on
+All 404 programs of the fourteen corpora gave the same events on
 `fx-cells-rsinterp` and on `fx-cells-wasmjit` with register code, every
 word compiled at its first entry, and the benchmarks the same with a
 nursery of 1024 words, where call-outs meet collections all the time.
@@ -483,16 +490,18 @@ nursery of 1024 words, where call-outs meet collections all the time.
 ### Next
 
 - **More of the runtime's primitives.** The code stops most now at
-  `%make-frozen`, `string=?`, `symbol->string`, `substring`, `%fx26-mul`
-  and `pair?`. Those that allocate need the heap's inline allocation of a
-  bloblet with a suffix. The native machines' register code makes more
-  inline (`regcode.rs`: `region-closure`, `rnew`, `box`, the shape tests).
-- **More of register code in line.** The arm64 backend runs more in
-  line than this one: shape tests (`pair?`, `symbol?`), fixnum
-  arithmetic in `prim2`, UTF-8 text, `%make-frozen`, `box`. Here each is
-  a call-out, which costs a trip out of WebAssembly and back. And a call
-  from register code to register code could pass the arguments in
-  registers, not through the frame, as arm64 does.
+  `withmark-tail`, `symbol->string`, `substring`, `reverse`,
+  `string->symbol` and `string->list`, all the front end's. Taking them
+  out of the profile barely moved the times: a call-out costs about what
+  the primitive does.
+- **Calls between procedures.** A call from one register procedure to
+  another still leaves its function, through the dispatch and the
+  links table, and the callee reads its arguments from the frame. arm64
+  passes them in registers. Here that would need the callee's function
+  called directly, with the arguments as parameters, and the frame
+  written only when something may look at it (a call-out, a capture).
+  Apart from that, `closures.fx` makes 100,000 `return` call-outs, of
+  returns below where the machine entered the code.
 - **Continuations stay on the machine.** WebAssembly cannot read its own
   stack. Because the code keeps the machine's stacks, the machine can
   capture them, as it does now.

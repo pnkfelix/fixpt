@@ -321,6 +321,7 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
         }
     }
 
+    let recursive = ins.iter().any(|x| x.name == "invokeself");
     let mut b = Body { code: Vec::new(), depth: 0, out: 0, top: 0, fail: None };
     b.prologue();
     b.out = b.block(0x02);
@@ -669,7 +670,7 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                     let ops = operands(&mut b);
                     push(&mut b, &ops);
                     b.fail = Some(slow);
-                    b.inline_prim(name, 0);
+                    b.inline_prim(name, count as i64, 0);
                     b.fail = None;
                     pop_result(&mut b);
                     b.br(done);
@@ -707,7 +708,7 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                         "prim" => {
                             let name = compiled_prim(ok(0) as i64, n as i64).expect("compiled");
                             b.safepoint(0);
-                            b.inline_prim(name, 0);
+                            b.inline_prim(name, n as i64, 0);
                         }
                         "lambda" => b.closure_top(WORD_CELL0 + i, n as i64),
                         _ if r == routine("cons") => b.cons_top(0),
@@ -796,6 +797,16 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                 b.get(U).load(24).set(CLO);
                 b.get(ST).get(ST).load(F_RS_LEN).i64c(4).op(0x7d).store(F_RS_LEN);
                 b.spend();
+                // Back into this same code (a recursion's return): its
+                // resume, without leaving. Only where the code calls
+                // itself: the branch back costs code that loops.
+                if recursive {
+                    b.get(B).op(0xa7).i32c(TAG_BLOBLET as i64).op(0x6b).get(W).op(0x46);
+                    b.block_if();
+                    let top = b.top;
+                    b.br(top);
+                    b.end();
+                }
                 b.get(B).op(0xa7).i32c(TAG_BLOBLET as i64).op(0x6b).set(W);
                 b.i32c(1).set(X);
                 let out = b.out;

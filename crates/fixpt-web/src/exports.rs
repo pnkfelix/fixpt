@@ -59,7 +59,7 @@ pub extern "C" fn fixpt_web_eval(len: usize) -> i32 {
             "fixpt: {} words compiled to WebAssembly, {} bytes, {} kept; {} let go in {} sweeps; {} calls ran {} cells",
             s.compiled, s.bytes, s.live, s.evicted, s.sweeps, s.calls, s.steps
         );
-        let stops: Vec<String> = crate::jit_stops(12).into_iter().map(|(name, n)| format!("{name} {n}")).collect();
+        let stops: Vec<String> = crate::jit_stops(std::env::var("FIXPT_WASM_JIT_STATS").ok().and_then(|n| n.parse().ok()).filter(|&n| n > 1).unwrap_or(12)).into_iter().map(|(name, n)| format!("{name} {n}")).collect();
         if !stops.is_empty() {
             eprintln!("fixpt: compiled code stopped most at: {}", stops.join(", "));
         }

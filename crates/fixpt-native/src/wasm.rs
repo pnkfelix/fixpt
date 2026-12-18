@@ -51,7 +51,7 @@ use fixpt_heap::layout::cellular::{
     operands, routine,
 };
 use fixpt_heap::heap::REGION_SLOTS;
-use fixpt_heap::layout::{H_FIELDS, H_FIELDS_FROZEN, H_KIND, H_LARGE, KIND_EXTENSION, T_DISTANCE, kind};
+use fixpt_heap::layout::{H_FIELDS, H_FIELDS_FROZEN, H_KIND, H_LARGE, H_SUFFIX_FROZEN, KIND_EXTENSION, T_DISTANCE, kind};
 use fixpt_heap::value::make_header;
 use fixpt_heap::value::{TAG_BLOBLET, TAG_HEADER, TAG_PAIR, TAG_SUFFIX_REF, TAG_TRAILER};
 use fixpt_heap::{Heap, Value};
@@ -81,7 +81,24 @@ pub fn describe(heap: &Heap, w: Value) -> String {
         "?".into()
     };
     let mut out = format!("{name}:");
+    let twin = heap.bloblet_slot(w, WORD_TWIN);
+    let w = if !heap.is_register_word(w) && heap.is_register_word(twin) { twin } else { w };
     let cells = heap.bloblet_fields_from(w, WORD_CELL0);
+    if heap.is_register_word(w) {
+        // Register code: each instruction and its operands.
+        out.push_str(" (register code)");
+        let mut i = 0;
+        while let Some(op) = cells.get(i).filter(|c| c.is_fixnum()).and_then(|c| fixpt_heap::layout::regcode::OPS.get(c.as_fixnum() as usize)) {
+            out.push(' ');
+            out.push_str(op.0);
+            for x in cells.iter().skip(i + 1).take(op.1) {
+                out.push_str(&if x.is_fixnum() { format!(" {}", x.as_fixnum()) } else { " <ref>".to_string() });
+            }
+            out.push(';');
+            i += 1 + op.1;
+        }
+        return out;
+    }
     let mut i = 0;
     while i < cells.len() {
         let c = cells[i];
@@ -398,7 +415,7 @@ impl Body {
     /// in their place: its common case, else leave, at cell `k`, nothing
     /// changed. The values are there, and the heap not at its limit
     /// (`safepoint`).
-    fn inline_prim(&mut self, name: &str, k: usize) {
+    fn inline_prim(&mut self, name: &str, n: i64, k: usize) {
         let (f, t) = (Value::FALSE.raw() as i64, Value::TRUE.raw() as i64);
         match name {
             "%region-cons" => {
@@ -603,6 +620,126 @@ impl Body {
                     .op(0x45)
                     .exit_if(k);
                 self.at(2).get(A).get(B).op(0x83).store(0).sp_by(-1);
+            }
+            "%make-frozen" => {
+                // A sum or a product: the first value its kind, a fixnum,
+                // whose bits are the header's kind as they are; the rest
+                // its fields, frozen, after its trailer.
+                let total = n as usize;
+                self.at(n as u64).load(0).set(A);
+                self.get(A).i64c(7).op(0x83).i64c(0).op(0x52).exit_if(k);
+                self.get(A).i64c(0x7f8).op(0x5a).exit_if(k);
+                self.bump(total + 1, k);
+                let h = make_header(0, total, 0);
+                let h = H_FIELDS_FROZEN.put(h, 1);
+                let h = H_SUFFIX_FROZEN.put(h, 1);
+                self.get(T).i64c(h as i64).get(A).op(0x7c).store(0);
+                let trailer = T_DISTANCE.put(TAG_TRAILER, total as u64);
+                self.get(T).i64c(trailer as i64).store(8 * total as u64);
+                // Field j at the suffix less 8j; value j - 2 of n - 1, at
+                // n - j + 1 from the top.
+                for j in 2..=total {
+                    self.get(T).at((n as usize - j + 1) as u64).load(0).store(8 * (total + 1 - j) as u64);
+                }
+                self.sp_by(-(n - 1));
+                self.at(1)
+                    .get(T)
+                    .op(0xad)
+                    .i64c(8 * (total as i64 + 1) + TAG_BLOBLET as i64)
+                    .op(0x7c)
+                    .store(0);
+            }
+            "string=?" => {
+                // Of two strings: their lengths, then their characters, 32
+                // bits each. The first's header's address kept in `A`.
+                self.at(2).load(0).set(B);
+                self.header(B, k);
+                self.kind_is(kind("string")).op(0x45).exit_if(k);
+                self.get(T).op(0xad).set(A);
+                self.at(1).load(0).set(B);
+                self.header(B, k);
+                self.kind_is(kind("string")).op(0x45).exit_if(k);
+                // The length in R, then 4 × the characters left in U.
+                self.get(T).load(8).tee(R).get(A).op(0xa7).load(8).op(0x52);
+                self.block_if();
+                self.at(2).i64c(f).store(0);
+                self.end();
+                self.get(T).load(8).get(A).op(0xa7).load(8).op(0x51);
+                self.block_if();
+                self.i64c(t).set(B);
+                self.get(R).op(0xa7).i32c(2).op(0x74).set(U);
+                let done = self.block(0x02);
+                let again = self.block(0x03);
+                self.get(U).op(0x45);
+                self.op(0x0d);
+                let r = self.rel(done);
+                uleb(&mut self.code, r);
+                self.get(U).i32c(4).op(0x6b).set(U);
+                self.get(T).get(U).op(0x6a).op(0x28).op(2).op(16);
+                self.get(A).op(0xa7).get(U).op(0x6a).op(0x28).op(2).op(16);
+                self.op(0x47);
+                self.block_if();
+                self.i64c(f).set(B);
+                self.br(done);
+                self.end();
+                self.br(again);
+                self.end();
+                self.end();
+                self.at(2).get(B).store(0);
+                self.end();
+                self.sp_by(-1);
+            }
+            "char-numeric?" => {
+                // Of an ASCII character: `0` to `9`.
+                self.at(1).load(0).set(A);
+                self.char_in(A, k);
+                self.get(A).i64c(8).op(0x88).set(B);
+                self.get(B).i64c(128).op(0x5a).exit_if(k);
+                self.at(1)
+                    .i64c(t)
+                    .i64c(f)
+                    .get(B)
+                    .i64c('0' as i64)
+                    .op(0x7d)
+                    .i64c(9)
+                    .op(0x58)
+                    .op(0x1b)
+                    .store(0);
+            }
+            "pair?" => {
+                self.at(1)
+                    .i64c(t)
+                    .i64c(f)
+                    .at(1)
+                    .load(0)
+                    .i64c(7)
+                    .op(0x83)
+                    .i64c(TAG_PAIR as i64)
+                    .op(0x51)
+                    .op(0x1b)
+                    .store(0);
+            }
+            "modulo" | "%fx26-mul" => {
+                fixnums_on_top(self, k);
+                if name == "modulo" {
+                    // The remainder, with the divisor's sign (Scheme's);
+                    // by zero, the machine's to report.
+                    self.get(B).op(0x50).exit_if(k);
+                    self.get(A).get(B).op(0x81).set(R);
+                    self.get(R).i64c(0).op(0x52).get(R).get(B).op(0x85).i64c(0).op(0x53).op(0x71);
+                    self.block_if();
+                    self.get(R).get(B).op(0x7c).set(R);
+                    self.end();
+                } else {
+                    // A product in 61 bits: of factors under 2^31 each
+                    // (the first as its bits, the second as its value).
+                    self.get(B).i64c(3).op(0x87).set(B);
+                    for l in [A, B] {
+                        self.get(l).i64c(1 << 31).op(0x7c).i64c(1 << 32).op(0x5a).exit_if(k);
+                    }
+                    self.get(A).get(B).op(0x7e).set(R);
+                }
+                self.at(2).get(R).store(0).sp_by(-1);
             }
             _ => unreachable!("{name} is not compiled"),
         }
@@ -1004,6 +1141,13 @@ impl Body {
     }
 }
 
+/// The two values on top, the deeper in `A` and the other in `B`, both
+/// fixnums; else leave, at cell `k`.
+fn fixnums_on_top(b: &mut Body, k: usize) {
+    b.at(2).load(0).set(A).at(1).load(0).set(B);
+    b.get(A).get(B).op(0x84).i64c(7).op(0x83).op(0x50).op(0x45).exit_if(k);
+}
+
 /// A character's raw bits, less its code point's (`c << 8`).
 const CHAR0: u64 = Value::char('\0').raw();
 
@@ -1021,10 +1165,11 @@ const COMPILED: [&str; 35] = [
 ];
 
 /// The runtime's primitives the code runs (`prim`), each of the number of
-/// values it takes: `%region-cons` (`rcons`), and those the front end
-/// calls most, as the machine runs it (`WasmJit::stops`). Of each, the
-/// common case; anything else is left to the machine.
-const INLINE_PRIMS: [(&str, i64); 10] = [
+/// values it takes (0: from 1 to `MAX_FREE`): `%region-cons` (`rcons`),
+/// and those the front end calls most, as the machine runs it
+/// (`WasmJit::stops`). Of each, the common case; anything else is left to
+/// the machine.
+const INLINE_PRIMS: [(&str, i64); 16] = [
     ("%region-cons", 3),
     ("char-whitespace?", 1),
     ("%fx26-char-in?", 2),
@@ -1035,12 +1180,21 @@ const INLINE_PRIMS: [(&str, i64); 10] = [
     ("symbol?", 1),
     ("%symbol-hash", 1),
     ("%fx26-bitwise-and", 2),
+    ("%make-frozen", 0),
+    ("string=?", 2),
+    ("char-numeric?", 1),
+    ("pair?", 1),
+    ("modulo", 2),
+    ("%fx26-mul", 2),
 ];
 
 /// The name of primitive `p`, if the code runs it of `count` values.
 fn compiled_prim(p: i64, count: i64) -> Option<&'static str> {
     let name = fixpt_runtime::PRIMITIVES.get(usize::try_from(p).ok()?)?.name;
-    INLINE_PRIMS.iter().find(|&&(n, c)| n == name && c == count).map(|&(n, _)| n)
+    INLINE_PRIMS
+        .iter()
+        .find(|&&(n, c)| n == name && (c == count || c == 0 && (1..=MAX_FREE).contains(&count)))
+        .map(|&(n, _)| n)
 }
 
 /// The most free values of a closure compiled.
@@ -1445,7 +1599,7 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                 let n = fix(cells[k + 2 - WORD_CELL0]).expect("a count");
                 let name = compiled_prim(p, n).expect("a primitive compiled");
                 b.need(n as u64, k).safepoint(k);
-                b.inline_prim(name, k);
+                b.inline_prim(name, n, k);
             }
             "field@" => {
                 b.field_at_top(k);
@@ -2295,7 +2449,7 @@ mod tests {
                 cells[n - 1] = x(3);
                 for &(name, count) in &INLINE_PRIMS[1..] {
                     let p = fixpt_runtime::PRIMITIVES.iter().position(|d| d.name == name).expect("a primitive");
-                    cells.extend([w("prim"), x(p as i64), x(count)]);
+                    cells.extend([w("prim"), x(p as i64), x(if count == 0 { 3 } else { count })]);
                 }
             }
         }

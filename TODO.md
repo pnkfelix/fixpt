@@ -12354,13 +12354,12 @@ code made at run time, likely; to be found with `rr`.
 ## 364. FX-26 in a web page: what is left (the user's, 2026-12-17)
 
 What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
-- **More of register code in line in `fx-cells-wasmjit`.** It runs
-  register code now (`DONE.md`, 2026-12-18; `docs/web.md`, "Register
-  code"), up to 6.5× its stack code. What it leaves to the machine is a
-  call-out, a trip out of WebAssembly and back: the arm64 backend's
-  shape tests, fixnum arithmetic in `prim2`, UTF-8 text, `%make-frozen`
-  and `box` in line would save most of them. And a call between register
-  procedures could pass the arguments in registers, not the frame.
+- **Calls between register procedures in `fx-cells-wasmjit`.** It runs
+  register code (`DONE.md`, 2026-12-18; `docs/web.md`, "Register
+  code"), with the front end's most frequent call-outs in line and a
+  procedure's calls of itself kept inside its function. A call to
+  another procedure still leaves through the dispatch, and the callee
+  reads its arguments from the frame; arm64 passes them in registers.
   `docs/web.md`, "Compiled code", "Next".
 - **`fx-cells-wasmjit` the default on the web.** It is faster on every
   benchmark but `captures.fx`, which moves between 0.9× and 1.4× from
