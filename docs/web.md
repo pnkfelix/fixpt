@@ -363,20 +363,24 @@ These are the benchmarks of `crates/fixpt-fx26/tests/programs/bench`,
 best of 3 under Node, each an `eval` (its checking and compiling by the
 front end included), with no step limit (`FIXPT_STEP_LIMIT=none`):
 
-| program           | `fx-cells-rsinterp` | `fx-cells-wasmjit` | ratio  | no `rcons` | no allocation | no calls |
-| ----------------- | ------------------- | ------------------ | ------ | ---------- | ------------- | -------- |
-| `captures.fx`     | 140 ms              | 152 ms             | 0.92×  | 1.22×      | 1.25×         | 1.16×    |
-| `closures.fx`     | 1182 ms             | 395 ms             | 2.99×  | 3.26×      | 2.16×         | 1.34×    |
-| `fib.fx`          | 377 ms              | 98 ms              | 3.84×  | 3.71×      | 3.84×         | 1.25×    |
-| `helpers.fx`      | 1742 ms             | 553 ms             | 3.15×  | 3.12×      | 3.06×         | 0.97×    |
-| `lists-region.fx` | 1001 ms             | 169 ms             | 5.93×  | 2.37×      | 2.21×         | 2.82×    |
-| `lists.fx`        | 1029 ms             | 253 ms             | 4.06×  | 4.71×      | 2.29×         | 1.53×    |
-| `loop.fx`         | 1184 ms             | 101 ms             | 11.7×  | 12.0×      | 10.7×         | 12.3×    |
-| `tak.fx`          | 152 ms              | 71 ms              | 2.15×  | 2.95×      | 2.91×         | 1.48×    |
+| program           | `fx-cells-rsinterp` | `fx-cells-wasmjit` | ratio  | no prims | no `rcons` | no allocation | no calls |
+| ----------------- | ------------------- | ------------------ | ------ | -------- | ---------- | ------------- | -------- |
+| `captures.fx`     | 141 ms              | 126 ms             | 1.12×  | 0.92×    | 1.22×      | 1.25×         | 1.16×    |
+| `closures.fx`     | 1162 ms             | 375 ms             | 3.10×  | 2.99×    | 3.26×      | 2.16×         | 1.34×    |
+| `fib.fx`          | 363 ms              | 99 ms              | 3.67×  | 3.84×    | 3.71×      | 3.84×         | 1.25×    |
+| `helpers.fx`      | 1734 ms             | 577 ms             | 3.01×  | 3.15×    | 3.12×      | 3.06×         | 0.97×    |
+| `lists-region.fx` | 1381 ms             | 154 ms             | 8.98×  | 5.93×    | 2.37×      | 2.21×         | 2.82×    |
+| `lists.fx`        | 894 ms              | 192 ms             | 4.65×  | 4.06×    | 4.71×      | 2.29×         | 1.53×    |
+| `loop.fx`         | 1377 ms             | 100 ms             | 13.8×  | 11.7×    | 12.0×      | 10.7×         | 12.3×    |
+| `tak.fx`          | 207 ms              | 83 ms              | 2.49×  | 2.15×    | 2.95×      | 2.91×         | 1.48×    |
 
-Each gave the same events on both machines. The last three columns are
-the ratios at the earlier steps: without `rcons` compiled, without
-allocation, and without calls and returns. Compiling calls helped the
+Each gave the same events on both machines. The last four columns are
+the ratios at the earlier steps: without the primitives in code, without
+`rcons` compiled, without allocation, and without calls and returns.
+The primitives cut the compiled times of the programs that allocate,
+whose front-end work is a larger share (`lists.fx` from 253 ms to
+192 ms, `captures.fx` from 152 ms to 126 ms); the others moved within
+the noise. Most of the ratios' movement is the interpreter's. Compiling calls helped the
 programs of small procedures most: `helpers.fx` averages three cells
 between a call and a return. Compiling allocation helped the programs
 that allocate, and `rcons`, `lists-region.fx`. A loop inside one word
@@ -390,7 +394,7 @@ compiled code's own times move less.
 The same comparison runs over the test corpora with every word compiled
 at its first entry (`FIXPT_WASM_JIT_AFTER=1`), so that compiled code
 runs nearly everything. Each program gets a fresh session on each
-machine. All 403 programs of fourteen corpora (`run`, `regions`,
+machine. All 403 programs of fourteen corpora, with the primitives in code, (`run`, `regions`,
 `bloblet`, `control`, `places`, `tuples`, `unions`, `recursive`,
 `listof`, `globals`, `bench`, `allof`, `anyof`, `generative`) gave the
 same events on both.

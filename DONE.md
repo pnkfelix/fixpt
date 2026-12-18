@@ -4640,3 +4640,14 @@ is due: `inline_limit` alone looks at the nursery, so code could have
 allocated past a safepoint at which the machine would have collected.
 All 403 programs gave the same events, and the benchmarks with a
 nursery of 1024 words.
+
+Then, the same day, the front end's hottest primitives in code, found by
+counting where compiled code stopped (`FIXPT_WASM_JIT_STATS`):
+`char-whitespace?`, `%fx26-char-in?`, `string-length`, `string-ref`,
+`symbol?`, `%symbol-hash`, `%bloblet-fields`, `%bloblet-set!`,
+`%fx26-bitwise-and`, and the routines `field@` and `field!`
+(`docs/web.md`, "Primitives"). A field store makes the write barrier's
+test in line, through the heap's generation table. `lists.fx`'s
+compiled time went from 253 ms to 192 ms, `captures.fx`'s from 152 ms to
+126 ms; the others moved within the noise. All 403 programs gave the
+same events, and the benchmarks with a nursery of 1024 words.

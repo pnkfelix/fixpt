@@ -12355,11 +12355,16 @@ code made at run time, likely; to be found with `rr`.
 
 What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
 - **Register code in `fx-cells-wasmjit`.** Its code runs calls,
-  returns, `cons`, `closure` and `rcons` now (`DONE.md`, 2026-12-18),
-  up to 12× the interpreter on the benchmarks. Next, register code
-  compiled to WebAssembly, its registers as locals; and more of the
-  runtime's primitives inline, as the native machines' register code
-  makes them. `docs/web.md`, "Compiled code", "Next".
+  returns, `cons`, `closure`, `rcons` and the front end's hottest
+  primitives now (`DONE.md`, 2026-12-18), up to 14× the interpreter on
+  the benchmarks. Next, register code compiled to WebAssembly, its
+  registers as locals. That needs the web's front end to make register
+  words (it leaves `WORD_TWIN` unset: only the Rust compiler makes
+  them), a backend the size of `fixpt-native`'s `regcode.rs`, and
+  registers kept as roots across a collection: the user's to decide.
+  And more primitives inline: `%make-frozen`, `string=?`,
+  `symbol->string`, `substring`, `%fx26-mul`, `pair?` are where the
+  code stops most now. `docs/web.md`, "Compiled code", "Next".
 - **`fx-cells-wasmjit` the default on the web.** It is faster on every
   benchmark but `captures.fx`, which moves between 0.9× and 1.4× from
   run to run; up to 12×. But a REPL's small form takes 1 to 3 ms
