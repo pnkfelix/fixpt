@@ -69,6 +69,7 @@ mod contract;
 mod infer;
 pub(crate) mod paths;
 mod shown;
+mod worlds;
 pub(crate) mod shapes;
 pub(crate) mod hygiene;
 pub(crate) mod procedural;
@@ -3025,6 +3026,15 @@ impl Macros {
             }
             if desc && p.nodes[at].hole.is_some() {
                 return Err(FxError::at(p.nodes[at].syn.at(), "a macro that makes a description has no typed parts"));
+            }
+        }
+        // One checker for macros, step 2a: the clause's pattern variables as
+        // FX-26 types over worlds, reported, never refusing.
+        if worlds::reporting() {
+            let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
+            match worlds::clause_worlds(&order, &pvars, made, interner) {
+                Ok(t) => eprintln!("worlds: `{}`: {t}", interner.name(name)),
+                Err(e) => eprintln!("worlds: `{}`: not translated: {e}", interner.name(name)),
             }
         }
         // The template, an expression or definitions, aligned with the

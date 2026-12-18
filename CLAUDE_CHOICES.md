@@ -1430,3 +1430,12 @@ Decided without asking:
     begins on main. Inferred signatures are counted by their clauses, as an
     accepted one is shown nowhere; adding a switch to show them was not
     needed for the counts.
+238. **Step 2a reports, on standard error where `FIXPT_MACRO_WORLDS` is set,
+    each clause's pattern variables as FX-26 types over worlds**
+    (`macros/worlds.rs`; the user's "Go ahead with A", 2026-12-17), built on
+    the aligner's declared environments, not a translation of signatures
+    of its own: one world per distinct environment, each binder the level
+    that binds it. A name bound in both namespaces at one level (a place) is
+    one binding. A compound part's family is named by its shape's text for
+    now, until families are keyed by their graphs. Kept on a branch,
+    `one-checker`, until the FX-26 front end has its twin.
