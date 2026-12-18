@@ -62,6 +62,12 @@
 ;;    type is existential.  An arm whose constructor cannot have the
 ;;    scrutinee's type is checked at Layer 2 (scoping only).
 ;;
+;; 8. Names of the definition site, and keywords.  `(has W x)` is evidence
+;;    that `x`, as bound where the macro is defined, may be named in code of
+;;    W; `(c-name h)` names it.  The expander hands it over (no operand)
+;;    and refuses a definition whose `x` is not defined there.  `(kw x)`
+;;    takes an operand that must be `x` meaning what it meant there.
+;;
 ;; The same judgment, `types`, checks a transformer at its definition and
 ;; the program its uses expand to.
 
@@ -84,6 +90,7 @@
      (fresh σ (x x) W e)
      (rib-case e T e ((x x x x) e))
      (code-case e T (pat e) ... (else e))
+     (c-name e)
      ;; run time only: a binder's name, an operand's code, clauses, a box
      (bnd x) (quoted any) (rib-v any ...) (boxv e))
   (n ::= integer)
@@ -94,7 +101,7 @@
   (A ::= T W ρ E D)
   (T ::= int bool unit x (-> (T ...) E T) (all (x κ) T) (box ρ T)
      (code W) (form W W) (binder σ W W) (rib W W W) (tele W W) (desc σ W)
-     (tcode W D D) (tdesc D))
+     (tcode W D D) (tdesc D) (has W x) (kw variable))
   ;; Descriptions at the type level: Layer 3's index.
   (D ::= int bool unit heap pure io (tvar W) (rvar W) (evar W)
      (box D D) (-> (D ...) D D) (dall W D) x)
@@ -316,6 +323,8 @@
      (and (wf-world? Γ w) (wf-desc? Γ d) (eq? (desc-sort d) 'ty) (wf-desc? Γ e)
           (eq? (desc-sort e) 'eff) (desc-in? Γ d w) (desc-in? Γ e w))]
     [`(tdesc ,d) (wf-desc? Γ d)]
+    [`(has ,w ,(? symbol?)) (wf-world? Γ w)]
+    [`(kw ,(? symbol?)) #t]
     [`(binder (val ,d) ,a ,b)
      (and (wf-world? Γ a) (wf-world? Γ b) (wf-desc? Γ d) (eq? (desc-sort d) 'ty) (desc-in? Γ d a))]
     [`(box ,ρ ,T) (and (wf-region? Γ ρ) (wf-type? Γ T))]
@@ -358,6 +367,7 @@
     [(`(tcode ,a ,_ ,_) `(form ,b ,b)) (incl? Γ a b)]
     [(`(tdesc ,d) `(desc ,σ ,w)) (and (eq? (desc-sort d) σ) (desc-in? Γ d w))]
     [(`(binder (val ,_) ,a ,b) `(binder val ,a ,b)) #t]
+    [(`(has ,a ,x) `(has ,b ,x)) (incl? Γ a b)]
     ;; Forms that define nothing are an expression.
     [(`(form ,a ,a) `(code ,b)) (incl? Γ a b)]
     [(`(-> ,As ,e1 ,R1) `(-> ,Bs ,e2 ,R2))
@@ -488,6 +498,11 @@
   [(types Γ e bool E () U)
    ------------------------------------------- c-lit-bool
    (types Γ (c-lit e) (tcode empty bool pure) E () U)]
+
+  ;; A name of the definition site, by its evidence.
+  [(types Γ e (has W x) E () U)
+   ------------------------------------------- c-name
+   (types Γ (c-name e) (code W) E () ())]
 
   ;; Code taken apart, to type T: each arm with what its constructor
   ;; teaches.  Only one runs, so they are siblings.
@@ -844,7 +859,7 @@
 (define-extended-language FX-run FX
   (v ::= n b unit (λ ((x T) ...) e) (Λ (x κ) e) (bnd x) cv dv (boxv v)
      (rib-v ((bnd x) (quoted any)) ...))
-  (cv ::= (c-lit n) (c-lit b) (c-ref (bnd x)) (c-let (bnd x) cv cv) (c-app cv ...)
+  (cv ::= (c-lit n) (c-lit b) (c-ref (bnd x)) (c-name (bnd x)) (c-let (bnd x) cv cv) (c-app cv ...)
       (c-if cv cv cv) (c-op op cv cv) (c-define (bnd x) cv) (c-seq cv cv)
       (c-block cv) (quoted any)
       (c-λ (bnd x) dv cv) (c-Λ σ (bnd x) cv) (c-letregion (bnd x) cv)
@@ -862,7 +877,7 @@
      (c-inst C e) (c-inst v C)
      (d-ref C) (d-box C e) (d-box v C) (d-arrow C e e) (d-arrow v C e) (d-arrow v v C)
      (rib-case C T e ((x x x x) e))
-     (code-case C T any ...)))
+     (code-case C T any ...) (c-name C)))
 
 (define name-count 0)
 (define (fresh-name base)

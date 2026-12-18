@@ -12,7 +12,7 @@ This model is that prototype. Nothing in Fixpt depends on it.
 ## Running it
 
 ```
-raco test models/typed-macros/examples.rkt     # the request's programs, 77 checks
+raco test models/typed-macros/examples.rkt     # the request's programs, 84 checks
 racket models/typed-macros/random.rkt 6000     # random templates against the claims
 ```
 
@@ -131,6 +131,18 @@ world.
 - Only one arm runs, so arms are siblings for binding once.
 - There is no arm for a binding form (`GADTS.md`, entry 12).
 
+**Names of the definition site, and keywords.** A template may name a
+binding of the place it is defined only by evidence its signature asks
+for: `(has W x)`, that `x` as bound there may be named in code of `W`.
+`(c-name h)` is that name, as code of `W`. The parameter takes no operand.
+The expander resolves `x` in the definition's scope, hands the renamed
+name over, and refuses the definition if `x` is not defined there. So a
+template's free references are in its signature, like imports, and a
+use's own `x` cannot capture them. A `(kw x)` parameter takes an operand
+that must be the identifier `x`, meaning at the use what it meant at the
+definition (both unbound, or the same binding); an `else` bound by a
+`let` at the use is not the keyword.
+
 The one judgment, `types`, checks a transformer at its definition and the
 program its uses expand to.
 
@@ -140,6 +152,8 @@ program its uses expand to.
 - a `(code W)` parameter takes an expression of `W`'s names, expanded
   first;
 - a `(desc σ W)` parameter takes a type, region or effect of `W`'s names;
+- a `(has W x)` parameter takes no operand; a `(kw x)` parameter takes the
+  keyword;
 - a `(tcode W D E)` or `(tdesc D)` parameter is read as `(code W)` or a
   description; a `(dty W)` parameter is erased. The operand's type is not
   checked at the use; the expansion is (see "Claims", 4);
@@ -184,6 +198,10 @@ Each is checked at five signatures:
   `int` and `bool` operands;
 - `poly3`: the identity over a type variable, typed, instantiated at `int`
   by the use;
+- `mod`: `let1`'s binders and operands with evidence for `u`, used inside a
+  `let` that binds `u` to `#t`. "Ill-scoped" here also counts an
+  expansion in which the use's `u` appears, which no operand names: a
+  capture;
 - `fold`: code taken apart, polymorphic in the operand's type, used at
   `int` and `bool` operands. Its templates come from a generator of nested
   `code-case`s with arms of every kind.
@@ -197,7 +215,12 @@ In 6000 draws (seed 26):
 | `poly` | 4132 | 92 | **0** | **0** | **0** | | 4040 | 546 | 296 |
 | `typed` | 3852 | 52 | **0** | **0** | **0** | **0** | 3800 | 501 | 137 |
 | `poly3` | 4060 | 4 | **0** | **0** | **0** | **0** | 4056 | 713 | 11 |
-| `fold` | 5975 | 22 | **0** | **0** | **0** | **0** | 5953 | 5953 | 470 |
+| `mod` | 3766 | 162 | **0** | **0** | **0** | | 3604 | — | — |
+| `fold` | 5973 | 21 | **0** | **0** | **0** | **0** | 5952 | 5952 | 483 |
+
+For `mod`, 92 accepted templates name `u`. The last two columns are not
+measured for it: evidence needs the definition's scope, which only the
+checking expander keeps.
 
 The last two columns count refused templates. "Well-scoped unchecked"
 means that, run without the checker, the template made a term with no
@@ -281,6 +304,11 @@ The examples (`examples.rkt`) are the request's targets 1–3:
   An arm returning code of the wrong refined type is refused. An arm that
   cannot be reached is checked for scoping only: an `int` literal there is
   accepted, and a template's own binder out of scope there is refused.
+- Definition site: `inc` adds `step` as defined where `inc` is, and a
+  use's `let`-bound `step` does not capture it; defined before `step`,
+  it is refused; with no evidence, it cannot name `step` at all. `my-if`
+  takes the keywords `then` and `else`: another word, or an `else` the use
+  has bound, is refused at the use.
 
 ## Findings
 
@@ -346,8 +374,9 @@ The examples (`examples.rkt`) are the request's targets 1–3:
 1. Done: binders of descriptions, at Layer 2 (scoping and sorts). Not
    done: a template taking a description apart, polymorphism over sorts,
    a description's `all` written by a template.
-2. Keywords and trailmarks: evidence `(has w else)`, handed by the
-   expander.
+2. Done: keywords as trailmarks (`kw`). Not done: alternatives chosen by a
+   keyword (`cond`'s `else` clause), which need sums of shapes as
+   operands.
 3. Datum transformers given an environment `(env w)`. Hygiene by
    parametricity; only a parse failure is left for the use.
 4. Quotation, and `syntax-rules` elaborated into this core. When that
@@ -356,5 +385,7 @@ The examples (`examples.rkt`) are the request's targets 1–3:
    constructors. Not done: taking binding forms apart (`GADTS.md`,
    entry 12); typed forms and clause lists; effect- and
    region-polymorphic signatures; reporting a misuse at the use.
-6. A template's free references to its own module's definitions
-   (`#%fx`-qualified names); only primitives today.
+6. Done: a template's references to its definition site's bindings, by
+   evidence (`has`). Not done: their types at Layer 3 (`c-name` gives
+   untyped code); a template naming another macro, whose use it makes
+   (the expander does not expand a template's output again).

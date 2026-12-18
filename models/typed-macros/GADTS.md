@@ -129,6 +129,14 @@ well.
   Its effect index is covariant and never refined. That is G2 and E8's
   rule, kept.
 
+**14. Evidence indexed by a name.** `(has W x)` is indexed by a world and
+by an identifier, and its one value is the name `x` resolves to at the
+definition. It is a singleton type whose index is a name. Nothing is
+refined by it; it is entry 5's kind of evidence (a value in scope that
+proves something about worlds), for a name instead of a binder.
+- Built in: the type and `c-name`.
+- Plan: nothing on names as indices.
+
 ## Expected, not met yet
 
 **12. Taking a binding form apart.** A `let` arm would hand the template

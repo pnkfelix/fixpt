@@ -574,3 +574,42 @@
 ;; A call's argument folded, under the `app` arm's existential type.
 (check-match (third (go `(seq ,fold* (fold* ((λ ((v int)) v) (+ 1 2))))))
              `(seq ((λ ((,v int)) ,v) 3)))
+
+;; ---- Names of the definition site, and keywords (README.md, "Names of
+;; the definition site").
+
+;; A template naming `step` as defined where it is: the signature says so,
+;; and the expander hands the evidence over.
+(define inc
+  '(define-syntax inc
+     (all (s world) (-> ((code s) (has s step)) pure (code s)))
+     (Λ (s world)
+       (λ ((a (code s)) (h (has s step)))
+         (c-op + a (c-name h))))))
+(check-equal? (value-of `(seq (define step 10) ,inc (inc 5))) 15)
+;; A use's own `step` does not capture it.
+(check-equal? (value-of `(seq (define step 10) ,inc (let ((step 1)) (inc step)))) 11)
+;; `step` not defined where `inc` is: refused at the definition.
+(check-regexp-match #rx"not defined where" (refused? `(seq ,inc (define step 10) (inc 5))))
+;; Nor can a template name it any other way: with no evidence, `(c-name h)`
+;; has nothing to name, and a plain name is not code.
+(define inc-no-evidence
+  '(define-syntax inc
+     (all (s world) (-> ((code s)) pure (code s)))
+     (Λ (s world) (λ ((a (code s))) (c-op + a step)))))
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq (define step 10) ,inc-no-evidence (inc 5))))
+
+;; Keywords: `then` and `else` are trailmarks, compared by what they mean.
+(define my-if
+  '(define-syntax my-if
+     (all (s world) (-> ((code s) (kw then) (code s) (kw else) (code s)) pure (code s)))
+     (Λ (s world)
+       (λ ((c (code s)) (k1 (kw then)) (a (code s)) (k2 (kw else)) (b (code s)))
+         (c-if c a b)))))
+(check-equal? (value-of `(seq ,my-if (my-if #f then 1 else 2))) 2)
+(check-regexp-match #rx"where the keyword `else` goes"
+                    (refused? `(seq ,my-if (my-if #f then 1 otherwise 2))))
+;; An `else` bound at the use is a variable there, not the keyword.
+(check-regexp-match #rx"where the keyword `else` goes"
+                    (refused? `(seq ,my-if (let ((else 3)) (my-if #f then 1 else 2)))))

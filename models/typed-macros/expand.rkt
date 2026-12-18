@@ -12,6 +12,8 @@
 ;;   (code W)        an expression of the names of W, expanded first;
 ;;   (desc σ W)      a type, region or effect of the names of W;
 ;;   (tcode W D E), (tdesc D)  the same, typed (Layer 3);
+;;   (has W x)       no operand: `x` as bound where the macro is defined;
+;;   (kw x)          the identifier `x`, meaning what it meant there;
 ;; and R is `(code w0)`, an expression, or `(form w0 Wn)`, which defines
 ;; what Wn has past w0 for the forms after the use (definitions as an
 ;; effect, read by the enclosing `seq`, the handler).
@@ -23,7 +25,7 @@
 (require redex/reduction-semantics "fx.rkt")
 (provide (all-defined-out))
 
-(struct macro (type value) #:transparent)
+(struct macro (type value def-env) #:transparent)
 
 (define rename-count 0)
 (define (rename x)
@@ -64,6 +66,8 @@
           (unless (memq w reached) (fail "code of a world no binder reaches"))]
          [`(tdesc ,d)
           (unless (memq (tdesc-world alls ws d) reached) (fail "a description of a world no binder reaches"))]
+         [`(has ,w ,_) (unless (memq w reached) (fail "a name for a world no binder reaches"))]
+         [`(kw ,(? symbol?)) (void)]
          [_ (unless (link-of P)
               (fail (format "a parameter ~s neither a binder, clauses nor code" P)))]))
      (match R
@@ -125,8 +129,8 @@
 (define (expand-seq forms env macros)
   (for/fold ([out '()] [env env] #:result (values (reverse out) env)) ([f forms])
     (match f
-      [`(define-syntax ,m ,T ,t) (define-macro! m T t macros) (values out env)]
-      [`(define-syntax ,m ,t) (define-macro! m #f t macros) (values out env)]
+      [`(define-syntax ,m ,T ,t) (define-macro! m T t macros env) (values out env)]
+      [`(define-syntax ,m ,t) (define-macro! m #f t macros env) (values out env)]
       [`(define ,x ,e1)
        (define x2 (rename x))
        (values (cons `(define ,x2 ,(expand e1 env macros)) out) (cons (cons x x2) env))]
@@ -140,7 +144,7 @@
       [_ (values (cons (expand f env macros) out) env)])))
 
 ;; Checked by the one judgment, at its definition.
-(define (define-macro! m T t macros)
+(define (define-macro! m T t macros env)
   (define r (type-of t))
   (unless r (error 'define-syntax "`~a`: its transformer does not check" m))
   (match-define (list T-found E _) r)
@@ -148,15 +152,27 @@
   (when (and T (not (sub? '() T-found T)))
     (error 'define-syntax "`~a`: its transformer is a ~s, not the ~s it says" m T-found T))
   (define T-used (or T T-found))
-  (macro-shape m T-used)
-  (hash-set! macros m (macro T-used (run t))))
+  (define-values (_a Ps _r) (macro-shape m T-used))
+  ;; A name of the definition site must be defined there.
+  (for ([P Ps])
+    (match P
+      [`(has ,_ ,x) (unless (assq x env)
+                      (error 'define-syntax "`~a`: names `~a`, which is not defined where `~a` is"
+                             m x m))]
+      [_ (void)]))
+  (hash-set! macros m (macro T-used (run t) env)))
 
 (define (expand-use m args env macros)
-  (match-define (macro T v) (hash-ref macros m))
-  (define-values (alls Ps R) (macro-shape m T))
+  (match-define (macro T v def-env) (hash-ref macros m))
+  (define-values (alls Ps0 R) (macro-shape m T))
   (define ws (for/list ([a alls] #:when (eq? (cdr a) 'world)) (car a)))
-  (unless (= (length Ps) (length args))
-    (error 'expand "`~a` takes ~a operands, given ~a" m (length Ps) (length args)))
+  ;; Evidence takes no operand: the expander gives the name as bound at the
+  ;; definition.
+  (define n-ops (for/sum ([P Ps0]) (match P [`(has ,_ ,_) 0] [_ 1])))
+  (unless (= n-ops (length args))
+    (error 'expand "`~a` takes ~a operands, given ~a" m n-ops (length args)))
+  (define Ps (for/list ([P Ps0] #:unless (match P [`(has ,_ ,_) #t] [_ #f])) P))
+  (define (resolve x env) (cond [(assq x env) => cdr] [else x]))
   (define worlds (make-hasheq (list (cons (first ws) env) (cons 'empty '()))))
   (define vals (make-vector (length Ps) #f))
   ;; Binders and clauses, as their worlds are reached.
@@ -204,6 +220,11 @@
   ;; Code, each operand in its world's names.
   (for ([P Ps] [a args] [i (in-naturals)])
     (match P
+      ;; A keyword: the identifier, bound at the use as at the definition.
+      [`(kw ,k)
+       (unless (and (symbol? a) (eq? a k) (eq? (resolve a env) (resolve k def-env)))
+         (error 'expand "`~a`: ~s is where the keyword `~a` goes" m a k))
+       (vector-set! vals i 'unit)]
       [`(code ,w) (vector-set! vals i (exp->code (expand a (hash-ref worlds w) macros)))]
       [`(tcode ,w ,_ ,_) (vector-set! vals i (exp->code (expand a (hash-ref worlds w) macros)))]
       [`(desc ,_ ,w) (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds w))))]
@@ -213,7 +234,11 @@
   ;; The world and description arguments are erased at run time.
   (define call
     `(,(for/fold ([f v]) ([a alls]) `(inst ,f ,(if (eq? (cdr a) 'world) 'empty 'int)))
-      ,@(vector->list vals)))
+      ,@(let loop ([Ps0 Ps0] [vs (vector->list vals)])
+          (match Ps0
+            ['() '()]
+            [(cons `(has ,_ ,x) rest) (cons `(bnd ,(resolve x def-env)) (loop rest vs))]
+            [(cons _ rest) (cons (car vs) (loop rest (cdr vs)))]))))
   (define out (code->exp (run call)))
   (define exports
     (match R
@@ -249,6 +274,7 @@
   (match c
     [`(c-lit ,n) n]
     [`(c-ref (bnd ,x)) x]
+    [`(c-name (bnd ,x)) x]
     [`(c-let (bnd ,x) ,a ,b) `(let ((,x ,(code->exp a))) ,(code->exp b))]
     [`(c-app . ,cs) (map code->exp cs)]
     [`(c-if ,a ,b ,c) `(if ,(code->exp a) ,(code->exp b) ,(code->exp c))]

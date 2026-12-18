@@ -52,6 +52,11 @@
             (-> ((binder ty s s1) (binder (val (tvar s1)) s1 s2) (tcode s int io) (tcode s2 (tvar s1) io))
                 pure (tcode s (dall s1 (-> ((tvar s1)) io (tvar s1))) pure)))))
          'int)
+   ;; A name of the definition site, `u`, which the use shadows.
+   (list 'mod
+         '(all (s world) (all (s1 world) (all (s2 world)
+            (-> ((binder val s s1) (binder val s1 s2) (code s) (code s1) (has s u)) pure (code s)))))
+         #f)
    ;; Code taken apart: polymorphic in the operand's type, used at `int`
    ;; and `bool`.
    (list 'fold
@@ -65,7 +70,7 @@
      `(Λ (s world) (Λ (τ (dty s)) (λ ((i ,(first Ps))) ,body)))]
     [`(all (s world) (all (s1 world) (all (s2 world) (-> ,Ps pure ,_))))
      `(Λ (s world) (Λ (s1 world) (Λ (s2 world)
-        (λ ,(map list '(z1 z2 i bo) Ps) ,body))))]))
+        (λ ,(map list (take '(z1 z2 i bo h) (length Ps)) Ps) ,body))))]))
 
 ;; A use in a program with `u` defined; for a form, what follows names both
 ;; of its binders.
@@ -73,6 +78,7 @@
   (match kind
     ['typed '(seq (define u 5) (m p q (+ u 1) (< p u)))]
     ['poly3 '(seq (define u 5) ((inst (m p q (+ u 1) q) int) 3))]
+    ['mod '(seq (define u 5) (let ((u #t)) (m p q 1 (+ p 1))))]
     ['fold '(seq (define u 5)
                  (+ (m (+ 1 (+ u 2)))
                     (+ (m (if (< 1 2) u 4))
@@ -128,18 +134,23 @@
 
 (define (well-scoped-expansion kind sig body #:check? check?)
   (with-handlers ([exn:fail? (λ (x) (if check? 'refused 'stuck))])
+    (define def
+      (if check?
+          `(define-syntax m ,sig ,(transformer sig body))
+          `(define-syntax m ,sig (Λ (s world) (Λ (s1 world) (Λ (s2 world) 0))))))
+    ;; A macro naming `u` is defined after it.
     (define e (expand-program
-               `(seq ,(if check?
-                          `(define-syntax m ,sig ,(transformer sig body))
-                          `(define-syntax m ,sig (Λ (s world) (Λ (s1 world) (Λ (s2 world) 0)))))
-                     ,@(cdr (use-program kind)))))
+               (match (use-program kind)
+                 [`(seq ,d . ,rest) #:when (eq? kind 'mod) `(seq ,d ,def . ,rest)]
+                 [`(seq . ,rest) `(seq ,def . ,rest)])))
     (let ([e (flatten-seqs e)]) (list (null? (free-names e)) (rebinds? e) e))))
 
 ;; Without the checker: the transformer run as it is, unchecked.
 (define (unchecked-expansion kind sig body expect)
   (with-handlers ([exn:fail? (λ (x) 'stuck)])
+    (when (eq? kind 'mod) (error 'unchecked "not measured: evidence needs the checker's expander"))
     (define macros (make-hasheq))
-    (hash-set! macros 'm (macro sig (run (transformer sig body))))
+    (hash-set! macros 'm (macro sig (run (transformer sig body)) '()))
     (define e (expand (use-program kind) '() macros))
     (and (null? (free-names (flatten-seqs e)))
          (let ([t (type-of e)])
@@ -159,12 +170,13 @@
         [(0 1) `(d-ref ,(apply pick binders))]
         [(2) `(d-box (d-ref ,(apply pick binders)) ,(gen-d (sub1 d)))]
         [else `(d-arrow ,(gen-d (sub1 d)) (d-pure) ,(gen-d (sub1 d)))])))
+(define extra-leaves (make-parameter '()))
 (define (gen-t d)
   (if (<= d 0)
-      (pick 'i 'bo `(c-ref ,(apply pick binders)) '(c-lit 0))
+      (apply pick 'i 'bo `(c-ref ,(apply pick binders)) '(c-lit 0) (extra-leaves))
       (let ([d (sub1 d)])
         (case (random 13)
-          [(0 1) (pick 'i 'bo `(c-ref ,(apply pick binders)))]
+          [(0 1) (apply pick 'i 'bo `(c-ref ,(apply pick binders)) (extra-leaves))]
           [(2) `(c-let ,(apply pick binders) ,(gen-t d) ,(gen-t d))]
           [(3) `(c-op ,(pick '+ '+ '<) ,(gen-t d) ,(gen-t d))]
           [(4) `(c-if ,(gen-t d) ,(gen-t d) ,(gen-t d))]
@@ -242,10 +254,12 @@
     (define seen (mutable-set))
     (for ([k tries])
       (define body
-        (cond [(and (even? k) (not (eq? kind 'fold))) (generate-term Tmpl t (+ 2 (modulo k 5)) #:attempt-num (+ 10 (modulo k 400)))]
+        (cond [(and (even? k) (not (memq kind '(fold mod)))) (generate-term Tmpl t (+ 2 (modulo k 5)) #:attempt-num (+ 10 (modulo k 400)))]
               [(eq? kind 'form) (gen-f (+ 1 (random 4)))]
               [(memq kind '(poly poly3)) (gen-p (+ 1 (random 4)))]
               [(eq? kind 'fold) (gen-case (+ 1 (random 3)) '(i))]
+              [(eq? kind 'mod) (parameterize ([extra-leaves '((c-name h) (c-name h))])
+                                 (gen-t (+ 1 (random 4))))]
               [else (gen-t (+ 1 (random 4)))]))
       (unless (set-member? seen body)
         (set-add! seen body)
@@ -269,6 +283,13 @@
              (printf "MISSORTED (~a): ~s\n  expands to ~s\n" kind body e))
            ;; Layer 3's claim: operands of their types make an expansion of
            ;; the type said.
+           (when (eq? kind 'mod)
+             (match e
+               [`(seq (define ,_ 5) (let ((,ub #t)) ,body))
+                (when (memq ub (flatten body))
+                  (set! bad (add1 bad))
+                  (printf "CAPTURED (mod): ~s\n  expands to ~s\n" body e))]
+               [_ (set! bad (add1 bad)) (printf "UNEXPECTED (mod): ~s\n" e)]))
            (when expect
              (define t (type-of e))
              (unless (and t (equal? (first t) expect))

@@ -1362,3 +1362,11 @@ Decided without asking:
 223. **No `code-case` arm for a binding form yet**: it would hand out a
     binder already bound in the scrutinee, and binding once would then need
     the scrutinee consumed (linear code); recorded as `GADTS.md` entry 12.
+224. **A template names a binding of its definition site only by evidence in
+    its signature**, `(has W x)`, which the expander resolves at the
+    definition (refusing it if `x` is not defined there) and hands over at
+    each use. The alternative, any free name resolved at the definition,
+    would leave a template's dependencies out of its type.
+225. **Keywords are compared by binding at the use**: `(kw x)`'s operand
+    must be `x` resolving to what `x` resolved to at the definition.
+    Alternatives chosen by a keyword wait for sums of shapes as operands.
