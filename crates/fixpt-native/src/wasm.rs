@@ -6,7 +6,8 @@
 //! through its `CellJit` hook, to run the word it is in. A word entered
 //! often enough becomes one WebAssembly function, which runs the cells it
 //! can on that machine's own stacks and returns before the first cell it
-//! leaves to the machine: an allocation, control, a runtime primitive, a
+//! leaves to the machine: an allocation past the heap's inline limit (where
+//! a safepoint would collect), control, a runtime primitive, a
 //! call of anything but a cellular closure, a return through a prompt or a
 //! mark, and the slow way of any cell (a bignum, a type that is wrong, an
 //! overflow, a field it cannot check from a trailer). A cell it leaves has
@@ -48,7 +49,8 @@ use fixpt_heap::layout::cellular::{
     CLOSURE_FREE0, CLOSURE_WORD, GLOBAL_VALUE, PRIMITIVES, ROUTINES, WORD_CELL0, WORD_ENTRY,
     operands, routine,
 };
-use fixpt_heap::layout::kind;
+use fixpt_heap::layout::{T_DISTANCE, kind};
+use fixpt_heap::value::make_header;
 use fixpt_heap::value::{TAG_BLOBLET, TAG_PAIR, TAG_TRAILER};
 use fixpt_heap::{Heap, Value};
 use std::cell::RefCell;
@@ -166,7 +168,13 @@ const F_RS_LIMIT: u64 = 88;
 const F_RS_BASE: u64 = 96;
 const F_LINKS: u64 = 104;
 const F_WHY: u64 = 112;
+const F_TOP: u64 = 120;
+const F_ALLOC_LIMIT: u64 = 128;
+const F_WORDS: u64 = 136;
 const _: () = {
+    assert!(std::mem::offset_of!(JitFrame, top) == F_TOP as usize);
+    assert!(std::mem::offset_of!(JitFrame, alloc_limit) == F_ALLOC_LIMIT as usize);
+    assert!(std::mem::offset_of!(JitFrame, words) == F_WORDS as usize);
     assert!(std::mem::offset_of!(JitFrame, rs) == F_RS as usize);
     assert!(std::mem::offset_of!(JitFrame, rs_len) == F_RS_LEN as usize);
     assert!(std::mem::offset_of!(JitFrame, rs_limit) == F_RS_LIMIT as usize);
@@ -275,6 +283,31 @@ impl Body {
             .i32c(8 * n as i64)
             .op(0x49)
             .exit_if(k)
+    }
+    /// Leave unless the heap has room for `n` words short of its inline
+    /// limit (`JitFrame::alloc_limit`); else take them, the first's address
+    /// in `T`. The heap's top is a `usize`, which on wasm32, where the code
+    /// runs, is 32 bits.
+    fn bump(&mut self, n: usize, k: usize) -> &mut Self {
+        self.get(ST).load(F_TOP).op(0xa7).set(U);
+        self.get(U).op(0x28).op(2).op(0).set(T);
+        self.get(T)
+            .i32c(n as i64)
+            .op(0x6a)
+            .get(ST)
+            .load(F_ALLOC_LIMIT)
+            .op(0xa7)
+            .op(0x4b)
+            .exit_if(k);
+        self.get(U).get(T).i32c(n as i64).op(0x6a).op(0x36).op(2).op(0);
+        self.get(ST)
+            .load(F_WORDS)
+            .op(0xa7)
+            .get(T)
+            .i32c(3)
+            .op(0x74)
+            .op(0x6a)
+            .set(T)
     }
     /// Cell `k` run: a unit of fuel spent and a step counted.
     fn spend(&mut self) -> &mut Self {
@@ -426,11 +459,15 @@ fn fixnum(c: u64) -> Option<i64> {
 }
 
 /// The routines the code runs.
-const COMPILED: [&str; 30] = [
+const COMPILED: [&str; 32] = [
     "lit", "branch", "0branch", "dup", "drop", "swap", "over", "+", "-", "<", "eq", "car", "cdr",
     "pair-car", "pair-cdr", "slot", "slot!", "free", "global", "field", "int-add", "int-sub",
-    "int-less", "int-eq", "call", "tailcall", "tcall", "ttailcall", "return", "exit",
+    "int-less", "int-eq", "call", "tailcall", "tcall", "ttailcall", "return", "exit", "cons",
+    "closure",
 ];
+
+/// The most free values of a closure compiled.
+const MAX_FREE: i64 = 16;
 
 /// The most values a tail call compiled slides down.
 const MAX_TAIL_ARGS: i64 = 16;
@@ -479,6 +516,11 @@ fn does(cells: &[u64], k: usize) -> bool {
                 .get(k + 1 - WORD_CELL0)
                 .and_then(|&c| fixnum(c))
                 .is_some_and(|i| i >= 2))
+        && (name != "closure"
+            || cells
+                .get(k + 2 - WORD_CELL0)
+                .and_then(|&c| fixnum(c))
+                .is_some_and(|n| (0..=MAX_FREE).contains(&n)))
         && (!name.ends_with("call")
             || cells
                 .get(k + 1 - WORD_CELL0)
@@ -841,6 +883,60 @@ pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
                     .i32c(TAG_BLOBLET as i64 + 8 * GLOBAL_VALUE as i64)
                     .op(0x6b)
                     .load(0)
+                    .store(0)
+                    .sp_by(1);
+            }
+            "cons" => {
+                // A pair of the two on top, the car under the cdr, where
+                // the heap has room; else the machine's, which may collect.
+                b.need(2, k).bump(2, k);
+                b.get(T).at(2).load(0).store(0);
+                b.get(T).at(1).load(0).store(8);
+                b.at(2)
+                    .get(T)
+                    .op(0xad)
+                    .i64c(TAG_PAIR as i64)
+                    .op(0x7c)
+                    .store(0)
+                    .sp_by(-1);
+            }
+            "closure" => {
+                // A cellular closure of the word in the next cell over the
+                // `c` values on top, as `make_bloblet` lays one out: its
+                // header, its fields (the free values, then the word), its
+                // trailer, and no suffix.
+                let c = fix(cells[k + 2 - WORD_CELL0]).expect("a closure's count");
+                let total = c as usize + 2;
+                b.get(SP)
+                    .get(FPA)
+                    .op(0x6b)
+                    .i32c(8 * c)
+                    .op(0x48)
+                    .exit_if(k);
+                if c == 0 {
+                    b.room(k);
+                }
+                b.bump(total + 1, k);
+                let header = make_header(kind("cellular-closure"), total, 0);
+                b.get(T).i64c(header as i64).store(0);
+                let trailer = T_DISTANCE.put(TAG_TRAILER, total as u64);
+                b.get(T).i64c(trailer as i64).store(8 * total as u64);
+                // Field j is at the suffix less 8j: the suffix is 8(total + 1)
+                // past the header.
+                let field = |j: usize| 8 * (total + 1 - j) as u64;
+                b.get(T).operand(k).store(field(CLOSURE_WORD));
+                for i in 0..c {
+                    b.get(T)
+                        .at((c - i) as u64)
+                        .load(0)
+                        .store(field(CLOSURE_FREE0 + i as usize));
+                }
+                b.sp_by(-c);
+                b.get(SP)
+                    .get(T)
+                    .op(0xad)
+                    .i64c(8 * (total as i64 + 1) + TAG_BLOBLET as i64)
+                    .op(0x7c)
                     .store(0)
                     .sp_by(1);
             }
@@ -1552,12 +1648,18 @@ mod tests {
     fn code_is_entered_only_where_it_runs_a_while() {
         let w = |n: &str| Value::fixnum(routine(n) as i64).raw();
         let x = |n: i64| Value::fixnum(n).raw();
+        // A routine of no operand the code leaves to the machine.
+        let left = ROUTINES[1..PRIMITIVES]
+            .iter()
+            .map(|(r, _)| *r)
+            .find(|r| !COMPILED.contains(r) && operands(r) == 0)
+            .expect("one");
         // slot 0; slot 0; int-add; then a cell the machine runs.
-        let short = [w("slot"), x(0), w("slot"), x(0), w("int-add"), w("cons")];
+        let short = [w("slot"), x(0), w("slot"), x(0), w("int-add"), w(left)];
         assert!(runs(&short).iter().all(|r| !r));
-        // slot 0; lit 1; int-add; slot 1; int-add; cons: from the first,
-        // five cells; from the fourth instruction, two.
-        let long = [w("slot"), x(0), w("lit"), x(1), w("int-add"), w("slot"), x(1), w("int-add"), w("cons")];
+        // slot 0; lit 1; int-add; slot 1; int-add; then that: from the
+        // first, five cells; from the fourth instruction, two.
+        let long = [w("slot"), x(0), w("lit"), x(1), w("int-add"), w("slot"), x(1), w("int-add"), w(left)];
         assert_eq!(runs(&long), [true, false, true, false, false, false, false, false, false]);
         // A return, a call, or a word's cell is worth entering for: it goes
         // on in compiled code.
@@ -1566,8 +1668,11 @@ mod tests {
         let call = [w("slot"), x(0), w("tailcall"), x(1)];
         assert_eq!(runs(&call), [true, false, true, false]);
         assert_eq!(runs(&[REF, w("exit")]), [true, true]);
-        // A tail call of too many values is the machine's.
+        // A tail call of too many values is the machine's, and so is a
+        // closure of too many.
         assert!(!does(&[w("tailcall"), x(MAX_TAIL_ARGS + 1)], WORD_CELL0));
+        assert!(does(&[w("closure"), REF, x(MAX_FREE)], WORD_CELL0));
+        assert!(!does(&[w("closure"), REF, x(MAX_FREE + 1)], WORD_CELL0));
         // A branch is worth entering for: a loop.
         let back = [w("slot"), x(0), w("branch"), x(-4)];
         assert_eq!(runs(&back), [true, false, true, false]);

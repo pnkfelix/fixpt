@@ -12354,15 +12354,15 @@ code made at run time, likely; to be found with `rr`.
 ## 364. FX-26 in a web page: what is left (the user's, 2026-12-17)
 
 What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
-- **Allocation in `fx-cells-wasmjit`'s code.** Its code runs calls and
-  returns now (`DONE.md`, 2026-12-18), but it stops at each `cons` and
-  `closure`. So list programs gain about 2.2×, against 3× to 4× for the
-  call-heavy ones. A bump allocation in code, with the machine's
-  collection as the slow way, needs a safepoint in the code. After that,
-  register code compiled to WebAssembly, its registers as locals.
-  `docs/web.md`, "Compiled code", "Next".
+- **Allocation in a region in `fx-cells-wasmjit`'s code.** Its code runs
+  calls, returns, `cons` and `closure` now (`DONE.md`, 2026-12-18), but it
+  stops at a region's allocation, a runtime primitive. So
+  `lists-region.fx` gains 2.4×, against 4.7× for `lists.fx`. The native
+  machines' register code makes those inline, and the same would serve.
+  After that, register code compiled to WebAssembly, its registers as
+  locals. `docs/web.md`, "Compiled code", "Next".
 - **`fx-cells-wasmjit` the default on the web.** It is faster on every
-  benchmark, 1.25× to 10.7×. But a REPL's small form takes 1 to 3 ms
+  benchmark, 1.22× to 12×. But a REPL's small form takes 1 to 3 ms
   more, for the lookups where nothing is hot enough to compile, and it is
   new. It stays opt-in until it has run longer.
 - **The REPL's help as you type.** The command-line REPL underlines an

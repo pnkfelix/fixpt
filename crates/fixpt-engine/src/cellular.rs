@@ -165,6 +165,14 @@ pub struct JitFrame {
     pub links: u64,
     /// Why the code stopped: [`JIT_MISSED`], or 0, before a cell it leaves.
     pub why: u64,
+    /// Allocation, as machine code does it (`Heap::top_address`): where the
+    /// heap's top is (a `usize`, a word's number), how far code may take it
+    /// (`Heap::inline_limit`, short of where a safepoint would collect, so
+    /// that this machine collects where it always would), and where word 0
+    /// is (`Heap::words_address`).
+    pub top: u64,
+    pub alloc_limit: u64,
+    pub words: u64,
 }
 
 /// The code stopped at the start of a call or a return it ran, into a word
@@ -174,8 +182,8 @@ pub const JIT_MISSED: u64 = 1;
 /// A compiler of cells, which this machine asks about the word it is in,
 /// at the cell it is at, each time it enters a word, returns to one, takes
 /// a branch back, or has run a cell the compiled code left it; and then
-/// has run that code. Nothing the code runs allocates, so no collection
-/// happens while it runs.
+/// has run that code. The code allocates only short of where a safepoint
+/// would collect, so no collection happens while it runs.
 pub trait CellJit {
     /// Whether `word` has code that runs cell `k`.
     fn find(&self, heap: &mut Heap, word: Value, k: usize) -> Found;
@@ -903,6 +911,9 @@ impl Machine {
                 rs_base: base as u64,
                 links: 0,
                 why: 0,
+                top: heap.top_address() as usize as u64,
+                alloc_limit: heap.inline_limit() as u64,
+                words: heap.words_address() as usize as u64,
             };
             jit.run(code, &mut f);
             let (to, rs_to) = (f.len as usize, f.rs_len as usize);

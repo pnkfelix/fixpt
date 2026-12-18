@@ -4620,3 +4620,13 @@ change to that table cost more, for each instance that imported it.
 After 40,000 installs, each 10,000 took 16 s, against 40 ms. So the
 modules import `go` from one small module, which alone imports the
 table.
+
+Then, the same day, the code allocates: `cons`, and `closure` of up to
+16 free values (`docs/web.md`, "Allocation"). As the native machines'
+code does, it takes words from the heap's top short of its inline limit,
+where the machine's next safepoint would collect. Past it, the machine
+runs the cell and collects. So collections come where they always did,
+and the code needs no safepoint. `lists.fx` went from 2.29× to 4.71×,
+and `closures.fx` from 2.16× to 3.26×. All 403 programs gave the same
+events, every word compiled at its first entry. So did the benchmarks
+with a nursery of 1024 words, which collects all the time.
