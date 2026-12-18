@@ -1418,3 +1418,9 @@ Decided without asking:
     as the expander would build them). They test the definition-time check
     in Fixpt's checkers; the renaming expander they presuppose is the
     model's, measured there.
+236. **A choice among shapes is tried in order, as `syntax-rules` tries its
+    rules** (`alt`), and a sole `alt` parameter reads the whole use, one
+    alternative per rule; `(list-of P)` is only the last parameter, the
+    operands left (no ellipsis inside a pattern yet). An alternative's
+    binders are renamed only if it is taken: each attempt reads into a copy
+    of the worlds.

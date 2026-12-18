@@ -663,7 +663,7 @@
 (check-equal? (value-of `(seq (define step 10) ,inc-sr (inc 5))) 15)
 (check-equal? (value-of `(seq (define step 10) ,inc-sr (let ((step 1)) (inc step)))) 11)
 (check-regexp-match #rx"not defined where" (refused? `(seq ,inc-sr (define step 10) (inc 5))))
-(let-values ([(T t) (elaborate 'inc inc-sig '() '((_ a) (+ a step)))])
+(let-values ([(T t) (elaborate 'inc inc-sig '() '(((_ a) (+ a step))))])
   (check-equal? T '(all (s world) (-> ((code s) (has s step)) pure (code s)))))
 
 ;; Keywords.
@@ -696,3 +696,71 @@
                                    '((_ a x b) (Λ (a type) (λ ((x a)) b))))
                               ((inst (poly-λ a x x) int) 5)))
               5)
+
+;; ---- A choice among shapes, and lists of them (README.md, "Several
+;; shapes").
+
+;; Two rules of different binding structure: `(my-let1 x init body)` binds,
+;; `(my-let1 e)` does not.  The first alternative the use fits is taken.
+(define my-let1-sig
+  '(all (s world) (all (s1 world)
+     (-> ((alt (bind (binder val s s1) (code s) (code s1)) (plain (code s)))) pure (code s)))))
+(define (my-let1-with bind-arm)
+  `(define-syntax my-let1 ,my-let1-sig
+     (Λ (s world) (Λ (s1 world)
+       (λ ((a (alt (bind (binder val s s1) (code s) (code s1)) (plain (code s)))))
+         (alt-case a (code s) ((bind x i b) ,bind-arm) ((plain e) e)))))))
+(define my-let1 (my-let1-with '(c-let x i b)))
+(check-equal? (value-of `(seq ,my-let1 (my-let1 z 5 (+ z 1)))) 6)
+(check-equal? (value-of `(seq ,my-let1 (my-let1 7))) 7)
+(check-regexp-match #rx"fits none" (refused? `(seq ,my-let1 (my-let1 1 2))))
+;; An alternative's template is checked as any: the body outside its binder.
+(check-regexp-match #rx"does not check" (refused? `(seq ,(my-let1-with '(c-let x b i)) 0)))
+
+;; `cond`: any number of clauses, each a test or `else`, the keyword
+;; compared by binding.  `else` is tried first, as a rule before another.
+(define cond-clause '(alt (else (kw else) (code s)) (test (code s) (code s))))
+(define my-cond
+  `(define-syntax my-cond
+     (all (s world) (-> ((list-of ,cond-clause)) pure (code s)))
+     (Λ (s world)
+       (λ ((cs (list-of ,cond-clause)))
+         ((fix (go (-> ((list-of ,cond-clause)) pure (code s)))
+            (λ ((cs2 (list-of ,cond-clause)))
+              (list-case cs2 (code s) (c-lit 0)
+                ((c rest) (alt-case c (code s)
+                            ((else k e) e)
+                            ((test t e) (c-if t e (go rest))))))))
+          cs)))))
+(check-equal? (value-of `(seq ,my-cond (my-cond (#f 1) ((< 1 2) 2) (else 3)))) 2)
+(check-equal? (value-of `(seq ,my-cond (my-cond (#f 1) (else 3)))) 3)
+(check-equal? (value-of `(seq ,my-cond (my-cond))) 0)
+;; An `else` the use has bound is a test, here an `int` where a `bool` is
+;; wanted: the expansion does not check.
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,my-cond (let ((else 5)) (my-cond (#f 1) (else 3))))))
+
+;; `syntax-rules` of several rules: one alternative per rule, in order.
+(define (srs name sig rules [lits '()]) `(define-syntax ,name ,sig (syntax-rules ,lits ,@rules)))
+(define my-or-sig '(all (s world) (-> ((alt (zero) (one (code s)) (two (code s) (code s)))) pure (code s))))
+(define my-or-rules
+  (srs 'my-or my-or-sig '(((_) #f) ((_ e) e) ((_ e1 e2) (let ((t e1)) (if t t e2))))))
+(check-equal? (value-of `(seq ,my-or-rules (my-or))) #f)
+(check-equal? (value-of `(seq ,my-or-rules (my-or #t))) #t)
+(check-equal? (value-of `(seq ,my-or-rules (define t #t) (my-or #f t))) #t)
+;; A rule whose template adds a `bool`: an object type error, which
+;; Layer 2 does not see; refused where the expansion is checked.
+(check-regexp-match #rx"does not check|not the"
+                    (refused? `(seq ,(srs 'my-or my-or-sig
+                                          '(((_) #f) ((_ e) e) ((_ e1 e2) (let ((t e1)) (+ t e2)))))
+                                    (my-or #f #t))))
+;; As many rules as shapes.
+(check-regexp-match #rx"2 rules, and 3 shapes"
+                    (refused? `(seq ,(srs 'my-or my-or-sig '(((_) #f) ((_ e) e))) 0)))
+;; Rules of different binding structure, elaborated.
+(define my-let1-rules
+  (srs 'my-let1 my-let1-sig '(((_ x i b) (let ((x i)) b)) ((_ e) e))))
+(check-equal? (value-of `(seq ,my-let1-rules (my-let1 z 5 (+ z 1)))) 6)
+(check-equal? (value-of `(seq ,my-let1-rules (my-let1 7))) 7)
+(check-regexp-match #rx"does not check|not the"
+                    (refused? `(seq ,(srs 'my-let1 my-let1-sig '(((_ x i b) (let ((x b)) i)) ((_ e) e))) 0)))

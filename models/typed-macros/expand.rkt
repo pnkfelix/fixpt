@@ -68,6 +68,8 @@
           (unless (memq (tdesc-world alls ws d) reached) (fail "a description of a world no binder reaches"))]
          [`(has ,w ,_) (unless (memq w reached) (fail "a name for a world no binder reaches"))]
          [`(kw ,(? symbol?)) (void)]
+         ;; A choice among shapes, a list: read by the expander, part by part.
+         [`(,(or 'alt 'list-of) . ,_) (void)]
          [_ (unless (link-of P)
               (fail (format "a parameter ~s neither a binder, clauses nor code" P)))]))
      (match R
@@ -129,8 +131,8 @@
 (define (expand-seq forms env macros)
   (for/fold ([out '()] [env env] #:result (values (reverse out) env)) ([f forms])
     (match f
-      [`(define-syntax ,m ,T (syntax-rules ,lits ,rule))
-       (define-values (T2 t) (elaborate m T lits rule))
+      [`(define-syntax ,m ,T (syntax-rules ,lits . ,rules))
+       (define-values (T2 t) (elaborate m T lits rules))
        (define-macro! m T2 t macros env)
        (values out env)]
       [`(define-syntax ,m ,T ,t) (define-macro! m T t macros env) (values out env)]
@@ -172,73 +174,20 @@
   (define ws (for/list ([a alls] #:when (eq? (cdr a) 'world)) (car a)))
   ;; Evidence takes no operand: the expander gives the name as bound at the
   ;; definition.
-  (define n-ops (for/sum ([P Ps0]) (match P [`(has ,_ ,_) 0] [_ 1])))
-  (unless (= n-ops (length args))
-    (error 'expand "`~a` takes ~a operands, given ~a" m n-ops (length args)))
   (define Ps (for/list ([P Ps0] #:unless (match P [`(has ,_ ,_) #t] [_ #f])) P))
   (define (resolve x env) (cond [(assq x env) => cdr] [else x]))
   (define worlds (make-hasheq (list (cons (first ws) env) (cons 'empty '()))))
-  (define vals (make-vector (length Ps) #f))
-  ;; Binders and clauses, as their worlds are reached.
-  (let loop ([todo (for/list ([P Ps] [a args] [i (in-naturals)] #:when (link-of P))
-                     (list P a i))])
-    (unless (null? todo)
-      (define-values (ready rest)
-        (partition (λ (t) (andmap (λ (w) (hash-has-key? worlds w)) (car (link-of (first t)))))
-                   todo))
-      (when (null? ready) (error 'expand "`~a`: a binder no world reaches" m))
-      (for ([t ready])
-        (match-define (list P a i) t)
-        (define (name-of a)
-          (unless (symbol? a) (error 'expand "`~a`: ~s is where a name goes" m a))
-          (rename a))
-        (define (clauses-of a)
-          (match a
-            [`((,(? symbol? xs) ,es) ...) (map list xs es)]
-            [_ (error 'expand "`~a`: ~s is where clauses go" m a)]))
-        (match P
-          [`(binder ,_ ,w1 ,w2)
-           (define a2 (name-of a))
-           (hash-set! worlds w2 (cons (cons a a2) (hash-ref worlds w1)))
-           (vector-set! vals i `(bnd ,a2))]
-          ;; Each init in W0's names; the binders chained from W1.
-          [`(rib ,w0 ,w1 ,w2)
-           (define-values (env out)
-             (for/fold ([env (hash-ref worlds w1)] [out '()]) ([c (clauses-of a)])
-               (define x2 (name-of (first c)))
-               (values (cons (cons (first c) x2) env)
-                       (cons `((bnd ,x2) (quoted ,(expand (second c) (hash-ref worlds w0) macros)))
-                             out))))
-           (hash-set! worlds w2 env)
-           (vector-set! vals i `(rib-v ,@(reverse out)))]
-          ;; Each init in the names its clause starts with.
-          [`(tele ,w1 ,w2)
-           (define-values (env out)
-             (for/fold ([env (hash-ref worlds w1)] [out '()]) ([c (clauses-of a)])
-               (define x2 (name-of (first c)))
-               (values (cons (cons (first c) x2) env)
-                       (cons `((bnd ,x2) (quoted ,(expand (second c) env macros))) out))))
-           (hash-set! worlds w2 env)
-           (vector-set! vals i `(rib-v ,@(reverse out)))]))
-      (loop rest)))
-  ;; Code, each operand in its world's names.
-  (for ([P Ps] [a args] [i (in-naturals)])
-    (match P
-      ;; A keyword: the identifier, bound at the use as at the definition.
-      [`(kw ,k)
-       (unless (and (symbol? a) (eq? a k) (eq? (resolve a env) (resolve k def-env)))
-         (error 'expand "`~a`: ~s is where the keyword `~a` goes" m a k))
-       (vector-set! vals i 'unit)]
-      [`(code ,w) (vector-set! vals i (exp->code (expand a (hash-ref worlds w) macros)))]
-      [`(tcode ,w ,_ ,_) (vector-set! vals i (exp->code (expand a (hash-ref worlds w) macros)))]
-      [`(desc ,_ ,w) (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds w))))]
-      [`(tdesc ,d)
-       (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds (tdesc-world alls ws d)))))]
-      [_ (void)]))
+  (define rd (reader m alls ws env def-env macros resolve))
+  ;; A sole choice among shapes reads the whole use, as rules do.
+  (define vals
+    (with-handlers ([exn:no-match? (λ (x) (error 'expand "~a" (exn-message x)))])
+      (match Ps
+        [(list (and P `(alt . ,_))) (list (rd P args worlds #:whole #t))]
+        [_ (rd-parts rd Ps args worlds)])))
   ;; The world and description arguments are erased at run time.
   (define call
     `(,(for/fold ([f v]) ([a alls]) `(inst ,f ,(if (eq? (cdr a) 'world) 'empty 'int)))
-      ,@(let loop ([Ps0 Ps0] [vs (vector->list vals)])
+      ,@(let loop ([Ps0 Ps0] [vs vals])
           (match Ps0
             ['() '()]
             [(cons `(has ,_ ,x) rest) (cons `(bnd ,(resolve x def-env)) (loop rest vs))]
@@ -250,6 +199,94 @@
                         (take all (- (length all) (length env))))]
       [_ '()]))
   (values out exports))
+
+;; An operand that does not fit its shape.  Under a choice among shapes,
+;; the next alternative is tried.
+(struct exn:no-match exn:fail ())
+(define (no-match fmt . args)
+  (raise (exn:no-match (apply format fmt args) (current-continuation-marks))))
+
+;; Reading operands by their shapes.  `worlds` maps each world reached to
+;; its names, and grows as binders are read.
+(define (reader m alls ws env def-env macros resolve)
+  (define (name-of a)
+    (unless (symbol? a) (no-match "`~a`: ~s is where a name goes" m a))
+    (rename a))
+  (define (clauses-of a)
+    (match a
+      [`((,(? symbol? xs) ,es) ...) (map list xs es)]
+      [_ (no-match "`~a`: ~s is where clauses go" m a)]))
+  ;; One operand `a` of shape P.
+  (define (rd P a worlds #:whole [whole #f])
+    (match P
+      [`(binder ,_ ,w1 ,w2)
+       (define a2 (name-of a))
+       (hash-set! worlds w2 (cons (cons a a2) (hash-ref worlds w1)))
+       `(bnd ,a2)]
+      ;; Each init in W0's names; the binders chained from W1.
+      [`(rib ,w0 ,w1 ,w2)
+       (define-values (env2 out)
+         (for/fold ([env2 (hash-ref worlds w1)] [out '()]) ([c (clauses-of a)])
+           (define x2 (name-of (first c)))
+           (values (cons (cons (first c) x2) env2)
+                   (cons `((bnd ,x2) (quoted ,(expand (second c) (hash-ref worlds w0) macros))) out))))
+       (hash-set! worlds w2 env2)
+       `(rib-v ,@(reverse out))]
+      ;; Each init in the names its clause starts with.
+      [`(tele ,w1 ,w2)
+       (define-values (env2 out)
+         (for/fold ([env2 (hash-ref worlds w1)] [out '()]) ([c (clauses-of a)])
+           (define x2 (name-of (first c)))
+           (values (cons (cons (first c) x2) env2)
+                   (cons `((bnd ,x2) (quoted ,(expand (second c) env2 macros))) out))))
+       (hash-set! worlds w2 env2)
+       `(rib-v ,@(reverse out))]
+      ;; A keyword: the identifier, bound at the use as at the definition.
+      [`(kw ,k)
+       (unless (and (symbol? a) (eq? a k) (eq? (resolve a env) (resolve k def-env)))
+         (no-match "`~a`: ~s is where the keyword `~a` goes" m a k))
+       'unit]
+      [`(code ,w) (exp->code (expand a (hash-ref worlds w) macros))]
+      [`(tcode ,w ,_ ,_) (exp->code (expand a (hash-ref worlds w) macros))]
+      [`(desc ,_ ,w) `(quoted ,(expand-desc a (hash-ref worlds w)))]
+      [`(tdesc ,d) `(quoted ,(expand-desc a (hash-ref worlds (tdesc-world alls ws d))))]
+      ;; The first alternative the operand's parts fit; what it read is kept.
+      [`(alt . ,alts)
+       (define parts (if whole a (if (list? a) a (no-match "`~a`: ~s is where parts go" m a))))
+       (or (for/or ([alt alts])
+             (match-define `(,tag . ,Qs) alt)
+             (define w2 (hash-copy worlds))
+             (with-handlers ([exn:no-match? (λ (_) #f)])
+               (define vs (rd-parts rd Qs parts w2))
+               (for ([(k v) w2]) (hash-set! worlds k v))
+               `(alt-v ,tag ,@vs)))
+           (no-match "`~a`: ~s fits none of ~s" m parts (map car alts)))]))
+  rd)
+
+;; Operands of shapes Ps; a last `(list-of Q)` takes those left.  Binders
+;; and clauses first, as their worlds are reached; then the rest.
+(define (rd-parts rd Ps args worlds)
+  (define-values (fixed rest-P)
+    (match (and (pair? Ps) (last Ps))
+      [`(list-of ,Q) (values (drop-right Ps 1) Q)]
+      [_ (values Ps #f)]))
+  (unless (if rest-P (>= (length args) (length fixed)) (= (length args) (length fixed)))
+    (no-match "~a operands where ~a~a are taken" (length args) (length fixed) (if rest-P " or more" "")))
+  (define vals (make-vector (length fixed) #f))
+  (define (needs P) (match (link-of P) [(cons ws _) ws] [#f '()]))
+  (let loop ([todo (for/list ([P fixed] [a args] [i (in-naturals)] #:when (link-of P)) (list P a i))])
+    (unless (null? todo)
+      (define-values (ready later)
+        (partition (λ (t) (andmap (λ (w) (hash-has-key? worlds w)) (needs (first t)))) todo))
+      (when (null? ready) (no-match "a binder no world reaches"))
+      (for ([t ready]) (vector-set! vals (third t) (rd (first t) (second t) worlds)))
+      (loop later)))
+  (for ([P fixed] [a args] [i (in-naturals)] #:unless (link-of P))
+    (vector-set! vals i (rd P a worlds)))
+  (append (vector->list vals)
+          (if rest-P
+              (list `(list-v ,@(for/list ([a (drop args (length fixed))]) (rd rest-P a worlds))))
+              '())))
 
 ;; A description: its names, as the scope has renamed them.
 (define (expand-desc d env)
@@ -274,7 +311,9 @@
   (set! elab-count (add1 elab-count))
   (string->symbol (format "~a%~a" base elab-count)))
 
-(define (elaborate m T lits rule)
+;; Several rules: the signature's one parameter a choice among shapes, an
+;; alternative per rule, in order; the template an `alt-case`.
+(define (elaborate m T lits rules)
   (define (fail fmt . args)
     (error 'define-syntax "`~a`: ~a" m (apply format fmt args)))
   (define-values (alls body)
@@ -284,6 +323,32 @@
         [_ (values (reverse alls) T)])))
   (match-define `(-> ,Ps pure ,R) body)
   (define w0 (first (first alls)))
+  (define has (make-hasheq))
+  (define-values (params tmpl2)
+    (match* (Ps rules)
+      [(_ (list rule)) (elaborate-rule m w0 Ps lits rule has)]
+      [((list `(alt . ,alts)) _)
+       (unless (= (length alts) (length rules))
+         (fail "~a rules, and ~a shapes to choose among" (length rules) (length alts)))
+       (define arms
+         (for/list ([alt alts] [rule rules])
+           (define-values (ps b) (elaborate-rule m w0 (cdr alt) lits rule has))
+           `((,(car alt) ,@(map first ps)) ,b)))
+       (define args (elab-name 'args))
+       (values (list (list args (first Ps))) `(alt-case ,args ,R ,@arms))]
+      [(_ _) (fail "several rules need one parameter, a choice among shapes")]))
+  (define has-params (for/list ([(x h) has]) (list h `(has ,w0 ,x))))
+  (define Ps2 (append Ps (map second has-params)))
+  (define (wrap-alls B) (for/foldr ([B B]) ([a alls]) `(all ,a ,B)))
+  (define (wrap-Λs B) (for/foldr ([B B]) ([a alls]) `(Λ ,a ,B)))
+  (values (wrap-alls `(-> ,Ps2 pure ,R))
+          (wrap-Λs `(λ ,(append params has-params) ,tmpl2))))
+
+;; One rule against parameters Ps: its pattern variables, named by the
+;; parameters, and its template elaborated.
+(define (elaborate-rule m w0 Ps lits rule has)
+  (define (fail fmt . args)
+    (error 'define-syntax "`~a`: ~a" m (apply format fmt args)))
   (match-define `((,_ . ,pats) ,tmpl) rule)
   (unless (= (length pats) (length Ps))
     (fail "its pattern has ~a operands, its signature ~a" (length pats) (length Ps)))
@@ -298,7 +363,6 @@
         [_ (unless (symbol? p) (fail "~s: a pattern of one rule is names" p))
            (list p P)])))
   (define pvars (for/hasheq ([p params]) (values (first p) (second p))))
-  (define has (make-hasheq))
   (define (binder-type x tb) (or (hash-ref tb x #f) (match (hash-ref pvars x #f)
                                                       [(and P `(binder . ,_)) P] [_ #f])))
   (define (target P) (match P [`(binder ,_ ,_ ,w2) w2]))
@@ -381,13 +445,7 @@
        (match-define (list b w2) (el-form `(seq . ,rest) w1 tb))
        (list `(c-seq ,a ,b) w2)]
       [_ (list (el f cur tb) cur)]))
-  (define tmpl2 (el tmpl w0 (hash)))
-  (define has-params (for/list ([(x h) has]) (list h `(has ,w0 ,x))))
-  (define Ps2 (append Ps (map second has-params)))
-  (define (wrap-alls B) (for/foldr ([B B]) ([a alls]) `(all ,a ,B)))
-  (define (wrap-Λs B) (for/foldr ([B B]) ([a alls]) `(Λ ,a ,B)))
-  (values (wrap-alls `(-> ,Ps2 pure ,R))
-          (wrap-Λs `(λ ,(append params has-params) ,tmpl2))))
+  (values params (el tmpl w0 (hash))))
 
 ;; An operand made code a template can take apart: literals, `+`, `<`,
 ;; `if`, and a call of one argument; anything else is a leaf, opaque.

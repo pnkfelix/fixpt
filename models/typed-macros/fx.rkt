@@ -68,6 +68,12 @@
 ;;    and refuses a definition whose `x` is not defined there.  `(kw x)`
 ;;    takes an operand that must be `x` meaning what it meant there.
 ;;
+;; 9. A choice among shapes, and lists of them: `(alt (tag T ...) ...)` is
+;;    an operand read by the first alternative it fits (as `syntax-rules`
+;;    tries its rules), `(list-of T)` the operands left, each read as T.
+;;    `alt-case` and `list-case` take them apart.  Ordinary sums and lists:
+;;    nothing about worlds is learnt.
+;;
 ;; The same judgment, `types`, checks a transformer at its definition and
 ;; the program its uses expand to.
 
@@ -91,8 +97,11 @@
      (rib-case e T e ((x x x x) e))
      (code-case e T (pat e) ... (else e))
      (c-name e)
-     ;; run time only: a binder's name, an operand's code, clauses, a box
-     (bnd x) (quoted any) (rib-v any ...) (boxv e))
+     (alt-case e T ((variable x ...) e) ...)
+     (list-case e T e ((x x) e))
+     ;; run time only: a binder's name, an operand's code, clauses, a box,
+     ;; a shape chosen, a list
+     (bnd x) (quoted any) (rib-v any ...) (boxv e) (alt-v variable e ...) (list-v e ...))
   (n ::= integer)
   (b ::= boolean)
   (op ::= + <)
@@ -101,7 +110,8 @@
   (A ::= T W ρ E D)
   (T ::= int bool unit x (-> (T ...) E T) (all (x κ) T) (box ρ T)
      (code W) (form W W) (binder σ W W) (rib W W W) (tele W W) (desc σ W)
-     (tcode W D D) (tdesc D) (has W x) (kw variable))
+     (tcode W D D) (tdesc D) (has W x) (kw variable)
+     (alt (variable T ...) ...) (list-of T))
   ;; Descriptions at the type level: Layer 3's index.
   (D ::= int bool unit heap pure io (tvar W) (rvar W) (evar W)
      (box D D) (-> (D ...) D D) (dall W D) x)
@@ -143,8 +153,14 @@
   (and (not (check-duplicates all)) all))
 (define (unio . Us) (remove-duplicates (append* Us)))
 (define (minus U xs) (remq* xs U))
-;; A value whose binding is counted: a binder, or clauses of them.
-(define (affine? T) (and (pair? T) (memq (car T) '(binder rib tele)) #t))
+;; A value whose binding is counted: a binder, clauses of them, or a choice
+;; among shapes holding one.
+(define (affine? T)
+  (match T
+    [`(,(or 'binder 'rib 'tele) . ,_) #t]
+    [`(alt (,_ ,Ts ...) ...) (ormap (λ (Ts) (ormap affine? Ts)) Ts)]
+    [`(list-of ,T) (affine? T)]
+    [_ #f]))
 
 ;; W1 ⊆ W2: equal, empty, or by a chain of facts in Γ: a binder from W1 to
 ;; W2, or clauses (`rib` from W0 at W1 to W2: W0 ⊆ W1 ⊆ W2).
@@ -292,6 +308,12 @@
                 ((,w ,xb ,xc ,xr) ,(if (memq x (list w xb xc xr)) ec (subst ec x v))))]
     [`(define ,y ,e1) `(define ,y ,(subst e1 x v))]
     [`(seq . ,es) `(seq . ,(subst-seq es x v))]
+    [`(,(and q (or 'alt-case 'list-case)) ,e0 ,T . ,arms)
+     `(,q ,(subst e0 x v) ,(subst T x v)
+          ,@(for/list ([a arms])
+              (match a
+                [`(,(? list? p) ,b) `(,p ,(if (memq x (flatten p)) b (subst b x v)))]
+                [b (subst b x v)])))]
     [`(code-case ,e0 ,T . ,arms)
      `(code-case ,(subst e0 x v) ,(subst T x v)
                  ,@(for/list ([a arms])
@@ -324,6 +346,8 @@
           (eq? (desc-sort e) 'eff) (desc-in? Γ d w) (desc-in? Γ e w))]
     [`(tdesc ,d) (wf-desc? Γ d)]
     [`(has ,w ,(? symbol?)) (wf-world? Γ w)]
+    [`(alt (,(? symbol?) ,Ts ...) ...) (andmap (λ (Ts) (andmap (λ (t) (wf-type? Γ t)) Ts)) Ts)]
+    [`(list-of ,T) (wf-type? Γ T)]
     [`(kw ,(? symbol?)) #t]
     [`(binder (val ,d) ,a ,b)
      (and (wf-world? Γ a) (wf-world? Γ b) (wf-desc? Γ d) (eq? (desc-sort d) 'ty) (desc-in? Γ d a))]
@@ -503,6 +527,35 @@
   [(types Γ e (has W x) E () U)
    ------------------------------------------- c-name
    (types Γ (c-name e) (code W) E () ())]
+
+  ;; A choice among shapes taken apart: an arm for each alternative, its
+  ;; parts named.  Only one runs: the arms are siblings.
+  [(types Γ e_s (alt (variable_t T_p ...) ...) E_s () U_s)
+   (where #t ,(wf-type? (term Γ) (term T)))
+   (where #t ,(equal? (sort (map car (term ((variable_a x_v ...) ...))) symbol<?)
+                      (sort (term (variable_t ...)) symbol<?)))
+   (where ((Γ_a e_a) ...)
+          ,(for/list ([a (term (((variable_a x_v ...) e_b) ...))])
+             (match-define `((,tag . ,xs) ,b) a)
+             (define Ts (cdr (assq tag (term ((variable_t T_p ...) ...)))))
+             (unless (= (length xs) (length Ts)) (error 'alt-case "`~a` has ~a parts" tag (length Ts)))
+             (list (append (term Γ) (map (λ (x t) `(,x : ,t)) xs Ts)) b)))
+   (body Γ_a e_a T E_a U_a) ...
+   (where U ,(disj (term U_s)
+                   (apply unio '() (for/list ([u (term (U_a ...))] [xs (term ((x_v ...) ...))])
+                                     (minus u xs)))))
+   ------------------------------------------- alt-case
+   (types Γ (alt-case e_s T ((variable_a x_v ...) e_b) ...) T
+          ,(apply join-eff (term E_s) (term (E_a ...))) () U)]
+
+  ;; A list taken apart: empty, or a first and the rest.
+  [(types Γ e_s (list-of T_0) E_s () U_s)
+   (where #t ,(wf-type? (term Γ) (term T)))
+   (body Γ e_n T E_n U_n)
+   (body ,(append (term Γ) (term ((x_1 : T_0) (x_r : (list-of T_0))))) e_c T E_c U_c)
+   (where U ,(disj (term U_s) (unio (term U_n) (minus (term U_c) (term (x_1 x_r))))))
+   ------------------------------------------- list-case
+   (types Γ (list-case e_s T e_n ((x_1 x_r) e_c)) T ,(join-eff (term E_s) (term E_n) (term E_c)) () U)]
 
   ;; Code taken apart, to type T: each arm with what its constructor
   ;; teaches.  Only one runs, so they are siblings.
@@ -771,6 +824,14 @@
           ,(join-eff (term E_s) (term E_n) (term E_c)) () U)])
 
 (define-judgment-form FX
+  #:mode (body I I I O O)
+  #:contract (body Γ e T E U)
+  [(types Γ e T_e E () U)
+   (where #t ,(sub? (term Γ) (term T_e) (term T)))
+   ------------------------------------------- body
+   (body Γ e T E U)])
+
+(define-judgment-form FX
   #:mode (arm I I I I O O)
   #:contract (arm Γ T T any E U)
   [(where (Γ_a T_a e) ,(arm-env (term Γ) (term T_s) (term T) (term any_arm)))
@@ -858,6 +919,7 @@
 
 (define-extended-language FX-run FX
   (v ::= n b unit (λ ((x T) ...) e) (Λ (x κ) e) (bnd x) cv dv (boxv v)
+     (alt-v variable v ...) (list-v v ...)
      (rib-v ((bnd x) (quoted any)) ...))
   (cv ::= (c-lit n) (c-lit b) (c-ref (bnd x)) (c-name (bnd x)) (c-let (bnd x) cv cv) (c-app cv ...)
       (c-if cv cv cv) (c-op op cv cv) (c-define (bnd x) cv) (c-seq cv cv)
@@ -877,7 +939,8 @@
      (c-inst C e) (c-inst v C)
      (d-ref C) (d-box C e) (d-box v C) (d-arrow C e e) (d-arrow v C e) (d-arrow v v C)
      (rib-case C T e ((x x x x) e))
-     (code-case C T any ...) (c-name C)))
+     (code-case C T any ...) (c-name C)
+     (alt-case C T any ...) (list-case C T e any)))
 
 (define name-count 0)
 (define (fresh-name base)
@@ -915,6 +978,15 @@
         fresh)
    (--> (in-hole C (code-case v T any ...)) (in-hole C ,(code-case-step (term v) (term (any ...))))
         code-case)
+   (--> (in-hole C (alt-case (alt-v variable_t v ...) T any ...))
+        (in-hole C ,(match (assq (term variable_t) (map (λ (a) (cons (car (car a)) a)) (term (any ...))))
+                      [(cons _ `((,_ . ,xs) ,b))
+                       (for/fold ([b b]) ([x xs] [v (term (v ...))]) (subst b x v))]))
+        alt-case)
+   (--> (in-hole C (list-case (list-v) T e_n any)) (in-hole C e_n) list-nil)
+   (--> (in-hole C (list-case (list-v v_1 v ...) T e_n ((x_1 x_r) e_c)))
+        (in-hole C ,(subst (subst (term e_c) (term x_1) (term v_1)) (term x_r) (term (list-v v ...))))
+        list-cons)
    (--> (in-hole C (rib-case (rib-v) T e_n any)) (in-hole C e_n) rib-nil)
    (--> (in-hole C (rib-case (rib-v (v_b v_c) any_r ...) T e_n ((x_w x_b x_c x_r) e_c)))
         (in-hole C ,(for/fold ([e (term e_c)])

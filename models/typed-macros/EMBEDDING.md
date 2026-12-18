@@ -408,6 +408,39 @@ used twice under α-variant names: every well-scoped output was α-equivalent to
 150 of 150. That includes 81 templates the checker refuses: the renaming
 alone stops capture. The check's remaining job is well-formedness.
 
+**Why the renaming gives α-respect: a sketch.** Take two uses that are
+α-equivalent by the signature's binding structure.
+1. The expander maps the use's binders one to one onto fresh names, and
+   resolves each reference in an operand by the signature's shape. So the
+   transformer is given the same values in both, up to a bijection π on
+   those fresh names. The alternative a choice among shapes takes is
+   decided by the number of operands, by which places hold identifiers,
+   and by keywords compared by binding. None of these changes under
+   α-renaming.
+2. The transformer is pure, but for `gensym`, whose choices are fresh
+   names too. Its only operation on names is equality, which π preserves.
+   So its output for the second use is π applied to its output for the
+   first, up to the fresh names `gensym` chose.
+3. Every other name in the output is the same in both. A name of the
+   definition site is resolved the same way, and outer names were renamed
+   by the enclosing expansion.
+
+So the outputs differ by a renaming of fresh names, and are α-equivalent
+wherever they are well-formed.
+
+The assumption that matters is step 2: **a template may observe a name by
+equality and no other way.** That is a property of what the library's
+binder type exports, not of the type system. In FX-26 it would fail if a
+binder could reach:
+- `symbol->string`, or printing;
+- `symbol-hash`, or anything that orders by it, such as a table keyed by
+  binders and walked in order;
+- `data->bytes`.
+
+Checking that is the library's obligation when it is written; a model
+cannot. The random measurement above only confirms that the model was
+built to this argument.
+
 **The model is looser than their checker.** Their rule T-PBody wants a
 body under exactly its declared pattern binders, in order. Their shadow
 restriction (§4.1, the aliasing of `(K x x)`) forbids naming a pattern

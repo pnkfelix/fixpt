@@ -12,7 +12,7 @@ This model is that prototype. Nothing in Fixpt depends on it.
 ## Running it
 
 ```
-raco test models/typed-macros/examples.rkt     # the request's programs, 103 checks
+raco test models/typed-macros/examples.rkt     # the request's programs, 119 checks
 racket models/typed-macros/random.rkt 6000     # random templates against the claims
 racket models/typed-macros/random-sr.rkt 3000  # random `syntax-rules` templates
 racket models/typed-macros/examples26.rkt      # the library declared in μFX-26: the matrix
@@ -151,6 +151,21 @@ that must be the identifier `x`, meaning at the use what it meant at the
 definition (both unbound, or the same binding); an `else` bound by a
 `let` at the use is not the keyword.
 
+**Several shapes.** `(alt (tag P …) …)` is an operand read by the first
+alternative it fits, as `syntax-rules` tries its rules in order:
+- an alternative fits when the number of operands is right, each name
+  place holds an identifier, each keyword is the keyword (by binding), and
+  its nested parts fit;
+- what binders it reads are renamed as any;
+- `(alt-case e T ((tag x …) e) …)` takes it apart, and its arms are
+  siblings.
+
+A sole `alt` parameter reads the whole use, so each alternative is a
+rule. `(list-of P)`, last among the parameters, takes the operands left,
+each read as `P`, and `list-case` takes it apart. These are ordinary sums
+and lists; nothing about worlds is learnt from them. FX-26 has sums and
+lists, so their embedding needs nothing new (not run in μFX-26).
+
 **`syntax-rules`.** `(define-syntax m SIG (syntax-rules (lit …) ((_ pat …)
 template)))` is elaborated into a transformer over code, and checked by
 the one judgment. This is the request's bridge items 3 (quotation) and 4
@@ -166,8 +181,9 @@ pattern variable is. The template's syntax becomes constructors:
 
 The elaborator (`elaborate` in `expand.rkt`) is not trusted: what it makes
 is checked as every transformer is. A mistake in it can only refuse a
-macro or make one that is checked; it cannot make an unsound one. One
-rule, without ellipses, for now.
+macro or make one that is checked; it cannot make an unsound one. Several
+rules are elaborated against a sole `alt` parameter, one alternative per
+rule, into an `alt-case`. Ellipses are not done.
 
 The one judgment, `types`, checks a transformer at its definition and the
 program its uses expand to.
@@ -336,6 +352,13 @@ The examples (`examples.rkt`) are the request's targets 1–3:
   `(has s step)`), `my-if`'s keywords, `with-region`, `scratch` typed and
   its escape refused, `poly-λ`. Each is the same template as above,
   written as a pattern and a template, and refused or accepted the same.
+- Several shapes: `my-let1` of two rules, one binding and one not, takes
+  the alternative each use fits, and a use that fits none is refused.
+  `my-cond` takes any number of clauses, each a test or `else`, the
+  keyword compared by binding: an `else` the use has bound is a test.
+  `my-or` of three rules, written as `syntax-rules`. Its rules are
+  elaborated one to an alternative, and a count of rules that is not the
+  count of shapes is refused.
 - Definition site: `inc` adds `step` as defined where `inc` is, and a
   use's `let`-bound `step` does not capture it; defined before `step`,
   it is refused; with no evidence, it cannot name `step` at all. `my-if`
@@ -430,10 +453,10 @@ after it.
    operands.
 3. Datum transformers given an environment `(env w)`. Hygiene by
    parametricity; only a parse failure is left for the use.
-4. Done: `syntax-rules` of one rule, elaborated. Not done: several rules
-   (a choice among shapes, which needs sums of shapes as operands, as
-   `cond`'s `else` does); ellipses, which over a clause list would
-   elaborate to the recursion `my-let` is (`fix` and `rib-case`); `many`;
+4. Done: `syntax-rules` of one rule or several, elaborated; `cond`'s
+   `else`, by a choice among shapes in a list. Not done: ellipses, which
+   over a clause list would elaborate to the recursion `my-let` is (`fix`
+   and `rib-case`), and over a `list-of` to `my-cond`'s; `many`;
    messages.
 5. Layer 3, begun: typed code built, and taken apart for a few
    constructors. Not done: taking binding forms apart (`GADTS.md`,
