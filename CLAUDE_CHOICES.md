@@ -1513,3 +1513,13 @@ Decided without asking:
     it says to the Rust one's, not the sets equal. The Rust elaborator
     writes syntax as the FX-26 `show-syn` does (names unescaped), so that
     `'#u` is the unit, not the symbol `|#u|`.
+246. **Own binders (step 2b)**: a sort of their own, `m-own`, so that
+    weakening is a matter of types: only an own binder's world lies above
+    its parent. A two-pass elaboration finds their names (one symbol
+    bound twice in a template is "not yet", as is a reference outside
+    its binding). Where something other than code would need weakening,
+    or an own world would reach the clause's type, the clause is "not
+    elaborated" rather than refused wrongly. A list's head is read from
+    its first pair in both front ends (Rust's `head_sym` gave none for a
+    dotted use, `(and-then e2 . rest)`, and elaborated it as an
+    application).

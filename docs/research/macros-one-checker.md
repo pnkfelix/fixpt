@@ -402,3 +402,32 @@ one an expansion defines, of a definition refused, or of a second
 instance of a file's macro; each it says, the Rust one says alike. To
 close the gap, the elaborator would move below the expander's clause
 check, the library made once for it from above.
+
+## Step 2b: a template's own binders
+
+The user's "Go ahead", 2026-12-18. A template's own binder is made by
+`m-fresh`, rank 2 (`macros-library-prelude.fx`): a world `fN` of its own,
+its binder an `m-own`, a sort of its own. Only an `m-own` weakens
+(`m-weaken`): code of the world before it placed under it. A use's
+binders are `m-binder`s, which never weaken, so a template placing code
+under a use's binder its signature does not put it under is still
+refused, decision A kept by the types themselves. An own binder stands
+where a form takes a binder through `m-own-binder`; a clause that makes
+one says `(maxeff gensym spin)`.
+
+By hand first: `my-or`'s `(let ((t a)) (if t t b))`, elaborated with `b`
+weakened, checks and runs to `(let ((tt x)) (if tt tt y))`; with `b` not
+weakened it is refused, `argument 3 is a (m-code w0), where a (m-code
+f0) is expected`, Herman's verdict on a template that places `b` under
+`t` unsaid.
+
+The elaborator finds a template's own binders in a first pass, then
+elaborates with them known: a reference is code of its own world, and
+code (an expression part, an identifier, a reference to a use's binder)
+placed under own binders is weakened through each.
+
+**Measured**: 128 macros agree (110 before), the same 20 disagreements,
+none refused that Herman accepts, 168 not elaborated. Not yet: a part not
+code under an own binder (3; families need weakenings of their own), an
+own binder in what a use defines (a defining macro's hidden name), a
+description's own binders, an own binder bound twice.

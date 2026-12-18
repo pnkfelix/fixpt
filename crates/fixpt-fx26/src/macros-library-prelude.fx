@@ -19,3 +19,19 @@
 ;; An identifier part (Herman's `id`) where an expression is wanted: a reference.
 (define* m-ident-code (poly ((w type)) (subr pure ((m-ident w)) (m-code w)))
   (plambda ((w type)) (lambda (i) ((proj up-m-code w) ((proj down-m-ident w) i)))))
+;; A template's own binder, from world `a` to `b`: the world after it is the template's own, which
+;; alone lies above the one before it (decision A): code of `a` may be placed in `b` (`m-weaken`).
+;; A use's binder is an `m-binder`, and has no weakening.
+(define-generative (m-own (a type) (b type)) symbol #:seal up-m-own #:unseal down-m-own)
+;; An own binder made new, at world `s`: its world, rank 2, none but the template's.
+(define* m-fresh
+  (poly ((s type) (t type))
+    (subr (maxeff (read @globals) gensym spin)
+          ((poly ((w type)) (subr (maxeff (read @globals) gensym spin) ((m-own s w)) t)))
+          t))
+  (plambda ((s type) (t type))
+    (lambda (k) ((proj k s) ((proj up-m-own s s) (gensym "t" 't))))))
+(define* m-own-binder (poly ((a type) (b type)) (subr pure ((m-own a b)) (m-binder a b)))
+  (plambda ((a type) (b type)) (lambda (x) ((proj up-m-binder a b) ((proj down-m-own a b) x)))))
+(define* m-weaken (poly ((a type) (b type)) (subr pure ((m-own a b) (m-code a)) (m-code b)))
+  (plambda ((a type) (b type)) (lambda (x c) ((proj up-m-code b) ((proj down-m-code a) c)))))
