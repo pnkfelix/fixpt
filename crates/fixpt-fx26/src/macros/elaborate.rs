@@ -95,6 +95,24 @@ impl<'a> Lib<'a> {
     }
 }
 
+/// Syntax `s` written as the FX-26 expander's `show-syn` writes it: names
+/// as they are, lists with their tails.
+fn shown(s: Syn, interner: &Interner) -> String {
+    match s.shape() {
+        Shape::Symbol(n) => interner.name(n).to_string(),
+        Shape::List | Shape::Dotted => {
+            let (items, tail) = s.parts().expect("a list");
+            let mut out: Vec<String> = items.map(|x| shown(x, interner)).collect();
+            if let Some(t) = tail {
+                out.push(".".into());
+                out.push(shown(t, interner));
+            }
+            format!("({})", out.join(" "))
+        }
+        _ => s.written(interner),
+    }
+}
+
 fn base(n: &str) -> String {
     n.split('/').next().unwrap_or(n).to_string()
 }
@@ -225,14 +243,14 @@ impl Elab<'_, '_> {
                 Err(format!("a use of a macro, `{}`: not yet", self.interner.name(s.head_sym().expect("a head"))))
             }
             Ty::Sort(h, ws) if h == "desc" => match s.shape() {
-                Shape::Symbol(_) => Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(s.written(self.interner))])),
+                Shape::Symbol(_) => Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(shown(s, self.interner))])),
                 _ if self.mentions_param(s) => Err("a description with parts: not yet".into()),
-                _ => Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(s.written(self.interner))])),
+                _ => Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(shown(s, self.interner))])),
             },
             Ty::Sort(h, _) if h == "binder" || h == "dbinder" => Err("a template's own binder: not yet".into()),
             Ty::Sort(h, _) => Err(format!("a part of sort `{h}` written: not yet")),
             Ty::Fam(f, ws) => self.member(s, f, ws),
-            Ty::Datum => Ok(Term::Quote(s.written(self.interner))),
+            Ty::Datum => Ok(Term::Quote(shown(s, self.interner))),
             Ty::Other(t) => Err(format!("a part of type `{t}`: not yet")),
         }
     }
@@ -278,7 +296,7 @@ impl Elab<'_, '_> {
     /// An expression the template writes, code of `w`.
     fn code(&mut self, s: Syn, w: &W) -> Result<Term, String> {
         match s.shape() {
-            Shape::Symbol(_) | Shape::Atom | Shape::Keyword(_) => Ok(Term::App("m-free".into(), vec![w.clone()], vec![Term::Quote(s.written(self.interner))])),
+            Shape::Symbol(_) | Shape::Atom | Shape::Keyword(_) => Ok(Term::App("m-free".into(), vec![w.clone()], vec![Term::Quote(shown(s, self.interner))])),
             Shape::List | Shape::Dotted => {
                 let want = Ty::Sort("code".into(), vec![w.clone()]);
                 let head = s.head_sym().map(|h| self.interner.name(h).to_string());
@@ -317,7 +335,7 @@ impl Elab<'_, '_> {
                 let (_, operands) = s.split().expect("a list");
                 self.apply_first(&is, operands, &Ty::Sort("form".into(), ws.to_vec()), "a definition")
             }
-            None => Err(format!("`{}` where a definition is wanted: not yet", s.written(self.interner))),
+            None => Err(format!("`{}` where a definition is wanted: not yet", shown(s, self.interner))),
         }
     }
 
@@ -349,7 +367,7 @@ impl Elab<'_, '_> {
             }
             return Ok(Term::App(self.lib.ctor(i), fresh, args));
         }
-        Err(format!("{what} the kernel's signatures do not fit: `{}`", s.written(self.interner)))
+        Err(format!("{what} the kernel's signatures do not fit: `{}`", shown(s, self.interner)))
     }
 
     /// Whether `s` has the structure of signature `t`: its pairs, `()` and

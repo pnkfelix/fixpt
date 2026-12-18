@@ -335,10 +335,10 @@ same text, character for character, and it checks with both checkers
 66 constructors, 7 sorts, 12 families, 164 lines. A world is an FX-26
 `type` parameter, as in the probes.
 
-## Step 2b: templates elaborated (Rust front end first)
+## Step 2b: templates elaborated
 
-`macros/elaborate.rs`, on the `elaborate` branch until the FX-26 front end
-has its twin. A template is matched against the library's constructors'
+`macros/elaborate.rs`, and its FX-26 twin `macros-elaborate.fx`, which
+says the same text (`tests/macros_both.rs`). A template is matched against the library's constructors'
 signatures by its structure, each part elaborated at its parameter's
 type; worlds are proposed by unification and written out with `proj`
 (FX-26 infers no world only a result has). The proposal decides nothing:
@@ -392,3 +392,13 @@ either way, α-renaming either binder keeps it), so accepting the nesting
 opens no capture. A use repeating a name where a rib is declared misuses
 the macro; refusing it there (a rib-making form refusing a repeated
 binder) is a question of the language, raised, not decided.
+
+**Where each front end elaborates.** The Rust one elaborates each clause
+as it checks it, the FX-26 one each clause of a macro once it is defined,
+where the parser runs the macro's templates' checks (`macros-elaborate.fx`
+sits above the expander and the library; the clause check is below them).
+So the FX-26 one says no elaboration of a macro defined in a `module`, of
+one an expansion defines, of a definition refused, or of a second
+instance of a file's macro; each it says, the Rust one says alike. To
+close the gap, the elaborator would move below the expander's clause
+check, the library made once for it from above.

@@ -513,6 +513,7 @@ pub const MACROS_WORLDS: &str = include_str!("macros-worlds.fx");
 /// The library's constructors that no signature gives (step 2b), put after
 /// what both front ends write of it.
 pub const MACROS_LIBRARY_PRELUDE: &str = include_str!("macros-library-prelude.fx");
+pub const MACROS_ELABORATE: &str = include_str!("macros-elaborate.fx");
 pub const MACROS_NODES: &str = include_str!("macros-nodes.fx");
 
 /// The expander's aligning of syntax with syntax types (`macros.rs`'s
@@ -878,7 +879,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 240] = [
+pub const FRONT_END_MODULES: [(&str, &str); 241] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -965,6 +966,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 240] = [
     ("macros-contracts.fx", MACROS_CONTRACTS),
     ("macros.fx", MACROS),
     ("macros-templates.fx", MACROS_TEMPLATES),
+    ("macros-elaborate.fx", MACROS_ELABORATE),
     ("macros-fresh.fx", MACROS_FRESH),
     ("macros-modules.fx", MACROS_MODULES),
     ("macros-imports.fx", MACROS_IMPORTS),

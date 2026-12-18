@@ -2,11 +2,11 @@
 ;;; `module_syntax_defined`, `modules_syntax_nested`; `TODO.md` §341, 5, C), defined by the
 ;;; expander (`macros.fx`), each meaning in the module's items what it means there, and where the
 ;;; module is opened what it means through the path a use came by. Loaded by `macros-imports.fx`;
-;;; loads `macros-templates.fx`, and gives it on (`templates-module`), so that the parser's
-;;; instances of the expander's parts are one.
+;;; loads `macros-elaborate.fx`, which loads `macros-templates.fx`, and gives it on
+;;; (`templates-module`), so that the parser's instances of the expander's parts are one.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
-(define templates-module ((proj (load-module "fx26:macros-templates.fx") rs re rm rc rp)))
+(define templates-module ((proj (load-module "fx26:macros-elaborate.fx") rs re rm rc rp)))
 (define macros-module (with templates-module macros-module))
 (import macros-module atom define-macro defined fail-at head-name internal-of len macro-of macro?
         mk-list mk-symbol nth proper syn-end syn-start syn-symbol syn-symbol? marks syntax-names

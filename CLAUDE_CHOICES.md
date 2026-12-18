@@ -1502,3 +1502,14 @@ Decided without asking:
     rigid; a signature saying only `defn` has its result proposed. Until
     the FX-26 twin elaborates, `macros_both.rs` compares the `worlds:`
     lines alone.
+245. **The FX-26 elaborator (`macros-elaborate.fx`)** sits above
+    `macros-templates.fx`, where both the library and `pattern-vars` are
+    in reach, and wraps the parser's `template-checks`: each clause
+    translated waits (`macros-worlds.fx`'s `w-pending`) until its macro is
+    defined, and is said then; a refused definition (`define-macro`'s
+    `undo`) and a new program (`macros-at!`) clear what waits. So it says
+    fewer elaborations than the Rust one (not of a `module`'s macros, an
+    expansion's, a refused definition's), and `macros_both.rs` holds each
+    it says to the Rust one's, not the sets equal. The Rust elaborator
+    writes syntax as the FX-26 `show-syn` does (names unescaped), so that
+    `'#u` is the unit, not the symbol `|#u|`.

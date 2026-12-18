@@ -21,7 +21,7 @@
 (define align-module (with files-module align-module))
 (define nodes-module (with align-module nodes-module))
 (define worlds-module (with align-module worlds-module))
-(import worlds-module worlds-report!)
+(import worlds-module worlds-report! worlds-begin!)
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
         use-bound with-kernel-heads? given-places given-on given-around kernel-heads-fixed
         module-internal module-macro-names use-given opened-by openings opened-around
@@ -96,8 +96,8 @@
                        (pv (pattern-vars fail sig pattern defn lits)) (ps (extract pv 1))
                        ;; One checker for macros, step 2a: `ps` as FX-26 types over worlds.
                        (root (if (syn-symbol? pattern) (list (syn-symbol pattern)) nil))
-                       (u (worlds-report! name ps defn (extract pv 2) root))
                        (template (nth two 1))
+                       (u (worlds-report! name ps defn (extract pv 2) root template))
                        (acts (template-actions fail ps template defn (extract pv 2) file)))
                   (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)
                          (clause-def-env fail c ps poly file) (marks-of lits)
@@ -357,7 +357,7 @@
   (lambda (fail form file)
     (let* ((before (get defined))
            (undo (lambda ((m string) (a int) (b int))
-                   (begin (set defined before) (fail m a b)))))
+                   (begin (set defined before) (worlds-begin!) (fail m a b)))))
       (cond ((alias-form? form) (alias-defined! fail form))
             ((not (null? (trailmark-form form))) (define-trailmark fail form))
             ((not (null? (syntax-type-form form))) (define-syntax-type fail form))
@@ -506,7 +506,7 @@
   (lambda (s)
     (let ((at (state-at s (get by-state))))
       (begin
-        (set with-uses nil)
+        (set with-uses nil) (worlds-begin!)
         (if (null? at)
             (begin (set defined nil) (set loads nil) (set globals nil) (seen! nil)
                    (set marks nil) (phase1-state! (tuple nil nil)))

@@ -99,24 +99,28 @@ fn agree_seen(dir: &str, prefix: &str, made: fn(&str) -> String, seen: fn(&str) 
 /// One checker for macros, step 2a (`docs/research/macros-one-checker.md`):
 /// both front ends say each `syntax-rules` clause's pattern variables as
 /// FX-26 types over worlds alike, character for character (`macros/worlds.rs`,
-/// `macros-worlds.fx`), on every program the tests above read: the same
-/// reports, or, where a program is refused, the same of each macro both
-/// reported (each front end may have checked more or fewer macros first).
+/// `macros-worlds.fx`), and each clause's template elaborated alike
+/// (`macros/elaborate.rs`, `macros-elaborate.fx`), on every program the
+/// tests above read: the same reports, or, where a program is refused, the
+/// same of each macro both reported (each front end may have checked more
+/// or fewer macros first).
 #[test]
 fn both_expanders_say_worlds_alike() {
     let dir = env!("CARGO_MANIFEST_DIR");
     let mut wrong = Vec::new();
     let mut said = 0;
+    let mut elaborations = 0;
     for (d, prefix) in [("tests/programs/macros", ""), ("tests/programs/procedural", ""), ("../fixpt-cli/tests/programs/import-with-syntax", "main")] {
-        said += worlds_alike(&format!("{dir}/{d}"), prefix, &mut wrong);
+        said += worlds_alike(&format!("{dir}/{d}"), prefix, &mut wrong, &mut elaborations);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(said > 100, "only {said} clauses reported");
+    assert!(elaborations > 150, "only {elaborations} clauses elaborated");
 }
 
 /// [`both_expanders_say_worlds_alike`] in `dir`, programs whose names start
 /// with `prefix`: where they differ, onto `wrong`. How many reports there were.
-fn worlds_alike(dir: &str, prefix: &str, wrong: &mut Vec<String>) -> usize {
+fn worlds_alike(dir: &str, prefix: &str, wrong: &mut Vec<String>, elaborations: &mut usize) -> usize {
     use fixpt_runtime::syscall::worlds_collect;
     let mut names: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(prefix)).collect();
     names.sort();
@@ -129,10 +133,7 @@ fn worlds_alike(dir: &str, prefix: &str, wrong: &mut Vec<String>) -> usize {
         fixpt_fx26::syn::set_load_base(path.parent().map(|d| d.to_path_buf()));
         // Each front end's reports, each clause's once (the Rust expander
         // checks a clause twice).
-        // The elaborated templates (step 2b, `elaborated: …`) are compared
-        // once both front ends elaborate; the FX-26 one does not yet.
         let seen = |mut v: Vec<String>| {
-            v.retain(|l| l.starts_with("worlds: "));
             v.sort();
             v.dedup();
             v
@@ -146,9 +147,25 @@ fn worlds_alike(dir: &str, prefix: &str, wrong: &mut Vec<String>) -> usize {
         let rust = seen(worlds_collect(true));
         let refused = refused | !matches!(s.check_with_own_checker(&text), Ok(Ok(_)));
         let fx26 = seen(worlds_collect(false));
-        said += rust.len();
-        // A report's macro, `worlds: `m`: …`.
-        let macro_of = |x: &String| x.split('`').nth(1).unwrap_or("").to_string();
+        said += rust.iter().filter(|x| x.starts_with("worlds: ")).count();
+        // A report's kind and macro, `worlds: `m`: …`, `elaborated: `m`: …`:
+        // the FX-26 front end elaborates a macro's clauses once it is
+        // defined, the Rust one as it checks each.
+        let macro_of = |x: &String| format!("{}{}", x.split(':').next().unwrap_or(""), x.split('`').nth(1).unwrap_or(""));
+        // Each elaboration the FX-26 front end says, the Rust one says too:
+        // the FX-26 one says those of the macros whose templates' checks the
+        // parser runs (top-level, defined), the Rust one each it checks (in
+        // a `module`, made by an expansion, refused, each instance of a
+        // file's).
+        let elaborated = |x: &String| x.starts_with("elaborated: ");
+        *elaborations += fx26.iter().filter(|x| elaborated(x)).count();
+        // Of a program refused, of the macros both checked.
+        let unsaid: Vec<&String> = fx26.iter().filter(|x| elaborated(x) && !rust.contains(x) && (!refused || rust.iter().any(|y| macro_of(x) == macro_of(y)))).collect();
+        if !unsaid.is_empty() {
+            wrong.push(format!("{name}: elaborated by the FX-26 front end alone: {unsaid:?}"));
+        }
+        let rust: Vec<String> = rust.into_iter().filter(|x| !elaborated(x)).collect();
+        let fx26: Vec<String> = fx26.into_iter().filter(|x| !elaborated(x)).collect();
         let (rust, fx26) = if refused {
             let both = |a: &Vec<String>, b: &Vec<String>| a.iter().filter(|x| b.iter().any(|y| macro_of(x) == macro_of(y))).cloned().collect::<Vec<_>>();
             (both(&rust, &fx26), both(&fx26, &rust))

@@ -11,6 +11,9 @@
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 (define nodes-module ((proj (load-module "fx26:macros-nodes.fx") rs re rm rc rp)))
 (define types-module (with nodes-module types-module))
+(define parser-module (with types-module parser-module))
+(define reader-types (with parser-module reader-types))
+(import reader-types (type syn))
 (import types-module leaf-name s-expr s-bvar s-id s-data s-type s-label s-nil s-leaf s-literal
         s-pair s-import s-export s-mark s-mu s-var s-many s-union s-typed s-lambda s-defn s-dvar
         s-kind s-item s-rules atm-var atm-rib-of atm-lit (type sty stys atm atms))
@@ -242,7 +245,8 @@
     (let ((b (bound-of n (get w-bound))))
       (if (null? b)
           (let ((after (step! w n)))
-            (string-append "(" sort " " (world-name w) " " (world-name after) ")"))
+            (begin (set w-loose (append (get w-loose) (list (symbol->string n))))
+                   (string-append "(" sort " " (world-name w) " " (world-name after) ")")))
           (string-append "(" sort (if (= depth 0) " " "s ") (world-name (extract (car b) 1)) " "
                          (world-name (extract (car b) 2)) ")")))))
 ;; A part of a compound shape: a family of its own, by its shape, at its world; and, if it exports,
@@ -311,9 +315,14 @@
       (if (get w-twice) (worlds-with ps defn declared root fs #f) t))))
 ;; `clause-worlds`, the families numbered from `fs` on, and, if `separate`, what is exported
 ;; chained from a world of its own.
-;; The last translated, as `worlds.rs`'s `Said` has it: its parameters and its result's type.
+;; The last translated, as `worlds.rs`'s `Said` has it: its parameters and its result's type;
+;; whether it is a clause of a macro whose signature says `defn` and not what a use defines
+;; (`open`); and its binders bound nowhere a part is (`loose`), whose worlds the signature does not
+;; say.
 (define w-params (ref said-params rs) (new nil))
 (define w-result (ref string rs) (new ""))
+(define w-open (ref bool rs) (new #f))
+(define w-loose (ref strings rs) (new nil))
 (define params-said (->* (said-params) strings)
   (lambda (ps)
     (if (null? ps)
@@ -324,7 +333,7 @@
   (lambda (ps defn declared root fs separate)
     (let ((exported (exported-of ps defn declared root)))
       (begin
-        (set w-edges nil) (set w-count 1) (set w-bound nil) (set w-twice #f)
+        (set w-edges nil) (set w-count 1) (set w-bound nil) (set w-twice #f) (set w-loose nil)
         (set w-rank (ranks-of ps exported 0 nil)) (set w-families fs) (set w-why "")
         (let* ((start (if (and separate (= defn 4))
                           (begin (set w-edges (list (tuple -1 '%start))) (set w-count 2) 1)
@@ -340,6 +349,7 @@
           (if (ok?)
               (begin
                 (set w-params params) (set w-result result)
+                (set w-open (and (= defn 1) (= after 0)))
                 (string-append "(poly (" (spaced (worlds-said (all-worlds))) ") (subr pure ("
                                (spaced (params-said params)) ") " result "))"
                                (shapes-said (get w-families) 0)))
@@ -348,10 +358,26 @@
   (lambda (ws)
     (if (null? ws) nil (cons (string-append "(" (car ws) " world)") (worlds-said (cdr ws))))))
 ;; Clause of macro `name` reported, if `FIXPT_MACRO_WORLDS=1`, its pattern variables `ps`, what it
-;; defines, `declared`, and its pattern if it is one part, `root`.
-(define worlds-report! (->* (symbol pvars int declareds syms) unit)
-  (lambda (name ps defn declared root)
+;; defines, `declared`, and its pattern if it is one part, `root`; and, if translated, kept with
+;; its template for the elaborator (`macros-elaborate.fx`), which says it once the macro is
+;; defined.
+(define-type pending
+  (tupleof symbol syn strings said-params string families bool strings))
+(define w-pending (ref (listof pending acyclic) rs) (new nil))
+;; A definition of macros refused, or a program begun (`macros-at!`): no clause waits, of a
+;; definition refused, or of a macro that no top-level definition made (in a `module`, by an
+;; expansion), whose templates' checks the parser does not run.
+(define worlds-begin! (->* () unit) (lambda () (set w-pending nil)))
+(define worlds-report! (->* (symbol pvars int declareds syms syn) unit)
+  (lambda (name ps defn declared root template)
     (if (string=? (%macros:limit "WORLDS") "=1")
-        (%macros:worlds (string-append "worlds: `" (symbol->string name) "`: "
-                                       (clause-worlds ps defn declared root)))
+        (let ((t (clause-worlds ps defn declared root)))
+          (begin
+            (%macros:worlds (string-append "worlds: `" (symbol->string name) "`: " t))
+            (if (ok?)
+                (set w-pending
+                     (append (get w-pending)
+                             (list (tuple name template (all-worlds) (get w-params) (get w-result)
+                                          (get w-families) (get w-open) (get w-loose)))))
+                #u)))
         #u)))
