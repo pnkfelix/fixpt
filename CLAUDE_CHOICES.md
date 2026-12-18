@@ -1351,3 +1351,14 @@ Decided without asking:
     over-strict `(c-op + 0 (c-seq 0 0))` is recorded), and the expander
     erases description parameters (instantiating them with `int`) and checks
     the expansion, not the operands.
+221. **Operands are code values in the model**: the expander makes literals,
+    `+`, `<`, `if` and a one-argument call into constructors, anything else
+    an opaque leaf, so a template can take them apart and Layer 2's
+    templates are unchanged.
+222. **An unreachable `code-case` arm is checked for scoping, not skipped**:
+    against the wanted type with the object type forgotten, so that an
+    accepted template is well-scoped for any operands, not only well-typed
+    ones.
+223. **No `code-case` arm for a binding form yet**: it would hand out a
+    binder already bound in the scrutinee, and binding once would then need
+    the scrutinee consumed (linear code); recorded as `GADTS.md` entry 12.

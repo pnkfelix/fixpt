@@ -204,8 +204,8 @@
   ;; Code, each operand in its world's names.
   (for ([P Ps] [a args] [i (in-naturals)])
     (match P
-      [`(code ,w) (vector-set! vals i `(quoted ,(expand a (hash-ref worlds w) macros)))]
-      [`(tcode ,w ,_ ,_) (vector-set! vals i `(quoted ,(expand a (hash-ref worlds w) macros)))]
+      [`(code ,w) (vector-set! vals i (exp->code (expand a (hash-ref worlds w) macros)))]
+      [`(tcode ,w ,_ ,_) (vector-set! vals i (exp->code (expand a (hash-ref worlds w) macros)))]
       [`(desc ,_ ,w) (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds w))))]
       [`(tdesc ,d)
        (vector-set! vals i `(quoted ,(expand-desc a (hash-ref worlds (tdesc-world alls ws d)))))]
@@ -231,6 +231,18 @@
      `(all (,a2 ,k) ,(expand-desc B (cons (cons a a2) env)))]
     [(? list?) (for/list ([s d]) (expand-desc s env))]
     [_ d]))
+
+;; An operand made code a template can take apart: literals, `+`, `<`,
+;; `if`, and a call of one argument; anything else is a leaf, opaque.
+(define keywords '(λ Λ let seq block define print inst new get letregion if + < quoted))
+(define (exp->code e)
+  (match e
+    [(? exact-integer? n) `(c-lit ,n)]
+    [(? boolean? b) `(c-lit ,b)]
+    [`(,(and op (or '+ '<)) ,a ,b) `(c-op ,op ,(exp->code a) ,(exp->code b))]
+    [`(if ,c ,a ,b) `(c-if ,(exp->code c) ,(exp->code a) ,(exp->code b))]
+    [`(,f ,a) #:when (not (memq f keywords)) `(c-app ,(exp->code f) ,(exp->code a))]
+    [_ `(quoted ,e)]))
 
 ;; Code made a term again.
 (define (code->exp c)

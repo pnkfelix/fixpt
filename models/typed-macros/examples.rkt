@@ -479,3 +479,98 @@
            (fresh (val (tvar w)) (w2 x) w
              (c-λ x (d-ref a) (c-ref x))))))))
 (check-regexp-match #rx"does not check|not the" (refused? `(seq ,tyvar-escapes 0)))
+
+;; ---- Code taken apart (README.md, "Code taken apart"; GADTS.md, entry 11).
+
+(define fold-sig '(all (s world) (all (τ (dty s)) (-> ((tcode s τ io)) pure (tcode s τ io)))))
+
+;; One level: `(+ m n)` of literals made one literal.  The `plus` arm
+;; learns τ = int, so a literal is code of τ there: refinement, and the
+;; template checks only by it.
+(define fold1
+  `(define-syntax fold ,fold-sig
+     (Λ (s world) (Λ (τ (dty s))
+       (λ ((e (tcode s τ io)))
+         (code-case e (tcode s τ io)
+           ((plus a b)
+            (code-case a (tcode s int io)
+              ((int-lit m) (code-case b (tcode s int io)
+                             ((int-lit n) (c-lit (+ m n)))
+                             (else e)))
+              (else e)))
+           (else e)))))))
+(check-equal? (third (go `(seq ,fold1 (fold (+ 1 2))))) '(seq 3))
+(check-equal? (value-of `(seq ,fold1 (define u 4) (fold (+ u 2)))) 6)
+(check-equal? (value-of `(seq ,fold1 (if (fold (< 1 2)) 1 0))) 1)
+
+;; An arm is checked with what it learns: in `less`'s, τ = bool, and a
+;; literal `0` is not code of it.
+(define fold-wrong
+  `(define-syntax fold ,fold-sig
+     (Λ (s world) (Λ (τ (dty s))
+       (λ ((e (tcode s τ io)))
+         (code-case e (tcode s τ io)
+           ((less a b) (c-lit 0))
+           (else e)))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,fold-wrong 0)))
+;; Without refinement (no type variable to learn), the same is refused:
+;; at a fixed `bool`, `plus`'s arm cannot be reached...
+(define bool-only-int-arm
+  '(define-syntax m
+     (all (s world) (-> ((tcode s bool io)) pure (tcode s bool io)))
+     (Λ (s world)
+       (λ ((e (tcode s bool io)))
+         (code-case e (tcode s bool io)
+           ((plus a b) (c-lit 0))
+           (else e))))))
+;; ...and is checked for scoping alone, so its `int` literal is accepted.
+(check-false (refused? `(seq ,bool-only-int-arm 0)))
+;; But not for less: an unreachable arm naming the template's own binder
+;; out of its scope is refused.
+(define unreachable-escapes
+  '(define-syntax m
+     (all (s world) (-> ((tcode s bool io)) pure (tcode s bool io)))
+     (Λ (s world)
+       (λ ((e (tcode s bool io)))
+         (fresh (val int) (w t) s
+           (code-case e (tcode s bool io)
+             ((plus a b) (c-ref t))
+             (else e)))))))
+(check-regexp-match #rx"does not check" (refused? `(seq ,unreachable-escapes 0)))
+
+;; Everywhere, by polymorphic recursion at the operand's type: `go` is
+;; called at `int`, `bool`, τ, and the `app` arm's existential σ.
+(define fold*
+  `(define-syntax fold* ,fold-sig
+        (fix (go ,fold-sig)
+          (Λ (s world) (Λ (τ (dty s))
+            (λ ((e (tcode s τ io)))
+              (code-case e (tcode s τ io)
+                ((plus a b)
+                 (let ((a2 ((inst (inst go s) int) a)))
+                   (let ((b2 ((inst (inst go s) int) b)))
+                     (code-case a2 (tcode s int io)
+                       ((int-lit m) (code-case b2 (tcode s int io)
+                                      ((int-lit n) (c-lit (+ m n)))
+                                      (else (c-op + a2 b2))))
+                       (else (c-op + a2 b2))))))
+                ((less a b)
+                 (let ((a2 ((inst (inst go s) int) a)))
+                   (let ((b2 ((inst (inst go s) int) b)))
+                     (code-case a2 (tcode s bool io)
+                       ((int-lit m) (code-case b2 (tcode s bool io)
+                                      ((int-lit n) (c-lit (< m n)))
+                                      (else (c-op < a2 b2))))
+                       (else (c-op < a2 b2))))))
+                ((if c x y)
+                 (let ((c2 ((inst (inst go s) bool) c)))
+                   (code-case c2 (tcode s τ io)
+                     ((bool-lit t) (if t ((inst (inst go s) τ) x) ((inst (inst go s) τ) y)))
+                     (else (c-if c2 ((inst (inst go s) τ) x) ((inst (inst go s) τ) y))))))
+                ((app (σ) f a)
+                 (c-app ((inst (inst go s) (-> (σ) io τ)) f) ((inst (inst go s) σ) a)))
+                (else e))))))))
+(check-equal? (third (go `(seq ,fold* (fold* (if (< 1 2) (+ 1 (+ 2 3)) 0))))) '(seq 6))
+;; A call's argument folded, under the `app` arm's existential type.
+(check-match (third (go `(seq ,fold* (fold* ((λ ((v int)) v) (+ 1 2))))))
+             `(seq ((λ ((,v int)) ,v) 3)))

@@ -51,11 +51,18 @@
          '(all (s world) (all (s1 world) (all (s2 world)
             (-> ((binder ty s s1) (binder (val (tvar s1)) s1 s2) (tcode s int io) (tcode s2 (tvar s1) io))
                 pure (tcode s (dall s1 (-> ((tvar s1)) io (tvar s1))) pure)))))
+         'int)
+   ;; Code taken apart: polymorphic in the operand's type, used at `int`
+   ;; and `bool`.
+   (list 'fold
+         '(all (s world) (all (τ (dty s)) (-> ((tcode s τ io)) pure (tcode s τ io))))
          'int)))
 
 ;; The transformer at a signature: parameters `z1 z2 i bo`, of its types.
 (define (transformer sig body)
   (match sig
+    [`(all (s world) (all (τ (dty s)) (-> ,Ps pure ,_)))
+     `(Λ (s world) (Λ (τ (dty s)) (λ ((i ,(first Ps))) ,body)))]
     [`(all (s world) (all (s1 world) (all (s2 world) (-> ,Ps pure ,_))))
      `(Λ (s world) (Λ (s1 world) (Λ (s2 world)
         (λ ,(map list '(z1 z2 i bo) Ps) ,body))))]))
@@ -66,6 +73,10 @@
   (match kind
     ['typed '(seq (define u 5) (m p q (+ u 1) (< p u)))]
     ['poly3 '(seq (define u 5) ((inst (m p q (+ u 1) q) int) 3))]
+    ['fold '(seq (define u 5)
+                 (+ (m (+ 1 (+ u 2)))
+                    (+ (m (if (< 1 2) u 4))
+                       (if (m (< 1 u)) (m 1) 0))))]
     [_ `(seq (define u 5)
              (m p q (+ u 1) ,(if (eq? kind 'poly) '(+ ((λ ((v p)) v) q) u) '(+ p u)))
              ,@(if (eq? kind 'form) '((+ p q)) '()))]))
@@ -165,6 +176,39 @@
           [(10) `(c-letregion ,(apply pick binders) ,(gen-t d))]
           [(11) `(c-get (c-new ,(gen-d d) ,(gen-t d)))]
           [else (gen-t d)]))))
+;; Templates taking code apart: `code-case` on the operand or a part, arms
+;; of every kind, bodies built of the names in scope.
+(define arm-count 0)
+(define (arm-name b)
+  (set! arm-count (add1 arm-count))
+  (string->symbol (format "~a~a" b arm-count)))
+(define (gen-k d vars)
+  (define (v) (apply pick vars))
+  (if (<= d 0)
+      (pick (v) (v) '(c-lit 1) '(c-lit #t))
+      (let ([d (sub1 d)])
+        (case (random 8)
+          [(0 1 2) (gen-case d vars)]
+          [(3) `(c-op ,(pick '+ '<) ,(gen-k d vars) ,(gen-k d vars))]
+          [(4) `(c-if ,(gen-k d vars) ,(gen-k d vars) ,(gen-k d vars))]
+          [(5) `(c-app ,(gen-k d vars) ,(gen-k d vars))]
+          [else (v)]))))
+(define (gen-case d vars)
+  (define arms
+    (for/list ([p '(int-lit bool-lit plus less if app)] #:when (zero? (random 2)))
+      (define xs (match p
+                   [(or 'int-lit 'bool-lit) (list (arm-name 'n))]
+                   [(or 'plus 'less) (list (arm-name 'a) (arm-name 'b))]
+                   ['if (list (arm-name 'c) (arm-name 'x) (arm-name 'y))]
+                   ['app (list (arm-name 'f) (arm-name 'a))]))
+      ;; A literal's name is a value, not code: put it in code.
+      (define code-vars (if (memq p '(int-lit bool-lit)) '() xs))
+      (define lits (if (memq p '(int-lit bool-lit)) (list `(c-lit ,(first xs))) '()))
+      (list (if (eq? p 'app) `(app (,(arm-name 'σ)) ,@xs) `(,p ,@xs))
+            (gen-k d (append vars code-vars lits)))))
+  `(code-case ,(apply pick vars) ,(pick '(tcode s τ io) '(tcode s τ io) '(tcode s int io) '(tcode s bool io))
+              ,@arms (else ,(gen-k d vars))))
+
 ;; Biased toward binding descriptions, then values annotated with them.
 (define (gen-p d)
   (if (<= d 0)
@@ -198,9 +242,10 @@
     (define seen (mutable-set))
     (for ([k tries])
       (define body
-        (cond [(even? k) (generate-term Tmpl t (+ 2 (modulo k 5)) #:attempt-num (+ 10 (modulo k 400)))]
+        (cond [(and (even? k) (not (eq? kind 'fold))) (generate-term Tmpl t (+ 2 (modulo k 5)) #:attempt-num (+ 10 (modulo k 400)))]
               [(eq? kind 'form) (gen-f (+ 1 (random 4)))]
               [(memq kind '(poly poly3)) (gen-p (+ 1 (random 4)))]
+              [(eq? kind 'fold) (gen-case (+ 1 (random 3)) '(i))]
               [else (gen-t (+ 1 (random 4)))]))
       (unless (set-member? seen body)
         (set-add! seen body)

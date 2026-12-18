@@ -55,6 +55,13 @@
 ;;    `(tcode W D E)` is a `(code W)`.  A signature is polymorphic in an
 ;;    operand's type by `(all (τ (dty W)) ...)`, a description of W's names.
 ;;
+;; 7. Code taken apart: `(code-case e T arm ... (else e))`.  An arm names a
+;;    constructor (`int-lit`, `bool-lit`, `plus`, `less`, `if`, `app`) and
+;;    its parts.  On typed code an arm learns what the constructor says of
+;;    the type, D = int in `plus`'s (GADT refinement), and `app`'s argument
+;;    type is existential.  An arm whose constructor cannot have the
+;;    scrutinee's type is checked at Layer 2 (scoping only).
+;;
 ;; The same judgment, `types`, checks a transformer at its definition and
 ;; the program its uses expand to.
 
@@ -76,6 +83,7 @@
      (d-ref e) (d-int) (d-bool) (d-box e e) (d-arrow e e e) (d-pure) (d-io)
      (fresh σ (x x) W e)
      (rib-case e T e ((x x x x) e))
+     (code-case e T (pat e) ... (else e))
      ;; run time only: a binder's name, an operand's code, clauses, a box
      (bnd x) (quoted any) (rib-v any ...) (boxv e))
   (n ::= integer)
@@ -97,6 +105,7 @@
   (U ::= (x ...))
   (γ ::= (x : T) (x :: κ))
   (Γ ::= (γ ...))
+  (pat ::= (int-lit x) (bool-lit x) (plus x x) (less x x) (if x x x) (app (x) x x))
   (x ::= variable-not-otherwise-mentioned))
 
 ;; ------------------------------------------------------------ helpers
@@ -276,6 +285,12 @@
                 ((,w ,xb ,xc ,xr) ,(if (memq x (list w xb xc xr)) ec (subst ec x v))))]
     [`(define ,y ,e1) `(define ,y ,(subst e1 x v))]
     [`(seq . ,es) `(seq . ,(subst-seq es x v))]
+    [`(code-case ,e0 ,T . ,arms)
+     `(code-case ,(subst e0 x v) ,(subst T x v)
+                 ,@(for/list ([a arms])
+                     (match a
+                       [`(else ,b) `(else ,(subst b x v))]
+                       [`(,p ,b) `(,p ,(if (memq x (flatten p)) b (subst b x v)))])))]
     [(? list?) (for/list ([s e]) (subst s x v))]
     [_ e]))
 (define (subst-seq es x v)
@@ -470,6 +485,21 @@
   [(types Γ e int E () U)
    ------------------------------------------- c-lit
    (types Γ (c-lit e) (tcode empty int pure) E () U)]
+  [(types Γ e bool E () U)
+   ------------------------------------------- c-lit-bool
+   (types Γ (c-lit e) (tcode empty bool pure) E () U)]
+
+  ;; Code taken apart, to type T: each arm with what its constructor
+  ;; teaches.  Only one runs, so they are siblings.
+  [(types Γ e_s T_s E_s () U_s)
+   (where #t ,(and (code-world (term T_s)) (not (form-only? (term T_s)))))
+   (where #t ,(wf-type? (term Γ) (term T)))
+   (arm Γ T_s T (pat e_a) E_a U_a) ...
+   (arm Γ T_s T (else e_e) E_e U_e)
+   (where U ,(disj (term U_s) (apply unio (term U_e) (term (U_a ...)))))
+   ------------------------------------------- code-case
+   (types Γ (code-case e_s T (pat e_a) ... (else e_e)) T
+          ,(apply join-eff (term E_s) (term E_e) (term (E_a ...))) () U)]
 
   ;; A reference names the binder; it does not bind it.
   [(types Γ e (binder σ W_1 W_2) E () U)
@@ -726,6 +756,15 @@
           ,(join-eff (term E_s) (term E_n) (term E_c)) () U)])
 
 (define-judgment-form FX
+  #:mode (arm I I I I O O)
+  #:contract (arm Γ T T any E U)
+  [(where (Γ_a T_a e) ,(arm-env (term Γ) (term T_s) (term T) (term any_arm)))
+   (types Γ_a e T_e E () U)
+   (where #t ,(sub? (term Γ_a) (term T_e) (term T_a)))
+   ------------------------------------------- arm
+   (arm Γ T_s T any_arm E U)])
+
+(define-judgment-form FX
   #:mode (types* I I O O O)
   #:contract (types* Γ (e ...) (T ...) (E ...) (U ...))
   [------------------------------- nil
@@ -734,6 +773,63 @@
    (types* Γ (e ...) (T ...) (E ...) (U ...))
    ------------------------------- cons
    (types* Γ (e_1 e ...) (T_1 T ...) (E_1 E ...) (U_1 U ...))])
+
+;; ---- code taken apart
+
+(define (form-only? T) (match T [`(form ,a ,b) (not (equal? a b))] [_ #f]))
+
+;; Code's type with its type forgotten: what an arm that cannot be reached
+;; is checked against.
+(define (erase T) (match T [`(tcode ,w ,_ ,_) `(code ,w)] [_ T]))
+
+;; D learnt to be the constant C: Γ and T with it, or 'absurd.  A
+;; description variable is refined; a rigid one, `(tvar W)`, or another
+;; constant, cannot be C.
+(define (refine-desc Γ D C T)
+  (cond [(equal? D C) (list Γ T)]
+        [(and (symbol? D) (match (lookup-kind Γ D) [`(dty ,_) #t] [_ #f]))
+         (list (subst (filter (λ (g) (not (eq? (first g) D))) Γ) D C) (subst T D C))]
+        [else 'absurd]))
+
+;; An arm: its environment, the type its body must have, and its body.
+(define (arm-env Γ T_s T arm)
+  (define (bound-ok? xs) (not (ormap (λ (x) (bound? Γ x)) xs)))
+  (define (with Γ1 T1 binds b)
+    (list (append Γ1 binds) T1 b))
+  (match* (T_s arm)
+    [(_ `(else ,b)) (list Γ T b)]
+    ;; Layer 2: parts are code of the world; nothing is learnt.
+    [(`(,(or 'code 'form) ,w . ,_) `(,p ,b))
+     (define C `(code ,w))
+     (and (bound-ok? (flatten (cdr p)))
+          (match p
+            [`(int-lit ,x) (with Γ T `((,x : int)) b)]
+            [`(bool-lit ,x) (with Γ T `((,x : bool)) b)]
+            [`(,(or 'plus 'less) ,x ,y) (with Γ T `((,x : ,C) (,y : ,C)) b)]
+            [`(if ,c ,x ,y) (with Γ T `((,c : ,C) (,x : ,C) (,y : ,C)) b)]
+            [`(app (,τ) ,f ,a) (with Γ T `((,f : ,C) (,a : ,C)) b)]))]
+    ;; Layer 3: the constructor's type, learnt.
+    [(`(tcode ,w ,D ,E) `(,p ,b))
+     (define (part d) `(tcode ,w ,d ,E))
+     (define (learn C binds)
+       (match (refine-desc Γ D C T)
+         ['absurd (list (append Γ (erase-binds binds w)) (erase T) b)]
+         [(list Γ1 T1) (with Γ1 T1 (subst binds D C) b)]))
+     (and (bound-ok? (flatten (cdr p)))
+          (match p
+            [`(int-lit ,x) (learn 'int `((,x : int)))]
+            [`(bool-lit ,x) (learn 'bool `((,x : bool)))]
+            [`(plus ,x ,y) (learn 'int `((,x : ,(part 'int)) (,y : ,(part 'int))))]
+            [`(less ,x ,y) (learn 'bool `((,x : ,(part 'int)) (,y : ,(part 'int))))]
+            [`(if ,c ,x ,y) (with Γ T `((,c : ,(part 'bool)) (,x : ,(part D)) (,y : ,(part D))) b)]
+            ;; The argument's type is existential: a description variable
+            ;; of the arm alone, which may not leave it.
+            [`(app (,τ) ,f ,a)
+             (and (not (free-in-type? τ T))
+                  (with Γ T `((,τ :: (dty ,w)) (,f : ,(part `(-> (,τ) ,E ,D))) (,a : ,(part τ))) b))]))]
+    [(_ _) #f]))
+(define (erase-binds binds w)
+  (for/list ([g binds]) (match g [`(,x : (tcode ,_ ,_ ,_)) `(,x : (code ,w))] [_ g])))
 
 ;; The type of closed `e`, its effect and what it defines, or #f; the
 ;; judgment is deterministic, so at most one.
@@ -748,7 +844,7 @@
 (define-extended-language FX-run FX
   (v ::= n b unit (λ ((x T) ...) e) (Λ (x κ) e) (bnd x) cv dv (boxv v)
      (rib-v ((bnd x) (quoted any)) ...))
-  (cv ::= (c-lit n) (c-ref (bnd x)) (c-let (bnd x) cv cv) (c-app cv ...)
+  (cv ::= (c-lit n) (c-lit b) (c-ref (bnd x)) (c-let (bnd x) cv cv) (c-app cv ...)
       (c-if cv cv cv) (c-op op cv cv) (c-define (bnd x) cv) (c-seq cv cv)
       (c-block cv) (quoted any)
       (c-λ (bnd x) dv cv) (c-Λ σ (bnd x) cv) (c-letregion (bnd x) cv)
@@ -765,7 +861,8 @@
      (c-letregion C e) (c-letregion v C) (c-new C e) (c-new v C) (c-get C)
      (c-inst C e) (c-inst v C)
      (d-ref C) (d-box C e) (d-box v C) (d-arrow C e e) (d-arrow v C e) (d-arrow v v C)
-     (rib-case C T e ((x x x x) e))))
+     (rib-case C T e ((x x x x) e))
+     (code-case C T any ...)))
 
 (define name-count 0)
 (define (fresh-name base)
@@ -801,6 +898,8 @@
         (in-hole C ,(subst (subst (term e) (term x_b) `(bnd ,(fresh-name (term x_b))))
                            (term x_w) 'empty))
         fresh)
+   (--> (in-hole C (code-case v T any ...)) (in-hole C ,(code-case-step (term v) (term (any ...))))
+        code-case)
    (--> (in-hole C (rib-case (rib-v) T e_n any)) (in-hole C e_n) rib-nil)
    (--> (in-hole C (rib-case (rib-v (v_b v_c) any_r ...) T e_n ((x_w x_b x_c x_r) e_c)))
         (in-hole C ,(for/fold ([e (term e_c)])
@@ -808,6 +907,26 @@
                                [v (term (empty v_b v_c (rib-v any_r ...)))])
                       (subst e x v)))
         rib-cons)))
+
+;; The arm a code value takes, its parts put for its names.  Description
+;; variables are erased at run time, as `inst`'s arguments are.
+(define (code-case-step v arms)
+  (define (find tag) (for/first ([a arms] #:when (and (pair? (car a)) (eq? (caar a) tag))) a))
+  (define (put b xs vs) (for/fold ([b b]) ([x xs] [v vs]) (subst b x v)))
+  (define else-body (for/first ([a arms] #:when (eq? (car a) 'else)) (second a)))
+  (define (try tag parts)
+    (match (find tag)
+      [`((,_ (,τ) . ,xs) ,b) #:when (eq? tag 'app) (put (subst b τ 'int) xs parts)]
+      [`((,_ . ,xs) ,b) (put b xs parts)]
+      [#f else-body]))
+  (match v
+    [`(c-lit ,(? exact-integer? n)) (try 'int-lit (list n))]
+    [`(c-lit ,(? boolean? b)) (try 'bool-lit (list b))]
+    [`(c-op + ,a ,b) (try 'plus (list a b))]
+    [`(c-op < ,a ,b) (try 'less (list a b))]
+    [`(c-if ,c ,a ,b) (try 'if (list c a b))]
+    [`(c-app ,f ,a) (try 'app (list f a))]
+    [_ else-body]))
 
 ;; A `seq` in a `seq`'s place spliced into it: what it defines is defined
 ;; for what follows (a `seq` is associative); a macro's forms arrive so.

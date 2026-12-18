@@ -12,7 +12,7 @@ This model is that prototype. Nothing in Fixpt depends on it.
 ## Running it
 
 ```
-raco test models/typed-macros/examples.rkt     # the request's programs, 69 checks
+raco test models/typed-macros/examples.rkt     # the request's programs, 77 checks
 racket models/typed-macros/random.rkt 6000     # random templates against the claims
 ```
 
@@ -115,6 +115,22 @@ a world's.
 - Forms are not typed: `c-define`, `c-seq` and `c-block` give Layer 2's
   types.
 
+**Code taken apart.** An operand is a code value: the expander makes
+literals, `+`, `<`, `if` and a call of one argument into constructors,
+and anything else an opaque leaf. `(code-case e T arm … (else e))` takes
+one apart. An arm names a constructor (`int-lit`, `bool-lit`, `plus`,
+`less`, `if`, `(app (σ) f a)`) and its parts, which are code of the same
+world.
+- On typed code an arm learns what its constructor says of the type: in
+  `plus`'s, a scrutinee of type τ has τ = `int`, in Γ and in `T`. This is
+  GADT refinement.
+- `app`'s argument type σ is existential, the arm's own.
+- An arm whose constructor cannot have the scrutinee's type (a `plus` of a
+  `bool`, or of a rigid `(tvar W)`) is checked against `T` with the type
+  forgotten, so for scoping alone.
+- Only one arm runs, so arms are siblings for binding once.
+- There is no arm for a binding form (`GADTS.md`, entry 12).
+
 The one judgment, `types`, checks a transformer at its definition and the
 program its uses expand to.
 
@@ -167,7 +183,10 @@ Each is checked at five signatures:
 - `typed`: an `int` expression binding an `int` and then a `bool`, with
   `int` and `bool` operands;
 - `poly3`: the identity over a type variable, typed, instantiated at `int`
-  by the use.
+  by the use;
+- `fold`: code taken apart, polymorphic in the operand's type, used at
+  `int` and `bool` operands. Its templates come from a generator of nested
+  `code-case`s with arms of every kind.
 
 In 6000 draws (seed 26):
 
@@ -178,12 +197,20 @@ In 6000 draws (seed 26):
 | `poly` | 4132 | 92 | **0** | **0** | **0** | | 4040 | 546 | 296 |
 | `typed` | 3852 | 52 | **0** | **0** | **0** | **0** | 3800 | 501 | 137 |
 | `poly3` | 4060 | 4 | **0** | **0** | **0** | **0** | 4056 | 713 | 11 |
+| `fold` | 5975 | 22 | **0** | **0** | **0** | **0** | 5953 | 5953 | 470 |
 
 The last two columns count refused templates. "Well-scoped unchecked"
 means that, run without the checker, the template made a term with no
 free names. "Expansion checks" means that term also type-checked, at the
 signature's type where it says one. The generator changed with each
 stage, so rows are not comparable across commits.
+
+`fold`'s generator makes no binders, so every template is well-scoped
+unchecked. Its accepted templates use the refinement: a `plus` arm
+returning its part, code of `int`, where τ is wanted, or a `bool-lit` arm
+returning its literal. Its refusals whose expansion checks, those
+sampled, annotate a `code-case` as `int` code where the signature says τ;
+this use happens not to expose the lie.
 
 `poly3`'s four accepted templates are each the identity, `(c-Λ ty z1
 (c-λ z2 (d-ref z1) bo))`, alone or under an unused `fresh`.
@@ -248,6 +275,12 @@ The examples (`examples.rkt`) are the request's targets 1–3:
   region, refused at the definition; `poly-λ` typed, giving the identity's
   type, with an annotation of another type refused; a template's own type
   variable kept from the result.
+- Code taken apart: `fold1` folds `(+ 1 2)` to `3`, by refinement;
+  `fold*` folds everywhere, recurring at `int`, `bool`, τ and the `app`
+  arm's existential type, so `(if (< 1 2) (+ 1 (+ 2 3)) 0)` becomes `6`.
+  An arm returning code of the wrong refined type is refused. An arm that
+  cannot be reached is checked for scoping only: an `int` literal there is
+  accepted, and a template's own binder out of scope there is refused.
 
 ## Findings
 
@@ -290,6 +323,11 @@ The examples (`examples.rkt`) are the request's targets 1–3:
 - **Layer 2 is Layer 3 with the type forgotten.** One set of constructors
   serves both; typed code is a subtype of code. The two layers are one
   term type, as the user's "a unified system" asks.
+- **Taking code apart needs GADT refinement, and is sound with erased
+  types.** The refinement is driven by the code value's constructor, not
+  by the type argument, which the expander erases (instantiating τ with
+  `int`). Scoping holds for any operands, because unreachable arms are
+  still checked for it.
 - **A misuse is an operand's.** Claim 4 is what lets the error be put at
   the use, about the operand. The model does not report it there: the
   expander checks no operand at the use, and the expansion's check gives
@@ -314,9 +352,9 @@ The examples (`examples.rkt`) are the request's targets 1–3:
    parametricity; only a parse failure is left for the use.
 4. Quotation, and `syntax-rules` elaborated into this core. When that
    works, the separate macro checker is not needed.
-5. Layer 3, begun: typed code built. Not done: taking typed code apart
-   (GADT refinement, `GADTS.md` entry 11); typed forms and clause lists;
-   effect- and region-polymorphic signatures; reporting a misuse at the
-   use.
+5. Layer 3, begun: typed code built, and taken apart for a few
+   constructors. Not done: taking binding forms apart (`GADTS.md`,
+   entry 12); typed forms and clause lists; effect- and
+   region-polymorphic signatures; reporting a misuse at the use.
 6. A template's free references to its own module's definitions
    (`#%fx`-qualified names); only primitives today.

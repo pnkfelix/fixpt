@@ -105,17 +105,42 @@ two.
 - Plan: G4's existentials would give the packing; the implicit subtyping
   is the model's.
 
+**11. Refinement on taking typed code apart.** `code-case` on code of
+type τ: the `plus` arm learns `τ = int`, `less`'s `τ = bool`, and the
+literals' arms the same. `fold1` folds `(+ 1 2)` to `3`, and returns a
+literal where code of τ is wanted, which checks only by the refinement.
+In a scratch copy with the refinement switched off, `fold1` and `fold*`
+are refused. This is the plan's E1, the typed evaluator, with a world as
+well.
+- Built in: `refine-desc` and `arm-env` in `fx.rkt`.
+- Plan: G4, covered for the equation itself. Three things beyond it:
+  - **The equation is on a description variable**, an index of entry 7's
+    kind, and `(tvar W)` is rigid: an arm needing `(tvar W) = int` cannot
+    be reached.
+  - **An arm that cannot be reached is still checked, for scoping.** GADT
+    checkers usually skip such an arm. Here it is checked against the
+    wanted type with the object type forgotten (entry 10). So an accepted
+    template is well-scoped whatever its operands are, and well-typed when
+    they are (`unreachable-escapes` is refused).
+  - **The `app` arm's argument type is existential** (entry 3, at a
+    description), and `fold*` recurs at it: polymorphic recursion
+    (entry 2) at `int`, `bool`, τ, `(-> (σ) io τ)` and σ.
+- Refined indices are invariant: `tcode`'s `D` is compared by equality.
+  Its effect index is covariant and never refined. That is G2 and E8's
+  rule, kept.
+
 ## Expected, not met yet
 
-**11. Refinement on taking typed code apart.** A template that inspects
-an operand, for instance to fold `(+ 1 2)`, learns `D = int` in `c-op`'s
-arm. That is the plan's E1, the typed evaluator, with a world as well.
-Typed code in the model is only built, never taken apart, because
-operands are opaque `quoted` terms. This is where entry 1's refinement
-meets entry 7's index, and it is what Layer 3 for inspecting macros needs,
-as the request says.
+**12. Taking a binding form apart.** A `let` arm would hand the template
+the operand's binder, its init and its body, with an existential world
+and an existential type for the init (entries 3 and 7). But the binder is
+already bound, inside the scrutinee. A template that keeps the scrutinee
+and binds the binder again around it rebinds on a path. Binding once is
+then about code values, not only binders: the scrutinee would have to be
+consumed by the case. That is linearity of code, the "lollipop arrows"
+the request names. Not modelled.
 
-**12. Refinement on the sort.** A template that takes a description apart,
+**13. Refinement on the sort.** A template that takes a description apart,
 for instance to print a record's fields by their types, would learn
 `σ = ty` in `d-box`'s arm. That is entry 1 over a closed kind, which is
 easier than over types.
