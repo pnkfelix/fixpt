@@ -198,6 +198,7 @@ version = "0.1.0"
 dependencies = [
  "fixpt-engine",
  "fixpt-fx26",
+ "fixpt-native",
  "fixpt-read",
  "fixpt-runtime",
 ]

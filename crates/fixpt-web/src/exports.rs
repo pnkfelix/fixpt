@@ -52,7 +52,12 @@ pub extern "C" fn fixpt_web_start(len: usize) -> i32 {
 /// failed (told by an `error` event), 2 if there is no session.
 #[unsafe(no_mangle)]
 pub extern "C" fn fixpt_web_eval(len: usize) -> i32 {
-    match crate::eval(&input(len)) {
+    let ran = crate::eval(&input(len));
+    if std::env::var_os("FIXPT_WASM_JIT_STATS").is_some() {
+        let (words, bytes, calls, steps) = crate::jit_compiled();
+        eprintln!("fixpt: {words} words compiled to WebAssembly, {bytes} bytes; {calls} calls ran {steps} cells");
+    }
+    match ran {
         Ok(true) => 0,
         Ok(false) => 1,
         Err(e) => {

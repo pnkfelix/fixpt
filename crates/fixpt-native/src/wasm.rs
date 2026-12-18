@@ -1,0 +1,1036 @@
+//! Cellular words compiled to WebAssembly (`docs/web.md`): Stage B for the
+//! machine a web page runs, where nothing can be written into memory and
+//! jumped to, but a new module can be made and instantiated at any time.
+//!
+//! The Rust cellular machine (`fixpt_engine::cellular`) asks this compiler,
+//! through its `CellJit` hook, to run the word it is in. A word entered
+//! often enough becomes one WebAssembly function, which runs the cells it
+//! can on that machine's own data stack and returns before the first cell
+//! it leaves to the machine: a call, a return, an allocation, control, a
+//! runtime primitive, and the slow way of any cell (a bignum, a type that is
+//! wrong, an overflow, a field it cannot check from a trailer). A cell it
+//! leaves has not run, so the machine runs it as it would have, and traps
+//! as it would have. The machine stays the oracle; this only skips its
+//! dispatch where a cell's fast way is plain.
+//!
+//! **The code holds no address.** A word's operands that are references
+//! (a `lit` of an object, a global's cell) are read from the word as it
+//! runs, as the native machines read them (`cellular.rs`), so a collection
+//! may move the word. What the code depends on is the word's *shape*: its
+//! routines and the operands that are not references. Code is kept by
+//! shape, and words of the same shape share it. A word is found by its
+//! address while the heap's `move_count` stands still, and by its shape
+//! again after.
+//!
+//! The function's body is the usual way to have any cell be an entry in a
+//! structured language: one block per instruction, nested, and a
+//! `br_table` on `k` into them, inside a loop that a branch goes round.
+//!
+//! On wasm32, with the `wasm-jit` feature, the page's JavaScript compiles
+//! each module and puts its function in this module's table
+//! (`web/fixpt-core.js`, `jit_install`); the machine calls it through a
+//! function pointer. Elsewhere, [`compile`] works (and is tested) and
+//! nothing runs.
+
+use fixpt_engine::cellular::{CellJit, DS_LIMIT, Found, JitFrame};
+use fixpt_hash::HashMap;
+use fixpt_heap::layout::cellular::{
+    CLOSURE_FREE0, GLOBAL_VALUE, PRIMITIVES, ROUTINES, WORD_CELL0, operands, routine,
+};
+use fixpt_heap::value::{TAG_BLOBLET, TAG_PAIR, TAG_TRAILER};
+use fixpt_heap::{Heap, Value};
+use std::cell::RefCell;
+
+/// In a shape, where a cell is a reference: no cell is this.
+const REF: u64 = u64::MAX;
+
+/// A word's shape: its cells, from `WORD_CELL0`, each reference as `REF`.
+pub fn shape(heap: &Heap, w: Value) -> Vec<u64> {
+    heap.bloblet_fields_from(w, WORD_CELL0)
+        .into_iter()
+        .map(|c| if c.is_ref() { REF } else { c.raw() })
+        .collect()
+}
+
+/// Word `w`, its name and cells, for a trace.
+pub fn describe(heap: &Heap, w: Value) -> String {
+    let name = heap.bloblet_slot(w, fixpt_heap::layout::cellular::WORD_NAME);
+    let name = if heap.obj_type(name) == Some(fixpt_heap::ObjType::Symbol) {
+        heap.symbol_name(name)
+    } else {
+        "?".into()
+    };
+    let mut out = format!("{name}:");
+    let cells = heap.bloblet_fields_from(w, WORD_CELL0);
+    let mut i = 0;
+    while i < cells.len() {
+        let c = cells[i];
+        let n = if c.is_fixnum() && c.as_fixnum() > 0 && (c.as_fixnum() as usize) < PRIMITIVES {
+            c.as_fixnum() as usize
+        } else {
+            0
+        };
+        if n == 0 {
+            out.push_str(" <word>");
+            i += 1;
+            continue;
+        }
+        let r = ROUTINES[n].0;
+        out.push(' ');
+        out.push_str(r);
+        for j in 1..=operands(r) {
+            let x = cells.get(i + j).copied().unwrap_or(Value::FALSE);
+            if x.is_fixnum() {
+                out.push_str(&format!(" {}", x.as_fixnum()));
+            } else {
+                out.push_str(" <ref>");
+            }
+        }
+        out.push(';');
+        i += 1 + operands(r);
+    }
+    out
+}
+
+// ------------------------------------------------------------ the encoder
+
+fn uleb(out: &mut Vec<u8>, mut n: u64) {
+    loop {
+        let b = (n & 0x7f) as u8;
+        n >>= 7;
+        if n == 0 {
+            out.push(b);
+            return;
+        }
+        out.push(b | 0x80);
+    }
+}
+
+fn sleb(out: &mut Vec<u8>, mut n: i64) {
+    loop {
+        let b = (n & 0x7f) as u8;
+        n >>= 7;
+        let done = (n == 0 && b & 0x40 == 0) || (n == -1 && b & 0x40 != 0);
+        out.push(if done { b } else { b | 0x80 });
+        if done {
+            return;
+        }
+    }
+}
+
+// The function's locals: its parameter, the frame, then these.
+const ST: u32 = 0;
+const SP: u32 = 1;
+const BASE: u32 = 2;
+const LIM: u32 = 3;
+const W: u32 = 4;
+const FPA: u32 = 5;
+const K: u32 = 6;
+const T: u32 = 7;
+const FUEL: u32 = 8;
+const STEPS: u32 = 9;
+const CLO: u32 = 10;
+const A: u32 = 11;
+const B: u32 = 12;
+const R: u32 = 13;
+
+// `JitFrame`'s fields, by offset.
+const F_WORD: u64 = 0;
+const F_DS: u64 = 8;
+const F_LEN: u64 = 16;
+const F_LIMIT: u64 = 24;
+const F_FP: u64 = 32;
+const F_K: u64 = 40;
+const F_FUEL: u64 = 48;
+const F_STEPS: u64 = 56;
+const F_CLO: u64 = 64;
+const _: () = {
+    assert!(std::mem::offset_of!(JitFrame, word) == F_WORD as usize);
+    assert!(std::mem::offset_of!(JitFrame, ds) == F_DS as usize);
+    assert!(std::mem::offset_of!(JitFrame, len) == F_LEN as usize);
+    assert!(std::mem::offset_of!(JitFrame, limit) == F_LIMIT as usize);
+    assert!(std::mem::offset_of!(JitFrame, fp) == F_FP as usize);
+    assert!(std::mem::offset_of!(JitFrame, k) == F_K as usize);
+    assert!(std::mem::offset_of!(JitFrame, fuel) == F_FUEL as usize);
+    assert!(std::mem::offset_of!(JitFrame, steps) == F_STEPS as usize);
+    assert!(std::mem::offset_of!(JitFrame, clo) == F_CLO as usize);
+};
+
+/// A function body being written, and how deep its blocks are, so that a
+/// branch names a block by the depth it was opened at.
+struct Body {
+    code: Vec<u8>,
+    depth: u32,
+    /// The depth of the outermost block, whose end is the exit.
+    out: u32,
+    /// The loop's depth, which a branch in the word goes round.
+    top: u32,
+}
+
+impl Body {
+    fn op(&mut self, b: u8) -> &mut Self {
+        self.code.push(b);
+        self
+    }
+    fn get(&mut self, l: u32) -> &mut Self {
+        self.op(0x20);
+        uleb(&mut self.code, l as u64);
+        self
+    }
+    fn set(&mut self, l: u32) -> &mut Self {
+        self.op(0x21);
+        uleb(&mut self.code, l as u64);
+        self
+    }
+    fn tee(&mut self, l: u32) -> &mut Self {
+        self.op(0x22);
+        uleb(&mut self.code, l as u64);
+        self
+    }
+    fn i32c(&mut self, n: i64) -> &mut Self {
+        self.op(0x41);
+        sleb(&mut self.code, n as i32 as i64);
+        self
+    }
+    fn i64c(&mut self, n: i64) -> &mut Self {
+        self.op(0x42);
+        sleb(&mut self.code, n);
+        self
+    }
+    /// `i64.load` at the address on the stack plus `off`.
+    fn load(&mut self, off: u64) -> &mut Self {
+        self.op(0x29).op(3);
+        uleb(&mut self.code, off);
+        self
+    }
+    /// `i64.store` of (address, value) at the address plus `off`.
+    fn store(&mut self, off: u64) -> &mut Self {
+        self.op(0x37).op(3);
+        uleb(&mut self.code, off);
+        self
+    }
+    fn block(&mut self, kind: u8) -> u32 {
+        self.op(kind).op(0x40);
+        self.depth += 1;
+        self.depth - 1
+    }
+    fn end(&mut self) -> &mut Self {
+        self.depth -= 1;
+        self.op(0x0b)
+    }
+    fn rel(&self, label: u32) -> u64 {
+        (self.depth - 1 - label) as u64
+    }
+    fn br(&mut self, label: u32) -> &mut Self {
+        let r = self.rel(label);
+        self.op(0x0c);
+        uleb(&mut self.code, r);
+        self
+    }
+    /// Leave, cell `k` not run, if the i32 on the stack is not zero.
+    fn exit_if(&mut self, k: usize) -> &mut Self {
+        self.block_if();
+        self.i32c(k as i64).set(K);
+        let out = self.out;
+        self.br(out);
+        self.end()
+    }
+    fn block_if(&mut self) {
+        self.block(0x04);
+    }
+    /// Leave unless the data stack holds `n` values.
+    fn need(&mut self, n: u64, k: usize) -> &mut Self {
+        // sp - base < 8n
+        self.get(SP)
+            .get(BASE)
+            .op(0x6b)
+            .i32c(8 * n as i64)
+            .op(0x49)
+            .exit_if(k)
+    }
+    /// Leave unless there is room for one more value.
+    fn room(&mut self, k: usize) -> &mut Self {
+        self.get(SP).get(LIM).op(0x4f).exit_if(k)
+    }
+    /// The address of the value `n` from the top (1 is the top).
+    fn at(&mut self, n: u64) -> &mut Self {
+        self.get(SP).i32c(8 * n as i64).op(0x6b)
+    }
+    fn sp_by(&mut self, n: i64) -> &mut Self {
+        self.get(SP).i32c(8 * n).op(0x6a).set(SP)
+    }
+    /// Cell `k`'s operand, as the word holds it now: field `k + 1`.
+    fn operand(&mut self, k: usize) -> &mut Self {
+        self.get(W).i32c(8 * (k as i64 + 1)).op(0x6b).load(0)
+    }
+    /// Leave unless the i64 in `l` is a bloblet with a trailer that says it
+    /// has field `f`, whose address is then in `T`. `f` is `None` when it is
+    /// in `A`, as `8f`.
+    fn trailer_field(&mut self, l: u32, f: Option<usize>, k: usize) -> &mut Self {
+        // A bloblet: its suffix, as an address, in T.
+        self.get(l)
+            .i64c(7)
+            .op(0x83)
+            .i64c(TAG_BLOBLET as i64)
+            .op(0x52)
+            .exit_if(k);
+        self.get(l)
+            .op(0xa7)
+            .i32c(TAG_BLOBLET as i64)
+            .op(0x6b)
+            .set(T);
+        // The word before its suffix is a trailer, in R.
+        self.get(T)
+            .i32c(8)
+            .op(0x6b)
+            .load(0)
+            .tee(R)
+            .i64c(7)
+            .op(0x83)
+            .i64c(TAG_TRAILER as i64)
+            .op(0x52)
+            .exit_if(k);
+        // 2 ≤ f ≤ F, where 8F is the trailer less its tag.
+        match f {
+            Some(f) => {
+                assert!(f >= 2);
+                self.i64c(8 * f as i64).set(A);
+            }
+            None => {
+                self.get(A).i64c(16).op(0x53).exit_if(k);
+            }
+        }
+        self.get(A)
+            .get(R)
+            .i64c(TAG_TRAILER as i64)
+            .op(0x7d)
+            .op(0x56)
+            .exit_if(k);
+        // The field's address.
+        self.get(T).get(A).op(0xa7).op(0x6b).set(T)
+    }
+}
+
+fn fixnum(c: u64) -> Option<i64> {
+    let v = Value::from_raw(c);
+    v.is_fixnum().then(|| v.as_fixnum())
+}
+
+/// The routines the code runs.
+const COMPILED: [&str; 24] = [
+    "lit", "branch", "0branch", "dup", "drop", "swap", "over", "+", "-", "<", "eq", "car", "cdr",
+    "pair-car", "pair-cdr", "slot", "slot!", "free", "global", "field", "int-add", "int-sub",
+    "int-less", "int-eq",
+];
+
+/// Where each instruction of shape `cells` starts: its routine's cell, by k.
+fn starts(cells: &[u64]) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut i = 0;
+    while i < cells.len() {
+        starts.push(i + WORD_CELL0);
+        let n = match fixnum(cells[i]) {
+            Some(n) if n > 0 && (n as usize) < PRIMITIVES => operands(ROUTINES[n as usize].0),
+            _ => 0,
+        };
+        i += 1 + n;
+    }
+    starts
+}
+
+/// Whether the code runs the instruction at `k`: its routine is one, and
+/// a `field` is of a field a trailer can say is there.
+fn does(cells: &[u64], k: usize) -> bool {
+    let Some(n) = fixnum(cells[k - WORD_CELL0]).filter(|&n| n > 0 && (n as usize) < PRIMITIVES)
+    else {
+        return false;
+    };
+    let name = ROUTINES[n as usize].0;
+    COMPILED.contains(&name)
+        && (name != "field"
+            || cells
+                .get(k + 1 - WORD_CELL0)
+                .and_then(|&c| fixnum(c))
+                .is_some_and(|i| i >= 2))
+}
+
+/// By `k - WORD_CELL0`, whether to run the code of shape `cells` from that
+/// cell: whether it runs at least `MIN_RUN` cells from there before it
+/// leaves one to the machine, or reaches a branch. Entering the code costs
+/// about what interpreting a few cells does, so a shorter stretch, as in a
+/// small procedure between its calls, is left to the machine.
+fn runs(cells: &[u64]) -> Vec<bool> {
+    let starts = starts(cells);
+    let mut runs = vec![false; cells.len()];
+    // From the last instruction back: how far each runs straight on.
+    let mut ahead = 0;
+    for &k in starts.iter().rev() {
+        let branch = fixnum(cells[k - WORD_CELL0])
+            .is_some_and(|n| n == routine("branch") as i64 || n == routine("0branch") as i64);
+        ahead = if !does(cells, k) {
+            0
+        } else if branch {
+            MIN_RUN
+        } else {
+            ahead + 1
+        };
+        runs[k - WORD_CELL0] = ahead >= MIN_RUN;
+    }
+    runs
+}
+
+/// The fewest cells a run of compiled code should be worth (`runs`).
+const MIN_RUN: usize = 4;
+
+/// The most cells a word compiled may have.
+pub const MAX_CELLS: usize = 4096;
+
+/// The function for a word of shape `cells`: `(func (param i32))`, run on a
+/// `JitFrame`. `None` when no cell of it is one this compiles, so that the
+/// word is not worth a module.
+pub fn function(cells: &[u64]) -> Option<Vec<u8>> {
+    // A word this long is a table, not a loop; and its function would be
+    // past what a browser compiles.
+    if cells.len() > MAX_CELLS {
+        return None;
+    }
+    let fix = |c: u64| {
+        Value::from_raw(c)
+            .is_fixnum()
+            .then(|| Value::from_raw(c).as_fixnum())
+    };
+    let starts = starts(cells);
+    let does = |k: usize| does(cells, k);
+    if !starts.iter().any(|&k| does(k)) {
+        return None;
+    }
+    let operand = |k: usize| cells.get(k + 1 - WORD_CELL0).copied();
+    let (f, t) = (Value::FALSE.raw() as i64, Value::TRUE.raw() as i64);
+
+    let mut b = Body {
+        code: Vec::new(),
+        depth: 0,
+        out: 0,
+        top: 0,
+    };
+    // From the frame.
+    b.get(ST).load(F_DS).op(0xa7).set(BASE);
+    b.get(BASE)
+        .get(ST)
+        .load(F_LEN)
+        .op(0xa7)
+        .i32c(3)
+        .op(0x74)
+        .op(0x6a)
+        .set(SP);
+    b.get(BASE)
+        .get(ST)
+        .load(F_LIMIT)
+        .op(0xa7)
+        .i32c(3)
+        .op(0x74)
+        .op(0x6a)
+        .set(LIM);
+    b.get(BASE)
+        .get(ST)
+        .load(F_FP)
+        .op(0xa7)
+        .i32c(3)
+        .op(0x74)
+        .op(0x6a)
+        .set(FPA);
+    b.get(ST)
+        .load(F_WORD)
+        .op(0xa7)
+        .i32c(TAG_BLOBLET as i64)
+        .op(0x6b)
+        .set(W);
+    b.get(ST).load(F_K).op(0xa7).set(K);
+    b.get(ST).load(F_FUEL).set(FUEL);
+    b.get(ST).load(F_STEPS).set(STEPS);
+    b.get(ST).load(F_CLO).set(CLO);
+
+    b.out = b.block(0x02);
+    b.top = b.block(0x03);
+    let m = starts.len();
+    let blocks: Vec<u32> = (0..m).map(|_| b.block(0x02)).collect();
+    // The dispatch, on k: each instruction's block, else the exit.
+    let (lo, hi) = (WORD_CELL0, WORD_CELL0 + cells.len());
+    b.get(K).i32c(lo as i64).op(0x6b);
+    b.op(0x0e);
+    uleb(&mut b.code, (hi - lo) as u64);
+    let mut j = 0;
+    for k in lo..hi {
+        let target = if starts.get(j) == Some(&k) {
+            j += 1;
+            blocks[m - j]
+        } else {
+            b.out
+        };
+        let rel = b.rel(target);
+        uleb(&mut b.code, rel);
+    }
+    let rel = b.rel(b.out);
+    uleb(&mut b.code, rel);
+
+    for &k in &starts {
+        // The code of instruction j follows the end of its block, which is
+        // the innermost still open.
+        b.end();
+        if !does(k) {
+            b.i32c(k as i64).set(K);
+            let out = b.out;
+            b.br(out);
+            continue;
+        }
+        let name = ROUTINES[fix(cells[k - WORD_CELL0]).expect("a routine") as usize].0;
+        // Fuel, as the machine spends it: none left, it leaves.
+        b.get(FUEL).op(0x50).exit_if(k);
+        // Each instruction's checks come before it changes anything.
+        match name {
+            "lit" => {
+                b.room(k);
+                let x = operand(k).expect("lit's operand");
+                b.get(SP);
+                if x == REF {
+                    b.operand(k);
+                } else {
+                    b.i64c(x as i64);
+                }
+                b.store(0).sp_by(1);
+            }
+            "dup" => {
+                b.need(1, k).room(k);
+                b.get(SP).at(1).load(0).store(0).sp_by(1);
+            }
+            "drop" => {
+                b.need(1, k).sp_by(-1);
+            }
+            "swap" => {
+                b.need(2, k);
+                b.at(1).load(0).set(A);
+                b.at(1).at(2).load(0).store(0);
+                b.at(2).get(A).store(0);
+            }
+            "over" => {
+                b.need(2, k).room(k);
+                b.get(SP).at(2).load(0).store(0).sp_by(1);
+            }
+            "eq" => {
+                b.need(2, k);
+                b.at(2)
+                    .i64c(t)
+                    .i64c(f)
+                    .at(2)
+                    .load(0)
+                    .at(1)
+                    .load(0)
+                    .op(0x51)
+                    .op(0x1b)
+                    .store(0)
+                    .sp_by(-1);
+            }
+            "+" | "-" | "int-add" | "int-sub" => {
+                b.need(2, k);
+                b.at(2).load(0).set(A).at(1).load(0).set(B);
+                // Both fixnums, else the machine's way.
+                b.get(A)
+                    .get(B)
+                    .op(0x84)
+                    .i64c(7)
+                    .op(0x83)
+                    .op(0x50)
+                    .op(0x45)
+                    .exit_if(k);
+                let add = matches!(name, "+" | "int-add");
+                b.get(A).get(B).op(if add { 0x7c } else { 0x7d }).set(R);
+                // Overflow, as of the fixnums' 61 bits: of their shifted words.
+                if add {
+                    b.get(A).get(R).op(0x85).get(B).get(R).op(0x85).op(0x83);
+                } else {
+                    b.get(A).get(B).op(0x85).get(A).get(R).op(0x85).op(0x83);
+                }
+                b.i64c(0).op(0x53).exit_if(k);
+                b.at(2).get(R).store(0).sp_by(-1);
+            }
+            "<" | "int-less" | "int-eq" => {
+                b.need(2, k);
+                b.at(2).load(0).set(A).at(1).load(0).set(B);
+                b.get(A)
+                    .get(B)
+                    .op(0x84)
+                    .i64c(7)
+                    .op(0x83)
+                    .op(0x50)
+                    .op(0x45)
+                    .exit_if(k);
+                b.at(2)
+                    .i64c(t)
+                    .i64c(f)
+                    .get(A)
+                    .get(B)
+                    .op(if name == "int-eq" { 0x51 } else { 0x53 })
+                    .op(0x1b)
+                    .store(0)
+                    .sp_by(-1);
+            }
+            "0branch" | "branch" => {
+                let off = fix(operand(k).expect("a branch's offset")).expect("a fixnum offset");
+                let to = (k as i64 + 2 + off) as usize;
+                let zero = name == "0branch";
+                // The height a taken branch leaves, checked as the machine
+                // checks it: past the limit, the machine runs the branch,
+                // and traps.
+                let too_high = |b: &mut Body| {
+                    b.get(SP).get(BASE).op(0x6b).i32c(3).op(0x76);
+                    if zero {
+                        b.i32c(1).op(0x6b);
+                    }
+                    b.i32c(DS_LIMIT as i64).op(0x4b).exit_if(k);
+                };
+                if zero {
+                    b.need(1, k);
+                    // Whether the flag is #f, so the branch is taken, in T.
+                    b.at(1).load(0).i64c(f).op(0x51).set(T);
+                    b.get(T);
+                    b.block_if();
+                    too_high(&mut b);
+                    b.end();
+                } else {
+                    too_high(&mut b);
+                }
+                b.get(FUEL).i64c(1).op(0x7d).set(FUEL);
+                b.get(STEPS).i64c(1).op(0x7c).set(STEPS);
+                let top = b.top;
+                if zero {
+                    b.sp_by(-1);
+                    b.get(T);
+                    b.block_if();
+                    b.i32c(to as i64).set(K);
+                    b.br(top);
+                    b.end();
+                } else {
+                    b.i32c(to as i64).set(K);
+                    b.br(top);
+                }
+                continue;
+            }
+            "car" | "cdr" | "pair-car" | "pair-cdr" => {
+                b.need(1, k);
+                b.at(1)
+                    .load(0)
+                    .tee(A)
+                    .i64c(7)
+                    .op(0x83)
+                    .i64c(TAG_PAIR as i64)
+                    .op(0x52)
+                    .exit_if(k);
+                let off = if name.ends_with("car") { 0 } else { 8 };
+                b.at(1)
+                    .get(A)
+                    .op(0xa7)
+                    .i32c(TAG_PAIR as i64)
+                    .op(0x6b)
+                    .load(off)
+                    .store(0);
+            }
+            "slot" | "slot!" => {
+                let i = fix(operand(k).expect("a slot's number")).expect("a fixnum slot");
+                // Slot i must be on the stack: below the top, for `slot!`,
+                // which pops first.
+                b.get(FPA).i32c(8 * i).op(0x6a).set(T);
+                if name == "slot" {
+                    b.room(k);
+                    b.get(T).get(SP).op(0x4f).exit_if(k);
+                    b.get(SP).get(T).load(0).store(0).sp_by(1);
+                } else {
+                    b.need(1, k);
+                    b.get(T).at(1).op(0x4f).exit_if(k);
+                    b.get(T).at(1).load(0).store(0).sp_by(-1);
+                }
+            }
+            "free" => {
+                let i = fix(operand(k).expect("a free value's number")).expect("a fixnum");
+                b.room(k);
+                b.trailer_field(CLO, Some(CLOSURE_FREE0 + i as usize), k);
+                b.get(SP).get(T).load(0).store(0).sp_by(1);
+            }
+            "field" => {
+                let i = fix(operand(k).expect("a field's number")).expect("a fixnum");
+                if i < 2 {
+                    b.i32c(k as i64).set(K);
+                    let out = b.out;
+                    b.br(out);
+                    continue;
+                }
+                b.need(1, k);
+                b.at(1).load(0).set(B);
+                b.trailer_field(B, Some(i as usize), k);
+                b.at(1).get(T).load(0).store(0);
+            }
+            "global" => {
+                b.room(k);
+                b.get(SP)
+                    .operand(k)
+                    .op(0xa7)
+                    .i32c(TAG_BLOBLET as i64 + 8 * GLOBAL_VALUE as i64)
+                    .op(0x6b)
+                    .load(0)
+                    .store(0)
+                    .sp_by(1);
+            }
+            _ => unreachable!("{name} is compiled"),
+        }
+        b.get(FUEL).i64c(1).op(0x7d).set(FUEL);
+        b.get(STEPS).i64c(1).op(0x7c).set(STEPS);
+    }
+    // Past the last instruction: where the machine would be.
+    b.i32c(hi as i64).set(K);
+    b.end(); // the loop
+    b.end(); // the exit
+    // Back to the frame.
+    b.get(ST)
+        .get(SP)
+        .get(BASE)
+        .op(0x6b)
+        .i32c(3)
+        .op(0x76)
+        .op(0xad)
+        .store(F_LEN);
+    b.get(ST).get(K).op(0xad).store(F_K);
+    b.get(ST).get(FUEL).store(F_FUEL);
+    b.get(ST).get(STEPS).store(F_STEPS);
+    b.op(0x0b);
+    assert_eq!(b.depth, 0);
+    Some(b.code)
+}
+
+/// A module of one function, `run`, for a word of shape `cells`: it
+/// imports the memory as `env.memory`.
+pub fn compile(cells: &[u64]) -> Option<Vec<u8>> {
+    let body = function(cells)?;
+    let mut m = b"\0asm\x01\0\0\0".to_vec();
+    let section = |m: &mut Vec<u8>, id: u8, payload: &[u8]| {
+        m.push(id);
+        uleb(m, payload.len() as u64);
+        m.extend_from_slice(payload);
+    };
+    // Types: (i32) -> ().
+    section(&mut m, 1, &[1, 0x60, 1, 0x7f, 0]);
+    // Imports: env.memory, a memory of at least no pages.
+    let mut imp = vec![1];
+    for name in ["env", "memory"] {
+        uleb(&mut imp, name.len() as u64);
+        imp.extend_from_slice(name.as_bytes());
+    }
+    imp.extend_from_slice(&[2, 0, 0]);
+    section(&mut m, 2, &imp);
+    // Functions: one, of type 0.
+    section(&mut m, 3, &[1, 0]);
+    // Exports: `run`.
+    section(&mut m, 7, &[1, 3, b'r', b'u', b'n', 0, 0]);
+    // Code: the locals (7 i32s, 6 i64s), then the body.
+    let mut f = vec![2, 7, 0x7f, 6, 0x7e];
+    f.extend_from_slice(&body);
+    let mut code = vec![1];
+    uleb(&mut code, f.len() as u64);
+    code.extend_from_slice(&f);
+    section(&mut m, 10, &code);
+    Some(m)
+}
+
+// ----------------------------------------------------------- the machine's
+
+/// Code for a shape: how often a word of it was entered without code, and
+/// its function once made (or `Failed`).
+#[derive(Default)]
+struct Shape {
+    entries: u32,
+    code: Code,
+    /// By `k - WORD_CELL0`, whether the code runs that cell.
+    runs: Vec<bool>,
+}
+
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Code {
+    #[default]
+    None,
+    Failed,
+    Fn(usize),
+}
+
+/// Entries in [`Cache::recent`].
+const RECENT: usize = 4096;
+
+#[derive(Default)]
+struct Cache {
+    stamp: u64,
+    /// The shape of a word, by its address, while the heap's `move_count`
+    /// stands still: first in an array that a word's address bits index
+    /// (each entry the word, then its shape's index plus one, 0 for none),
+    /// which is asked on every call and return; then in a map.
+    recent: Vec<(u64, u32)>,
+    by_word: HashMap<u64, usize>,
+    by_shape: HashMap<Box<[u64]>, usize>,
+    shapes: Vec<Shape>,
+    compiled: u64,
+    bytes: u64,
+    /// Calls into compiled code, and the cells they ran.
+    calls: u64,
+    steps: u64,
+}
+
+/// The compiler the machine is given (`fixpt_engine::cellular::set_jit`):
+/// a word is compiled the `threshold`th time it is entered.
+pub struct WasmJit {
+    threshold: u32,
+    cache: RefCell<Cache>,
+}
+
+impl WasmJit {
+    pub fn new(threshold: u32) -> WasmJit {
+        WasmJit {
+            threshold: threshold.max(1),
+            cache: RefCell::default(),
+        }
+    }
+
+    /// Words compiled, and their modules' bytes.
+    pub fn compiled(&self) -> (u64, u64) {
+        let c = self.cache.borrow();
+        (c.compiled, c.bytes)
+    }
+
+    /// Calls into compiled code, and the cells they ran.
+    pub fn ran(&self) -> (u64, u64) {
+        let c = self.cache.borrow();
+        (c.calls, c.steps)
+    }
+}
+
+/// Whether this build can run what [`compile`] makes.
+pub const WASM_JIT_AVAILABLE: bool = cfg!(all(target_arch = "wasm32", feature = "wasm-jit"));
+
+impl CellJit for WasmJit {
+    fn find(&self, heap: &mut Heap, w: Value, k: usize) -> Found {
+        let mut c = self.cache.borrow_mut();
+        let c = &mut *c;
+        if heap.move_count() != c.stamp || c.recent.is_empty() {
+            c.by_word.clear();
+            c.recent.clear();
+            c.recent.resize(RECENT, (0, 0));
+            c.stamp = heap.move_count();
+        }
+        let slot = ((w.raw() >> 3) ^ (w.raw() >> 15)) as usize % RECENT;
+        let i = match c.recent[slot] {
+            (word, i) if word == w.raw() && i > 0 => i as usize - 1,
+            _ => match c.by_word.get(&w.raw()) {
+                Some(&i) => {
+                    c.recent[slot] = (w.raw(), i as u32 + 1);
+                    i
+                }
+                None => {
+                    if !heap.is_cellular_word(w) || !heap.word_runs_cells(w) {
+                        return Found::Nothing;
+                    }
+                    let s = shape(heap, w).into_boxed_slice();
+                    let n = c.shapes.len();
+                    let i = *c.by_shape.entry(s).or_insert(n);
+                    if i == n {
+                        c.shapes.push(Shape::default());
+                    }
+                    c.by_word.insert(w.raw(), i);
+                    c.recent[slot] = (w.raw(), i as u32 + 1);
+                    i
+                }
+            },
+        };
+        let shape_ = &mut c.shapes[i];
+        let code = match shape_.code {
+            Code::Fn(f) => f,
+            Code::Failed => return Found::Nothing,
+            Code::None => {
+                shape_.entries += 1;
+                if shape_.entries < self.threshold {
+                    return Found::Nothing;
+                }
+                if std::env::var_os("FIXPT_WASM_JIT_TRACE").is_some() {
+                    eprintln!("fixpt: compiling {}", describe(heap, w));
+                }
+                let cells = shape(heap, w);
+                let made = compile(&cells).and_then(|m| {
+                    c.bytes += m.len() as u64;
+                    install(&m)
+                });
+                let shape_ = &mut c.shapes[i];
+                shape_.code = match made {
+                    Some(f) => {
+                        c.compiled += 1;
+                        shape_.runs = runs(&cells);
+                        Code::Fn(f)
+                    }
+                    None => Code::Failed,
+                };
+                match made {
+                    Some(f) => f,
+                    None => return Found::Nothing,
+                }
+            }
+        };
+        if c.shapes[i]
+            .runs
+            .get(k.wrapping_sub(WORD_CELL0))
+            .copied()
+            .unwrap_or(false)
+        {
+            Found::Code(code)
+        } else {
+            Found::NotHere
+        }
+    }
+
+    fn run(&self, code: usize, frame: &mut JitFrame) {
+        call(code, frame);
+        let mut c = self.cache.borrow_mut();
+        c.calls += 1;
+        c.steps += frame.steps;
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
+#[link(wasm_import_module = "fixpt")]
+unsafe extern "C" {
+    /// Compile and instantiate the module of `len` bytes at `bytes`, its
+    /// memory this one's, and put its `run` in this module's table: its
+    /// index there, or a negative number if it could not.
+    fn jit_install(bytes: *const u8, len: usize) -> i32;
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
+fn install(module: &[u8]) -> Option<usize> {
+    // SAFETY: the host reads `len` bytes at `bytes`, which are `module`'s,
+    // and keeps none of them.
+    let i = unsafe { jit_install(module.as_ptr(), module.len()) };
+    (i > 0).then_some(i as usize)
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
+fn call(f: usize, frame: &mut JitFrame) {
+    // SAFETY: on wasm32 a function pointer is an index into the table, and
+    // `f` is one `jit_install` put there: a function of type (i32) -> (),
+    // which `call_indirect` checks, as this pointer's type is lowered. It
+    // reads and writes `frame`, and the data stack only within `frame.ds`
+    // up to `frame.limit` values, the room the machine made.
+    let run: extern "C" fn(*mut JitFrame) =
+        unsafe { std::mem::transmute::<usize, extern "C" fn(*mut JitFrame)>(f) };
+    run(frame);
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "wasm-jit")))]
+fn install(_: &[u8]) -> Option<usize> {
+    None
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "wasm-jit")))]
+fn call(_: usize, _: &mut JitFrame) {
+    unreachable!("no code is installed here")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leb128() {
+        let enc = |n: i64| {
+            let mut v = Vec::new();
+            sleb(&mut v, n);
+            v
+        };
+        assert_eq!(enc(0), [0]);
+        assert_eq!(enc(-1), [0x7f]);
+        assert_eq!(enc(63), [0x3f]);
+        assert_eq!(enc(64), [0xc0, 0]);
+        assert_eq!(enc(-64), [0x40]);
+        assert_eq!(enc(-65), [0xbf, 0x7f]);
+        let mut v = Vec::new();
+        uleb(&mut v, 624485);
+        assert_eq!(v, [0xe5, 0x8e, 0x26]);
+    }
+
+    #[test]
+    fn a_word_of_nothing_compiled_is_no_module() {
+        let w = |n: &str| Value::fixnum(routine(n) as i64).raw();
+        assert!(compile(&[w("return")]).is_none());
+        assert!(compile(&[REF, w("exit")]).is_none());
+    }
+
+    #[test]
+    fn code_is_entered_only_where_it_runs_a_while() {
+        let w = |n: &str| Value::fixnum(routine(n) as i64).raw();
+        let x = |n: i64| Value::fixnum(n).raw();
+        // slot 0; slot 0; int-add; return: three cells, then a return.
+        let short = [w("slot"), x(0), w("slot"), x(0), w("int-add"), w("return")];
+        assert!(runs(&short).iter().all(|r| !r));
+        // slot 0; lit 1; int-add; slot 1; int-add; return: from the first,
+        // five cells; from the fourth instruction, two.
+        let long = [w("slot"), x(0), w("lit"), x(1), w("int-add"), w("slot"), x(1), w("int-add"), w("return")];
+        assert_eq!(runs(&long), [true, false, true, false, false, false, false, false, false]);
+        // A branch is worth entering for: a loop.
+        let back = [w("slot"), x(0), w("branch"), x(-4)];
+        assert_eq!(runs(&back), [true, false, true, false]);
+    }
+
+    #[test]
+    fn every_routine_compiled_makes_a_module() {
+        let w = |n: &str| Value::fixnum(routine(n) as i64).raw();
+        let x = |n: i64| Value::fixnum(n).raw();
+        let mut cells = Vec::new();
+        for r in COMPILED {
+            cells.push(w(r));
+            for _ in 0..operands(r) {
+                cells.push(match r {
+                    "lit" | "global" => REF,
+                    "branch" | "0branch" => x(0),
+                    _ => x(2),
+                });
+            }
+        }
+        cells.push(w("return"));
+        let m = compile(&cells).expect("a module");
+        assert_eq!(&m[..8], b"\0asm\x01\0\0\0");
+        if let Ok(path) = std::env::var("FIXPT_WASM_DUMP_ALL") {
+            std::fs::write(path, &m).expect("the module written");
+        }
+        // Each is run by the code; the last few, too close to the return,
+        // are not where it is entered.
+        assert!(starts(&cells).iter().take(COMPILED.len()).all(|&k| does(&cells, k)));
+        assert_eq!(runs(&cells).iter().filter(|&&r| r).count(), COMPILED.len() - (MIN_RUN - 1));
+    }
+
+    #[test]
+    fn a_loop_compiles_with_balanced_blocks() {
+        let w = |n: &str| Value::fixnum(routine(n) as i64).raw();
+        let x = |n: i64| Value::fixnum(n).raw();
+        // slot 0; lit 1; int-sub; dup; 0branch +2; branch -9; return
+        let cells = [
+            w("slot"),
+            x(0),
+            w("lit"),
+            x(1),
+            w("int-sub"),
+            w("dup"),
+            w("0branch"),
+            x(2),
+            w("branch"),
+            x(-9),
+            w("return"),
+        ];
+        let m = compile(&cells).expect("a module");
+        assert_eq!(&m[..8], b"\0asm\x01\0\0\0");
+        // For a host to validate: `FIXPT_WASM_DUMP=FILE`.
+        if let Ok(path) = std::env::var("FIXPT_WASM_DUMP") {
+            std::fs::write(path, &m).expect("the module written");
+        }
+    }
+}

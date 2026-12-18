@@ -12354,13 +12354,20 @@ code made at run time, likely; to be found with `rr`.
 ## 364. FX-26 in a web page: what is left (the user's, 2026-12-17)
 
 What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
-- **A Stage B that emits WebAssembly.** Register code would become a
-  module, instantiated at run time and sharing the session's memory.
-  Registers become locals, and tail calls become `return_call`. A word
-  that captures a continuation stays on the cellular machine.
-  `docs/web.md` has the sketch. Deferred because the first goal was the
-  toolchain in a page at all: the cellular machine runs every program,
-  only more slowly.
+- **Calls and returns in `fx-cells-wasmjit`'s code.** The first Stage B
+  for WebAssembly is built (`DONE.md`, 2026-12-18). Its code goes back to
+  the cellular machine at every call and return. So programs of small
+  procedures gain little (`helpers.fx`, 0.97×), while loops gain up to
+  12×. Code that pushed the return entry itself, and went to the callee's
+  code through a table in linear memory with `return_call_indirect`,
+  would keep them in compiled code. `docs/web.md`, "Compiled code", has
+  the sketch. After that, register code compiled to WebAssembly, its
+  registers as locals.
+- **`fx-cells-wasmjit` the default on the web.** It is as fast or faster
+  on every benchmark but `helpers.fx` (0.97×). But a REPL's small form
+  takes 1 to 2 ms more, for the lookups at each call and return, and it
+  is new. It stays opt-in until calls are compiled too and it has run
+  longer.
 - **The REPL's help as you type.** The command-line REPL underlines an
   error in a finished subform and shows what the argument at the cursor
   must be. `<fx-repl>` checks only when an entry is run. This needs an

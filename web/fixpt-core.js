@@ -38,6 +38,25 @@ function lineSplitter(line) {
 }
 
 /**
+ * A function compiled from cellular words (`fixpt_native::wasm`): the
+ * module of `len` bytes at `ptr` in `x`'s memory compiled, instantiated on
+ * that memory, and its `run` put in `x`'s table. Its index there, or -1.
+ */
+function jitInstall(x, ptr, len) {
+  try {
+    const bytes = new Uint8Array(x.memory.buffer, ptr, len).slice();
+    const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory: x.memory } });
+    const table = x.__indirect_function_table;
+    const i = table.grow(1);
+    table.set(i, inst.exports.run);
+    return i;
+  } catch (e) {
+    console.warn(`fixpt: a compiled word refused: ${e.message ?? e}`);
+    return -1;
+  }
+}
+
+/**
  * The module `wasm` (a WebAssembly.Module, or its bytes) instantiated.
  * `onEvent({kind, text})` is told each event as it happens. `fs` is the
  * file system the module sees (a MemFS); `env`, more of its environment.
@@ -58,14 +77,16 @@ export async function instantiate(wasm, { onEvent = () => {}, fs = new MemFS(), 
     stderr: (b) => err.push(b),
   });
   const module = wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm);
-  const instance = await WebAssembly.instantiate(module, wasi.imports);
-  const x = instance.exports;
+  let x;
+  const imports = { ...wasi.imports, fixpt: { jit_install: (ptr, len) => jitInstall(x, ptr >>> 0, len >>> 0) } };
+  const instance = await WebAssembly.instantiate(module, imports);
+  x = instance.exports;
   wasi.setMemory(x.memory);
   x.__wasm_call_ctors?.();
 
   const call = (fn, text) => {
     const bytes = new TextEncoder().encode(text);
-    const ptr = x.fixpt_web_buffer(bytes.length);
+    const ptr = x.fixpt_web_buffer(bytes.length) >>> 0;
     new Uint8Array(x.memory.buffer, ptr, bytes.length).set(bytes);
     try {
       return fn(bytes.length);

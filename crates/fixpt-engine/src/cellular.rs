@@ -125,6 +125,73 @@ impl Trap {
     }
 }
 
+// ------------------------------------------------------- compiled cells
+
+/// What a compiler of cells into code this machine calls (`CellJit`) is
+/// given and gives back, by offset: the generated code reads and writes it
+/// (`fixpt_native::wasm`, `docs/web.md`). It runs the cells it can on the
+/// data stack in place, from cell `k` of `word`, and stops before the
+/// first it leaves to this machine, saying where: so a cell it stops at has
+/// not run, and this machine runs it as it would have.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct JitFrame {
+    /// The word running (a Value).
+    pub word: u64,
+    /// The data stack's address, its height, and the height it may grow
+    /// to: room this machine made for it, filled with `#f`.
+    pub ds: u64,
+    pub len: u64,
+    pub limit: u64,
+    /// The frame pointer, an index into the data stack.
+    pub fp: u64,
+    /// The next cell.
+    pub k: u64,
+    /// Cells it may run, and cells it ran, counted down and up.
+    pub fuel: u64,
+    pub steps: u64,
+    /// The closure running (a Value), or `#f`.
+    pub clo: u64,
+}
+
+/// A compiler of cells, which this machine asks about the word it is in,
+/// at the cell it is at, each time it enters a word, returns to one, takes
+/// a branch back, or has run a cell the compiled code left it; and then
+/// has run that code. Nothing the code runs allocates, so no collection
+/// happens while it runs.
+pub trait CellJit {
+    /// Whether `word` has code that runs cell `k`.
+    fn find(&self, heap: &mut Heap, word: Value, k: usize) -> Found;
+    /// Run code that `find` found, on `frame`.
+    fn run(&self, code: usize, frame: &mut JitFrame);
+}
+
+/// What [`CellJit::find`] found.
+pub enum Found {
+    /// No code for this word yet: not to ask again until another word
+    /// runs, or a branch back is taken.
+    Nothing,
+    /// Code, but not worth running from cell `k`: as `Nothing`, not to
+    /// ask again until another word runs, a branch back is taken, or code
+    /// has run and stopped.
+    NotHere,
+    /// Code, which runs cell `k`.
+    Code(usize),
+}
+
+thread_local! {
+    static JIT: std::cell::Cell<Option<&'static dyn CellJit>> = const { std::cell::Cell::new(None) };
+}
+
+/// The compiler this thread's machines use from now on, or none.
+pub fn set_jit(jit: Option<&'static dyn CellJit>) {
+    JIT.with(|j| j.set(jit));
+}
+
+/// The room made on the data stack each time compiled code runs: code
+/// that would push past it leaves, to be given more after the next cell.
+const JIT_ROOM: usize = 16;
+
 // ------------------------------------------------------------------ building
 
 enum Pending {
@@ -535,7 +602,21 @@ impl Machine {
         if self.reserve == 0 && self.fuel > slice {
             (self.fuel, self.reserve) = (slice, self.fuel - slice);
         }
+        // A compiler of cells, if there is one and nothing is profiled:
+        // asked when another word runs, and again after each cell the code
+        // it made left to this machine.
+        let jit = JIT.with(|j| j.get()).filter(|_| self.profile.is_none());
+        let (mut jit_last, mut jit_again) = (Value::DEFAULT, false);
         loop {
+            if let Some(jit) = jit
+                && (r.cur != jit_last || jit_again)
+            {
+                jit_last = r.cur;
+                jit_again = self.run_jit(cx.heap(), jit, &mut r);
+            }
+            // A branch back, in a word with no code yet, counts as entering
+            // it: a loop in one word is compiled, and goes on compiled.
+            let (jit_cur, jit_k) = (r.cur, r.k);
             let cell = cx.heap().bloblet_slot(r.cur, r.k); // fields: the word's next cell
             r.k += 1;
             self.steps += 1;
@@ -560,7 +641,7 @@ impl Machine {
                     }
                 };
                 match flow {
-                    Flow::Next => {}
+                    Flow::Next => jit_again |= jit.is_some() && r.cur == jit_cur && r.k < jit_k,
                     Flow::Exit => {
                         if self.rs.len() == base {
                             return Ok(());
@@ -764,6 +845,39 @@ impl Machine {
             Flow::Next => Ok(false),
             Flow::Exit | Flow::Halt => Err(Trap::NoRoutine(entry)),
         }
+    }
+
+    /// The compiled code of the word running, run from where it is, if it
+    /// has some (`CellJit`): the data stack given room, and taken back to
+    /// what the code left. Whether to ask again after the next cell.
+    fn run_jit(&mut self, heap: &mut Heap, jit: &dyn CellJit, r: &mut Regs) -> bool {
+        if !r.cur.is_bloblet() {
+            return false;
+        }
+        let code = match jit.find(heap, r.cur, r.k) {
+            Found::Nothing | Found::NotHere => return false,
+            Found::Code(c) => c,
+        };
+        let len = self.ds.len();
+        self.ds.resize(len + JIT_ROOM, Value::FALSE);
+        let mut f = JitFrame {
+            word: r.cur.raw(),
+            ds: self.ds.as_mut_ptr() as usize as u64,
+            len: len as u64,
+            limit: (len + JIT_ROOM) as u64,
+            fp: r.fp as u64,
+            k: r.k as u64,
+            fuel: self.fuel,
+            steps: 0,
+            clo: r.clo.raw(),
+        };
+        jit.run(code, &mut f);
+        debug_assert!(f.len as usize <= len + JIT_ROOM && f.fuel <= self.fuel);
+        self.ds.truncate(f.len as usize);
+        r.k = f.k as usize;
+        self.fuel = f.fuel;
+        self.steps += f.steps;
+        true
     }
 
     fn check_limits(&self) -> Result<(), Trap> {

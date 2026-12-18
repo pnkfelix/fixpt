@@ -13,8 +13,9 @@
 //
 // Attributes:
 //   machine  fx-cells-rsinterp (the default: the compiler written in
-//            FX-26), rs-scheme-vm (lowered by Rust: no front end to load,
-//            the quickest start) or fx-ast-eval.
+//            FX-26), fx-cells-wasmjit (the same, its hot words compiled
+//            to WebAssembly), rs-scheme-vm (lowered by Rust: no front end
+//            to load, the quickest start) or fx-ast-eval.
 //   session  REPLs with the same name share one session, and so their
 //            definitions, as a notebook's cells do: by default every REPL
 //            of a page is in one, `page`. Each session is a worker.

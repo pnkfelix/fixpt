@@ -18,6 +18,9 @@ fixpt-engine = { path = "../fixpt-engine" }
 
 [features]
 gc-stress = ["fixpt-heap/gc-stress"]
+# Cellular words compiled to WebAssembly and run, on wasm32 (`src/wasm.rs`):
+# the host must provide `fixpt.jit_install` (`web/fixpt-core.js`).
+wasm-jit = []
 
 [lints]
 workspace = true

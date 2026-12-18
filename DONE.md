@@ -4569,3 +4569,31 @@ The toolchain builds for `wasm32-wasip1`. A page embeds it as
 What it does: the README's examples give the same output as the command
 line, in Node and in headless Chromium. `fx-cells-rsinterp` is ready
 0.9 s after loading, from the image. A page of another origin embeds it.
+
+## 2026-12-18: cellular words compiled to WebAssembly, `fx-cells-wasmjit` (the user's; what is left is `TODO.md` §364)
+
+A Stage B for the web: `fixpt_native::wasm` compiles a word the cellular
+machine runs often into a WebAssembly function, which the page
+instantiates and the machine calls through its function table
+(`docs/web.md`, "Compiled code"). The code runs the cells whose fast way
+is plain, on the machine's own stacks. It stops before any other cell,
+which the machine then runs as it would have, so the machine stays the
+oracle. The code holds no address, so a collection can move the word
+under it. Code is kept by the word's shape, and words of the same shape
+share it.
+
+The changes:
+- **The machine.** `fixpt_engine::cellular` has the hook, `CellJit`. It
+  asks the hook when it enters a word, returns to one, takes a branch
+  back, or runs a cell compiled code stopped at.
+- **The page.** `fixpt-web` has the machine, and the host has
+  `jit_install`.
+
+Found on the way: `fixpt-core.js` passed the input buffer's address
+without `>>> 0`, so an `eval` failed once memory passed 2 GB. That
+happened in the instance that had just made the front end's image.
+
+Measured: 0.97× (`helpers.fx`) to 12× (`loop.fx`) the interpreter on
+the benchmarks, with the same events on each. The same held over 403
+programs of fourteen test corpora, every word compiled at its first
+entry. A REPL's small form takes 1 to 2 ms more.

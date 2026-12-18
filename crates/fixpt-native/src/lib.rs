@@ -24,6 +24,7 @@ pub mod jitdebug;
 mod cfi;
 pub mod cellular;
 pub mod direct;
+pub mod wasm;
 
 pub use codespace::CodeSpace;
 

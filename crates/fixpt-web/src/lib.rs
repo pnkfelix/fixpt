@@ -32,8 +32,9 @@ pub mod exports;
 
 /// The machines a page may ask for: those that run no machine code. The
 /// first is the default.
-pub const MACHINES: [(&str, Strategy, &str); 3] = [
+pub const MACHINES: [(&str, Strategy, &str); 4] = [
     ("fx-cells-rsinterp", Strategy::Cellular, "cellular words by the compiler written in FX-26, interpreted by Rust"),
+    ("fx-cells-wasmjit", Strategy::Cellular, "the same, the words entered often compiled to WebAssembly by Rust"),
     ("rs-scheme-vm", Strategy::Lower, "lowered to Scheme by Rust, run on the bytecode VM"),
     ("fx-ast-eval", Strategy::Evaluate, "run by the evaluator written in FX-26"),
 ];
@@ -163,6 +164,17 @@ pub fn start(name: &str) -> Result<&'static str, String> {
     s.native_keeping = None;
     s.scheme.runtime_unrooted().front_end_run_word = Some(fixpt_engine::cellular::run_word);
     s.front_end_compiled = true;
+    // On `fx-cells-wasmjit`, the cellular machine's words compiled to
+    // WebAssembly once entered, or looped in, often enough
+    // (`FIXPT_WASM_JIT_AFTER` times, 1000 by default: fewer compiles more
+    // of the front end's words, each run a few times, at a cost greater
+    // than they save).
+    fixpt_engine::cellular::set_jit((machine == "fx-cells-wasmjit").then(jit));
+    // Each form's step limit, the REPL's by default: `FIXPT_STEP_LIMIT`, a
+    // number, or `none` for no limit, as a whole program run has.
+    if let Ok(limit) = std::env::var("FIXPT_STEP_LIMIT") {
+        s.set_step_limit(limit.parse().ok());
+    }
     // The front end loaded now, not at the first entry (`read_program`
     // loads it): a page is told it is ready when it is.
     s.read_program(FileId(0), "0").map_err(|e| e.message.to_string())?;
@@ -170,6 +182,26 @@ pub fn start(name: &str) -> Result<&'static str, String> {
     s.told = Some(Box::new(move |c, told| telling.borrow_mut().tell(c, told)));
     WEB.with(|w| *w.borrow_mut() = Some(Web { session: s, machine }));
     Ok(machine)
+}
+
+/// The compiler of cells into WebAssembly, one for the module's life.
+fn jit() -> &'static dyn fixpt_engine::cellular::CellJit {
+    JIT.with(|j| *j)
+}
+
+thread_local! {
+    static JIT: &'static fixpt_native::wasm::WasmJit = Box::leak(Box::new(fixpt_native::wasm::WasmJit::new(
+        std::env::var("FIXPT_WASM_JIT_AFTER").ok().and_then(|n| n.parse().ok()).unwrap_or(1000),
+    )));
+}
+
+/// Words compiled to WebAssembly so far, and their modules' bytes; calls
+/// into them, and the cells they ran.
+pub fn jit_compiled() -> (u64, u64, u64, u64) {
+    JIT.with(|j| {
+        let ((w, b), (c, s)) = (j.compiled(), j.ran());
+        (w, b, c, s)
+    })
 }
 
 /// Where error `e` is, in `text`, as the CLI says it: `<input>:LINE:COL:`,
@@ -238,6 +270,7 @@ mod tests {
     #[test]
     fn machines_by_name() {
         assert_eq!(machine("").map(|m| m.0), Some("fx-cells-rsinterp"));
+        assert_eq!(machine("fx-cells-wasmjit").map(|m| m.0), Some("fx-cells-wasmjit"));
         assert_eq!(machine("rs-scheme-vm").map(|m| m.0), Some("rs-scheme-vm"));
         assert!(machine("fx-regs-rsjit-nativecc").is_none());
     }

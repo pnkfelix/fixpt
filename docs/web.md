@@ -47,13 +47,14 @@ The server only serves files.
   the browsers asm.js would add have too little memory for the front end
   anyway. Emscripten's asm.js output is also no longer maintained.
 
-The machine code backends cannot run here. WebAssembly can neither write
-code into its own memory and run it, nor catch a fault with a signal. On
-wasm the default machine is `fx-cells-rsinterp`. That is the front end
-written in FX-26, compiled to cellular words and run by the cellular
-machine written in Rust. `rs-scheme-vm` and `fx-ast-eval` also work. The
-next step is a code generator that emits WebAssembly (see the end of this
-document).
+The native machine code backends cannot run here: a module cannot write
+code into its own memory and jump to it, nor catch a fault with a signal.
+But it can make a new module at any time and call into it, and that is
+how `fx-cells-wasmjit` compiles: its Stage B turns the cellular words a
+program runs most into WebAssembly (see "Compiled code" below). It is the
+same machine as `fx-cells-rsinterp`, the default: the front end written
+in FX-26, compiling to cellular words, which the cellular machine written
+in Rust runs. `rs-scheme-vm` and `fx-ast-eval` also work.
 
 ## The pieces
 
@@ -63,7 +64,8 @@ document).
 | `crates/fixpt-memmgmt/src/wasm/` | memory, files and the rest, where WebAssembly has no system calls |
 | `crates/fixpt-runtime/src/wasm/tty.rs` | no terminal: the standard input only              |
 | `web/wasi.js`               | WASI preview 1, with `MemFS`, a file system in memory         |
-| `web/fixpt-core.js`         | instantiate the module; its output as events                  |
+| `crates/fixpt-native/src/wasm.rs` | cellular words compiled to WebAssembly (`fx-cells-wasmjit`) |
+| `web/fixpt-core.js`         | instantiate the module; its output as events; `jit_install`   |
 | `web/fixpt-worker.js`       | a session in a worker; the downloads, and IndexedDB           |
 | `web/fixpt.js`              | `Fixpt`: start, `eval`, `restart`, `terminate`                |
 | `web/fx-repl.js`            | `<fx-repl>`                                                   |
@@ -233,23 +235,99 @@ converts each one with `>>> 0`.
   does so only for `#[unsafe(no_mangle)]` on its three exports, which is
   how a cdylib names an export. It has no `unsafe` block.
 
-## Next: a code generator that emits WebAssembly
+## Compiled code: `fx-cells-wasmjit`
 
-The machines' speed on other targets comes from Stage B, which turns
-words or register code into arm64 or x86_64 (`docs/repository.md`). A
-third Stage B would turn register code into a WebAssembly module, and
-instantiate it at run time with `WebAssembly.Module`. A module made this
-way can import the session's memory and the cellular machine's entry
-points, so its words could call, and be called by, the interpreted ones.
-JavaScript would need one import for it, `instantiate(bytes)`, made
-synchronous with `new WebAssembly.Module` inside the worker.
+`fixpt_native::wasm` compiles cellular words to WebAssembly while they
+run. A word becomes one module of one function, which the page's
+JavaScript compiles and puts in the main module's function table
+(`jit_install` in `web/fixpt-core.js`). The cellular machine calls it
+through that table, with no JavaScript in between.
 
-Register code maps well onto WebAssembly:
-- registers become locals;
-- the tail calls of the native convention become `return_call`, which
-  every current browser has.
+**What the code does.** The machine asks the compiler, through the hook
+`fixpt_engine::cellular::CellJit`, whenever it enters a word, returns to
+one, takes a branch back, or has just run a cell that compiled code
+stopped at. Code runs the word's cells from there, on the machine's own
+data stack, and returns before the first cell it does not run. It runs:
+- the stack's routines, `lit`, `slot`, `slot!`, `free` and `global`;
+- the fixnum arithmetic and comparisons, `int-` and plain;
+- `car`, `cdr`, `eq`, and `field` of a bloblet with a trailer;
+- `branch` and `0branch`, within the word.
 
-What does not map well is capturing a continuation: WebAssembly cannot
-read its own stack. Words that capture one would stay on the cellular
-machine, as they would with stack switching (JSPI) until that is
-everywhere. `TODO.md` §364 records this.
+Everything else stops it: calls, returns, allocation, control, runtime
+primitives. So does each of those cells' slow way: a bignum, an
+overflow, a value of the wrong type, a field it cannot check. A cell it
+stops at has not run, so the machine runs it as it always would, and
+traps as it would. The machine stays the oracle. Fuel is spent cell by
+cell as the machine spends it, and the stack's limit is checked at a
+taken branch, as the machine checks it.
+
+**The code holds no address.** An operand that is a reference, such as a
+`lit` of an object or a global's cell, is read from the word as the code
+runs, as the native machines read it. So a collection may move a word
+and its code still works. The code depends only on the word's *shape*:
+its routines and its operands that are not references. Code is kept by
+shape, and words of the same shape share it. A word's shape is found by
+its address until the heap's `move_count` changes, first through a
+direct-mapped array, then a map.
+
+**When.** A word is compiled the 1000th time it is entered or loops
+(`FIXPT_WASM_JIT_AFTER`). Fewer compiles hundreds of the front end's
+words that each run only a few times, costing more than they save. The
+code is entered only where it would run at least four cells, or reach a
+branch, before stopping. Entering costs about what interpreting a few
+cells does. Words of more than 4096 cells are not compiled.
+
+`FIXPT_WASM_JIT_TRACE` prints each word as it is compiled, and
+`FIXPT_WASM_JIT_STATS` prints, after each `eval`, the words compiled,
+the calls into their code, and the cells those calls ran.
+
+### Measured
+
+These are the benchmarks of `crates/fixpt-fx26/tests/programs/bench`,
+best of 3 under Node, each an `eval` (its checking and compiling by the
+front end included), with no step limit (`FIXPT_STEP_LIMIT=none`):
+
+| program           | `fx-cells-rsinterp` | `fx-cells-wasmjit` | ratio  |
+| ----------------- | ------------------- | ------------------ | ------ |
+| `captures.fx`     | 184 ms              | 159 ms             | 1.16×  |
+| `closures.fx`     | 1499 ms             | 1118 ms            | 1.34×  |
+| `fib.fx`          | 438 ms              | 351 ms             | 1.25×  |
+| `helpers.fx`      | 2095 ms             | 2154 ms            | 0.97×  |
+| `lists-region.fx` | 1105 ms             | 392 ms             | 2.82×  |
+| `lists.fx`        | 1107 ms             | 722 ms             | 1.53×  |
+| `loop.fx`         | 1539 ms             | 125 ms             | 12.3×  |
+| `tak.fx`          | 188 ms              | 127 ms             | 1.48×  |
+
+Each gave the same events on both machines. A loop inside one word gains
+the most: it runs entirely in compiled code. A program of small
+procedures gains the least. `helpers.fx` averages three cells between a
+call and a return, so it stays on the machine.
+
+The same comparison runs over the test corpora with every word compiled
+at its first entry (`FIXPT_WASM_JIT_AFTER=1`), so that compiled code
+runs nearly everything. Each program gets a fresh session on each
+machine. All 403 programs of fourteen corpora (`run`, `regions`,
+`bloblet`, `control`, `places`, `tuples`, `unions`, `recursive`,
+`listof`, `globals`, `bench`, `allof`, `anyof`, `generative`) gave the
+same events on both.
+
+In a REPL the difference is small, either way. The first form after a
+start, which loads the front end's code, took 666 ms against 640 ms. A
+small form after it took 8 to 9 ms against 6 to 7 ms: the lookups at each
+call and return cost a little where nothing is hot enough to compile.
+Starting from the image took 0.45 s on both.
+
+### Next
+
+- **Calls and returns in compiled code.** This is what the call-heavy
+  programs need. Each call now goes back to the machine. Instead, code
+  would push the return entry itself, find the callee's code through a
+  table in linear memory that the compiler keeps by address, and go there
+  with `return_call_indirect`. Every current browser has that, so
+  WebAssembly's own stack would stay flat. A `return` would pop the entry
+  and go to the caller's code the same way.
+- **Register code.** The fastest machines elsewhere run register code.
+  Its registers would become locals. That is a larger compiler.
+- **Continuations stay on the machine.** WebAssembly cannot read its own
+  stack. Because the code keeps the machine's stacks, the machine can
+  capture them, as it does now.

@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 fixpt-engine = { path = "../fixpt-engine" }
 fixpt-fx26 = { path = "../fixpt-fx26" }
+fixpt-native = { path = "../fixpt-native", features = ["wasm-jit"] }
 fixpt-read = { path = "../fixpt-read" }
 fixpt-runtime = { path = "../fixpt-runtime" }
 
