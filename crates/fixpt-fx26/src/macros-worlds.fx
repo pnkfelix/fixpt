@@ -248,8 +248,9 @@
           (string-append "(shape" k " " here " " (world-name (extract (car b) 1)) " "
                          (world-name (extract (car b) 2)) ")")))))
 
-;; Pattern variables `ps`, each at its world of `ws`: their parameters, `(n T)`.
-(define params-of (->* (pvars (listof int acyclic)) strings)
+;; Pattern variables `ps`, each at its world of `ws`: their parameters, each its name and type.
+(define-type said-params (listof (tupleof string string) acyclic))
+(define params-of (->* (pvars (listof int acyclic)) said-params)
   (lambda (ps ws)
     (if (or (null? ps) (not (ok?)))
         nil
@@ -260,7 +261,7 @@
                                                   "not yet"))
                              ""))))
           (if (ok?)
-              (cons (string-append "(" (symbol->string n) " " t ")") (params-of (cdr ps) (cdr ws)))
+              (cons (tuple (symbol->string n) t) (params-of (cdr ps) (cdr ws)))
               nil)))))
 (define worlds-of (->* (pvars) (listof int acyclic))
   (lambda (ps)
@@ -302,6 +303,15 @@
       (if (get w-twice) (worlds-with ps defn declared root fs #f) t))))
 ;; `clause-worlds`, the families numbered from `fs` on, and, if `separate`, what is exported
 ;; chained from a world of its own.
+;; The last translated, as `worlds.rs`'s `Said` has it: its parameters and its result's type.
+(define w-params (ref said-params rs) (new nil))
+(define w-result (ref string rs) (new ""))
+(define params-said (->* (said-params) strings)
+  (lambda (ps)
+    (if (null? ps)
+        nil
+        (cons (string-append "(" (extract (car ps) 1) " " (extract (car ps) 2) ")")
+              (params-said (cdr ps))))))
 (define worlds-with (->* (pvars int declareds syms families bool) string)
   (lambda (ps defn declared root fs separate)
     (let ((exported (exported-of ps defn declared root)))
@@ -312,17 +322,19 @@
                           (begin (set w-edges (list (tuple -1 '%start))) (set w-count 2) 1)
                           0))
                (after (steps! start exported)) (ws (if (ok?) (worlds-of ps) nil))
-               (params (if (ok?) (params-of ps ws) nil)))
+               (params (if (ok?) (params-of ps ws) nil))
+               (result (cond ((= defn 1) (string-append "(form w0 " (world-name after) ")"))
+                             ((= defn 2) "(desc w0)")
+                             ((= defn 3) "(shape0 w0)")
+                             ((= defn 4) (string-append "(shape0 w0 " (world-name start) " "
+                                                        (world-name after) ")"))
+                             (else "(code w0)"))))
           (if (ok?)
-              (string-append "(poly (" (spaced (worlds-said (all-worlds))) ") (subr pure ("
-                             (spaced params) ") "
-                             (cond ((= defn 1) (string-append "(form w0 " (world-name after) ")"))
-                                   ((= defn 2) "(desc w0)")
-                                   ((= defn 3) "(shape0 w0)")
-                                   ((= defn 4) (string-append "(shape0 w0 " (world-name start) " "
-                                                              (world-name after) ")"))
-                                   (else "(code w0)"))
-                             "))" (shapes-said (get w-families) 0))
+              (begin
+                (set w-params params) (set w-result result)
+                (string-append "(poly (" (spaced (worlds-said (all-worlds))) ") (subr pure ("
+                               (spaced (params-said params)) ") " result "))"
+                               (shapes-said (get w-families) 0)))
               (string-append "not translated: " (get w-why))))))))
 (define worlds-said (->* (strings) strings)
   (lambda (ws)

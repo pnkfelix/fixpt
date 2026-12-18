@@ -15,6 +15,13 @@ pub fn rust_kernel_worlds(c: &mut Checker) -> Vec<String> {
     c.syn(|c| crate::macros::Macros::kernel_worlds(&mut c.interner))
 }
 
+/// One checker for macros, step 2b: the library of syntax's types and
+/// constructors, as the Rust expander writes it (`Macros::kernel_library`),
+/// and each constructor it cannot write yet, and why.
+pub fn rust_kernel_library(c: &mut Checker) -> (String, Vec<String>) {
+    c.syn(|c| crate::macros::Macros::kernel_library(&mut c.interner))
+}
+
 /// What the Rust checker makes of `text`, as the FX-26 one says it (see
 /// [`Checked26`]); under redefinition, each form with what it runs again.
 pub fn check_with_rust_checker(c: &mut Checker, text: &str) -> Checked26 {

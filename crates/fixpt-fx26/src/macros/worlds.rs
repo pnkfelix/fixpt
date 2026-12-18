@@ -189,7 +189,31 @@ pub(crate) fn pattern_text(t: &STy, k: &mut usize) -> String {
 /// with its FX-26 type over the clause's worlds; and what a use makes. Or
 /// why not, the first reason found.
 pub(crate) fn clause_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<String, String> {
-    worlds_with(order, pvars, made, declared, root, &mut Vec::new(), false, interner)
+    worlds_with(order, pvars, made, declared, root, &mut Vec::new(), false, interner).map(|s| s.text())
+}
+
+/// What a clause's or a constructor's translation says: its worlds, its
+/// parameters, each a name and its type, its result's type, and the
+/// families its types are of, `shape0` the first.
+#[derive(Clone)]
+pub(crate) struct Said {
+    pub(crate) worlds: Vec<String>,
+    pub(crate) params: Vec<(String, String)>,
+    pub(crate) result: String,
+    pub(crate) families: Vec<(String, STy)>,
+}
+
+impl Said {
+    /// As reported: `(poly ((w0 world) …) (subr pure ((x T) …) R)) shape0 = …`.
+    pub(crate) fn text(&self) -> String {
+        let worlds = self.worlds.iter().map(|w| format!("({w} world)")).collect::<Vec<_>>().join(" ");
+        let params = self.params.iter().map(|(n, t)| format!("({n} {t})")).collect::<Vec<_>>().join(" ");
+        let mut out = format!("(poly ({worlds}) (subr pure ({params}) {}))", self.result);
+        for (k, (f, _)) in self.families.iter().enumerate() {
+            out.push_str(&format!(" shape{k} = {f}"));
+        }
+        out
+    }
 }
 
 /// A family's member (step 2b), as [`clause_worlds`] says a clause, the
@@ -198,24 +222,22 @@ pub(crate) fn clause_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Ma
 /// bindings: inits code of the first, binders from the second); or, where
 /// its parts are in the scope of what it exports (`lambda`'s formals), from
 /// that one. Its type, and the families its parts are of, itself first.
-pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, family: &STy, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<(String, Vec<(String, STy)>), String> {
+pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, family: &STy, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<Said, String> {
     let made = Made::Part(exports(family));
     let mut families = vec![(sty_text(family, interner), family.clone())];
     match worlds_with(order, pvars, made, declared, root, &mut families, true, interner) {
-        Ok(t) => Ok((t, families)),
         Err(e) if e.contains("bound at two places") => {
             families.truncate(1);
-            let t = worlds_with(order, pvars, made, declared, root, &mut families, false, interner)?;
-            Ok((t, families))
+            worlds_with(order, pvars, made, declared, root, &mut families, false, interner)
         }
-        Err(e) => Err(e),
+        r => r,
     }
 }
 
 /// [`clause_worlds`], the families numbered from `families`' on, and, if
 /// `separate`, what is exported chained from a world of its own.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, families: &mut Vec<(String, STy)>, separate: bool, interner: &Interner) -> Result<String, String> {
+pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, families: &mut Vec<(String, STy)>, separate: bool, interner: &Interner) -> Result<Said, String> {
     // What a use of a macro of definitions defines, its signature says: the
     // world after it is its result's, made first. Or, where the pattern is
     // one part whose shape exports (a `begin`'s definitions), what it does.
@@ -302,7 +324,7 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made
         // part under an ellipsis a list, a level per ellipsis.
         let gathered = usize::from(matches!(core, STy::Bvar | STy::Dvar) && info.depth > 0);
         let t = (gathered..info.depth).fold(t, |t, _| format!("(list-of {t})"));
-        params.push(format!("({} {t})", interner.name(*s)));
+        params.push((interner.name(*s).to_string(), t));
     }
     let result = match made {
         Made::Expr => "(code w0)".to_string(),
@@ -311,10 +333,176 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made
         Made::Part(true) => format!("(shape0 w0 {} {})", ws.name(start), ws.name(after)),
         Made::Part(false) => "(shape0 w0)".to_string(),
     };
-    let worlds = ws.all().into_iter().map(|w| format!("({w} world)")).collect::<Vec<_>>().join(" ");
-    let mut out = format!("(poly ({worlds}) (subr pure ({}) {result}))", params.join(" "));
-    for (k, (f, _)) in families.iter().enumerate() {
-        out.push_str(&format!(" shape{k} = {f}"));
+    Ok(Said { worlds: ws.all(), params, result, families: families.clone() })
+}
+
+/// What a constructor of the library builds (step 2b): a kernel form, a
+/// kernel definition, or a family's member, by the family's text and the
+/// member's place.
+pub(crate) enum Built {
+    Form(String),
+    Definition(String),
+    Member(String, usize),
+}
+
+/// One constructor of the library: what it builds, its signature (its
+/// words kept), and its translation.
+pub(crate) struct Entry {
+    pub(crate) built: Built,
+    pub(crate) sig: STy,
+    pub(crate) said: Said,
+}
+
+/// The types each world-indexed kind of syntax is, sealed, over what the
+/// expansion is made of: its name, how many worlds it takes, and what it is.
+const SORTS: [(&str, usize, &str); 7] = [
+    ("code", 1, "datum"),
+    ("lambda-code", 1, "datum"),
+    ("ident", 1, "datum"),
+    ("desc", 1, "datum"),
+    ("binder", 2, "symbol"),
+    ("dbinder", 2, "symbol"),
+    ("form", 2, "datum"),
+];
+
+/// A type as written in a translation, read: a word, or a list.
+enum Tree {
+    Word(String),
+    List(Vec<Tree>),
+}
+
+fn tree(text: &str) -> Tree {
+    fn go(toks: &[String], at: &mut usize) -> Tree {
+        let t = &toks[*at];
+        *at += 1;
+        if t != "(" {
+            return Tree::Word(t.clone());
+        }
+        let mut items = Vec::new();
+        while toks[*at] != ")" {
+            items.push(go(toks, at));
+        }
+        *at += 1;
+        Tree::List(items)
     }
-    Ok(out)
+    let toks: Vec<String> = text.replace('(', " ( ").replace(')', " ) ").split_whitespace().map(str::to_string).collect();
+    go(&toks, &mut 0)
+}
+
+/// Type `t` of a translation, `families` its `shapeK`s by text, as the
+/// library writes it, `fam` naming a family by text; or why not.
+fn lib_type(t: &Tree, families: &[(String, STy)], fam: &dyn Fn(&str) -> String) -> Result<String, String> {
+    match t {
+        Tree::Word(w) if matches!(w.as_str(), "label" | "kind" | "datum") => Ok("datum".into()),
+        Tree::Word(w) if w == "unit" => Ok("unit".into()),
+        Tree::Word(w) => Err(format!("a part of type `{w}`: not yet")),
+        Tree::List(items) => {
+            let Some(Tree::Word(h)) = items.first() else { return Err("a type with no head".into()) };
+            let args: Vec<String> = items[1..].iter().map(|a| match a {
+                Tree::Word(w) => w.clone(),
+                Tree::List(_) => String::new(),
+            }).collect();
+            if let Some(k) = h.strip_prefix("shape").and_then(|k| k.parse::<usize>().ok()) {
+                let Some((text, _)) = families.get(k) else { return Err(format!("`{h}` is no family")) };
+                return Ok(format!("({} {})", fam(text), args.join(" ")));
+            }
+            if SORTS.iter().any(|(n, _, _)| n == h) {
+                return Ok(format!("(m-{h} {})", args.join(" ")));
+            }
+            Err(format!("a part of type `{h}`: not yet"))
+        }
+    }
+}
+
+/// Parameter `x` of type `t`, as what the expansion is made of.
+fn unsealed(x: &str, t: &Tree, families: &[(String, STy)], fam: &dyn Fn(&str) -> String) -> String {
+    match t {
+        Tree::List(_) => {
+            let lib = lib_type(t, families, fam).unwrap_or_default();
+            let inner = lib.trim_start_matches('(').trim_end_matches(')');
+            let (h, args) = inner.split_once(' ').unwrap_or((inner, ""));
+            format!("((proj down-{h} {args}) {x})")
+        }
+        Tree::Word(_) => x.to_string(),
+    }
+}
+
+/// What signature `sig` builds of its parts, `p0`, `p1`, … in order
+/// (`pattern_text`'s), each of its type in `params`: pairs, `()` and
+/// words as written.
+fn built(sig: &STy, said: &Said, k: &mut usize, fam: &dyn Fn(&str) -> String, interner: &Interner) -> String {
+    match sig {
+        STy::Pair(a, d) => {
+            let a = built(a, said, k, fam, interner);
+            let d = built(d, said, k, fam, interner);
+            format!("(cons {a} {d})")
+        }
+        STy::Import(s, _) | STy::Export(s, _) => built(s, said, k, fam, interner),
+        STy::Nil => "'()".into(),
+        STy::Literal(s) => format!("'{}", interner.name(*s)),
+        _ => {
+            let name = format!("p{k}");
+            *k += 1;
+            let t = said.params.iter().find(|(n, _)| *n == name).map(|(_, t)| tree(t)).unwrap_or(Tree::Word(String::new()));
+            unsealed(&name, &t, &said.families, fam)
+        }
+    }
+}
+
+/// The library (step 2b) as FX-26 text: each sort of syntax and each
+/// family a sealed type over what the expansion is made of, and each
+/// constructor a definition of its translated type that builds what the
+/// transcriber builds. Families are named by their texts' order. Or why a
+/// constructor cannot be written yet, each.
+pub(crate) fn library(entries: &[Entry], families: &[(String, STy)], interner: &Interner) -> (String, Vec<String>) {
+    let mut texts: Vec<&String> = families.iter().map(|(t, _)| t).collect();
+    texts.sort();
+    let fam = |t: &str| format!("m-fam{}", texts.iter().position(|x| *x == t).unwrap_or(usize::MAX));
+    let mut out = String::from(";; The library of syntax's types and constructors (`macros/worlds.rs`).\n");
+    for (n, k, over) in SORTS {
+        let ws: String = (0..k).map(|i| format!(" (w{i} type)")).collect();
+        out.push_str(&format!("(define-generative (m-{n}{ws}) {over} #:seal up-m-{n} #:unseal down-m-{n})\n"));
+    }
+    for (i, t) in texts.iter().enumerate() {
+        let f = &families.iter().find(|(x, _)| x == *t).expect("found").1;
+        let ws = if exports(f) { " (h type) (a type) (b type)" } else { " (h type)" };
+        out.push_str(&format!(";; {t}\n(define-generative (m-fam{i}{ws}) datum #:seal up-m-fam{i} #:unseal down-m-fam{i})\n"));
+    }
+    let mut defs = Vec::new();
+    let mut not = Vec::new();
+    for e in entries {
+        let (name, head) = match &e.built {
+            Built::Form(n) => (format!("k-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
+            Built::Definition(n) => (format!("kd-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
+            Built::Member(f, j) => (format!("{}-{j}", fam(f)), None),
+        };
+        let params: Result<Vec<String>, String> = e.said.params.iter().map(|(_, t)| lib_type(&tree(t), &e.said.families, &fam)).collect();
+        let result = lib_type(&tree(&e.said.result), &e.said.families, &fam);
+        let (params, result) = match (params, result) {
+            (Ok(p), Ok(r)) => (p, r),
+            (Err(why), _) | (_, Err(why)) => {
+                not.push(format!("{name}: {why}"));
+                continue;
+            }
+        };
+        let body = built(&e.sig, &e.said, &mut 0, &fam, interner);
+        let body = match head {
+            Some(h) => format!("(cons '{h} {body})"),
+            None => body,
+        };
+        let inner = result.trim_start_matches('(').trim_end_matches(')');
+        let (rh, rargs) = inner.split_once(' ').unwrap_or((inner, ""));
+        let ws = e.said.worlds.iter().map(|w| format!("({w} type)")).collect::<Vec<_>>().join(" ");
+        let names = e.said.params.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>().join(" ");
+        defs.push(format!(
+            "(define* {name} (poly ({ws}) (subr pure ({}) {result}))\n  (plambda ({ws}) (lambda ({names}) ((proj up-{rh} {rargs}) {body}))))\n",
+            params.join(" ")
+        ));
+    }
+    defs.sort();
+    not.sort();
+    for d in defs {
+        out.push_str(&d);
+    }
+    (out, not)
 }

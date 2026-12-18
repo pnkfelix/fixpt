@@ -176,3 +176,21 @@ fn both_expanders_say_kernel_worlds_alike() {
     let not: Vec<_> = rust.iter().filter(|l| l.contains("not translated")).collect();
     assert!(not.is_empty(), "{not:?}");
 }
+
+/// One checker for macros, step 2b: both front ends write the library of
+/// syntax's types and constructors alike (`worlds::library`,
+/// `macros-templates.fx`'s `kernel-library`), every constructor; and it
+/// checks, with both checkers.
+#[test]
+fn both_expanders_write_the_library_alike() {
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let rust = s.fresh(|mut c| compare::rust_kernel_library(&mut c));
+    let fx26 = s.own_kernel_library().expect("runs");
+    assert_eq!(rust, fx26);
+    assert!(rust.1.is_empty(), "{:?}", rust.1);
+    assert!(rust.0.matches("(define* ").count() > 60, "{}", rust.0);
+    match compare::both_checkers(&mut s, &rust.0) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("the library does not check: {other:?}"),
+    }
+}

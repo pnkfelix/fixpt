@@ -298,7 +298,7 @@ kernel words (`else`) are no parts: the constructor writes them.
 member 0: () → (shape0 w0 w1 w1)
 member 1: (binder w1 w2) (code w0) (shape0 w0 w2 w3) → (shape0 w0 w1 w3)
 ```
-The kernel's forms reach 13 families, 29 members; every one translates,
+The kernel's forms reach 12 families, 29 members; every one translates,
 in both front ends alike.
 
 **Found, not yet handled: a family in the scope of its own binders.**
@@ -307,3 +307,30 @@ sees every binding. The part's declared environment does not hold its
 own rib, so its lambdas come out code of the outer world. To be looked at
 with the elaboration of `letrec` templates, against what Herman's
 template check does there.
+
+## Step 2b: the library, generated
+
+Both front ends write the library as FX-26 text from the translations
+(`worlds.rs`'s `library`, `macros-templates.fx`'s `kernel-library`), the
+same text, character for character, and it checks with both checkers
+(`tests/macros_both.rs`):
+- each sort of syntax a sealed generative type over what the expansion is
+  made of: `m-code`, `m-lambda-code`, `m-ident`, `m-desc` (one world),
+  `m-binder`, `m-dbinder` (two, over `symbol`), `m-form` (two);
+- each family `m-famN`, numbered by its shape's text in order, one world,
+  or three if it exports;
+- each constructor (`k-let`, `kd-define/0`, `m-fam5-1`, …) a `define*` of
+  its translated type, whose body builds what the transcriber builds: its
+  signature walked, pairs `cons`ed, words quoted, each part unsealed.
+
+`k-let`:
+```
+(define* k-let (poly ((w0 type) (w1 type))
+                 (subr pure ((m-fam5 w0 w0 w1) (m-fam3 w1)) (m-code w0)))
+  (plambda ((w0 type) (w1 type))
+    (lambda (p0 p1)
+      ((proj up-m-code w0)
+       (cons 'let (cons ((proj down-m-fam5 w0 w0 w1) p0) ((proj down-m-fam3 w1) p1)))))))
+```
+66 constructors, 7 sorts, 12 families, 164 lines. A world is an FX-26
+`type` parameter, as in the probes.

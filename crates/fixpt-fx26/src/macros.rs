@@ -1171,10 +1171,31 @@ impl Macros {
     /// says a clause's (`worlds.rs`): its parts are a pattern's variables,
     /// aligned with the signature. Sorted; or why the kernel is not read.
     pub fn kernel_worlds(interner: &mut Interner) -> Vec<String> {
+        match Self::kernel_said(interner) {
+            Ok((lines, _, _)) => lines,
+            Err(e) => vec![e],
+        }
+    }
+
+    /// The library of step 2b as FX-26 text (`worlds::library`), its
+    /// constructors those `kernel_worlds` says; and each it cannot write yet,
+    /// and why.
+    pub fn kernel_library(interner: &mut Interner) -> (String, Vec<String>) {
+        match Self::kernel_said(interner) {
+            Ok((_, entries, families)) => worlds::library(&entries, &families, interner),
+            Err(e) => (String::new(), vec![e]),
+        }
+    }
+
+    /// What [`Self::kernel_worlds`] says, each line; each constructor
+    /// translated; and the families, by text.
+    #[allow(clippy::type_complexity)]
+    fn kernel_said(interner: &mut Interner) -> Result<(Vec<String>, Vec<worlds::Entry>, Vec<(String, STy)>), String> {
         let mut m = Macros::default();
         if let Err(e) = m.ensure_kernel(interner) {
-            return vec![format!("kernel: not read: {}", e.message)];
+            return Err(format!("kernel: not read: {}", e.message));
         }
+        let mut entries = Vec::new();
         let k = m.k.clone();
         let mut out = Vec::new();
         // The families the constructors' parts are of, each once, by text,
@@ -1186,8 +1207,8 @@ impl Macros {
                     STy::Union(ms) => ms.iter().enumerate().map(|(i, s)| (format!("{name}/{i}"), s.clone())).collect(),
                     _ => vec![(name.clone(), t.clone())],
                 };
-                for (n, s) in members {
-                    let s = Rc::new(worlds::words_out(&s));
+                for (n, orig) in members {
+                    let s = Rc::new(worlds::words_out(&orig));
                     let text = worlds::pattern_text(&s, &mut 0);
                     let said = match crate::heap_syn::read_syn_unplaced(&text, interner) {
                         Ok(p) if p.len() == 1 => match m.pattern_vars(&s, &p[0], matches!(made, worlds::Made::Defn), false, &[], &[], interner) {
@@ -1199,7 +1220,15 @@ impl Macros {
                                         families.push(f);
                                     }
                                 }
-                                t.unwrap_or_else(|e| format!("not translated: {e}"))
+                                match t {
+                                    Ok(said) => {
+                                        let built = if matches!(made, worlds::Made::Defn) { worlds::Built::Definition(n.clone()) } else { worlds::Built::Form(n.clone()) };
+                                        let text = said.text();
+                                        entries.push(worlds::Entry { built, sig: (*orig).clone(), said });
+                                        text
+                                    }
+                                    Err(e) => format!("not translated: {e}"),
+                                }
                             }
                             Err(e) => format!("not translated: {}", e.message),
                         },
@@ -1214,8 +1243,11 @@ impl Macros {
         let mut i = 0;
         while i < families.len() && i < 100 {
             let (text, f) = families[i].clone();
-            for (j, said) in m.family_members(&f, interner, &mut families).into_iter().enumerate() {
+            for (j, (said, entry)) in m.family_members(&f, interner, &mut families).into_iter().enumerate() {
                 out.push(format!("kernel family `{text}` member {j}: {said}"));
+                if let Some((sig, said)) = entry {
+                    entries.push(worlds::Entry { built: worlds::Built::Member(text.clone(), j), sig, said });
+                }
             }
             i += 1;
         }
@@ -1223,13 +1255,15 @@ impl Macros {
             out.push("kernel family: more than 100, not all said".to_string());
         }
         out.sort();
-        out
+        Ok((out, entries, families))
     }
 
     /// Family `f`'s members (step 2b), each said as its constructor's type,
-    /// or why not; the families their parts are of added to `families`, each
-    /// once. A family's members are its choices, its `mu` unfolded.
-    fn family_members(&self, f: &STy, interner: &mut Interner, families: &mut Vec<(String, STy)>) -> Vec<String> {
+    /// or why not, and, if said, the member and its translation; the
+    /// families their parts are of added to `families`, each once. A
+    /// family's members are its choices, its `mu` unfolded.
+    #[allow(clippy::type_complexity)]
+    fn family_members(&self, f: &STy, interner: &mut Interner, families: &mut Vec<(String, STy)>) -> Vec<(String, Option<(STy, worlds::Said)>)> {
         let mut t = Rc::new(f.clone());
         loop {
             match &*t {
@@ -1239,30 +1273,30 @@ impl Macros {
             }
         }
         let members: Vec<Rc<STy>> = match &*t {
-            STy::Import(..) => return vec!["not translated: a family in the scope of what it binds itself: not yet".to_string()],
+            STy::Import(..) => return vec![("not translated: a family in the scope of what it binds itself: not yet".to_string(), None)],
             STy::Union(ms) => ms.clone(),
             _ => vec![t.clone()],
         };
         let mut out = Vec::new();
-        for s in members {
-            let s = Rc::new(worlds::words_out(&s));
+        for orig in members {
+            let s = Rc::new(worlds::words_out(&orig));
             let text = worlds::pattern_text(&s, &mut 0);
             let said = match crate::heap_syn::read_syn_unplaced(&text, interner) {
                 Ok(p) if p.len() == 1 => match self.pattern_vars(&s, &p[0], worlds::exports(&s), false, &[], &[], interner) {
                     Ok((order, pvars, declared)) => match worlds::member_worlds(&order, &pvars, f, declared.as_ref(), p[0].sym(), interner) {
-                        Ok((t, found)) => {
-                            for g in found {
+                        Ok(said) => {
+                            for g in &said.families {
                                 if !families.iter().any(|h| h.0 == g.0) {
-                                    families.push(g);
+                                    families.push(g.clone());
                                 }
                             }
-                            t
+                            (said.text(), Some(((*orig).clone(), said)))
                         }
-                        Err(e) => format!("not translated: {e}"),
+                        Err(e) => (format!("not translated: {e}"), None),
                     },
-                    Err(e) => format!("not translated: {}", e.message),
+                    Err(e) => (format!("not translated: {}", e.message), None),
                 },
-                _ => format!("not translated: no pattern, `{text}`"),
+                _ => (format!("not translated: no pattern, `{text}`"), None),
             };
             out.push(said);
         }

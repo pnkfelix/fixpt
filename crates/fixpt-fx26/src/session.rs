@@ -4732,6 +4732,15 @@ fn names_its_word(c: &Checker, mut x: crate::ast::ExpId) -> bool {
         self.own_strings_of("kernel-worlds", "")
     }
 
+    /// The library of step 2b as the FX-26 expander writes it
+    /// (`macros-templates.fx`'s `kernel-library`), and each constructor it
+    /// cannot write yet, and why.
+    pub fn own_kernel_library(&mut self) -> R<(String, Vec<String>)> {
+        let mut out = self.own_strings_of("kernel-worlds", "library")?;
+        let lib = if out.is_empty() { String::new() } else { out.remove(0) };
+        Ok((lib, out))
+    }
+
     /// What FX-26 global `entry` makes of `text`: a list of strings.
     fn own_strings_of(&mut self, entry: &str, text: &str) -> R<Vec<String>> {
         self.own_pieces()?;

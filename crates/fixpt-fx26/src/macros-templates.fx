@@ -20,8 +20,8 @@
 (define nodes-module (with align-module nodes-module))
 (import nodes-module earlier-saved earlier-begin! earlier-restore! sorted-strings (type strings))
 (define worlds-module (with align-module worlds-module))
-(import worlds-module clause-worlds member-worlds words-out exports? w-families ok?
-        (type families))
+(import worlds-module clause-worlds member-worlds words-out exports? w-families ok? w-params
+        w-result all-worlds spaced (type families said-params))
 (import align-module defined macro-of pvar-of atm-var lv-rib
         (type macro clause clauses pvars levels atms))
 (import macros-module transcribe checking list-at bound-of def-env! pattern-vars (type binds))
@@ -243,7 +243,7 @@
 (define kernel-worlds (->* () strings)
   (lambda ()
     (begin
-      (set kernel-families nil)
+      (set kernel-families nil) (set kernel-entries nil)
       (let* ((said (append (kernel-said "form" (kernel-members (kernel-sigs pfail-kernel)) 0)
                            (kernel-said "definition"
                                         (kernel-members (kernel-definitions pfail-kernel)) 1)))
@@ -296,7 +296,7 @@
             nil)
         (cons (string-append "kernel family `" x "` member " (int->string j) ": "
                              (kernel-world (car ms) (if (exports? (words-out (car ms))) 1 0)
-                                           (list f)))
+                                           (list f) 2 x j))
               (member-lines x (cdr ms) f (+ j 1))))))
 (define pfail-kernel (->* (string int int) void)
   (lambda (message a b) (abort-current-continuation parse-tag (p-err message a b))))
@@ -321,14 +321,20 @@
     (if (null? ms)
         nil
         (cons (string-append "kernel " what " `" (extract (car ms) 1) "`: "
-                             (kernel-world (extract (car ms) 2) defn nil))
+                             (kernel-world (extract (car ms) 2) defn nil defn
+                                           (extract (car ms) 1) 0))
               (kernel-said what (cdr ms) defn)))))
 (define kernel-out (ref string rs) (new ""))
 ;; Signature `t` (a kernel form's, or, `f` a family in a list of one, a member of `f`), its words
 ;; out (`words-out`), aligned with a pattern made from it and said; the families its parts are of
 ;; added (a member's, if it is said).
-(define kernel-world (->* (sty int stys) string)
-  (lambda (t0 defn f)
+;; Each constructor translated, an entry of the library: what it builds, `kind` 0 a form, 1 a
+;; definition, 2 a family's member, by `name` (the family's text) and `j` (its place); its
+;; signature, words kept; its parameters, its result's type, its worlds, and its families.
+(define-type entry (tupleof int string int sty said-params string strings families))
+(define kernel-entries (ref (listof entry acyclic) rs) (new nil))
+(define kernel-world (->* (sty int stys int string int) string)
+  (lambda (t0 defn f kind name j)
     (let ((saved (earlier-saved)) (t (words-out t0)))
       (begin
         (set kernel-count 0)
@@ -342,6 +348,12 @@
                                       (clause-worlds (extract pv 1) defn (extract pv 2) root)
                                       (member-worlds (extract pv 1) (car f) (extract pv 2) root)))
                              (if (or (null? f) (ok?)) (families-added! (get w-families)) #u)
+                             (if (ok?)
+                                 (set kernel-entries
+                                      (cons (tuple kind name j t0 (get w-params) (get w-result)
+                                                   (all-worlds) (get w-families))
+                                            (get kernel-entries)))
+                                 #u)
                              (p-ok nil)))
                          (lambda ((r presult)) r))
           (p-err (why a b) (begin (earlier-restore! saved) (string-append "not translated: " why)))
@@ -362,3 +374,191 @@
       (else y (let ((k (get kernel-count)))
                 (begin (set kernel-count (+ k 1))
                        (the datum (string->symbol (string-append "p" (int->string k))))))))))
+
+;;; ------------------------------------------------------------ the library, step 2b
+
+;; The library as FX-26 text, as `worlds.rs`'s `library` writes it, the same text: each sort of
+;; syntax and each family a sealed type over what the expansion is made of, each constructor a
+;; definition of its translated type that builds what the transcriber builds; families named by
+;; their texts' order. First the text, then each constructor it cannot write yet, and why.
+(define kernel-library (->* () strings)
+  (lambda ()
+    (begin
+      (kernel-worlds)
+      (set lib-texts (sorted-strings (family-texts (get kernel-families)) nil))
+      (set lib-not nil)
+      (let ((defs (sorted-strings (lib-defs (get kernel-entries) nil) nil)))
+        (cons (string-append ";; The library of syntax's types and constructors "
+                             "(`macros/worlds.rs`).\n"
+                             (lib-sorts-said lib-sorts) (lib-families-said (get lib-texts) 0)
+                             (joined-lines defs))
+              (sorted-strings (get lib-not) nil))))))
+(define lib-texts (ref strings rs) (new nil))
+(define lib-not (ref strings rs) (new nil))
+(define family-texts (->* (families) strings)
+  (lambda (fs) (if (null? fs) nil (cons (extract (car fs) 1) (family-texts (cdr fs))))))
+(define joined-lines (->* (strings) string)
+  (lambda (ss) (if (null? ss) "" (string-append (car ss) (joined-lines (cdr ss))))))
+;; The sorts of syntax: each its name, how many worlds it takes, and what it is.
+(define lib-sorts (listof (tupleof string int string) acyclic)
+  (list (tuple "code" 1 "datum") (tuple "lambda-code" 1 "datum") (tuple "ident" 1 "datum")
+        (tuple "desc" 1 "datum") (tuple "binder" 2 "symbol") (tuple "dbinder" 2 "symbol")
+        (tuple "form" 2 "datum")))
+(define lib-sorts-said (->* ((listof (tupleof string int string) acyclic)) string)
+  (lambda (ss)
+    (if (null? ss)
+        ""
+        (let ((n (extract (car ss) 1)))
+          (string-append "(define-generative (m-" n (if (= (extract (car ss) 2) 1)
+                                                        " (w0 type)"
+                                                        " (w0 type) (w1 type)")
+                         ") " (extract (car ss) 3) " #:seal up-m-" n " #:unseal down-m-" n ")\n"
+                         (lib-sorts-said (cdr ss)))))))
+(define sort-named? (->* (string (listof (tupleof string int string) acyclic)) bool)
+  (lambda (h ss)
+    (and (not (null? ss)) (or (string=? h (extract (car ss) 1)) (sort-named? h (cdr ss))))))
+(define lib-families-said (->* (strings int) string)
+  (lambda (ts i)
+    (if (null? ts)
+        ""
+        (let ((k (int->string i)) (f (family-sty (car ts) (get kernel-families))))
+          (string-append ";; " (car ts) "\n(define-generative (m-fam" k
+                         (if (exports? f) " (h type) (a type) (b type)" " (h type)")
+                         ") datum #:seal up-m-fam" k " #:unseal down-m-fam" k ")\n"
+                         (lib-families-said (cdr ts) (+ i 1)))))))
+(define family-sty (->* (string families) sty)
+  (lambda (x fs)
+    (if (string=? x (extract (car fs) 1)) (extract (car fs) 2) (family-sty x (cdr fs)))))
+;; Family of text `x`'s name, by its place among the families' texts.
+(define fam-name (->* (string) string)
+  (lambda (x) (string-append "m-fam" (int->string (text-index x (get lib-texts) 0)))))
+(define text-index (->* (string strings int) int)
+  (lambda (x ts i)
+    (cond ((null? ts) -1) ((string=? x (car ts)) i) (else (text-index x (cdr ts) (+ i 1))))))
+
+;; Text `s`'s words, as split by spaces, onto `out` from the `i`th character, `w` the word begun.
+(define words-of (->* (string) strings) (lambda (s) (words-from s 0 0 nil)))
+(define words-from (->* (string int int strings) strings)
+  (lambda (s i w out)
+    (cond ((= i (string-length s))
+           (reverse (if (> i w) (cons (substring s w i) out) out)))
+          ((char=? (string-ref s i) #\space)
+           (words-from s (+ i 1) (+ i 1) (if (> i w) (cons (substring s w i) out) out)))
+          (else (words-from s (+ i 1) w out)))))
+;; A list's text without its parentheses.
+(define inner (->* (string) string)
+  (lambda (t) (substring t 1 (- (string-length t) 1))))
+;; Head `h`'s family number, `shapeK`'s `K`; -1 if it is none.
+(define shape-number (->* (string) int)
+  (lambda (h)
+    (if (and (> (string-length h) 5) (string=? (substring h 0 5) "shape"))
+        (digits-of h 5 0)
+        -1)))
+(define digits-of (->* (string int int) int)
+  (lambda (h i n)
+    (cond ((= i (string-length h)) n)
+          ((char-numeric? (string-ref h i))
+           (digits-of h (+ i 1) (+ (* n 10) (- (char->integer (string-ref h i)) 48))))
+          (else -1))))
+;; Type `t` of a translation, `fs` its `shapeK`s, as the library writes it; "" and why (`why`, a
+;; list of one) if not.
+(define lib-type (->* (string families) (tupleof string strings))
+  (lambda (t fs)
+    (if (not (char=? (string-ref t 0) #\())
+        (cond ((or (string=? t "label") (string=? t "kind") (string=? t "datum"))
+               (tuple "datum" nil))
+              ((string=? t "unit") (tuple "unit" nil))
+              (else (tuple "" (list (string-append "a part of type `" t "`: not yet")))))
+        (let* ((ws (words-of (inner t))) (h (car ws)) (args (spaced (cdr ws))) (k (shape-number h)))
+          (cond ((>= k 0)
+                 (if (< k (count-families fs))
+                     (tuple (string-append "(" (fam-name (extract (nth-family fs k) 1)) " " args
+                                           ")")
+                            nil)
+                     (tuple "" (list (string-append "`" h "` is no family")))))
+                ((sort-named? h lib-sorts) (tuple (string-append "(m-" h " " args ")") nil))
+                (else (tuple "" (list (string-append "a part of type `" h "`: not yet")))))))))
+;; A list's text split at its first space: its head, and the rest.
+(define head-rest (->* (string) (tupleof string string))
+  (lambda (t) (split-at-space t 0)))
+(define split-at-space (->* (string int) (tupleof string string))
+  (lambda (t i)
+    (cond ((= i (string-length t)) (tuple t ""))
+          ((char=? (string-ref t i) #\space)
+           (tuple (substring t 0 i) (substring t (+ i 1) (string-length t))))
+          (else (split-at-space t (+ i 1))))))
+;; Parameter `x` of type `t`, as what the expansion is made of.
+(define unsealed (->* (string string families) string)
+  (lambda (x t fs)
+    (if (and (> (string-length t) 0) (char=? (string-ref t 0) #\())
+        (let* ((lib (extract (lib-type t fs) 1))
+               (hr (head-rest (if (> (string-length lib) 1) (inner lib) lib))))
+          (string-append "((proj down-" (extract hr 1) " " (extract hr 2) ") " x ")"))
+        x)))
+(define param-type (->* (string said-params) string)
+  (lambda (n ps)
+    (cond ((null? ps) "") ((string=? n (extract (car ps) 1)) (extract (car ps) 2))
+          (else (param-type n (cdr ps))))))
+;; What signature `t` builds of its parts, `p0`, `p1`, … in order (`lib-k`), each of its type in
+;; `ps`: pairs, `()` and words as written.
+(define lib-k (ref int rs) (new 0))
+(define built (->* (sty said-params families) string)
+  (lambda (t ps fs)
+    (tagcase t
+      (s-pair (a d)
+        (let* ((x (built a ps fs)) (y (built d ps fs))) (string-append "(cons " x " " y ")")))
+      (s-import (s b) (built s ps fs))
+      (s-export (s b) (built s ps fs))
+      (s-nil () "'()")
+      (s-literal (s) (string-append "'" (symbol->string s)))
+      (else y (let* ((k (get lib-k)) (n (string-append "p" (int->string k))))
+                (begin (set lib-k (+ k 1)) (unsealed n (param-type n ps) fs)))))))
+;; Each entry's definition, onto `out`; those it cannot write yet onto `lib-not`.
+(define lib-defs (->* ((listof entry acyclic) strings) strings)
+  (lambda (es out)
+    (if (null? es)
+        out
+        (let ((d (lib-def (car es)))) (lib-defs (cdr es) (if (null? d) out (cons (car d) out)))))))
+(define lib-def (->* (entry) strings)
+  (lambda (e)
+    (let* ((kind (extract e 1)) (n (extract e 2)) (ps (extract e 5)) (fs (extract e 8))
+           (name (cond ((= kind 0) (string-append "k-" n)) ((= kind 1) (string-append "kd-" n))
+                       (else (string-append (fam-name n) "-" (int->string (extract e 3))))))
+           (libs (lib-types ps fs)) (result (lib-type (extract e 6) fs))
+           (why (if (null? (extract libs 2)) (extract result 2) (extract libs 2))))
+      (if (not (null? why))
+          (begin (set lib-not (cons (string-append name ": " (car why)) (get lib-not))) nil)
+          (let* ((body (begin (set lib-k 0) (built (extract e 4) ps fs)))
+                 (body (if (= kind 2)
+                           body
+                           (string-append "(cons '" (head-of n) " " body ")")))
+                 (hr (head-rest (inner (extract result 1))))
+                 (ws (spaced (typed-worlds (extract e 7)))))
+            (list (string-append "(define* " name " (poly (" ws ") (subr pure ("
+                                 (spaced (extract libs 1)) ") " (extract result 1) "))\n"
+                                 "  (plambda (" ws ") (lambda (" (spaced (param-names ps))
+                                 ") ((proj up-" (extract hr 1) " " (extract hr 2) ") " body
+                                 "))))\n")))))))
+(define lib-types (->* (said-params families) (tupleof strings strings))
+  (lambda (ps fs)
+    (if (null? ps)
+        (tuple nil nil)
+        (let ((t (lib-type (extract (car ps) 2) fs)))
+          (if (null? (extract t 2))
+              (let ((rest (lib-types (cdr ps) fs)))
+                (tuple (cons (extract t 1) (extract rest 1)) (extract rest 2)))
+              (tuple nil (extract t 2)))))))
+(define typed-worlds (->* (strings) strings)
+  (lambda (ws)
+    (if (null? ws) nil (cons (string-append "(" (car ws) " type)") (typed-worlds (cdr ws))))))
+(define param-names (->* (said-params) strings)
+  (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (param-names (cdr ps))))))
+;; A kernel entry's name before its `/i`.
+(define head-of (->* (string) string)
+  (lambda (n) (extract (split-at-char n #\/ 0) 1)))
+(define split-at-char (->* (string char int) (tupleof string string))
+  (lambda (t c i)
+    (cond ((= i (string-length t)) (tuple t ""))
+          ((char=? (string-ref t i) c)
+           (tuple (substring t 0 i) (substring t (+ i 1) (string-length t))))
+          (else (split-at-char t c (+ i 1))))))

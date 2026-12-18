@@ -1482,3 +1482,12 @@ Decided without asking:
     (in the scope of its own binders) is said "not yet". The closure of
     families stops at 100, said if reached; keys are shapes' texts until
     the graph keys.
+243. **The library's text (step 2b)**: names prefixed so that no program's
+    or standard name is taken (`m-` for types, `k-`/`kd-` for kernel
+    constructors, `m-famN-j` for members); label, kind and data parts are
+    `datum`; families numbered by their texts' order, so that both front
+    ends name them alike whatever order they found them in. The FX-26
+    front end's `kernel-worlds` entry takes `"library"` as its text to give
+    the library instead (`conductor.fx` is at its line limit). The emitter
+    reads the translations' type texts back, as the FX-26 twin can do the
+    same with no shared structure.
