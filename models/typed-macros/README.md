@@ -12,8 +12,9 @@ This model is that prototype. Nothing in Fixpt depends on it.
 ## Running it
 
 ```
-raco test models/typed-macros/examples.rkt     # the request's programs, 84 checks
+raco test models/typed-macros/examples.rkt     # the request's programs, 103 checks
 racket models/typed-macros/random.rkt 6000     # random templates against the claims
+racket models/typed-macros/random-sr.rkt 3000  # random `syntax-rules` templates
 ```
 
 Racket 8.2 with Redex, as installed. `fx.rkt` is the language, the
@@ -142,6 +143,24 @@ use's own `x` cannot capture them. A `(kw x)` parameter takes an operand
 that must be the identifier `x`, meaning at the use what it meant at the
 definition (both unbound, or the same binding); an `else` bound by a
 `let` at the use is not the keyword.
+
+**`syntax-rules`.** `(define-syntax m SIG (syntax-rules (lit …) ((_ pat …)
+template)))` is elaborated into a transformer over code, and checked by
+the one judgment. This is the request's bridge items 3 (quotation) and 4
+(a written signature elaborates to a type). The signature says what each
+pattern variable is. The template's syntax becomes constructors:
+- a `let` of a pattern binder becomes `c-let`, with the body at the
+  binder's second world; `λ`, `Λ` and `letregion` likewise;
+- a `let` of the template's own name becomes a `fresh` binder, typed
+  `(val D)` when its init is a typed operand;
+- a free identifier becomes evidence: `(has w0 x)` is added to the
+  signature, and the type printed says so;
+- a keyword in the pattern is the signature's `(kw x)`.
+
+The elaborator (`elaborate` in `expand.rkt`) is not trusted: what it makes
+is checked as every transformer is. A mistake in it can only refuse a
+macro or make one that is checked; it cannot make an unsound one. One
+rule, without ellipses, for now.
 
 The one judgment, `types`, checks a transformer at its definition and the
 program its uses expand to.
@@ -304,11 +323,31 @@ The examples (`examples.rkt`) are the request's targets 1–3:
   An arm returning code of the wrong refined type is refused. An arm that
   cannot be reached is checked for scoping only: an `int` literal there is
   accepted, and a template's own binder out of scope there is refused.
+- `syntax-rules`: `let1`, its wrong template and the broken contract (target
+  3), `my-or`'s hygiene, `my-or` typed with its `int` arm refused,
+  `define-chain` and its wrong order, `inc` (its type printed with
+  `(has s step)`), `my-if`'s keywords, `with-region`, `scratch` typed and
+  its escape refused, `poly-λ`. Each is the same template as above,
+  written as a pattern and a template, and refused or accepted the same.
 - Definition site: `inc` adds `step` as defined where `inc` is, and a
   use's `let`-bound `step` does not capture it; defined before `step`,
   it is refused; with no evidence, it cannot name `step` at all. `my-if`
   takes the keywords `then` and `else`: another word, or an `else` the use
   has bound, is refused at the use.
+
+`random-sr.rkt` draws `syntax-rules` templates over `let1`'s two binders'
+shape, with the template's own names and free names, used inside a `let`
+that binds `step` again. It compares the elaborated macro with a naive
+one, which puts the operands into the template as text. Of 1692 distinct
+templates (3000 draws, seed 26):
+
+| accepted | ill-scoped | capturing | rebinding | refused | refused, fine naively |
+|---|---|---|---|---|---|
+| 56 | **0** | **0** | **0** | 1636 | 6 |
+
+Naively, 43 templates have their `step` captured by the use's. Each of
+the 6 refused-but-fine binds `y` without `x`, which the signature orders
+after it.
 
 ## Findings
 
@@ -356,6 +395,11 @@ The examples (`examples.rkt`) are the request's targets 1–3:
   by the type argument, which the expander erases (instantiating τ with
   `int`). Scoping holds for any operands, because unreachable arms are
   still checked for it.
+- **One checker for `syntax-rules` too.** A pattern macro elaborates to a
+  typed transformer, so it has a type that can be printed, its free names
+  are in that type, and it is checked by the judgment that checks values.
+  The separate macro checker is not needed for the shapes the elaborator
+  covers.
 - **A misuse is an operand's.** Claim 4 is what lets the error be put at
   the use, about the operand. The model does not report it there: the
   expander checks no operand at the use, and the expansion's check gives
@@ -379,8 +423,11 @@ The examples (`examples.rkt`) are the request's targets 1–3:
    operands.
 3. Datum transformers given an environment `(env w)`. Hygiene by
    parametricity; only a parse failure is left for the use.
-4. Quotation, and `syntax-rules` elaborated into this core. When that
-   works, the separate macro checker is not needed.
+4. Done: `syntax-rules` of one rule, elaborated. Not done: several rules
+   (a choice among shapes, which needs sums of shapes as operands, as
+   `cond`'s `else` does); ellipses, which over a clause list would
+   elaborate to the recursion `my-let` is (`fix` and `rib-case`); `many`;
+   messages.
 5. Layer 3, begun: typed code built, and taken apart for a few
    constructors. Not done: taking binding forms apart (`GADTS.md`,
    entry 12); typed forms and clause lists; effect- and

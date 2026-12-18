@@ -1370,3 +1370,11 @@ Decided without asking:
 225. **Keywords are compared by binding at the use**: `(kw x)`'s operand
     must be `x` resolving to what `x` resolved to at the definition.
     Alternatives chosen by a keyword wait for sums of shapes as operands.
+226. **`syntax-rules` is elaborated outside the judgment and checked by it**:
+    the elaborator is untrusted, so its mistakes can only refuse. A template's
+    own `let` binder becomes `fresh`, typed `(val D)` when its init is a
+    typed operand; a free identifier becomes `has` evidence added to the
+    signature, so the printed type shows the template's dependencies.
+227. **One rule and no ellipses for now**: several rules need sums of shapes
+    as operands; ellipses would elaborate to `fix` and `rib-case` over
+    clause lists.

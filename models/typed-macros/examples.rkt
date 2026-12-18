@@ -613,3 +613,86 @@
 ;; An `else` bound at the use is a variable there, not the keyword.
 (check-regexp-match #rx"where the keyword `else` goes"
                     (refused? `(seq ,my-if (let ((else 3)) (my-if #f then 1 else 2)))))
+
+;; ---- `syntax-rules`, elaborated into the core and checked by the one
+;; judgment (README.md, "`syntax-rules`").
+
+(define (sr name sig rule [lits '()]) `(define-syntax ,name ,sig (syntax-rules ,lits ,rule)))
+(define let1-sig '(all (s world) (all (s1 world) (-> ((binder val s s1) (code s) (code s1)) pure (code s)))))
+
+(define let1-sr (sr 'let1 let1-sig '((_ x init body) (let ((x init)) body))))
+(check-equal? (value-of `(seq ,let1-sr (define y 10) (let1 z (+ y 1) (+ z y)))) 21)
+;; The wrong template, refused where it is defined, as `let1-wrong` was.
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,(sr 'let1 let1-sig '((_ x init body) (let ((x body)) init))) 0)))
+;; The request's target 3: the contract broken.
+(check-regexp-match #rx"not the"
+                    (refused? `(seq ,(sr 'm let1-sig '((_ x i b) (+ b (let ((x i)) b)))) 0)))
+
+;; The template's own binder is made fresh: hygiene.
+(define my-or-sr
+  (sr 'my-or '(all (s world) (-> ((code s) (code s)) pure (code s)))
+      '((_ a b) (let ((t a)) (if t t b)))))
+(check-equal? (value-of `(seq ,my-or-sr (define t #t) (my-or #f t))) #t)
+(check-equal? (value-of `(seq ,my-or-sr (define t #f) (my-or #f t))) #f)
+
+;; Typed: the temporary takes its init's type, and an `int` arm is refused.
+(define my-or3-sig '(all (s world) (-> ((tcode s bool io) (tcode s bool io)) pure (tcode s bool io))))
+(check-equal? (value-of `(seq ,(sr 'my-or my-or3-sig '((_ a b) (let ((t a)) (if t t b))))
+                              (my-or #f #t)))
+              #t)
+(check-regexp-match #rx"not the"
+                    (refused? `(seq ,(sr 'my-or my-or3-sig '((_ a b) (let ((t a)) (if t 1 b)))) 0)))
+
+;; Macros that define.
+(define define-chain-sig
+  '(all (s world) (all (s1 world) (all (s2 world)
+     (-> ((binder val s s1) (binder val s1 s2) (code s) (code s1)) pure (form s s2))))))
+(check-equal? (value-of `(seq ,(sr 'define-chain define-chain-sig
+                                   '((_ a b e1 e2) (seq (define a e1) (define b e2))))
+                              (define-chain p q 1 (+ p 1)) (+ p q)))
+              3)
+(check-regexp-match #rx"does not check"
+                    (refused? `(seq ,(sr 'define-chain define-chain-sig
+                                         '((_ a b e1 e2) (seq (define b e2) (define a e1))))
+                                    0)))
+
+;; A free name of the template is evidence, and its type says so.
+(define inc-sig '(all (s world) (-> ((code s)) pure (code s))))
+(define inc-sr (sr 'inc inc-sig '((_ a) (+ a step))))
+(check-equal? (value-of `(seq (define step 10) ,inc-sr (inc 5))) 15)
+(check-equal? (value-of `(seq (define step 10) ,inc-sr (let ((step 1)) (inc step)))) 11)
+(check-regexp-match #rx"not defined where" (refused? `(seq ,inc-sr (define step 10) (inc 5))))
+(let-values ([(T t) (elaborate 'inc inc-sig '() '((_ a) (+ a step)))])
+  (check-equal? T '(all (s world) (-> ((code s) (has s step)) pure (code s)))))
+
+;; Keywords.
+(define my-if-sr
+  (sr 'my-if '(all (s world) (-> ((code s) (kw then) (code s) (kw else) (code s)) pure (code s)))
+      '((_ c then a else b) (if c a b)) '(then else)))
+(check-equal? (value-of `(seq ,my-if-sr (my-if #f then 1 else 2))) 2)
+(check-regexp-match #rx"keyword `else`"
+                    (refused? `(seq ,my-if-sr (let ((else 3)) (my-if #f then 1 else 2)))))
+
+;; Regions: the use's, and the template's own, typed.
+(define with-region-sr
+  (sr 'with-region '(all (s world) (all (s1 world) (-> ((binder rgn s s1) (code s1)) pure (code s))))
+      '((_ r b) (letregion (r) b))))
+(check-equal? (value-of `(seq ,with-region-sr (with-region r (get (new r 5))))) 5)
+(define scratch-sig '(all (s world) (all (τ (dty s)) (-> ((tcode s τ io)) pure (tcode s τ io)))))
+(check-equal? (value-of `(seq ,(sr 'scratch scratch-sig '((_ e) (letregion (r) (get (new r e)))))
+                              (scratch 5)))
+              5)
+(check-regexp-match #rx"not the"
+                    (refused? `(seq ,(sr 'scratch '(all (s world) (all (τ (dty s))
+                                                      (-> ((tcode s τ io)) pure (tcode s (box heap τ) io))))
+                                         '((_ e) (letregion (r) (new r e))))
+                                    0)))
+
+;; A type variable and a value of it, from the use.
+(check-equal? (value-of `(seq ,(sr 'poly-λ '(all (s world) (all (s1 world) (all (s2 world)
+                                               (-> ((binder ty s s1) (binder val s1 s2) (code s2))
+                                                   pure (code s)))))
+                                   '((_ a x b) (Λ (a type) (λ ((x a)) b))))
+                              ((inst (poly-λ a x x) int) 5)))
+              5)

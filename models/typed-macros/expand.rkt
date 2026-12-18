@@ -129,6 +129,10 @@
 (define (expand-seq forms env macros)
   (for/fold ([out '()] [env env] #:result (values (reverse out) env)) ([f forms])
     (match f
+      [`(define-syntax ,m ,T (syntax-rules ,lits ,rule))
+       (define-values (T2 t) (elaborate m T lits rule))
+       (define-macro! m T2 t macros env)
+       (values out env)]
       [`(define-syntax ,m ,T ,t) (define-macro! m T t macros env) (values out env)]
       [`(define-syntax ,m ,t) (define-macro! m #f t macros env) (values out env)]
       [`(define ,x ,e1)
@@ -256,6 +260,134 @@
      `(all (,a2 ,k) ,(expand-desc B (cons (cons a a2) env)))]
     [(? list?) (for/list ([s d]) (expand-desc s env))]
     [_ d]))
+
+;; ------------------------------------------------------------ syntax-rules
+
+;; A `syntax-rules` macro of one rule, elaborated into a transformer over
+;; code (the request's bridge items 3 and 4): the signature says what each
+;; pattern variable is; the template is quotation, made constructors.  The
+;; elaborator is not trusted: what it makes is checked by the one judgment.
+;; A free identifier of the template becomes evidence `(has w0 x)`, added to
+;; the signature.  Returns the signature so extended, and the transformer.
+(define elab-count 0)
+(define (elab-name base)
+  (set! elab-count (add1 elab-count))
+  (string->symbol (format "~a%~a" base elab-count)))
+
+(define (elaborate m T lits rule)
+  (define (fail fmt . args)
+    (error 'define-syntax "`~a`: ~a" m (apply format fmt args)))
+  (define-values (alls body)
+    (let loop ([T T] [alls '()])
+      (match T
+        [`(all (,x ,k) ,B) (loop B (cons (list x k) alls))]
+        [_ (values (reverse alls) T)])))
+  (match-define `(-> ,Ps pure ,R) body)
+  (define w0 (first (first alls)))
+  (match-define `((,_ . ,pats) ,tmpl) rule)
+  (unless (= (length pats) (length Ps))
+    (fail "its pattern has ~a operands, its signature ~a" (length pats) (length Ps)))
+  ;; Pattern variables, each with its parameter's type; a keyword's place
+  ;; gets a name of its own.
+  (define params
+    (for/list ([p pats] [P Ps])
+      (match P
+        [`(kw ,k) (unless (and (eq? p k) (memq k lits))
+                    (fail "~s is where the keyword `~a` goes in its pattern" p k))
+                  (list (elab-name 'kw) P)]
+        [_ (unless (symbol? p) (fail "~s: a pattern of one rule is names" p))
+           (list p P)])))
+  (define pvars (for/hasheq ([p params]) (values (first p) (second p))))
+  (define has (make-hasheq))
+  (define (binder-type x tb) (or (hash-ref tb x #f) (match (hash-ref pvars x #f)
+                                                      [(and P `(binder . ,_)) P] [_ #f])))
+  (define (target P) (match P [`(binder ,_ ,_ ,w2) w2]))
+  ;; A template's own binder, made fresh in world `cur`.
+  (define (own x σ cur k)
+    (define x2 (elab-name x))
+    (define w (elab-name 'w))
+    `(fresh ,σ (,w ,x2) ,cur ,(k x2 `(binder ,σ ,cur ,w))))
+  ;; tb: the template's own binders, name to (renamed . type).
+  (define (ref x tb)
+    (match (hash-ref tb x #f)
+      [(cons x2 _) x2]
+      [#f x]))
+  (define (desc d tb)
+    (match d
+      ['int '(d-int)] ['bool '(d-bool)] ['pure '(d-pure)] ['io '(d-io)]
+      [(? symbol? x)
+       (cond [(hash-ref tb x #f) `(d-ref ,(ref x tb))]
+             [(match (hash-ref pvars x #f) [`(binder ,σ . ,_) (not (equal? σ 'val))] [_ #f]) `(d-ref ,x)]
+             [(match (hash-ref pvars x #f) [(or `(desc . ,_) `(tdesc . ,_)) #t] [_ #f]) x]
+             [else (fail "`~a` is not a type here" x)])]
+      [`(box ,r ,t) `(d-box ,(desc r tb) ,(desc t tb))]
+      [`(-> (,a) ,e ,r) `(d-arrow ,(desc a tb) ,(desc e tb) ,(desc r tb))]
+      [_ (fail "cannot elaborate the type ~s" d)]))
+  ;; The template at world `cur`; tb maps the template's own binders.
+  (define (el e cur tb)
+    (define (bind x mk-own k)
+      ;; x a pattern binder: k at its second world; else made fresh.
+      (match (hash-ref pvars x #f)
+        [(and P `(binder . ,_)) (k x (target P) tb)]
+        [_ (mk-own (λ (x2 P) (k x2 (target P) (hash-set tb x (cons x2 P)))))]))
+    (match e
+      [(? exact-integer?) `(c-lit ,e)]
+      [(? boolean?) `(c-lit ,e)]
+      [(? symbol? x)
+       (cond [(hash-ref tb x #f) `(c-ref ,(ref x tb))]
+             [(hash-ref pvars x #f)
+              => (λ (P) (match P
+                          [`(binder ,(or 'val `(val ,_)) . ,_) `(c-ref ,x)]
+                          [(or `(code . ,_) `(tcode . ,_)) x]
+                          [_ (fail "`~a` is not an expression here" x)]))]
+             [else (hash-ref! has x (λ () (elab-name 'has)))
+                   `(c-name ,(hash-ref has x))])]
+      [`(,(and op (or '+ '<)) ,a ,b) `(c-op ,op ,(el a cur tb) ,(el b cur tb))]
+      [`(if ,c ,a ,b) `(c-if ,(el c cur tb) ,(el a cur tb) ,(el b cur tb))]
+      [`(let ((,x ,init)) ,b)
+       (define init2 (el init cur tb))
+       ;; A temporary takes its init's type, when that is said.
+       (define σ (match (hash-ref pvars init #f) [`(tcode ,_ ,d ,_) `(val ,d)] [_ 'val]))
+       (bind x (λ (k) (own x σ cur k))
+             (λ (x2 w2 tb) `(c-let ,x2 ,init2 ,(el b w2 tb))))]
+      [`(λ ((,x ,t)) ,b)
+       (define d (desc t tb))
+       (bind x (λ (k) (own x 'val cur k))
+             (λ (x2 w2 tb) `(c-λ ,x2 ,d ,(el b w2 tb))))]
+      [`(Λ (,a ,k) ,b)
+       (define σ (match k ['type 'ty] ['region 'rgn] ['effect 'eff]))
+       (bind a (λ (kk) (own a σ cur kk))
+             (λ (x2 w2 tb) `(c-Λ ,σ ,x2 ,(el b w2 tb))))]
+      [`(letregion (,r) ,b)
+       (bind r (λ (k) (own r 'rgn cur k))
+             (λ (x2 w2 tb) `(c-letregion ,x2 ,(el b w2 tb))))]
+      [`(new ,r ,a) `(c-new ,(desc r tb) ,(el a cur tb))]
+      [`(get ,a) `(c-get ,(el a cur tb))]
+      [`(inst ,a ,d) `(c-inst ,(el a cur tb) ,(desc d tb))]
+      [`(block ,f) `(c-block ,(first (el-form f cur tb)))]
+      [`(,(or 'seq 'define) . ,_) (first (el-form e cur tb))]
+      [`(,f ,a) `(c-app ,(el f cur tb) ,(el a cur tb))]
+      [_ (fail "cannot elaborate ~s" e)]))
+  ;; Forms: the elaborated form and the world after it.
+  (define (el-form f cur tb)
+    (match f
+      [`(define ,x ,e1)
+       (match (hash-ref pvars x #f)
+         [(and P `(binder . ,_)) (list `(c-define ,x ,(el e1 cur tb)) (target P))]
+         [_ (fail "a template defines `~a`, which is not the use's" x)])]
+      [`(seq ,f1) (el-form f1 cur tb)]
+      [`(seq ,f1 . ,rest)
+       (match-define (list a w1) (el-form f1 cur tb))
+       (match-define (list b w2) (el-form `(seq . ,rest) w1 tb))
+       (list `(c-seq ,a ,b) w2)]
+      [_ (list (el f cur tb) cur)]))
+  (define tmpl2 (el tmpl w0 (hash)))
+  (define has-params (for/list ([(x h) has]) (list h `(has ,w0 ,x))))
+  (define Ps2 (append Ps (map second has-params)))
+  (define (wrap-alls B) (for/foldr ([B B]) ([a alls]) `(all ,a ,B)))
+  (define (wrap-Λs B) (for/foldr ([B B]) ([a alls]) `(Λ ,a ,B)))
+  (values (wrap-alls `(-> ,Ps2 pure ,R))
+          (wrap-Λs `(λ ,(append params has-params) ,tmpl2))))
 
 ;; An operand made code a template can take apart: literals, `+`, `<`,
 ;; `if`, and a call of one argument; anything else is a leaf, opaque.
