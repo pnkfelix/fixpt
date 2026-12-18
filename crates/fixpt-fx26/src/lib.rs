@@ -510,6 +510,9 @@ pub const MACROS_ENV_INDEXED: &str = include_str!("macros-env-indexed.fx");
 pub const MACROS_WORDS: &str = include_str!("macros-words.fx");
 pub const MACROS_PARAMS: &str = include_str!("macros-params.fx");
 pub const MACROS_WORLDS: &str = include_str!("macros-worlds.fx");
+/// The library's constructors that no signature gives (step 2b), put after
+/// what both front ends write of it.
+pub const MACROS_LIBRARY_PRELUDE: &str = include_str!("macros-library-prelude.fx");
 pub const MACROS_NODES: &str = include_str!("macros-nodes.fx");
 
 /// The expander's aligning of syntax with syntax types (`macros.rs`'s

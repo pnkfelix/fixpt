@@ -185,13 +185,6 @@ pub(crate) fn pattern_text(t: &STy, k: &mut usize) -> String {
     }
 }
 
-/// A clause's pattern variables, in the order its pattern has them, each
-/// with its FX-26 type over the clause's worlds; and what a use makes. Or
-/// why not, the first reason found.
-pub(crate) fn clause_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<String, String> {
-    worlds_with(order, pvars, made, declared, root, &mut Vec::new(), false, interner).map(|s| s.text())
-}
-
 /// What a clause's or a constructor's translation says: its worlds, its
 /// parameters, each a name and its type, its result's type, and the
 /// families its types are of, `shape0` the first.
@@ -201,6 +194,12 @@ pub(crate) struct Said {
     pub(crate) params: Vec<(String, String)>,
     pub(crate) result: String,
     pub(crate) families: Vec<(String, STy)>,
+    /// A clause of a macro whose signature says `defn` and not what a use
+    /// defines: its result `(form w0 w0)` says nothing of it.
+    pub(crate) open: bool,
+    /// Its binders bound nowhere a part is, whose worlds the signature does
+    /// not say: a world of its own after the part's, here.
+    pub(crate) loose: Vec<String>,
 }
 
 impl Said {
@@ -216,7 +215,7 @@ impl Said {
     }
 }
 
-/// A family's member (step 2b), as [`clause_worlds`] says a clause, the
+/// A family's member (step 2b), as [`worlds_with`] says a clause, the
 /// family `family` its own type, `shape0`: what it exports chained from a
 /// world of its own, apart from the one its parts are in (`let`'s
 /// bindings: inits code of the first, binders from the second); or, where
@@ -234,8 +233,11 @@ pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, family: 
     }
 }
 
-/// [`clause_worlds`], the families numbered from `families`' on, and, if
-/// `separate`, what is exported chained from a world of its own.
+/// A clause's pattern variables, in the order its pattern has them, each
+/// with its FX-26 type over the clause's worlds; and what a use makes. Or
+/// why not, the first reason found. The families numbered from
+/// `families`' on, and, if `separate`, what is exported chained from a
+/// world of its own.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, families: &mut Vec<(String, STy)>, separate: bool, interner: &Interner) -> Result<Said, String> {
     // What a use of a macro of definitions defines, its signature says: the
@@ -265,6 +267,7 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made
         at.push(ws.of(&pvars[s].declared, interner)?);
     }
     let mut params = Vec::new();
+    let mut loose = Vec::new();
     for (s, &w) in order.iter().zip(&at) {
         let info = &pvars[s];
         if info.hole.is_some() {
@@ -284,6 +287,7 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made
                     // Bound nowhere a part is: a world of its own after it.
                     None => {
                         let after = ws.step(w, *s, interner)?;
+                        loose.push(interner.name(*s).to_string());
                         format!("({sort} {here} {})", ws.name(after))
                     }
                 }
@@ -297,7 +301,12 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made
             STy::Data | STy::Nil => "datum".into(),
             STy::Leaf(l) => l.name().into(),
             STy::Literal(_) | STy::Mark(..) => "unit".into(),
-            STy::Defn => format!("(form {here} {here})"),
+            // A definition: from its world to what it exports's, if a
+            // level binds it (a `begin`'s, each after the one before).
+            STy::Defn => match ws.bound.get(s) {
+                Some(&(f, t)) => format!("(form {} {})", ws.name(f), ws.name(t)),
+                None => format!("(form {here} {here})"),
+            },
             STy::Rules => return Err(format!("`{}` is a transformer a template writes: not yet", interner.name(*s))),
             STy::Item => return Err(format!("`{}` is a module's item: not yet", interner.name(*s))),
             STy::Typed(..) => return Err(format!("`{}` is a typed hole: not yet", interner.name(*s))),
@@ -333,7 +342,8 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made
         Made::Part(true) => format!("(shape0 w0 {} {})", ws.name(start), ws.name(after)),
         Made::Part(false) => "(shape0 w0)".to_string(),
     };
-    Ok(Said { worlds: ws.all(), params, result, families: families.clone() })
+    let open = matches!(made, Made::Defn) && after == 0;
+    Ok(Said { worlds: ws.all(), params, result, families: families.clone(), open, loose })
 }
 
 /// What a constructor of the library builds (step 2b): a kernel form, a
@@ -355,7 +365,7 @@ pub(crate) struct Entry {
 
 /// The types each world-indexed kind of syntax is, sealed, over what the
 /// expansion is made of: its name, how many worlds it takes, and what it is.
-const SORTS: [(&str, usize, &str); 7] = [
+pub(crate) const SORTS: [(&str, usize, &str); 7] = [
     ("code", 1, "datum"),
     ("lambda-code", 1, "datum"),
     ("ident", 1, "datum"),
@@ -366,12 +376,12 @@ const SORTS: [(&str, usize, &str); 7] = [
 ];
 
 /// A type as written in a translation, read: a word, or a list.
-enum Tree {
+pub(crate) enum Tree {
     Word(String),
     List(Vec<Tree>),
 }
 
-fn tree(text: &str) -> Tree {
+pub(crate) fn tree(text: &str) -> Tree {
     fn go(toks: &[String], at: &mut usize) -> Tree {
         let t = &toks[*at];
         *at += 1;
@@ -391,7 +401,7 @@ fn tree(text: &str) -> Tree {
 
 /// Type `t` of a translation, `families` its `shapeK`s by text, as the
 /// library writes it, `fam` naming a family by text; or why not.
-fn lib_type(t: &Tree, families: &[(String, STy)], fam: &dyn Fn(&str) -> String) -> Result<String, String> {
+pub(crate) fn lib_type(t: &Tree, families: &[(String, STy)], fam: &dyn Fn(&str) -> String) -> Result<String, String> {
     match t {
         Tree::Word(w) if matches!(w.as_str(), "label" | "kind" | "datum") => Ok("datum".into()),
         Tree::Word(w) if w == "unit" => Ok("unit".into()),
@@ -449,15 +459,23 @@ fn built(sig: &STy, said: &Said, k: &mut usize, fam: &dyn Fn(&str) -> String, in
     }
 }
 
+/// How the library names a family, by its text: `m-famN`, `N` its place
+/// among the families' texts in order.
+pub(crate) fn fam_namer(families: &[(String, STy)]) -> impl Fn(&str) -> String {
+    let mut texts: Vec<String> = families.iter().map(|(t, _)| t.clone()).collect();
+    texts.sort();
+    move |t: &str| format!("m-fam{}", texts.iter().position(|x| x == t).unwrap_or(usize::MAX))
+}
+
 /// The library (step 2b) as FX-26 text: each sort of syntax and each
 /// family a sealed type over what the expansion is made of, and each
 /// constructor a definition of its translated type that builds what the
 /// transcriber builds. Families are named by their texts' order. Or why a
 /// constructor cannot be written yet, each.
 pub(crate) fn library(entries: &[Entry], families: &[(String, STy)], interner: &Interner) -> (String, Vec<String>) {
+    let fam = fam_namer(families);
     let mut texts: Vec<&String> = families.iter().map(|(t, _)| t).collect();
     texts.sort();
-    let fam = |t: &str| format!("m-fam{}", texts.iter().position(|x| *x == t).unwrap_or(usize::MAX));
     let mut out = String::from(";; The library of syntax's types and constructors (`macros/worlds.rs`).\n");
     for (n, k, over) in SORTS {
         let ws: String = (0..k).map(|i| format!(" (w{i} type)")).collect();

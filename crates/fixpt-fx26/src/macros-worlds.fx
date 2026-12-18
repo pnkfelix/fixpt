@@ -215,7 +215,7 @@
                 (s-type () (string-append "(desc " here ")"))
                 (s-label () "label") (s-kind () "kind") (s-data () "datum") (s-nil () "datum")
                 (s-leaf (c) (leaf-name c)) (s-literal (s) "unit") (s-mark (s k) "unit")
-                (s-defn () (string-append "(form " here " " here ")"))
+                (s-defn () (form-type n here))
                 (s-rules ()
                   (begin (why! (string-append shown " is a transformer a template writes: "
                                               "not yet"))
@@ -227,6 +227,14 @@
       (listed t (if gathered (- depth 1) depth)))))
 (define listed (->* (string int) string)
   (lambda (t k) (if (<= k 0) t (listed (string-append "(list-of " t ")") (- k 1)))))
+;; A definition's type: from its world to what it exports's, if a level binds it.
+(define form-type (->* (symbol string) string)
+  (lambda (n here)
+    (let ((b (bound-of n (get w-bound))))
+      (if (null? b)
+          (string-append "(form " here " " here ")")
+          (string-append "(form " (world-name (extract (car b) 1)) " "
+                         (world-name (extract (car b) 2)) ")")))))
 ;; A binder's type, of sort `sort`: one binder, or a list of them by ellipsis, one chain; bound
 ;; nowhere a part is, a world of its own after `w`.
 (define binder-type (->* (symbol string int int) string)

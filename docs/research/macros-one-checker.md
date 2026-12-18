@@ -334,3 +334,49 @@ same text, character for character, and it checks with both checkers
 ```
 66 constructors, 7 sorts, 12 families, 164 lines. A world is an FX-26
 `type` parameter, as in the probes.
+
+## Step 2b: templates elaborated (Rust front end first)
+
+`macros/elaborate.rs`, on the `elaborate` branch until the FX-26 front end
+has its twin. A template is matched against the library's constructors'
+signatures by its structure, each part elaborated at its parameter's
+type; worlds are proposed by unification and written out with `proj`
+(FX-26 infers no world only a result has). The proposal decides nothing:
+FX-26's checker checks the annotated whole. The library gains a prelude
+(`macros-library-prelude.fx`): a reference to a use's binder, `m-ref`,
+code of the world just after it and no other (decision A); a free name or
+literal, `m-free`, code of any world; a written description; a `lambda`,
+or an expression part, where a form takes one (Herman's leniency, its
+use's checked where it is); an identifier part as an expression.
+
+Where a signature says `defn` and not what a use defines, the world after
+what the template defines is its result, proposed; so is where a binder
+starts when no part is in its scope. The world after a use's binder is
+always its own.
+
+**Measured** (the tests' `programs/macros`, each macro's clauses
+elaborated, checked with the library by FX-26's checker, and set against
+Herman's verdict on that macro's definition; 2026-12-18):
+
+| | macros |
+|---|---|
+| verdicts agree | 110 |
+| Herman refuses, FX-26 accepts | 20 |
+| Herman accepts, FX-26 refuses | 0 |
+| not elaborated yet | 186 |
+
+Not elaborated: parts of a type the library has not yet (`list-of`,
+`binders`: ellipses, 62), a template's own binders (`fresh`, 43),
+definitions of other shapes (28), families of the macros' own shapes
+(19), uses of macros (18), forms the kernel has no signature for (6),
+descriptions with parts (6).
+
+The 20 disagreements: 8 the module macros' rules for free names, 5 names
+taken, 2 value errors found at a use inside a template (the verdict's
+proxy, the refusal inside the macro's form, counts them), 2 labels
+written as keywords, 1 `many` (an elaborator's count, problem 4). And 2
+that are binding structure: **a rib and its nesting are one world under
+(b)**: a signature saying `{a, b}` one rib, a template nesting `a` then
+`b`, reach the same world, so FX-26 accepts what Herman refuses. They
+differ only where a use gives `a` and `b` one name (a rib's duplicate,
+a nesting's shadowing).

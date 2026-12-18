@@ -1491,3 +1491,14 @@ Decided without asking:
     the library instead (`conductor.fx` is at its line limit). The emitter
     reads the translations' type texts back, as the FX-26 twin can do the
     same with no shared structure.
+244. **The elaborator, Rust first, on a branch (`elaborate`)**: worlds
+    proposed by unification, every application written with `proj`, the
+    checker deciding. The shadow measurement runs as a probe over the
+    corpus first (Herman's verdict on a macro: whether the program's
+    refusal lies inside its definition), not inside the expander. The
+    prelude is a file of its own (`macros-library-prelude.fx`), appended
+    where the library is checked, so that no FX-26 snippet is embedded in
+    Rust. A free-standing binder's start is proposed, its own world kept
+    rigid; a signature saying only `defn` has its result proposed. Until
+    the FX-26 twin elaborates, `macros_both.rs` compares the `worlds:`
+    lines alone.

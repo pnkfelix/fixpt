@@ -69,6 +69,7 @@ mod contract;
 mod infer;
 pub(crate) mod paths;
 mod shown;
+mod elaborate;
 mod worlds;
 pub(crate) mod shapes;
 pub(crate) mod hygiene;
@@ -3179,9 +3180,28 @@ impl Macros {
         // FX-26 types over worlds, reported, never refusing.
         if worlds::reporting() {
             let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
-            match worlds::clause_worlds(&order, &pvars, made, declared.as_ref(), pattern.sym(), interner) {
-                Ok(t) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: {t}", interner.name(name))),
+            let said = worlds::worlds_with(&order, &pvars, made, declared.as_ref(), pattern.sym(), &mut Vec::new(), false, interner);
+            match &said {
+                Ok(s) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: {}", interner.name(name), s.text())),
                 Err(e) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: not translated: {e}", interner.name(name))),
+            }
+            // Step 2b: its template elaborated into the library's
+            // constructors, for FX-26's checker (the shadow mode's).
+            if let Ok(s) = &said {
+                let elaborated = match Self::kernel_said(interner) {
+                    Ok((_, entries, families)) => {
+                        let mut macros: HashSet<String> = self.defined.keys().map(|k| interner.name(*k).to_string()).collect();
+                        macros.insert(interner.name(name).to_string());
+                        let is_macro = |h: &str| macros.contains(h);
+                        elaborate::clause(&elaborate::Lib::new(&entries, &families), &is_macro, s, "m-clause", *template, interner)
+                    }
+                    Err(e) => Err(e),
+                };
+                let shown = match elaborated {
+                    Ok(t) => t,
+                    Err(e) => format!("not elaborated: {e}"),
+                };
+                fixpt_runtime::syscall::worlds_said(&format!("elaborated: `{}`: {shown}", interner.name(name)));
             }
         }
         // The template, an expression or definitions, aligned with the
