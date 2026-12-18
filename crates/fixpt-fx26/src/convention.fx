@@ -711,6 +711,66 @@
     (if (null? ts)
         nil
         (the (listof cv-read acyclic) (cons (cv-read-clauses (car ts)) (cv-read-each (cdr ts)))))))
+
+;;; ------------------------------------------------------------ the core and the variants
+
+;; The roles FX-26 fixes for every implementation (`docs/fx26.md`, "A convention's core";
+;; kayak's request, 2026-12-18): a convention's other roles are its implementation's to choose.
+(define cv-core-roles (listof string acyclic)
+  (list "target" "values" "closures" "code" "frames" "fuel"))
+(define cv-core-role? (->* (string) bool)
+  (lambda (t) (cv-member? (cv-role-of t) cv-core-roles)))
+(define cv-member? (->* (string cv-strs) bool)
+  (lambda (x xs) (and (not (null? xs)) (or (string=? x (car xs)) (cv-member? x (cdr xs))))))
+;; Of clauses `ts`, those of the core's roles (`core`), or of the others.
+(define cv-clauses-of (->* (cv-strs bool) cv-strs)
+  (lambda (ts core)
+    (cond ((null? ts) nil)
+          ((eq? (cv-core-role? (car ts)) core)
+           (the cv-strs (cons (car ts) (cv-clauses-of (cdr ts) core))))
+          (else (cv-clauses-of (cdr ts) core)))))
+;; The core every convention this implementation supports shares: the clauses of the core's
+;; roles of `native-convention`'s; or, where a supported one's differ, why, naming the first.
+(define cv-core (->* () (sumof (ok cv-strs) (refused string)))
+  (lambda ()
+    (let* ((all (the (listof cv-strs acyclic) (native-conventions)))
+           (core (cv-clauses-of (car all) #t))
+           (why (cv-core-differs core (cdr all) 1)))
+      (if (string=? why "") (sum ok core) (sum refused why)))))
+(define cv-core-differs (->* (cv-strs (listof cv-strs acyclic) int) string)
+  (lambda (core cs k)
+    (if (null? cs)
+        ""
+        (let ((d (cv-core-clause-differs core (cv-clauses-of (car cs) #t))))
+          (if (string=? d "")
+              (cv-core-differs core (cdr cs) (+ k 1))
+              (string-append "convention " (int->string k) " of `native-conventions`: " d))))))
+;; The first of `core`'s clauses that `ts` has not, by its role: "" if it has each, and no other.
+(define cv-core-clause-differs (->* (cv-strs cv-strs) string)
+  (lambda (core ts)
+    (if (null? core)
+        (if (null? ts) "" (string-append "a `" (cv-role-of (car ts)) "` clause more"))
+        (let* ((role (cv-role-of (car core))) (t (cv-clause ts role)))
+          (cond ((string=? t "") (string-append "no `" role "` clause"))
+                ((string=? t (car core))
+                 (cv-core-clause-differs (cdr core) (cv-without ts role)))
+                (else (string-append "its `" role "` clause differs: " t)))))))
+;; Clauses `ts` but the one of role `role`.
+(define cv-without (->* (cv-strs string) cv-strs)
+  (lambda (ts role)
+    (cond ((null? ts) nil)
+          ((string=? (cv-role-of (car ts)) role) (cdr ts))
+          (else (the cv-strs (cons (car ts) (cv-without (cdr ts) role)))))))
+;; Each convention this implementation supports, `native-convention`'s first, as the clauses of
+;; the roles its implementation chooses.
+(define cv-variants (->* () (listof cv-strs acyclic))
+  (lambda () (cv-variants-of (the (listof cv-strs acyclic) (native-conventions)))))
+(define cv-variants-of (->* ((listof cv-strs acyclic)) (listof cv-strs acyclic))
+  (lambda (cs)
+    (if (null? cs)
+        nil
+        (the (listof cv-strs acyclic)
+             (cons (cv-clauses-of (car cs) #f) (cv-variants-of (cdr cs)))))))
 ;; Every native convention this implementation supports, read, the one
 ;; `cv-native` reads first (`native-conventions`, `TODO.md` §347).
 (define cv-supported (->* () (listof cv-read acyclic))

@@ -12394,3 +12394,27 @@ done: the type a conversion gives is kept past it
 (`terminate.rs`'s `conversion_result`, `k-sc-converted`;
 `programs/terminate/generative-pair-tree.fx`). Next, the user's: a design
 for item 4, discussed first.
+
+## 365. A convention's core apart from its variants (kayak's request, `docs/requests/fixpt-convention-core.md` in kayak, `0eaf17fd7c`; the user's "Sure go ahead", 2026-12-18) — Done
+
+Kayak asked for two primitives, `(native-convention-core)` and
+`(native-convention-variants)`, so that its `modules/barrier-read.fx` could
+test the clauses every implementation shares, and pass on kc as on Fixpt.
+The core they named was the roles that do not vary today.
+
+**The change made instead**: which roles are shared is the language's
+statement, not each runtime's answer, and `(native-conventions)` already
+carries every clause. So `docs/fx26.md` ("A convention's core") states that
+FX-26 fixes `target`, `values`, `closures`, `code`, `frames` and `fuel` for
+every implementation, the rest each one's to choose; and
+`fx26:convention.fx` splits by those roles: `cv-core` (the core, or why a
+supported convention's differs), `cv-variants`, `cv-core-roles`. No new
+primitive: no change to the checkers, the runtime or the evaluator written
+in FX-26, and kc gets the same split from the same library. Test:
+`programs/modules/convention-core.fx`, which holds whatever conventions an
+implementation supports. Also fixed: `docs/fx26.md` said Fixpt gives two
+conventions; on x86_64 it gives three.
+
+Not done: the finer split kayak raised, the argument and closure registers
+in the core. It would split the `registers` clause, a change to the
+convention's text; a later decision of its own.
