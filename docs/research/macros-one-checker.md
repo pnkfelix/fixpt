@@ -158,6 +158,59 @@ has no affine types, and it is not part of the Herman–Wand criterion.
 **5. Procedural macros** keep their per-use contract until step 4. The 24
 with contracts are the first candidates for typed transformers.
 
+## Step 2: the translation, and what Herman's checker does that it must
+
+Read from the code (`macros.rs`'s `STy`, `Bind`, `Delta`, `Env`, `Level`;
+`macros/hygiene.rs`), 2026-12-17.
+
+**What a shape already is.** `STy` is Herman's `σ`: `Expr`, `Lambda`,
+`Bvar`, `Id`, `Data`, `Type`, `Label`, `Dvar`, `Kind`, `Defn`, `Rules`,
+`Item`, `Nil`, literal kinds, kernel words, trailmarks, pairs,
+`Import(σ, β)`, `Export(σ, β)`, `Mu`, `Var`, `Many`, typed holes, `Union`.
+`Mu` and `Var` are numbered de Bruijn's way already, and a shape is
+compared by its structure. A binding `β` is a rib of `(address, δ)`, a
+ribcage of ribs and exported cages, or the names of a module
+(`Bind::Shape`). `δ` is `none`, `var`, `dvar`, `place`, `rib`, `env`, or a
+macro's binder of a signature (`Delta::Syntax`).
+
+**How it checks a template.** It aligns the template with the signatures
+of the kernel's forms and the macros it uses. Each pattern variable must
+be placed where its form takes its syntax type, and in the scope of the
+bindings its signature declares, "no more and no fewer". Herman's shadow
+restriction holds besides. The expander renames the template's own
+binders and aliases, never the use's binders: hygiene for the use's
+names comes from that exactness, as in Herman and Wand's T-PBody.
+
+**So the translation must not weaken across the use's binders.** The
+model let code of `s` stand in `s1` whenever a binder linked them. That is
+sound only because its expander renames every binder apart, which
+Fixpt's does not. Two ways:
+- **A. Mirror Herman.** Worlds made by a use's binders are unrelated to
+  each other: code of `s` is code of `s` and nothing else. Only the worlds
+  the template makes itself (`fresh`) lie above their parent, so a use's
+  code may be placed under the template's own binders, which are fresh.
+  This gives exactness and the shadow restriction both: in Herman's `K`,
+  `(lambda (a) (lambda (b) a))`, the reference to `a` is code of `a`'s
+  world where code of `b`'s is wanted, and is refused.
+- **B. Rename the use's binders apart** in the expander, as the model
+  does, and let worlds weaken. This accepts strictly more, the shadow
+  restriction's refusals among them. It changes the expander, and the
+  shadow mode would show it as disagreement everywhere it matters.
+
+A first, since the shadow mode measures agreement with Herman; B later,
+if wanted, as a deliberate relaxation. It accepts more and refuses
+nothing A accepts, so it breaks no program.
+
+**Found besides** (not in step 1's count, as only the kernel's signatures
+use them):
+- **A module's names, `Bind::Shape`.** `with` and `include` bind what a
+  module's type gives, known only from the module's type. The world a
+  `with`'s body is in depends on a value's type. Of everything here this
+  is the one with no counterpart in the model. Reported as not translated
+  until designed.
+- `Delta::Env`, `Delta::Place`, and the syntax types `Item`, `Type`, `Kind`:
+  to be mapped with the kernel's signatures.
+
 ## What step 2 starts with
 
 The translation, signature to type, written once and applied to:
