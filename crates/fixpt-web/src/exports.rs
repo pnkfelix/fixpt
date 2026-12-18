@@ -54,8 +54,11 @@ pub extern "C" fn fixpt_web_start(len: usize) -> i32 {
 pub extern "C" fn fixpt_web_eval(len: usize) -> i32 {
     let ran = crate::eval(&input(len));
     if std::env::var_os("FIXPT_WASM_JIT_STATS").is_some() {
-        let (words, bytes, calls, steps) = crate::jit_compiled();
-        eprintln!("fixpt: {words} words compiled to WebAssembly, {bytes} bytes; {calls} calls ran {steps} cells");
+        let s = crate::jit_stats();
+        eprintln!(
+            "fixpt: {} words compiled to WebAssembly, {} bytes, {} kept; {} let go in {} sweeps; {} calls ran {} cells",
+            s.compiled, s.bytes, s.live, s.evicted, s.sweeps, s.calls, s.steps
+        );
     }
     match ran {
         Ok(true) => 0,

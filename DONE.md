@@ -4597,3 +4597,11 @@ Measured: 0.97× (`helpers.fx`) to 12× (`loop.fx`) the interpreter on
 the benchmarks, with the same events on each. The same held over 403
 programs of fourteen test corpora, every word compiled at its first
 entry. A REPL's small form takes 1 to 2 ms more.
+
+Then, the same day, code is let go (`docs/web.md`, "Letting code go").
+A sweep, every 16 collections or 4096 new shapes, lets go code not used
+for two sweeps. A cap on bytes, 16 MB by default, lets go the least
+recently used, and the table's slots are used again. Under a 30 KB cap,
+nearly every compile is let go again, and the events stay the same: on
+the benchmarks, and on the 75 programs of `control` and `regions`, each
+word compiled at its 20th entry.

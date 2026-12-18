@@ -277,8 +277,19 @@ code is entered only where it would run at least four cells, or reach a
 branch, before stopping. Entering costs about what interpreting a few
 cells does. Words of more than 4096 cells are not compiled.
 
+**Letting code go.** Code that is not used is let go, and its slot in
+the function table is used again. The compiler sweeps every 16 changes
+of `move_count`, or after 4096 new shapes. A sweep lets go the code of
+every shape that was not looked up since the sweep before the last. The
+compiled code kept is also held under a number of bytes
+(`FIXPT_WASM_JIT_BYTES`, 16 MB by default). Past it, the least recently
+used code goes first. A shape let go is compiled again if it gets hot
+again. JavaScript's `jit_uninstall` empties the table's slot, so the
+engine can collect the module.
+
 `FIXPT_WASM_JIT_TRACE` prints each word as it is compiled, and
 `FIXPT_WASM_JIT_STATS` prints, after each `eval`, the words compiled,
+their bytes, the bytes kept, the code let go and in how many sweeps,
 the calls into their code, and the cells those calls ran.
 
 ### Measured

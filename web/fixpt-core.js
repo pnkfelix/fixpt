@@ -38,22 +38,34 @@ function lineSplitter(line) {
 }
 
 /**
- * A function compiled from cellular words (`fixpt_native::wasm`): the
- * module of `len` bytes at `ptr` in `x`'s memory compiled, instantiated on
- * that memory, and its `run` put in `x`'s table. Its index there, or -1.
+ * The functions compiled from cellular words (`fixpt_native::wasm`), in
+ * `x`'s table: `install` compiles the module of `len` bytes at `ptr` in
+ * `x`'s memory, instantiates it on that memory, and puts its `run` in a
+ * free slot of the table (its index, or -1); `uninstall` takes one out, so
+ * that the slot is reused and the module can be collected.
  */
-function jitInstall(x, ptr, len) {
-  try {
-    const bytes = new Uint8Array(x.memory.buffer, ptr, len).slice();
-    const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory: x.memory } });
-    const table = x.__indirect_function_table;
-    const i = table.grow(1);
-    table.set(i, inst.exports.run);
-    return i;
-  } catch (e) {
-    console.warn(`fixpt: a compiled word refused: ${e.message ?? e}`);
-    return -1;
-  }
+function jitTable(getExports) {
+  const free = [];
+  return {
+    install(ptr, len) {
+      const x = getExports();
+      try {
+        const bytes = new Uint8Array(x.memory.buffer, ptr >>> 0, len >>> 0).slice();
+        const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory: x.memory } });
+        const table = x.__indirect_function_table;
+        const i = free.length ? free.pop() : table.grow(1);
+        table.set(i, inst.exports.run);
+        return i;
+      } catch (e) {
+        console.warn(`fixpt: a compiled word refused: ${e.message ?? e}`);
+        return -1;
+      }
+    },
+    uninstall(i) {
+      getExports().__indirect_function_table.set(i >>> 0, null);
+      free.push(i >>> 0);
+    },
+  };
 }
 
 /**
@@ -78,7 +90,8 @@ export async function instantiate(wasm, { onEvent = () => {}, fs = new MemFS(), 
   });
   const module = wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm);
   let x;
-  const imports = { ...wasi.imports, fixpt: { jit_install: (ptr, len) => jitInstall(x, ptr >>> 0, len >>> 0) } };
+  const jit = jitTable(() => x);
+  const imports = { ...wasi.imports, fixpt: { jit_install: jit.install, jit_uninstall: jit.uninstall } };
   const instance = await WebAssembly.instantiate(module, imports);
   x = instance.exports;
   wasi.setMemory(x.memory);

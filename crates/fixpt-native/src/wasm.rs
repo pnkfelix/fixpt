@@ -741,17 +741,21 @@ pub fn compile(cells: &[u64]) -> Option<Vec<u8>> {
 
 // ----------------------------------------------------------- the machine's
 
-/// Code for a shape: how often a word of it was entered without code, and
-/// its function once made (or `Failed`).
+/// Code for a shape: how often a word of it was entered without code, its
+/// function once made (or `Failed`), and the sweep it was last asked for in.
 #[derive(Default)]
 struct Shape {
+    key: Box<[u64]>,
     entries: u32,
     code: Code,
     /// By `k - WORD_CELL0`, whether the code runs that cell.
     runs: Vec<bool>,
+    /// The bytes of its module, while it has one.
+    bytes: u64,
+    last: u64,
 }
 
-#[derive(Default, Clone, Copy, PartialEq)]
+#[derive(Default, Clone, Copy, PartialEq, Debug)]
 enum Code {
     #[default]
     None,
@@ -762,6 +766,24 @@ enum Code {
 /// Entries in [`Cache::recent`].
 const RECENT: usize = 4096;
 
+/// A sweep every this many collections (the heap's `move_count`), or
+/// once this many shapes were new since the last: a program that
+/// collects rarely still lets go of what it no longer runs, and of the
+/// shapes it counted once and never again.
+const SWEEP_EVERY: u64 = 16;
+const SWEEP_SHAPES: usize = 4096;
+
+/// A shape not asked for in this many sweeps is let go: its code, if any,
+/// and what was counted of it.
+const IDLE_SWEEPS: u64 = 2;
+
+/// Code kept at most, in bytes of modules, by default
+/// (`FIXPT_WASM_JIT_BYTES`): past it, the least recently used is let go.
+pub const DEFAULT_MAX_BYTES: u64 = 16 << 20;
+
+/// What the compiler keeps: the code, a cache. Anything in it may be let go
+/// at any time the machine asks (never while code runs, as code calls
+/// nothing that asks), and is made again if its words get hot again.
 #[derive(Default)]
 struct Cache {
     stamp: u64,
@@ -773,38 +795,137 @@ struct Cache {
     by_word: HashMap<u64, usize>,
     by_shape: HashMap<Box<[u64]>, usize>,
     shapes: Vec<Shape>,
+    /// Sweeps made, and the `move_count` and the shapes there were after
+    /// the last.
+    sweeps: u64,
+    swept_at: u64,
+    shapes_at: usize,
+    /// Bytes of the modules kept, and the most to keep.
+    live: u64,
+    max: u64,
     compiled: u64,
+    evicted: u64,
     bytes: u64,
     /// Calls into compiled code, and the cells they ran.
     calls: u64,
     steps: u64,
 }
 
+impl Cache {
+    /// Shape `i`'s code let go, if it has some.
+    fn evict(&mut self, i: usize, host: &dyn Host) {
+        let s = &mut self.shapes[i];
+        if let Code::Fn(f) = s.code {
+            host.uninstall(f);
+            self.live -= s.bytes;
+            self.evicted += 1;
+        }
+        (s.code, s.entries, s.bytes) = (Code::None, 0, 0);
+        s.runs = Vec::new();
+    }
+
+    /// The shapes not asked for in `IDLE_SWEEPS` sweeps let go, and the
+    /// rest renumbered: so the maps by word, which hold their numbers, are
+    /// emptied too. Made when the heap's `move_count` has changed, which
+    /// empties them anyway.
+    fn sweep(&mut self, host: &dyn Host) {
+        self.sweeps += 1;
+        let keep_from = self.sweeps.saturating_sub(IDLE_SWEEPS);
+        for i in 0..self.shapes.len() {
+            if self.shapes[i].last < keep_from {
+                self.evict(i, host);
+            }
+        }
+        self.shapes.retain(|s| s.last >= keep_from);
+        self.by_shape.clear();
+        for (i, s) in self.shapes.iter().enumerate() {
+            self.by_shape.insert(s.key.clone(), i);
+        }
+        self.by_word.clear();
+        self.recent.iter_mut().for_each(|e| *e = (0, 0));
+        self.shapes_at = self.shapes.len();
+    }
+
+    /// Room for `bytes` more of code: the least recently used let go until
+    /// there is, all but shape `keep`.
+    fn make_room(&mut self, bytes: u64, keep: usize, host: &dyn Host) {
+        if self.live + bytes <= self.max {
+            return;
+        }
+        let mut order: Vec<usize> = (0..self.shapes.len()).filter(|&i| i != keep && matches!(self.shapes[i].code, Code::Fn(_))).collect();
+        order.sort_by_key(|&i| self.shapes[i].last);
+        for i in order {
+            if self.live + bytes <= self.max {
+                break;
+            }
+            self.evict(i, host);
+        }
+    }
+}
+
+/// Where code is put to run: on wasm32 the page (`web/fixpt-core.js`);
+/// elsewhere, and in tests, something else.
+pub trait Host {
+    /// The module's function installed, if it could be: a handle to it.
+    fn install(&self, module: &[u8]) -> Option<usize>;
+    /// The function `f` installed let go: its handle may be given again.
+    fn uninstall(&self, f: usize);
+    /// The function `f` run on `frame`.
+    fn call(&self, f: usize, frame: &mut JitFrame);
+}
+
+/// The page's: the module's function table.
+pub struct Table;
+
+impl Host for Table {
+    fn install(&self, module: &[u8]) -> Option<usize> {
+        install(module)
+    }
+    fn uninstall(&self, f: usize) {
+        uninstall(f)
+    }
+    fn call(&self, f: usize, frame: &mut JitFrame) {
+        call(f, frame)
+    }
+}
+
 /// The compiler the machine is given (`fixpt_engine::cellular::set_jit`):
 /// a word is compiled the `threshold`th time it is entered.
 pub struct WasmJit {
     threshold: u32,
+    host: Box<dyn Host>,
     cache: RefCell<Cache>,
 }
 
-impl WasmJit {
-    pub fn new(threshold: u32) -> WasmJit {
-        WasmJit {
-            threshold: threshold.max(1),
-            cache: RefCell::default(),
-        }
-    }
-
-    /// Words compiled, and their modules' bytes.
-    pub fn compiled(&self) -> (u64, u64) {
-        let c = self.cache.borrow();
-        (c.compiled, c.bytes)
-    }
-
+/// What a [`WasmJit`] has done.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stats {
+    /// Words compiled, all the bytes of their modules, and those kept now.
+    pub compiled: u64,
+    pub bytes: u64,
+    pub live: u64,
+    /// Functions let go, and sweeps made.
+    pub evicted: u64,
+    pub sweeps: u64,
     /// Calls into compiled code, and the cells they ran.
-    pub fn ran(&self) -> (u64, u64) {
+    pub calls: u64,
+    pub steps: u64,
+}
+
+impl WasmJit {
+    /// Code in the page's table, at most `max_bytes` of modules kept.
+    pub fn new(threshold: u32, max_bytes: u64) -> WasmJit {
+        WasmJit::with_host(threshold, max_bytes, Box::new(Table))
+    }
+
+    pub fn with_host(threshold: u32, max_bytes: u64, host: Box<dyn Host>) -> WasmJit {
+        let cache = Cache { max: max_bytes, ..Cache::default() };
+        WasmJit { threshold: threshold.max(1), host, cache: RefCell::new(cache) }
+    }
+
+    pub fn stats(&self) -> Stats {
         let c = self.cache.borrow();
-        (c.calls, c.steps)
+        Stats { compiled: c.compiled, bytes: c.bytes, live: c.live, evicted: c.evicted, sweeps: c.sweeps, calls: c.calls, steps: c.steps }
     }
 }
 
@@ -820,6 +941,13 @@ impl CellJit for WasmJit {
             c.recent.clear();
             c.recent.resize(RECENT, (0, 0));
             c.stamp = heap.move_count();
+            if c.stamp >= c.swept_at + SWEEP_EVERY {
+                c.swept_at = c.stamp;
+                c.sweep(&*self.host);
+            }
+        }
+        if c.shapes.len() >= c.shapes_at + SWEEP_SHAPES {
+            c.sweep(&*self.host);
         }
         let slot = ((w.raw() >> 3) ^ (w.raw() >> 15)) as usize % RECENT;
         let i = match c.recent[slot] {
@@ -835,54 +963,56 @@ impl CellJit for WasmJit {
                     }
                     let s = shape(heap, w).into_boxed_slice();
                     let n = c.shapes.len();
-                    let i = *c.by_shape.entry(s).or_insert(n);
-                    if i == n {
-                        c.shapes.push(Shape::default());
-                    }
+                    let i = match c.by_shape.get(&s) {
+                        Some(&i) => i,
+                        None => {
+                            c.by_shape.insert(s.clone(), n);
+                            c.shapes.push(Shape { key: s, ..Shape::default() });
+                            n
+                        }
+                    };
                     c.by_word.insert(w.raw(), i);
                     c.recent[slot] = (w.raw(), i as u32 + 1);
                     i
                 }
             },
         };
-        let shape_ = &mut c.shapes[i];
-        let code = match shape_.code {
+        c.shapes[i].last = c.sweeps;
+        let code = match c.shapes[i].code {
             Code::Fn(f) => f,
             Code::Failed => return Found::Nothing,
             Code::None => {
-                shape_.entries += 1;
-                if shape_.entries < self.threshold {
+                c.shapes[i].entries += 1;
+                if c.shapes[i].entries < self.threshold {
                     return Found::Nothing;
                 }
                 if std::env::var_os("FIXPT_WASM_JIT_TRACE").is_some() {
                     eprintln!("fixpt: compiling {}", describe(heap, w));
                 }
                 let cells = shape(heap, w);
-                let made = compile(&cells).and_then(|m| {
-                    c.bytes += m.len() as u64;
-                    install(&m)
-                });
-                let shape_ = &mut c.shapes[i];
-                shape_.code = match made {
-                    Some(f) => {
-                        c.compiled += 1;
-                        shape_.runs = runs(&cells);
-                        Code::Fn(f)
-                    }
-                    None => Code::Failed,
+                let Some(m) = compile(&cells) else {
+                    c.shapes[i].code = Code::Failed;
+                    return Found::Nothing;
                 };
+                c.make_room(m.len() as u64, i, &*self.host);
+                let made = self.host.install(&m);
+                let s = &mut c.shapes[i];
                 match made {
-                    Some(f) => f,
-                    None => return Found::Nothing,
+                    Some(f) => {
+                        (s.code, s.bytes, s.runs) = (Code::Fn(f), m.len() as u64, runs(&cells));
+                        c.compiled += 1;
+                        c.bytes += m.len() as u64;
+                        c.live += m.len() as u64;
+                        f
+                    }
+                    None => {
+                        s.code = Code::Failed;
+                        return Found::Nothing;
+                    }
                 }
             }
         };
-        if c.shapes[i]
-            .runs
-            .get(k.wrapping_sub(WORD_CELL0))
-            .copied()
-            .unwrap_or(false)
-        {
+        if c.shapes[i].runs.get(k.wrapping_sub(WORD_CELL0)).copied().unwrap_or(false) {
             Found::Code(code)
         } else {
             Found::NotHere
@@ -890,7 +1020,7 @@ impl CellJit for WasmJit {
     }
 
     fn run(&self, code: usize, frame: &mut JitFrame) {
-        call(code, frame);
+        self.host.call(code, frame);
         let mut c = self.cache.borrow_mut();
         c.calls += 1;
         c.steps += frame.steps;
@@ -904,6 +1034,22 @@ unsafe extern "C" {
     /// memory this one's, and put its `run` in this module's table: its
     /// index there, or a negative number if it could not.
     fn jit_install(bytes: *const u8, len: usize) -> i32;
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
+#[link(wasm_import_module = "fixpt")]
+unsafe extern "C" {
+    /// The function at `index` in this module's table, which `jit_install`
+    /// put there, taken out: its slot free for another, its module for the
+    /// host to collect.
+    fn jit_uninstall(index: i32);
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
+fn uninstall(f: usize) {
+    // SAFETY: the host clears a table slot it filled; nothing runs it after,
+    // as the cache no longer names it.
+    unsafe { jit_uninstall(f as i32) }
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
@@ -932,6 +1078,9 @@ fn install(_: &[u8]) -> Option<usize> {
 }
 
 #[cfg(not(all(target_arch = "wasm32", feature = "wasm-jit")))]
+fn uninstall(_: usize) {}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "wasm-jit")))]
 fn call(_: usize, _: &mut JitFrame) {
     unreachable!("no code is installed here")
 }
@@ -939,6 +1088,68 @@ fn call(_: usize, _: &mut JitFrame) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A host that installs nothing anywhere, and remembers what it let go.
+    #[derive(Default)]
+    struct Fake {
+        gone: RefCell<Vec<usize>>,
+    }
+
+    impl Host for Fake {
+        fn install(&self, _: &[u8]) -> Option<usize> {
+            Some(1)
+        }
+        fn uninstall(&self, f: usize) {
+            self.gone.borrow_mut().push(f);
+        }
+        fn call(&self, _: usize, _: &mut JitFrame) {}
+    }
+
+    /// A cache of shapes 0, 1, 2…, each compiled to function `10 + i` of
+    /// `bytes` bytes, and last asked for in the sweeps given.
+    fn cache(lasts: &[u64], bytes: u64, max: u64) -> Cache {
+        let mut c = Cache { max, ..Cache::default() };
+        for (i, &last) in lasts.iter().enumerate() {
+            let key: Box<[u64]> = vec![i as u64].into();
+            c.by_shape.insert(key.clone(), i);
+            c.shapes.push(Shape { key, code: Code::Fn(10 + i), bytes, last, runs: vec![true], ..Shape::default() });
+            c.live += bytes;
+        }
+        c
+    }
+
+    #[test]
+    fn a_sweep_lets_go_what_was_not_asked_for() {
+        let host = Fake::default();
+        // Sweeps 0 to 4 made; the fifth now. Shapes last asked for in sweeps
+        // 4, 1 and 3: the one of sweep 1 is older than two sweeps.
+        let mut c = cache(&[4, 1, 3], 100, u64::MAX);
+        c.sweeps = 4;
+        c.sweep(&host);
+        assert_eq!(*host.gone.borrow(), [11]);
+        assert_eq!(c.shapes.len(), 2);
+        assert_eq!((c.live, c.evicted), (200, 1));
+        // Renumbered, and found by shape under their new numbers.
+        assert_eq!(c.by_shape[&[2u64][..]], 1);
+        assert_eq!(c.shapes[1].code, Code::Fn(12));
+        assert!(c.by_word.is_empty());
+    }
+
+    #[test]
+    fn past_the_most_bytes_the_least_recently_used_go() {
+        let host = Fake::default();
+        let mut c = cache(&[5, 2, 7, 3], 100, 400);
+        // Room for 150 more: two go, the least recent first, never shape 1.
+        c.make_room(150, 1, &host);
+        assert_eq!(*host.gone.borrow(), [13, 10]);
+        assert_eq!(c.live, 200);
+        assert_eq!(c.shapes[3].code, Code::None);
+        assert_eq!((c.shapes[3].entries, c.shapes[3].bytes), (0, 0));
+        assert!(c.shapes[3].runs.is_empty());
+        // Within the most, nothing goes.
+        c.make_room(100, 1, &host);
+        assert_eq!(host.gone.borrow().len(), 2);
+    }
 
     #[test]
     fn leb128() {

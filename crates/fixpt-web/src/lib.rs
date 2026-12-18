@@ -168,7 +168,7 @@ pub fn start(name: &str) -> Result<&'static str, String> {
     // WebAssembly once entered, or looped in, often enough
     // (`FIXPT_WASM_JIT_AFTER` times, 1000 by default: fewer compiles more
     // of the front end's words, each run a few times, at a cost greater
-    // than they save).
+    // than they save); at most `FIXPT_WASM_JIT_BYTES` of modules kept.
     fixpt_engine::cellular::set_jit((machine == "fx-cells-wasmjit").then(jit));
     // Each form's step limit, the REPL's by default: `FIXPT_STEP_LIMIT`, a
     // number, or `none` for no limit, as a whole program run has.
@@ -191,17 +191,18 @@ fn jit() -> &'static dyn fixpt_engine::cellular::CellJit {
 
 thread_local! {
     static JIT: &'static fixpt_native::wasm::WasmJit = Box::leak(Box::new(fixpt_native::wasm::WasmJit::new(
-        std::env::var("FIXPT_WASM_JIT_AFTER").ok().and_then(|n| n.parse().ok()).unwrap_or(1000),
+        env_number("FIXPT_WASM_JIT_AFTER").unwrap_or(1000) as u32,
+        env_number("FIXPT_WASM_JIT_BYTES").unwrap_or(fixpt_native::wasm::DEFAULT_MAX_BYTES),
     )));
 }
 
-/// Words compiled to WebAssembly so far, and their modules' bytes; calls
-/// into them, and the cells they ran.
-pub fn jit_compiled() -> (u64, u64, u64, u64) {
-    JIT.with(|j| {
-        let ((w, b), (c, s)) = (j.compiled(), j.ran());
-        (w, b, c, s)
-    })
+fn env_number(name: &str) -> Option<u64> {
+    std::env::var(name).ok().and_then(|n| n.parse().ok())
+}
+
+/// What the compiler of cells into WebAssembly has done.
+pub fn jit_stats() -> fixpt_native::wasm::Stats {
+    JIT.with(|j| j.stats())
 }
 
 /// Where error `e` is, in `text`, as the CLI says it: `<input>:LINE:COL:`,
