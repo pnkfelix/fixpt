@@ -271,3 +271,39 @@ already has it, so `w0 →x→ w1 →(T's binders)→ w2`, `e` in `w2`, the rest
 in `w1`. A pattern variable's description does not know its binders
 until a use gives them, so they need a type of a description that exports
 a world, as a compound part's `(shape w0 wT)` does. Today `(desc w0)`.
+
+## Step 2b: families and their constructors
+
+The user's "Go for it", 2026-12-18, on the elaboration's design (a hand
+probe first: `let1`'s template elaborated into constructors checks and
+runs in FX-26 as it is, and the same template with `e` and `body` swapped
+is refused, `argument 3 is a (bindings w0 w1 w1), where a (bindings w1 w1
+w1) is expected`).
+
+**Three indices for a family that exports**: `(shapeK here from to)`,
+`here` the world its parts are in, `from` and `to` what its binders take.
+`let`'s bindings need them apart: inits code of the outer world, binders
+chained from one world to the next. At a part, `here` and `from` are
+mostly one, `(shape0 w0 w0 w1)`.
+
+**Each family's constructors are its members' types**, its `mu` unfolded,
+each member translated as a clause is, the family itself `shape0`. What a
+member exports is chained from a world of its own; where its parts are in
+the scope of what it exports (`lambda`'s formals, `let*`'s clauses,
+`begin`'s definitions), from theirs, `here` and `from` one. A member's
+kernel words (`else`) are no parts: the constructor writes them.
+
+`let`'s bindings, as the probe had them by hand:
+```
+member 0: () → (shape0 w0 w1 w1)
+member 1: (binder w1 w2) (code w0) (shape0 w0 w2 w3) → (shape0 w0 w1 w3)
+```
+The kernel's forms reach 13 families, 29 members; every one translates,
+in both front ends alike.
+
+**Found, not yet handled: a family in the scope of its own binders.**
+`letrec`'s bindings, `(import letrec-bindings (rho (A rib)))`: each lambda
+sees every binding. The part's declared environment does not hold its
+own rib, so its lambdas come out code of the outer world. To be looked at
+with the elaboration of `letrec` templates, against what Herman's
+template check does there.

@@ -16,11 +16,12 @@
 (import parser-module syn-start syn-end syn-symbol? syn-symbol syn-name len nth mk-list mk-symbol
         parse-tag p-ok p-err (type syns-a presult) (effect parses))
 (import types-module fail-at split datum->syn kernel-sigs kernel-definitions s-pair s-import
-        s-export s-nil s-literal s-mark s-union (type fails sty stys named))
+        s-export s-nil s-literal s-mark s-union unfold-mu (type fails sty stys named))
 (define nodes-module (with align-module nodes-module))
 (import nodes-module earlier-saved earlier-begin! earlier-restore! sorted-strings (type strings))
 (define worlds-module (with align-module worlds-module))
-(import worlds-module clause-worlds)
+(import worlds-module clause-worlds member-worlds words-out exports? w-families ok?
+        (type families))
 (import align-module defined macro-of pvar-of atm-var lv-rib
         (type macro clause clauses pvars levels atms))
 (import macros-module transcribe checking list-at bound-of def-env! pattern-vars (type binds))
@@ -237,13 +238,66 @@
 ;; worlds, as `Macros::kernel_worlds` says them, the same text: one per member of a signature that
 ;; is a choice (`name/i`); its parts a pattern's variables (`kernel-pattern`), aligned with the
 ;; signature as a clause's are (`pattern-vars`), and said as step 2a says a clause's
-;; (`macros-worlds.fx`). Sorted.
+;; (`macros-worlds.fx`); then each family their parts are of, each of its members as its
+;; constructor's type (`member-worlds`), to a fixed point. Sorted.
 (define kernel-worlds (->* () strings)
   (lambda ()
-    (sorted-strings
-     (append (kernel-said "form" (kernel-members (kernel-sigs pfail-kernel)) 0)
-             (kernel-said "definition" (kernel-members (kernel-definitions pfail-kernel)) 1))
-     nil)))
+    (begin
+      (set kernel-families nil)
+      (let* ((said (append (kernel-said "form" (kernel-members (kernel-sigs pfail-kernel)) 0)
+                           (kernel-said "definition"
+                                        (kernel-members (kernel-definitions pfail-kernel)) 1)))
+             (all (family-lines 0 said)))
+        (sorted-strings (if (> (count-families (get kernel-families)) 100)
+                            (cons "kernel family: more than 100, not all said" all)
+                            all)
+                        nil)))))
+;; The families found, each once, by text, in the order found.
+(define kernel-families (ref families rs) (new nil))
+(define families-added! (->* (families) unit)
+  (lambda (fs)
+    (if (null? fs)
+        #u
+        (begin
+          (if (family-in? (extract (car fs) 1) (get kernel-families))
+              #u
+              (set kernel-families (append (get kernel-families) (list (car fs)))))
+          (families-added! (cdr fs))))))
+(define family-in? (->* (string families) bool)
+  (lambda (x fs)
+    (and (not (null? fs)) (or (string=? x (extract (car fs) 1)) (family-in? x (cdr fs))))))
+(define count-families (->* (families) int)
+  (lambda (fs) (if (null? fs) 0 (+ 1 (count-families (cdr fs))))))
+(define nth-family (->* (families int) (tupleof string sty))
+  (lambda (fs i) (if (= i 0) (car fs) (nth-family (cdr fs) (- i 1)))))
+;; Each family's members said, from the `i`th on, onto `out`: the families grow as they are.
+(define family-lines (->* (int strings) strings)
+  (lambda (i out)
+    (if (or (>= i (count-families (get kernel-families))) (>= i 100))
+        out
+        (let* ((f (nth-family (get kernel-families) i))
+               (lines (member-lines (extract f 1) (family-choices (extract f 2)) (extract f 2) 0)))
+          (family-lines (+ i 1) (append out lines))))))
+;; A family's members: its choices, its `mu` unfolded; none, where it is in the scope of what it
+;; binds itself (said by `member-lines`).
+(define family-top (->* (sty) sty)
+  (lambda (t)
+    (tagcase t (s-mu (b r p) (family-top (unfold-mu t))) (s-many (s) (family-top s)) (else y t))))
+(define family-choices (->* (sty) stys)
+  (lambda (f)
+    (let ((t (family-top f)))
+      (tagcase t (s-import (s b) nil) (s-union (ms) ms) (else y (list t))))))
+(define member-lines (->* (string stys sty int) strings)
+  (lambda (x ms f j)
+    (if (null? ms)
+        (if (= j 0)
+            (list (string-append "kernel family `" x "` member 0: not translated: a family in the "
+                                 "scope of what it binds itself: not yet"))
+            nil)
+        (cons (string-append "kernel family `" x "` member " (int->string j) ": "
+                             (kernel-world (car ms) (if (exports? (words-out (car ms))) 1 0)
+                                           (list f)))
+              (member-lines x (cdr ms) f (+ j 1))))))
 (define pfail-kernel (->* (string int int) void)
   (lambda (message a b) (abort-current-continuation parse-tag (p-err message a b))))
 (define-type members (listof (tupleof string sty) acyclic))
@@ -267,26 +321,33 @@
     (if (null? ms)
         nil
         (cons (string-append "kernel " what " `" (extract (car ms) 1) "`: "
-                             (kernel-world (extract (car ms) 2) defn))
+                             (kernel-world (extract (car ms) 2) defn nil))
               (kernel-said what (cdr ms) defn)))))
 (define kernel-out (ref string rs) (new ""))
-(define kernel-world (->* (sty int) string)
-  (lambda (t defn)
-    (let ((saved (earlier-saved)))
+;; Signature `t` (a kernel form's, or, `f` a family in a list of one, a member of `f`), its words
+;; out (`words-out`), aligned with a pattern made from it and said; the families its parts are of
+;; added (a member's, if it is said).
+(define kernel-world (->* (sty int stys) string)
+  (lambda (t0 defn f)
+    (let ((saved (earlier-saved)) (t (words-out t0)))
       (begin
         (set kernel-count 0)
         (earlier-begin! t)
         (tagcase (prompt parse-tag
                          (let* ((p (kernel-pattern t)) (pv (pattern-vars pfail-kernel t p defn nil))
                                 (root (if (syn-symbol? p) (list (syn-symbol p)) nil)))
-                           (begin (set kernel-out
-                                       (clause-worlds (extract pv 1) defn (extract pv 2) root))
-                                  (p-ok nil)))
+                           (begin
+                             (set kernel-out
+                                  (if (null? f)
+                                      (clause-worlds (extract pv 1) defn (extract pv 2) root)
+                                      (member-worlds (extract pv 1) (car f) (extract pv 2) root)))
+                             (if (or (null? f) (ok?)) (families-added! (get w-families)) #u)
+                             (p-ok nil)))
                          (lambda ((r presult)) r))
           (p-err (why a b) (begin (earlier-restore! saved) (string-append "not translated: " why)))
           (else y (begin (earlier-restore! saved) (get kernel-out))))))))
-;; A pattern for signature `t`, as `worlds.rs`'s `pattern_text` writes one: its pairs, `()` and
-;; words as written, each other part a pattern variable, `p0`, `p1`, … in order.
+;; A pattern for signature `t`, as `worlds.rs`'s `pattern_text` writes one: its pairs and `()` as
+;; written, each other part a pattern variable, `p0`, `p1`, … in order.
 (define kernel-count (ref int rs) (new 0))
 (define kernel-pattern (->* (sty) syn) (lambda (t) (datum->syn (kernel-datum t))))
 (define kernel-datum (->* (sty) datum)
@@ -298,8 +359,6 @@
       (s-import (s b) (kernel-datum s))
       (s-export (s b) (kernel-datum s))
       (s-nil () (the datum (the (listof datum acyclic) nil)))
-      (s-literal (s) (the datum s))
-      (s-mark (s k) (the datum s))
       (else y (let ((k (get kernel-count)))
                 (begin (set kernel-count (+ k 1))
                        (the datum (string->symbol (string-append "p" (int->string k))))))))))

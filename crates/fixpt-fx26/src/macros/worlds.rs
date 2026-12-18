@@ -37,6 +37,9 @@ pub(crate) enum Made {
     Expr,
     Defn,
     Desc,
+    /// A member of a family (step 2b): the family's own type, `shape0`,
+    /// three-indexed if it exports.
+    Part(bool),
 }
 
 /// The worlds of a clause, each a binder after the world it is in (`None`,
@@ -140,7 +143,7 @@ pub(crate) fn sty_text(t: &STy, interner: &Interner) -> String {
 }
 
 /// Whether syntax type `t` exports, at its top or in each choice's.
-fn exports(t: &STy) -> bool {
+pub(crate) fn exports(t: &STy) -> bool {
     match t {
         STy::Export(..) => true,
         STy::Union(ms) => ms.iter().any(|m| exports(m)),
@@ -149,20 +152,32 @@ fn exports(t: &STy) -> bool {
     }
 }
 
-/// A pattern for a kernel form's signature `t` (step 2b): its pairs, `()`
-/// and words as written, and each other part a pattern variable, `p0`, `p1`,
+/// Signature `t` with its words, `(literal else)`, `()` where a pattern
+/// for it is read (`pattern_text`): a constructor writes them itself, and
+/// takes nothing for them. Not inside its parts, whose families keep them.
+pub(crate) fn words_out(t: &STy) -> STy {
+    match t {
+        STy::Pair(a, d) => STy::Pair(std::rc::Rc::new(words_out(a)), std::rc::Rc::new(words_out(d))),
+        STy::Import(s, b) => STy::Import(std::rc::Rc::new(words_out(s)), b.clone()),
+        STy::Export(s, b) => STy::Export(std::rc::Rc::new(words_out(s)), b.clone()),
+        STy::Literal(_) => STy::Nil,
+        _ => t.clone(),
+    }
+}
+
+/// A pattern for a kernel form's signature `t` (step 2b): its pairs and `()`
+/// as written, and each other part a pattern variable, `p0`, `p1`,
 /// … in order from `k`, so that the form's constructor has a parameter per
 /// part. Annotations stay in the signature the pattern is aligned with.
-pub(crate) fn pattern_text(t: &STy, interner: &Interner, k: &mut usize) -> String {
+pub(crate) fn pattern_text(t: &STy, k: &mut usize) -> String {
     match t {
         STy::Pair(a, d) => {
-            let a = pattern_text(a, interner, k);
-            let d = pattern_text(d, interner, k);
+            let a = pattern_text(a, k);
+            let d = pattern_text(d, k);
             format!("({a} . {d})")
         }
-        STy::Import(s, _) | STy::Export(s, _) => pattern_text(s, interner, k),
+        STy::Import(s, _) | STy::Export(s, _) => pattern_text(s, k),
         STy::Nil => "()".into(),
-        STy::Literal(s) | STy::Mark(s, _) => interner.name(*s).into(),
         _ => {
             *k += 1;
             format!("p{}", *k - 1)
@@ -174,19 +189,53 @@ pub(crate) fn pattern_text(t: &STy, interner: &Interner, k: &mut usize) -> Strin
 /// with its FX-26 type over the clause's worlds; and what a use makes. Or
 /// why not, the first reason found.
 pub(crate) fn clause_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<String, String> {
+    worlds_with(order, pvars, made, declared, root, &mut Vec::new(), false, interner)
+}
+
+/// A family's member (step 2b), as [`clause_worlds`] says a clause, the
+/// family `family` its own type, `shape0`: what it exports chained from a
+/// world of its own, apart from the one its parts are in (`let`'s
+/// bindings: inits code of the first, binders from the second); or, where
+/// its parts are in the scope of what it exports (`lambda`'s formals), from
+/// that one. Its type, and the families its parts are of, itself first.
+pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, family: &STy, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<(String, Vec<(String, STy)>), String> {
+    let made = Made::Part(exports(family));
+    let mut families = vec![(sty_text(family, interner), family.clone())];
+    match worlds_with(order, pvars, made, declared, root, &mut families, true, interner) {
+        Ok(t) => Ok((t, families)),
+        Err(e) if e.contains("bound at two places") => {
+            families.truncate(1);
+            let t = worlds_with(order, pvars, made, declared, root, &mut families, false, interner)?;
+            Ok((t, families))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// [`clause_worlds`], the families numbered from `families`' on, and, if
+/// `separate`, what is exported chained from a world of its own.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, families: &mut Vec<(String, STy)>, separate: bool, interner: &Interner) -> Result<String, String> {
     // What a use of a macro of definitions defines, its signature says: the
     // world after it is its result's, made first. Or, where the pattern is
     // one part whose shape exports (a `begin`'s definitions), what it does.
-    let exported: Vec<Sym> = match (made, declared, root) {
-        (Made::Defn, Some((atoms, cages)), _) => atoms.iter().filter_map(|a| match a {
+    let defines = matches!(made, Made::Defn | Made::Part(true));
+    let exported: Vec<Sym> = match (declared, root) {
+        (Some((atoms, cages)), _) if defines => atoms.iter().filter_map(|a| match a {
             Atom::Var(s, _, _) | Atom::RibOf(s) => Some(*s),
             Atom::Lit(..) => None,
         }).chain(cages.iter().copied()).collect(),
-        (Made::Defn, None, Some(r)) if pvars.get(&r).is_some_and(|i| i.depth == 0 && exports(&i.core)) => vec![r],
+        (None, Some(r)) if defines && pvars.get(&r).is_some_and(|i| i.depth == 0 && exports(&i.core)) => vec![r],
         _ => Vec::new(),
     };
     let mut ws = Worlds::new(order, &exported);
-    let after = ws.steps(0, exported, interner)?;
+    let start = if separate && matches!(made, Made::Part(true)) {
+        ws.edges.push(None);
+        1
+    } else {
+        0
+    };
+    let after = ws.steps(start, exported, interner)?;
     // Every declared environment's world next, so that each binder's edge
     // is known before its own type is written.
     let mut at: Vec<usize> = Vec::new();
@@ -194,7 +243,6 @@ pub(crate) fn clause_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Ma
         at.push(ws.of(&pvars[s].declared, interner)?);
     }
     let mut params = Vec::new();
-    let mut families: Vec<String> = Vec::new();
     for (s, &w) in order.iter().zip(&at) {
         let info = &pvars[s];
         if info.hole.is_some() {
@@ -232,18 +280,20 @@ pub(crate) fn clause_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Ma
             STy::Item => return Err(format!("`{}` is a module's item: not yet", interner.name(*s))),
             STy::Typed(..) => return Err(format!("`{}` is a typed hole: not yet", interner.name(*s))),
             // A part of a compound shape: a family of its own, by its shape,
-            // at its world, and to the world it exports to if it does.
+            // at its world; and, if it exports, the worlds its binders take
+            // the one it is bound from to (`let`'s bindings: inits code of
+            // the first, binders from the second to the third).
             STy::Pair(..) | STy::Union(_) | STy::Mu(..) | STy::Import(..) | STy::Export(..) | STy::Var(_) | STy::Many(_) => {
                 let text = sty_text(core, interner);
-                let k = match families.iter().position(|f| *f == text) {
+                let k = match families.iter().position(|f| f.0 == text) {
                     Some(k) => k,
                     None => {
-                        families.push(text);
+                        families.push((text, core.clone()));
                         families.len() - 1
                     }
                 };
                 match ws.bound.get(s) {
-                    Some(&(f, t)) => format!("(shape{k} {} {})", ws.name(f), ws.name(t)),
+                    Some(&(f, t)) => format!("(shape{k} {here} {} {})", ws.name(f), ws.name(t)),
                     None => format!("(shape{k} {here})"),
                 }
             }
@@ -258,10 +308,12 @@ pub(crate) fn clause_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Ma
         Made::Expr => "(code w0)".to_string(),
         Made::Defn => format!("(form w0 {})", ws.name(after)),
         Made::Desc => "(desc w0)".to_string(),
+        Made::Part(true) => format!("(shape0 w0 {} {})", ws.name(start), ws.name(after)),
+        Made::Part(false) => "(shape0 w0)".to_string(),
     };
     let worlds = ws.all().into_iter().map(|w| format!("({w} world)")).collect::<Vec<_>>().join(" ");
     let mut out = format!("(poly ({worlds}) (subr pure ({}) {result}))", params.join(" "));
-    for (k, f) in families.iter().enumerate() {
+    for (k, (f, _)) in families.iter().enumerate() {
         out.push_str(&format!(" shape{k} = {f}"));
     }
     Ok(out)

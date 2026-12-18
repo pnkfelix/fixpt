@@ -27,8 +27,11 @@
 (define w-count (ref int rs) (new 1))
 (define w-bound (ref (listof (tupleof symbol int int) acyclic) rs) (new nil))
 (define w-rank (ref (listof (tupleof symbol int) acyclic) rs) (new nil))
-(define w-families (ref strings rs) (new nil))
+(define-type families (listof (tupleof string sty) acyclic))
+(define w-families (ref families rs) (new nil))
 (define w-why (ref string rs) (new ""))
+;; Whether the reason is a binder bound at two places (`member-worlds` tries again).
+(define w-twice (ref bool rs) (new #f))
 (define why! (->* (string) unit)
   (lambda (s) (if (string=? (get w-why) "") (set w-why s) #u)))
 (define ok? (->* () bool) (lambda () (string=? (get w-why) "")))
@@ -56,7 +59,8 @@
     (let ((w (edge-to at s (get w-edges) (- (get w-count) 1))))
       (cond ((>= w 0) w)
             ((not (null? (bound-of s (get w-bound))))
-             (begin (why! (string-append "`" (symbol->string s) "` is bound at two places of "
+             (begin (if (ok?) (set w-twice #t) #u)
+                    (why! (string-append "`" (symbol->string s) "` is bound at two places of "
                                          "the declared environments"))
                     0))
             (else (let ((n (get w-count)))
@@ -161,6 +165,16 @@
           (else (string-append (car ss) " " (spaced (cdr ss)))))))
 (define unmany (->* (sty) sty)
   (lambda (t) (tagcase t (s-many (s) (unmany s)) (else y t))))
+;; Signature `t` with its words `()` where a pattern for it is read (`worlds.rs`'s `words_out`):
+;; a constructor writes them itself. Not inside its parts, whose families keep them.
+(define words-out (->* (sty) sty)
+  (lambda (t)
+    (tagcase t
+      (s-pair (a d) (s-pair (words-out a) (words-out d)))
+      (s-import (s b) (s-import (words-out s) b))
+      (s-export (s b) (s-export (words-out s) b))
+      (s-literal (s) (s-nil))
+      (else y t))))
 ;; Whether syntax type `t` exports, at its top or in a choice's (`worlds.rs`'s `exports`).
 (define exports? (->* (sty) bool)
   (lambda (t)
@@ -173,17 +187,18 @@
       (else y #f))))
 (define any-exports? (->* (stys) bool)
   (lambda (ms) (and (not (null? ms)) (or (exports? (car ms)) (any-exports? (cdr ms))))))
-;; The family of shape text `x`: its number, made if new.
-(define family (->* (string strings int) int)
-  (lambda (x fs k)
-    (cond ((null? fs) (begin (set w-families (append (get w-families) (list x))) k))
-          ((string=? x (car fs)) k)
-          (else (family x (cdr fs) (+ k 1))))))
-(define shapes-said (->* (strings int) string)
+;; The family of shape `t`, its text `x`: its number, made if new.
+(define family (->* (string sty families int) int)
+  (lambda (x t fs k)
+    (cond ((null? fs) (begin (set w-families (append (get w-families) (list (tuple x t)))) k))
+          ((string=? x (extract (car fs) 1)) k)
+          (else (family x t (cdr fs) (+ k 1))))))
+(define shapes-said (->* (families int) string)
   (lambda (fs k)
     (if (null? fs)
         ""
-        (string-append " shape" (int->string k) " = " (car fs) (shapes-said (cdr fs) (+ k 1))))))
+        (string-append " shape" (int->string k) " = " (extract (car fs) 1)
+                       (shapes-said (cdr fs) (+ k 1))))))
 
 ;; Pattern variable `n`'s type, of `info`, at world `w`; "" once a reason not to translate is
 ;; found.
@@ -222,15 +237,15 @@
             (string-append "(" sort " " (world-name w) " " (world-name after) ")"))
           (string-append "(" sort (if (= depth 0) " " "s ") (world-name (extract (car b) 1)) " "
                          (world-name (extract (car b) 2)) ")")))))
-;; A part of a compound shape: a family of its own, by its shape, at its world, and to the world
-;; it exports to if it does.
+;; A part of a compound shape: a family of its own, by its shape, at its world; and, if it exports,
+;; the worlds its binders take the one it is bound from to.
 (define part-type (->* (symbol sty string) string)
   (lambda (n core here)
-    (let ((k (int->string (family (sty-text core) (get w-families) 0)))
+    (let ((k (int->string (family (sty-text core) core (get w-families) 0)))
           (b (bound-of n (get w-bound))))
       (if (null? b)
           (string-append "(shape" k " " here ")")
-          (string-append "(shape" k " " (world-name (extract (car b) 1)) " "
+          (string-append "(shape" k " " here " " (world-name (extract (car b) 1)) " "
                          (world-name (extract (car b) 2)) ")")))))
 
 ;; Pattern variables `ps`, each at its world of `ws`: their parameters, `(n T)`.
@@ -258,7 +273,7 @@
 ;; shape exports (a `begin`'s definitions), that part.
 (define exported-of (->* (pvars int (listof (tupleof atms syms) acyclic) syms) syms)
   (lambda (ps defn declared root)
-    (cond ((not (= defn 1)) nil)
+    (cond ((not (or (= defn 1) (= defn 4))) nil)
           ((not (null? declared))
            (append (atm-syms (extract (car declared) 1)) (extract (car declared) 2)))
           ((and (not (null? root)) (root-exports? (car root) ps)) root)
@@ -271,22 +286,41 @@
                (and (= (extract info 5) 0) (exports? (extract info 1))))
              (root-exports? r (cdr ps))))))
 ;; A clause's pattern variables `ps`, in the order its pattern has them, as `clause_worlds` says
-;; them, and what a use makes (`defn`: 0 an expression, 1 definitions, 2 a description), and what
-;; it defines (`exported-of`): its type over the clause's worlds, or `not translated: ` and why,
-;; the first reason found.
-(define clause-worlds (->* (pvars int (listof (tupleof atms syms) acyclic) syms) string)
-  (lambda (ps defn declared root)
+;; them, and what a use makes (`defn`: 0 an expression, 1 definitions, 2 a description; a family's
+;; member, 3, or 4 if the family exports), and what it defines (`exported-of`): its type over the
+;; clause's worlds, or `not translated: ` and why, the first reason found.
+(define-type declareds (listof (tupleof atms syms) acyclic))
+(define clause-worlds (->* (pvars int declareds syms) string)
+  (lambda (ps defn declared root) (worlds-with ps defn declared root nil #f)))
+;; A family's member (`member_worlds`), family `f` its own type, `shape0`: what it exports chained
+;; from a world of its own, or, where its parts are in the scope of what it exports, from theirs.
+;; The families its parts are of are then `w-families`, itself first.
+(define member-worlds (->* (pvars sty declareds syms) string)
+  (lambda (ps f declared root)
+    (let* ((defn (if (exports? f) 4 3)) (fs (the families (list (tuple (sty-text f) f))))
+           (t (worlds-with ps defn declared root fs #t)))
+      (if (get w-twice) (worlds-with ps defn declared root fs #f) t))))
+;; `clause-worlds`, the families numbered from `fs` on, and, if `separate`, what is exported
+;; chained from a world of its own.
+(define worlds-with (->* (pvars int declareds syms families bool) string)
+  (lambda (ps defn declared root fs separate)
     (let ((exported (exported-of ps defn declared root)))
       (begin
-        (set w-edges nil) (set w-count 1) (set w-bound nil)
-        (set w-rank (ranks-of ps exported 0 nil)) (set w-families nil) (set w-why "")
-        (let* ((after (steps! 0 exported)) (ws (if (ok?) (worlds-of ps) nil))
+        (set w-edges nil) (set w-count 1) (set w-bound nil) (set w-twice #f)
+        (set w-rank (ranks-of ps exported 0 nil)) (set w-families fs) (set w-why "")
+        (let* ((start (if (and separate (= defn 4))
+                          (begin (set w-edges (list (tuple -1 '%start))) (set w-count 2) 1)
+                          0))
+               (after (steps! start exported)) (ws (if (ok?) (worlds-of ps) nil))
                (params (if (ok?) (params-of ps ws) nil)))
           (if (ok?)
               (string-append "(poly (" (spaced (worlds-said (all-worlds))) ") (subr pure ("
                              (spaced params) ") "
                              (cond ((= defn 1) (string-append "(form w0 " (world-name after) ")"))
                                    ((= defn 2) "(desc w0)")
+                                   ((= defn 3) "(shape0 w0)")
+                                   ((= defn 4) (string-append "(shape0 w0 " (world-name start) " "
+                                                              (world-name after) ")"))
                                    (else "(code w0)"))
                              "))" (shapes-said (get w-families) 0))
               (string-append "not translated: " (get w-why))))))))
@@ -295,7 +329,7 @@
     (if (null? ws) nil (cons (string-append "(" (car ws) " world)") (worlds-said (cdr ws))))))
 ;; Clause of macro `name` reported, if `FIXPT_MACRO_WORLDS=1`, its pattern variables `ps`, what it
 ;; defines, `declared`, and its pattern if it is one part, `root`.
-(define worlds-report! (->* (symbol pvars int (listof (tupleof atms syms) acyclic) syms) unit)
+(define worlds-report! (->* (symbol pvars int declareds syms) unit)
   (lambda (name ps defn declared root)
     (if (string=? (%macros:limit "WORLDS") "=1")
         (%macros:worlds (string-append "worlds: `" (symbol->string name) "`: "

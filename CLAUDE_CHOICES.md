@@ -1471,3 +1471,14 @@ Decided without asking:
     signature has no root export (`begin`, `define-rec`), the use defines
     what that part does. A macro whose signature says `defn` and not what a
     use defines keeps `(form w0 w0)`, rather than guessing from its parts.
+242. **Families' constructors (step 2b, the user's "Go for it",
+    2026-12-18)**: a member's exports are chained from a world of their own
+    first, and, if that binds one binder at two places (its parts are in
+    the scope of what it exports), again from its parts' world; the empty
+    member of an exporting family has its own start too, so a chain may
+    end anywhere. A member's kernel words become `()` before alignment (a
+    trailmark's name, `else`, is otherwise read as the trailmark), the
+    member kept whole for the constructor. A family whose top imports
+    (in the scope of its own binders) is said "not yet". The closure of
+    families stops at 100, said if reached; keys are shapes' texts until
+    the graph keys.
