@@ -17,7 +17,8 @@
 ;; A file of one expression (`load-input`): the module, of no state and
 ;; given nothing. Its types (`convention-types.fx`) are loaded around it, so
 ;; that they are not among its values.
-(let ((convention-types (load-module "fx26:convention-types.fx")))
+(let ((convention-types (load-module "fx26:convention-types.fx"))
+      (convention-standard (load-module "fx26:convention-standard.fx")))
   (module
 (hide (include convention-types))
 
@@ -761,6 +762,19 @@
     (cond ((null? ts) nil)
           ((string=? (cv-role-of (car ts)) role) (cdr ts))
           (else (the cv-strs (cons (car ts) (cv-without (cdr ts) role)))))))
+;; FX-26's core for the target `native-convention` says, as fixpt's tables make it
+;; (`convention-standard.fx`, generated): what an implementation's `cv-core` must be, clause for
+;; clause, for code made to one implementation's formats to be made to every one's. None, for a
+;; target FX-26 has no core for.
+(define cv-standard-core (->* () cv-strs)
+  (lambda ()
+    (cv-standard-for (car (the cv-strs (native-convention)))
+                     (with convention-standard cv-standard-cores))))
+(define cv-standard-for (->* (string (listof cv-strs acyclic)) cv-strs)
+  (lambda (target cores)
+    (cond ((null? cores) nil)
+          ((string=? target (car (car cores))) (car cores))
+          (else (cv-standard-for target (cdr cores))))))
 ;; Each convention this implementation supports, `native-convention`'s first, as the clauses of
 ;; the roles its implementation chooses.
 (define cv-variants (->* () (listof cv-strs acyclic))

@@ -63,6 +63,9 @@ pub const ARM64_TYPES: &str = include_str!("arm64-types.fx");
 
 /// The types of `convention.fx`: a module file of no state (`TODO.md` §97).
 pub const CONVENTION_TYPES: &str = include_str!("convention-types.fx");
+/// FX-26's standard core of a native convention, by target: generated from
+/// fixpt's tables (`tests/layout.rs`).
+pub const CONVENTION_STANDARD: &str = include_str!("convention-standard.fx");
 
 /// The types of `x86_64.fx`: a module file of no state (`TODO.md` §68).
 pub const X86_64_TYPES: &str = include_str!("x86_64-types.fx");
@@ -879,7 +882,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 241] = [
+pub const FRONT_END_MODULES: [(&str, &str); 242] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -914,6 +917,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 241] = [
     ("arm64-types.fx", ARM64_TYPES),
     ("native-arm64-regs-types.fx", NATIVE_ARM64_REGS_TYPES),
     ("convention-types.fx", CONVENTION_TYPES),
+    ("convention-standard.fx", CONVENTION_STANDARD),
     ("x86_64-types.fx", X86_64_TYPES),
     ("native-x64-types.fx", NATIVE_X64_TYPES),
     ("layout-types.fx", LAYOUT_TYPES),

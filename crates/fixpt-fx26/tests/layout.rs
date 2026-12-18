@@ -143,3 +143,39 @@ fn native_direct_arm64_layout_types_fx_is_generated_from_the_machine() {
     let have = std::fs::read_to_string(path).unwrap_or_default();
     assert!(have == want, "src/native-direct-arm64-layout-types.fx is not what the machine generates; run `FIXPT_BLESS=1 cargo test -p fixpt-fx26 --test layout`");
 }
+
+/// FX-26's standard core of a native convention, `src/convention-standard.fx`
+/// (`docs/fx26.md`, "A convention's core"): for each target, the clauses of
+/// the roles the language fixes, as fixpt's tables make them (`fixpt_runtime`'s
+/// `native-*.conv`), against which `fx26:convention.fx`'s `cv-standard-core`
+/// holds an implementation. `FIXPT_BLESS=1` rewrites it.
+#[test]
+fn convention_standard_fx_is_generated_from_the_tables() {
+    const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/convention-standard.fx");
+    const CORE: [&str; 6] = ["target", "values", "closures", "code", "frames", "fuel"];
+    // Its head: what it is, and its one definition begun.
+    let mut want = String::from(include_str!("convention-standard-head.fx"));
+    for text in [fixpt_runtime::NATIVE_CONVENTION_ARM64, fixpt_runtime::NATIVE_CONVENTION_X86_64] {
+        want.push_str("\n   (list");
+        for clause in text.lines().filter(|l| CORE.iter().any(|r| l.strip_prefix('(').is_some_and(|l| l.starts_with(&format!("{r} ")) || l.starts_with(&format!("{r})"))))) {
+            assert!(!clause.contains('"') && !clause.contains('\\'), "{clause}");
+            let pieces: Vec<String> = clause.as_bytes().chunks(80).map(|c| format!("\"{}\"", String::from_utf8_lossy(c))).collect();
+            if pieces.len() == 1 {
+                want.push_str(&format!("\n    {}", pieces[0]));
+            } else {
+                want.push_str("\n    (string-append");
+                for p in pieces {
+                    want.push_str(&format!("\n     {p}"));
+                }
+                want.push(')');
+            }
+        }
+        want.push(')');
+    }
+    want.push_str("))\n");
+    if std::env::var_os("FIXPT_BLESS").is_some() {
+        std::fs::write(PATH, &want).expect("writes convention-standard.fx");
+    }
+    let have = std::fs::read_to_string(PATH).unwrap_or_default();
+    assert!(have == want, "src/convention-standard.fx is not what the tables make; run `FIXPT_BLESS=1 cargo test -p fixpt-fx26 --test layout`");
+}

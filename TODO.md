@@ -12410,9 +12410,19 @@ every implementation, the rest each one's to choose; and
 `fx26:convention.fx` splits by those roles: `cv-core` (the core, or why a
 supported convention's differs), `cv-variants`, `cv-core-roles`. No new
 primitive: no change to the checkers, the runtime or the evaluator written
-in FX-26, and kc gets the same split from the same library. Test:
-`programs/modules/convention-core.fx`, which holds whatever conventions an
-implementation supports. Also fixed: `docs/fx26.md` said Fixpt gives two
+in FX-26, and kc gets the same split from the same library.
+
+And conformity (the user's "Go ahead", after "They're trying to test their
+conformity with your implementation", 2026-12-18): since FX-26 fixes the
+core, its contents are the language's too. `cv-standard-core` is FX-26's
+core for the machine's target, generated from fixpt's tables into
+`fx26:convention-standard.fx` (`tests/layout.rs`, `FIXPT_BLESS=1`). Test:
+`programs/modules/convention-core.fx`: the implementation's core is the
+standard one, clause for clause; each variant holds no core role; each
+convention reads whole. It holds on any conforming implementation,
+whatever conventions it supports, and on no other: the first version held
+of any implementation consistent with itself, which tested nothing of
+conformity. Also fixed: `docs/fx26.md` said Fixpt gives two
 conventions; on x86_64 it gives three.
 
 Not done: the finer split kayak raised, the argument and closure registers
