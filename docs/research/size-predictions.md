@@ -1,0 +1,565 @@
+# Size predictions: stating how big, and saying so when it stops holding
+
+Design note, 2026-12-19, for review before the front end changes
+(`TODO.md` §366). No code has changed yet. The user's brief, in short:
+code written when its inputs were small assumes things about their size
+that it never states (a linear scan inside a loop, say). The inputs grow,
+the assumption silently stops holding, and we find out much later from
+an asymptotic blowup. **The two goals, and the only ones:**
+
+1. every such assumption is stated where it is made;
+2. a run that breaks one says so, at the site, with blame.
+
+Everything below is aimed at those two, and at an end-to-end demo of
+them by the shortest route. Section 9 lists the open questions, each with
+what I recommend.
+
+## 0. In brief
+
+- **A prediction is an upper bound, written where the assumption is
+  made:** on a loop, or on each collection constructor in a parameter's
+  type, one per level. `#:at-most E`, optionally named with `#:as n` so
+  later predictions in the same function can use it. `#:at-least E` is
+  reserved for a lower bound and not implemented.
+- **`E` is an FX-26 expression the checker shows `pure`**, over
+  constants and the names bound so far. Nothing else can be reached:
+  calling a global reads it, which is not `pure`.
+- **A prediction is not part of the type.** Types compare as if it were
+  not there. It is a stated expectation, not a proof, and nothing static
+  is refused because of one.
+- **`fixpt check --predictions lint`** lists every loop and every
+  collection level of a parameter that has none; **`--predictions
+  strict`** makes each one an error.
+- **`--check-predictions`** (on `run`, `eval`, `test`) counts. Off, the
+  predictions are erased before lowering: nothing is emitted, so they
+  cost nothing. On, each loop activation counts its iterations, and each
+  parameter's levels are counted *as the code walks them* (at entry where
+  length is O(1)), so checking adds no pass over the input.
+- **Observed is compared with predicted by bit length**: a report only
+  when `bitlen(observed) > bitlen(predicted) + k`, `k` 1 by default
+  (`--prediction-bits K`). With `k` = 1 a prediction of 64 reports at 256.
+- **Blame has two rules.** An oversized argument is the *caller's* fault,
+  and the report names the call. A loop that runs past its prediction,
+  evaluated at the sizes its inputs actually had, is the *enclosing
+  function's* fault.
+
+## 1. What FX-26 has already, and why this is not that
+
+**Sizes** (`docs/research/sizes.md`; `docs/fx26.md`, "Sizes"). `(nlist T
+n)`, `(narrayof T n R)` and `(nat n)` carry an exact size, with size
+binders `(n size)`, linear arithmetic and facts learned in branches. They
+are proofs: the checker refuses what it cannot show. They live only on
+frozen lists, arrays and naturals.
+
+A prediction differs on every axis that matters here:
+
+|                | sizes (`nlist`, `(n size)`)        | predictions                                  |
+| -------------- | ---------------------------------- | -------------------------------------------- |
+| what it says   | exactly `n`, proved                | at most `E`, expected                        |
+| checked        | statically, or refused             | at run time, only with `--check-predictions` |
+| arithmetic     | linear                             | any `pure` expression (`(* n n)`, `expt`)    |
+| on             | frozen lists and arrays, naturals  | any collection, mutable too, and loops       |
+| when it fails  | the program does not compile       | a report at the site, with blame             |
+
+The two should stay separate. Making sizes softer would cost them their
+soundness, and making predictions provable would bring back the burden
+the brief avoids: a prediction must be cheap to write for code nobody
+will prove anything about.
+
+**Specifications** (`docs/fx26.md`, "Specifications"). `requires`,
+`ensures`, `assert` and `assume` are propositions that must hold, and a
+failure fails the run. A prediction is weaker on purpose. A run that
+breaks one keeps going, because the program is still correct, only slower
+than its author expected.
+
+**Reistad and Gifford, LFP '94**, static dependent costs, FX's own cost
+estimates in terms of sizes (*from memory*). They worked out costs
+statically from size annotations. Here the author writes the bounds and a
+run checks them. A later static estimate could read the same annotations.
+
+**Blame** (`docs/research/failure-and-blame.md`, §6). That note's two
+causes have the same shape as this note's: the consumer assumed more than
+it was promised, or the producer promised more than it gave. A
+parameter's prediction is a precondition the caller must keep. A loop's
+prediction is the enclosing function's promise about its own behaviour.
+
+## 2. Syntax
+
+### 2.1 The clause
+
+```
+prediction ::= ["#:as" name] "#:at-most" expression
+             | "#:as" name                      ; names a size, bounds nothing
+             ; reserved, refused as not yet implemented:
+             | ["#:as" name] "#:at-least" expression ["#:at-most" expression]
+```
+
+Keywords, written last in the form they qualify, as `#:at` on a
+`sumof` and `#:show` on a binder already are (`docs/fx26.md`, "Sums and
+products in a place"; `TODO.md` §359). They read as English ("a list of
+ints, at most 64") and leave room for `#:at-least` beside `#:at-most`
+without a new shape. Alternatives are in §9, Q1.
+
+### 2.2 On a parameter's type, one per level
+
+On every collection constructor in a formal parameter's type, inside the
+constructor, after its region:
+
+```scheme
+(define total
+  (subr pure
+        ((rows : (listof (listof int acyclic #:as m #:at-most 16)   ; each row
+                         acyclic #:as n #:at-most 1000)))           ; the rows
+        int)
+  …)
+```
+
+The outer list gets a bound and so does every inner list, each written
+on its own constructor. The constructors that take one are those whose
+values are collections: `listof`, `nlist`, `arrayof`, `narrayof`,
+`flatarrayof`, `stringof` and `string`, `bytevectorof`, `utf8`, the views
+`bytes` and `str`, `mapping`, `eqtable`. `pairof`, `ref` and the
+others are not collections. A bare `string` is a base type, so the
+prediction there is written `(string #:at-most 80)`, a form allowed only
+with a prediction (§9, Q2).
+
+They are allowed where the brief says, in a **formal parameter's type**:
+in a `subr`'s parameter list (named or not), and in a `lambda`'s
+`(x T)`. The signature is the better place, because callers see it there
+(`,help`, `fixpt check --reps`). A prediction written in a `define-type`,
+a result type, or a `let`'s `the` is refused: "a size prediction is
+written on a parameter's type". A type alias used as a parameter's type
+takes no predictions, since the alias is not written per parameter. To
+predict, write the constructor out, or see §9, Q3.
+
+### 2.3 On a loop
+
+FX-26 has no `do` or `for`. Its loops are of two kinds, and both take a
+prediction:
+
+**A recursive binding.** A `define`, `define*`, `define-rec` member or
+`letrec` binding of a `lambda` that calls itself, or a group that calls
+each other. It is a loop *over a collection* when some recursive call
+passes, for a parameter of collection type, an argument that mentions
+that parameter (`(cdr l)`, or `(remove-multiples (car l) (cdr l))` as in
+`primes.fx`), or when it steps a natural that indexes a collection
+(`array-ref`, `string-ref` or `bytevector-ref` of it, with `(+ i 1)` or
+`(- i 1)` passed on). This is a syntactic test, not the termination
+checker's. A walk of a `(listof T @heap)` has `spin` and descends
+nothing the checker can prove, but it is still a loop over a collection.
+The prediction goes between the type and the `lambda`:
+
+```scheme
+(letrec ((scan (subr pure (int (listof int acyclic)) bool)
+           #:at-most 64
+           (lambda (x l) (if (null? l) #f (if (= x (car l)) #t (scan x (cdr l))))))) …)
+(define* append2 (subr … (ints ints) ints) #:at-most n (lambda (xs ys) …))
+```
+
+```
+rec-binding  ::= "(" name type prediction* lambda ")"          ; letrec, define-rec
+definition   ::= "(" "define" name type prediction* expression ")"
+               | "(" "define*" name type prediction* lambda ")"
+```
+
+**A call of a standard operation that walks a collection**: `append`,
+`reverse`, `list-length`, `member`, `assoc`, `list->array`,
+`array->list`, `equal?`, `mapping-for-each` and the like (the list is
+fixed in `standard.rs`). These are loops whose bodies are in the runtime,
+and they are the commonest hidden linear pass. The prediction goes last
+in the call:
+
+```scheme
+(if (member x seen #:at-most 64) seen (cons x seen))
+```
+
+That `#:at-most` is accepted only on the walking operations. On any other
+call it is refused: "only a loop or a parameter takes a size prediction".
+A call of a user procedure takes none, because its loops carry their own
+and the caller's assumption is the callee's parameter prediction.
+
+### 2.4 Names
+
+`#:as n` binds `n`, as a `nat`, for the predictions after it in the same
+function: the parameters' left to right, each constructor's outer before
+inner, then the loops in the body, including those of local procedures
+written inside it. `n` is in scope only in predictions, not in code.
+What it stands for:
+
+- on a parameter's outer level, that argument's size;
+- on an inner level, the largest size of any collection at that level
+  (so `(* n m)` bounds a walk of every row);
+- on a loop, see §9, Q5. My recommendation is to parse it and give it
+  meaning later.
+
+### 2.5 What `E` may be
+
+`E` is checked as an FX-26 expression of type `int` with expected effect
+`pure`, in the standard environment plus the names in scope. A negative
+value counts as 0. That rule is the brief's "over constants and those
+names" with nothing added. A user global is unreachable, because calling
+it has `(read (globals f))`. A procedure that may not end is too, because
+`spin` is not `pure`. The refusal uses the checker's usual wording:
+
+```
+fixpt: dedup.fx:4:52: a size prediction must be pure, and this reads (globals limit)
+```
+
+### 2.6 What a prediction is not
+
+It is not part of the type. `(listof int acyclic #:at-most 64)` and
+`(listof int acyclic)` are the same type: equal, mutual subtypes, and
+printed without the prediction by every message except `,help` and
+`--reps`. It is carried on the AST beside the type (on the `subr`'s
+parameter, the binding, the call), never in `Ty`. Then no part of
+the checker, solver, cache or fasl format changes meaning, and the
+`.fasl` and facts caches need only learn to skip it.
+
+## 3. Missing predictions: lint and strict
+
+`fixpt check --predictions lint FILE` lists, one per line, every site
+that could take a prediction and has none:
+
+```
+primes.fx:19:40: no size prediction: parameter `l` of `sieve`, the list (listof int @heap)
+primes.fx:21:15: no size prediction: loop `remove-multiples`, over its parameter `l`
+nqueens.fx:10:3: no size prediction: loop `append2`, over its parameter `xs`
+```
+
+and then a count. The exit status is 0. `--predictions strict` makes each
+one a checker error, with the same text, so the program is refused.
+`fixpt run`, `eval` and the REPL take the same flag. The default is
+neither, so nothing is listed.
+
+A site, in either mode, is: each collection constructor, at every level,
+in each formal parameter's type of each procedure the program defines,
+and each loop as §2.3 defines it. A `#:as n` with no bound counts as
+missing. Code from the standard environment and the prelude is not
+listed (§9, Q8). A loop over an integer range that builds a collection
+(`interval-list` in `primes.fx`) is not over a collection and is not
+listed, though it may take a prediction (§9, Q7).
+
+## 4. Check mode
+
+### 4.1 Off is free
+
+Without `--check-predictions`, lowering drops every prediction, and
+`fixpt check` has checked each `E` and thrown it away. Lowering then
+emits exactly what it emits today, which a test asserts byte for byte:
+the lowered Scheme and the compile listing of a program with predictions
+are the same as of the program with them deleted.
+
+### 4.2 Counting a loop
+
+An **activation** of a recursive binding is a call into its group from
+outside the group. Its **iterations** are the calls back into the group
+made before the activation returns. A walk of a list of length L makes L
+of them, since the call that finds `nil` makes none. A walking
+operation's iterations are the elements it visits, which it reports
+(`member` stops early and counts only those it visited).
+
+In check mode the activation's entry allocates a counter: a local slot
+in lowered code, not a heap object. Each recursive call increments it and
+compares it with a **threshold** fixed at entry (§4.4), so the cost per
+iteration is one add and one compare. Most loops never reach the
+threshold, and then no report is made. Tail calls stay tail calls,
+because the counter is passed along with the loop's own arguments.
+
+### 4.3 Counting a parameter, lazily
+
+The brief: "count elements as the code traverses each level (at entry if
+length is O(1)), so checking never adds a pass over the input." A
+parameter level is counted by the traversals the function already does:
+
+- **O(1) length** (arrays, strings, bytevectors, views, mappings): the
+  length is read at entry for the outer level. For an inner level, it is
+  read when the code takes an element of the outer level (`array-ref`,
+  `car`, `mapping-ref`) and the element is bound to a variable or passed
+  on.
+- **Lists**: a loop whose argument at activation is the parameter (or,
+  for an inner level, a variable bound to an element of it, as in
+  `(car rows)`) counts that level by its iterations. A walking operation
+  applied to it counts it too. The count is a lower bound on the size,
+  and exact if the walk reached the end. A level the code never walks is
+  never counted and never reported. That costs nothing, and since an
+  upper bound is only broken by a count, nothing wrong is reported.
+
+Which value belongs to which parameter level is found statically, through
+variables bound directly to a parameter, to an element of one, or to a
+tail of one. That is enough for the demo and for the corpus programs I
+looked at. Deeper dataflow is §9, Q6.
+
+### 4.4 Comparing
+
+`bitlen(v)` is `integer-length`: 0 for 0, 7 for 64, 8 for 255, 9 for
+256. Observed `o` breaks predicted `p` when `bitlen(o) > bitlen(p) + k`.
+`k` defaults to 1, is set with `--prediction-bits K`, and is the same
+everywhere in a run. Each prediction becomes one threshold `t =
+2^(bitlen(p) + k)`, the least count that breaks it, so a check is `count
+>= t`. With `k` = 1: a prediction of 64 reports at 256, one of 1000
+reports at 2048, one of 0 reports at 2.
+
+When `E` can be evaluated at entry, the threshold is computed there. That
+covers constants, names bound to O(1) sizes, and names whose level is
+already counted. When `E` names a size not yet known (a list parameter's
+`n` that this very loop is about to walk), the loop counts without a
+threshold, and the comparison is made when `n` becomes known: when the
+walk of `n`'s level ends, or when the loop's activation returns. If `n`
+is still unknown when the activation returns (a walk that stopped
+early), `E` is evaluated at what is known, each name at its count so far,
+a lower bound. A prediction is read as nondecreasing in its names, which
+every one I can think of is. So a loop within `E` at the lower bounds is
+within it at the true sizes, and nothing is reported. Only a loop that
+breaks `E` even at the lower bounds, when a true size is still unknown,
+goes undecided: no report, counted in the exit summary. This is what
+keeps the second
+blame rule honest. A loop predicted `#:at-most n` is compared against the
+`n` its input actually had, never against `n`'s own prediction.
+
+### 4.5 Reports, and blame
+
+Reports go to standard error. The run carries on and its exit status is
+unchanged (§9, Q9). A site reports the moment a count reaches its
+threshold, so a report is made at the site even if the walk never ends,
+and says "at least". Each site reports only the first time it breaks.
+The exit summary gives, for each site that broke, how many times and the
+largest final count.
+
+**A parameter: the caller's fault.**
+
+```
+fixpt: size prediction broken: dedup.fx:19:31, parameter `l` of `member?`, the list
+  predicted at most 64 (7 bits); observed at least 256 (9 bits); k = 1
+  blame: the caller, `dedup-b`, at dedup.fx:24:30
+```
+
+The caller's site comes from a continuation mark. In check mode, a call
+whose callee's *static* type carries a parameter prediction is wrapped,
+in lowering, in `(with-continuation-mark %prediction-site 'SITE call)`.
+The callee reads the mark only when it reports, so the mark costs one
+frame entry per such call and nothing per iteration. A recursive call is
+a caller like any other, so a recursion that passes itself an oversized
+argument blames the recursion's own site, which is the function's own
+fault, as it should be. A call through a value whose static type carries
+no prediction (the procedure was passed where a plain `subr` was
+expected) reports "the caller: not known (called through a value of type
+… which states no prediction)" (§9, Q4).
+
+**A loop: the enclosing function's fault.**
+
+```
+fixpt: size prediction broken: pairs.fx:6:5, loop `go` in `pairs`
+  predicted at most n = 300 (9 bits); observed at least 1024 (11 bits); k = 1
+  blame: `pairs`: the loop runs past the bound it states in terms of its inputs
+```
+
+The loop is compared with its prediction evaluated at the sizes its
+inputs actually had (§4.4). If an input was itself oversized, that
+parameter's report has already blamed the caller, and the loop's own
+report happens only if the loop also broke the bound for the input it
+really got. A constant prediction (`#:at-most 64`) depends on no input,
+so breaking it is always the enclosing function's fault: it assumed
+something about its own work that turned out false.
+
+The enclosing function is the innermost `define`d or `define*`d global,
+or module item, that holds the loop. A loop in a local `lambda` blames
+the global that holds it, and names the local in the site line.
+
+## 5. The demo
+
+`crates/fixpt-fx26/tests/programs/predict/dedup.fx`, run by a test with
+`--check-predictions` and its standard error compared with a golden file:
+
+```scheme
+;; Keep the first of each int, in order. Written for inputs of a few dozen.
+
+;; A: the scan is a local loop; its prediction, 64, is a constant.
+(define dedup-a
+  (subr pure ((xs : (listof int acyclic #:as n #:at-most 100000))) (listof int acyclic))
+  (lambda (xs)
+    (letrec ((seen? (subr pure (int (listof int acyclic)) bool)
+                #:at-most 64                                   ; ← the assumption
+                (lambda (x l) (if (null? l) #f (if (= x (car l)) #t (seen? x (cdr l)))))))
+             (go (subr pure ((listof int acyclic) (listof int acyclic)) (listof int acyclic))
+                #:at-most n
+                (lambda (l seen)
+                  (if (null? l) (reverse seen)
+                      (go (cdr l) (if (seen? (car l) seen) seen (cons (car l) seen))))))))
+      (go xs nil))))
+
+;; B: the scan is a procedure of its own; the assumption is its parameter's.
+(define member?
+  (subr pure ((x : int) (l : (listof int acyclic #:as m #:at-most 64))) bool)
+  #:at-most m
+  (lambda (x l) (if (null? l) #f (if (= x (car l)) #t (member? x (cdr l))))))
+(define dedup-b …)    ; dedup-a's `go`, calling `member?` for `seen?`
+
+;; C: the input itself grows past what dedup states.
+(define distinct (subr pure ((k : nat)) (listof int acyclic)) …)   ; (0 1 … k-1)
+(define repeats  (subr pure ((k : nat)) (listof int acyclic)) …)   ; k ints, 10 values
+… run each of A and B on (distinct k) for k = 16, 64, 256, 512, 1024, 4096,
+… then dedup-a on (repeats 300000): long, but each scan stays under 10
+```
+
+What the run must show:
+
+- 16, 64 and 256 report nothing. At 256 the longest scan is 255
+  elements, 8 bits, within 7 + 1.
+- At 512, A reports once: loop `seen?` in `dedup-a`, predicted at most 64,
+  observed at least 256; blame `dedup-a`.
+- At 512, B reports once: parameter `l` of `member?`, predicted at most
+  64, observed at least 256; blame the caller, `dedup-b`, at the call.
+  `member?`'s own loop, `#:at-most m`, never reports, because it never
+  walks more of `l` than `m`.
+- 1024 and 4096 add nothing new (one report per site); the summary
+  counts them.
+- C reports parameter `xs` of `dedup-a`, predicted at most 100000 (17
+  bits), observed at least 262144 (19 bits), as `go` walks it; blame the
+  caller, at the top-level call. `seen?` reports nothing new.
+- The whole run takes seconds: the largest quadratic case is 4096
+  distinct ints, about 8 million scan steps.
+- Without `--check-predictions`, the same program prints only its
+  answers, and its lowered code is the same as with the predictions
+  deleted.
+
+A and B are the same assumption reached from both sides, and both blame
+`dedup`. C shows the caller blamed. A fourth case, `pairs.fx` (a loop
+predicted `#:at-most n` that is really quadratic), shows the second rule
+with a bound in terms of the input.
+
+## 6. Corpus programs to annotate
+
+Five, chosen because each has a pass inside a pass that holds only
+while an input stays small. In each one, every site the lint lists is
+annotated. The numbers come from the benchmark's own inputs, with room
+to spare. Each must pass `--predictions strict`, and must report
+nothing under `--check-predictions` on its own input:
+
+| program                       | the assumption                                                     |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `scheme-bench/primes.fx`      | `remove-multiples` walks the rest of the list once per prime       |
+| `scheme-bench/nqueens.fx`     | `append2` and the `ok?` walk, per placement                        |
+| `scheme-bench/deriv.fx`       | the expression's operand lists are short                           |
+| `scheme-bench/string.fx`      | string lengths grow by doubling, each a copy                       |
+| `tests/programs/bench/lists.fx` | the region-list walks                                            |
+
+`primes.fx`, as it would read:
+
+```scheme
+(define* sieve (subr (maxeff (read @heap) (alloc @heap) spin)
+                     ((l : (listof int @heap #:as n #:at-most 1000))) ints)
+  #:at-most n
+  (lambda (l)
+    (letrec ((remove-multiples (subr (maxeff (read @heap) (alloc @heap) spin)
+                                     (int (listof int @heap #:at-most n)) ints)
+               #:at-most n
+               (lambda (n l) …)))
+      …)))
+```
+
+Then running it on `(primes<= 100000)` reports the caller of `sieve`,
+which is the change in input the program was never written for.
+
+## 7. Steps, once this note is agreed
+
+Each step is tested before the next begins. The front end comes first,
+in both parsers, because the corpus is checked by both.
+
+1. **Parse and carry.** Accept §2's forms in the Rust parser
+   (`parse.rs`, `top.rs`) and the FX-26 parser (`parser-types.fx`,
+   `parser-exps.fx`, `parser-top.fx`). The AST gets a `Prediction { name,
+   at_most, at_least_reserved, span }` on `subr` parameters (per
+   constructor path), on recursive bindings and on walking calls. Update
+   `docs/fx26-grammar.md`. Refusals: the wrong place, `#:at-least`, an
+   alias. Tests in `tests/programs/predict/`, both front ends.
+2. **Check `E`.** Scope the names, check `pure` and `int`, and refuse
+   otherwise. Show predictions in `,help` and `--reps`.
+3. **Lint and strict.** Find the loop sites (§2.3) and the parameter
+   sites, and wire `--predictions`. Golden output on the five corpus
+   programs before annotation, then annotate them until strict passes.
+4. **Check mode on `rs-scheme-vm`.** Counters, thresholds, deferred
+   comparisons, the site mark and reports, all in `lower.rs`, plus a
+   small runtime support file. The walking operations get counting twins
+   that are called only in check mode. Also the erasure test, the demo,
+   and goldens.
+5. **Other machines.** Until one supports check mode, it refuses
+   `--check-predictions` and names `rs-scheme-vm` (§9, Q10).
+
+Steps 1 to 4 make the demo. Step 5 is not needed for the goals.
+
+## 8. Not in this work
+
+Lower bounds, which are reserved only. Static checking of predictions,
+or inferring them. Cost models. Predictions on results or on local
+variables. Predictions on loops over integer ranges that walk no
+collection (beyond being allowed: §9, Q7). Making a broken prediction
+fail a run, beyond a flag if wanted (Q9). All of these can be built on
+this design later, and none of them serves the two goals now.
+
+## 9. Open questions
+
+**Q1. The spelling.** I recommend `#:as n #:at-most E`, which matches
+`#:at` and `#:show`, reads as English and keeps room for `#:at-least`.
+The alternatives were `#:size (n <= E)` (one keyword, the math written
+out, but infix inside a Lisp) and a form, `(predict (n E) T)`, which
+nests every level in another list and buries the constructor. Do you
+want one of these instead?
+
+**Q2. A bare `string`, or another base collection type.** I recommend
+allowing `(string #:at-most 80)` only with a prediction. The other choice
+is to say `string` takes none and ask for `(stringof R …)`, which would
+change the parameter's type.
+
+**Q3. Aliases.** `(define-type ints (listof int @heap))` is common, and
+`(l : ints)` then has nowhere to put a bound. I recommend `(ints #:at-most
+1000)`: an alias applied to nothing but a prediction, allowed when it
+expands to one collection constructor at the top. An inner level then
+cannot be predicted through the alias. The other choice is to make the
+author write the type out.
+
+**Q4. Is a prediction part of the procedure's type for subtyping?** I
+recommend no (§2.6). The price is that passing a predicted procedure
+where a plain `subr` is expected loses the caller's site in reports.
+Making it part of the type would refuse nothing useful and would put the
+prediction in every comparison.
+
+**Q5. A name on a loop.** What `#:as k` on a loop should mean is not
+settled. Its final count is known only when it returns, which is after
+anything nested in it has run. I recommend parsing it, scoping it, and
+refusing it in check mode as "not yet" until a use shows what it should
+mean. The candidates: the loop's own bound, or the count of the
+innermost enclosing activation of it so far.
+
+**Q6. How far a parameter's level is followed.** §4.3 follows variables
+bound directly to a parameter, an element of one, or a tail. A list
+passed to another procedure of the program is counted there against
+*that* procedure's prediction, not again against this one. I recommend
+leaving it there for now. The alternative, counting through every
+callee, adds a cost per call to every walk.
+
+**Q7. Loops over integer ranges.** `interval-list`, `(go (+ i 1))` up to
+an `int` parameter: they build or walk no collection, so §3 does not ask
+for a prediction. I recommend allowing one, counted as a loop, but not
+listing them as missing. Should they be listed?
+
+**Q8. The standard environment and the prelude.** I recommend not
+linting them. Their walking operations are predicted at each call (§2.3)
+instead.
+
+**Q9. A broken prediction and the run.** I recommend a report, no
+failure and no change to the exit status, with
+`--predictions-fatal` for CI if wanted. `fixpt test` would then
+treat a report as a failure of the test.
+
+**Q10. Machines.** Check mode on `rs-scheme-vm` first (lowered Scheme,
+the cheapest place to emit counters). Is that enough for now, or do you
+want the fastest machine (`fast`) to support it before this is called
+done?
+
+**Q11. What `k` compares.** The brief says "by log2 bit length". I read
+that as bit lengths compared as integers, which makes a band of 2^k to
+2^(k+1) times the prediction depending on where `p` falls in its power
+of two: 64 reports at 256 (4×), 127 also at 256 (2×). The alternative,
+`log2(o) - log2(p) > k`, is the same everywhere (64 reports at 129) but
+needs a floating-point or ratio comparison. I recommend the integer
+reading as the brief wrote it. Is that what you meant?

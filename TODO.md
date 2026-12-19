@@ -12456,3 +12456,25 @@ conventions; on x86_64 it gives three.
 Not done: the finer split kayak raised, the argument and closure registers
 in the core. It would split the `registers` clause, a change to the
 convention's text; a later decision of its own.
+
+## 366. Size predictions: assumptions about input sizes, stated and checked (the user's, 2026-12-19) — Designing
+
+Code written when its inputs were small assumes things about their size
+that it never says (a linear scan inside a loop), and we find out from
+an asymptotic blowup long after. The goals, and the only ones: every such
+assumption is stated where it is made, and a run that breaks one says so,
+at the site, with blame. Steps from the user: (1) an optional upper
+bound, `#:at-most E`, on every loop over a collection and on every
+collection constructor in a parameter's type, one per level, which may
+name a size (`#:as n`) for later predictions, `E` checked `pure`, with
+room for a lower bound; (2) a lint listing every site without one, and a
+strict mode refusing them; (3) a check mode, costing nothing when off,
+counting each loop's iterations and each parameter's levels as the code
+walks them, comparing by bit length with slack `k` (1), and blaming the
+caller for an oversized argument and the enclosing function for a loop
+that runs past its bound; (4) a demo of a scan predicted `<= 64` on a
+growing input, and a handful of corpus programs annotated.
+
+The design, with open questions for the user's review before the front
+end changes: `docs/research/size-predictions.md`. Next: the user's
+answers to its §9, then its §7, steps 1 to 4.
