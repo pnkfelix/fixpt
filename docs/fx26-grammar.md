@@ -422,6 +422,46 @@ Derived forms, as the parser expands them:
 | `(confirm-length e k (x b) else)` | `(let ((v e)) (if (length-is? v k) (let ((x (certify-length v k))) b) else))` |
 | `'name`                           | `(quote name)`; only a symbol can be quoted                                   |
 
+## Cost predictions (2026-12-19)
+
+An upper bound on a count that stands for cost, checked only by a run
+that asks (`docs/research/cost-predictions.md`, `TODO.md` §366). Written
+last in the form it qualifies, and taken out of the syntax as it is read,
+before macros are expanded: no other production here ever sees one, and
+a type is the same with it or without it.
+
+```
+prediction ::= ["#:of-size" name] "#:at-most" expression
+             | "#:of-size" name
+             ; reserved, refused: ["#:of-size" name] "#:at-least" expression …
+
+; on each collection constructor in a parameter's type, one per level:
+type       ::= … | "(" collection-ctor part* prediction ")"
+             | "(" name prediction ")"           { an alias, or `string` }
+collection-ctor ::= "listof" | "nlist" | "arrayof" | "narrayof" | "flatarrayof"
+             | "stringof" | "string" | "bytevectorof" | "utf8" | "bytes" | "str"
+             | "mapping" | "eqtable"
+             { only in a `subr`'s or `->`'s parameter, named or not, or a
+               `lambda`'s `(x T)` }
+
+; on a recursive binding, for its loop:
+definition ::= … | "(" ("define" | "define*") name type prediction expression ")"
+rec-binding ::= "(" name type prediction lambda ")"   ; `define-rec`, `letrec`
+
+; last in a call of an operation that walks a collection:
+expression ::= … | "(" walking-op expression+ prediction ")"
+walking-op ::= "append" | "reverse" | "list-length" | "length" | "member" | "memq"
+             | "assoc" | "assq" | "list->array" | "array->list" | "equal?"
+             | "mapping-for-each"
+```
+
+Refused as read: a prediction anywhere else, on a constructor that is no
+collection's, `#:of-size` after `#:at-most`, a loop's prediction before
+its type, and `#:at-least`. Taken out by the Rust reader's caller
+(`crate::predict`), so every machine runs a program with them; the
+reader written in FX-26 does not take them yet, where it reads a text
+itself.
+
 ## What is not syntax
 
 Most of what a program calls is not grammar but the standard environment

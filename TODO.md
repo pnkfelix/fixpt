@@ -12482,5 +12482,16 @@ callees in the first version (its Q6); a *cost prediction context*, set
 with `with-cost-prediction-context` and read only by predictions, kept
 as continuation marks (its §2.7, §4.6, Q12); and the feature is named
 *cost predictions*, cost kept abstract: a count standing for it, no
-units. Next: the user's
-answers to its §9, then its §7, steps 1 to 4.
+units. The rest of its §9 taken as recommended (`CLAUDE_CHOICES.md`).
+
+**Step 1, done in the Rust front end (2026-12-19).** `crate::predict`
+takes each prediction out of the syntax as it is read, before macros
+are expanded, and keeps it on the checker with where it was written;
+the refusals are said as read. Every machine runs a program with them,
+since the front end written in FX-26 is handed the forms the Rust reader
+read. Left of step 1: the reader written in FX-26 takes them where it
+reads a text itself (its comparison with the Rust front end,
+`tests/checker.rs`, and the compile paths given a text), and then
+`predict/` joins the directories that comparison lists.
+
+Next: step 2, each `E` checked `pure` and `int` over the names in scope.
