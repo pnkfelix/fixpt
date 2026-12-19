@@ -183,6 +183,10 @@ fn every_field_placed(c: &Checker) {
         // With them, the heap their syntax is in (`Withs::world`): what a
         // check thrown away made there is garbage.
         macros: _,
+        // The cost predictions, taken out as forms are read, before any is
+        // checked, as the macros are (`crate::predict`). A form read again
+        // records its predictions again: who reads them goes by site.
+        predictions: _,
         // Put back by `truncate_env`, with the environment.
         known: _, global_slots: _, fixed_slots: _,
         // The arena, reset by `scratch` (a refused check's ids are left
@@ -790,6 +794,7 @@ impl Checker {
         fixpt_read::note_source(file, if file.0 == 0 { "<program>" } else { "<text>" }, text.into());
         let r = crate::heap_syn::read_syn_from(text, file, start, &mut self.interner);
         let forms = r.map_err(|e| FxError::at(e.span, e.message))?;
+        let forms = self.take_cost_predictions(forms)?;
         // The text, for the macros defined in it (their templates' places).
         self.macros.reading = Some(std::sync::Arc::from(text));
         let r = self.expand_forms_syn(forms);
@@ -1460,6 +1465,7 @@ impl Checker {
     fn module_file_forms(&mut self, file: FileId, text: &str, at: Option<&std::path::Path>) -> R<Vec<Syn>> {
         let r = crate::heap_syn::read_syn(text, file, &mut self.interner);
         let forms = r.map_err(|e| FxError::at(e.span, e.message))?;
+        let forms = self.take_cost_predictions(forms)?;
         self.module_file_forms_of(forms, text, at)
     }
 
