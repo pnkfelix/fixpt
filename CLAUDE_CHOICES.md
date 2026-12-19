@@ -1653,11 +1653,10 @@ Decided without asking:
     for that name, else the one written; none, not yet. The witnesses are
     top-level definitions, not nested in the outer clause: they are checked
     for every outer part, and no world names clash.
-267. **A clause of a defined macro that does not fit its signature is said
-    not elaborated, not refused**, for now: refusing it statically refuses
-    an outer macro never used, which Fixpt's own staged check of 2026-11-15
-    accepts (not Herman's: his model has no macro-defining macros); left
-    for the user.
+267. **A clause of a defined macro that does not fit its signature**: first
+    said not elaborated, left for the user, who chose B ("Let's try B for
+    now", 2026-12-19): refused where the outer macro is defined (choice
+    270).
 268. **`FIXPT_MACRO_CONFIRM`, on by default, compares an alias of an alias's
     innermost and outermost expansions' places**, kind and file or module
     identity, in both expanders; read where Rust's `aliases_resolved` reads
@@ -1672,3 +1671,12 @@ Decided without asking:
     `macros-inner.fx` to keep `macros-elaborate.fx` under 1000 lines; its
     witnesses are elaborated after the outer clause, since its state is
     global, the same text as Rust's, which elaborates them in place.
+270. **B's refusal is in the shared definition check of both front ends**
+    (`Macros::inner_fit`; `macros-defines.fx`, a module between `macros.fx`
+    and the procedural one, given `pattern-vars`, the inner macros' reading
+    moved there from `macros-inner.fx` and shared), run last on each
+    clause; its message names the defined macro's binder as written
+    (`name`). A defined macro with no signature said or written, procedural,
+    or not by `syntax-rules` is held as before, at a use; so is a clause
+    whose pattern names a name of the patterns around it. The written inner
+    signatures are now read on every definition, not only when reporting.

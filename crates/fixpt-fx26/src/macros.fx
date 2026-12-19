@@ -1,17 +1,17 @@
-;;; Typed hygienic macros, in FX-26: the expander of the front end written
-;;; in FX-26, as the Rust one is (`macros.rs`, `docs/research/typed-macros.md`):
-;;; a `define-syntax` checked against its signature (Herman's rules) and
-;;; defined, and each use of a macro expanded by transcription, the
-;;; template's binders made fresh, its free names the top level's, through
-;;; `#%toplevel`. Its parts: `macros-types.fx`, the syntax types;
-;;; `macros-align.fx`, syntax aligned with them and the macros defined;
-;;; `macros-files.fx`, what it reads of files and the forms ahead. The
-;;; parser runs it on each top-level form before anything else sees it
-;;; (`parse-tops`); how it fails is the parser's (`fails`).
+;;; Typed hygienic macros, in FX-26: the expander of the front end written in FX-26, as the Rust one
+;;; is (`macros.rs`, `docs/research/typed-macros.md`): a `define-syntax` checked against its
+;;; signature (Herman's rules) and defined, and each use of a macro expanded by transcription, the
+;;; template's binders made fresh, its free names the top level's, through `#%toplevel`. Its parts:
+;;; `macros-types.fx`, the syntax types; `macros-align.fx`, syntax aligned with them and the macros
+;;; defined; `macros-files.fx`, what it reads of files and the forms ahead. The parser runs it on
+;;; each top-level form before anything else sees it (`parse-tops`); how it fails is the parser's
+;;; (`fails`).
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 ;; Signatures inferred (`macros-solve.fx`, on `macros-infer.fx`), which loads the rest.
-(define procedural-module ((proj (load-module "fx26:macros-procedural.fx") rs re rm rc rp)))
+(define defines-module ((proj (load-module "fx26:macros-defines.fx") rs re rm rc rp)))
+(define procedural-module (with defines-module procedural-module))
+(import defines-module inner-fit! syn-names)
 (define solve-module (with procedural-module solve-module))
 (define infer-module (with solve-module infer-module))
 (define files-module (with infer-module files-module))
@@ -100,10 +100,14 @@
                        (root (if (syn-symbol? pattern) (list (syn-symbol pattern)) nil))
                        (template (nth two 1))
                        (u (worlds-report! name pv defn root template sig pattern))
-                       (acts (template-actions fail ps template defn (extract pv 2) file)))
-                  (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)
-                         (clause-def-env fail c ps poly file) (marks-of lits)
-                         (checked-uses name sig ps)))))))))
+                       (acts (template-actions fail ps template defn (extract pv 2) file))
+                       (r (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)
+                                 (clause-def-env fail c ps poly file) (marks-of lits)
+                                 (checked-uses name sig ps))))
+                  ;; Step 2f, B: each macro its template defines held to its signature.
+                  (begin (inner-fit! fail template pattern sig (syn-names pattern nil)
+                                     (lambda (f s p d l) (begin (pattern-vars f s p d l) #u)))
+                         r))))))))
 ;; Where clause `c`'s macro is defined (`def-env-of-file`): refused where a module file uses its own
 ;; macro with a typed hole, whose contract is read by a qualifier, which names no file's own items.
 (define clause-def-env (->* (fails syn pvars syns-a scopes) def-env)
@@ -185,8 +189,7 @@
           ;; a reference to a binder of the template's repeated as deep.
           (repeats-said fail (the (listof (tupleof int int) acyclic) (reverse (get seq-depths)))
                         ps named)
-          ;; What the template defines of what its uses give, what its
-          ;; signature says.
+          ;; What the template defines of what its uses give, what its signature says.
           (if (null? declared)
               #u
               (let ((made (exports-of (levels-of fail root template))))
@@ -678,8 +681,7 @@
         ((use-entered? fail h s (get budget))
          (begin
            (set budget (- (get budget) 1))
-           ;; A name the program wrote (a template's is the macro, by
-           ;; hygiene), in a `with`'s body.
+           ;; A name the program wrote (a template's is the macro, by hygiene), in a `with`'s body.
            (if (and (= (syn-expansion hd) 0) (null? by)) (note-uses h hd withs) #u)
            ;; A name bound around the use a variable in it, no trailmark.
            (let* ((was (get use-bound)) (was-g (get use-given)) (was-o (get openings))
@@ -757,10 +759,9 @@
                   (if (or (= k 1) (= k 3)) (kernel-heads-fixed fail out made ns) out))))))))
 
 
-;; Each binder's fresh name, by its path and the repetitions it is in; how
-;; many times each repeated binder was repeated, by its path and the
-;; repetitions around that; and the repetition of each ellipsis
-;; transcription is under, outermost first (`macros.rs`'s `Made`).
+;; Each binder's fresh name, by its path and the repetitions it is in; how many times each repeated
+;; binder was repeated, by its path and the repetitions around that; and the repetition of each
+;; ellipsis transcription is under, outermost first (`macros.rs`'s `Made`).
 (define-type freshes (listof (tupleof addr (listof int acyclic) symbol) acyclic))
 (define fresh (ref freshes rs) (new nil))
 (define-type counts (listof (tupleof addr (listof int acyclic) int) acyclic))
@@ -771,10 +772,9 @@
     (cond ((null? as) nil)
           (((with types-module addr=?) path (extract (car as) 1)) (list (extract (car as) 2)))
           (else (action-at path (cdr as))))))
-;; Template `t` of clause `c`, at `path` in it, transcribed by expansion
-;; `made`: each part the template makes at its own place in the
-;; `define-syntax`, of that expansion, each pattern variable's what the
-;; use gave.
+;; Template `t` of clause `c`, at `path` in it, transcribed by expansion `made`: each part the
+;; template makes at its own place in the `define-syntax`, of that expansion, each pattern
+;; variable's what the use gave.
 (define transcribe (->* (fails clause syn addr binds int) syn)
   (lambda (fail c t path bs made)
     (begin
@@ -870,10 +870,9 @@
               (set counts (cons (tuple (extract (car under) 1) (get iters) n) (get counts)))
               #u)
           (note-counts (cdr under) n)))))
-;; Type `t`, which a template writes, read in module `m` (`#%toplevel`,
-;; `#%fx` or a file's), in expansion `made`: `(select m t)`; of a
-;; definition's `(->* (param …) result)`, which is no type, each of its
-;; types so (`macros.rs`'s `selected`).
+;; Type `t`, which a template writes, read in module `m` (`#%toplevel`, `#%fx` or a file's), in
+;; expansion `made`: `(select m t)`; of a definition's `(->* (param …) result)`, which is no type,
+;; each of its types so (`macros.rs`'s `selected`).
 (define selected (->* (symbol syn int) syn)
   (lambda (m t made)
     (let ((items (proper t)) (a (source-key (syn-start t) made)))
@@ -893,8 +892,7 @@
 ;; `n` `#f`s, onto `out`.
 (define falses (->* (int addr) addr)
   (lambda (n out) (if (= n 0) out (falses (- n 1) (cons #f out)))))
-;; The items of a template's list, the `k`th at `path`, `k` `#f`s and a `#t`
-;; past it.
+;; The items of a template's list, the `k`th at `path`, `k` `#f`s and a `#t` past it.
 (define transcribe-items (->* (fails clause syns-a addr binds int) syns-a)
   (lambda (fail c xs path bs made)
     (cond
@@ -992,9 +990,8 @@
 
 ;;; ------------------------------------------------------------ macros' names
 
-;; Where the last of forms `xs` after this one makes `n` a macro, by
-;; `define-syntax` or `import-with-syntax`, in a list of one: as the Rust
-;; checker sees it, every macro of the program defined before any
-;; definition is checked (`Macros::defined_before`). `fs`, the files read.
+;; Where the last of forms `xs` after this one makes `n` a macro, by `define-syntax` or
+;; `import-with-syntax`, in a list of one: as the Rust checker sees it, every macro of the program
+;; defined before any definition is checked (`Macros::defined_before`). `fs`, the files read.
 (define later-macro-site (->* (symbol syns-a files) places)
   (lambda (n xs fs) (macro-sites n xs fs (get loads) nil)))

@@ -1,5 +1,6 @@
-;; ! a use of `def-adder`: its signature says `add5` is a macro of `(macro (_ expr) expr)`, and its expansion defines one of another signature
-;; A macro defined of another signature than the one said.
+;; ! `name`, the macro this template defines, its signature said: `(f)` is more than this part may have
+;; A macro defined of another signature than the one said: refused where the macro whose template
+;; defines it is defined, its clauses held to its signature there (B, step 2f), not at a use.
 (define-syntax def-adder
   (macro (_ name @ bvar (many expr)) (defn (name (macro (_ expr) expr))))
   (syntax-rules

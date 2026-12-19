@@ -660,11 +660,20 @@ the elaboration and expands the text). Not yet: a defined macro of no
 signature written, a procedural one, a `poly` signature, a pattern
 variable of it the template's name too (the outer transcriber writes the
 use's part there), a template's `...` in it, a name from outside it where
-no expression is wanted. A clause that does not fit the defined macro's
-signature (`defn-defines-macro-said-other`) is said not elaborated, not
-refused: refusing it would refuse an outer macro never used, which
-Fixpt's own staged check (2026-11-15; not Herman's, whose model has no
-macro-defining macros) accepts; to be decided.
+no expression is wanted.
+
+**A clause that does not fit the defined macro's signature is refused
+where the outer macro is defined** (the user's "Let's try B for now",
+2026-12-19), by the shared check both front ends run on a macro's
+definition (`Macros::inner_fit`, `macros-defines.fx`'s `inner-fit!`): each
+`define-syntax` by `syntax-rules` in a template, whose signature is said
+or written, its signature read and its clauses' patterns aligned with it,
+as a macro's own are with its own; so an outer macro never used is refused
+too, which Fixpt's own staged check of 2026-11-15 (not Herman's, whose
+model has no macro-defining macros) accepted
+(`defn-defines-macro-said-other`, refused at `def-adder`). A clause whose
+pattern names a name of the patterns around it is still held to it where
+a use defines it: the outer transcriber writes the use's part there.
 
 **`FIXPT_MACRO_CONFIRM`** (on unless 0, both expanders): the assumption
 confirmed as each expansion's aliases are resolved. An alias of an alias,

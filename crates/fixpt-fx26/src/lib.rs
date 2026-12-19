@@ -524,6 +524,9 @@ pub const MACROS_ELABORATE_TERMS: &str = include_str!("macros-elaborate-terms.fx
 /// One checker for macros, step 2f: the macros a template defines, each clause aligned with the
 /// defined macro's signature, and the elaborator's state (`macros-elaborate.fx` loads it).
 pub const MACROS_INNER: &str = include_str!("macros-inner.fx");
+/// One checker for macros, step 2f, B: the macros a template defines, held to their signatures
+/// where the macro whose template defines them is defined (`macros.fx` loads it).
+pub const MACROS_DEFINES: &str = include_str!("macros-defines.fx");
 pub const MACROS_NODES: &str = include_str!("macros-nodes.fx");
 /// A clause's pattern's lists by ellipsis, its groups (step 2b).
 pub const MACROS_GROUPS: &str = include_str!("macros-groups.fx");
@@ -891,7 +894,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 246] = [
+pub const FRONT_END_MODULES: [(&str, &str); 247] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -979,6 +982,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 246] = [
     ("macros-solve.fx", MACROS_SOLVE),
     ("macros-procedural.fx", MACROS_PROCEDURAL),
     ("macros-contracts.fx", MACROS_CONTRACTS),
+    ("macros-defines.fx", MACROS_DEFINES),
     ("macros.fx", MACROS),
     ("macros-templates.fx", MACROS_TEMPLATES),
     ("macros-elaborate-terms.fx", MACROS_ELABORATE_TERMS),

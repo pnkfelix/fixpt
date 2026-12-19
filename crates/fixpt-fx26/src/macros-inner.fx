@@ -21,9 +21,10 @@
         p-err (type syns-a names presult) (effect parses))
 (import types-module split s-export s-nil bind-rib (type sty entries))
 (import macros-module pattern-vars)
-(import files-module written-one signature-of)
+(define defines-module (with macros-module defines-module))
+(import defines-module transformer? rules? head-word inner-fail written-read signature-read rib-sig
+        map-unescaped (type written-got signed-got))
 (import nodes-module earlier-saved earlier-begin! earlier-restore! syntax-sig-read)
-(import words-module rebuilt)
 (import worlds-module clause-worlds ok? all-worlds w-params w-result w-families w-open w-loose
         w-why (type families pending said-params groups))
 (import terms-module t-var str-in? (type ty term strs))
@@ -101,40 +102,6 @@
             (if (not (string=? (extract w 1) ""))
                 (inner-none (string-append "a macro a template defines: " (extract w 1)))
                 (inner-signed w items pattern sig name))))))))
-(define transformer? (->* (syn) bool)
-  (lambda (t)
-    (let ((h (head-word t)))
-      (or (string=? h "er-macro-transformer") (string=? h "sc-macro-transformer")
-          (string=? h "rsc-macro-transformer")))))
-(define rules? (->* (syn) bool) (lambda (t) (string=? (head-word t) "syntax-rules")))
-(define head-word (->* (syn) string)
-  (lambda (t)
-    (tagcase t
-      (lst (items d a b x)
-        (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) ""))
-      (else y ""))))
-(define inner-fail (->* (string int int) void)
-  (lambda (message a b) (abort-current-continuation parse-tag (p-err message a b))))
-;; What a parse said, why it failed ("" if it did not).
-(define-type written-got (tupleof string syns-a names syns-a))
-(define inner-written (ref written-got rs) (new (tuple "" nil nil nil)))
-;; `define-syntax` `items` read as the expander reads a macro's definition: why not, or its
-;; signature, if written (in a list of one), its literals and its clauses.
-(define written-read (->* (syns-a) written-got)
-  (lambda (items)
-    (tagcase (prompt parse-tag
-                     (let ((w (written-one inner-fail (nth items 1) (cdr (cdr items)) (car items)
-                                           "`(define-syntax name [signature] transformer)`")))
-                       (begin (set inner-written (tuple "" (extract w 2) (extract w 3)
-                                                        (extract w 4)))
-                              (p-ok nil)))
-                     (lambda ((r presult)) r))
-      (p-err (why a b) (tuple why (the syns-a nil) (the names nil) (the syns-a nil)))
-      (else y (get inner-written)))))
-;; The defined macro's signature: its syntax type and what it makes (`signature-of`'s), or why
-;; not.
-(define-type signed-got (tupleof string sty int))
-(define inner-signed-got (ref signed-got rs) (new (tuple "" (s-nil) 0)))
 (define inner-signed (->* (written-got syns-a syn sty symbol) (tupleof string inner-clauses))
   (lambda (w items pattern sig name)
     (let* ((said (rib-sig sig pattern (syn-symbol (nth items 1))))
@@ -152,47 +119,6 @@
               (let ((r (inner-clauses-read (map-unescaped (extract w 4)) (extract got 2)
                                            (extract got 3) (extract w 3) name nil)))
                 (begin (earlier-restore! saved) r))))))))
-;; Signature `s` read: why not, or its syntax type and what it makes.
-(define signature-read (->* (syn) signed-got)
-  (lambda (s)
-    (tagcase (prompt parse-tag
-                     (let ((r (signature-of inner-fail s)))
-                       (begin
-                         (set inner-signed-got
-                              (if (null? (extract r 1))
-                                  (tuple "" (extract r 2) (extract r 3))
-                                  (tuple (string-append "a macro a template defines, of a `poly` "
-                                                        "signature: not yet")
-                                         (s-nil) 0)))
-                         (p-ok nil)))
-                     (lambda ((r presult)) r))
-      (p-err (why a b) (tuple (string-append "the signature of a macro a template defines: " why)
-                              (s-nil) 0))
-      (else y (get inner-signed-got)))))
-;; The signature the clause's signature `sig` says a use defines by name `n`, a part of pattern
-;; `pattern`, `(defn (ℓ (macro σ)))`: its syntax type and what it makes, in a list of one; none.
-(define rib-sig (->* (sty syn symbol) (listof (tupleof sty int) acyclic))
-  (lambda (sig pattern n)
-    (tagcase sig
-      (s-export (b x) (tagcase x (bind-rib (es) (rib-sig-in es pattern n)) (else y nil)))
-      (else y nil))))
-(define rib-sig-in (->* (entries syn symbol) (listof (tupleof sty int) acyclic))
-  (lambda (es pattern n)
-    (if (null? es)
-        nil
-        (let* ((d (extract (car es) 2)) (at (syn-at pattern (extract (car es) 1)))
-               (read (if (>= d 100) (syntax-sig-read d) nil)))
-          (if (and (not (null? read)) (not (null? at)) (syn-symbol? (car at))
-                   (symbol=? (syn-symbol (car at)) n))
-              read
-              (rib-sig-in (cdr es) pattern n))))))
-;; The part of `s` at address `a` (`#t` its car), in a list of one; none if it has none.
-(define syn-at (->* (syn (listof bool acyclic)) (listof syn acyclic))
-  (lambda (s a)
-    (if (null? a)
-        (list s)
-        (let ((p (split s)))
-          (if (null? p) nil (syn-at (if (car a) (car p) (car (cdr p))) (cdr a)))))))
 ;; Clauses `cs`, each aligned with signature `sig`, of what it makes `made` and literals `lits`:
 ;; why not, or each kept, onto `out`.
 (define inner-clauses-read
@@ -394,24 +320,3 @@
   (lambda (gs k) (if (= k 0) (car gs) (scope-at (cdr gs) (- k 1)))))
 (define scopes-but (->* (scopes int) scopes)
   (lambda (gs k) (if (= k 0) (cdr gs) (cons (car gs) (scopes-but (cdr gs) (- k 1))))))
-;; Each of `cs`, each `(... ...)` in it the ellipsis it stands for; its unchanged parts kept.
-(define map-unescaped (->* (syns-a) syns-a)
-  (lambda (cs) (if (null? cs) nil (cons (unescaped (car cs)) (map-unescaped (cdr cs))))))
-(define unescaped (->* (syn) syn)
-  (lambda (s)
-    (tagcase s
-      (lst (items d a b x)
-        (if (and (= (len items) 2) (dots? (car items)) (dots? (nth items 1)))
-            (car items)
-            (let ((new (map-unescaped items)))
-              (if (same-syns? new items) s (rebuilt s new nil)))))
-      (dotted (items t d a b x)
-        (let ((new (map-unescaped items)) (u (unescaped t)))
-          (if (and (same-syns? new items) (eq? u t)) s (rebuilt s new (list u)))))
-      (else y s))))
-(define dots? (->* (syn) bool) (lambda (x) (and (syn-symbol? x) (string=? (syn-name x) "..."))))
-(define same-syns? (->* (syns-a syns-a) bool)
-  (lambda (xs ys)
-    (or (and (null? xs) (null? ys))
-        (and (not (null? xs)) (not (null? ys)) (eq? (car xs) (car ys))
-             (same-syns? (cdr xs) (cdr ys))))))

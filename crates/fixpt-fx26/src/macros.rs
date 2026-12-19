@@ -3039,11 +3039,10 @@ impl Macros {
                 *s = Some(parsed);
             }
         }
-        // Step 2f: the signatures of the macros the templates define, read.
-        if worlds::reporting() {
-            for c in ws.iter().flat_map(|w| w.clauses.clone()) {
-                self.inner_sigs_read(c, interner);
-            }
+        // Step 2f: the signatures of the macros the templates define, read,
+        // their clauses held to them where the clauses' are (`inner_fit`).
+        for c in ws.iter().flat_map(|w| w.clauses.clone()) {
+            self.inner_sigs_read(c, interner);
         }
         let mut out = Vec::new();
         for (w, s) in ws.iter().zip(sigs) {
@@ -3296,23 +3295,10 @@ impl Macros {
         if w.clauses.is_empty() {
             return Err("a macro a template defines, not by `syntax-rules`: not yet".into());
         }
-        // Its signature: the one a use's definition of that name is said to
-        // have, else the one written.
-        let said = match &**sig {
-            STy::Export(_, Bind::Rib(es)) => es.iter().find_map(|(a, d)| match d {
-                Delta::Syntax(k) if nav_syn(*pattern, a).and_then(|x| x.sym()) == items[1].sym() => self.withs.syntax_sigs.get(k).cloned(),
-                _ => None,
-            }),
-            _ => None,
-        };
-        let (t, defn, desc) = match (said, w.sig) {
-            (Some(s), _) => s,
-            (None, Some(written)) => match self.withs.inner_sigs.get(&written.0.raw()) {
-                Some(Ok(s)) => s.clone(),
-                Some(Err(why)) => return Err(why.clone()),
-                None => return Err("a macro a template defines, its signature not read: not yet".into()),
-            },
-            (None, None) => return Err("a macro a template defines, of no signature written: not yet".into()),
+        let (t, defn, desc) = match self.inner_sig(items, w.sig, pattern, sig) {
+            Some(Ok(s)) => s,
+            Some(Err(why)) => return Err(why),
+            None => return Err("a macro a template defines, of no signature written: not yet".into()),
         };
         let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
         let clauses: Vec<Syn> = w.clauses.iter().map(|c| unescaped(*c, interner)).collect();
@@ -3330,6 +3316,76 @@ impl Macros {
             out.push(elaborate::Inner { said, groups, template: *template });
         }
         Ok(out)
+    }
+
+    /// The signature of the macro `(define-syntax n [σ] …)`, `items`, defines,
+    /// its written one `written`, in a clause of pattern `pattern` and
+    /// signature `sig`: the one a use's definition of that name is said to
+    /// have, `(defn (n (macro σ)))`, else the one written, or why it is not
+    /// read; none if neither is.
+    fn inner_sig(&self, items: &[Syn], written: Option<Syn>, pattern: &Syn, sig: &Rc<STy>) -> Option<Result<SyntaxSig, String>> {
+        let said = match &**sig {
+            STy::Export(_, Bind::Rib(es)) => es.iter().find_map(|(a, d)| match d {
+                Delta::Syntax(k) if nav_syn(*pattern, a).and_then(|x| x.sym()) == items[1].sym() => self.withs.syntax_sigs.get(k).cloned(),
+                _ => None,
+            }),
+            _ => None,
+        };
+        match (said, written) {
+            (Some(s), _) => Some(Ok(s)),
+            (None, Some(w)) => Some(match self.withs.inner_sigs.get(&w.0.raw()) {
+                Some(r) => r.clone(),
+                None => Err("a macro a template defines, its signature not read: not yet".into()),
+            }),
+            (None, None) => None,
+        }
+    }
+
+    /// Each `define-syntax` by `syntax-rules` in template `t`, of a clause of
+    /// pattern `pattern` and signature `sig`, at any depth, whose macro's
+    /// signature is said or written: its signature read, and each of its
+    /// clauses' patterns fitting it, as a macro's own are held to theirs
+    /// (step 2f, B, the user's "Let's try B for now", 2026-12-19); refused
+    /// where the macro that defines it is defined, not where a use of that
+    /// one defines it. A clause whose pattern names a name of the patterns
+    /// around it, `outer` (the outer transcriber writes a use's part there),
+    /// is held to it where a use defines it, as before.
+    fn inner_fit(&self, t: Syn, pattern: &Syn, sig: &Rc<STy>, outer: &HashSet<Sym>, interner: &mut Interner) -> R<()> {
+        let Some(items) = t.list() else { return Ok(()) };
+        let defines = items.first().and_then(|h| h.sym()).is_some_and(|h| interner.name(h) == "define-syntax") && items.len() >= 3;
+        if !defines {
+            return items.into_iter().try_for_each(|x| self.inner_fit(x, pattern, sig, outer, interner));
+        }
+        let usage = "`(define-syntax name [signature] transformer)`";
+        let Ok(w) = written_one(&items[1], &items[2..], items[0].at(), usage, interner) else { return Ok(()) };
+        if w.procedural.is_some() || w.clauses.is_empty() {
+            return Ok(());
+        }
+        let name = interner.name(w.name).to_string();
+        let (t, defn, desc) = match self.inner_sig(&items, w.sig, pattern, sig) {
+            None => return Ok(()),
+            Some(Ok(s)) => s,
+            Some(Err(why)) => return Err(FxError::at(items[2].at(), format!("`{name}`, the macro this template defines: {why}"))),
+        };
+        let clauses: Vec<Syn> = w.clauses.iter().map(|c| unescaped(*c, interner)).collect();
+        let patterns: Vec<Syn> = clauses.iter().filter_map(|c| c.list().and_then(|p| p.first().and_then(split)).map(|(_, p)| p)).collect();
+        for (i, c) in clauses.iter().enumerate() {
+            let parts = c.list().unwrap_or_default();
+            let ([_, template], Some((_, p))) = (&parts[..], parts.first().and_then(split)) else {
+                return Err(FxError::at(c.at(), format!("`{name}`, the macro this template defines: a clause is `((_ . pattern) template)`")));
+            };
+            let mine = name_set(&p);
+            if mine.iter().any(|x| outer.contains(x)) {
+                continue;
+            }
+            let earlier = if patterns.len() == clauses.len() { &patterns[..i] } else { &patterns[..0] };
+            if let Err(e) = self.pattern_vars(&t, &p, defn, desc, &w.lits, earlier, interner) {
+                return Err(e.reworded(e.span, format!("`{name}`, the macro this template defines, its signature said: {}", e.message)));
+            }
+            let around: HashSet<Sym> = outer.iter().copied().chain(mine).collect();
+            self.inner_fit(*template, &p, &t, &around, interner)?;
+        }
+        Ok(())
     }
 
     /// A clause's pattern, aligned with signature `sig`: its variables in
@@ -3772,6 +3828,7 @@ impl Macros {
             return Err(FxError::at(c.at(), format!("`{}`: a typed hole in a macro a file uses itself, not yet", interner.name(*n))));
         }
         let marks = lits.iter().filter_map(|n| Some((*n, self.mark_of(*n)?.id))).collect();
+        self.inner_fit(*template, &pattern, sig, &name_set(&pattern), interner)?;
         Ok(Clause { pattern: Kept::new(pattern), names, marks, template: Kept::new(*template), actions, pvars, contracts, def_env, checked_uses })
     }
 
@@ -8520,6 +8577,15 @@ fn matches(p: &Syn, s: &Syn, names: &MatchNames, binds: &mut HashMap<Sym, Syn>, 
 }
 
 /// Whether `s` is the name `...`.
+/// The names in `s`.
+fn name_set(s: &Syn) -> HashSet<Sym> {
+    let mut out = HashSet::default();
+    syms_of(s, &mut |n| {
+        out.insert(n);
+    });
+    out
+}
+
 /// The part of `s` at address `a` (`A` its car), if it has one.
 fn nav_syn(s: Syn, a: &Addr) -> Option<Syn> {
     a.iter().try_fold(s, |s, car| s.split().map(|(x, y)| if *car { x } else { y }))
