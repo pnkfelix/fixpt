@@ -35,7 +35,10 @@ what I recommend.
   predictions are erased before lowering: nothing is emitted, so they
   cost nothing. On, each loop activation counts its iterations, and each
   parameter's levels are counted *as the code walks them* (at entry where
-  length is O(1)), so checking adds no pass over the input.
+  length is O(1)), so checking adds no pass over the input. A walk in
+  another of the program's procedures counts too: a level is followed
+  into the procedures it is passed to, however deep, by a hidden
+  argument those procedures take in check mode (§4.3).
 - **Observed is compared with predicted by bit length**: a report only
   when `bitlen(observed) > bitlen(predicted) + k`, `k` 1 by default
   (`--prediction-bits K`). With `k` = 1 a prediction of 64 reports at 256.
@@ -142,7 +145,13 @@ prediction:
 
 **A recursive binding.** A `define`, `define*`, `define-rec` member or
 `letrec` binding of a `lambda` that calls itself, or a group that calls
-each other. It is a loop *over a collection* when some recursive call
+each other. The group is a strongly connected part of the program's
+call graph, found from the calls written by name. So a cycle through
+several global procedures, or through a global and a local helper, is
+one loop, whatever forms bind them. A prediction on any member binding
+is the group's. Two members with different predictions are refused in
+the first version ("one loop, two predictions"). It is a loop *over a
+collection* when some recursive call
 passes, for a parameter of collection type, an argument that mentions
 that parameter (`(cdr l)`, or `(remove-multiples (car l) (cdr l))` as in
 `primes.fx`), or when it steps a natural that indexes a collection
@@ -302,12 +311,56 @@ parameter level is counted by the traversals the function already does:
 
 Which value belongs to which parameter level is found statically, through
 variables bound directly to a parameter, to an element of one, or to a
-tail of one. That is enough for the demo and for the corpus programs I
-looked at. Counting does not follow a level into another of the
-program's procedures. If `f` passes its parameter to a helper `g` that
-walks it, the walk is checked against `g`'s parameter prediction, not
-`f`'s. `f`'s prediction is checked only by loops written inside `f`, its
-local `letrec`s included. Whether to follow it further is §9, Q6.
+tail of one.
+
+**Level records.** At an activation's entry, each predicted level of its
+parameters gets a record: the level's threshold (§4.4), the largest count
+any walk of it has reached, and the caller's site, read from the mark
+(§4.5) once, at entry. Walks report to a record by the largest count,
+never by the sum. Walking a list twice is twice the work, but the list
+is no longer, and a size is what the prediction states. The same holds
+for an inner level, where each inner collection is its own walk and the
+record keeps the longest.
+
+**Following a level into other procedures** (§9, Q6, decided: in the
+first version). If `f` passes its parameter to a helper `g` that walks
+it, `f`'s prediction is checked by `g`'s walk, and so on through any
+number of procedures. Three pieces:
+
+- **Walk summaries.** For each procedure of the program, which of its
+  parameters' levels it walks: by a loop of its own, by a walking
+  operation, or by passing the level to a procedure that walks it. These
+  are computed once, over the call graph, to a fixed point. So they hold
+  for a level passed around a recursive cycle of procedures as well as
+  down a chain, and they are found by the same analysis that finds the
+  loops (§2.3).
+- **A hidden argument.** In check mode, a procedure whose summary says
+  it walks a level of a parameter takes, for each such level, one more
+  argument: the list of records its walks of that level report to. A
+  caller passing a level of its own that has a record, or a level it
+  was handed records for, passes them on, adding its own record if it
+  has one. Every other caller passes the empty list. Which procedures
+  take the argument depends only on the callee's summary, never on who
+  calls it, so in check mode each procedure has one calling convention.
+  The walking operations' counting twins (§7, step 4) take it too.
+- **The walk's check.** A loop walking such a level compares its
+  activation's count against each record's threshold as well as its
+  own: one more compare per record per iteration. When the walk ends it
+  updates each record's largest count. The list is usually empty or has
+  one record, since it has one only for each enclosing activation that
+  predicted the level.
+
+A report from a record blames the caller in the record, as §4.5 says, and
+also names where the walk that broke it was. A procedure reached only
+through a value (passed as an argument, kept in a data structure) has no
+summary at the call. It is passed nothing, and its walks count only
+against its own predictions.
+
+This is also what makes general recursive loops cheap to support later.
+The counter of a loop that is a cycle through several procedures (§2.3)
+travels around the cycle by the same means, as an argument those
+procedures take in check mode. Off, none of it exists: no summaries are
+used, no argument is added, and lowering emits what it emits today.
 
 ### 4.4 Comparing
 
@@ -353,11 +406,20 @@ fixpt: size prediction broken: dedup.fx:19:31, parameter `l` of `member?`, the l
   blame: the caller, `dedup-b`, at dedup.fx:24:30
 ```
 
+When the walk that broke it is in another procedure (§4.3), a fourth
+line says where:
+
+```
+  counted by: loop `sum-from` in `sum-list`, at total.fx:8:5
+```
+
 The caller's site comes from a continuation mark. In check mode, a call
 whose callee's *static* type carries a parameter prediction is wrapped,
 in lowering, in `(with-continuation-mark %prediction-site 'SITE call)`.
-The callee reads the mark only when it reports, so the mark costs one
-frame entry per such call and nothing per iteration. A recursive call is
+The callee reads the mark once, at entry, into its level records
+(§4.3), so a report found by a walk in another procedure, or after the
+callee has tail-called on, still names the right caller. The cost is
+one frame entry and one read per such call, and nothing per iteration. A recursive call is
 a caller like any other, so a recursion that passes itself an oversized
 argument blames the recursion's own site, which is the function's own
 fault, as it should be. A call through a value whose static type carries
@@ -436,6 +498,13 @@ What the run must show:
 - C reports parameter `xs` of `dedup-a`, predicted at most 100000 (17
   bits), observed at least 262144 (19 bits), as `go` walks it; blame the
   caller, at the top-level call. `seen?` reports nothing new.
+- D, `total-of`, predicts its parameter `#:at-most 64` and never walks it
+  itself: it calls an unannotated `sum-list`, which calls the loop
+  `sum-from`. On 512 ints it reports parameter `xs` of `total-of`,
+  observed at least 256, blame its caller, counted by `sum-from` in
+  `sum-list`. This shows a level followed two procedures deep. The lint
+  lists `sum-list`'s and `sum-from`'s parameters as missing predictions,
+  as it should.
 - The whole run takes seconds: the largest quadratic case is 4096
   distinct ints, about 8 million scan steps.
 - Without `--check-predictions`, the same program prints only its
@@ -443,7 +512,8 @@ What the run must show:
   deleted.
 
 A and B are the same assumption reached from both sides, and both blame
-`dedup`. C shows the caller blamed. A fourth case, `pairs.fx` (a loop
+`dedup`. C shows the caller blamed. D shows a prediction kept across
+procedures. A fifth case, `pairs.fx` (a loop
 predicted `#:at-most n` that is really quadratic), shows the second rule
 with a bound in terms of the input.
 
@@ -494,12 +564,15 @@ in both parsers, because the corpus is checked by both.
    alias. Tests in `tests/programs/predict/`, both front ends.
 2. **Check `E`.** Scope the names, check `pure` and `int`, and refuse
    otherwise. Show predictions in `,help` and `--reps`.
-3. **Lint and strict.** Find the loop sites (§2.3) and the parameter
-   sites, and wire `--predictions`. Golden output on the five corpus
+3. **Lint and strict.** Find the loop sites (§2.3, groups as strongly
+   connected parts of the call graph) and the parameter sites, compute the
+   walk summaries (§4.3) in the same pass, and wire `--predictions`. Golden output on the five corpus
    programs before annotation, then annotate them until strict passes.
 4. **Check mode on `rs-scheme-vm`.** Per-activation counters (an
-   integer passed by value where the loop has only tail calls), thresholds, deferred
-   comparisons, the site mark and reports, all in `lower.rs`, plus a
+   integer passed by value where the loop has only tail calls),
+   thresholds, deferred comparisons, level records and the hidden
+   argument that carries them into callees, the site mark and reports,
+   all in `lower.rs`, plus a
    small runtime support file. The walking operations get counting twins
    that are called only in check mode. Also the erasure test, the demo,
    and goldens.
@@ -553,27 +626,13 @@ refusing it in check mode as "not yet" until a use shows what it should
 mean. The candidates: the loop's own bound, or the count of the
 innermost enclosing activation of it so far.
 
-**Q6. How far a parameter's level is followed.** §4.3 follows variables
-bound directly to a parameter, an element of one, or a tail, within the
-function. A list passed to another procedure of the program is counted
-there, against *that* procedure's prediction, and not against this
-one's. So if `f` predicts its list and its helper `g`, which walks it,
-predicts nothing, the walk is checked against neither. The lint does
-list `g`'s parameter as missing one.
-
-The way to follow it further: a call that passes a predicted level of
-`f`'s to a procedure that walks it also passes a reference to `f`'s
-counter for that level, and the callee's loop adds to that counter as
-well as its own. Only calls whose argument is statically a predicted
-level take the extra argument, and only in check mode. The cost is that
-extra argument per such call and one more add per iteration of the
-callee's walk. Off, nothing changes. A procedure reached only through a
-value, whose loops cannot be found statically, is still not followed.
-
-I recommend the first version without this, since the demo and the five
-corpus programs don't need it, and adding it as a separate step after
-step 4 if the gap shows up in real use. Should it be in the first
-version instead?
+**Q6. How far a parameter's level is followed.** Decided (the user's,
+2026-12-19: "Put Q6 into first version. I want us to be ready for the
+more obvious generalizations to general recursive loops"). A level is
+followed into every procedure of the program it is passed to, through
+walk summaries and a hidden argument in check mode (§4.3). Calls through
+a value are not followed. Whether they should be, by carrying a summary
+in a procedure's type, is left for when a program needs it.
 
 **Q7. Loops over integer ranges.** `interval-list`, `(go (+ i 1))` up to
 an `int` parameter: they build or walk no collection, so §3 does not ask
