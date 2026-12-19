@@ -494,14 +494,17 @@ nursery of 1024 words, where call-outs meet collections all the time.
   `string->symbol` and `string->list`, all the front end's. Taking them
   out of the profile barely moved the times: a call-out costs about what
   the primitive does.
-- **Calls between procedures.** A call from one register procedure to
-  another still leaves its function, through the dispatch and the
-  links table, and the callee reads its arguments from the frame. arm64
-  passes them in registers. Here that would need the callee's function
-  called directly, with the arguments as parameters, and the frame
-  written only when something may look at it (a call-out, a capture).
-  Apart from that, `closures.fx` makes 100,000 `return` call-outs, of
-  returns below where the machine entered the code.
+- **Calls between procedures.** A call to another procedure and its
+  return cost about 30 ns, a call to itself 11. Most of the difference is
+  V8's: a tail call through `go` into another instance costs 6.4 ns, one
+  within an instance 0.6 (measured alone, ten million hops). Each word is
+  a module of its own, so each call and each return is such a hop. Passing
+  the state and the arguments as parameters, arm64's way, did not help: a
+  function taking all 25 locals ran no faster across words and 15%
+  slower within one, as V8 passes only about six in registers. What would
+  help is fewer instances: words compiled together, one module for those
+  that call each other. A closure's callee is not known when it is
+  compiled, so that is for calls of globals.
 - **Continuations stay on the machine.** WebAssembly cannot read its own
   stack. Because the code keeps the machine's stacks, the machine can
   capture them, as it does now.

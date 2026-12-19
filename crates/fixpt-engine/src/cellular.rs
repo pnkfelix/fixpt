@@ -726,6 +726,16 @@ impl Machine {
                     Err(t) => self.task_failed(cx, &mut r, t)?,
                 }
                 jit_again = true;
+                // Out of fuel: the slice ended here, not at the code's
+                // next poll. A chain of returns has none, and each would
+                // be a call-out until one.
+                if self.fuel == 0 {
+                    jit_last = r.cur;
+                    if self.reserve == 0 {
+                        return Err(Trap::OutOfFuel);
+                    }
+                    self.poll(cx, &mut r, 0);
+                }
                 continue;
             }
             // A branch back, in a word with no code yet, counts as entering

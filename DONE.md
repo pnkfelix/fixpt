@@ -4688,3 +4688,19 @@ only in code with `invokeself`: in `loop.fx`, which never returns, it
 cost a fifth. All 404 corpus programs gave the same events, and the
 benchmarks with a nursery of 1024 words (`docs/web.md`, "Register
 code").
+
+2026-12-19: register code on the web no longer runs on without fuel. A
+time slice that ran out where the code had no poll, in a chain of
+returns, made each return after it a call-out until the next poll:
+100,000 of them in `closures.fx`. The machine now polls as soon as a
+call-out leaves the fuel at zero. Each cost about 1 µs, so `closures.fx`
+went only from 218 ms to 209. All 404 corpus programs gave the same
+events.
+
+Tried and not kept: register code passing its state and arguments to
+the next word's code as parameters, not through the frame, as arm64
+does. With all 25 locals as parameters, calls between words were no
+faster and self-recursion 15% slower. Measured alone, a tail call into
+another instance costs V8 6.4 ns and one within an instance 0.6: the
+cost of a call between words is that crossing, twice, as each word is a
+module of its own (`docs/web.md`, "Next").
