@@ -195,8 +195,9 @@ definition   ::= "(" "define" name type prediction* expression ")"
 
 **A call of a standard operation that walks a collection**: `append`,
 `reverse`, `list-length`, `member`, `assoc`, `list->array`,
-`array->list`, `equal?`, `mapping-for-each` and the like (the list is
-fixed in `standard.rs`). These are loops whose bodies are in the runtime,
+`array->list`, `equal?`, `mapping-for-each`, and the copies
+`string-append`, `substring`, `string-copy`, `string->list` and
+`list->string` (the list is `predict::WALKING_OPERATIONS`). These are loops whose bodies are in the runtime,
 and they are the commonest hidden linear pass. The prediction goes last
 in the call:
 
@@ -424,7 +425,11 @@ and each loop as §2.3 defines it. A `#:of-size n` with no bound counts as
 missing. Code from the standard environment and the prelude is not
 listed (§9, Q8). A loop over an integer range that builds a collection
 (`interval-list` in `primes.fx`) is not over a collection and is not
-listed, though it may take a prediction (§9, Q7).
+listed, though it may take a prediction (§9, Q7). As built (`CLAUDE_CHOICES.md`
+281-286): the lint reads the text of the file given, its macros not
+expanded, so neither a module it loads nor a loop a macro writes is
+listed; a loop is over a collection when a call in it takes a
+collection parameter apart or steps an index into one.
 
 ## 4. Check mode
 

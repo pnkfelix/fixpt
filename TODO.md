@@ -12497,4 +12497,12 @@ them:
 - Predictions shown in `,help` and `--reps`, once both front ends have
   them (`CLAUDE_CHOICES.md` 280).
 
-Next: step 3, the lint and strict modes.
+Step 3's lint and strict modes are done too (`DONE.md` §366). Left of it:
+
+- The five corpus programs annotated until `--cost-predictions strict`
+  passes, once the front end written in FX-26 takes predictions
+  (`CLAUDE_CHOICES.md` 286); their sites are golden in
+  `tests/programs/predict/lint/`.
+- The flag at the REPL, and on the modules a program loads (281).
+
+Next: step 4, check mode on `rs-scheme-vm`.

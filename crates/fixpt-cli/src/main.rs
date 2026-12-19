@@ -131,6 +131,10 @@ options (before or after the command; after `--`, the program's):
                                  the language (default: fx26; Scheme for a
                                  `.scm` or `.ss` file, and for dump-heap and
                                  build)
+  --cost-predictions lint|strict FX-26 `check`, `run`, `eval`: each loop and
+                                 collection parameter of the file given with
+                                 no cost prediction, listed (lint) or refused
+                                 (strict) (docs/research/cost-predictions.md)
   --step-limit N|none            how many evaluation steps a form may take before
                                  it is stopped, or no limit (default: 20000000
                                  for FX-87, FX-91 and FX-26; none for Scheme)
@@ -363,6 +367,17 @@ fn run(args: &[String]) -> i32 {
             }
         }
     }
+    if let Some(v) = flags.cost_predictions.as_deref() {
+        match fixpt_fx26::predict_lint::LintMode::parse(v) {
+            Some(m) => {
+                let _ = COST_PREDICTIONS.set(m);
+            }
+            None => {
+                eprintln!("fixpt: --cost-predictions takes `lint` or `strict`");
+                return 2;
+            }
+        }
+    }
     let mut stress = [0; 3];
     for (k, (flag, n)) in [("--gc-every", &flags.gc_every), ("--gc-major-every", &flags.gc_major_every), ("--gc-code-every", &flags.gc_code_every)].into_iter().enumerate() {
         if let Some(n) = n.as_deref() {
@@ -424,7 +439,16 @@ fn run(args: &[String]) -> i32 {
             match dialect {
                 Dialect::Fx87 => fx87::run_files(backend, &files),
                 Dialect::Fx91 => fx91::run_files(backend, &files),
-                Dialect::Fx26 => fx26::run_files(backend, &rest[1..]),
+                Dialect::Fx26 => {
+                    for f in &files {
+                        if let Ok(text) = std::fs::read_to_string(f)
+                            && let Err(code) = fx26::cost_prediction_lint(f, &text)
+                        {
+                            return code;
+                        }
+                    }
+                    fx26::run_files(backend, &rest[1..])
+                }
                 Dialect::Scheme => match run_files(profile, backend, &files) {
                     Ok(_) => 0,
                     Err(e) => {
@@ -492,6 +516,12 @@ fn run(args: &[String]) -> i32 {
             if rest.len() <= skip {
                 eprintln!("fixpt {cmd}: needs a file, `-` or a program");
                 return 2;
+            }
+            if cmd == "check"
+                && let Ok((name, text)) = fx26::input(&rest[skip..])
+                && let Err(code) = fx26::cost_prediction_lint(&name, &text)
+            {
+                return code;
             }
             match fx26::input(&rest[skip..]) {
                 Ok((name, text)) if cmd == "check" => match reps {
@@ -597,6 +627,11 @@ fn run(args: &[String]) -> i32 {
                         eprintln!("fixpt eval: needs an expression");
                         return 2;
                     }
+                    if let Ok((name, text)) = fx26::input(args)
+                        && let Err(code) = fx26::cost_prediction_lint(&name, &text)
+                    {
+                        return code;
+                    }
                     return match fx26::input(args) {
                         Ok((name, text)) if name == "<argument>" && !raw => fx26::eval(backend, &text),
                         Ok((name, text)) => fx26::eval_program(backend, &name, &text, raw),
@@ -679,6 +714,7 @@ struct Flags {
     fx26_machine: Option<String>,
     step_limit: Option<String>,
     speculation_step_limit: Option<String>,
+    cost_predictions: Option<String>,
     emacs: bool,
     syscalls: bool,
 }
@@ -986,6 +1022,9 @@ pub(crate) static GC_EVERY: std::sync::OnceLock<[u64; 3]> = std::sync::OnceLock:
 /// `--step-limit` and `--speculation-step-limit`: `Some(limit)` when given,
 /// `limit` being `None` for no limit.
 pub(crate) static STEP_LIMIT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+/// `--cost-predictions lint|strict`: the sites with none, listed or refused
+/// (`docs/research/cost-predictions.md` §3).
+pub(crate) static COST_PREDICTIONS: std::sync::OnceLock<fixpt_fx26::predict_lint::LintMode> = std::sync::OnceLock::new();
 pub(crate) static SPECULATION_STEP_LIMIT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
 
 /// A step limit as written: a count, or `none` (also `off`).
@@ -1035,6 +1074,7 @@ fn split_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
         fx26_machine: None,
         step_limit: None,
         speculation_step_limit: None,
+        cost_predictions: None,
         emacs: false,
         syscalls: false,
     };
@@ -1042,7 +1082,8 @@ fn split_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
     let mut i = 0;
     // Each flag takes a value, spelled either `--flag v` or `--flag=v`.
     type Setter = fn(&mut Flags, String);
-    let named: [(&str, Setter); 12] = [
+    let named: [(&str, Setter); 13] = [
+        ("--cost-predictions", |f, v| f.cost_predictions = Some(v)),
         ("--machine", |f, v| f.fx26_machine = Some(v)),
         ("--fx26-machine", |f, v| f.fx26_machine = Some(v)),
         ("--speculation-step-limit", |f, v| f.speculation_step_limit = Some(v)),

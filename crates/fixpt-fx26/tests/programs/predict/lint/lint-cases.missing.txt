@@ -1,0 +1,9 @@
+crates/fixpt-fx26/tests/programs/predict/lint-cases.fx:8:10: no cost prediction: loop `sum-from`, over its parameter `xs`
+crates/fixpt-fx26/tests/programs/predict/lint-cases.fx:8:55: no cost prediction: parameter `xs` of `sum-from`, the array (arrayof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/lint-cases.fx:14:47: no cost prediction: parameter `l` of `evens`, the list ints = (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/lint-cases.fx:16:46: no cost prediction: parameter `l` of `odds`, the list ints = (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/lint-cases.fx:21:46: no cost prediction: parameter `acc` of `count-down`, the list ints = (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/lint-cases.fx:26:31: no cost prediction: parameter `rows` of `total`, level 2, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/lint-cases.fx:31:16: no cost prediction: parameter `xs` of a `lambda`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/lint-cases.fx:32:5: no cost prediction: call of `append`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/lint-cases.fx:32:39: no cost prediction: call of `reverse`, which walks a collection

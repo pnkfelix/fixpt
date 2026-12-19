@@ -1,0 +1,16 @@
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:6:21: no cost prediction: parameter `xs` of `dedup-a`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:8:15: no cost prediction: loop `seen?`, over its parameter `l`
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:8:37: no cost prediction: parameter `l` of `seen?`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:11:15: no cost prediction: loop `go`, over its parameter `l`
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:11:30: no cost prediction: parameter `l` of `go`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:11:51: no cost prediction: parameter `seen` of `go`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:21:30: no cost prediction: parameter `l` of `member?`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:23:15: no cost prediction: loop `scan`, over its parameter `l`
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:23:32: no cost prediction: parameter `l` of `scan`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:30:16: no cost prediction: parameter `xs` of `dedup-b`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:33:15: no cost prediction: loop `go`, over its parameter `l`
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:34:25: no cost prediction: parameter `l` of `go`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:34:46: no cost prediction: parameter `seen` of `go`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:47:34: no cost prediction: parameter `acc` of `up`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:51:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:52:1: no cost prediction: call of `list-length`, which walks a collection

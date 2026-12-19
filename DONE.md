@@ -4550,7 +4550,7 @@ which allocates it in the arena; tests in `regions.rs`, `register_code.rs`
 and `programs/regions/data-*.fx`. Found on the way: the FX-26 checker's
 interning compared a sum's parts and not its region.
 
-## 2026-12-19: cost predictions, steps 1 and 2 in the Rust front end (§366)
+## 2026-12-19: cost predictions, steps 1 to 3 in the Rust front end (§366)
 
 Step 1: `crate::predict` takes each prediction out of the syntax as it is
 read, before macros are expanded, and keeps it on the checker with where
@@ -4567,3 +4567,14 @@ levels in it, and in each procedure around it (`CLAUDE_CHOICES.md`
 rather than its size is refused at its place, on every machine, in the
 design note's words: `a cost prediction must be pure, and this one has
 (read (globals limit))`. Tests in `predict.rs`.
+
+Step 3: `--cost-predictions lint|strict` on `check`, `run` and `eval`
+lists each site of the file given with no prediction, or refuses the
+program for them (`crate::predict_lint`): each collection level of each
+procedure's parameters, each loop over a collection (a strongly
+connected part of the call graph, a call in it taking a collection
+parameter apart or stepping an index into one), and each call of a
+walking operation. Two members of one loop predicted apart are refused.
+Goldens of the five corpus programs' sites and of the tests'
+(`tests/cost_predictions.rs`); the flag on the command line
+(`fixpt-cli/tests/cost_predictions.rs`).

@@ -82,7 +82,8 @@ pub const COLLECTION_CONSTRUCTORS: &[&str] =
 /// The standard operations that walk a collection, whose calls take a
 /// prediction last (§2.3).
 pub const WALKING_OPERATIONS: &[&str] =
-    &["append", "reverse", "list-length", "length", "member", "memq", "assoc", "assq", "list->array", "array->list", "equal?", "mapping-for-each"];
+    &["append", "reverse", "list-length", "length", "member", "memq", "assoc", "assq", "list->array", "array->list", "equal?", "mapping-for-each",
+      "string-append", "substring", "string-copy", "string->list", "list->string"];
 
 const WHERE: &str =
     "a cost prediction is written on a collection in a parameter's type, after a recursive binding's type, or last in a call of an operation that walks a collection";

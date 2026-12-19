@@ -452,7 +452,8 @@ rec-binding ::= "(" name type prediction lambda ")"   ; `define-rec`, `letrec`
 expression ::= … | "(" walking-op expression+ prediction ")"
 walking-op ::= "append" | "reverse" | "list-length" | "length" | "member" | "memq"
              | "assoc" | "assq" | "list->array" | "array->list" | "equal?"
-             | "mapping-for-each"
+             | "mapping-for-each" | "string-append" | "substring" | "string-copy"
+             | "string->list" | "list->string"
 ```
 
 Refused as read: a prediction anywhere else, on a constructor that is no

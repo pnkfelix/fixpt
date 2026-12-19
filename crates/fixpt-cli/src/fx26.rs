@@ -936,6 +936,31 @@ fn exited(session: &mut Fx26Session) -> Option<i32> {
 /// (`failed_status`); `exit`'s, if it is called; 1 if a file cannot be
 /// read or the program is refused. With `FIXPT_GC_SUMMARY`, what the heap
 /// did, at its end, as `eval_program` says it.
+/// `--cost-predictions`, if given, on program `text` named `name`: each site
+/// with no cost prediction listed on stderr, with their count; under
+/// `strict`, an error each, and 1 to exit with if there is one. Nothing
+/// without the flag.
+pub fn cost_prediction_lint(name: &str, text: &str) -> Result<(), i32> {
+    use fixpt_fx26::predict_lint::LintMode;
+    let Some(&mode) = crate::COST_PREDICTIONS.get() else { return Ok(()) };
+    let mut c = fixpt_fx26::Checker::new();
+    let missing = match c.missing_cost_predictions(FileId(0), text) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("fixpt: {}", located(name, text, &e));
+            return Err(1);
+        }
+    };
+    let error = if mode == LintMode::Strict { "fixpt: " } else { "" };
+    for e in &missing {
+        eprintln!("{error}{}", located(name, text, e));
+    }
+    let n = missing.len();
+    let sites = if n == 1 { "site" } else { "sites" };
+    eprintln!("{name}: {n} {sites} without a cost prediction");
+    if mode == LintMode::Strict && n > 0 { Err(1) } else { Ok(()) }
+}
+
 pub fn run_files(backend: Backend, files: &[String]) -> i32 {
     let (files, args) = match files.iter().position(|a| a == "--") {
         Some(i) => (&files[..i], &files[i + 1..]),

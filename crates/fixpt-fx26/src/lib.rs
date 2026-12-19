@@ -1257,6 +1257,7 @@ mod modorder;
 mod processes;
 pub mod parse;
 pub mod predict;
+pub mod predict_lint;
 pub mod session;
 pub mod spec_tests;
 pub mod sexp;

@@ -1,0 +1,10 @@
+scheme-bench/nqueens.fx:9:10: no cost prediction: loop `append2`, over its parameter `xs`
+scheme-bench/nqueens.fx:9:66: no cost prediction: parameter `xs` of `append2`, the list ints = (listof int @heap)
+scheme-bench/nqueens.fx:9:71: no cost prediction: parameter `ys` of `append2`, the list ints = (listof int @heap)
+scheme-bench/nqueens.fx:14:60: no cost prediction: parameter `l` of `iota1`, the list ints = (listof int @heap)
+scheme-bench/nqueens.fx:16:15: no cost prediction: loop `ok?`, over its parameter `placed`
+scheme-bench/nqueens.fx:16:61: no cost prediction: parameter `placed` of `ok?`, the list ints = (listof int @heap)
+scheme-bench/nqueens.fx:23:15: no cost prediction: loop `my-try`, over its parameter `x`
+scheme-bench/nqueens.fx:23:95: no cost prediction: parameter `x` of `my-try`, the list ints = (listof int @heap)
+scheme-bench/nqueens.fx:23:100: no cost prediction: parameter `y` of `my-try`, the list ints = (listof int @heap)
+scheme-bench/nqueens.fx:23:105: no cost prediction: parameter `z` of `my-try`, the list ints = (listof int @heap)

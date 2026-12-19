@@ -1690,3 +1690,31 @@ start, so each is taken as the note recommends, to be overridden at will:
     written in FX-26** to take them: `--reps` compares the two checkers'
     answers, and a prediction only one of them knows would read as their
     disagreeing.
+
+## Cost predictions, step 3: the lint and strict modes (TODO.md §366; the user's "Go ahead", 2026-12-19)
+
+281. **The lint is a pass of its own over the text of the file given**,
+    read by the Rust reader with its predictions taken out and no macro
+    expanded, run by the command line before the program (`check`, `run`,
+    `eval`). The checker reads many texts of its own (declarations it
+    writes, loads, the front end's sources), which a lint inside it would
+    list. So a module the program loads is not linted, nor a loop a macro
+    writes, and the REPL does not take the flag yet.
+282. **"Over a collection" means taken apart**: a call in the loop passes,
+    where its callee takes a collection, an argument that applies `car`,
+    `cdr` and the like or `list-tail` to a collection parameter of the
+    caller, or steps an index the caller uses into a collection. The
+    note's "mentions" would make an accumulator, `(cons n acc)`, a walk,
+    and a loop that only builds a list from a count is Q7's, not listed.
+283. **The copies are walking operations**: `string-append`, `substring`,
+    `string-copy`, `string->list` and `list->string` join the list, since
+    `string.fx`'s assumption (the note's §6) lives in them.
+284. **A local procedure's parameters are sites**, as a global's are: the
+    note's "each procedure the program defines".
+285. **"One loop, two predictions" is refused by the lint pass only**, for
+    now: it is the pass that finds the groups. Step 4 needs the groups
+    too, and checks it on every run then.
+286. **The corpus programs are annotated once the front end written in
+    FX-26 takes predictions**: `fixpt check` runs both front ends, and an
+    annotated program would be refused by the one that does not yet.
+    Their sites are golden now, as the note's "before annotation".
