@@ -61,6 +61,10 @@ what I recommend.
   set around a computation, `(with-cost-prediction-context ((batch e)) body)`, that any
   prediction beneath it can name, however deep. No program code can read
   it. In check mode it is a continuation mark (§4.6); off, it is gone.
+- **A size may be a *cost measure*** (§2.8): ghost state kept per value,
+  made by constructors and changed by mutators, each saying how, so a
+  tree's depth or a user datatype's size can be predicted without any
+  walk to measure it. Proposed; its questions are §9, Q13 to Q15.
 
 ## 1. What FX-26 has already, and why this is not that
 
@@ -319,6 +323,84 @@ fixpt: cost prediction broken: jobs.fx:31:5, loop `drain`
   context: batch = 512, set at jobs.fx:12:7, in `flush-all`
   blame: `drain`: the loop runs past the bound it states
 ```
+
+### 2.8 Measures, kept as ghost state
+
+A size is fixed by the constructor it is written on (§2.4): a list's
+length, a mapping's entries, the longest collection at an inner level.
+Nothing measures a tree's depth, a user datatype, or a sum of sizes,
+and a measure computed when wanted (`tree-depth`) would walk the value,
+which check mode must never do. A **cost measure** is kept up to date
+instead, as the value is made and changed (the user's, 2026-12-19: "I
+suspect we could maintain it like ghost state: imperative methods would
+say how to update it").
+
+The sketch below is illustrative; its spelling is not settled (§9, Q13
+to Q15).
+
+```scheme
+;; declared beside the type, by the code that knows its representation
+(define-cost-measure depth tree)
+
+;; a constructor says what its result's measure is, from its parts'
+(define node
+  (subr pure ((l : tree) (v : int) (r : tree)) tree
+        #:cost-measure-of-result (depth (+ 1 (max (depth l) (depth r)))))
+  …)
+
+;; a mutator says what a measure becomes, from the measures before the call
+(define vec-push!
+  (subr (write r) ((v : (vec r)) (x : int)) unit
+        #:cost-measure-after (size v (+ (size v) 1)))
+  …)
+
+;; a client names the measure in its prediction
+(define find
+  (subr pure ((t : (tree #:measured-by depth #:of-size d #:at-most 40))
+              (k : int))
+        bool)
+  #:at-most d
+  …)
+```
+
+The rules:
+
+- **Who can read it.** As for a cost prediction context (§2.7): a
+  measure is read only by predictions and by the clauses that update
+  measures. Code and specifications cannot, so it can change what is
+  reported and never what is computed. `ghost` is not its name in the
+  syntax, since `TODO.md` §362 uses that word for state the verifier
+  does read; a measure is ghost state in the other sense, read by
+  nothing that decides.
+- **Who updates it.** A constructor computes its result's measure from
+  its parts' measures, which are already known, so each update costs
+  O(1) and no measure ever walks a value. A mutator states what a
+  measure of an argument becomes, from the measures before the call.
+  An update clause is checked `pure`, over its procedure's parameters'
+  measures and O(1) facts about them (an integer argument, a length
+  read at O(1)).
+- **Built in for the standard collections.** A list's length, an
+  array's, a mapping's entries: the measures §2.4 names, kept by the
+  standard operations themselves. A list's length kept this way is
+  known exactly at entry, so a comparison need not wait for a walk to
+  count it (§4.3, §4.4).
+- **Where it lives.** In check mode, in a weak table keyed by the value,
+  so a value's layout is the same with check mode on and off. Without
+  `--check-cost-predictions` the clauses are erased and nothing is kept.
+  A hidden field in each object would be faster, and could come later
+  for a type that asks for it.
+- **A value made where no clause ran** (by code that does not update
+  the measure, or before check mode reached it) has an unknown measure:
+  its predictions are undecided, counted in the exit summary as an
+  unset context is (§2.7), and the lint lists the constructors and
+  mutators of a measured type that have no clause.
+- **A wrong update costs only the report.** Since nothing that computes
+  reads a measure, a wrong clause gives a wrong report, never wrong
+  code. A debug option could recompute a measure now and then, by a
+  walk, and say where it disagrees.
+- **Blame** is as for sizes (§4.5): an argument whose measure is past
+  its bound is the caller's fault; a loop past a bound stated in a
+  measure is the enclosing function's.
 
 ## 3. Missing predictions: lint and strict
 
@@ -720,6 +802,9 @@ Contexts in check mode (§4.6) are part of step 4, or a step 4b right
 after the demo, as Q12 decides. Either way steps 2 and 4 are built with
 room for them: the names' scoping has a third kind beside parameters'
 sizes and loops, and thresholds may wait on a value read at entry.
+Cost measures (§2.8) are, as recommended in Q15, a step 4c after
+contexts: lazy counting stays for the standard collections, and
+measures add what it cannot reach.
 
 ## 8. Not in this work
 
@@ -738,7 +823,8 @@ the user's decisions. The rest are taken as recommended below, by
 default: the user said "Your current plan seems good" and then "Ready to
 start?", and each choice is logged in `CLAUDE_CHOICES.md`. Any of them may
 still be overridden. For Q12 that means building contexts as step 4b,
-after the demo, with steps 2 and 4 shaped for them.
+after the demo, with steps 2 and 4 shaped for them. Q13 to Q15, on cost
+measures (§2.8), were added after building started and are open.
 
 **Q1. The spelling.** Decided (the user's, 2026-12-19): `#:of-size n
 #:at-most E`. It matches `#:at` and `#:show`, reads as English, keeps
@@ -832,3 +918,28 @@ three things are left:
 - *When.* The demo and the five corpus programs need none of it. I
   recommend building it as step 4b, right after the demo, with steps 2
   and 4 shaped for it from the start. Or it goes into step 4 itself.
+
+**Q13. Where a measure is declared** (§2.8). Only inside an abstract
+type's implementation, whose module alone can make and change its
+values, so every constructor and mutator is in one place and the lint
+can list those without a clause? Or on any datatype's constructors too,
+so a plain `define-datatype` tree can have one, its constructors
+updating it wherever they are called? I lean to both, with a
+`define-datatype`'s measure given by a clause per constructor, since
+those constructors are the only way to make its values.
+
+**Q14. One measure per type, or several named.** Depth and node count
+of the same tree are both natural. Several named measures need the
+prediction to say which (`#:measured-by depth`); one per type needs
+nothing more. I recommend several, named, with `#:measured-by` left out
+where a type has one. Also here: whether the built-in measure of
+`utf8`, `bytes` and `str` counts bytes or characters. I recommend bytes,
+the length that is O(1).
+
+**Q15. When.** Measures could replace the lazy list counting of §4.3,
+since a kept length is exact at entry, or come after it. Lazy counting
+is designed and asks nothing of a program's own types; measures need a
+clause in every constructor and mutator of a measured type. I
+recommend keeping lazy counting for the standard collections and
+building measures for the program's own types as step 4c, after the
+demo and contexts.

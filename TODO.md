@@ -12483,6 +12483,9 @@ with `with-cost-prediction-context` and read only by predictions, kept
 as continuation marks (its §2.7, §4.6, Q12); and the feature is named
 *cost predictions*, cost kept abstract: a count standing for it, no
 units. The rest of its §9 taken as recommended (`CLAUDE_CHOICES.md`).
+Proposed since (the user's, 2026-12-19): *cost measures*, a size kept
+as ghost state per value, made by constructors and changed by mutators,
+each saying how (its §2.8); its Q13 to Q15 are open.
 
 Steps 1 and 2 are done in the Rust front end (`DONE.md` §366). Left of
 them:
