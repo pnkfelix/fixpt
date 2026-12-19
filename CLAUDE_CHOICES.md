@@ -1718,3 +1718,51 @@ start, so each is taken as the note recommends, to be overridden at will:
     FX-26 takes predictions**: `fixpt check` runs both front ends, and an
     annotated program would be refused by the one that does not yet.
     Their sites are golden now, as the note's "before annotation".
+
+## Cost predictions, step 4: check mode (TODO.md §366; the user's "Go ahead", 2026-12-19)
+
+287. **Check mode runs on `rs-scheme-vm` alone, and is refused
+    elsewhere**: it is a lowering, and that machine is the one that
+    lowers the Rust checker's output to Scheme. Step 5 makes the refusal
+    the design note's; `--cost-prediction-bits` without the check flag
+    is refused too, as a slack with nothing to slacken.
+288. **A call's mark names its callee**, and a procedure takes the mark
+    only if it names it. A mark set for one callee is otherwise found by
+    any predicted procedure that callee calls unmarked, which would take
+    records meant for another. With no records to pass, the mark is a
+    constant, allocated once.
+289. **A level's size is exact once a walk of it ends at the end**: each
+    iteration keeps its parameters, where a record listens, and an
+    activation that ends on a walked parameter that is `nil` has counted
+    the whole level. Until then the size is "at least" the most counted,
+    and a comparison that needs it is left undecided, counted in the
+    summary.
+290. **An iteration costs one add and one compare in the common case**:
+    the counter keeps the next count worth looking at, the least
+    threshold above it, and only reaching it calls the runtime. The
+    counter's primitive calls are claimed `integrable` as the program's
+    own are, and a constant bound's threshold is worked out in lowering,
+    since `k` is known then.
+291. **A walking call's prediction is checked by its arguments' length,
+    the longest, measured before the call**: the operation walks them
+    anyway, so the measure adds work of the same order. The step-3 note
+    left these to "counting twins"; this is simpler and says the same.
+    Blame goes to the procedure that holds the call, as for a loop.
+292. **The demo stops at 2048 distinct ints, and case C states 10000 and
+    runs 40000**, not the note's 4096, 100000 and 300000, so that its
+    test takes seconds: 5.5 s in check mode against 1.6 s plain, here.
+    Check mode costs about 3 times plain on a long scan and 10 times on
+    many short activations; making it cheaper is left in TODO §366.
+293. **An array's level is its length**, as a vector's: the runtime's
+    arrays are bloblets, and only an array reaches a level a type
+    states as `arrayof`.
+294. **Places are written as the file was named on the command line**,
+    as the checker's errors are, so goldens do not hold the machine's
+    paths.
+295. **`#:of-size` on a loop is refused in check mode**: the note gives
+    it no meaning yet (a loop's size is its count, which no later
+    prediction can read while the loop runs).
+296. **`check-cases.fx` stands for the note's `pairs.fx`**: `square-steps`
+    is a loop predicted `#:at-most n` that runs `n * n` times, the
+    second blame rule with a bound in terms of the input, beside a
+    walking call and an undecided comparison.

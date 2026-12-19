@@ -722,15 +722,36 @@ impl Globals {
 }
 
 pub struct Lowerer<'a> {
-    c: &'a Checker,
+    pub(crate) c: &'a Checker,
     globals: &'a Globals,
     /// Names bound by an enclosing `lambda`, `let` or `letrec`.
-    locals: Vec<Sym>,
+    pub(crate) locals: Vec<Sym>,
+    /// Cost predictions' check mode (`lower_cost`).
+    pub(crate) cp: crate::lower_cost::CpState,
+}
+
+impl<'a> Lowerer<'a> {
+    fn new(c: &'a Checker, globals: &'a Globals) -> Lowerer<'a> {
+        let cp = crate::lower_cost::CpState::new(c.predictions.check);
+        Lowerer { c, globals, locals: Vec::new(), cp }
+    }
 }
 
 /// Lower one checked expression.
 pub fn lower(c: &Checker, globals: &Globals, e: ExpId) -> Sx {
-    Lowerer { c, globals, locals: Vec::new() }.go(e)
+    Lowerer::new(c, globals).go(e)
+}
+
+/// Lower the values of a top-level definition's bindings, `members`, each
+/// lambda that refers to the group's globals: in check mode, its loops
+/// counted (`lower_cost`).
+pub fn lower_definitions(c: &Checker, globals: &Globals, members: &[(Sym, ExpId)]) -> Vec<Sx> {
+    let mut l = Lowerer::new(c, globals);
+    if l.cp.on.is_none() {
+        return members.iter().map(|(_, e)| l.go(*e)).collect();
+    }
+    l.cp.enclosing = members.first().map(|(n, _)| *n);
+    l.cp_inits(members)
 }
 
 /// `(binding init)`, a `let`'s.
@@ -742,7 +763,7 @@ impl Lowerer<'_> {
     /// A local's Scheme name: of a prefix of its own, never a global's
     /// (`Globals`), so that no local shadows a global in Scheme that
     /// `(with #%toplevel n)` names past it.
-    fn local(&self, s: Sym) -> Sx {
+    pub(crate) fn local(&self, s: Sym) -> Sx {
         Sx::sym(format!("fx.{}", self.c.interner.name(s)))
     }
 
@@ -823,7 +844,7 @@ impl Lowerer<'_> {
         self.c.syn_ref(|c| crate::sx::datum_sx(x.get(), &c.interner))
     }
 
-    fn body(&mut self, bound: &[Sym], e: ExpId) -> Sx {
+    pub(crate) fn body(&mut self, bound: &[Sym], e: ExpId) -> Sx {
         let depth = self.locals.len();
         self.locals.extend_from_slice(bound);
         let out = self.go(e);
@@ -831,9 +852,13 @@ impl Lowerer<'_> {
         out
     }
 
-    fn go(&mut self, e: ExpId) -> Sx {
-        let code = match self.c.arena.exp_at(e).clone() {
-            Exp::Var(s) => self.var(s),
+    pub(crate) fn go(&mut self, e: ExpId) -> Sx {
+        let checked = if self.cp.on.is_some() { self.cp_go(e) } else { None };
+        let code = if let Some(code) = checked { code } else { match self.c.arena.exp_at(e).clone() {
+            Exp::Var(s) => match self.cp_size(s) {
+                Some(size) => size,
+                None => self.var(s),
+            },
             Exp::Int(n) => Sx::int(n),
             Exp::Bool(b) => Sx::Bool(b),
             Exp::Str(s) => Sx::Str(s.to_string()),
@@ -1116,7 +1141,7 @@ impl Lowerer<'_> {
                 let thunk = Sx::call("lambda", [Sx::List(Vec::new()), self.go(body)]);
                 Sx::call("call-with-continuation-prompt", [thunk, self.go(tag), self.go(handler)])
             }
-        };
+        } };
         // A conversion shows where it went; a Scheme procedure is of
         // neither convention, so it gives the procedure back. Only one to
         // the native convention: the engine calls a native closure as it is

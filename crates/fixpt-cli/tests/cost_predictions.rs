@@ -43,3 +43,48 @@ fn neither_says_nothing() {
     let (ok, _, err) = run(&["--cost-predictions", "some", "eval", "lint-cases.fx"]);
     assert!(!ok && err.contains("takes `lint` or `strict`"), "{err}");
 }
+
+/// Check mode's standard error, golden in `predict/check/NAME.txt`
+/// (`FIXPT_BLESS=1` rewrites it); the run must succeed.
+fn check_golden(name: &str, args: &[&str]) {
+    let (ok, out, err) = run(args);
+    assert!(ok, "{out}{err}");
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixpt-fx26/tests/programs/predict/check/").to_owned() + name + ".txt";
+    if std::env::var_os("FIXPT_BLESS").is_some() {
+        std::fs::write(&file, &err).expect("writes the golden");
+    }
+    let want = std::fs::read_to_string(&file).unwrap_or_default();
+    assert_eq!(err, want, "{name}: standard error differs from {file}");
+}
+
+/// The demo (`docs/research/cost-predictions.md` §5): A and B quiet through
+/// 256 and each reported once at 512, blaming `dedup-a` and `dedup-b`'s
+/// call; C reported as `go` walks `xs`, blaming the top-level call.
+#[test]
+fn check_mode_demo() {
+    check_golden("dedup", &["--machine", "rs-scheme-vm", "--check-cost-predictions", "run", "dedup.fx"]);
+}
+
+/// A loop past a bound in terms of an exact size, a walking call, and an
+/// undecided comparison; at k = 3 the walking call is within its slack.
+#[test]
+fn check_mode_cases() {
+    check_golden("check-cases.k1", &["--machine", "rs-scheme-vm", "--check-cost-predictions", "eval", "check-cases.fx"]);
+    check_golden("check-cases.k3", &["--machine", "rs-scheme-vm", "--check-cost-predictions", "--cost-prediction-bits", "3", "eval", "check-cases.fx"]);
+}
+
+/// Off, nothing: no report and no summary.
+#[test]
+fn check_mode_off_says_nothing() {
+    let (ok, out, err) = run(&["--machine", "rs-scheme-vm", "eval", "check-cases.fx"]);
+    assert!(ok && !err.contains("cost prediction"), "{out}{err}");
+    assert!(out.contains("1600") && out.contains("40") && out.contains("100"), "{out}");
+}
+
+#[test]
+fn check_mode_refusals() {
+    let (ok, _, err) = run(&["--check-cost-predictions", "eval", "check-cases.fx"]);
+    assert!(!ok && err.contains("rs-scheme-vm"), "{err}");
+    let (ok, _, err) = run(&["--machine", "rs-scheme-vm", "--cost-prediction-bits", "3", "eval", "check-cases.fx"]);
+    assert!(!ok && err.contains("--check-cost-predictions"), "{err}");
+}

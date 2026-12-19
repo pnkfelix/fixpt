@@ -131,6 +131,11 @@ options (before or after the command; after `--`, the program's):
                                  the language (default: fx26; Scheme for a
                                  `.scm` or `.ss` file, and for dump-heap and
                                  build)
+  --check-cost-predictions       FX-26 `run`, `eval`, on `rs-scheme-vm`: each loop
+                                 and parameter counted against its cost
+                                 prediction, a broken one reported on stderr
+                                 with blame; `--cost-prediction-bits K`, the
+                                 bits observed may pass predicted by (1)
   --cost-predictions lint|strict FX-26 `check`, `run`, `eval`: each loop and
                                  collection parameter of the file given with
                                  no cost prediction, listed (lint) or refused
@@ -366,6 +371,26 @@ fn run(args: &[String]) -> i32 {
                 }
             }
         }
+    }
+    if flags.check_cost_predictions || flags.cost_prediction_bits.is_some() {
+        let k = match flags.cost_prediction_bits.as_deref().map(str::parse::<u32>) {
+            None => 1,
+            Some(Ok(k)) if k <= 64 => k,
+            Some(_) => {
+                eprintln!("fixpt: --cost-prediction-bits takes a count of bits, 0 to 64");
+                return 2;
+            }
+        };
+        if !flags.check_cost_predictions {
+            eprintln!("fixpt: --cost-prediction-bits goes with --check-cost-predictions");
+            return 2;
+        }
+        // Lowered code is where it counts (§9, Q10).
+        if flags.fx26_machine.as_deref() != Some("rs-scheme-vm") {
+            eprintln!("fixpt: --check-cost-predictions runs on the machine `rs-scheme-vm` only, for now: give `--machine rs-scheme-vm`");
+            return 2;
+        }
+        let _ = CHECK_COST_PREDICTIONS.set(k);
     }
     if let Some(v) = flags.cost_predictions.as_deref() {
         match fixpt_fx26::predict_lint::LintMode::parse(v) {
@@ -715,6 +740,8 @@ struct Flags {
     step_limit: Option<String>,
     speculation_step_limit: Option<String>,
     cost_predictions: Option<String>,
+    cost_prediction_bits: Option<String>,
+    check_cost_predictions: bool,
     emacs: bool,
     syscalls: bool,
 }
@@ -1025,6 +1052,9 @@ pub(crate) static STEP_LIMIT: std::sync::OnceLock<Option<u64>> = std::sync::Once
 /// `--cost-predictions lint|strict`: the sites with none, listed or refused
 /// (`docs/research/cost-predictions.md` §3).
 pub(crate) static COST_PREDICTIONS: std::sync::OnceLock<fixpt_fx26::predict_lint::LintMode> = std::sync::OnceLock::new();
+/// `--check-cost-predictions`, with `--cost-prediction-bits K`: check
+/// mode, and its `k` (`docs/research/cost-predictions.md` §4).
+pub(crate) static CHECK_COST_PREDICTIONS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 pub(crate) static SPECULATION_STEP_LIMIT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
 
 /// A step limit as written: a count, or `none` (also `off`).
@@ -1075,6 +1105,8 @@ fn split_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
         step_limit: None,
         speculation_step_limit: None,
         cost_predictions: None,
+        cost_prediction_bits: None,
+        check_cost_predictions: false,
         emacs: false,
         syscalls: false,
     };
@@ -1082,8 +1114,9 @@ fn split_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
     let mut i = 0;
     // Each flag takes a value, spelled either `--flag v` or `--flag=v`.
     type Setter = fn(&mut Flags, String);
-    let named: [(&str, Setter); 13] = [
+    let named: [(&str, Setter); 14] = [
         ("--cost-predictions", |f, v| f.cost_predictions = Some(v)),
+        ("--cost-prediction-bits", |f, v| f.cost_prediction_bits = Some(v)),
         ("--machine", |f, v| f.fx26_machine = Some(v)),
         ("--fx26-machine", |f, v| f.fx26_machine = Some(v)),
         ("--speculation-step-limit", |f, v| f.speculation_step_limit = Some(v)),
@@ -1121,6 +1154,11 @@ fn split_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
             i += 1;
             continue;
         }
+        if args[i] == "--check-cost-predictions" {
+            flags.check_cost_predictions = true;
+            i += 1;
+            continue;
+        }
         for (name, set) in named {
             if args[i] == name {
                 let Some(v) = args.get(i + 1) else { return Err(format!("`{name}` needs a value")) };
@@ -1140,7 +1178,7 @@ fn split_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
             return Err(format!("`{word}` is gone: a machine is chosen by its name, `--machine NAME` (`fixpt machines` lists them)"));
         }
         if word.starts_with("--") && !COMMAND_OPTIONS.contains(&word) {
-            let known = named.iter().map(|(n, _)| *n).chain(["--emacs", "--syscalls"]).chain(COMMAND_OPTIONS);
+            let known = named.iter().map(|(n, _)| *n).chain(["--emacs", "--syscalls", "--check-cost-predictions"]).chain(COMMAND_OPTIONS);
             return Err(format!("unknown option `{word}`{}", did_you_mean(word, known)));
         }
         rest.push(args[i].clone());

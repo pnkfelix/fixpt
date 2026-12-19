@@ -12,5 +12,17 @@ crates/fixpt-fx26/tests/programs/predict/dedup.fx:33:15: no cost prediction: loo
 crates/fixpt-fx26/tests/programs/predict/dedup.fx:34:25: no cost prediction: parameter `l` of `go`, the list (listof int acyclic)
 crates/fixpt-fx26/tests/programs/predict/dedup.fx:34:46: no cost prediction: parameter `seen` of `go`, the list (listof int acyclic)
 crates/fixpt-fx26/tests/programs/predict/dedup.fx:47:34: no cost prediction: parameter `acc` of `up`, the list (listof int acyclic)
-crates/fixpt-fx26/tests/programs/predict/dedup.fx:51:1: no cost prediction: call of `list-length`, which walks a collection
-crates/fixpt-fx26/tests/programs/predict/dedup.fx:52:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:53:34: no cost prediction: parameter `acc` of `up`, the list (listof int acyclic)
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:58:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:59:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:60:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:61:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:62:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:63:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:64:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:65:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:66:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:67:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:68:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:69:1: no cost prediction: call of `list-length`, which walks a collection
+crates/fixpt-fx26/tests/programs/predict/dedup.fx:71:1: no cost prediction: call of `list-length`, which walks a collection

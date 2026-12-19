@@ -441,6 +441,13 @@ emits exactly what it emits today, which a test asserts byte for byte:
 the lowered Scheme and the compile listing of a program with predictions
 are the same as of the program with them deleted.
 
+As built (`CLAUDE_CHOICES.md` 287-296): check mode runs on `rs-scheme-vm`
+only. The test of this section compares the lowered Scheme, not the
+compile listing. A level is followed into a callee only when the
+callee states a prediction for it; Q6's walk summaries are not built
+yet, nor are inner levels counted. A walking call is checked by
+measuring its arguments before it walks.
+
 ### 4.2 Counting a loop
 
 An **activation** of a recursive binding is a call into its group from
@@ -734,6 +741,10 @@ A and B are the same assumption reached from both sides, and both blame
 procedures. A fifth case, `pairs.fx` (a loop
 predicted `#:at-most n` that is really quadratic), shows the second rule
 with a bound in terms of the input.
+
+As built: A to C run as described, at sizes up to 2048, with C stating
+10000 and running 40000, to keep the test short (`CLAUDE_CHOICES.md`
+292); D waits for Q6; `check-cases.fx` is `pairs.fx` (296).
 
 ## 6. Corpus programs to annotate
 

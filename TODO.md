@@ -12505,4 +12505,20 @@ Step 3's lint and strict modes are done too (`DONE.md` §366). Left of it:
   `tests/programs/predict/lint/`.
 - The flag at the REPL, and on the modules a program loads (281).
 
-Next: step 4, check mode on `rs-scheme-vm`.
+Step 4's check mode runs on `rs-scheme-vm`, with the demo's cases A to C
+(`DONE.md` §366). Left of it:
+
+- Q6, a level followed into a callee that states no prediction (the
+  note's §4.3, walk summaries and the hidden argument), and the demo's
+  case D, `total-of`. Today such a callee's walk is not counted.
+- Inner levels counted: each has a record, never measured, so a
+  prediction on one is not yet compared.
+- Check mode's cost: 3 times plain on a long scan, 10 times on many
+  short activations of a predicted loop (`CLAUDE_CHOICES.md` 292). The
+  count could live in an argument of the iteration rather than in a
+  vector, and an activation could skip its mark lookup where no caller
+  marks.
+- `#:of-size` on a loop is refused in check mode, having no meaning
+  yet (295).
+- Other machines refuse `--check-cost-predictions` (step 5), and the
+  REPL does not take it.

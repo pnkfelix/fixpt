@@ -363,11 +363,12 @@ pub fn lower_top(checker: &Checker, globals: &mut Globals, top: &Top) -> Code {
         Top::Define { name, exp, recursive, .. } => {
             // A recursive definition refers to itself; a plain one to
             // whatever the name meant before it.
+            let lowered = |globals: &Globals| crate::lower::lower_definitions(checker, globals, &[(*name, *exp)]).remove(0);
             let (global, body) = if *recursive {
                 let g = globals.define(checker, *name);
-                (g, lower(checker, globals, *exp))
+                (g, lowered(globals))
             } else {
-                let body = lower(checker, globals, *exp);
+                let body = lowered(globals);
                 (globals.define(checker, *name), body)
             };
             Sx::call("define", [Sx::sym(global), body]).into()
@@ -375,8 +376,9 @@ pub fn lower_top(checker: &Checker, globals: &mut Globals, top: &Top) -> Code {
         Top::DefineRec { bindings, .. } => {
             // Every name first: each lambda refers to the group's globals.
             let names: Vec<String> = bindings.iter().map(|(n, _, _)| globals.define(checker, *n)).collect();
-            let defs: Vec<Sx> =
-                bindings.iter().zip(&names).map(|((_, _, e), g)| Sx::call("define", [Sx::sym(g.as_str()), lower(checker, globals, *e)])).collect();
+            let members: Vec<(Sym, crate::ast::ExpId)> = bindings.iter().map(|(n, _, e)| (*n, *e)).collect();
+            let values = crate::lower::lower_definitions(checker, globals, &members);
+            let defs: Vec<Sx> = names.iter().zip(values).map(|(g, v)| Sx::call("define", [Sx::sym(g.as_str()), v])).collect();
             Sx::call("begin", defs).into()
         }
         Top::Exp(k) => lower(checker, globals, k.exp).into(),

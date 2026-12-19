@@ -3,7 +3,7 @@
 
 ;; A: the scan is a local loop; its prediction, 64, is a constant.
 (define dedup-a
-  (subr pure ((xs : (listof int acyclic #:of-size n #:at-most 100000))) (listof int acyclic))
+  (subr pure ((xs : (listof int acyclic #:of-size n #:at-most 10000))) (listof int acyclic))
   (lambda (xs)
     (letrec ((seen? (subr pure (int (listof int acyclic)) bool)
                #:at-most 64
@@ -27,7 +27,7 @@
 
 (define dedup-b
   (subr (read (globals member?))
-        ((xs : (listof int acyclic #:of-size n #:at-most 100000)))
+        ((xs : (listof int acyclic #:of-size n #:at-most 10000)))
         (listof int acyclic))
   (lambda (xs)
     (letrec ((go (subr (read (globals member?))
@@ -47,6 +47,25 @@
     (letrec ((up (subr pure (int (listof int acyclic)) (listof int acyclic))
                (lambda (i acc) (if (<= i 0) acc (up (- i 1) (cons (- i 1) acc))))))
       (up k nil))))
+(define repeats
+  (subr pure ((k : int)) (listof int acyclic))
+  (lambda (k)
+    (letrec ((up (subr pure (int (listof int acyclic)) (listof int acyclic))
+               (lambda (i acc) (if (<= i 0) acc (up (- i 1) (cons (remainder i 10) acc))))))
+      (up k nil))))
 
-(list-length (dedup-a (distinct 600)))
-(list-length (dedup-b (distinct 600)))
+;; A and B on growing inputs: quiet through 256, one report each at 512.
+(list-length (dedup-a (distinct 16)))
+(list-length (dedup-b (distinct 16)))
+(list-length (dedup-a (distinct 64)))
+(list-length (dedup-b (distinct 64)))
+(list-length (dedup-a (distinct 256)))
+(list-length (dedup-b (distinct 256)))
+(list-length (dedup-a (distinct 512)))
+(list-length (dedup-b (distinct 512)))
+(list-length (dedup-a (distinct 1024)))
+(list-length (dedup-b (distinct 1024)))
+(list-length (dedup-a (distinct 2048)))
+(list-length (dedup-b (distinct 2048)))
+;; C: the input itself grows past what dedup-a states.
+(list-length (dedup-a (repeats 40000)))

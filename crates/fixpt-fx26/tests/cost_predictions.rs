@@ -64,3 +64,40 @@ fn one_loop_two_predictions() {
     let e = c.missing_cost_predictions(FileId(0), &text).expect_err("refused");
     assert!(e.message.starts_with("one loop, two predictions"), "{}", e.message);
 }
+
+/// `text` with its predictions deleted: each `#:of-size NAME` and
+/// `#:at-most E`, `E` an atom or a list.
+fn without_predictions(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = ["#:of-size", "#:at-most"].iter().filter_map(|k| rest.find(k)).min() {
+        out.push_str(rest[..at].trim_end());
+        let after = rest[at..].split_once(char::is_whitespace).map(|(_, r)| r.trim_start()).unwrap_or("");
+        let end = if after.starts_with('(') {
+            let mut depth = 0;
+            after.char_indices().find(|&(_, c)| {
+                depth += match c { '(' => 1, ')' => -1, _ => 0 };
+                depth == 0
+            }).map(|(i, _)| i + 1).expect("a balanced bound")
+        } else {
+            after.find(|c: char| c.is_whitespace() || c == ')').unwrap_or(after.len())
+        };
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Check mode off, predictions are free: each program lowers to the same
+/// Scheme as with its predictions deleted (`TODO.md` §366, step 3).
+#[test]
+fn predictions_lower_to_nothing() {
+    for name in ["dedup", "check-cases", "lint-cases"] {
+        let text = std::fs::read_to_string(format!("{ROOT}/crates/fixpt-fx26/tests/programs/predict/{name}.fx")).unwrap();
+        let bare = without_predictions(&text);
+        assert!(!bare.contains("#:at-most") && bare.len() < text.len(), "{name}");
+        let with = fixpt_fx26::session::compile_program(&text).unwrap_or_else(|e| panic!("{name}: {}", e.message));
+        let without = fixpt_fx26::session::compile_program(&bare).unwrap_or_else(|e| panic!("{name}, bare: {}", e.message));
+        assert_eq!(with.code, without.code, "{name}");
+    }
+}

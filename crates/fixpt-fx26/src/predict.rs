@@ -60,6 +60,19 @@ pub struct Prediction {
     pub top: Span,
     /// Whether `E` has been checked.
     pub checked: bool,
+    /// `E`, parsed and checked, for check mode to lower (`lower_cost`).
+    pub exp: Option<crate::ast::ExpId>,
+}
+
+/// A binding a prediction is written in: its name, its form, its type's
+/// and its value's places, and whether it is a top-level one (a global).
+#[derive(Clone, Debug)]
+pub struct BindingPlaces {
+    pub name: Sym,
+    pub form: Span,
+    pub ty: Span,
+    pub value: Span,
+    pub global: bool,
 }
 
 /// The cost predictions read, and the walk's state as it reads them.
@@ -71,6 +84,30 @@ pub struct CostPredictions {
     scope: Vec<Sym>,
     /// The top-level form the walk is in.
     top: Option<Span>,
+    /// Whether the walk is in a top-level `define-rec`'s bindings.
+    in_top_rec: bool,
+    /// Each binding a prediction is written in, by its places.
+    pub bindings: Vec<BindingPlaces>,
+    /// Check mode (`--check-cost-predictions`), and its `k`: the bits by
+    /// which observed may pass predicted before it is reported (§4.4).
+    pub check: Option<u32>,
+    /// In check mode, each text read as the session's, where it starts in
+    /// characters and its name: for the places reports give (`place`).
+    pub places: Vec<(usize, String, std::sync::Arc<str>)>,
+}
+
+impl CostPredictions {
+    /// Where `span` is, `name:line:col`, as reports give it.
+    pub fn place(&self, span: Span) -> String {
+        let at = span.start as usize;
+        match self.places.iter().rev().find(|(start, _, _)| *start <= at) {
+            Some((start, name, text)) => {
+                let (line, col) = crate::chars::line_col(text, at - start);
+                format!("{name}:{line}:{col}")
+            }
+            None => format!("<fx26>:{at}"),
+        }
+    }
 }
 
 /// The constructors whose values are collections, which take a prediction
@@ -122,16 +159,24 @@ impl Checker {
             }
             self.predictions.all[i].checked = true;
             let p = self.predictions.all[i].clone();
-            self.check_prediction(&p)?;
+            let exp = self.check_prediction(&p)?;
+            self.predictions.all[i].exp = exp;
         }
         Ok(())
     }
 
     /// `p`'s bound checked: an `int`, and `pure`, over the program's
     /// globals and the names in its scope, each an `int` (§2.4).
-    fn check_prediction(&mut self, p: &Prediction) -> R<()> {
+    fn check_prediction(&mut self, p: &Prediction) -> R<Option<crate::ast::ExpId>> {
+        // A loop's own size has no meaning yet in check mode (§9, Q5).
+        if self.predictions.check.is_some()
+            && let (PredictionSite::Binding { .. }, Some(n)) = (&p.site, p.of_size)
+        {
+            let what = format!("`#:of-size {}` on a loop has no meaning yet in check mode (`--check-cost-predictions`)", self.name(n));
+            return Err(FxError::at(p.span, what));
+        }
         let Some(e) = &p.at_most else {
-            return Ok(());
+            return Ok(None);
         };
         let s = e.get();
         let span = s.span();
@@ -140,16 +185,16 @@ impl Checker {
         for n in &p.scope {
             self.env.push((*n, int));
         }
-        let r = self.parse_exp_syn(&s).and_then(|x| self.synth(x));
+        let r = self.parse_exp_syn(&s).and_then(|x| self.synth(x).map(|r| (x, r)));
         self.rollback(mark);
-        let (t, eff) = r?;
+        let (x, (t, eff)) = r?;
         if !eff.is_pure() {
             return Err(FxError::at(span, format!("a cost prediction must be pure, and this one has {}", self.show_effect(&eff))));
         }
         if !self.subtype(t, int) {
             return Err(FxError::at(span, format!("a cost prediction is an `int`, and this one is {}", self.show_ty(t))));
         }
-        Ok(())
+        Ok(Some(x))
     }
 
     fn prediction_keyword(&self, s: &Syn) -> Option<&'static str> {
@@ -221,7 +266,7 @@ impl Checker {
         let _ = clause.at;
         let at_most = clause.at_most.map(Form::new);
         let top = self.predictions.top.unwrap_or(span);
-        self.predictions.all.push(Prediction { site, span, of_size: clause.of_size, at_most, scope, top, checked: false });
+        self.predictions.all.push(Prediction { site, span, of_size: clause.of_size, at_most, scope, top, checked: false, exp: None });
     }
 
     fn head_name(&self, items: &[Syn]) -> Option<&str> {
@@ -275,9 +320,17 @@ impl Checker {
             }
             Some("define-rec") => {
                 let mut out = vec![items[0]];
+                let was = std::mem::replace(&mut self.predictions.in_top_rec, self.predictions.top == Some(s.span()));
                 for b in &items[1..] {
-                    out.push(self.binding_list(b)?);
+                    match self.binding_list(b) {
+                        Ok(b) => out.push(b),
+                        Err(e) => {
+                            self.predictions.in_top_rec = was;
+                            return Err(e);
+                        }
+                    }
                 }
+                self.predictions.in_top_rec = was;
                 return Ok(Syn::lst(s.at(), out));
             }
             Some("letrec") if items.len() >= 2 => {
@@ -338,13 +391,19 @@ impl Checker {
             return Err(FxError::at(k.span(), WHERE));
         }
         kept[name + 1] = self.predictions_walk_giving(kept[name + 1])?;
+        if let Some(n) = items[name].sym() {
+            let global = self.predictions.top == Some(form) || self.predictions.in_top_rec;
+            let value = kept[kept.len() - 1].span();
+            self.predictions.bindings.push(BindingPlaces { name: n, form, ty: kept[name + 1].span(), value, global });
+        }
+        let was = std::mem::replace(&mut self.predictions.in_top_rec, false);
         if let Some(c) = clause {
             let n = items[name].sym().ok_or_else(|| FxError::at(items[name].span(), "a name"))?;
             self.record_prediction(PredictionSite::Binding { form, name: n }, form, c);
         }
-        for v in &mut kept[name + 2..] {
-            *v = self.predictions_walk(*v)?;
-        }
+        let r = kept[name + 2..].iter().map(|v| self.predictions_walk(*v)).collect::<R<Vec<_>>>();
+        self.predictions.in_top_rec = was;
+        kept.splice(name + 2.., r?);
         Ok(kept)
     }
 

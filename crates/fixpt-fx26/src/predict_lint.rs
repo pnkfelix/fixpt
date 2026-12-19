@@ -613,7 +613,7 @@ fn noun(ctor: &str) -> &'static str {
 
 /// The strongly connected parts of the graph `edges`, by Tarjan's
 /// algorithm, each a list of its nodes.
-fn strongly_connected(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
+pub(crate) fn strongly_connected(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
     struct T<'e> {
         edges: &'e [Vec<usize>],
         index: Vec<Option<usize>>,

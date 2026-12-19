@@ -1,0 +1,5 @@
+fixpt: cost prediction broken: check-cases.fx:10:14, loop `go` in `square-steps`
+  predicted at most n = 40 (6 bits); observed at least 512 (10 bits); k = 3
+  blame: `square-steps`: the loop runs past the bound it states in terms of its inputs
+fixpt: cost prediction summary: check-cases.fx:10:14, loop `go` in `square-steps`: broken 1 time, at most 1600 seen
+fixpt: cost prediction summary: 1 comparison undecided (a size not known exactly)

@@ -268,6 +268,23 @@ impl Showing {
     }
 }
 
+/// In check mode, `text`, named `name`, the program's places for reports
+/// (`CostPredictions::places`): read from its start, as `read_program` reads.
+fn cost_places(session: &mut Fx26Session, name: &str, text: &str) {
+    if session.checker.predictions.check.is_some() {
+        session.checker.predictions.places = vec![(0, name.to_string(), std::sync::Arc::from(text))];
+    }
+}
+
+/// In check mode, the summary of what broke, at the program's end.
+fn cost_summary(session: &mut Fx26Session) {
+    if session.checker.predictions.check.is_some()
+        && let Err(e) = session.lowered().eval_to_string("<cost-predictions>", "(%cp-summary)")
+    {
+        eprintln!("fixpt: the cost predictions' summary: {e}");
+    }
+}
+
 fn start(backend: Backend) -> Result<Fx26Session, i32> {
     // The front end native wherever native code runs, whatever the
     // program's convention: its cache, the front end as its first run left
@@ -363,6 +380,8 @@ fn start(backend: Backend) -> Result<Fx26Session, i32> {
     if let Some(l) = crate::SPECULATION_STEP_LIMIT.get() {
         s.speculation_limit = *l;
     }
+    // Check mode, before anything is read (`CostPredictions::check`).
+    s.checker.predictions.check = crate::CHECK_COST_PREDICTIONS.get().copied();
     Ok(s)
 }
 
@@ -973,6 +992,7 @@ pub fn run_files(backend: Backend, files: &[String]) -> i32 {
     let report = std::env::var_os("FIXPT_GC_SUMMARY").is_some() || std::env::var_os("FIXPT_GC_REPORT").is_some();
     let before = GcStats::of(&mut session);
     let code = run_files_in(&mut session, files, args);
+    cost_summary(&mut session);
     if report {
         GcStats::of(&mut session).since(&before);
     }
@@ -1203,6 +1223,7 @@ fn load_files_in(session: &mut Fx26Session, files: &[String]) -> Result<(), i32>
         // says otherwise (`stage-directory!`).
         session.scheme.runtime_unrooted().stage_dir = dir.clone().filter(|d| !d.as_os_str().is_empty());
         let outer = std::mem::replace(&mut session.checker.base_dir, dir);
+        cost_places(session, f, &text);
         let forms = match session.read_program(FileId(0), &text) {
             Ok(forms) => forms,
             Err(e) => {
@@ -1675,6 +1696,7 @@ pub fn eval_program(backend: Backend, name: &str, text: &str, raw: bool) -> i32 
     session.checker.base_dir = std::path::Path::new(name).parent().map(|d| d.to_path_buf());
     let before = GcStats::of(&mut session);
     let code = eval_program_in(&mut session, name, text, raw);
+    cost_summary(&mut session);
     if report {
         GcStats::of(&mut session).since(&before);
     }
@@ -1807,6 +1829,7 @@ fn eval_program_in(session: &mut Fx26Session, name: &str, text: &str, raw: bool)
 }
 
 fn eval_program_told(session: &mut Fx26Session, name: &str, text: &str, raw: bool) -> i32 {
+    cost_places(session, name, text);
     let forms = match session.read_program(FileId(0), text) {
         Ok(f) => f,
         Err(e) => {

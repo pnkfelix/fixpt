@@ -4578,3 +4578,25 @@ walking operation. Two members of one loop predicted apart are refused.
 Goldens of the five corpus programs' sites and of the tests'
 (`tests/cost_predictions.rs`); the flag on the command line
 (`fixpt-cli/tests/cost_predictions.rs`).
+
+## 2026-12-19: cost predictions, step 4: check mode on `rs-scheme-vm` (§366)
+
+`--check-cost-predictions` (with `--cost-prediction-bits K`, default 1)
+on `run` and `eval` lowers each predicted loop as iterations that count
+into a counter made at each activation, each predicted parameter level
+as a record made at entry, and each call of a procedure that states a
+prediction under a continuation mark naming the callee, the caller's
+place and the records of the arguments it passes (`crate::lower_cost`,
+the runtime's cost-prediction section). A record is fed by the loops
+that walk its parameter, in the procedure or a callee, and its size is
+exact once a walk reaches the end; a walking call states its cost by its
+arguments' length, measured before it walks. A broken prediction is
+said once, at its site, with predicted and observed sizes in bits and
+the blame: the procedure for its own loop or walking call, the caller,
+at its call, for an argument; and at exit a summary of each, how often
+and the most seen, and of comparisons left undecided. Off, lowering is
+unchanged: each test program lowers to the same Scheme as with its
+predictions deleted (`tests/cost_predictions.rs`). The demo,
+`programs/predict/dedup.fx`, and `check-cases.fx` at k = 1 and 3, are
+golden in `programs/predict/check/` (`fixpt-cli/tests/cost_predictions.rs`).
+Choices in `CLAUDE_CHOICES.md` 287-296.
