@@ -69,7 +69,7 @@ const manifest = {
   wasm: 'fixpt.wasm',
   wasmBytes: bytes.length,
   images: [{ url: 'front-end.img', path: imagePath, bytes: image.length }],
-  machines: ['fx-cells-rsinterp', 'rs-scheme-vm', 'fx-ast-eval'],
+  machines: ['fx-cells-wasmjit', 'fx-cells-rsinterp', 'rs-scheme-vm', 'fx-ast-eval'],
   made: new Date().toISOString(),
 };
 await writeFile(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

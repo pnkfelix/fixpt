@@ -54,8 +54,24 @@ async function keep(path, bytes) {
   } catch { /* no storage: made again next time */ }
 }
 
+/**
+ * Whether this browser runs WebAssembly's tail calls, which the code
+ * `fx-cells-wasmjit` makes needs: a module of one `return_call`.
+ */
+function tailCalls() {
+  return WebAssembly.validate(new Uint8Array([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    0x01, 0x04, 0x01, 0x60, 0x00, 0x00, // type: () -> ()
+    0x03, 0x02, 0x01, 0x00, // one function, of it
+    0x0a, 0x06, 0x01, 0x04, 0x00, 0x12, 0x00, 0x0b, // return_call 0
+  ]));
+}
+
 async function start({ base, machine }) {
   const t0 = performance.now();
+  // None asked for: the compiled machine where the browser can run its
+  // code, else the same machine interpreted.
+  machine ||= tailCalls() ? 'fx-cells-wasmjit' : 'fx-cells-rsinterp';
   const manifest = await (await fetch(new URL('manifest.json', base))).json();
   post({ type: 'progress', text: 'loading the toolchain' });
   const wasm = WebAssembly.compileStreaming
@@ -80,12 +96,12 @@ async function start({ base, machine }) {
     fs,
     onEvent: (event) => (current !== null ? post({ type: 'event', id: current, event }) : event.kind === 'note' || post({ type: 'progress', text: event.text })),
   });
-  if (session.start(machine ?? '') !== 0) throw new Error('the session did not start');
+  if (session.start(machine) !== 0) throw new Error('the session did not start');
   for (const p of missing) {
     const made = fs.readFile(p);
     if (made) await keep(p, made.slice());
   }
-  post({ type: 'ready', machine: machine || manifest.machines?.[0], ms: performance.now() - t0 });
+  post({ type: 'ready', machine, ms: performance.now() - t0 });
 }
 
 self.onmessage = async ({ data }) => {

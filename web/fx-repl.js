@@ -12,10 +12,12 @@
 // effect as soon as it is checked, then what it printed and its value.
 //
 // Attributes:
-//   machine  fx-cells-rsinterp (the default: the compiler written in
-//            FX-26), fx-cells-wasmjit (the same, its hot words compiled
-//            to WebAssembly), rs-scheme-vm (lowered by Rust: no front end
-//            to load, the quickest start) or fx-ast-eval.
+//   machine  fx-cells-wasmjit (the default: the compiler written in
+//            FX-26, its hot words compiled to WebAssembly; where the
+//            browser has no tail calls, fx-cells-rsinterp),
+//            fx-cells-rsinterp (the same, interpreted), rs-scheme-vm
+//            (lowered by Rust: no front end to load, the quickest start)
+//            or fx-ast-eval.
 //   session  REPLs with the same name share one session, and so their
 //            definitions, as a notebook's cells do: by default every REPL
 //            of a page is in one, `page`. Each session is a worker.

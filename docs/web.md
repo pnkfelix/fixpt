@@ -52,9 +52,13 @@ code into its own memory and jump to it, nor catch a fault with a signal.
 But it can make a new module at any time and call into it, and that is
 how `fx-cells-wasmjit` compiles: its Stage B turns the cellular words a
 program runs most into WebAssembly (see "Compiled code" below). It is the
-same machine as `fx-cells-rsinterp`, the default: the front end written
+default, where the browser runs WebAssembly's tail calls (Chrome 112,
+Firefox 121, Safari 18.2 and later); elsewhere the default is
+`fx-cells-rsinterp`, the same machine interpreted: the front end written
 in FX-26, compiling to cellular words, which the cellular machine written
-in Rust runs. `rs-scheme-vm` and `fx-ast-eval` also work.
+in Rust runs. `rs-scheme-vm` and `fx-ast-eval` also work. The module's
+own default, for a host that cannot make modules, is `fx-cells-rsinterp`;
+the worker chooses (`tailCalls` in `web/fixpt-worker.js`).
 
 ## The pieces
 
@@ -96,7 +100,7 @@ the session, and the next `eval` starts a new one.
 
 ```js
 import { Fixpt } from 'https://example.org/fixpt/fixpt.js';
-const fx = await Fixpt.start({ machine: 'fx-cells-rsinterp', onProgress: (p) => … });
+const fx = await Fixpt.start({ onProgress: (p) => … });  // or { machine: 'rs-scheme-vm' }
 const status = await fx.eval('(+ 1 2)', (e) => console.log(e.kind, e.text));
 // checked : (nat 3) ! pure
 // value 3
@@ -486,6 +490,22 @@ All 404 programs of the fourteen corpora gave the same events on
 `fx-cells-rsinterp` and on `fx-cells-wasmjit` with register code, every
 word compiled at its first entry, and the benchmarks the same with a
 nursery of 1024 words, where call-outs meet collections all the time.
+
+### As a REPL
+
+The benchmarks run one program each. A REPL is many small ones in one
+session, where code is still being compiled as the front end's words
+grow hot. Eighty programs of `tests/programs/run`, one after another in
+one session, under Node:
+
+| machine             | all    | median | 90th percentile |
+| ------------------- | ------ | ------ | --------------- |
+| `fx-cells-rsinterp` | 10.2 s | 54 ms  | 327 ms          |
+| `fx-cells-wasmjit`  | 6.9 s  | 37 ms  | 204 ms          |
+
+The smallest forms (`(+ 1 2)`, `(define x 1)`, a call), thirty of them,
+take about 1 ms more each: a median of 3.1 ms against 2.1. So
+`fx-cells-wasmjit` is the default.
 
 ### Next
 

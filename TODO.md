@@ -12361,11 +12361,6 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
   parameters did not help. Words that call each other by a global,
   compiled into one module, would call each other directly.
   `docs/web.md`, "Compiled code", "Next".
-- **`fx-cells-wasmjit` the default on the web.** It is faster on every
-  benchmark but `captures.fx`, which moves between 0.9× and 1.4× from
-  run to run; up to 12×. But a REPL's small form takes 1 to 3 ms
-  more, for the lookups where nothing is hot enough to compile, and it is
-  new. It stays opt-in until it has run longer.
 - **The REPL's help as you type.** The command-line REPL underlines an
   error in a finished subform and shows what the argument at the cursor
   must be. `<fx-repl>` checks only when an entry is run. This needs an

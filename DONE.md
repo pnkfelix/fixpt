@@ -4704,3 +4704,11 @@ faster and self-recursion 15% slower. Measured alone, a tail call into
 another instance costs V8 6.4 ns and one within an instance 0.6: the
 cost of a call between words is that crossing, twice, as each word is a
 module of its own (`docs/web.md`, "Next").
+
+2026-12-19: `fx-cells-wasmjit` is the web's default machine, where the
+browser runs WebAssembly's tail calls (the worker checks with a module
+of one `return_call`); elsewhere `fx-cells-rsinterp`. Eighty programs
+run one after another in one session, as a REPL would, took 6.9 s
+against 10.2, a median form 37 ms against 54; the smallest forms take
+about 1 ms more. The demo page in Chromium runs on it (`docs/web.md`,
+"As a REPL").

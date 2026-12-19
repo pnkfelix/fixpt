@@ -66,7 +66,7 @@
 <p>Two lines: the script, from wherever this distribution is served, and the element, whose text is a program run when it scrolls into view. Every REPL on a page shares one session (one worker), as a notebook's cells do, unless given a <code>session</code> of its own.</p>
 <pre class="html">&lt;script type="module" src="https://example.org/fixpt/fx-repl.js"&gt;&lt;/script&gt;
 
-&lt;fx-repl machine="fx-cells-rsinterp" run="visible"&gt;
+&lt;fx-repl run="visible"&gt;
 (define sq (subr pure (int) int) (lambda (x) (* x x)))
 (sq 7)
 &lt;/fx-repl&gt;</pre>
