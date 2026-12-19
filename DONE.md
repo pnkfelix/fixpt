@@ -4549,3 +4549,21 @@ other frozen data: covariant in lifetimes, kept in its place, read by
 which allocates it in the arena; tests in `regions.rs`, `register_code.rs`
 and `programs/regions/data-*.fx`. Found on the way: the FX-26 checker's
 interning compared a sum's parts and not its region.
+
+## 2026-12-19: cost predictions, steps 1 and 2 in the Rust front end (§366)
+
+Step 1: `crate::predict` takes each prediction out of the syntax as it is
+read, before macros are expanded, and keeps it on the checker with where
+it was written; the refusals are said as read. Every machine runs a
+program with them, since the front end written in FX-26 is handed the
+forms the Rust reader read (`programs/predict/dedup.fx` prints the same
+with them and without).
+
+Step 2: each bound is checked, as its top-level form is, to be an `int`
+and `pure` over the program's globals and the sizes named before it:
+in its procedure's parameters, left to right and each level before the
+levels in it, and in each procedure around it (`CLAUDE_CHOICES.md`
+276-279). So a bound that reads a global, prints, or names a parameter
+rather than its size is refused at its place, on every machine, in the
+design note's words: `a cost prediction must be pure, and this one has
+(read (globals limit))`. Tests in `predict.rs`.

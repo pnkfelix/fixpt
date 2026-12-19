@@ -852,7 +852,7 @@ pub struct Checker {
     pub(crate) fixed_slots: HashSet<usize>,
     /// The cost predictions read, taken out of the syntax as it was read
     /// (`crate::predict`; `docs/research/cost-predictions.md`).
-    pub predictions: Vec<crate::predict::Prediction>,
+    pub predictions: crate::predict::CostPredictions,
 }
 
 /// A lambda's signature, for typed cellular code
@@ -1770,7 +1770,7 @@ impl Checker {
             inst_for: None,
             global_slots: HashSet::default(),
             fixed_slots: HashSet::default(),
-            predictions: Vec::new(),
+            predictions: Default::default(),
         };
         match home {
             Home::Own(names) => {

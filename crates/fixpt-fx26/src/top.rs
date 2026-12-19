@@ -2396,6 +2396,11 @@ impl Checker {
         // Its phase (`TODO.md` §252).
         let _phase = fixpt_memmgmt::phases::enter("rust-front");
         self.top_names_bindable(form)?;
+        // The cost predictions written in it and before it, their bounds
+        // checked where its globals are (`predict::check_cost_predictions`).
+        if !self.predictions.all.is_empty() {
+            self.check_cost_predictions(form.span())?;
+        }
         // Where the top level ends as it begins: past it, what the form
         // binds (`toplevel_hidden`).
         let outer = self.form_began.replace((self.env.len(), self.dscope.len()));
@@ -2968,6 +2973,8 @@ impl Checker {
                 last = Some(c);
             }
         }
+        // Those in forms declared ahead after the last checked.
+        self.check_cost_predictions(Span::new(FileId(0), 0, u32::MAX))?;
         last.ok_or_else(|| FxError::at(Span::new(FileId(0), 0, 0), "the program has no expression"))
     }
 

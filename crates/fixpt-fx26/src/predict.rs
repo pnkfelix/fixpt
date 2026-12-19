@@ -11,6 +11,10 @@
 //! syntax as soon as it is read, before macros are expanded, and kept here,
 //! on the checker, with where it was written. Every later pass sees the
 //! program as if it had none.
+//!
+//! Step 2: each bound is checked an `int`, and `pure`, over the program's
+//! globals and the sizes named before it (`Prediction::scope`), as the
+//! top-level form it is in is checked (`check_cost_predictions`).
 
 use fixpt_read::{Span, Sym};
 
@@ -46,6 +50,27 @@ pub struct Prediction {
     pub of_size: Option<Sym>,
     /// `#:at-most E`: `E` as written, held.
     pub at_most: Option<Form>,
+    /// The names `E` may use besides the program's: those `#:of-size`
+    /// named before it in its procedure's parameters, left to right and
+    /// each level before the levels in it, and in each procedure it is in
+    /// (§2.4).
+    pub scope: Vec<Sym>,
+    /// The top-level form it was written in, as read: `E` is checked as
+    /// that form is, where its globals are (`check_cost_predictions`).
+    pub top: Span,
+    /// Whether `E` has been checked.
+    pub checked: bool,
+}
+
+/// The cost predictions read, and the walk's state as it reads them.
+#[derive(Clone, Debug, Default)]
+pub struct CostPredictions {
+    /// Each prediction read, in the order read.
+    pub all: Vec<Prediction>,
+    /// The names in scope where the walk is (`Prediction::scope`).
+    scope: Vec<Sym>,
+    /// The top-level form the walk is in.
+    top: Option<Span>,
 }
 
 /// The constructors whose values are collections, which take a prediction
@@ -73,7 +98,57 @@ impl Checker {
     /// `forms`, each with its cost predictions taken out and recorded
     /// (`Checker::predictions`).
     pub(crate) fn take_cost_predictions(&mut self, forms: Vec<Syn>) -> R<Vec<Syn>> {
-        forms.into_iter().map(|f| self.predictions_walk(f)).collect()
+        let mut out = Vec::with_capacity(forms.len());
+        for f in forms {
+            self.predictions.top = Some(f.span());
+            self.predictions.scope.clear();
+            let r = self.predictions_walk(f);
+            self.predictions.top = None;
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    /// Each bound written in a top-level form read before the one at `at`,
+    /// or in it, checked if not yet (`check_prediction`): called as each
+    /// top-level form is checked, before it, so that a bound sees the
+    /// globals defined before its form.
+    pub(crate) fn check_cost_predictions(&mut self, at: Span) -> R<()> {
+        for i in 0..self.predictions.all.len() {
+            let p = &self.predictions.all[i];
+            if p.checked || p.top.file != at.file || p.top.start >= at.end {
+                continue;
+            }
+            self.predictions.all[i].checked = true;
+            let p = self.predictions.all[i].clone();
+            self.check_prediction(&p)?;
+        }
+        Ok(())
+    }
+
+    /// `p`'s bound checked: an `int`, and `pure`, over the program's
+    /// globals and the names in its scope, each an `int` (§2.4).
+    fn check_prediction(&mut self, p: &Prediction) -> R<()> {
+        let Some(e) = &p.at_most else {
+            return Ok(());
+        };
+        let s = e.get();
+        let span = s.span();
+        let mark = self.mark();
+        let int = self.int;
+        for n in &p.scope {
+            self.env.push((*n, int));
+        }
+        let r = self.parse_exp_syn(&s).and_then(|x| self.synth(x));
+        self.rollback(mark);
+        let (t, eff) = r?;
+        if !eff.is_pure() {
+            return Err(FxError::at(span, format!("a cost prediction must be pure, and this one has {}", self.show_effect(&eff))));
+        }
+        if !self.subtype(t, int) {
+            return Err(FxError::at(span, format!("a cost prediction is an `int`, and this one is {}", self.show_ty(t))));
+        }
+        Ok(())
     }
 
     fn prediction_keyword(&self, s: &Syn) -> Option<&'static str> {
@@ -129,10 +204,23 @@ impl Checker {
         Ok((kept, Some(clause)))
     }
 
+    /// `clause`, at `site`, recorded with the names in scope; the name it
+    /// gives, in scope after it.
     fn record_prediction(&mut self, site: PredictionSite, span: Span, clause: Clause) {
+        let scope = self.predictions.scope.clone();
+        let of_size = clause.of_size;
+        self.record_prediction_in(site, span, clause, scope);
+        if let Some(n) = of_size {
+            self.predictions.scope.push(n);
+        }
+    }
+
+    /// `clause`, at `site`, recorded with the names `scope`.
+    fn record_prediction_in(&mut self, site: PredictionSite, span: Span, clause: Clause, scope: Vec<Sym>) {
         let _ = clause.at;
         let at_most = clause.at_most.map(Form::new);
-        self.predictions.push(Prediction { site, span, of_size: clause.of_size, at_most });
+        let top = self.predictions.top.unwrap_or(span);
+        self.predictions.all.push(Prediction { site, span, of_size: clause.of_size, at_most, scope, top, checked: false });
     }
 
     fn head_name(&self, items: &[Syn]) -> Option<&str> {
@@ -149,7 +237,18 @@ impl Checker {
 
     /// `s` with its predictions taken out, walking every form in it; `s`
     /// itself, not rebuilt, if it has none.
+    /// The names `s` gives (`#:of-size`) are in scope only in it.
     fn predictions_walk(&mut self, s: Syn) -> R<Syn> {
+        let mark = self.predictions.scope.len();
+        let r = self.predictions_walk_giving(s);
+        self.predictions.scope.truncate(mark);
+        r
+    }
+
+    /// `predictions_walk`, the names `s` gives left in scope after it: of a
+    /// procedure type, its parameters', for the loop and body its binding
+    /// qualifies.
+    fn predictions_walk_giving(&mut self, s: Syn) -> R<Syn> {
         if !self.has_predictions(&s) {
             return Ok(s);
         }
@@ -169,13 +268,16 @@ impl Checker {
             Some("->") => self.subr_params(&items, 1, s.span())?,
             Some("lambda") => self.lambda_params(&items, 1, s.span())?,
             Some("rlambda") => self.lambda_params(&items, 2, s.span())?,
-            Some("define" | "define*") if items.len() >= 4 => self.binding(&items, 1, s.span())?,
+            Some("define" | "define*") if items.len() >= 4 => {
+                let out = self.binding(&items, 1, s.span())?;
+                return Ok(Syn::lst(s.at(), out));
+            }
             Some("define-rec") => {
                 let mut out = vec![items[0]];
                 for b in &items[1..] {
                     out.push(self.binding_list(b)?);
                 }
-                out
+                return Ok(Syn::lst(s.at(), out));
             }
             Some("letrec") if items.len() >= 2 => {
                 let mut out = items.clone();
@@ -183,7 +285,10 @@ impl Checker {
                     let bs = bs.iter().map(|b| self.binding_list(b)).collect::<R<Vec<_>>>()?;
                     out[1] = Syn::lst(items[1].at(), bs);
                 }
-                out
+                for body in &mut out[2..] {
+                    *body = self.predictions_walk(*body)?;
+                }
+                return Ok(Syn::lst(s.at(), out));
             }
             Some(op) if WALKING_OPERATIONS.contains(&op) => {
                 let (kept, clause) = self.take_clause(&items, 1, items.len())?;
@@ -213,21 +318,31 @@ impl Checker {
         }
         let mut whole = vec![*b];
         whole.extend(parts);
-        let out = self.binding(&whole, 1, b.span())?;
-        Ok(Syn::lst(b.at(), out[1..].to_vec()))
+        let mark = self.predictions.scope.len();
+        let out = self.binding(&whole, 1, b.span());
+        self.predictions.scope.truncate(mark);
+        Ok(Syn::lst(b.at(), out?[1..].to_vec()))
     }
 
     /// `items`, of which `items[name]` is a binding's name, the next its
     /// type, the last its value: a clause between the type and the value
-    /// is the loop's.
+    /// is the loop's. Walked: the type first, the names its parameters
+    /// give left in scope for the loop's clause and the value.
     fn binding(&mut self, items: &[Syn], name: usize, form: Span) -> R<Vec<Syn>> {
         if items.len() > name + 1 && self.prediction_keyword(&items[name + 1]).is_some() {
             return Err(FxError::at(items[name + 1].span(), "a loop's cost prediction comes after its type"));
         }
-        let (kept, clause) = self.take_clause(items, name + 2, items.len() - 1)?;
+        let (mut kept, clause) = self.take_clause(items, name + 2, items.len() - 1)?;
+        if let Some(k) = kept[..name + 1].iter().find(|i| self.prediction_keyword(i).is_some()) {
+            return Err(FxError::at(k.span(), WHERE));
+        }
+        kept[name + 1] = self.predictions_walk_giving(kept[name + 1])?;
         if let Some(c) = clause {
             let n = items[name].sym().ok_or_else(|| FxError::at(items[name].span(), "a name"))?;
             self.record_prediction(PredictionSite::Binding { form, name: n }, form, c);
+        }
+        for v in &mut kept[name + 2..] {
+            *v = self.predictions_walk(*v)?;
         }
         Ok(kept)
     }
@@ -293,6 +408,12 @@ impl Checker {
                 return Err(FxError::at(c.at, format!("a cost prediction is written on a collection's constructor ({}), or on a name for one", COLLECTION_CONSTRUCTORS.join(", "))));
             }
         }
+        // Its own bound sees the names before it; the levels in it see its
+        // name too, which is in scope from here on.
+        let scope = self.predictions.scope.clone();
+        if let Some(n) = clause.as_ref().and_then(|c| c.of_size) {
+            self.predictions.scope.push(n);
+        }
         let mut parts = Vec::new();
         for (i, part) in kept.iter().enumerate() {
             if i == 0 {
@@ -304,7 +425,7 @@ impl Checker {
             path.pop();
         }
         if let Some(c) = clause {
-            self.record_prediction(site(path.clone()), t.span(), c);
+            self.record_prediction_in(site(path.clone()), t.span(), c, scope);
             if parts.len() == 1 {
                 return Ok(parts[0]);
             }
@@ -331,9 +452,10 @@ mod tests {
                (lambda (xs) 0))",
         );
         r.expect("reads");
-        assert_eq!(c.predictions.len(), 2);
+        assert_eq!(c.predictions.all.len(), 2);
         let paths: Vec<_> = c
             .predictions
+            .all
             .iter()
             .map(|p| match &p.site {
                 PredictionSite::Param { index, path, .. } => (*index, path.clone(), c.name(p.of_size.unwrap()).to_owned()),
@@ -350,15 +472,53 @@ mod tests {
                (lambda (x l) (if (member x l #:at-most 8) #t #f)))",
         );
         r.expect("reads");
-        assert!(matches!(c.predictions[0].site, PredictionSite::Binding { .. }));
-        assert!(matches!(c.predictions[1].site, PredictionSite::Call { .. }));
+        assert!(matches!(c.predictions.all[0].site, PredictionSite::Binding { .. }));
+        assert!(matches!(c.predictions.all[1].site, PredictionSite::Call { .. }));
     }
 
     #[test]
     fn an_alias_takes_one() {
         let (c, r) = read("(define-type ints (listof int acyclic)) (define f (subr pure ((l : (ints #:at-most 10))) int) (lambda (l) 0))");
         r.expect("reads");
-        assert_eq!(c.predictions.len(), 1);
+        assert_eq!(c.predictions.all.len(), 1);
+    }
+
+    /// `text`, checked as a program.
+    fn checked(text: &str) -> R<()> {
+        let mut c = Checker::new();
+        c.check_program(text).map(|_| ())
+    }
+
+    /// A program whose last loop's bound is `BOUND`, to be filled in.
+    const PROBE: &str = include_str!("predict-bounds-probe.txt");
+
+    #[test]
+    fn bounds_see_the_names_before_them() {
+        for bound in ["17", "n", "(min r 17)", "(+ r n)", "(* m n)", "(- (* 32 32) 1)"] {
+            let text = PROBE.replace("BOUND", bound);
+            checked(&text).unwrap_or_else(|e| panic!("{bound}: {}", e.message));
+        }
+    }
+
+    #[test]
+    fn bounds_refused() {
+        for (bound, says) in [
+            ("limit", "limit"),
+            ("k", "k"),
+            ("#t", "is an `int`"),
+            ("(begin (display 1) 3)", "must be pure"),
+            ("nowhere", "nowhere"),
+        ] {
+            let text = PROBE.replace("BOUND", bound);
+            let e = checked(&text).expect_err(bound);
+            assert!(e.message.contains(says), "{bound}: {}", e.message);
+        }
+        // A procedure's names are not another's.
+        let text = "(define f (subr pure ((l : (listof int acyclic #:of-size n))) int) (lambda (l) 0))
+                    (define g (subr pure ((x : int)) int) #:at-most n (lambda (x) x))
+                    (g 1)";
+        let e = checked(text).expect_err("n out of scope");
+        assert!(e.message.contains('n'), "{}", e.message);
     }
 
     #[test]

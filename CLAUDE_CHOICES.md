@@ -1652,18 +1652,41 @@ The design note's §9 (`docs/research/cost-predictions.md`) left questions
 open; the user had said "Your current plan seems good" and then asked to
 start, so each is taken as the note recommends, to be overridden at will:
 
-1. **Q2**: a bare `string` takes a bound only as `(string #:at-most E)`.
-2. **Q3**: an alias takes one as `(ints #:at-most E)`, where it expands to
-   one collection constructor at the top; its inner levels take none.
-3. **Q4**: a prediction is not part of the type, for subtyping or anything.
-4. **Q5**: `#:of-size` on a loop is parsed and scoped, and refused in
-   check mode as not yet.
-5. **Q7**: a loop over an integer range may take a prediction and is not
-   listed by the lint.
-6. **Q8**: the standard environment and the prelude are not linted.
-7. **Q9**: a broken prediction reports and the run goes on, exit status
-   unchanged; `--cost-predictions-fatal` for CI.
-8. **Q10**: check mode on `rs-scheme-vm` first; other machines refuse it.
-9. **Q11**: bit lengths compared as integers.
-10. **Q12**: contexts not inherited by a spawned process; built as step
+266. **Q2**: a bare `string` takes a bound only as `(string #:at-most E)`.
+267. **Q3**: an alias takes one as `(ints #:at-most E)`, where it expands to
+    one collection constructor at the top; its inner levels take none.
+268. **Q4**: a prediction is not part of the type, for subtyping or anything.
+269. **Q5**: `#:of-size` on a loop is parsed and scoped, and refused in
+    check mode as not yet.
+270. **Q7**: a loop over an integer range may take a prediction and is not
+    listed by the lint.
+271. **Q8**: the standard environment and the prelude are not linted.
+272. **Q9**: a broken prediction reports and the run goes on, exit status
+    unchanged; `--cost-predictions-fatal` for CI.
+273. **Q10**: check mode on `rs-scheme-vm` first; other machines refuse it.
+274. **Q11**: bit lengths compared as integers.
+275. **Q12**: contexts not inherited by a spawned process; built as step
     4b, after the demo.
+
+## Cost predictions, step 2: each bound checked (TODO.md §366; the user's "Go ahead", 2026-12-19)
+
+276. **A bound is checked when its top-level form is**, just before it,
+    where the globals defined before it are, so a bound reads as the code
+    beside it does. One in a form only declared ahead (a `define-type`)
+    is checked with the next form checked, or at the program's end.
+277. **A size's name is an `int` in a bound**, not a `nat`: a count, and
+    a bound that comes out negative counts as 0 (the note's §2.5), so
+    nothing is gained by refusing subtraction.
+278. **The names in scope** are those given before a bound in its
+    procedure's parameters (left to right, a level before the levels in
+    it) and in each procedure around it, an inner level's among them
+    (§2.4); a loop's own `#:of-size` name too, for the loops in its body
+    (Q5: scoped now, given meaning later). Nothing else of the code's: a
+    parameter's own name is unbound in a bound.
+279. **A bound is not macro-expanded**: it is an expression of constants,
+    sizes and pure standard operations, parsed as written; a macro's use
+    in one is refused as an unbound name.
+280. **Showing predictions in `,help` and `--reps` waits for the front end
+    written in FX-26** to take them: `--reps` compares the two checkers'
+    answers, and a prediction only one of them knows would read as their
+    disagreeing.

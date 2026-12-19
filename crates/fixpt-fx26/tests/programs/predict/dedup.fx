@@ -26,9 +26,13 @@
       (scan l))))
 
 (define dedup-b
-  (subr (read (globals member?)) ((xs : (listof int acyclic #:of-size n #:at-most 100000))) (listof int acyclic))
+  (subr (read (globals member?))
+        ((xs : (listof int acyclic #:of-size n #:at-most 100000)))
+        (listof int acyclic))
   (lambda (xs)
-    (letrec ((go (subr (read (globals member?)) ((listof int acyclic) (listof int acyclic)) (listof int acyclic))
+    (letrec ((go (subr (read (globals member?))
+                       ((listof int acyclic) (listof int acyclic))
+                       (listof int acyclic))
                #:at-most n
                (lambda (l seen)
                  (if (null? l)

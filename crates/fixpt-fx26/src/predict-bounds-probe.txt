@@ -1,0 +1,12 @@
+(define limit 64)
+(define-type ints (listof int acyclic))
+(define pick (subr pure ((xss : (listof (listof int acyclic #:of-size m #:at-most (* 2 n))
+                                        acyclic #:of-size n #:at-most 1000))
+                         (k : int))
+                   int)
+  #:at-most (+ n 1)
+  (lambda (xss k)
+    (letrec ((go (subr pure ((l : (ints #:of-size r #:at-most n))) int) #:at-most BOUND
+                  (lambda (l) (if (null? l) k (go (cdr l))))))
+      (go '()))))
+(pick '() 0)

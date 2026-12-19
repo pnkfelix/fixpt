@@ -207,7 +207,7 @@ and the caller's assumption is the callee's parameter prediction.
 
 ### 2.4 Names
 
-`#:of-size n` binds `n`, as a `nat`, for the predictions after it in the same
+`#:of-size n` binds `n`, as an `int`, for the predictions after it in the same
 function: the parameters' left to right, each constructor's outer before
 inner, then the loops in the body, including those of local procedures
 written inside it. `n` is in scope only in predictions, not in code.
@@ -224,7 +224,8 @@ What it stands for:
 `E` is checked as an FX-26 expression of type `int` with expected effect
 `pure`, in the standard environment plus the names in scope. A negative
 value counts as 0. That rule is the brief's "over constants and those
-names" with nothing added. A user global is unreachable, because calling
+names" with nothing added. It is checked as its top-level form is, just
+before it, and is not macro-expanded (`CLAUDE_CHOICES.md` 276-279). A user global is unreachable, because calling
 it has `(read (globals f))`. A procedure that may not end is too, because
 `spin` is not `pure`. The refusal uses the checker's usual wording:
 

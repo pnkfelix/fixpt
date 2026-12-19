@@ -12457,7 +12457,7 @@ Not done: the finer split kayak raised, the argument and closure registers
 in the core. It would split the `registers` clause, a change to the
 convention's text; a later decision of its own.
 
-## 366. Cost predictions: assumptions about input sizes, stated and checked (the user's, 2026-12-19) — Designing
+## 366. Cost predictions: assumptions about input sizes, stated and checked (the user's, 2026-12-19) — Building
 
 Code written when its inputs were small assumes things about their size
 that it never says (a linear scan inside a loop), and we find out from
@@ -12484,14 +12484,14 @@ as continuation marks (its §2.7, §4.6, Q12); and the feature is named
 *cost predictions*, cost kept abstract: a count standing for it, no
 units. The rest of its §9 taken as recommended (`CLAUDE_CHOICES.md`).
 
-**Step 1, done in the Rust front end (2026-12-19).** `crate::predict`
-takes each prediction out of the syntax as it is read, before macros
-are expanded, and keeps it on the checker with where it was written;
-the refusals are said as read. Every machine runs a program with them,
-since the front end written in FX-26 is handed the forms the Rust reader
-read. Left of step 1: the reader written in FX-26 takes them where it
-reads a text itself (its comparison with the Rust front end,
-`tests/checker.rs`, and the compile paths given a text), and then
-`predict/` joins the directories that comparison lists.
+Steps 1 and 2 are done in the Rust front end (`DONE.md` §366). Left of
+them:
 
-Next: step 2, each `E` checked `pure` and `int` over the names in scope.
+- The front end written in FX-26 takes predictions, and checks their
+  bounds, where it reads a text itself (its comparison with the Rust
+  front end, `tests/checker.rs`, and the compile paths given a text);
+  then `predict/` joins the directories that comparison lists.
+- Predictions shown in `,help` and `--reps`, once both front ends have
+  them (`CLAUDE_CHOICES.md` 280).
+
+Next: step 3, the lint and strict modes.
