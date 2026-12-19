@@ -18,7 +18,7 @@
 (import reader-types lst dotted vec (type syn))
 (import parser-module syn-symbol? syn-symbol len (type syns-a))
 (import types-module split show-syn syn-keyword? syn-nil? reserved? s-pair s-import s-export s-nil
-        s-literal s-mark (type sty fails))
+        s-literal s-mark s-bvar s-dvar (type sty fails))
 (import macros-module macro?)
 (define worlds-module (with align-module worlds-module))
 (import worlds-module w-pending spaced (type families said-params pending group groups))
@@ -632,6 +632,10 @@
       (cond
         ((not (el-ok?)) (t-var ""))
         (own (no! "a part repeated whose worlds are an element's own: not yet"))
+        ;; A list that binds made of one the signature says binds nothing.
+        ((and (= (length ws) 3) (not chain))
+         (no! (string-append "a list by ellipsis that binds, made of one whose signature binds "
+                             "nothing: not yet")))
         (else (loop-made name rest f ws gws g n chain at tws built gms end
                          (tuple poly ps (extract made 2))))))))
 ;; The loop: at the end, `rest`, at the worlds where the group's binders end, made those of the
@@ -767,6 +771,9 @@
       (s-nil () (tuple (syn-nil? s) nil))
       (s-literal (w) (tuple (and (syn-symbol? s) (symbol=? (syn-symbol s) w)) nil))
       (s-mark (w k) (tuple (and (syn-symbol? s) (symbol=? (syn-symbol s) w)) nil))
+      ;; A binder is a name: `(x T)` is no untyped parameter.
+      (s-bvar () (tuple (syn-symbol? s) (list s)))
+      (s-dvar () (tuple (syn-symbol? s) (list s)))
       (else y (tuple #t (list s))))))
 ;; Entry `e`'s parameters' and result's types, its worlds made new; and those worlds.
 (define instance (->* (entry) (tupleof (listof ty acyclic) ty strs))

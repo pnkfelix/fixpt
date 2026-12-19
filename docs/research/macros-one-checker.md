@@ -606,3 +606,17 @@ them, and its `lambda`'s parameters were refused.
 FX-26 accepts, none refused that Herman accepts, 100 not elaborated.
 Largest gaps now: a template's own binders not names (12) and own
 description binders (10), both `define-data`'s among them.
+
+**A binder is a name** (the user's "Go ahead", 2026-12-19). The elaborator
+takes the first of a form's or family's signatures that a part's structure
+fits; a binder fitted anything, so a typed parameter, `((a int))`, was
+taken as the untyped `lambda`'s, the list `(a int)` its binder, and said
+"a template's own binder not a name". A binder now fits a name alone.
+Behind it were 12 macros: 6 now agree (3 of them refused, as Herman
+refuses them); the rest show their own reasons (a template's own binder
+under an ellipsis, or bound twice; `with`). One, `define-data` of a
+family, would be refused where Herman accepts it: a list that binds, each
+element in the scope of those before it (`define-type`'s parameters),
+made of one whose signature binds nothing, whose binders' worlds cannot
+chain. It is said not yet. **Measured**: 206 agree, the same 16, none
+refused that Herman accepts, 94 not elaborated.

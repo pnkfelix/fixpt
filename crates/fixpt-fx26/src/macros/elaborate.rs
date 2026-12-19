@@ -754,6 +754,12 @@ impl Elab<'_, '_> {
         let one_arm = (poly, arm_params, body);
         self.params = saved.0.clone();
         self.groups = saved.1.clone();
+        // A list that binds, each element in the scope of those before it,
+        // made of one the signature says binds nothing: its binders' worlds
+        // do not chain.
+        if ws.len() == 3 && !chain {
+            return Err("a list by ellipsis that binds, made of one whose signature binds nothing: not yet".into());
+        }
         // At the end, `rest`, at the worlds where the group's binders end;
         // made those of the loop, by the eliminator's word that they are one.
         let end_arm = if chain {
@@ -875,6 +881,8 @@ impl Elab<'_, '_> {
             STy::Import(t, _) | STy::Export(t, _) => self.fits(t, s, parts),
             STy::Nil => s.is_nil(),
             STy::Literal(w) | STy::Mark(w, _) => s.sym() == Some(*w),
+            // A binder is a name: `(x T)` is no untyped parameter.
+            STy::Bvar | STy::Dvar if s.sym().is_none() => false,
             _ => {
                 parts.push(s);
                 true

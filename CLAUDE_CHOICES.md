@@ -1636,3 +1636,12 @@ Decided without asking:
     the expansion has it. The move is deferred (`Term::Moved`, `t-moved`)
     and a description proposes no world; a world left open at a move is
     settled, after all else, to its other side's, so a list is moved once.
+264. **A binder leaf of a signature fits a name alone** in the elaborator's
+    structural match (`fits`), so `((a int))` is the typed `lambda`
+    parameter's member, not the untyped one's with `(a int)` its binder.
+265. **A loop that builds a list that binds (a family of three worlds) from
+    a group whose family binds nothing is not elaborated** ("a list by
+    ellipsis that binds, made of one whose signature binds nothing"): its
+    binders' worlds cannot chain. Checked after the element is elaborated,
+    so a more particular reason (an own binder under an ellipsis) is said
+    first.
