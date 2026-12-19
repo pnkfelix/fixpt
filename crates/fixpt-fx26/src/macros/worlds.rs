@@ -200,6 +200,20 @@ pub(crate) struct Said {
     /// Its binders bound nowhere a part is, whose worlds the signature does
     /// not say: a world of its own after the part's, here.
     pub(crate) loose: Vec<String>,
+    /// Its groups, each a parameter, `%gN`, and its elements' pattern.
+    pub(crate) groups: Vec<(String, String)>,
+}
+
+/// A list by ellipsis in a clause's pattern, under no other (step 2b, the
+/// user's "Okay", 2026-12-18): one value of the signature's family there,
+/// a parameter of its own, whose elements' parts are the variables under
+/// it. Its type, the environment it is in, those variables, and its
+/// element's pattern.
+pub(crate) struct Group {
+    pub(crate) core: std::rc::Rc<STy>,
+    pub(crate) env: Vec<Level>,
+    pub(crate) vars: Vec<Sym>,
+    pub(crate) elem: crate::heap_syn::Syn,
 }
 
 impl Said {
@@ -211,6 +225,9 @@ impl Said {
         for (k, (f, _)) in self.families.iter().enumerate() {
             out.push_str(&format!(" shape{k} = {f}"));
         }
+        for (g, e) in &self.groups {
+            out.push_str(&format!(" {g} = {e} ..."));
+        }
         out
     }
 }
@@ -221,13 +238,13 @@ impl Said {
 /// bindings: inits code of the first, binders from the second); or, where
 /// its parts are in the scope of what it exports (`lambda`'s formals), from
 /// that one. Its type, and the families its parts are of, itself first.
-pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, family: &STy, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<Said, String> {
+pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[Group], family: &STy, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<Said, String> {
     let made = Made::Part(exports(family));
     let mut families = vec![(sty_text(family, interner), family.clone())];
-    match worlds_with(order, pvars, made, declared, root, &mut families, true, interner) {
+    match worlds_with(order, pvars, groups, made, declared, root, &mut families, true, interner) {
         Err(e) if e.contains("bound at two places") => {
             families.truncate(1);
-            worlds_with(order, pvars, made, declared, root, &mut families, false, interner)
+            worlds_with(order, pvars, groups, made, declared, root, &mut families, false, interner)
         }
         r => r,
     }
@@ -239,7 +256,7 @@ pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, family: 
 /// `families`' on, and, if `separate`, what is exported chained from a
 /// world of its own.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, families: &mut Vec<(String, STy)>, separate: bool, interner: &Interner) -> Result<Said, String> {
+pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[Group], made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, families: &mut Vec<(String, STy)>, separate: bool, interner: &Interner) -> Result<Said, String> {
     // What a use of a macro of definitions defines, its signature says: the
     // world after it is its result's, made first. Or, where the pattern is
     // one part whose shape exports (a `begin`'s definitions), what it does.
@@ -262,14 +279,19 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made
     let after = ws.steps(start, exported, interner)?;
     // Every declared environment's world next, so that each binder's edge
     // is known before its own type is written.
+    // A variable under an ellipsis is a part of its group's elements, its
+    // world the group's family's, not the clause's.
     let mut at: Vec<usize> = Vec::new();
     for s in order {
-        at.push(ws.of(&pvars[s].declared, interner)?);
+        at.push(if pvars[s].depth > 0 { 0 } else { ws.of(&pvars[s].declared, interner)? });
     }
     let mut params = Vec::new();
     let mut loose = Vec::new();
     for (s, &w) in order.iter().zip(&at) {
         let info = &pvars[s];
+        if info.depth > 0 {
+            continue;
+        }
         if info.hole.is_some() {
             return Err(format!("`{}` is a typed hole: not yet", interner.name(*s)));
         }
@@ -335,6 +357,49 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made
         let t = (gathered..info.depth).fold(t, |t, _| format!("(list-of {t})"));
         params.push((interner.name(*s).to_string(), t));
     }
+    // Each group: its family at the world it is in; and, if it exports,
+    // the worlds its binders take that one to, one after another (or, none
+    // in scope of a part, a world of its own after it).
+    let mut shown = Vec::new();
+    for (i, g) in groups.iter().enumerate() {
+        let name = format!("%g{i}");
+        let here = ws.of(&g.env, interner)?;
+        let text = sty_text(&g.core, interner);
+        let k = match families.iter().position(|f| f.0 == text) {
+            Some(k) => k,
+            None => {
+                families.push((text, (*g.core).clone()));
+                families.len() - 1
+            }
+        };
+        let t = if exports(&g.core) {
+            let mut edges: Vec<(usize, usize)> = g.vars.iter().filter_map(|v| ws.bound.get(v).copied()).collect();
+            edges.sort_unstable();
+            edges.dedup();
+            let (from, to) = match edges.first() {
+                None => {
+                    let Some(v) = g.vars.first() else { return Err(format!("`{name}` exports, and has no parts: not yet")) };
+                    loose.push(name.clone());
+                    (here, ws.step(here, *v, interner)?)
+                }
+                Some(&(from, _)) => {
+                    let mut to = from;
+                    for _ in 0..edges.len() {
+                        match edges.iter().find(|(f, _)| *f == to) {
+                            Some(&(_, t)) => to = t,
+                            None => return Err(format!("`{name}`'s binders are not one after another")),
+                        }
+                    }
+                    (from, to)
+                }
+            };
+            format!("(shape{k} {} {} {})", ws.name(here), ws.name(from), ws.name(to))
+        } else {
+            format!("(shape{k} {})", ws.name(here))
+        };
+        params.push((name.clone(), t));
+        shown.push((name, super::elaborate::shown(g.elem, interner)));
+    }
     let result = match made {
         Made::Expr => "(code w0)".to_string(),
         Made::Defn => format!("(form w0 {})", ws.name(after)),
@@ -343,7 +408,7 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, made: Made
         Made::Part(false) => "(shape0 w0)".to_string(),
     };
     let open = matches!(made, Made::Defn) && after == 0;
-    Ok(Said { worlds: ws.all(), params, result, families: families.clone(), open, loose })
+    Ok(Said { worlds: ws.all(), params, result, families: families.clone(), open, loose, groups: shown })
 }
 
 /// What a constructor of the library builds (step 2b): a kernel form, a
@@ -481,6 +546,10 @@ pub(crate) fn library(entries: &[Entry], families: &[(String, STy)], interner: &
         let ws: String = (0..k).map(|i| format!(" (w{i} type)")).collect();
         out.push_str(&format!("(define-generative (m-{n}{ws}) {over} #:seal up-m-{n} #:unseal down-m-{n})\n"));
     }
+    // Worlds said equal, by an eliminator alone, where the datum shows it;
+    // and a name the expansion is made of, taken apart.
+    out.push_str("(define-generative (m-same (a type) (b type)) unit #:seal up-m-same #:unseal down-m-same)\n");
+    out.push_str("(define* m-symbol (subr pure (datum) symbol) (lambda (x) (if (symbol? x) x '|?|)))\n");
     for (i, t) in texts.iter().enumerate() {
         let f = &families.iter().find(|(x, _)| x == *t).expect("found").1;
         let ws = if exports(f) { " (h type) (a type) (b type)" } else { " (h type)" };
@@ -522,5 +591,132 @@ pub(crate) fn library(entries: &[Entry], families: &[(String, STy)], interner: &
     for d in defs {
         out.push_str(&d);
     }
+    for t in &texts {
+        let members: Vec<&Entry> = {
+            let mut ms: Vec<(usize, &Entry)> = entries.iter().filter_map(|e| match &e.built {
+                Built::Member(f, j) if f == *t => Some((*j, e)),
+                _ => None,
+            }).collect();
+            ms.sort_by_key(|(j, _)| *j);
+            ms.into_iter().map(|(_, e)| e).collect()
+        };
+        let f = &families.iter().find(|(x, _)| x == *t).expect("found").1;
+        out.push_str(&family_tools(&fam(t), exports(f), &members, &fam, interner));
+    }
     (out, not)
+}
+
+/// Type `t` with each world renamed by `m`.
+fn renamed(t: &Tree, m: &dyn Fn(&str) -> String) -> Tree {
+    match t {
+        Tree::Word(w) => Tree::Word(m(w)),
+        Tree::List(items) => Tree::List(items.iter().enumerate().map(|(i, x)| if i == 0 { match x {
+            Tree::Word(w) => Tree::Word(w.clone()),
+            x => renamed(x, m),
+        } } else { renamed(x, m) }).collect()),
+    }
+}
+
+/// Where each part of signature `sig` is in the datum at `at`, in order
+/// (`built`'s), and what tells the datum is of it: its pairs, `()`, words
+/// and binders where they are.
+fn taken_apart(sig: &STy, at: &str, parts: &mut Vec<String>, tests: &mut Vec<String>, interner: &Interner) {
+    match sig {
+        STy::Pair(a, d) => {
+            tests.push(format!("(pair? {at})"));
+            taken_apart(a, &format!("(car {at})"), parts, tests, interner);
+            taken_apart(d, &format!("(cdr {at})"), parts, tests, interner);
+        }
+        STy::Import(s, _) | STy::Export(s, _) => taken_apart(s, at, parts, tests, interner),
+        STy::Nil => tests.push(format!("(null? {at})")),
+        STy::Literal(w) => tests.push(format!("(eq? {at} '{})", interner.name(*w))),
+        _ => {
+            if matches!(sig, STy::Bvar | STy::Dvar) {
+                tests.push(format!("(symbol? {at})"));
+            }
+            parts.push(at.to_string());
+        }
+    }
+}
+
+/// Family `name`'s cast and eliminator (ellipses, step 2b), its members
+/// `members` in order. The cast: a value of the family at worlds said
+/// equal (`m-same`) is one at the others. The eliminator: a value taken
+/// apart by which member it is, each member's arm given its parts and,
+/// where the member's own type repeats a world, that the value's worlds
+/// there are one (no refinement in FX-26: said by the library, which
+/// alone sees the datum); a world of the member's own a world of the
+/// arm's (rank 2).
+fn family_tools(name: &str, three: bool, members: &[&Entry], fam: &dyn Fn(&str) -> String, interner: &Interner) -> String {
+    let n = if three { 3 } else { 1 };
+    let s: Vec<String> = (0..n).map(|k| format!("s{k}")).collect();
+    let t: Vec<String> = (0..n).map(|k| format!("t{k}")).collect();
+    let binders = |xs: &[String]| xs.iter().map(|x| format!("({x} type)")).collect::<Vec<_>>().join(" ");
+    let mut out = String::new();
+    let sames: Vec<String> = s.iter().zip(&t).map(|(a, b)| format!("(m-same {a} {b})")).collect();
+    let qs: Vec<String> = (0..n).map(|k| format!("q{k}")).collect();
+    out.push_str(&format!(
+        "(define* {name}-cast (poly ({} {}) (subr pure ({} ({name} {})) ({name} {})))\n  (plambda ({0} {1}) (lambda ({} v) ((proj up-{name} {4}) ((proj down-{name} {3}) v)))))\n",
+        binders(&s), binders(&t), sames.join(" "), s.join(" "), t.join(" "), qs.join(" ")
+    ));
+    let mut arms = Vec::new();
+    let mut calls = Vec::new();
+    for e in members {
+        let Tree::List(r) = tree(&e.said.result) else { return out };
+        let mut sigma: Vec<(String, String)> = Vec::new();
+        let mut same = Vec::new();
+        for (k, w) in r[1..].iter().enumerate() {
+            let Tree::Word(w) = w else { return out };
+            match sigma.iter().find(|(x, _)| x == w) {
+                Some((_, to)) => same.push((s[k].clone(), to.clone())),
+                None => sigma.push((w.clone(), s[k].clone())),
+            }
+        }
+        let xs: Vec<(String, String)> = e.said.worlds.iter().filter(|w| !sigma.iter().any(|(x, _)| x == *w)).enumerate().map(|(i, w)| (w.clone(), format!("x{i}"))).collect();
+        let named = |w: &str, inst: bool| -> String {
+            if let Some((_, to)) = sigma.iter().find(|(x, _)| x == w) {
+                return to.clone();
+            }
+            match xs.iter().find(|(x, _)| x == w) {
+                Some(_) if inst => s[0].clone(),
+                Some((_, to)) => to.clone(),
+                None => w.to_string(),
+            }
+        };
+        let mut params: Vec<String> = same.iter().map(|(a, b)| format!("(m-same {a} {b})")).collect();
+        let mut args: Vec<String> = same.iter().map(|(a, b)| format!("((proj up-m-same {a} {b}) #u)")).collect();
+        let (mut parts, mut tests) = (Vec::new(), Vec::new());
+        taken_apart(&e.sig, "d", &mut parts, &mut tests, interner);
+        for ((_, ty), at) in e.said.params.iter().zip(&parts) {
+            let arm_ty = renamed(&tree(ty), &|w| named(w, false));
+            let Ok(lib) = lib_type(&arm_ty, &e.said.families, fam) else { return out };
+            params.push(lib);
+            let inst = lib_type(&renamed(&tree(ty), &|w| named(w, true)), &e.said.families, fam).unwrap_or_default();
+            args.push(if inst == "datum" {
+                at.clone()
+            } else if inst == "unit" {
+                "#u".into()
+            } else {
+                let inner = inst.trim_start_matches('(').trim_end_matches(')');
+                let (h, ws) = inner.split_once(' ').unwrap_or((inner, ""));
+                let over = if matches!(h, "m-binder" | "m-dbinder") { format!("(m-symbol {at})") } else { at.clone() };
+                format!("((proj up-{h} {ws}) {over})")
+            });
+        }
+        let sub = format!("(subr e ({}) t)", params.join(" "));
+        let xnames: Vec<String> = xs.iter().map(|(_, x)| x.clone()).collect();
+        arms.push(if xs.is_empty() { sub } else { format!("(poly ({}) {sub})", binders(&xnames)) });
+        let a = format!("a{}", calls.len());
+        let f = if xs.is_empty() { a } else { format!("(proj {a} {})", vec![s[0].clone(); xs.len()].join(" ")) };
+        let test = if tests.is_empty() { "#t".to_string() } else { format!("(and {})", tests.join(" ")) };
+        calls.push((test, format!("({f}{}{})", if args.is_empty() { "" } else { " " }, args.join(" "))));
+    }
+    let Some((_, last)) = calls.last().cloned() else { return out };
+    let body = calls[..calls.len() - 1].iter().rev().fold(last, |acc, (test, call)| format!("(if {test} {call} {acc})"));
+    let anames: Vec<String> = (0..arms.len()).map(|i| format!("a{i}")).collect();
+    out.push_str(&format!(
+        "(define* {name}-case\n  (poly ({} (t type) (e effect)) (subr e (({name} {}) {}) t))\n  (plambda ({0} (t type) (e effect))\n    (lambda (v {}) (let ((d ((proj down-{name} {1}) v))) {body}))))\n",
+        binders(&s), s.join(" "), arms.join(" "), anames.join(" ")
+    ));
+    out
 }

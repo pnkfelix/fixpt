@@ -431,3 +431,59 @@ none refused that Herman accepts, 168 not elaborated. Not yet: a part not
 code under an own binder (3; families need weakenings of their own), an
 own binder in what a use defines (a defining macro's hidden name), a
 description's own binders, an own binder bound twice.
+
+## Step 2b: ellipses
+
+The user's "Okay", 2026-12-18, after discussing groups against a
+parameter per variable, and how variables at several levels of one
+ellipsis, and nested ellipses, fit.
+
+**A pattern's list by ellipsis is one group**: a parameter of its own,
+`%gN`, one value of the signature's family at that place (`let`'s
+bindings, `m-fam5`), whose elements' parts are the variables under it.
+Variables at several levels of one ellipsis (`rows3`'s
+`((g (r c ...) ...) ...)`) are one group whose member holds an inner
+group, as the pattern nests. Within one list by ellipsis, the lengths
+match by construction. With a parameter per variable they would be
+matched only by the matcher, and walked with `car` and `cdr`.
+
+**A template's `T ...` is a loop over the group** the variables in `T`
+are of. It is a local recursive function, rank 2 in where along the
+group's binders it is, as `hygiene-my-let.fx` was:
+- it takes the group apart with the family's eliminator,
+  `m-famK-case`, generated with the library: an arm per member, a member's
+  own world a world of the arm's;
+- it builds the family wanted with `T` and what the rest of the group
+  makes (the recursion);
+- at the end, what follows the ellipsis is placed at the worlds where the
+  group's binders end. The eliminator's `(m-same b a)` says those worlds
+  are the loop's, and `m-famK-cast` makes it so. FX-26 has no refinement,
+  so a match cannot teach it `a` is `b`. A Leibniz equality,
+  `∀f. f b → f a`, can be a parameter's type, but no library code could
+  build one without a cast.
+
+Inner groups are walked by loops nested in the outer loop's arm, so each
+level's worlds are bound where it is. A template that writes a group's
+elements as the pattern has them, of its family (`my-let`'s
+`(let ((x e) ...) body)`), passes the group whole.
+
+By hand first, then elaborated (`macros_both.rs`'s
+`an_ellipsis_elaborated_checks_and_runs`):
+- `((lambda (x ...) body) e ...)` from `((x e) ...)` checks with both
+  checkers;
+- it runs to `(%app (lambda (a b) (+ a b)) 1 2)`;
+- the same as a `let*` is refused, each init placed after the binders
+  before it, as Herman refuses it.
+
+**Measured**: 137 macros agree (128 before), 21 that Herman refuses and
+FX-26 accepts (the one new, `ellipsis-affine`, is `many`, problem 4), none
+refused that Herman accepts, 158 not elaborated. The largest gap is now
+groups of shapes the kernel has not (46): families of the macros' own
+shapes, keyed by their graphs, are next. Not yet besides:
+- a zip of two of the pattern's lists (Fixpt checks their lengths at
+  expansion; typed, an eliminator over two groups with an arm that
+  refuses);
+- a template's own binder under an ellipsis (one in each repetition);
+- an ellipsis inside a part written as it is;
+- flattening, `x ... ...`, which needs a loop to take the rest it builds
+  before.

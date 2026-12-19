@@ -214,3 +214,45 @@ fn both_expanders_write_the_library_alike() {
         other => panic!("the library does not check: {other:?}"),
     }
 }
+
+/// Ellipses, step 2b (the user's "Okay", 2026-12-18): a pattern's list by
+/// ellipsis one group, a value of the signature's family there, and a
+/// template's `T ...` a loop over it, rank 2 in where along the group's
+/// binders it is. Elaborated, it checks with both checkers beside the
+/// library, and runs to what the transcriber makes. A template that places
+/// each init after the binders before it (`let*` for a `let`) is refused,
+/// as Herman's checker refuses it.
+#[test]
+fn an_ellipsis_elaborated_checks_and_runs() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let elaborated = |s: &mut Fx26Session, template: &str| -> String {
+        let text = format!(
+            "(define-syntax apply-let (macro (_ ((x @ bvar e @ expr) ...) body @ expr) expr (bind (x ...) in body))\n  (syntax-rules ((_ ((x e) ...) body) {template})))"
+        );
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        said.into_iter().find_map(|x| x.strip_prefix("elaborated: `apply-let`: ").map(str::to_string)).expect("said")
+    };
+    let good = elaborated(&mut s, "((lambda (x ...) body) e ...)");
+    assert!(good.contains("letrec"), "{good}");
+    // The group's family, as the library names it.
+    let at = good.find("(m-fam").expect("a family");
+    let fam: String = good[at + 1..].chars().take_while(|c| *c != ' ').collect();
+    let program = format!("{lib}{good}");
+    match compare::both_checkers(&mut s, &program) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("does not check: {other:?}\n{good}"),
+    }
+    let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit bool) ((proj up-m-code bool) '(+ a b)) ((proj up-{fam} unit unit bool) '((a 1) (b 2)))))\n");
+    assert_eq!(s.run_program(&used).expect("runs"), Ok("(%app (lambda (a b) (+ a b)) 1 2)".to_string()));
+    let bad = elaborated(&mut s, "(let* ((x e) ...) body)");
+    match compare::both_checkers(&mut s, &format!("{lib}{bad}")) {
+        Ok((Err(_), Err(_))) => {}
+        other => panic!("not refused: {other:?}\n{bad}"),
+    }
+}

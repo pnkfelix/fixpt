@@ -7,7 +7,8 @@
 ;;; (`templates-module`'s names the parser takes), so that the parser's instances are one.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
-(define templates-module ((proj (load-module "fx26:macros-templates.fx") rs re rm rc rp)))
+(define terms-module ((proj (load-module "fx26:macros-elaborate-terms.fx") rs re rm rc rp)))
+(define templates-module (with terms-module templates-module))
 (define macros-module (with templates-module macros-module))
 (define files-module (with macros-module files-module))
 (define align-module (with files-module align-module))
@@ -15,16 +16,18 @@
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
 (import reader-types lst dotted vec (type syn))
-(import parser-module syn-symbol? syn-symbol (type syns-a))
+(import parser-module syn-symbol? syn-symbol len (type syns-a))
 (import types-module split show-syn syn-keyword? syn-nil? reserved? s-pair s-import s-export s-nil
         s-literal (type sty fails))
 (import macros-module macro?)
 (define worlds-module (with align-module worlds-module))
-(import worlds-module w-pending spaced (type families said-params pending))
+(import worlds-module w-pending spaced (type families said-params pending group groups))
 (import templates-module kernel-library kernel-entries lib-texts fam-name words-of inner
         shape-number lib-type head-of nth-family count-families (type entry))
 (define kernel-worlds (with templates-module kernel-worlds))
-(define-type strs (listof string acyclic))
+(import terms-module fresh! var? world-found unify! unify-all! type-world ty-of sort-ty? lib-ty
+        type-worlds t-var t-quote t-app t-fresh t-loop t-case t-cast el-binds el-count el-open
+        rendered str-in? el-result-lib el-eff bound-to (type ty term terms strs))
 
 ;; The parser's check of macro `n`'s templates (`macros-templates.fx`'s), each of its clauses
 ;; waiting first said elaborated.
@@ -66,126 +69,6 @@
 (define library-made (ref bool rs) (new #f))
 (define library-ready! (->* () unit)
   (lambda () (if (get library-made) #u (begin (kernel-library) (set library-made #t)))))
-
-;;; ------------------------------------------------------------ types and worlds
-
-;; A world: one of the clause's, `wN`, or one proposed, `?N`, bound in `el-binds` once proposed.
-(define el-binds (ref (listof (tupleof string string) acyclic) rs) (new nil))
-(define el-count (ref int rs) (new 0))
-(define fresh! (->* () string)
-  (lambda ()
-    (let ((k (get el-count))) (begin (set el-count (+ k 1)) (string-append "?" (int->string k))))))
-(define var? (->* (string) bool) (lambda (w) (char=? (string-ref w 0) #\?)))
-(define bound-to (->* (string (listof (tupleof string string) acyclic)) strs)
-  (lambda (w bs)
-    (cond ((null? bs) nil)
-          ((string=? w (extract (car bs) 1)) (list (extract (car bs) 2)))
-          (else (bound-to w (cdr bs))))))
-(define world-found (->* (string) string)
-  (lambda (w)
-    (if (var? w)
-        (let ((b (bound-to w (get el-binds)))) (if (null? b) w (world-found (car b))))
-        w)))
-;; Worlds `a` and `b` one, if they may be; else left as they are.
-(define unify! (->* (string string) unit)
-  (lambda (a b)
-    (let ((x (world-found a)) (y (world-found b)))
-      (cond ((var? x) (if (string=? x y) #u (set el-binds (cons (tuple x y) (get el-binds)))))
-            ((var? y) (set el-binds (cons (tuple y x) (get el-binds))))
-            (else #u)))))
-(define unify-all! (->* (strs strs) unit)
-  (lambda (a b)
-    (if (or (null? a) (null? b)) #u (begin (unify! (car a) (car b)) (unify-all! (cdr a) (cdr b))))))
-;; A world of the clause's type: one proposed and left open is a world of its own, `vN`.
-(define type-world (->* (string) string)
-  (lambda (w)
-    (let ((f (world-found w)))
-      (if (var? f) (string-append "v" (substring f 1 (string-length f))) f))))
-
-;; A type of the library, read from a translation's text: 0 a sort (`code`, `binder`, …), its
-;; name; 1 a family, its shape's text; each with its worlds; 2 a datum; 3 another, its text.
-(define-type ty (tupleof int string strs))
-(define sort-word? (->* (string) bool)
-  (lambda (h)
-    (or (string=? h "code") (string=? h "lambda-code") (string=? h "ident") (string=? h "desc")
-        (string=? h "binder") (string=? h "dbinder") (string=? h "form"))))
-(define nested? (->* (strs) bool)
-  (lambda (ws)
-    (and (not (null? ws))
-         (or (has-paren? (car ws) 0) (nested? (cdr ws))))))
-(define has-paren? (->* (string int) bool)
-  (lambda (w i)
-    (and (< i (string-length w))
-         (or (char=? (string-ref w i) #\() (char=? (string-ref w i) #\)) (has-paren? w (+ i 1))))))
-;; Type text `t` read, its `shapeK`s of `fs`, its worlds as written.
-(define ty-of (->* (string families) ty)
-  (lambda (t fs)
-    (if (not (char=? (string-ref t 0) #\())
-        (if (or (string=? t "label") (string=? t "kind") (string=? t "datum"))
-            (tuple 2 "" nil)
-            (tuple 3 t nil))
-        (let* ((ws (words-of (inner t))) (h (car ws)) (k (shape-number h)))
-          (cond ((nested? (cdr ws)) (tuple 3 t nil))
-                ((>= k 0) (if (< k (count-families fs))
-                              (tuple 1 (extract (nth-family fs k) 1) (cdr ws))
-                              (tuple 3 t nil)))
-                ((sort-word? h) (tuple 0 h (cdr ws)))
-                (else (tuple 3 t nil)))))))
-(define sort-ty? (->* (ty string) bool)
-  (lambda (t h) (and (= (extract t 1) 0) (string=? (extract t 2) h))))
-;; Type `t` as the library writes it, its worlds as proposed.
-(define lib-ty (->* (ty) string)
-  (lambda (t)
-    (cond ((= (extract t 1) 0)
-           (string-append "(m-" (extract t 2) " " (spaced (type-worlds (extract t 3))) ")"))
-          ((= (extract t 1) 1)
-           (string-append "(" (fam-name (extract t 2)) " " (spaced (type-worlds (extract t 3)))
-                          ")"))
-          ((= (extract t 1) 2) "datum")
-          (else (extract t 2)))))
-(define type-worlds (->* (strs) strs)
-  (lambda (ws) (if (null? ws) nil (cons (type-world (car ws)) (type-worlds (cdr ws))))))
-
-;;; ------------------------------------------------------------ terms
-
-;; A term: a parameter, a quoted datum, or a constructor applied to its worlds and arguments.
-;; Or an own binder made: its name, the world it is from, and its own world, around what is in
-;; its scope.
-(define-datatype term
-  (t-var string) (t-quote string) (t-app string strs (listof term acyclic))
-  (t-fresh string string string term))
-(define-type terms (listof term acyclic))
-;; Term `t` written, its worlds as proposed; each left open onto `el-open`.
-(define el-open (ref strs rs) (new nil))
-(define rendered (->* (term) string)
-  (lambda (t)
-    (tagcase t
-      (t-var (n) n)
-      (t-quote (d) (string-append "'" d))
-      (t-fresh (n from own inner)
-        (let* ((f (type-world from)) (u (opened! (list f))) (i (rendered inner)))
-          (string-append "((proj m-fresh " f " " (get el-result-lib) ") (plambda ((" own " type)) "
-                         "(lambda ((" n " (m-own " f " " own "))) " i ")))")))
-      (t-app (c ws args)
-        (let* ((tw (type-worlds ws))
-               (u (opened! tw))
-               (f (if (null? tw) c (string-append "(proj " c " " (spaced tw) ")")))
-               (as (rendered-each args)))
-          (string-append "(" f (if (null? as) "" " ") (spaced as) ")"))))))
-(define rendered-each (->* (terms) strs)
-  (lambda (ts)
-    (if (null? ts) nil (let ((x (rendered (car ts)))) (cons x (rendered-each (cdr ts)))))))
-(define opened! (->* (strs) unit)
-  (lambda (ws)
-    (if (null? ws)
-        #u
-        (begin
-          (if (and (char=? (string-ref (car ws) 0) #\v) (not (str-in? (car ws) (get el-open))))
-              (set el-open (append (get el-open) (list (car ws))))
-              #u)
-          (opened! (cdr ws))))))
-(define str-in? (->* (string strs) bool)
-  (lambda (x xs) (and (not (null? xs)) (or (string=? x (car xs)) (str-in? x (cdr xs))))))
 
 ;;; ------------------------------------------------------------ the library, indexed
 
@@ -234,9 +117,16 @@
 (define el-own-names (ref strs rs) (new nil))
 (define el-own (ref (listof (tupleof string string string) acyclic) rs) (new nil))
 (define el-finding (ref bool rs) (new #f))
-(define el-result-lib (ref string rs) (new ""))
 (define el-not-yet (ref string rs) (new ""))
 (define el-ok? (->* () bool) (lambda () (string=? (get el-why) "")))
+;; The groups in scope, innermost last, each its parameter's name, its type, its elements' pattern
+;; and the pattern variables they have; how many loops are made; the effect of a clause with any;
+;; and how many loops are around what is elaborated.
+(define-type scope (tupleof string ty syn strs))
+(define-type scopes (listof scope acyclic))
+(define el-groups (ref scopes rs) (new nil))
+(define el-loops (ref int rs) (new 0))
+(define el-depth (ref int rs) (new 0))
 (define no! (->* (string) term)
   (lambda (why) (begin (if (el-ok?) (set el-why why) #u) (t-var ""))))
 (define param-of (->* (string (listof (tupleof string ty) acyclic)) (listof ty acyclic))
@@ -264,6 +154,9 @@
       (cond ((not (el-ok?)) (t-var ""))
             ((and (not (null? name)) (string=? (car name) "...")) (no! "an ellipsis: not yet"))
             ((not (null? p)) (param (car name) (car p) want))
+            ((and (not (null? name)) (group-var? (car name) (get el-groups)))
+             (no! (string-append "`" (car name) "`, a part of a list by ellipsis, placed under "
+                                 "fewer ellipses than the pattern has it: not yet")))
             ((and (not (null? name)) (sort-ty? want "binder"))
              (own-bound (car name) (extract want 3)))
             ((and (not (null? name)) (str-in? (car name) (get el-own-names)) (sort-ty? want "code"))
@@ -274,6 +167,9 @@
 (define own-bound (->* (string strs) term)
   (lambda (n ws)
     (cond
+      ;; One in each repetition, each its own world.
+      ((> (get el-depth) 0)
+       (no! (string-append "a template's own binder, `" n "`, under an ellipsis: not yet")))
       ((get el-finding)
        (begin (if (str-in? n (get el-own-names))
                   #u
@@ -337,6 +233,10 @@
         ((sort-ty? want "form") (form s ws))
         ((and (sort-ty? want "desc") (not (null? (head-name s))) (el-macro? (car (head-name s))))
          (no! (string-append "a use of a macro, `" (car (head-name s)) "`: not yet")))
+        ;; Written as it is, an ellipsis in it is the transcriber's.
+        ((and (sort-ty? want "desc") (has-dots? s))
+         (no! "an ellipsis in a part written as it is: not yet"))
+        ((and (= k 2) (has-dots? s)) (no! "an ellipsis in a part written as it is: not yet"))
         ((sort-ty? want "desc")
          (cond ((syn-symbol? s)
                 (t-app "m-free-desc" (list (car ws)) (list (t-quote (show-syn s)))))
@@ -380,10 +280,22 @@
                #u)
            (unify-all! ws vs) (t-var n)))
         (else (t-var n))))))
+(define has-dots? (->* (syn) bool)
+  (lambda (s) (str-in? "..." (names-in s nil))))
+;; The names in syntax `s`, in order, onto `out`'s end.
+(define names-in (->* (syn strs) strs)
+  (lambda (s out)
+    (if (syn-symbol? s)
+        (append out (list (symbol->string (syn-symbol s))))
+        (let ((p (split s))) (if (null? p) out (names-in (car (cdr p)) (names-in (car p) out)))))))
+(define group-var? (->* (string scopes) bool)
+  (lambda (n gs)
+    (and (not (null? gs)) (or (str-in? n (extract (car gs) 4)) (group-var? n (cdr gs))))))
 (define mentions-param? (->* (syn) bool)
   (lambda (s)
     (if (syn-symbol? s)
-        (not (null? (param-of (symbol->string (syn-symbol s)) (get el-params))))
+        (let ((n (symbol->string (syn-symbol s))))
+          (or (not (null? (param-of n (get el-params)))) (group-var? n (get el-groups))))
         (let ((p (split s)))
           (and (not (null? p)) (or (mentions-param? (car p)) (mentions-param? (car (cdr p)))))))))
 ;; An expression the template writes, code of `w`.
@@ -430,9 +342,268 @@
 (define family-member (->* (syn string strs) term)
   (lambda (s f ws)
     (let ((cs (candidates 2 f)))
-      (if (null? cs)
-          (no! (string-append "a family the kernel has not, `" f "`: not yet"))
-          (apply-first cs s (tuple 1 f ws) "a part")))))
+      (cond
+        ((null? cs) (no! (string-append "a family the kernel has not, `" f "`: not yet")))
+        ((dotted-tail? s) (ellipsis cs s (car (split s)) (car (cdr (split s))) f ws))
+        (else (apply-first cs s (tuple 1 f ws) "a part"))))))
+;; Whether `s` is `(t ... . rest)`.
+(define dotted-tail? (->* (syn) bool)
+  (lambda (s)
+    (let ((p (split s)))
+      (and (not (null? p))
+           (let ((q (split (car (cdr p)))))
+             (and (not (null? q)) (syn-symbol? (car q))
+                  (string=? (symbol->string (syn-symbol (car q))) "...")))))))
+;;; ------------------------------------------------------------ ellipses
+
+;; `(t ... . rest)`, `s`, as family `f` of worlds `ws`, its members `cs`, `d` its `(... . rest)`
+;; (`elaborate.rs`'s `ellipsis`, which says how): a loop over the group `t`'s pattern variables are
+;; of; or the group itself, where `t` is its elements' pattern and `f` its family.
+(define ellipsis (->* ((listof entry acyclic) syn syn syn string strs) term)
+  (lambda (cs s t d f ws)
+    (let* ((rest (car (cdr (split d))))
+           (names (names-in t nil)) (drivers (drivers-of (get el-groups) names 0)))
+      (cond
+        ((null? drivers) (no! "an ellipsis over no pattern variable under one: not yet"))
+        ((not (null? (cdr drivers)))
+         (no! "a part repeated over two of the pattern's lists by ellipsis together: not yet"))
+        (else
+          (let* ((gk (car drivers)) (g (scope-at (get el-groups) gk)) (gt (extract g 2))
+                 (gf (extract gt 2)) (gws (extract gt 3)))
+            (cond
+              ((not (= (extract gt 1) 1)) (no! "a group not of a family"))
+              ((and (syn-nil? rest) (string=? gf f)
+                    (string=? (show-syn t) (show-syn (extract g 3))))
+               (begin (unify-all! gws ws) (t-var (extract g 1))))
+              (else (looped cs s t d rest f ws gk g)))))))))
+(define drivers-of (->* (scopes strs int) (listof int acyclic))
+  (lambda (gs names k)
+    (cond ((null? gs) nil)
+          ((driving? (extract (car gs) 4) names)
+           (cons k (drivers-of (cdr gs) names (+ k 1))))
+          (else (drivers-of (cdr gs) names (+ k 1))))))
+(define driving? (->* (strs strs) bool)
+  (lambda (vs names)
+    (and (not (null? vs))
+         (or (and (str-in? (car vs) names) (null? (param-of (car vs) (get el-params))))
+             (driving? (cdr vs) names)))))
+(define scope-at (->* (scopes int) scope)
+  (lambda (gs k) (if (= k 0) (car gs) (scope-at (cdr gs) (- k 1)))))
+(define scopes-but (->* (scopes int) scopes)
+  (lambda (gs k) (if (= k 0) (cdr gs) (cons (car gs) (scopes-but (cdr gs) (- k 1))))))
+(define looped (->* ((listof entry acyclic) syn syn syn syn string strs int scope) term)
+  (lambda (cs s t d rest f ws gk g)
+    (let* ((n (get el-loops)) (u (set el-loops (+ n 1)))
+           (gt (extract g 2)) (gf (extract gt 2)) (gws (extract gt 3))
+           (chain (= (length gws) 3))
+           (at (string-append "i" (int->string n))) (next (string-append "j" (int->string n)))
+           (scrut-ws (if chain (list (car gws) at (car (cdr (cdr gws)))) gws))
+           (tws (fresh-each ws)) (built (tuple 1 f tws))
+           (gms (candidates 2 gf)) (ends (members-ending gms gf #t))
+           (ones (members-ending gms gf #f)))
+      (cond
+        ((null? gms) (no! (string-append "a family the kernel has not, `" gf "`: not yet")))
+        ((not (and (not (null? ends)) (null? (cdr ends)) (not (null? ones)) (null? (cdr ones))))
+         (no! (string-append "a list by ellipsis of a family of " (int->string (entry-count gms 0))
+                             " members: not yet")))
+        ((not (null? (extract (car ends) 5)))
+         (no! "a list by ellipsis whose end has parts: not yet"))
+        (else
+          (let* ((saved-ps (get el-params)) (saved-gs (get el-groups))
+                 (u (set el-groups (scopes-but saved-gs gk)))
+                 (arm (arm-types (car ones) scrut-ws next))
+                 (params (extract arm 3)) (car-sig (member-car (extract (car ones) 4))))
+            (cond
+              ((null? params)
+               (no! "a list by ellipsis whose member has two worlds of its own: not yet"))
+              ((null? car-sig) (no! "a list by ellipsis whose member is not a pair: not yet"))
+              (else
+                (let ((fit (fits (car car-sig) (extract g 3))))
+                  (if (not (and (extract fit 1)
+                                (= (+ (len (extract fit 2)) 1) (ty-count params 0))))
+                      (no! (string-append "`" (show-syn (extract g 3)) "`, a list by ellipsis's "
+                                          "elements, the family's member does not fit: not yet"))
+                      (let* ((ps0 (same-names n (extract arm 2) 0))
+                             (ps (arm-bound (extract fit 2) params g n ps0)))
+                        (if (not (el-ok?))
+                            (t-var "")
+                            (one-arm cs s d rest f ws gws g n chain at next tws built gms
+                                     (car ends) (car ones) (extract arm 1)
+                                     (append ps (list (string-append "%r" (int->string n))))
+                                     saved-ps saved-gs)))))))))))))
+(define length (->* (strs) int) (lambda (xs) (length-onto xs 0)))
+(define length-onto (->* (strs int) int)
+  (lambda (xs k) (if (null? xs) k (length-onto (cdr xs) (+ k 1)))))
+(define entry-count (->* ((listof entry acyclic) int) int)
+  (lambda (xs k) (if (null? xs) k (entry-count (cdr xs) (+ k 1)))))
+(define ty-count (->* ((listof ty acyclic) int) int)
+  (lambda (xs k) (if (null? xs) k (ty-count (cdr xs) (+ k 1)))))
+;; The members of `es` whose last part is not (`end`), or is, of family `gf`.
+(define members-ending (->* ((listof entry acyclic) string bool) (listof entry acyclic))
+  (lambda (es gf end)
+    (cond ((null? es) nil)
+          ((eq? end (not (recursive? (car es) gf)))
+           (cons (car es) (members-ending (cdr es) gf end)))
+          (else (members-ending (cdr es) gf end)))))
+(define recursive? (->* (entry string) bool)
+  (lambda (e gf)
+    (let ((ps (extract e 5)))
+      (and (not (null? ps))
+           (let ((t (ty-of (extract (last-param ps) 2) (extract e 8))))
+             (and (= (extract t 1) 1) (string=? (extract t 2) gf)))))))
+(define last-param (->* (said-params) (tupleof string string))
+  (lambda (ps) (if (null? (cdr ps)) (car ps) (last-param (cdr ps)))))
+;; A member's signature's first part, its imports and exports taken off; none if not a pair.
+(define member-car (->* (sty) (listof sty acyclic))
+  (lambda (t)
+    (tagcase t
+      (s-import (u b) (member-car u)) (s-export (u b) (member-car u))
+      (s-pair (a d) (list a)) (else y nil))))
+(define same-names (->* (int (listof (tupleof string string) acyclic) int) strs)
+  (lambda (n ss k)
+    (if (null? ss)
+        nil
+        (cons (string-append "q" (int->string n) "_" (int->string k))
+              (same-names n (cdr ss) (+ k 1))))))
+;; The element's parts `parts`, of types `ts`, bound onto arm parameters `ps`: each pattern
+;; variable the part it is; a list by ellipsis a group of its own.
+(define arm-bound (->* (syns-a (listof ty acyclic) scope int strs) strs)
+  (lambda (parts ts g n ps)
+    (cond
+      ((or (null? parts) (not (el-ok?))) ps)
+      ((syn-symbol? (car parts))
+       (let ((v (symbol->string (syn-symbol (car parts)))))
+         (begin (set el-params (cons (tuple v (car ts)) (get el-params)))
+                (arm-bound (cdr parts) (cdr ts) g n (append ps (list v))))))
+      ((and (= (extract (car ts) 1) 1) (dotted-tail? (car parts))
+            (syn-nil? (car (cdr (split (car (cdr (split (car parts)))))))))
+       (let* ((x (car (split (car parts))))
+              (name (string-append "%e" (int->string n) "_" (int->string (length ps)))))
+         (begin
+           (set el-groups (append (get el-groups)
+                                  (list (tuple name (car ts) x (only-in (names-in x nil)
+                                                                         (extract g 4))))))
+           (arm-bound (cdr parts) (cdr ts) g n (append ps (list name))))))
+      (else (begin (no! (string-append "`" (show-syn (car parts)) "`, a part of a list by "
+                                       "ellipsis's elements: not yet"))
+                   ps)))))
+(define only-in (->* (strs strs) strs)
+  (lambda (xs ys)
+    (cond ((null? xs) nil)
+          ((str-in? (car xs) ys) (cons (car xs) (only-in (cdr xs) ys)))
+          (else (only-in (cdr xs) ys)))))
+(define one-arm
+  (->* ((listof entry acyclic) syn syn syn string strs strs scope int bool string string strs ty
+        (listof entry acyclic) entry entry string strs (listof (tupleof string ty) acyclic) scopes)
+       term)
+  (lambda (cs s d rest f ws gws g n chain at next tws built gms end one poly ps saved-ps saved-gs)
+    (let* ((name (string-append "%loop" (int->string n)))
+           (r (t-var (string-append "%r" (int->string n))))
+           (u (set el-depth (+ (get el-depth) 1)))
+           (made (apply-hole cs s d built (t-app name (if chain (list next) nil) (list r))))
+           (u (set el-depth (- (get el-depth) 1)))
+           ;; What the rest of the group makes is of the worlds one element on.
+           (u (if (el-ok?) (rest-unified! (extract made 1) tws chain at next) #u))
+           (own (str-in? next (found-each tws)))
+           (u (begin (set el-params saved-ps) (set el-groups saved-gs))))
+      (cond
+        ((not (el-ok?)) (t-var ""))
+        (own (no! "a part repeated whose worlds are an element's own: not yet"))
+        (else (loop-made name rest f ws gws g n chain at tws built gms end
+                         (tuple poly ps (extract made 2))))))))
+;; The loop: at the end, `rest`, at the worlds where the group's binders end, made those of the
+;; loop, by the eliminator's word that they are one; from where the group starts.
+(define loop-made
+  (->* (string syn string strs strs scope int bool string strs ty (listof entry acyclic) entry
+        (tupleof string strs term))
+       term)
+  (lambda (name rest f ws gws g n chain at tws built gms end one-arm)
+    (let* ((end-w (if chain (car (cdr (cdr gws))) ""))
+           (q (string-append "q" (int->string n)))
+           (end-arm (if chain
+                        (let ((r (elab rest (tuple 1 f (ends-at tws at end-w)))))
+                          (tuple "" (list q) (t-cast (tuple 1 f tws) end-w q at r)))
+                        (tuple "" (the strs nil) (elab rest built))))
+           (arms (if (eq? (car gms) end) (list end-arm one-arm) (list one-arm end-arm)))
+           (u (rest-unified! ws tws chain at (if chain (car (cdr gws)) "")))
+           (scrut (tuple 1 (extract (extract g 2) 2) (if chain (list (car gws) at end-w) gws))))
+      (t-loop name (if chain at "") scrut built (if chain (car (cdr gws)) "") (t-var (extract g 1))
+              (t-case scrut built "%g" arms)))))
+;; Each of `hs` one with `tws`' world, or, where that is `at` along a chain, with `to`.
+(define rest-unified! (->* (strs strs bool string string) unit)
+  (lambda (hs tws chain at to)
+    (if (or (null? hs) (null? tws))
+        #u
+        (begin
+          (if (and chain (string=? (world-found (car tws)) at)) (unify! (car hs) to)
+              (unify! (car hs) (car tws)))
+          (rest-unified! (cdr hs) (cdr tws) chain at to)))))
+(define found-each (->* (strs) strs)
+  (lambda (ws) (if (null? ws) nil (cons (world-found (car ws)) (found-each (cdr ws))))))
+(define ends-at (->* (strs string string) strs)
+  (lambda (tws at end)
+    (if (null? tws)
+        nil
+        (cons (if (string=? (world-found (car tws)) at) end (car tws))
+              (ends-at (cdr tws) at end)))))
+;; Member `e`'s arm (`elaborate.rs`'s `arm_types`), the value's worlds `ws`: its own world, named
+;; `own` ("" if none); the worlds it is told are one; its parts' types (none if it has two worlds
+;; of its own).
+(define-type pairs (listof (tupleof string string) acyclic))
+(define arm-types (->* (entry strs string) (tupleof string pairs (listof ty acyclic)))
+  (lambda (e ws own)
+    (let* ((r (cdr (words-of (inner (extract e 6))))) (sg (sigma-of r ws nil nil))
+           (extra (not-in (extract e 7) (firsts (extract sg 1))))
+           (sigma (if (null? extra) (extract sg 1)
+                      (append (extract sg 1) (list (tuple (car extra) own))))))
+      (if (and (not (null? extra)) (not (null? (cdr extra))))
+          (tuple "" nil nil)
+          (tuple (if (null? extra) "" own) (extract sg 2)
+                 (instanced-each (extract e 5) (firsts sigma) (seconds sigma) (extract e 8)))))))
+(define sigma-of (->* (strs strs (listof (tupleof string string) acyclic)
+                       (listof (tupleof string string) acyclic))
+                      (tupleof (listof (tupleof string string) acyclic)
+                               (listof (tupleof string string) acyclic)))
+  (lambda (r ws sigma same)
+    (if (or (null? r) (null? ws))
+        (tuple sigma same)
+        (let ((to (bound-to (car r) sigma)))
+          (if (null? to)
+              (sigma-of (cdr r) (cdr ws) (append sigma (list (tuple (car r) (car ws)))) same)
+              (sigma-of (cdr r) (cdr ws) sigma (append same (list (tuple (car ws) (car to))))))))))
+(define firsts (->* ((listof (tupleof string string) acyclic)) strs)
+  (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (firsts (cdr ps))))))
+(define seconds (->* ((listof (tupleof string string) acyclic)) strs)
+  (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 2) (seconds (cdr ps))))))
+;; `apply-first`, the part `d` the rest's, `hole`: the worlds of what the rest makes, and the term.
+(define apply-hole (->* ((listof entry acyclic) syn syn ty term) (tupleof strs term))
+  (lambda (es s d want hole)
+    (if (null? es)
+        (begin (no! (string-append "a part repeated the family's members do not fit: `"
+                                   (show-syn s) "`"))
+               (tuple nil (t-var "")))
+        (let ((fit (fits (extract (car es) 4) s)))
+          (if (not (and (extract fit 1) (not (null? (extract fit 2)))
+                        (string=? (show-syn (last-syn (extract fit 2))) (show-syn d))))
+              (apply-hole (cdr es) s d want hole)
+              (let* ((inst (instance (car es))) (params (extract inst 1)) (result (extract inst 2)))
+                (begin
+                  (if (and (= (extract result 1) 1) (= (extract want 1) 1))
+                      (unify-all! (extract result 3) (extract want 3))
+                      #u)
+                  (let ((last (last-ty params)))
+                    (if (not (= (extract last 1) 1))
+                        (apply-hole (cdr es) s d want hole)
+                        (let ((args (elab-parts (but-last (extract fit 2)) params)))
+                          (tuple (extract last 3)
+                                 (t-app (ctor (car es)) (extract inst 3)
+                                        (append args (list hole))))))))))))))
+(define last-syn (->* (syns-a) syn)
+  (lambda (xs) (if (null? (cdr xs)) (car xs) (last-syn (cdr xs)))))
+(define but-last (->* (syns-a) syns-a)
+  (lambda (xs) (if (null? (cdr xs)) nil (cons (car xs) (but-last (cdr xs))))))
+(define last-ty (->* ((listof ty acyclic)) ty)
+  (lambda (ts) (if (null? (cdr ts)) (car ts) (last-ty (cdr ts)))))
 ;; The first of entries `es` whose signature `s` fits, applied to its parts, its result `want`.
 (define apply-first (->* ((listof entry acyclic) syn ty string) term)
   (lambda (es s want what)
@@ -530,14 +701,38 @@
       (begin
         (set el-binds nil) (set el-count 0) (set el-open nil) (set el-why "") (set el-not-yet "")
         (set el-own-names names) (set el-own nil) (set el-finding (null? names))
+        (set el-groups nil) (set el-loops 0) (set el-depth 0)
         (let* ((params (clause-params ps fs (extract p 8)))
-               (u (set el-params params))
+               (u (set el-params (ungrouped params (extract p 9))))
+               (u (set el-groups (scoped params (extract p 9) 0)))
                (r0 (ty-of (extract p 5) fs))
                (result (if (and (extract p 7) (sort-ty? r0 "form"))
                            (tuple 0 "form" (list (car (extract r0 3)) (fresh!)))
                            r0))
                (term (elab (extract p 2) result)))
           (tuple result term params))))))
+;; Of the clause's parameters `ps`, those not groups `gs`'s; and the groups, from the `i`th, in
+;; scope.
+(define-type typed-params (listof (tupleof string ty) acyclic))
+(define ungrouped (->* (typed-params groups) typed-params)
+  (lambda (ps gs)
+    (cond ((null? ps) nil)
+          ((group-named? (extract (car ps) 1) gs 0) (ungrouped (cdr ps) gs))
+          (else (cons (car ps) (ungrouped (cdr ps) gs))))))
+(define group-named? (->* (string groups int) bool)
+  (lambda (n gs i)
+    (and (not (null? gs))
+         (or (string=? n (string-append "%g" (int->string i))) (group-named? n (cdr gs) (+ i 1))))))
+(define scoped (->* ((listof (tupleof string ty) acyclic) groups int) scopes)
+  (lambda (ps gs i)
+    (if (null? gs)
+        nil
+        (let* ((n (string-append "%g" (int->string i))) (t (param-of n ps)) (g (car gs)))
+          (cons (tuple n (if (null? t) (tuple 3 "" nil) (car t)) (extract g 4)
+                       (sym-names (extract g 3)))
+                (scoped ps (cdr gs) (+ i 1)))))))
+(define sym-names (->* ((listof symbol acyclic)) strs)
+  (lambda (ss) (if (null? ss) nil (cons (symbol->string (car ss)) (sym-names (cdr ss))))))
 ;; The pass `r` said: the definition, or `not elaborated: ` and why.
 (define elaborated-said (->* (pending pass) string)
   (lambda (p r)
@@ -547,6 +742,9 @@
         ((not (string=? (get el-not-yet) "")) (string-append "not elaborated: " (get el-not-yet)))
         (else
           (let* ((rlib (begin (set el-result-lib (lib-ty result)) (get el-result-lib)))
+                 ;; A clause with loops reads them, and may not end, as the checker sees it.
+                 (u (set el-eff (if (null? (get el-own)) "(maxeff (read @globals) spin)"
+                                    "(maxeff (read @globals) gensym spin)")))
                  (body (rendered (freshes (reverse (get el-own)) (extract r 2))))
                  (libs (lib-tys params))
                  (all (worlds-all (append (extract p 3) nil) params result))
@@ -555,7 +753,10 @@
             (if (own-in-types? (cons result (tys-of params)))
                 "not elaborated: a template's own binder in what its uses define: not yet"
                 (string-append "(define* m-clause (poly (" ws ") (subr "
-                               (if (null? (get el-own)) "pure" "(maxeff gensym spin)") " ("
+                               (cond ((> (get el-loops) 0) (get el-eff))
+                                     ((null? (get el-own)) "pure")
+                                     (else "(maxeff gensym spin)"))
+                               " ("
                                (spaced libs) ") " rlib "))\n  (plambda (" ws ") (lambda ("
                                (spaced (names-of params)) ") " body ")))\n"))))))))
 ;; Term `t`, each own binder of `os` (the last first) made around it.
@@ -600,9 +801,12 @@
     (if (null? ps)
         nil
         (let* ((n (extract (car ps) 1)) (t (ty-of (extract (car ps) 2) fs))
-               (t (if (and (str-in? n loose) (= (extract t 1) 0))
-                      (tuple 0 (extract t 2) (cons (fresh!) (cdr (extract t 3))))
-                      t)))
+               (t (cond ((and (str-in? n loose) (= (extract t 1) 0))
+                         (tuple 0 (extract t 2) (cons (fresh!) (cdr (extract t 3)))))
+                        ((and (str-in? n loose) (= (extract t 1) 1) (= (length (extract t 3)) 3))
+                         (tuple 1 (extract t 2) (list (car (extract t 3)) (fresh!)
+                                                      (car (cdr (cdr (extract t 3)))))))
+                        (else t))))
           (cons (tuple n t) (clause-params (cdr ps) fs loose))))))
 (define lib-tys (->* ((listof (tupleof string ty) acyclic)) strs)
   (lambda (ps) (if (null? ps) nil (cons (lib-ty (extract (car ps) 2)) (lib-tys (cdr ps))))))

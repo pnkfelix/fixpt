@@ -517,7 +517,11 @@ pub const MACROS_WORLDS: &str = include_str!("macros-worlds.fx");
 /// what both front ends write of it.
 pub const MACROS_LIBRARY_PRELUDE: &str = include_str!("macros-library-prelude.fx");
 pub const MACROS_ELABORATE: &str = include_str!("macros-elaborate.fx");
+/// The elaborator's worlds, types and terms (step 2b), below it.
+pub const MACROS_ELABORATE_TERMS: &str = include_str!("macros-elaborate-terms.fx");
 pub const MACROS_NODES: &str = include_str!("macros-nodes.fx");
+/// A clause's pattern's lists by ellipsis, its groups (step 2b).
+pub const MACROS_GROUPS: &str = include_str!("macros-groups.fx");
 
 /// The expander's aligning of syntax with syntax types (`macros.rs`'s
 /// second half).
@@ -882,7 +886,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 242] = [
+pub const FRONT_END_MODULES: [(&str, &str); 244] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -953,6 +957,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 242] = [
     ("macros-worlds.fx", MACROS_WORLDS),
     ("macros-align.fx", MACROS_ALIGN),
     ("macros-scopes.fx", MACROS_SCOPES),
+    ("macros-groups.fx", MACROS_GROUPS),
     ("macros-walk.fx", MACROS_WALK),
     ("macros-tree.fx", MACROS_TREE),
     ("macros-shaper.fx", MACROS_SHAPER),
@@ -970,6 +975,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 242] = [
     ("macros-contracts.fx", MACROS_CONTRACTS),
     ("macros.fx", MACROS),
     ("macros-templates.fx", MACROS_TEMPLATES),
+    ("macros-elaborate-terms.fx", MACROS_ELABORATE_TERMS),
     ("macros-elaborate.fx", MACROS_ELABORATE),
     ("macros-fresh.fx", MACROS_FRESH),
     ("macros-modules.fx", MACROS_MODULES),

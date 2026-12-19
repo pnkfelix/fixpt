@@ -16,7 +16,7 @@
 (import parser-module syn-start syn-end syn-symbol? syn-symbol syn-name len nth mk-list mk-symbol
         parse-tag p-ok p-err (type syns-a presult) (effect parses))
 (import types-module fail-at split datum->syn kernel-sigs kernel-definitions s-pair s-import
-        s-export s-nil s-literal s-mark s-union unfold-mu (type fails sty stys named))
+        s-export s-nil s-literal s-mark s-union s-bvar s-dvar unfold-mu (type fails sty stys named))
 (define nodes-module (with align-module nodes-module))
 (import nodes-module earlier-saved earlier-begin! earlier-restore! sorted-strings (type strings))
 (define worlds-module (with align-module worlds-module))
@@ -345,8 +345,10 @@
                            (begin
                              (set kernel-out
                                   (if (null? f)
-                                      (clause-worlds (extract pv 1) defn (extract pv 2) root)
-                                      (member-worlds (extract pv 1) (car f) (extract pv 2) root)))
+                                      (clause-worlds (extract pv 1) (extract pv 3) defn
+                                                     (extract pv 2) root)
+                                      (member-worlds (extract pv 1) (extract pv 3) (car f)
+                                                     (extract pv 2) root)))
                              (if (or (null? f) (ok?)) (families-added! (get w-families)) #u)
                              (if (ok?)
                                  (set kernel-entries
@@ -390,8 +392,9 @@
       (let ((defs (sorted-strings (lib-defs (get kernel-entries) nil) nil)))
         (cons (string-append ";; The library of syntax's types and constructors "
                              "(`macros/worlds.rs`).\n"
-                             (lib-sorts-said lib-sorts) (lib-families-said (get lib-texts) 0)
-                             (joined-lines defs))
+                             (lib-sorts-said lib-sorts) lib-same
+                             (lib-families-said (get lib-texts) 0) (joined-lines defs)
+                             (lib-tools (get lib-texts)))
               (sorted-strings (get lib-not) nil))))))
 (define lib-texts (ref strings rs) (new nil))
 (define lib-not (ref strings rs) (new nil))
@@ -553,6 +556,200 @@
     (if (null? ws) nil (cons (string-append "(" (car ws) " type)") (typed-worlds (cdr ws))))))
 (define param-names (->* (said-params) strings)
   (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (param-names (cdr ps))))))
+;;; ------------------------------------------------------------ ellipses: casts and eliminators
+
+;; Worlds said equal, by an eliminator alone, where the datum shows it; and a name the expansion
+;; is made of, taken apart (`worlds.rs`'s `library`).
+(define lib-same string
+  (string-append
+    "(define-generative (m-same (a type) (b type)) unit #:seal up-m-same #:unseal down-m-same)\n"
+    "(define* m-symbol (subr pure (datum) symbol) (lambda (x) (if (symbol? x) x '|?|)))\n"))
+;; Each family's cast and eliminator, families of texts `ts` (`worlds.rs`'s `family_tools`).
+(define lib-tools (->* (strings) string)
+  (lambda (ts) (if (null? ts) "" (string-append (family-tools (car ts)) (lib-tools (cdr ts))))))
+;; Family of text `x`'s cast: a value at worlds said equal (`m-same`) one at the others. Its
+;; eliminator: a value taken apart by which member it is, each member's arm given its parts and,
+;; where the member's own type repeats a world, that the value's worlds there are one (no
+;; refinement in FX-26: said by the library, which alone sees the datum); a world of the member's
+;; own a world of the arm's (rank 2).
+(define family-tools (->* (string) string)
+  (lambda (x)
+    (let* ((name (fam-name x)) (three (exports? (family-sty x (get kernel-families))))
+           (s (if three (list "s0" "s1" "s2") (list "s0")))
+           (t (if three (list "t0" "t1" "t2") (list "t0")))
+           (qs (if three (list "q0" "q1" "q2") (list "q0")))
+           (bs (string-append (spaced (typed-worlds s)) " " (spaced (typed-worlds t)))))
+      (string-append
+        "(define* " name "-cast (poly (" bs ") (subr pure (" (spaced (sames-of s t)) " (" name " "
+        (spaced s) ")) (" name " " (spaced t) ")))\n  (plambda (" bs ") (lambda (" (spaced qs)
+        " v) ((proj up-" name " " (spaced t) ") ((proj down-" name " " (spaced s) ") v)))))\n"
+        (family-case name s (by-member (family-entries x (get kernel-entries)) nil))))))
+(define sames-of (->* (strings strings) strings)
+  (lambda (s t)
+    (if (null? s)
+        nil
+        (cons (string-append "(m-same " (car s) " " (car t) ")") (sames-of (cdr s) (cdr t))))))
+(define family-entries (->* (string (listof entry acyclic)) (listof entry acyclic))
+  (lambda (x es)
+    (cond ((null? es) nil)
+          ((and (= (extract (car es) 1) 2) (string=? x (extract (car es) 2)))
+           (cons (car es) (family-entries x (cdr es))))
+          (else (family-entries x (cdr es))))))
+(define by-member (->* ((listof entry acyclic) (listof entry acyclic)) (listof entry acyclic))
+  (lambda (es out) (if (null? es) out (by-member (cdr es) (member-into (car es) out)))))
+(define member-into (->* (entry (listof entry acyclic)) (listof entry acyclic))
+  (lambda (e out)
+    (cond ((null? out) (list e))
+          ((< (extract e 3) (extract (car out) 3)) (cons e out))
+          (else (cons (car out) (member-into e (cdr out)))))))
+;; An arm and its call: the arm's type, and the test and call of the member it is.
+(define-type arm-made (tupleof string string string))
+(define family-case (->* (string strings (listof entry acyclic)) string)
+  (lambda (name s ms)
+    (let* ((made (arms-made ms s 0)) (arms (arm-types made)) (calls (reverse made)))
+      (if (null? made)
+          ""
+          (string-append
+            "(define* " name "-case\n  (poly (" (spaced (typed-worlds s)) " (t type) (e effect)) "
+            "(subr e ((" name " " (spaced s) ") " (spaced arms) ") t))\n  (plambda ("
+            (spaced (typed-worlds s)) " (t type) (e effect))\n    (lambda (v "
+            (spaced (arm-names made 0)) ") (let ((d ((proj down-" name " " (spaced s) ") v))) "
+            (tested (cdr calls) (extract (car calls) 3)) "))))\n")))))
+(define arms-made (->* ((listof entry acyclic) strings int) (listof arm-made acyclic))
+  (lambda (ms s i) (if (null? ms) nil (cons (arm-of (car ms) s i) (arms-made (cdr ms) s (+ i 1))))))
+(define arm-types (->* ((listof arm-made acyclic)) strings)
+  (lambda (as) (if (null? as) nil (cons (extract (car as) 1) (arm-types (cdr as))))))
+(define arm-names (->* ((listof arm-made acyclic) int) strings)
+  (lambda (as i)
+    (if (null? as) nil (cons (string-append "a" (int->string i)) (arm-names (cdr as) (+ i 1))))))
+;; The calls but the last's, the last first, each tested before what follows, `acc`.
+(define tested (->* ((listof arm-made acyclic) string) string)
+  (lambda (cs acc)
+    (if (null? cs)
+        acc
+        (tested (cdr cs) (string-append "(if " (extract (car cs) 2) " " (extract (car cs) 3) " "
+                                        acc ")")))))
+;; Member `e`'s arm, the `i`th, the value's worlds `s`.
+(define arm-of (->* (entry strings int) arm-made)
+  (lambda (e s i)
+    (let* ((r (cdr (words-of (inner (extract e 6)))))
+           (sig (sigma-of r s nil nil)) (sigma (extract sig 1)) (same (extract sig 2))
+           (xs (own-worlds (extract e 7) sigma 0))
+           (parts (taken-apart (extract e 4) "d" (tuple nil nil)))
+           (ps (arm-params (extract e 5) (extract parts 1) sigma xs (car s) (extract e 8)))
+           (sub (string-append "(subr e (" (spaced (append (same-types same) (extract ps 1)))
+                               ") t)"))
+           (a (string-append "a" (int->string i)))
+           (args (append (same-values same) (extract ps 2)))
+           (f (if (null? xs) a (string-append "(proj " a " " (spaced (copies (car s) xs)) ")")))
+           (tests (extract parts 2)))
+      (tuple (if (null? xs) sub (string-append "(poly (" (spaced (typed-worlds (seconds xs))) ") "
+                                               sub ")"))
+             (if (null? tests) "#t" (string-append "(and " (spaced tests) ")"))
+             (string-append "(" f (if (null? args) "" " ") (spaced args) ")")))))
+(define-type pairs (listof (tupleof string string) acyclic))
+;; The member's result's worlds `r` against the value's `s`: each first seen, its world of `s`;
+;; each seen again, a pair of `s` said one.
+(define sigma-of (->* (strings strings pairs pairs) (tupleof pairs pairs))
+  (lambda (r s sigma same)
+    (if (null? r)
+        (tuple sigma same)
+        (let ((to (looked-up (car r) sigma)))
+          (if (null? to)
+              (sigma-of (cdr r) (cdr s) (append sigma (list (tuple (car r) (car s)))) same)
+              (sigma-of (cdr r) (cdr s) sigma (append same (list (tuple (car s) (car to))))))))))
+(define looked-up (->* (string pairs) strings)
+  (lambda (w ps)
+    (cond ((null? ps) nil)
+          ((string=? w (extract (car ps) 1)) (list (extract (car ps) 2)))
+          (else (looked-up w (cdr ps))))))
+;; The member's worlds `ws` not in `sigma`, each named `xK`.
+(define own-worlds (->* (strings pairs int) pairs)
+  (lambda (ws sigma k)
+    (cond ((null? ws) nil)
+          ((null? (looked-up (car ws) sigma))
+           (cons (tuple (car ws) (string-append "x" (int->string k)))
+                 (own-worlds (cdr ws) sigma (+ k 1))))
+          (else (own-worlds (cdr ws) sigma k)))))
+(define seconds (->* (pairs) strings)
+  (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 2) (seconds (cdr ps))))))
+(define copies (->* (string pairs) strings)
+  (lambda (x ps) (if (null? ps) nil (cons x (copies x (cdr ps))))))
+(define same-types (->* (pairs) strings)
+  (lambda (ps)
+    (if (null? ps)
+        nil
+        (cons (string-append "(m-same " (extract (car ps) 1) " " (extract (car ps) 2) ")")
+              (same-types (cdr ps))))))
+(define same-values (->* (pairs) strings)
+  (lambda (ps)
+    (if (null? ps)
+        nil
+        (cons (string-append "((proj up-m-same " (extract (car ps) 1) " " (extract (car ps) 2)
+                             ") #u)")
+              (same-values (cdr ps))))))
+;; World `w` named in the arm: its world of the value, or its own (`inst`: instantiated, the
+;; value's first world `s0`).
+(define arm-world (->* (string pairs pairs bool string) string)
+  (lambda (w sigma xs inst s0)
+    (let ((to (looked-up w sigma)))
+      (if (not (null? to))
+          (car to)
+          (let ((x (looked-up w xs))) (cond ((null? x) w) (inst s0) (else (car x))))))))
+(define arm-renamed (->* (string pairs pairs bool string) string)
+  (lambda (t sigma xs inst s0)
+    (if (char=? (string-ref t 0) #\()
+        (let ((ws (words-of (inner t))))
+          (string-append "(" (car ws) " " (spaced (arm-renamed-each (cdr ws) sigma xs inst s0))
+                         ")"))
+        (arm-world t sigma xs inst s0))))
+(define arm-renamed-each (->* (strings pairs pairs bool string) strings)
+  (lambda (ws sigma xs inst s0)
+    (if (null? ws)
+        nil
+        (cons (arm-world (car ws) sigma xs inst s0) (arm-renamed-each (cdr ws) sigma xs inst s0)))))
+;; The arm's parameters' types, and the values the eliminator gives them, of its parts at `ats`.
+(define arm-params (->* (said-params strings pairs pairs string families) (tupleof strings strings))
+  (lambda (ps ats sigma xs s0 fs)
+    (if (or (null? ps) (null? ats))
+        (tuple nil nil)
+        (let* ((ty (extract (car ps) 2))
+               (lib (extract (lib-type (arm-renamed ty sigma xs #f s0) fs) 1))
+               (inst (extract (lib-type (arm-renamed ty sigma xs #t s0) fs) 1))
+               (at (car ats))
+               (v (cond ((string=? inst "datum") at)
+                        ((string=? inst "unit") "#u")
+                        (else (let* ((hr (head-rest (inner inst))) (h (extract hr 1)))
+                                (string-append "((proj up-" h " " (extract hr 2) ") "
+                                               (if (or (string=? h "m-binder")
+                                                       (string=? h "m-dbinder"))
+                                                   (string-append "(m-symbol " at ")")
+                                                   at)
+                                               ")")))))
+               (rest (arm-params (cdr ps) (cdr ats) sigma xs s0 fs)))
+          (tuple (cons lib (extract rest 1)) (cons v (extract rest 2)))))))
+;; Where each part of signature `t` is in the datum at `at`, in order (`built`'s), onto `acc`'s
+;; first; and what tells the datum is of it, onto its second: its pairs, `()`, words and binders.
+(define-type taken (tupleof strings strings))
+(define taken-apart (->* (sty string taken) taken)
+  (lambda (t at acc)
+    (tagcase t
+      (s-pair (a d)
+        (taken-apart d (string-append "(cdr " at ")")
+                     (taken-apart a (string-append "(car " at ")")
+                                  (with-test acc (string-append "(pair? " at ")")))))
+      (s-import (u b) (taken-apart u at acc))
+      (s-export (u b) (taken-apart u at acc))
+      (s-nil () (with-test acc (string-append "(null? " at ")")))
+      (s-literal (w) (with-test acc (string-append "(eq? " at " '" (symbol->string w) ")")))
+      (s-bvar () (with-part (with-test acc (string-append "(symbol? " at ")")) at))
+      (s-dvar () (with-part (with-test acc (string-append "(symbol? " at ")")) at))
+      (else y (with-part acc at)))))
+(define with-test (->* (taken string) taken)
+  (lambda (acc x) (tuple (extract acc 1) (append (extract acc 2) (list x)))))
+(define with-part (->* (taken string) taken)
+  (lambda (acc x) (tuple (append (extract acc 1) (list x)) (extract acc 2))))
+
 ;; A kernel entry's name before its `/i`.
 (define head-of (->* (string) string)
   (lambda (n) (extract (split-at-char n #\/ 0) 1)))

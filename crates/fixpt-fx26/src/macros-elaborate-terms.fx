@@ -1,0 +1,194 @@
+;;; One checker for macros, step 2b: the elaborator's worlds, types and terms
+;;; (`macros-elaborate.fx`, which loads this file and gives on what it loads;
+;;; `macros/elaborate.rs`'s `W`, `Ty` and `Term`):
+;;; worlds proposed and unified, the library's types read from a translation's text, and terms
+;;; written out, the same text as the Rust elaborator's.
+
+(module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
+(define templates-module ((proj (load-module "fx26:macros-templates.fx") rs re rm rc rp)))
+(define macros-module (with templates-module macros-module))
+(define files-module (with macros-module files-module))
+(define align-module (with files-module align-module))
+(define worlds-module (with align-module worlds-module))
+(import worlds-module spaced (type families))
+(import templates-module fam-name words-of inner shape-number nth-family count-families)
+(define-type strs (listof string acyclic))
+;; The clause's result's type, which `m-fresh` makes; and the effect of a clause with loops.
+(define el-result-lib (ref string rs) (new ""))
+(define el-eff (ref string rs) (new ""))
+
+;;; ------------------------------------------------------------ types and worlds
+
+;; A world: one of the clause's, `wN`, or one proposed, `?N`, bound in `el-binds` once proposed.
+(define el-binds (ref (listof (tupleof string string) acyclic) rs) (new nil))
+(define el-count (ref int rs) (new 0))
+(define fresh! (->* () string)
+  (lambda ()
+    (let ((k (get el-count))) (begin (set el-count (+ k 1)) (string-append "?" (int->string k))))))
+(define var? (->* (string) bool) (lambda (w) (char=? (string-ref w 0) #\?)))
+(define bound-to (->* (string (listof (tupleof string string) acyclic)) strs)
+  (lambda (w bs)
+    (cond ((null? bs) nil)
+          ((string=? w (extract (car bs) 1)) (list (extract (car bs) 2)))
+          (else (bound-to w (cdr bs))))))
+(define world-found (->* (string) string)
+  (lambda (w)
+    (if (var? w)
+        (let ((b (bound-to w (get el-binds)))) (if (null? b) w (world-found (car b))))
+        w)))
+;; Worlds `a` and `b` one, if they may be; else left as they are.
+(define unify! (->* (string string) unit)
+  (lambda (a b)
+    (let ((x (world-found a)) (y (world-found b)))
+      (cond ((var? x) (if (string=? x y) #u (set el-binds (cons (tuple x y) (get el-binds)))))
+            ((var? y) (set el-binds (cons (tuple y x) (get el-binds))))
+            (else #u)))))
+(define unify-all! (->* (strs strs) unit)
+  (lambda (a b)
+    (if (or (null? a) (null? b)) #u (begin (unify! (car a) (car b)) (unify-all! (cdr a) (cdr b))))))
+;; A world of the clause's type: one proposed and left open is a world of its own, `vN`.
+(define type-world (->* (string) string)
+  (lambda (w)
+    (let ((f (world-found w)))
+      (if (var? f) (string-append "v" (substring f 1 (string-length f))) f))))
+
+;; A type of the library, read from a translation's text: 0 a sort (`code`, `binder`, …), its
+;; name; 1 a family, its shape's text; each with its worlds; 2 a datum; 3 another, its text.
+(define-type ty (tupleof int string strs))
+(define sort-word? (->* (string) bool)
+  (lambda (h)
+    (or (string=? h "code") (string=? h "lambda-code") (string=? h "ident") (string=? h "desc")
+        (string=? h "binder") (string=? h "dbinder") (string=? h "form"))))
+(define nested? (->* (strs) bool)
+  (lambda (ws)
+    (and (not (null? ws))
+         (or (has-paren? (car ws) 0) (nested? (cdr ws))))))
+(define has-paren? (->* (string int) bool)
+  (lambda (w i)
+    (and (< i (string-length w))
+         (or (char=? (string-ref w i) #\() (char=? (string-ref w i) #\)) (has-paren? w (+ i 1))))))
+;; Type text `t` read, its `shapeK`s of `fs`, its worlds as written.
+(define ty-of (->* (string families) ty)
+  (lambda (t fs)
+    (if (not (char=? (string-ref t 0) #\())
+        (if (or (string=? t "label") (string=? t "kind") (string=? t "datum"))
+            (tuple 2 "" nil)
+            (tuple 3 t nil))
+        (let* ((ws (words-of (inner t))) (h (car ws)) (k (shape-number h)))
+          (cond ((nested? (cdr ws)) (tuple 3 t nil))
+                ((>= k 0) (if (< k (count-families fs))
+                              (tuple 1 (extract (nth-family fs k) 1) (cdr ws))
+                              (tuple 3 t nil)))
+                ((sort-word? h) (tuple 0 h (cdr ws)))
+                (else (tuple 3 t nil)))))))
+(define sort-ty? (->* (ty string) bool)
+  (lambda (t h) (and (= (extract t 1) 0) (string=? (extract t 2) h))))
+;; Type `t` as the library writes it, its worlds as proposed.
+(define lib-ty (->* (ty) string)
+  (lambda (t)
+    (cond ((= (extract t 1) 0)
+           (string-append "(m-" (extract t 2) " " (spaced (type-worlds (extract t 3))) ")"))
+          ((= (extract t 1) 1)
+           (string-append "(" (fam-name (extract t 2)) " " (spaced (type-worlds (extract t 3)))
+                          ")"))
+          ((= (extract t 1) 2) "datum")
+          (else (extract t 2)))))
+(define type-worlds (->* (strs) strs)
+  (lambda (ws) (if (null? ws) nil (cons (type-world (car ws)) (type-worlds (cdr ws))))))
+
+;;; ------------------------------------------------------------ terms
+
+;; A term: a parameter, a quoted datum, or a constructor applied to its worlds and arguments.
+;; Or an own binder made: its name, the world it is from, and its own world, around what is in
+;; its scope.
+(define-datatype term
+  (t-var string) (t-quote string) (t-app string strs (listof term acyclic))
+  (t-fresh string string string term)
+  ;; A template's `T ...` over a group (`elaborate.rs`'s `Term::Loop`): its name, where along the
+  ;; group's binders it is ("" if they are none), the group's family, the family it builds, the
+  ;; world it starts at, the group, and its body; a group taken apart (`Term::Case`); and a family
+  ;; value cast (`Term::Cast`).
+  (t-loop string string ty ty string term term)
+  (t-case ty ty string (listof (tupleof string strs term) acyclic))
+  (t-cast ty string string string term))
+(define-type terms (listof term acyclic))
+;; Term `t` written, its worlds as proposed; each left open onto `el-open`.
+(define el-open (ref strs rs) (new nil))
+(define rendered (->* (term) string)
+  (lambda (t)
+    (tagcase t
+      (t-var (n) n)
+      (t-quote (d) (string-append "'" d))
+      (t-fresh (n from own inner)
+        (let* ((f (type-world from)) (u (opened! (list f))) (i (rendered inner)))
+          (string-append "((proj m-fresh " f " " (get el-result-lib) ") (plambda ((" own " type)) "
+                         "(lambda ((" n " (m-own " f " " own "))) " i ")))")))
+      (t-loop (name at scrut built start group body)
+        (let* ((sig (string-append "(subr " (get el-eff) " (" (lib-ty-open scrut) ") "
+                                   (lib-ty-open built) ")"))
+               (b (rendered body)) (g (rendered group)))
+          (if (string=? at "")
+              (string-append "(letrec ((" name " " sig " (lambda (%g) " b "))) (" name " " g "))")
+              (string-append "(letrec ((" name " (poly ((" at " type)) " sig ") (plambda ((" at
+                             " type)) (lambda (%g) " b ")))) ((proj " name " " (type-world start)
+                             ") " g "))"))))
+      (t-case (t built scrut arms)
+        (let* ((ws (type-worlds (extract t 3))) (b (lib-ty-open built)) (as (arms-rendered arms)))
+          (string-append "((proj " (fam-name (extract t 2)) "-case " (spaced ws) " " b " "
+                         (get el-eff) ") " scrut " " (spaced as) ")")))
+      (t-cast (t end same at v)
+        (let* ((x (rendered v)) (to (worlds-open (extract t 3))) (e (world-open end)))
+          (string-append "((proj " (fam-name (extract t 2)) "-cast " (spaced (cast-from to at e))
+                         " " (spaced to) ") " (spaced (cast-sames to at same)) " " x ")")))
+      (t-app (c ws args)
+        (let* ((tw (type-worlds ws))
+               (u (opened! tw))
+               (f (if (null? tw) c (string-append "(proj " c " " (spaced tw) ")")))
+               (as (rendered-each args)))
+          (string-append "(" f (if (null? as) "" " ") (spaced as) ")"))))))
+(define arms-rendered (->* ((listof (tupleof string strs term) acyclic)) strs)
+  (lambda (as)
+    (if (null? as)
+        nil
+        (let* ((b (rendered (extract (car as) 3)))
+               (l (string-append "(lambda (" (spaced (extract (car as) 2)) ") " b ")"))
+               (a (if (string=? (extract (car as) 1) "")
+                      l
+                      (string-append "(plambda ((" (extract (car as) 1) " type)) " l ")"))))
+          (cons a (arms-rendered (cdr as)))))))
+;; World `w` as proposed, left open onto `el-open` if it is; each of `ws`.
+(define world-open (->* (string) string)
+  (lambda (w) (let ((n (type-world w))) (begin (opened! (list n)) n))))
+(define worlds-open (->* (strs) strs)
+  (lambda (ws)
+    (if (null? ws) nil (let ((w (world-open (car ws)))) (cons w (worlds-open (cdr ws)))))))
+(define lib-ty-open (->* (ty) string)
+  (lambda (t)
+    (begin (if (< (extract t 1) 2) (begin (worlds-open (extract t 3)) #u) #u) (lib-ty t))))
+;; A cast's worlds: from those where the binders end, `end` where `to` has `at`; and its words that
+;; they are one, `same` there, elsewhere the same world.
+(define cast-from (->* (strs string string) strs)
+  (lambda (to at end)
+    (if (null? to)
+        nil
+        (cons (if (string=? (car to) at) end (car to)) (cast-from (cdr to) at end)))))
+(define cast-sames (->* (strs string string) strs)
+  (lambda (to at same)
+    (if (null? to)
+        nil
+        (cons (if (string=? (car to) at) same (string-append "((proj m-refl " (car to) "))"))
+              (cast-sames (cdr to) at same)))))
+(define rendered-each (->* (terms) strs)
+  (lambda (ts)
+    (if (null? ts) nil (let ((x (rendered (car ts)))) (cons x (rendered-each (cdr ts)))))))
+(define opened! (->* (strs) unit)
+  (lambda (ws)
+    (if (null? ws)
+        #u
+        (begin
+          (if (and (char=? (string-ref (car ws) 0) #\v) (not (str-in? (car ws) (get el-open))))
+              (set el-open (append (get el-open) (list (car ws))))
+              #u)
+          (opened! (cdr ws))))))
+(define str-in? (->* (string strs) bool)
+  (lambda (x xs) (and (not (null? xs)) (or (string=? x (car xs)) (str-in? x (cdr xs))))))

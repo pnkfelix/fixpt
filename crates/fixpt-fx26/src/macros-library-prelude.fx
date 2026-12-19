@@ -35,3 +35,6 @@
   (plambda ((a type) (b type)) (lambda (x) ((proj up-m-binder a b) ((proj down-m-own a b) x)))))
 (define* m-weaken (poly ((a type) (b type)) (subr pure ((m-own a b) (m-code a)) (m-code b)))
   (plambda ((a type) (b type)) (lambda (x c) ((proj up-m-code b) ((proj down-m-code a) c)))))
+;; Ellipses: a world the same as itself, where a cast (`m-famK-cast`) keeps one.
+(define* m-refl (poly ((a type)) (subr pure () (m-same a a)))
+  (plambda ((a type)) (lambda () ((proj up-m-same a a) #u))))

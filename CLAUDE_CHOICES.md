@@ -1523,3 +1523,39 @@ Decided without asking:
     its first pair in both front ends (Rust's `head_sym` gave none for a
     dotted use, `(and-then e2 . rest)`, and elaborated it as an
     application).
+247. **Ellipses, groups (step 2b; the user chose groups over a parameter
+    per variable, "Okay", 2026-12-18)**: a clause's parameters are its
+    pattern variables under no ellipsis, in pattern order, then one group
+    per list by ellipsis under no other, `%g0`, `%g1`, …, of the
+    signature's family there. A group exports from the world before its
+    first bound binder to the world after its last, those edges one after
+    another, or else is "not translated"; one exporting with nothing in
+    its scope has a world of its own after it, its start proposed, as a
+    free-standing binder's is. An inner group, a part of an element bound
+    in a loop's arm, is named `%eN_K`.
+248. **Worlds said equal by the eliminator, `m-same`, and a cast per
+    family (`m-famK-cast`)**, not a Leibniz equality: FX-26 accepts a
+    parameter of `(poly ((f (=> (type) type))) …)` type, but the library
+    could never build one (no cast, no refinement). `up-m-same` is as
+    public as `up-m-code`; that no generated code forges one is the
+    elaborator's word, until the library is sealed in a module.
+    `m-symbol` narrows a datum to the symbol a binder is over; its other
+    arm, `'|?|`, is unreachable while only the library makes families.
+249. **What a loop covers first**: a group whose family has one member of
+    no parts (its end) and one whose last part is the rest; one element's
+    own world at most; the element's parts pattern variables or lists by
+    ellipsis. "Not yet": a template's `T ...` over two of the pattern's
+    lists together (a zip, which Fixpt checks at expansion), a
+    template's own binder under an ellipsis (one per repetition), an
+    ellipsis inside a part written as it is (a description, a quoted
+    datum), flattening (`x ... ...`). A template writing a group's
+    elements as the pattern has them, of its family, passes the group
+    whole.
+250. **A clause with loops says `(maxeff (read @globals) spin)`** (and
+    `gensym` with own binders): each loop is a recursion through an
+    eliminator, which the termination checker does not see through; the
+    eliminators take the effect as a parameter.
+251. **Two modules split off for tidy's 1000 lines**: the elaborator's
+    worlds, types and terms (`macros-elaborate-terms.fx`, below
+    `macros-elaborate.fx`) and the finding of groups (`macros-groups.fx`,
+    between `macros-scopes.fx` and `macros-match.fx`).

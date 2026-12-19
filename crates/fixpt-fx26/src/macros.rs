@@ -1213,9 +1213,9 @@ impl Macros {
                     let text = worlds::pattern_text(&s, &mut 0);
                     let said = match crate::heap_syn::read_syn_unplaced(&text, interner) {
                         Ok(p) if p.len() == 1 => match m.pattern_vars(&s, &p[0], matches!(made, worlds::Made::Defn), false, &[], &[], interner) {
-                            Ok((order, pvars, declared)) => {
+                            Ok((order, pvars, declared, groups)) => {
                                 let mut found = Vec::new();
-                                let t = worlds::worlds_with(&order, &pvars, made, declared.as_ref(), p[0].sym(), &mut found, false, interner);
+                                let t = worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), p[0].sym(), &mut found, false, interner);
                                 for f in found {
                                     if !families.iter().any(|g| g.0 == f.0) {
                                         families.push(f);
@@ -1284,7 +1284,7 @@ impl Macros {
             let text = worlds::pattern_text(&s, &mut 0);
             let said = match crate::heap_syn::read_syn_unplaced(&text, interner) {
                 Ok(p) if p.len() == 1 => match self.pattern_vars(&s, &p[0], worlds::exports(&s), false, &[], &[], interner) {
-                    Ok((order, pvars, declared)) => match worlds::member_worlds(&order, &pvars, f, declared.as_ref(), p[0].sym(), interner) {
+                    Ok((order, pvars, declared, groups)) => match worlds::member_worlds(&order, &pvars, &groups, f, declared.as_ref(), p[0].sym(), interner) {
                         Ok(said) => {
                             for g in &said.families {
                                 if !families.iter().any(|h| h.0 == g.0) {
@@ -3108,7 +3108,8 @@ impl Macros {
     /// the order the pattern has them, each's type and declared environment;
     /// and what a use defines, if its signature says (`defn`).
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-    fn pattern_vars(&self, sig: &Rc<STy>, pattern: &Syn, defn: bool, desc: bool, lits: &[Sym], earlier: &[Syn], interner: &mut Interner) -> R<(Vec<Sym>, HashMap<Sym, PInfo>, Option<(Vec<Atom>, Vec<Sym>)>)> {
+    #[allow(clippy::type_complexity)]
+    fn pattern_vars(&self, sig: &Rc<STy>, pattern: &Syn, defn: bool, desc: bool, lits: &[Sym], earlier: &[Syn], interner: &mut Interner) -> R<(Vec<Sym>, HashMap<Sym, PInfo>, Option<(Vec<Atom>, Vec<Sym>)>, Vec<worlds::Group>)> {
         // The pattern, aligned with the signature: each variable's type and
         // declared environment.
         let none = HashMap::default();
@@ -3157,7 +3158,23 @@ impl Macros {
                 return Err(FxError::at(p.nodes[at].syn.at(), "a macro that makes a description has no typed parts"));
             }
         }
-        Ok((order, pvars, declared))
+        // Its lists by ellipsis under none, each one value of the
+        // signature's family there (step 2b, the user's "Okay",
+        // 2026-12-18): the variables under it are its elements' parts.
+        let mut seqs = Vec::new();
+        p.groups_under(root, &Env::default(), &mut seqs)?;
+        let groups = seqs.into_iter().map(|(at, env)| {
+            let Kids::Seq(e, _) = p.nodes[at].kids else { unreachable!("a list by ellipsis") };
+            let elem = p.nodes[e].syn;
+            let mut vars = Vec::new();
+            syms_of(&elem, &mut |n| {
+                if pvars.contains_key(&n) && !vars.contains(&n) {
+                    vars.push(n);
+                }
+            });
+            worlds::Group { core: p.nodes[at].core.clone(), env: env.to_vec(), vars, elem }
+        }).collect();
+        Ok((order, pvars, declared, groups))
     }
 
     /// A clause checked against signature `sig` (Herman's rules): its
@@ -3175,12 +3192,12 @@ impl Macros {
         let Some((_, pattern)) = split(pattern) else {
             return Err(FxError::at(pattern.at(), usage));
         };
-        let (order, pvars, declared) = self.pattern_vars(sig, &pattern, defn, desc, lits, earlier, interner)?;
+        let (order, pvars, declared, groups) = self.pattern_vars(sig, &pattern, defn, desc, lits, earlier, interner)?;
         // One checker for macros, step 2a: the clause's pattern variables as
         // FX-26 types over worlds, reported, never refusing.
         if worlds::reporting() {
             let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
-            let said = worlds::worlds_with(&order, &pvars, made, declared.as_ref(), pattern.sym(), &mut Vec::new(), false, interner);
+            let said = worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), pattern.sym(), &mut Vec::new(), false, interner);
             match &said {
                 Ok(s) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: {}", interner.name(name), s.text())),
                 Err(e) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: not translated: {e}", interner.name(name))),
@@ -3193,7 +3210,7 @@ impl Macros {
                         let mut macros: HashSet<String> = self.defined.keys().map(|k| interner.name(*k).to_string()).collect();
                         macros.insert(interner.name(name).to_string());
                         let is_macro = |h: &str| macros.contains(h);
-                        elaborate::clause(&elaborate::Lib::new(&entries, &families), &is_macro, s, "m-clause", *template, interner)
+                        elaborate::clause(&elaborate::Lib::new(&entries, &families), &is_macro, s, &groups, "m-clause", *template, interner)
                     }
                     Err(e) => Err(e),
                 };
@@ -6442,6 +6459,36 @@ impl Aligner<'_> {
         }
     }
 
+    /// The lists by ellipsis under `at` that no other is over (step 2b's
+    /// groups), each with the environment it is in, as `walk` finds it.
+    fn groups_under(&self, at: usize, env: &Env, out: &mut Vec<(usize, Env)>) -> R<()> {
+        let (mut at, mut env) = (at, env.clone());
+        loop {
+            let node = &self.nodes[at];
+            for (b, root) in &node.imports {
+                env = env.within(self.eval(b, *root, node.syn.at())?);
+            }
+            match &node.kids {
+                Kids::Pair(x, y) => {
+                    self.groups_under(*x, &env, out)?;
+                    at = *y;
+                }
+                Kids::Form(x) => at = *x,
+                Kids::Seq(..) => {
+                    out.push((at, env));
+                    return Ok(());
+                }
+                Kids::Desc(kids) => {
+                    for k in kids {
+                        self.groups_under(*k, &env, out)?;
+                    }
+                    return Ok(());
+                }
+                _ => return Ok(()),
+            }
+        }
+    }
+
     /// What `b` binds, its addresses from `root`: levels, innermost first.
     fn eval(&self, b: &Bind, root: usize, span: At) -> R<Vec<Level>> {
         match b {
@@ -8497,4 +8544,16 @@ pub(crate) fn seq_members(elem: &Rc<STy>) -> Vec<Rc<STy>> {
 /// line of its own, then what was inferred and how one is written.
 fn refused_inferred(name: &str, shown: &str, why: &str) -> String {
     format!("`{name}` is refused: no signature is written, and the one inferred from its clauses does not fit them: {why}\n  inferred: {shown}\n  write one: (define-syntax {name} SIGNATURE (syntax-rules …))")
+}
+
+/// Each name in syntax `s`, in order, to `f`.
+fn syms_of(s: &Syn, f: &mut dyn FnMut(Sym)) {
+    if let Some(n) = s.sym() {
+        f(n);
+        return;
+    }
+    if let Some((a, d)) = s.split() {
+        syms_of(&a, f);
+        syms_of(&d, f);
+    }
 }

@@ -17,11 +17,13 @@
 (define files-module (with infer-module files-module))
 (define exports-module (with files-module exports-module))
 (define match-module (with exports-module match-module))
+(define groups-module (with match-module groups-module))
+(import groups-module groups-of)
 (define scopes-module (with exports-module scopes-module))
 (define align-module (with files-module align-module))
 (define nodes-module (with align-module nodes-module))
 (define worlds-module (with align-module worlds-module))
-(import worlds-module worlds-report! worlds-begin!)
+(import worlds-module worlds-report! worlds-begin! (type groups))
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
         use-bound with-kernel-heads? given-places given-on given-around kernel-heads-fixed
         module-internal module-macro-names use-given opened-by openings opened-around
@@ -97,7 +99,7 @@
                        ;; One checker for macros, step 2a: `ps` as FX-26 types over worlds.
                        (root (if (syn-symbol? pattern) (list (syn-symbol pattern)) nil))
                        (template (nth two 1))
-                       (u (worlds-report! name ps defn (extract pv 2) root template))
+                       (u (worlds-report! name ps (extract pv 3) defn (extract pv 2) root template))
                        (acts (template-actions fail ps template defn (extract pv 2) file)))
                   (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)
                          (clause-def-env fail c ps poly file) (marks-of lits)
@@ -144,7 +146,8 @@
 ;; that makes definitions (`defn`) has no typed parts: what each use defines is checked where it is.
 ;; And what such a macro's uses define, if its signature says (`(macro (export σ β) defn)`), in a
 ;; list of one: what a template using it sees, and what its own template is held to.
-(define pattern-vars (->* (fails sty syn int names) (tupleof pvars (listof exported acyclic)))
+(define pattern-vars
+  (->* (fails sty syn int names) (tupleof pvars (listof exported acyclic) groups))
   (lambda (fail sig pattern defn lits)
     (begin
       (nodes-reset!)
@@ -159,7 +162,8 @@
                                 (list (exports-of (evaluate fail (extract (car e) 1)
                                                             (extract (car e) 2) pattern))))
                            nil)))
-        (tuple (pvars-of fail found nil defn) declared)))))
+        (let ((ps (pvars-of fail found nil defn)))
+          (tuple ps declared (groups-of fail root ps)))))))
 ;; What pattern variable `at` is, as the walk found it (`f`). The template, an expression or
 ;; definitions (`defn`), aligned with the kernel's forms' signatures and the macros', its pattern
 ;; variables placed by the rules, and what is done to each of its names where it is transcribed.
