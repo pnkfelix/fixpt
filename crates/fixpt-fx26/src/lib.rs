@@ -1260,6 +1260,7 @@ pub mod stage;
 pub mod labels;
 pub mod sx;
 pub mod typeat;
+pub mod typing;
 pub mod query;
 pub mod reps;
 pub mod standard;

@@ -50,6 +50,7 @@ thread_local! {
 /// code, with no work of the front end's under way, as a macro the
 /// program defined runs while the front end checks. Stopped mid-work, the
 /// front end would leave the session's state half made.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 fn interruptible() -> bool {
     DEPTHS.with(|d| matches!(d.get(), (p, 0) if p > 0))
 }
@@ -306,9 +307,42 @@ pub fn eval(text: &str) -> Result<bool, String> {
     })
 }
 
+/// What to say about `text`, an entry still being typed
+/// (`fixpt_fx26::typing`), told as one `notes` event: a JSON array of
+/// `{message, error, from, to}`, `from` and `to` in characters and absent
+/// where a note is about no particular ones. Nothing is kept.
+pub fn notes(text: &str) -> Result<(), String> {
+    WEB.with(|w| {
+        let mut w = w.borrow_mut();
+        let web = w.as_mut().ok_or("no session: start one first")?;
+        let notes = fixpt_fx26::typing::notes(&mut web.session, text);
+        emit("notes", &notes_json(&notes));
+        Ok(())
+    })
+}
+
+fn notes_json(notes: &[fixpt_fx26::typing::Note]) -> String {
+    let each = notes.iter().map(|n| {
+        let span = n.span.map(|(from, to)| format!(",\"from\":{from},\"to\":{to}")).unwrap_or_default();
+        format!("{{\"message\":{},\"error\":{}{span}}}", json_string(&n.message), n.error)
+    });
+    format!("[{}]", each.collect::<Vec<_>>().join(","))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notes_are_a_json_array() {
+        use fixpt_fx26::typing::Note;
+        let notes = [
+            Note { span: Some((3, 9)), message: "no \"car\"".into(), error: true },
+            Note { span: None, message: "next: an expression".into(), error: false },
+        ];
+        assert_eq!(notes_json(&notes), r#"[{"message":"no \"car\"","error":true,"from":3,"to":9},{"message":"next: an expression","error":false}]"#);
+        assert_eq!(notes_json(&[]), "[]");
+    }
 
     #[test]
     fn json_strings_escape_what_json_must() {

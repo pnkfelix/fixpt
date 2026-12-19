@@ -611,9 +611,10 @@ a small major mode and a comint REPL. After `fx26-mode`:
    the type and effect at point, which needs the checker to keep types by
    span (it keeps only effects by span, `Checker::effect_summaries`);
    definitions' spans for `xref`; names in scope for completion. The
-   speculative checker (`fixpt-cli/src/speculate.rs`) already checks
-   half-typed forms and believes only errors about finished subforms: what
-   diagnostics on each keystroke want.
+   speculative checker (`fixpt-read/src/partial.rs`,
+   `fixpt-fx26/src/typing.rs`) already checks half-typed forms and
+   believes only errors about finished subforms: what diagnostics on each
+   keystroke want.
 3. **The rest of what a REPL running all day needs.** Output, results,
    errors and notes kept apart (tagged, or `--format sexp`, which Elisp's
    `read` takes as is); `C-c C-c` (SIGINT) stopping a running form, by the
@@ -12361,11 +12362,6 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
   parameters did not help. Words that call each other by a global,
   compiled into one module, would call each other directly.
   `docs/web.md`, "Compiled code", "Next".
-- **The REPL's help as you type.** The command-line REPL underlines an
-  error in a finished subform and shows what the argument at the cursor
-  must be. `<fx-repl>` checks only when an entry is run. This needs an
-  export that checks without running, and a worker that drops a check
-  the reader has already typed past.
 - **A smaller download, further.** A first visit downloads 7.6 MB
   gzipped, or 4.5 with Brotli where the server sends it (`docs/web.md`,
   "Serving it"). An image of only what a session uses first would be

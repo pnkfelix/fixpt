@@ -14,7 +14,7 @@ mod fx87;
 mod fx91;
 mod image_run;
 mod lineedit;
-mod speculate;
+use fixpt_read::partial as speculate;
 
 use crate::lineedit::{Line, LineReader};
 use fixpt_engine::Backend;

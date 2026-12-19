@@ -4733,3 +4733,12 @@ and decompresses it in the page: a server that compresses nothing sends
 where gzip on the fly sent about 7.6. A repeat visit reads the image
 from IndexedDB without fetching it. All three kinds of server tested in
 Chromium (`docs/web.md`, "Serving it").
+
+2026-12-19: help as you type in `<fx-repl>`, as at the command-line
+REPL: an error in a finished subform underlined, what the argument at
+the cursor must be, what goes next, and a value run early. The code the
+CLI had is now shared: `fixpt_read::partial` (was `fixpt-cli`'s
+`speculate.rs`) and `fixpt_fx26::typing`. The module exports
+`fixpt_web_notes`, and `Fixpt.notes` sends only the newest request. The
+CLI's cases gave the same notes through the module under Node, on two
+machines, and in Chromium (`docs/web.md`, "Help as you type").

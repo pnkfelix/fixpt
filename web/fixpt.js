@@ -54,6 +54,7 @@ export class Fixpt {
     this.worker = worker(new URL('fixpt-worker.js', here));
     this.pending = new Map();
     this.nextId = 1;
+    this.notesBusy = false;
     this.ready = new Promise((ok, no) => {
       this.worker.onmessage = ({ data }) => {
         if (data.type === 'progress') this.onProgress(data.text);
@@ -100,6 +101,33 @@ export class Fixpt {
 
   /** The session stopped, whatever it is doing, and a new one started:
    * its definitions are gone. Entries waiting resolve to -1. */
+  /** What to say about `text`, an entry still being typed: an array of
+   * {message, error, from, to} (`from` and `to` in characters, absent where
+   * a note is about no particular ones). Not queued behind entries, and
+   * keeps nothing. Only the newest request waits: one the reader has typed
+   * past resolves to null without being asked. */
+  notes(text) {
+    this.notesWaiting?.done(null);
+    return new Promise((done) => {
+      this.notesWaiting = { text, done };
+      this.ready.then(() => this.askNotes(), () => this.notesWaiting?.done(null));
+    });
+  }
+
+  askNotes() {
+    if (this.notesBusy || !this.notesWaiting) return;
+    const { text, done } = this.notesWaiting;
+    this.notesWaiting = null;
+    this.notesBusy = true;
+    const id = this.nextId++;
+    let notes = [];
+    this.pending.set(id, {
+      onEvent: (e) => { if (e.kind === 'notes') notes = JSON.parse(e.text); },
+      done: () => { this.notesBusy = false; done(notes); this.askNotes(); },
+    });
+    this.worker.postMessage({ type: 'notes', id, text });
+  }
+
   restart() {
     this.worker.terminate();
     for (const p of this.pending.values()) { p.onEvent({ kind: 'note', text: 'stopped' }); p.done(-1); }

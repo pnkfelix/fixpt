@@ -48,6 +48,19 @@ pub extern "C" fn fixpt_web_start(len: usize) -> i32 {
     }
 }
 
+/// What to say about the buffer's text, an entry still being typed: one
+/// `notes` event (`crate::notes`). 0 if told, 2 if there is no session.
+#[unsafe(no_mangle)]
+pub extern "C" fn fixpt_web_notes(len: usize) -> i32 {
+    match crate::notes(&input(len)) {
+        Ok(()) => 0,
+        Err(e) => {
+            crate::emit("error", &e);
+            2
+        }
+    }
+}
+
 /// The buffer's text run in the session: 0 if every form ran, 1 if one
 /// failed (told by an `error` event), 2 if there is no session.
 #[unsafe(no_mangle)]

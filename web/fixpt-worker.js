@@ -5,7 +5,7 @@
 // id, text} for each entry. To the page: {type: 'progress', text},
 // {type: 'ready', machine, ms} or {type: 'failed', text}; then, for each
 // entry, {type: 'event', id, event} as it happens and {type: 'done', id,
-// status}.
+// status}. {type: 'notes', id, text} likewise, its one event `notes`.
 
 import { instantiate, MemFS } from './fixpt-core.js';
 
@@ -147,6 +147,11 @@ async function start({ base, machine, steps, stopFlag }) {
 self.onmessage = async ({ data }) => {
   if (data.type === 'start') {
     try { await start(data); } catch (e) { post({ type: 'failed', text: String(e.message ?? e) }); }
+  } else if (data.type === 'notes') {
+    current = data.id;
+    const status = session ? session.notes(data.text) : -1;
+    current = null;
+    post({ type: 'done', id: data.id, status });
   } else if (data.type === 'eval') {
     current = data.id;
     if (stop) Atomics.store(stop, 0, 0);

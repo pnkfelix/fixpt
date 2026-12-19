@@ -10,6 +10,10 @@
 // types more (Enter runs an entry whose brackets close; Shift+Enter is a
 // new line; Up and Down recall entries). Each form shows its type and
 // effect as soon as it is checked, then what it printed and its value.
+// While an entry is typed, a line under it says what the checker finds:
+// an error in a subform already finished (its text marked), what the
+// argument at the cursor must be, or a finished expression's value where
+// it may run early.
 //
 // Attributes:
 //   machine  fx-cells-wasmjit (the default: the compiler written in
@@ -29,6 +33,7 @@
 //   src      a program's URL, run before the element's own text.
 //   base     where the distribution is: by default, where this script is.
 //   prompt   the prompt, `fx26> ` by default.
+//   hints    `off`: no line of help while typing.
 //
 // Styled by custom properties: --fx-bg, --fx-fg, --fx-muted, --fx-accent,
 // --fx-error, --fx-border, --fx-font, --fx-height; and parts `log`,
@@ -83,6 +88,8 @@ const style = `
 .entry { display: flex; align-items: flex-start; gap: 6px; border-top: 1px solid var(--fx-border); padding: 6px 10px; }
 .entry span { color: var(--fx-muted); padding-top: 2px; white-space: pre; }
 textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; padding: 2px 0; min-height: 1.45em; }
+.hint { margin-top: -6px; padding: 0 10px 4px 10px; color: var(--fx-muted); white-space: pre-wrap; word-break: break-word; min-height: 1.45em; }
+.hint:empty { display: none; } .hint .error { font-style: normal; } .hint mark { background: none; color: var(--fx-error); text-decoration: underline wavy var(--fx-error); }
 .bar { display: flex; gap: 8px; align-items: center; padding: 4px 10px; border-top: 1px solid var(--fx-border); color: var(--fx-muted); font-size: 11px; }
 .bar .status { flex: 1; } button { font: inherit; font-size: 11px; color: var(--fx-accent); background: none; border: 1px solid var(--fx-border); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
 button:hover { border-color: var(--fx-accent); } button[hidden] { display: none; }
@@ -96,16 +103,21 @@ class FxRepl extends HTMLElement {
     root.innerHTML = `<style>${style}</style><div class="box">
       <pre class="log" part="log" role="log" aria-live="polite"></pre>
       <div class="entry"><span></span><textarea part="input" rows="1" spellcheck="false" autocapitalize="off" aria-label="FX-26 input"></textarea></div>
+      <div class="hint" part="hint"></div>
       <div class="bar"><span class="status" part="status" aria-live="polite"></span><button class="go" hidden>Run</button><button class="stop" title="Stop the entry running (where the page is cross-origin isolated; elsewhere the session restarts, its definitions lost)">Stop</button><button class="clear">Clear</button></div></div>`;
     this.log = root.querySelector('.log');
     this.input = root.querySelector('textarea');
     this.status = root.querySelector('.status');
+    this.hint = root.querySelector('.hint');
+    this.hints = this.getAttribute('hints') !== 'off';
+    // Under what is typed: past the prompt and the gap after it.
+    this.hint.style.paddingLeft = `calc(16px + ${[...this.prompt].length}ch)`;
     root.querySelector('.entry span').textContent = this.prompt;
     this.history = [];
     this.at = 0;
     this.program = dedent(this.textContent);
     this.input.addEventListener('keydown', (e) => this.key(e));
-    this.input.addEventListener('input', () => this.fit());
+    this.input.addEventListener('input', () => { this.fit(); this.soon(); });
     root.querySelector('.clear').onclick = () => { this.log.textContent = ''; };
     root.querySelector('.stop').onclick = () => this.stop();
     const go = root.querySelector('.go');
@@ -129,6 +141,35 @@ class FxRepl extends HTMLElement {
     d.textContent = text.replace(/\n$/, '');
     this.log.append(d);
     this.log.scrollTop = this.log.scrollHeight;
+  }
+
+  /** The hint line asked for once the reader pauses. */
+  soon() {
+    clearTimeout(this.timer);
+    if (!this.input.value.trim()) { this.hint.textContent = ''; return; }
+    if (this.hints && this.shared) this.timer = setTimeout(() => this.help(), 120);
+  }
+
+  /** The hint line: what the checker says of the entry being typed. */
+  async help() {
+    const text = this.input.value;
+    const notes = await this.shared.fx.notes(text);
+    // Typed past, or entered, meanwhile: a later answer will come.
+    if (notes === null || text !== this.input.value) return;
+    this.hint.textContent = '';
+    for (const n of notes) {
+      const d = document.createElement('div');
+      d.className = n.error ? 'error' : 'note';
+      if (n.from !== undefined) {
+        // The characters it is about, as typed (`from`, `to` count
+        // characters, not UTF-16 units).
+        const chars = [...text];
+        const mark = document.createElement('mark');
+        mark.textContent = chars.slice(n.from, n.to).join('');
+        d.append(mark, `: ${n.message}`);
+      } else d.textContent = n.message;
+      this.hint.append(d);
+    }
   }
 
   fit() { this.input.style.height = 'auto'; this.input.style.height = `${this.input.scrollHeight}px`; }
@@ -177,16 +218,19 @@ class FxRepl extends HTMLElement {
       this.at = this.history.length;
       t.value = '';
       this.fit();
+      this.soon();
       await this.begin();
       await this.run(text);
     } else if (e.key === 'ArrowUp' && !t.value.slice(0, t.selectionStart).includes('\n') && this.at > 0) {
       e.preventDefault();
       t.value = this.history[--this.at];
       this.fit();
+      this.soon();
     } else if (e.key === 'ArrowDown' && !t.value.slice(t.selectionEnd).includes('\n') && this.at < this.history.length) {
       e.preventDefault();
       t.value = this.history[++this.at] ?? '';
       this.fit();
+      this.soon();
     }
   }
 

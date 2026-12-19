@@ -150,6 +150,9 @@ export async function instantiate(wasm, { onEvent = () => {}, fs = new MemFS(), 
     start: (machine = '') => call(x.fixpt_web_start, machine),
     /** `text`'s forms run: 0 if all ran, 1 if one failed, -1 if the module stopped. */
     eval: (text) => call(x.fixpt_web_eval, text),
+    /** What to say about `text`, still being typed: one `notes` event,
+     * its text a JSON array of {message, error, from, to}. Keeps nothing. */
+    notes: (text) => call(x.fixpt_web_notes, text),
     /** Bytes of linear memory now. */
     memoryBytes: () => x.memory.buffer.byteLength,
   };

@@ -22,7 +22,7 @@
 //! where the next argument goes, is what the static `,help` already answers —
 //! so the answer can be shown continuously, as a hint, instead of on request.
 
-use fixpt_read::{SyntaxProfile, TokenKind};
+use crate::{SyntaxProfile, TokenKind};
 
 /// Half-typed text, made checkable.
 #[derive(Debug, PartialEq, Eq)]
@@ -69,7 +69,7 @@ impl Partial {
 /// an unmatched closer (the reader will report that), or a `load`, which in
 /// FX-91 reads a file *while checking* and so must not be done speculatively.
 pub fn partial(text: &str, profile: SyntaxProfile) -> Option<Partial> {
-    let toks = fixpt_read::tokens(text, profile);
+    let toks = crate::tokens(text, profile);
     if toks.iter().any(|t| {
         t.kind == TokenKind::Symbol && text[t.start..t.end].eq_ignore_ascii_case("load")
     }) {

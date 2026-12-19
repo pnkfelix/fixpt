@@ -118,6 +118,8 @@ indentation is removed. The reader can then type more:
 - Enter runs an entry whose brackets close.
 - Shift+Enter starts a new line.
 - Up and Down recall earlier entries.
+- While an entry is typed, a line under it says what the checker finds
+  ("Help as you type").
 - Stop ends the entry running ("Stopping a form").
 - Clear empties the log.
 
@@ -132,13 +134,41 @@ The attributes are documented at the top of `web/fx-repl.js`:
 - `base`: where the distribution is;
 - `steps`: each form's step limit, a number or `none` (20 million by
   default, about 50 ms of compiled code);
-- `prompt`.
+- `prompt`;
+- `hints`: `off` for no help as you type.
 
 `Fixpt.start` takes `steps` too.
 
 It is styled with `--fx-bg`, `--fx-fg`, `--fx-muted`, `--fx-accent`,
 `--fx-error`, `--fx-border`, `--fx-font` and `--fx-height`, and with the
-parts `log`, `input` and `status`. It follows the reader's dark mode.
+parts `log`, `input`, `hint` and `status`. It follows the reader's dark mode.
+
+### Help as you type
+
+As the command-line REPL does, `<fx-repl>` says what it can about an
+entry before it is entered, on a line under it:
+- an error in a subform already finished, its text underlined: `(+ 1 (car
+  5) ` marks the `5`;
+- what the argument at the cursor must be: `(+ (sq 3) ` says "argument 2
+  of + wants int";
+- what goes next, from the grammar and the types around it: `(if ` says
+  "`(if test then else)`";
+- a finished expression's value, where its effect lets it run early (a
+  budget of its own bounds it): `(+ (sq 3) 1)` says "= 10".
+
+Both REPLs use the same code, `fixpt_fx26::typing::notes`. It closes off
+what is typed as `fixpt_read::partial` says and checks it with the
+checker written in Rust, all of it forgotten afterwards. The module
+exports it as `fixpt_web_notes`, and `Fixpt.notes(text)` returns the
+notes as `{message, error, from, to}`. A note takes 0.1 ms, or 2 ms with
+a value run early on `fx-cells-wasmjit`. The element asks once the
+reader has paused for 120 ms. Only the newest request waits behind an
+entry running: one the reader has typed past is never sent, and
+resolves to null.
+
+The command-line REPL's tests of this (`fixpt-cli`, `fx26::speculative`)
+were run through the module under Node, on `fx-cells-wasmjit` and
+`rs-scheme-vm`, and gave the same notes.
 
 ### Stopping a form
 
