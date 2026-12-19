@@ -234,10 +234,36 @@ large file with a gzip copy (`.gz`) and a Brotli copy (`.br`), and strips
 the module's custom sections (Rust's function names, 1.4 MB, are only for
 a debugger's stack traces):
 
-| file            | size    | gzip   | Brotli |
-| --------------- | ------- | ------ | ------ |
-| `fixpt.wasm`    | 13.2 MB | 3.6 MB | 2.4 MB |
-| `front-end.img` | 42.8 MB | 4.0 MB | 2.1 MB |
+| file                    | size    | gzip   | Brotli |
+| ----------------------- | ------- | ------ | ------ |
+| `fixpt.wasm`            | 9.4 MB  | 2.8 MB | 1.9 MB |
+| `front-end.img`         | 42.8 MB | 4.0 MB | 2.1 MB |
+| `front-end-sources.txt` | 5.0 MB  | 1.1 MB | 0.8 MB |
+
+A page downloads the first two. The module does not carry most of the
+front end's sources, the 206 module files it loads by name (the feature
+`sources-outside` of `fixpt-fx26`, which only the web's build turns on).
+A session started from the image reads none of them. They are in
+`front-end-sources.txt`, which the worker fetches only where it wants
+one:
+- to make the image, where the page could not download it;
+- where a program loads a module of the front end's by name, as
+  `(load-module "fx26:convention.fx")`. The module cannot wait for a
+  download in the middle of a form, so the worker fetches the file with
+  a synchronous request, which a worker may make. `MemFS` asks for it
+  the first time the module opens a file under `/fixpt/sources`. That
+  request cannot decompress the `.gz` copy, so it is 5.0 MB where the
+  server does not compress the file itself. Tested on the 19 programs
+  of the tests that load such modules, and in Chromium.
+
+Leaving them out took the module from 3.6 MB gzipped to 2.8 (2.4 to 1.9
+with Brotli). Two other ways were measured and not taken:
+- Binaryen's `wasm-opt -Oz` made the module 13.9 MB → 12.1, but 3.77 MB
+  → 3.69 gzipped, and no smaller with Brotli; it took three minutes.
+- `fixpt-native`'s code generators, which the web cannot run, are
+  0.09 MB of the module gzipped. Most of the code is the checker and
+  compiler written in Rust (`fixpt_fx26`, 1.5 MB gzipped), which the
+  REPL's help as you type and `rs-scheme-vm` use.
 
 ### Serving it
 
@@ -246,12 +272,12 @@ The worker asks for each large file with a HEAD request first:
   worker fetches the file, and the module compiles as it arrives.
 - Otherwise it fetches the `.gz` copy and decompresses it with
   `DecompressionStream`. A server that compresses nothing therefore
-  sends 7.6 MB rather than 56. A server that marks `.gz` files
+  sends 6.8 MB rather than 52. A server that marks `.gz` files
   `Content-Encoding: gzip` is handled too: the browser has already
   decompressed them.
 
 Browsers cannot decompress Brotli in a page (Chromium's
-`DecompressionStream` has gzip only), so the Brotli copies, 4.5 MB in
+`DecompressionStream` has gzip only), so the Brotli copies, 4.0 MB in
 all, reach a page only where the server sends them in place of the file:
 - nginx: `brotli_static on;` (from the `ngx_brotli` module);
 - Caddy: `file_server { precompressed br gzip }`.

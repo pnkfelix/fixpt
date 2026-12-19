@@ -7,7 +7,7 @@
 // entry, {type: 'event', id, event} as it happens and {type: 'done', id,
 // status}. {type: 'notes', id, text} likewise, its one event `notes`.
 
-import { instantiate, MemFS } from './fixpt-core.js';
+import { instantiate, MemFS, unbundle } from './fixpt-core.js';
 
 let session = null;
 let current = null;
@@ -111,7 +111,23 @@ async function start({ base, machine, steps, stopFlag }) {
   const wasm = WebAssembly.compileStreaming && (!gz || head?.headers.get('content-encoding'))
     ? await WebAssembly.compileStreaming(fetch(wasmUrl)).catch(async () => WebAssembly.compile(await fetchBytes(wasmUrl, 'the toolchain')))
     : await WebAssembly.compile(await fetchBytes(wasmUrl, 'the toolchain', gz, head));
-  const fs = new MemFS();
+  // The front end's sources, which the module does not carry, fetched
+  // where it wants one: to make the image (below), or where a program
+  // loads a module of the front end's (`load-module "fx26:…"`). Then a
+  // synchronous request, as the module cannot wait: a worker may make one.
+  let sources = false;
+  const loadSources = (fs) => {
+    if (sources || !manifest.sources) return false;
+    sources = true;
+    const r = new XMLHttpRequest();
+    r.open('GET', new URL(manifest.sources.url, base), false);
+    r.responseType = 'arraybuffer';
+    try { r.send(); } catch { return false; }
+    if (r.status !== 200) return false;
+    unbundle(new Uint8Array(r.response), fs);
+    return true;
+  };
+  const fs = new MemFS((path, fs) => path.startsWith('/fixpt/sources/') && loadSources(fs));
   const lowered = machine === 'rs-scheme-vm';
   // The FX-26 front end's image, which every machine but the lowered one
   // runs: from the distribution, else from an earlier visit, else made
@@ -128,7 +144,14 @@ async function start({ base, machine, steps, stopFlag }) {
       if (bytes) fs.writeFile(img.path, bytes);
       else missing.push(img.path);
     }
-    if (missing.length) post({ type: 'progress', text: 'checking and compiling the front end written in FX-26 (once: half a minute or more)' });
+    if (missing.length) {
+      // Its sources, which the module does not carry, to make it from.
+      if (manifest.sources && !sources) {
+        sources = true;
+        unbundle(await fetchBytes(new URL(manifest.sources.url, base), "the front end's sources", manifest.sources.gz && new URL(manifest.sources.gz, base)), fs);
+      }
+      post({ type: 'progress', text: 'checking and compiling the front end written in FX-26 (once: half a minute or more)' });
+    }
   }
   session = await instantiate(wasm, {
     fs,

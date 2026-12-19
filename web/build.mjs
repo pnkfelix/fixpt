@@ -10,12 +10,12 @@
 // it back. Then writes OUT_DIR: the module, the image, a manifest naming
 // where the module looks for the image, and the page's scripts and demo.
 
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompress, constants } from 'node:zlib';
 import { promisify } from 'node:util';
-import { instantiate, MemFS, CACHE_HOME } from './fixpt-core.js';
+import { instantiate, MemFS, CACHE_HOME, unbundle } from './fixpt-core.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [wasmPath, outDir] = process.argv.slice(2);
@@ -53,9 +53,17 @@ function collector() {
   return { events, onEvent: (e) => events.push(e) };
 }
 
+// The front end's module files, which the module does not carry
+// (`module_text!` in `fixpt-fx26`): one bundle (`unbundle`).
+const srcDir = join(here, '..', 'crates', 'fixpt-fx26', 'src');
+const sources = [];
+for (const name of (await readdir(srcDir)).filter((n) => n.endsWith('.fx')).sort()) sources.push([name, await readFile(join(srcDir, name))]);
+const bundle = Buffer.concat(sources.flatMap(([name, text]) => [Buffer.from(`\0${name}\n`), text]));
+
 // 1. The front end checked and compiled, and its image kept in the MemFS.
 let t = performance.now();
 const fs = new MemFS();
+unbundle(bundle, fs);
 const first = collector();
 const a = await instantiate(module, { fs, onEvent: first.onEvent });
 if (a.start('fx-cells-rsinterp') !== 0) {
@@ -67,7 +75,8 @@ const images = fs.files(CACHE_HOME).filter(([p]) => p.endsWith('-cellular.img'))
 if (images.length !== 1) throw new Error(`expected one front-end image, found ${images.map(([p]) => p)}`);
 const [imagePath, image] = images[0];
 
-// 2. A second instance, given only the image, starts from it and runs.
+// 2. A second instance, given only the image (not the sources), starts
+// from it and runs.
 t = performance.now();
 const fs2 = new MemFS();
 fs2.writeFile(imagePath, image);
@@ -91,7 +100,7 @@ await mkdir(outDir, { recursive: true });
 t = performance.now();
 const brotli = (b) => promisify(brotliCompress)(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_LGWIN]: 24, [constants.BROTLI_PARAM_SIZE_HINT]: b.length } });
 const sizes = {};
-await Promise.all([['fixpt.wasm', bytes], ['front-end.img', image]].map(async ([name, b]) => {
+await Promise.all([['fixpt.wasm', bytes], ['front-end.img', image], ['front-end-sources.txt', bundle]].map(async ([name, b]) => {
   const gz = gzipSync(b, { level: 9 });
   const br = await brotli(b);
   await writeFile(join(outDir, name), b);
@@ -105,6 +114,8 @@ const manifest = {
   wasmGz: 'fixpt.wasm.gz',
   wasmBytes: bytes.length,
   images: [{ url: 'front-end.img', gz: 'front-end.img.gz', path: imagePath, bytes: image.length }],
+  // Wanted only where a page makes the image itself.
+  sources: { url: 'front-end-sources.txt', gz: 'front-end-sources.txt.gz' },
   machines: ['fx-cells-wasmjit', 'fx-cells-rsinterp', 'rs-scheme-vm', 'fx-ast-eval'],
   made: new Date().toISOString(),
 };
@@ -112,4 +123,4 @@ await writeFile(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2)
 for (const f of ['wasi.js', 'fixpt-core.js', 'fixpt-worker.js', 'fixpt.js', 'fx-repl.js', 'index.html']) {
   await copyFile(join(here, f), join(outDir, f)).catch((e) => say(`not copied: ${f} (${e.code})`));
 }
-say(`wrote ${outDir}: fixpt.wasm ${sizes['fixpt.wasm']}, front-end.img ${sizes['front-end.img']}`);
+say(`wrote ${outDir}: fixpt.wasm ${sizes['fixpt.wasm']}, front-end.img ${sizes['front-end.img']}, front-end-sources.txt ${sizes['front-end-sources.txt']}`);

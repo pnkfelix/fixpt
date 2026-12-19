@@ -41,10 +41,22 @@ class Node {
 
 /** A file system in memory: paths are absolute, `/`-separated. */
 export class MemFS {
-  constructor() { this.root = new Node(FT.DIR); }
+  /** `missing(path, fs)`, if given, is asked for an absolute path not
+   * found, and says (true) that it has since written it: files fetched
+   * only when they are wanted. */
+  constructor(missing = null) { this.root = new Node(FT.DIR); this.missing = missing; }
 
   /** The node at `path` from `dir` (the root if `path` is absolute). */
   lookup(path, dir = this.root) {
+    const r = this.walk(path, dir);
+    if (r.err === E.NOENT && this.missing && (dir === this.root || path.startsWith('/'))) {
+      const abs = `/${path.split('/').filter((p) => p !== '' && p !== '.').join('/')}`;
+      if (this.missing(abs, this)) return this.walk(path, dir);
+    }
+    return r;
+  }
+
+  walk(path, dir) {
     let node = path.startsWith('/') ? this.root : dir;
     const stack = [];
     for (const part of path.split('/')) {

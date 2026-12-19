@@ -22,450 +22,468 @@ pub mod ast;
 pub mod chars;
 pub mod debug_stack;
 
+/// A module file of the front end's: its text, in the program; or, with
+/// the feature `sources-outside` (the web's module, `docs/web.md`), empty,
+/// and read where it is wanted from the directory `FIXPT_FX26_SOURCES`
+/// names ([`built_in_module`]). A session started from the front end's
+/// image reads none of them, and a page downloads them only to make it.
+#[cfg(not(feature = "sources-outside"))]
+macro_rules! module_text {
+    ($file:literal) => {
+        include_str!($file)
+    };
+}
+#[cfg(feature = "sources-outside")]
+macro_rules! module_text {
+    ($file:literal) => {
+        ""
+    };
+}
+
 /// The eager reader, written in FX-26: see the file's own header. A module
 /// file of the reader's regions, built in ([`FRONT_END_MODULES`]).
 /// The parser's types, of the reader's regions and its own: a module file
 /// of no state (`TODO.md` §68).
-pub const PARSER_TYPES: &str = include_str!("parser-types.fx");
+pub const PARSER_TYPES: &str = module_text!("parser-types.fx");
 
 /// The types of `check-types.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_TYPES_TYPES: &str = include_str!("check-types-types.fx");
+pub const CHECK_TYPES_TYPES: &str = module_text!("check-types-types.fx");
 
 /// The types of `check-env.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_ENV_TYPES: &str = include_str!("check-env-types.fx");
+pub const CHECK_ENV_TYPES: &str = module_text!("check-env-types.fx");
 
 /// The types of `check-print.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_PRINT_TYPES: &str = include_str!("check-print-types.fx");
+pub const CHECK_PRINT_TYPES: &str = module_text!("check-print-types.fx");
 
 /// The types of `check-unions.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_UNIONS_TYPES: &str = include_str!("check-unions-types.fx");
+pub const CHECK_UNIONS_TYPES: &str = module_text!("check-unions-types.fx");
 
 /// The types of `check-holds.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_HOLDS_TYPES: &str = include_str!("check-holds-types.fx");
+pub const CHECK_HOLDS_TYPES: &str = module_text!("check-holds-types.fx");
 
 /// The types of `check-read.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_READ_TYPES: &str = include_str!("check-read-types.fx");
+pub const CHECK_READ_TYPES: &str = module_text!("check-read-types.fx");
 
 /// The types of `check-syntax.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_SYNTAX_TYPES: &str = include_str!("check-syntax-types.fx");
+pub const CHECK_SYNTAX_TYPES: &str = module_text!("check-syntax-types.fx");
 
 /// The types of `check-subst.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_SUBST_TYPES: &str = include_str!("check-subst-types.fx");
+pub const CHECK_SUBST_TYPES: &str = module_text!("check-subst-types.fx");
 
 /// The types of `check-generative.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_GENERATIVE_TYPES: &str = include_str!("check-generative-types.fx");
+pub const CHECK_GENERATIVE_TYPES: &str = module_text!("check-generative-types.fx");
 
 /// The types of `check-resolve.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_RESOLVE_TYPES: &str = include_str!("check-resolve-types.fx");
+pub const CHECK_RESOLVE_TYPES: &str = module_text!("check-resolve-types.fx");
 
 /// The types of `arm64.fx`: a module file of no state (`TODO.md` §68).
-pub const ARM64_TYPES: &str = include_str!("arm64-types.fx");
+pub const ARM64_TYPES: &str = module_text!("arm64-types.fx");
 
 /// The types of `convention.fx`: a module file of no state (`TODO.md` §97).
-pub const CONVENTION_TYPES: &str = include_str!("convention-types.fx");
+pub const CONVENTION_TYPES: &str = module_text!("convention-types.fx");
 
 /// The types of `x86_64.fx`: a module file of no state (`TODO.md` §68).
-pub const X86_64_TYPES: &str = include_str!("x86_64-types.fx");
+pub const X86_64_TYPES: &str = module_text!("x86_64-types.fx");
 
 /// The types of `native.fx`: a module file of no state (`TODO.md` §68).
-pub const NATIVE_TYPES: &str = include_str!("native-types.fx");
+pub const NATIVE_TYPES: &str = module_text!("native-types.fx");
 
 /// The signature of `layout.fx` as its clients use it (`TODO.md` §68).
-pub const LAYOUT_TYPES: &str = include_str!("layout-types.fx");
+pub const LAYOUT_TYPES: &str = module_text!("layout-types.fx");
 
 /// The signature of `native-layout.fx` as its clients use it (`TODO.md`
 /// §68).
-pub const NATIVE_LAYOUT_TYPES: &str = include_str!("native-layout-types.fx");
+pub const NATIVE_LAYOUT_TYPES: &str = module_text!("native-layout-types.fx");
 
 /// The types of `compile.fx`: a module file of no state (`TODO.md` §68).
-pub const COMPILE_TYPES: &str = include_str!("compile-types.fx");
+pub const COMPILE_TYPES: &str = module_text!("compile-types.fx");
 
 /// The types of `compile-lift.fx`: a module file of no state (`TODO.md` §68).
-pub const COMPILE_LIFT_TYPES: &str = include_str!("compile-lift-types.fx");
+pub const COMPILE_LIFT_TYPES: &str = module_text!("compile-lift-types.fx");
 
 /// The types of `compile-exps.fx`: a module file of no state (`TODO.md` §68).
-pub const COMPILE_EXPS_TYPES: &str = include_str!("compile-exps-types.fx");
+pub const COMPILE_EXPS_TYPES: &str = module_text!("compile-exps-types.fx");
 
 /// The types of `compile-plan.fx`: a module file of no state (`TODO.md` §68).
-pub const COMPILE_PLAN_TYPES: &str = include_str!("compile-plan-types.fx");
+pub const COMPILE_PLAN_TYPES: &str = module_text!("compile-plan-types.fx");
 
 /// The types of `regcode.fx`: a module file of no state (`TODO.md` §68).
-pub const REGCODE_TYPES: &str = include_str!("regcode-types.fx");
+pub const REGCODE_TYPES: &str = module_text!("regcode-types.fx");
 
 /// The types of `regcode-exps.fx`: a module file of no state (`TODO.md` §68).
-pub const REGCODE_EXPS_TYPES: &str = include_str!("regcode-exps-types.fx");
+pub const REGCODE_EXPS_TYPES: &str = module_text!("regcode-exps-types.fx");
 
 /// The types of `regcode-helpers.fx`: a module file of no state (`TODO.md` §68).
-pub const REGCODE_HELPERS_TYPES: &str = include_str!("regcode-helpers-types.fx");
+pub const REGCODE_HELPERS_TYPES: &str = module_text!("regcode-helpers-types.fx");
 
 /// The types of `regcode-modules.fx`: a module file of no state (`TODO.md` §68).
-pub const REGCODE_MODULES_TYPES: &str = include_str!("regcode-modules-types.fx");
+pub const REGCODE_MODULES_TYPES: &str = module_text!("regcode-modules-types.fx");
 
 /// The types of `regcode-entry.fx`: a module file of no state (`TODO.md` §68).
-pub const REGCODE_ENTRY_TYPES: &str = include_str!("regcode-entry-types.fx");
+pub const REGCODE_ENTRY_TYPES: &str = module_text!("regcode-entry-types.fx");
 
 /// The types of `compile-programs.fx`: a module file of no state (`TODO.md` §68).
-pub const COMPILE_PROGRAMS_TYPES: &str = include_str!("compile-programs-types.fx");
+pub const COMPILE_PROGRAMS_TYPES: &str = module_text!("compile-programs-types.fx");
 
 /// The signatures of `compile-twins.fx` and `compile-inline.fx` as their
 /// clients use them (`TODO.md` §68).
-pub const COMPILE_TWINS_TYPES: &str = include_str!("compile-twins-types.fx");
-pub const COMPILE_INLINE_TYPES: &str = include_str!("compile-inline-types.fx");
+pub const COMPILE_TWINS_TYPES: &str = module_text!("compile-twins-types.fx");
+pub const COMPILE_INLINE_TYPES: &str = module_text!("compile-inline-types.fx");
 
 /// The compiler's loop over a program's forms: a `load-input` file, which
 /// the conductor applies to the modules it uses (`TODO.md` §68).
-pub const COMPILE_PROGRAMS: &str = include_str!("compile-programs.fx");
+pub const COMPILE_PROGRAMS: &str = module_text!("compile-programs.fx");
 
 /// `compile-inline.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const COMPILE_INLINE: &str = include_str!("compile-inline.fx");
+pub const COMPILE_INLINE: &str = module_text!("compile-inline.fx");
 
 /// `compile-twins.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const COMPILE_TWINS: &str = include_str!("compile-twins.fx");
+pub const COMPILE_TWINS: &str = module_text!("compile-twins.fx");
 
 /// `regcode-entry.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const REGCODE_ENTRY: &str = include_str!("regcode-entry.fx");
+pub const REGCODE_ENTRY: &str = module_text!("regcode-entry.fx");
 
 /// `regcode-core-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const REGCODE_CORE_TYPES: &str = include_str!("regcode-core-types.fx");
+pub const REGCODE_CORE_TYPES: &str = module_text!("regcode-core-types.fx");
 
 /// `regcode-core.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const REGCODE_CORE: &str = include_str!("regcode-core.fx");
+pub const REGCODE_CORE: &str = module_text!("regcode-core.fx");
 
 /// `regcode-modules.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const REGCODE_MODULES: &str = include_str!("regcode-modules.fx");
+pub const REGCODE_MODULES: &str = module_text!("regcode-modules.fx");
 
 /// `regcode-helpers.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const REGCODE_HELPERS: &str = include_str!("regcode-helpers.fx");
+pub const REGCODE_HELPERS: &str = module_text!("regcode-helpers.fx");
 
 /// `regcode-places-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const REGCODE_PLACES_TYPES: &str = include_str!("regcode-places-types.fx");
+pub const REGCODE_PLACES_TYPES: &str = module_text!("regcode-places-types.fx");
 
 /// `regcode-places.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const REGCODE_PLACES: &str = include_str!("regcode-places.fx");
+pub const REGCODE_PLACES: &str = module_text!("regcode-places.fx");
 
 /// `regcode-exps.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const REGCODE_EXPS: &str = include_str!("regcode-exps.fx");
+pub const REGCODE_EXPS: &str = module_text!("regcode-exps.fx");
 
 /// `standard-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
 pub const STANDARD_TYPES: &str = include_str!("standard-types.fx");
 
 /// `compile-plan.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const COMPILE_PLAN: &str = include_str!("compile-plan.fx");
+pub const COMPILE_PLAN: &str = module_text!("compile-plan.fx");
 
 /// `check-program-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_PROGRAM_TYPES: &str = include_str!("check-program-types.fx");
+pub const CHECK_PROGRAM_TYPES: &str = module_text!("check-program-types.fx");
 
 /// `compile-state-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const COMPILE_STATE_TYPES: &str = include_str!("compile-state-types.fx");
+pub const COMPILE_STATE_TYPES: &str = module_text!("compile-state-types.fx");
 
 /// `compile-exps.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const COMPILE_EXPS: &str = include_str!("compile-exps.fx");
+pub const COMPILE_EXPS: &str = module_text!("compile-exps.fx");
 
 /// `compile-state.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const COMPILE_STATE: &str = include_str!("compile-state.fx");
+pub const COMPILE_STATE: &str = module_text!("compile-state.fx");
 
 /// `compile-lift.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const COMPILE_LIFT: &str = include_str!("compile-lift.fx");
+pub const COMPILE_LIFT: &str = module_text!("compile-lift.fx");
 
 /// The types of `check-modules.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_MODULES_TYPES: &str = include_str!("check-modules-types.fx");
+pub const CHECK_MODULES_TYPES: &str = module_text!("check-modules-types.fx");
 
 /// The types of `check-subtype.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_SUBTYPE_TYPES: &str = include_str!("check-subtype-types.fx");
+pub const CHECK_SUBTYPE_TYPES: &str = module_text!("check-subtype-types.fx");
 
 /// The types of `check-calls.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_CALLS_TYPES: &str = include_str!("check-calls-types.fx");
+pub const CHECK_CALLS_TYPES: &str = module_text!("check-calls-types.fx");
 
 /// The types of `check-dependent.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_DEPENDENT_TYPES: &str = include_str!("check-dependent-types.fx");
+pub const CHECK_DEPENDENT_TYPES: &str = module_text!("check-dependent-types.fx");
 
 /// The types of `check-bounds.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_BOUNDS_TYPES: &str = include_str!("check-bounds-types.fx");
+pub const CHECK_BOUNDS_TYPES: &str = module_text!("check-bounds-types.fx");
 
 /// The types of `check-infer.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_INFER_TYPES: &str = include_str!("check-infer-types.fx");
+pub const CHECK_INFER_TYPES: &str = module_text!("check-infer-types.fx");
 
 /// The types of `check-terminate.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_TERMINATE_TYPES: &str = include_str!("check-terminate-types.fx");
+pub const CHECK_TERMINATE_TYPES: &str = module_text!("check-terminate-types.fx");
 
 /// The types of `check-test-facts.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_TEST_FACTS_TYPES: &str = include_str!("check-test-facts-types.fx");
+pub const CHECK_TEST_FACTS_TYPES: &str = module_text!("check-test-facts-types.fx");
 
 /// The types of `check-letrec.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_LETREC_TYPES: &str = include_str!("check-letrec-types.fx");
+pub const CHECK_LETREC_TYPES: &str = module_text!("check-letrec-types.fx");
 
 /// The types of `check-synth.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_SYNTH_TYPES: &str = include_str!("check-synth-types.fx");
+pub const CHECK_SYNTH_TYPES: &str = module_text!("check-synth-types.fx");
 
 /// The types of `check-modorder.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_MODORDER_TYPES: &str = include_str!("check-modorder-types.fx");
+pub const CHECK_MODORDER_TYPES: &str = module_text!("check-modorder-types.fx");
 
 /// The types of `check-module-rules.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_MODULE_RULES_TYPES: &str = include_str!("check-module-rules-types.fx");
+pub const CHECK_MODULE_RULES_TYPES: &str = module_text!("check-module-rules-types.fx");
 /// The types of `check-processes.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_PROCESSES_TYPES: &str = include_str!("check-processes-types.fx");
+pub const CHECK_PROCESSES_TYPES: &str = module_text!("check-processes-types.fx");
 /// The types of `check-allof.fx`: a module file of no state (`TODO.md` §68).
-pub const CHECK_ALLOF_TYPES: &str = include_str!("check-allof-types.fx");
+pub const CHECK_ALLOF_TYPES: &str = module_text!("check-allof-types.fx");
 
 /// `check-proofs-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_PROOFS_TYPES: &str = include_str!("check-proofs-types.fx");
+pub const CHECK_PROOFS_TYPES: &str = module_text!("check-proofs-types.fx");
 
 /// `check-program.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
 pub const CHECK_PROGRAM: &str = include_str!("check-program.fx");
 
 /// `check-program-defs.fx`: what a program's top-level forms define, made by
 /// [`CHECK_PROGRAM`] of the modules it is given (`TODO.md` §188).
-pub const CHECK_PROGRAM_DEFS: &str = include_str!("check-program-defs.fx");
+pub const CHECK_PROGRAM_DEFS: &str = module_text!("check-program-defs.fx");
 
 /// `check-reps.fx`: the checker's types as reps (`docs/research/heap-types.md`),
 /// made by [`CHECK_PROGRAM`] of the modules it is given.
-pub const CHECK_REPS: &str = include_str!("check-reps.fx");
+pub const CHECK_REPS: &str = module_text!("check-reps.fx");
 /// The types of `check-reps.fx`: its signature.
-pub const CHECK_REPS_TYPES: &str = include_str!("check-reps-types.fx");
+pub const CHECK_REPS_TYPES: &str = module_text!("check-reps-types.fx");
 
 /// `check-effects-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_EFFECTS_TYPES: &str = include_str!("check-effects-types.fx");
+pub const CHECK_EFFECTS_TYPES: &str = module_text!("check-effects-types.fx");
 
 /// `check-errors-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_ERRORS_TYPES: &str = include_str!("check-errors-types.fx");
+pub const CHECK_ERRORS_TYPES: &str = module_text!("check-errors-types.fx");
 
 /// `check-expect-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_EXPECT_TYPES: &str = include_str!("check-expect-types.fx");
+pub const CHECK_EXPECT_TYPES: &str = module_text!("check-expect-types.fx");
 
 /// `check-read-descs-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_READ_DESCS_TYPES: &str = include_str!("check-read-descs-types.fx");
+pub const CHECK_READ_DESCS_TYPES: &str = module_text!("check-read-descs-types.fx");
 
 /// `check-rules-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_RULES_TYPES: &str = include_str!("check-rules-types.fx");
+pub const CHECK_RULES_TYPES: &str = module_text!("check-rules-types.fx");
 
 /// `reader-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const READER_TYPES: &str = include_str!("reader-types.fx");
+pub const READER_TYPES: &str = module_text!("reader-types.fx");
 
 /// `check-proofs.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_PROOFS: &str = include_str!("check-proofs.fx");
+pub const CHECK_PROOFS: &str = module_text!("check-proofs.fx");
 
 /// `check-rules.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_RULES: &str = include_str!("check-rules.fx");
+pub const CHECK_RULES: &str = module_text!("check-rules.fx");
 
 /// `check-close-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_CLOSE_TYPES: &str = include_str!("check-close-types.fx");
+pub const CHECK_CLOSE_TYPES: &str = module_text!("check-close-types.fx");
 
 /// `check-data-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_DATA_TYPES: &str = include_str!("check-data-types.fx");
+pub const CHECK_DATA_TYPES: &str = module_text!("check-data-types.fx");
 
 /// `check-mask-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_MASK_TYPES: &str = include_str!("check-mask-types.fx");
+pub const CHECK_MASK_TYPES: &str = module_text!("check-mask-types.fx");
 
 /// `check-proving-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_PROVING_TYPES: &str = include_str!("check-proving-types.fx");
+pub const CHECK_PROVING_TYPES: &str = module_text!("check-proving-types.fx");
 
 /// `check-logic-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_LOGIC_TYPES: &str = include_str!("check-logic-types.fx");
+pub const CHECK_LOGIC_TYPES: &str = module_text!("check-logic-types.fx");
 
 /// `check-specs-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_SPECS_TYPES: &str = include_str!("check-specs-types.fx");
+pub const CHECK_SPECS_TYPES: &str = module_text!("check-specs-types.fx");
 /// `check-read-made-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_READ_MADE_TYPES: &str = include_str!("check-read-made-types.fx");
+pub const CHECK_READ_MADE_TYPES: &str = module_text!("check-read-made-types.fx");
 
 /// `check-module-rules.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_MODULE_RULES: &str = include_str!("check-module-rules.fx");
+pub const CHECK_MODULE_RULES: &str = module_text!("check-module-rules.fx");
 /// The checker's rules for processes and `par`: a `load-input` file, which
 /// the conductor applies (`TODO.md` §68).
-pub const CHECK_PROCESSES: &str = include_str!("check-processes.fx");
+pub const CHECK_PROCESSES: &str = module_text!("check-processes.fx");
 /// The checker's rules for `allof`: a `load-input` file, which the
 /// conductor applies (`TODO.md` §68).
-pub const CHECK_ALLOF: &str = include_str!("check-allof.fx");
+pub const CHECK_ALLOF: &str = module_text!("check-allof.fx");
 
 /// `check-modorder.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_MODORDER: &str = include_str!("check-modorder.fx");
+pub const CHECK_MODORDER: &str = module_text!("check-modorder.fx");
 
 /// `check-synth.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
 pub const CHECK_SYNTH: &str = include_str!("check-synth.fx");
 
 /// `check-synth-parts.fx`: parts of the rules, made by
 /// [`CHECK_SYNTH`] of the modules it is given (`TODO.md` §188).
-pub const CHECK_SYNTH_PARTS: &str = include_str!("check-synth-parts.fx");
+pub const CHECK_SYNTH_PARTS: &str = module_text!("check-synth-parts.fx");
 
 /// `check-blobrefs-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_BLOBREFS_TYPES: &str = include_str!("check-blobrefs-types.fx");
+pub const CHECK_BLOBREFS_TYPES: &str = module_text!("check-blobrefs-types.fx");
 
 /// `check-blobrefs.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_BLOBREFS: &str = include_str!("check-blobrefs.fx");
+pub const CHECK_BLOBREFS: &str = module_text!("check-blobrefs.fx");
 
 /// `check-facts-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_FACTS_TYPES: &str = include_str!("check-facts-types.fx");
+pub const CHECK_FACTS_TYPES: &str = module_text!("check-facts-types.fx");
 
 /// `check-facts.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_FACTS: &str = include_str!("check-facts.fx");
+pub const CHECK_FACTS: &str = module_text!("check-facts.fx");
 
 /// `check-letrec.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_LETREC: &str = include_str!("check-letrec.fx");
+pub const CHECK_LETREC: &str = module_text!("check-letrec.fx");
 
 /// `check-test-facts.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_TEST_FACTS: &str = include_str!("check-test-facts.fx");
+pub const CHECK_TEST_FACTS: &str = module_text!("check-test-facts.fx");
 
 /// `check-sc-graphs-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_SC_GRAPHS_TYPES: &str = include_str!("check-sc-graphs-types.fx");
+pub const CHECK_SC_GRAPHS_TYPES: &str = module_text!("check-sc-graphs-types.fx");
 
 /// `check-terminate.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_TERMINATE: &str = include_str!("check-terminate.fx");
+pub const CHECK_TERMINATE: &str = module_text!("check-terminate.fx");
 
 /// `check-sc-graphs.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_SC_GRAPHS: &str = include_str!("check-sc-graphs.fx");
+pub const CHECK_SC_GRAPHS: &str = module_text!("check-sc-graphs.fx");
 
 /// `check-close.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_CLOSE: &str = include_str!("check-close.fx");
+pub const CHECK_CLOSE: &str = module_text!("check-close.fx");
 
 /// `check-binders-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_BINDERS_TYPES: &str = include_str!("check-binders-types.fx");
+pub const CHECK_BINDERS_TYPES: &str = module_text!("check-binders-types.fx");
 
 /// `check-infer.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_INFER: &str = include_str!("check-infer.fx");
+pub const CHECK_INFER: &str = module_text!("check-infer.fx");
 
 /// `check-kinds-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_KINDS_TYPES: &str = include_str!("check-kinds-types.fx");
+pub const CHECK_KINDS_TYPES: &str = module_text!("check-kinds-types.fx");
 
 /// `check-binders.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_BINDERS: &str = include_str!("check-binders.fx");
+pub const CHECK_BINDERS: &str = module_text!("check-binders.fx");
 
 /// `check-bounds.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_BOUNDS: &str = include_str!("check-bounds.fx");
+pub const CHECK_BOUNDS: &str = module_text!("check-bounds.fx");
 
 /// `check-data.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_DATA: &str = include_str!("check-data.fx");
+pub const CHECK_DATA: &str = module_text!("check-data.fx");
 
 /// `check-dependent.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_DEPENDENT: &str = include_str!("check-dependent.fx");
+pub const CHECK_DEPENDENT: &str = module_text!("check-dependent.fx");
 
 /// `check-calls.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_CALLS: &str = include_str!("check-calls.fx");
+pub const CHECK_CALLS: &str = module_text!("check-calls.fx");
 
 /// `check-expect.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_EXPECT: &str = include_str!("check-expect.fx");
+pub const CHECK_EXPECT: &str = module_text!("check-expect.fx");
 
 /// `check-sub-env-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_SUB_ENV_TYPES: &str = include_str!("check-sub-env-types.fx");
+pub const CHECK_SUB_ENV_TYPES: &str = module_text!("check-sub-env-types.fx");
 
 /// `check-subtype.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_SUBTYPE: &str = include_str!("check-subtype.fx");
+pub const CHECK_SUBTYPE: &str = module_text!("check-subtype.fx");
 
 /// `check-sub-env.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_SUB_ENV: &str = include_str!("check-sub-env.fx");
+pub const CHECK_SUB_ENV: &str = module_text!("check-sub-env.fx");
 
 /// `check-modules-read-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_MODULES_READ_TYPES: &str = include_str!("check-modules-read-types.fx");
+pub const CHECK_MODULES_READ_TYPES: &str = module_text!("check-modules-read-types.fx");
 
 /// `check-modules.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_MODULES: &str = include_str!("check-modules.fx");
+pub const CHECK_MODULES: &str = module_text!("check-modules.fx");
 
 /// `check-modules-read.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_MODULES_READ: &str = include_str!("check-modules-read.fx");
+pub const CHECK_MODULES_READ: &str = module_text!("check-modules-read.fx");
 
 /// `check-errors.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_ERRORS: &str = include_str!("check-errors.fx");
+pub const CHECK_ERRORS: &str = module_text!("check-errors.fx");
 
 /// `check-kinds.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_KINDS: &str = include_str!("check-kinds.fx");
+pub const CHECK_KINDS: &str = module_text!("check-kinds.fx");
 
 /// `check-mask.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_MASK: &str = include_str!("check-mask.fx");
+pub const CHECK_MASK: &str = module_text!("check-mask.fx");
 
 /// `check-resolve.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_RESOLVE: &str = include_str!("check-resolve.fx");
+pub const CHECK_RESOLVE: &str = module_text!("check-resolve.fx");
 
 /// `check-generative.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_GENERATIVE: &str = include_str!("check-generative.fx");
+pub const CHECK_GENERATIVE: &str = module_text!("check-generative.fx");
 
 /// `check-read-helpers-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_READ_HELPERS_TYPES: &str = include_str!("check-read-helpers-types.fx");
+pub const CHECK_READ_HELPERS_TYPES: &str = module_text!("check-read-helpers-types.fx");
 
 /// `check-read-descs.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
 pub const CHECK_READ_DESCS: &str = include_str!("check-read-descs.fx");
 
 /// `check-read-ahead.fx`: what a program declares ahead, made by
 /// [`CHECK_READ_DESCS`] of the modules it is given (`TODO.md` §188).
-pub const CHECK_READ_AHEAD: &str = include_str!("check-read-ahead.fx");
+pub const CHECK_READ_AHEAD: &str = module_text!("check-read-ahead.fx");
 
 /// `check-read-allof.fx`: an `allof` made of its members, made by
 /// [`CHECK_READ_DESCS`] of the modules it is given (`TODO.md` §188).
-pub const CHECK_READ_ALLOF: &str = include_str!("check-read-allof.fx");
+pub const CHECK_READ_ALLOF: &str = module_text!("check-read-allof.fx");
 
 /// `check-read-helpers.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_READ_HELPERS: &str = include_str!("check-read-helpers.fx");
+pub const CHECK_READ_HELPERS: &str = module_text!("check-read-helpers.fx");
 
 /// `check-flat-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_FLAT_TYPES: &str = include_str!("check-flat-types.fx");
+pub const CHECK_FLAT_TYPES: &str = module_text!("check-flat-types.fx");
 
 /// `check-flat.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_FLAT: &str = include_str!("check-flat.fx");
+pub const CHECK_FLAT: &str = module_text!("check-flat.fx");
 
 /// `check-proving.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_PROVING: &str = include_str!("check-proving.fx");
+pub const CHECK_PROVING: &str = module_text!("check-proving.fx");
 
 /// `check-logic.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_LOGIC: &str = include_str!("check-logic.fx");
+pub const CHECK_LOGIC: &str = module_text!("check-logic.fx");
 
 /// `check-specs.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_SPECS: &str = include_str!("check-specs.fx");
+pub const CHECK_SPECS: &str = module_text!("check-specs.fx");
 /// `check-read-made.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_READ_MADE: &str = include_str!("check-read-made.fx");
+pub const CHECK_READ_MADE: &str = module_text!("check-read-made.fx");
 
 /// `check-subst.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_SUBST: &str = include_str!("check-subst.fx");
+pub const CHECK_SUBST: &str = module_text!("check-subst.fx");
 
 /// `check-syntax.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_SYNTAX: &str = include_str!("check-syntax.fx");
+pub const CHECK_SYNTAX: &str = module_text!("check-syntax.fx");
 
 /// `check-read.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_READ: &str = include_str!("check-read.fx");
+pub const CHECK_READ: &str = module_text!("check-read.fx");
 
 /// `check-holds.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_HOLDS: &str = include_str!("check-holds.fx");
+pub const CHECK_HOLDS: &str = module_text!("check-holds.fx");
 
 /// `check-unions.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_UNIONS: &str = include_str!("check-unions.fx");
+pub const CHECK_UNIONS: &str = module_text!("check-unions.fx");
 
 /// `check-print-parts-types.fx`: types and signatures, a module file of no state (`TODO.md` §68).
-pub const CHECK_PRINT_PARTS_TYPES: &str = include_str!("check-print-parts-types.fx");
+pub const CHECK_PRINT_PARTS_TYPES: &str = module_text!("check-print-parts-types.fx");
 
 /// `check-print.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_PRINT: &str = include_str!("check-print.fx");
+pub const CHECK_PRINT: &str = module_text!("check-print.fx");
 
 /// `check-print-parts.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
 pub const CHECK_PRINT_PARTS: &str = include_str!("check-print-parts.fx");
 
 /// `check-sizes.fx`: sizes, linear, and what the facts in force say of them, made by
 /// [`CHECK_PRINT_PARTS`] of the modules it is given (`TODO.md` §188).
-pub const CHECK_SIZES: &str = include_str!("check-sizes.fx");
+pub const CHECK_SIZES: &str = module_text!("check-sizes.fx");
 
 /// `check-env.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_ENV: &str = include_str!("check-env.fx");
+pub const CHECK_ENV: &str = module_text!("check-env.fx");
 
 /// `check-effects.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
-pub const CHECK_EFFECTS: &str = include_str!("check-effects.fx");
+pub const CHECK_EFFECTS: &str = module_text!("check-effects.fx");
 
 /// `check-types.fx`: a `load-input` file, which the conductor applies (`TODO.md` §68).
 pub const CHECK_TYPES: &str = include_str!("check-types.fx");
 
 /// `check-types-arena.fx`: the arena of type nodes and their interning, made by
 /// [`CHECK_TYPES`] of the tables it is given (`TODO.md` §188).
-pub const CHECK_TYPES_ARENA: &str = include_str!("check-types-arena.fx");
+pub const CHECK_TYPES_ARENA: &str = module_text!("check-types-arena.fx");
 
 /// Hash tables' types: a module file of no state (`TODO.md` §68).
-pub const TABLE_TYPES: &str = include_str!("table-types.fx");
+pub const TABLE_TYPES: &str = module_text!("table-types.fx");
 
 /// The eager reader's types, of its regions: a module file of no state,
 /// which the reader and any of its clients load (`TODO.md` §68).
-pub const EAGER_READER_TYPES: &str = include_str!("eager-reader-types.fx");
+pub const EAGER_READER_TYPES: &str = module_text!("eager-reader-types.fx");
 
 /// The eager reader's states, which hold its continuations: a module file
 /// of no state, which only the reader loads, so that the types its clients
 /// load mention no continuation.
-pub const EAGER_READER_STATES: &str = include_str!("eager-reader-states.fx");
+pub const EAGER_READER_STATES: &str = module_text!("eager-reader-states.fx");
 
 /// `syn->datum`, apart from the reader: a module file of no state, which the
 /// reader and the parser load, so that the parser loads no reader.
-pub const SYN: &str = include_str!("syn.fx");
+pub const SYN: &str = module_text!("syn.fx");
 
 pub const EAGER_READER: &str = include_str!("eager-reader.fx");
 
@@ -473,71 +491,71 @@ pub const EAGER_READER: &str = include_str!("eager-reader.fx");
 /// file of the reader's regions and its own, loading the reader at them.
 pub const PARSER: &str = include_str!("parser.fx");
 /// The forms of processes and `par`, as syntax for the parser to parse.
-pub const PARSER_FORMS: &str = include_str!("parser-forms.fx");
+pub const PARSER_FORMS: &str = module_text!("parser-forms.fx");
 
 /// The parser's top-level forms, and a program of them.
 pub const PARSER_TOP: &str = include_str!("parser-top.fx");
 
 /// Each expression's identity, numbered after the parse (`ids.rs` the
 /// Rust front end's alike). After [`PARSER_EXPS`], before [`PARSER_TOP`].
-pub const PARSER_IDS: &str = include_str!("parser-ids.fx");
+pub const PARSER_IDS: &str = module_text!("parser-ids.fx");
 
 /// The parser's record of the files a program loads, its `include`s and its
 /// shared loads: loaded by [`PARSER`], which gives on what it defines.
-pub const PARSER_LOADS: &str = include_str!("parser-loads.fx");
+pub const PARSER_LOADS: &str = module_text!("parser-loads.fx");
 
 /// The macros' kernel: the kernel's forms' syntax types and the keywords, as
 /// data, which both expanders read (`macros.rs`, [`MACROS`]).
-pub const MACROS_KERNEL: &str = include_str!("macros-kernel.fx");
+pub const MACROS_KERNEL: &str = module_text!("macros-kernel.fx");
 
 /// What the expander asks of syntax, which no syntax type is of.
-pub const MACROS_SYNTAX: &str = include_str!("macros-syntax.fx");
+pub const MACROS_SYNTAX: &str = module_text!("macros-syntax.fx");
 /// Text the expander writes and reads of its own: syntax written as the
 /// reader reads it back, and a phase-1 form as it is held.
-pub const MACROS_WRITTEN: &str = include_str!("macros-written.fx");
+pub const MACROS_WRITTEN: &str = module_text!("macros-written.fx");
 /// The expander's syntax types, read and compared (`macros.rs`'s first half).
-pub const MACROS_TYPES: &str = include_str!("macros-types.fx");
+pub const MACROS_TYPES: &str = module_text!("macros-types.fx");
 
 /// The macros defined, and the nodes syntax is aligned into, with the
 /// types of pattern variables and environments.
 /// The environments the expander's walk resolves names in, abstract: their
 /// levels and operations (`env-ops`), and two implementations of them, a
 /// list of levels and each import's ribs indexed by name (`TODO.md` §234).
-pub const MACROS_ENV_TYPES: &str = include_str!("macros-env-types.fx");
-pub const MACROS_ENV_LIST: &str = include_str!("macros-env-list.fx");
-pub const MACROS_ENV_INDEXED: &str = include_str!("macros-env-indexed.fx");
+pub const MACROS_ENV_TYPES: &str = module_text!("macros-env-types.fx");
+pub const MACROS_ENV_LIST: &str = module_text!("macros-env-list.fx");
+pub const MACROS_ENV_INDEXED: &str = module_text!("macros-env-indexed.fx");
 
-pub const MACROS_WORDS: &str = include_str!("macros-words.fx");
-pub const MACROS_PARAMS: &str = include_str!("macros-params.fx");
-pub const MACROS_NODES: &str = include_str!("macros-nodes.fx");
+pub const MACROS_WORDS: &str = module_text!("macros-words.fx");
+pub const MACROS_PARAMS: &str = module_text!("macros-params.fx");
+pub const MACROS_NODES: &str = module_text!("macros-nodes.fx");
 
 /// The expander's aligning of syntax with syntax types (`macros.rs`'s
 /// second half).
-pub const MACROS_ALIGN: &str = include_str!("macros-align.fx");
+pub const MACROS_ALIGN: &str = module_text!("macros-align.fx");
 
 /// A program's binding structure walked (`macros/shapes.rs`'s `walked`).
-pub const MACROS_WALK: &str = include_str!("macros-walk.fx");
+pub const MACROS_WALK: &str = module_text!("macros-walk.fx");
 
 /// The shapes of the modules a program's forms open, as its walk finds
 /// them (`macros/shapes.rs`'s `Shaper`).
-pub const MACROS_SHAPER: &str = include_str!("macros-shaper.fx");
+pub const MACROS_SHAPER: &str = module_text!("macros-shaper.fx");
 
 /// A program's aligned tree as its shaper asks of it: parents, places in
 /// lists, and what is under what, found once (`TODO.md` §239).
-pub const MACROS_TREE: &str = include_str!("macros-tree.fx");
+pub const MACROS_TREE: &str = module_text!("macros-tree.fx");
 
 /// What each module a program's forms open was relied on for, written into
 /// the forms, and each loaded file's shape (`macros/shapes.rs`'s
 /// `Macros::shaped`).
-pub const MACROS_SHAPES: &str = include_str!("macros-shapes.fx");
+pub const MACROS_SHAPES: &str = module_text!("macros-shapes.fx");
 
 /// Hygiene: each alias an expansion left free made the name it stands for
 /// where its macro is defined (`macros/hygiene.rs`).
-pub const MACROS_HYGIENE: &str = include_str!("macros-hygiene.fx");
+pub const MACROS_HYGIENE: &str = module_text!("macros-hygiene.fx");
 
 /// What binds what in a template's nodes, walked by Herman's rules, and a
 /// pattern variable placed checked (`macros.rs`'s `walk`, `placed`).
-pub const MACROS_SCOPES: &str = include_str!("macros-scopes.fx");
+pub const MACROS_SCOPES: &str = module_text!("macros-scopes.fx");
 
 /// Signatures inferred, a `syntax-rules` macro's: its shape, kinds and
 /// placements (`macros/infer.rs`'s first half).
@@ -548,7 +566,7 @@ pub const MACROS_INFER: &str = include_str!("macros-infer.fx");
 pub const MACROS_SHOW: &str = include_str!("macros-show.fx");
 /// A signature inferred shown in shapes and facts, if one says it
 /// (`macros/shown.rs`), on top of [`MACROS_SHOW`].
-pub const MACROS_SHOWN: &str = include_str!("macros-shown.fx");
+pub const MACROS_SHOWN: &str = module_text!("macros-shown.fx");
 
 /// Signatures inferred: the scopes and the iterations (`macros/infer.rs`'s
 /// second half), on top of [`MACROS_SHOW`].
@@ -558,10 +576,10 @@ pub const MACROS_SOLVE: &str = include_str!("macros-solve.fx");
 pub const MACROS_PROCEDURAL: &str = include_str!("macros-procedural.fx");
 /// A procedural macro's contract checked at a use, under [`MACROS_PROCEDURAL`],
 /// on top of [`MACROS_SOLVE`].
-pub const MACROS_CONTRACTS: &str = include_str!("macros-contracts.fx");
+pub const MACROS_CONTRACTS: &str = module_text!("macros-contracts.fx");
 
 /// A use matched against a clause's pattern (`macros.rs`'s `matches`).
-pub const MACROS_MATCH: &str = include_str!("macros-match.fx");
+pub const MACROS_MATCH: &str = module_text!("macros-match.fx");
 
 /// What a template's exports bind, compared and said, and the names its
 /// nested uses bind (`macros.rs`'s `exports`, `binders_under`).
@@ -569,17 +587,17 @@ pub const MACROS_EXPORTS: &str = include_str!("macros-exports.fx");
 
 /// A signature in shapes and facts elaborated to Herman's form
 /// (`macros/contract.rs`'s), on top of [`MACROS_EXPORTS`].
-pub const MACROS_FACTS: &str = include_str!("macros-facts.fx");
+pub const MACROS_FACTS: &str = module_text!("macros-facts.fx");
 
 /// What the expander reads of a file's macros and of the forms ahead, which
 /// holds no state of its own (`macros.rs`'s `import_file_macros`).
-pub const MACROS_FILES: &str = include_str!("macros-files.fx");
+pub const MACROS_FILES: &str = module_text!("macros-files.fx");
 
 /// Each typed macro's templates checked once, where it is defined
 /// (`macros.rs`'s `template_checks`), on top of [`MACROS`].
 pub const MACROS_TEMPLATES: &str = include_str!("macros-templates.fx");
 /// The names the expander makes fresh, numbered within each top-level form.
-pub const MACROS_FRESH: &str = include_str!("macros-fresh.fx");
+pub const MACROS_FRESH: &str = module_text!("macros-fresh.fx");
 
 /// A `module`'s macros (`macros.rs`'s `module_syntax_defined`), on top of
 /// [`MACROS_TEMPLATES`].
@@ -587,7 +605,7 @@ pub const MACROS_MODULES: &str = include_str!("macros-modules.fx");
 
 /// A file's macros, which `import-with-syntax` brings (`macros.rs`'s
 /// `define_file`), on top of [`MACROS_MODULES`].
-pub const MACROS_IMPORTS: &str = include_str!("macros-imports.fx");
+pub const MACROS_IMPORTS: &str = module_text!("macros-imports.fx");
 
 /// The expander of the front end written in FX-26: `define-syntax` checked
 /// and defined, each use of a macro expanded (`macros.rs`'s).
@@ -603,18 +621,18 @@ pub const PARSER_EXPS: &str = include_str!("parser-exps.fx");
 /// program's own where FX-26 has their shape;
 /// its primitives, in a table by symbol; its bloblets and blobrefs; and the
 /// evaluator proper, with its entry points.
-pub const EVAL_VALUES: &str = include_str!("eval-values.fx");
-pub const EVAL_PRIMS: &str = include_str!("eval-prims.fx");
-pub const EVAL_BLOBLETS: &str = include_str!("eval-bloblets.fx");
-pub const EVAL_DATA: &str = include_str!("eval-data.fx");
-pub const EVAL_CORE: &str = include_str!("eval-core.fx");
+pub const EVAL_VALUES: &str = module_text!("eval-values.fx");
+pub const EVAL_PRIMS: &str = module_text!("eval-prims.fx");
+pub const EVAL_BLOBLETS: &str = module_text!("eval-bloblets.fx");
+pub const EVAL_DATA: &str = module_text!("eval-data.fx");
+pub const EVAL_CORE: &str = module_text!("eval-core.fx");
 /// `eval-sessions.fx`: a session's steps on the evaluator, checked by its
 /// own front end, run as that checker found them (`TODO.md` §346).
-pub const EVAL_SESSIONS: &str = include_str!("eval-sessions.fx");
+pub const EVAL_SESSIONS: &str = module_text!("eval-sessions.fx");
 
 /// The evaluator's types and the signatures of its modules: a module file of
 /// no state (`TODO.md` §68).
-pub const EVAL_TYPES: &str = include_str!("eval-types.fx");
+pub const EVAL_TYPES: &str = module_text!("eval-types.fx");
 
 /// The conductor: the front end's modules made and linked (`TODO.md` §68).
 /// Last but one of [`FRONT_END_FILES`].
@@ -628,7 +646,7 @@ pub const COMPILER: &str = include_str!("compile.fx");
 
 /// What the checker found of the program being compiled, by expression:
 /// made by [`COMPILER`] of the modules it is given (`TODO.md` §188).
-pub const COMPILE_FACTS: &str = include_str!("compile-facts.fx");
+pub const COMPILE_FACTS: &str = module_text!("compile-facts.fx");
 
 /// Its other parts, in order: lambda lifting and the standard operations;
 /// expressions; the middle phase's plan of a form. Then the register
@@ -655,7 +673,7 @@ pub const REGCODE_PARTS: [(&str, &str); 0] = [
 
 /// The standard operations the compiler written in FX-26 runs as runtime
 /// primitives, generated from the lowering's table.
-pub const STANDARD_OPS: &str = include_str!("standard.fx");
+pub const STANDARD_OPS: &str = module_text!("standard.fx");
 
 /// The arm64 encoder written in FX-26, the Rust one its oracle: a
 /// `load-input` file, its module of no state, which the conductor loads.
@@ -663,16 +681,16 @@ pub const ARM64: &str = include_str!("arm64.fx");
 
 /// A native convention's declaration read as data a generator reads
 /// (`TODO.md` §97): a `load-input` file, its module of no state.
-pub const CONVENTION: &str = include_str!("convention.fx");
+pub const CONVENTION: &str = module_text!("convention.fx");
 /// A native convention's own operations, emitted for each machine from the
 /// convention read as data (`TODO.md` §347): a store of a value into a
 /// field, with the barrier the convention declares. `load-input` files.
-pub const CONVENTION_X86_64: &str = include_str!("convention-x86_64.fx");
-pub const CONVENTION_ARM64: &str = include_str!("convention-arm64.fx");
+pub const CONVENTION_X86_64: &str = module_text!("convention-x86_64.fx");
+pub const CONVENTION_ARM64: &str = module_text!("convention-arm64.fx");
 
 /// The types of `native-x64.fx`, and the signature of what it is given of
 /// the x86_64 machine: a module file of no state (`TODO.md` §68).
-pub const NATIVE_X64_TYPES: &str = include_str!("native-x64-types.fx");
+pub const NATIVE_X64_TYPES: &str = module_text!("native-x64-types.fx");
 
 /// Words compiled to x86_64 machine code, in FX-26: the x86_64 machine's
 /// `assemble_word`, over [`X86_64`], as [`NATIVE`] is for arm64.
@@ -691,52 +709,52 @@ pub const NATIVE_X64_LAYOUT: &str = include_str!("native-x64-layout.fx");
 pub const NATIVE_X64_REGS: &str = include_str!("native-x64-regs.fx");
 
 /// Its fast paths and what it does inline, and the helpers they share.
-pub const NATIVE_X64_REGS_OPS: &str = include_str!("native-x64-regs-ops.fx");
+pub const NATIVE_X64_REGS_OPS: &str = module_text!("native-x64-regs-ops.fx");
 
 /// What [`NATIVE_X64_REGS`] knows of the x86_64 machine's register code
 /// beyond [`NATIVE_X64_LAYOUT`], generated from it.
-pub const NATIVE_X64_REGS_LAYOUT: &str = include_str!("native-x64-regs-layout.fx");
+pub const NATIVE_X64_REGS_LAYOUT: &str = module_text!("native-x64-regs-layout.fx");
 
 /// The native convention's procedures compiled to x86_64, in FX-26:
 /// `fixpt-native/src/direct/x64.rs`'s `procedure_x64`, in the files below,
 /// as [`NATIVE_X64_REGS`] is for register code. Their types, and the
 /// signatures of their modules as each other use them.
-pub const NATIVE_DIRECT_X64_TYPES: &str = include_str!("native-direct-x64-types.fx");
+pub const NATIVE_DIRECT_X64_TYPES: &str = module_text!("native-direct-x64-types.fx");
 
 /// What they know of the native convention on x86_64, generated from it,
 /// and its signature, generated beside it.
-pub const NATIVE_DIRECT_X64_LAYOUT: &str = include_str!("native-direct-x64-layout.fx");
-pub const NATIVE_DIRECT_X64_LAYOUT_TYPES: &str = include_str!("native-direct-x64-layout-types.fx");
+pub const NATIVE_DIRECT_X64_LAYOUT: &str = module_text!("native-direct-x64-layout.fx");
+pub const NATIVE_DIRECT_X64_LAYOUT_TYPES: &str = module_text!("native-direct-x64-layout-types.fx");
 
 /// Their assembler, and the machine sequences they share.
-pub const NATIVE_DIRECT_X64_ASM: &str = include_str!("native-direct-x64-asm.fx");
+pub const NATIVE_DIRECT_X64_ASM: &str = module_text!("native-direct-x64-asm.fx");
 
 /// Where native code keeps raw values (`fixpt-native/src/direct/reps.rs`),
 /// in FX-26: the analysis, of no machine's.
-pub const NATIVE_REPS: &str = include_str!("native-reps.fx");
+pub const NATIVE_REPS: &str = module_text!("native-reps.fx");
 
 /// Its webs: a frame slot's writes and reads, joined where a write reaches
 /// a read, by basic block.
-pub const NATIVE_REPS_WEBS: &str = include_str!("native-reps-webs.fx");
+pub const NATIVE_REPS_WEBS: &str = module_text!("native-reps-webs.fx");
 
 /// Raw values, and the operations on them native code does in line.
-pub const NATIVE_DIRECT_X64_RAW: &str = include_str!("native-direct-x64-raw.fx");
+pub const NATIVE_DIRECT_X64_RAW: &str = module_text!("native-direct-x64-raw.fx");
 
 /// Flat arrays, suffix refs, bytevectors and shapes, in line.
-pub const NATIVE_DIRECT_X64_FLAT: &str = include_str!("native-direct-x64-flat.fx");
+pub const NATIVE_DIRECT_X64_FLAT: &str = module_text!("native-direct-x64-flat.fx");
 
 /// The procedure being compiled: what Rust gave of it, its analysis, its
 /// fields and the version being made.
-pub const NATIVE_DIRECT_X64_PROC: &str = include_str!("native-direct-x64-proc.fx");
+pub const NATIVE_DIRECT_X64_PROC: &str = module_text!("native-direct-x64-proc.fx");
 
 /// Its instructions: moves, frames, globals, `int` operations, calls and
 /// branches; and primitives, control and call-outs.
-pub const NATIVE_DIRECT_X64_OPS: &str = include_str!("native-direct-x64-ops.fx");
+pub const NATIVE_DIRECT_X64_OPS: &str = module_text!("native-direct-x64-ops.fx");
 pub const NATIVE_DIRECT_X64_PRIMS: &str = include_str!("native-direct-x64-prims.fx");
 
 /// `native-direct-x64-strings.fx`: the primitives of strings and characters, made by
 /// [`NATIVE_DIRECT_X64_PRIMS`] of the modules it is given (`TODO.md` §188).
-pub const NATIVE_DIRECT_X64_STRINGS: &str = include_str!("native-direct-x64-strings.fx");
+pub const NATIVE_DIRECT_X64_STRINGS: &str = module_text!("native-direct-x64-strings.fx");
 
 /// The loop over the instructions, what is placed after them, and the
 /// entry Rust calls.
@@ -747,39 +765,39 @@ pub const NATIVE_DIRECT_X64: &str = include_str!("native-direct-x64.fx");
 /// [`NATIVE_DIRECT_X64`] and the files beside it are for x86_64, whose
 /// types they share. The signatures of their modules as each other use
 /// them.
-pub const NATIVE_DIRECT_ARM64_TYPES: &str = include_str!("native-direct-arm64-types.fx");
+pub const NATIVE_DIRECT_ARM64_TYPES: &str = module_text!("native-direct-arm64-types.fx");
 
 /// What they know of the native convention on arm64, generated from it,
 /// and its signature, generated beside it.
-pub const NATIVE_DIRECT_ARM64_LAYOUT: &str = include_str!("native-direct-arm64-layout.fx");
-pub const NATIVE_DIRECT_ARM64_LAYOUT_TYPES: &str = include_str!("native-direct-arm64-layout-types.fx");
+pub const NATIVE_DIRECT_ARM64_LAYOUT: &str = module_text!("native-direct-arm64-layout.fx");
+pub const NATIVE_DIRECT_ARM64_LAYOUT_TYPES: &str = module_text!("native-direct-arm64-layout-types.fx");
 
 /// Their assembler, and the machine sequences they share.
-pub const NATIVE_DIRECT_ARM64_ASM: &str = include_str!("native-direct-arm64-asm.fx");
+pub const NATIVE_DIRECT_ARM64_ASM: &str = module_text!("native-direct-arm64-asm.fx");
 
 /// Raw values, and the operations on them native code does in line.
-pub const NATIVE_DIRECT_ARM64_RAW: &str = include_str!("native-direct-arm64-raw.fx");
+pub const NATIVE_DIRECT_ARM64_RAW: &str = module_text!("native-direct-arm64-raw.fx");
 
 /// Flat arrays, suffix refs, bytevectors and shapes, in line.
-pub const NATIVE_DIRECT_ARM64_FLAT: &str = include_str!("native-direct-arm64-flat.fx");
+pub const NATIVE_DIRECT_ARM64_FLAT: &str = module_text!("native-direct-arm64-flat.fx");
 
 /// The procedure being compiled: what Rust gave of it, its analysis, its
 /// fields and the version being made.
-pub const NATIVE_DIRECT_ARM64_PROC: &str = include_str!("native-direct-arm64-proc.fx");
+pub const NATIVE_DIRECT_ARM64_PROC: &str = module_text!("native-direct-arm64-proc.fx");
 
 /// Its instructions: moves, frames, globals, `int` operations, calls and
 /// branches; and primitives, control and call-outs.
-pub const NATIVE_DIRECT_ARM64_OPS: &str = include_str!("native-direct-arm64-ops.fx");
+pub const NATIVE_DIRECT_ARM64_OPS: &str = module_text!("native-direct-arm64-ops.fx");
 pub const NATIVE_DIRECT_ARM64_PRIMS: &str = include_str!("native-direct-arm64-prims.fx");
 
 /// `native-direct-arm64-strings.fx`: the primitives of strings and
 /// characters, made by [`NATIVE_DIRECT_ARM64_PRIMS`] of the modules it is
 /// given.
-pub const NATIVE_DIRECT_ARM64_STRINGS: &str = include_str!("native-direct-arm64-strings.fx");
+pub const NATIVE_DIRECT_ARM64_STRINGS: &str = module_text!("native-direct-arm64-strings.fx");
 
 /// The loop over the instructions, what is placed after them, and the
 /// entry Rust calls.
-pub const NATIVE_DIRECT_ARM64: &str = include_str!("native-direct-arm64.fx");
+pub const NATIVE_DIRECT_ARM64: &str = module_text!("native-direct-arm64.fx");
 
 /// What the compiler to machine code written in FX-26 knows of the
 /// hand-encoded machine, generated from it: a module file, which the
@@ -797,15 +815,15 @@ pub const NATIVE: &str = include_str!("native.fx");
 pub const NATIVE_ARM64_REGS: &str = include_str!("native-arm64-regs.fx");
 
 /// Its fast paths and what it does inline, and the helpers they share.
-pub const NATIVE_ARM64_REGS_OPS: &str = include_str!("native-arm64-regs-ops.fx");
+pub const NATIVE_ARM64_REGS_OPS: &str = module_text!("native-arm64-regs-ops.fx");
 
 /// What [`NATIVE_ARM64_REGS`] knows of the arm64 machine's register code
 /// beyond [`NATIVE_LAYOUT`], generated from it.
-pub const NATIVE_ARM64_REGS_LAYOUT: &str = include_str!("native-arm64-regs-layout.fx");
+pub const NATIVE_ARM64_REGS_LAYOUT: &str = module_text!("native-arm64-regs-layout.fx");
 
 /// Their types, and the signatures of what they are given: a module file
 /// of no state (`TODO.md` §68).
-pub const NATIVE_ARM64_REGS_TYPES: &str = include_str!("native-arm64-regs-types.fx");
+pub const NATIVE_ARM64_REGS_TYPES: &str = module_text!("native-arm64-regs-types.fx");
 
 /// The checker written in FX-26, over the parser's trees, in files of its
 /// parts, in order: types, effects, the environment, printing, unions, reading
@@ -1125,7 +1143,30 @@ pub const BUILT_IN_PREFIX: &str = "fx26:";
 /// library's ([`STANDARD_MODULES`]).
 pub fn built_in_module(path: &str) -> Option<&'static str> {
     let name = path.strip_prefix(BUILT_IN_PREFIX)?;
-    FRONT_END_MODULES.iter().chain(STANDARD_MODULES.iter()).find(|(n, _)| *n == name).map(|(_, t)| *t)
+    let text = FRONT_END_MODULES.iter().chain(STANDARD_MODULES.iter()).find(|(n, _)| *n == name).map(|(_, t)| *t)?;
+    #[cfg(feature = "sources-outside")]
+    if text.is_empty() {
+        return module_outside(name);
+    }
+    Some(text)
+}
+
+/// A module file's text not in the program (`module_text!`), read from
+/// the directory `FIXPT_FX26_SOURCES` names (`/fixpt/sources` by default),
+/// once: kept for the rest of the run.
+#[cfg(feature = "sources-outside")]
+fn module_outside(name: &str) -> Option<&'static str> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static READ: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+    let mut read = READ.get_or_init(Default::default).lock().ok()?;
+    if let Some(t) = read.get(name) {
+        return Some(t);
+    }
+    let dir = std::env::var("FIXPT_FX26_SOURCES").unwrap_or_else(|_| "/fixpt/sources".into());
+    let text: &'static str = std::fs::read_to_string(std::path::Path::new(&dir).join(name)).ok()?.leak();
+    read.insert(name.to_string(), text);
+    Some(text)
 }
 
 /// Libraries written in FX-26 that a program loads by name, `(load-module
@@ -1214,7 +1255,7 @@ pub const LAYOUT: &str = include_str!("layout.fx");
 
 /// Hash tables, written in FX-26: prepend to a program that uses them.
 pub const TABLE: &str = include_str!("table.fx");
-pub const READINGS: &str = include_str!("readings.fx");
+pub const READINGS: &str = module_text!("readings.fx");
 
 pub mod check;
 pub mod compare;

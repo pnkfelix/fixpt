@@ -96,6 +96,21 @@ function jitTable(getExports) {
 }
 
 /**
+ * The front end's module files, which the module does not carry
+ * (`module_text!` in `fixpt-fx26`), written into `fs` under
+ * `/fixpt/sources`, where it reads them: from `bytes`, a bundle of each
+ * file after a line `\0name` (`web/build.mjs`). Wanted only to make the
+ * front end's image.
+ */
+export function unbundle(bytes, fs) {
+  const text = new TextDecoder().decode(bytes);
+  for (const part of text.split('\0').slice(1)) {
+    const nl = part.indexOf('\n');
+    fs.writeFile(`/fixpt/sources/${part.slice(0, nl)}`, new TextEncoder().encode(part.slice(nl + 1)));
+  }
+}
+
+/**
  * The module `wasm` (a WebAssembly.Module, or its bytes) instantiated.
  * `onEvent({kind, text})` is told each event as it happens. `fs` is the
  * file system the module sees (a MemFS); `env`, more of its environment.

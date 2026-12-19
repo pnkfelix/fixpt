@@ -4742,3 +4742,15 @@ CLI had is now shared: `fixpt_read::partial` (was `fixpt-cli`'s
 `fixpt_web_notes`, and `Fixpt.notes` sends only the newest request. The
 CLI's cases gave the same notes through the module under Node, on two
 machines, and in Chromium (`docs/web.md`, "Help as you type").
+
+2026-12-19: the web's module without the front end's sources. The 206
+module files the front end loads by name are empty in it (feature
+`sources-outside` of `fixpt-fx26`) and read at run time from
+`/fixpt/sources`. They ship as `front-end-sources.txt`, which the
+worker fetches only to make the image, or with a synchronous request
+the first time a program loads such a module. The module went from 3.6
+MB gzipped to 2.8 (1.9 with Brotli); a first visit is 6.8 MB gzipped,
+4.0 with Brotli. The 19 programs of the tests that load modules by name
+gave the same events as on the build with the sources built in; one ran
+in Chromium. `wasm-opt -Oz` was tried: 2% smaller gzipped, not kept
+(`docs/web.md`, "Building").
