@@ -1,4 +1,4 @@
-# Size predictions: stating how big, and saying so when it stops holding
+# Cost predictions: stating how much, and saying so when it stops holding
 
 Design note, 2026-12-19, for review before the front end changes
 (`TODO.md` §366). No code has changed yet. The user's brief, in short:
@@ -9,6 +9,17 @@ an asymptotic blowup. **The two goals, and the only ones:**
 
 1. every such assumption is stated where it is made;
 2. a run that breaks one says so, at the site, with blame.
+
+**What "cost" means here, on purpose only partly** (the user's,
+2026-12-19: "Cost prediction. Let's keep the notion of cost semi
+abstract"). A cost prediction bounds a count that stands for cost: how
+many elements a parameter holds, how many times a loop goes round. It
+has no units, no weights per operation and no model of time, and a
+report says "observed at least 256", nothing more. That is all the two
+goals need, since a blowup shows first as a count that grew. Leaving
+cost abstract keeps room to bound other counts later (allocations,
+messages, bytes) under the same syntax, the same check mode and the same
+blame, without settling now what they are.
 
 Everything below is aimed at those two, and at an end-to-end demo of
 them by the shortest route. Section 9 lists the open questions, each with
@@ -27,10 +38,10 @@ what I recommend.
 - **A prediction is not part of the type.** Types compare as if it were
   not there. It is a stated expectation, not a proof, and nothing static
   is refused because of one.
-- **`fixpt check --predictions lint`** lists every loop and every
-  collection level of a parameter that has none; **`--predictions
+- **`fixpt check --cost-predictions lint`** lists every loop and every
+  collection level of a parameter that has none; **`--cost-predictions
   strict`** makes each one an error.
-- **`--check-predictions`** (on `run`, `eval`, `test`) counts, by a
+- **`--check-cost-predictions`** (on `run`, `eval`, `test`) counts, by a
   counter each loop activation passes to its own recursive calls. Off, the
   predictions are erased before lowering: nothing is emitted, so they
   cost nothing. On, each loop activation counts its iterations, and each
@@ -41,13 +52,13 @@ what I recommend.
   argument those procedures take in check mode (§4.3).
 - **Observed is compared with predicted by bit length**: a report only
   when `bitlen(observed) > bitlen(predicted) + k`, `k` 1 by default
-  (`--prediction-bits K`). With `k` = 1 a prediction of 64 reports at 256.
+  (`--cost-prediction-bits K`). With `k` = 1 a prediction of 64 reports at 256.
 - **Blame has two rules.** An oversized argument is the *caller's* fault,
   and the report names the call. A loop that runs past its prediction,
   evaluated at the sizes its inputs actually had, is the *enclosing
   function's* fault.
-- **A prediction may also read a *prediction context*** (§2.7): a value
-  set around a computation, `(with-context ((batch e)) body)`, that any
+- **A prediction may also read a *cost prediction context*** (§2.7): a value
+  set around a computation, `(with-cost-prediction-context ((batch e)) body)`, that any
   prediction beneath it can name, however deep. No program code can read
   it. In check mode it is a continuation mark (§4.6); off, it is gone.
 
@@ -61,13 +72,13 @@ frozen lists, arrays and naturals.
 
 A prediction differs on every axis that matters here:
 
-|                | sizes (`nlist`, `(n size)`)        | predictions                                  |
-| -------------- | ---------------------------------- | -------------------------------------------- |
-| what it says   | exactly `n`, proved                | at most `E`, expected                        |
-| checked        | statically, or refused             | at run time, only with `--check-predictions` |
-| arithmetic     | linear                             | any `pure` expression (`(* n n)`, `expt`)    |
-| on             | frozen lists and arrays, naturals  | any collection, mutable too, and loops       |
-| when it fails  | the program does not compile       | a report at the site, with blame             |
+|                | sizes (`nlist`, `(n size)`)        | cost predictions                          |
+| -------------- | ---------------------------------- | ----------------------------------------- |
+| what it says   | exactly `n`, proved                | at most `E`, expected                     |
+| checked        | statically, or refused             | at run time, in check mode only           |
+| arithmetic     | linear                             | any `pure` expression (`(* n n)`, `expt`) |
+| on             | frozen lists and arrays, naturals  | any collection, mutable too, and loops    |
+| when it fails  | the program does not compile       | a report at the site, with blame          |
 
 The two should stay separate. Making sizes softer would cost them their
 soundness, and making predictions provable would bring back the burden
@@ -137,7 +148,7 @@ They are allowed where the brief says, in a **formal parameter's type**:
 in a `subr`'s parameter list (named or not), and in a `lambda`'s
 `(x T)`. The signature is the better place, because callers see it there
 (`,help`, `fixpt check --reps`). A prediction written in a `define-type`,
-a result type, or a `let`'s `the` is refused: "a size prediction is
+a result type, or a `let`'s `the` is refused: "a cost prediction is
 written on a parameter's type". A type alias used as a parameter's type
 takes no predictions, since the alias is not written per parameter. To
 predict, write the constructor out, or see §9, Q3.
@@ -190,7 +201,7 @@ in the call:
 ```
 
 That `#:at-most` is accepted only on the walking operations. On any other
-call it is refused: "only a loop or a parameter takes a size prediction".
+call it is refused: "only a loop or a parameter takes a cost prediction".
 A call of a user procedure takes none, because its loops carry their own
 and the caller's assumption is the callee's parameter prediction.
 
@@ -218,7 +229,7 @@ it has `(read (globals f))`. A procedure that may not end is too, because
 `spin` is not `pure`. The refusal uses the checker's usual wording:
 
 ```
-fixpt: dedup.fx:4:52: a size prediction must be pure, and this reads (globals limit)
+fixpt: dedup.fx:4:52: a cost prediction must be pure, and this reads (globals limit)
 ```
 
 ### 2.6 What a prediction is not
@@ -231,37 +242,39 @@ parameter, the binding, the call), never in `Ty`. Then no part of
 the checker, solver, cache or fasl format changes meaning, and the
 `.fasl` and facts caches need only learn to skip it.
 
-### 2.7 Prediction context
+### 2.7 Cost prediction context
 
 Some bounds depend on something the function is not passed: a batch
 size chosen three callers up, or a limit a whole phase of the program
 works under. `#:of-size` names only reach the function's own inputs.
-A **prediction context** reaches further (the user's, 2026-12-19: "We
+A **cost prediction context** reaches further (the user's, 2026-12-19: "We
 might indeed need access to that further contextual info. Maybe we need
 it framed as ghost state/parameters: things that the logic cannot read
 nor depend upon, but the timing prediction expression can").
 
 ```scheme
-(define-context batch nat)                      ; declared once, top level or module
+;; declared once, at the top level or in a module
+(define-cost-prediction-context batch nat)
 
 (define flush-all
   (subr … ((jobs : (listof job acyclic #:of-size n #:at-most 100000))) unit)
   (lambda (jobs)
-    (with-context ((batch 512))                 ; set around a computation
-      (run-batches jobs))))                     ; nothing in between mentions it
+    (with-cost-prediction-context ((batch 512))   ; set around a computation
+      (run-batches jobs))))                       ; nothing in between mentions it
 
 (define drain
   (subr … ((q : (listof job acyclic))) unit
-        #:reads-context batch)                  ; its predictions read `batch`
+        #:reads-cost-prediction-context batch)    ; its predictions read `batch`
   #:at-most batch
   (lambda (q) …))
 ```
 
 ```
-top-form       ::= … | "(" "define-context" name type ")"
-expression     ::= … | "(" "with-context" "(" ("(" name expression ")")+ ")" body ")"
-subr           ::= "(" "subr" [conv-form] effect "(" subr-param* ")" type
-                       ["#:reads-context" name+] … ")"
+top-form   ::= … | "(" "define-cost-prediction-context" name type ")"
+expression ::= … | "(" "with-cost-prediction-context"
+                       "(" ("(" name expression ")")+ ")" body ")"
+subr       ::= "(" "subr" [conv-form] effect "(" subr-param* ")" type
+                   ["#:reads-cost-prediction-context" name+] … ")"
 ```
 
 The rules:
@@ -273,7 +286,7 @@ The rules:
   nor depend on it. `#:of-size` names are already scoped this way, and
   in that sense they are the context an argument's size supplies.
 - **Who reads it, said in the signature.** A procedure whose predictions
-  name a context lists it with `#:reads-context`, so callers and `,help`
+  name a context lists it with `#:reads-cost-prediction-context`, so callers and `,help`
   see the dependency, though nothing in between mentions it. A
   prediction naming a context its procedure does not list is refused.
 - **One direction only.** The expression that sets a context is checked
@@ -283,15 +296,15 @@ The rules:
   can change what is reported and never what is computed. It may not
   walk a collection (`length` of a list): that would add a pass over the
   input in check mode.
-- **Scope.** The innermost `with-context` of a name wins, and leaving
+- **Scope.** The innermost `with-cost-prediction-context` of a name wins, and leaving
   its body restores the outer one. A captured continuation carries the
   context it was captured under. A process (`spawn`, `par`) starts with
   none (§9, Q12).
 - **Not set.** A prediction that reads a context no enclosing
-  `with-context` sets is undecided: nothing is reported, the exit summary
-  counts it, and the lint lists each `#:reads-context` procedure reached
+  `with-cost-prediction-context` sets is undecided: nothing is reported, the exit summary
+  counts it, and the lint lists each `#:reads-cost-prediction-context` procedure reached
   with no setting on some path it can see.
-- **Erased.** Without `--check-predictions`, `with-context` is its body
+- **Erased.** Without `--check-cost-predictions`, `with-cost-prediction-context` is its body
   and the rest is dropped. Its type and effect are its body's in either
   mode, since the checker never sees what check mode adds.
 - **Blame.** A loop that breaks a bound read from a context is still the
@@ -300,7 +313,7 @@ The rules:
   a reader can judge whether the setting was wrong instead:
 
 ```
-fixpt: size prediction broken: jobs.fx:31:5, loop `drain`
+fixpt: cost prediction broken: jobs.fx:31:5, loop `drain`
   predicted at most batch = 512 (10 bits); observed at least 2048 (12 bits); k = 1
   context: batch = 512, set at jobs.fx:12:7, in `flush-all`
   blame: `drain`: the loop runs past the bound it states
@@ -308,16 +321,16 @@ fixpt: size prediction broken: jobs.fx:31:5, loop `drain`
 
 ## 3. Missing predictions: lint and strict
 
-`fixpt check --predictions lint FILE` lists, one per line, every site
+`fixpt check --cost-predictions lint FILE` lists, one per line, every site
 that could take a prediction and has none:
 
 ```
-primes.fx:19:40: no size prediction: parameter `l` of `sieve`, the list (listof int @heap)
-primes.fx:21:15: no size prediction: loop `remove-multiples`, over its parameter `l`
-nqueens.fx:10:3: no size prediction: loop `append2`, over its parameter `xs`
+primes.fx:19:40: no cost prediction: parameter `l` of `sieve`, the list (listof int @heap)
+primes.fx:21:15: no cost prediction: loop `remove-multiples`, over its parameter `l`
+nqueens.fx:10:3: no cost prediction: loop `append2`, over its parameter `xs`
 ```
 
-and then a count. The exit status is 0. `--predictions strict` makes each
+and then a count. The exit status is 0. `--cost-predictions strict` makes each
 one a checker error, with the same text, so the program is refused.
 `fixpt run`, `eval` and the REPL take the same flag. The default is
 neither, so nothing is listed.
@@ -334,7 +347,7 @@ listed, though it may take a prediction (§9, Q7).
 
 ### 4.1 Off is free
 
-Without `--check-predictions`, lowering drops every prediction, and
+Without `--check-cost-predictions`, lowering drops every prediction, and
 `fixpt check` has checked each `E` and thrown it away. Lowering then
 emits exactly what it emits today, which a test asserts byte for byte:
 the lowered Scheme and the compile listing of a program with predictions
@@ -445,7 +458,7 @@ used, no argument is added, and lowering emits what it emits today.
 
 `bitlen(v)` is `integer-length`: 0 for 0, 7 for 64, 8 for 255, 9 for
 256. Observed `o` breaks predicted `p` when `bitlen(o) > bitlen(p) + k`.
-`k` defaults to 1, is set with `--prediction-bits K`, and is the same
+`k` defaults to 1, is set with `--cost-prediction-bits K`, and is the same
 everywhere in a run. Each prediction becomes one threshold `t =
 2^(bitlen(p) + k)`, the least count that breaks it, so a check is `count
 >= t`. With `k` = 1: a prediction of 64 reports at 256, one of 1000
@@ -480,7 +493,7 @@ largest final count.
 **A parameter: the caller's fault.**
 
 ```
-fixpt: size prediction broken: dedup.fx:19:31, parameter `l` of `member?`, the list
+fixpt: cost prediction broken: dedup.fx:19:31, parameter `l` of `member?`, the list
   predicted at most 64 (7 bits); observed at least 256 (9 bits); k = 1
   blame: the caller, `dedup-b`, at dedup.fx:24:30
 ```
@@ -494,7 +507,7 @@ line says where:
 
 The caller's site comes from a continuation mark. In check mode, a call
 whose callee's *static* type carries a parameter prediction is wrapped,
-in lowering, in `(with-continuation-mark %prediction-site 'SITE call)`.
+in lowering, in `(with-continuation-mark %cost-prediction-site 'SITE call)`.
 The callee reads the mark once, at entry, into its level records
 (§4.3), so a report found by a walk in another procedure, or after the
 callee has tail-called on, still names the right caller. The cost is
@@ -509,7 +522,7 @@ expected) reports "the caller: not known (called through a value of type
 **A loop: the enclosing function's fault.**
 
 ```
-fixpt: size prediction broken: pairs.fx:6:5, loop `go` in `pairs`
+fixpt: cost prediction broken: pairs.fx:6:5, loop `go` in `pairs`
   predicted at most n = 300 (9 bits); observed at least 1024 (11 bits); k = 1
   blame: `pairs`: the loop runs past the bound it states in terms of its inputs
 ```
@@ -526,7 +539,7 @@ The enclosing function is the innermost `define`d or `define*`d global,
 or module item, that holds the loop. A loop in a local `lambda` blames
 the global that holds it, and names the local in the site line.
 
-### 4.6 Prediction context, as continuation marks
+### 4.6 Cost prediction context, as continuation marks
 
 In check mode, contexts are continuation marks (`docs/fx26.md`, "Control,
 typed": "a mark key is a location in the dynamic context"). The
@@ -534,11 +547,11 @@ conditions library already keeps its handler stack in one
 (`prelude-control.scm`), and the caller's site for blame (§4.5) is one
 too, under another key.
 
-- `define-context` makes one private mark key per context.
-- `(with-context ((batch e)) body)` lowers to `(with-continuation-mark
+- `define-cost-prediction-context` makes one private mark key per context.
+- `(with-cost-prediction-context ((batch e)) body)` lowers to `(with-continuation-mark
   K_batch (cons e 'SITE) body)`: the value, and where it was set, for the
   report.
-- A procedure that lists `#:reads-context batch` calls `(%first-mark
+- A procedure that lists `#:reads-cost-prediction-context batch` calls `(%first-mark
   K_batch #f)` once, at activation entry, and computes the thresholds
   that need it there. Iterations pay nothing. No mark found means
   undecided (§2.7).
@@ -567,7 +580,7 @@ Each other machine needs them before it supports check mode (§9, Q10).
 ## 5. The demo
 
 `crates/fixpt-fx26/tests/programs/predict/dedup.fx`, run by a test with
-`--check-predictions` and its standard error compared with a golden file:
+`--check-cost-predictions` and its standard error compared with a golden file:
 
 ```scheme
 ;; Keep the first of each int, in order. Written for inputs of a few dozen.
@@ -624,7 +637,7 @@ What the run must show:
   as it should.
 - The whole run takes seconds: the largest quadratic case is 4096
   distinct ints, about 8 million scan steps.
-- Without `--check-predictions`, the same program prints only its
+- Without `--check-cost-predictions`, the same program prints only its
   answers, and its lowered code is the same as with the predictions
   deleted.
 
@@ -639,8 +652,8 @@ with a bound in terms of the input.
 Five, chosen because each has a pass inside a pass that holds only
 while an input stays small. In each one, every site the lint lists is
 annotated. The numbers come from the benchmark's own inputs, with room
-to spare. Each must pass `--predictions strict`, and must report
-nothing under `--check-predictions` on its own input:
+to spare. Each must pass `--cost-predictions strict`, and must report
+nothing under `--check-cost-predictions` on its own input:
 
 | program                       | the assumption                                                     |
 | ----------------------------- | ------------------------------------------------------------------ |
@@ -682,12 +695,14 @@ in both parsers, because the corpus is checked by both.
 2. **Check `E`.** Scope the names, check `pure` and `int`, and refuse
    otherwise. Show predictions in `,help` and `--reps`. Contexts' names
    are scoped here too, if Q12 puts them in the first version: parse
-   `define-context`, `with-context` and `#:reads-context` in both
-   front ends, and refuse a context's name outside predictions.
+   `define-cost-prediction-context`, `with-cost-prediction-context` and
+   `#:reads-cost-prediction-context` in both front ends, and refuse a
+   context's name outside predictions.
 3. **Lint and strict.** Find the loop sites (§2.3, groups as strongly
    connected parts of the call graph) and the parameter sites, compute the
-   walk summaries (§4.3) in the same pass, and wire `--predictions`. Golden output on the five corpus
-   programs before annotation, then annotate them until strict passes.
+   walk summaries (§4.3) in the same pass, and wire
+   `--cost-predictions`. Golden output on the five corpus programs
+   before annotation, then annotate them until strict passes.
 4. **Check mode on `rs-scheme-vm`.** Per-activation counters (an
    integer passed by value where the loop has only tail calls),
    thresholds, deferred comparisons, level records and the hidden
@@ -697,7 +712,7 @@ in both parsers, because the corpus is checked by both.
    that are called only in check mode. Also the erasure test, the demo,
    and goldens.
 5. **Other machines.** Until one supports check mode, it refuses
-   `--check-predictions` and names `rs-scheme-vm` (§9, Q10).
+   `--check-cost-predictions` and names `rs-scheme-vm` (§9, Q10).
 
 Steps 1 to 4 make the demo. Step 5 is not needed for the goals.
 Contexts in check mode (§4.6) are part of step 4, or a step 4b right
@@ -708,7 +723,8 @@ sizes and loops, and thresholds may wait on a value read at entry.
 ## 8. Not in this work
 
 Lower bounds, which are reserved only. Static checking of predictions,
-or inferring them. Cost models. Predictions on results or on local
+or inferring them. A cost model with units or weights (§0: cost stays
+abstract). Predictions on results or on local
 variables. Predictions on loops over integer ranges that walk no
 collection (beyond being allowed: §9, Q7). Making a broken prediction
 fail a run, beyond a flag if wanted (Q9). All of these can be built on
@@ -769,7 +785,7 @@ instead.
 
 **Q9. A broken prediction and the run.** I recommend a report, no
 failure and no change to the exit status, with
-`--predictions-fatal` for CI if wanted. `fixpt test` would then
+`--cost-predictions-fatal` for CI if wanted. `fixpt test` would then
 treat a report as a failure of the test.
 
 **Q10. Machines.** Check mode on `rs-scheme-vm` first (lowered Scheme,
@@ -785,20 +801,21 @@ of two: 64 reports at 256 (4×), 127 also at 256 (2×). The alternative,
 needs a floating-point or ratio comparison. I recommend the integer
 reading as the brief wrote it. Is that what you meant?
 
-**Q12. Prediction context** (§2.7, §4.6). Four things to decide:
+**Q12. Cost prediction context** (§2.7, §4.6). The name is decided,
+three things are left:
 
-- *The name.* "Ghost" is taken: `TODO.md` §362 (deferred) uses "ghost
-  state" for something the verifier *does* read, ghost code writing
-  ghost regions. A context here is the opposite in that respect. I
-  recommend "prediction context" (`define-context`, `with-context`,
-  `#:reads-context`), keeping "ghost" for §362. The other choice is to
-  decide now that "ghost" means "erased, and unreadable by the program",
-  with §362's adding visibility to the logic, and to name these ghosts.
+- *The name.* Decided (the user's, 2026-12-19): the whole feature is
+  *cost predictions*, and the context is a *cost prediction context*:
+  `define-cost-prediction-context`, `with-cost-prediction-context`,
+  `#:reads-cost-prediction-context`; the flags `--cost-predictions`,
+  `--check-cost-predictions`, `--cost-prediction-bits`. Not "ghost",
+  which `TODO.md` §362 (deferred) uses for state the verifier *does*
+  read; a context here is the opposite in that respect.
 - *Explicit or dynamic.* The alternative to marks is explicit ghost
   parameters, declared by the callee and supplied at each call: every
   dependency written where it is made, but every procedure in between
   must pass it on. I recommend the dynamic context with
-  `#:reads-context` in the signature, which reaches through the
+  `#:reads-cost-prediction-context` in the signature, which reaches through the
   procedures in between and still shows who depends on what.
 - *Processes.* I recommend that a context not cross into a spawned
   process unless set again inside it. Copying it in would have to

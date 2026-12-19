@@ -12457,7 +12457,7 @@ Not done: the finer split kayak raised, the argument and closure registers
 in the core. It would split the `registers` clause, a change to the
 convention's text; a later decision of its own.
 
-## 366. Size predictions: assumptions about input sizes, stated and checked (the user's, 2026-12-19) — Designing
+## 366. Cost predictions: assumptions about input sizes, stated and checked (the user's, 2026-12-19) — Designing
 
 Code written when its inputs were small assumes things about their size
 that it never says (a linear scan inside a loop), and we find out from
@@ -12476,9 +12476,11 @@ that runs past its bound; (4) a demo of a scan predicted `<= 64` on a
 growing input, and a handful of corpus programs annotated.
 
 The design, with open questions for the user's review before the front
-end changes: `docs/research/size-predictions.md`. Since then (the
+end changes: `docs/research/cost-predictions.md`. Since then (the
 user's, 2026-12-19): `#:of-size` names a size; a level is followed into
-callees in the first version (its Q6); and a *prediction context*, set
-with `with-context` and read only by predictions, kept as continuation
-marks (its §2.7, §4.6, Q12). Next: the user's
+callees in the first version (its Q6); a *cost prediction context*, set
+with `with-cost-prediction-context` and read only by predictions, kept
+as continuation marks (its §2.7, §4.6, Q12); and the feature is named
+*cost predictions*, cost kept abstract: a count standing for it, no
+units. Next: the user's
 answers to its §9, then its §7, steps 1 to 4.
