@@ -24,7 +24,7 @@
 (import worlds-module w-pending spaced (type families said-params pending group groups))
 (import templates-module kernel-library kernel-entries lib-texts fam-name words-of inner
         shape-number lib-type head-of nth-family count-families own-library own-saved
-        own-restored! lib-subs (type entry))
+        own-restored! lib-subs uses-not (type entry))
 (define kernel-worlds (with templates-module kernel-worlds))
 (import terms-module fresh! var? world-found unify! unify-all! type-world ty-of sort-ty? lib-ty
         type-worlds t-var t-quote t-app t-fresh t-loop t-case t-cast el-binds el-count el-open
@@ -103,6 +103,7 @@
   (lambda (e)
     (cond ((= (extract e 1) 0) (string-append "k-" (extract e 2)))
           ((= (extract e 1) 1) (string-append "kd-" (extract e 2)))
+          ((= (extract e 1) 3) (string-append "u-" (extract e 2)))
           (else (string-append (fam-name (extract e 2)) "-" (int->string (extract e 3)))))))
 
 ;;; ------------------------------------------------------------ elaborating
@@ -233,7 +234,7 @@
              (no! "a part where a `lambda` is wanted, not one: not yet")))
         ((sort-ty? want "form") (form s ws))
         ((and (sort-ty? want "desc") (not (null? (head-name s))) (el-macro? (car (head-name s))))
-         (no! (string-append "a use of a macro, `" (car (head-name s)) "`: not yet")))
+         (use-applied (car (head-name s)) "desc" (car (cdr (split s))) want))
         ;; Written as it is, an ellipsis in it is the transcriber's.
         ((and (sort-ty? want "desc") (has-dots? s))
          (no! "an ellipsis in a part written as it is: not yet"))
@@ -324,11 +325,15 @@
           (let ((h (head-name s)))
             (if (and (not (null? h)) (null? (param-of (car h) (get el-params))))
                 (let ((cs (candidates 0 (car h))))
-                  (cond ((not (null? cs))
+                  (cond ((and (str-in? (car h) (get el-own-names))
+                              (or (el-macro? (car h)) (not (null? cs))))
+                         (no! (own-head (car h))))
+                        ;; A use of a macro, before a kernel form of its name.
+                        ((el-macro? (car h))
+                         (use-applied (car h) "code" (car (cdr (split s))) want))
+                        ((not (null? cs))
                          (apply-first cs (car (cdr (split s))) want
                                       (string-append "`(" (car h) " …)`")))
-                        ((el-macro? (car h))
-                         (no! (string-append "a use of a macro, `" (car h) "`: not yet")))
                         ((reserved? (car h))
                          (no! (string-append "a form the kernel has no signature for, `" (car h)
                                              "`: not yet")))
@@ -347,9 +352,39 @@
 (define form (->* (syn strs) term)
   (lambda (s ws)
     (let* ((h (head-name s)) (cs (if (null? h) nil (candidates 1 (car h)))))
-      (if (null? cs)
-          (no! (string-append "`" (show-syn s) "` where a definition is wanted: not yet"))
-          (apply-first cs (car (cdr (split s))) (tuple 0 "form" ws) "a definition")))))
+      (cond ((and (not (null? h)) (str-in? (car h) (get el-own-names))
+                  (or (el-macro? (car h)) (not (null? cs))))
+             (no! (own-head (car h))))
+            ((and (not (null? h)) (null? (param-of (car h) (get el-params))) (el-macro? (car h)))
+             (use-applied (car h) "form" (car (cdr (split s))) (tuple 0 "form" ws)))
+            ((null? cs)
+             (no! (string-append "`" (show-syn s) "` where a definition is wanted: not yet")))
+            (else (apply-first cs (car (cdr (split s))) (tuple 0 "form" ws) "a definition"))))))
+(define own-head (->* (string) string)
+  (lambda (h)
+    (string-append "the template's own binder `" h "` written where a form or a macro reads its "
+                   "name: not yet")))
+;; A use of macro `h`, its operands `s`, where a `sort` is wanted (`want`): its constructor applied
+;; (`Lib::uses_of`), or why not.
+(define use-applied (->* (string string syn ty) term)
+  (lambda (h sort s want)
+    (let ((all (candidates 3 h)))
+      (if (null? all)
+          (no! (string-append "a use of a macro, `" h "`: " (use-why h (get uses-not))))
+          (let ((is (of-sort all sort)))
+            (if (null? is)
+                (no! (string-append "a use of a macro, `" h "`, where it makes no " sort))
+                (apply-first is s want (string-append "a use of `" h "`"))))))))
+(define use-why (->* (string (listof (tupleof string string) acyclic)) string)
+  (lambda (h ws)
+    (cond ((null? ws) "not yet") ((string=? h (extract (car ws) 1)) (extract (car ws) 2))
+          (else (use-why h (cdr ws))))))
+(define of-sort (->* ((listof entry acyclic) string) (listof entry acyclic))
+  (lambda (es sort)
+    (cond ((null? es) nil)
+          ((string=? sort (car (words-of (inner (extract (car es) 6)))))
+           (cons (car es) (of-sort (cdr es) sort)))
+          (else (of-sort (cdr es) sort)))))
 ;; `s` as a member of family `f`, of worlds `ws`.
 (define family-member (->* (syn string strs) term)
   (lambda (s f ws)
@@ -386,7 +421,14 @@
               ((not (= (extract gt 1) 1)) (no! "a group not of a family"))
               ((and (syn-nil? rest) (string=? gf f)
                     (string=? (show-syn t) (show-syn (extract g 3))))
-               (begin (unify-all! gws ws) (t-var (extract g 1))))
+               ;; Only code is weakened yet, as a parameter's (`param`).
+               (if (and (not (null? gws)) (not (null? ws))
+                        (not (string=? (world-found (car gws)) (world-found (car ws))))
+                        (not (var? (world-found (car ws))))
+                        (not (null? (own-entry (world-found (car ws)) #t (get el-own)))))
+                   (no! (string-append "`" (extract g 1) "`, a list by ellipsis passed "
+                                       "whole, under the template's own binder: not yet"))
+                   (begin (unify-all! gws ws) (t-var (extract g 1)))))
               (else (looped cs s t d rest f ws gk g)))))))))
 (define drivers-of (->* (scopes strs int) (listof int acyclic))
   (lambda (gs names k)
@@ -698,7 +740,7 @@
       (begin (own-restored! saved) r))))
 (define with-own (->* (pending) string)
   (lambda (p)
-    (let ((ext (own-library (extract p 6))))
+    (let ((ext (own-library (extract p 6) (extract p 2))))
       (if (not (string=? (extract ext 2) ""))
           (string-append "not elaborated: " (extract ext 2))
           (let ((r (clause-made p)))

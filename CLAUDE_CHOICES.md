@@ -1601,3 +1601,23 @@ Decided without asking:
     no more than the other's and all pass. Leaf kinds are still untested
     (their parts have no library type yet, so no family with them is
     written).
+258. **A used macro's constructor is `u-m`** (`u-m/i` a choice's members),
+    written per clause with the extension, from the macros at the heads of
+    lists in its template (a list's head, not every element). A macro's
+    name at a head is a use before it is a kernel form of the same name. A
+    used macro whose signature does not translate, or that is procedural
+    (a contract or none: in FX-26, no clauses), an alias of a kernel form,
+    `poly`, or whose uses define a macro, has no constructor, and a use of
+    it says why. Using a contract-checked procedural macro's signature
+    would be sound (its uses are held to it); left for a later step, kept
+    alike in both front ends.
+259. **A template's own binder written as a list's head where a form or a
+    macro reads that name is not elaborated** (Herman refuses it); where no
+    form nor macro is of that name, it is an application, as before.
+260. **A list by ellipsis passed whole under the template's own binder is
+    not elaborated** (only code is weakened yet), as a parameter not code
+    is not.
+261. **The shadow probe counts a refusal against a macro only inside the
+    form that defines it** (`(define-syntax m …` or a `define-syntax-rec`
+    naming it); before, any top-level form mentioning the name, so errors
+    at uses elsewhere were charged to the definition.

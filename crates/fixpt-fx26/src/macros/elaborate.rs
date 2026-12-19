@@ -30,8 +30,14 @@
 //! apart with the family's eliminator; at its end the eliminator's word
 //! that two worlds are one (`m-same`) casts what follows.
 //!
-//! Not yet: uses of macros, descriptions with parts, typed holes, a
-//! description's own binders, zips of two groups; each said "not
+//! A use of a macro the template writes is its constructor, `u-m`, the
+//! macro's signature translated as a kernel form's is (`Macros::use_entries`):
+//! each macro is checked once against its own signature, so its uses are
+//! taken at it, as Herman's are.
+//!
+//! Not yet: descriptions with parts, typed holes, a description's own
+//! binders, zips of two groups, uses of macros whose uses define macros, of
+//! procedural macros and of aliases of the kernel's forms; each said "not
 //! elaborated" and why.
 
 use super::worlds::{self, Built, Entry, Said, Tree};
@@ -103,29 +109,35 @@ pub(crate) struct Lib<'a> {
     families: &'a [(String, STy)],
     /// Each family included in another, by their texts (`worlds::coercions`).
     subs: Vec<(String, String)>,
+    /// The constructors of the macros a template uses, by name; and why
+    /// each other it uses has none.
+    uses: HashMap<String, Vec<usize>>,
+    uses_not: HashMap<String, String>,
 }
 
 impl<'a> Lib<'a> {
     /// The library of constructors `entries`, of `families`, the kernel's
     /// those before `own`, a macro's own after.
-    pub(crate) fn new(entries: &'a [Entry], families: &'a [(String, STy)], own: usize, subs: Vec<(String, String)>) -> Lib<'a> {
+    pub(crate) fn new(entries: &'a [Entry], families: &'a [(String, STy)], own: usize, subs: Vec<(String, String)>, uses_not: HashMap<String, String>) -> Lib<'a> {
         let mut forms: HashMap<String, Vec<usize>> = HashMap::default();
         let mut definitions: HashMap<String, Vec<usize>> = HashMap::default();
         let mut members: HashMap<String, Vec<(usize, usize)>> = HashMap::default();
+        let mut uses: HashMap<String, Vec<usize>> = HashMap::default();
         for (i, e) in entries.iter().enumerate() {
             match &e.built {
                 Built::Form(n) => forms.entry(base(n)).or_default().push(i),
                 Built::Definition(n) => definitions.entry(base(n)).or_default().push(i),
                 Built::Member(t, j) => members.entry(t.clone()).or_default().push((*j, i)),
+                Built::Use(n) => uses.entry(base(n)).or_default().push(i),
             }
         }
-        for v in forms.values_mut().chain(definitions.values_mut()) {
+        for v in forms.values_mut().chain(definitions.values_mut()).chain(uses.values_mut()) {
             v.sort_by_key(|i| name_of(&entries[*i].built));
         }
         for v in members.values_mut() {
             v.sort_unstable();
         }
-        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs }
+        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not }
     }
 
     /// Constructor `i`'s name in the library.
@@ -134,6 +146,19 @@ impl<'a> Lib<'a> {
             Built::Form(n) => format!("k-{n}"),
             Built::Definition(n) => format!("kd-{n}"),
             Built::Member(t, j) => format!("{}-{j}", (self.fam)(t)),
+            Built::Use(n) => format!("u-{n}"),
+        }
+    }
+
+    /// The constructors of macro `h`'s uses that make a `sort` (`code`,
+    /// `form`, `desc`); or why it has none.
+    fn uses_of(&self, h: &str, sort: &str) -> Result<Vec<usize>, String> {
+        match self.uses.get(h) {
+            Some(is) => {
+                let is: Vec<usize> = is.iter().copied().filter(|&i| matches!(ty(&self.entries[i].said.result, &self.entries[i].said.families), Ty::Sort(s, _) if s == sort)).collect();
+                if is.is_empty() { Err(format!("a use of a macro, `{h}`, where it makes no {sort}")) } else { Ok(is) }
+            }
+            None => Err(format!("a use of a macro, `{h}`: {}", self.uses_not.get(h).map(String::as_str).unwrap_or("not yet"))),
         }
     }
 }
@@ -167,7 +192,7 @@ fn base(n: &str) -> String {
 
 fn name_of(b: &Built) -> String {
     match b {
-        Built::Form(n) | Built::Definition(n) => n.clone(),
+        Built::Form(n) | Built::Definition(n) | Built::Use(n) => n.clone(),
         Built::Member(t, j) => format!("{t}/{j}"),
     }
 }
@@ -319,7 +344,10 @@ impl Elab<'_, '_> {
             }
             Ty::Sort(h, ws) if h == "form" => self.form(s, ws),
             Ty::Sort(h, _) if h == "desc" && head_sym(s).is_some_and(|h| (self.is_macro)(self.interner.name(h))) => {
-                Err(format!("a use of a macro, `{}`: not yet", self.interner.name(head_sym(s).expect("a head"))))
+                let m = self.interner.name(head_sym(s).expect("a head")).to_string();
+                let is = self.lib.uses_of(&m, "desc")?;
+                let (_, operands) = s.split().expect("a list");
+                self.apply_first(&is, operands, want, &format!("a use of `{m}`"))
             }
             // Written as it is, an ellipsis in it is the transcriber's: a
             // repetition of nothing the pattern repeats, or of a part.
@@ -470,12 +498,20 @@ impl Elab<'_, '_> {
                 if let Some(h) = head.as_deref()
                     && !self.params.contains_key(h)
                 {
+                    // The template's own binder where a form or a macro
+                    // reads its name: Herman's refusal, not elaborated.
+                    if self.own_names.iter().any(|n| n == h) && ((self.is_macro)(h) || self.lib.forms.contains_key(h)) {
+                        return Err(format!("the template's own binder `{h}` written where a form or a macro reads its name: not yet"));
+                    }
+                    // A use of a macro, before a kernel form of its name.
+                    if (self.is_macro)(h) {
+                        let is = self.lib.uses_of(h, "code")?;
+                        let (_, operands) = s.split().expect("a list");
+                        return self.apply_first(&is, operands, &want, &format!("a use of `{h}`"));
+                    }
                     if let Some(is) = self.lib.forms.get(h).cloned() {
                         let (_, operands) = s.split().expect("a list");
                         return self.apply_first(&is, operands, &want, &format!("`({h} …)`"));
-                    }
-                    if (self.is_macro)(h) {
-                        return Err(format!("a use of a macro, `{h}`: not yet"));
                     }
                     if super::reserved(h) {
                         return Err(format!("a form the kernel has no signature for, `{h}`: not yet"));
@@ -497,6 +533,20 @@ impl Elab<'_, '_> {
     /// Definitions the template writes, a form from `ws[0]` to `ws[1]`.
     fn form(&mut self, s: Syn, ws: &[W]) -> Result<Term, String> {
         let head = head_sym(s).map(|h| self.interner.name(h).to_string());
+        if let Some(h) = head.as_deref()
+            && self.own_names.iter().any(|n| n == h)
+            && ((self.is_macro)(h) || self.lib.definitions.contains_key(h))
+        {
+            return Err(format!("the template's own binder `{h}` written where a form or a macro reads its name: not yet"));
+        }
+        if let Some(h) = head.as_deref()
+            && !self.params.contains_key(h)
+            && (self.is_macro)(h)
+        {
+            let is = self.lib.uses_of(h, "form")?;
+            let (_, operands) = s.split().expect("a list");
+            return self.apply_first(&is, operands, &Ty::Sort("form".into(), ws.to_vec()), &format!("a use of `{h}`"));
+        }
         match head.as_deref().and_then(|h| self.lib.definitions.get(h).cloned()) {
             Some(is) => {
                 let (_, operands) = s.split().expect("a list");
@@ -540,6 +590,14 @@ impl Elab<'_, '_> {
         // The group itself, where the template writes its elements as the
         // pattern has them, of its family.
         if rest.is_nil() && gf == f && shown(t, self.interner) == shown(g.elem, self.interner) {
+            // Only code is weakened yet, as a parameter's (`param`).
+            if let (Some(h), Some(w)) = (gws.first(), ws.first())
+                && self.find(h) != self.find(w)
+                && let W::Rigid(n) = self.find(w)
+                && self.own.iter().any(|(_, _, o)| *o == n)
+            {
+                return Err(format!("`{}`, a list by ellipsis passed whole, under the template's own binder: not yet", g.name));
+            }
             self.unify_all(&gws, ws);
             return Ok(Term::Var(g.name.clone()));
         }

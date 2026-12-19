@@ -284,3 +284,48 @@ fn a_macros_own_family_elaborated_checks_and_runs() {
     let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit bool) ((proj up-m-own0 unit unit bool) '((a int) (b int))) ((proj up-m-code bool) '(* a b))))\n");
     assert_eq!(s.run_program(&used).expect("runs"), Ok("(lambda ((a int) (b int)) (* a b))".to_string()));
 }
+
+/// A template's use of a macro, here its own recursive use (step 2b): the
+/// used macro's signature translated as a kernel form's is, its constructor
+/// `u-my-let*`; its family of clauses the kernel's `let*`'s, keyed by its
+/// graph. Elaborated, it checks with both checkers beside the library, and
+/// runs to what the transcriber makes. A template that places the clause's
+/// expression under the clauses after it is refused, as Herman refuses it.
+#[test]
+fn a_macro_use_elaborated_checks_and_runs() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let elaborated = |s: &mut Fx26Session, template: &str| -> String {
+        let clauses = "(union (end ()) (clause ((x @ bvar e @ expr) rest @ . clauses) (bind x in rest) (export* x rest)))";
+        let sig = format!("(letrec-shape ((clauses {clauses})) (_ cs @ clauses body @ expr))");
+        let text = format!(
+            "(define-syntax my-let*\n  (macro {sig} expr (bind cs in body))\n  (syntax-rules ((_ ((x e) . rest) body) {template})))"
+        );
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        said.into_iter().find_map(|x| x.strip_prefix("elaborated: `my-let*`: ").map(str::to_string)).expect("said")
+    };
+    let good = elaborated(&mut s, "(let ((x e)) (my-let* rest body))");
+    assert!(good.contains("(define* u-my-let* "), "{good}");
+    // The clauses' family, as the library names it: the clause's third part's.
+    let clause = &good[good.find("(define* m-clause").expect("a clause")..];
+    let at = clause.find("(m-fam").expect("a family");
+    let fam: String = clause[at + 1..].chars().take_while(|c| *c != ' ').collect();
+    let program = format!("{lib}{good}");
+    match compare::both_checkers(&mut s, &program) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("does not check: {other:?}\n{good}"),
+    }
+    let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit bool int) ((proj up-m-binder unit bool) 'a) ((proj up-m-code unit) '1) ((proj up-{fam} bool bool int) '((b (+ a 1)))) ((proj up-m-code int) '(+ a b))))\n");
+    assert_eq!(s.run_program(&used).expect("runs"), Ok("(let ((a 1)) (my-let* ((b (+ a 1))) (+ a b)))".to_string()));
+    let bad = elaborated(&mut s, "(let ((x e)) (my-let* rest e))");
+    match compare::both_checkers(&mut s, &format!("{lib}{bad}")) {
+        Ok((Err(_), Err(_))) => {}
+        other => panic!("not refused: {other:?}\n{bad}"),
+    }
+}
+

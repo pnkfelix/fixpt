@@ -540,3 +540,33 @@ whose element's other part is in its scope, which the member's
 translation refuses). In all, 144 agree (137 before), the same 21 that
 Herman refuses and FX-26 accepts, none refused that Herman accepts, 151
 not elaborated.
+
+## Step 2d: uses of macros
+
+The user's "Continue step 2", 2026-12-19. A template's use of a macro,
+its own recursive use or another's, is that macro's constructor, `u-m`
+(`u-m/i` a choice's members): its signature translated as a kernel form's
+is, the same translation, its families in the clause's closure (keyed by
+their graphs, so `my-let*`'s clauses are the kernel's `let*`'s). Each
+macro is checked once against its own signature, so a use is taken at it,
+as Herman's checker takes it. A use in an expression wants a macro that
+makes one; in a description, one that makes a description; among
+definitions, one that makes definitions.
+
+Not yet, each said: uses of macros whose uses define macros (problem 2),
+of procedural macros (with or without a contract), of aliases of the
+kernel's forms, and of macros with `poly` signatures. A template's own
+binder written where a form or a macro reads its name (Herman refuses it)
+is not elaborated; nor a list by ellipsis passed whole under the
+template's own binder (only code is weakened yet).
+
+The probe's attribution was corrected on the way: a refusal counts against
+a macro only where it is in the form that defines it, not at a use of it
+elsewhere in the program.
+
+**Measured**: 187 agree (144 before), 16 that Herman refuses and FX-26
+accepts (the 10 known, `many` among them; 5 whose uses' expansions never
+end, which the expander refuses and the checker does not; `once-they-say`,
+`many`), none refused that Herman accepts, 113 not elaborated. Largest
+gaps now: ellipses in parts written as they are (17), a template's own
+description binders (9) and own binders not names (9).

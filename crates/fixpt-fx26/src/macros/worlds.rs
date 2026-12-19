@@ -419,6 +419,8 @@ pub(crate) enum Built {
     Form(String),
     Definition(String),
     Member(String, usize),
+    /// A use of a macro (`u-m`), its name (`m/i` a choice's member).
+    Use(String),
 }
 
 /// One constructor of the library: what it builds, its signature (its
@@ -616,6 +618,7 @@ fn families_part(entries: &[Entry], families: &[(String, STy)], fam: &dyn Fn(&st
             Built::Form(n) => (format!("k-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
             Built::Definition(n) => (format!("kd-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
             Built::Member(f, j) => (format!("{}-{j}", fam(f)), None),
+            Built::Use(n) => (format!("u-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
         };
         let params: Result<Vec<String>, String> = e.said.params.iter().map(|(_, t)| lib_type(&tree(t), &e.said.families, &fam)).collect();
         let result = lib_type(&tree(&e.said.result), &e.said.families, &fam);
