@@ -12476,5 +12476,9 @@ that runs past its bound; (4) a demo of a scan predicted `<= 64` on a
 growing input, and a handful of corpus programs annotated.
 
 The design, with open questions for the user's review before the front
-end changes: `docs/research/size-predictions.md`. Next: the user's
+end changes: `docs/research/size-predictions.md`. Since then (the
+user's, 2026-12-19): `#:of-size` names a size; a level is followed into
+callees in the first version (its Q6); and a *prediction context*, set
+with `with-context` and read only by predictions, kept as continuation
+marks (its §2.7, §4.6, Q12). Next: the user's
 answers to its §9, then its §7, steps 1 to 4.

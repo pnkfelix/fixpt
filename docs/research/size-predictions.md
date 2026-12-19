@@ -46,6 +46,10 @@ what I recommend.
   and the report names the call. A loop that runs past its prediction,
   evaluated at the sizes its inputs actually had, is the *enclosing
   function's* fault.
+- **A prediction may also read a *prediction context*** (§2.7): a value
+  set around a computation, `(with-context ((batch e)) body)`, that any
+  prediction beneath it can name, however deep. No program code can read
+  it. In check mode it is a continuation mark (§4.6); off, it is gone.
 
 ## 1. What FX-26 has already, and why this is not that
 
@@ -226,6 +230,81 @@ printed without the prediction by every message except `,help` and
 parameter, the binding, the call), never in `Ty`. Then no part of
 the checker, solver, cache or fasl format changes meaning, and the
 `.fasl` and facts caches need only learn to skip it.
+
+### 2.7 Prediction context
+
+Some bounds depend on something the function is not passed: a batch
+size chosen three callers up, or a limit a whole phase of the program
+works under. `#:of-size` names only reach the function's own inputs.
+A **prediction context** reaches further (the user's, 2026-12-19: "We
+might indeed need access to that further contextual info. Maybe we need
+it framed as ghost state/parameters: things that the logic cannot read
+nor depend upon, but the timing prediction expression can").
+
+```scheme
+(define-context batch nat)                      ; declared once, top level or module
+
+(define flush-all
+  (subr … ((jobs : (listof job acyclic #:of-size n #:at-most 100000))) unit)
+  (lambda (jobs)
+    (with-context ((batch 512))                 ; set around a computation
+      (run-batches jobs))))                     ; nothing in between mentions it
+
+(define drain
+  (subr … ((q : (listof job acyclic))) unit
+        #:reads-context batch)                  ; its predictions read `batch`
+  #:at-most batch
+  (lambda (q) …))
+```
+
+```
+top-form       ::= … | "(" "define-context" name type ")"
+expression     ::= … | "(" "with-context" "(" ("(" name expression ")")+ ")" body ")"
+subr           ::= "(" "subr" [conv-form] effect "(" subr-param* ")" type
+                       ["#:reads-context" name+] … ")"
+```
+
+The rules:
+
+- **Who can read it.** A context's name is visible only in prediction
+  expressions, and in the expressions that set contexts. The checker
+  refuses it anywhere else: in code, and in specifications (`requires`,
+  `ensures`, `assert`, `assume`) too, so the logic can neither read it
+  nor depend on it. `#:of-size` names are already scoped this way, and
+  in that sense they are the context an argument's size supplies.
+- **Who reads it, said in the signature.** A procedure whose predictions
+  name a context lists it with `#:reads-context`, so callers and `,help`
+  see the dependency, though nothing in between mentions it. A
+  prediction naming a context its procedure does not list is refused.
+- **One direction only.** The expression that sets a context is checked
+  `pure`, of the declared type. It may read program values in scope (a
+  variable, a natural, an O(1) length, `#:of-size` names already known),
+  but nothing in the program can read the context back. So a context
+  can change what is reported and never what is computed. It may not
+  walk a collection (`length` of a list): that would add a pass over the
+  input in check mode.
+- **Scope.** The innermost `with-context` of a name wins, and leaving
+  its body restores the outer one. A captured continuation carries the
+  context it was captured under. A process (`spawn`, `par`) starts with
+  none (§9, Q12).
+- **Not set.** A prediction that reads a context no enclosing
+  `with-context` sets is undecided: nothing is reported, the exit summary
+  counts it, and the lint lists each `#:reads-context` procedure reached
+  with no setting on some path it can see.
+- **Erased.** Without `--check-predictions`, `with-context` is its body
+  and the rest is dropped. Its type and effect are its body's in either
+  mode, since the checker never sees what check mode adds.
+- **Blame.** A loop that breaks a bound read from a context is still the
+  enclosing function's fault: it stated a bound given the context it was
+  handed. The report gives the context's value and where it was set, so
+  a reader can judge whether the setting was wrong instead:
+
+```
+fixpt: size prediction broken: jobs.fx:31:5, loop `drain`
+  predicted at most batch = 512 (10 bits); observed at least 2048 (12 bits); k = 1
+  context: batch = 512, set at jobs.fx:12:7, in `flush-all`
+  blame: `drain`: the loop runs past the bound it states
+```
 
 ## 3. Missing predictions: lint and strict
 
@@ -447,6 +526,44 @@ The enclosing function is the innermost `define`d or `define*`d global,
 or module item, that holds the loop. A loop in a local `lambda` blames
 the global that holds it, and names the local in the site line.
 
+### 4.6 Prediction context, as continuation marks
+
+In check mode, contexts are continuation marks (`docs/fx26.md`, "Control,
+typed": "a mark key is a location in the dynamic context"). The
+conditions library already keeps its handler stack in one
+(`prelude-control.scm`), and the caller's site for blame (§4.5) is one
+too, under another key.
+
+- `define-context` makes one private mark key per context.
+- `(with-context ((batch e)) body)` lowers to `(with-continuation-mark
+  K_batch (cons e 'SITE) body)`: the value, and where it was set, for the
+  report.
+- A procedure that lists `#:reads-context batch` calls `(%first-mark
+  K_batch #f)` once, at activation entry, and computes the thresholds
+  that need it there. Iterations pay nothing. No mark found means
+  undecided (§2.7).
+- The keys are private, so the program's own marks are untouched, and
+  the marks are added by lowering, after checking, so no effect or type
+  changes.
+
+Marks give the scoping §2.7 asks for with no more machinery. The
+innermost mark wins, and the stack restores the outer one when the body
+returns. A mark set in tail position replaces its frame's mark for that
+key instead of pushing one, so a loop that sets the context each time
+round runs in constant space and its tail calls stay tail calls. A
+captured continuation carries its marks.
+
+The cost to watch: `%first-mark` walks frames until it finds the key,
+so a read costs the distance to the setting. Once per loop activation
+that is small. A deep recursion that is not a loop, reading the context
+at every call, could make it quadratic. If that shows up, a procedure
+that has read the context passes the value to its callees that list it,
+as a hidden argument, the way level records travel (§4.3), and they
+skip the read.
+
+`rs-scheme-vm` has marks, so the first version needs nothing new there.
+Each other machine needs them before it supports check mode (§9, Q10).
+
 ## 5. The demo
 
 `crates/fixpt-fx26/tests/programs/predict/dedup.fx`, run by a test with
@@ -563,7 +680,10 @@ in both parsers, because the corpus is checked by both.
    `docs/fx26-grammar.md`. Refusals: the wrong place, `#:at-least`, an
    alias. Tests in `tests/programs/predict/`, both front ends.
 2. **Check `E`.** Scope the names, check `pure` and `int`, and refuse
-   otherwise. Show predictions in `,help` and `--reps`.
+   otherwise. Show predictions in `,help` and `--reps`. Contexts' names
+   are scoped here too, if Q12 puts them in the first version: parse
+   `define-context`, `with-context` and `#:reads-context` in both
+   front ends, and refuse a context's name outside predictions.
 3. **Lint and strict.** Find the loop sites (§2.3, groups as strongly
    connected parts of the call graph) and the parameter sites, compute the
    walk summaries (§4.3) in the same pass, and wire `--predictions`. Golden output on the five corpus
@@ -580,6 +700,10 @@ in both parsers, because the corpus is checked by both.
    `--check-predictions` and names `rs-scheme-vm` (§9, Q10).
 
 Steps 1 to 4 make the demo. Step 5 is not needed for the goals.
+Contexts in check mode (§4.6) are part of step 4, or a step 4b right
+after the demo, as Q12 decides. Either way steps 2 and 4 are built with
+room for them: the names' scoping has a third kind beside parameters'
+sizes and loops, and thresholds may wait on a value read at entry.
 
 ## 8. Not in this work
 
@@ -660,3 +784,26 @@ of two: 64 reports at 256 (4×), 127 also at 256 (2×). The alternative,
 `log2(o) - log2(p) > k`, is the same everywhere (64 reports at 129) but
 needs a floating-point or ratio comparison. I recommend the integer
 reading as the brief wrote it. Is that what you meant?
+
+**Q12. Prediction context** (§2.7, §4.6). Four things to decide:
+
+- *The name.* "Ghost" is taken: `TODO.md` §362 (deferred) uses "ghost
+  state" for something the verifier *does* read, ghost code writing
+  ghost regions. A context here is the opposite in that respect. I
+  recommend "prediction context" (`define-context`, `with-context`,
+  `#:reads-context`), keeping "ghost" for §362. The other choice is to
+  decide now that "ghost" means "erased, and unreadable by the program",
+  with §362's adding visibility to the logic, and to name these ghosts.
+- *Explicit or dynamic.* The alternative to marks is explicit ghost
+  parameters, declared by the callee and supplied at each call: every
+  dependency written where it is made, but every procedure in between
+  must pass it on. I recommend the dynamic context with
+  `#:reads-context` in the signature, which reaches through the
+  procedures in between and still shows who depends on what.
+- *Processes.* I recommend that a context not cross into a spawned
+  process unless set again inside it. Copying it in would have to
+  respect what a process may be sent (`docs/fx26.md`, "What a process
+  may hold").
+- *When.* The demo and the five corpus programs need none of it. I
+  recommend building it as step 4b, right after the demo, with steps 2
+  and 4 shaped for it from the start. Or it goes into step 4 itself.
