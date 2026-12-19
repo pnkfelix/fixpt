@@ -152,7 +152,8 @@ pub(crate) fn exports(t: &STy) -> bool {
     }
 }
 
-/// Signature `t` with its words, `(literal else)`, `()` where a pattern
+/// Signature `t` with its words, `(literal else)` and trailmarks (by name,
+/// the expander having matched them by binding), `()` where a pattern
 /// for it is read (`pattern_text`): a constructor writes them itself, and
 /// takes nothing for them. Not inside its parts, whose families keep them.
 pub(crate) fn words_out(t: &STy) -> STy {
@@ -160,7 +161,7 @@ pub(crate) fn words_out(t: &STy) -> STy {
         STy::Pair(a, d) => STy::Pair(std::rc::Rc::new(words_out(a)), std::rc::Rc::new(words_out(d))),
         STy::Import(s, b) => STy::Import(std::rc::Rc::new(words_out(s)), b.clone()),
         STy::Export(s, b) => STy::Export(std::rc::Rc::new(words_out(s)), b.clone()),
-        STy::Literal(_) => STy::Nil,
+        STy::Literal(_) | STy::Mark(..) => STy::Nil,
         _ => t.clone(),
     }
 }
@@ -240,7 +241,7 @@ impl Said {
 /// that one. Its type, and the families its parts are of, itself first.
 pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[Group], family: &STy, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<Said, String> {
     let made = Made::Part(exports(family));
-    let mut families = vec![(sty_text(family, interner), family.clone())];
+    let mut families = vec![super::graph::key(family, interner)?];
     match worlds_with(order, pvars, groups, made, declared, root, &mut families, true, interner) {
         Err(e) if e.contains("bound at two places") => {
             families.truncate(1);
@@ -337,11 +338,11 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
             // the one it is bound from to (`let`'s bindings: inits code of
             // the first, binders from the second to the third).
             STy::Pair(..) | STy::Union(_) | STy::Mu(..) | STy::Import(..) | STy::Export(..) | STy::Var(_) | STy::Many(_) => {
-                let text = sty_text(core, interner);
+                let (text, canon) = super::graph::key(core, interner)?;
                 let k = match families.iter().position(|f| f.0 == text) {
                     Some(k) => k,
                     None => {
-                        families.push((text, core.clone()));
+                        families.push((text, canon));
                         families.len() - 1
                     }
                 };
@@ -364,11 +365,11 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
     for (i, g) in groups.iter().enumerate() {
         let name = format!("%g{i}");
         let here = ws.of(&g.env, interner)?;
-        let text = sty_text(&g.core, interner);
+        let (text, canon) = super::graph::key(&g.core, interner)?;
         let k = match families.iter().position(|f| f.0 == text) {
             Some(k) => k,
             None => {
-                families.push((text, (*g.core).clone()));
+                families.push((text, canon));
                 families.len() - 1
             }
         };
@@ -514,7 +515,7 @@ fn built(sig: &STy, said: &Said, k: &mut usize, fam: &dyn Fn(&str) -> String, in
         }
         STy::Import(s, _) | STy::Export(s, _) => built(s, said, k, fam, interner),
         STy::Nil => "'()".into(),
-        STy::Literal(s) => format!("'{}", interner.name(*s)),
+        STy::Literal(s) | STy::Mark(s, _) => format!("'{}", interner.name(*s)),
         _ => {
             let name = format!("p{k}");
             *k += 1;
@@ -525,11 +526,19 @@ fn built(sig: &STy, said: &Said, k: &mut usize, fam: &dyn Fn(&str) -> String, in
 }
 
 /// How the library names a family, by its text: `m-famN`, `N` its place
-/// among the families' texts in order.
-pub(crate) fn fam_namer(families: &[(String, STy)]) -> impl Fn(&str) -> String {
-    let mut texts: Vec<String> = families.iter().map(|(t, _)| t.clone()).collect();
-    texts.sort();
-    move |t: &str| format!("m-fam{}", texts.iter().position(|x| x == t).unwrap_or(usize::MAX))
+/// among the kernel's families' texts in order (those before `own`); a
+/// macro's own, after them, `m-ownN`, by their texts' order.
+pub(crate) fn fam_namer(families: &[(String, STy)], own: usize) -> impl Fn(&str) -> String {
+    let sorted = |fs: &[(String, STy)]| {
+        let mut texts: Vec<String> = fs.iter().map(|(t, _)| t.clone()).collect();
+        texts.sort();
+        texts
+    };
+    let (kernel, mine) = (sorted(&families[..own]), sorted(&families[own..]));
+    move |t: &str| match kernel.iter().position(|x| x == t) {
+        Some(i) => format!("m-fam{i}"),
+        None => format!("m-own{}", mine.iter().position(|x| x == t).unwrap_or(usize::MAX)),
+    }
 }
 
 /// The library (step 2b) as FX-26 text: each sort of syntax and each
@@ -538,9 +547,7 @@ pub(crate) fn fam_namer(families: &[(String, STy)]) -> impl Fn(&str) -> String {
 /// transcriber builds. Families are named by their texts' order. Or why a
 /// constructor cannot be written yet, each.
 pub(crate) fn library(entries: &[Entry], families: &[(String, STy)], interner: &Interner) -> (String, Vec<String>) {
-    let fam = fam_namer(families);
-    let mut texts: Vec<&String> = families.iter().map(|(t, _)| t).collect();
-    texts.sort();
+    let fam = fam_namer(families, families.len());
     let mut out = String::from(";; The library of syntax's types and constructors (`macros/worlds.rs`).\n");
     for (n, k, over) in SORTS {
         let ws: String = (0..k).map(|i| format!(" (w{i} type)")).collect();
@@ -550,10 +557,57 @@ pub(crate) fn library(entries: &[Entry], families: &[(String, STy)], interner: &
     // and a name the expansion is made of, taken apart.
     out.push_str("(define-generative (m-same (a type) (b type)) unit #:seal up-m-same #:unseal down-m-same)\n");
     out.push_str("(define* m-symbol (subr pure (datum) symbol) (lambda (x) (if (symbol? x) x '|?|)))\n");
-    for (i, t) in texts.iter().enumerate() {
+    let (part, not) = families_part(entries, families, &fam, interner);
+    out.push_str(&part);
+    (out, not)
+}
+
+/// A macro's own families (those of `families` from `own` on), as the
+/// library's are written, their members' constructors `entries`, to stand
+/// after the library; or why a constructor cannot be written yet, each.
+pub(crate) fn extension(entries: &[Entry], families: &[(String, STy)], own: usize, interner: &Interner) -> (String, Vec<String>) {
+    let fam = fam_namer(families, own);
+    let (mut out, not) = families_part(entries, &families[own..], &fam, interner);
+    // Each coercion of a family to one that includes it, in their texts' order.
+    let mut subs: Vec<String> = coercions(families, own, interner).into_iter().map(|(x, y)| {
+        let three = exports(&families.iter().find(|(t, _)| *t == x).expect("found").1);
+        let (a, b) = (fam(&x), fam(&y));
+        let ws = if three { "(h type) (a type) (b type)" } else { "(h type)" };
+        let args = if three { "h a b" } else { "h" };
+        format!("(define* {a}-as-{b} (poly ({ws}) (subr pure (({a} {args})) ({b} {args})))\n  (plambda ({ws}) (lambda (v) ((proj up-{b} {args}) ((proj down-{a} {args}) v)))))\n")
+    }).collect();
+    subs.sort();
+    out.push_str(&subs.concat());
+    (out, not)
+}
+
+/// The pairs of families, by their texts, a macro's own (from `own` on)
+/// among them, of which the first is included in the second, as a family
+/// at the same worlds (`graph::includes`): a value of the one is a value
+/// of the other, unsealed and sealed again.
+pub(crate) fn coercions(families: &[(String, STy)], own: usize, interner: &Interner) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (i, (a, f)) in families.iter().enumerate() {
+        for (j, (b, g)) in families.iter().enumerate() {
+            if i != j && (i >= own || j >= own) && exports(f) == exports(g) && super::graph::includes(f, g, interner) {
+                out.push((a.clone(), b.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Families `families`, each a sealed type, the constructors `entries`,
+/// and each family's cast and eliminator.
+fn families_part(entries: &[Entry], families: &[(String, STy)], fam: &dyn Fn(&str) -> String, interner: &Interner) -> (String, Vec<String>) {
+    let mut texts: Vec<&String> = families.iter().map(|(t, _)| t).collect();
+    texts.sort();
+    let mut out = String::new();
+    for t in &texts {
         let f = &families.iter().find(|(x, _)| x == *t).expect("found").1;
         let ws = if exports(f) { " (h type) (a type) (b type)" } else { " (h type)" };
-        out.push_str(&format!(";; {t}\n(define-generative (m-fam{i}{ws}) datum #:seal up-m-fam{i} #:unseal down-m-fam{i})\n"));
+        let n = fam(t);
+        out.push_str(&format!(";; {t}\n(define-generative ({n}{ws}) datum #:seal up-{n} #:unseal down-{n})\n"));
     }
     let mut defs = Vec::new();
     let mut not = Vec::new();
@@ -601,7 +655,7 @@ pub(crate) fn library(entries: &[Entry], families: &[(String, STy)], interner: &
             ms.into_iter().map(|(_, e)| e).collect()
         };
         let f = &families.iter().find(|(x, _)| x == *t).expect("found").1;
-        out.push_str(&family_tools(&fam(t), exports(f), &members, &fam, interner));
+        out.push_str(&family_tools(&fam(t), exports(f), &members, fam, interner));
     }
     (out, not)
 }
@@ -629,7 +683,7 @@ fn taken_apart(sig: &STy, at: &str, parts: &mut Vec<String>, tests: &mut Vec<Str
         }
         STy::Import(s, _) | STy::Export(s, _) => taken_apart(s, at, parts, tests, interner),
         STy::Nil => tests.push(format!("(null? {at})")),
-        STy::Literal(w) => tests.push(format!("(eq? {at} '{})", interner.name(*w))),
+        STy::Literal(w) | STy::Mark(w, _) => tests.push(format!("(eq? {at} '{})", interner.name(*w))),
         _ => {
             if matches!(sig, STy::Bvar | STy::Dvar) {
                 tests.push(format!("(symbol? {at})"));
@@ -709,10 +763,15 @@ fn family_tools(name: &str, three: bool, members: &[&Entry], fam: &dyn Fn(&str) 
         let a = format!("a{}", calls.len());
         let f = if xs.is_empty() { a } else { format!("(proj {a} {})", vec![s[0].clone(); xs.len()].join(" ")) };
         let test = if tests.is_empty() { "#t".to_string() } else { format!("(and {})", tests.join(" ")) };
-        calls.push((test, format!("({f}{}{})", if args.is_empty() { "" } else { " " }, args.join(" "))));
+        calls.push((tests.len(), test, format!("({f}{}{})", if args.is_empty() { "" } else { " " }, args.join(" "))));
     }
-    let Some((_, last)) = calls.last().cloned() else { return out };
-    let body = calls[..calls.len() - 1].iter().rev().fold(last, |acc, (test, call)| format!("(if {test} {call} {acc})"));
+    // Members tried those of more tests first, else in their order: one
+    // whose parts are told apart further (a word where another has an
+    // expression) before one it would be taken for; the last untested.
+    let mut order: Vec<usize> = (0..calls.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(calls[i].0));
+    let Some(&last) = order.last() else { return out };
+    let body = order[..order.len() - 1].iter().rev().fold(calls[last].2.clone(), |acc, &i| format!("(if {} {} {acc})", calls[i].1, calls[i].2));
     let anames: Vec<String> = (0..arms.len()).map(|i| format!("a{i}")).collect();
     out.push_str(&format!(
         "(define* {name}-case\n  (poly ({} (t type) (e effect)) (subr e (({name} {}) {}) t))\n  (plambda ({0} (t type) (e effect))\n    (lambda (v {}) (let ((d ((proj down-{name} {1}) v))) {body}))))\n",

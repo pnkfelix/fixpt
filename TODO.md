@@ -2326,6 +2326,30 @@ evaluator (`docs/research/examples/gadts/`), whose `eval` could then be
 typed precisely, and perhaps the FX-26 evaluator's `val` (`eval-values.fx`);
 E5's sized `head`, a size guard, which would want N5.
 
+**A third candidate, and a debt it would pay: §364's one checker for
+macros** (2026-12-19, the user's, for prioritization). Without
+refinement, a family's eliminator (`m-famK-case`) cannot teach an arm
+that a member's shared world is the scrutinee's, so it hands the arm a
+token, `(m-same a b)`, sealed over `unit` and made by the library
+itself, and a cast per family (`m-famK-cast`) moves a value along it
+(CLAUDE_CHOICES.md 248). A Leibniz equality was no way out: FX-26 checks
+one as a parameter's type, but no code can build `∀f. f a → f b` at two
+distinct variables without a cast or refinement. The token is only as
+sound as `up-m-same` is private, which it is not until the library is
+sealed in a module. With N4, a family is a GADT whose constructors share
+the world variable, an arm learns the equation by matching, and
+`m-same`, the casts and the generated eliminators go away: soundness by
+the checker, not by a promise of the elaborator. What it would take
+besides: a family's value today is the use's datum sealed unchecked, so
+`up-m-famK` would become a typed parser from datum to the GADT (no cast
+needed, the constructors being polymorphic in their inner worlds), at
+some cost at expansion. Not solved by N4: the zip of two groups still
+refuses at expansion, and when worlds get inclusion, refinement meets
+subsumption (the question above). The generator of `m-same` and the casts
+is one function per front end (`worlds.rs`'s `family_tools`,
+`macros-templates.fx`'s `family-tools`), so the switch would not touch
+the elaborator's loops.
+
 **After it:** N5, size indices as their own sort with their own decision
 procedure, for `confirm` (CF1, CF3), where a variant's type would say its
 size.
@@ -12388,7 +12412,11 @@ included; (2) a use read by the transformer's type; (3) quotation, a
 template elaborated to the constructors (where §360's expander kinds go);
 (4) a written signature elaborated to such a type, so `define-syntax`
 prints one. Layer 3 (terms that know their type) needs GADT refinement
-(`docs/research/gadts.md`). Its separate small report, a walk of a
+(`docs/research/gadts.md`). So does an equality of worlds proved rather
+than promised: until GADTs (§83, N4), a family's eliminator says two
+worlds equal by `m-same`, a token the library makes, and casts per
+family, sound only while `up-m-same` is private (§83 says what N4 would
+change; CLAUDE_CHOICES.md 248). Its separate small report, a walk of a
 generative tree of `(pairof tree tree acyclic)` refused as not ending, is
 done: the type a conversion gives is kept past it
 (`terminate.rs`'s `conversion_result`, `k-sc-converted`;

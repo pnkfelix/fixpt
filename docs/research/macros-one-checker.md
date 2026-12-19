@@ -487,3 +487,56 @@ shapes, keyed by their graphs, are next. Not yet besides:
 - an ellipsis inside a part written as it is;
 - flattening, `x ... ...`, which needs a loop to take the rest it builds
   before.
+
+## Step 2c: a macro's own families, keyed by their graphs
+
+The user's "Tackle the 46", 2026-12-19, as decided on 2026-12-17 (problem
+1). Built in both front ends alike (`macros/graph.rs`, `macros-graph.fx`).
+
+**The key.** A shape's graph, a node per constructor with its children in
+order and each `mu`'s variable an edge back, is minimized by Moore's
+refinement and written back out from its root. Two shapes share a key
+exactly when their unfoldings, the infinite trees they stand for, are
+equal: a `mu` and its unrolled form share one, and so do two `mu`s for one
+cycle. A node's label is all of it but its children, so the key carries
+what each `import` and `export` binds; the texts used before did not, and
+two families that bind differently could have shared a name. An
+annotation's addresses count from the nearest choice around it in the
+unfolding (the aligner's `root`), so equal unfoldings mean the same.
+Step 1 of the procedure, normalizing annotations, is the reader's already.
+
+**Where `mu`s go.** The canonical shape puts a `mu` only at a choice a path
+returns to, and unrolls any other node on the way back. Put at the first
+node a path returns to, `(expr . exprs)` would become a `mu` of its own,
+and the members built from it would lose their pairs: the eliminator's
+tests would no longer tell them apart.
+
+**A macro's own families.** A clause whose parts are of families the
+kernel's are not gets them after the library: the closure of their
+members' families, each family a sealed type `m-ownN` (numbered by key
+text among the macro's own), its constructors, its cast and its
+eliminator, all written as the kernel's are. A member that does not
+translate, or a constructor that cannot be written, says why the clause is
+not elaborated; a family is never written with a member missing, as its
+eliminator's last arm would then take that member's data.
+
+**Coercions** (the decided N3 lemma). A family included in another, at the
+same worlds, is coerced by an identity, unsealed and sealed again:
+`m-own0-as-m-fam11`, `fun`'s formals (typed ones only) where the kernel's
+`lambda` takes formals of more shapes. Inclusion is a simulation of the
+two graphs, each choice's members each simulated by one of the other's,
+and a choice only by a choice, so an annotation's addresses start where
+they did.
+
+**Trailmarks** in a macro's own family are words for the library, as the
+kernel's `(literal else)` is: written by the constructor, tested by name
+by the eliminator. The expander has matched them by binding already.
+
+**Measured**: all 46 now get their families. 7 agree with Herman; 30
+stop at gaps already listed (21 uses of macros, 8 ellipses in parts
+written as they are, 1 own binder); 9 stop at their own families (6 leaf
+parts, `integer` or `symbol`, which have no library type yet; 3 a binder
+whose element's other part is in its scope, which the member's
+translation refuses). In all, 144 agree (137 before), the same 21 that
+Herman refuses and FX-26 accepts, none refused that Herman accepts, 151
+not elaborated.

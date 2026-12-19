@@ -513,6 +513,8 @@ pub const MACROS_ENV_INDEXED: &str = include_str!("macros-env-indexed.fx");
 pub const MACROS_WORDS: &str = include_str!("macros-words.fx");
 pub const MACROS_PARAMS: &str = include_str!("macros-params.fx");
 pub const MACROS_WORLDS: &str = include_str!("macros-worlds.fx");
+/// A shape's family keyed by its graph (`macros/graph.rs`'s twin).
+pub const MACROS_GRAPH: &str = include_str!("macros-graph.fx");
 /// The library's constructors that no signature gives (step 2b), put after
 /// what both front ends write of it.
 pub const MACROS_LIBRARY_PRELUDE: &str = include_str!("macros-library-prelude.fx");
@@ -886,7 +888,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 244] = [
+pub const FRONT_END_MODULES: [(&str, &str); 245] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -954,6 +956,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 244] = [
     ("macros-params.fx", MACROS_PARAMS),
     ("macros-words.fx", MACROS_WORDS),
     ("macros-nodes.fx", MACROS_NODES),
+    ("macros-graph.fx", MACROS_GRAPH),
     ("macros-worlds.fx", MACROS_WORLDS),
     ("macros-align.fx", MACROS_ALIGN),
     ("macros-scopes.fx", MACROS_SCOPES),

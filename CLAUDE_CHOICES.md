@@ -1559,3 +1559,45 @@ Decided without asking:
     worlds, types and terms (`macros-elaborate-terms.fx`, below
     `macros-elaborate.fx`) and the finding of groups (`macros-groups.fx`,
     between `macros-scopes.fx` and `macros-match.fx`).
+252. **A family's key is its canonical shape's text, annotations
+    included** (step 2c): the minimal graph written out, `(import σ β)` and
+    `(export σ β)` with `β` as the kernel's signatures write it, a rib's
+    entries in their order (not sorted: finer keys are only more families,
+    never one family of two meanings). A trailmark is keyed by its name, as
+    the library's eliminators tell it; its binding is the expander's. A
+    family with a typed hole, a binding found rather than declared, or a
+    macro's binder has no key yet ("not translated"). Choices' members keep
+    their order.
+253. **The canonical shape puts a `mu` only at a choice** a path returns
+    to, other nodes on the way unrolled; a cycle of no choice at the node it
+    returns to. Any rule fixed by the minimal graph would do for the key;
+    this one keeps a member's pairs as pairs.
+254. **A macro's own families are written after the library, per clause,
+    as `m-ownN`**, numbered by their keys' order among the clause's own,
+    the kernel's keeping `m-famN`: the library stays one text for every
+    clause, and each elaboration says what it adds before `m-clause`. A
+    family with a member that does not translate is not written, and the
+    clause says why ("a member of the macro's own family …"), since its
+    eliminator would hand that member's data to its last arm.
+255. **Coercions for each inclusion between two families, one of them the
+    macro's own**, written with the extension whether used or not, sorted
+    by text; inclusion is a simulation with a choice matched only by a
+    choice (an annotation's addresses count from the choice around it).
+    Used where a parameter of one family is placed where the other is
+    wanted. Not yet: inclusion through the kernel's own families (none is
+    wanted), and from a family to a choice that includes it as one member.
+256. **Open, not decided here**: a pattern variable whose part is a
+    compound shape not under a choice (`(bvar . (import expr …))` written
+    alone) is a family whose annotations count from a choice outside it;
+    written alone, its constructor counts them from its own top. Pre-existing
+    (keys by text had it too); none of the corpus's families is such.
+257. **An eliminator tries the members of more tests first**, else in their
+    order, the one of fewest last and untested (both front ends; the
+    kernel's eliminators too): its tests are weaker than the expander's fit
+    (an `expr` part is not tested), so in the order written a member of
+    words after one of expressions (`cond`'s `else` clause) was taken by
+    the first. The expander takes the one member that fits; tried most
+    tests first, a member is taken for another only where its tests are
+    no more than the other's and all pass. Leaf kinds are still untested
+    (their parts have no library type yet, so no family with them is
+    written).

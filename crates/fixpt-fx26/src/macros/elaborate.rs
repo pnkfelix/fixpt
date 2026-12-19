@@ -101,10 +101,14 @@ pub(crate) struct Lib<'a> {
     members: HashMap<String, Vec<(usize, usize)>>,
     fam: Box<dyn Fn(&str) -> String + 'a>,
     families: &'a [(String, STy)],
+    /// Each family included in another, by their texts (`worlds::coercions`).
+    subs: Vec<(String, String)>,
 }
 
 impl<'a> Lib<'a> {
-    pub(crate) fn new(entries: &'a [Entry], families: &'a [(String, STy)]) -> Lib<'a> {
+    /// The library of constructors `entries`, of `families`, the kernel's
+    /// those before `own`, a macro's own after.
+    pub(crate) fn new(entries: &'a [Entry], families: &'a [(String, STy)], own: usize, subs: Vec<(String, String)>) -> Lib<'a> {
         let mut forms: HashMap<String, Vec<usize>> = HashMap::default();
         let mut definitions: HashMap<String, Vec<usize>> = HashMap::default();
         let mut members: HashMap<String, Vec<(usize, usize)>> = HashMap::default();
@@ -121,7 +125,7 @@ impl<'a> Lib<'a> {
         for v in members.values_mut() {
             v.sort_unstable();
         }
-        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families)), families }
+        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs }
     }
 
     /// Constructor `i`'s name in the library.
@@ -412,6 +416,12 @@ impl Elab<'_, '_> {
             (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "code" && k == "lambda-code") => {
                 let c = self.weakened(Term::Var(name.into()), &ws[0], &vs[0]);
                 Term::App("m-as-lambda".into(), vs.clone(), vec![c])
+            }
+            // A family's value where one that includes it is wanted: coerced.
+            (Ty::Fam(f, ws), Ty::Fam(g, vs)) if f != g && self.lib.subs.iter().any(|(a, b)| a == f && b == g) => {
+                let (ws, vs) = (ws.clone(), vs.clone());
+                let t = self.param(name, &Ty::Fam(f.clone(), ws), &Ty::Fam(f.clone(), vs.clone()));
+                Term::App(format!("{}-as-{}", (self.lib.fam)(f), (self.lib.fam)(g)), vs, vec![t])
             }
             (Ty::Sort(_, ws), Ty::Sort(_, vs)) | (Ty::Fam(_, ws), Ty::Fam(_, vs)) => {
                 let (ws, vs) = (ws.clone(), vs.clone());
@@ -739,7 +749,7 @@ impl Elab<'_, '_> {
             },
             STy::Import(t, _) | STy::Export(t, _) => self.fits(t, s, parts),
             STy::Nil => s.is_nil(),
-            STy::Literal(w) => s.sym() == Some(*w),
+            STy::Literal(w) | STy::Mark(w, _) => s.sym() == Some(*w),
             _ => {
                 parts.push(s);
                 true

@@ -70,6 +70,7 @@ mod infer;
 pub(crate) mod paths;
 mod shown;
 mod elaborate;
+mod graph;
 mod worlds;
 pub(crate) mod shapes;
 pub(crate) mod hygiene;
@@ -1257,6 +1258,34 @@ impl Macros {
         }
         out.sort();
         Ok((out, entries, families))
+    }
+
+    /// The families clause `said`'s parts are of that the kernel's are not
+    /// (step 2b: a macro's own, keyed by their graphs, `graph.rs`), and
+    /// theirs, to a fixed point, added to `families`, their members'
+    /// constructors to `entries`; or why one cannot be, the first.
+    fn own_families(&self, said: &worlds::Said, entries: &mut Vec<worlds::Entry>, families: &mut Vec<(String, STy)>, interner: &mut Interner) -> Result<(), String> {
+        let own = families.len();
+        for f in &said.families {
+            if !families.iter().any(|g| g.0 == f.0) {
+                families.push(f.clone());
+            }
+        }
+        let mut i = own;
+        while i < families.len() {
+            if i >= own + 100 {
+                return Err("more than 100 families of the macro's own: not yet".into());
+            }
+            let (text, f) = families[i].clone();
+            for (j, (why, entry)) in self.family_members(&f, interner, families).into_iter().enumerate() {
+                match entry {
+                    Some((sig, said)) => entries.push(worlds::Entry { built: worlds::Built::Member(text.clone(), j), sig, said }),
+                    None => return Err(format!("a member of the macro's own family `{text}`, {why}")),
+                }
+            }
+            i += 1;
+        }
+        Ok(())
     }
 
     /// Family `f`'s members (step 2b), each said as its constructor's type,
@@ -3206,11 +3235,18 @@ impl Macros {
             // constructors, for FX-26's checker (the shadow mode's).
             if let Ok(s) = &said {
                 let elaborated = match Self::kernel_said(interner) {
-                    Ok((_, entries, families)) => {
+                    Ok((_, mut entries, mut families)) => {
                         let mut macros: HashSet<String> = self.defined.keys().map(|k| interner.name(*k).to_string()).collect();
                         macros.insert(interner.name(name).to_string());
                         let is_macro = |h: &str| macros.contains(h);
-                        elaborate::clause(&elaborate::Lib::new(&entries, &families), &is_macro, s, &groups, "m-clause", *template, interner)
+                        let (own, kernel) = (families.len(), entries.len());
+                        match self.own_families(s, &mut entries, &mut families, interner) {
+                            Err(e) => Err(e),
+                            Ok(()) => match worlds::extension(&entries[kernel..], &families, own, interner) {
+                                (_, not) if !not.is_empty() => Err(format!("a constructor of the macro's own families, {}", not[0])),
+                                (ext, _) => elaborate::clause(&elaborate::Lib::new(&entries, &families, own, worlds::coercions(&families, own, interner)), &is_macro, s, &groups, "m-clause", *template, interner).map(|t| format!("{ext}{t}")),
+                            },
+                        }
                     }
                     Err(e) => Err(e),
                 };

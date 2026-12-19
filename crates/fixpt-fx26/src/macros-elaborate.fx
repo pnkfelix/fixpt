@@ -18,12 +18,13 @@
 (import reader-types lst dotted vec (type syn))
 (import parser-module syn-symbol? syn-symbol len (type syns-a))
 (import types-module split show-syn syn-keyword? syn-nil? reserved? s-pair s-import s-export s-nil
-        s-literal (type sty fails))
+        s-literal s-mark (type sty fails))
 (import macros-module macro?)
 (define worlds-module (with align-module worlds-module))
 (import worlds-module w-pending spaced (type families said-params pending group groups))
 (import templates-module kernel-library kernel-entries lib-texts fam-name words-of inner
-        shape-number lib-type head-of nth-family count-families (type entry))
+        shape-number lib-type head-of nth-family count-families own-library own-saved
+        own-restored! lib-subs (type entry))
 (define kernel-worlds (with templates-module kernel-worlds))
 (import terms-module fresh! var? world-found unify! unify-all! type-world ty-of sort-ty? lib-ty
         type-worlds t-var t-quote t-app t-fresh t-loop t-case t-cast el-binds el-count el-open
@@ -265,6 +266,12 @@
         ((and (sort-ty? t "code") (sort-ty? want "lambda-code"))
          (let ((c (weakened (t-var n) (car ws) (car vs))))
            (t-app "m-as-lambda" vs (list c))))
+        ;; A family's value where one that includes it is wanted: coerced.
+        ((and (= (extract t 1) 1) (= (extract want 1) 1)
+              (not (string=? (extract t 2) (extract want 2)))
+              (sub-pair? (extract t 2) (extract want 2) (get lib-subs)))
+         (t-app (string-append (fam-name (extract t 2)) "-as-" (fam-name (extract want 2))) vs
+                (list (param n t (tuple 1 (extract t 2) vs)))))
         ((or (and (= (extract t 1) 0) (= (extract want 1) 0))
              (and (= (extract t 1) 1) (= (extract want 1) 1)))
          (begin
@@ -280,6 +287,11 @@
                #u)
            (unify-all! ws vs) (t-var n)))
         (else (t-var n))))))
+(define sub-pair? (->* (string string (listof (tupleof string string) acyclic)) bool)
+  (lambda (a b ps)
+    (and (not (null? ps))
+         (or (and (string=? a (extract (car ps) 1)) (string=? b (extract (car ps) 2)))
+             (sub-pair? a b (cdr ps))))))
 (define has-dots? (->* (syn) bool)
   (lambda (s) (str-in? "..." (names-in s nil))))
 ;; The names in syntax `s`, in order, onto `out`'s end.
@@ -643,6 +655,7 @@
       (s-export (u b) (fits u s))
       (s-nil () (tuple (syn-nil? s) nil))
       (s-literal (w) (tuple (and (syn-symbol? s) (symbol=? (syn-symbol s) w)) nil))
+      (s-mark (w k) (tuple (and (syn-symbol? s) (symbol=? (syn-symbol s) w)) nil))
       (else y (tuple #t (list s))))))
 ;; Entry `e`'s parameters' and result's types, its worlds made new; and those worlds.
 (define instance (->* (entry) (tupleof (listof ty acyclic) ty strs))
@@ -677,8 +690,22 @@
 
 ;; Clause `p` waiting (`pending`: its macro, its template, its worlds, parameters, result,
 ;; families, whether its result is open, its loose binders) elaborated: a definition `m-clause` of
-;; the clause's type, for FX-26's checker; or `not elaborated: ` and why.
+;; the clause's type, for FX-26's checker, after the macro's own families (`own-library`); or
+;; `not elaborated: ` and why. The library as it was after.
 (define clause-elaborated (->* (pending) string)
+  (lambda (p)
+    (let* ((saved (own-saved)) (r (with-own p)))
+      (begin (own-restored! saved) r))))
+(define with-own (->* (pending) string)
+  (lambda (p)
+    (let ((ext (own-library (extract p 6))))
+      (if (not (string=? (extract ext 2) ""))
+          (string-append "not elaborated: " (extract ext 2))
+          (let ((r (clause-made p)))
+            (if (and (>= (string-length r) 15) (string=? (substring r 0 15) "not elaborated:"))
+                r
+                (string-append (extract ext 1) r)))))))
+(define clause-made (->* (pending) string)
   (lambda (p)
     (let ((ps (extract p 4)) (fs (extract p 6)))
       (begin

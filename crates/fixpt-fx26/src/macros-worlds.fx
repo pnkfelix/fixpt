@@ -6,10 +6,13 @@
 ;;; telescope, 2026-12-18); each binder of the use bound on one edge between two, its type
 ;;; `(binder from to)`; what a definition exports first, its result the world after it. Read-only:
 ;;; reported where `FIXPT_MACRO_WORLDS=1`, never refusing a macro. Part of the expander: loaded by
-;;; `macros-align.fx`, loading `macros-nodes.fx`, which this file gives on.
+;;; `macros-align.fx`, loading `macros-graph.fx` (families' keys), which gives on
+;;; `macros-nodes.fx`, which this file gives on.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
-(define nodes-module ((proj (load-module "fx26:macros-nodes.fx") rs re rm rc rp)))
+(define graph-module ((proj (load-module "fx26:macros-graph.fx") rs re rm rc rp)))
+(import graph-module graph-key)
+(define nodes-module (with graph-module nodes-module))
 (define types-module (with nodes-module types-module))
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
@@ -141,27 +144,6 @@
 (define named-below (->* (int strings) strings)
   (lambda (k out) (if (< k 0) out (named-below (- k 1) (cons (world-name k) out)))))
 
-;; A syntax type written out, canonically, as `sty_text` writes it: what names a part's family
-;; until families are keyed by their graphs.
-(define sty-text (->* (sty) string)
-  (lambda (t)
-    (tagcase t
-      (s-expr () "expr") (s-lambda () "lambda") (s-bvar () "bvar") (s-id () "id")
-      (s-data () "data") (s-type () "type") (s-label () "label") (s-dvar () "dvar")
-      (s-kind () "kind") (s-defn () "defn") (s-rules () "rules") (s-item () "item")
-      (s-nil () "()") (s-leaf (c) (leaf-name c))
-      (s-literal (s) (string-append "(literal " (symbol->string s) ")"))
-      (s-mark (s k) (string-append "(trailmark " (symbol->string s) ")"))
-      (s-pair (a d) (string-append "(" (sty-text a) " . " (sty-text d) ")"))
-      (s-import (s b) (string-append "(import " (sty-text s) ")"))
-      (s-export (s b) (string-append "(export " (sty-text s) ")"))
-      (s-mu (s r p) (string-append "(mu " (sty-text s) ")"))
-      (s-var (n) (string-append "#" (int->string n)))
-      (s-many (s) (string-append "(many " (sty-text s) ")"))
-      (s-typed (s h) (string-append "(typed " (sty-text s) ")"))
-      (s-union (ms) (string-append "(oneof " (spaced (texts ms)) ")")))))
-(define texts (->* (stys) strings)
-  (lambda (ms) (if (null? ms) nil (cons (sty-text (car ms)) (texts (cdr ms))))))
 (define spaced (->* (strings) string)
   (lambda (ss)
     (cond ((null? ss) "")
@@ -178,6 +160,7 @@
       (s-import (s b) (s-import (words-out s) b))
       (s-export (s b) (s-export (words-out s) b))
       (s-literal (s) (s-nil))
+      (s-mark (s k) (s-nil))
       (else y t))))
 ;; Whether syntax type `t` exports, at its top or in a choice's (`worlds.rs`'s `exports`).
 (define exports? (->* (sty) bool)
@@ -191,6 +174,14 @@
       (else y #f))))
 (define any-exports? (->* (stys) bool)
   (lambda (ms) (and (not (null? ms)) (or (exports? (car ms)) (any-exports? (cdr ms))))))
+;; The family of shape `t`, by its key (`macros-graph.fx`): its number, made if new; or why it has
+;; no key yet.
+(define family-keyed (->* (sty) int)
+  (lambda (t)
+    (let ((k (graph-key t)))
+      (if (string=? (extract k 3) "")
+          (family (extract k 1) (extract k 2) (get w-families) 0)
+          (begin (why! (extract k 3)) 0)))))
 ;; The family of shape `t`, its text `x`: its number, made if new.
 (define family (->* (string sty families int) int)
   (lambda (x t fs k)
@@ -254,7 +245,7 @@
 ;; the worlds its binders take the one it is bound from to.
 (define part-type (->* (symbol sty string) string)
   (lambda (n core here)
-    (let ((k (int->string (family (sty-text core) core (get w-families) 0)))
+    (let ((k (int->string (family-keyed core)))
           (b (bound-of n (get w-bound))))
       (if (null? b)
           (string-append "(shape" k " " here ")")
@@ -305,7 +296,7 @@
 (define group-type (->* (group string) string)
   (lambda (g name)
     (let* ((here (world-of (extract g 2))) (core (extract g 1))
-           (k (int->string (family (sty-text core) core (get w-families) 0))))
+           (k (int->string (family-keyed core))))
       (if (exports? core)
           (let ((es (edges-sorted (edges-of (extract g 3)) nil)))
             (cond
@@ -394,7 +385,8 @@
 ;; The families its parts are of are then `w-families`, itself first.
 (define member-worlds (->* (pvars groups sty declareds syms) string)
   (lambda (ps gs f declared root)
-    (let* ((defn (if (exports? f) 4 3)) (fs (the families (list (tuple (sty-text f) f))))
+    (let* ((defn (if (exports? f) 4 3)) (k (graph-key f))
+           (fs (the families (list (tuple (extract k 1) (extract k 2)))))
            (t (worlds-with ps gs defn declared root fs #t)))
       (if (get w-twice) (worlds-with ps gs defn declared root fs #f) t))))
 ;; `clause-worlds`, the families numbered from `fs` on, and, if `separate`, what is exported

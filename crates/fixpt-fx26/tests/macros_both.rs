@@ -256,3 +256,31 @@ fn an_ellipsis_elaborated_checks_and_runs() {
         other => panic!("not refused: {other:?}\n{bad}"),
     }
 }
+
+/// A macro's own families (step 2b): a family the kernel has not, keyed by
+/// its graph, is written after the library, its constructors, cast and
+/// eliminator, and a coercion to each family that includes it. `fun`'s
+/// formals, typed ones only, are fewer shapes than the kernel's `lambda`
+/// takes: passed to it through `m-own0-as-…`. Elaborated, it checks with
+/// both checkers beside the library, and runs to what the transcriber makes.
+#[test]
+fn a_macros_own_family_elaborated_checks_and_runs() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let text = std::fs::read_to_string(format!("{}/tests/programs/macros/fun.fx", env!("CARGO_MANIFEST_DIR"))).expect("reads");
+    worlds_collect(true);
+    s.fresh(|mut c| {
+        let _ = compare::check_with_rust_checker(&mut c, &text);
+    });
+    let said = worlds_collect(true);
+    let good = said.into_iter().find_map(|x| x.strip_prefix("elaborated: `fun`: ").map(str::to_string)).expect("said");
+    assert!(good.contains("(define-generative (m-own0 ") && good.contains("((proj m-own0-as-m-fam"), "{good}");
+    let program = format!("{lib}{good}");
+    match compare::both_checkers(&mut s, &program) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("does not check: {other:?}\n{good}"),
+    }
+    let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit bool) ((proj up-m-own0 unit unit bool) '((a int) (b int))) ((proj up-m-code bool) '(* a b))))\n");
+    assert_eq!(s.run_program(&used).expect("runs"), Ok("(lambda ((a int) (b int)) (* a b))".to_string()));
+}

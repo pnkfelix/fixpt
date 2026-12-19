@@ -22,6 +22,8 @@
 (define worlds-module (with align-module worlds-module))
 (import worlds-module clause-worlds member-worlds words-out exports? w-families ok? w-params
         w-result all-worlds spaced (type families said-params))
+(define graph-module (with worlds-module graph-module))
+(import graph-module includes?)
 (import align-module defined macro-of pvar-of atm-var lv-rib
         (type macro clause clauses pvars levels atms))
 (import macros-module transcribe checking list-at bound-of def-env! pattern-vars (type binds))
@@ -393,7 +395,7 @@
         (cons (string-append ";; The library of syntax's types and constructors "
                              "(`macros/worlds.rs`).\n"
                              (lib-sorts-said lib-sorts) lib-same
-                             (lib-families-said (get lib-texts) 0) (joined-lines defs)
+                             (lib-families-said (get lib-texts)) (joined-lines defs)
                              (lib-tools (get lib-texts)))
               (sorted-strings (get lib-not) nil))))))
 (define lib-texts (ref strings rs) (new nil))
@@ -420,21 +422,126 @@
 (define sort-named? (->* (string (listof (tupleof string int string) acyclic)) bool)
   (lambda (h ss)
     (and (not (null? ss)) (or (string=? h (extract (car ss) 1)) (sort-named? h (cdr ss))))))
-(define lib-families-said (->* (strings int) string)
-  (lambda (ts i)
+(define lib-families-said (->* (strings) string)
+  (lambda (ts)
     (if (null? ts)
         ""
-        (let ((k (int->string i)) (f (family-sty (car ts) (get kernel-families))))
-          (string-append ";; " (car ts) "\n(define-generative (m-fam" k
+        (let ((n (fam-name (car ts))) (f (family-sty (car ts) (get kernel-families))))
+          (string-append ";; " (car ts) "\n(define-generative (" n
                          (if (exports? f) " (h type) (a type) (b type)" " (h type)")
-                         ") datum #:seal up-m-fam" k " #:unseal down-m-fam" k ")\n"
-                         (lib-families-said (cdr ts) (+ i 1)))))))
+                         ") datum #:seal up-" n " #:unseal down-" n ")\n"
+                         (lib-families-said (cdr ts)))))))
 (define family-sty (->* (string families) sty)
   (lambda (x fs)
     (if (string=? x (extract (car fs) 1)) (extract (car fs) 2) (family-sty x (cdr fs)))))
-;; Family of text `x`'s name, by its place among the families' texts.
+;; Family of text `x`'s name, by its place among the kernel's families' texts; a macro's own, after
+;; them, by its place among those (`worlds.rs`'s `fam_namer`).
 (define fam-name (->* (string) string)
-  (lambda (x) (string-append "m-fam" (int->string (text-index x (get lib-texts) 0)))))
+  (lambda (x)
+    (let ((k (text-index x (get lib-texts) 0)))
+      (if (>= k 0)
+          (string-append "m-fam" (int->string k))
+          (string-append "m-own" (int->string (text-index x (get own-texts) 0)))))))
+(define own-texts (ref strings rs) (new nil))
+
+;; A macro's own families (step 2b, `macros.rs`'s `own_families`, `worlds.rs`'s `extension`): of
+;; clause families `fs`, those the kernel's are not, and theirs, to a fixed point, added to the
+;; kernel's (`own-saved` and `own-restored!` take them off again); and the library's text of them,
+;; their constructors, casts and eliminators, and each coercion of a family to one that includes it
+;; (`lib-subs`, by texts). The text, and why it cannot be written ("" if it can).
+(define-type text-pairs (listof (tupleof string string) acyclic))
+(define-type own-state (tupleof families (listof entry acyclic) strings strings text-pairs))
+(define own-saved (->* () own-state)
+  (lambda () (tuple (get kernel-families) (get kernel-entries) (get own-texts) (get lib-not)
+                    (get lib-subs))))
+(define own-restored! (->* (own-state) unit)
+  (lambda (o)
+    (begin (set kernel-families (extract o 1)) (set kernel-entries (extract o 2))
+           (set own-texts (extract o 3)) (set lib-not (extract o 4)) (set lib-subs (extract o 5)))))
+(define lib-subs (ref text-pairs rs) (new nil))
+(define own-library (->* (families) (tupleof string string))
+  (lambda (fs)
+    (let ((own (count-families (get kernel-families))) (es (entry-count (get kernel-entries))))
+      (begin
+        (families-added! fs)
+        (let ((why (own-closed own own)))
+          (if (not (string=? why ""))
+              (tuple "" why)
+              (let* ((all (get kernel-families))
+                     (u (set own-texts (sorted-strings (family-texts (dropped all own)) nil)))
+                     (u (set lib-not nil))
+                     (mine (taken (get kernel-entries) (- (entry-count (get kernel-entries)) es)))
+                     (defs (sorted-strings (lib-defs mine nil) nil))
+                     (u (set lib-subs (subs-of all all 0 own)))
+                     (nots (sorted-strings (get lib-not) nil)))
+                (if (not (null? nots))
+                    (tuple "" (string-append "a constructor of the macro's own families, "
+                                             (car nots)))
+                    (tuple (string-append (lib-families-said (get own-texts)) (joined-lines defs)
+                                          (lib-tools (get own-texts))
+                                          (joined-lines (sorted-strings (coercions (get lib-subs))
+                                                                        nil)))
+                           "")))))))))
+(define entry-count (->* ((listof entry acyclic)) int)
+  (lambda (es) (if (null? es) 0 (+ 1 (entry-count (cdr es))))))
+(define taken (->* ((listof entry acyclic) int) (listof entry acyclic))
+  (lambda (es n) (if (or (= n 0) (null? es)) nil (cons (car es) (taken (cdr es) (- n 1))))))
+(define dropped (->* (families int) families)
+  (lambda (fs n) (if (or (= n 0) (null? fs)) fs (dropped (cdr fs) (- n 1)))))
+;; Each family's members from the `i`th on said (its constructors made), `own` the first of the
+;; macro's; why one is not ("" if each is).
+(define own-closed (->* (int int) string)
+  (lambda (i own)
+    (cond ((>= i (count-families (get kernel-families))) "")
+          ((>= i (+ own 100)) "more than 100 families of the macro's own: not yet")
+          (else
+            (let* ((f (nth-family (get kernel-families) i)) (x (extract f 1))
+                   (ms (family-choices (extract f 2)))
+                   (why (if (null? ms)
+                            (string-append "not translated: a family in the scope of what it "
+                                           "binds itself: not yet")
+                            (members-said x ms (extract f 2) 0))))
+              (if (string=? why "")
+                  (own-closed (+ i 1) own)
+                  (string-append "a member of the macro's own family `" x "`, " why)))))))
+(define members-said (->* (string stys sty int) string)
+  (lambda (x ms f j)
+    (if (null? ms)
+        ""
+        (let ((said (kernel-world (car ms) (if (exports? (words-out (car ms))) 1 0) (list f) 2 x
+                                  j)))
+          (if (and (>= (string-length said) 14) (string=? (substring said 0 14) "not translated"))
+              said
+              (members-said x (cdr ms) f (+ j 1)))))))
+;; The pairs of families `fs` (all `all`), from the `i`th, one of them a macro's own (from `own`
+;; on), of which the first is included in the second (`worlds.rs`'s `coercions`).
+(define subs-of (->* (families families int int) text-pairs)
+  (lambda (fs all i own)
+    (if (null? fs)
+        nil
+        (append (subs-with (car fs) all (>= i own) 0 own i) (subs-of (cdr fs) all (+ i 1) own)))))
+(define subs-with (->* ((tupleof string sty) families bool int int int) text-pairs)
+  (lambda (f gs mine j own i)
+    (cond ((null? gs) nil)
+          ((and (not (= i j)) (or mine (>= j own))
+                (eq? (exports? (extract f 2)) (exports? (extract (car gs) 2)))
+                (includes? (extract f 2) (extract (car gs) 2)))
+           (cons (tuple (extract f 1) (extract (car gs) 1))
+                 (subs-with f (cdr gs) mine (+ j 1) own i)))
+          (else (subs-with f (cdr gs) mine (+ j 1) own i)))))
+;; Each coercion's definition: a value of the one family, unsealed and sealed again as the other.
+(define coercions (->* (text-pairs) strings)
+  (lambda (ps)
+    (if (null? ps)
+        nil
+        (let* ((a (fam-name (extract (car ps) 1))) (b (fam-name (extract (car ps) 2)))
+               (three (exports? (family-sty (extract (car ps) 1) (get kernel-families))))
+               (ws (if three "(h type) (a type) (b type)" "(h type)"))
+               (args (if three "h a b" "h")))
+          (cons (string-append "(define* " a "-as-" b " (poly (" ws ") (subr pure ((" a " " args
+                               ")) (" b " " args ")))\n  (plambda (" ws ") (lambda (v) ((proj up-"
+                               b " " args ") ((proj down-" a " " args ") v)))))\n")
+                (coercions (cdr ps)))))))
 (define text-index (->* (string strings int) int)
   (lambda (x ts i)
     (cond ((null? ts) -1) ((string=? x (car ts)) i) (else (text-index x (cdr ts) (+ i 1))))))
@@ -514,6 +621,7 @@
       (s-export (s b) (built s ps fs))
       (s-nil () "'()")
       (s-literal (s) (string-append "'" (symbol->string s)))
+      (s-mark (s k) (string-append "'" (symbol->string s)))
       (else y (let* ((k (get lib-k)) (n (string-append "p" (int->string k))))
                 (begin (set lib-k (+ k 1)) (unsealed n (param-type n ps) fs)))))))
 ;; Each entry's definition, onto `out`; those it cannot write yet onto `lib-not`.
@@ -602,11 +710,11 @@
     (cond ((null? out) (list e))
           ((< (extract e 3) (extract (car out) 3)) (cons e out))
           (else (cons (car out) (member-into e (cdr out)))))))
-;; An arm and its call: the arm's type, and the test and call of the member it is.
-(define-type arm-made (tupleof string string string))
+;; An arm and its call: the arm's type, the test and call of the member it is, and how many tests.
+(define-type arm-made (tupleof string string string int))
 (define family-case (->* (string strings (listof entry acyclic)) string)
   (lambda (name s ms)
-    (let* ((made (arms-made ms s 0)) (arms (arm-types made)) (calls (reverse made)))
+    (let* ((made (arms-made ms s 0)) (arms (arm-types made)) (calls (reverse (by-tests made nil))))
       (if (null? made)
           ""
           (string-append
@@ -622,6 +730,16 @@
 (define arm-names (->* ((listof arm-made acyclic) int) strings)
   (lambda (as i)
     (if (null? as) nil (cons (string-append "a" (int->string i)) (arm-names (cdr as) (+ i 1))))))
+;; Arms `as` onto `out`, those of more tests first, else in their order (`worlds.rs`'s
+;; `family_tools`): a member told apart further before one it would be taken for.
+(define by-tests (->* ((listof arm-made acyclic) (listof arm-made acyclic))
+                      (listof arm-made acyclic))
+  (lambda (as out) (if (null? as) out (by-tests (cdr as) (arm-into (car as) out)))))
+(define arm-into (->* (arm-made (listof arm-made acyclic)) (listof arm-made acyclic))
+  (lambda (a out)
+    (cond ((null? out) (list a))
+          ((> (extract a 4) (extract (car out) 4)) (cons a out))
+          (else (cons (car out) (arm-into a (cdr out)))))))
 ;; The calls but the last's, the last first, each tested before what follows, `acc`.
 (define tested (->* ((listof arm-made acyclic) string) string)
   (lambda (cs acc)
@@ -646,7 +764,10 @@
       (tuple (if (null? xs) sub (string-append "(poly (" (spaced (typed-worlds (seconds xs))) ") "
                                                sub ")"))
              (if (null? tests) "#t" (string-append "(and " (spaced tests) ")"))
-             (string-append "(" f (if (null? args) "" " ") (spaced args) ")")))))
+             (string-append "(" f (if (null? args) "" " ") (spaced args) ")")
+             (count-strings tests)))))
+(define count-strings (->* (strings) int)
+  (lambda (xs) (if (null? xs) 0 (+ 1 (count-strings (cdr xs))))))
 (define-type pairs (listof (tupleof string string) acyclic))
 ;; The member's result's worlds `r` against the value's `s`: each first seen, its world of `s`;
 ;; each seen again, a pair of `s` said one.
@@ -742,6 +863,7 @@
       (s-export (u b) (taken-apart u at acc))
       (s-nil () (with-test acc (string-append "(null? " at ")")))
       (s-literal (w) (with-test acc (string-append "(eq? " at " '" (symbol->string w) ")")))
+      (s-mark (w k) (with-test acc (string-append "(eq? " at " '" (symbol->string w) ")")))
       (s-bvar () (with-part (with-test acc (string-append "(symbol? " at ")")) at))
       (s-dvar () (with-part (with-test acc (string-append "(symbol? " at ")")) at))
       (else y (with-part acc at)))))
