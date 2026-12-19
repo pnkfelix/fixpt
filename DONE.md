@@ -4712,3 +4712,14 @@ run one after another in one session, as a REPL would, took 6.9 s
 against 10.2, a median form 37 ms against 54; the smallest forms take
 about 1 ms more. The demo page in Chromium runs on it (`docs/web.md`,
 "As a REPL").
+
+2026-12-19: Stop keeps the session where the page is cross-origin
+isolated. `Fixpt.stop()` sets a flag shared with the worker. The
+cellular machines ask for it at each time slice's end, through
+`fixpt_runtime::sched::set_interrupt_check`, and the entry ends with the
+error `interrupted`. Only the program's own code stops: stopping the
+front end while it checked a definition left the environment half made.
+Entries queued behind are not run. In Chromium a loop stopped within
+41–74 ms and the definitions stayed. Without isolation, Stop restarts as
+before. A `steps` option (`<fx-repl steps="none">`) sets the step limit
+(`docs/web.md`, "Stopping a form").

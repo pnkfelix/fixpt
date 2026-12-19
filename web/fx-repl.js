@@ -23,6 +23,9 @@
 //            of a page is in one, `page`. Each session is a worker.
 //   run      `visible` (the default): start when first scrolled into view;
 //            `load`: at once; `click`: when the reader asks.
+//   steps    each form's step limit: a number, or `none` (as a whole
+//            program run has; Stop then ends a loop). 20 million by
+//            default.
 //   src      a program's URL, run before the element's own text.
 //   base     where the distribution is: by default, where this script is.
 //   prompt   the prompt, `fx26> ` by default.
@@ -37,12 +40,12 @@ const here = new URL('.', import.meta.url);
 const sessions = new Map();
 
 /** The session named `name` on `machine`, started once and shared. */
-function session(name, machine, base, onProgress) {
-  const key = `${name}\u0000${machine}\u0000${base}`;
+function session(name, machine, base, steps, onProgress) {
+  const key = `${name}\u0000${machine}\u0000${base}\u0000${steps}`;
   let s = sessions.get(key);
   if (!s) {
     const listeners = new Set();
-    const fx = new Fixpt(machine, base, (t) => listeners.forEach((l) => l(t)));
+    const fx = new Fixpt(machine, base, (t) => listeners.forEach((l) => l(t)), steps);
     s = { fx, listeners };
     sessions.set(key, s);
   }
@@ -93,7 +96,7 @@ class FxRepl extends HTMLElement {
     root.innerHTML = `<style>${style}</style><div class="box">
       <pre class="log" part="log" role="log" aria-live="polite"></pre>
       <div class="entry"><span></span><textarea part="input" rows="1" spellcheck="false" autocapitalize="off" aria-label="FX-26 input"></textarea></div>
-      <div class="bar"><span class="status" part="status" aria-live="polite"></span><button class="go" hidden>Run</button><button class="stop" title="Stop the session and start a new one: its definitions are lost">Stop</button><button class="clear">Clear</button></div></div>`;
+      <div class="bar"><span class="status" part="status" aria-live="polite"></span><button class="go" hidden>Run</button><button class="stop" title="Stop the entry running (where the page is cross-origin isolated; elsewhere the session restarts, its definitions lost)">Stop</button><button class="clear">Clear</button></div></div>`;
     this.log = root.querySelector('.log');
     this.input = root.querySelector('textarea');
     this.status = root.querySelector('.status');
@@ -135,7 +138,7 @@ class FxRepl extends HTMLElement {
     if (this.started) return this.started;
     const machine = this.getAttribute('machine') ?? '';
     const base = new URL(this.getAttribute('base') ?? here, location.href).href;
-    this.shared = session(this.getAttribute('session') ?? 'page', machine, base, (t) => this.say(t));
+    this.shared = session(this.getAttribute('session') ?? 'page', machine, base, this.getAttribute('steps') ?? '', (t) => this.say(t));
     this.say('loading FX-26…');
     this.started = (async () => {
       try {
@@ -190,8 +193,9 @@ class FxRepl extends HTMLElement {
   async stop() {
     if (!this.shared) return;
     this.say('stopping…');
-    this.line('note', '; stopped: a new session, without the definitions before');
-    await this.shared.fx.restart();
+    // The entry running stopped, the session kept, where the page allows
+    // (`Fixpt.stop`); else a new session.
+    if (!(await this.shared.fx.stop())) this.line('note', '; stopped: a new session, without the definitions before');
     this.say(`FX-26 on ${this.shared.fx.machine}, in WebAssembly`);
   }
 }

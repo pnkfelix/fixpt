@@ -73,6 +73,21 @@ const SOCKET_WAITERS: usize = 20;
 /// `FIXPT_SLICE` sets another, for testing (`slice`).
 pub const SLICE: u64 = 1 << 16;
 
+/// The host's way to ask that the program running stop (a web page's
+/// Stop, `docs/web.md`): none unless one is given.
+static INTERRUPT: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();
+
+/// `check` asked, at each time slice's end, whether the host wants the
+/// program running stopped. The first given stays.
+pub fn set_interrupt_check(check: fn() -> bool) {
+    let _ = INTERRUPT.set(check);
+}
+
+/// Whether the host has asked that the program running stop.
+pub fn interrupted() -> bool {
+    INTERRUPT.get().is_some_and(|check| check())
+}
+
 /// The time slice: `SLICE`, or `FIXPT_SLICE` if set (1 or more), so that a
 /// test may preempt at nearly every poll.
 pub fn slice() -> u64 {

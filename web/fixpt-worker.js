@@ -67,7 +67,13 @@ function tailCalls() {
   ]));
 }
 
-async function start({ base, machine }) {
+// The page's Stop (`docs/web.md`, "Stopping a form"): an Int32Array over a
+// SharedArrayBuffer the page shares, its first element set to ask that the
+// program running stop. None where the page is not cross-origin isolated.
+let stop = null;
+
+async function start({ base, machine, steps, stopFlag }) {
+  stop = stopFlag ?? null;
   const t0 = performance.now();
   // None asked for: the compiled machine where the browser can run its
   // code, else the same machine interpreted.
@@ -94,6 +100,8 @@ async function start({ base, machine }) {
   }
   session = await instantiate(wasm, {
     fs,
+    env: steps ? { FIXPT_STEP_LIMIT: steps } : {},
+    interrupted: () => (stop ? Atomics.load(stop, 0) : 0),
     onEvent: (event) => (current !== null ? post({ type: 'event', id: current, event }) : event.kind === 'note' || post({ type: 'progress', text: event.text })),
   });
   if (session.start(machine) !== 0) throw new Error('the session did not start');
@@ -109,6 +117,7 @@ self.onmessage = async ({ data }) => {
     try { await start(data); } catch (e) { post({ type: 'failed', text: String(e.message ?? e) }); }
   } else if (data.type === 'eval') {
     current = data.id;
+    if (stop) Atomics.store(stop, 0, 0);
     const status = session ? session.eval(data.text) : -1;
     current = null;
     post({ type: 'done', id: data.id, status });

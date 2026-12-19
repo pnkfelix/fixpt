@@ -26,18 +26,27 @@ function worker(url) {
 export class Fixpt {
   /** A session, started: `machine` one of `fixpt-web`'s machines ('' the
    * default); `base` where the distribution is (this script's directory);
-   * `onProgress(text)` told as it loads. */
-  static async start({ machine = '', base = here, onProgress = () => {} } = {}) {
-    const fx = new Fixpt(machine, base, onProgress);
+   * `onProgress(text)` told as it loads; `steps` each form's step limit, a
+   * number or 'none' ('' the default, 20 million). */
+  static async start({ machine = '', base = here, onProgress = () => {}, steps = '' } = {}) {
+    const fx = new Fixpt(machine, base, onProgress, steps);
     await fx.ready;
     return fx;
   }
 
-  constructor(machine, base, onProgress) {
+  constructor(machine, base, onProgress, steps = '') {
     this.machine = machine;
+    this.steps = String(steps);
     this.base = String(base);
     this.onProgress = onProgress;
     this.queue = Promise.resolve();
+    // Entries asked for before a `stop` are not run: those of an earlier
+    // generation.
+    this.generation = 0;
+    // Shared with the worker where the page may share memory (it is
+    // cross-origin isolated): `stop` sets it, and the program running
+    // stops at its next time slice, the session kept.
+    this.stopFlag = globalThis.crossOriginIsolated && typeof SharedArrayBuffer === 'function' ? new Int32Array(new SharedArrayBuffer(4)) : null;
     this.spawn();
   }
 
@@ -55,13 +64,14 @@ export class Fixpt {
       };
       this.worker.onerror = (e) => no(new Error(e.message || 'the worker failed'));
     });
-    this.worker.postMessage({ type: 'start', base: this.base, machine: this.machine });
+    this.worker.postMessage({ type: 'start', base: this.base, machine: this.machine, steps: this.steps, stopFlag: this.stopFlag });
   }
 
   /** `text`'s forms run in the session, after any entry before it; each
    * event handed to `onEvent` as it happens. */
   eval(text, onEvent = () => {}) {
-    const run = () => new Promise((done) => {
+    const generation = this.generation;
+    const run = () => generation !== this.generation ? (onEvent({ kind: 'note', text: 'not run: stopped' }), 1) : new Promise((done) => {
       const id = this.nextId++;
       this.pending.set(id, { onEvent, done });
       this.worker.postMessage({ type: 'eval', id, text });
@@ -69,6 +79,23 @@ export class Fixpt {
     const p = this.queue.then(() => this.ready).then(run);
     this.queue = p.catch(() => {});
     return p;
+  }
+
+  /** The entry running stopped, its definitions and the session's kept:
+   * it ends with the error `interrupted` once its own code runs (the front
+   * end's checking is not stopped midway), and the entries waiting behind
+   * it are not run (they resolve to 1, with a note). Where
+   * the page cannot share memory with the worker (it is not cross-origin
+   * isolated), or the machine does not poll (`rs-scheme-vm`,
+   * `fx-ast-eval`), `restart` instead. Whether the session was kept. */
+  async stop() {
+    if (this.stopFlag && this.machine.startsWith('fx-cells-')) {
+      this.generation++;
+      Atomics.store(this.stopFlag, 0, 1);
+      return true;
+    }
+    await this.restart();
+    return false;
   }
 
   /** The session stopped, whatever it is doing, and a new one started:

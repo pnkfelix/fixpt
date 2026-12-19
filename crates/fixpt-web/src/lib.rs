@@ -24,6 +24,7 @@
 use fixpt_engine::Backend;
 use fixpt_fx26::session::{Fx26Session, Outcome, Strategy, Told};
 use fixpt_fx26::{Checker, Top};
+use fixpt_heap::Value;
 use fixpt_read::FileId;
 use std::cell::RefCell;
 use std::io::Write as _;
@@ -38,6 +39,43 @@ pub const MACHINES: [(&str, Strategy, &str); 4] = [
     ("rs-scheme-vm", Strategy::Lower, "lowered to Scheme by Rust, run on the bytecode VM"),
     ("fx-ast-eval", Strategy::Evaluate, "run by the evaluator written in FX-26"),
 ];
+
+thread_local! {
+    /// How deep in the program's words (`%run-word`) and in the front
+    /// end's (`%run-front-end`) the machines are.
+    static DEPTHS: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// Whether the page's Stop may stop what runs now: the program's own
+/// code, with no work of the front end's under way, as a macro the
+/// program defined runs while the front end checks. Stopped mid-work, the
+/// front end would leave the session's state half made.
+fn interruptible() -> bool {
+    DEPTHS.with(|d| matches!(d.get(), (p, 0) if p > 0))
+}
+
+/// `run` with one more level of the program's words (`program`) or the
+/// front end's in progress, as `interruptible` reads them.
+fn deeper(program: bool, run: impl FnOnce() -> Result<Value, String>) -> Result<Value, String> {
+    let by = |n: i32| DEPTHS.with(|d| {
+        let (p, f) = d.get();
+        d.set(if program { (p.wrapping_add_signed(n), f) } else { (p, f.wrapping_add_signed(n)) });
+    });
+    by(1);
+    let r = run();
+    by(-1);
+    r
+}
+
+/// The cellular machine running one of the program's words.
+fn program_word(rt: &mut fixpt_runtime::Runtime, word: Value, args: &[Value]) -> Result<Value, String> {
+    deeper(true, || fixpt_engine::cellular::run_word(rt, word, args))
+}
+
+/// The cellular machine running one of the front end's words.
+fn front_end_word(rt: &mut fixpt_runtime::Runtime, word: Value, args: &[Value]) -> Result<Value, String> {
+    deeper(false, || fixpt_engine::cellular::run_word(rt, word, args))
+}
 
 /// The session, once started.
 pub struct Web {
@@ -159,10 +197,10 @@ pub fn start(name: &str) -> Result<&'static str, String> {
     })?;
     WEB.with(|w| w.borrow_mut().take());
     let mut s = Fx26Session::with_backend_preloaded_in(Backend::Bytecode, None, false, strategy).map_err(|e| e.to_string())?;
-    s.scheme.runtime_unrooted().run_word = Some(fixpt_engine::cellular::run_word);
+    s.scheme.runtime_unrooted().run_word = Some(program_word);
     s.front_end_native = false;
     s.native_keeping = None;
-    s.scheme.runtime_unrooted().front_end_run_word = Some(fixpt_engine::cellular::run_word);
+    s.scheme.runtime_unrooted().front_end_run_word = Some(front_end_word);
     s.front_end_compiled = true;
     // The program's words given register code too, as the front end's own
     // words always are, on `fx-cells-wasmjit`, which runs it; elsewhere it
@@ -178,6 +216,10 @@ pub fn start(name: &str) -> Result<&'static str, String> {
     // of the front end's words, each run a few times, at a cost greater
     // than they save); at most `FIXPT_WASM_JIT_BYTES` of modules kept.
     fixpt_engine::cellular::set_jit((machine == "fx-cells-wasmjit").then(jit));
+    // The page's Stop, asked at each time slice's end (`docs/web.md`,
+    // "Stopping a form").
+    #[cfg(target_arch = "wasm32")]
+    fixpt_runtime::sched::set_interrupt_check(|| interruptible() && fixpt_native::wasm::host_interrupted());
     // Each form's step limit, the REPL's by default: `FIXPT_STEP_LIMIT`, a
     // number, or `none` for no limit, as a whole program run has.
     if let Ok(limit) = std::env::var("FIXPT_STEP_LIMIT") {

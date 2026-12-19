@@ -701,9 +701,7 @@ impl Machine {
                     // cell, but `k` is where the code goes on.
                     JitOut::Poll => {
                         jit_last = r.cur;
-                        if self.reserve == 0 {
-                            return Err(Trap::OutOfFuel);
-                        }
+                        self.slice_end()?;
                         self.poll(cx, &mut r, 0);
                         continue;
                     }
@@ -731,9 +729,7 @@ impl Machine {
                 // be a call-out until one.
                 if self.fuel == 0 {
                     jit_last = r.cur;
-                    if self.reserve == 0 {
-                        return Err(Trap::OutOfFuel);
-                    }
+                    self.slice_end()?;
                     self.poll(cx, &mut r, 0);
                 }
                 continue;
@@ -748,9 +744,7 @@ impl Machine {
                 p.count(cx.heap(), r.cur);
             }
             if self.fuel == 0 {
-                if self.reserve == 0 {
-                    return Err(Trap::OutOfFuel);
-                }
+                self.slice_end()?;
                 if self.poll(cx, &mut r, 1) {
                     continue;
                 }
@@ -778,6 +772,20 @@ impl Machine {
                 self.task_failed(cx, &mut r, t)?;
             }
         }
+    }
+
+    /// Whether the run may go on past a time slice's end: not when its
+    /// steps are spent, nor when the host asks that it stop (a page's
+    /// Stop, `fixpt_runtime::sched::interrupted`), which ends the whole
+    /// run as the step limit does, not as an error the program handles.
+    fn slice_end(&self) -> Result<(), Trap> {
+        if self.reserve == 0 {
+            return Err(Trap::OutOfFuel);
+        }
+        if fixpt_runtime::sched::interrupted() {
+            return Err(Trap::Prim("interrupted".into()));
+        }
+        Ok(())
     }
 
     /// A time slice's end, between fetching a cell and running it: the next

@@ -104,7 +104,8 @@ const fx = await Fixpt.start({ onProgress: (p) => … });  // or { machine: 'rs-
 const status = await fx.eval('(+ 1 2)', (e) => console.log(e.kind, e.text));
 // checked : (nat 3) ! pure
 // value 3
-fx.restart();     // a fresh session: how a page stops a run
+await fx.stop();  // ends the entry running ("Stopping a form")
+fx.restart();     // a fresh session
 ```
 
 Evaluations queue up: each starts when the one before it is done.
@@ -117,7 +118,7 @@ indentation is removed. The reader can then type more:
 - Enter runs an entry whose brackets close.
 - Shift+Enter starts a new line.
 - Up and Down recall earlier entries.
-- Stop restarts the session.
+- Stop ends the entry running ("Stopping a form").
 - Clear empties the log.
 
 The attributes are documented at the top of `web/fx-repl.js`:
@@ -129,9 +130,38 @@ The attributes are documented at the top of `web/fx-repl.js`:
   `load` or `click`;
 - `src`: a program to run first;
 - `base`: where the distribution is;
+- `steps`: each form's step limit, a number or `none` (20 million by
+  default, about 50 ms of compiled code);
 - `prompt`.
 
-It is styled with `--fx-bg`, `--fx-fg`, `--fx-muted`, `--fx-accent`,
+`Fixpt.start` takes `steps` too.
+
+### Stopping a form
+
+Where the page is cross-origin isolated (served with
+`Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`), `Fixpt` shares a flag
+with its worker in a `SharedArrayBuffer`. `stop()` sets it. The cellular
+machines ask the module's `fixpt.interrupted` import at the end of each
+time slice (`SLICE`, 65536 steps), where they already poll for signals,
+so register code stops at its next entry or branch back. The entry
+ends with the error `interrupted`, and the session and its definitions
+are kept. In Chromium, a loop with no step limit stopped within 41–74 ms
+of the click, and `(+ kept 1)` then gave 43.
+
+- Only the program's own code stops. The front end checking a
+  definition, or a program word the front end runs, goes on to its end:
+  stopped midway, it left the session's environment half made, and the
+  next entries failed with "unbound variable `+`".
+- Entries queued behind the one stopped are not run. Each resolves to 1
+  with the note "not run: stopped".
+- The worker clears the flag when an entry starts.
+
+Elsewhere `stop()` restarts the session, as before, and its definitions
+are lost: without isolation there is no shared memory, and the worker
+runs `eval` without returning to read messages. `rs-scheme-vm` and
+`fx-ast-eval` do not poll, so they restart too. `stop()` says which
+happened: true if the session was kept. with `--fx-bg`, `--fx-fg`, `--fx-muted`, `--fx-accent`,
 `--fx-error`, `--fx-border`, `--fx-font` and `--fx-height`, and with the
 parts `log`, `input` and `status`. It follows the reader's dark mode.
 
@@ -215,8 +245,8 @@ Each twin keeps the same interface:
 - `bus.rs`: no file is watched.
 
 Memory, once grown, is never returned to the browser. That is a limit of
-WebAssembly. A Stop throws the whole worker away, and that is what
-returns the memory.
+WebAssembly. Throwing the whole worker away (`restart`) is what returns
+the memory.
 
 Pointers above 2 GB reach JavaScript as negative `i32`s. `wasi.js`
 converts each one with `>>> 0`.
@@ -229,9 +259,9 @@ converts each one with `>>> 0`.
   immediately, and reading the standard input finds it empty.
 - **No sockets and no processes.** These fail as `Unsupported`, which
   FX-26 programs see as an ordinary failure.
-- **No interrupting a running form.** The worker is synchronous inside
-  `eval`. Stop terminates it and starts a fresh session, so its
-  definitions are lost.
+- **Interrupting a form needs cross-origin isolation.** Without it,
+  Stop starts a fresh session and the definitions are lost ("Stopping a
+  form").
 - **Files** live in the worker's `MemFS`. They do not survive a reload,
   except the front-end image, which is kept in IndexedDB.
 - **One deviation from the workspace's rule on `unsafe`.**

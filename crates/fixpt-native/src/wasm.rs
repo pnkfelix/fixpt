@@ -2225,6 +2225,22 @@ unsafe extern "C" {
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
+#[link(wasm_import_module = "fixpt")]
+unsafe extern "C" {
+    /// Whether the page has asked that the program running stop: nonzero
+    /// if so (`docs/web.md`, "Stop").
+    fn interrupted() -> i32;
+}
+
+/// Whether the page has asked that the program running stop, for
+/// `fixpt_runtime::sched::set_interrupt_check`.
+#[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
+pub fn host_interrupted() -> bool {
+    // SAFETY: the host's function takes nothing and only reads a flag.
+    unsafe { interrupted() != 0 }
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-jit"))]
 fn uninstall(f: usize) {
     // SAFETY: the host clears a table slot it filled; nothing runs it after,
     // as the cache no longer names it.

@@ -99,8 +99,10 @@ function jitTable(getExports) {
  * The module `wasm` (a WebAssembly.Module, or its bytes) instantiated.
  * `onEvent({kind, text})` is told each event as it happens. `fs` is the
  * file system the module sees (a MemFS); `env`, more of its environment.
+ * `interrupted()`, asked at each time slice's end, says whether to stop
+ * the program running (nonzero: stop).
  */
-export async function instantiate(wasm, { onEvent = () => {}, fs = new MemFS(), env = {} } = {}) {
+export async function instantiate(wasm, { onEvent = () => {}, fs = new MemFS(), env = {}, interrupted = () => 0 } = {}) {
   const out = lineSplitter((l) => {
     if (l.startsWith('\u001e')) {
       try { onEvent(JSON.parse(l.slice(1))); return; } catch { /* not ours after all */ }
@@ -118,7 +120,7 @@ export async function instantiate(wasm, { onEvent = () => {}, fs = new MemFS(), 
   const module = wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm);
   let x;
   const jit = jitTable(() => x);
-  const imports = { ...wasi.imports, fixpt: { jit_install: jit.install, jit_uninstall: jit.uninstall } };
+  const imports = { ...wasi.imports, fixpt: { jit_install: jit.install, jit_uninstall: jit.uninstall, interrupted } };
   const instance = await WebAssembly.instantiate(module, imports);
   x = instance.exports;
   wasi.setMemory(x.memory);

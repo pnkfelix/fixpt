@@ -12370,9 +12370,9 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
   xz. Brotli on the server, or an image of only what a session uses
   first, would shrink it. The module could lose the machines it cannot
   run (`fixpt-native`'s encoders are linked in but unused).
-- **Interrupting a form.** Today Stop throws the session away. A flag in
-  shared memory that the machines poll, as they poll for signals, would
-  keep the session's definitions. It needs `SharedArrayBuffer`, and so
-  cross-origin isolation from the page.
+- **Stopping the front end too.** Stop ends only the program's own
+  code (`docs/web.md`, "Stopping a form"). A definition being checked
+  goes on to its end, as stopping it midway left the environment half
+  made. Undoing a stopped definition would let Stop end those too.
 - **Tests in CI.** `web/build.mjs` checks the distribution, but nothing
   runs it automatically. It needs the `wasm32-wasip1` target and Node.
