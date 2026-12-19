@@ -4754,3 +4754,9 @@ MB gzipped to 2.8 (1.9 with Brotli); a first visit is 6.8 MB gzipped,
 gave the same events as on the build with the sources built in; one ran
 in Chromium. `wasm-opt -Oz` was tried: 2% smaller gzipped, not kept
 (`docs/web.md`, "Building").
+
+2026-12-19: the web's tests in CI. `web/test.mjs` tests a distribution
+under Node on two machines: entries, a front-end module loaded by name,
+help as you type (the CLI's cases), and Stop. `.github/workflows/web.yml`,
+the repository's first workflow, builds the module, runs `build.mjs`
+(the image and its smoke test) and then the tests.

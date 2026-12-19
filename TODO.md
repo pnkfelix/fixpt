@@ -12371,5 +12371,3 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
   code (`docs/web.md`, "Stopping a form"). A definition being checked
   goes on to its end, as stopping it midway left the environment half
   made. Undoing a stopped definition would let Stop end those too.
-- **Tests in CI.** `web/build.mjs` checks the distribution, but nothing
-  runs it automatically. It needs the `wasm32-wasip1` target and Node.

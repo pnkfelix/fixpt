@@ -225,6 +225,13 @@ A separate target directory keeps the native build's cache intact.
 4. Writes the distribution: `fixpt.wasm`, `front-end.img`,
    `manifest.json`, and the JavaScript and HTML.
 
+Then `node --stack-size=7000 web/test.mjs dist` tests the distribution
+under Node, as a page would use it: on `fx-cells-wasmjit` and
+`fx-cells-rsinterp`, entries and a front-end module loaded by name; the
+help as you type, on the command-line REPL's own cases; and Stop. It
+takes some seconds. `.github/workflows/web.yml` runs the build and the
+tests on each push that changes the crates or `web/`.
+
 Node needs `--stack-size`, because its default stack is too small for the
 checker's recursion. Browsers' workers have stacks that are large
 enough. The module's own stack is 64 MB, set in `.cargo/config.toml`.

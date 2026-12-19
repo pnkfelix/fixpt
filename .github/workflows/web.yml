@@ -1,0 +1,36 @@
+# The web distribution (`docs/web.md`): the module built for
+# wasm32-wasip1, the front end's image made and read back with a smoke
+# test (`web/build.mjs`), then the distribution's tests (`web/test.mjs`).
+name: web
+
+on:
+  push:
+    paths: ['crates/**', 'web/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['crates/**', 'web/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml', '.github/workflows/web.yml']
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust for wasm32-wasip1
+        run: rustup target add wasm32-wasip1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target-wasm
+          key: web-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: web-${{ runner.os }}-
+      - name: Build the module
+        run: CARGO_TARGET_DIR=target-wasm cargo build --release --target wasm32-wasip1 -p fixpt-web
+      - name: Build the distribution (front-end image, smoke test)
+        run: node --stack-size=7000 web/build.mjs target-wasm/wasm32-wasip1/release/fixpt_web.wasm dist
+      - name: Test the distribution
+        run: node --stack-size=7000 web/test.mjs dist
