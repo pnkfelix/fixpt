@@ -4760,3 +4760,11 @@ under Node on two machines: entries, a front-end module loaded by name,
 help as you type (the CLI's cases), and Stop. `.github/workflows/web.yml`,
 the repository's first workflow, builds the module, runs `build.mjs`
 (the image and its smoke test) and then the tests.
+
+2026-12-19: Stop keeps the definitions everywhere. Where it cannot
+interrupt the entry (no isolation, a machine that does not poll, or the
+front end still checking it 250 ms later), `Fixpt` starts a new session
+and runs the entries before again, unseen: the user's choice over
+undoing the front end's state. In Chromium all four cases (a loop and a
+5 s check, isolated or not) kept `kept`, and did not make the stopped
+definition (`docs/web.md`, "Stopping a form").

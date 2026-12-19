@@ -183,19 +183,42 @@ ends with the error `interrupted`, and the session and its definitions
 are kept. In Chromium, a loop with no step limit stopped within 41–74 ms
 of the click, and `(+ kept 1)` then gave 43.
 
-- Only the program's own code stops. The front end checking a
-  definition, or a program word the front end runs, goes on to its end:
-  stopped midway, it left the session's environment half made, and the
-  next entries failed with "unbound variable `+`".
+- Only the program's own code is interrupted. The front end checking a
+  definition, or a program word the front end runs, goes on: stopped
+  midway, it left the session's environment half made, and the next
+  entries failed with "unbound variable `+`". A new session serves
+  instead (below).
 - Entries queued behind the one stopped are not run. Each resolves to 1
   with the note "not run: stopped".
 - The worker clears the flag when an entry starts.
 
-Elsewhere `stop()` restarts the session, as before, and its definitions
-are lost: without isolation there is no shared memory, and the worker
-runs `eval` without returning to read messages. `rs-scheme-vm` and
-`fx-ast-eval` do not poll, so they restart too. `stop()` says which
-happened: true if the session was kept.
+Where that cannot be, `stop()` starts a new session and runs the entries
+before the stopped one again in it, their events unseen: the user's
+choice (2026-12-19) over undoing the front end's state, which spans the
+checker, the reader, the macros and the Rust session. That happens:
+- where the page is not isolated: there is no shared memory, and the
+  worker runs `eval` without returning to read messages;
+- on `rs-scheme-vm` and `fx-ast-eval`, which do not poll;
+- where the entry has not ended 250 ms after Stop: the front end is
+  checking or compiling it, which is not stopped midway.
+
+`Fixpt` keeps each entry that ran, in order. One that was stopped, or
+that stopped the module, is not kept, nor run again; so a definition
+before the stopped form in the same entry is lost. Running the entries
+again costs the time they took, and their effects happen again, unseen.
+`stop()` resolves, once the session can take entries, to
+`{kept, replayed}`; `restart()` alone starts a session without them.
+
+In Chromium, with `<fx-repl steps="none">` and `(define kept 42)` first:
+- a loop, on an isolated page: interrupted 80 ms after the click, the
+  session as it was;
+- the same loop on a page not isolated, or an entry whose definition
+  the front end took 5 s to check and compile (a `let*` of 500
+  bindings), isolated or not: a new session in 1.1–1.3 s, the entries
+  before run again.
+
+Each time `(+ kept 1)` then gave 43, and the stopped definition was not
+made.
 
 ### From another site
 

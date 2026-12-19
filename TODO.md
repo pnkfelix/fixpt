@@ -12367,7 +12367,7 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
   "Building"). The image is most of it (4.0 MB gzipped): one of only
   what a session uses first, the rest read when wanted, would be
   smaller.
-- **Stopping the front end too.** Stop ends only the program's own
-  code (`docs/web.md`, "Stopping a form"). A definition being checked
-  goes on to its end, as stopping it midway left the environment half
-  made. Undoing a stopped definition would let Stop end those too.
+- **A long `let*` checks in quadratic time.** A definition whose body
+  is a `let*` of 500 bindings took 4.9 s to enter on `fx-cells-wasmjit`,
+  one of 2000 took 96 s (found testing Stop, `docs/web.md`, "Stopping a
+  form"). Not yet looked at natively, nor which phase it is.

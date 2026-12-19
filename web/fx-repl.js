@@ -104,7 +104,7 @@ class FxRepl extends HTMLElement {
       <pre class="log" part="log" role="log" aria-live="polite"></pre>
       <div class="entry"><span></span><textarea part="input" rows="1" spellcheck="false" autocapitalize="off" aria-label="FX-26 input"></textarea></div>
       <div class="hint" part="hint"></div>
-      <div class="bar"><span class="status" part="status" aria-live="polite"></span><button class="go" hidden>Run</button><button class="stop" title="Stop the entry running (where the page is cross-origin isolated; elsewhere the session restarts, its definitions lost)">Stop</button><button class="clear">Clear</button></div></div>`;
+      <div class="bar"><span class="status" part="status" aria-live="polite"></span><button class="go" hidden>Run</button><button class="stop" title="Stop the entry running; the definitions before it are kept">Stop</button><button class="clear">Clear</button></div></div>`;
     this.log = root.querySelector('.log');
     this.input = root.querySelector('textarea');
     this.status = root.querySelector('.status');
@@ -239,7 +239,9 @@ class FxRepl extends HTMLElement {
     this.say('stopping…');
     // The entry running stopped, the session kept, where the page allows
     // (`Fixpt.stop`); else a new session.
-    if (!(await this.shared.fx.stop())) this.line('note', '; stopped: a new session, without the definitions before');
+    const { kept, replayed } = await this.shared.fx.stop();
+    if (!kept) this.line('note', '; stopped: a new session, without the definitions before');
+    else if (replayed) this.line('note', `; stopped: a new session, the ${replayed} ${replayed === 1 ? 'entry' : 'entries'} before run again`);
     this.say(`FX-26 on ${this.shared.fx.machine}, in WebAssembly`);
   }
 }
