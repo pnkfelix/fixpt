@@ -1645,3 +1645,29 @@ Decided without asking:
     binders' worlds cannot chain. Checked after the element is elaborated,
     so a more particular reason (an own binder under an ellipsis) is said
     first.
+266. **A macro a template defines is checked once, statically (B)**: each
+    of its clauses a witness definition beside the outer clause, of the type
+    its signature gives the clause, its names from outside it first
+    parameters of worlds of their own made code of the inner use's world by
+    `m-from-def`; its signature the outer signature's `(defn (n (macro σ)))`
+    for that name, else the one written; none, not yet. The witnesses are
+    top-level definitions, not nested in the outer clause: they are checked
+    for every outer part, and no world names clash.
+267. **A clause of a defined macro that does not fit its signature is said
+    not elaborated, not refused**, for now: refusing it statically refuses
+    an outer macro never used, which Herman's staged check accepts; left
+    for the user.
+268. **`FIXPT_MACRO_CONFIRM`, on by default, compares an alias of an alias's
+    innermost and outermost expansions' places**, kind and file or module
+    identity, in both expanders; read where Rust's `aliases_resolved` reads
+    it (a form with aliases), a value other than 0 or 1 refused as
+    `CONTRACTS`'s is. The assumption holds by construction (an alias in a
+    template is not aliased again), so it never fires on a program; a
+    test-only `FIXPT_MACRO_TEST_REALIAS=1` breaks the expander on purpose
+    to show that it can.
+269. **A clause's families are closed once over its own and its defined
+    macros', the clause's first** (Rust's `own_families_of`, FX-26's
+    `own-library`), and the FX-26 elaborator's state moved to
+    `macros-inner.fx` to keep `macros-elaborate.fx` under 1000 lines; its
+    witnesses are elaborated after the outer clause, since its state is
+    global, the same text as Rust's, which elaborates them in place.

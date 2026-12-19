@@ -42,6 +42,16 @@ pub fn macro_limit(name: &str) -> Result<usize, String> {
         // contract, 1 (the default) or 0 (`typed-macros.md`, "Decided:
         // procedural macros checked by their contracts").
         "CONTRACTS" => (1, 0, 1),
+        // `CONFIRM`: whether the expander confirms, as it resolves an
+        // expansion's aliases, the one checker's assumption about a macro a
+        // template defines, 1 (the default) or 0: a name an expansion wrote
+        // into the macro it defines is read where the macro that wrote it
+        // is defined (`docs/research/macros-one-checker.md`, step 2f).
+        "CONFIRM" => (1, 0, 1),
+        // `TEST_REALIAS`: for a test of `CONFIRM` alone, an expander broken
+        // on purpose, 0 (the default) or 1: an alias in a template aliased
+        // again, which moves what it names to where that macro is defined.
+        "TEST_REALIAS" => (0, 0, 1),
         // `WORLDS`: whether each `syntax-rules` clause's pattern variables
         // are reported as FX-26 types over worlds, 0 (the default) or 1
         // (`docs/research/macros-one-checker.md`, step 2); 1 while a
@@ -56,7 +66,7 @@ pub fn macro_limit(name: &str) -> Result<usize, String> {
         Some(v) if v.to_str().is_some_and(|s| s.trim().is_empty()) => Ok(default),
         Some(v) => match v.to_str().map(str::trim).and_then(|s| s.parse::<usize>().ok()) {
             Some(n) if (least..=most).contains(&n) => Ok(n),
-            _ if matches!(name, "RECHECK" | "CONTRACTS" | "WORLDS") => Err(format!("`{var}` is `{}`: it is 0 or 1", v.to_string_lossy())),
+            _ if matches!(name, "RECHECK" | "CONTRACTS" | "CONFIRM" | "TEST_REALIAS" | "WORLDS") => Err(format!("`{var}` is `{}`: it is 0 or 1", v.to_string_lossy())),
             _ => Err(format!("`{var}` is `{}`: a limit of macro expansion is a whole number from 1 to 1000000000", v.to_string_lossy())),
         },
     }

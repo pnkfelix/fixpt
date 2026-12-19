@@ -434,27 +434,29 @@
 (define worlds-said (->* (strings) strings)
   (lambda (ws)
     (if (null? ws) nil (cons (string-append "(" (car ws) " world)") (worlds-said (cdr ws))))))
-;; Clause of macro `name` reported, if `FIXPT_MACRO_WORLDS=1`, its pattern variables `ps`, what it
-;; defines, `declared`, and its pattern if it is one part, `root`; and, if translated, kept with
-;; its template for the elaborator (`macros-elaborate.fx`), which says it once the macro is
-;; defined.
+;; Clause of macro `name` reported, if `FIXPT_MACRO_WORLDS=1`, its pattern variables, what it
+;; defines and its groups, `pv`, and its pattern if it is one part, `root`; and, if translated,
+;; kept with its template for the elaborator (`macros-elaborate.fx`), which says it once the macro
+;; is defined, and with its signature and pattern, which a `define-syntax` in it reads (step 2f).
 (define-type pending
-  (tupleof symbol syn strings said-params string families bool strings groups))
+  (tupleof symbol syn strings said-params string families bool strings groups sty syn))
 (define w-pending (ref (listof pending acyclic) rs) (new nil))
 ;; A definition of macros refused, or a program begun (`macros-at!`): no clause waits, of a
 ;; definition refused, or of a macro that no top-level definition made (in a `module`, by an
 ;; expansion), whose templates' checks the parser does not run.
 (define worlds-begin! (->* () unit) (lambda () (set w-pending nil)))
-(define worlds-report! (->* (symbol pvars groups int declareds syms syn) unit)
-  (lambda (name ps gs defn declared root template)
+(define worlds-report! (->* (symbol (tupleof pvars declareds groups) int syms syn sty syn) unit)
+  (lambda (name pv defn root template sig pattern)
     (if (string=? (%macros:limit "WORLDS") "=1")
-        (let ((t (clause-worlds ps gs defn declared root)))
+        (let* ((ps (extract pv 1)) (gs (extract pv 3))
+               (t (clause-worlds ps gs defn (extract pv 2) root)))
           (begin
             (%macros:worlds (string-append "worlds: `" (symbol->string name) "`: " t))
             (if (ok?)
                 (set w-pending
                      (append (get w-pending)
                              (list (tuple name template (all-worlds) (get w-params) (get w-result)
-                                          (get w-families) (get w-open) (get w-loose) gs))))
+                                          (get w-families) (get w-open) (get w-loose) gs sig
+                                          pattern))))
                 #u)))
         #u)))

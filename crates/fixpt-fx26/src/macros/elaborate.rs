@@ -35,6 +35,13 @@
 //! each macro is checked once against its own signature, so its uses are
 //! taken at it, as Herman's are.
 //!
+//! A `define-syntax` the template writes (step 2f) is `m-define-syntax`,
+//! its transformer as the expansion writes it; each clause of the macro it
+//! defines a witness beside the clause, of the type the defined macro's
+//! signature gives it, its names from outside it parameters, code of the
+//! world where it is defined (`m-from-def`), so checked once for every use
+//! (`Elab::define_syntax`, `Macros::inner_macros`).
+//!
 //! Not yet: descriptions with parts, typed holes, a description's own
 //! binders, zips of two groups, uses of macros whose uses define macros, of
 //! procedural macros and of aliases of the kernel's forms; each said "not
@@ -116,6 +123,19 @@ pub(crate) struct Lib<'a> {
     /// each other it uses has none.
     uses: HashMap<String, Vec<usize>>,
     uses_not: HashMap<String, String>,
+    /// The macros the template defines (step 2f), by their `define-syntax`
+    /// forms: each clause aligned with the defined macro's signature, or
+    /// why it is not elaborated (`Macros::inner_macros`).
+    inner: HashMap<u64, Result<Vec<Inner>, String>>,
+}
+
+/// A clause of a macro a template defines (step 2f), aligned with the
+/// defined macro's signature: its translation, its groups, and its
+/// template, `(... ...)` read as its ellipsis.
+pub(crate) struct Inner {
+    pub(crate) said: Said,
+    pub(crate) groups: Vec<worlds::Group>,
+    pub(crate) template: Syn,
 }
 
 impl<'a> Lib<'a> {
@@ -140,7 +160,13 @@ impl<'a> Lib<'a> {
         for v in members.values_mut() {
             v.sort_unstable();
         }
-        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not }
+        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not, inner: HashMap::default() }
+    }
+
+    /// The macros the template defines, each clause aligned (step 2f).
+    pub(crate) fn with_inner(mut self, inner: HashMap<u64, Result<Vec<Inner>, String>>) -> Self {
+        self.inner = inner;
+        self
     }
 
     /// Constructor `i`'s name in the library.
@@ -259,6 +285,14 @@ struct Elab<'a, 'i> {
     /// item, `(label type)`; and the label part placed there, its first.
     in_sum: bool,
     label: Option<String>,
+    /// The clause's name; the names from outside it, where it is a clause
+    /// of a macro a template defines (step 2f), each code of a world `oK`
+    /// of its own; the witnesses of the macros its template defines, and
+    /// how many `define-syntax`es it has elaborated.
+    name: String,
+    outside: Vec<String>,
+    witnesses: Vec<String>,
+    defined: usize,
 }
 
 impl Elab<'_, '_> {
@@ -339,6 +373,16 @@ impl Elab<'_, '_> {
             if let Some(t) = self.params.get(&name).cloned() {
                 return Ok(self.param(&name, &t, want));
             }
+            // A name from outside the macro a template defines (step 2f):
+            // code of the world where it is defined, which its uses' code
+            // may hold whatever their world (`m-from-def`), as the expander
+            // resolves it where the `define-syntax` is.
+            if let Some(k) = self.outside.iter().position(|o| *o == name) {
+                return match want {
+                    Ty::Sort(h, ws) if h == "code" => Ok(Term::App("m-from-def".into(), vec![W::Rigid(format!("o{k}")), ws[0].clone()], vec![Term::Var(name)])),
+                    _ => Err(format!("`{name}`, from outside the macro a template defines, where no expression is wanted: not yet")),
+                };
+            }
             if self.groups.iter().any(|g| g.vars.contains(&name)) {
                 return Err(format!("`{name}`, a part of a list by ellipsis, placed under fewer ellipses than the pattern has it: not yet"));
             }
@@ -383,6 +427,101 @@ impl Elab<'_, '_> {
             Ty::Datum => Ok(Term::Quote(shown(s, self.interner))),
             Ty::Other(t) => Err(format!("a part of type `{t}`: not yet")),
         }
+    }
+
+    /// `(define-syntax n [σ] (syntax-rules …))`, `s`, a definition from
+    /// world `ws[0]` to `ws[1]` (step 2f): the binder `n`, and the
+    /// transformer as the expansion writes it (`m-rules`), each name from
+    /// the template code of the world where it is defined. Each clause of
+    /// the macro it defines is a witness beside it, a definition of the
+    /// type the defined macro's signature gives that clause, its names from
+    /// outside the defined macro its parameters (`m-from-def`): checked
+    /// once, here, for every use.
+    fn define_syntax(&mut self, s: Syn, ws: &[W]) -> Result<Term, String> {
+        let items = s.list().unwrap_or_default();
+        let (n, sig, rules) = match items[..] {
+            [_, n, r] => (n, None, r),
+            [_, n, sig, r] => (n, Some(sig), r),
+            _ => return Err("a `define-syntax` a template writes, not of a name and a transformer: not yet".into()),
+        };
+        let clauses = match self.lib.inner.get(&s.0.raw()) {
+            Some(Ok(cs)) => cs,
+            Some(Err(why)) => return Err(why.clone()),
+            None => return Err("a macro a template defines: not yet".into()),
+        };
+        let (a, b) = (ws[0].clone(), ws[1].clone());
+        let binder = self.elab(n, &Ty::Sort("binder".into(), vec![a.clone(), b.clone()]))?;
+        let made = self.rules(rules, &a)?;
+        let k = self.defined;
+        self.defined += 1;
+        for (i, c) in clauses.iter().enumerate() {
+            // A pattern variable of it the template's name too: the
+            // template's transcriber writes the use's part there.
+            if let Some((p, _)) = c.said.params.iter().find(|(p, _)| self.params.contains_key(p) || self.own_names.contains(p) || self.outside.contains(p)) {
+                return Err(format!("`{p}`, a pattern variable of the macro a template defines, a name of the template too: not yet"));
+            }
+            // The names from outside it: the clause's parameters', its
+            // own binders', and those from outside it, that the defined
+            // macro's template writes, in the order it writes them.
+            let mut outside: Vec<String> = Vec::new();
+            syms_in(c.template, &mut |x| {
+                let x = self.interner.name(x).to_string();
+                let from = self.params.contains_key(&x) || self.own_names.contains(&x) || self.outside.contains(&x);
+                if from && !c.said.params.iter().any(|(p, _)| *p == x) && !outside.contains(&x) {
+                    outside.push(x);
+                }
+            });
+            let name = format!("{}-{k}-{i}", self.name);
+            self.witnesses.push(clause(self.lib, self.is_macro, &c.said, &c.groups, &name, c.template, self.interner, &outside)?);
+        }
+        Ok(match sig {
+            Some(sig) => Term::App("m-define-syntax/sig".into(), vec![a, b], vec![binder, Term::Quote(shown(sig, self.interner)), made]),
+            None => Term::App("m-define-syntax".into(), vec![a, b], vec![binder, made]),
+        })
+    }
+
+    /// Transformer `s` as the expansion writes it, of world `w` (step 2f):
+    /// written as it is, but each name from the template, code of `w`
+    /// (`m-code-rules`), and `(... ...)` the defined macro's ellipsis.
+    fn rules(&mut self, s: Syn, w: &W) -> Result<Term, String> {
+        let word = |e: &Self, s: Syn| Term::App("m-rules-word".into(), vec![w.clone()], vec![Term::Quote(shown(s, e.interner))]);
+        if let Some(n) = s.sym() {
+            let name = self.interner.name(n).to_string();
+            if name == "..." {
+                return Err("`...` in a macro a template defines, the template's: not yet".into());
+            }
+            if self.groups.iter().any(|g| g.vars.contains(&name)) {
+                return Err(format!("`{name}`, a part of a list by ellipsis, in a macro a template defines: not yet"));
+            }
+            if self.params.contains_key(&name) || self.own_names.contains(&name) || self.outside.contains(&name) {
+                let c = self.elab(s, &Ty::Sort("code".into(), vec![w.clone()]))?;
+                return Ok(Term::App("m-code-rules".into(), vec![w.clone()], vec![c]));
+            }
+            return Ok(word(self, s));
+        }
+        let Some((items, tail)) = s.parts() else { return Ok(word(self, s)) };
+        let items: Vec<Syn> = items.collect();
+        let dots = |e: &Self, x: Syn| x.sym().is_some_and(|n| e.interner.name(n) == "...");
+        if items.len() == 2 && tail.is_none() && dots(self, items[0]) && dots(self, items[1]) {
+            return Ok(Term::App("m-rules-word".into(), vec![w.clone()], vec![Term::Quote("...".into())]));
+        }
+        let mut found = false;
+        syms_in(s, &mut |x| {
+            let x = self.interner.name(x);
+            found |= x == "..." || self.params.contains_key(x) || self.own_names.iter().any(|o| o == x) || self.outside.iter().any(|o| o == x) || self.groups.iter().any(|g| g.vars.iter().any(|v| v == x));
+        });
+        if !found {
+            return Ok(word(self, s));
+        }
+        let mut out = match tail {
+            Some(t) => self.rules(t, w)?,
+            None => Term::App("m-rules-word".into(), vec![w.clone()], vec![Term::Quote("()".into())]),
+        };
+        for x in items.into_iter().rev() {
+            let r = self.rules(x, w)?;
+            out = Term::App("m-rules-pair".into(), vec![w.clone()], vec![r, out]);
+        }
+        Ok(out)
     }
 
     /// A description `s` the template writes, of world `w`, with parts or
@@ -613,6 +752,9 @@ impl Elab<'_, '_> {
             let is = self.lib.uses_of(h, "form")?;
             let (_, operands) = s.split().expect("a list");
             return self.apply_first(&is, operands, &Ty::Sort("form".into(), ws.to_vec()), &format!("a use of `{h}`"));
+        }
+        if head.as_deref() == Some("define-syntax") {
+            return self.define_syntax(s, ws);
         }
         match head.as_deref().and_then(|h| self.lib.definitions.get(h).cloned()) {
             Some(is) => {
@@ -1026,7 +1168,8 @@ impl Elab<'_, '_> {
 /// Clause `said` (its parameters, of its pattern variables, and its
 /// result) and its template elaborated: a definition named `name` of the
 /// clause's type, for FX-26's checker; or why not.
-pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, groups: &[worlds::Group], name: &str, template: Syn, interner: &Interner) -> Result<String, String> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, groups: &[worlds::Group], name: &str, template: Syn, interner: &Interner, outside: &[String]) -> Result<String, String> {
     let fam = &lib.fam;
     for (_, t) in &said.params {
         worlds::lib_type(&worlds::tree(t), &said.families, &|x| fam(x))?;
@@ -1042,7 +1185,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     let mut own_names = Vec::new();
     let (e, term, order, result) = loop {
         let finding = own_names.is_empty();
-        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None };
+        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0 };
         let mut order = Vec::new();
         for (n, t) in &said.params {
             let mut t = ty(t, &said.families);
@@ -1126,15 +1269,19 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
             all.push(n);
         }
     }
+    // Each name from outside, code of a world of its own (step 2f).
+    let all: Vec<String> = (0..outside.len()).map(|k| format!("o{k}")).chain(all).collect();
+    let lib_params: Vec<String> = (0..outside.len()).map(|k| format!("(m-code o{k})")).chain(lib_params).collect();
     let ws = all.iter().map(|w| format!("({w} type)")).collect::<Vec<_>>().join(" ");
-    let names = said.params.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>().join(" ");
+    let names = outside.iter().cloned().chain(said.params.iter().map(|(n, _)| n.clone())).collect::<Vec<_>>().join(" ");
     // Making an own binder's name is an effect.
     let effect = match (e.own.is_empty(), e.loops == 0) {
         (true, true) => "pure",
         (false, true) => "(maxeff gensym spin)",
         _ => e.eff.as_str(),
     };
-    Ok(format!("(define* {name} (poly ({ws}) (subr {effect} ({}) {result_lib}))\n  (plambda ({ws}) (lambda ({names}) {body})))\n", lib_params.join(" ")))
+    let witnesses = e.witnesses.concat();
+    Ok(format!("{witnesses}(define* {name} (poly ({ws}) (subr {effect} ({}) {result_lib}))\n  (plambda ({ws}) (lambda ({names}) {body})))\n", lib_params.join(" ")))
 }
 
 /// Each name in syntax `s`, in order, to `f`.

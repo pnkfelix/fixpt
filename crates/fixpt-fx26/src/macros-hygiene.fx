@@ -62,7 +62,8 @@
   (lambda (fail x hs tag)
     (if (not (alias-in? x))
         x
-        (let* ((w (walked fail x #t)) (root (extract w 1)) (found (extract w 2))
+        (let* ((c (confirm-read fail x)) (w (walked fail x #t)) (root (extract w 1))
+               (found (extract w 2))
                (made (aliases-written fail found hs (root-binders fail root x) x
                                       (tuple (the parts nil) (the ints nil))))
                (fresh (captors-named (extract made 2) nil tag))
@@ -107,9 +108,10 @@
                   (if (or (string=? base "") (bound-in? n d env)
                           (and (not within) (alias-defined? n d)))
                       out
-                      (let ((parts (cons (tuple (node-path at)
-                                                (alias-written fail base d free h (node-syn at)))
-                                         (extract out 1))))
+                      (let* ((u (confirmed! fail n base h hs (node-syn at)))
+                             (parts (cons (tuple (node-path at)
+                                                 (alias-written fail base d free h (node-syn at)))
+                                          (extract out 1))))
                         (cond
                           ;; Every binder nearer than the one meant: a top-level module's
                           ;; macro's item of the module's, the item's (kind 5).
@@ -590,6 +592,46 @@
                                   (mk-symbol (symbol->string (car ns)) a b))
                             a b)
                    (cdr ns) a b))))
+;; The one checker's assumption about a macro a template defines (`m-from-def`, step 2f),
+;; confirmed unless `FIXPT_MACRO_CONFIRM=0` (`hygiene.rs`'s): alias `n`, of base `base`, an alias
+;; of an alias, a name an expansion wrote into the macro it defines, is read where the macro that
+;; wrote it is defined, which is where the macro it defined is, `h`.
+(define confirmed! (->* (fails symbol string def-env def-envs syn) unit)
+  (lambda (fail n base h hs s)
+    (let ((first (alias-first (symbol->string n))))
+      (if (and (string=? (%macros:limit "CONFIRM") "=1") (not (string=? first ""))
+               (not (string=? first (alias-made (symbol->string n))))
+               (not (same-place? h (def-env-of first hs))))
+          (fail-at fail (string-append "`" base "`, which an expansion wrote into a macro it "
+                                       "defines, would be read where that macro is defined, not "
+                                       "where the macro that wrote it is: the definition-site "
+                                       "assumption fails (`FIXPT_MACRO_CONFIRM=0` turns this "
+                                       "check off)")
+                   s)
+          #u))))
+;; `FIXPT_MACRO_CONFIRM` read, once a form with aliases, a value that is none refused at `x`, as
+;; `hygiene.rs` reads it.
+(define confirm-read (->* (fails syn) unit)
+  (lambda (fail x)
+    (let ((a (%macros:limit "CONFIRM")))
+      (if (char=? (string-ref a 0) #\=) #u (fail-at fail (substring a 1 (string-length a)) x)))))
+;; Where macros are defined, told apart as `hygiene.rs`'s `place_of` tells them: the top level,
+;; within, a module's inside, each one place; a file by its hidden global, a module by its tag.
+(define same-place? (->* (def-env def-env) bool)
+  (lambda (g h)
+    (and (= (extract g 1) (extract h 1))
+         (cond ((or (= (extract g 1) 1) (= (extract g 1) 3))
+                (symbol=? (extract g 2) (extract h 2)))
+               ((= (extract g 1) 4) (symbol=? (extract g 5) (extract h 5)))
+               (else #t)))))
+;; The tag of the expansion that first made alias `x`, its innermost `%~T:`'s `T`; else "".
+(define alias-first (->* (string) string)
+  (lambda (x)
+    (let ((k (alias-made x)))
+      (if (string=? k "")
+          ""
+          (let ((inner (alias-first (substring x (+ 3 (string-length k)) (string-length x)))))
+            (if (string=? inner "") k inner))))))
 ;; Where the expansion of tag `k` had its macro defined, of `hs`: the top
 ;; level if none is said.
 (define def-env-of (->* (string def-envs) def-env)

@@ -43,3 +43,33 @@
 ;; Ellipses: a world the same as itself, where a cast (`m-famK-cast`) keeps one.
 (define* m-refl (poly ((a type)) (subr pure () (m-same a a)))
   (plambda ((a type)) (lambda () ((proj up-m-same a a) #u))))
+;; Step 2f, a macro a template defines: its transformer as the expansion writes it, of the world
+;; where it is defined (`m-rules`), each name from the template there code of that world.
+(define-generative (m-rules (w type)) datum #:seal up-m-rules #:unseal down-m-rules)
+(define* m-rules-word (poly ((w type)) (subr pure (datum) (m-rules w)))
+  (plambda ((w type)) (lambda (d) ((proj up-m-rules w) d))))
+(define* m-rules-pair (poly ((w type)) (subr pure ((m-rules w) (m-rules w)) (m-rules w)))
+  (plambda ((w type))
+    (lambda (a d)
+      ((proj up-m-rules w) (cons ((proj down-m-rules w) a) ((proj down-m-rules w) d))))))
+(define* m-code-rules (poly ((w type)) (subr pure ((m-code w)) (m-rules w)))
+  (plambda ((w type)) (lambda (c) ((proj up-m-rules w) ((proj down-m-code w) c)))))
+(define* m-define-syntax
+  (poly ((a type) (b type)) (subr pure ((m-binder a b) (m-rules a)) (m-form a b)))
+  (plambda ((a type) (b type))
+    (lambda (n r)
+      ((proj up-m-form a b)
+       (cons 'define-syntax
+             (cons ((proj down-m-binder a b) n) (cons ((proj down-m-rules a) r) '())))))))
+(define* m-define-syntax/sig
+  (poly ((a type) (b type)) (subr pure ((m-binder a b) datum (m-rules a)) (m-form a b)))
+  (plambda ((a type) (b type))
+    (lambda (n s r)
+      ((proj up-m-form a b)
+       (cons 'define-syntax
+             (cons ((proj down-m-binder a b) n) (cons s (cons ((proj down-m-rules a) r) '()))))))))
+;; The definition-site coercion: a name from outside the macro a template defines is code of the
+;; world where it is defined, and its uses' expansions hold it whatever their world, the expander
+;; resolving it where the `define-syntax` is (`FIXPT_MACRO_CONFIRM` confirms it as they are made).
+(define* m-from-def (poly ((a type) (b type)) (subr pure ((m-code a)) (m-code b)))
+  (plambda ((a type) (b type)) (lambda (c) ((proj up-m-code b) ((proj down-m-code a) c)))))

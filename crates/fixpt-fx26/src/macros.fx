@@ -99,7 +99,7 @@
                        ;; One checker for macros, step 2a: `ps` as FX-26 types over worlds.
                        (root (if (syn-symbol? pattern) (list (syn-symbol pattern)) nil))
                        (template (nth two 1))
-                       (u (worlds-report! name ps (extract pv 3) defn (extract pv 2) root template))
+                       (u (worlds-report! name pv defn root template sig pattern))
                        (acts (template-actions fail ps template defn (extract pv 2) file)))
                   (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)
                          (clause-def-env fail c ps poly file) (marks-of lits)
@@ -289,9 +289,9 @@
   (lambda (fail n b free file s bd)
     (cond ((not (null? b)) (list (act-rename (node-path (car b)) (depth-of (car b) bd))))
           ((= free 2) nil)
-          ;; A name a macro's template defined this one with, an alias
-          ;; already: what it names where that macro is defined, kept.
-          ((and (not (= free 3)) (not (string=? (alias-base (symbol->string n)) ""))) nil)
+          ;; An alias already: kept (but where `FIXPT_MACRO_TEST_REALIAS=1`, `macros.rs`'s).
+          ((and (not (= free 3)) (not (string=? (alias-base (symbol->string n)) ""))
+                (not (string=? (%macros:limit "TEST_REALIAS") "=1"))) nil)
           ;; A name in a macro the template defines (`s-rules`): its alias.
           ((= free 4) (list (act-alias)))
           ((= free 3)

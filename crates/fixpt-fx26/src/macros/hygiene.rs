@@ -9,7 +9,7 @@
 //! or at the top level before, is a name of its own, and stays. No alias
 //! reaches the checkers.
 
-use super::procedural::{alias_base, alias_made};
+use super::procedural::{alias_base, alias_first, alias_made};
 use super::{Aligner, Atom, Env, Free, Kids, Level, Macros, Ns, STy};
 use super::paths::Path;
 use crate::error::R;
@@ -149,6 +149,7 @@ impl Macros {
         let mut made: Vec<(usize, Made)> = Vec::new();
         let mut defined = Vec::new();
         let mut next_fresh = self.withs.captors;
+        let confirm = fixpt_runtime::syscall::macro_limit("CONFIRM").map_err(|why| crate::error::FxError::at(form.at(), why))? == 1;
         let key = self.withs.form_key.clone();
         {
             let (a, root, found, _) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), form, false, &HashSet::default())?;
@@ -231,6 +232,17 @@ impl Macros {
                 let global = !matches!(def_env, Some(DefEnv::Within)) && a.m.withs.shapes.top_has(n, ns == Ns::Desc);
                 if bound || global {
                     continue;
+                }
+                // The one checker's assumption about a macro a template
+                // defines (`m-from-def`, step 2f), confirmed: a name an
+                // expansion wrote into the macro it defines, an alias of
+                // its alias, is read where the macro that wrote it is
+                // defined, which is where the macro it defined is.
+                if confirm
+                    && let Some(first) = alias_first(a.name(n)).filter(|k| Some(*k) != alias_made(a.name(n)))
+                    && place_of(def_env) != place_of(a.m.withs.def_envs.get(first))
+                {
+                    return Err(crate::error::FxError::at(a.nodes[*at].syn.at(), format!("`{base}`, which an expansion wrote into a macro it defines, would be read where that macro is defined, not where the macro that wrote it is: the definition-site assumption fails (`FIXPT_MACRO_CONFIRM=0` turns this check off)")));
                 }
                 // Where its macro is defined: so written, which nothing
                 // around it captures; in a file's own, the plain name, its
@@ -452,6 +464,20 @@ impl Macros {
             written.insert(p, s);
         }
         Ok(written_at(form, Path::ROOT, &written))
+    }
+}
+
+/// Where a macro is defined, as [`Macros::aliases_resolved`]'s
+/// confirmation tells places apart (`macros-hygiene.fx`'s `place-of`): the
+/// top level, within, a module's inside, each one place; a file by its
+/// hidden global, a module by its tag.
+fn place_of(e: Option<&DefEnv>) -> (u8, Option<Sym>) {
+    match e {
+        None | Some(DefEnv::Top) => (0, None),
+        Some(DefEnv::File { shared, instance, .. }) => (if *instance { 3 } else { 1 }, Some(*shared)),
+        Some(DefEnv::Within) => (2, None),
+        Some(DefEnv::Module { tag, .. }) => (4, Some(*tag)),
+        Some(DefEnv::ModuleInside { .. }) => (5, None),
     }
 }
 

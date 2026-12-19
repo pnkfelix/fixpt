@@ -7,7 +7,8 @@
 ;;; (`templates-module`'s names the parser takes), so that the parser's instances are one.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
-(define terms-module ((proj (load-module "fx26:macros-elaborate-terms.fx") rs re rm rc rp)))
+(define inner-module ((proj (load-module "fx26:macros-inner.fx") rs re rm rc rp)))
+(define terms-module (with inner-module terms-module))
 (define templates-module (with terms-module templates-module))
 (define macros-module (with templates-module macros-module))
 (define files-module (with macros-module files-module))
@@ -16,7 +17,7 @@
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
 (import reader-types lst dotted vec (type syn))
-(import parser-module syn-symbol? syn-symbol len (type syns-a))
+(import parser-module syn-symbol? syn-symbol len nth (type syns-a))
 (import types-module split show-syn syn-keyword? syn-nil? reserved? s-pair s-import s-export s-nil
         s-literal s-mark s-bvar s-dvar (type sty fails))
 (import macros-module macro?)
@@ -29,6 +30,13 @@
 (import terms-module fresh! var? world-found unify! unify-all! type-world ty-of sort-ty? lib-ty
         type-worlds t-var t-quote t-app t-fresh t-loop t-case t-cast t-moved settled! el-binds
         el-count el-open rendered str-in? el-result-lib el-eff bound-to (type ty term terms strs))
+(import inner-module inner-collect! inner-at el-params el-name el-why el-own-names el-own el-finding
+        el-not-yet el-ok? el-groups el-loops el-depth el-clause el-outside el-defined el-todo
+        el-in-sum el-label no! param-of head-name listish? has-dots? names-in group-var?
+        mentions-param? str-index outside-worlds outside-types template-name? names-clashing
+        said-named? outside-of sub-pair? sym-names ungrouped group-named? scoped desc-binds
+        descs-key item-names label-part? length length-onto any-of? ones-of others-of scope-at
+        scopes-but (type inner-clauses scope scopes witness typed-params))
 
 ;; The parser's check of macro `n`'s templates (`macros-templates.fx`'s), each of its clauses
 ;; waiting first said elaborated.
@@ -45,19 +53,6 @@
                  (set w-pending (others-of n ps))
                  (each-said! (ones-of n ps)))
           #u))))
-(define any-of? (->* (symbol (listof pending acyclic)) bool)
-  (lambda (n ps)
-    (and (not (null? ps)) (or (symbol=? n (extract (car ps) 1)) (any-of? n (cdr ps))))))
-(define ones-of (->* (symbol (listof pending acyclic)) (listof pending acyclic))
-  (lambda (n ps)
-    (cond ((null? ps) nil)
-          ((symbol=? n (extract (car ps) 1)) (cons (car ps) (ones-of n (cdr ps))))
-          (else (ones-of n (cdr ps))))))
-(define others-of (->* (symbol (listof pending acyclic)) (listof pending acyclic))
-  (lambda (n ps)
-    (cond ((null? ps) nil)
-          ((symbol=? n (extract (car ps) 1)) (others-of n (cdr ps)))
-          (else (cons (car ps) (others-of n (cdr ps)))))))
 (define each-said! (->* ((listof pending acyclic)) unit)
   (lambda (ps)
     (if (null? ps)
@@ -108,49 +103,8 @@
 
 ;;; ------------------------------------------------------------ elaborating
 
-;; The clause's parameters, each its name and type; the macro's name; and why it is not
-;; elaborated, the first reason found ("" if none is).
-(define el-params (ref (listof (tupleof string ty) acyclic) rs) (new nil))
-(define el-name (ref symbol rs) (new 'none))
-(define el-why (ref string rs) (new ""))
-;; The template's own binders' names, by the first pass (`el-finding`); those bound so far, each
-;; its name, the world it is from, and its own; the clause's result's type, which `m-fresh` makes;
-;; and why it is not elaborated, found where no error is said at once.
-(define el-own-names (ref strs rs) (new nil))
-(define el-own (ref (listof (tupleof string string string) acyclic) rs) (new nil))
-(define el-finding (ref bool rs) (new #f))
-(define el-not-yet (ref string rs) (new ""))
-(define el-ok? (->* () bool) (lambda () (string=? (get el-why) "")))
-;; The groups in scope, innermost last, each its parameter's name, its type, its elements' pattern
-;; and the pattern variables they have; how many loops are made; the effect of a clause with any;
-;; and how many loops are around what is elaborated.
-(define-type scope (tupleof string ty syn strs))
-(define-type scopes (listof scope acyclic))
-(define el-groups (ref scopes rs) (new nil))
-(define el-loops (ref int rs) (new 0))
-(define el-depth (ref int rs) (new 0))
-;; Whether the description written is a `sumof`'s or `productof`'s item, `(label type)`; and the
-;; label part placed there, its first.
-(define el-in-sum (ref bool rs) (new #f))
-(define el-label (ref strs rs) (new nil))
-(define no! (->* (string) term)
-  (lambda (why) (begin (if (el-ok?) (set el-why why) #u) (t-var ""))))
-(define param-of (->* (string (listof (tupleof string ty) acyclic)) (listof ty acyclic))
-  (lambda (n ps)
-    (cond ((null? ps) nil)
-          ((string=? n (extract (car ps) 1)) (list (extract (car ps) 2)))
-          (else (param-of n (cdr ps))))))
 (define el-macro? (->* (string) bool)
   (lambda (h) (or (string=? h (symbol->string (get el-name))) (macro? (string->symbol h)))))
-(define head-name (->* (syn) strs)
-  (lambda (s)
-    (let ((p (split s)))
-      (if (and (not (null? p)) (syn-symbol? (car p)))
-          (list (symbol->string (syn-symbol (car p))))
-          nil))))
-(define listish? (->* (syn) bool)
-  (lambda (s)
-    (tagcase s (lst (items d a b x) (not (null? items))) (dotted (i t d a b x) #t) (else y #f))))
 
 ;; Template part `s`, where a `want` is wanted.
 (define elab (->* (syn ty) term)
@@ -162,6 +116,8 @@
             ((and (not (null? p)) (= (extract (car p) 1) 2) (sort-ty? want "desc"))
              (label-desc (car name) want))
             ((not (null? p)) (param (car name) (car p) want))
+            ((and (not (null? name)) (str-in? (car name) (get el-outside)))
+             (outside-ref (car name) want))
             ((and (not (null? name)) (group-var? (car name) (get el-groups)))
              (no! (string-append "`" (car name) "`, a part of a list by ellipsis, placed under "
                                  "fewer ellipses than the pattern has it: not yet")))
@@ -269,10 +225,6 @@
     (tagcase s
       (lst (items d a b x) (desc-items s items w))
       (else y (no! "a dotted description with parts: not yet")))))
-(define desc-binds
-  (list "poly" "dlambda" "mu" "dletrec" "moduleof" "select" "globals" "restrict" "load-moduleof"
-        "load-input-moduleof" "requires" "ensures"))
-(define descs-key "(mu (oneof () (type . #0)))")
 (define desc-items (->* (syn syns-a string) term)
   (lambda (s items w)
     (let ((h (if (and (syn-symbol? (car items)) (not (mentions-param? (car items))))
@@ -285,12 +237,6 @@
         ((str-in? ":" (item-names items))
          (no! "a procedure type's parameter named, `(x : T)`, around a part: not yet"))
         (else (desc-made s items w h))))))
-(define item-names (->* (syns-a) strs)
-  (lambda (items)
-    (cond ((null? items) nil)
-          ((syn-symbol? (car items))
-           (cons (symbol->string (syn-symbol (car items))) (item-names (cdr items))))
-          (else (item-names (cdr items))))))
 (define desc-made (->* (syn syns-a string strs) term)
   (lambda (s items w h)
     (let ((labelled (get el-in-sum)) (outer (get el-label)))
@@ -312,11 +258,104 @@
 ;; description proposes no world.
 (define desc-moved (->* (term string string) term)
   (lambda (t have want) (t-moved have want t)))
-(define label-part? (->* (syn) bool)
-  (lambda (x)
-    (and (syn-symbol? x)
-         (let ((p (param-of (symbol->string (syn-symbol x)) (get el-params))))
-           (and (not (null? p)) (= (extract (car p) 1) 2))))))
+;;; ------------------------------------------------------------ macros a template defines
+
+;; A name from outside the macro a template defines (step 2f): code of the world where it is
+;; defined, which its uses' code may hold whatever their world (`m-from-def`).
+(define outside-ref (->* (string ty) term)
+  (lambda (n want)
+    (if (sort-ty? want "code")
+        (t-app "m-from-def" (list (string-append "o" (int->string (str-index n (get el-outside) 0)))
+                                  (car (extract want 3)))
+               (list (t-var n)))
+        (no! (string-append "`" n "`, from outside the macro a template defines, where no "
+                            "expression is wanted: not yet")))))
+;; `(define-syntax n [σ] transformer)`, `s`, a definition from `ws`' first world to its second
+;; (`elaborate.rs`'s `define_syntax`): the binder, and the transformer as the expansion writes it;
+;; each clause of the macro it defines a witness, elaborated after this clause (`witnessed`).
+(define define-syntax-made (->* (syn strs) term)
+  (lambda (s ws)
+    (let* ((items (tagcase s (lst (items d a b x) items) (else y nil))) (k (len items))
+           (found (inner-at s)))
+      (cond
+        ((not (or (= k 3) (= k 4)))
+         (no! (string-append "a `define-syntax` a template writes, not of a name and a "
+                             "transformer: not yet")))
+        ((null? found) (no! "a macro a template defines: not yet"))
+        ((not (string=? (extract (car found) 3) "")) (no! (extract (car found) 3)))
+        (else
+          (let* ((a (car ws)) (b (car (cdr ws)))
+                 (binder (elab (nth items 1) (tuple 0 "binder" (list a b))))
+                 (made (rules-of (nth items (- k 1)) a))
+                 (n (get el-defined)) (u (set el-defined (+ n 1)))
+                 (u (witnesses-added! (extract (car found) 4) n 0)))
+            (if (= k 4)
+                (t-app "m-define-syntax/sig" (list a b)
+                       (list binder (t-quote (show-syn (nth items 2))) made))
+                (t-app "m-define-syntax" (list a b) (list binder made)))))))))
+;; Each of clauses `cs`, the `i`th on, of the `n`th `define-syntax`, a witness waiting, its names
+;; from outside those of this clause it writes; refused, a pattern variable of it the template's.
+(define witnesses-added! (->* (inner-clauses int int) unit)
+  (lambda (cs n i)
+    (if (null? cs)
+        #u
+        (let ((clash (names-clashing (extract (car cs) 4))))
+          (if (not (null? clash))
+              (begin (no! (string-append "`" (car clash) "`, a pattern variable of the macro a "
+                                         "template defines, a name of the template too: not yet"))
+                     #u)
+              (begin
+                (set el-todo
+                     (append (get el-todo)
+                             (list (tuple (string-append (get el-clause) "-" (int->string n) "-"
+                                                         (int->string i))
+                                          (car cs)
+                                          (outside-of (names-in (extract (car cs) 2) nil)
+                                                      (extract (car cs) 4) nil)))))
+                (witnesses-added! (cdr cs) n (+ i 1))))))))
+;; Transformer `s` as the expansion writes it, of world `w` (`elaborate.rs`'s `rules`).
+(define rules-word (->* (syn string) term)
+  (lambda (s w) (t-app "m-rules-word" (list w) (list (t-quote (show-syn s))))))
+(define rules-of (->* (syn string) term)
+  (lambda (s w)
+    (if (syn-symbol? s)
+        (let ((n (symbol->string (syn-symbol s))))
+          (cond
+            ((string=? n "...")
+             (no! "`...` in a macro a template defines, the template's: not yet"))
+            ((group-var? n (get el-groups))
+             (no! (string-append "`" n "`, a part of a list by ellipsis, in a macro a template "
+                                 "defines: not yet")))
+            ((template-name? n)
+             (t-app "m-code-rules" (list w) (list (elab s (tuple 0 "code" (list w))))))
+            (else (rules-word s w))))
+        (tagcase s
+          (lst (items d a b x) (rules-list s items nil w))
+          (dotted (items t d a b x) (rules-list s items (list t) w))
+          (else y (rules-word s w))))))
+(define rules-list (->* (syn syns-a syns-a string) term)
+  (lambda (s items tail w)
+    (cond
+      ((and (= (len items) 2) (null? tail) (rules-dots? (car items)) (rules-dots? (nth items 1)))
+       (t-app "m-rules-word" (list w) (list (t-quote "..."))))
+      ((not (rules-found? (names-in s nil))) (rules-word s w))
+      (else (rules-pairs items (if (null? tail)
+                                   (t-app "m-rules-word" (list w) (list (t-quote "()")))
+                                   (rules-of (car tail) w))
+                         w)))))
+(define rules-pairs (->* (syns-a term string) term)
+  (lambda (items out w)
+    (if (null? items)
+        out
+        (let ((r (rules-pairs (cdr items) out w)))
+          (t-app "m-rules-pair" (list w) (list (rules-of (car items) w) r))))))
+(define rules-dots? (->* (syn) bool)
+  (lambda (x) (and (syn-symbol? x) (string=? (symbol->string (syn-symbol x)) "..."))))
+(define rules-found? (->* (strs) bool)
+  (lambda (xs)
+    (and (not (null? xs))
+         (or (string=? (car xs) "...") (template-name? (car xs))
+             (group-var? (car xs) (get el-groups)) (rules-found? (cdr xs))))))
 ;; Pattern variable `n`, of type `t`, where a `want` is wanted.
 (define param (->* (string ty ty) term)
   (lambda (n t want)
@@ -357,29 +396,6 @@
                #u)
            (unify-all! ws vs) (t-var n)))
         (else (t-var n))))))
-(define sub-pair? (->* (string string (listof (tupleof string string) acyclic)) bool)
-  (lambda (a b ps)
-    (and (not (null? ps))
-         (or (and (string=? a (extract (car ps) 1)) (string=? b (extract (car ps) 2)))
-             (sub-pair? a b (cdr ps))))))
-(define has-dots? (->* (syn) bool)
-  (lambda (s) (str-in? "..." (names-in s nil))))
-;; The names in syntax `s`, in order, onto `out`'s end.
-(define names-in (->* (syn strs) strs)
-  (lambda (s out)
-    (if (syn-symbol? s)
-        (append out (list (symbol->string (syn-symbol s))))
-        (let ((p (split s))) (if (null? p) out (names-in (car (cdr p)) (names-in (car p) out)))))))
-(define group-var? (->* (string scopes) bool)
-  (lambda (n gs)
-    (and (not (null? gs)) (or (str-in? n (extract (car gs) 4)) (group-var? n (cdr gs))))))
-(define mentions-param? (->* (syn) bool)
-  (lambda (s)
-    (if (syn-symbol? s)
-        (let ((n (symbol->string (syn-symbol s))))
-          (or (not (null? (param-of n (get el-params)))) (group-var? n (get el-groups))))
-        (let ((p (split s)))
-          (and (not (null? p)) (or (mentions-param? (car p)) (mentions-param? (car (cdr p)))))))))
 ;; An expression the template writes, code of `w`.
 (define code (->* (syn string) term)
   (lambda (s w)
@@ -426,6 +442,7 @@
              (no! (own-head (car h))))
             ((and (not (null? h)) (null? (param-of (car h) (get el-params))) (el-macro? (car h)))
              (use-applied (car h) "form" (car (cdr (split s))) (tuple 0 "form" ws)))
+            ((and (not (null? h)) (string=? (car h) "define-syntax")) (define-syntax-made s ws))
             ((null? cs)
              (no! (string-append "`" (show-syn s) "` where a definition is wanted: not yet")))
             (else (apply-first cs (car (cdr (split s))) (tuple 0 "form" ws) "a definition"))))))
@@ -510,10 +527,6 @@
     (and (not (null? vs))
          (or (and (str-in? (car vs) names) (null? (param-of (car vs) (get el-params))))
              (driving? (cdr vs) names)))))
-(define scope-at (->* (scopes int) scope)
-  (lambda (gs k) (if (= k 0) (car gs) (scope-at (cdr gs) (- k 1)))))
-(define scopes-but (->* (scopes int) scopes)
-  (lambda (gs k) (if (= k 0) (cdr gs) (cons (car gs) (scopes-but (cdr gs) (- k 1))))))
 (define looped (->* ((listof entry acyclic) syn syn syn syn string strs int scope) term)
   (lambda (cs s t d rest f ws gk g)
     (let* ((n (get el-loops)) (u (set el-loops (+ n 1)))
@@ -554,9 +567,6 @@
                                      (car ends) (car ones) (extract arm 1)
                                      (append ps (list (string-append "%r" (int->string n))))
                                      saved-ps saved-gs)))))))))))))
-(define length (->* (strs) int) (lambda (xs) (length-onto xs 0)))
-(define length-onto (->* (strs int) int)
-  (lambda (xs k) (if (null? xs) k (length-onto (cdr xs) (+ k 1)))))
 (define entry-count (->* ((listof entry acyclic) int) int)
   (lambda (xs k) (if (null? xs) k (entry-count (cdr xs) (+ k 1)))))
 (define ty-count (->* ((listof ty acyclic) int) int)
@@ -816,7 +826,8 @@
       (begin (own-restored! saved) r))))
 (define with-own (->* (pending) string)
   (lambda (p)
-    (let ((ext (own-library (extract p 6) (extract p 2))))
+    (let ((ext (begin (set el-clause "m-clause") (set el-outside nil)
+                      (own-library (inner-collect! p) (extract p 2)))))
       (if (not (string=? (extract ext 2) ""))
           (string-append "not elaborated: " (extract ext 2))
           (let ((r (clause-made p)))
@@ -833,10 +844,22 @@
               (string-append "not elaborated: " pre)
               ;; The first pass finds the template's own binders; the second, them known,
               ;; elaborates.
-              (let ((r (elaborated-pass p nil)))
-                (if (and (get el-finding) (not (null? (get el-own-names))))
-                    (elaborated-said p (elaborated-pass p (get el-own-names)))
-                    (elaborated-said p r)))))))))
+              (let* ((r (elaborated-pass p nil))
+                     (said (if (and (get el-finding) (not (null? (get el-own-names))))
+                               (elaborated-said p (elaborated-pass p (get el-own-names)))
+                               (elaborated-said p r))))
+                (if (not-elaborated? said) said (witnessed (get el-todo) said)))))))))
+;; Clause text `said`, after the witnesses `ws` of the macros its template defines, each elaborated
+;; (step 2f); or why one is not.
+(define witnessed (->* ((listof witness acyclic) string) string)
+  (lambda (ws said)
+    (if (null? ws)
+        said
+        (let ((w (begin (set el-clause (extract (car ws) 1)) (set el-outside (extract (car ws) 3))
+                        (clause-made (extract (car ws) 2)))))
+          (if (not-elaborated? w) w (string-append w (witnessed (cdr ws) said)))))))
+(define not-elaborated? (->* (string) bool)
+  (lambda (r) (and (>= (string-length r) 15) (string=? (substring r 0 15) "not elaborated:"))))
 ;; One pass over clause `p`'s template, its own binders' names `names` (none: the first pass,
 ;; which finds them): its result's type and its term.
 (define-type pass (tupleof ty term (listof (tupleof string ty) acyclic)))
@@ -846,7 +869,7 @@
       (begin
         (set el-binds nil) (set el-count 0) (set el-open nil) (set el-why "") (set el-not-yet "")
         (set el-own-names names) (set el-own nil) (set el-finding (null? names))
-        (set el-groups nil) (set el-loops 0) (set el-depth 0)
+        (set el-groups nil) (set el-loops 0) (set el-depth 0) (set el-defined 0) (set el-todo nil)
         (let* ((params (clause-params ps fs (extract p 8)))
                (u (set el-params (ungrouped params (extract p 9))))
                (u (set el-groups (scoped params (extract p 9) 0)))
@@ -856,28 +879,6 @@
                            r0))
                (term (elab (extract p 2) result)))
           (tuple result term params))))))
-;; Of the clause's parameters `ps`, those not groups `gs`'s; and the groups, from the `i`th, in
-;; scope.
-(define-type typed-params (listof (tupleof string ty) acyclic))
-(define ungrouped (->* (typed-params groups) typed-params)
-  (lambda (ps gs)
-    (cond ((null? ps) nil)
-          ((group-named? (extract (car ps) 1) gs 0) (ungrouped (cdr ps) gs))
-          (else (cons (car ps) (ungrouped (cdr ps) gs))))))
-(define group-named? (->* (string groups int) bool)
-  (lambda (n gs i)
-    (and (not (null? gs))
-         (or (string=? n (string-append "%g" (int->string i))) (group-named? n (cdr gs) (+ i 1))))))
-(define scoped (->* ((listof (tupleof string ty) acyclic) groups int) scopes)
-  (lambda (ps gs i)
-    (if (null? gs)
-        nil
-        (let* ((n (string-append "%g" (int->string i))) (t (param-of n ps)) (g (car gs)))
-          (cons (tuple n (if (null? t) (tuple 3 "" nil) (car t)) (extract g 4)
-                       (sym-names (extract g 3)))
-                (scoped ps (cdr gs) (+ i 1)))))))
-(define sym-names (->* ((listof symbol acyclic)) strs)
-  (lambda (ss) (if (null? ss) nil (cons (symbol->string (car ss)) (sym-names (cdr ss))))))
 ;; The pass `r` said: the definition, or `not elaborated: ` and why.
 (define elaborated-said (->* (pending pass) string)
   (lambda (p r)
@@ -892,19 +893,21 @@
                  (u (set el-eff (if (null? (get el-own)) "(maxeff (read @globals) spin)"
                                     "(maxeff (read @globals) gensym spin)")))
                  (body (rendered (freshes (reverse (get el-own)) (extract r 2))))
-                 (libs (lib-tys params))
+                 (libs (append (outside-types (get el-outside) 0) (lib-tys params)))
                  (all (worlds-all (append (extract p 3) nil) params result))
-                 (all (append all (not-in (get el-open) all)))
+                 (all (append (outside-worlds (get el-outside) 0)
+                              (append all (not-in (get el-open) all))))
                  (ws (spaced (typed all))))
             (if (own-in-types? (cons result (tys-of params)))
                 "not elaborated: a template's own binder in what its uses define: not yet"
-                (string-append "(define* m-clause (poly (" ws ") (subr "
+                (string-append "(define* " (get el-clause) " (poly (" ws ") (subr "
                                (cond ((> (get el-loops) 0) (get el-eff))
                                      ((null? (get el-own)) "pure")
                                      (else "(maxeff gensym spin)"))
                                " ("
                                (spaced libs) ") " rlib "))\n  (plambda (" ws ") (lambda ("
-                               (spaced (names-of params)) ") " body ")))\n"))))))))
+                               (spaced (append (get el-outside) (names-of params))) ") " body
+                               ")))\n"))))))))
 ;; Term `t`, each own binder of `os` (the last first) made around it.
 (define freshes (->* ((listof (tupleof string string string) acyclic) term) term)
   (lambda (os t)

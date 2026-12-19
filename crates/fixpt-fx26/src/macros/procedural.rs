@@ -355,6 +355,22 @@ fn tag_byte(b: u8) -> bool {
     b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'm')
 }
 
+/// The tag of the expansion that first made alias `x`, its innermost
+/// `%~T:`'s `T`: the one whose macro wrote the name.
+pub(crate) fn alias_first(x: &str) -> Option<&str> {
+    let mut s = x;
+    let mut last = None;
+    while let Some(rest) = s.strip_prefix("%~") {
+        let Some(c) = rest.find(':') else { break };
+        if c == 0 || !rest[..c].bytes().all(tag_byte) {
+            break;
+        }
+        last = Some(&rest[..c]);
+        s = &rest[c + 1..];
+    }
+    last
+}
+
 /// The tag of the expansion that made alias `x`, its outermost `%~T:`'s
 /// `T`.
 pub(crate) fn alias_made(x: &str) -> Option<&str> {

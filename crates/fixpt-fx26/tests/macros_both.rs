@@ -376,3 +376,35 @@ fn a_description_with_parts_elaborated_checks_and_runs() {
     let used = format!("{program}((proj down-m-form unit bool) ((proj m-clause unit bool) ((proj up-m-dbinder unit bool) 'shape) ((proj up-m-own0 unit) '((#:circle int) (#:none)))))\n");
     assert_eq!(s.run_program(&used).expect("runs"), Ok("(define-type shape (sumof (#:circle (payload int)) (#:none (payload))))".to_string()));
 }
+
+/// A macro a template defines (step 2f): the `define-syntax` the expansion
+/// writes (`m-define-syntax`, its transformer `m-rules`, the use's part in
+/// it code of the world where it is defined), and beside it each clause of
+/// the defined macro a witness of the type its signature gives that clause,
+/// the names from outside it its parameters (`m-from-def`): checked once,
+/// for every use. Both check with both checkers beside the library, and run
+/// to what the transcribers make.
+#[test]
+fn a_macro_a_template_defines_elaborated_checks_and_runs() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let text = std::fs::read_to_string(format!("{}/tests/programs/macros/defn-defines-macro-said.fx", env!("CARGO_MANIFEST_DIR"))).expect("reads");
+    worlds_collect(true);
+    s.fresh(|mut c| {
+        let _ = compare::check_with_rust_checker(&mut c, &text);
+    });
+    let said = worlds_collect(true);
+    let good = said.into_iter().find_map(|x| x.strip_prefix("elaborated: `def-adder`: ").map(str::to_string)).expect("said");
+    assert!(good.contains("(define* m-clause-0-0 ") && good.contains("((proj m-from-def o0 w0) k)") && good.contains("(proj m-define-syntax w0 w1)"), "{good}");
+    let program = format!("{lib}{good}");
+    match compare::both_checkers(&mut s, &program) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("does not check: {other:?}\n{good}"),
+    }
+    let defined = format!("{program}((proj down-m-form unit bool) ((proj m-clause unit bool) ((proj up-m-binder unit bool) 'add5) ((proj up-m-code unit) '5)))\n");
+    assert_eq!(s.run_program(&defined).expect("runs"), Ok("(define-syntax add5 (syntax-rules ((_ e) (+ e 5))))".to_string()));
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let used = format!("{program}((proj down-m-code unit) ((proj m-clause-0-0 unit unit) ((proj up-m-code unit) '5) ((proj up-m-code unit) '10)))\n");
+    assert_eq!(s.run_program(&used).expect("runs"), Ok("(%app + 10 5)".to_string()));
+}

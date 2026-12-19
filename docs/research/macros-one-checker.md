@@ -147,6 +147,13 @@ a definition form whose binding is a macro of a signature: a name in the
 world of that sort, and a staged check. That needs designing before
 step 3 can cover these.
 
+**Decided** (the user's, 2026-12-19, "try B first, and only fall back on A
+if we discover some insurmountable hurdle"): the defined macro is checked
+once, statically, where the macro that defines it is checked, not at each
+use of it (A, Fixpt's staged check of 2026-11-15, which Herman's theory
+does not have: his dissertation, §7.3.3, leaves macro-defining macros
+open). Built as step 2f, below.
+
 **3. Typed holes** (14) are Layer 3 (`(tcode w T E)`). Today's check of a
 typed template, a hidden FX-26 definition over its holes, is already
 FX-26's checker; the unified form changes what it is given, not who
@@ -620,3 +627,66 @@ element in the scope of those before it (`define-type`'s parameters),
 made of one whose signature binds nothing, whose binders' worlds cannot
 chain. It is said not yet. **Measured**: 206 agree, the same 16, none
 refused that Herman accepts, 94 not elaborated.
+
+## Step 2f: macros a template defines
+
+The user's "Go ahead", 2026-12-19, as decided above (B). A template's
+`(define-syntax n [σ] (syntax-rules …))` is a definition from the world
+where it is to the one after its binder `n`: `m-define-syntax` (or
+`…/sig`, its signature written), its transformer what the expansion writes,
+`m-rules` (`m-rules-word`, `m-rules-pair`), each name of the template in it
+code of the world where the `define-syntax` is (`m-code-rules`), as
+Herman's check places a use's part there.
+
+**The defined macro, checked once.** Its signature is the one the outer
+signature says a use defines by that name, `(defn (n (macro σ)))`, else
+the one the `define-syntax` writes; none, not yet (inference later). Each
+of its clauses, its `(... ...)` read as its ellipsis, is aligned with that
+signature as any macro's clause is, and elaborated into a **witness**
+beside the outer clause: a definition of the type the signature gives the
+clause, `m-clause-K-I`, which FX-26's checker checks. The names the inner
+template takes from outside it (the outer use's parts, the outer
+template's own binders and the names from further out) are its first
+parameters, each code of a world `oK` of its own, made code of whatever
+world the inner use's is by one coercion, `m-from-def`: **a name from
+outside the defined macro is read where the `define-syntax` is**, which the
+expander's hygiene makes so (below). The witness is checked for every
+outer part at once, so for every use of the outer macro. Nested
+definitions recurse: `def-mk`'s three levels are three witnesses.
+
+The expansion is the `define-syntax`'s text; the witnesses are its type,
+as every clause's elaboration is beside its text (the flip, step 4, checks
+the elaboration and expands the text). Not yet: a defined macro of no
+signature written, a procedural one, a `poly` signature, a pattern
+variable of it the template's name too (the outer transcriber writes the
+use's part there), a template's `...` in it, a name from outside it where
+no expression is wanted. A clause that does not fit the defined macro's
+signature (`defn-defines-macro-said-other`) is said not elaborated, not
+refused: refusing it would refuse an outer macro never used, which
+Herman's staged check accepts; to be decided.
+
+**`FIXPT_MACRO_CONFIRM`** (on unless 0, both expanders): the assumption
+confirmed as each expansion's aliases are resolved. An alias of an alias,
+`%~T2:…%~T1:x`, is a name an expansion wrote into a macro it defines; its
+meaning was fixed where the macro of `T1` is defined, and it would be read
+where the macro of `T2` is: refused unless the two are one place (the top
+level, within, a module's inside; a file by its hidden global; a module by
+its tag). Found on the way: the expander keeps the assumption by
+construction, an alias in a template never aliased again (`macros.rs`'s
+template actions), so the check holds on every program; shown to fire on
+an expander broken on purpose, `FIXPT_MACRO_TEST_REALIAS=1`, which reads a
+file's macro's `limit` as the importer's, 6 for 13, unchecked
+(`tests/macros_confirm.rs`, `fixpt-cli`'s `import_with_syntax.rs`).
+
+On the way: a clause's families and its defined macros' are closed once,
+the clause's first, in both front ends (Rust's was closed per clause, which
+would have added members twice); and the FX-26 elaborator's state moved to
+`macros-inner.fx`, beside the defined macros' alignment, its witnesses
+elaborated after the outer clause (its state is global), the same text.
+
+**Measured**: 215 agree (206 before), the same 16 that Herman refuses and
+FX-26 accepts, none refused that Herman accepts, 85 not elaborated. Of
+the 13 macros that define a macro, 5 agree (`def-mk`'s three levels
+among them); 6 have no signature written, 1 is procedural, 1 a clause that
+does not fit. The 5 macros that use such a macro and then the macro it
+defines wait for the defined macro's binder to carry its signature.

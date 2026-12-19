@@ -822,6 +822,11 @@ pub(crate) struct Withs {
     /// macro it binds by (`Aligner::heads_read`). Out of line, as all of
     /// this is: a `Macros` is held in frames.
     pub(crate) syntax_sigs: HashMap<Kept, SyntaxSig>,
+    /// The signatures written in the `define-syntax`es templates write
+    /// (`(define-syntax n σ (syntax-rules …))`), read before the
+    /// templates are elaborated (step 2f, `Macros::inner_macros`): by the
+    /// signature's syntax, each read or why not.
+    pub(crate) inner_sigs: HashMap<u64, Result<SyntaxSig, String>>,
     /// The shapes known (`shapes`): the top level's names', files'.
     pub(crate) shapes: shapes::Known,
     /// The names macros of files are defined by, `%syntax:key:name`
@@ -1350,13 +1355,14 @@ impl Macros {
         not
     }
 
-    /// The families clause `said`'s parts are of that the kernel's are not
+    /// The families `fs` (a clause's parts', and those of the macros its
+    /// template defines, step 2f) that the kernel's are not
     /// (step 2b: a macro's own, keyed by their graphs, `graph.rs`), and
     /// theirs, to a fixed point (from `own` on, the kernel's those before),
     /// added to `families`, their members' constructors to `entries`; or why
     /// one cannot be, the first.
-    fn own_families(&self, said: &worlds::Said, own: usize, entries: &mut Vec<worlds::Entry>, families: &mut Vec<(String, STy)>, interner: &mut Interner) -> Result<(), String> {
-        for f in &said.families {
+    fn own_families_of(&self, fs: &[(String, STy)], own: usize, entries: &mut Vec<worlds::Entry>, families: &mut Vec<(String, STy)>, interner: &mut Interner) -> Result<(), String> {
+        for f in fs {
             if !families.iter().any(|g| g.0 == f.0) {
                 families.push(f.clone());
             }
@@ -3033,6 +3039,12 @@ impl Macros {
                 *s = Some(parsed);
             }
         }
+        // Step 2f: the signatures of the macros the templates define, read.
+        if worlds::reporting() {
+            for c in ws.iter().flat_map(|w| w.clauses.clone()) {
+                self.inner_sigs_read(c, interner);
+            }
+        }
         let mut out = Vec::new();
         for (w, s) in ws.iter().zip(sigs) {
             let (poly, sig, defn, desc) = s.expect("each signature, written or inferred");
@@ -3223,6 +3235,103 @@ impl Macros {
         Ok((poly, sig, defn, desc))
     }
 
+    /// Each signature a `define-syntax` in `s` writes, at any depth, read
+    /// into `Withs::inner_sigs` (step 2f).
+    fn inner_sigs_read(&mut self, s: Syn, interner: &mut Interner) {
+        let Some(items) = s.list() else { return };
+        if let [h, _, sig, _] = items[..]
+            && h.sym().is_some_and(|h| interner.name(h) == "define-syntax")
+            && !self.withs.inner_sigs.contains_key(&sig.0.raw())
+        {
+            let read = match self.signature(&sig, interner) {
+                Ok((poly, _, _, _)) if !poly.is_empty() => Err("a macro a template defines, of a `poly` signature: not yet".to_string()),
+                Ok((_, t, d, e)) => Ok((t, d, e)),
+                Err(e) => Err(format!("the signature of a macro a template defines: {}", e.message)),
+            };
+            self.withs.inner_sigs.insert(sig.0.raw(), read);
+        }
+        for x in items {
+            self.inner_sigs_read(x, interner);
+        }
+    }
+
+    /// Each `define-syntax` in template `t`, at any depth, of a clause whose
+    /// pattern is `pattern` and signature `sig` (step 2f): the clauses of the
+    /// macro it defines, each aligned with that macro's signature, onto
+    /// `out` by its form; or why not. The signature is the one the clause's
+    /// signature says a use defines by that name, `(defn (ℓ (macro σ)))`, or
+    /// else the one the `define-syntax` writes; none, not yet.
+    #[allow(clippy::type_complexity)]
+    fn inner_macros(&self, t: Syn, pattern: &Syn, sig: &Rc<STy>, interner: &mut Interner, out: &mut Vec<(u64, Result<Vec<elaborate::Inner>, String>)>) {
+        let Some(items) = t.list() else { return };
+        let defines = items.first().and_then(|h| h.sym()).is_some_and(|h| interner.name(h) == "define-syntax") && items.len() >= 3;
+        if !defines {
+            for x in items {
+                self.inner_macros(x, pattern, sig, interner, out);
+            }
+            return;
+        }
+        let mut found = Vec::new();
+        let read = self.inner_read(&items, pattern, sig, interner, &mut found);
+        // Its clauses' templates read, if all are.
+        if read.is_err() {
+            found.clear();
+        }
+        out.push((t.0.raw(), read));
+        for (template, (p, s)) in found {
+            self.inner_macros(template, &p, &s, interner, out);
+        }
+    }
+
+    /// `(define-syntax n [σ] transformer)`, `items`, of a clause of pattern
+    /// `pattern` and signature `sig`: its clauses aligned; each template,
+    /// with its pattern and signature, onto `found`.
+    #[allow(clippy::type_complexity)]
+    fn inner_read(&self, items: &[Syn], pattern: &Syn, sig: &Rc<STy>, interner: &mut Interner, found: &mut Vec<(Syn, (Syn, Rc<STy>))>) -> Result<Vec<elaborate::Inner>, String> {
+        let usage = "`(define-syntax name [signature] transformer)`";
+        let w = written_one(&items[1], &items[2..], items[0].at(), usage, interner).map_err(|e| format!("a macro a template defines: {}", e.message))?;
+        if w.procedural.is_some() {
+            return Err("a procedural macro a template defines: not yet".into());
+        }
+        if w.clauses.is_empty() {
+            return Err("a macro a template defines, not by `syntax-rules`: not yet".into());
+        }
+        // Its signature: the one a use's definition of that name is said to
+        // have, else the one written.
+        let said = match &**sig {
+            STy::Export(_, Bind::Rib(es)) => es.iter().find_map(|(a, d)| match d {
+                Delta::Syntax(k) if nav_syn(*pattern, a).and_then(|x| x.sym()) == items[1].sym() => self.withs.syntax_sigs.get(k).cloned(),
+                _ => None,
+            }),
+            _ => None,
+        };
+        let (t, defn, desc) = match (said, w.sig) {
+            (Some(s), _) => s,
+            (None, Some(written)) => match self.withs.inner_sigs.get(&written.0.raw()) {
+                Some(Ok(s)) => s.clone(),
+                Some(Err(why)) => return Err(why.clone()),
+                None => return Err("a macro a template defines, its signature not read: not yet".into()),
+            },
+            (None, None) => return Err("a macro a template defines, of no signature written: not yet".into()),
+        };
+        let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
+        let clauses: Vec<Syn> = w.clauses.iter().map(|c| unescaped(*c, interner)).collect();
+        let patterns: Vec<Syn> = clauses.iter().filter_map(|c| c.list().and_then(|p| p.first().and_then(split)).map(|(_, p)| p)).collect();
+        let mut out = Vec::new();
+        for (i, c) in clauses.iter().enumerate() {
+            let parts = c.list().unwrap_or_default();
+            let ([_, template], Some((_, p))) = (&parts[..], parts.first().and_then(split)) else {
+                return Err("a clause of a macro a template defines, not `((_ . pattern) template)`".into());
+            };
+            let earlier = if patterns.len() == clauses.len() { &patterns[..i] } else { &patterns[..0] };
+            let (order, pvars, declared, groups) = self.pattern_vars(&t, &p, defn, desc, &w.lits, earlier, interner).map_err(|e| format!("a clause of a macro a template defines: {}", e.message))?;
+            let said = worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), p.sym(), &mut Vec::new(), false, interner).map_err(|e| format!("a clause of a macro a template defines, not translated: {e}"))?;
+            found.push((*template, (p, t.clone())));
+            out.push(elaborate::Inner { said, groups, template: *template });
+        }
+        Ok(out)
+    }
+
     /// A clause's pattern, aligned with signature `sig`: its variables in
     /// the order the pattern has them, each's type and declared environment;
     /// and what a use defines, if its signature says (`defn`).
@@ -3331,13 +3440,20 @@ impl Macros {
                         let is_macro = |h: &str| macros.contains(h);
                         let (own, kernel) = (families.len(), entries.len());
                         let uses_not = self.use_entries(*template, name, (sig, defn, desc, !poly.is_empty()), &mut entries, &mut families, interner);
-                        match self.own_families(s, own, &mut entries, &mut families, interner) {
+                        // The macros the template defines, each clause
+                        // aligned with its signature (step 2f); their
+                        // families, as the clause's, the macro's own.
+                        let mut found = Vec::new();
+                        self.inner_macros(*template, &pattern, sig, interner, &mut found);
+                        let fs: Vec<(String, STy)> = s.families.iter().cloned().chain(found.iter().flat_map(|(_, r)| r.iter().flatten().flat_map(|c| c.said.families.clone()))).collect();
+                        let inner: HashMap<u64, Result<Vec<elaborate::Inner>, String>> = found.into_iter().collect();
+                        match self.own_families_of(&fs, own, &mut entries, &mut families, interner) {
                             Err(e) => Err(e),
                             Ok(()) => match worlds::extension(&entries[kernel..], &families, own, interner) {
                                 (_, not) if !not.is_empty() => Err(format!("a constructor of the macro's own families, {}", not[0])),
                                 (ext, _) => {
-                                    let lib = elaborate::Lib::new(&entries, &families, own, worlds::coercions(&families, own, interner), uses_not);
-                                    elaborate::clause(&lib, &is_macro, s, &groups, "m-clause", *template, interner).map(|t| format!("{ext}{t}"))
+                                    let lib = elaborate::Lib::new(&entries, &families, own, worlds::coercions(&families, own, interner), uses_not).with_inner(inner);
+                                    elaborate::clause(&lib, &is_macro, s, &groups, "m-clause", *template, interner, &[]).map(|t| format!("{ext}{t}"))
                                 }
                             },
                         }
@@ -3511,8 +3627,10 @@ impl Macros {
                         (None, Free::Plain, _) => continue,
                         // A name a macro's template defined this one with,
                         // an alias already: what it names where that
-                        // macro is defined, kept.
-                        (None, Free::Toplevel | Free::Qualified | Free::Inner, _) if procedural::alias_base(interner.name(*n)).is_some() => continue,
+                        // macro is defined, kept (but by an expander broken
+                        // on purpose, `FIXPT_MACRO_TEST_REALIAS=1`, for a
+                        // test of `FIXPT_MACRO_CONFIRM`).
+                        (None, Free::Toplevel | Free::Qualified | Free::Inner, _) if procedural::alias_base(interner.name(*n)).is_some() && fixpt_runtime::syscall::macro_limit("TEST_REALIAS") != Ok(1) => continue,
                         (None, Free::Inner, _) => Action::Alias,
                         (None, Free::Bound, _) => {
                             return Err(FxError::at(span, format!("`{}`, the module a template's `(with module name)` takes from, is bound by the template or given by a use: a top level's, not yet", interner.name(*n))));
@@ -8402,6 +8520,28 @@ fn matches(p: &Syn, s: &Syn, names: &MatchNames, binds: &mut HashMap<Sym, Syn>, 
 }
 
 /// Whether `s` is the name `...`.
+/// The part of `s` at address `a` (`A` its car), if it has one.
+fn nav_syn(s: Syn, a: &Addr) -> Option<Syn> {
+    a.iter().try_fold(s, |s, car| s.split().map(|(x, y)| if *car { x } else { y }))
+}
+
+/// `s`, each `(... ...)` in it the ellipsis it stands for (a macro a
+/// template defines, read as the expansion makes it); its unchanged parts
+/// kept as they are.
+fn unescaped(s: Syn, interner: &Interner) -> Syn {
+    let Some((items, tail)) = s.parts() else { return s };
+    let items: Vec<Syn> = items.collect();
+    if items.len() == 2 && tail.is_none() && is_ellipsis(&items[0], interner) && is_ellipsis(&items[1], interner) {
+        return items[0];
+    }
+    let new: Vec<Syn> = items.iter().map(|x| unescaped(*x, interner)).collect();
+    let t = tail.map(|t| unescaped(t, interner));
+    if new.iter().zip(&items).all(|(a, b)| a.0.raw() == b.0.raw()) && t.map(|x| x.0.raw()) == tail.map(|x| x.0.raw()) {
+        return s;
+    }
+    Syn::of_list(s.at(), &new, t)
+}
+
 fn is_ellipsis(s: &Syn, interner: &Interner) -> bool {
     s.sym().is_some_and(|n| interner.name(n) == "...")
 }
