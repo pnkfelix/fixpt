@@ -12466,7 +12466,7 @@ assumption is stated where it is made, and a run that breaks one says so,
 at the site, with blame. Steps from the user: (1) an optional upper
 bound, `#:at-most E`, on every loop over a collection and on every
 collection constructor in a parameter's type, one per level, which may
-name a size (`#:as n`) for later predictions, `E` checked `pure`, with
+name a size (`#:of-size n`) for later predictions, `E` checked `pure`, with
 room for a lower bound; (2) a lint listing every site without one, and a
 strict mode refusing them; (3) a check mode, costing nothing when off,
 counting each loop's iterations and each parameter's levels as the code

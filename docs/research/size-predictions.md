@@ -18,7 +18,7 @@ what I recommend.
 
 - **A prediction is an upper bound, written where the assumption is
   made:** on a loop, or on each collection constructor in a parameter's
-  type, one per level. `#:at-most E`, optionally named with `#:as n` so
+  type, one per level. `#:at-most E`, optionally named with `#:of-size n` so
   later predictions in the same function can use it. `#:at-least E` is
   reserved for a lower bound and not implemented.
 - **`E` is an FX-26 expression the checker shows `pure`**, over
@@ -88,17 +88,19 @@ prediction is the enclosing function's promise about its own behaviour.
 ### 2.1 The clause
 
 ```
-prediction ::= ["#:as" name] "#:at-most" expression
-             | "#:as" name                      ; names a size, bounds nothing
+prediction ::= ["#:of-size" name] "#:at-most" expression
+             | "#:of-size" name                 ; names a size, bounds nothing
              ; reserved, refused as not yet implemented:
-             | ["#:as" name] "#:at-least" expression ["#:at-most" expression]
+             | ["#:of-size" name] "#:at-least" expression ["#:at-most" expression]
 ```
 
 Keywords, written last in the form they qualify, as `#:at` on a
 `sumof` and `#:show` on a binder already are (`docs/fx26.md`, "Sums and
 products in a place"; `TODO.md` §359). They read as English ("a list of
-ints, at most 64") and leave room for `#:at-least` beside `#:at-most`
-without a new shape. Alternatives are in §9, Q1.
+ints, of size n, at most 64") and leave room for `#:at-least` beside
+`#:at-most` without a new shape. `#:of-size` is the user's spelling
+(2026-12-19): it says that the name stands for a size, not for the
+variable a loop steps through. Alternatives are in §9, Q1.
 
 ### 2.2 On a parameter's type, one per level
 
@@ -108,8 +110,8 @@ constructor, after its region:
 ```scheme
 (define total
   (subr pure
-        ((rows : (listof (listof int acyclic #:as m #:at-most 16)   ; each row
-                         acyclic #:as n #:at-most 1000)))           ; the rows
+        ((rows : (listof (listof int acyclic #:of-size m #:at-most 16)  ; each row
+                         acyclic #:of-size n #:at-most 1000)))          ; the rows
         int)
   …)
 ```
@@ -180,7 +182,7 @@ and the caller's assumption is the callee's parameter prediction.
 
 ### 2.4 Names
 
-`#:as n` binds `n`, as a `nat`, for the predictions after it in the same
+`#:of-size n` binds `n`, as a `nat`, for the predictions after it in the same
 function: the parameters' left to right, each constructor's outer before
 inner, then the loops in the body, including those of local procedures
 written inside it. `n` is in scope only in predictions, not in code.
@@ -233,7 +235,7 @@ neither, so nothing is listed.
 
 A site, in either mode, is: each collection constructor, at every level,
 in each formal parameter's type of each procedure the program defines,
-and each loop as §2.3 defines it. A `#:as n` with no bound counts as
+and each loop as §2.3 defines it. A `#:of-size n` with no bound counts as
 missing. Code from the standard environment and the prelude is not
 listed (§9, Q8). A loop over an integer range that builds a collection
 (`interval-list` in `primes.fx`) is not over a collection and is not
@@ -375,7 +377,7 @@ the global that holds it, and names the local in the site line.
 
 ;; A: the scan is a local loop; its prediction, 64, is a constant.
 (define dedup-a
-  (subr pure ((xs : (listof int acyclic #:as n #:at-most 100000))) (listof int acyclic))
+  (subr pure ((xs : (listof int acyclic #:of-size n #:at-most 100000))) (listof int acyclic))
   (lambda (xs)
     (letrec ((seen? (subr pure (int (listof int acyclic)) bool)
                 #:at-most 64                                   ; ← the assumption
@@ -389,7 +391,7 @@ the global that holds it, and names the local in the site line.
 
 ;; B: the scan is a procedure of its own; the assumption is its parameter's.
 (define member?
-  (subr pure ((x : int) (l : (listof int acyclic #:as m #:at-most 64))) bool)
+  (subr pure ((x : int) (l : (listof int acyclic #:of-size m #:at-most 64))) bool)
   #:at-most m
   (lambda (x l) (if (null? l) #f (if (= x (car l)) #t (member? x (cdr l))))))
 (define dedup-b …)    ; dedup-a's `go`, calling `member?` for `seen?`
@@ -447,7 +449,7 @@ nothing under `--check-predictions` on its own input:
 
 ```scheme
 (define* sieve (subr (maxeff (read @heap) (alloc @heap) spin)
-                     ((l : (listof int @heap #:as n #:at-most 1000))) ints)
+                     ((l : (listof int @heap #:of-size n #:at-most 1000))) ints)
   #:at-most n
   (lambda (l)
     (letrec ((remove-multiples (subr (maxeff (read @heap) (alloc @heap) spin)
@@ -498,12 +500,13 @@ this design later, and none of them serves the two goals now.
 
 ## 9. Open questions
 
-**Q1. The spelling.** I recommend `#:as n #:at-most E`, which matches
-`#:at` and `#:show`, reads as English and keeps room for `#:at-least`.
-The alternatives were `#:size (n <= E)` (one keyword, the math written
-out, but infix inside a Lisp) and a form, `(predict (n E) T)`, which
-nests every level in another list and buries the constructor. Do you
-want one of these instead?
+**Q1. The spelling.** Decided (the user's, 2026-12-19): `#:of-size n
+#:at-most E`. It matches `#:at` and `#:show`, reads as English, keeps
+room for `#:at-least`, and says that `n` is a size. Rejected: `#:as n`,
+the first draft's, which read as if it named a loop's induction variable;
+`#:size (n <= E)`, one keyword with the math written out, but infix inside
+a Lisp; and a form, `(predict (n E) T)`, which nests every level in
+another list and buries the constructor.
 
 **Q2. A bare `string`, or another base collection type.** I recommend
 allowing `(string #:at-most 80)` only with a prediction. The other choice
@@ -523,8 +526,9 @@ where a plain `subr` is expected loses the caller's site in reports.
 Making it part of the type would refuse nothing useful and would put the
 prediction in every comparison.
 
-**Q5. A name on a loop.** What `#:as k` on a loop should mean is not
-settled. Its final count is known only when it returns, which is after
+**Q5. A name on a loop.** What `#:of-size k` on a loop should mean is not
+settled, and the spelling reads oddly there: a loop has a count, not a
+size. Its final count is known only when it returns, which is after
 anything nested in it has run. I recommend parsing it, scoping it, and
 refusing it in check mode as "not yet" until a use shows what it should
 mean. The candidates: the loop's own bound, or the count of the
