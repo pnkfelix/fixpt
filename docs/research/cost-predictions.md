@@ -732,6 +732,13 @@ this design later, and none of them serves the two goals now.
 
 ## 9. Open questions
 
+**Status, 2026-12-19, as building starts.** Q1, Q6 and Q12's name are
+the user's decisions. The rest are taken as recommended below, by
+default: the user said "Your current plan seems good" and then "Ready to
+start?", and each choice is logged in `CLAUDE_CHOICES.md`. Any of them may
+still be overridden. For Q12 that means building contexts as step 4b,
+after the demo, with steps 2 and 4 shaped for them.
+
 **Q1. The spelling.** Decided (the user's, 2026-12-19): `#:of-size n
 #:at-most E`. It matches `#:at` and `#:show`, reads as English, keeps
 room for `#:at-least`, and says that `n` is a size. Rejected: `#:as n`,

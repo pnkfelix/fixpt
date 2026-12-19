@@ -1645,3 +1645,25 @@ Decided without asking:
     binders' worlds cannot chain. Checked after the element is elaborated,
     so a more particular reason (an own binder under an ellipsis) is said
     first.
+
+## Cost predictions: the open questions taken as recommended (TODO.md §366; the user's "Ready to start?", 2026-12-19)
+
+The design note's §9 (`docs/research/cost-predictions.md`) left questions
+open; the user had said "Your current plan seems good" and then asked to
+start, so each is taken as the note recommends, to be overridden at will:
+
+1. **Q2**: a bare `string` takes a bound only as `(string #:at-most E)`.
+2. **Q3**: an alias takes one as `(ints #:at-most E)`, where it expands to
+   one collection constructor at the top; its inner levels take none.
+3. **Q4**: a prediction is not part of the type, for subtyping or anything.
+4. **Q5**: `#:of-size` on a loop is parsed and scoped, and refused in
+   check mode as not yet.
+5. **Q7**: a loop over an integer range may take a prediction and is not
+   listed by the lint.
+6. **Q8**: the standard environment and the prelude are not linted.
+7. **Q9**: a broken prediction reports and the run goes on, exit status
+   unchanged; `--cost-predictions-fatal` for CI.
+8. **Q10**: check mode on `rs-scheme-vm` first; other machines refuse it.
+9. **Q11**: bit lengths compared as integers.
+10. **Q12**: contexts not inherited by a spawned process; built as step
+    4b, after the demo.
