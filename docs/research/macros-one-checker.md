@@ -663,7 +663,8 @@ use's part there), a template's `...` in it, a name from outside it where
 no expression is wanted. A clause that does not fit the defined macro's
 signature (`defn-defines-macro-said-other`) is said not elaborated, not
 refused: refusing it would refuse an outer macro never used, which
-Herman's staged check accepts; to be decided.
+Fixpt's own staged check (2026-11-15; not Herman's, whose model has no
+macro-defining macros) accepts; to be decided.
 
 **`FIXPT_MACRO_CONFIRM`** (on unless 0, both expanders): the assumption
 confirmed as each expansion's aliases are resolved. An alias of an alias,

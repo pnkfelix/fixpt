@@ -1655,7 +1655,8 @@ Decided without asking:
     for every outer part, and no world names clash.
 267. **A clause of a defined macro that does not fit its signature is said
     not elaborated, not refused**, for now: refusing it statically refuses
-    an outer macro never used, which Herman's staged check accepts; left
+    an outer macro never used, which Fixpt's own staged check of 2026-11-15
+    accepts (not Herman's: his model has no macro-defining macros); left
     for the user.
 268. **`FIXPT_MACRO_CONFIRM`, on by default, compares an alias of an alias's
     innermost and outermost expansions' places**, kind and file or module
