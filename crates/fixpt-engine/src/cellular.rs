@@ -586,6 +586,11 @@ pub struct Profile {
     /// it, the word, and how many cells it ran so entered (a callee's cells
     /// by caller; a return's, by callee, which is noise to ignore).
     pub edges: HashMap<(Rc<str>, Rc<str>), u64>,
+    /// How many times the machine went from one word to another, by the
+    /// two: each call of another word and each return to one, what a
+    /// machine whose words are apart pays for (`docs/web.md`, "Calls
+    /// between procedures").
+    pub switches: HashMap<(Rc<str>, Rc<str>), u64>,
     from: Option<Rc<str>>,
     /// Each global read (`global`), by its name: how many times
     /// (`TODO.md` §42, what folding constants would save).
@@ -606,6 +611,9 @@ impl Profile {
         *self.cells.entry(name.clone()).or_insert(0) += 1;
         if self.last.1.as_ref() != Some(name) {
             self.from = self.last.1.clone();
+            if let Some(from) = &self.from {
+                *self.switches.entry((from.clone(), name.clone())).or_insert(0) += 1;
+            }
         }
         if let Some(from) = &self.from {
             *self.edges.entry((from.clone(), name.clone())).or_insert(0) += 1;
@@ -1810,12 +1818,27 @@ pub fn run_word(rt: &mut Runtime, word: Value, args: &[Value]) -> Result<Value, 
         for (name, n) in p.top(40) {
             eprintln!("profile: {n:>12} {name}");
         }
+        // With `FIXPT_PROFILE_SWITCHES` naming a file, the switches between
+        // words (`Profile::switches`) of every run so far, a line each:
+        // count, from, to.
+        if let Some(path) = std::env::var_os("FIXPT_PROFILE_SWITCHES") {
+            SWITCHES.with(|all| {
+                let mut all = all.borrow_mut();
+                for ((f, t), n) in &p.switches {
+                    *all.entry((f.to_string(), t.to_string())).or_insert(0) += n;
+                }
+                let lines: Vec<String> = all.iter().map(|((f, t), n)| format!("{n} {f} {t}")).collect();
+                let _ = std::fs::write(path, lines.join("\n") + "\n");
+            });
+        }
     }
     out?;
     m.ds.pop().ok_or_else(|| "the word left nothing".to_string())
 }
 
 thread_local! {
+    /// The switches between words of every run so far (`FIXPT_PROFILE_SWITCHES`).
+    static SWITCHES: std::cell::RefCell<HashMap<(String, String), u64>> = std::cell::RefCell::new(HashMap::default());
     /// How many runs native code has called: each one's number.
     static RUNS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }

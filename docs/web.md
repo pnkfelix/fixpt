@@ -675,6 +675,20 @@ take about 1 ms more each: a median of 3.1 ms against 2.1. So
   help is fewer instances: words compiled together, one module for those
   that call each other. A closure's callee is not known when it is
   compiled, so that is for calls of globals.
+
+  Measured before building it (2026-12-19), and not worth building.
+  Words already name the file they come from (`name@FILE:OFFSET`), and
+  the FX-26 modules are files, so a module's words could be compiled
+  together, as the user suggested, without inferring who calls whom.
+  But a REPL session of 66 test programs switched between words 21.6
+  million times (`FIXPT_PROFILE_SWITCHES`, below), 55% of them within
+  one file. At the 6–9.5 ns a switch costs, those are 70–115 ms of the
+  session's 4.1–4.3 s on `fx-cells-wasmjit`: under 3%, and less, as many
+  of those words are never compiled. All of them would be under 5%.
+
+  `FIXPT_PROFILE=1 FIXPT_PROFILE_SWITCHES=FILE` writes, after each run,
+  the switches between words of every run so far, a line each: count,
+  from, to (`fixpt_engine::cellular::Profile::switches`).
 - **Continuations stay on the machine.** WebAssembly cannot read its own
   stack. Because the code keeps the machine's stacks, the machine can
   capture them, as it does now.

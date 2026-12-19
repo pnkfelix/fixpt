@@ -4768,3 +4768,11 @@ and runs the entries before again, unseen: the user's choice over
 undoing the front end's state. In Chromium all four cases (a loop and a
 5 s check, isolated or not) kept `kept`, and did not make the stopped
 definition (`docs/web.md`, "Stopping a form").
+
+2026-12-19: calls between words in `fx-cells-wasmjit`, compiled a module
+to a WebAssembly module, measured and not built. Grouping by FX-26
+module (the user's suggestion, over inferring who calls whom) is easy:
+a word's name says its file. But in a REPL session of 66 programs, the
+switches between words within a file would save under 3% of its 4.1 s.
+The engine's profile counts the switches now (`FIXPT_PROFILE_SWITCHES`;
+`docs/web.md`, "Calls between procedures").

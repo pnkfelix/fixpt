@@ -12355,13 +12355,6 @@ code made at run time, likely; to be found with `rr`.
 ## 364. FX-26 in a web page: what is left (the user's, 2026-12-17)
 
 What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
-- **Calls between words in `fx-cells-wasmjit`: fewer instances.** A
-  call to another procedure and its return cost about 30 ns, 19 more than
-  a call to itself, and 13 of those are V8's crossing between instances,
-  as each word is a module (`DONE.md`, 2026-12-19). Passing arguments as
-  parameters did not help. Words that call each other by a global,
-  compiled into one module, would call each other directly.
-  `docs/web.md`, "Compiled code", "Next".
 - **A smaller download, further.** A first visit downloads 6.8 MB
   gzipped, or 4.0 with Brotli where the server sends it (`docs/web.md`,
   "Building"). The image is most of it (4.0 MB gzipped): one of only
