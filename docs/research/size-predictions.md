@@ -30,7 +30,8 @@ what I recommend.
 - **`fixpt check --predictions lint`** lists every loop and every
   collection level of a parameter that has none; **`--predictions
   strict`** makes each one an error.
-- **`--check-predictions`** (on `run`, `eval`, `test`) counts. Off, the
+- **`--check-predictions`** (on `run`, `eval`, `test`) counts, by a
+  counter each loop activation passes to its own recursive calls. Off, the
   predictions are erased before lowering: nothing is emitted, so they
   cost nothing. On, each loop activation counts its iterations, and each
   parameter's levels are counted *as the code walks them* (at entry where
@@ -260,12 +261,25 @@ of them, since the call that finds `nil` makes none. A walking
 operation's iterations are the elements it visits, which it reports
 (`member` stops early and counts only those it visited).
 
-In check mode the activation's entry allocates a counter: a local slot
-in lowered code, not a heap object. Each recursive call increments it and
-compares it with a **threshold** fixed at entry (§4.4), so the cost per
-iteration is one add and one compare. Most loops never reach the
-threshold, and then no report is made. Tail calls stay tail calls,
-because the counter is passed along with the loop's own arguments.
+Which calls are iterations is read from the text: a call, by name, of
+one of the group's procedures from inside the group's own bodies. Any
+other call of the group starts an activation.
+
+In check mode each activation's entry makes **one mutable counter**, and
+a reference to it is passed along with the loop's own arguments to every
+call in the group. Each iteration adds one to it and compares it with a
+**threshold** fixed at entry (§4.4), so the cost per iteration is one add
+and one compare. Most loops never reach the threshold, and then no
+report is made. One counter per activation, not a count passed by value,
+because a recursion may branch: `leaves` in the README recurs on both
+`car` and `cdr`. A count passed down each branch would never see the
+calls made in the branches beside it, and the total would come out short.
+
+Where every recursive call in the group is a tail call, so the
+activation is a straight line of calls, a count passed by value is
+exact. There lowering passes an integer instead of the counter's
+reference, and allocates nothing. That is an optimization, the same
+counts either way, and tail calls stay tail calls in both forms.
 
 ### 4.3 Counting a parameter, lazily
 
@@ -289,7 +303,11 @@ parameter level is counted by the traversals the function already does:
 Which value belongs to which parameter level is found statically, through
 variables bound directly to a parameter, to an element of one, or to a
 tail of one. That is enough for the demo and for the corpus programs I
-looked at. Deeper dataflow is §9, Q6.
+looked at. Counting does not follow a level into another of the
+program's procedures. If `f` passes its parameter to a helper `g` that
+walks it, the walk is checked against `g`'s parameter prediction, not
+`f`'s. `f`'s prediction is checked only by loops written inside `f`, its
+local `letrec`s included. Whether to follow it further is §9, Q6.
 
 ### 4.4 Comparing
 
@@ -479,7 +497,8 @@ in both parsers, because the corpus is checked by both.
 3. **Lint and strict.** Find the loop sites (§2.3) and the parameter
    sites, and wire `--predictions`. Golden output on the five corpus
    programs before annotation, then annotate them until strict passes.
-4. **Check mode on `rs-scheme-vm`.** Counters, thresholds, deferred
+4. **Check mode on `rs-scheme-vm`.** Per-activation counters (an
+   integer passed by value where the loop has only tail calls), thresholds, deferred
    comparisons, the site mark and reports, all in `lower.rs`, plus a
    small runtime support file. The walking operations get counting twins
    that are called only in check mode. Also the erasure test, the demo,
@@ -535,11 +554,26 @@ mean. The candidates: the loop's own bound, or the count of the
 innermost enclosing activation of it so far.
 
 **Q6. How far a parameter's level is followed.** §4.3 follows variables
-bound directly to a parameter, an element of one, or a tail. A list
-passed to another procedure of the program is counted there against
-*that* procedure's prediction, not again against this one. I recommend
-leaving it there for now. The alternative, counting through every
-callee, adds a cost per call to every walk.
+bound directly to a parameter, an element of one, or a tail, within the
+function. A list passed to another procedure of the program is counted
+there, against *that* procedure's prediction, and not against this
+one's. So if `f` predicts its list and its helper `g`, which walks it,
+predicts nothing, the walk is checked against neither. The lint does
+list `g`'s parameter as missing one.
+
+The way to follow it further: a call that passes a predicted level of
+`f`'s to a procedure that walks it also passes a reference to `f`'s
+counter for that level, and the callee's loop adds to that counter as
+well as its own. Only calls whose argument is statically a predicted
+level take the extra argument, and only in check mode. The cost is that
+extra argument per such call and one more add per iteration of the
+callee's walk. Off, nothing changes. A procedure reached only through a
+value, whose loops cannot be found statically, is still not followed.
+
+I recommend the first version without this, since the demo and the five
+corpus programs don't need it, and adding it as a separate step after
+step 4 if the gap shows up in real use. Should it be in the first
+version instead?
 
 **Q7. Loops over integer ranges.** `interval-list`, `(go (+ i 1))` up to
 an `int` parameter: they build or walk no collection, so §3 does not ask
