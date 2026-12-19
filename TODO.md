@@ -12364,3 +12364,19 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
   is a `let*` of 500 bindings took 4.9 s to enter on `fx-cells-wasmjit`,
   one of 2000 took 96 s (found testing Stop, `docs/web.md`, "Stopping a
   form"). Not yet looked at natively, nor which phase it is.
+- **Keep compiling a module's words together possible (the user's,
+  2026-12-19).** Grouping was measured and not built (`docs/web.md`,
+  "Calls between procedures"): under 3% now, but the switch cost is
+  about fixed, so its share grows as compiled code gets faster. Three
+  small changes, none changing what runs:
+  1. The install step (`jitTable` in `web/fixpt-core.js`, `Host::install`
+     in `fixpt_native::wasm`) takes a module of several functions and
+     gives back several table slots. The compiler still sends one.
+  2. `web/test.mjs` reports switches between words per run, and the
+     share within one file (`FIXPT_PROFILE_SWITCHES`), to see when it
+     starts to matter.
+  3. The places that assume one word is one module and one slot, noted
+     so that new ones are not added unawares: eviction's least recently
+     used, by shape; `Stats` and `stops`, by function; register twins
+     and `runs`, by word; and code cached by shape, which a module's
+     group would not be.
