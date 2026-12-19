@@ -4769,6 +4769,20 @@ undoing the front end's state. In Chromium all four cases (a loop and a
 5 s check, isolated or not) kept `kept`, and did not make the stopped
 definition (`docs/web.md`, "Stopping a form").
 
+2026-12-19: a long `let*` compiled in cubic time, now quadratic. The
+FX-26 compiler, not the checker: each `let` asks whether its body may
+collect (`r-let`), and each name in that body was looked up by searching
+the locals' list (`c-find`), a miss for a standard name like `+`
+searching all of it. `c-find` now reads an index of the locals by name
+when it is asked about the list last indexed, which `r-collects-here?`
+indexes before it walks a body. The answers are the same: a list does
+not change. A `let*` of 500 bindings, natively: 3.0 billion cells to
+compile on the Rust machine, now 1.1; 1000 bindings, 4.4 s to run, now
+1.4. On `fx-cells-wasmjit` under Node, 2000 bindings took 96 s, now 39;
+500, 4.9 s, now 2.6-3.8. What is left is quadratic (`TODO.md` §364).
+The compile phase's profile (`probe_phases_as_register_code`) now runs
+on a program given with `FIXPT_PROBE_FILE` too.
+
 2026-12-19: calls between words in `fx-cells-wasmjit`, compiled a module
 to a WebAssembly module, measured and not built. Grouping by FX-26
 module (the user's suggestion, over inferring who calls whom) is easy:

@@ -362,7 +362,8 @@
 
 ;; Whether evaluating `x`, in `te`, may collect here: never in a leaf.
 (define r-collects-here? (->* (rgen exp cenv bool) bool)
-  (lambda (g x te tail) (and (not (extract g leaf)) (r-collects x te (extract g this) tail))))
+  (lambda (g x te tail)
+    (and (not (extract g leaf)) (begin (c-index-locals! te) (r-collects x te (extract g this) tail)))))
 ;; The cellular scope of the lambda's body, in a copy specialized at it
 ;; (`sp`): its parameters, and the values its closure captured.
 (define r-spec-scope (->* (c-spec) cenv)

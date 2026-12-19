@@ -690,7 +690,8 @@ fn probe_profile_check() {
 /// How long each phase of the front end takes on itself, run as register
 /// code (as `fixpoint_as_register_code` runs it whole): read, parse, check,
 /// and compile with register code. With `FIXPT_PROBE_FILE` naming an
-/// FX-26 program, on that program instead: read, parse and check.
+/// FX-26 program, on that program instead: read, parse and check (and
+/// compile, if `FIXPT_PROFILE_PHASE` is `compile`).
 #[test]
 #[ignore = "a probe: cargo test --release -p fixpt-fx26 --test bootstrap probe_phases_as_register_code -- --ignored --nocapture"]
 fn probe_phases_as_register_code() {
@@ -768,7 +769,7 @@ fn probe_phases_as_register_code() {
         run(sc, check, &[std, progs]);
         lap(sc, "check");
         profile_from(sc, "");
-        if probed.is_none() {
+        if probed.is_none() || phase == "compile" {
             let facts = run(sc, extracts, &[]);
             profile_from(sc, "compile");
             let _ = run(sc, compile, &[progs, facts]);

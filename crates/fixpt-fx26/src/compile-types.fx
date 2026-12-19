@@ -182,6 +182,18 @@
                  (subr (maxeff (alloc @k) (read @globals) spin (read @k) (write @k))
                        (symbol int wglobal)
                        unit))
+            (val c-find-env (ref cenv @k))
+            (val c-find-index (ref (table symbol c-found @k) @k))
+            (val c-find-in
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
+                       (cenv symbol)
+                       c-found))
+            (val c-index-into
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) (write @k) spin)
+                       ((table symbol c-found @k) cenv)
+                       unit))
+            (val c-index-locals!
+                 (subr (maxeff (alloc @k) (read @globals) (read @k) (write @k) spin) (cenv) unit))
             (val c-where
                  (subr (maxeff (alloc @k) (read @globals) (read @k) spin)
                        (cenv symbol)

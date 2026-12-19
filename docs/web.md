@@ -214,8 +214,8 @@ In Chromium, with `<fx-repl steps="none">` and `(define kept 42)` first:
   session as it was;
 - the same loop on a page not isolated, or an entry whose definition
   the front end took 5 s to check and compile (a `let*` of 500
-  bindings), isolated or not: a new session in 1.1–1.3 s, the entries
-  before run again.
+  bindings, before 2026-12-19; 2.6–3.8 s now), isolated or not: a new
+  session in 1.1–1.3 s, the entries before run again.
 
 Each time `(+ kept 1)` then gave 43, and the stopped definition was not
 made.

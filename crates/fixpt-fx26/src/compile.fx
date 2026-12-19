@@ -281,11 +281,45 @@
       (table-set! (get c-genv-index) n
                   (the c-globals-made (cons made (table-ref (get c-genv-index) n nil)))))))
 
-(define c-find (->* (cenv symbol) c-found)
+;; Locals `c-find-env` indexed by name, each name's newest place
+;; (`c-index-locals!`): a list that does not change, so the same list gives
+;; the same answer. The register compiler asks whether a body may collect
+;; at each `let` (`r-let`), and each name in that body is looked up in the
+;; locals: searching the list, a `let*` of n bindings took time n^3 to
+;; compile.
+(define c-find-env (ref cenv @k) (new (the cenv nil)))
+(define c-find-index (ref (table symbol c-found @k) @k) (new (make-table symbol-hash symbol=?)))
+
+(define c-find-in (->* (cenv symbol) c-found)
   (lambda (e n)
     (cond ((null? e) nil)
           ((symbol=? (car (car e)) n) (the c-found (cons (cdr (car e)) nil)))
-          (else (c-find (cdr e) n)))))
+          (else (c-find-in (cdr e) n)))))
+
+;; Where `n` is in locals `e`, the newest binding: none if not there.
+(define c-find (->* (cenv symbol) c-found)
+  (lambda (e n)
+    (if (and (eq? e (get c-find-env)) (not (null? e)))
+        (table-ref (get c-find-index) n nil)
+        (c-find-in e n))))
+
+(define c-index-into (->* ((table symbol c-found @k) cenv) unit)
+  (lambda (t e)
+    (if (null? e)
+        #u
+        (begin
+          (if (table-has? t (car (car e)))
+              #u
+              (table-set! t (car (car e)) (the c-found (cons (cdr (car e)) nil))))
+          (c-index-into t (cdr e))))))
+
+;; Locals `e` the ones `c-find` looks up by index, until others are.
+(define c-index-locals! (->* (cenv) unit)
+  (lambda (e)
+    (if (or (eq? e (get c-find-env)) (null? e))
+        #u
+        (let ((t (the (table symbol c-found @k) (make-table symbol-hash symbol=?))))
+          (begin (c-index-into t e) (set c-find-index t) (set c-find-env e))))))
 
 ;; Where `n` is: in the locals, else in the globals; none means standard.
 (define c-where (->* (cenv symbol) c-found)

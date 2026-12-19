@@ -12360,10 +12360,16 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
   "Building"). The image is most of it (4.0 MB gzipped): one of only
   what a session uses first, the rest read when wanted, would be
   smaller.
-- **A long `let*` checks in quadratic time.** A definition whose body
-  is a `let*` of 500 bindings took 4.9 s to enter on `fx-cells-wasmjit`,
-  one of 2000 took 96 s (found testing Stop, `docs/web.md`, "Stopping a
-  form"). Not yet looked at natively, nor which phase it is.
+- **A long `let*` compiles in quadratic time.** Cubic until 2026-12-19
+  (`DONE.md`). Each `let` the register compiler compiles asks whether its
+  body may collect (`r-let`, `r-collects`), walking all of it, in its own
+  locals: n^2 nodes for a `let*` of n. A `let*` of 2000 bindings takes
+  3.3 s to compile natively, 39 s to enter on `fx-cells-wasmjit` under
+  Node. An answer kept by node is never asked for again in the same
+  locals, so a cache does not help: what would is knowing which lookups
+  of names an answer depended on. The Rust compiler walks the same way
+  (`cellular/regcode.rs`, `r_collects`), and the two must make the same
+  words.
 - **Keep compiling a module's words together possible (the user's,
   2026-12-19).** Grouping was measured and not built (`docs/web.md`,
   "Calls between procedures"): under 3% now, but the switch cost is
