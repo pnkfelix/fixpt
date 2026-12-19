@@ -20,7 +20,7 @@ impl Words {
         let bytes = len.checked_mul(8)?.max(8);
         // SAFETY: an anonymous mapping, used only through this value.
         let p = unsafe {
-            libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0)
+            libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_NORESERVE, -1, 0)
         };
         (p != libc::MAP_FAILED).then_some(Words { base: p as *mut u64, len })
     }
@@ -33,10 +33,15 @@ impl Words {
         assert!(align.is_power_of_two() && align >= 4096, "an alignment of whole pages, a power of two");
         let bytes = len.checked_mul(8)?.max(8);
         let span = bytes.checked_add(align)?;
+        // No swap reserved for it (`MAP_NORESERVE`): it is address space,
+        // committed page by page as written. Linux's default heuristic
+        // otherwise refuses a range larger than memory and swap together,
+        // as in a container of a few gigabytes ("address space for the
+        // heap").
         // SAFETY: an anonymous mapping, which only this function holds
         // until the part kept is given to the value made of it.
         let p = unsafe {
-            libc::mmap(std::ptr::null_mut(), span, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0)
+            libc::mmap(std::ptr::null_mut(), span, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_NORESERVE, -1, 0)
         };
         if p == libc::MAP_FAILED {
             return None;
