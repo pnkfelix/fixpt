@@ -13,6 +13,15 @@ pub struct Words {
 // SAFETY: the words are plain memory owned by whoever holds this value.
 unsafe impl Send for Words {}
 
+/// Not counted against the system's commit limit where that is asked for
+/// (Linux's heuristic overcommit refuses one mapping larger than memory and
+/// swap together, as the heap's whole range is): pages are committed as
+/// they are written, as the module says.
+#[cfg(target_os = "linux")]
+const NORESERVE: libc::c_int = libc::MAP_NORESERVE;
+#[cfg(not(target_os = "linux"))]
+const NORESERVE: libc::c_int = 0;
+
 impl Words {
     /// `len` words of address space, readable and writable, zero; or none,
     /// if the system refuses the range. Nothing is committed until written.
@@ -20,7 +29,7 @@ impl Words {
         let bytes = len.checked_mul(8)?.max(8);
         // SAFETY: an anonymous mapping, used only through this value.
         let p = unsafe {
-            libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0)
+            libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON | NORESERVE, -1, 0)
         };
         (p != libc::MAP_FAILED).then_some(Words { base: p as *mut u64, len })
     }
@@ -36,7 +45,7 @@ impl Words {
         // SAFETY: an anonymous mapping, which only this function holds
         // until the part kept is given to the value made of it.
         let p = unsafe {
-            libc::mmap(std::ptr::null_mut(), span, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0)
+            libc::mmap(std::ptr::null_mut(), span, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON | NORESERVE, -1, 0)
         };
         if p == libc::MAP_FAILED {
             return None;
@@ -66,10 +75,10 @@ impl Words {
     pub fn new_at(len: usize, at: usize) -> Option<Words> {
         let bytes = len.checked_mul(8)?.max(8);
         #[cfg(target_os = "linux")]
-        let flags = libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_FIXED_NOREPLACE;
+        let flags = libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_FIXED_NOREPLACE | NORESERVE;
         // Elsewhere the address is a hint, taken or not.
         #[cfg(not(target_os = "linux"))]
-        let flags = libc::MAP_PRIVATE | libc::MAP_ANON;
+        let flags = libc::MAP_PRIVATE | libc::MAP_ANON | NORESERVE;
         // SAFETY: an anonymous mapping, used only through this value; with
         // no `MAP_FIXED`, nothing already mapped is replaced.
         let p = unsafe { libc::mmap(at as *mut libc::c_void, bytes, libc::PROT_READ | libc::PROT_WRITE, flags, -1, 0) };
