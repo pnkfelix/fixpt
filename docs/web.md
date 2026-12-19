@@ -136,6 +136,10 @@ The attributes are documented at the top of `web/fx-repl.js`:
 
 `Fixpt.start` takes `steps` too.
 
+It is styled with `--fx-bg`, `--fx-fg`, `--fx-muted`, `--fx-accent`,
+`--fx-error`, `--fx-border`, `--fx-font` and `--fx-height`, and with the
+parts `log`, `input` and `status`. It follows the reader's dark mode.
+
 ### Stopping a form
 
 Where the page is cross-origin isolated (served with
@@ -161,9 +165,7 @@ Elsewhere `stop()` restarts the session, as before, and its definitions
 are lost: without isolation there is no shared memory, and the worker
 runs `eval` without returning to read messages. `rs-scheme-vm` and
 `fx-ast-eval` do not poll, so they restart too. `stop()` says which
-happened: true if the session was kept. with `--fx-bg`, `--fx-fg`, `--fx-muted`, `--fx-accent`,
-`--fx-error`, `--fx-border`, `--fx-font` and `--fx-height`, and with the
-parts `log`, `input` and `status`. It follows the reader's dark mode.
+happened: true if the session was kept.
 
 ### From another site
 
@@ -197,15 +199,47 @@ Node needs `--stack-size`, because its default stack is too small for the
 checker's recursion. Browsers' workers have stacks that are large
 enough. The module's own stack is 64 MB, set in `.cargo/config.toml`.
 
-Serve the directory with any static server that compresses its files:
+Serve the directory with any static server. `build.mjs` writes each
+large file with a gzip copy (`.gz`) and a Brotli copy (`.br`), and strips
+the module's custom sections (Rust's function names, 1.4 MB, are only for
+a debugger's stack traces):
 
-| file              | size    | gzip   |
-| ----------------- | ------- | ------ |
-| `fixpt.wasm`      | 14.3 MB | 3.7 MB |
-| `front-end.img`   | 42.8 MB | 4.3 MB |
+| file            | size    | gzip   | Brotli |
+| --------------- | ------- | ------ | ------ |
+| `fixpt.wasm`    | 13.2 MB | 3.6 MB | 2.4 MB |
+| `front-end.img` | 42.8 MB | 4.0 MB | 2.1 MB |
+
+### Serving it
+
+The worker asks for each large file with a HEAD request first:
+- If the server compresses the file (a `Content-Encoding` header), the
+  worker fetches the file, and the module compiles as it arrives.
+- Otherwise it fetches the `.gz` copy and decompresses it with
+  `DecompressionStream`. A server that compresses nothing therefore
+  sends 7.6 MB rather than 56. A server that marks `.gz` files
+  `Content-Encoding: gzip` is handled too: the browser has already
+  decompressed them.
+
+Browsers cannot decompress Brotli in a page (Chromium's
+`DecompressionStream` has gzip only), so the Brotli copies, 4.5 MB in
+all, reach a page only where the server sends them in place of the file:
+- nginx: `brotli_static on;` (from the `ngx_brotli` module);
+- Caddy: `file_server { precompressed br gzip }`.
+
+The module should be sent as `application/wasm`, so that it compiles as
+it arrives. Another type still works, but the module is compiled only
+once it has all arrived.
+
+All three cases were tested in Chromium (a server that compresses
+nothing, one that sends the `.br` copies, and one that marks `.gz`
+files): each started a REPL and gave `(* 6 7)`.
+
+A second visit takes the image from IndexedDB, where the first visit
+keeps it. Its path names its sources' hash, so a kept image is current,
+and keeping one clears any other.
 
 The image is a cache. If a page cannot download it, the worker makes it
-itself (36 seconds), and keeps it in IndexedDB for the next visit. It
+itself (36 seconds), and keeps it in IndexedDB too. It
 does the same when the server has no image. `rs-scheme-vm` loads no
 front end, so it downloads only the module.
 

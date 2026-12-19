@@ -12366,10 +12366,12 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
   must be. `<fx-repl>` checks only when an entry is run. This needs an
   export that checks without running, and a worker that drops a check
   the reader has already typed past.
-- **A smaller download.** The image is 4.3 MB gzipped, and 2.2 MB with
-  xz. Brotli on the server, or an image of only what a session uses
-  first, would shrink it. The module could lose the machines it cannot
-  run (`fixpt-native`'s encoders are linked in but unused).
+- **A smaller download, further.** A first visit downloads 7.6 MB
+  gzipped, or 4.5 with Brotli where the server sends it (`docs/web.md`,
+  "Serving it"). An image of only what a session uses first would be
+  smaller. The module could lose what it cannot run (`fixpt-native`'s
+  encoders are linked in but unused) and the FX-26 sources it embeds
+  (5.3 MB, read only where there is no image).
 - **Stopping the front end too.** Stop ends only the program's own
   code (`docs/web.md`, "Stopping a form"). A definition being checked
   goes on to its end, as stopping it midway left the environment half

@@ -13,10 +13,30 @@ let session = null;
 let current = null;
 const post = (m) => self.postMessage(m);
 
-/** Bytes from `url`, telling progress as they come. */
-async function fetchBytes(url, what) {
+/**
+ * Bytes from `url`, telling progress as they come. Where the server sends
+ * `url` uncompressed (or does not say), from `gz`, its gzip copy, instead:
+ * a server that compresses nothing sends 8 MB rather than 60. A copy the
+ * browser has already decompressed (a server that marks `.gz` files
+ * `Content-Encoding: gzip`) is used as it comes.
+ */
+async function fetchBytes(url, what, gz = null, head = null) {
+  if (gz && typeof DecompressionStream === 'function') {
+    head ??= await fetch(url, { method: 'HEAD' }).catch(() => null);
+    if (!head?.headers.get('content-encoding')) {
+      const z = await fetch(gz).catch(() => null);
+      if (z?.ok) {
+        const bytes = await readAll(z, what);
+        return bytes[0] === 0x1f && bytes[1] === 0x8b ? new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : bytes;
+      }
+    }
+  }
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${what}: ${r.status} ${r.statusText} (${url})`);
+  return readAll(r, what);
+}
+
+async function readAll(r, what) {
   const total = Number(r.headers.get('content-length')) || 0;
   if (!r.body || !total) return new Uint8Array(await r.arrayBuffer());
   const chunks = [];
@@ -34,7 +54,7 @@ async function fetchBytes(url, what) {
   return all;
 }
 
-/** The front end's image kept by an earlier visit that had to make it. */
+/** The front end's image kept by an earlier visit. */
 const db = () => new Promise((ok, no) => {
   const r = indexedDB.open('fixpt', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('files');
@@ -50,7 +70,10 @@ async function kept(path) {
 async function keep(path, bytes) {
   try {
     const d = await db();
-    d.transaction('files', 'readwrite').objectStore('files').put(bytes, path);
+    // The store holds images only: one of other sources is out of date.
+    const store = d.transaction('files', 'readwrite').objectStore('files');
+    store.clear();
+    store.put(bytes, path);
   } catch { /* no storage: made again next time */ }
 }
 
@@ -80,9 +103,14 @@ async function start({ base, machine, steps, stopFlag }) {
   machine ||= tailCalls() ? 'fx-cells-wasmjit' : 'fx-cells-rsinterp';
   const manifest = await (await fetch(new URL('manifest.json', base))).json();
   post({ type: 'progress', text: 'loading the toolchain' });
-  const wasm = WebAssembly.compileStreaming
-    ? await WebAssembly.compileStreaming(fetch(new URL(manifest.wasm, base))).catch(async () => WebAssembly.compile(await fetchBytes(new URL(manifest.wasm, base), 'the toolchain')))
-    : await WebAssembly.compile(await fetchBytes(new URL(manifest.wasm, base), 'the toolchain'));
+  // Compiled as it comes where the server compresses it (a HEAD says);
+  // else from its gzip copy, whole.
+  const wasmUrl = new URL(manifest.wasm, base);
+  const gz = manifest.wasmGz && typeof DecompressionStream === 'function' ? new URL(manifest.wasmGz, base) : null;
+  const head = gz && await fetch(wasmUrl, { method: 'HEAD' }).catch(() => null);
+  const wasm = WebAssembly.compileStreaming && (!gz || head?.headers.get('content-encoding'))
+    ? await WebAssembly.compileStreaming(fetch(wasmUrl)).catch(async () => WebAssembly.compile(await fetchBytes(wasmUrl, 'the toolchain')))
+    : await WebAssembly.compile(await fetchBytes(wasmUrl, 'the toolchain', gz, head));
   const fs = new MemFS();
   const lowered = machine === 'rs-scheme-vm';
   // The FX-26 front end's image, which every machine but the lowered one
@@ -91,8 +119,12 @@ async function start({ base, machine, steps, stopFlag }) {
   const missing = [];
   if (!lowered) {
     for (const img of manifest.images ?? []) {
-      let bytes = await fetchBytes(new URL(img.url, base), 'the front end').catch(() => null);
-      bytes ??= await kept(img.path);
+      // An image's path names its sources' hash: one kept is current.
+      let bytes = await kept(img.path);
+      if (!bytes) {
+        bytes = await fetchBytes(new URL(img.url, base), 'the front end', img.gz && new URL(img.gz, base)).catch(() => null);
+        if (bytes) await keep(img.path, bytes);
+      }
       if (bytes) fs.writeFile(img.path, bytes);
       else missing.push(img.path);
     }

@@ -13,7 +13,8 @@
 import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, brotliCompress, constants } from 'node:zlib';
+import { promisify } from 'node:util';
 import { instantiate, MemFS, CACHE_HOME } from './fixpt-core.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -24,7 +25,27 @@ if (!wasmPath || !outDir) {
 }
 
 const say = (m) => console.log(`web/build: ${m}`);
-const bytes = await readFile(wasmPath);
+
+/** `wasm` without its custom sections: the `name` section (Rust's
+ * function names, 1.4 MB, for a debugger's stack traces), `producers`
+ * and `target_features`, none of which a page uses. */
+function stripped(wasm) {
+  const parts = [wasm.subarray(0, 8)];
+  for (let p = 8; p < wasm.length;) {
+    const start = p++;
+    let size = 0;
+    for (let shift = 0; ; shift += 7) {
+      const c = wasm[p++];
+      size += (c & 127) * 2 ** shift;
+      if (!(c & 128)) break;
+    }
+    if (wasm[start] !== 0) parts.push(wasm.subarray(start, p + size));
+    p += size;
+  }
+  return Buffer.concat(parts);
+}
+
+const bytes = stripped(await readFile(wasmPath));
 const module = await WebAssembly.compile(bytes);
 
 function collector() {
@@ -63,12 +84,27 @@ say(`second start from the image in ${(started / 1000).toFixed(2)} s; smoke test
 
 // 3. The distribution.
 await mkdir(outDir, { recursive: true });
-await writeFile(join(outDir, 'fixpt.wasm'), bytes);
-await writeFile(join(outDir, 'front-end.img'), image);
+// Each file with a gzip copy, which a page decompresses where the server
+// sends the file uncompressed, and a Brotli copy, for a server that
+// sends it in place of the file (`docs/web.md`, "Serving it"). Brotli at
+// its best takes a minute or so.
+t = performance.now();
+const brotli = (b) => promisify(brotliCompress)(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_LGWIN]: 24, [constants.BROTLI_PARAM_SIZE_HINT]: b.length } });
+const sizes = {};
+await Promise.all([['fixpt.wasm', bytes], ['front-end.img', image]].map(async ([name, b]) => {
+  const gz = gzipSync(b, { level: 9 });
+  const br = await brotli(b);
+  await writeFile(join(outDir, name), b);
+  await writeFile(join(outDir, `${name}.gz`), gz);
+  await writeFile(join(outDir, `${name}.br`), br);
+  sizes[name] = `${(b.length / 2 ** 20).toFixed(1)} MB (${(gz.length / 2 ** 20).toFixed(1)} gzipped, ${(br.length / 2 ** 20).toFixed(1)} with Brotli)`;
+}));
+say(`compressed in ${((performance.now() - t) / 1000).toFixed(0)} s`);
 const manifest = {
   wasm: 'fixpt.wasm',
+  wasmGz: 'fixpt.wasm.gz',
   wasmBytes: bytes.length,
-  images: [{ url: 'front-end.img', path: imagePath, bytes: image.length }],
+  images: [{ url: 'front-end.img', gz: 'front-end.img.gz', path: imagePath, bytes: image.length }],
   machines: ['fx-cells-wasmjit', 'fx-cells-rsinterp', 'rs-scheme-vm', 'fx-ast-eval'],
   made: new Date().toISOString(),
 };
@@ -76,4 +112,4 @@ await writeFile(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2)
 for (const f of ['wasi.js', 'fixpt-core.js', 'fixpt-worker.js', 'fixpt.js', 'fx-repl.js', 'index.html']) {
   await copyFile(join(here, f), join(outDir, f)).catch((e) => say(`not copied: ${f} (${e.code})`));
 }
-say(`wrote ${outDir}: fixpt.wasm ${(bytes.length / 2 ** 20).toFixed(1)} MB (${(gzipSync(bytes).length / 2 ** 20).toFixed(1)} MB gzipped), front-end.img ${(image.length / 2 ** 20).toFixed(1)} MB (${(gzipSync(image).length / 2 ** 20).toFixed(1)} MB gzipped)`);
+say(`wrote ${outDir}: fixpt.wasm ${sizes['fixpt.wasm']}, front-end.img ${sizes['front-end.img']}`);

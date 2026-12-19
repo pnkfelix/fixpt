@@ -4723,3 +4723,13 @@ Entries queued behind are not run. In Chromium a loop stopped within
 41–74 ms and the definitions stayed. Without isolation, Stop restarts as
 before. A `steps` option (`<fx-repl steps="none">`) sets the step limit
 (`docs/web.md`, "Stopping a form").
+
+2026-12-19: a smaller download. `web/build.mjs` strips the module's
+custom sections (1.4 MB of function names) and writes a gzip and a
+Brotli copy of the module and the image. The worker asks with a HEAD
+whether the server compresses a file. If not, it fetches the `.gz` copy
+and decompresses it in the page: a server that compresses nothing sends
+7.6 MB rather than 56. A server that sends the `.br` copies sends 4.5 MB,
+where gzip on the fly sent about 7.6. A repeat visit reads the image
+from IndexedDB without fetching it. All three kinds of server tested in
+Chromium (`docs/web.md`, "Serving it").
