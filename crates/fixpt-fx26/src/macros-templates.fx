@@ -432,7 +432,15 @@
           (string-append ";; " (car ts) "\n(define-generative (" n
                          (if (exports? f) " (h type) (a type) (b type)" " (h type)")
                          ") datum #:seal up-" n " #:unseal down-" n ")\n"
-                         (lib-families-said (cdr ts)))))))
+                         (descs-said (car ts) n) (lib-families-said (cdr ts)))))))
+;; A list of descriptions is a description (`macros-elaborate.fx`'s `desc-parts`).
+(define descs-said (->* (string string) string)
+  (lambda (t n)
+    (if (string=? t "(mu (oneof () (type . #0)))")
+        (string-append "(define* " n "-desc (poly ((h type)) (subr pure ((" n " h)) (m-desc h)))\n"
+                       "  (plambda ((h type)) (lambda (v) ((proj up-m-desc h) ((proj down-" n
+                       " h) v)))))\n")
+        "")))
 (define family-sty (->* (string families) sty)
   (lambda (x fs)
     (if (string=? x (extract (car fs) 1)) (extract (car fs) 2) (family-sty x (cdr fs)))))

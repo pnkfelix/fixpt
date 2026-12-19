@@ -431,6 +431,10 @@ pub(crate) struct Entry {
     pub(crate) said: Said,
 }
 
+/// The family of lists of descriptions, by its text: a description written
+/// with parts is one, made a description (`m-famK-desc`).
+pub(crate) const DESCS: &str = "(mu (oneof () (type . #0)))";
+
 /// The types each world-indexed kind of syntax is, sealed, over what the
 /// expansion is made of: its name, how many worlds it takes, and what it is.
 pub(crate) const SORTS: [(&str, usize, &str); 7] = [
@@ -610,6 +614,10 @@ fn families_part(entries: &[Entry], families: &[(String, STy)], fam: &dyn Fn(&st
         let ws = if exports(f) { " (h type) (a type) (b type)" } else { " (h type)" };
         let n = fam(t);
         out.push_str(&format!(";; {t}\n(define-generative ({n}{ws}) datum #:seal up-{n} #:unseal down-{n})\n"));
+        // A list of descriptions is a description (`elaborate`'s `desc_parts`).
+        if *t == DESCS {
+            out.push_str(&format!("(define* {n}-desc (poly ((h type)) (subr pure (({n} h)) (m-desc h)))\n  (plambda ((h type)) (lambda (v) ((proj up-m-desc h) ((proj down-{n} h) v)))))\n"));
+        }
     }
     let mut defs = Vec::new();
     let mut not = Vec::new();

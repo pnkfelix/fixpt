@@ -329,3 +329,50 @@ fn a_macro_use_elaborated_checks_and_runs() {
     }
 }
 
+
+/// A description written with parts (step 2e): a list of descriptions,
+/// the library's family of them made one (`m-famK-desc`), a `t ...` a loop
+/// over the group. `as-tuple`'s `(tupleof t ...)` checks with both
+/// checkers and runs to what the transcriber makes. `define-data` places
+/// its fields' descriptions under the use's own binder of a type, as
+/// Herman places a description part whatever its scope: moved
+/// (`m-desc-moved`), a label written where a `sumof`'s item has it.
+#[test]
+fn a_description_with_parts_elaborated_checks_and_runs() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let elaborated = |s: &mut Fx26Session, file: &str, m: &str| -> String {
+        let text = std::fs::read_to_string(format!("{}/tests/programs/macros/{file}", env!("CARGO_MANIFEST_DIR"))).expect("reads");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        let at = format!("elaborated: `{m}`: ");
+        said.into_iter().find_map(|x| x.strip_prefix(at.as_str()).map(str::to_string)).expect("said")
+    };
+    let tuple = elaborated(&mut s, "ellipsis-type.fx", "as-tuple");
+    let clause = &tuple[tuple.find("(define* m-clause").expect("a clause")..];
+    let at = clause.find("(m-fam").expect("a family");
+    let fam: String = clause[at + 1..].chars().take_while(|c| *c != ' ').collect();
+    assert!(tuple.contains(&format!("(proj {fam}-desc w0)")), "{tuple}");
+    let program = format!("{lib}{tuple}");
+    match compare::both_checkers(&mut s, &program) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("does not check: {other:?}\n{tuple}"),
+    }
+    let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit) ((proj up-m-code unit) '(tuple 1 #t)) ((proj up-{fam} unit) '(int bool))))\n");
+    assert_eq!(s.run_program(&used).expect("runs"), Ok("(the (tupleof int bool) (tuple 1 #t))".to_string()));
+    let data = elaborated(&mut s, "define-data.fx", "define-data");
+    assert!(data.contains("(proj m-desc-moved w0 w1)") && data.contains("((proj m-free-desc w0) t)"), "{data}");
+    let program = format!("{lib}{data}");
+    match compare::both_checkers(&mut s, &program) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("does not check: {other:?}\n{data}"),
+    }
+    // A session of its own: the library's generatives are defined anew.
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let used = format!("{program}((proj down-m-form unit bool) ((proj m-clause unit bool) ((proj up-m-dbinder unit bool) 'shape) ((proj up-m-own0 unit) '((#:circle int) (#:none)))))\n");
+    assert_eq!(s.run_program(&used).expect("runs"), Ok("(define-type shape (sumof (#:circle (payload int)) (#:none (payload))))".to_string()));
+}

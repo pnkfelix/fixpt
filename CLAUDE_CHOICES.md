@@ -1621,3 +1621,18 @@ Decided without asking:
     form that defines it** (`(define-syntax m …` or a `define-syntax-rec`
     naming it); before, any top-level form mentioning the name, so errors
     at uses elsewhere were charged to the definition.
+262. **A description written with parts is a list of descriptions**, a
+    member of the kernel library's family of them, `(mu (oneof () (type .
+    #0)))`, made a description by `m-famK-desc` (written beside that
+    family, in both front ends): its words written, its parts given, its
+    ellipses loops. A part under a description form that binds or names
+    values is not elaborated yet (its parts would not all be of one
+    world); a label part only where a `sumof`'s or `productof`'s item has
+    it.
+263. **A description part where one of another world is wanted is moved,
+    `m-desc-moved`, as Herman places a description part whatever its
+    scope** (`placed`'s `(Type, Type)`): the one checker gives Herman's
+    verdicts, and FX-26's checker resolves the description's names where
+    the expansion has it. The move is deferred (`Term::Moved`, `t-moved`)
+    and a description proposes no world; a world left open at a move is
+    settled, after all else, to its other side's, so a list is moved once.

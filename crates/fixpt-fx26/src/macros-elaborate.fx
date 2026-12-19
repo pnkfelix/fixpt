@@ -27,8 +27,8 @@
         own-restored! lib-subs uses-not (type entry))
 (define kernel-worlds (with templates-module kernel-worlds))
 (import terms-module fresh! var? world-found unify! unify-all! type-world ty-of sort-ty? lib-ty
-        type-worlds t-var t-quote t-app t-fresh t-loop t-case t-cast el-binds el-count el-open
-        rendered str-in? el-result-lib el-eff bound-to (type ty term terms strs))
+        type-worlds t-var t-quote t-app t-fresh t-loop t-case t-cast t-moved settled! el-binds
+        el-count el-open rendered str-in? el-result-lib el-eff bound-to (type ty term terms strs))
 
 ;; The parser's check of macro `n`'s templates (`macros-templates.fx`'s), each of its clauses
 ;; waiting first said elaborated.
@@ -129,6 +129,10 @@
 (define el-groups (ref scopes rs) (new nil))
 (define el-loops (ref int rs) (new 0))
 (define el-depth (ref int rs) (new 0))
+;; Whether the description written is a `sumof`'s or `productof`'s item, `(label type)`; and the
+;; label part placed there, its first.
+(define el-in-sum (ref bool rs) (new #f))
+(define el-label (ref strs rs) (new nil))
 (define no! (->* (string) term)
   (lambda (why) (begin (if (el-ok?) (set el-why why) #u) (t-var ""))))
 (define param-of (->* (string (listof (tupleof string ty) acyclic)) (listof ty acyclic))
@@ -155,6 +159,8 @@
            (p (if (null? name) nil (param-of (car name) (get el-params)))))
       (cond ((not (el-ok?)) (t-var ""))
             ((and (not (null? name)) (string=? (car name) "...")) (no! "an ellipsis: not yet"))
+            ((and (not (null? p)) (= (extract (car p) 1) 2) (sort-ty? want "desc"))
+             (label-desc (car name) want))
             ((not (null? p)) (param (car name) (car p) want))
             ((and (not (null? name)) (group-var? (car name) (get el-groups)))
              (no! (string-append "`" (car name) "`, a part of a list by ellipsis, placed under "
@@ -235,21 +241,82 @@
         ((sort-ty? want "form") (form s ws))
         ((and (sort-ty? want "desc") (not (null? (head-name s))) (el-macro? (car (head-name s))))
          (use-applied (car (head-name s)) "desc" (car (cdr (split s))) want))
+        ((and (sort-ty? want "desc") (not (syn-symbol? s)) (or (has-dots? s) (mentions-param? s)))
+         (desc-parts s (car ws)))
         ;; Written as it is, an ellipsis in it is the transcriber's.
-        ((and (sort-ty? want "desc") (has-dots? s))
-         (no! "an ellipsis in a part written as it is: not yet"))
         ((and (= k 2) (has-dots? s)) (no! "an ellipsis in a part written as it is: not yet"))
-        ((sort-ty? want "desc")
-         (cond ((syn-symbol? s)
-                (t-app "m-free-desc" (list (car ws)) (list (t-quote (show-syn s)))))
-               ((mentions-param? s) (no! "a description with parts: not yet"))
-               (else (t-app "m-free-desc" (list (car ws)) (list (t-quote (show-syn s)))))))
+        ((sort-ty? want "desc") (t-app "m-free-desc" (list (car ws)) (list (t-quote (show-syn s)))))
         ((sort-ty? want "dbinder") (no! "a template's own description binder: not yet"))
         ((sort-ty? want "binder") (no! "a template's own binder not a name: not yet"))
         ((= k 0) (no! (string-append "a part of sort `" h "` written: not yet")))
         ((= k 1) (family-member s h ws))
         ((= k 2) (t-quote (show-syn s)))
         (else (no! (string-append "a part of type `" h "`: not yet")))))))
+;; A label part, where a description is wanted: where a `sumof`'s or `productof`'s item has it,
+;; written as it is.
+(define label-desc (->* (string ty) term)
+  (lambda (n want)
+    (if (and (not (null? (get el-label))) (string=? n (car (get el-label))))
+        (begin (set el-label nil)
+               (t-app "m-free-desc" (list (car (extract want 3))) (list (t-var n))))
+        (no! (string-append "`" n "`, a part not a description, where a description is wanted: "
+                            "not yet")))))
+;; A description `s` the template writes, of world `w`, with parts or an ellipsis (step 2e): a
+;; member of the library's family of lists of descriptions, made one (`elaborate.rs`'s
+;; `desc_parts`). A form that binds, or names values, around a part is not yet.
+(define desc-parts (->* (syn string) term)
+  (lambda (s w)
+    (tagcase s
+      (lst (items d a b x) (desc-items s items w))
+      (else y (no! "a dotted description with parts: not yet")))))
+(define desc-binds
+  (list "poly" "dlambda" "mu" "dletrec" "moduleof" "select" "globals" "restrict" "load-moduleof"
+        "load-input-moduleof" "requires" "ensures"))
+(define descs-key "(mu (oneof () (type . #0)))")
+(define desc-items (->* (syn syns-a string) term)
+  (lambda (s items w)
+    (let ((h (if (and (syn-symbol? (car items)) (not (mentions-param? (car items))))
+                 (list (symbol->string (syn-symbol (car items))))
+                 nil)))
+      (cond
+        ((and (not (null? h)) (str-in? (car h) desc-binds))
+         (no! (string-append "`" (car h) "`, a description that binds or names values, around a "
+                             "part: not yet")))
+        ((str-in? ":" (item-names items))
+         (no! "a procedure type's parameter named, `(x : T)`, around a part: not yet"))
+        (else (desc-made s items w h))))))
+(define item-names (->* (syns-a) strs)
+  (lambda (items)
+    (cond ((null? items) nil)
+          ((syn-symbol? (car items))
+           (cons (symbol->string (syn-symbol (car items))) (item-names (cdr items))))
+          (else (item-names (cdr items))))))
+(define desc-made (->* (syn syns-a string strs) term)
+  (lambda (s items w h)
+    (let ((labelled (get el-in-sum)) (outer (get el-label)))
+      (begin
+        (set el-in-sum (and (not (null? h)) (or (string=? (car h) "sumof")
+                                                 (string=? (car h) "productof"))))
+        (set el-label (if (and labelled (= (len items) 2) (label-part? (car items)))
+                          (list (symbol->string (syn-symbol (car items))))
+                          nil))
+        ;; Of a world of its own, its parts' (each moved to the first's).
+        (let* ((v (fresh!)) (made (family-member s descs-key (list v))))
+          (begin
+            (set el-in-sum labelled)
+            (set el-label outer)
+            (desc-moved (t-app (string-append (fam-name descs-key) "-desc") (list v) (list made))
+                        v w)))))))
+;; Description `t` of world `have`, where one of `want` is wanted: moved (`m-desc-moved`) if the
+;; worlds proposed are not one, as Herman places a description part whatever its scope. A
+;; description proposes no world.
+(define desc-moved (->* (term string string) term)
+  (lambda (t have want) (t-moved have want t)))
+(define label-part? (->* (syn) bool)
+  (lambda (x)
+    (and (syn-symbol? x)
+         (let ((p (param-of (symbol->string (syn-symbol x)) (get el-params))))
+           (and (not (null? p)) (= (extract (car p) 1) 2))))))
 ;; Pattern variable `n`, of type `t`, where a `want` is wanted.
 (define param (->* (string ty ty) term)
   (lambda (n t want)
@@ -267,6 +334,8 @@
         ((and (sort-ty? t "code") (sort-ty? want "lambda-code"))
          (let ((c (weakened (t-var n) (car ws) (car vs))))
            (t-app "m-as-lambda" vs (list c))))
+        ;; A description part, placed whatever its scope.
+        ((and (sort-ty? t "desc") (sort-ty? want "desc")) (desc-moved (t-var n) (car ws) (car vs)))
         ;; A family's value where one that includes it is wanted: coerced.
         ((and (= (extract t 1) 1) (= (extract want 1) 1)
               (not (string=? (extract t 2) (extract want 2)))
@@ -810,7 +879,8 @@
         ((not (el-ok?)) (string-append "not elaborated: " (get el-why)))
         ((not (string=? (get el-not-yet) "")) (string-append "not elaborated: " (get el-not-yet)))
         (else
-          (let* ((rlib (begin (set el-result-lib (lib-ty result)) (get el-result-lib)))
+          (let* ((u (settled! (extract r 2)))
+                 (rlib (begin (set el-result-lib (lib-ty result)) (get el-result-lib)))
                  ;; A clause with loops reads them, and may not end, as the checker sees it.
                  (u (set el-eff (if (null? (get el-own)) "(maxeff (read @globals) spin)"
                                     "(maxeff (read @globals) gensym spin)")))

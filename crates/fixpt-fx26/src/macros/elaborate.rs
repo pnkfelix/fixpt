@@ -86,6 +86,9 @@ enum Term {
     /// has world `at`, `v` has `end`, the world the group's binders end
     /// at, which `same` says is it; elsewhere the same world.
     Cast { ty: Ty, end: W, same: String, at: String, v: Box<Term> },
+    /// A description of the first world where one of the second is
+    /// wanted: itself if they are one as proposed, else `m-desc-moved`.
+    Moved(W, W, Box<Term>),
 }
 
 /// A group in scope: its parameter's name, its type, its elements'
@@ -182,6 +185,10 @@ pub(crate) fn shown(s: Syn, interner: &Interner) -> String {
 }
 
 /// The name heading list `s`, proper or dotted, if a name does.
+/// The words of descriptions that bind, or name values, in what they hold
+/// (`Checker::desc`, `desc_subr`): no part is placed under one yet.
+const BINDS: [&str; 12] = ["poly", "dlambda", "mu", "dletrec", "moduleof", "select", "globals", "restrict", "load-moduleof", "load-input-moduleof", "requires", "ensures"];
+
 fn head_sym(s: Syn) -> Option<fixpt_read::Sym> {
     s.split().and_then(|(h, _)| h.sym())
 }
@@ -248,6 +255,10 @@ struct Elab<'a, 'i> {
     eff: String,
     /// How many loops are around what is elaborated.
     depth: usize,
+    /// Whether the description written is a `sumof`'s or `productof`'s
+    /// item, `(label type)`; and the label part placed there, its first.
+    in_sum: bool,
+    label: Option<String>,
 }
 
 impl Elab<'_, '_> {
@@ -314,6 +325,17 @@ impl Elab<'_, '_> {
             if name == "..." {
                 return Err("an ellipsis: not yet".into());
             }
+            // A label part, where a description is wanted: where a
+            // `sumof`'s or `productof`'s item has it, written as it is.
+            if let (Some(Ty::Datum), Ty::Sort(h, ws)) = (self.params.get(&name), want)
+                && h == "desc"
+            {
+                if self.label.as_deref() != Some(name.as_str()) {
+                    return Err(format!("`{name}`, a part not a description, where a description is wanted: not yet"));
+                }
+                self.label = None;
+                return Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Var(name)]));
+            }
             if let Some(t) = self.params.get(&name).cloned() {
                 return Ok(self.param(&name, &t, want));
             }
@@ -349,15 +371,11 @@ impl Elab<'_, '_> {
                 let (_, operands) = s.split().expect("a list");
                 self.apply_first(&is, operands, want, &format!("a use of `{m}`"))
             }
+            Ty::Sort(h, ws) if h == "desc" && !matches!(s.shape(), Shape::Symbol(_)) && (self.has_dots(s) || self.mentions_param(s)) => self.desc_parts(s, &ws[0]),
             // Written as it is, an ellipsis in it is the transcriber's: a
             // repetition of nothing the pattern repeats, or of a part.
-            Ty::Sort(h, _) if h == "desc" && self.has_dots(s) => Err("an ellipsis in a part written as it is: not yet".into()),
             Ty::Datum if self.has_dots(s) => Err("an ellipsis in a part written as it is: not yet".into()),
-            Ty::Sort(h, ws) if h == "desc" => match s.shape() {
-                Shape::Symbol(_) => Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(shown(s, self.interner))])),
-                _ if self.mentions_param(s) => Err("a description with parts: not yet".into()),
-                _ => Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(shown(s, self.interner))])),
-            },
+            Ty::Sort(h, ws) if h == "desc" => Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(shown(s, self.interner))])),
             Ty::Sort(h, _) if h == "dbinder" => Err("a template's own description binder: not yet".into()),
             Ty::Sort(h, _) if h == "binder" => Err("a template's own binder not a name: not yet".into()),
             Ty::Sort(h, _) => Err(format!("a part of sort `{h}` written: not yet")),
@@ -365,6 +383,53 @@ impl Elab<'_, '_> {
             Ty::Datum => Ok(Term::Quote(shown(s, self.interner))),
             Ty::Other(t) => Err(format!("a part of type `{t}`: not yet")),
         }
+    }
+
+    /// A description `s` the template writes, of world `w`, with parts or
+    /// an ellipsis (step 2e): a list of descriptions, a member of the
+    /// library's family of them (`worlds::DESCS`), made one (`m-famK-desc`):
+    /// each word one written, each part one a use gives, a `T ...` a loop.
+    /// Its parts all of `w`: so a form that binds, or names values, around
+    /// a part is not yet (`poly`, `dlambda`, `mu`, `dletrec`, `moduleof`,
+    /// `select`, `globals`, a procedure type's `(x : T)` or clauses), nor is
+    /// a part not a description, but a label as a `sumof`'s or
+    /// `productof`'s item has it.
+    fn desc_parts(&mut self, s: Syn, w: &W) -> Result<Term, String> {
+        let Some(items) = s.list() else {
+            return Err("a dotted description with parts: not yet".into());
+        };
+        let given = |e: &Self, n: fixpt_read::Sym| {
+            let n = e.interner.name(n);
+            e.params.contains_key(n) || e.groups.iter().any(|g| g.vars.iter().any(|v| v == n))
+        };
+        let head = items.first().and_then(|h| h.sym()).filter(|h| !given(self, *h)).map(|h| self.interner.name(h).to_string());
+        if let Some(h) = head.as_deref().filter(|h| BINDS.contains(h)) {
+            return Err(format!("`{h}`, a description that binds or names values, around a part: not yet"));
+        }
+        if items.iter().any(|i| i.sym().is_some_and(|n| self.interner.name(n) == ":")) {
+            return Err("a procedure type's parameter named, `(x : T)`, around a part: not yet".into());
+        }
+        let f = worlds::DESCS.to_string();
+        let labelled = std::mem::replace(&mut self.in_sum, matches!(head.as_deref(), Some("sumof" | "productof")));
+        let outer = self.label.take();
+        if labelled && items.len() == 2 {
+            self.label = items[0].sym().map(|n| self.interner.name(n).to_string()).filter(|n| matches!(self.params.get(n), Some(Ty::Datum)));
+        }
+        // Of a world of its own, its parts' (each moved to the first's).
+        let v = self.fresh();
+        let made = self.member(s, &f, std::slice::from_ref(&v));
+        (self.in_sum, self.label) = (labelled, outer);
+        let t = Term::App(format!("{}-desc", (self.lib.fam)(&f)), vec![v.clone()], vec![made?]);
+        Ok(self.desc_moved(t, &v, w))
+    }
+
+    /// Description `t` of world `have`, where one of `want` is wanted:
+    /// moved (`m-desc-moved`) if the worlds proposed are not one, as Herman
+    /// places a description part whatever its scope (`Aligner::placed`),
+    /// its names resolved where the expansion has it, by FX-26's checker.
+    /// A description proposes no world.
+    fn desc_moved(&mut self, t: Term, have: &W, want: &W) -> Term {
+        Term::Moved(have.clone(), want.clone(), Box::new(t))
     }
 
     /// Own binder `name` bound, where a binder from `ws[0]` to `ws[1]` is
@@ -445,6 +510,8 @@ impl Elab<'_, '_> {
                 let c = self.weakened(Term::Var(name.into()), &ws[0], &vs[0]);
                 Term::App("m-as-lambda".into(), vs.clone(), vec![c])
             }
+            // A description part, placed whatever its scope.
+            (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "desc" && k == "desc") => self.desc_moved(Term::Var(name.into()), &ws[0], &vs[0]),
             // A family's value where one that includes it is wanted: coerced.
             (Ty::Fam(f, ws), Ty::Fam(g, vs)) if f != g && self.lib.subs.iter().any(|(a, b)| a == f && b == g) => {
                 let (ws, vs) = (ws.clone(), vs.clone());
@@ -854,6 +921,28 @@ impl Elab<'_, '_> {
         self.lib_ty(t)
     }
 
+    /// Each world left open where `t` moves a description (outermost
+    /// first), proposed: the world on the move's other side. After all
+    /// else is proposed, a description proposes only what nothing else has.
+    fn settle(&mut self, t: &Term) {
+        match t {
+            Term::Var(_) | Term::Quote(_) => {}
+            Term::Moved(have, want, inner) => {
+                if matches!(self.find(have), W::Var(_)) || matches!(self.find(want), W::Var(_)) {
+                    self.unify(have, want);
+                }
+                self.settle(inner);
+            }
+            Term::Fresh(_, _, _, inner) | Term::Cast { v: inner, .. } => self.settle(inner),
+            Term::Loop { group, body, .. } => {
+                self.settle(body);
+                self.settle(group);
+            }
+            Term::Case { arms, .. } => arms.iter().for_each(|(_, _, b)| self.settle(b)),
+            Term::App(_, _, args) => args.iter().for_each(|a| self.settle(a)),
+        }
+    }
+
     /// Term `t` written, its worlds as proposed; each world left open onto
     /// `open`, a world of the clause's type's own.
     fn render(&self, t: &Term, open: &mut Vec<String>) -> String {
@@ -903,6 +992,14 @@ impl Elab<'_, '_> {
                 let sames: Vec<String> = to.iter().map(|w| if w == at { same.clone() } else { format!("((proj m-refl {w}))") }).collect();
                 format!("((proj {}-cast {} {}) {} {v})", (self.lib.fam)(f), from.join(" "), to.join(" "), sames.join(" "))
             }
+            Term::Moved(have, want, t) => {
+                let (h, w) = (self.type_world(have), self.type_world(want));
+                if h == w {
+                    return self.render(t, open);
+                }
+                let (h, w) = (self.world_open(have, open), self.world_open(want, open));
+                format!("((proj m-desc-moved {h} {w}) {})", self.render(t, open))
+            }
             Term::App(c, ws, args) => {
                 let ws: Vec<String> = ws.iter().map(|w| self.type_world(w)).collect();
                 for w in &ws {
@@ -937,7 +1034,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     let mut own_names = Vec::new();
     let (e, term, order, result) = loop {
         let finding = own_names.is_empty();
-        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0 };
+        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None };
         let mut order = Vec::new();
         for (n, t) in &said.params {
             let mut t = ty(t, &said.families);
@@ -986,6 +1083,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
         term = Term::Fresh(n.clone(), from.clone(), own.clone(), Box::new(term));
     }
     let mut e = e;
+    e.settle(&term);
     e.result_lib = e.lib_ty(&result);
     // A clause with loops reads them, and may not end, as the checker
     // sees it (each a recursion through an eliminator).

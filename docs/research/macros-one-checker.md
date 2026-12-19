@@ -570,3 +570,39 @@ end, which the expander refuses and the checker does not; `once-they-say`,
 `many`), none refused that Herman accepts, 113 not elaborated. Largest
 gaps now: ellipses in parts written as they are (17), a template's own
 description binders (9) and own binders not names (9).
+
+## Step 2e: descriptions written with parts
+
+The user's "Go ahead", 2026-12-19. A description a template writes with
+parts, or with an ellipsis, `(tupleof t ...)`, is a list of descriptions:
+a member of the library's family of them, `(mu (oneof () (type . #0)))`,
+made a description by `m-famK-desc`, which the library writes beside that
+family. Each word in it is a description written (`m-free-desc`), each
+part one a use gives, each nested list another such description, and a
+`t ...` a loop over the group, as in a family's list (step 2b). A label
+part is written where a `sumof`'s or `productof`'s item, `(label type)`,
+has it, and nowhere else yet.
+
+Not yet, each said: a part under a description form that binds, or names
+values (`poly`, `dlambda`, `mu`, `dletrec`, `moduleof`, `select`,
+`globals`, `restrict`, the `load-moduleof`s, a procedure type's
+`(x : T)` or its `requires` and `ensures`): its parts are all of the
+list's one world, which such a form would not keep.
+
+**A description part is placed whatever its scope**, as Herman's checker
+places it (`Aligner::placed`'s `(Type, Type)`, which compares no scopes):
+its names are resolved where the expansion puts it, by FX-26's checker.
+`define-data` places its fields' descriptions under the use's binder of
+the type, where its recursive variants name it. A description of one
+world where one of another is wanted is moved, `m-desc-moved`. A
+description proposes no world: the move is a term of its own, decided
+when the clause is written (itself if its worlds are one as proposed),
+and a world left open at a move is, after all else, proposed the world
+on its other side. Before, a description's world proposed by
+unification fixed `letrec`'s world after its binders to the one before
+them, and its `lambda`'s parameters were refused.
+
+**Measured**: 200 agree (187 before), the same 16 that Herman refuses and
+FX-26 accepts, none refused that Herman accepts, 100 not elaborated.
+Largest gaps now: a template's own binders not names (12) and own
+description binders (10), both `define-data`'s among them.

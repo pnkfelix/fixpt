@@ -110,8 +110,30 @@
   ;; value cast (`Term::Cast`).
   (t-loop string string ty ty string term term)
   (t-case ty ty string (listof (tupleof string strs term) acyclic))
-  (t-cast ty string string string term))
+  (t-cast ty string string string term)
+  ;; A description of the first world where one of the second is wanted (`Term::Moved`).
+  (t-moved string string term))
 (define-type terms (listof term acyclic))
+;; Each world left open where `t` moves a description (outermost first), proposed: the world on
+;; the move's other side (`elaborate.rs`'s `settle`).
+(define settled! (->* (term) unit)
+  (lambda (t)
+    (tagcase t
+      (t-moved (have want inner)
+        (begin
+          (if (or (var? (world-found have)) (var? (world-found want))) (unify! have want) #u)
+          (settled! inner)))
+      (t-fresh (n from own inner) (settled! inner))
+      (t-cast (t end same at v) (settled! v))
+      (t-loop (name at scrut built start group body) (begin (settled! body) (settled! group)))
+      (t-case (t built scrut arms) (settled-arms! arms))
+      (t-app (c ws args) (settled-each! args))
+      (else y #u))))
+(define settled-arms! (->* ((listof (tupleof string strs term) acyclic)) unit)
+  (lambda (as)
+    (if (null? as) #u (begin (settled! (extract (car as) 3)) (settled-arms! (cdr as))))))
+(define settled-each! (->* (terms) unit)
+  (lambda (ts) (if (null? ts) #u (begin (settled! (car ts)) (settled-each! (cdr ts))))))
 ;; Term `t` written, its worlds as proposed; each left open onto `el-open`.
 (define el-open (ref strs rs) (new nil))
 (define rendered (->* (term) string)
@@ -140,6 +162,11 @@
         (let* ((x (rendered v)) (to (worlds-open (extract t 3))) (e (world-open end)))
           (string-append "((proj " (fam-name (extract t 2)) "-cast " (spaced (cast-from to at e))
                          " " (spaced to) ") " (spaced (cast-sames to at same)) " " x ")")))
+      (t-moved (have want t)
+        (if (string=? (type-world have) (type-world want))
+            (rendered t)
+            (let* ((h (world-open have)) (w (world-open want)))
+              (string-append "((proj m-desc-moved " h " " w ") " (rendered t) ")"))))
       (t-app (c ws args)
         (let* ((tw (type-worlds ws))
                (u (opened! tw))

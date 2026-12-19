@@ -12,6 +12,11 @@
 ;; A description the template writes, of no part: a description of any world.
 (define* m-free-desc (poly ((w type)) (subr pure (datum) (m-desc w)))
   (plambda ((w type)) (lambda (d) ((proj up-m-desc w) d))))
+;; A description where one of another world is wanted: Herman places a description part whatever
+;; its scope (`placed`'s `(Type, Type)`), its names resolved where the expansion has it, by FX-26's
+;; checker.
+(define* m-desc-moved (poly ((a type) (b type)) (subr pure ((m-desc a)) (m-desc b)))
+  (plambda ((a type) (b type)) (lambda (d) ((proj up-m-desc b) ((proj down-m-desc a) d)))))
 ;; A `lambda` the template writes, or an expression part, where a form takes a `lambda`: the
 ;; elaborator's word that it is one, or Herman's, that a use's is checked where it is.
 (define* m-as-lambda (poly ((w type)) (subr pure ((m-code w)) (m-lambda-code w)))
