@@ -12403,14 +12403,16 @@ page: the primitives". Four groups:
 3. **The page as a process**: a worker has no DOM, so what a program
    shows is a message to the page, and what the page sees comes back to
    its mailbox, as processes' messages do. The protocol above that is
-   to design with Heist.
+   drafted (2026-12-20): numbered nodes, batched by frame; a grid and a
+   hidden text input as surfaces; what to prevent said when listening;
+   the clipboard's text kept on the page ahead of a copy.
 4. **Waiting for the page** without blocking: a spawned task that waits
    is captured already, so the entry returns and an event is a later
    entry that wakes it. New: the event export, a refusal for the first
    task waiting on the page, and an entry that returns at a time slice's
    end with more to run.
 
-To settle first: the protocol (3), with Heist; what an environment as a
+To settle first: the protocol (3), drafted, to try; what an environment as a
 value holds and costs (1); one form for edits and places (2). Then:
 events and returning before done (4), the services by edit and from
 FX-26 (2), the page as a process (3), `<fx-snippet>`, environments as

@@ -459,10 +459,125 @@ process may hold: transmissible types").
 
 So the page is a process. A program sends it messages, and receives
 the page's events in its mailbox, with `receive` and `pselect` as for
-any other process's. What a message says is a protocol of its own
-above that: drawing to a DOM node the page names, or to a grid of
-characters, as a terminal editor would need; the clipboard; storage.
-That protocol is the part to design with a user, Heist first.
+any other process's. What the messages say is the protocol below,
+drafted from how applications in a page, and code editors there, are
+built. It is a draft, to be tried by building on it.
+
+#### What a worker cannot do, which shapes it
+
+- **It cannot wait for an answer from the page.** A message to the page
+  is answered, if at all, by a later message. So nothing the program
+  draws may need an answer before it goes on: it names what it makes.
+- **It cannot decide during an event.** A browser asks, while it
+  dispatches a key or a paste, whether its own action is to be
+  prevented (`preventDefault`), and that answer must come before the
+  handler returns, on the page's thread. The worker has not seen the
+  event yet. So which events are prevented is said beforehand, when the
+  program listens.
+- **It cannot measure.** Where a line wraps, how wide a character is,
+  how tall a node is: only the page's layout knows. Sizes come to the
+  program as events (a surface's rows and columns, after a resize), or
+  as the answer to a question it asked.
+- **Some actions need the user's gesture, at once.** Writing to the
+  clipboard, and going full screen, are allowed only during the event
+  that a person made. An answer from the worker comes too late. So the
+  page acts from what the program told it beforehand (the text that a
+  copy takes, below).
+
+#### The program draws by naming what it makes
+
+The page holds a tree of nodes for the program, under one root that the
+page gives it: the element of `<fx-snippet>`, or of an application's
+element, in a shadow root, so that its styles stay its own. The program
+changes the tree by messages, each naming nodes by numbers the program
+chose, so that no message waits for an answer:
+
+| message | does |
+|---|---|
+| `(make id tag)` | an element, not yet in the tree |
+| `(text id string)` | a text node |
+| `(set id attribute value)`, `(unset id attribute)` | an attribute |
+| `(style id property value)` | one CSS property |
+| `(class id name on?)` | a class added or taken off |
+| `(put id parent before)` | into `parent`, before node `before` (or at the end) |
+| `(drop id)` | out of the tree, and forgotten, with what is in it |
+| `(sheet css)` | a style sheet, for the root's shadow |
+| `(focus id)`, `(scroll id x y)` | as their names say |
+
+The page applies them in order, and a batch at once: the program sends a
+batch, and the page applies it at its next frame
+(`requestAnimationFrame`), so that a key that changes fifty nodes draws
+once. Not offered, for safety: `innerHTML`, `<script>`, attributes
+`on…`, and URLs other than `https:`, `data:` images and the page's own.
+The page refuses what is not allowed, and says so as an event.
+
+The DOM is the way for most things. For an editor of the Emacs lineage,
+which thinks in rows and columns, two surfaces of the page's own are
+cheaper than a node for each character:
+- **A grid**: `(grid id rows cols)`, then `(cells id row col string
+  face)` to write a run of cells, and `(faces id …)` to name the styles
+  that a face is. The page draws it with a span for each run of a face,
+  or on a canvas, and tells the program its rows and columns when it is
+  resized.
+- **A text input**: `(input id)`, a hidden `textarea` that holds the
+  keyboard's focus, as the editors in pages do. Typing, input methods
+  (composition, for languages typed in several keys), dictation and the
+  screen reader's view of the text all go through it; the program draws
+  the text itself, and is told what was typed.
+
+#### The page tells the program what happened
+
+A program listens: `(listen id kind prevent)`, for events of `kind` on
+node `id`. `prevent` says beforehand which of them the page prevents:
+none, all, or, for keys, those that match a list (so that the program's
+`C-x` is the program's, while the browser keeps its own keys; it never
+gets `C-w` or `C-t`, which close and open tabs, whatever the page says).
+
+What comes back is data, never a node or a function of the page:
+
+| event | holds |
+|---|---|
+| `key-down`, `key-up` | node; `key` and `code`; shift, control, alt, meta; repeated? |
+| `typed` | node; the text the input took, and where (`beforeinput`'s kind) |
+| `composing` | node; the text so far of a composition, ended? |
+| `pointer` | node; down, up or moved; x and y in the node; buttons; modifiers |
+| `wheel` | node; dx and dy |
+| `resized` | node; width and height; a grid's rows and columns |
+| `focus` | node; got or lost |
+| `paste` | node; the text pasted |
+| `answer` | the number of a question; its answer |
+| `refused` | a message the page would not apply, and why |
+
+Events that come fast are joined while the program is busy: of moves of
+the pointer, of wheel turns and of resizes, the page keeps the last (or
+the sum) until the program has taken the ones before, which it says by
+an acknowledgement. Keys, typing and pastes are never joined or dropped.
+
+#### Questions, the clipboard, timers and storage
+
+- **Questions**: `(ask n what)`, where `what` is a node's box, a text's
+  width in a node's font, or the selection; the answer comes as
+  `(answer n …)`.
+- **The clipboard**: `(copy-text string)` tells the page what a copy
+  would take now, kept up to date as the program's selection changes,
+  so that the page's `copy` handler gives it at once, in the person's
+  gesture. Pasting needs nothing: the page sends `paste`. Writing to the
+  clipboard otherwise (`navigator.clipboard`) is the page's to refuse.
+- **Timers** need no page: the worker has its own. The scheduler's
+  timers (`pselect`'s deadlines) become a `setTimeout` in the worker,
+  whose firing is an entry into the module, as an event is.
+- **Storage** needs no page either: a worker has IndexedDB, as the
+  front end's image already uses. Its answers are entries too.
+
+#### In FX-26, and through the module
+
+In FX-26 this is a built-in module (`fx26:page.fx`, say) of two sum
+types, the messages and the events, both of types that may be sent,
+and of the process that is the page: sending to it, and an inbox it
+sends events to. Across the module's edge, a batch is encoded as JSON,
+as notes are now, until it is measured to matter; then in a binary form.
+The page's side is a small script beside `fixpt.js`, which keeps the
+numbered nodes, applies batches, and listens.
 
 ### 4. Waiting for the page
 
@@ -499,8 +614,8 @@ the entry returns. Nothing in the machines changes. What would be new:
 
 ### What to settle first
 
-1. The protocol of group 3, with a user: what Heist's editor draws,
-   and what it is told.
+1. The protocol of group 3: drafted above, to try by building a small
+   editor on it.
 2. What an environment as a value holds, and costs (group 1).
 3. Edits and places (group 2): one form for both the JavaScript API and
    FX-26's.
