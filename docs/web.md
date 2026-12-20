@@ -389,6 +389,127 @@ converts each one with `>>> 0`.
   does so only for `#[unsafe(no_mangle)]` on its three exports, which is
   how a cdylib names an export. It has no `unsafe` block.
 
+## Editors in a page: the primitives (design, 2026-12-20)
+
+Not built yet; `TODO.md` §365. The aim is primitives enough to build any
+editing experience in a page on: a snippet of code to change and run in
+a blog post, a notebook whose cells build on each other, or a whole
+editor written in FX-26, Heist's say. Which of those to build is for
+whoever builds it; the primitives are the same. `<fx-snippet>`, an
+editable block of code that runs in place, would be the first built on
+them, as the test that they are enough.
+
+There are four groups. Each says what exists, and what would be new.
+
+### 1. Sessions as values
+
+Today a module instance holds one session (`WEB` in `fixpt-web`), and a
+page has one per worker. Wanted: to make several, to say whether they
+share definitions or not, to give each a time limit, to stop one, and to
+drop one. A notebook is sessions in order, each starting from the one
+before; an editor's buffers are a session each; snippets on a page
+are either.
+
+Two ways, and both are wanted:
+- **A worker each**, for sessions that must be isolated. This works
+  now: a page can start several `Fixpt`s. Each costs its heap (the
+  front end's image is 43 MB) and half a second to start from the image.
+- **Environments as values in one session**, for sessions that share:
+  the global definitions so far, kept and started from again. The FX-26
+  checker can take its definitions and put them back already
+  (`k-defs-snapshot`, `k-defs-restore!`, which undo a form that fails);
+  the Rust checker and the run time's globals would need the same. What a snapshot holds, and what it costs, is the first
+  thing to find out.
+
+### 2. Language services, by text and place
+
+For a text and a place in it: its notes (errors, what the argument at
+the place must be, a value where it may run early), the type at the
+place, what could be completed there, where a name there is defined, and
+the form there run.
+
+What exists: the notes (`fixpt_fx26::typing`, `fixpt_web_notes`, 0.1–2
+ms an entry); `type-at`; the query engine (`fixpt_fx26::query`), whose
+`around CONTEXT` gives the local names in scope at a place, the start
+of completion. Each is in Rust, over the Rust checker.
+
+What would be new:
+- **Edits, not texts.** A service is told a change (where, what was
+  there, what is now) and keeps the text. Places are characters from
+  the start, as notes give them now (`char_span`), and a service says
+  how its earlier places moved.
+- **Checking from the first form changed.** A file is checked form by
+  form, in order, so an edit to one form needs that form and the ones
+  after it checked again, not the forms before. That matters for a
+  large buffer: Heist's editor, 360 KB in 15 files, takes 1.2 s to
+  check whole (`fixpt query`), too slow for each key.
+- **The same services from FX-26.** An editor written in FX-26 should
+  call them as procedures, not through the page: a built-in module over
+  primitives that reach the Rust services, as `type-at` is reached.
+
+### 3. The page, from FX-26: messages
+
+The module runs in a worker, which cannot touch the page: a script there
+has no DOM. So whatever an FX-26 program shows, it shows by sending a
+message to the page's thread, and whatever the page sees (a key, a
+click, a timer, a paste) comes back as a message. That is the shape of
+FX-26's processes already: mailboxes, and messages copied, of the types
+that may be sent (`docs/fx26.md`, "Processes and `par`", "What a
+process may hold: transmissible types").
+
+So the page is a process. A program sends it messages, and receives
+the page's events in its mailbox, with `receive` and `pselect` as for
+any other process's. What a message says is a protocol of its own
+above that: drawing to a DOM node the page names, or to a grid of
+characters, as a terminal editor would need; the clipboard; storage.
+That protocol is the part to design with a user, Heist first.
+
+### 4. Waiting for the page
+
+An editor is a loop that waits for the next event. On the web it may not
+block: a worker that blocks receives no messages. (The one way to
+block, `Atomics.wait`, needs a cross-origin isolated page, the split
+Stop has.)
+
+What the scheduler does already makes this possible without stopping
+the machines in the middle of a run (`fx26:processes.fx`,
+`fixpt_runtime::sched`):
+- **A task that waits is captured.** It takes the rest of itself up to
+  its prompt, leaves a waker with what it waits for, and aborts. Waiting
+  for the standard input works so: its wakers are kept
+  (`STDIN_WAITERS`) and run when input comes.
+- **The first task is not.** The program's own form, waiting, runs the
+  others and then blocks in the runtime (`main-wait`, `timers_wait`).
+
+So a program that waits for the page runs as a task it spawns: the
+form that spawns it ends, the entry returns, and the task waits,
+captured, in the session. An event is then an entry of its own into the
+module: its message put in the task's mailbox, its wakers on the run
+queue, and the tasks that can run run (`drain`) until none can, when
+the entry returns. Nothing in the machines changes. What would be new:
+- the export that delivers an event, and the page's events as a
+  process's;
+- a form that waits for the page in the first task refused, or made a
+  task, rather than blocking for ever;
+- **an entry that returns before it is done.** A task that computes for
+  long would keep the page's events waiting. The scheduler preempts at
+  the end of a time slice already (`preempt_due`); an entry could return
+  there too, saying that there is more to run, and the page enter again
+  after its own messages. Stop's poll is at the same place.
+
+### What to settle first
+
+1. The protocol of group 3, with a user: what Heist's editor draws,
+   and what it is told.
+2. What an environment as a value holds, and costs (group 1).
+3. Edits and places (group 2): one form for both the JavaScript API and
+   FX-26's.
+
+Then, in order of what each unblocks: delivering events and returning
+before done (group 4), which a program needs to run at all; the
+services by edit and from FX-26 (group 2); the page as a process (group
+3); `<fx-snippet>`; environments as values (group 1).
+
 ## Compiled code: `fx-cells-wasmjit`
 
 `fixpt_native::wasm` compiles cellular words to WebAssembly while they

@@ -12386,3 +12386,32 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
      used, by shape; `Stats` and `stops`, by function; register twins
      and `runs`, by word; and code cached by shape, which a module's
      group would not be.
+
+## 365. Editors in a page: the primitives (the user's, 2026-12-20)
+
+Primitives enough to build any editing experience in a page on, from a
+snippet to change and run in a blog post to a whole editor written in
+FX-26 (Heist's): "a world where this extension provides primitives
+sufficient to build either". The design: `docs/web.md`, "Editors in a
+page: the primitives". Four groups:
+1. **Sessions as values**: several, sharing definitions or not, each
+   with a time limit, stopped or dropped. A worker each works now;
+   environments as values in one session are new.
+2. **Language services by text and place**: notes, the type at a place,
+   completion, definitions, running the form there. Told edits, not
+   texts; checking from the first form changed; callable from FX-26 too.
+3. **The page as a process**: a worker has no DOM, so what a program
+   shows is a message to the page, and what the page sees comes back to
+   its mailbox, as processes' messages do. The protocol above that is
+   to design with Heist.
+4. **Waiting for the page** without blocking: a spawned task that waits
+   is captured already, so the entry returns and an event is a later
+   entry that wakes it. New: the event export, a refusal for the first
+   task waiting on the page, and an entry that returns at a time slice's
+   end with more to run.
+
+To settle first: the protocol (3), with Heist; what an environment as a
+value holds and costs (1); one form for edits and places (2). Then:
+events and returning before done (4), the services by edit and from
+FX-26 (2), the page as a process (3), `<fx-snippet>`, environments as
+values (1).
