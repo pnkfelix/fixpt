@@ -476,3 +476,32 @@ fn references_to_places_and_description_binders_elaborated_check() {
         }
     }
 }
+
+/// What Herman's checker alone refused, the elaborator refuses too, before
+/// the flip (the review of the 17, 2026-12-20): a pattern variable placed
+/// more often than its signature lets it be (`many`, problem 4), and a
+/// template's label not written as a keyword. Each `refused: ` and why.
+#[test]
+fn the_elaborator_refuses_counts_and_bare_labels() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let cases = [
+        ("twice.fx", "double", "`e` is placed twice"),
+        ("ellipsis-affine.fx", "bad", "`e` is placed under more ellipses than the pattern has it"),
+        ("many-chain-refused.fx", "once-they-say", "`e` is placed where it may be placed more than once (a `many` part)"),
+        ("bare-label.fx", "ok-of", "a tag or label in a template is a keyword: `#:ok`, not `ok`"),
+        ("desc-moduleof.fx", "bad", "a template's `val` writes its label as a keyword"),
+        ("desc-moduleof-bare-abs.fx", "bad", "a template's `abs` or `desc` writes its label as a keyword"),
+    ];
+    for (file, m, why) in cases {
+        let text = std::fs::read_to_string(format!("{}/tests/programs/macros/{file}", env!("CARGO_MANIFEST_DIR"))).expect("reads");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        let at = format!("elaborated: `{m}`: ");
+        let got = said.iter().find_map(|x| x.strip_prefix(at.as_str()).map(str::to_string)).expect("said");
+        assert!(got.starts_with("refused: ") && got.contains(why), "`{m}` in {file}: {got}");
+    }
+}

@@ -3609,7 +3609,8 @@ impl Macros {
                             Ok(()) => match worlds::extension(&entries[kernel..], &families, own, &macs, interner) {
                                 (_, not) if !not.is_empty() => Err(format!("a constructor of the macro's own families, {}", not[0])),
                                 (ext, _) => {
-                                    let lib = elaborate::Lib::new(&entries, &families, own, worlds::coercions(&families, own, interner), uses_not).with_inner(inner);
+                                    let literals = self.k.literals.iter().map(|n| interner.name(*n).to_string()).collect();
+                                    let lib = elaborate::Lib::new(&entries, &families, own, worlds::coercions(&families, own, interner), uses_not).with_inner(inner).with_literals(literals);
                                     elaborate::clause(&lib, &is_macro, &s, &groups, "m-clause", *template, interner, &[]).map(|t| format!("{ext}{t}"))
                                 }
                             },
@@ -3619,6 +3620,7 @@ impl Macros {
                 };
                 let shown = match elaborated {
                     Ok(t) => t,
+                    Err(e) if e.starts_with("refused: ") => e,
                     Err(e) => format!("not elaborated: {e}"),
                 };
                 fixpt_runtime::syscall::worlds_said(&format!("elaborated: `{}`: {shown}", interner.name(name)));

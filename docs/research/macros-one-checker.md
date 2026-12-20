@@ -905,8 +905,8 @@ The actual breakdown:
     expander's: done by hand, it gives 100.
 
 **Before the flip**, besides what step 3 finds:
-1. keep the `many` count, as a pass of its own;
-2. keep the labels-as-keywords rule, in the elaborator;
+1. ~~keep the `many` count, as a pass of its own~~ (done, below);
+2. ~~keep the labels-as-keywords rule, in the elaborator~~ (done, below);
 3. decide where the transcriber's renaming instructions come from once
    alignment is gone, and run `twisted` inside a template then.
 
@@ -917,3 +917,34 @@ refused that Herman accepts, 81 not elaborated. `desc-bad-scope` and
 `desc-shadow` agree for the right reason now. They had agreed by
 accident: the binder written where a reference is wanted. Two templates'
 own place binders say so instead of "own description binder".
+
+**The count and the labels, in the elaborator** (the user's "Go ahead",
+2026-12-20). A clause the elaborator refuses now says `refused: ` and
+why, beside `not elaborated: `. Herman's messages are kept, so a refusal
+reads the same whichever checker decides.
+- **The count** (problem 4). The translation records the pattern
+  variables placed once at most (`Said::affine`; the pending clause's
+  twelfth field in FX-26): those that are not `many`, not a `pure` typed
+  hole, and of a kind an expression may be in, as Herman's count has
+  them. Before elaborating, a syntactic pass over the template
+  (`placed_once`, `placed-once`) refuses one placed twice, or under more
+  ellipses than its pattern has it. A pattern variable's every
+  occurrence in a template is a placement, so the template's syntax
+  says it. While elaborating, a part a constructor's signature says is
+  `many` (`many_parts`, `many-flags`, which depend only on the signature,
+  in the order `fits` finds the parts) is elaborated inside a `many`
+  depth, where one of them placed is refused. The kernel's signatures
+  have no `many`: only macros' uses do.
+- **Labels.** A part a form's signature says is a tag or label must be
+  written as a keyword or be a pattern variable (`labels_written`). In a
+  description the template writes, a `moduleof`'s `val`, `abs` or `desc`
+  label must be a keyword or a pattern variable (`moduleof_labels`). As
+  in Herman's `fits_shaped`, a label part no longer fits a word the
+  kernel's forms read by name (`else`), so an arm `(else …)` is the
+  `else` arm's member, not a label's.
+
+**Measured**: 233 agree, 11 disagree (`with2` and `twisted`'s flip,
+deliberate; the nine the probe attributes to the macro), none refused
+that Herman accepts, 80 not elaborated (`desc-moduleof-bare-abs` now
+refused, as Herman refuses it). `the_elaborator_refuses_counts_and_
+bare_labels` holds the six refusals.

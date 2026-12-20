@@ -203,6 +203,10 @@ pub(crate) struct Said {
     pub(crate) loose: Vec<String>,
     /// Its groups, each a parameter, `%gN`, and its elements' pattern.
     pub(crate) groups: Vec<(String, String)>,
+    /// Its pattern variables placed once at most (no `many`, and an
+    /// expression may be in them), each with how many ellipses its
+    /// pattern has it under: Herman's count, the elaborator's (problem 4).
+    pub(crate) affine: Vec<(String, usize)>,
 }
 
 /// A list by ellipsis in a clause's pattern, under no other (step 2b, the
@@ -426,7 +430,18 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
         Made::Part(false) => "(shape0 w0)".to_string(),
     };
     let open = matches!(made, Made::Defn) && after == 0;
-    Ok(Said { worlds: ws.all(), params, result, families: families.clone(), open, loose, groups: shown })
+    // Anything with an expression in it, placed twice, runs twice: placed
+    // once, unless its signature says `many`, or it is a typed hole of no
+    // effect, `pure` (as `Macros::clause` counts it).
+    let affine = order
+        .iter()
+        .filter(|s| {
+            let i = &pvars[*s];
+            !i.many && !i.hole.as_ref().is_some_and(|h| h.pure(interner)) && !matches!(&*i.core, STy::Bvar | STy::Dvar | STy::Id | STy::Label | STy::Data | STy::Leaf(_) | STy::Type | STy::Kind)
+        })
+        .map(|s| (interner.name(*s).to_string(), pvars[s].depth))
+        .collect();
+    Ok(Said { worlds: ws.all(), params, result, families: families.clone(), open, loose, groups: shown, affine })
 }
 
 /// What a constructor of the library builds (step 2b): a kernel form, a

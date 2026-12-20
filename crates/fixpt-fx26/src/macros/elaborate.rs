@@ -131,6 +131,10 @@ pub(crate) struct Lib<'a> {
     /// The constructor of the uses of a macro a binder of the `i`th
     /// signature binds (step 2g, `m-macI-use`), by `i`.
     macs: HashMap<usize, usize>,
+    /// The words the kernel's signatures write, `(literal else)`, which
+    /// its forms read by name where a label may be too: no template's label
+    /// fits one (`Macros::literal_word`).
+    literals: Vec<String>,
 }
 
 /// A clause of a macro a template defines (step 2f), aligned with the
@@ -168,12 +172,18 @@ impl<'a> Lib<'a> {
         for v in members.values_mut() {
             v.sort_unstable();
         }
-        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not, inner: HashMap::default(), macs }
+        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not, inner: HashMap::default(), macs, literals: Vec::new() }
     }
 
     /// The macros the template defines, each clause aligned (step 2f).
     pub(crate) fn with_inner(mut self, inner: HashMap<u64, Result<Vec<Inner>, String>>) -> Self {
         self.inner = inner;
+        self
+    }
+
+    /// The library, the kernel's literal words `literals` known.
+    pub(crate) fn with_literals(mut self, literals: Vec<String>) -> Self {
+        self.literals = literals;
         self
     }
 
@@ -285,6 +295,11 @@ struct Elab<'a, 'i> {
     /// rib: a `define-rec`'s group, a `lambda`'s parameters), by its name:
     /// the world the rib's scope is.
     rib_of: HashMap<String, W>,
+    /// The pattern variables placed once at most (`Said::affine`); and how
+    /// many `many` parts of the constructors applied are around what is
+    /// elaborated, where none of them may be placed.
+    affine: Vec<String>,
+    in_many: usize,
     /// Whether this is the first pass, which finds the own binders.
     finding: bool,
     /// The clause's result's type, which `m-fresh` makes.
@@ -397,6 +412,9 @@ impl Elab<'_, '_> {
             let name = self.interner.name(n).to_string();
             if name == "..." {
                 return Err("an ellipsis: not yet".into());
+            }
+            if self.in_many > 0 && self.affine.contains(&name) {
+                return Err(format!("refused: `{name}` is placed where it may be placed more than once (a `many` part), and an expression in it may do something each time it runs: its signature says `(many …)` if it may"));
             }
             // A label part, where a description is wanted: where a
             // `sumof`'s or `productof`'s item has it, written as it is.
@@ -511,7 +529,10 @@ impl Elab<'_, '_> {
             // Written as it is, an ellipsis in it is the transcriber's: a
             // repetition of nothing the pattern repeats, or of a part.
             Ty::Datum if self.has_dots(s) => Err("an ellipsis in a part written as it is: not yet".into()),
-            Ty::Sort(h, ws) if h == "desc" => Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(shown(s, self.interner))])),
+            Ty::Sort(h, ws) if h == "desc" => {
+                self.moduleof_labels(s)?;
+                Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(shown(s, self.interner))]))
+            }
             Ty::Sort(h, _) if h == "dbinder" => Err("a template's own description binder: not yet".into()),
             Ty::Sort(h, _) if h == "pbinder" => Err("a template's own place binder: not yet".into()),
             Ty::Sort(h, _) if h == "binder" => Err("a template's own binder not a name: not yet".into()),
@@ -807,6 +828,7 @@ impl Elab<'_, '_> {
     /// a part not a description, but a label as a `sumof`'s or
     /// `productof`'s item has it.
     fn desc_parts(&mut self, s: Syn, w: &W) -> Result<Term, String> {
+        self.moduleof_labels(s)?;
         let Some(items) = s.list() else {
             return Err("a dotted description with parts: not yet".into());
         };
@@ -1340,8 +1362,10 @@ impl Elab<'_, '_> {
             let Some(Ty::Fam(_, hole_ws)) = params.last().cloned() else { continue };
             let mut args = Vec::new();
             let k = parts.len() - 1;
-            for (p, t) in parts.into_iter().take(k).zip(&params) {
-                args.push(self.elab(p, t)?);
+            self.labels_written(&self.lib.entries[i].sig, &parts[..k])?;
+            let many = many_parts(&self.lib.entries[i].sig);
+            for (j, (p, t)) in parts.into_iter().take(k).zip(&params).enumerate() {
+                args.push(self.elab_part(p, t, many.get(j).copied().unwrap_or(false))?);
             }
             args.push(hole.take().expect("once"));
             return Ok((hole_ws, Term::App(self.lib.ctor(i), fresh, args)));
@@ -1363,12 +1387,78 @@ impl Elab<'_, '_> {
                 _ => {}
             }
             let mut args = Vec::new();
-            for (p, t) in parts.into_iter().zip(&params) {
-                args.push(self.elab(p, t)?);
+            self.labels_written(&self.lib.entries[i].sig, &parts)?;
+            let many = many_parts(&self.lib.entries[i].sig);
+            for (j, (p, t)) in parts.into_iter().zip(&params).enumerate() {
+                args.push(self.elab_part(p, t, many.get(j).copied().unwrap_or(false))?);
             }
             return Ok(Term::App(self.lib.ctor(i), fresh, args));
         }
         Err(format!("{what} the kernel's signatures do not fit: `{}`", shown(s, self.interner)))
+    }
+
+    /// Parts `parts` of a form of signature `t`: each its signature says is
+    /// a tag or label a keyword, or a pattern variable, as Herman's aligner
+    /// has it, the transcriber renaming the template's names and no
+    /// keyword.
+    fn labels_written(&self, t: &STy, parts: &[Syn]) -> Result<(), String> {
+        for (p, label) in parts.iter().zip(label_parts(t)) {
+            if !label {
+                continue;
+            }
+            match p.shape() {
+                Shape::Keyword(_) => {}
+                Shape::Symbol(n) if self.given(n) => {}
+                Shape::Symbol(n) => return Err(format!("refused: a tag or label in a template is a keyword: `#:{0}`, not `{0}`", self.interner.name(n))),
+                _ => return Err(format!("refused: `{}` is not a tag or label", shown(*p, self.interner))),
+            }
+        }
+        Ok(())
+    }
+
+    /// Description `s` the template writes: each `moduleof`'s labels in it
+    /// keywords, or pattern variables, as Herman's aligner has it
+    /// (`typed-macros.md`, "a `moduleof`'s label and binder written apart").
+    fn moduleof_labels(&self, s: Syn) -> Result<(), String> {
+        let Some(items) = s.list() else { return Ok(()) };
+        if items.first().and_then(|h| h.sym()).is_some_and(|h| self.interner.name(h) == "moduleof") {
+            for m in &items[1..] {
+                let parts = m.list().unwrap_or_default();
+                if parts.len() < 2 {
+                    continue;
+                }
+                let binds = parts[0].sym().is_some_and(|h| matches!(self.interner.name(h), "abs" | "desc"));
+                let keyword = matches!(parts[1].shape(), Shape::Keyword(_));
+                let given = parts[1].sym().is_some_and(|n| self.given(n));
+                if !keyword && !given {
+                    return Err(match (binds, parts[1].sym()) {
+                        (_, None) => "refused: a list of names in a template's `moduleof`: not yet".into(),
+                        (true, Some(_)) => "refused: a template's `abs` or `desc` writes its label as a keyword, its binder after it: `(abs #:t t type)`".into(),
+                        (false, Some(_)) => "refused: a template's `val` writes its label as a keyword: `(val #:x type)`".into(),
+                    });
+                }
+            }
+        }
+        for x in items {
+            self.moduleof_labels(x)?;
+        }
+        Ok(())
+    }
+
+    /// Whether `n` is a pattern variable's name, of the clause's or a
+    /// group's.
+    fn given(&self, n: fixpt_read::Sym) -> bool {
+        let n = self.interner.name(n);
+        self.params.contains_key(n) || self.groups.iter().any(|g| g.vars.iter().any(|v| v == n))
+    }
+
+    /// A constructor's part `p`, where a `t` is wanted, inside a `many`
+    /// part if `many`.
+    fn elab_part(&mut self, p: Syn, t: &Ty, many: bool) -> Result<Term, String> {
+        self.in_many += usize::from(many);
+        let r = self.elab(p, t);
+        self.in_many -= usize::from(many);
+        r
     }
 
     /// Whether `s` has the structure of signature `t`: its pairs, `()` and
@@ -1384,6 +1474,8 @@ impl Elab<'_, '_> {
             STy::Literal(w) | STy::Mark(w, _) => s.sym() == Some(*w),
             // A binder is a name: `(x T)` is no untyped parameter.
             STy::Bvar | STy::Dvar if s.sym().is_none() => false,
+            // A label is no word the kernel's forms read by name.
+            STy::Label if s.sym().is_some_and(|n| self.lib.literals.iter().any(|l| l == self.interner.name(n))) => false,
             _ => {
                 parts.push(s);
                 true
@@ -1527,8 +1619,15 @@ impl Elab<'_, '_> {
 /// Clause `said` (its parameters, of its pattern variables, and its
 /// result) and its template elaborated: a definition named `name` of the
 /// clause's type, for FX-26's checker; or why not.
+///
+/// A pattern variable placed more often than its signature lets it be
+/// (`Said::affine`) is refused, `refused: ` and why, as Herman's count
+/// refuses it (problem 4): placed twice or under more ellipses than its
+/// pattern has it, before the template is elaborated; inside a `many` part
+/// of a constructor, as it is.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, groups: &[worlds::Group], name: &str, template: Syn, interner: &Interner, outside: &[String]) -> Result<String, String> {
+    placed_once(template, 0, &said.affine, &mut Vec::new(), interner)?;
     let fam = &lib.fam;
     for (_, t) in &said.params {
         worlds::lib_type(&worlds::tree(t), &said.families, &|x| fam(x))?;
@@ -1544,7 +1643,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     let mut own_names = Vec::new();
     let (e, term, order, result) = loop {
         let finding = own_names.is_empty();
-        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), lifted: HashMap::default(), rib_of: HashMap::default(), finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0 };
+        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), lifted: HashMap::default(), rib_of: HashMap::default(), affine: said.affine.iter().map(|(n, _)| n.clone()).collect(), in_many: 0, finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0 };
         let mut order = Vec::new();
         for (n, t) in &said.params {
             let mut t = ty(t, &said.families);
@@ -1665,4 +1764,81 @@ fn syms_in(s: Syn, f: &mut dyn FnMut(fixpt_read::Sym)) {
         syms_in(a, f);
         syms_in(d, f);
     }
+}
+
+/// For each part [`Elab::fits`] finds of signature `t`, in order, whether
+/// the signature says it is `many`: placed where it may run more than once.
+fn many_parts(t: &STy) -> Vec<bool> {
+    fn onto(t: &STy, out: &mut Vec<bool>) {
+        match t {
+            STy::Pair(a, d) => {
+                onto(a, out);
+                onto(d, out);
+            }
+            STy::Import(t, _) | STy::Export(t, _) => onto(t, out),
+            STy::Nil | STy::Literal(_) | STy::Mark(..) => {}
+            STy::Many(_) => out.push(true),
+            _ => out.push(false),
+        }
+    }
+    let mut out = Vec::new();
+    onto(t, &mut out);
+    out
+}
+
+/// Template `s`, at `depth` ellipses, its placements of the pattern
+/// variables `affine` names (each placed once at most, with the ellipses
+/// its pattern has it under), those placed before `uses`: refused if one
+/// is placed under more ellipses than its pattern has it, or twice. A
+/// vector is not looked into, as `split` does not.
+fn placed_once(s: Syn, depth: usize, affine: &[(String, usize)], uses: &mut Vec<String>, interner: &Interner) -> Result<(), String> {
+    if let Some(n) = s.sym() {
+        let name = interner.name(n);
+        if let Some((_, d)) = affine.iter().find(|(a, _)| a == name) {
+            if depth > *d {
+                return Err(format!("refused: `{name}` is placed under more ellipses than the pattern has it, so in each repetition, and an expression in it may do something each time it runs: its signature says `(many …)` if it may"));
+            }
+            if uses.iter().any(|u| u == name) {
+                return Err(format!("refused: `{name}` is placed twice, and an expression in it may do something each time it runs: its signature says `(many …)` if it may"));
+            }
+            uses.push(name.to_string());
+        }
+        return Ok(());
+    }
+    let mut rest = s;
+    while let Some((a, mut d)) = rest.split() {
+        let mut k = 0;
+        while let Some((dots, r)) = d.split()
+            && dots.sym().is_some_and(|x| interner.name(x) == "...")
+        {
+            k += 1;
+            d = r;
+        }
+        placed_once(a, depth + k, affine, uses, interner)?;
+        rest = d;
+    }
+    if rest.sym().is_some() {
+        placed_once(rest, depth, affine, uses, interner)?;
+    }
+    Ok(())
+}
+
+/// For each part [`Elab::fits`] finds of signature `t`, in order, whether
+/// the signature says it is a tag or label.
+fn label_parts(t: &STy) -> Vec<bool> {
+    fn onto(t: &STy, out: &mut Vec<bool>) {
+        match t {
+            STy::Pair(a, d) => {
+                onto(a, out);
+                onto(d, out);
+            }
+            STy::Import(t, _) | STy::Export(t, _) => onto(t, out),
+            STy::Nil | STy::Literal(_) | STy::Mark(..) => {}
+            STy::Label => out.push(true),
+            _ => out.push(false),
+        }
+    }
+    let mut out = Vec::new();
+    onto(t, &mut out);
+    out
 }

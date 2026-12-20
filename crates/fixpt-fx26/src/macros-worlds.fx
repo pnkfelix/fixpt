@@ -21,7 +21,7 @@
         s-pair s-import s-export s-mark s-mu s-var s-many s-union s-typed s-lambda s-defn s-dvar
         s-kind s-item s-rules atm-var atm-rib-of atm-lit (type sty stys atm atms))
 (import nodes-module lv-rib lv-cage lv-earlier lv-shape (type level levels pinfo pvars strings))
-(import types-module show-syn)
+(import types-module show-syn pure-hole? affine-kind?)
 
 ;; The worlds of the clause being translated: each but the use's, `w0`, a binder after the world
 ;; it is in, world `k` the `k`th, the latest first; each binder of the use and the worlds it is
@@ -39,6 +39,18 @@
 (define w-why (ref string rs) (new ""))
 ;; Whether the reason is a binder bound at two places (`member-worlds` tries again).
 (define w-twice (ref bool rs) (new #f))
+;; Its pattern variables placed once at most (no `many`, and an expression may be in them), each
+;; with how many ellipses its pattern has it under (`worlds.rs`'s `Said::affine`).
+(define w-affine (ref (listof (tupleof string int) acyclic) rs) (new nil))
+(define affines-of (->* (pvars) (listof (tupleof string int) acyclic))
+  (lambda (ps)
+    (cond ((null? ps) nil)
+          ((let ((info (extract (car ps) 2)))
+             (and (not (extract info 3)) (not (pure-hole? (extract info 4)))
+                  (affine-kind? (extract info 1))))
+           (cons (tuple (symbol->string (extract (car ps) 1)) (extract (extract (car ps) 2) 5))
+                 (affines-of (cdr ps))))
+          (else (affines-of (cdr ps))))))
 ;; The places among the binders (`letrena`'s; `worlds.rs`'s `places_in`): each a name a rib of a
 ;; declared environment binds in both namespaces, a description and a value of it.
 (define w-places (ref syms rs) (new nil))
@@ -452,6 +464,7 @@
     (let ((exported (exported-of ps defn declared root)))
       (begin
         (set w-edges nil) (set w-count 1) (set w-bound nil) (set w-twice #f) (set w-loose nil)
+        (set w-affine (affines-of ps))
         (set w-rank (ranks-of ps exported 0 nil)) (set w-families fs) (set w-why "")
         (let* ((start (if (and separate (= defn 4))
                           (begin (set w-edges (list (tuple -1 '%start))) (set w-count 2) 1)
@@ -483,7 +496,8 @@
 ;; kept with its template for the elaborator (`macros-elaborate.fx`), which says it once the macro
 ;; is defined, and with its signature and pattern, which a `define-syntax` in it reads (step 2f).
 (define-type pending
-  (tupleof symbol syn strings said-params string families bool strings groups sty syn))
+  (tupleof symbol syn strings said-params string families bool strings groups sty syn
+           (listof (tupleof string int) acyclic)))
 (define w-pending (ref (listof pending acyclic) rs) (new nil))
 ;; A definition of macros refused, or a program begun (`macros-at!`): no clause waits, of a
 ;; definition refused, or of a macro that no top-level definition made (in a `module`, by an
@@ -501,6 +515,6 @@
                      (append (get w-pending)
                              (list (tuple name template (all-worlds) (get w-params) (get w-result)
                                           (get w-families) (get w-open) (get w-loose) gs sig
-                                          pattern))))
+                                          pattern (get w-affine)))))
                 #u)))
         #u)))

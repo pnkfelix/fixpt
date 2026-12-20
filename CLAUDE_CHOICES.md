@@ -1753,3 +1753,16 @@ Decided without asking:
     such a reference is not yet (no weakening of descriptions); a
     template's own place binder says so, as an own description binder
     does.
+283. **The `many` count and the label rule in the elaborator** (the
+    user's "Go ahead", 2026-12-20): a new outcome, `refused: `, which
+    the shadow probe counts as FX-26 refusing; Herman's messages kept.
+    Placed twice and extra ellipses read from the template's syntax
+    before elaborating (every occurrence of a pattern variable is a
+    placement); a `many` part found by its constructor's signature, in
+    `fits`' order, since a list's rest has no span or identity of its
+    own to find it by afterwards (`split` makes it anew, with the whole
+    list's span). A label part does not fit a kernel literal word, as in
+    Herman's `fits_shaped`; without that, three `tagcase` templates with
+    an `else` arm were refused. Helpers moved from
+    `macros-elaborate.fx` to `macros-inner.fx` to keep it under 1000
+    lines.

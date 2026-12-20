@@ -19,14 +19,15 @@
 (import reader-types lst dotted (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-symbol syn-name len nth parse-tag p-ok
         p-err (type syns-a names presult) (effect parses))
-(import types-module split s-export s-nil bind-rib (type sty entries))
+(import types-module split s-export s-nil bind-rib s-pair s-import s-literal s-mark s-many
+        s-label syn-keyword? show-syn (type sty entries))
 (import macros-module pattern-vars)
 (define defines-module (with macros-module defines-module))
 (import defines-module transformer? rules? head-word inner-fail written-read signature-read rib-sig
         map-unescaped (type written-got signed-got))
 (import nodes-module earlier-saved earlier-begin! earlier-restore! syntax-sig-read)
 (import worlds-module clause-worlds ok? all-worlds w-params w-result w-families w-open w-loose
-        w-why (type families pending said-params groups))
+        w-why w-affine (type families pending said-params groups))
 (import terms-module t-var t-app t-fresh str-in? world-found var? unify! fresh! ty-of sort-ty?
         type-worlds lib-ty (type ty term terms strs))
 (import templates-module mac-word? mref-word? kernel-entries lib-type (type entry))
@@ -154,7 +155,7 @@
                               (if (ok?)
                                   (list (tuple name t (all-worlds) (get w-params) (get w-result)
                                                (get w-families) (get w-open) (get w-loose)
-                                               (extract pv 3) sig p))
+                                               (extract pv 3) sig p (get w-affine)))
                                   nil))
                          (p-ok nil)))
                      (lambda ((r presult)) r))
@@ -742,3 +743,187 @@
     (tagcase t
       (s-import (u b) (member-car u)) (s-export (u b) (member-car u))
       (s-pair (a d) (list a)) (else y nil))))
+
+;;; ------------------------------------------------------------ placed once, and descriptions
+
+;; A use's description or place binder `n`, of type `t`, referred to where a description `want`
+;; is wanted.
+(define dref (->* (string ty ty) term)
+  (lambda (n t want)
+    (let ((a (world-found (car (cdr (extract t 3))))) (b (world-found (car (extract want 3)))))
+      (begin
+        (if (and (not (var? a)) (not (var? b)) (not (string=? a b)) (not (null? (own-at-world b)))
+                 (string=? (get el-not-yet) ""))
+            (set el-not-yet (string-append "`" n "`, a use's binder referred to in a description "
+                                           "under the template's own binder: not yet"))
+            #u)
+        (unify! (car (cdr (extract t 3))) (car (extract want 3)))
+        (t-app (if (sort-ty? t "dbinder") "m-dref" "m-pdref") (extract t 3) (list (t-var n)))))))
+;; Whether syntax `s` mentions a use's description or place binder.
+(define mentions-dref? (->* (syn) bool)
+  (lambda (s)
+    (if (syn-symbol? s)
+        (let ((p (param-of (symbol->string (syn-symbol s)) (get el-params))))
+          (and (not (null? p)) (or (sort-ty? (car p) "dbinder") (sort-ty? (car p) "pbinder"))))
+        (let ((p (split s)))
+          (and (not (null? p)) (or (mentions-dref? (car p)) (mentions-dref? (car (cdr p)))))))))
+;; The pattern variables placed once at most (`elaborate.rs`'s `affine`), and how many `many` parts
+;; of the constructors applied are around what is elaborated, where none of them may be placed.
+(define el-affine (ref (listof (tupleof string int) acyclic) rs) (new nil))
+(define el-in-many (ref int rs) (new 0))
+(define affine-in? (->* (string (listof (tupleof string int) acyclic)) bool)
+  (lambda (n as) (>= (affine-depth n as) 0)))
+(define affine-depth (->* (string (listof (tupleof string int) acyclic)) int)
+  (lambda (n as)
+    (cond ((null? as) -1) ((string=? n (extract (car as) 1)) (extract (car as) 2))
+          (else (affine-depth n (cdr as))))))
+;; Why the clause is not elaborated, `el-why`, as said: a refusal as it is (`refused: …`).
+(define why-said (->* (string) string)
+  (lambda (w)
+    (if (and (>= (string-length w) 9) (string=? (substring w 0 9) "refused: "))
+        w
+        (string-append "not elaborated: " w))))
+;; For each part `fits` finds of signature `t`, in order, whether the signature says it is `many`
+;; (`elaborate.rs`'s `many_parts`).
+(define many-flags (->* (sty) (listof bool acyclic))
+  (lambda (t)
+    (tagcase t
+      (s-pair (a d) (append (many-flags a) (many-flags d)))
+      (s-import (u b) (many-flags u))
+      (s-export (u b) (many-flags u))
+      (s-nil () nil)
+      (s-literal (w) nil)
+      (s-mark (w k) nil)
+      (s-many (u) (list #t))
+      (else y (list #f)))))
+;; Template `s`, at `depth` ellipses, its placements of the pattern variables `as` names, those
+;; placed before `uses`: why one is refused (placed under more ellipses than its pattern has it,
+;; or twice), "" if none is; and the uses after (`elaborate.rs`'s `placed_once`). A vector is not
+;; looked into.
+(define placed-once (->* (syn int (listof (tupleof string int) acyclic) strs) (tupleof string strs))
+  (lambda (s depth as uses)
+    (if (syn-symbol? s)
+        (let* ((name (symbol->string (syn-symbol s))) (d (affine-depth name as)))
+          (cond ((< d 0) (tuple "" uses))
+                ((> depth d)
+                 (tuple (string-append "refused: `" name "` is placed under more ellipses than "
+                                       "the pattern has it, so in each repetition, and an "
+                                       "expression in it may do something each time it runs: "
+                                       "its signature says `(many …)` if it may")
+                        uses))
+                ((str-in? name uses)
+                 (tuple (string-append "refused: `" name "` is placed twice, and an expression in "
+                                       "it may do something each time it runs: its signature "
+                                       "says `(many …)` if it may")
+                        uses))
+                (else (tuple "" (cons name uses)))))
+        (if (tagcase s (vec (i d a b x) #t) (else y #f))
+            (tuple "" uses)
+            (placed-in s depth as uses)))))
+(define placed-in (->* (syn int (listof (tupleof string int) acyclic) strs) (tupleof string strs))
+  (lambda (s depth as uses)
+    (let ((p (split s)))
+      (if (null? p)
+          (tuple "" uses)
+          (let* ((k (dots-after (car (cdr p)) 0)) (rest (dots-past (car (cdr p))))
+                 (r (placed-once (car p) (+ depth k) as uses)))
+            (cond ((not (string=? (extract r 1) "")) r)
+                  ((syn-symbol? rest) (placed-once rest depth as (extract r 2)))
+                  (else (placed-in rest depth as (extract r 2)))))))))
+;; How many `...` begin list `d`, after `k`; and what is past them.
+(define dots-after (->* (syn int) int)
+  (lambda (d k)
+    (let ((p (split d)))
+      (if (and (not (null? p)) (syn-symbol? (car p))
+               (string=? (symbol->string (syn-symbol (car p))) "..."))
+          (dots-after (car (cdr p)) (+ k 1))
+          k))))
+(define dots-past (->* (syn) syn)
+  (lambda (d)
+    (let ((p (split d)))
+      (if (and (not (null? p)) (syn-symbol? (car p))
+               (string=? (symbol->string (syn-symbol (car p))) "..."))
+          (dots-past (car (cdr p)))
+          d))))
+;; Parts `ps` of a form of signature `t`: each its signature says is a tag or label a keyword, or a
+;; pattern variable, as Herman's aligner has it (`elaborate.rs`'s `labels_written`).
+(define labels-written! (->* (sty syns-a) unit)
+  (lambda (t ps) (labels-each! ps (label-flags t))))
+(define labels-each! (->* (syns-a (listof bool acyclic)) unit)
+  (lambda (ps ls)
+    (cond ((or (null? ps) (null? ls) (not (el-ok?))) #u)
+          ((not (car ls)) (labels-each! (cdr ps) (cdr ls)))
+          ((syn-keyword? (car ps)) (labels-each! (cdr ps) (cdr ls)))
+          ((and (syn-symbol? (car ps)) (given? (car ps))) (labels-each! (cdr ps) (cdr ls)))
+          ((syn-symbol? (car ps))
+           (begin (no! (string-append "refused: a tag or label in a template is a keyword: `#:"
+                                      (syn-name (car ps)) "`, not `" (syn-name (car ps)) "`"))
+                  #u))
+          (else (begin (no! (string-append "refused: `" (show-syn (car ps))
+                                           "` is not a tag or label"))
+                       #u)))))
+(define label-flags (->* (sty) (listof bool acyclic))
+  (lambda (t)
+    (tagcase t
+      (s-pair (a d) (append (label-flags a) (label-flags d)))
+      (s-import (u b) (label-flags u))
+      (s-export (u b) (label-flags u))
+      (s-nil () nil)
+      (s-literal (w) nil)
+      (s-mark (w k) nil)
+      (s-label () (list #t))
+      (else y (list #f)))))
+;; Whether name `s` is a pattern variable's, of the clause's or a group's.
+(define given? (->* (syn) bool)
+  (lambda (s)
+    (let ((n (symbol->string (syn-symbol s))))
+      (or (not (null? (param-of n (get el-params)))) (group-var? n (get el-groups))))))
+;; Description `s` the template writes: each `moduleof`'s labels in it keywords, or pattern
+;; variables (`elaborate.rs`'s `moduleof_labels`); refused if not.
+(define labels-in-desc! (->* (syn) unit)
+  (lambda (s)
+    (let ((w (moduleof-labels s)))
+      (if (string=? w "") #u (begin (no! w) #u)))))
+(define moduleof-labels (->* (syn) string)
+  (lambda (s)
+    (tagcase s
+      (lst (items d a b x)
+        (let ((here (if (and (not (null? items)) (syn-symbol? (car items))
+                             (string=? (syn-name (car items)) "moduleof"))
+                        (moduleof-items (cdr items))
+                        "")))
+          (if (string=? here "") (moduleof-labels-each items) here)))
+      (else y ""))))
+(define moduleof-labels-each (->* (syns-a) string)
+  (lambda (xs)
+    (if (null? xs)
+        ""
+        (let ((w (moduleof-labels (car xs))))
+          (if (string=? w "") (moduleof-labels-each (cdr xs)) w)))))
+(define moduleof-items (->* (syns-a) string)
+  (lambda (ms)
+    (if (null? ms)
+        ""
+        (let ((parts (tagcase (car ms) (lst (items d a b x) items) (else y nil))))
+          (if (< (len parts) 2)
+              (moduleof-items (cdr ms))
+              (let* ((p1 (nth parts 1))
+                     (binds (and (syn-symbol? (car parts))
+                                 (or (string=? (syn-name (car parts)) "abs")
+                                     (string=? (syn-name (car parts)) "desc")))))
+                (cond ((syn-keyword? p1) (moduleof-items (cdr ms)))
+                      ((and (syn-symbol? p1) (given? p1)) (moduleof-items (cdr ms)))
+                      ((not (syn-symbol? p1))
+                       "refused: a list of names in a template's `moduleof`: not yet")
+                      (binds (string-append "refused: a template's `abs` or `desc` writes its "
+                                            "label as a keyword, its binder after it: "
+                                            "`(abs #:t t type)`"))
+                      (else (string-append "refused: a template's `val` writes its label as a "
+                                           "keyword: `(val #:x type)`")))))))))
+;; The last of `xs`, those before it, and the last of types `ts`.
+(define last-syn (->* (syns-a) syn)
+  (lambda (xs) (if (null? (cdr xs)) (car xs) (last-syn (cdr xs)))))
+(define but-last (->* (syns-a) syns-a)
+  (lambda (xs) (if (null? (cdr xs)) nil (cons (car xs) (but-last (cdr xs))))))
+(define last-ty (->* ((listof ty acyclic)) ty)
+  (lambda (ts) (if (null? (cdr ts)) (car ts) (last-ty (cdr ts)))))
