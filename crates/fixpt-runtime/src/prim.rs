@@ -87,6 +87,9 @@ pub enum EngineOp {
     /// transformer's `rename` and `compare` reach the expander, whose
     /// environment a primitive cannot see.
     Host,
+    /// `(%steps)` — the steps the machine has taken in this run, its fuel
+    /// used: what check mode by fuel samples (`lower_cost`).
+    Steps,
 }
 
 /// What a primitive the machines call is: a function of its arguments.
@@ -4193,6 +4196,9 @@ prims! {
         crate::syscall::worlds_said(&get_string(rt, a[0])?);
         Ok(Value::UNIT)
     });
+    // The machine's steps in this run, its fuel used: cost predictions' check
+    // mode by fuel samples them (`TODO.md` §366). Last.
+    "%steps", 0, Some(0), PrimKind::Engine(EngineOp::Steps);
 }
 
 /// `v` printed as description `d` says, on the standard output: unit, or

@@ -673,6 +673,12 @@ impl Interp {
                 self.set_acc(v);
                 Ok(Control::Return)
             }
+            EngineOp::Steps => {
+                let v = Value::fixnum(self.steps.min(i64::MAX as u64) as i64);
+                self.stack.truncate(drop_to);
+                self.set_acc(v);
+                Ok(Control::Return)
+            }
             EngineOp::CurrentWinders => {
                 let v = self.marks.winder_list(&mut rt.heap);
                 self.stack.truncate(drop_to);

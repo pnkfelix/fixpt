@@ -732,7 +732,7 @@ pub struct Lowerer<'a> {
 
 impl<'a> Lowerer<'a> {
     fn new(c: &'a Checker, globals: &'a Globals) -> Lowerer<'a> {
-        let cp = crate::lower_cost::CpState::new(c.predictions.check);
+        let cp = crate::lower_cost::CpState::new(c.predictions.check, c.predictions.fuel);
         Lowerer { c, globals, locals: Vec::new(), cp }
     }
 }

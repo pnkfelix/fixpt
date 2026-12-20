@@ -322,6 +322,44 @@
                      (cond ((string? by) (string-append "  counted by: " by "\n"))
                            ((pair? by) (string-append "  counted by: " (list-ref by 1) ", at " (list-ref by 0) "\n"))
                            (else "")))))))
+;;; ---- cost predictions, checked by fuel ----
+;;; (`--cost-prediction-fuel N`.) A predicted loop's entry runs it under
+;;; `%cpf-run`, which samples the machine's steps (`%steps`) as it starts and
+;;; ends. Its own steps are its run's less those of predicted loops it
+;;; started, which add their whole to it through the mark `%cpf-key`
+;;; (`#(steps)`): an escape leaves nothing to undo. The bound's sizes are
+;;; measured before the first sample; that and the check after the last are
+;;; neither the loop's nor, being in the whole it adds, its caller's.
+(define %cpf-key (list 'cost-prediction-fuel))
+(define (%cpf-run info thunk n k run)
+  (let* ((m0 (%steps))
+         (p (cond ((pair? thunk) (car thunk)) (thunk (thunk)) (else #f)))
+         (s0 (%steps))
+         (frame (vector 0))
+         (parent (continuation-mark-set-first #f %cpf-key #f))
+         (v (with-continuation-mark %cpf-key frame (run)))
+         (s1 (%steps))
+         (own (- (- s1 s0) (vector-ref frame 0))))
+    (cond ((or (not p) (< s1 s0)) (set! %cp-undecided (+ %cp-undecided 1)))
+          (else
+           ;; A loop bounded by `p` runs at most `p + 1` times, the last
+           ;; finding the end: `n` steps each.
+           (let ((most (* n (+ (if (< p 0) 0 p) 1))))
+             (if (>= own (%cp-threshold most k)) (%cpf-report info p n most own k)))))
+    ;; The whole, its bookkeeping too, for the loop that started it: sampled
+    ;; last, so that none of a check's own steps are charged to the caller.
+    (if parent (vector-set! parent 0 (+ (vector-ref parent 0) (- (%steps) m0))))
+    v))
+(define (%cpf-report info p n most own k)
+  (if (%cp-note! info own)
+      (%cp-say "fixpt: cost prediction broken: " (list-ref info 0) ", " (list-ref info 1) "\n"
+               "  predicted at most " (%cp-shown (list-ref info 2) p) ", so " (number->string n)
+               " steps for each of " (number->string (+ (if (< p 0) 0 p) 1)) ": " (number->string most)
+               " steps (" (number->string (%cp-bitlen most)) " bits); observed " (number->string own)
+               " steps of its own (" (number->string (%cp-bitlen own)) " bits), "
+               (number->string (quotient own (+ (if (< p 0) 0 p) 1))) " each; k = " (number->string k) "\n"
+               "  blame: " (list-ref info 3) "\n")
+      (%cp-note-most! info own)))
 ;; The exit summary: each site broken, how often and the most seen.
 (define (%cp-summary)
   (for-each

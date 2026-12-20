@@ -678,6 +678,37 @@ skip the read.
 `rs-scheme-vm` has marks, so the first version needs nothing new there.
 Each other machine needs them before it supports check mode (§9, Q10).
 
+### 4.7 Checked by fuel
+
+At the user's request (2026-12-20), a second check mode samples the
+machine's fuel instead of counting: `--check-cost-predictions
+--cost-prediction-fuel N`. The runtime reads its step count (`%steps`,
+`Vm::steps`, one per bytecode instruction) as each predicted loop starts
+and ends, and charges the loop its *own* steps: its run's, less the
+whole of each predicted loop it started, which each adds to it through
+a continuation mark as it ends. A loop bounded by `p` may take `N` steps
+for each of `p + 1` iterations, the last finding the end; past that by
+`k` bits it is reported, blaming the procedure, as a loop past its
+bound is. `N` is given out of band, by the user ("an out-of-band
+provided parameter"): constant cost per iteration cancels against it,
+and a growth the bound does not state does not.
+
+The sizes a bound names are measured once, as the loop starts, before
+the first sample; that and the check after the last sample are neither
+the loop's steps nor its caller's. Nothing else is instrumented: no
+counters, records or marks on calls. So it checks loops' predictions
+only; parameters' and walking calls' are left to the counting mode, as
+fuel measures no sizes and a primitive's walk is one step.
+
+What it sees that counting does not: a cost no prediction states. A loop
+whose body calls an unpredicted scan of its input uses steps as `n`
+times the input, and is reported though its iterations are within their
+bound (`tests/programs/predict/fuel-cases.fx`: `hidden`, 2223 steps per
+iteration against 32, where a plain loop takes 12, and `charged`, whose
+scan states its own prediction, 34). On the corpus, with `N` = 64 and
+`k` = 1, nothing is reported; 13 queens at 10 runs in 9.8 s, against 21 s
+counted.
+
 ## 5. The demo
 
 `crates/fixpt-fx26/tests/programs/predict/dedup.fx`, run by a test with

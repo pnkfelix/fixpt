@@ -382,6 +382,7 @@ fn start(backend: Backend) -> Result<Fx26Session, i32> {
     }
     // Check mode, before anything is read (`CostPredictions::check`).
     s.checker.predictions.check = crate::CHECK_COST_PREDICTIONS.get().copied();
+    s.checker.predictions.fuel = crate::CHECK_COST_FUEL.get().copied();
     Ok(s)
 }
 

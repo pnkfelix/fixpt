@@ -77,6 +77,18 @@ fn check_mode_cases() {
     check_golden("check-cases.k3", &["--machine", "rs-scheme-vm", "--check-cost-predictions", "--cost-prediction-bits", "3", "eval", "check-cases.fx"]);
 }
 
+/// By fuel: each predicted loop's own steps against 32 per unit of its
+/// bound; the loop scanning the whole list in each iteration is reported,
+/// the one whose scan states its own prediction is not.
+#[test]
+fn check_mode_by_fuel() {
+    check_golden("fuel-cases", &["--machine", "rs-scheme-vm", "--check-cost-predictions", "--cost-prediction-fuel", "32", "eval", "fuel-cases.fx"]);
+    let (ok, _, err) = run(&["--machine", "rs-scheme-vm", "--cost-prediction-fuel", "32", "eval", "fuel-cases.fx"]);
+    assert!(!ok && err.contains("goes with --check-cost-predictions"), "{err}");
+    let (ok, _, err) = run(&["--machine", "rs-scheme-vm", "--check-cost-predictions", "--cost-prediction-fuel", "0", "eval", "fuel-cases.fx"]);
+    assert!(!ok && err.contains("at least 1"), "{err}");
+}
+
 /// Off, nothing: no report and no summary.
 #[test]
 fn check_mode_off_says_nothing() {

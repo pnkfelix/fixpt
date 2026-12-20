@@ -12526,4 +12526,10 @@ a level followed into callees by walk summaries (Q6) among them
 - `#:of-size` on a loop is refused in check mode, having no meaning
   yet (295).
 - Other machines refuse `--check-cost-predictions` (step 5), and the
-  REPL does not take it.
+  REPL does not take it. By fuel (`--cost-prediction-fuel`) it could run
+  on every machine that counts fuel, given each a `%steps`: the native
+  and cellular machines keep theirs in a register or the machine's state.
+- By fuel, only loops are checked; `N` is one number for the whole
+  program, where a body's constant cost differs by loop (12 steps for a
+  plain walk, 63 for `ok?`'s base case): a per-loop reference, or one
+  learned from a run on a small input, is open.

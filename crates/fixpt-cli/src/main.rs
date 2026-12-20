@@ -136,6 +136,11 @@ options (before or after the command; after `--`, the program's):
                                  prediction, a broken one reported on stderr
                                  with blame; `--cost-prediction-bits K`, the
                                  bits observed may pass predicted by (1)
+  --cost-prediction-fuel N       with --check-cost-predictions: check by fuel
+                                 instead, sampling the machine's steps as each
+                                 predicted loop starts and ends, and reporting a
+                                 loop whose own steps pass N per unit of its
+                                 bound (by K bits); nothing else is counted
   --cost-predictions lint|strict FX-26 `check`, `run`, `eval`: each loop and
                                  collection parameter of the file given with
                                  no cost prediction, listed (lint) or refused
@@ -369,6 +374,21 @@ fn run(args: &[String]) -> i32 {
                     eprintln!("fixpt: {flag} takes a count of steps, or none");
                     return 2;
                 }
+            }
+        }
+    }
+    if flags.cost_prediction_fuel.is_some() && !flags.check_cost_predictions {
+        eprintln!("fixpt: --cost-prediction-fuel goes with --check-cost-predictions");
+        return 2;
+    }
+    if let Some(v) = flags.cost_prediction_fuel.as_deref() {
+        match v.parse::<u64>() {
+            Ok(n) if n > 0 => {
+                let _ = CHECK_COST_FUEL.set(n);
+            }
+            _ => {
+                eprintln!("fixpt: --cost-prediction-fuel takes a count of steps per unit of a bound, at least 1");
+                return 2;
             }
         }
     }
@@ -741,6 +761,7 @@ struct Flags {
     speculation_step_limit: Option<String>,
     cost_predictions: Option<String>,
     cost_prediction_bits: Option<String>,
+    cost_prediction_fuel: Option<String>,
     check_cost_predictions: bool,
     emacs: bool,
     syscalls: bool,
@@ -1055,6 +1076,9 @@ pub(crate) static COST_PREDICTIONS: std::sync::OnceLock<fixpt_fx26::predict_lint
 /// `--check-cost-predictions`, with `--cost-prediction-bits K`: check
 /// mode, and its `k` (`docs/research/cost-predictions.md` §4).
 pub(crate) static CHECK_COST_PREDICTIONS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+/// `--cost-prediction-fuel N`: check mode by fuel, `N` the steps allowed per
+/// unit of a loop's bound (`CostPredictions::fuel`).
+pub(crate) static CHECK_COST_FUEL: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
 pub(crate) static SPECULATION_STEP_LIMIT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
 
 /// A step limit as written: a count, or `none` (also `off`).
@@ -1106,6 +1130,7 @@ fn split_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
         speculation_step_limit: None,
         cost_predictions: None,
         cost_prediction_bits: None,
+        cost_prediction_fuel: None,
         check_cost_predictions: false,
         emacs: false,
         syscalls: false,
@@ -1114,9 +1139,10 @@ fn split_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
     let mut i = 0;
     // Each flag takes a value, spelled either `--flag v` or `--flag=v`.
     type Setter = fn(&mut Flags, String);
-    let named: [(&str, Setter); 14] = [
+    let named: [(&str, Setter); 15] = [
         ("--cost-predictions", |f, v| f.cost_predictions = Some(v)),
         ("--cost-prediction-bits", |f, v| f.cost_prediction_bits = Some(v)),
+        ("--cost-prediction-fuel", |f, v| f.cost_prediction_fuel = Some(v)),
         ("--machine", |f, v| f.fx26_machine = Some(v)),
         ("--fx26-machine", |f, v| f.fx26_machine = Some(v)),
         ("--speculation-step-limit", |f, v| f.speculation_step_limit = Some(v)),

@@ -107,6 +107,9 @@ pub struct CostPredictions {
     /// Check mode (`--check-cost-predictions`), and its `k`: the bits by
     /// which observed may pass predicted before it is reported (§4.4).
     pub check: Option<u32>,
+    /// In check mode, check by fuel (`--cost-prediction-fuel N`): the steps
+    /// allowed a predicted loop per unit of its bound; nothing else counted.
+    pub fuel: Option<u64>,
     /// In check mode, each text read as the session's, where it starts in
     /// characters and its name: for the places reports give (`place`).
     pub places: Vec<(usize, String, std::sync::Arc<str>)>,

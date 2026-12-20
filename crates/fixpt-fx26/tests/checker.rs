@@ -194,7 +194,7 @@ fn every_test_program() {
 #[test]
 fn cost_predictions_check_alike() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/predict");
-    for name in ["dedup.fx", "check-cases.fx", "lint-cases.fx"] {
+    for name in ["dedup.fx", "check-cases.fx", "lint-cases.fx", "fuel-cases.fx"] {
         let program = std::fs::read_to_string(format!("{dir}/{name}")).unwrap();
         assert!(both(&program).is_ok(), "{name}");
     }

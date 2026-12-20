@@ -4695,3 +4695,16 @@ bounds on the MAXIMUM iteration, not on the first"), each iteration now
 checks its own arguments wherever the entry's check does not cover them,
 blaming the loop that passed them (`check-cases.fx`: `doubling`, 24
 against 4). Choice 313.
+
+## 2026-12-20: cost predictions checked by fuel (§366)
+
+At the user's request, `--check-cost-predictions --cost-prediction-fuel
+N` checks by sampling the machine's steps instead of counting: each
+predicted loop is charged its own steps, less those of predicted loops it
+started, against `N` steps for each of its bound plus one iterations,
+reported past that by `k` bits. A new engine operation, `%steps`, reads
+the count on the bytecode VM and the AST engine. It catches a cost no
+prediction states, a loop whose body scans its input unpredicted
+(`fuel-cases.fx`, golden in `predict/check/fuel-cases.txt`), and costs
+half what counting does on 13 queens at 10 (9.8 s against 21 s). It
+checks loops only. The note's §4.7; choices 314-316.

@@ -834,6 +834,10 @@ impl Vm {
                 let v = self.marks.first(from, key).unwrap_or(default);
                 self.give(rt, p, base, call, v)
             }
+            EngineOp::Steps => {
+                let v = Value::fixnum(self.steps.min(i64::MAX as u64) as i64);
+                self.give(rt, p, base, call, v)
+            }
             EngineOp::CurrentWinders => {
                 let v = self.marks.winder_list(&mut rt.heap);
                 self.give(rt, p, base, call, v)

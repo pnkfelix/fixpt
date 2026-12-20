@@ -1901,3 +1901,24 @@ start, so each is taken as the note recommends, to be overridden at will:
     (`remade`). The first iteration reuses the entry's. Blamed on the loop
     member, whose call passed the value. The cost: 13 queens at 10 runs
     about 2.4 times slower in check mode, three records per `my-try` call.
+314. **Check mode by fuel** (the user's request, 2026-12-20, with its
+    reference "an out-of-band provided parameter"): `--cost-prediction-fuel
+    N` beside `--check-cost-predictions`, `N` the steps allowed per
+    iteration, `k` from `--cost-prediction-bits` as before. The step count
+    is a new engine operation, `%steps` (`EngineOp::Steps`, last in
+    `prim.rs`), on the bytecode VM and the AST engine, which count a step
+    per instruction or node. Each predicted loop is charged its own steps,
+    a predicted loop it starts adding its whole through a mark, so an
+    escape leaves no stack to repair; the child samples last, after its own
+    check, so none of a check's steps fall on its caller.
+315. **A loop bounded by `p` is allowed `N` steps for each of `p + 1`
+    iterations** under fuel: the last iteration finds the end, and a bound
+    of 0 (`ok?` on an empty list, 63 steps) still runs once. The sizes a
+    bound names are measured as the loop starts (`%cp-measure`), before
+    its first sample; a size of a parameter not in scope there, or of an
+    inner level, or of a level of no kind, leaves the comparison
+    undecided. A step count lower at the end than the start (a nested
+    run of the machine starts its own count) is undecided too.
+316. **Fuel checks loops only**: parameter and walking-call predictions
+    are not checked in that mode, since fuel measures no sizes and a
+    primitive's walk is one step; the counting mode remains for them.

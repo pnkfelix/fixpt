@@ -50,6 +50,12 @@
 //!   iteration makes its own records where the entry's do not cover its
 //!   values (`remade`), blaming the loop.
 //!
+//! By fuel (`--cost-prediction-fuel N`, `CpState::fuel`), none of the
+//! above but the loops: each predicted loop's entry runs it under
+//! `%cpf-run`, which samples the machine's steps around it and charges the
+//! loop its own, against `N` per iteration of its bound; a bound's sizes
+//! are its parameters measured as it starts (`fuel_size`).
+//!
 //! Not yet: inner levels counted; a stepped position's later iterations
 //! passing a level on; and a loop's bound in terms of another member's sizes when it is
 //! entered by that member.
@@ -90,6 +96,14 @@ pub(crate) struct CpState {
     /// The first iterations being lowered, innermost last: their parameters
     /// are, while the flag is true, the values the loop was entered with.
     firsts: Vec<First>,
+    /// Check mode by fuel (`CostPredictions::fuel`): the steps allowed a
+    /// predicted loop per unit of its bound.
+    fuel: Option<u64>,
+    /// By fuel, lowering a bound: whether it names a size not measurable
+    /// where the loop starts, so that its comparison is undecided.
+    unknown: bool,
+    /// By fuel, lowering a bound: the locals bound where the loop starts.
+    bound_locals: Vec<Sym>,
 }
 
 /// An iteration of a loop, lowered within an entry, whose parameters at
@@ -124,15 +138,16 @@ enum Src {
 }
 
 impl CpState {
-    pub(crate) fn new(on: Option<u32>) -> CpState {
-        CpState { on, ..Default::default() }
+    pub(crate) fn new(on: Option<u32>, fuel: Option<u64>) -> CpState {
+        CpState { on, fuel: fuel.filter(|_| on.is_some()), ..Default::default() }
     }
 }
 
 struct Group {
     /// Each member, and its iteration's Scheme name.
     members: Vec<(Sym, Sx)>,
-    counter: Sx,
+    /// The activation's counter; none by fuel, which counts nothing.
+    counter: Option<Sx>,
     /// How many locals were bound when the group's bodies began.
     depth: usize,
 }
@@ -158,6 +173,8 @@ struct Rec {
     depth: usize,
     /// Its prediction's place.
     span: Span,
+    /// Its kind, if it has one (`LevelKind`): `%cp-measure`'s.
+    kind: Option<&'static str>,
 }
 
 /// Records made in a loop's iteration (`make_records`): the caller to
@@ -326,6 +343,10 @@ impl Lowerer<'_> {
     /// gives a walking operation, or passes at a position its callee
     /// walks, to a fixed point among the members.
     fn summarize(&mut self, members: &[(Sym, ExpId)]) {
+        // By fuel, nothing is followed into callees.
+        if self.cp.fuel.is_some() {
+            return;
+        }
         // The groups bound within them first, innermost first: a member may
         // walk a level by one.
         let roots: Vec<ExpId> = members.iter().map(|(_, e)| *e).collect();
@@ -603,7 +624,9 @@ impl Lowerer<'_> {
             }
         }
         let locals = std::mem::take(&mut self.locals);
+        self.cp.bound_locals = locals.clone();
         self.cp.in_bound = true;
+        self.cp.unknown = false;
         self.cp.used.clear();
         self.cp.sizes = p.scope.clone();
         let x = self.go(e);
@@ -611,6 +634,9 @@ impl Lowerer<'_> {
         self.locals = locals;
         let mut used = std::mem::take(&mut self.cp.used);
         used.dedup();
+        if self.cp.fuel.is_some() && self.cp.unknown {
+            return (Sx::Bool(false), Sx::quote(Sx::List(Vec::new())));
+        }
         (Sx::call("lambda", [Sx::List(Vec::new()), x]), Sx::call("list", used))
     }
 
@@ -623,6 +649,9 @@ impl Lowerer<'_> {
         if !self.cp.in_bound || self.locals.contains(&s) {
             return None;
         }
+        if self.cp.fuel.is_some() {
+            return self.fuel_size(s);
+        }
         let var = match self.cp.records.iter().rev().find(|r| r.name == Some(s)) {
             Some(r) => r.var.clone(),
             None if self.cp.sizes.contains(&s) => Sx::sym("%cp-never"),
@@ -632,11 +661,86 @@ impl Lowerer<'_> {
         Some(Sx::call("%cp-size", [var]))
     }
 
+    /// By fuel, in a bound, a size's name: its parameter measured where
+    /// the loop starts (`%cp-measure`), if that parameter is in scope there
+    /// and its level has a kind; else the bound is undecided.
+    fn fuel_size(&mut self, s: Sym) -> Option<Sx> {
+        let found = self.cp.records.iter().rev().find(|r| r.name == Some(s));
+        match found {
+            Some(r) if r.outer && r.kind.is_some() && !self.cp.bound_locals.get(r.depth..).is_some_and(|l| l.contains(&r.param)) => {
+                let kind = Sx::quote(Sx::sym(r.kind.expect("a kind")));
+                Some(Sx::call("%cp-measure", [self.local(r.param), kind]))
+            }
+            Some(_) => {
+                self.cp.unknown = true;
+                Some(Sx::int(0))
+            }
+            None if self.cp.sizes.contains(&s) => {
+                self.cp.unknown = true;
+                Some(Sx::int(0))
+            }
+            None => None,
+        }
+    }
+
+    /// By fuel, a procedure's parameters' levels noted, in scope after, for
+    /// bounds to measure: no record is made.
+    fn note_levels(&mut self, value: Span, params: &[Sym]) {
+        for p in self.param_predictions(value) {
+            let (PredictionSite::Param { index, path, .. } | PredictionSite::LambdaParam { index, path, .. }) = &p.site else { continue };
+            let Some(&param) = params.get(*index) else { continue };
+            let depth = self.locals.len();
+            self.cp.records.push(Rec { name: p.of_size, param, var: Sx::Bool(false), outer: path.is_empty(), depth, span: p.span, kind: level_kind(&p) });
+        }
+    }
+
+    /// Check mode's lowering of `e` by fuel, where it differs: a `lambda`
+    /// whose parameters state predictions notes their levels; a loop that
+    /// states one samples the machine's steps as it starts and ends.
+    fn cp_go_fuel(&mut self, e: ExpId) -> Option<Sx> {
+        match self.c.arena.exp_at(e).clone() {
+            Exp::Lambda { params, body } => {
+                let value = self.c.arena.span_of(e);
+                if self.param_predictions(value).is_empty() {
+                    return None;
+                }
+                let names: Vec<Sym> = params.iter().map(|(n, _)| *n).collect();
+                let depth = self.locals.len();
+                let records = self.cp.records.len();
+                self.locals.extend_from_slice(&names);
+                self.note_levels(value, &names);
+                let b = self.go(body);
+                self.locals.truncate(depth);
+                self.cp.records.truncate(records);
+                let ps: Vec<Sx> = names.iter().map(|n| self.local(*n)).collect();
+                Some(Sx::call("lambda", [Sx::List(ps), b]))
+            }
+            Exp::App { fun, args } => self.cp_app(e, fun, &args),
+            Exp::Letrec { bindings, body } => {
+                let members: Vec<(Sym, ExpId)> = bindings.iter().map(|(n, _, init)| (*n, *init)).collect();
+                if !members.iter().any(|(_, init)| self.states_one(*init)) {
+                    return None;
+                }
+                let depth = self.locals.len();
+                self.locals.extend(members.iter().map(|(n, _)| *n));
+                let inits = self.cp_inits(&members);
+                let b = self.go(body);
+                self.locals.truncate(depth);
+                let bs = members.iter().zip(inits).map(|((n, _), i)| Sx::List(vec![self.local(*n), i])).collect::<Vec<_>>();
+                Some(Sx::call("letrec*", [Sx::List(bs), b]))
+            }
+            _ => None,
+        }
+    }
+
     /// Check mode's lowering of `e`, where it differs.
     pub(crate) fn cp_go(&mut self, e: ExpId) -> Option<Sx> {
         self.cp.on?;
         if self.cp.in_bound {
             return None;
+        }
+        if self.cp.fuel.is_some() {
+            return self.cp_go_fuel(e);
         }
         match self.c.arena.exp_at(e).clone() {
             Exp::Lambda { params, body } => self.cp_lambda(e, &params, body),
@@ -797,11 +901,8 @@ impl Lowerer<'_> {
             let var = self.fresh("r");
             // An inner level is not counted yet: no value to measure.
             let v = if path.is_empty() { self.local(param) } else { Sx::Bool(false) };
-            let kind = match p.kind {
-                Some(crate::predict::LevelKind::List) => Sx::quote(Sx::sym("list")),
-                Some(crate::predict::LevelKind::Array) => Sx::quote(Sx::sym("array")),
-                Some(crate::predict::LevelKind::String) => Sx::quote(Sx::sym("string")),
-                Some(crate::predict::LevelKind::Mapping) => Sx::quote(Sx::sym("mapping")),
+            let kind = match level_kind(&p) {
+                Some(k) => Sx::quote(Sx::sym(k)),
                 None => Sx::Bool(false),
             };
             let make = match iter {
@@ -819,7 +920,7 @@ impl Lowerer<'_> {
                 outer.push((*index, var.clone()));
             }
             let depth = self.locals.len();
-            self.cp.records.push(Rec { name: p.of_size, param, var, outer: path.is_empty(), depth, span: p.span });
+            self.cp.records.push(Rec { name: p.of_size, param, var, outer: path.is_empty(), depth, span: p.span, kind: level_kind(&p) });
         }
         (binds, outer)
     }
@@ -906,6 +1007,9 @@ impl Lowerer<'_> {
         let blame = format!("`{blamed}`: the loop runs past the bound it states{}", if sized { " in terms of its inputs" } else { "" });
         let info = Sx::quote(Sx::List(vec![Sx::Str(self.place(form)), Sx::Str(what), Sx::Str(written), Sx::Str(blame), Sx::sym(format!("%cp:{}:{}", form.file.0, form.start))]));
         let own_names: Vec<Sym> = self.param_predictions(by_value).iter().filter_map(|q| q.of_size).collect();
+        if let Some(fuel) = self.cp.fuel {
+            return self.lower_loop_fuel(members, group, by, p, (info, own_names, iters, fuel));
+        }
         // The positions it counts: its counter counts records there. Those
         // it measures besides, by handing on a parameter that is the
         // entry's, are handed to the entry (`%cp-handed`) and read there.
@@ -939,7 +1043,7 @@ impl Lowerer<'_> {
             // with this entry's records in scope: a bound within that names
             // one of their sizes reads this activation's. Within the entry,
             // after its records, if they read one; else made once, outside.
-            self.cp.groups.push(Group { members: iters.clone(), counter: counter.clone(), depth: self.locals.len() });
+            self.cp.groups.push(Group { members: iters.clone(), counter: Some(counter.clone()), depth: self.locals.len() });
             let spans: Vec<(Span, Sx)> = self.cp.records[records..].iter().map(|r| (r.span, r.var.clone())).collect();
             let shape = Shape { stepped: stepped.clone(), unchanged: unchanged.clone() };
             let defs = self.iterations(members, group, &iters, &counter, (g, recs, spans), &shape);
@@ -966,6 +1070,47 @@ impl Lowerer<'_> {
                 Sx::call("letrec*", [Sx::List(defs), entry])
             };
             out.push((g, code));
+        }
+        out
+    }
+
+    /// Loop `group` of `members`, predicted by `p` on member `by`, by fuel:
+    /// each member's entry samples the machine's steps around the loop's
+    /// run (`%cpf-run`), its iterations plain calls.
+    fn lower_loop_fuel(&mut self, members: &[(Sym, ExpId)], group: &[usize], by: usize, p: Option<&Prediction>, how: (Sx, Vec<Sym>, Vec<(Sym, Sx)>, u64)) -> Vec<(usize, Sx)> {
+        let (info, own_names, iters, fuel) = how;
+        let k = self.cp.on.unwrap_or(1);
+        let names_own = p.and_then(|p| p.exp).is_some_and(|e| crate::ids::subtrees(self.c, &[e]).iter().any(|x| matches!(self.c.arena.exp_at(*x), Exp::Var(s) if own_names.contains(s))));
+        let mut out = Vec::new();
+        for (i, &g) in group.iter().enumerate() {
+            let value = self.c.arena.span_of(members[g].1);
+            let (params, _) = self.loop_member(members, g);
+            let depth = self.locals.len();
+            let records = self.cp.records.len();
+            self.locals.extend_from_slice(&params);
+            self.note_levels(value, &params);
+            let thunk = match p {
+                Some(p) if g == by || !names_own => self.bound(p).0,
+                _ => Sx::Bool(false),
+            };
+            self.cp.groups.push(Group { members: iters.clone(), counter: None, depth: self.locals.len() });
+            let mut defs = Vec::new();
+            for (j, &h) in group.iter().enumerate() {
+                let (ps, body) = self.loop_member(members, h);
+                let b = self.body(&ps, body);
+                let ps: Vec<Sx> = ps.iter().map(|n| self.local(*n)).collect();
+                defs.push(Sx::List(vec![iters[j].1.clone(), Sx::call("lambda", [Sx::List(ps), b])]));
+            }
+            self.cp.groups.pop();
+            self.locals.truncate(depth);
+            self.cp.records.truncate(records);
+            let ps: Vec<Sx> = params.iter().map(|n| self.local(*n)).collect();
+            let mut call = vec![iters[i].1.clone()];
+            call.extend(ps.iter().cloned());
+            let run = Sx::call("lambda", [Sx::List(Vec::new()), Sx::List(call)]);
+            let sampled = Sx::call("%cpf-run", [info.clone(), thunk, Sx::int(fuel as i128), Sx::int(k as i64), run]);
+            let entry = Sx::call("lambda", [Sx::List(ps), sampled]);
+            out.push((g, Sx::call("letrec*", [Sx::List(defs), entry])));
         }
         out
     }
@@ -1100,10 +1245,19 @@ impl Lowerer<'_> {
             let iter = g.members.iter().find(|(m, _)| *m == s)?.1.clone();
             (!self.rebound(s, g.depth)).then(|| (iter, g.counter.clone()))
         });
-        if let Some((iter, counter)) = found {
-            let mut call = vec![iter, counter.clone()];
-            call.extend(args.iter().map(|a| self.go(*a)));
-            return Some(Sx::call("begin", [tick(&counter), Sx::List(call)]));
+        match found {
+            Some((iter, Some(counter))) => {
+                let mut call = vec![iter, counter.clone()];
+                call.extend(args.iter().map(|a| self.go(*a)));
+                return Some(Sx::call("begin", [tick(&counter), Sx::List(call)]));
+            }
+            Some((iter, None)) => {
+                let mut call = vec![iter];
+                call.extend(args.iter().map(|a| self.go(*a)));
+                return Some(Sx::List(call));
+            }
+            None if self.cp.fuel.is_some() => return None,
+            None => {}
         }
         // A call of a procedure that states a prediction or walks a level:
         // the records of what it is passed where it walks.
@@ -1131,6 +1285,16 @@ impl Lowerer<'_> {
         };
         Some(Sx::call("with-continuation-mark", [Sx::sym("%cp-key"), mark, Sx::List(call)]))
     }
+}
+
+/// A level's kind as `%cp-measure` names it.
+fn level_kind(p: &Prediction) -> Option<&'static str> {
+    p.kind.map(|k| match k {
+        crate::predict::LevelKind::List => "list",
+        crate::predict::LevelKind::Array => "array",
+        crate::predict::LevelKind::String => "string",
+        crate::predict::LevelKind::Mapping => "mapping",
+    })
 }
 
 /// One more iteration on `counter`: an add, and a compare with the next

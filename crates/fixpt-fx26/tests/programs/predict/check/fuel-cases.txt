@@ -1,0 +1,4 @@
+fixpt: cost prediction broken: fuel-cases.fx:27:1, loop `hidden`
+  predicted at most n = 200, so 32 steps for each of 201: 6432 steps (13 bits); observed 446868 steps of its own (19 bits), 2223 each; k = 1
+  blame: `hidden`: the loop runs past the bound it states in terms of its inputs
+fixpt: cost prediction summary: fuel-cases.fx:27:1, loop `hidden`: broken 1 time, at most 446868 seen
