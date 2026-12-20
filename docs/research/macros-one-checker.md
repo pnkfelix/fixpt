@@ -907,8 +907,9 @@ The actual breakdown:
 **Before the flip**, besides what step 3 finds:
 1. ~~keep the `many` count, as a pass of its own~~ (done, below);
 2. ~~keep the labels-as-keywords rule, in the elaborator~~ (done, below);
-3. decide where the transcriber's renaming instructions come from once
-   alignment is gone, and run `twisted` inside a template then.
+3. ~~decide where the transcriber's renaming instructions come from once
+   alignment is gone, and run `twisted` inside a template then~~ (done,
+   below).
 
 Note also that the shadow probe reads only `programs/macros`.
 
@@ -948,3 +949,38 @@ deliberate; the nine the probe attributes to the macro), none refused
 that Herman accepts, 80 not elaborated (`desc-moduleof-bare-abs` now
 refused, as Herman refuses it). `the_elaborator_refuses_counts_and_
 bare_labels` holds the six refusals.
+
+**`many` kept, as it is** (the user, 2026-12-20: "we cannot express many
+atop our non-macro type system.... we can keep it, I guess, but i don't
+want retaining it to distract us"). The count stays in both checkers as
+built above, a rule macro signatures state and nothing outside macros
+does. It is not extended, and nothing ahead depends on it. The user's
+2026-12-18 remark about linearity was about binding once (affine binders
+in the model), which was dropped. It was not about `many`.
+
+**Where the renaming instructions come from, and heads read in order**
+(the user's "Go ahead", 2026-12-20). Herman's walk (`Macros::clause`;
+FX-26's `template-actions`) does three jobs. It checks binding shape. It
+produces the transcriber's renaming instructions. And it makes the checks
+that are not about binding shape: that each `...` says how many times it
+repeats, that what a template defines matches its signature, B, a name a
+nested use binds and does not say it defines, and a file macro's free
+names. So at the flip the walk stays, as the expander's resolver: it
+produces the instructions and makes those checks, and only its
+binding-shape verdicts are retired. The elaborator runs only when
+`FIXPT_MACRO_WORLDS=1` and does not elaborate every clause yet, so it
+cannot feed the walk before the flip.
+
+`twisted`'s flip needed the walk to read heads as the elaborator and the
+expander do. It does now: in the order the template is written, each head
+decided once by the binders around it and before it (`typed-macros.md`,
+"Decided: a template's heads read in order", which replaces the fixed
+point's rounds and its "no flips" rule). The flipped `twisted`, run, gives
+100 in both front ends (`defn-heads-flip.fx`).
+
+**Measured**: 241 agree, 10 disagree (`with2`, deliberate; the nine the
+probe attributes to the macro), none refused that Herman accepts, 81 not
+elaborated. `twisted`'s flip now agrees. The new `back`
+(`defn-heads-before`) is not elaborated: its `lt` is read as a free name,
+which the elaborator takes for the template's own binder of `lt` where it
+is not yet bound.

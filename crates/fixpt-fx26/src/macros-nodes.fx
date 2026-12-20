@@ -884,7 +884,7 @@
 ;; (`Aligner::heads`); how each list read so far as a use of one is, by its
 ;; place, with that `(macro σ made)` entry's δ; and the lists found pending,
 ;; each with whether a definition is there, the first found last
-;; (`Aligner::pending`). `macros-scopes.fx`'s `aligned-heads` reads them.
+;; (`Aligner::pending`). `macros-groups.fx`'s `aligned-heads` reads them.
 (define heads-on (ref bool rs) (new #f))
 (define heads (ref (listof (tupleof int int int) acyclic) rs) (new nil))
 (define pending (ref (listof (tupleof int bool) acyclic) rs) (new nil))

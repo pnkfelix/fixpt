@@ -1766,3 +1766,18 @@ Decided without asking:
     an `else` arm were refused. Helpers moved from
     `macros-elaborate.fx` to `macros-inner.fx` to keep it under 1000
     lines.
+284. **Heads read in order: the details** (the user's "Go ahead",
+    2026-12-20, to reading a template's heads in order). "In order" is
+    where each pending list starts in the source: a list starts before
+    the lists in it and after those before it, so this is the scope order
+    without a second walk. Sorted in both front ends, not taken from the
+    order the lists were found, so it does not depend on how alignment
+    visits a template. Decisions are kept by the list's syntax (Rust) or
+    span (FX-26), as the macro readings already were. A head decided and
+    then read otherwise is still refused, now worded "no reading in
+    order". I found no template that reaches it, since a template's
+    definitions scope forward, and kept it as a check rather than an
+    assumption. To keep `macros-scopes.fx` under 1000 lines,
+    `aligned-heads` and the check of bound kernel words it calls moved to
+    `macros-groups.fx`, which loads it, and `macros.fx` imports
+    `aligned-heads` from there.

@@ -498,81 +498,56 @@
 
 ;;; ------------------------------------------------------------ heads read by scope
 
-;; Template `template`, of type `made`, aligned and walked, each pending list
-;; read by its scope, to a fixed point (`typed-macros.md`, "Decided: a
-;; template's heads read by their scope, to a fixed point"; `clause`'s): its
-;; root, what the walk found, and each pending list's reading (`heads-read`).
-;; Each macro reading kept (`heads`); one an application may become a macro
-;; in a later round, never the other way: refused.
+;; Each pending list's reading (`macros-groups.fx`'s `aligned-heads`), and each decided so far
+;; by its place (`new-heads`).
 (define-type head-reading (tupleof int (listof int acyclic) (listof int acyclic)))
 (define-type head-readings (listof head-reading acyclic))
-(define aligned-heads (->* (fails pvars sty syn) (tupleof int found head-readings))
-  (lambda (fail ps made template)
-    (let* ((root (begin (nodes-reset!) (align fail 1 ps made template -1 nil)))
-           (found (walk fail root env-empty #f 0))
-           (read (if (null? (get pending)) (the head-readings nil) (heads-read fail found)))
-           (new (new-heads fail read)))
-      (if (null? new)
-          (begin (template-words-said fail) (tuple root found read))
-          (begin (set heads (append (get heads) new)) (aligned-heads fail ps made template))))))
-;; A kernel's word, a macro's name or a trailmark the template binds and
-;; writes where a form or macro reads it by name: read by its spelling, not
-;; as its binder, so refused (`macros.rs`'s `clause`, `TODO.md` §341, 2).
-(define template-words-said (->* (fails) unit)
-  (lambda (fail)
-    (let ((ws (bound-words 0 (get nnodes) nil)))
-      (if (null? ws) #u (words-read-said fail ws 0 (get nnodes))))))
-(define bound-words (->* (int int names) names)
-  (lambda (i n out)
-    (if (>= i n)
-        out
-        (bound-words (+ i 1) n (tagcase (node-kids i)
-                                 (k-binder (w d) (if (or d (not (spelt-word? w))) out (cons w out)))
-                                 (else y out))))))
-(define words-read-said (->* (fails names int int) unit)
-  (lambda (fail ws i n)
-    (cond ((>= i n) #u)
-          ((null? (word-read-at i ws)) (words-read-said fail ws (+ i 1) n))
-          (else (let ((w (symbol->string (car (word-read-at i ws)))))
-                  (fail-at fail (string-append "this template binds `" w "` and writes it where a "
-                                               "form or a macro reads it by its name, which a "
-                                               "template reads by its spelling, not as its "
-                                               "binder: rename the binder") (node-syn i)))))))
-(define word-read-at (->* (int names) names)
-  (lambda (i ws)
-    (let ((one (lambda ((n symbol)) (if (name-in? n ws) (list n) (the names nil)))))
-      (tagcase (node-core i)
-        (s-expr () (head-word (node-syn i) one)) (s-defn () (head-word (node-syn i) one))
-        (s-literal (n) (one n)) (s-mark (n k) (one n)) (else y nil)))))
-(define head-word (->* (syn (subr pure (symbol) names)) names)
-  (lambda (s one)
-    (let ((p (split s)))
-      (if (and (not (null? p)) (syn-symbol? (car p))) (one (syn-symbol (car p))) nil))))
-(define spelt-word? (->* (symbol) bool)
-  (lambda (w) (or (reserved-sym? w) (macro? w) (> (mark-now w) 0))))
-;; The macro readings of `rs` not yet kept, each by its list's place; a
-;; reading kept that is now another, refused.
+(define heads-decided (ref (listof (tupleof int int (listof int acyclic)) acyclic) rs) (new nil))
+;; The readings `rs`, first to last as written (a list starts before those in it, after those
+;; before it), each decided once: the first a use of a macro not decided before, in a list of
+;; one; a reading decided that is now another, by a binder a use after it makes, refused.
 (define new-heads (->* (fails head-readings) (listof (tupleof int int int) acyclic))
   (lambda (fail rs)
     (if (null? rs)
         nil
-        (let* ((s (node-syn (extract (car rs) 1))) (was (head-read s)) (now (extract (car rs) 2))
+        (let* ((rs (by-start rs)) (s (node-syn (extract (car rs) 1))) (now (extract (car rs) 2))
+               (was (decided-at (syn-start s) (syn-end s) (get heads-decided)))
                (said (lambda ((r (listof int acyclic)))
                        (if (null? r)
                            "an application"
-                           "a use of the macro a use before it defines")))
-               (rest (new-heads fail (cdr rs))))
-          (cond ((and (null? was) (null? now)) rest)
-                ((null? was) (cons (tuple (syn-start s) (syn-end s) (car now)) rest))
-                ((and (not (null? now)) (= (car was) (car now))) rest)
+                           "a use of the macro a use before it defines"))))
+          (cond ((null? was)
+                 (begin (set heads-decided (cons (tuple (syn-start s) (syn-end s) now)
+                                                 (get heads-decided)))
+                        (if (null? now)
+                            (new-heads fail (cdr rs))
+                            (list (tuple (syn-start s) (syn-end s) (car now))))))
+                ((same-reading? (car was) now) (new-heads fail (cdr rs)))
                 (else
-                 (begin (fail-at fail (string-append "this template's scopes have no one reading: `"
-                                                     (show-syn s) "`, headed by `"
+                 (begin (fail-at fail (string-append "this template's scopes have no reading in "
+                                                     "order: `" (show-syn s) "`, headed by `"
                                                      (symbol->string (syn-symbol (car (split s))))
-                                                     "`, is read as " (said was) " and then as "
-                                                     (said now))
+                                                     "`, is read as " (said (car was))
+                                                     " and then, by a binder a use after it "
+                                                     "makes, as " (said now))
                                  s)
-                        rest)))))))
+                        nil)))))))
+(define by-start (->* (head-readings) head-readings)
+  (lambda (rs) (if (null? rs) nil (start-placed (car rs) (by-start (cdr rs))))))
+(define start-placed (->* (head-reading head-readings) head-readings)
+  (lambda (r rs)
+    (if (or (null? rs) (<= (syn-start (node-syn (extract r 1)))
+                           (syn-start (node-syn (extract (car rs) 1)))))
+        (cons r rs)
+        (cons (car rs) (start-placed r (cdr rs))))))
+(define decided-at (->* (int int (listof (tupleof int int (listof int acyclic)) acyclic))
+                        (listof (listof int acyclic) acyclic))
+  (lambda (a b ds)
+    (cond ((null? ds) nil)
+          ((and (= a (extract (car ds) 1)) (= b (extract (car ds) 2))) (list (extract (car ds) 3)))
+          (else (decided-at a b (cdr ds))))))
+(define same-reading? (->* ((listof int acyclic) (listof int acyclic)) bool)
+  (lambda (a b) (if (null? a) (null? b) (and (not (null? b)) (= (car a) (car b))))))
 ;; How each pending list is read by the scopes the walk found, `fs`
 ;; (`Aligner::heads_read`), the first found first: a use of a macro if its
 ;; head's innermost binder is what a `(macro σ made)` entry binds, a pattern

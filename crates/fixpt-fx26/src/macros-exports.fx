@@ -280,7 +280,7 @@
 
 ;;; ------------------------------------------------------------ heads read by scope
 
-;; The pending lists' readings `rs` (`macros-scopes.fx`'s `aligned-heads`),
+;; The pending lists' readings `rs` (`macros-groups.fx`'s `aligned-heads`),
 ;; done: one where a definition is, read as no macro's use, refused as no
 ;; definition; each read as a use, checked (`heads-checked`), its head, a
 ;; template's binder, renamed with it (`clause`'s). `bd`, the binders'

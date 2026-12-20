@@ -18,7 +18,7 @@
 (define exports-module (with files-module exports-module))
 (define match-module (with exports-module match-module))
 (define groups-module (with match-module groups-module))
-(import groups-module groups-of)
+(import groups-module groups-of aligned-heads)
 (define scopes-module (with exports-module scopes-module))
 (define align-module (with files-module align-module))
 (define nodes-module (with align-module nodes-module))
@@ -42,7 +42,7 @@
         (type fails addr sty marked))
 (import match-module bound-of matched pattern-names list-items odd-length nth-name nth-list marks-of
         len-ints addr-under? ints=? all-ints? ints-prefix name-pvars holed? (type binds))
-(import scopes-module walk placed evaluate levels-of binder-of aligned-heads uses-found names-macro?
+(import scopes-module walk placed evaluate levels-of binder-of uses-found names-macro?
         uses-in uses-past list-at rebuilt at-place at-places part-here pt-use pt-path pt-app
         macro-tag (type uses))
 (import align-module defined macro-of macro? makes-defns? makes-top-defns? makes-desc? nodes-reset!

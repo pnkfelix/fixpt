@@ -2433,6 +2433,9 @@ Decided with them:
 
 ## Decided: a template's heads read by their scope, to a fixed point (2026-11-15)
 
+*Superseded* (2026-12-20) by "Decided: a template's heads read in order",
+below: points 2 and 3 (rounds, no flips) replaced; 1 and 4 kept.
+
 A template that uses a macro whose uses define a macro, `(defn (ℓ (syntax
 σ)))`, and then that macro, `(begin (def-adder name 5) (define y (name
 10)))`, must read `(name 10)` as a use of it, by `σ`, before anything runs:
@@ -2483,6 +2486,54 @@ Tests: `macros/defn-heads-*.fx`: a use then the macro it defines, one that
 makes definitions, a `lambda` binding the name again (its parameter), three
 levels found in two rounds, and a flip refused. The earlier "not yet" above
 (a template that uses such a macro and then the one it defines) is this.
+
+## Decided: a template's heads read in order (2026-12-20)
+
+The user's "Go ahead", 2026-12-20, after examples: "The end semantics
+need to be in order, or a simulation thereof. The only way you can avoid
+waiting for the earlier forms is to allow *speculative* expansion. But
+that's not something I want to be worrying about in Fixpt."
+
+The fixed point above read every pending head each round from one walk,
+so it could read a head before the head of the list around it.
+`twisted`'s flip, `(lt (m 1) (m 2))` after `(mk lt)`, shows this. Round 1
+read `(m 2)` as a use of the `m` that `(def-adder m 5)` defines, before
+`(lt …)` was read as a use. Once it was, its body `(m 2)` was an
+application of `lt`'s `x`, and "no flips" refused the template, which the
+expander, reading in order, expands without trouble (it gives 100).
+
+Now the pending heads are decided first to last as the template is written
+(by where each list starts: a list before the lists in it, after those
+before it), each by the binders the walk found around it:
+
+1. Each round aligns and walks the template with the macro readings decided
+   so far. Then the heads not yet decided are decided in order, up to and
+   including the first read as a macro's use. That one is aligned by its
+   `σ` in the next round, so the heads after it are read by its binding
+   structure.
+2. A head's binders are made by the lists around it and before it, which
+   are decided before it. A rib's binders come from its form before its
+   parts are read. A use's binders come from its head's reading, decided
+   before its parts. Nothing decided later reaches back, so one reading
+   suffices, and it is the expander's.
+3. A head decided and later read otherwise would need a binder a use after
+   it makes to reach back over it, which would need speculative expansion.
+   It is refused ("no reading in order"). No test reaches it, since a
+   template's definitions scope forward. It is kept as a check, not a
+   case.
+4. The loop ends because each round adds a macro reading, and every round
+   except the last decides one more head.
+
+The elaborator (`docs/research/macros-one-checker.md`) reads heads the
+same way, by worlds made one binder after another, so the two agree on
+`twisted`'s flip.
+
+*Built*, both front ends (2026-12-20): `Macros::clause`'s loop
+(`decided`); FX-26's `aligned-heads` (moved to `macros-groups.fx`, with
+the check of bound kernel words it calls) and `new-heads`,
+`heads-decided` in `macros-scopes.fx`. Tests: `defn-heads-flip.fx` now
+runs (=> 100); `defn-heads-before.fx` shows a list headed by a macro a
+later use defines read as an application, as the expander reads it.
 
 ## Decided: a signature always says what its uses make (2026-11-15)
 

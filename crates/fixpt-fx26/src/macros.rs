@@ -3629,41 +3629,53 @@ impl Macros {
         // The template, an expression or definitions, aligned with the
         // kernel's forms' signatures and the macros'.
         // Where it uses a macro whose uses define a macro, `(macro σ made)`, each
-        // list whose head such an entry may bind read by its scope, to a
-        // fixed point (`typed-macros.md`, "Decided: a template's heads read
-        // by their scope, to a fixed point"): aligned, walked, each pending
-        // head read by its binder, until no reading is new; one read twice
-        // otherwise refused.
+        // list whose head such an entry may bind read by its scope, in the
+        // order the template is written, as it is expanded (`typed-macros.md`,
+        // "Decided: a template's heads read in order"): aligned, walked, and
+        // the pending heads decided first to last, each by the binders the
+        // walk found around it, which the heads before it decide; at the
+        // first read as a macro's use, aligned and walked again, so that the
+        // heads after it are read by its binding structure. A head decided
+        // and then read otherwise, by a scope reaching back over it from a
+        // head after it, has no reading in order: refused.
         let made = Rc::new(if defn { STy::Defn } else if desc { STy::Type } else { STy::Expr });
         let scoped = self.uses_syntax_macro(template);
         let mut heads: HashMap<u64, Head> = HashMap::default();
+        let mut decided: HashMap<u64, Head> = HashMap::default();
         let (t, root, found, seqs, read) = loop {
             let mut t = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: scoped.then_some(&heads), pending: Vec::new(), apps: None, whole: false, earlier: None };
             let root = t.align(&made, template, None, Path::ROOT)?;
             let (mut found, mut seqs) = (Vec::new(), Vec::new());
             t.walk(root, &Env::default(), false, 0, &mut found, &mut seqs)?;
             let read = if t.pending.is_empty() { Vec::new() } else { t.heads_read(&found)? };
-            // Each macro reading kept; one an application may become a
-            // macro as the macros found give scope, never the other way.
-            let mut new = Vec::new();
-            for (at, h, _) in &read {
+            // First to last as written: a list starts before the lists in
+            // it, and after those before it.
+            let mut order: Vec<&(usize, Head, Option<usize>)> = read.iter().collect();
+            order.sort_by_key(|(at, ..)| t.nodes[*at].syn.at().start);
+            let mut new = None;
+            for (at, h, _) in order {
                 let syn = t.nodes[*at].syn;
-                match heads.get(&syn.0.raw()) {
-                    None if matches!(h, Head::Macro(_)) => new.push((syn.0.raw(), *h)),
-                    None => {}
+                match decided.get(&syn.0.raw()) {
+                    None => {
+                        decided.insert(syn.0.raw(), *h);
+                        if matches!(h, Head::Macro(_)) {
+                            new = Some((syn.0.raw(), *h));
+                            break;
+                        }
+                    }
                     Some(was) if was != h => {
                         let n = syn.list().and_then(|l| l.first().and_then(|x| x.sym())).map(|x| t.name(x).to_string()).unwrap_or_default();
                         let said = |h: &Head| if matches!(h, Head::Macro(_)) { "a use of the macro a use before it defines" } else { "an application" };
-                        return Err(FxError::at(syn.at(), format!("this template's scopes have no one reading: `{}`, headed by `{n}`, is read as {} and then as {}", t.show(&syn), said(was), said(h))));
+                        return Err(FxError::at(syn.at(), format!("this template's scopes have no reading in order: `{}`, headed by `{n}`, is read as {} and then, by a binder a use after it makes, as {}", t.show(&syn), said(was), said(h))));
                     }
                     Some(_) => {}
                 }
             }
-            if new.is_empty() {
+            let Some((raw, h)) = new else {
                 break (t, root, found, seqs, read);
-            }
+            };
             drop(t);
-            heads.extend(new);
+            heads.insert(raw, h);
         };
         // A kernel's word the template binds and heads a list with too:
         // that list is the form's, a template's head read by its spelling,
