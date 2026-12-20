@@ -4702,9 +4702,11 @@ At the user's request, `--check-cost-predictions --cost-prediction-fuel
 N` checks by sampling the machine's steps instead of counting: each
 predicted loop is charged its own steps, less those of predicted loops it
 started, against `N` steps for each of its bound plus one iterations,
-reported past that by `k` bits. A new engine operation, `%steps`, reads
-the count on the bytecode VM and the AST engine. It catches a cost no
-prediction states, a loop whose body scans its input unpredicted
+reported past that by `k` bits. Its reports say only the budget and what
+the loop used: the mode detects loops past their budget and makes no
+estimate of how steps relate to sizes. A new engine operation, `%steps`,
+reads the count on the bytecode VM and the AST engine. It catches a cost
+no prediction states, a loop whose body scans its input unpredicted
 (`fuel-cases.fx`, golden in `predict/check/fuel-cases.txt`), and costs
 half what counting does on 13 queens at 10 (9.8 s against 21 s). It
-checks loops only. The note's §4.7; choices 314-316.
+checks loops only. The note's §4.7; choices 314-317.

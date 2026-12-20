@@ -686,12 +686,15 @@ machine's fuel instead of counting: `--check-cost-predictions
 `Vm::steps`, one per bytecode instruction) as each predicted loop starts
 and ends, and charges the loop its *own* steps: its run's, less the
 whole of each predicted loop it started, which each adds to it through
-a continuation mark as it ends. A loop bounded by `p` may take `N` steps
-for each of `p + 1` iterations, the last finding the end; past that by
-`k` bits it is reported, blaming the procedure, as a loop past its
-bound is. `N` is given out of band, by the user ("an out-of-band
-provided parameter"): constant cost per iteration cancels against it,
-and a growth the bound does not state does not.
+a continuation mark as it ends. The question is only whether a loop
+exceeded its predicted budget: a loop bounded by `p` has a budget of `N`
+steps for each of `p + 1` iterations, the last finding the end, and past
+that by `k` bits it is reported, blaming the procedure, as a loop past
+its bound is. `N` is given out of band, by the user ("an out-of-band
+provided parameter"); the mode makes no estimate of how steps relate to
+sizes (the user's, 2026-12-20: "detect loops that have exceeded their
+predicted budget. Not to try to garner estimates of how fuel relates to
+size").
 
 The sizes a bound names are measured once, as the loop starts, before
 the first sample; that and the check after the last sample are neither
@@ -701,13 +704,12 @@ only; parameters' and walking calls' are left to the counting mode, as
 fuel measures no sizes and a primitive's walk is one step.
 
 What it sees that counting does not: a cost no prediction states. A loop
-whose body calls an unpredicted scan of its input uses steps as `n`
-times the input, and is reported though its iterations are within their
-bound (`tests/programs/predict/fuel-cases.fx`: `hidden`, 2223 steps per
-iteration against 32, where a plain loop takes 12, and `charged`, whose
-scan states its own prediction, 34). On the corpus, with `N` = 64 and
-`k` = 1, nothing is reported; 13 queens at 10 runs in 9.8 s, against 21 s
-counted.
+whose body calls an unpredicted scan of its input exceeds its budget
+though its iterations are within their bound
+(`tests/programs/predict/fuel-cases.fx`: `hidden` uses 446868 steps of a
+budget of 6432; `charged`, whose scan states its own prediction, stays
+within its own). On the corpus, with `N` = 64 and `k` = 1, no loop
+exceeds its budget; 13 queens at 10 runs in 9.8 s, against 21 s counted.
 
 ## 5. The demo
 

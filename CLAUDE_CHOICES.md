@@ -1922,3 +1922,8 @@ start, so each is taken as the note recommends, to be overridden at will:
 316. **Fuel checks loops only**: parameter and walking-call predictions
     are not checked in that mode, since fuel measures no sizes and a
     primitive's walk is one step; the counting mode remains for them.
+317. **Fuel reports say budget and use only** (the user's, 2026-12-20:
+    "detect loops that have exceeded their predicted budget. Not to try to
+    garner estimates of how fuel relates to size"): the steps per
+    iteration a loop was seen to take are no longer printed, and the
+    TODO item proposing a per-loop or learned reference is dropped.

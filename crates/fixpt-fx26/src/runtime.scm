@@ -353,11 +353,10 @@
 (define (%cpf-report info p n most own k)
   (if (%cp-note! info own)
       (%cp-say "fixpt: cost prediction broken: " (list-ref info 0) ", " (list-ref info 1) "\n"
-               "  predicted at most " (%cp-shown (list-ref info 2) p) ", so " (number->string n)
-               " steps for each of " (number->string (+ (if (< p 0) 0 p) 1)) ": " (number->string most)
-               " steps (" (number->string (%cp-bitlen most)) " bits); observed " (number->string own)
-               " steps of its own (" (number->string (%cp-bitlen own)) " bits), "
-               (number->string (quotient own (+ (if (< p 0) 0 p) 1))) " each; k = " (number->string k) "\n"
+               "  predicted at most " (%cp-shown (list-ref info 2) p) ": a budget of "
+               (number->string most) " steps (" (number->string (%cp-bitlen most)) " bits); used "
+               (number->string own) " of its own (" (number->string (%cp-bitlen own)) " bits); k = "
+               (number->string k) "\n"
                "  blame: " (list-ref info 3) "\n")
       (%cp-note-most! info own)))
 ;; The exit summary: each site broken, how often and the most seen.

@@ -12529,7 +12529,6 @@ a level followed into callees by walk summaries (Q6) among them
   REPL does not take it. By fuel (`--cost-prediction-fuel`) it could run
   on every machine that counts fuel, given each a `%steps`: the native
   and cellular machines keep theirs in a register or the machine's state.
-- By fuel, only loops are checked; `N` is one number for the whole
-  program, where a body's constant cost differs by loop (12 steps for a
-  plain walk, 63 for `ok?`'s base case): a per-loop reference, or one
-  learned from a run on a small input, is open.
+- By fuel, only loops are checked: a loop's budget is `N` steps per
+  iteration of its bound, and a loop past it is reported. Parameters'
+  and walking calls' predictions are left to counting.
