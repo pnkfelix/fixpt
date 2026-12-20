@@ -1734,3 +1734,9 @@ Decided without asking:
     reorder moves only direct binders (`rib_permuted` refuses a chain
     with any other step). Symbols compared without marks: stricter
     than needed, never looser.
+281. **The rib reorder reverted, the repeated-name refusal kept** (the
+    user's "Revert reorder alone for now", 2026-12-20, after the user
+    noted refusing would do): the five files f6e85ede changed taken back
+    as they were before it; entry 279 no longer holds. The refusal's
+    comments say a rib means the same in whatever order its binders
+    are bound, no longer citing the reorder. `def-both` not yet again.

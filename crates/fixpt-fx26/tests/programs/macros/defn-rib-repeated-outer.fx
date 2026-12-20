@@ -1,7 +1,8 @@
 ;; ! a use of `outer`: its signature says it defines `x` twice in one rib
 ;; A rib's repeated name through a macro whose template uses another (found by a review,
-;; 2026-12-20): `outer`'s types say `(q 0)` is `d2`'s second macro, the 5-adder; `d2`'s template
-;; defines it first, so that with `x` twice the 7-adder would answer. Refused at `outer`'s use.
+;; 2026-12-20, when the elaborator took a rib in the template's order): `outer`'s types say
+;; `(q 0)` is `d2`'s second macro, the 5-adder; `d2`'s template defines it first, so that with
+;; `x` twice the 7-adder answered. Refused at `outer`'s use.
 (define-syntax def-adder
   (macro (_ name @ bvar (many expr)) (defn (name (macro (_ expr) expr))))
   (syntax-rules

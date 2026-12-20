@@ -437,9 +437,6 @@ fn uses_of_macros_a_use_defines_elaborated_check() {
         ("defn-heads-rounds.fx", "twisted", &["(proj m-own-mac0-ref ", "(proj m-weaken-binder "][..]),
         ("defn-heads-shadowed.fx", "pair-of", &["inc/f1", "(proj m-own-mac0-ref ", "(proj m-in-binder ", "(proj m-weaken-binder "][..]),
         ("defn-own-past-use.fx", "four-and-seven", &["(proj m-own-ref ", "(proj m-in-binder ", "(proj m-weaken-binder "][..]),
-        // A rib in the order the template binds it (the user's "Ok",
-        // 2026-12-20): `m`, which the pattern has second, first.
-        ("defn-heads-scoped.fx", "def-both", &["(m-binder w1 w2) (m-mac0 w0 w1)", "(proj m-mac0-ref w0 w1) m"][..]),
     ];
     for (file, m, wanted) in cases {
         let text = elaborated(&mut s, file, m);

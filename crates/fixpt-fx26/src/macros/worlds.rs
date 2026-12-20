@@ -606,59 +606,6 @@ pub(crate) fn mac_typed(s: &mut Said, binders: &[(String, crate::heap_syn::Kept)
     }
 }
 
-/// Said `s`, its uses' rib (the binders they define, one after another
-/// from its result's first world to its last) ordered as the template binds
-/// them: those of `first` in its order, then the rest in the pattern's (the
-/// user's "Ok", 2026-12-20). A rib's binders are bound at once, and no
-/// part is in the scope of some and not others, so that every order of
-/// them is one world (a rib and its nesting are one, 2026-12-18). None if
-/// it has no such rib of two or more, a part is at a world inside it, or
-/// the order is the one `s` has.
-pub(crate) fn rib_permuted(s: &Said, first: &[String]) -> Option<Said> {
-    let words = |t: &str| -> Vec<String> { t.split(['(', ')', ' ']).filter(|w| !w.is_empty()).map(String::from).collect() };
-    let binder = |t: &str| -> Option<(String, String, String)> {
-        match words(t).as_slice() {
-            [h, x, y] if t.matches('(').count() == 1 && (h == "binder" || h == "dbinder" || is_mac(h)) => Some((h.clone(), x.clone(), y.clone())),
-            _ => None,
-        }
-    };
-    let (from, to) = match words(&s.result).as_slice() {
-        [h, a, b] if h == "form" => (a.clone(), b.clone()),
-        _ => return None,
-    };
-    let mut chain: Vec<usize> = Vec::new();
-    let mut at = vec![from];
-    while at.last() != Some(&to) {
-        let here = at.last().expect("a world");
-        let steps: Vec<usize> = s.params.iter().enumerate().filter(|(_, (n, t))| !s.loose.contains(n) && binder(t).is_some_and(|(_, x, _)| x == *here)).map(|(i, _)| i).collect();
-        let [i] = steps[..] else { return None };
-        if chain.contains(&i) {
-            return None;
-        }
-        chain.push(i);
-        at.push(binder(&s.params[i].1)?.2);
-    }
-    if chain.len() < 2 {
-        return None;
-    }
-    let inside = &at[1..at.len() - 1];
-    if s.params.iter().enumerate().any(|(i, (_, t))| !chain.contains(&i) && words(t).iter().any(|w| inside.contains(w))) {
-        return None;
-    }
-    let mut order: Vec<usize> = first.iter().filter_map(|n| chain.iter().copied().find(|&i| s.params[i].0 == *n)).collect();
-    order.dedup();
-    order.extend(chain.iter().copied().filter(|i| !first.contains(&s.params[*i].0)));
-    if order == chain {
-        return None;
-    }
-    let mut out = s.clone();
-    for (k, &i) in order.iter().enumerate() {
-        let (h, _, _) = binder(&s.params[i].1)?;
-        out.params[i].1 = format!("({h} {} {})", at[k], at[k + 1]);
-    }
-    Some(out)
-}
-
 /// Whether `h` is a macro binder's sort, `macI` (step 2g).
 pub(crate) fn is_mac(h: &str) -> bool {
     h.strip_prefix("mac").is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))

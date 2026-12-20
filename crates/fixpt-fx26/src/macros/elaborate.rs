@@ -285,9 +285,6 @@ struct Elab<'a, 'i> {
     /// rib: a `define-rec`'s group, a `lambda`'s parameters), by its name:
     /// the world the rib's scope is.
     rib_of: HashMap<String, W>,
-    /// The use's binders the template binds, in the order it first binds
-    /// each: a rib's order, where it is not the pattern's.
-    bound: Vec<String>,
     /// Whether this is the first pass, which finds the own binders.
     finding: bool,
     /// The clause's result's type, which `m-fresh` makes.
@@ -413,13 +410,6 @@ impl Elab<'_, '_> {
                 return Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Var(name)]));
             }
             if let Some(t) = self.params.get(&name).cloned() {
-                if let (Ty::Sort(h, _), Ty::Sort(k, _)) = (&t, want)
-                    && h == k
-                    && (h == "binder" || h == "dbinder" || worlds::is_mac(h))
-                    && !self.bound.contains(&name)
-                {
-                    self.bound.push(name.clone());
-                }
                 // A use's binder of a macro at a use's head (step 2g): a
                 // reference, of the world just after it, through the
                 // template's own binders.
@@ -1505,35 +1495,8 @@ impl Elab<'_, '_> {
 /// Clause `said` (its parameters, of its pattern variables, and its
 /// result) and its template elaborated: a definition named `name` of the
 /// clause's type, for FX-26's checker; or why not.
-///
-/// A rib its uses define, whose binders the template binds in another order
-/// than the pattern has them, is elaborated again in the template's order
-/// (`worlds::rib_permuted`), until it is elaborated or the order is one
-/// already tried; the last reason why not, if none is.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, groups: &[worlds::Group], name: &str, template: Syn, interner: &Interner, outside: &[String]) -> Result<String, String> {
-    let mut said = said.clone();
-    let mut tried = vec![said.params.clone()];
-    loop {
-        let mut bound = Vec::new();
-        let r = clause_once(lib, is_macro, &said, groups, name, template, interner, outside, &mut bound);
-        if r.is_ok() {
-            return r;
-        }
-        match worlds::rib_permuted(&said, &bound) {
-            Some(s) if !tried.contains(&s.params) => {
-                tried.push(s.params.clone());
-                said = s;
-            }
-            _ => return r,
-        }
-    }
-}
-
-/// [`clause`] in the order `said` has its rib; `bound` the use's binders
-/// the template binds, in the order it binds them.
-#[allow(clippy::too_many_arguments)]
-fn clause_once(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, groups: &[worlds::Group], name: &str, template: Syn, interner: &Interner, outside: &[String], bound: &mut Vec<String>) -> Result<String, String> {
     let fam = &lib.fam;
     for (_, t) in &said.params {
         worlds::lib_type(&worlds::tree(t), &said.families, &|x| fam(x))?;
@@ -1549,7 +1512,7 @@ fn clause_once(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, groups: 
     let mut own_names = Vec::new();
     let (e, term, order, result) = loop {
         let finding = own_names.is_empty();
-        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), lifted: HashMap::default(), rib_of: HashMap::default(), bound: Vec::new(), finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0 };
+        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), lifted: HashMap::default(), rib_of: HashMap::default(), finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0 };
         let mut order = Vec::new();
         for (n, t) in &said.params {
             let mut t = ty(t, &said.families);
@@ -1582,7 +1545,6 @@ fn clause_once(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, groups: 
             ws[1] = e.fresh();
         }
         let term = e.elab(template, &result);
-        bound.clone_from(&e.bound);
         if finding && !e.own_names.is_empty() {
             own_names = e.own_names;
             continue;

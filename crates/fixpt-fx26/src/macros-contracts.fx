@@ -620,8 +620,8 @@
                                                "another signature")))
                       (else (syntax-held-each fail name s from (cdr es))))))))))
 ;; Use `s` of macro `name`: refused if the rib its signature says a use defines has a name twice
-;; in one namespace, so that every order of the rib is one world (`Macros::rib_once`, the user's
-;; "Option 1", 2026-12-20); else #f.
+;; in one namespace, so that it means the same in whatever order its binders are bound
+;; (`Macros::rib_once`, the user's "Option 1", 2026-12-20); else #f.
 (define rib-repeated? (->* (fails symbol syn) bool)
   (lambda (fail name s)
     (let ((m (macro-of name (get defined))))

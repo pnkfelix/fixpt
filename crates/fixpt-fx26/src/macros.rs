@@ -8489,9 +8489,9 @@ fn names_in(s: &Syn, out: &mut Vec<Sym>) {
 /// Use `s` of macro `name`, of signature `sig`: refused if the rib its
 /// signature says a use defines has a name twice in one namespace (a
 /// value's, `var`, `place` and a macro's binder; a description's, `dvar`
-/// and `place`), so that every order of the rib is one world, as the
-/// elaborator takes it (`worlds::rib_permuted`; the user's "Option 1",
-/// 2026-12-20). Checked at every use, those templates make among them.
+/// and `place`), so that a rib's binders shadow none of each other and
+/// it means the same in whatever order they are bound (the user's "Option
+/// 1", 2026-12-20). Checked at every use, those templates make among them.
 fn rib_once(name: Sym, sig: &STy, s: &Syn, interner: &Interner) -> R<()> {
     let STy::Export(_, Bind::Rib(es)) = sig else { return Ok(()) };
     let (_, operands) = split(s).expect("a list");

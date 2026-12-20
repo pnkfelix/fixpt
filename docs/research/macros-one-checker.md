@@ -786,7 +786,15 @@ rib whose binders the template defines in another order than the pattern
 has them (`m` before `v`), an open question; a new program,
 `defn-own-past-use`, agrees.
 
-**A rib in the template's order** (the user's "Ok", 2026-12-20, to
+**A rib in the template's order: tried, and reverted** (the user's
+"Revert reorder alone for now", 2026-12-20; what follows is what was
+tried). It bought one program's agreement with Herman, `def-both`,
+whose signature can as well list `m` first, at the price of a retry in
+both front ends and of the refusal below, which it needed to be sound.
+`def-both` is not yet again; the refusal of a repeated name stays, as a
+rule of the language.
+
+(The user's "Ok", 2026-12-20, to
 ordering a rib's binders as the template defines them). A rib a use
 defines (its result `(form a b)`, its binders one after another from `a`
 to `b`) is translated as a nesting, in the pattern's order. The binders
@@ -829,7 +837,9 @@ ones a template makes, which alignment trusts. So for any use that is
 expanded, the rib's names are distinct, its binders shadow none of
 each other, and every order of the rib is the same world. Names are
 compared as symbols, marks aside; that refuses more than it must,
-never less. The shadow probe moves no verdict (226 agree, counting the
+never less. With the reorder reverted, it is not needed for soundness
+(in the pattern's order the later binder wins, as `let`'s); kept as a
+rule of the language, a use naming two of a rib alike being a mistake. The shadow probe moves no verdict (226 agree, counting the
 two new programs' macros, 17 disagree, 78 not elaborated). Herman
 accepts the uses, his ribs' names being one each by assumption, not
 check.
