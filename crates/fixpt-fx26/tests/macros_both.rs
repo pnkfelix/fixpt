@@ -378,7 +378,8 @@ fn a_description_with_parts_elaborated_checks_and_runs() {
 }
 
 /// A macro a template defines (step 2f): the `define-syntax` the expansion
-/// writes (`m-define-syntax`, its transformer `m-rules`, the use's part in
+/// writes (`m-mac0-define`, its name a binder of a macro of the signature
+/// said, step 2g; its transformer `m-rules`, the use's part in
 /// it code of the world where it is defined), and beside it each clause of
 /// the defined macro a witness of the type its signature gives that clause,
 /// the names from outside it its parameters (`m-from-def`): checked once,
@@ -396,15 +397,55 @@ fn a_macro_a_template_defines_elaborated_checks_and_runs() {
     });
     let said = worlds_collect(true);
     let good = said.into_iter().find_map(|x| x.strip_prefix("elaborated: `def-adder`: ").map(str::to_string)).expect("said");
-    assert!(good.contains("(define* m-clause-0-0 ") && good.contains("((proj m-from-def o0 w0) k)") && good.contains("(proj m-define-syntax w0 w1)"), "{good}");
+    assert!(good.contains("(define* m-clause-0-0 ") && good.contains("((proj m-from-def o0 w0) k)") && good.contains("(proj m-mac0-define w0 w1)"), "{good}");
     let program = format!("{lib}{good}");
     match compare::both_checkers(&mut s, &program) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("does not check: {other:?}\n{good}"),
     }
-    let defined = format!("{program}((proj down-m-form unit bool) ((proj m-clause unit bool) ((proj up-m-binder unit bool) 'add5) ((proj up-m-code unit) '5)))\n");
+    let defined = format!("{program}((proj down-m-form unit bool) ((proj m-clause unit bool) ((proj up-m-mac0 unit bool) 'add5) ((proj up-m-code unit) '5)))\n");
     assert_eq!(s.run_program(&defined).expect("runs"), Ok("(define-syntax add5 (syntax-rules ((_ e) (+ e 5))))".to_string()));
     let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
     let used = format!("{program}((proj down-m-code unit) ((proj m-clause-0-0 unit unit) ((proj up-m-code unit) '5) ((proj up-m-code unit) '10)))\n");
     assert_eq!(s.run_program(&used).expect("runs"), Ok("(%app + 10 5)".to_string()));
+}
+
+/// Uses of macros a use defines (step 2g): a binder of a macro of a
+/// signature its sort (`m-macI`), a use of it its constructor, its head a
+/// reference (`m-mrefI`); a use's binder placed past the template's own
+/// binders (`m-weaken-binder`); an own binder bound again, shadowing, a
+/// parameter of its own (`inc/f1`), and one referred to past a use's binder
+/// by evidence of its scope (`m-in`, `m-own-ref`, `m-own-mac0-ref`). Each
+/// checks with both checkers beside the library.
+#[test]
+fn uses_of_macros_a_use_defines_elaborated_check() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let elaborated = |s: &mut Fx26Session, file: &str, m: &str| -> String {
+        let text = std::fs::read_to_string(format!("{}/tests/programs/macros/{file}", env!("CARGO_MANIFEST_DIR"))).expect("reads");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        let at = format!("elaborated: `{m}`: ");
+        said.into_iter().find_map(|x| x.strip_prefix(at.as_str()).map(str::to_string)).expect("said")
+    };
+    let cases = [
+        ("defn-heads-definer.fx", "via", &["(proj m-mac0-use ", "(proj m-own-mac0-ref ", "(proj m-weaken-binder "][..]),
+        ("defn-heads-rounds.fx", "twisted", &["(proj m-own-mac0-ref ", "(proj m-weaken-binder "][..]),
+        ("defn-heads-shadowed.fx", "pair-of", &["inc/f1", "(proj m-own-mac0-ref ", "(proj m-in-binder ", "(proj m-weaken-binder "][..]),
+        ("defn-own-past-use.fx", "four-and-seven", &["(proj m-own-ref ", "(proj m-in-binder ", "(proj m-weaken-binder "][..]),
+    ];
+    for (file, m, wanted) in cases {
+        let text = elaborated(&mut s, file, m);
+        for w in wanted {
+            assert!(text.contains(w), "`{m}` has no `{w}`:\n{text}");
+        }
+        match compare::both_checkers(&mut s, &format!("{lib}{text}")) {
+            Ok((Ok(_), Ok(_))) => {}
+            other => panic!("`{m}` does not check: {other:?}\n{text}"),
+        }
+    }
 }

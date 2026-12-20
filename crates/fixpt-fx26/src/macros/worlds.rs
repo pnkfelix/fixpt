@@ -421,6 +421,10 @@ pub(crate) enum Built {
     Member(String, usize),
     /// A use of a macro (`u-m`), its name (`m/i` a choice's member).
     Use(String),
+    /// A use of a macro a binder binds (step 2g), of the `i`th signature
+    /// among the clause's (`m-macI-use`): its signature `(bvar . σ)`, the
+    /// binder at its head.
+    Mac(usize),
 }
 
 /// One constructor of the library: what it builds, its signature (its
@@ -488,7 +492,7 @@ pub(crate) fn lib_type(t: &Tree, families: &[(String, STy)], fam: &dyn Fn(&str) 
                 let Some((text, _)) = families.get(k) else { return Err(format!("`{h}` is no family")) };
                 return Ok(format!("({} {})", fam(text), args.join(" ")));
             }
-            if SORTS.iter().any(|(n, _, _)| n == h) {
+            if SORTS.iter().any(|(n, _, _)| n == h) || is_mac(h) || is_mref(h) {
                 return Ok(format!("(m-{h} {})", args.join(" ")));
             }
             Err(format!("a part of type `{h}`: not yet"))
@@ -571,9 +575,11 @@ pub(crate) fn library(entries: &[Entry], families: &[(String, STy)], interner: &
 /// A macro's own families (those of `families` from `own` on), as the
 /// library's are written, their members' constructors `entries`, to stand
 /// after the library; or why a constructor cannot be written yet, each.
-pub(crate) fn extension(entries: &[Entry], families: &[(String, STy)], own: usize, interner: &Interner) -> (String, Vec<String>) {
+pub(crate) fn extension(entries: &[Entry], families: &[(String, STy)], own: usize, macs: &[String], interner: &Interner) -> (String, Vec<String>) {
     let fam = fam_namer(families, own);
-    let (mut out, not) = families_part(entries, &families[own..], &fam, interner);
+    let mut out = macs_part(macs);
+    let (part, not) = families_part(entries, &families[own..], &fam, interner);
+    out.push_str(&part);
     // Each coercion of a family to one that includes it, in their texts' order.
     let mut subs: Vec<String> = coercions(families, own, interner).into_iter().map(|(x, y)| {
         let three = exports(&families.iter().find(|(t, _)| *t == x).expect("found").1);
@@ -585,6 +591,63 @@ pub(crate) fn extension(entries: &[Entry], families: &[(String, STy)], own: usiz
     subs.sort();
     out.push_str(&subs.concat());
     (out, not)
+}
+
+/// Said `s`'s parameters `binders` names, each a binder of a macro of a
+/// signature (step 2g), typed by it: `(binder a b)` made `(macI a b)`, `I`
+/// its signature's place, `index`.
+pub(crate) fn mac_typed(s: &mut Said, binders: &[(String, crate::heap_syn::Kept)], index: &dyn Fn(&crate::heap_syn::Kept) -> usize) {
+    for (n, t) in s.params.iter_mut() {
+        if let Some((_, k)) = binders.iter().find(|(b, _)| b == n)
+            && let Some(rest) = t.strip_prefix("(binder ")
+        {
+            *t = format!("(mac{} {rest}", index(k));
+        }
+    }
+}
+
+/// Whether `h` is a macro binder's sort, `macI` (step 2g).
+pub(crate) fn is_mac(h: &str) -> bool {
+    h.strip_prefix("mac").is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether `h` is a reference's to a macro binder, `mrefI`, the head of a
+/// use of it (step 2g).
+pub(crate) fn is_mref(h: &str) -> bool {
+    h.strip_prefix("mref").is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The sorts of the binders of macros of the clause's signatures `macs`
+/// (step 2g), the `i`th `m-macI`, sealed over the binder's name: what
+/// defines one (`m-macI-define`, `…/sig`), and a template's own binder
+/// made one (`m-own-macI`). Its uses' constructor, `m-macI-use`, is an
+/// entry's (`Built::Mac`).
+fn macs_part(macs: &[String]) -> String {
+    let mut out = String::new();
+    for (i, text) in macs.iter().enumerate() {
+        let m = format!("m-mac{i}");
+        let ab = "(plambda ((a type) (b type))";
+        out.push_str(&format!(";; {text}\n(define-generative ({m} (a type) (b type)) symbol #:seal up-{m} #:unseal down-{m})\n"));
+        out.push_str(&format!("(define* {m}-define (poly ((a type) (b type)) (subr pure (({m} a b) (m-rules a)) (m-form a b)))\n"));
+        out.push_str(&format!("  {ab} (lambda (n r) ((proj up-m-form a b) (cons 'define-syntax (cons ((proj down-{m} a b) n) (cons ((proj down-m-rules a) r) '())))))))\n"));
+        out.push_str(&format!("(define* {m}-define/sig (poly ((a type) (b type)) (subr pure (({m} a b) datum (m-rules a)) (m-form a b)))\n"));
+        out.push_str(&format!("  {ab} (lambda (n s r) ((proj up-m-form a b) (cons 'define-syntax (cons ((proj down-{m} a b) n) (cons s (cons ((proj down-m-rules a) r) '()))))))))\n"));
+        out.push_str(&format!("(define* m-own-mac{i} (poly ((a type) (b type)) (subr pure ((m-own a b)) ({m} a b)))\n  {ab} (lambda (x) ((proj up-{m} a b) ((proj down-m-own a b) x)))))\n"));
+        // A use's head: a reference to the binder, of the world a use is
+        // at; a binder's own just after it, a template's own binder's
+        // wherever in its scope (`m-in`), past a use's binder too, which
+        // cannot capture it; and through the template's own binders.
+        let r = format!("m-mref{i}");
+        out.push_str(&format!("(define-generative ({r} (w type)) symbol #:seal up-{r} #:unseal down-{r})\n"));
+        out.push_str(&format!("(define* {m}-ref (poly ((a type) (b type)) (subr pure (({m} a b)) ({r} b)))\n  {ab} (lambda (x) ((proj up-{r} b) ((proj down-{m} a b) x)))))\n"));
+        out.push_str(&format!("(define* m-own-mac{i}-ref (poly ((x type) (f type) (w type)) (subr pure ((m-own x f) (m-in f w)) ({r} w)))\n  (plambda ((x type) (f type) (w type)) (lambda (o e) ((proj up-{r} w) ((proj down-m-own x f) o)))))\n"));
+        out.push_str(&format!("(define* m-weaken-mref{i} (poly ((a type) (b type)) (subr pure ((m-own a b) ({r} a)) ({r} b)))\n  {ab} (lambda (o x) ((proj up-{r} b) ((proj down-{r} a) x)))))\n"));
+        // A use's binder placed past the template's own binders; and what
+        // lies after it in the scope of what lies before.
+        out.push_str(&format!("(define* m-weaken-mac{i} (poly ((a type) (f type) (b type)) (subr pure ((m-own a f) ({m} a b)) ({m} f b)))\n  (plambda ((a type) (f type) (b type)) (lambda (o x) ((proj up-{m} f b) ((proj down-{m} a b) x)))))\n"));
+        out.push_str(&format!("(define* m-in-mac{i} (poly ((f type) (a type) (b type)) (subr pure (({m} a b) (m-in f a)) (m-in f b)))\n  (plambda ((f type) (a type) (b type)) (lambda (x e) ((proj up-m-in f b) ((proj down-m-in f a) e)))))\n"));
+    }
+    out
 }
 
 /// The pairs of families, by their texts, a macro's own (from `own` on)
@@ -627,6 +690,7 @@ fn families_part(entries: &[Entry], families: &[(String, STy)], fam: &dyn Fn(&st
             Built::Definition(n) => (format!("kd-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
             Built::Member(f, j) => (format!("{}-{j}", fam(f)), None),
             Built::Use(n) => (format!("u-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
+            Built::Mac(i) => (format!("m-mac{i}-use"), None),
         };
         let params: Result<Vec<String>, String> = e.said.params.iter().map(|(_, t)| lib_type(&tree(t), &e.said.families, &fam)).collect();
         let result = lib_type(&tree(&e.said.result), &e.said.families, &fam);

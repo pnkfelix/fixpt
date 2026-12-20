@@ -73,6 +73,7 @@ enum Ty {
 
 /// A term: a parameter, a quoted datum, or a constructor applied to its
 /// worlds and its arguments.
+#[derive(Clone)]
 enum Term {
     Var(String),
     Quote(String),
@@ -127,6 +128,9 @@ pub(crate) struct Lib<'a> {
     /// forms: each clause aligned with the defined macro's signature, or
     /// why it is not elaborated (`Macros::inner_macros`).
     inner: HashMap<u64, Result<Vec<Inner>, String>>,
+    /// The constructor of the uses of a macro a binder of the `i`th
+    /// signature binds (step 2g, `m-macI-use`), by `i`.
+    macs: HashMap<usize, usize>,
 }
 
 /// A clause of a macro a template defines (step 2f), aligned with the
@@ -136,6 +140,8 @@ pub(crate) struct Inner {
     pub(crate) said: Said,
     pub(crate) groups: Vec<worlds::Group>,
     pub(crate) template: Syn,
+    /// Its parameters that bind a macro of a signature (step 2g).
+    pub(crate) binders: Vec<(String, crate::heap_syn::Kept)>,
 }
 
 impl<'a> Lib<'a> {
@@ -146,12 +152,14 @@ impl<'a> Lib<'a> {
         let mut definitions: HashMap<String, Vec<usize>> = HashMap::default();
         let mut members: HashMap<String, Vec<(usize, usize)>> = HashMap::default();
         let mut uses: HashMap<String, Vec<usize>> = HashMap::default();
+        let mut macs: HashMap<usize, usize> = HashMap::default();
         for (i, e) in entries.iter().enumerate() {
             match &e.built {
                 Built::Form(n) => forms.entry(base(n)).or_default().push(i),
                 Built::Definition(n) => definitions.entry(base(n)).or_default().push(i),
                 Built::Member(t, j) => members.entry(t.clone()).or_default().push((*j, i)),
                 Built::Use(n) => uses.entry(base(n)).or_default().push(i),
+                Built::Mac(k) => _ = macs.insert(*k, i),
             }
         }
         for v in forms.values_mut().chain(definitions.values_mut()).chain(uses.values_mut()) {
@@ -160,7 +168,7 @@ impl<'a> Lib<'a> {
         for v in members.values_mut() {
             v.sort_unstable();
         }
-        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not, inner: HashMap::default() }
+        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not, inner: HashMap::default(), macs }
     }
 
     /// The macros the template defines, each clause aligned (step 2f).
@@ -176,6 +184,7 @@ impl<'a> Lib<'a> {
             Built::Definition(n) => format!("kd-{n}"),
             Built::Member(t, j) => format!("{}-{j}", (self.fam)(t)),
             Built::Use(n) => format!("u-{n}"),
+            Built::Mac(k) => format!("m-mac{k}-use"),
         }
     }
 
@@ -226,6 +235,7 @@ fn base(n: &str) -> String {
 fn name_of(b: &Built) -> String {
     match b {
         Built::Form(n) | Built::Definition(n) | Built::Use(n) => n.clone(),
+        Built::Mac(k) => format!("mac{k}"),
         Built::Member(t, j) => format!("{t}/{j}"),
     }
 }
@@ -248,7 +258,7 @@ fn ty(t: &str, families: &[(String, STy)]) -> Ty {
                     None => Ty::Other(t.to_string()),
                 };
             }
-            if worlds::SORTS.iter().any(|(n, _, _)| n == h) {
+            if worlds::SORTS.iter().any(|(n, _, _)| n == h) || worlds::is_mac(h) || worlds::is_mref(h) {
                 return Ty::Sort(h.clone(), ws);
             }
             Ty::Other(t.to_string())
@@ -267,7 +277,14 @@ struct Elab<'a, 'i> {
     /// The template's own binders' names, by the first pass; and those
     /// bound so far, each with the world it is from and its own.
     own_names: Vec<String>,
-    own: Vec<(String, W, String)>,
+    own: Vec<Own>,
+    /// Each use's binder placed past the template's own binders (step 2g):
+    /// by its name, the world it is placed at and its term there.
+    lifted: HashMap<String, (W, Term)>,
+    /// Each use's binder written as a member of a family that binds (a
+    /// rib: a `define-rec`'s group, a `lambda`'s parameters), by its name:
+    /// the world the rib's scope is.
+    rib_of: HashMap<String, W>,
     /// Whether this is the first pass, which finds the own binders.
     finding: bool,
     /// The clause's result's type, which `m-fresh` makes.
@@ -293,6 +310,28 @@ struct Elab<'a, 'i> {
     outside: Vec<String>,
     witnesses: Vec<String>,
     defined: usize,
+}
+
+/// A template's own binder, bound: its name; the parameter it is in the
+/// clause's definition, its name but where a binder of that name is
+/// around it (`name/fK`); the world it is from and its own; the sort of
+/// the macro it binds, `macI`, if it binds one (step 2g).
+#[derive(Clone)]
+struct Own {
+    name: String,
+    var: String,
+    from: W,
+    world: String,
+    mac: Option<String>,
+}
+
+/// A step from a world to the one before it: the binder between them, its
+/// sort, and the world before (`Elab::scope`).
+struct Step {
+    binder: Term,
+    sort: String,
+    from: W,
+    to: W,
 }
 
 impl Elab<'_, '_> {
@@ -371,6 +410,31 @@ impl Elab<'_, '_> {
                 return Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Var(name)]));
             }
             if let Some(t) = self.params.get(&name).cloned() {
+                // A use's binder of a macro at a use's head (step 2g): a
+                // reference, of the world just after it, through the
+                // template's own binders.
+                if let (Ty::Sort(h, ws), Ty::Sort(k, vs)) = (&t, want)
+                    && worlds::is_mac(h)
+                    && worlds::is_mref(k)
+                    && h[3..] == k[4..]
+                {
+                    let r = Term::App(format!("m-{h}-ref"), ws.clone(), vec![Term::Var(name.clone())]);
+                    return match self.mref_weakened(r, &k[4..], &ws[1], &vs[0]) {
+                        Some(t) => Ok(t),
+                        None => Err(format!("`{name}`, a use's binder of a macro, used where its signature's rib does not have it: not yet")),
+                    };
+                }
+                // A use's binder bound where it is (step 2g): one bound
+                // where its signature's rib does not have it, a rib's order
+                // the pattern's, which the template need not keep.
+                if let (Ty::Sort(h, ws), Ty::Sort(k, vs)) = (&t, want)
+                    && worlds::is_mac(h)
+                    && h == k
+                    && ws.iter().zip(vs).any(|(a, b)| matches!((self.find(a), self.find(b)), (W::Rigid(x), W::Rigid(y)) if x != y))
+                    && !matches!(self.find(&vs[0]), W::Rigid(n) if self.own.iter().any(|o| o.world == n))
+                {
+                    return Err(format!("`{name}`, a use's binder of a macro, bound where its signature's rib does not have it: not yet"));
+                }
                 return Ok(self.param(&name, &t, want));
             }
             // A name from outside the macro a template defines (step 2f):
@@ -390,6 +454,34 @@ impl Elab<'_, '_> {
                 && h == "binder"
             {
                 return self.own_bound(&name, ws);
+            }
+            // A template's own binder of a macro (step 2g), bound.
+            if let Ty::Sort(h, ws) = want
+                && worlds::is_mac(h)
+            {
+                let t = self.own_bound(&name, ws)?;
+                if let Some(o) = self.own.last_mut().filter(|o| o.name == name && !self.finding) {
+                    o.mac = Some(h.clone());
+                }
+                return Ok(match t {
+                    Term::App(_, ws, args) => Term::App(format!("m-own-{h}"), ws, args),
+                    t => t,
+                });
+            }
+            // A use's head, a template's own binder of a macro (step 2g):
+            // the innermost of its name where the use is.
+            if let Ty::Sort(k, vs) = want
+                && worlds::is_mref(k)
+            {
+                let Some(Ok((i, steps))) = self.scope(&name, &vs[0]) else {
+                    return Err(format!("`{name}`, a template's own binder, used as a macro where its scope is not known: not yet"));
+                };
+                let o = self.own[i].clone();
+                if o.mac.as_deref().map(|m| &m[3..]) != Some(&k[4..]) {
+                    return Err(format!("`{name}`, a template's own binder, used as a macro of another signature: not yet"));
+                }
+                let ev = self.evidence(&o, steps);
+                return Ok(Term::App(format!("m-own-mac{}-ref", &k[4..]), vec![o.from.clone(), W::Rigid(o.world.clone()), vs[0].clone()], vec![Term::Var(o.var.clone()), ev]));
             }
             if self.own_names.contains(&name)
                 && let Ty::Sort(h, ws) = want
@@ -450,7 +542,12 @@ impl Elab<'_, '_> {
             None => return Err("a macro a template defines: not yet".into()),
         };
         let (a, b) = (ws[0].clone(), ws[1].clone());
-        let binder = self.elab(n, &Ty::Sort("binder".into(), vec![a.clone(), b.clone()]))?;
+        // A use's binder of a macro of a signature (step 2g): defined as one.
+        let mac = n.sym().and_then(|x| match self.params.get(self.interner.name(x)) {
+            Some(Ty::Sort(h, _)) if worlds::is_mac(h) => Some(h.clone()),
+            _ => None,
+        });
+        let binder = self.elab(n, &Ty::Sort(mac.clone().unwrap_or("binder".into()), vec![a.clone(), b.clone()]))?;
         let made = self.rules(rules, &a)?;
         let k = self.defined;
         self.defined += 1;
@@ -474,10 +571,185 @@ impl Elab<'_, '_> {
             let name = format!("{}-{k}-{i}", self.name);
             self.witnesses.push(clause(self.lib, self.is_macro, &c.said, &c.groups, &name, c.template, self.interner, &outside)?);
         }
+        let ctor = match &mac {
+            Some(h) => format!("m-{h}-define"),
+            None => "m-define-syntax".into(),
+        };
         Ok(match sig {
-            Some(sig) => Term::App("m-define-syntax/sig".into(), vec![a, b], vec![binder, Term::Quote(shown(sig, self.interner)), made]),
-            None => Term::App("m-define-syntax".into(), vec![a, b], vec![binder, made]),
+            Some(sig) => Term::App(format!("{ctor}/sig"), vec![a, b], vec![binder, Term::Quote(shown(sig, self.interner)), made]),
+            None => Term::App(ctor, vec![a, b], vec![binder, made]),
         })
+    }
+
+    /// The sort of the macro binder `h` names where `w` is (step 2g), if it
+    /// names one: a use's, or the innermost own binder of its name there.
+    fn mac_of(&self, h: &str, w: &W) -> Option<String> {
+        match self.params.get(h) {
+            Some(Ty::Sort(m, _)) if worlds::is_mac(m) => Some(m.clone()),
+            Some(_) => None,
+            None => match self.scope(h, w) {
+                Some(Ok((i, _))) => self.own[i].mac.clone(),
+                _ => None,
+            },
+        }
+    }
+
+    /// The own binder named `name` in scope at world `w`, the innermost:
+    /// found by the worlds from `w` back, each made by a binder from the
+    /// one before, until the own binder's (each step's binder onto the
+    /// list, outermost last). Where the worlds do not lead to it, the one
+    /// own binder of its name, if one, of no steps known; `Err` if more.
+    fn scope(&self, name: &str, w: &W) -> Option<Result<(usize, Option<Vec<Step>>), ()>> {
+        let mut steps = Vec::new();
+        let mut at = self.find(w);
+        loop {
+            let W::Rigid(n) = at.clone() else { break };
+            if let Some(i) = self.own.iter().position(|o| o.world == n) {
+                if self.own[i].name == name {
+                    return Some(Ok((i, Some(steps))));
+                }
+                let o = &self.own[i];
+                steps.push(Step { binder: Term::Var(o.var.clone()), sort: "own".into(), from: o.from.clone(), to: at.clone() });
+                at = self.find(&o.from);
+                continue;
+            }
+            match self.made_by(&n) {
+                Some(step) => {
+                    at = self.find(&step.from);
+                    steps.push(step);
+                }
+                None => break,
+            }
+        }
+        let mut of = self.own.iter().enumerate().filter(|(_, o)| o.name == name);
+        match (of.next(), of.next()) {
+            (Some((i, _)), None) => Some(Ok((i, None))),
+            (Some(_), Some(_)) => Some(Err(())),
+            (None, _) => None,
+        }
+    }
+
+    /// The use's binder whose world after it is `n`, a step back.
+    fn made_by(&self, n: &str) -> Option<Step> {
+        for (p, t) in &self.params {
+            let Ty::Sort(h, ws) = t else { continue };
+            if !(h == "binder" || worlds::is_mac(h)) || ws.len() != 2 || !matches!(self.find(&ws[1]), W::Rigid(m) if m == n) {
+                continue;
+            }
+            let (from, binder) = match self.lifted.get(p) {
+                Some((f, t)) => (f.clone(), t.clone()),
+                None => (ws[0].clone(), Term::Var(p.clone())),
+            };
+            return Some(Step { binder, sort: h.clone(), from, to: ws[1].clone() });
+        }
+        None
+    }
+
+    /// That a world is in own binder `o`'s scope, by `steps` (`m-in`); none
+    /// known, `o`'s own world, for the checker to say.
+    fn evidence(&self, o: &Own, steps: Option<Vec<Step>>) -> Term {
+        let f = W::Rigid(o.world.clone());
+        let mut ev = Term::App("m-in-refl".into(), vec![f.clone()], vec![]);
+        let Some(steps) = steps else { return ev };
+        for st in steps.into_iter().rev() {
+            let ctor = match st.sort.as_str() {
+                "own" => "m-in-own".to_string(),
+                "binder" => "m-in-binder".to_string(),
+                m => format!("m-in-{m}"),
+            };
+            ev = Term::App(ctor, vec![f.clone(), st.from, st.to], vec![st.binder, ev]);
+        }
+        ev
+    }
+
+    /// Whether code of world `have` may be placed in `want`: one world, or
+    /// one proposed yet, or through the template's own binders after it.
+    fn reaches(&self, have: &W, want: &W) -> bool {
+        let h = self.find(have);
+        let mut w = self.find(want);
+        loop {
+            if w == h || matches!(w, W::Var(_)) || matches!(h, W::Var(_)) {
+                return true;
+            }
+            let W::Rigid(n) = &w else { return false };
+            match self.own.iter().find(|o| o.world == *n) {
+                Some(o) => w = self.find(&o.from),
+                None => return false,
+            }
+        }
+    }
+
+    /// Whether use's binder `x`, of world `have` after it, is referred to at
+    /// `want` past only binders of its own rib (and the template's own):
+    /// Herman's rib, whose names are one each; not yet here.
+    fn within_rib(&self, x: &str, have: &W, want: &W) -> bool {
+        let Some(rib) = self.rib_of.get(x).map(|w| self.find(w)) else { return false };
+        let h = self.find(have);
+        let mut w = self.find(want);
+        loop {
+            if w == h {
+                return true;
+            }
+            let W::Rigid(n) = &w else { return false };
+            if let Some(o) = self.own.iter().find(|o| o.world == *n) {
+                w = self.find(&o.from);
+                continue;
+            }
+            let Some((p, from)) = self.params.iter().find_map(|(p, t)| match t {
+                Ty::Sort(k, ws) if k == "binder" && ws.len() == 2 && self.find(&ws[1]) == w => Some((p.clone(), ws[0].clone())),
+                _ => None,
+            }) else {
+                return false;
+            };
+            if self.rib_of.get(&p).map(|r| self.find(r)) != Some(rib.clone()) {
+                return false;
+            }
+            w = self.find(&from);
+        }
+    }
+
+    /// A reference to a use's binder of a macro of the `k`th signature,
+    /// `r`, of world `have`, where one of `want` is wanted: the same world,
+    /// or through the template's own binders after it; none else.
+    fn mref_weakened(&mut self, r: Term, k: &str, have: &W, want: &W) -> Option<Term> {
+        let (h, w) = (self.find(have), self.find(want));
+        if h == w || matches!(w, W::Var(_)) || matches!(h, W::Var(_)) {
+            self.unify(have, want);
+            return Some(r);
+        }
+        let W::Rigid(n) = &w else { return None };
+        let o = self.own.iter().find(|o| o.world == *n)?.clone();
+        let inner = self.mref_weakened(r, k, have, &o.from)?;
+        Some(Term::App(format!("m-weaken-mref{k}"), vec![o.from.clone(), W::Rigid(o.world.clone())], vec![Term::Var(o.var.clone()), inner]))
+    }
+
+    /// A use's binder `t`, of sort `h`, from world `have`, placed at `want`,
+    /// a template's own world after it: through each own binder between;
+    /// none if `want` is no such world.
+    fn binder_lifted(&self, t: Term, h: &str, have: &W, want: &W, after: &W) -> Option<Term> {
+        let (hv, w) = (self.find(have), self.find(want));
+        if hv == w {
+            return Some(t);
+        }
+        let W::Rigid(n) = &w else { return None };
+        let o = self.own.iter().find(|o| o.world == *n)?;
+        let inner = self.binder_lifted(t, h, have, &o.from, after)?;
+        let ctor = if h == "binder" { "m-weaken-binder".to_string() } else { format!("m-weaken-{h}") };
+        Some(Term::App(ctor, vec![o.from.clone(), W::Rigid(o.world.clone()), after.clone()], vec![Term::Var(o.var.clone()), inner]))
+    }
+
+    /// `s`, a use of a macro a binder of sort `m` binds (step 2g), where a
+    /// `want` is wanted: its constructor, `m-macI-use`, its binder at its
+    /// head; its result of the world just after the binder.
+    fn mac_use(&mut self, s: Syn, m: &str, want: &Ty) -> Result<Term, String> {
+        let k: usize = m.trim_start_matches("mac").parse().map_err(|_| format!("`{m}` is no macro's binder"))?;
+        let Some(&i) = self.lib.macs.get(&k) else { return Err(format!("a use of a macro a binder binds, `{m}`: not yet")) };
+        let made = ty(&self.lib.entries[i].said.result, &self.lib.entries[i].said.families);
+        match (&made, want) {
+            (Ty::Sort(a, _), Ty::Sort(b, _)) if a == b => {}
+            _ => return Err(format!("`{}`, a use of a macro a binder binds, where it makes no {}", shown(s, self.interner), match want { Ty::Sort(b, _) => b.as_str(), _ => "such part" })),
+        }
+        self.apply_first(&[i], s, want, "a use of a macro a binder binds")
     }
 
     /// Transformer `s` as the expansion writes it, of world `w` (step 2f):
@@ -584,9 +856,6 @@ impl Elab<'_, '_> {
             }
             return Ok(Term::Var(name.into()));
         }
-        if self.own.iter().any(|(n, _, _)| n == name) {
-            return Err(format!("a template's own binder, `{name}`, bound twice: not yet"));
-        }
         // A form's name, which the template's heads are read by (Herman's
         // checker refuses it, a rule of names, not of types).
         if super::reserved(name) {
@@ -596,18 +865,29 @@ impl Elab<'_, '_> {
         let own = format!("f{}", self.own.len());
         self.unify(&from, &ws[0]);
         self.unify(&W::Rigid(own.clone()), &ws[1]);
-        self.own.push((name.to_string(), from.clone(), own.clone()));
-        Ok(Term::App("m-own-binder".into(), vec![from, W::Rigid(own)], vec![Term::Var(name.into())]))
+        // Bound again, shadowing: a parameter of its own.
+        let var = if self.own.iter().any(|o| o.name == name) { format!("{name}/{own}") } else { name.to_string() };
+        self.own.push(Own { name: name.to_string(), var: var.clone(), from: from.clone(), world: own.clone(), mac: None });
+        Ok(Term::App("m-own-binder".into(), vec![from, W::Rigid(own)], vec![Term::Var(var)]))
     }
 
-    /// Own binder `name` referred to, code of `w` wanted.
+    /// Own binder `name` referred to, code of `w` wanted: the innermost of
+    /// its name where `w` is. Through own binders alone, weakened
+    /// (`m-weaken`); past a use's binder, by its scope (`m-own-ref`).
     fn own_ref(&mut self, name: &str, w: &W) -> Result<Term, String> {
-        let Some((_, from, own)) = self.own.iter().find(|(n, _, _)| n == name).cloned() else {
-            return Err(format!("a template's own binder, `{name}`, referred to where it is not bound: not yet"));
+        let (i, steps) = match self.scope(name, w) {
+            Some(Ok(found)) => found,
+            Some(Err(())) => return Err(format!("a template's own binder, `{name}`, bound twice, referred to where its scope is not known: not yet")),
+            None => return Err(format!("a template's own binder, `{name}`, referred to where it is not bound: not yet")),
         };
-        let ws = vec![from, W::Rigid(own.clone())];
-        let r = Term::App("m-ref".into(), ws.clone(), vec![Term::App("m-own-binder".into(), ws, vec![Term::Var(name.into())])]);
-        Ok(self.weakened(r, &W::Rigid(own), w))
+        let o = self.own[i].clone();
+        if let Some(steps) = steps.filter(|st| st.iter().any(|x| x.sort != "own")) {
+            let ev = self.evidence(&o, Some(steps));
+            return Ok(Term::App("m-own-ref".into(), vec![o.from.clone(), W::Rigid(o.world.clone()), w.clone()], vec![Term::Var(o.var.clone()), ev]));
+        }
+        let ws = vec![o.from.clone(), W::Rigid(o.world.clone())];
+        let r = Term::App("m-ref".into(), ws.clone(), vec![Term::App("m-own-binder".into(), ws, vec![Term::Var(o.var.clone())])]);
+        Ok(self.weakened(r, &W::Rigid(o.world), w))
     }
 
     /// Code `t` of world `have`, where code of `want` is wanted: the same
@@ -620,10 +900,10 @@ impl Elab<'_, '_> {
             return t;
         }
         if let W::Rigid(n) = &w
-            && let Some((name, from, own)) = self.own.iter().find(|(_, _, o)| o == n).cloned()
+            && let Some(o) = self.own.iter().find(|o| o.world == *n).cloned()
         {
-            let inner = self.weakened(t, have, &from);
-            return Term::App("m-weaken".into(), vec![from, W::Rigid(own)], vec![Term::Var(name), inner]);
+            let inner = self.weakened(t, have, &o.from);
+            return Term::App("m-weaken".into(), vec![o.from, W::Rigid(o.world)], vec![Term::Var(o.var), inner]);
         }
         t
     }
@@ -633,6 +913,12 @@ impl Elab<'_, '_> {
         match (t, want) {
             // A use's binder referred to: code of the world after it.
             (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "binder" && k == "code") => {
+                // Past another use's binder (a `define-rec` group's member
+                // in the scope of those after it): no weakening crosses
+                // one (decision A), not yet.
+                if !self.reaches(&ws[1], &vs[0]) && self.within_rib(name, &ws[1], &vs[0]) && self.not_yet.is_none() {
+                    self.not_yet = Some(format!("`{name}`, a use's binder, referred to past another use's binder: not yet"));
+                }
                 let r = Term::App("m-ref".into(), ws.clone(), vec![Term::Var(name.into())]);
                 self.weakened(r, &ws[1], &vs[0])
             }
@@ -657,6 +943,26 @@ impl Elab<'_, '_> {
                 let t = self.param(name, &Ty::Fam(f.clone(), ws), &Ty::Fam(f.clone(), vs.clone()));
                 Term::App(format!("{}-as-{}", (self.lib.fam)(f), (self.lib.fam)(g)), vs, vec![t])
             }
+            // A use's binder placed past the template's own binders: what
+            // is in its scope is the use's, which no code of an own world
+            // reaches (step 2g).
+            (Ty::Sort(h, ws), Ty::Sort(k, vs))
+                if h == k
+                    && (h == "binder" || worlds::is_mac(h))
+                    && self.find(&ws[0]) != self.find(&vs[0])
+                    && matches!(self.find(&vs[0]), W::Rigid(n) if self.own.iter().any(|o| o.world == n)) =>
+            {
+                let (ws, vs) = (ws.clone(), vs.clone());
+                let Some(t) = self.binder_lifted(Term::Var(name.into()), h, &ws[0], &vs[0], &ws[1]) else {
+                    if self.not_yet.is_none() {
+                        self.not_yet = Some(format!("`{name}`, a use's binder, placed under the template's own binder not after its own start: not yet"));
+                    }
+                    return Term::Var(name.into());
+                };
+                self.unify(&ws[1], &vs[1]);
+                self.lifted.insert(name.to_string(), (vs[0].clone(), t.clone()));
+                t
+            }
             (Ty::Sort(_, ws), Ty::Sort(_, vs)) | (Ty::Fam(_, ws), Ty::Fam(_, vs)) => {
                 let (ws, vs) = (ws.clone(), vs.clone());
                 // Only code is weakened yet: another part under the
@@ -664,7 +970,7 @@ impl Elab<'_, '_> {
                 if let (Some(h), Some(w)) = (ws.first(), vs.first())
                     && self.find(h) != self.find(w)
                     && let W::Rigid(n) = self.find(w)
-                    && self.own.iter().any(|(_, _, o)| *o == n)
+                    && self.own.iter().any(|o| o.world == n)
                     && self.not_yet.is_none()
                 {
                     self.not_yet = Some(format!("`{name}`, a part not code, under the template's own binder: not yet"));
@@ -701,6 +1007,9 @@ impl Elab<'_, '_> {
             Shape::List | Shape::Dotted => {
                 let want = Ty::Sort("code".into(), vec![w.clone()]);
                 let head = head_sym(s).map(|h| self.interner.name(h).to_string());
+                if let Some(m) = head.as_deref().and_then(|h| self.mac_of(h, w)) {
+                    return self.mac_use(s, &m, &want);
+                }
                 if let Some(h) = head.as_deref()
                     && !self.params.contains_key(h)
                 {
@@ -739,6 +1048,9 @@ impl Elab<'_, '_> {
     /// Definitions the template writes, a form from `ws[0]` to `ws[1]`.
     fn form(&mut self, s: Syn, ws: &[W]) -> Result<Term, String> {
         let head = head_sym(s).map(|h| self.interner.name(h).to_string());
+        if let Some(m) = head.as_deref().and_then(|h| self.mac_of(h, &ws[0])) {
+            return self.mac_use(s, &m, &Ty::Sort("form".into(), ws.to_vec()));
+        }
         if let Some(h) = head.as_deref()
             && self.own_names.iter().any(|n| n == h)
             && ((self.is_macro)(h) || self.lib.definitions.contains_key(h))
@@ -777,6 +1089,21 @@ impl Elab<'_, '_> {
         {
             return self.ellipsis(&is, s, t, d, rest, f, ws);
         }
+        // A member of a family that binds: each use's binder written in it
+        // one of its rib, whose scope is the family's first world.
+        if ws.len() == 3
+            && let Some(&i) = is.iter().find(|&&i| self.fits(&self.lib.entries[i].sig, s, &mut Vec::new()))
+        {
+            let mut parts = Vec::new();
+            self.fits(&self.lib.entries[i].sig, s, &mut parts);
+            for x in parts {
+                if let Some(n) = x.sym().map(|n| self.interner.name(n).to_string())
+                    && matches!(self.params.get(&n), Some(Ty::Sort(h, _)) if h == "binder")
+                {
+                    self.rib_of.insert(n, ws[0].clone());
+                }
+            }
+        }
         self.apply_first(&is, s, &Ty::Fam(f.to_string(), ws.to_vec()), "a part")
     }
 
@@ -803,7 +1130,7 @@ impl Elab<'_, '_> {
             if let (Some(h), Some(w)) = (gws.first(), ws.first())
                 && self.find(h) != self.find(w)
                 && let W::Rigid(n) = self.find(w)
-                && self.own.iter().any(|(_, _, o)| *o == n)
+                && self.own.iter().any(|o| o.world == n)
             {
                 return Err(format!("`{}`, a list by ellipsis passed whole, under the template's own binder: not yet", g.name));
             }
@@ -1185,7 +1512,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     let mut own_names = Vec::new();
     let (e, term, order, result) = loop {
         let finding = own_names.is_empty();
-        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0 };
+        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), lifted: HashMap::default(), rib_of: HashMap::default(), finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0 };
         let mut order = Vec::new();
         for (n, t) in &said.params {
             let mut t = ty(t, &said.families);
@@ -1222,6 +1549,18 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
             own_names = e.own_names;
             continue;
         }
+        // An own binder the first pass did not reach (it stops where it
+        // fails): found now, so elaborated again, until none is new, so
+        // that no name of one is read as free before it.
+        let before = own_names.len();
+        for o in &e.own {
+            if !finding && !own_names.contains(&o.name) {
+                own_names.push(o.name.clone());
+            }
+        }
+        if own_names.len() > before {
+            continue;
+        }
         let term = term?;
         if let Some(why) = e.not_yet {
             return Err(why);
@@ -1230,8 +1569,8 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     };
     // Each own binder made around its scope, the first outermost.
     let mut term = term;
-    for (n, from, own) in e.own.iter().rev() {
-        term = Term::Fresh(n.clone(), from.clone(), own.clone(), Box::new(term));
+    for o in e.own.iter().rev() {
+        term = Term::Fresh(o.var.clone(), o.from.clone(), o.world.clone(), Box::new(term));
     }
     let mut e = e;
     e.settle(&term);
@@ -1247,7 +1586,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     // template's own name (renamed where it is expanded).
     for t in order.iter().map(|(_, t)| t).chain([&result]) {
         if let Ty::Sort(_, ws) | Ty::Fam(_, ws) = t
-            && ws.iter().any(|w| matches!(e.find(w), W::Rigid(n) if e.own.iter().any(|(_, _, o)| *o == n)))
+            && ws.iter().any(|w| matches!(e.find(w), W::Rigid(n) if e.own.iter().any(|o| o.world == n)))
         {
             return Err("a template's own binder in what its uses define: not yet".into());
         }

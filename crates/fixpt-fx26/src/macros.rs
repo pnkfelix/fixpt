@@ -1217,7 +1217,7 @@ impl Macros {
                 for (n, orig) in members {
                     let mut found = Vec::new();
                     let said = match m.member_said(&orig, made, &mut found, interner) {
-                        Ok(said) => {
+                        Ok((said, _)) => {
                             let built = if matches!(made, worlds::Made::Defn) { worlds::Built::Definition(n.clone()) } else { worlds::Built::Form(n.clone()) };
                             let text = said.text();
                             entries.push(worlds::Entry { built, sig: (*orig).clone(), said });
@@ -1259,12 +1259,12 @@ impl Macros {
     /// out, aligned with a pattern made from it (`pattern_text`) and said as
     /// a clause's pattern variables are; the families its parts are of onto
     /// `found`, said or not.
-    fn member_said(&self, orig: &Rc<STy>, made: worlds::Made, found: &mut Vec<(String, STy)>, interner: &mut Interner) -> Result<worlds::Said, String> {
+    fn member_said(&self, orig: &Rc<STy>, made: worlds::Made, found: &mut Vec<(String, STy)>, interner: &mut Interner) -> Result<(worlds::Said, Syn), String> {
         let s = Rc::new(worlds::words_out(orig));
         let text = worlds::pattern_text(&s, &mut 0);
         match crate::heap_syn::read_syn_unplaced(&text, interner) {
             Ok(p) if p.len() == 1 => match self.pattern_vars(&s, &p[0], matches!(made, worlds::Made::Defn), matches!(made, worlds::Made::Desc), &[], &[], interner) {
-                Ok((order, pvars, declared, groups)) => worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), p[0].sym(), found, false, interner),
+                Ok((order, pvars, declared, groups)) => worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), p[0].sym(), found, false, interner).map(|s| (s, p[0])),
                 Err(e) => Err(e.message.to_string()),
             },
             _ => Err(format!("no pattern, `{text}`")),
@@ -1279,7 +1279,7 @@ impl Macros {
     /// `entries`, the families their parts are of onto `families`; and why
     /// each other cannot be, by name.
     #[allow(clippy::too_many_arguments)]
-    fn use_entries(&self, t: Syn, me: Sym, mine: (&Rc<STy>, bool, bool, bool), entries: &mut Vec<worlds::Entry>, families: &mut Vec<(String, STy)>, interner: &mut Interner) -> HashMap<String, String> {
+    fn use_entries(&self, t: Syn, me: Sym, mine: (&Rc<STy>, bool, bool, bool), entries: &mut Vec<worlds::Entry>, families: &mut Vec<(String, STy)>, binders: &mut Vec<(usize, Vec<(String, Kept)>)>, interner: &mut Interner) -> HashMap<String, String> {
         let mut heads: Vec<Sym> = Vec::new();
         fn walk(s: Syn, out: &mut Vec<Sym>) {
             if let Some((a, d)) = s.split() {
@@ -1319,9 +1319,10 @@ impl Macros {
                 }
                 (m.sig.clone(), m.defn, m.desc)
             };
-            // Its uses define a macro: a staged check, to design (problem 2).
-            if binds_macro(&sig) {
-                not.insert(name, "a macro whose uses define a macro: not yet".to_string());
+            // Its uses define a macro (step 2g): of a signature, where its
+            // own parts are, a binder of it; elsewhere, not yet.
+            if binds_macro(&sig) && !matches!(&*sig, STy::Export(s, Bind::Rib(_)) if !binds_macro(s)) {
+                not.insert(name, "a macro whose uses define a macro, other than where its parts are: not yet".to_string());
                 continue;
             }
             let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
@@ -1331,9 +1332,16 @@ impl Macros {
             };
             let (mut made_entries, mut found) = (Vec::new(), Vec::new());
             let mut why = None;
+            let had = binders.len();
             for (n, orig) in members {
                 match self.member_said(&orig, made, &mut found, interner) {
-                    Ok(said) => made_entries.push(worlds::Entry { built: worlds::Built::Use(n), sig: (*orig).clone(), said }),
+                    Ok((said, p)) => {
+                        let b = self.macro_binders(&orig, &p, interner);
+                        if !b.is_empty() {
+                            binders.push((entries.len() + made_entries.len(), b));
+                        }
+                        made_entries.push(worlds::Entry { built: worlds::Built::Use(n), sig: (*orig).clone(), said })
+                    }
                     Err(e) => {
                         why = Some(format!("its signature not translated: {e}"));
                         break;
@@ -1341,7 +1349,11 @@ impl Macros {
                 }
             }
             match why {
-                Some(w) => _ = not.insert(name, w),
+                // None of its members' entries, nor their binders.
+                Some(w) => {
+                    binders.truncate(had);
+                    _ = not.insert(name, w);
+                }
                 None => {
                     entries.extend(made_entries);
                     for f in found {
@@ -3313,9 +3325,73 @@ impl Macros {
             let (order, pvars, declared, groups) = self.pattern_vars(&t, &p, defn, desc, &w.lits, earlier, interner).map_err(|e| format!("a clause of a macro a template defines: {}", e.message))?;
             let said = worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), p.sym(), &mut Vec::new(), false, interner).map_err(|e| format!("a clause of a macro a template defines, not translated: {e}"))?;
             found.push((*template, (p, t.clone())));
-            out.push(elaborate::Inner { said, groups, template: *template });
+            let binders = self.macro_binders(&t, &p, interner);
+            out.push(elaborate::Inner { said, groups, template: *template, binders });
         }
         Ok(out)
+    }
+
+    /// The parts of pattern `pattern` that signature `sig` says bind a macro
+    /// of a signature, `(ℓ (macro σ made))` in its rib where its own parts
+    /// are (step 2g): each its name and that signature.
+    fn macro_binders(&self, sig: &STy, pattern: &Syn, interner: &Interner) -> Vec<(String, Kept)> {
+        let STy::Export(_, Bind::Rib(es)) = sig else { return Vec::new() };
+        es.iter().filter_map(|(a, d)| match d {
+            Delta::Syntax(k) => nav_syn(*pattern, a).and_then(|x| x.sym()).map(|n| (interner.name(n).to_string(), *k)),
+            _ => None,
+        }).collect()
+    }
+
+    /// The signatures of the binders `found` (step 2g), and those of the
+    /// binders their uses bind, to a fixed point, sorted by their text: each
+    /// its text and its uses' binders. Each one's uses' constructor onto
+    /// `entries` (`Built::Mac`, by its place as found, renumbered by the
+    /// caller), its families onto `families`.
+    fn macs_closed<'b>(&self, found: impl Iterator<Item = &'b Vec<(String, Kept)>>, entries: &mut Vec<worlds::Entry>, families: &mut Vec<(String, STy)>, interner: &mut Interner) -> Vec<(String, Vec<(String, Kept)>)> {
+        let mut work: Vec<Kept> = found.flat_map(|b| b.iter().map(|(_, k)| *k)).collect();
+        let mut out: Vec<(String, Vec<(String, Kept)>)> = Vec::new();
+        while let Some(k) = work.pop() {
+            let text = elaborate::shown(k.get(), interner);
+            if out.iter().any(|(t, _)| *t == text) {
+                continue;
+            }
+            let Some((t, defn, desc)) = self.withs.syntax_sigs.get(&k).cloned() else { continue };
+            let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
+            let mut fs = Vec::new();
+            let Ok((mut said, p)) = self.member_said(&t, made, &mut fs, interner) else { continue };
+            // Its parts named by their places after the binder, `p1`, ….
+            let shifted = |n: &str| n.strip_prefix('p').and_then(|k| k.parse::<usize>().ok()).map_or(n.to_string(), |k| format!("p{}", k + 1));
+            let b: Vec<(String, Kept)> = self.macro_binders(&t, &p, interner).into_iter().map(|(n, k)| (shifted(&n), k)).collect();
+            work.extend(b.iter().map(|(_, k)| *k));
+            for f in fs {
+                if !families.iter().any(|g| g.0 == f.0) {
+                    families.push(f);
+                }
+            }
+            // Its use: `(bvar . σ)`, its head a reference to the binder of
+            // the world the use is at (`m-mrefI`).
+            let w0 = said.worlds.first().cloned().unwrap_or_else(|| "w0".into());
+            for (n, _) in said.params.iter_mut() {
+                *n = shifted(n);
+            }
+            said.params.insert(0, ("p0".into(), format!("(mref{} {w0})", out.len())));
+            entries.push(worlds::Entry { built: worlds::Built::Mac(out.len()), sig: STy::Pair(Rc::new(STy::Bvar), t.clone()), said });
+            out.push((text, b));
+        }
+        let mut sorted = out.clone();
+        sorted.sort_by(|a, b| a.0.cmp(&b.0));
+        // Each's use's constructor, and its binder's sort, renumbered to its
+        // sorted place.
+        for e in entries.iter_mut() {
+            if let worlds::Built::Mac(k) = &mut e.built {
+                let at = sorted.iter().position(|(t, _)| *t == out[*k].0).unwrap_or(0);
+                if let Some((_, ty)) = e.said.params.first_mut() {
+                    *ty = ty.replacen(&format!("(mref{k} "), &format!("(mref{at} "), 1);
+                }
+                *k = at;
+            }
+        }
+        sorted
     }
 
     /// The signature of the macro `(define-syntax n [σ] …)`, `items`, defines,
@@ -3489,27 +3565,52 @@ impl Macros {
             // Step 2b: its template elaborated into the library's
             // constructors, for FX-26's checker (the shadow mode's).
             if let Ok(s) = &said {
+                let mut s = s.clone();
                 let elaborated = match Self::kernel_said(interner) {
                     Ok((_, mut entries, mut families)) => {
                         let mut macros: HashSet<String> = self.defined.keys().map(|k| interner.name(*k).to_string()).collect();
                         macros.insert(interner.name(name).to_string());
                         let is_macro = |h: &str| macros.contains(h);
                         let (own, kernel) = (families.len(), entries.len());
-                        let uses_not = self.use_entries(*template, name, (sig, defn, desc, !poly.is_empty()), &mut entries, &mut families, interner);
+                        let mut binders = Vec::new();
+                        let uses_not = self.use_entries(*template, name, (sig, defn, desc, !poly.is_empty()), &mut entries, &mut families, &mut binders, interner);
                         // The macros the template defines, each clause
                         // aligned with its signature (step 2f); their
                         // families, as the clause's, the macro's own.
                         let mut found = Vec::new();
                         self.inner_macros(*template, &pattern, sig, interner, &mut found);
+                        // The binders of macros of signatures (step 2g), the
+                        // clause's, its uses' and its defined macros'.
+                        let mine = self.macro_binders(sig, &pattern, interner);
+                        let theirs: Vec<Vec<(String, Kept)>> = found.iter().flat_map(|(_, r)| r.iter().flatten().map(|c| c.binders.clone())).collect();
+                        let macs = self.macs_closed(binders.iter().map(|(_, b)| b).chain(theirs.iter()).chain([&mine]), &mut entries, &mut families, interner);
+                        let index = |k: &Kept| macs.iter().position(|(t, _)| *t == elaborate::shown(k.get(), interner)).unwrap_or(0);
+                        worlds::mac_typed(&mut s, &mine, &index);
+                        for (i, b) in &binders {
+                            worlds::mac_typed(&mut entries[*i].said, b, &index);
+                        }
+                        for (_, r) in found.iter_mut() {
+                            for c in r.iter_mut().flatten() {
+                                let b = c.binders.clone();
+                                worlds::mac_typed(&mut c.said, &b, &index);
+                            }
+                        }
+                        for e in entries[kernel..].iter_mut() {
+                            if let worlds::Built::Mac(k) = &e.built {
+                                let b = macs[*k].1.clone();
+                                worlds::mac_typed(&mut e.said, &b, &index);
+                            }
+                        }
+                        let macs: Vec<String> = macs.into_iter().map(|(t, _)| t).collect();
                         let fs: Vec<(String, STy)> = s.families.iter().cloned().chain(found.iter().flat_map(|(_, r)| r.iter().flatten().flat_map(|c| c.said.families.clone()))).collect();
                         let inner: HashMap<u64, Result<Vec<elaborate::Inner>, String>> = found.into_iter().collect();
                         match self.own_families_of(&fs, own, &mut entries, &mut families, interner) {
                             Err(e) => Err(e),
-                            Ok(()) => match worlds::extension(&entries[kernel..], &families, own, interner) {
+                            Ok(()) => match worlds::extension(&entries[kernel..], &families, own, &macs, interner) {
                                 (_, not) if !not.is_empty() => Err(format!("a constructor of the macro's own families, {}", not[0])),
                                 (ext, _) => {
                                     let lib = elaborate::Lib::new(&entries, &families, own, worlds::coercions(&families, own, interner), uses_not).with_inner(inner);
-                                    elaborate::clause(&lib, &is_macro, s, &groups, "m-clause", *template, interner, &[]).map(|t| format!("{ext}{t}"))
+                                    elaborate::clause(&lib, &is_macro, &s, &groups, "m-clause", *template, interner, &[]).map(|t| format!("{ext}{t}"))
                                 }
                             },
                         }

@@ -40,6 +40,32 @@
   (plambda ((a type) (b type)) (lambda (x) ((proj up-m-binder a b) ((proj down-m-own a b) x)))))
 (define* m-weaken (poly ((a type) (b type)) (subr pure ((m-own a b) (m-code a)) (m-code b)))
   (plambda ((a type) (b type)) (lambda (x c) ((proj up-m-code b) ((proj down-m-code a) c)))))
+;; A use's binder placed past a template's own binder: the world after it the use's, which code
+;; of the own binder's world never reaches (no weakening crosses a use's binder), and which no
+;; code of it names the own binder in but by `m-own-ref`, whose name, fresh, nothing captures.
+(define* m-weaken-binder
+  (poly ((a type) (f type) (b type)) (subr pure ((m-own a f) (m-binder a b)) (m-binder f b)))
+  (plambda ((a type) (f type) (b type))
+    (lambda (o x) ((proj up-m-binder f b) ((proj down-m-binder a b) x)))))
+;; World `w` in the scope of what lies before world `f`: `f` itself, or after a binder from a world
+;; in it. Only a template's own binder is referred to by it (`m-own-ref`): a use's binder may
+;; capture a use's name, never an own binder's, which is fresh.
+(define-generative (m-in (f type) (w type)) unit #:seal up-m-in #:unseal down-m-in)
+(define* m-in-refl (poly ((f type)) (subr pure () (m-in f f)))
+  (plambda ((f type)) (lambda () ((proj up-m-in f f) #u))))
+(define* m-in-own
+  (poly ((f type) (a type) (b type)) (subr pure ((m-own a b) (m-in f a)) (m-in f b)))
+  (plambda ((f type) (a type) (b type))
+    (lambda (x e) ((proj up-m-in f b) ((proj down-m-in f a) e)))))
+(define* m-in-binder
+  (poly ((f type) (a type) (b type)) (subr pure ((m-binder a b) (m-in f a)) (m-in f b)))
+  (plambda ((f type) (a type) (b type))
+    (lambda (x e) ((proj up-m-in f b) ((proj down-m-in f a) e)))))
+;; A template's own binder, from `x` to `f`, referred to where it is in scope, `w`.
+(define* m-own-ref
+  (poly ((x type) (f type) (w type)) (subr pure ((m-own x f) (m-in f w)) (m-code w)))
+  (plambda ((x type) (f type) (w type))
+    (lambda (o e) ((proj up-m-code w) ((proj down-m-own x f) o)))))
 ;; Ellipses: a world the same as itself, where a cast (`m-famK-cast`) keeps one.
 (define* m-refl (poly ((a type)) (subr pure () (m-same a a)))
   (plambda ((a type)) (lambda () ((proj up-m-same a a) #u))))

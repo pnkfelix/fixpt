@@ -713,3 +713,73 @@ the 13 macros that define a macro, 5 agree (`def-mk`'s three levels
 among them); 6 have no signature written, 1 is procedural, 1 a clause that
 does not fit. The 5 macros that use such a macro and then the macro it
 defines wait for the defined macro's binder to carry its signature.
+
+## Step 2g: uses of the macros a use defines
+
+The 5 macros that use a macro whose uses define a macro, and then the
+macro it defines (`via`, `twisted` twice, `def-both`, `pair-of`), need
+the defined macro's binder to carry its signature, and two gaps of step
+2b closed (the user's "Go for it", then "Let's extend B to def-five. Then
+take the two remaining gaps", 2026-12-19).
+
+**A binder of a macro of a signature has a sort of its own.** For each
+signature σ among the clause's (its own signature's, its uses', its
+defined macros', and theirs, to a fixed point, sorted by their texts),
+the library has `m-macI`, sealed over the binder's name, what defines one
+(`m-macI-define`, `…/sig`), and the template's own binder made one
+(`m-own-macI`). A use of it is a constructor of the signature `(bvar .
+σ)`, `m-macI-use`, its head a reference to the binder of the world the
+use is at (`m-mrefI w`): a use's binder's just after it
+(`m-macI-ref`), through the template's own binders (`m-weaken-mrefI`); a
+template's own binder's wherever it is in scope (below). A reference is a
+sort apart from the binder, so no reference can be bound again: a binder
+claiming a later world, defined where an earlier one is, would let what
+follows it name what is not bound there. A use of a macro whose uses
+define a macro, other than where its own parts are, is not yet.
+
+**A use's binder placed past the template's own binders**
+(`m-weaken-binder`, `m-weaken-macI`: `(m-own a f)`, `(m-binder a b)` to
+`(m-binder f b)`), as `(define v (+ w 1))` after `(def-definer my-def)
+(my-def w 3)`. Sound: `b` is a world of the clause's type, rigid, so no
+code of `f` reaches it (no weakening crosses a use's binder, decision A);
+what code of `b` names is the use's, which cannot name an own binder,
+whose name is fresh, or the template's own binders by a reference
+(below), which a use's binder cannot capture.
+
+**An own binder found by its scope.** A template's own binder bound
+again (`lt`'s `x`, `m`, inside `(def-adder m 5)`'s scope; a `lambda`'s
+parameter `inc`) is a parameter of its own in the clause's definition,
+`inc/f1`; a name is read as the innermost own binder of it where it is
+used, found by the worlds from there back, each made by a binder from the
+one before. So the elaborator resolves names as the binding structure
+does, and the definition's own scopes are its worlds'.
+
+**An own binder referred to past a use's binder**, as `(define w (inc 1))`
+after `(define v …)`: by evidence that the world is in its scope, `(m-in f
+w)`, made of the binders between (`m-in-refl`, `m-in-own`,
+`m-in-binder`, `m-in-macI`), consumed only by references to own binders
+(`m-own-ref`, `m-own-macI-ref`), never a use's binder's: a use's binder
+may capture a use's name, never a fresh one. Through own binders alone a
+reference is weakened as before (`m-weaken`).
+
+On the way: the first pass that finds the own binders stops where it
+fails, so an own binder after that was read as a free name (`m-free`) in
+the second; the passes now repeat until no own binder is new. A reference
+to a use's binder past another of its own rib (a `define-rec` group's
+member in the scope of those after it), which Herman accepts by the rib's
+names being one each, is not yet, so `define-parity` is not refused; one
+past a binder of another rib (Herman's `K`) is still refused. Rust kept a
+use's binders whose signature failed to translate; dropped now. The
+FX-26 side: a macro's own library moved to `macros-library-own.fx`
+(above `macros-templates.fx`), the scope lookup and the clause's
+parameters to `macros-inner.fx`.
+
+**Measured**: 220 agree (215 before), 17 that Herman refuses and FX-26
+accepts (`twisted`'s flip, besides the 16: Herman's reading of heads by a
+fixed point finds `(m 2)` read two ways, where the worlds read it as the
+`lt`'s parameter `m`, an application), none refused that Herman accepts,
+79 not elaborated. `def-five` now agrees (B, extended). Of the 5 targets,
+`via`, `twisted` (rounds) and `pair-of` agree; `def-both` is not yet, a
+rib whose binders the template defines in another order than the pattern
+has them (`m` before `v`), an open question; a new program,
+`defn-own-past-use`, agrees.

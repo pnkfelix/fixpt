@@ -5,13 +5,14 @@
 ;;; written out, the same text as the Rust elaborator's.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
-(define templates-module ((proj (load-module "fx26:macros-templates.fx") rs re rm rc rp)))
+(define own-module ((proj (load-module "fx26:macros-library-own.fx") rs re rm rc rp)))
+(define templates-module (with own-module templates-module))
 (define macros-module (with templates-module macros-module))
 (define files-module (with macros-module files-module))
 (define align-module (with files-module align-module))
 (define worlds-module (with align-module worlds-module))
 (import worlds-module spaced (type families))
-(import templates-module fam-name words-of inner shape-number nth-family count-families)
+(import templates-module fam-name words-of inner shape-number nth-family count-families mac-sort?)
 (define-type strs (listof string acyclic))
 ;; The clause's result's type, which `m-fresh` makes; and the effect of a clause with loops.
 (define el-result-lib (ref string rs) (new ""))
@@ -58,7 +59,7 @@
 (define sort-word? (->* (string) bool)
   (lambda (h)
     (or (string=? h "code") (string=? h "lambda-code") (string=? h "ident") (string=? h "desc")
-        (string=? h "binder") (string=? h "dbinder") (string=? h "form"))))
+        (string=? h "binder") (string=? h "dbinder") (string=? h "form") (mac-sort? h))))
 (define nested? (->* (strs) bool)
   (lambda (ws)
     (and (not (null? ws))

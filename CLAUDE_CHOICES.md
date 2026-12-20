@@ -1680,3 +1680,34 @@ Decided without asking:
     or not by `syntax-rules` is held as before, at a use; so is a clause
     whose pattern names a name of the patterns around it. The written inner
     signatures are now read on every definition, not only when reporting.
+271. **B extended reads the template's aligned nodes**: each use's export,
+    a name a pattern variable, by the δ its signature gives (`Macros::clause`,
+    `macros-defines.fx`'s `syntax-kept!`), `define-syntax` allowed by its
+    head; signatures compared as written (`same_syntax`, `delta=?`).
+272. **A use's head is a reference sort, `m-mrefI w`, not the binder's
+    sort**: a binder made to claim a later world could be defined again
+    where an earlier one is, and what follows would name what is not bound
+    there; a reference cannot be bound.
+273. **A use's binder past the template's own binders is lifted**
+    (`m-weaken-binder`, `m-weaken-macI`), and **an own binder referred to
+    past a use's binder takes evidence of scope** (`m-in`), consumed only by
+    references to own binders; through own binders alone, the old
+    `m-ref`/`m-weaken` form is kept, so the elaborations that agreed are
+    the same text.
+274. **An own binder bound again is a parameter `name/fK`**, and names are
+    resolved by the worlds back from where they are used; where the worlds
+    do not lead to one (a world still proposed), the one own binder of that
+    name, as before; more than one, not yet.
+275. **The own binders' passes repeat until none is new**: the first pass
+    stops where it fails and missed later binders, read as free names.
+276. **A reference to a use's binder past another of its rib is not yet**,
+    the rib recorded where a family that binds has the binder as a direct
+    part (`rib_of`): `define-parity` is not yet rather than refused;
+    nested ribs (`K`) still refused.
+277. **Rust drops a use's binders when its signature fails to translate**
+    (they were kept, indexing entries that were never added).
+278. **FX-26 module split**: a macro's own library (`own-library`, the
+    uses' entries, the macro-binder sorts) in a new
+    `macros-library-own.fx` above `macros-templates.fx`; scope lookup and
+    clause-parameter helpers in `macros-inner.fx`; both files under 1000
+    lines. `macs-part`'s FX-26 text generated from Rust's format strings.

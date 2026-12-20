@@ -27,7 +27,11 @@
 (import nodes-module earlier-saved earlier-begin! earlier-restore! syntax-sig-read)
 (import worlds-module clause-worlds ok? all-worlds w-params w-result w-families w-open w-loose
         w-why (type families pending said-params groups))
-(import terms-module t-var str-in? (type ty term strs))
+(import terms-module t-var t-app t-fresh str-in? world-found var? unify! fresh! ty-of sort-ty?
+        type-worlds lib-ty (type ty term terms strs))
+(import templates-module mac-word? mref-word? kernel-entries lib-type (type entry))
+(define own-module (with terms-module own-module))
+(import own-module macro-binders)
 
 ;; Each `define-syntax` found, by its form's place: why its macro is not elaborated ("" if it is),
 ;; and its clauses, each kept as a clause of a macro is (`pending`), with its signature and
@@ -164,11 +168,21 @@
 (define el-params (ref (listof (tupleof string ty) acyclic) rs) (new nil))
 (define el-name (ref symbol rs) (new 'none))
 (define el-why (ref string rs) (new ""))
-;; The template's own binders' names, by the first pass (`el-finding`); those bound so far, each
-;; its name, the world it is from, and its own; the clause's result's type, which `m-fresh` makes;
-;; and why it is not elaborated, found where no error is said at once.
+;; The template's own binders' names, by the first pass (`el-finding`); those bound so far
+;; (`own`); the clause's result's type, which `m-fresh` makes; and why it is not elaborated, found
+;; where no error is said at once.
 (define el-own-names (ref strs rs) (new nil))
-(define el-own (ref (listof (tupleof string string string) acyclic) rs) (new nil))
+;; A template's own binder, bound: its name; the parameter it is in the clause's definition, its
+;; name but where a binder of that name is around it (`name/fK`); the world it is from and its
+;; own; the sort of the macro it binds, `macI`, if it binds one, else "" (`elaborate.rs`'s `Own`).
+(define-type own (tupleof string string string string string))
+(define-type owns (listof own acyclic))
+(define el-own (ref owns rs) (new nil))
+;; Each use's binder placed past the template's own binders (step 2g): its name, the world it is
+;; placed at and its term there; and each use's binder written as a member of a family that binds
+;; (a rib), its name and the world the rib's scope is.
+(define el-lifted (ref (listof (tupleof string string term) acyclic) rs) (new nil))
+(define el-rib-of (ref (listof (tupleof string string) acyclic) rs) (new nil))
 (define el-finding (ref bool rs) (new #f))
 (define el-not-yet (ref string rs) (new ""))
 (define el-ok? (->* () bool) (lambda () (string=? (get el-why) "")))
@@ -320,3 +334,411 @@
   (lambda (gs k) (if (= k 0) (car gs) (scope-at (cdr gs) (- k 1)))))
 (define scopes-but (->* (scopes int) scopes)
   (lambda (gs k) (if (= k 0) (cdr gs) (cons (car gs) (scopes-but (cdr gs) (- k 1))))))
+;;; ------------------------------------------------------------ own binders, by their scope
+
+(define own-named? (->* (string owns) bool)
+  (lambda (n os)
+    (and (not (null? os)) (or (string=? n (extract (car os) 1)) (own-named? n (cdr os))))))
+(define own-count (->* (owns) int)
+  (lambda (os) (if (null? os) 0 (+ 1 (own-count (cdr os))))))
+(define owns-named (->* (string owns) owns)
+  (lambda (n os)
+    (cond ((null? os) nil)
+          ((string=? n (extract (car os) 1)) (cons (car os) (owns-named n (cdr os))))
+          (else (owns-named n (cdr os))))))
+;; The own binder whose own world is `w`, in a list of one.
+(define own-at-world (->* (string) owns) (lambda (w) (own-world-in w (get el-own))))
+(define own-world-in (->* (string owns) owns)
+  (lambda (w os)
+    (cond ((null? os) nil) ((string=? w (extract (car os) 4)) (list (car os)))
+          (else (own-world-in w (cdr os))))))
+;; A step from a world back to the one before it: the binder between them, its sort (`own` a
+;; template's own binder), the world before and the world after.
+(define-type step (tupleof term string string string))
+(define-type steps (listof step acyclic))
+;; The own binder named `name` in scope at world `w`, the innermost (`elaborate.rs`'s `scope`):
+;; found by the worlds from `w` back, each made by a binder from the one before, until the own
+;; binder's: 1, it, and the steps (the one nearest it first). Where the worlds do not lead to it,
+;; the one own binder of its name, if one, of no steps known; 2 if more; 0 if none.
+(define-type found-own (tupleof int own bool steps))
+(define scope-of (->* (string string) found-own)
+  (lambda (name w) (scope-walk name (world-found w) nil)))
+(define scope-walk (->* (string string steps) found-own)
+  (lambda (name at sts)
+    (if (var? at)
+        (scope-named name)
+        (let ((o (own-at-world at)))
+          (cond
+            ((and (not (null? o)) (string=? (extract (car o) 1) name)) (tuple 1 (car o) #t sts))
+            ((not (null? o))
+             (scope-walk name (world-found (extract (car o) 3))
+                         (cons (tuple (t-var (extract (car o) 2)) "own" (extract (car o) 3) at)
+                               sts)))
+            (else
+              (let ((m (made-in at (get el-params))))
+                (if (null? m)
+                    (scope-named name)
+                    (scope-walk name (world-found (extract (car m) 3)) (cons (car m) sts))))))))))
+(define scope-named (->* (string) found-own)
+  (lambda (name)
+    (let ((os (owns-named name (get el-own))) (none (tuple "" "" "" "" "")))
+      (cond ((null? os) (tuple 0 none #f (the steps nil)))
+            ((null? (cdr os)) (tuple 1 (car os) #f (the steps nil)))
+            (else (tuple 2 none #f (the steps nil)))))))
+;; The use's binder of `ps` whose world after it is `n`, a step back, in a list of one.
+(define made-in (->* (string (listof (tupleof string ty) acyclic)) steps)
+  (lambda (n ps)
+    (if (null? ps)
+        nil
+        (let* ((p (extract (car ps) 1)) (t (extract (car ps) 2)) (ws (extract t 3)))
+          (if (and (= (extract t 1) 0)
+                   (or (string=? (extract t 2) "binder") (mac-word? (extract t 2)))
+                   (= (length ws) 2) (string=? (world-found (car (cdr ws))) n))
+              (let ((l (lifted-of p (get el-lifted))))
+                (list (if (null? l)
+                          (tuple (t-var p) (extract t 2) (car ws) (car (cdr ws)))
+                          (tuple (extract (car l) 3) (extract t 2) (extract (car l) 2)
+                                 (car (cdr ws))))))
+              (made-in n (cdr ps)))))))
+(define lifted-of
+  (->* (string (listof (tupleof string string term) acyclic))
+       (listof (tupleof string string term) acyclic))
+  (lambda (n ls)
+    (cond ((null? ls) nil) ((string=? n (extract (car ls) 1)) (list (car ls)))
+          (else (lifted-of n (cdr ls))))))
+;; That a world is in own binder `o`'s scope, by steps `sts` if `known` (`m-in`); else of `o`'s own
+;; world, for the checker to say.
+(define evidence (->* (own bool steps) term)
+  (lambda (o known sts)
+    (let ((f (extract o 4)))
+      (evidence-onto f (if known sts (the steps nil))
+                     (t-app "m-in-refl" (list f) (the terms nil))))))
+(define evidence-onto (->* (string steps term) term)
+  (lambda (f sts ev)
+    (if (null? sts)
+        ev
+        (let* ((st (car sts)) (sort (extract st 2))
+               (ctor (cond ((string=? sort "own") "m-in-own")
+                           ((string=? sort "binder") "m-in-binder")
+                           (else (string-append "m-in-" sort)))))
+          (evidence-onto f (cdr sts)
+                         (t-app ctor (list f (extract st 3) (extract st 4))
+                                (list (extract st 1) ev)))))))
+;; Whether code of world `have` may be placed in `want`: one world, or one proposed yet, or through
+;; the template's own binders after it.
+(define reaches? (->* (string string) bool)
+  (lambda (have want) (reach-from (world-found have) (world-found want))))
+(define reach-from (->* (string string) bool)
+  (lambda (h w)
+    (or (string=? w h) (var? w) (var? h)
+        (let ((o (own-at-world w)))
+          (and (not (null? o)) (reach-from h (world-found (extract (car o) 3))))))))
+;; Whether use's binder `x`, of world `have` after it, is referred to at `want` past only binders
+;; of its own rib (and the template's own): Herman's rib, whose names are one each; not yet here.
+(define within-rib? (->* (string string string) bool)
+  (lambda (x have want)
+    (let ((r (rib-of x)))
+      (and (not (null? r))
+           (rib-walk (world-found (car r)) (world-found have) (world-found want))))))
+(define rib-walk (->* (string string string) bool)
+  (lambda (rib h w)
+    (cond
+      ((string=? w h) #t)
+      ((var? w) #f)
+      (else
+        (let ((o (own-at-world w)))
+          (if (not (null? o))
+              (rib-walk rib h (world-found (extract (car o) 3)))
+              (let ((b (binder-after w (get el-params))))
+                (and (not (null? b))
+                     (let ((r (rib-of (extract (car b) 1))))
+                       (and (not (null? r)) (string=? (world-found (car r)) rib)
+                            (rib-walk rib h (world-found (extract (car b) 2)))))))))))))
+(define rib-of (->* (string) strs)
+  (lambda (x) (rib-in x (get el-rib-of))))
+(define rib-in (->* (string (listof (tupleof string string) acyclic)) strs)
+  (lambda (x rs)
+    (cond ((null? rs) nil) ((string=? x (extract (car rs) 1)) (list (extract (car rs) 2)))
+          (else (rib-in x (cdr rs))))))
+;; The use's binder (not a macro's) of `ps` whose world after it is `w`: its name and the world
+;; before it, in a list of one.
+(define binder-after
+  (->* (string (listof (tupleof string ty) acyclic)) (listof (tupleof string string) acyclic))
+  (lambda (w ps)
+    (if (null? ps)
+        nil
+        (let* ((t (extract (car ps) 2)) (ws (extract t 3)))
+          (if (and (= (extract t 1) 0) (string=? (extract t 2) "binder") (= (length ws) 2)
+                   (string=? (world-found (car (cdr ws))) w))
+              (list (tuple (extract (car ps) 1) (car ws)))
+              (binder-after w (cdr ps)))))))
+;; Code `t` of world `have`, where code of `want` is wanted: the same world; or, `want` a template's
+;; own world after it, weakened through each own binder between them. Else left, for the checker to
+;; refuse.
+(define weakened (->* (term string string) term)
+  (lambda (t have want)
+    (let ((h (world-found have)) (w (world-found want)))
+      (if (or (string=? h w) (var? w) (var? h))
+          (begin (unify! have want) t)
+          (let ((o (own-at-world w)))
+            (if (null? o)
+                t
+                (t-app "m-weaken" (list (extract (car o) 3) (extract (car o) 4))
+                       (list (t-var (extract (car o) 2))
+                             (weakened t have (extract (car o) 3))))))))))
+;; A reference `r` to a use's binder of a macro of the `k`th signature, of world `have`, where one
+;; of `want` is wanted: the same world, or through the template's own binders after it, in a list
+;; of one; none else.
+(define mref-weakened (->* (term string string string) terms)
+  (lambda (r k have want)
+    (let ((h (world-found have)) (w (world-found want)))
+      (if (or (string=? h w) (var? w) (var? h))
+          (begin (unify! have want) (list r))
+          (let ((o (own-at-world w)))
+            (if (null? o)
+                nil
+                (let ((inner (mref-weakened r k have (extract (car o) 3))))
+                  (if (null? inner)
+                      nil
+                      (list (t-app (string-append "m-weaken-mref" k)
+                                   (list (extract (car o) 3) (extract (car o) 4))
+                                   (list (t-var (extract (car o) 2)) (car inner))))))))))))
+;; A use's binder `t`, of sort `h`, from world `have`, placed at `want`, a template's own world
+;; after it, the world after it `after`: through each own binder between, in a list of one; none if
+;; `want` is no such world.
+(define binder-lifted (->* (term string string string string) terms)
+  (lambda (t h have want after)
+    (let ((hv (world-found have)) (w (world-found want)))
+      (if (string=? hv w)
+          (list t)
+          (let ((o (if (var? w) nil (own-at-world w))))
+            (if (null? o)
+                nil
+                (let ((inner (binder-lifted t h have (extract (car o) 3) after)))
+                  (if (null? inner)
+                      nil
+                      (list (t-app (if (string=? h "binder")
+                                       "m-weaken-binder"
+                                       (string-append "m-weaken-" h))
+                                   (list (extract (car o) 3) (extract (car o) 4) after)
+                                   (list (t-var (extract (car o) 2)) (car inner))))))))))))
+;;; ------------------------------------------------------------ binders of macros (step 2g)
+
+(define clauses-deltas (->* (inner-clauses) (listof int acyclic))
+  (lambda (cs) (if (null? cs) nil (append (binder-deltas (car cs)) (clauses-deltas (cdr cs))))))
+(define found-deltas (->* ((listof (tupleof int int string inner-clauses) acyclic))
+                          (listof int acyclic))
+  (lambda (es)
+    (if (null? es)
+        nil
+        (append (clauses-deltas (extract (car es) 4)) (found-deltas (cdr es))))))
+(define deltas-in (->* ((listof (tupleof string int) acyclic)) (listof int acyclic))
+  (lambda (bs) (if (null? bs) nil (cons (extract (car bs) 2) (deltas-in (cdr bs))))))
+(define binder-deltas (->* (pending) (listof int acyclic))
+  (lambda (p) (deltas-in (macro-binders (extract p 10) (extract p 11)))))
+;; The δs of the binders of macros of signatures (step 2g) of the macros clause `p`'s template
+;; defines, then of its own.
+(define clause-deltas (->* (pending) (listof int acyclic))
+  (lambda (p) (append (found-deltas (get inner-found)) (binder-deltas p))))
+(define ribbed! (->* (syns-a string) unit)
+  (lambda (parts h)
+    (if (null? parts)
+        #u
+        (begin
+          (if (syn-symbol? (car parts))
+              (let* ((n (symbol->string (syn-symbol (car parts)))) (p (param-of n (get el-params))))
+                (if (and (not (null? p)) (sort-ty? (car p) "binder"))
+                    (set el-rib-of (cons (tuple n h) (get el-rib-of)))
+                    #u))
+              #u)
+          (ribbed! (cdr parts) h)))))
+;; The sort of the macro a use's binder `x` binds, `macI`, in a list of one; none if not one.
+(define binder-mac (->* (syn) strs)
+  (lambda (x)
+    (let ((p (if (syn-symbol? x) (param-of (symbol->string (syn-symbol x)) (get el-params)) nil)))
+      (if (and (not (null? p)) (= (extract (car p) 1) 0) (mac-word? (extract (car p) 2)))
+          (list (extract (car p) 2))
+          nil))))
+(define mac-entry-of (->* (string (listof entry acyclic)) (listof entry acyclic))
+  (lambda (k es)
+    (cond ((null? es) nil)
+          ((and (= (extract (car es) 1) 4) (string=? (int->string (extract (car es) 3)) k))
+           (list (car es)))
+          (else (mac-entry-of k (cdr es))))))
+;; The sort of the macro binder `h` names where `w` is, if it names one, in a list of one: a use's,
+;; or the innermost own binder of its name there.
+(define mac-of (->* (string string) strs)
+  (lambda (h w)
+    (let ((p (param-of h (get el-params))))
+      (cond ((not (null? p))
+             (if (and (= (extract (car p) 1) 0) (mac-word? (extract (car p) 2)))
+                 (list (extract (car p) 2))
+                 nil))
+            (else (let ((f (scope-of h w)))
+                    (if (and (= (extract f 1) 1) (not (string=? (extract (extract f 2) 5) "")))
+                        (list (extract (extract f 2) 5))
+                        nil)))))))
+;; A use's head, a template's own binder `n` of a macro: the innermost of its name where the use is.
+(define own-mac-ref (->* (string ty) term)
+  (lambda (n want)
+    (let* ((k (substring (extract want 2) 4 (string-length (extract want 2))))
+           (w (car (extract want 3))) (f (scope-of n w)) (o (extract f 2)) (m (extract o 5)))
+      (cond
+        ((not (= (extract f 1) 1))
+         (no! (string-append "`" n "`, a template's own binder, used as a macro where its scope "
+                             "is not known: not yet")))
+        ((not (and (> (string-length m) 3) (string=? (substring m 3 (string-length m)) k)))
+         (no! (string-append "`" n "`, a template's own binder, used as a macro of another "
+                             "signature: not yet")))
+        (else (t-app (string-append "m-own-mac" k "-ref") (list (extract o 3) (extract o 4) w)
+                     (list (t-var (extract o 2)) (evidence o (extract f 3) (extract f 4)))))))))
+;; Own binders `os`, the last, if named `n`, binding a macro of sort `h`.
+(define mac-marked (->* (string string owns) owns)
+  (lambda (n h os)
+    (cond ((null? os) nil)
+          ((and (null? (cdr os)) (string=? n (extract (car os) 1)))
+           (list (tuple n (extract (car os) 2) (extract (car os) 3) (extract (car os) 4) h)))
+          (else (cons (car os) (mac-marked n h (cdr os)))))))
+;; A use's binder `n` of sort `h`, of worlds `ws`, placed past the template's own binders, at `vs`.
+(define lifted (->* (string string strs strs) term)
+  (lambda (n h ws vs)
+    (let ((t (binder-lifted (t-var n) h (car ws) (car vs) (car (cdr ws)))))
+      (if (null? t)
+          (begin
+            (if (string=? (get el-not-yet) "")
+                (set el-not-yet (string-append "`" n "`, a use's binder, placed under the "
+                                               "template's own binder not after its own start: "
+                                               "not yet"))
+                #u)
+            (t-var n))
+          (begin (unify! (car (cdr ws)) (car (cdr vs)))
+                 (set el-lifted (cons (tuple n (car vs) (car t)) (get el-lifted)))
+                 (car t))))))
+(define rigid-apart? (->* (strs strs) bool)
+  (lambda (ws vs)
+    (and (not (null? ws)) (not (null? vs))
+         (or (let ((x (world-found (car ws))) (y (world-found (car vs))))
+               (and (not (var? x)) (not (var? y)) (not (string=? x y))))
+             (rigid-apart? (cdr ws) (cdr vs))))))
+;; Whether a use's binder of a macro, of type `t`, is bound where its signature's rib does not have
+;; it: a rib's order the pattern's, which the template need not keep.
+(define mac-misbound? (->* (ty ty) bool)
+  (lambda (t want)
+    (and (= (extract t 1) 0) (= (extract want 1) 0) (mac-word? (extract t 2))
+         (string=? (extract t 2) (extract want 2))
+         (rigid-apart? (extract t 3) (extract want 3))
+         (null? (own-at-world (world-found (car (extract want 3))))))))
+;; A use's binder `n` of a macro at a use's head: a reference, of the world just after it, through
+;; the template's own binders.
+(define mac-param-ref (->* (string ty ty) term)
+  (lambda (n t want)
+    (let* ((h (extract t 2)) (ws (extract t 3)) (k (substring h 3 (string-length h)))
+           (r (mref-weakened (t-app (string-append "m-" h "-ref") ws (list (t-var n))) k
+                             (car (cdr ws)) (car (extract want 3)))))
+      (if (null? r)
+          (no! (string-append "`" n "`, a use's binder of a macro, used where its signature's rib "
+                              "does not have it: not yet"))
+          (car r)))))
+;; Whether parameter type `t`, a use's binder of a macro, is wanted as a use's head (`mrefI`).
+(define mac-head? (->* (ty ty) bool)
+  (lambda (t want)
+    (and (= (extract t 1) 0) (= (extract want 1) 0) (mac-word? (extract t 2))
+         (mref-word? (extract want 2))
+         (string=? (substring (extract t 2) 3 (string-length (extract t 2)))
+                   (substring (extract want 2) 4 (string-length (extract want 2)))))))
+(define past-use? (->* (steps) bool)
+  (lambda (sts)
+    (and (not (null? sts))
+         (or (not (string=? (extract (car sts) 2) "own")) (past-use? (cdr sts))))))
+;;; ------------------------------------------------------------ a clause's parameters and worlds
+
+;; The clause's parameters typed; where a binder starts, of one bound nowhere a part is
+;; (`loose`), proposed: the world after it is its own.
+(define clause-params (->* (said-params families strs) (listof (tupleof string ty) acyclic))
+  (lambda (ps fs loose)
+    (if (null? ps)
+        nil
+        (let* ((n (extract (car ps) 1)) (t (ty-of (extract (car ps) 2) fs))
+               (t (cond ((and (str-in? n loose) (= (extract t 1) 0))
+                         (tuple 0 (extract t 2) (cons (fresh!) (cdr (extract t 3)))))
+                        ((and (str-in? n loose) (= (extract t 1) 1) (= (length (extract t 3)) 3))
+                         (tuple 1 (extract t 2) (list (car (extract t 3)) (fresh!)
+                                                      (car (cdr (cdr (extract t 3)))))))
+                        (else t))))
+          (cons (tuple n t) (clause-params (cdr ps) fs loose))))))
+(define lib-tys (->* ((listof (tupleof string ty) acyclic)) strs)
+  (lambda (ps) (if (null? ps) nil (cons (lib-ty (extract (car ps) 2)) (lib-tys (cdr ps))))))
+(define names-of (->* ((listof (tupleof string ty) acyclic)) strs)
+  (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (names-of (cdr ps))))))
+(define typed (->* (strs) strs)
+  (lambda (ws) (if (null? ws) nil (cons (string-append "(" (car ws) " type)") (typed (cdr ws))))))
+;; The clause's worlds `ws`, then each its types' worlds have that is not among them.
+(define worlds-all (->* (strs (listof (tupleof string ty) acyclic) ty) strs)
+  (lambda (ws ps r)
+    (let ((ts (append (tys-of ps) (list r))))
+      (worlds-onto ws ts))))
+(define tys-of (->* ((listof (tupleof string ty) acyclic)) (listof ty acyclic))
+  (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 2) (tys-of (cdr ps))))))
+(define worlds-onto (->* (strs (listof ty acyclic)) strs)
+  (lambda (ws ts)
+    (if (null? ts)
+        ws
+        (worlds-onto (if (< (extract (car ts) 1) 2)
+                         (append ws (not-in (type-worlds (extract (car ts) 3)) ws))
+                         ws)
+                     (cdr ts)))))
+;; Of `xs`, those not in `ys`, each once, in order.
+(define not-in (->* (strs strs) strs)
+  (lambda (xs ys)
+    (cond ((null? xs) nil)
+          ((str-in? (car xs) ys) (not-in (cdr xs) ys))
+          (else (cons (car xs) (not-in (cdr xs) (cons (car xs) ys)))))))
+;; Whether an own binder's world is in one of types `ts`.
+(define own-in-types? (->* ((listof ty acyclic)) bool)
+  (lambda (ts)
+    (and (not (null? ts))
+         (or (and (< (extract (car ts) 1) 2) (own-in-worlds? (extract (car ts) 3)))
+             (own-in-types? (cdr ts))))))
+(define own-in-worlds? (->* (strs) bool)
+  (lambda (ws)
+    (and (not (null? ws))
+         (or (not (null? (own-at-world (world-found (car ws)))))
+             (own-in-worlds? (cdr ws))))))
+;; Term `t`, each own binder of `os` (the last first) made around it.
+(define freshes (->* (owns term) term)
+  (lambda (os t)
+    (if (null? os)
+        t
+        (freshes (cdr os)
+                 (t-fresh (extract (car os) 2) (extract (car os) 3) (extract (car os) 4) t)))))
+(define params-why (->* (said-params families) string)
+  (lambda (ps fs)
+    (if (null? ps)
+        ""
+        (let ((w (extract (lib-type (extract (car ps) 2) fs) 2)))
+          (if (null? w) (params-why (cdr ps) fs) (car w))))))
+(define drivers-of (->* (scopes strs int) (listof int acyclic))
+  (lambda (gs names k)
+    (cond ((null? gs) nil)
+          ((driving? (extract (car gs) 4) names)
+           (cons k (drivers-of (cdr gs) names (+ k 1))))
+          (else (drivers-of (cdr gs) names (+ k 1))))))
+(define driving? (->* (strs strs) bool)
+  (lambda (vs names)
+    (and (not (null? vs))
+         (or (and (str-in? (car vs) names) (null? (param-of (car vs) (get el-params))))
+             (driving? (cdr vs) names)))))
+(define same-names (->* (int (listof (tupleof string string) acyclic) int) strs)
+  (lambda (n ss k)
+    (if (null? ss)
+        nil
+        (cons (string-append "q" (int->string n) "_" (int->string k))
+              (same-names n (cdr ss) (+ k 1))))))
+(define last-param (->* (said-params) (tupleof string string))
+  (lambda (ps) (if (null? (cdr ps)) (car ps) (last-param (cdr ps)))))
+;; A member's signature's first part, its imports and exports taken off; none if not a pair.
+(define member-car (->* (sty) (listof sty acyclic))
+  (lambda (t)
+    (tagcase t
+      (s-import (u b) (member-car u)) (s-export (u b) (member-car u))
+      (s-pair (a d) (list a)) (else y nil))))
