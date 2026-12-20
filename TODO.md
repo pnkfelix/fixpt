@@ -12517,7 +12517,9 @@ a level followed into callees by walk summaries (Q6) among them
 - Inner levels counted: each has a record, never measured, so a
   prediction on one is not yet compared.
 - Check mode's cost: 3 times plain on a long scan, 10 times on many
-  short activations of a predicted loop (`CLAUDE_CHOICES.md` 292). The
+  short activations of a predicted loop (`CLAUDE_CHOICES.md` 292), and
+  a record per changing parameter per iteration since 313 (13 queens at
+  10: 21 s, about 2.4 times what it was). The
   count could live in an argument of the iteration rather than in a
   vector, and an activation could skip its mark lookup where no caller
   marks.

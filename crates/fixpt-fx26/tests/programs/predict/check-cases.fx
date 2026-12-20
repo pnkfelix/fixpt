@@ -118,6 +118,17 @@
                (lambda (l) (if (null? l) 0 (+ (list-length l) (go (reverse (cdr l))))))))
       (go xs))))
 
+;; A loop's parameter prediction holds at its iterations' calls too: here
+;; each passes a list twice as long, checked at each, and the loop, which
+;; passes it, is blamed.
+(define doubling
+  (subr (maxeff spin) ((xs : (listof int acyclic))) int)
+  (lambda (xs)
+    (letrec ((go (subr (maxeff spin) ((listof int acyclic #:at-most 4) int) int)
+               #:at-most 1000
+               (lambda (l i) (if (>= i 4) 0 (+ (list-length l) (go (append l l) (+ i 1)))))))
+      (go xs 0))))
+
 (define upto
   (subr pure ((k : int)) (listof int acyclic))
   (lambda (k)
@@ -141,3 +152,4 @@
 (thin (upto 40))
 (rescan (upto 40))
 (first-pass (upto 40))
+(doubling (upto 3))

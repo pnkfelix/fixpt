@@ -1889,3 +1889,15 @@ start, so each is taken as the note recommends, to be overridden at will:
     steps (`loop_positions`); the others are read at the entry with
     `%cp-handed`. A stepped position's later iterations pass nothing on:
     their value's offset is the frame's depth, which the count is not.
+313. **A loop's parameter prediction is checked at each iteration's call
+    the entry's check does not cover** (the user's question, 2026-12-20:
+    "These bounds are supposed to be upper bounds on the MAXIMUM
+    iteration, not on the first"): records were made once, at the loop's
+    activation, so an iteration passing a longer list than the one the
+    loop was entered with was never compared. An iteration now makes its
+    own records for each position that is neither passed unchanged nor
+    stepped, and for a stepped one whose bound names a size that changes
+    between iterations, closed under the sizes those bounds name
+    (`remade`). The first iteration reuses the entry's. Blamed on the loop
+    member, whose call passed the value. The cost: 13 queens at 10 runs
+    about 2.4 times slower in check mode, three records per `my-try` call.

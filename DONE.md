@@ -4685,3 +4685,13 @@ and walks it in some iteration, or walks it once at the start, measures
 it for its caller (`check-cases.fx`: `rescan`, `first-pass`); a loop
 whose later iterations get longer lists measures only the first. The
 corpus reports as before. Choice 312.
+
+## 2026-12-20: cost predictions, a loop's parameter checked at every iteration (§366)
+
+A loop's parameter prediction was compared only with the value the loop
+was entered with, its records made at the activation; an iteration that
+passed a longer list went unchecked. At the user's question ("upper
+bounds on the MAXIMUM iteration, not on the first"), each iteration now
+checks its own arguments wherever the entry's check does not cover them,
+blaming the loop that passed them (`check-cases.fx`: `doubling`, 24
+against 4). Choice 313.

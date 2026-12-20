@@ -147,9 +147,13 @@
 ;; A bound: a thunk, or a constant's `(p . threshold)` worked out in lowering.
 (define (%cp-bound thunk k) (if (pair? thunk) thunk (let ((p (thunk))) (cons p (%cp-threshold p k)))))
 (define (%cp-level info thunk names k id v kind)
-  (let* ((m (%cp-call-mark id))
-         (n (and v (%cp-length v kind)))
-         (r (vector info thunk names k (or n 0) (or n 0) (if n #t #f) #f #f (if m (vector-ref m 1) #f))))
+  (let ((m (%cp-call-mark id)))
+    (%cp-level-by (if m (vector-ref m 1) #f) info thunk names k v kind)))
+;; A level record whose caller is known where it is made: a loop's
+;; iteration, called by the loop itself, made under no mark.
+(define (%cp-level-by caller info thunk names k v kind)
+  (let* ((n (and v (%cp-length v kind)))
+         (r (vector info thunk names k (or n 0) (or n 0) (if n #t #f) #f #f caller)))
     (%cp-settle-level r #f)
     r))
 ;; `by`: the walk that counted it, its `info`, or #f for a length read.

@@ -46,6 +46,9 @@
 //!
 //!   At a position every iteration passes unchanged they are the entry's
 //!   in every iteration, and records its caller handed it hold there too.
+//! * A loop's parameter prediction holds at its iterations' calls: an
+//!   iteration makes its own records where the entry's do not cover its
+//!   values (`remade`), blaming the loop.
 //!
 //! Not yet: inner levels counted; a stepped position's later iterations
 //! passing a level on; and a loop's bound in terms of another member's sizes when it is
@@ -105,6 +108,12 @@ struct First {
     recs: Vec<(usize, Src, bool)>,
 }
 
+/// How a loop's iterations pass its positions on (`loop_positions`).
+struct Shape {
+    stepped: Vec<usize>,
+    unchanged: Vec<usize>,
+}
+
 /// Where an entry's records at a position are.
 #[derive(Clone)]
 enum Src {
@@ -147,6 +156,17 @@ struct Rec {
     outer: bool,
     /// How many locals were bound when it was made.
     depth: usize,
+    /// Its prediction's place.
+    span: Span,
+}
+
+/// Records made in a loop's iteration (`make_records`): the caller to
+/// blame, the loop member itself; and, in the entry member's iteration,
+/// the first-iteration flag and the entry's records, by prediction, which
+/// the first iteration reuses, its values being the entry's.
+struct InIteration {
+    caller: String,
+    first: Option<(Sx, Vec<(Span, Sx)>)>,
 }
 
 /// Operations that take a list apart: an iteration's argument made by one
@@ -757,7 +777,9 @@ impl Lowerer<'_> {
 
     /// A procedure's parameters' records made, in scope after; the
     /// `let*` bindings making them, and each outer level's, by position.
-    fn make_records(&mut self, value: Span, params: &[Sym]) -> (Vec<Sx>, Vec<(usize, Sx)>) {
+    /// With `only`, those of the parameters at these positions; with `iter`,
+    /// in a loop's iteration.
+    fn make_records(&mut self, value: Span, params: &[Sym], only: Option<&[usize]>, iter: Option<&InIteration>) -> (Vec<Sx>, Vec<(usize, Sx)>) {
         let k = self.cp.on.unwrap_or(1);
         let mut binds = Vec::new();
         let mut outer = Vec::new();
@@ -765,6 +787,9 @@ impl Lowerer<'_> {
         for p in self.param_predictions(value) {
             let (PredictionSite::Param { index, path, .. } | PredictionSite::LambdaParam { index, path, .. }) = &p.site else { continue };
             let Some(&param) = params.get(*index) else { continue };
+            if only.is_some_and(|o| !o.contains(index)) {
+                continue;
+            }
             let (thunk, names) = self.bound(&p);
             let level = if path.is_empty() { String::new() } else { format!(", level {}", path.len() + 1) };
             let what = format!("parameter `{}` of {owner}{level}", self.name_of(param));
@@ -779,13 +804,22 @@ impl Lowerer<'_> {
                 Some(crate::predict::LevelKind::Mapping) => Sx::quote(Sx::sym("mapping")),
                 None => Sx::Bool(false),
             };
-            let make = Sx::call("%cp-level", [info, thunk, names, Sx::int(k as i64), self.id(value, ""), v, kind]);
+            let make = match iter {
+                None => Sx::call("%cp-level", [info, thunk, names, Sx::int(k as i64), self.id(value, ""), v, kind]),
+                Some(it) => {
+                    let made = Sx::call("%cp-level-by", [Sx::Str(it.caller.clone()), info, thunk, names, Sx::int(k as i64), v, kind]);
+                    match it.first.as_ref().and_then(|(flag, es)| es.iter().find(|(sp, _)| *sp == p.span).map(|(_, r)| (flag, r))) {
+                        Some((flag, r)) => Sx::call("if", [flag.clone(), r.clone(), made]),
+                        None => made,
+                    }
+                }
+            };
             binds.push(Sx::List(vec![var.clone(), make]));
             if path.is_empty() {
                 outer.push((*index, var.clone()));
             }
             let depth = self.locals.len();
-            self.cp.records.push(Rec { name: p.of_size, param, var, outer: path.is_empty(), depth });
+            self.cp.records.push(Rec { name: p.of_size, param, var, outer: path.is_empty(), depth, span: p.span });
         }
         (binds, outer)
     }
@@ -812,7 +846,7 @@ impl Lowerer<'_> {
                 self.cp.hands.push(Hand { param: names[pos], pos, var: h.clone(), depth: self.locals.len() });
             }
         }
-        binds.extend(self.make_records(value, &names).0);
+        binds.extend(self.make_records(value, &names, None, None).0);
         let b = self.go(body);
         self.locals.truncate(depth);
         self.cp.records.truncate(records);
@@ -887,7 +921,7 @@ impl Lowerer<'_> {
             let depth = self.locals.len();
             let records = self.cp.records.len();
             self.locals.extend_from_slice(&params);
-            let (mut binds, outer) = self.make_records(value, &params);
+            let (mut binds, outer) = self.make_records(value, &params, None, None);
             let mut recs: Vec<(usize, Src, bool)> = outer.iter().map(|(j, r)| (*j, Src::Own(r.clone()), !unchanged.contains(j))).collect();
             if !measured.is_empty() {
                 let h = self.fresh("h");
@@ -906,7 +940,9 @@ impl Lowerer<'_> {
             // one of their sizes reads this activation's. Within the entry,
             // after its records, if they read one; else made once, outside.
             self.cp.groups.push(Group { members: iters.clone(), counter: counter.clone(), depth: self.locals.len() });
-            let defs = self.iterations(members, group, &iters, &counter, (g, recs));
+            let spans: Vec<(Span, Sx)> = self.cp.records[records..].iter().map(|r| (r.span, r.var.clone())).collect();
+            let shape = Shape { stepped: stepped.clone(), unchanged: unchanged.clone() };
+            let defs = self.iterations(members, group, &iters, &counter, (g, recs, spans), &shape);
             self.cp.groups.pop();
             let mut vars: Vec<Sx> = self.cp.records[records..].iter().map(|r| r.var.clone()).collect();
             vars.extend(binds.iter().filter_map(|b| match b {
@@ -944,23 +980,53 @@ impl Lowerer<'_> {
 
     /// The iterations of loop `group` of `members`, named `iters`, each
     /// taking the activation's counter first; within the entry of member
-    /// `entry.0`, whose records by position are `entry.1` (`First`).
-    fn iterations(&mut self, members: &[(Sym, ExpId)], group: &[usize], iters: &[(Sym, Sx)], counter: &Sx, entry: (usize, Vec<(usize, Src, bool)>)) -> Vec<Sx> {
+    /// `entry.0`, whose records by position are `entry.1` (`First`), and
+    /// by prediction `entry.2`. A parameter's predictions are checked at
+    /// each iteration's call too, where the entry's check does not cover
+    /// it (`remade`).
+    fn iterations(&mut self, members: &[(Sym, ExpId)], group: &[usize], iters: &[(Sym, Sx)], counter: &Sx, entry: (usize, Vec<(usize, Src, bool)>, Vec<(Span, Sx)>), shape: &Shape) -> Vec<Sx> {
         let mut defs = Vec::new();
         for (i, &g) in group.iter().enumerate() {
             let (params, body) = self.loop_member(members, g);
+            let value = self.c.arena.span_of(members[g].1);
             let mut ps = vec![counter.clone()];
             ps.extend(params.iter().map(|n| self.local(*n)));
+            let remade = self.remade(value, shape);
             // The entry member's own iteration may be the first; any other is
-            // entered after a tick.
-            let recs: Vec<(usize, Src, bool)> = entry.1.iter().filter(|(_, _, flagged)| g == entry.0 || !flagged).cloned().collect();
-            let first = (!recs.is_empty()).then(|| self.fresh("first"));
-            if let Some(flag) = &first {
-                self.cp.firsts.push(First { flag: flag.clone(), at: self.locals.len(), params: params.clone(), recs });
+            // entered after a tick. A position whose records are made again
+            // here has them from this iteration's own.
+            let recs: Vec<(usize, Src, bool)> = entry
+                .1
+                .iter()
+                .filter(|(j, src, flagged)| (g == entry.0 || !flagged) && !(matches!(src, Src::Own(_)) && remade.contains(j)))
+                .cloned()
+                .collect();
+            let first = (!recs.is_empty() || (g == entry.0 && !remade.is_empty())).then(|| self.fresh("first"));
+            let at = self.locals.len();
+            if let Some(flag) = first.as_ref().filter(|_| !recs.is_empty()) {
+                self.cp.firsts.push(First { flag: flag.clone(), at, params: params.clone(), recs: recs.clone() });
             }
-            let mut b = self.body(&params, body);
+            self.locals.extend_from_slice(&params);
+            let records = self.cp.records.len();
+            let made = if remade.is_empty() {
+                Vec::new()
+            } else {
+                let it = InIteration {
+                    caller: format!("`{}` itself, by the call of an iteration of its loop", self.name_of(members[g].0)),
+                    first: first.clone().filter(|_| g == entry.0).map(|f| (f, entry.2.clone())),
+                };
+                self.make_records(value, &params, Some(&remade), Some(&it)).0
+            };
+            let mut b = self.go(body);
+            if !made.is_empty() {
+                b = Sx::call("let*", [Sx::List(made), b]);
+            }
+            self.cp.records.truncate(records);
+            self.locals.truncate(at);
             if let Some(flag) = first {
-                self.cp.firsts.pop();
+                if !recs.is_empty() {
+                    self.cp.firsts.pop();
+                }
                 if mentions(&b, &flag) {
                     let count = prim("vector-ref", [counter.clone(), Sx::int(4)]);
                     b = Sx::call("let", [Sx::List(vec![Sx::List(vec![flag, Sx::call("eqv?", [count, Sx::int(0)])])]), b]);
@@ -977,6 +1043,51 @@ impl Lowerer<'_> {
             defs.push(Sx::List(vec![iters[i].1.clone(), Sx::call("lambda", [Sx::List(ps), b])]));
         }
         defs
+    }
+
+    /// The positions of the loop member whose value is at `value` whose
+    /// predictions are checked again at each iteration: a parameter's
+    /// prediction holds at every call, and the entry's check covers an
+    /// iteration's only where its value is the entry's (`shape.unchanged`),
+    /// or a tail of it (`shape.stepped`, never longer) against a bound that
+    /// names no size changing between iterations. Closed under naming: a
+    /// size a remade bound names is remade, so it is this iteration's.
+    fn remade(&self, value: Span, shape: &Shape) -> Vec<usize> {
+        let preds = self.param_predictions(value);
+        let index = |q: &Prediction| match &q.site {
+            PredictionSite::Param { index, .. } | PredictionSite::LambdaParam { index, .. } => Some(*index),
+            _ => None,
+        };
+        let named = |q: &Prediction| -> Vec<usize> {
+            let Some(e) = q.exp else { return Vec::new() };
+            crate::ids::subtrees(self.c, &[e])
+                .into_iter()
+                .filter_map(|x| match self.c.arena.exp_at(x) {
+                    Exp::Var(s) => preds.iter().find(|o| o.of_size == Some(*s)).and_then(index),
+                    _ => None,
+                })
+                .collect()
+        };
+        let changing = |j: usize| !shape.unchanged.contains(&j);
+        let mut out: Vec<usize> = Vec::new();
+        for q in &preds {
+            let Some(i) = index(q) else { continue };
+            if changing(i) && (!shape.stepped.contains(&i) || named(q).into_iter().any(changing)) && !out.contains(&i) {
+                out.push(i);
+            }
+        }
+        loop {
+            let more: Vec<usize> = preds.iter().filter(|q| index(q).is_some_and(|i| out.contains(&i))).flat_map(named).filter(|j| changing(*j) && !out.contains(j)).collect();
+            if more.is_empty() {
+                break;
+            }
+            for j in more {
+                if !out.contains(&j) {
+                    out.push(j);
+                }
+            }
+        }
+        out
     }
 
     /// A call, where check mode changes it: an iteration of a loop being
