@@ -156,6 +156,12 @@
   ;; conversions, named `names` (`seal`, `unseal`: `generative-conversions`),
   ;; follow it as definitions.
   (t-define-generative syn syn names int int)
+  ;; A cost prediction's bound, `#:at-most E` (`parser-predict.fx`), checked
+  ;; where it is: `E`, with the sizes in scope, each an `int`, the first
+  ;; named first; or, if `E` does not parse, why not, "" if it does (`E`
+  ;; then `#u` where it is), said where the Rust checker, which parses `E`
+  ;; as it checks it, says it. It defines nothing and runs nothing.
+  (t-cost-bound names exp string)
   (t-exp exp))
 
 ;; The trees' lists: of expressions, a `lambda`'s parameters, a `letrec`'s

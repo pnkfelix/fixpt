@@ -485,6 +485,10 @@ pub const PARSER_TOP: &str = include_str!("parser-top.fx");
 /// Rust front end's alike). After [`PARSER_EXPS`], before [`PARSER_TOP`].
 pub const PARSER_IDS: &str = include_str!("parser-ids.fx");
 
+/// Cost predictions taken out of a program's forms, their bounds kept for
+/// the checker. After [`PARSER_IDS`], before [`PARSER_TOP`].
+pub const PARSER_PREDICT: &str = include_str!("parser-predict.fx");
+
 /// The parser's record of the files a program loads, its `include`s and its
 /// shared loads: loaded by [`PARSER`], which gives on what it defines.
 pub const PARSER_LOADS: &str = include_str!("parser-loads.fx");
@@ -888,7 +892,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 245] = [
+pub const FRONT_END_MODULES: [(&str, &str); 246] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -945,6 +949,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 245] = [
     ("parser-forms.fx", PARSER_FORMS),
     ("parser-exps.fx", PARSER_EXPS),
     ("parser-ids.fx", PARSER_IDS),
+    ("parser-predict.fx", PARSER_PREDICT),
     ("parser-top.fx", PARSER_TOP),
     ("macros-kernel.fx", MACROS_KERNEL),
     ("macros-syntax.fx", MACROS_SYNTAX),

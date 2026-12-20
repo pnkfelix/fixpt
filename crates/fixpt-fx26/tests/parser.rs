@@ -309,6 +309,37 @@ fn case_parse_errors_agree() {
     }
 }
 
+/// A cost prediction written wrong (`docs/research/cost-predictions.md`,
+/// §2), which each front end refuses as it takes predictions out, before
+/// any form is expanded, saying the same at the same place.
+#[test]
+fn cost_prediction_errors_agree() {
+    let mut s = common::front_end_session();
+    let f = |t: &str| format!("(define f (subr pure ((l : {t})) int) (lambda (l) 0))");
+    for text in [
+        "(define-type t (listof int acyclic #:at-most 3))".to_string(),
+        f("(listof int acyclic #:at-least 1)"),
+        f("(pairof int int @heap #:at-most 1)"),
+        f("(listof int acyclic #:at-most 1 #:of-size n)"),
+        f("(listof int acyclic #:of-size)"),
+        f("(listof int acyclic #:of-size 3)"),
+        f("(listof int acyclic #:at-most 1 #:at-most 2)"),
+        f("(listof int acyclic #:of-size n #:of-size m)"),
+        "(define f #:at-most 3 (lambda (l) 0))".to_string(),
+        "(define 3 (subr pure (int) int) #:at-most 3 (lambda (x) x))".to_string(),
+        "(define f (subr pure ((l : (listof int acyclic))) int) #:at-most (* 2 2))".to_string(),
+        "(define f (subr pure ((l : ints)) int) (lambda (l) (length (reverse l #:at-most 3 l))))".to_string(),
+        "(let ((x 1)) (letrec ((h (subr pure (int) int) #:of-size 5 (lambda (n) n)))) (h 1)))".to_string(),
+        "(define-rec (g (subr pure (int) int) (lambda (n) n) #:at-most 2))".to_string(),
+        "(lambda ((l (listof int acyclic #:at-most))) 0)".to_string(),
+        "(f (g 1 #:at-most 3))".to_string(),
+    ] {
+        let ours = s.parse_with_own_parser(&text).expect_err("refused");
+        let rust = Checker::new().read_in(FileId(0), &text).expect_err("refused");
+        assert_eq!((ours.message, ours.span.start, ours.span.end), (rust.message, rust.span.start, rust.span.end), "{text}");
+    }
+}
+
 /// A shape (`(define-syntax s (modnames …))`, `binding-shapes.md`) used as
 /// a macro is refused as it is read, by both, alike.
 #[test]

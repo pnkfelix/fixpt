@@ -81,7 +81,7 @@
       (include check-module-rules) (include check-subtype) (include parser))
 (import check-effects k-atom-region k-one k-insert k-contains?)
 (import check-resolve k-defs k-free-into k-has-region-in? k-last-uses k-reset k-runs k-def-name?
-        k-def-names-set!)
+        k-def-names-set! exp-start exp-end)
 (import check-read k-items k-name-of k-sfail k-symbol-head k-show-type-only)
 (define k-names-onto (with check-modorder k-names-onto))
 
@@ -743,6 +743,32 @@
              (if (k-shared-name? name)
                  nil
                  (cons (k-define-line name t (extract r 2)) nil))))))
+;; A cost prediction's bound `e` (`t-cost-bound`), with the sizes `ns` in
+;; scope, each an `int`: an `int`, and pure, as the Rust checker's
+;; `check_prediction` finds; or `why` it does not parse, if not "". It
+;; shows no line.
+(define k-cost-bound (->* (names exp string) k-out)
+  (lambda (ns e why)
+    (let* ((parsed (if (string=? why "") #u (k-fail why (exp-start e) (exp-end e))))
+           (m (k-mark))
+           (bound (k-bind-ints ns))
+           (r (k-synth (k-resolve-top-exp e nil)))
+           (out (k-unbind-to m))
+           (a (exp-start e)) (b (exp-end e)))
+      (begin
+        (if (null? (extract r 2))
+            #u
+            (k-fail (string-append "a cost prediction must be pure, and this one has "
+                                   (k-show-effect (extract r 2)))
+                    a b))
+        (if (k-subtype (extract r 1) k-int)
+            #u
+            (k-fail (string-append "a cost prediction is an `int`, and this one is "
+                                   (k-show-ty (extract r 1)))
+                    a b))
+        (the k-out nil)))))
+(define k-bind-ints (->* (names) unit)
+  (lambda (ns) (if (null? ns) #u (begin (k-bind (car ns) k-int) (k-bind-ints (cdr ns))))))
 ;; One top-level form's lines: what each definition and expression is. The
 ;; description scope as it begins, the top level's (`k-form-dscope`).
 (define k-top-lines (->* (top) k-out)

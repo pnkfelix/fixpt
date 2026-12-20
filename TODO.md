@@ -12487,21 +12487,23 @@ Proposed since (the user's, 2026-12-19): *cost measures*, a size kept
 as ghost state per value, made by constructors and changed by mutators,
 each saying how (its §2.8); its Q13 to Q15 are open.
 
-Steps 1 and 2 are done in the Rust front end (`DONE.md` §366). Left of
+Steps 1 and 2 are done in both front ends (`DONE.md` §366). Left of
 them:
 
-- The front end written in FX-26 takes predictions, and checks their
-  bounds, where it reads a text itself (its comparison with the Rust
-  front end, `tests/checker.rs`, and the compile paths given a text);
-  then `predict/` joins the directories that comparison lists.
+- Predictions in a file a program loads (`load-module`): both front
+  ends refuse them, alike, as a type written wrong. The Rust one takes
+  them out where it reads a module file (`module_file_forms`), but a
+  load uses the forms read before for the file's shape
+  (`Macros::forms_read`), which are not taken from; the one written in
+  FX-26 takes them from the program's own text only.
 - Predictions shown in `,help` and `--reps`, once both front ends have
   them (`CLAUDE_CHOICES.md` 280).
 
 Step 3's lint and strict modes are done too (`DONE.md` §366). Left of it:
 
 - The five corpus programs annotated until `--cost-predictions strict`
-  passes, once the front end written in FX-26 takes predictions
-  (`CLAUDE_CHOICES.md` 286); their sites are golden in
+  passes (`CLAUDE_CHOICES.md` 286), now that the front end written in
+  FX-26 takes predictions; their sites are golden in
   `tests/programs/predict/lint/`.
 - The flag at the REPL, and on the modules a program loads (281).
 

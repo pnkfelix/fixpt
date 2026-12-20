@@ -188,6 +188,36 @@ fn every_test_program() {
     assert!(unparsed.len() <= 14 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
 }
 
+/// Programs with cost predictions (`tests/programs/predict`), each bound
+/// checked as an `int` and pure where its form is (`t-cost-bound`), alike;
+/// and bounds refused, alike, at the same place.
+#[test]
+fn cost_predictions_check_alike() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/predict");
+    for name in ["dedup.fx", "check-cases.fx", "lint-cases.fx"] {
+        let program = std::fs::read_to_string(format!("{dir}/{name}")).unwrap();
+        assert!(both(&program).is_ok(), "{name}");
+    }
+    let f = |bound: &str| format!("(define f (subr pure ((l : (listof int acyclic #:of-size n))) int) #:at-most {bound}\n  (lambda (l) 0))");
+    for (program, says) in [
+        (f("#t"), "is an `int`, and this one is bool"),
+        (f("(begin (display 1) n)"), "must be pure, and this one has"),
+        (f("nowhere"), "unbound variable `nowhere`"),
+        (f("(* n m)"), "unbound variable `m`"),
+        (format!("(+ 1 #t)\n{}", f("#t")), "argument 2"),
+        // A bound that does not parse is refused where the Rust checker
+        // parses it, as it checks it: after the forms before.
+        (f("(if n)"), "`(if test then else)`"),
+        (format!("(+ 1 #t)\n{}", f("(if n)")), "argument 2"),
+        (format!("{}\n(define g (subr pure (int) int) #:at-most n (lambda (x) x))", f("n")), "unbound variable `n`"),
+        ("(define-rec (g (subr pure ((l : (listof int acyclic))) int) #:at-most \"x\" (lambda (l) 0)))".to_string(), "this one is string"),
+        ("(define p (subr pure ((l : (listof int acyclic))) bool) (lambda (l) (equal? l l #:at-most #f)))".to_string(), "this one is bool"),
+    ] {
+        let e = both(&program).expect_err(&program);
+        assert!(e.0.contains(says), "{program}: {e:?}");
+    }
+}
+
 /// What is wrong with a message's shape, if anything (`docs/fx26.md`,
 /// "Messages"): its first line must stand alone, since the REPL shows only
 /// that line under a form as it is typed, and later lines are indented

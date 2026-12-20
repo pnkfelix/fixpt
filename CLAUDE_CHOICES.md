@@ -1812,3 +1812,29 @@ start, so each is taken as the note recommends, to be overridden at will:
     (`LevelKind`): arrays and mappings are both bloblets, and could not
     be told apart by the value; a level of no kind is counted by its
     walks alone.
+302. **A bound in the front end written in FX-26 is a top-level form of
+    its own** (`t-cost-bound`: the sizes in scope and `E`), put before
+    the tops of the form it was written in, rather than a field on a
+    parameter or a binding: the Rust checker checks a form's bounds just
+    before the form, over the globals defined so far, and a form of its
+    own placed there is checked in that order with no new pass. Every
+    tagcase over tops but the checker's leaves it to its `else`, which
+    does nothing; it defines and runs nothing.
+303. **A bound's expressions are numbered apart from the program's**
+    (`number-aside`, a walk of a reading of its own, negative, which no
+    text's is): the Rust front end never numbers a bound (`ids::Kth`
+    walks the trees), so numbering one in the program's walk would move
+    every key after it, and the compiler looks the Rust checker's facts
+    up by those keys.
+304. **A bound that does not parse is refused by the checker, in
+    order**: the parse is caught at the parser's tag and kept in the
+    bound's form (its third field), and the checker raises it where it
+    checks the bound. Parsing at once would refuse it before an error in
+    an earlier form, where the Rust checker, which parses a bound as it
+    checks it, says that error first.
+305. **`parser-predict.fx` loads only modules that hold no state**, and
+    is handed the parser's `pfail-at`, `parse-tag`, `parse-exp` and
+    `number-aside` by `parser-top.fx`: a module loaded twice is two
+    instances, and a first version that loaded `parser.fx` itself
+    aborted to another instance's prompt tag, so its refusals escaped
+    the parse.

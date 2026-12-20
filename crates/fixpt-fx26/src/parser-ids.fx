@@ -302,6 +302,16 @@
      (product (1 (the (ref int rs) (new 0))) (2 (the (ref int rs) (new 0))) (3 (extract keys 1))
              (4 (the (ref int rs) (new (get walked-total)))) (5 (the (ref frames rs) (new nil)))
              (6 (the (ref given rs) (new nil))) (7 (the (ref int rs) (new (extract keys 2))))))))
+;; A walk apart from the program's, of reading `r`, a negative one, which no
+;; text's is, in `digest`'s mode: for trees the parser makes that no program
+;; writes and the Rust front end does not number (a cost prediction's bound,
+;; `parser-predict.fx`), so that they take no key of the program's.
+(define walk-aside (->* (int) seen)
+  (lambda (r)
+    (product (1 (the (ref int rs) (new 0))) (2 (the (ref int rs) (new r))) (3 1)
+             (4 (the (ref int rs) (new 0))) (5 (the (ref frames rs) (new nil)))
+             (6 (the (ref given rs) (new nil))) (7 (the (ref int rs) (new 0))))))
+(define number-aside (->* (int exp) exp) (lambda (r e) (number-exp (walk-aside r) e)))
 ;; What `validate` found wrong in the walk, if anything (`validated!`): its
 ;; message, "" if nothing, and where.
 (define walk-wrong (->* () (productof (1 string) (2 int) (3 int)))

@@ -12,7 +12,7 @@
 (import forms-module generative-conversions via-rep-wrapped tops-bindable!)
 (define parser-ids-module (with parser-module parser-ids-module))
 (import parser-ids-module walk-of number-form walk-state walk-count walk-given walk-wrong
-        walk-done! (type seen))
+        walk-done! number-aside (type seen))
 (define readings ((proj (load-module "fx26:readings.fx") rs re rm rc)))
 (import readings form-reading (type loads))
 (define parser-types ((proj (load-module "fx26:parser-types.fx") rs re rm rc rp)))
@@ -32,6 +32,9 @@
         (type syns-a exp top param-list top-list presult names)
         (effect parses))
 (import parser-exps-module parse-exp parse-rec-bindings type-loaded)
+;; Cost predictions taken out of the forms first (`parser-predict.fx`).
+(define predict-module ((proj (load-module "fx26:parser-predict.fx") rs re rm rc rp)))
+(import predict-module predictions-taken! next-bound-tops!)
 ;; The expander (`macros.fx`), which each form goes through first. A program's binding structure,
 ;; walked, and the shapes of the modules its forms open written in (`macros-shapes.fx`).
 (define shapes-module ((proj (load-module "fx26:macros-shapes.fx") rs re rm rc rp)))
@@ -152,10 +155,8 @@
                  ((define-syscall) (t-define-syscall #t s (syn-start s) (syn-end s)))
                  ((define-optional-syscall) (t-define-syscall #f s (syn-start s) (syn-end s)))
                  (else (t-exp (parse-exp s)))))))
-
 (define append-tops (->* (top-list top-list) top-list)
   (lambda (xs ys) (if (null? xs) ys (cons (car xs) (append-tops (cdr xs) ys)))))
-
 ;; `(define-generative head rep …)`: the form, and its two conversions, each the identity, named as
 ;; the form names them (`generative-conversions`): `(define seal (poly (param …) (subr pure (rep)
 ;; (name p …))) (lambda (x) x))`, and `unseal` the other way.
@@ -285,14 +286,14 @@
   (lambda (t settings xs rel i)
     (if (null? xs)
         nil
-        ;; Before each form, the hidden globals of the files it loads first
-        ;; (`parse-loaded`), those its types name first (`type-loaded`).
-        (let* ((written (car xs))
+        ;; Before each form, the hidden globals of the files it loads first (`parse-loaded`), those
+        ;; its types name first (`type-loaded`); and the bounds of the cost predictions in it.
+        (let* ((written (car xs)) (bounds (next-bound-tops! parse-tag parse-exp number-aside))
                (made (top-made written))
                (guarded (guard-defs made (relevant-after i rel)))
                (before (shared-noted (shared-taken)))
                (r (form-reading (walk-state t) settings written (loads-of before)))
-               (form (number-form t r (append-tops before guarded)))
+               (form (number-form t r (append-tops before (append-tops bounds guarded))))
                (rest (begin (macros-after! r) (shapes-after! r)
                             (parse-tops-in t settings (cdr xs) rel (+ i 1)))))
           (append-tops form rest)))))
@@ -603,7 +604,6 @@
           (else (loaded-keyed (cdr fs) key)))))
 
 ;;; ------------------------------------------------------------ aliases
-
 ;; A procedural macro's aliases (`macros-procedural.fx`; `TODO.md` §228), decided where both the
 ;; checker and the compiler read them: `%~K.N:x`, which an expansion bound, is a name of its own;
 ;; one it left free is the top level's `x`, `(with #%toplevel x)` (`aliases.rs`). The aliases the
@@ -733,7 +733,6 @@
                 (unalias-items (cdr items) bound))))))
 
 ;;; ------------------------------------------------------------ a file's own macros
-
 ;; Each file loaded, its own macros' uses expanded (`binding-shapes.md`, step 3; Heist's (a); the
 ;; Rust checker's `file_own_expanded`): each `define-syntax`, hidden or not, defined in order where
 ;; the file's items are (`file-scope-begin!`), and the items after it expanded by them, each name a
@@ -989,7 +988,8 @@
              (loaded-own-expanded!)
              (shapes-at! (walk-state t) (get loaded))
              (set files-shaped-count -1)
-             (let* ((parsed (prompt parse-tag (p-ok (parse-tops t (extract keys 3) forms))
+             (let* ((taken (lambda () (predictions-taken! forms pfail-at)))
+                    (parsed (prompt parse-tag (p-ok (parse-tops t (extract keys 3) (taken)))
                                     (lambda (r) r)))
                     (done (walk-done! t))
                     ;; A key `validate` found given twice, the parse's error.

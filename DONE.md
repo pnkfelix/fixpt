@@ -4616,3 +4616,21 @@ a loop is no longer fed records at a position it does not take apart.
 Choices 297-300. Then each walking operation measured by what it walks,
 `equal?` as far as it compared, and a level's kind found from its type
 (301, at the user's question).
+
+## 2026-12-20: cost predictions, steps 1 and 2 in the front end written in FX-26 (§366)
+
+The front end written in FX-26 takes cost predictions out of a text it
+reads itself, as the Rust one does: `parser-predict.fx`, a port of
+`predict.rs`'s walk, runs first in `parse-program`, before any form is
+expanded, and refuses a prediction written wrong with the Rust message at
+the Rust place (`tests/parser.rs`, `cost_prediction_errors_agree`). Each
+bound is kept as a top-level form of its own, `t-cost-bound`, with the
+sizes in its scope, put before the form it was written in; the checker
+written in FX-26 checks it there as an `int` and pure, as the Rust
+checker does before each form, and it shows no line, defines nothing
+and runs nothing. A bound that does not parse is refused there too,
+after the forms before it, as the Rust checker parses it only as it
+checks it. `fixpt check` now passes on `dedup.fx`, `check-cases.fx` and
+`lint-cases.fx`, both checkers agreeing; the three, and bounds refused,
+are compared in `tests/checker.rs` (`cost_predictions_check_alike`).
+Choices 302-305.

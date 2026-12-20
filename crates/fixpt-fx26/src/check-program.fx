@@ -105,7 +105,7 @@
         k-note-lemma k-arrow-star-alone k-arrow-star-lambda k-arrow-star-spins k-define-typed
         k-reads-globals-only? k-shared-impure-why k-shared-impure k-define-untyped k-top-lines
         k-lines-append-names k-defs-names k-names-within k-has-spin? k-type-spins? k-names-spin?
-        k-top-start k-top-end)
+        k-top-start k-top-end k-cost-bound)
 
 (define k-atoms-globals (->* (k-eff) k-regions)
   (lambda (e)
@@ -530,6 +530,7 @@
   (lambda (form)
     (tagcase form
       (t-define-syscall (required s a b) (k-define-syscall required s a b))
+      (t-cost-bound (ns e why) (k-cost-bound ns e why))
       ;; A type naming a file, or after an `include`, declared in order.
       (else y (begin (if (k-declared-later? form) (k-declare form) #u) (k-defining form))))))
 

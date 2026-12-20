@@ -819,6 +819,15 @@ in both parsers, because the corpus is checked by both.
 5. **Other machines.** Until one supports check mode, it refuses
    `--check-cost-predictions` and names `rs-scheme-vm` (§9, Q10).
 
+As built (`CLAUDE_CHOICES.md` 302-305), steps 1 and 2 in the front end
+written in FX-26: `parser-predict.fx` takes predictions out of a
+program's forms as `predict.rs` does, before any is expanded, with its
+refusals at its places; each bound is kept as a top-level form of its
+own, `t-cost-bound`, put before the form it was written in and checked
+there, as an `int` and pure, by the checker written in FX-26. The AST
+keeps no prediction on a parameter or a binding in either front end: the
+Rust one keeps them on the checker beside the trees.
+
 Steps 1 to 4 make the demo. Step 5 is not needed for the goals.
 Contexts in check mode (§4.6) are part of step 4, or a step 4b right
 after the demo, as Q12 decides. Either way steps 2 and 4 are built with
