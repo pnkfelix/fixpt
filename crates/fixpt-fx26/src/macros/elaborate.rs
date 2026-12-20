@@ -513,6 +513,7 @@ impl Elab<'_, '_> {
             Ty::Datum if self.has_dots(s) => Err("an ellipsis in a part written as it is: not yet".into()),
             Ty::Sort(h, ws) if h == "desc" => Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(shown(s, self.interner))])),
             Ty::Sort(h, _) if h == "dbinder" => Err("a template's own description binder: not yet".into()),
+            Ty::Sort(h, _) if h == "pbinder" => Err("a template's own place binder: not yet".into()),
             Ty::Sort(h, _) if h == "binder" => Err("a template's own binder not a name: not yet".into()),
             Ty::Sort(h, _) => Err(format!("a part of sort `{h}` written: not yet")),
             Ty::Fam(f, ws) => self.member(s, f, ws),
@@ -826,8 +827,10 @@ impl Elab<'_, '_> {
         if labelled && items.len() == 2 {
             self.label = items[0].sym().map(|n| self.interner.name(n).to_string()).filter(|n| matches!(self.params.get(n), Some(Ty::Datum)));
         }
-        // Of a world of its own, its parts' (each moved to the first's).
-        let v = self.fresh();
+        // Of a world of its own, its parts' (each moved to the first's); or,
+        // where it refers to a use's description or place binder, of the
+        // world it is wanted at, not moved.
+        let v = if self.mentions_dref(s) { w.clone() } else { self.fresh() };
         let made = self.member(s, &f, std::slice::from_ref(&v));
         (self.in_sum, self.label) = (labelled, outer);
         let t = Term::App(format!("{}-desc", (self.lib.fam)(&f)), vec![v.clone()], vec![made?]);
@@ -922,6 +925,24 @@ impl Elab<'_, '_> {
                 let r = Term::App("m-ref".into(), ws.clone(), vec![Term::Var(name.into())]);
                 self.weakened(r, &ws[1], &vs[0])
             }
+            // A use's place binder referred to as a value (`letrena`'s):
+            // code of the world after it, as a binder's.
+            (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "pbinder" && k == "code") => {
+                let r = Term::App("m-pref".into(), ws.clone(), vec![Term::Var(name.into())]);
+                self.weakened(r, &ws[1], &vs[0])
+            }
+            // A use's description or place binder referred to in a
+            // description: one of the world just after it, and not moved,
+            // as a description part is, so that a reference outside its
+            // scope, or past another binder (Herman's K), is refused.
+            (Ty::Sort(h, ws), Ty::Sort(k, vs)) if ((h == "dbinder" || h == "pbinder") && k == "desc") => {
+                let c = if h == "dbinder" { "m-dref" } else { "m-pdref" };
+                if matches!((self.find(&ws[1]), self.find(&vs[0])), (W::Rigid(a), W::Rigid(b)) if a != b && self.own.iter().any(|o| o.world == b)) && self.not_yet.is_none() {
+                    self.not_yet = Some(format!("`{name}`, a use's binder referred to in a description under the template's own binder: not yet"));
+                }
+                self.unify(&ws[1], &vs[0]);
+                Term::App(c.into(), ws.clone(), vec![Term::Var(name.into())])
+            }
             // An expression part, under the template's own binders.
             (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "code" && k == "code") => self.weakened(Term::Var(name.into()), &ws[0], &vs[0]),
             // An identifier part, an expression (Herman's `id`).
@@ -996,6 +1017,17 @@ impl Elab<'_, '_> {
         }
         match s.split() {
             Some((a, d)) => self.mentions_param(a) || self.mentions_param(d),
+            None => false,
+        }
+    }
+
+    /// Whether syntax `s` mentions a use's description or place binder.
+    fn mentions_dref(&self, s: Syn) -> bool {
+        if let Some(n) = s.sym() {
+            return matches!(self.params.get(self.interner.name(n)), Some(Ty::Sort(h, _)) if h == "dbinder" || h == "pbinder");
+        }
+        match s.split() {
+            Some((a, d)) => self.mentions_dref(a) || self.mentions_dref(d),
             None => false,
         }
     }

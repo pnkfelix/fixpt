@@ -1740,3 +1740,16 @@ Decided without asking:
     as they were before it; entry 279 no longer holds. The refusal's
     comments say a rib means the same in whatever order its binders
     are bound, no longer citing the reorder. `def-both` not yet again.
+282. **A place's binder a sort of its own, `pbinder`, and description
+    references not moved** (the user's "Go ahead", 2026-12-20, to a new
+    sort over two worlds steps): a place is a name one rib of a declared
+    environment binds in both namespaces, as the walk already writes it
+    (`Atom::Var` desc and value). A use's description or place binder
+    referred to in a description is of the world just after it
+    (`m-dref`, `m-pdref`), unlike a description part, which Herman places
+    anywhere. A description with parts that mentions one is elaborated
+    where it is wanted, not moved, which leaves every other
+    description's elaboration as it was. Under the template's own binder
+    such a reference is not yet (no weakening of descriptions); a
+    template's own place binder says so, as an own description binder
+    does.

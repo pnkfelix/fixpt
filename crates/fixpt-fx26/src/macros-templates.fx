@@ -410,7 +410,7 @@
 (define lib-sorts (listof (tupleof string int string) acyclic)
   (list (tuple "code" 1 "datum") (tuple "lambda-code" 1 "datum") (tuple "ident" 1 "datum")
         (tuple "desc" 1 "datum") (tuple "binder" 2 "symbol") (tuple "dbinder" 2 "symbol")
-        (tuple "form" 2 "datum")))
+        (tuple "pbinder" 2 "symbol") (tuple "form" 2 "datum")))
 (define lib-sorts-said (->* ((listof (tupleof string int string) acyclic)) string)
   (lambda (ss)
     (if (null? ss)
@@ -836,7 +836,8 @@
                         (else (let* ((hr (head-rest (inner inst))) (h (extract hr 1)))
                                 (string-append "((proj up-" h " " (extract hr 2) ") "
                                                (if (or (string=? h "m-binder")
-                                                       (string=? h "m-dbinder"))
+                                                       (string=? h "m-dbinder")
+                                                       (string=? h "m-pbinder"))
                                                    (string-append "(m-symbol " at ")")
                                                    at)
                                                ")")))))

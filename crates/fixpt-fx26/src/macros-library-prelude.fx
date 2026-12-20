@@ -5,6 +5,17 @@
 ;; A reference to a use's binder: code of the world just after it, and no other (decision A).
 (define* m-ref (poly ((a type) (b type)) (subr pure ((m-binder a b)) (m-code b)))
   (plambda ((a type) (b type)) (lambda (x) ((proj up-m-code b) ((proj down-m-binder a b) x)))))
+;; A use's place binder (`letrena`'s), which binds a description and a value of it: a reference
+;; to the value, code of the world just after it, as `m-ref`'s.
+(define* m-pref (poly ((a type) (b type)) (subr pure ((m-pbinder a b)) (m-code b)))
+  (plambda ((a type) (b type)) (lambda (x) ((proj up-m-code b) ((proj down-m-pbinder a b) x)))))
+;; A use's description or place binder referred to in a description the template writes: a
+;; description of the world just after it, moved where it is wanted as any description part is
+;; (`m-desc-moved`).
+(define* m-dref (poly ((a type) (b type)) (subr pure ((m-dbinder a b)) (m-desc b)))
+  (plambda ((a type) (b type)) (lambda (x) ((proj up-m-desc b) ((proj down-m-dbinder a b) x)))))
+(define* m-pdref (poly ((a type) (b type)) (subr pure ((m-pbinder a b)) (m-desc b)))
+  (plambda ((a type) (b type)) (lambda (x) ((proj up-m-desc b) ((proj down-m-pbinder a b) x)))))
 ;; A name the template does not bind, read where the macro is defined, or a literal: code of any
 ;; world.
 (define* m-free (poly ((w type)) (subr pure (datum) (m-code w)))

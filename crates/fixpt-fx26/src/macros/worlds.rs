@@ -21,7 +21,7 @@
 //! front end's twin is `macros-worlds.fx`, which says the same, character
 //! for character (`tests/macros_both.rs`).
 
-use super::{Atom, Level, PInfo, STy};
+use super::{Atom, Level, Ns, PInfo, STy};
 use fixpt_hash::HashMap;
 use fixpt_read::{Interner, Sym};
 
@@ -286,6 +286,19 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
     for s in order {
         at.push(if pvars[s].depth > 0 { 0 } else { ws.of(&pvars[s].declared, interner)? });
     }
+    // The places among the binders (`letrena`'s): each a name a rib binds
+    // in both namespaces, a description and a value of it, a sort of its
+    // own (`pbinder`), apart from a description's binder (`dbinder`).
+    let mut places = Vec::new();
+    for s in order {
+        places_in(&pvars[s].declared, &mut places);
+    }
+    for g in groups {
+        places_in(&g.env, &mut places);
+    }
+    if let Some((atoms, _)) = declared {
+        places_of(atoms, &mut places);
+    }
     let mut params = Vec::new();
     let mut loose = Vec::new();
     for (s, &w) in order.iter().zip(&at) {
@@ -303,7 +316,11 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
         let here = ws.name(w);
         let t = match core {
             STy::Bvar | STy::Dvar => {
-                let sort = if matches!(core, STy::Dvar) { "dbinder" } else { "binder" };
+                let sort = match core {
+                    STy::Dvar if places.contains(s) => "pbinder",
+                    STy::Dvar => "dbinder",
+                    _ => "binder",
+                };
                 match ws.bound.get(s) {
                     Some(&(f, t)) if info.depth == 0 => format!("({sort} {} {})", ws.name(f), ws.name(t)),
                     Some(&(f, t)) => format!("({sort}s {} {})", ws.name(f), ws.name(t)),
@@ -441,13 +458,14 @@ pub(crate) const DESCS: &str = "(mu (oneof () (type . #0)))";
 
 /// The types each world-indexed kind of syntax is, sealed, over what the
 /// expansion is made of: its name, how many worlds it takes, and what it is.
-pub(crate) const SORTS: [(&str, usize, &str); 7] = [
+pub(crate) const SORTS: [(&str, usize, &str); 8] = [
     ("code", 1, "datum"),
     ("lambda-code", 1, "datum"),
     ("ident", 1, "datum"),
     ("desc", 1, "datum"),
     ("binder", 2, "symbol"),
     ("dbinder", 2, "symbol"),
+    ("pbinder", 2, "symbol"),
     ("form", 2, "datum"),
 ];
 
@@ -602,6 +620,28 @@ pub(crate) fn mac_typed(s: &mut Said, binders: &[(String, crate::heap_syn::Kept)
             && let Some(rest) = t.strip_prefix("(binder ")
         {
             *t = format!("(mac{} {rest}", index(k));
+        }
+    }
+}
+
+/// Each name a rib of environment `levels` binds in both namespaces, a
+/// place, onto `out`.
+fn places_in(levels: &[Level], out: &mut Vec<Sym>) {
+    for l in levels {
+        if let Level::Rib(atoms) = l {
+            places_of(atoms, out);
+        }
+    }
+}
+
+/// Each name rib `atoms` binds in both namespaces, onto `out`.
+fn places_of(atoms: &[Atom], out: &mut Vec<Sym>) {
+    for a in atoms {
+        if let Atom::Var(s, Ns::Desc, _) = a
+            && atoms.iter().any(|b| matches!(b, Atom::Var(t, Ns::Value, _) if t == s))
+            && !out.contains(s)
+        {
+            out.push(*s);
         }
     }
 }
@@ -828,7 +868,7 @@ fn family_tools(name: &str, three: bool, members: &[&Entry], fam: &dyn Fn(&str) 
             } else {
                 let inner = inst.trim_start_matches('(').trim_end_matches(')');
                 let (h, ws) = inner.split_once(' ').unwrap_or((inner, ""));
-                let over = if matches!(h, "m-binder" | "m-dbinder") { format!("(m-symbol {at})") } else { at.clone() };
+                let over = if matches!(h, "m-binder" | "m-dbinder" | "m-pbinder") { format!("(m-symbol {at})") } else { at.clone() };
                 format!("((proj up-{h} {ws}) {over})")
             });
         }

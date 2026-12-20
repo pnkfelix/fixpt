@@ -843,3 +843,77 @@ rule of the language, a use naming two of a rib alike being a mistake. The shado
 two new programs' macros, 17 disagree, 78 not elaborated). Herman
 accepts the uses, his ribs' names being one each by assumption, not
 check.
+
+## The 17 disagreements reviewed (2026-12-20)
+
+The user asked for a review of the 17 macros FX-26 accepted and Herman
+refused, before the flip makes them accepted. An adversarial review
+classed them; its findings were checked by running them. The breakdown
+step 2b gave for them (free names of module macros among them) was stale.
+The actual breakdown:
+
+- **A hole, closed: a place's binder and a description's had one sort**
+  (`desc-place-undeclared` `with-arena`). `letrena` binds a description
+  and a value of it, `(rho (A place))`. `letregion` binds only the
+  description. Both were translated `dbinder`, because a world's edge is
+  keyed by the name alone, so `k-letrena` and `k-letregion` had one type.
+  Both directions went wrong:
+  - signature `dvar`, template `letrena`: the use's value of that name is
+    captured;
+  - signature `place`, template `letregion`: Herman refuses it, FX-26
+    accepted it, and the use's `a` silently resolves to the outer place
+    (`(eq? a outer)` gives `#t`). This is now
+    `desc-place-as-region.fx`.
+
+  A place is now a sort of its own, `pbinder`: a name one rib of a
+  declared environment binds in both namespaces (`places_in`,
+  `places-of`). Its references are `m-pref` (code of the world just after
+  it, as `m-ref`) and `m-pdref` (a description of that world).
+  Step 2b's "2 that are binding structure" likely counted this one beside
+  `with2`. The 2026-12-18 argument does not cover it.
+- **References to description binders, elaborated** (the review found
+  two macros Herman accepts and FX-26 would refuse: the binder was
+  written where a reference is wanted). A use's description or place
+  binder referred to in a description is `m-dref` or `m-pdref`, of the
+  world just after it, and *not* moved as a description part is. A
+  description with parts that mentions one is elaborated at the world it
+  is wanted at, not at a world of its own moved there. So a reference
+  outside its scope (`desc-bad-scope`) or past another binder (Herman's
+  K, `desc-shadow`) is refused for that reason. Under the template's own
+  binder it is not yet, there being no weakening of descriptions.
+  `desc-place-refs.fx` runs the three references.
+- **Checks the flip would lose outright, to keep before it:**
+  - **`many`** (`twice`, `ellipsis-affine`, `many-chain-refused`): a
+    part placed where it may run more than once. Only Herman's clause
+    check counts it; the elaborator's count (problem 4) was never built.
+  - **Labels as keywords** (`bare-label`, `desc-moduleof`): only the
+    aligner checks it. The elaboration writes a label as quoted data,
+    assuming it is not renamed.
+- **The probe's attribution, not Herman's checker** (9: the six loops,
+  `nested-error`, `template-arithmetic`, `macro-over-global`). The
+  refusals are the expander's at a use, or the definer's, located inside
+  the `define-syntax` form. The definitions alone are accepted, and these
+  checks survive the flip.
+- **Sound:**
+  - **`with2`** is the recorded relaxation (2026-12-18). It holds:
+    `let`, `let*`, `lambda`, `letrec`, `tagcase` arms and `plambda` each
+    take the later of a repeated name, which is what the nesting in the
+    pattern's order says. It depends on every rib-making kernel form
+    doing so; `define` ribs and `define-type` parameters were not tested.
+  - **`twisted`'s flip** is a false alarm of Herman's fixed point (his
+    "no flips" rule, about termination). The worlds' reading is the
+    expander's: done by hand, it gives 100.
+
+**Before the flip**, besides what step 3 finds:
+1. keep the `many` count, as a pass of its own;
+2. keep the labels-as-keywords rule, in the elaborator;
+3. decide where the transcriber's renaming instructions come from once
+   alignment is gone, and run `twisted` inside a template then.
+
+Note also that the shadow probe reads only `programs/macros`.
+
+**Measured**: 227 agree, 16 disagree (the 17 less `with-arena`), none
+refused that Herman accepts, 81 not elaborated. `desc-bad-scope` and
+`desc-shadow` agree for the right reason now. They had agreed by
+accident: the binder written where a reference is wanted. Two templates'
+own place binders say so instead of "own description binder".

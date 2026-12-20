@@ -449,3 +449,30 @@ fn uses_of_macros_a_use_defines_elaborated_check() {
         }
     }
 }
+
+/// A place's binder a sort of its own, `pbinder` (a review's finding,
+/// 2026-12-20): a use's place referred to as a value and in a description,
+/// and a use's description binder in a description, elaborated, and checked.
+#[test]
+fn references_to_places_and_description_binders_elaborated_check() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let text = std::fs::read_to_string(format!("{}/tests/programs/macros/desc-place-refs.fx", env!("CARGO_MANIFEST_DIR"))).expect("reads");
+    worlds_collect(true);
+    s.fresh(|mut c| {
+        let _ = compare::check_with_rust_checker(&mut c, &text);
+    });
+    let said = worlds_collect(true);
+    for (m, wanted) in [("with-list", &["(m-pbinder w0 w1)", "(proj m-pref ", "(proj m-pdref "][..]), ("with-region", &["(m-dbinder w0 w1)", "(proj m-dref "][..])] {
+        let at = format!("elaborated: `{m}`: ");
+        let text = said.iter().find_map(|x| x.strip_prefix(at.as_str()).map(str::to_string)).expect("said");
+        for w in wanted {
+            assert!(text.contains(w), "`{m}` has no `{w}`:\n{text}");
+        }
+        match compare::both_checkers(&mut s, &format!("{lib}{text}")) {
+            Ok((Ok(_), Ok(_))) => {}
+            other => panic!("`{m}` does not check: {other:?}\n{text}"),
+        }
+    }
+}

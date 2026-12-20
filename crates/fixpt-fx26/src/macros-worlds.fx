@@ -39,6 +39,47 @@
 (define w-why (ref string rs) (new ""))
 ;; Whether the reason is a binder bound at two places (`member-worlds` tries again).
 (define w-twice (ref bool rs) (new #f))
+;; The places among the binders (`letrena`'s; `worlds.rs`'s `places_in`): each a name a rib of a
+;; declared environment binds in both namespaces, a description and a value of it.
+(define w-places (ref syms rs) (new nil))
+(define places-of (->* (pvars groups declareds) syms)
+  (lambda (ps gs declared)
+    (let ((out (places-in-groups gs (places-in-pvars ps nil))))
+      (if (null? declared)
+          out
+          (places-in-atms (extract (car declared) 1) (extract (car declared) 1) out)))))
+(define places-in-pvars (->* (pvars syms) syms)
+  (lambda (ps out)
+    (if (null? ps)
+        out
+        (places-in-pvars (cdr ps) (places-in-levels (extract (extract (car ps) 2) 2) out)))))
+(define places-in-groups (->* (groups syms) syms)
+  (lambda (gs out)
+    (if (null? gs) out (places-in-groups (cdr gs) (places-in-levels (extract (car gs) 2) out)))))
+(define places-in-levels (->* (levels syms) syms)
+  (lambda (ls out)
+    (if (null? ls)
+        out
+        (places-in-levels
+         (cdr ls) (tagcase (car ls) (lv-rib (as) (places-in-atms as as out)) (else y out))))))
+(define places-in-atms (->* (atms atms syms) syms)
+  (lambda (as all out)
+    (if (null? as)
+        out
+        (places-in-atms (cdr as) all
+                        (tagcase (car as)
+                          (atm-var (s d k)
+                            (if (and d (atm-value? s all) (not (place-in? s out)))
+                                (cons s out)
+                                out))
+                          (else y out))))))
+(define atm-value? (->* (symbol atms) bool)
+  (lambda (s as)
+    (and (not (null? as))
+         (or (tagcase (car as) (atm-var (t d k) (and (not d) (symbol=? s t))) (else y #f))
+             (atm-value? s (cdr as))))))
+(define place-in? (->* (symbol syms) bool)
+  (lambda (s ss) (and (not (null? ss)) (or (symbol=? s (car ss)) (place-in? s (cdr ss))))))
 (define why! (->* (string) unit)
   (lambda (s) (if (string=? (get w-why) "") (set w-why s) #u)))
 (define ok? (->* () bool) (lambda () (string=? (get w-why) "")))
@@ -203,7 +244,8 @@
            (shown (string-append "`" (symbol->string n) "`"))
            (t (tagcase core
                 (s-bvar () (binder-type n "binder" depth w))
-                (s-dvar () (binder-type n "dbinder" depth w))
+                (s-dvar () (binder-type n (if (place-in? n (get w-places)) "pbinder" "dbinder")
+                                        depth w))
                 (s-expr () (string-append "(code " here ")"))
                 (s-lambda () (string-append "(lambda-code " here ")"))
                 (s-id () (string-append "(ident " here ")"))
@@ -414,7 +456,9 @@
         (let* ((start (if (and separate (= defn 4))
                           (begin (set w-edges (list (tuple -1 '%start))) (set w-count 2) 1)
                           0))
-               (after (steps! start exported)) (ws (if (ok?) (worlds-of ps) nil))
+               (after (steps! start exported))
+               (u (set w-places (places-of ps gs declared)))
+               (ws (if (ok?) (worlds-of ps) nil))
                (params (if (ok?) (params-of ps ws) nil))
                (params (if (ok?) (append params (groups-params gs 0)) nil))
                (result (cond ((= defn 1) (string-append "(form w0 " (world-name after) ")"))

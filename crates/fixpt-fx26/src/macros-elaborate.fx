@@ -203,6 +203,7 @@
         ((and (= k 2) (has-dots? s)) (no! "an ellipsis in a part written as it is: not yet"))
         ((sort-ty? want "desc") (t-app "m-free-desc" (list (car ws)) (list (t-quote (show-syn s)))))
         ((sort-ty? want "dbinder") (no! "a template's own description binder: not yet"))
+        ((sort-ty? want "pbinder") (no! "a template's own place binder: not yet"))
         ((sort-ty? want "binder") (no! "a template's own binder not a name: not yet"))
         ((= k 0) (no! (string-append "a part of sort `" h "` written: not yet")))
         ((= k 1) (family-member s h ws))
@@ -246,13 +247,35 @@
         (set el-label (if (and labelled (= (len items) 2) (label-part? (car items)))
                           (list (symbol->string (syn-symbol (car items))))
                           nil))
-        ;; Of a world of its own, its parts' (each moved to the first's).
-        (let* ((v (fresh!)) (made (family-member s descs-key (list v))))
+        ;; Of a world of its own, its parts' (each moved to the first's); or, where it refers to
+        ;; a use's description or place binder, of the world it is wanted at, not moved.
+        (let* ((v (if (mentions-dref? s) w (fresh!))) (made (family-member s descs-key (list v))))
           (begin
             (set el-in-sum labelled)
             (set el-label outer)
             (desc-moved (t-app (string-append (fam-name descs-key) "-desc") (list v) (list made))
                         v w)))))))
+;; A use's description or place binder `n`, of type `t`, referred to where a description `want`
+;; is wanted.
+(define dref (->* (string ty ty) term)
+  (lambda (n t want)
+    (let ((a (world-found (car (cdr (extract t 3))))) (b (world-found (car (extract want 3)))))
+      (begin
+        (if (and (not (var? a)) (not (var? b)) (not (string=? a b)) (not (null? (own-at-world b)))
+                 (string=? (get el-not-yet) ""))
+            (set el-not-yet (string-append "`" n "`, a use's binder referred to in a description "
+                                           "under the template's own binder: not yet"))
+            #u)
+        (unify! (car (cdr (extract t 3))) (car (extract want 3)))
+        (t-app (if (sort-ty? t "dbinder") "m-dref" "m-pdref") (extract t 3) (list (t-var n)))))))
+;; Whether syntax `s` mentions a use's description or place binder.
+(define mentions-dref? (->* (syn) bool)
+  (lambda (s)
+    (if (syn-symbol? s)
+        (let ((p (param-of (symbol->string (syn-symbol s)) (get el-params))))
+          (and (not (null? p)) (or (sort-ty? (car p) "dbinder") (sort-ty? (car p) "pbinder"))))
+        (let ((p (split s)))
+          (and (not (null? p)) (or (mentions-dref? (car p)) (mentions-dref? (car (cdr p)))))))))
 ;; Description `t` of world `have`, where one of `want` is wanted: moved (`m-desc-moved`) if the
 ;; worlds proposed are not one, as Herman places a description part whatever its scope. A
 ;; description proposes no world.
@@ -402,6 +425,14 @@
                                               "use's binder: not yet"))
                #u)
            (weakened (t-app "m-ref" ws (list (t-var n))) (car (cdr ws)) (car vs))))
+        ;; A use's place binder referred to as a value (`letrena`'s): code of the world after it.
+        ((and (sort-ty? t "pbinder") (sort-ty? want "code"))
+         (weakened (t-app "m-pref" ws (list (t-var n))) (car (cdr ws)) (car vs)))
+        ;; A use's description or place binder referred to in a description: one of the world
+        ;; just after it, and not moved, so that one outside its scope, or past another binder
+        ;; (Herman's K), is refused.
+        ((and (or (sort-ty? t "dbinder") (sort-ty? t "pbinder")) (sort-ty? want "desc"))
+         (dref n t want))
         ;; An expression part, under the template's own binders.
         ((and (sort-ty? t "code") (sort-ty? want "code")) (weakened (t-var n) (car ws) (car vs)))
         ;; An identifier part, an expression (Herman's `id`).
