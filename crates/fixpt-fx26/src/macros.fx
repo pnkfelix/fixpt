@@ -11,7 +11,7 @@
 ;; Signatures inferred (`macros-solve.fx`, on `macros-infer.fx`), which loads the rest.
 (define defines-module ((proj (load-module "fx26:macros-defines.fx") rs re rm rc rp)))
 (define procedural-module (with defines-module procedural-module))
-(import defines-module inner-fit! syn-names)
+(import defines-module inner-fit! syn-names syntax-kept!)
 (define solve-module (with procedural-module solve-module))
 (define infer-module (with solve-module infer-module))
 (define files-module (with infer-module files-module))
@@ -101,6 +101,7 @@
                        (template (nth two 1))
                        (u (worlds-report! name pv defn root template sig pattern))
                        (acts (template-actions fail ps template defn (extract pv 2) file))
+                       (kept (syntax-kept! fail sig pattern))
                        (r (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)
                                  (clause-def-env fail c ps poly file) (marks-of lits)
                                  (checked-uses name sig ps))))

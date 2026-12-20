@@ -675,6 +675,19 @@ model has no macro-defining macros) accepted
 pattern names a name of the patterns around it is still held to it where
 a use defines it: the outer transcriber writes the use's part there.
 
+**Extended to a name bound as no macro** (the user's "Let's extend B to
+def-five", 2026-12-19): a name the signature says a use defines as a macro
+of σ, `(defn (n (macro σ)))`, is bound by the template only by
+`define-syntax` (its clauses held to σ as above) or by a use whose
+signature says it defines a macro of σ there; any other binding of it,
+`(define name 5)`, is refused where the macro is defined
+(`defn-defines-macro-said-value`, refused at `def-five`), as the
+elaboration refuses it (a `(m-macI a b)` where a binder is wanted), not
+at a use (`syntax_held`, "its expansion does not"). The template's
+aligned nodes say it: each use's export, a name a pattern variable, by the
+δ its signature gives it (`Macros::clause`, `macros-defines.fx`'s
+`syntax-kept!`).
+
 **`FIXPT_MACRO_CONFIRM`** (on unless 0, both expanders): the assumption
 confirmed as each expansion's aliases are resolved. An alias of an alias,
 `%~T2:…%~T1:x`, is a name an expansion wrote into a macro it defines; its

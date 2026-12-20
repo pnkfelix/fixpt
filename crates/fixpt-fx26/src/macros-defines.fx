@@ -21,6 +21,10 @@
 (import files-module written-one signature-of)
 (import nodes-module earlier-saved earlier-begin! earlier-restore! syntax-sig-read)
 (import words-module rebuilt)
+(import align-module node-export node-kids node-syn nnodes k-pvar k-form)
+(import types-module delta=? syntax-sig-of show-syn)
+(define scopes-module (with files-module scopes-module))
+(import scopes-module nav)
 
 (define transformer? (->* (syn) bool)
   (lambda (t)
@@ -193,3 +197,65 @@
   (lambda (xs ys) (and (not (null? xs)) (or (name-in? (car xs) ys) (any-in? (cdr xs) ys)))))
 (define name-in? (->* (symbol names) bool)
   (lambda (x ys) (and (not (null? ys)) (or (symbol=? x (car ys)) (name-in? x (cdr ys))))))
+;; Each name the clause's signature `sig` says a use defines as a macro of σ, a part of `pattern`,
+;; bound by the template (its nodes, as aligned) only as one: by `define-syntax` (its clauses held
+;; to σ by `inner-fit!`) or by a use whose signature says it defines a macro of σ there; refused
+;; where the macro is defined, not at a use (`macros.rs`'s twin; B, extended, the user's "Let's
+;; extend B to def-five", 2026-12-19).
+(define syntax-kept! (->* (fails sty syn) unit)
+  (lambda (fail sig pattern)
+    (let ((es (tagcase sig
+                (s-export (b x) (tagcase x (bind-rib (es) es) (else y (the entries nil))))
+                (else y (the entries nil)))))
+      (if (promised-any? es) (kept-from! fail es pattern 0 (get nnodes)) #u))))
+(define promised-any? (->* (entries) bool)
+  (lambda (es) (and (not (null? es)) (or (>= (extract (car es) 2) 100) (promised-any? (cdr es))))))
+;; The δ `es` gives name `n`, a part of `pattern`, if a macro's binder's, in a list of one.
+(define promised-delta (->* (entries syn symbol) (listof int acyclic))
+  (lambda (es pattern n)
+    (if (null? es)
+        nil
+        (let ((d (extract (car es) 2)) (at (syn-at pattern (extract (car es) 1))))
+          (if (and (>= d 100) (not (null? at)) (syn-symbol? (car at))
+                   (symbol=? (syn-symbol (car at)) n))
+              (list d)
+              (promised-delta (cdr es) pattern n))))))
+(define kept-from! (->* (fails entries syn int int) unit)
+  (lambda (fail es pattern i n)
+    (if (= i n)
+        #u
+        (begin
+          (let ((ex (node-export i)))
+            (if (null? ex)
+                #u
+                (tagcase (extract (car ex) 1)
+                  (bind-rib (xs) (kept-each! fail es pattern xs (extract (car ex) 2) (node-syn i)
+                                             (form-head i 0 n)))
+                  (else y #u))))
+          (kept-from! fail es pattern (+ i 1) n)))))
+;; The head of the form whose operands are node `o`, "" if none.
+(define form-head (->* (int int int) string)
+  (lambda (o j n)
+    (cond ((= j n) "")
+          ((tagcase (node-kids j) (k-form (x) (= x o)) (else y #f)) (head-word (node-syn j)))
+          (else (form-head o (+ j 1) n)))))
+(define kept-each! (->* (fails entries syn entries int syn string) unit)
+  (lambda (fail es pattern xs root s head)
+    (if (null? xs)
+        #u
+        (begin
+          (tagcase (node-kids (nav fail root (extract (car xs) 1) s))
+            (k-pvar (m)
+              (let ((p (promised-delta es pattern m)) (d (extract (car xs) 2)))
+                (if (or (null? p)
+                        (if (= d 1)
+                            (string=? head "define-syntax")
+                            (and (>= d 100) (delta=? (car p) d))))
+                    #u
+                    (fail-at fail (string-append "`" (symbol->string m) "`, which its signature "
+                                                 "says a use defines as a macro of `"
+                                                 (show-syn (syntax-sig-of (car p))) "`, bound by `"
+                                                 head "` as no such macro")
+                             s))))
+            (else y #u))
+          (kept-each! fail es pattern (cdr xs) root s head)))))

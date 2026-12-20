@@ -3739,6 +3739,45 @@ impl Macros {
                 return Err(FxError::at(template.at(), format!("this template defines {}, and its signature says its uses define {}", shown_exports(&made, interner), shown_exports(&declared, interner))));
             }
         }
+        // Each name the signature says a use defines as a macro of σ,
+        // `(defn (n (macro σ)))`, bound by the template only as one: by
+        // `define-syntax` (its clauses held to σ by `inner_fit`) or by a
+        // use whose signature says it defines a macro of σ there; refused
+        // here, where the macro is defined, not at a use (B, extended, the
+        // user's "Let's extend B to def-five", 2026-12-19).
+        if let STy::Export(_, Bind::Rib(es)) = &**sig {
+            let promised: HashMap<Sym, Kept> = es.iter().filter_map(|(a, d)| match d {
+                Delta::Syntax(k) => Some((nav_syn(pattern, a)?.sym()?, *k)),
+                _ => None,
+            }).collect();
+            if !promised.is_empty() {
+                // A use's operands, its signature's part, by its head.
+                let heads: HashMap<usize, Sym> = t.nodes.iter().filter_map(|x| match x.kids {
+                    Kids::Form(o) => Some((o, split(&x.syn)?.0.sym()?)),
+                    _ => None,
+                }).collect();
+                for (i, node) in t.nodes.iter().enumerate() {
+                    let Some((Bind::Rib(xs), at)) = &node.export else { continue };
+                    let head = heads.get(&i).copied();
+                    let by_syntax = head.is_some_and(|h| t.name(h) == "define-syntax");
+                    for (addr, d) in xs {
+                        let b = t.nav(*at, addr, node.syn.at())?;
+                        let Kids::PVar(n) = t.nodes[b].kids else { continue };
+                        let Some(k) = promised.get(&n) else { continue };
+                        let kept = match d {
+                            Delta::Var => by_syntax,
+                            Delta::Syntax(l) => same_syntax(&k.get(), &l.get()),
+                            _ => false,
+                        };
+                        if !kept {
+                            let shown = k.get().written(t.interner);
+                            let by = head.map(|h| t.name(h).to_string()).unwrap_or_default();
+                            return Err(FxError::at(node.syn.at(), format!("`{}`, which its signature says a use defines as a macro of `{shown}`, bound by `{by}` as no such macro", t.name(n))));
+                        }
+                    }
+                }
+            }
+        }
         let mut checked_uses = HashSet::default();
         // A list read as a use of the macro a nested use defines: checked,
         // by its signature, which the defined macro is held to; its head, a
