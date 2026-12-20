@@ -16,10 +16,10 @@
         nil
         (cons m (interval-list (+ 1 m) n)))))
 
-;; Its predictions are of the input's size, 1000, and not of `l`'s, which
-;; check mode does not know: nothing walks `l` itself, only its tail.
-(define* sieve (subr (maxeff (read @heap) (alloc @heap) spin) ((ints #:at-most 1000)) ints)
-  #:at-most 1000
+;; At most one iteration per number in `l`, whose size is known once the
+;; first iteration hands its tail to `remove-multiples`.
+(define* sieve (subr (maxeff (read @heap) (alloc @heap) spin) ((ints #:of-size numbers #:at-most 1000)) ints)
+  #:at-most numbers
   (lambda (l)
     (letrec ((remove-multiples (subr (maxeff (read @heap) (alloc @heap) spin)
                                      (int (ints #:of-size rest #:at-most 1000)) ints)

@@ -4658,3 +4658,19 @@ fixed, and kept in `check-cases.fx`:
   rather than naming an unbound variable (308).
 
 Choices 306-308.
+
+## 2026-12-20: cost predictions, a level counted through its tails (§366)
+
+A tail of a parameter, `(cdr l)`, handed to a walking operation or to a
+procedure that walks it, now counts the parameter's level, with the
+pair before it, as the user asked ("Yes"): the parameter's size if the
+walk reached `nil`, a least size if not. A loop's first iteration sees
+the records its entry made, since its parameters are the entry's there,
+so a loop that does not step a list can measure it by handing a tail to
+a walk. `primes.fx`'s `sieve` and `nqueens.fx`'s `my-try` state sizes
+now, `#:at-most numbers` and `#:at-most (arithmetic-shift 1 (* 2
+queens))`, and check mode compares them: tightened on a copy, each
+breaks, with the size known. Primes at 5000 now also blames `primes<=`
+for `sieve`'s list. Only walking operations measure now: any standard
+operation did, so `(null? l)` walked `l`. Kept in `check-cases.fx`
+(`how-many-more`, `thin`). Choices 309-311.

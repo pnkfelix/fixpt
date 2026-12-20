@@ -6,5 +6,5 @@ scheme-bench/nqueens.fx:18:15: no cost prediction: loop `ok?`, over its paramete
 scheme-bench/nqueens.fx:18:62: no cost prediction: parameter `placed` of `ok?`, the list ints = (listof int @heap)
 scheme-bench/nqueens.fx:27:15: no cost prediction: loop `my-try`, over its parameter `x`
 scheme-bench/nqueens.fx:28:30: no cost prediction: parameter `x` of `my-try`, the list ints = (listof int @heap)
-scheme-bench/nqueens.fx:28:50: no cost prediction: parameter `y` of `my-try`, the list ints = (listof int @heap)
-scheme-bench/nqueens.fx:28:70: no cost prediction: parameter `z` of `my-try`, the list ints = (listof int @heap)
+scheme-bench/nqueens.fx:28:67: no cost prediction: parameter `y` of `my-try`, the list ints = (listof int @heap)
+scheme-bench/nqueens.fx:28:87: no cost prediction: parameter `z` of `my-try`, the list ints = (listof int @heap)

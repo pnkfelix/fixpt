@@ -1857,3 +1857,25 @@ start, so each is taken as the note recommends, to be overridden at will:
     undecided and is counted as such, rather than the lowering naming a
     variable that is not bound: a size of another member of the loop's
     group, read from an iteration, is one.
+309. **A tail carries its parameter's records, `d` pairs on**: `(cdr l)`,
+    or `cdr`s of it, handed to a walking operation or to a procedure that
+    walks that position counts `n + d` of `l`'s level, the size if the walk
+    reached `nil`. Sound because `cdr` of `nil` fails, so `l` has the `d`
+    pairs. A procedure that hands a tail of a parameter to a walker walks
+    that parameter (its summary), as it does when it hands the parameter.
+    Asked for by the user ("Yes", 2026-12-20); the representation is mine:
+    a handed record is `(position d . record)`, and a counter's entry keeps
+    `d`, its thresholds reached `d` iterations sooner.
+310. **A loop's first iteration sees its entry's records**, flagged by the
+    count being 0 as it begins, which holds only for the iteration the
+    entry calls: every other is entered after a tick. Without it a tail
+    feeds nothing in `sieve` or `my-try`, whose bodies see only each
+    iteration's list. The flag is bound only where the body uses it, and
+    only in the entry member's own iteration. This supersedes 306: both
+    now state sizes (`numbers`; `queens`, with 4 to the `queens` for the
+    search).
+311. **Only a walking operation measures its arguments** (`cp_feed`):
+    any standard operation did, so `(null? l)` or `(car l)` on a list with
+    records walked it whole, at a cost the program never pays and with a
+    "counted by" naming the wrong call. Found once 310 made `sieve`'s
+    records reach its `null?`.

@@ -12510,12 +12510,14 @@ a level followed into callees by walk summaries (Q6) among them
 - A level followed through a loop's iterations into a callee: a loop
   passes on none of the records it was handed (`CLAUDE_CHOICES.md`
   299).
-- A record fed through a tail: a parameter's `(cdr l)` handed to a
-  walker (the loop itself, or a callee) feeds nothing, so a list walked
-  only by its tails is never measured, and a bound naming its size stays
-  undecided. `primes.fx`'s `sieve` and `nqueens.fx`'s `my-try` state
-  numbers for that reason (`CLAUDE_CHOICES.md` 306). To propose to the
-  user before building.
+- Records handed into a loop at a position its iterations do not step:
+  its first iteration could pass them on, as it passes its own
+  (`CLAUDE_CHOICES.md` 310), but the loop's walk summary names only the
+  stepped positions, which its counter counts against; a summary of
+  positions it measures, apart from those it counts, would carry them.
+- A position every iteration passes unchanged: each iteration's value is
+  the entry's, so the entry's records could hold in every iteration, not
+  only the first.
 - Inner levels counted: each has a record, never measured, so a
   prediction on one is not yet compared.
 - Check mode's cost: 3 times plain on a long scan, 10 times on many

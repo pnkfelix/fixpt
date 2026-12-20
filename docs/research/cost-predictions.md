@@ -787,11 +787,11 @@ which is the change in input the program was never written for.
 
 As built (`CLAUDE_CHOICES.md` 306-308): all five are annotated, pass
 strict, and report nothing in check mode on their own inputs. `sieve`
-and `nqueens.fx`'s `my-try` state numbers (1000; 13 queens, and the
-search's 21144459 calls) rather than sizes, since their lists are only
-walked by their tails, which check mode does not feed. `primes.fx` at
-5000 reports the caller of `sieve` for `remove-multiples`' list, as
-sketched; `string.fx` at 4000000 reports each copy, blaming `grow`. A
+states `#:at-most numbers`, its list's size, as sketched, and
+`nqueens.fx`'s `my-try` 4 to the `queens` it places. Both lists are
+measured by a tail handed to a walk in the loop's first iteration
+(choices 309 and 310). `primes.fx` at 5000 reports the caller of
+`sieve` for its list, and `sieve` for `remove-multiples`' list; `string.fx` at 4000000 reports each copy, blaming `grow`. A
 walking call's cost is the sum of what it walks of its arguments, each
 walked whole one after another.
 

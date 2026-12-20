@@ -25,12 +25,12 @@
                           (not (= (car placed) (- row dist)))
                           (ok? row (+ dist 1) (cdr placed))))))
              (my-try (subr (maxeff (read @heap) (alloc @heap) spin (read (globals append2)))
-                           ((ints #:at-most 13) (ints #:at-most 13) (ints #:at-most 13))
+                           ((ints #:of-size queens #:at-most 13) (ints #:at-most 13) (ints #:at-most 13))
                            int)
-               ;; The whole search, 21144459 calls for 13 queens: no size of a
-               ;; list it is given is known as it runs, since the walk that
-               ;; empties `x` is not of `x` alone, so the bound is a number.
-               #:at-most 25000000
+               ;; The whole search, at most 4 to the `queens`, those to place:
+               ;; 21144459 calls for 13, of 67108864. `x`'s size is known
+               ;; once the first iteration hands its tail to `append2`.
+               #:at-most (arithmetic-shift 1 (* 2 queens))
                (lambda (x y z)
                  (if (null? x)
                      (if (null? y) 1 0)

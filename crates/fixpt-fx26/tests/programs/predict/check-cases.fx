@@ -84,6 +84,19 @@
                (lambda (l i) (if (null? l) i (count (cdr l) (+ i 1))))))
       (if (null? l) 0 (+ (count l 0) (tails (cdr l)))))))
 
+;; A tail handed to a helper that walks it: the walk's count and the pair
+;; before it are the parameter's size, 40 here.
+(define how-many-more
+  (subr (read (globals count-of)) ((xs : (listof int acyclic #:at-most 4))) int)
+  (lambda (xs) (count-of (cdr xs))))
+
+;; A loop whose iterations do not step its list, so do not count it: its
+;; first iteration's parameter is the list it was entered with, and the
+;; tail it hands to a walk gives its size, which the bound names.
+(define* thin (subr (maxeff spin) ((listof int acyclic #:of-size t #:at-most 1000)) int)
+  #:at-most (arithmetic-shift t -3)
+  (lambda (l) (if (null? l) 0 (+ (list-length (cdr l)) (thin (reverse (cdr l)))))))
+
 (define upto
   (subr pure ((k : int)) (listof int acyclic))
   (lambda (k)
@@ -103,3 +116,5 @@
 (entries (filled 20))
 (string-length (joined "0123456789012345678901234567890123456789"))
 (tails (upto 40))
+(how-many-more (upto 40))
+(thin (upto 40))

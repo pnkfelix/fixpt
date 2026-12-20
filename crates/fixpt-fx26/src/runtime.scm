@@ -112,11 +112,12 @@
 ;;; ---- cost predictions, in check mode ----
 ;;; (`docs/research/cost-predictions.md` §4; `lower_cost.rs` emits the calls.)
 ;;; A call whose callee states a prediction is marked with
-;;; `(vector callee-id caller records)`; the callee takes the mark only if
-;;; it names it. A level record is
+;;; `(vector callee-id caller records)`, each record handed as `(position d .
+;;; record)`, `d` the pairs of the level before the value handed (a tail's);
+;;; the callee takes the mark only if it names it. A level record is
 ;;; `#(info thunk names k size max exact (p . t) reported caller)`; an
 ;;; activation's counter `#(info thunk names k count (p . t) entries next
-;;; lasts)`, each entry `#(position record)`; `lasts`, if an entry listens,
+;;; lasts)`, each entry `#(position record d)`; `lasts`, if an entry listens,
 ;;; holds by position the value each walked argument had last. An iteration adds one to the
 ;;; count where it is, and calls `%cp-tick!` only when the count reaches
 ;;; `next`, the least threshold left to compare it with (-1: none). `info` is
@@ -166,17 +167,21 @@
   (cond ((null? es) '())
         ((memv (car (car es)) ps) (cons (car es) (%cp-at-positions (cdr es) ps)))
         (else (%cp-at-positions (cdr es) ps))))
+;; Records `rs`, handed on in a tail `d` pairs further.
+(define (%cp-tail rs d)
+  (map (lambda (e) (cons (car e) (cons (+ d (cadr e)) (cddr e)))) rs))
 ;; Those of `h` at position `j`, passed on at position `i`.
 (define (%cp-pass h j i)
   (cond ((null? h) '())
         ((= (car (car h)) j) (cons (cons i (cdr (car h))) (%cp-pass (cdr h) j i)))
         (else (%cp-pass (cdr h) j i))))
 ;; A walking operation's count `n` of an argument, for records `rs`
-;; (`(position . record)`): the size, if `whole`, else a least size.
-(define (%cp-feed rs by n whole)
+;; (`(position d . record)`): with the `d` pairs before it, the size, if
+;; `whole`, else a least size.
+(define (%cp-feed rs by n0 whole)
   (for-each
    (lambda (e)
-     (let ((r (cdr e)))
+     (let ((r (cddr e)) (n (+ n0 (cadr e))))
        (if (> n (vector-ref r 5)) (vector-set! r 5 n))
        (if (and whole (not (vector-ref r 6)))
            (begin (vector-set! r 4 n) (vector-set! r 6 #t)))
@@ -196,10 +201,18 @@
   (let* ((m (%cp-call-mark id))
          (given (if m (%cp-at-positions (vector-ref m 2) ps) '()))
          (entries (if (and (null? own) (null? given)) '()
-                      (map (lambda (e) (vector (car e) (cdr e))) (append own given))))
+                      (map (lambda (e) (vector (car e) (cddr e) (cadr e)))
+                           (append own given))))
          (lasts (and (pair? entries) (list->vector args)))
          (c (vector info thunk names k 0 #f entries -1 lasts)))
     (if (and thunk (%cp-all-known? names)) (vector-set! c 5 (%cp-bound thunk k)))
+    ;; A tail's level has its `d` pairs before the walk begins.
+    (for-each
+     (lambda (e)
+       (let ((r (vector-ref e 1)) (d (vector-ref e 2)))
+         (if (> d (vector-ref r 5))
+             (begin (vector-set! r 5 d) (%cp-settle-level r info)))))
+     entries)
     (%cp-next! c)
     c))
 ;; A walking call's argument, of kind `kind`, measured whole: a list by its
@@ -213,13 +226,14 @@
   (if (and thunk (%cp-all-known? names))
       (let ((t (%cp-bound thunk k)))
         (if (>= n (cdr t)) (%cp-report-loop (vector info thunk names k) (car t) n exact)))))
-;; The least threshold above the count, of the activation's and its records'.
+;; The least count above the count at which a threshold is reached, of the
+;; activation's and its records' (a record's `d` pairs on).
 (define (%cp-next! c)
   (let ((n (vector-ref c 4)))
-    (define (least best t) (if (and t (> (cdr t) n) (or (< best 0) (< (cdr t) best))) (cdr t) best))
-    (let loop ((es (vector-ref c 6)) (best (least -1 (vector-ref c 5))))
+    (define (least best t d) (if (and t (> (- (cdr t) d) n) (or (< best 0) (< (- (cdr t) d) best))) (- (cdr t) d) best))
+    (let loop ((es (vector-ref c 6)) (best (least -1 (vector-ref c 5) 0)))
       (if (pair? es)
-          (loop (cdr es) (least best (vector-ref (vector-ref (car es) 1) 7)))
+          (loop (cdr es) (least best (vector-ref (vector-ref (car es) 1) 7) (vector-ref (car es) 2)))
           (vector-set! c 7 best)))))
 ;; The count has reached `next`.
 (define (%cp-tick! c)
@@ -228,10 +242,10 @@
       (if (and t (= n (cdr t))) (%cp-report-loop c (car t) n #f)))
     (let loop ((es (vector-ref c 6)))
       (if (pair? es)
-          (let ((r (vector-ref (car es) 1)))
-            (if (> n (vector-ref r 5)) (vector-set! r 5 n))
+          (let ((r (vector-ref (car es) 1)) (m (+ n (vector-ref (car es) 2))))
+            (if (> m (vector-ref r 5)) (vector-set! r 5 m))
             (let ((t (vector-ref r 7)))
-              (if (and t (= n (cdr t))) (%cp-report-level r n #f (vector-ref c 0))))
+              (if (and t (= m (cdr t))) (%cp-report-level r m #f (vector-ref c 0))))
             (loop (cdr es)))))
     (%cp-next! c)))
 (define (%cp-done c v)
@@ -240,11 +254,12 @@
       (if (and t (>= n (cdr t))) (%cp-note-most! (vector-ref c 0) n)))
     (for-each
      (lambda (e)
-       (let ((r (vector-ref e 1)))
-         (if (> n (vector-ref r 5)) (vector-set! r 5 n))
-         ;; The walk reached the end: the size is its count.
+       (let ((r (vector-ref e 1)) (m (+ n (vector-ref e 2))))
+         (if (> m (vector-ref r 5)) (vector-set! r 5 m))
+         ;; The walk reached the end: the size is its count, and the
+         ;; pairs before.
          (if (and (null? (vector-ref (vector-ref c 8) (vector-ref e 0))) (not (vector-ref r 6)))
-             (begin (vector-set! r 4 n) (vector-set! r 6 #t) (%cp-settle-level r (vector-ref c 0))))
+             (begin (vector-set! r 4 m) (vector-set! r 6 #t) (%cp-settle-level r (vector-ref c 0))))
          (if (vector-ref r 8) (%cp-note-most! (vector-ref r 0) (%cp-size r)))))
      (vector-ref c 6))
     (let ((thunk (vector-ref c 1)))

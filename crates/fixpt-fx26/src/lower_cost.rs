@@ -36,9 +36,17 @@
 //!   and a walking operation measures for them (`%cp-feed`). The design
 //!   note's hidden argument is the mark: it names its callee, so each
 //!   procedure has one way of being called in check mode.
+//! * A tail of a parameter, `(cdr l)` and so on, carries the parameter's
+//!   records with the pairs before it (`%cp-tail`): a walk of the tail that
+//!   counts `n` counts `n + d` of the level, since `cdr` of `nil` fails.
+//! * A loop's first iteration, the one entered with a count of 0 (each
+//!   later one is entered after a tick), has the entry's parameters, so
+//!   the entry's records are theirs there (`First`): a loop that does not
+//!   step a list can still measure it, by handing it to a walk then.
 //!
-//! Not yet: inner levels counted; a loop's iterations passing a level on;
-//! and a loop's bound in terms of another member's sizes when it is
+//! Not yet: inner levels counted; a loop's iterations passing a level on
+//! past the first; records handed into a loop at a position it does not
+//! step; and a loop's bound in terms of another member's sizes when it is
 //! entered by that member.
 
 use fixpt_read::{Span, Sym};
@@ -74,6 +82,22 @@ pub(crate) struct CpState {
     used: Vec<Sx>,
     /// The sizes in scope of the bound being lowered (`Prediction::scope`).
     sizes: Vec<Sym>,
+    /// The first iterations being lowered, innermost last: their parameters
+    /// are, while the flag is true, the values the loop was entered with.
+    firsts: Vec<First>,
+}
+
+/// The iteration of a loop's entry member, lowered within that entry: in
+/// the first iteration, flagged by `flag` (the count is 0 only there, each
+/// later one entered after a tick), its parameters are the entry's, and
+/// the entry's records are theirs.
+struct First {
+    flag: Sx,
+    /// Where in `locals` the iteration's parameters are bound.
+    at: usize,
+    params: Vec<Sym>,
+    /// The entry's outer records: parameter and record.
+    recs: Vec<(Sym, Sx)>,
 }
 
 impl CpState {
@@ -112,8 +136,9 @@ struct Rec {
 }
 
 /// Operations that take a list apart: an iteration's argument made by one
-/// steps the walk (`summarize`).
-const TAKING_APART: &[&str] = &["cdr", "cddr", "cdddr", "list-tail"];
+/// steps the walk (`summarize`), by one pair, so a walk that reaches `nil`
+/// was of as many pairs as iterations (`%cp-done`). FX-26 has no `cddr`.
+const TAKING_APART: &[&str] = &["cdr"];
 
 /// How check mode measures a walking operation: what it walks, and how.
 enum Plan {
@@ -352,7 +377,7 @@ impl Lowerer<'_> {
     fn passes_to_walker(&self, body: ExpId, p: Sym, names: &[Sym], members: &[(Sym, ExpId)]) -> bool {
         crate::ids::subtrees(self.c, &[body]).into_iter().any(|x| {
             let Exp::App { fun, args } = self.c.arena.exp_at(x) else { return false };
-            let at: Vec<usize> = args.iter().enumerate().filter(|(_, a)| matches!(self.c.arena.exp_at(**a), Exp::Var(v) if *v == p)).map(|(i, _)| i).collect();
+            let at: Vec<usize> = args.iter().enumerate().filter(|(_, a)| self.tail_of(**a).is_some_and(|(v, _)| v == p)).map(|(i, _)| i).collect();
             if at.is_empty() {
                 return false;
             }
@@ -398,21 +423,32 @@ impl Lowerer<'_> {
     }
 
     /// The records an argument `v` at position `i` of a call carries: its
-    /// own level's, and those it was handed, as a list of `(i . record)`.
+    /// own level's, and those it was handed, as a list of `(i d . record)`,
+    /// `d` how many pairs of the level come before the value (0 here).
     fn arg_records(&self, v: Sym, i: usize) -> Option<Sx> {
+        let entry = |r: &Sx| Sx::call("cons", [Sx::int(i as i64), Sx::call("cons", [Sx::int(0), r.clone()])]);
         let mut own = Vec::new();
         for r in self.cp.records.iter().rev().filter(|r| r.param == v && r.outer) {
             if !self.rebound(v, r.depth) {
-                own.push(Sx::call("cons", [Sx::int(i as i64), r.var.clone()]));
+                own.push(entry(&r.var));
             }
         }
-        let handed: Vec<Sx> = self
+        // The entry's, in its loop's first iteration.
+        let mut firsts = Vec::new();
+        for f in self.cp.firsts.iter().filter(|f| f.params.contains(&v) && !self.rebound(v, f.at + f.params.len())) {
+            let rs: Vec<Sx> = f.recs.iter().filter(|(q, _)| *q == v).map(|(_, r)| entry(r)).collect();
+            if !rs.is_empty() {
+                firsts.push(Sx::call("if", [f.flag.clone(), Sx::call("list", rs), Sx::quote(Sx::List(Vec::new()))]));
+            }
+        }
+        let mut handed: Vec<Sx> = self
             .cp
             .hands
             .iter()
             .filter(|h| h.param == v && !self.rebound(v, h.depth))
             .map(|h| Sx::call("%cp-pass", [h.var.clone(), Sx::int(h.pos as i64), Sx::int(i as i64)]))
             .collect();
+        handed.extend(firsts);
         match (own.is_empty(), handed.is_empty()) {
             (true, true) => None,
             (_, true) => Some(Sx::call("list", own)),
@@ -421,6 +457,28 @@ impl Lowerer<'_> {
                 parts.extend(handed);
                 Some(Sx::call("append", parts))
             }
+        }
+    }
+
+    /// The records argument `a` at position `i` carries: a parameter's, or a
+    /// tail of one (`tail_of`), whose records are `d` pairs further on.
+    fn tail_records(&self, a: ExpId, i: usize) -> Option<Sx> {
+        let (v, d) = self.tail_of(a)?;
+        let rs = self.arg_records(v, i)?;
+        Some(if d == 0 { rs } else { Sx::call("%cp-tail", [rs, Sx::int(d as i64)]) })
+    }
+
+    /// `a` as a tail of a variable: the variable and how many pairs come
+    /// before. Each step is a pair, as `cdr` of `nil` fails: a walk of the
+    /// tail that counts `n` counts `n + d` of the variable's level.
+    fn tail_of(&self, a: ExpId) -> Option<(Sym, usize)> {
+        match self.c.arena.exp_at(a) {
+            Exp::Var(v) => Some((*v, 0)),
+            Exp::App { args, .. } if args.len() == 1 && TAKING_APART.contains(&self.operation(a)?) => {
+                let (v, d) = self.tail_of(args[0])?;
+                Some((v, d + 1))
+            }
+            _ => None,
         }
     }
 
@@ -571,8 +629,8 @@ impl Lowerer<'_> {
     /// A walking call stating no prediction, whose argument carries
     /// records: measured for them, then made.
     fn cp_feed(&mut self, e: ExpId, fun: ExpId, args: &[ExpId]) -> Option<Sx> {
-        let op = self.operation(e)?.to_owned();
-        let carries = args.iter().any(|a| matches!(self.c.arena.exp_at(*a), Exp::Var(v) if self.arg_records(*v, 0).is_some()));
+        let op = self.operation(e).filter(|op| crate::predict::WALKING_OPERATIONS.contains(op))?.to_owned();
+        let carries = args.iter().any(|a| self.tail_records(*a, 0).is_some());
         carries.then(|| self.walked(e, fun, args, &op, None))
     }
 
@@ -591,13 +649,7 @@ impl Lowerer<'_> {
             None => format!("call of `{op}`, at {}", self.place(self.c.arena.span_of(e))),
         };
         // The records each argument carries, if it is a parameter.
-        let records: Vec<Option<Sx>> = args
-            .iter()
-            .map(|a| match self.c.arena.exp_at(*a) {
-                Exp::Var(v) => self.arg_records(*v, 0),
-                _ => None,
-            })
-            .collect();
+        let records: Vec<Option<Sx>> = args.iter().map(|a| self.tail_records(*a, 0)).collect();
         let feed = |i: usize, n: Sx, whole: Sx| records[i].clone().map(|rs| Sx::call("%cp-feed", [rs, Sx::Str(by.clone()), n, whole]));
         let mut seq = Vec::new();
         match walk_plan(op, args.len()) {
@@ -794,14 +846,15 @@ impl Lowerer<'_> {
             // one of their sizes reads this activation's. Within the entry,
             // after its records, if they read one; else made once, outside.
             self.cp.groups.push(Group { members: iters.clone(), counter: counter.clone(), depth: self.locals.len() });
-            let defs = self.iterations(members, group, &iters, &counter);
+            let recs: Vec<(Sym, Sx)> = self.cp.records[records..].iter().filter(|r| r.outer).map(|r| (r.param, r.var.clone())).collect();
+            let defs = self.iterations(members, group, &iters, &counter, (g, recs));
             self.cp.groups.pop();
             let vars: Vec<Sx> = self.cp.records[records..].iter().map(|r| r.var.clone()).collect();
             let within = defs.iter().any(|d| vars.iter().any(|v| mentions(d, v)));
             self.locals.truncate(depth);
             self.cp.records.truncate(records);
             let ps: Vec<Sx> = params.iter().map(|n| self.local(*n)).collect();
-            let own = Sx::call("list", outer.into_iter().filter(|(j, _)| walks.contains(j)).map(|(j, r)| Sx::call("cons", [Sx::int(j as i64), r])).collect::<Vec<_>>());
+            let own = Sx::call("list", outer.into_iter().filter(|(j, _)| walks.contains(j)).map(|(j, r)| Sx::call("cons", [Sx::int(j as i64), Sx::call("cons", [Sx::int(0), r])])).collect::<Vec<_>>());
             let activate = Sx::call("%cp-activate", [info.clone(), thunk, names, Sx::int(k as i64), self.id(value, ""), own, positions.clone(), Sx::call("list", ps.clone())]);
             let mut call = vec![iters[i].1.clone(), counter.clone()];
             call.extend(ps.iter().cloned());
@@ -827,14 +880,26 @@ impl Lowerer<'_> {
     }
 
     /// The iterations of loop `group` of `members`, named `iters`, each
-    /// taking the activation's counter first.
-    fn iterations(&mut self, members: &[(Sym, ExpId)], group: &[usize], iters: &[(Sym, Sx)], counter: &Sx) -> Vec<Sx> {
+    /// taking the activation's counter first; within the entry of member
+    /// `entry.0`, whose outer records are `entry.1` (`First`).
+    fn iterations(&mut self, members: &[(Sym, ExpId)], group: &[usize], iters: &[(Sym, Sx)], counter: &Sx, entry: (usize, Vec<(Sym, Sx)>)) -> Vec<Sx> {
         let mut defs = Vec::new();
         for (i, &g) in group.iter().enumerate() {
             let (params, body) = self.loop_member(members, g);
             let mut ps = vec![counter.clone()];
             ps.extend(params.iter().map(|n| self.local(*n)));
-            let b = self.body(&params, body);
+            let first = (g == entry.0 && !entry.1.is_empty()).then(|| self.fresh("first"));
+            if let Some(flag) = &first {
+                self.cp.firsts.push(First { flag: flag.clone(), at: self.locals.len(), params: params.clone(), recs: entry.1.clone() });
+            }
+            let mut b = self.body(&params, body);
+            if let Some(flag) = first {
+                self.cp.firsts.pop();
+                if mentions(&b, &flag) {
+                    let count = prim("vector-ref", [counter.clone(), Sx::int(4)]);
+                    b = Sx::call("let", [Sx::List(vec![Sx::List(vec![flag, Sx::call("eqv?", [count, Sx::int(0)])])]), b]);
+                }
+            }
             // Each parameter as the iteration begins, kept if a record
             // listens: a walk that ends at `nil` was of the whole level.
             let lasts = Sx::sym("%cp.lasts");
@@ -871,10 +936,7 @@ impl Lowerer<'_> {
             .iter()
             .enumerate()
             .filter(|(j, _)| walks.contains(j))
-            .filter_map(|(j, a)| {
-                let Exp::Var(v) = self.c.arena.exp_at(*a) else { return None };
-                self.arg_records(*v, j)
-            })
+            .filter_map(|(j, a)| self.tail_records(*a, j))
             .collect();
         let caller = match self.cp.enclosing {
             Some(enc) => format!("`{}`, at {}", self.name_of(enc), self.place(self.c.arena.span_of(e))),

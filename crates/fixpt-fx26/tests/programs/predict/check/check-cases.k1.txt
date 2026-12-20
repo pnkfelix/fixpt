@@ -6,24 +6,31 @@ fixpt: cost prediction broken: check-cases.fx:18:16, call of `reverse` in `backw
   blame: `backwards`: the call walks past the bound it states
 fixpt: cost prediction broken: check-cases.fx:35:42, parameter `xs` of `how-many`
   predicted at most 4 (3 bits); observed 40 (6 bits); k = 1
-  blame: the caller, at check-cases.fx:97:1
+  blame: the caller, at check-cases.fx:110:1
   counted by: call of `list-length` in `count-of`, at check-cases.fx:33:15
 fixpt: cost prediction broken: check-cases.fx:52:19, call of `equal?` in `same?`
   predicted at most 4 (3 bits); observed 40 (6 bits); k = 1
   blame: `same?`: the call walks past the bound it states
 fixpt: cost prediction broken: check-cases.fx:54:21, parameter `xs` of `starts?`
   predicted at most 4 (3 bits); observed 40 (6 bits); k = 1
-  blame: the caller, at check-cases.fx:102:1
+  blame: the caller, at check-cases.fx:115:1
   counted by: call of `equal?` in `starts?`, at check-cases.fx:55:19
 fixpt: cost prediction broken: check-cases.fx:59:20, parameter `m` of `entries`
   predicted at most 2 (2 bits); observed 20 (5 bits); k = 1
-  blame: the caller, at check-cases.fx:103:1
+  blame: the caller, at check-cases.fx:116:1
 fixpt: cost prediction broken: check-cases.fx:75:15, call of `string-append` in `joined`
   predicted at most 16 (5 bits); observed 80 (7 bits); k = 1
   blame: `joined`: the call walks past the bound it states
 fixpt: cost prediction broken: check-cases.fx:82:14, loop `count` in `tails`
   predicted at most (arithmetic-shift m -2) = 10 (4 bits); observed 40 (6 bits); k = 1
   blame: `tails`: the loop runs past the bound it states in terms of its inputs
+fixpt: cost prediction broken: check-cases.fx:90:42, parameter `xs` of `how-many-more`
+  predicted at most 4 (3 bits); observed 40 (6 bits); k = 1
+  blame: the caller, at check-cases.fx:119:1
+  counted by: call of `list-length` in `count-of`, at check-cases.fx:33:15
+fixpt: cost prediction broken: check-cases.fx:96:1, loop `thin`
+  predicted at most (arithmetic-shift t -3) = 5 (3 bits); observed 40 (6 bits); k = 1
+  blame: `thin`: the loop runs past the bound it states in terms of its inputs
 fixpt: cost prediction summary: check-cases.fx:10:14, loop `go` in `square-steps`: broken 1 time, at most 1600 seen
 fixpt: cost prediction summary: check-cases.fx:18:16, call of `reverse` in `backwards`: broken 1 time, at most 40 seen
 fixpt: cost prediction summary: check-cases.fx:35:42, parameter `xs` of `how-many`: broken 1 time, at most 40 seen
@@ -32,4 +39,6 @@ fixpt: cost prediction summary: check-cases.fx:54:21, parameter `xs` of `starts?
 fixpt: cost prediction summary: check-cases.fx:59:20, parameter `m` of `entries`: broken 1 time, at most 20 seen
 fixpt: cost prediction summary: check-cases.fx:75:15, call of `string-append` in `joined`: broken 1 time, at most 80 seen
 fixpt: cost prediction summary: check-cases.fx:82:14, loop `count` in `tails`: broken 39 times, at most 40 seen
+fixpt: cost prediction summary: check-cases.fx:90:42, parameter `xs` of `how-many-more`: broken 1 time, at most 40 seen
+fixpt: cost prediction summary: check-cases.fx:96:1, loop `thin`: broken 1 time, at most 40 seen
 fixpt: cost prediction summary: 1 comparison undecided (a size not known exactly)
