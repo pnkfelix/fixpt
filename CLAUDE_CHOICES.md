@@ -1711,3 +1711,14 @@ Decided without asking:
     `macros-library-own.fx` above `macros-templates.fx`; scope lookup and
     clause-parameter helpers in `macros-inner.fx`; both files under 1000
     lines. `macs-part`'s FX-26 text generated from Rust's format strings.
+279. **A rib's order taken from the template, by retrying** (the order
+    itself the user's "Ok", 2026-12-20): a clause not elaborated in the
+    pattern's order is elaborated again with its uses' rib reordered,
+    the binders the template bound first, in that order, then the rest
+    in the pattern's, until it is elaborated or an order repeats; the
+    last attempt's reason reported. Kept to a result `(form a b)` whose
+    binders run one each from `a` to `b`, with no other part at a world
+    inside the rib (checked, not assumed), so that every order is one
+    world. A retry rather than solving for the order inside the
+    elaborator: it keeps the unifier as it is and is easy to mirror in
+    the FX-26 front end.

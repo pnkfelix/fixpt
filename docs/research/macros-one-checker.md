@@ -783,3 +783,23 @@ fixed point finds `(m 2)` read two ways, where the worlds read it as the
 rib whose binders the template defines in another order than the pattern
 has them (`m` before `v`), an open question; a new program,
 `defn-own-past-use`, agrees.
+
+**A rib in the template's order** (the user's "Ok", 2026-12-20, to
+ordering a rib's binders as the template defines them). A rib a use
+defines (its result `(form a b)`, its binders one after another from `a`
+to `b`) is translated as a nesting, in the pattern's order. The binders
+of a rib are bound at once, and no part is at a world inside the rib, so
+every order of the nesting is the same world (a rib and its nesting are
+one, 2026-12-18). Where the clause is not elaborated in the pattern's
+order, it is elaborated again with the rib reordered: the binders the
+template bound, in the order it first bound each, then the rest in the
+pattern's (`worlds::rib_permuted`, `rib-permuted`). It is tried again
+until it is elaborated or an order repeats; if none works, the last
+attempt's reason is reported. The reorder is refused when a part sits at
+a world inside the rib, when the rib's binders are not one each, or when
+the rib has fewer than two. The clause's type then states the reordered
+rib: for `def-both`, `(m-binder w1 w2) (m-mac0 w0 w1)`, and `(m 10)`,
+the `define`'s init, is code of `w1`, where `m` is defined.
+**Measured**: 221 agree, 17 disagree, 78 not elaborated; `def-both`
+agrees, nothing else moved. Of the 5 targets, 4 agree; `twisted`'s flip
+is accepted where Herman refuses.

@@ -42,7 +42,8 @@
         reaches? within-rib? weakened mref-weakened binder-lifted inner-found past-use? mac-head?
         mac-param-ref mac-misbound? lifted mac-marked own-mac-ref mac-of mac-entry-of binder-mac
         ribbed! clause-deltas clause-params lib-tys names-of typed worlds-all tys-of not-in
-        own-in-types? freshes params-why drivers-of same-names last-param member-car
+        own-in-types? freshes params-why drivers-of same-names last-param member-car el-bound
+        bound-noted! rib-permuted said-tried?
         (type inner-clauses scope scopes witness typed-params own owns steps))
 
 ;; The parser's check of macro `n`'s templates (`macros-templates.fx`'s), each of its clauses
@@ -118,7 +119,8 @@
 (define elab (->* (syn ty) term)
   (lambda (s want)
     (let* ((name (if (syn-symbol? s) (list (symbol->string (syn-symbol s))) nil))
-           (p (if (null? name) nil (param-of (car name) (get el-params)))))
+           (p (if (null? name) nil (param-of (car name) (get el-params))))
+           (u (bound-noted! name p want)))
       (cond ((not (el-ok?)) (t-var ""))
             ((and (not (null? name)) (string=? (car name) "...")) (no! "an ellipsis: not yet"))
             ((and (not (null? p)) (= (extract (car p) 1) 2) (sort-ty? want "desc"))
@@ -878,8 +880,18 @@
               (string-append "not elaborated: " pre)
               ;; The first pass finds the template's own binders; the second, them known,
               ;; elaborates.
-              (let ((said (elaborated-said p (passes p nil))))
+              (let ((said (rib-ordered p (list (extract p 4)))))
                 (if (not-elaborated? said) said (witnessed (get el-todo) said)))))))))
+;; Clause `p` elaborated; or a rib its uses define, whose binders the template binds in another
+;; order than `p` has them, again in the template's order (`rib-permuted`), until it is elaborated
+;; or the order is one of `tried` (`elaborate.rs`'s `clause`); the last reason why not, if none is.
+(define rib-ordered (->* (pending (listof said-params acyclic)) string)
+  (lambda (p tried)
+    (let* ((said (elaborated-said p (passes p nil)))
+           (q (if (not-elaborated? said) (rib-permuted p (get el-bound)) nil)))
+      (if (or (null? q) (said-tried? (extract (car q) 4) tried))
+          said
+          (rib-ordered (car q) (cons (extract (car q) 4) tried))))))
 ;; Clause text `said`, after the witnesses `ws` of the macros its template defines, each elaborated
 ;; (step 2f); or why one is not.
 (define witnessed (->* ((listof witness acyclic) string) string)
@@ -913,7 +925,7 @@
       (begin
         (set el-binds nil) (set el-count 0) (set el-open nil) (set el-why "") (set el-not-yet "")
         (set el-own-names names) (set el-own nil) (set el-finding (null? names))
-        (set el-lifted nil) (set el-rib-of nil)
+        (set el-lifted nil) (set el-rib-of nil) (set el-bound nil)
         (set el-groups nil) (set el-loops 0) (set el-depth 0) (set el-defined 0) (set el-todo nil)
         (let* ((params (clause-params (mac-typed ps (macro-binders (extract p 10) (extract p 11)))
                                       fs (extract p 8)))
