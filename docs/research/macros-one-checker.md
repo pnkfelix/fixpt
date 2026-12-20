@@ -398,7 +398,9 @@ with a name repeated: `let` gives the later binder (`(with2 (x x) x)` is 2
 either way, α-renaming either binder keeps it), so accepting the nesting
 opens no capture. A use repeating a name where a rib is declared misuses
 the macro; refusing it there (a rib-making form refusing a repeated
-binder) is a question of the language, raised, not decided.
+binder) was a question of the language, raised, not decided; decided
+since (the user's "Option 1", 2026-12-20): refused, see "A rib in the
+template's order" under step 2g.
 
 **Where each front end elaborates.** The Rust one elaborates each clause
 as it checks it, the FX-26 one each clause of a macro once it is defined,
@@ -803,3 +805,31 @@ the `define`'s init, is code of `w1`, where `m` is defined.
 **Measured**: 221 agree, 17 disagree, 78 not elaborated; `def-both`
 agrees, nothing else moved. Of the 5 targets, 4 agree; `twisted`'s flip
 is accepted where Herman refuses.
+
+**The reorder's premise failed, and a repeated name in a rib is now
+refused at a use** (a review asked for by the user, then the user's
+"Option 1", 2026-12-20). The argument was "nothing is ever placed
+between a rib's binders". It holds only while a use gives a rib's
+binders distinct names. With a name twice, which order is real decides
+which binder wins, and the 2026-12-18 argument (`let` gives the later
+binder) covers only the pattern's order. A reordered witness states the
+template's order, while the macro's use constructor (`u-NAME`) states
+the pattern's. A template elsewhere that refers, after the use, to the
+pattern's last binder then means a different binder than its types say.
+`defn-rib-repeated-outer`: `(outer x x c)` gave `c` = 7 where `outer`'s
+types say 5, accepted without a word; with distinct names, 5.
+
+Each use of a macro whose signature says it defines a rib is now
+checked, before its expansion, for a name the rib has twice in one
+namespace, and refused if it has one (`Macros::rib_once`,
+`rib-repeated?`). The namespaces are values' (`var`, `place`, a
+macro's binder) and descriptions' (`dvar`, `place`), so a type and its
+constructor may still share a name. Every use is checked, including the
+ones a template makes, which alignment trusts. So for any use that is
+expanded, the rib's names are distinct, its binders shadow none of
+each other, and every order of the rib is the same world. Names are
+compared as symbols, marks aside; that refuses more than it must,
+never less. The shadow probe moves no verdict (226 agree, counting the
+two new programs' macros, 17 disagree, 78 not elaborated). Herman
+accepts the uses, his ribs' names being one each by assumption, not
+check.

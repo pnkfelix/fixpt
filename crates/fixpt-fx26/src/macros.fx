@@ -65,7 +65,8 @@
         source-key source-of sources-made alias alias-base respanned in-expansion use-entered?
         use-left! frame-selected (type phase1-state)
         chain-begun! checked-uses trust-if! use-aligned! procedural-expanded made-syntax-reset!
-        made-syntax-add! made-syntax-count made-syntax-taken! syntax-held alias-defined!)
+        made-syntax-add! made-syntax-count made-syntax-taken! syntax-held alias-defined!
+        rib-repeated?)
 (import infer-module (type unsigned unsigneds))
 (import files-module written-of signature-of written-names literals-said binder-names names-any?
         said-fail signed-each syntax-names trailmark-form define-trailmark hide-marks!
@@ -727,6 +728,7 @@
                      (fail (string-append "a use of `" shown "`: " msg) a b))))
       (cond
         ((aliased? m) (alias-use s m))
+        ((rib-repeated? fail name s) s)
         ((not (null? (procedural-of name)))
           (let ((made (record-expansion name s #f)))
             (begin (def-env! made (extract (car (procedural-of name)) 3))

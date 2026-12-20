@@ -619,6 +619,43 @@
                                                shown "`, and its expansion defines one of "
                                                "another signature")))
                       (else (syntax-held-each fail name s from (cdr es))))))))))
+;; Use `s` of macro `name`: refused if the rib its signature says a use defines has a name twice
+;; in one namespace, so that every order of the rib is one world (`Macros::rib_once`, the user's
+;; "Option 1", 2026-12-20); else #f.
+(define rib-repeated? (->* (fails symbol syn) bool)
+  (lambda (fail name s)
+    (let ((m (macro-of name (get defined))))
+      (if (null? m)
+          #f
+          (tagcase (extract (car m) 1)
+            (s-export (body b)
+              (tagcase b (bind-rib (es) (rib-repeats fail name s es nil)) (else y #f)))
+            (else y #f))))))
+;; The same, of rib entries `es`, the names before them `seen`, each with its namespaces: 1 the
+;; values', 2 the descriptions', 3 both (a place).
+(define rib-repeats (->* (fails symbol syn entries (listof (tupleof symbol int) acyclic)) bool)
+  (lambda (fail name s es seen)
+    (if (null? es)
+        #f
+        (let* ((d (extract (car es) 2))
+               (ns (cond ((or (= d 1) (>= d 100)) 1) ((= d 4) 2) ((= d 5) 3) (else 0)))
+               (part (syn-at-addr (nth (split s) 1) (extract (car es) 1))))
+          (cond ((or (= ns 0) (null? part) (not (syn-symbol? (car part))))
+                 (rib-repeats fail name s (cdr es) seen))
+                ((seen-in? (syn-symbol (car part)) ns seen)
+                 (begin (fail (string-append "a use of `" (symbol->string name) "`: its signature "
+                                             "says it defines `" (syn-name (car part))
+                                             "` twice in one rib")
+                              (syn-start s) (syn-end s))
+                        #t))
+                (else (rib-repeats fail name s (cdr es)
+                                   (cons (tuple (syn-symbol (car part)) ns) seen))))))))
+(define seen-in? (->* (symbol int (listof (tupleof symbol int) acyclic)) bool)
+  (lambda (n ns seen)
+    (and (not (null? seen))
+         (or (and (eq? n (extract (car seen) 1))
+                  (or (= ns 3) (= (extract (car seen) 2) 3) (= ns (extract (car seen) 2))))
+             (seen-in? n ns (cdr seen))))))
 ;; The part of `s` at address `a`, in a list of one; none if there is none.
 (define syn-at-addr (->* (syn addr) syns-a)
   (lambda (s a)

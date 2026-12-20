@@ -1722,3 +1722,15 @@ Decided without asking:
     world. A retry rather than solving for the order inside the
     elaborator: it keeps the unifier as it is and is easy to mirror in
     the FX-26 front end.
+280. **The rib check's details** (the check itself the user's "Option 1",
+    2026-12-20, after a review found `(outer x x c)` gave 7 where its
+    types say 5): checked at every use, before alignment and expansion,
+    those a template makes included (alignment trusts them, but a
+    template's pattern variables may be given one name by its own use
+    when they are not in one rib of its signature). Only names at a
+    rib's direct parts (δ `var`, `dvar`, `place`, a macro's binder), per
+    namespace, a `place` in both, so a type and a constructor may share
+    a name. A part's own rib (δ `rib`, `env`) not looked into: the
+    reorder moves only direct binders (`rib_permuted` refuses a chain
+    with any other step). Symbols compared without marks: stricter
+    than needed, never looser.

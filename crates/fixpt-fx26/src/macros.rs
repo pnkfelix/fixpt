@@ -4598,6 +4598,7 @@ impl Macros {
             out[0] = Syn::named(items[0].at(), &format!("#%fx::{}", interner.name(w)), interner);
             return Ok(Syn::of_list(s.at(), &out, *tail));
         }
+        rib_once(name, &m.sig, s, interner)?;
         if let Some(p) = &m.procedural {
             if p.contract {
                 return self.contract_expanded(name, &m.sig, m.defn, p, s, interner);
@@ -8485,6 +8486,33 @@ fn names_in(s: &Syn, out: &mut Vec<Sym>) {
 /// The name a list read by its scope is read by: its head; or, a list of
 /// clauses' (`((else e …) …)`, a union's member that writes `else` read by
 /// it), its first clause's head.
+/// Use `s` of macro `name`, of signature `sig`: refused if the rib its
+/// signature says a use defines has a name twice in one namespace (a
+/// value's, `var`, `place` and a macro's binder; a description's, `dvar`
+/// and `place`), so that every order of the rib is one world, as the
+/// elaborator takes it (`worlds::rib_permuted`; the user's "Option 1",
+/// 2026-12-20). Checked at every use, those templates make among them.
+fn rib_once(name: Sym, sig: &STy, s: &Syn, interner: &Interner) -> R<()> {
+    let STy::Export(_, Bind::Rib(es)) = sig else { return Ok(()) };
+    let (_, operands) = split(s).expect("a list");
+    let mut seen: Vec<(Sym, bool, bool)> = Vec::new();
+    for (addr, d) in es {
+        let (value, desc) = match d {
+            Delta::Var | Delta::Syntax(_) => (true, false),
+            Delta::Dvar => (false, true),
+            Delta::Place => (true, true),
+            Delta::None | Delta::Rib | Delta::Env => continue,
+        };
+        let part = addr.iter().try_fold(operands, |x, car| split(&x).map(|(a, d)| if *car { a } else { d }));
+        let Some(n) = part.and_then(|p| p.sym()) else { continue };
+        if seen.iter().any(|&(m, v, w)| m == n && ((v && value) || (w && desc))) {
+            return Err(FxError::at(s.at(), format!("a use of `{}`: its signature says it defines `{}` twice in one rib", interner.name(name), interner.name(n))));
+        }
+        seen.push((n, value, desc));
+    }
+    Ok(())
+}
+
 fn clause_word(s: &Syn) -> Option<Syn> {
     let l = s.list()?;
     let first = *l.first()?;

@@ -40,7 +40,7 @@
 (import types-module proper-items)
 (import contracts-module contract-renames renamed-use contract-held defined-held syn-same?
         file-macros made-syntax-reset! made-syntax-add! made-syntax-count made-syntax-taken!
-        syntax-held
+        syntax-held rib-repeated?
         (type renames))
 (import types-module fail-at)
 (import match-module same-atom?)
