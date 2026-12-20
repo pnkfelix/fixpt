@@ -6,21 +6,31 @@
 
 (define-type ints (listof int @heap))
 
-(define* append2 (subr (maxeff (read @heap) (alloc @heap) spin) (ints ints) ints)
+(define* append2 (subr (maxeff (read @heap) (alloc @heap) spin)
+                       ((ints #:of-size xs-len #:at-most 13) (ints #:at-most 13)) ints)
+  #:at-most xs-len
   (lambda (xs ys) (if (null? xs) ys (cons (car xs) (append2 (cdr xs) ys)))))
 
 (define* nqueens (subr (maxeff (read @heap) (alloc @heap) spin) (int) int)
   (lambda (n)
-    (letrec ((iota1 (subr (maxeff (alloc @heap) spin) (int ints) ints)
+    (letrec ((iota1 (subr (maxeff (alloc @heap) spin) (int (ints #:at-most 13)) ints)
                (lambda (i l) (if (= i 0) l (iota1 (- i 1) (cons i l)))))
-             (ok? (subr (maxeff (read @heap) spin) (int int ints) bool)
+             (ok? (subr (maxeff (read @heap) spin) (int int (ints #:of-size placed #:at-most 13))
+                        bool)
+               #:at-most placed
                (lambda (row dist placed)
                  (if (null? placed)
                      #t
                      (and (not (= (car placed) (+ row dist)))
                           (not (= (car placed) (- row dist)))
                           (ok? row (+ dist 1) (cdr placed))))))
-             (my-try (subr (maxeff (read @heap) (alloc @heap) spin (read (globals append2))) (ints ints ints) int)
+             (my-try (subr (maxeff (read @heap) (alloc @heap) spin (read (globals append2)))
+                           ((ints #:at-most 13) (ints #:at-most 13) (ints #:at-most 13))
+                           int)
+               ;; The whole search, 21144459 calls for 13 queens: no size of a
+               ;; list it is given is known as it runs, since the walk that
+               ;; empties `x` is not of `x` alone, so the bound is a number.
+               #:at-most 25000000
                (lambda (x y z)
                  (if (null? x)
                      (if (null? y) 1 0)

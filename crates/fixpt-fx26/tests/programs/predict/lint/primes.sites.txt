@@ -1,5 +1,5 @@
-scheme-bench/primes.fx:19:10: no cost prediction: loop `sieve`, over its parameter `l`
-scheme-bench/primes.fx:19:64: no cost prediction: parameter `l` of `sieve`, the list ints = (listof int @heap)
-scheme-bench/primes.fx:21:15: no cost prediction: loop `remove-multiples`, over its parameter `l`
-scheme-bench/primes.fx:21:84: no cost prediction: parameter `l` of `remove-multiples`, the list ints = (listof int @heap)
-scheme-bench/primes.fx:44:66: no cost prediction: parameter `result` of `run`, the list ints = (listof int @heap)
+scheme-bench/primes.fx:21:10: no cost prediction: loop `sieve`, over its parameter `l`
+scheme-bench/primes.fx:21:65: no cost prediction: parameter `l` of `sieve`, the list ints = (listof int @heap)
+scheme-bench/primes.fx:24:15: no cost prediction: loop `remove-multiples`, over its parameter `l`
+scheme-bench/primes.fx:25:44: no cost prediction: parameter `l` of `remove-multiples`, the list ints = (listof int @heap)
+scheme-bench/primes.fx:49:67: no cost prediction: parameter `result` of `run`, the list ints = (listof int @heap)

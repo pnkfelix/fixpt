@@ -72,6 +72,8 @@ pub(crate) struct CpState {
     in_bound: bool,
     /// The records a bound being lowered names.
     used: Vec<Sx>,
+    /// The sizes in scope of the bound being lowered (`Prediction::scope`).
+    sizes: Vec<Sym>,
 }
 
 impl CpState {
@@ -476,6 +478,7 @@ impl Lowerer<'_> {
         let locals = std::mem::take(&mut self.locals);
         self.cp.in_bound = true;
         self.cp.used.clear();
+        self.cp.sizes = p.scope.clone();
         let x = self.go(e);
         self.cp.in_bound = false;
         self.locals = locals;
@@ -484,12 +487,20 @@ impl Lowerer<'_> {
         (Sx::call("lambda", [Sx::List(Vec::new()), x]), Sx::call("list", used))
     }
 
-    /// In a bound, a size's name: its record's size.
+    /// In a bound, a size's name: its record's size. A size the checker
+    /// scoped but no record of which is made where the bound is lowered (one
+    /// of another member of the loop the bound is in) is the record that is
+    /// never known, `%cp-never`: the comparison stays undecided, said as such
+    /// in the summary, rather than made on a size that is not the level's.
     pub(crate) fn cp_size(&mut self, s: Sym) -> Option<Sx> {
-        if !self.cp.in_bound {
+        if !self.cp.in_bound || self.locals.contains(&s) {
             return None;
         }
-        let var = self.cp.records.iter().rev().find(|r| r.name == Some(s))?.var.clone();
+        let var = match self.cp.records.iter().rev().find(|r| r.name == Some(s)) {
+            Some(r) => r.var.clone(),
+            None if self.cp.sizes.contains(&s) => Sx::sym("%cp-never"),
+            None => return None,
+        };
         self.cp.used.push(var.clone());
         Some(Sx::call("%cp-size", [var]))
     }
@@ -597,7 +608,8 @@ impl Lowerer<'_> {
                     seq.push(check(match most.len() {
                         0 => Sx::int(0),
                         1 => most[0].clone(),
-                        _ => Sx::call("max", most),
+                        // Each walked argument is walked whole, one after another.
+                        _ => Sx::call("+", most),
                     }));
                 }
                 seq.extend(walked.iter().filter_map(|&i| feed(i, measure(i), Sx::Bool(true))));
@@ -745,30 +757,7 @@ impl Lowerer<'_> {
         let k = self.cp.on.unwrap_or(1);
         let counter = self.fresh("c");
         let tag = self.cp.fresh;
-        let lambda = |l: &Self, g: usize| match l.c.arena.exp_at(members[g].1).clone() {
-            Exp::Lambda { params, body } => (params.iter().map(|(n, _)| *n).collect::<Vec<Sym>>(), body),
-            _ => unreachable!("a loop's members are lambdas"),
-        };
         let iters: Vec<(Sym, Sx)> = group.iter().map(|&g| (members[g].0, Sx::sym(format!("fx%cp{tag}.{}", self.name_of(members[g].0))))).collect();
-        // The iterations, the group's calls of its own counted.
-        self.cp.groups.push(Group { members: iters.clone(), counter: counter.clone(), depth: self.locals.len() });
-        let mut defs = Vec::new();
-        for (i, &g) in group.iter().enumerate() {
-            let (params, body) = lambda(self, g);
-            let mut ps = vec![counter.clone()];
-            ps.extend(params.iter().map(|n| self.local(*n)));
-            let b = self.body(&params, body);
-            // Each parameter as the iteration begins, kept if a record
-            // listens: a walk that ends at `nil` was of the whole level.
-            let lasts = Sx::sym("%cp.lasts");
-            let mut store = vec![Sx::sym("begin")];
-            store.extend(ps[1..].iter().enumerate().map(|(j, p)| prim("vector-set!", [lasts.clone(), Sx::int(j as i64), p.clone()])));
-            let kept = Sx::call("if", [lasts.clone(), Sx::List(store), Sx::Bool(false)]);
-            let listened = prim("vector-ref", [counter.clone(), Sx::int(8)]);
-            let b = Sx::call("begin", [Sx::call("let", [Sx::List(vec![Sx::List(vec![lasts, listened])]), kept]), b]);
-            defs.push(Sx::List(vec![iters[i].1.clone(), Sx::call("lambda", [Sx::List(ps), b])]));
-        }
-        self.cp.groups.pop();
         // What a report on it says.
         let name = self.name_of(members[by].0).to_owned();
         let by_value = self.c.arena.span_of(members[by].1);
@@ -789,7 +778,7 @@ impl Lowerer<'_> {
         let mut out = Vec::new();
         for (i, &g) in group.iter().enumerate() {
             let value = self.c.arena.span_of(members[g].1);
-            let (params, _) = lambda(self, g);
+            let (params, _) = self.loop_member(members, g);
             let depth = self.locals.len();
             let records = self.cp.records.len();
             self.locals.extend_from_slice(&params);
@@ -800,6 +789,15 @@ impl Lowerer<'_> {
                 Some(p) if g == by || !names_own => self.bound(p),
                 _ => (Sx::Bool(false), Sx::quote(Sx::List(Vec::new()))),
             };
+            // The iterations, the group's calls of its own counted, lowered
+            // with this entry's records in scope: a bound within that names
+            // one of their sizes reads this activation's. Within the entry,
+            // after its records, if they read one; else made once, outside.
+            self.cp.groups.push(Group { members: iters.clone(), counter: counter.clone(), depth: self.locals.len() });
+            let defs = self.iterations(members, group, &iters, &counter);
+            self.cp.groups.pop();
+            let vars: Vec<Sx> = self.cp.records[records..].iter().map(|r| r.var.clone()).collect();
+            let within = defs.iter().any(|d| vars.iter().any(|v| mentions(d, v)));
             self.locals.truncate(depth);
             self.cp.records.truncate(records);
             let ps: Vec<Sx> = params.iter().map(|n| self.local(*n)).collect();
@@ -808,10 +806,46 @@ impl Lowerer<'_> {
             let mut call = vec![iters[i].1.clone(), counter.clone()];
             call.extend(ps.iter().cloned());
             let run = Sx::call("let", [Sx::List(vec![Sx::List(vec![counter.clone(), activate])]), Sx::call("%cp-done", [counter.clone(), Sx::List(call)])]);
-            let entry = Sx::call("lambda", [Sx::List(ps), Sx::call("let*", [Sx::List(binds), run])]);
-            out.push((g, Sx::call("letrec*", [Sx::List(defs.clone()), entry])));
+            let code = if within {
+                let run = Sx::call("letrec*", [Sx::List(defs), run]);
+                Sx::call("lambda", [Sx::List(ps), Sx::call("let*", [Sx::List(binds), run])])
+            } else {
+                let entry = Sx::call("lambda", [Sx::List(ps), Sx::call("let*", [Sx::List(binds), run])]);
+                Sx::call("letrec*", [Sx::List(defs), entry])
+            };
+            out.push((g, code));
         }
         out
+    }
+
+    /// Member `g` of a loop: its parameters and body.
+    fn loop_member(&self, members: &[(Sym, ExpId)], g: usize) -> (Vec<Sym>, ExpId) {
+        match self.c.arena.exp_at(members[g].1).clone() {
+            Exp::Lambda { params, body } => (params.iter().map(|(n, _)| *n).collect(), body),
+            _ => unreachable!("a loop's members are lambdas"),
+        }
+    }
+
+    /// The iterations of loop `group` of `members`, named `iters`, each
+    /// taking the activation's counter first.
+    fn iterations(&mut self, members: &[(Sym, ExpId)], group: &[usize], iters: &[(Sym, Sx)], counter: &Sx) -> Vec<Sx> {
+        let mut defs = Vec::new();
+        for (i, &g) in group.iter().enumerate() {
+            let (params, body) = self.loop_member(members, g);
+            let mut ps = vec![counter.clone()];
+            ps.extend(params.iter().map(|n| self.local(*n)));
+            let b = self.body(&params, body);
+            // Each parameter as the iteration begins, kept if a record
+            // listens: a walk that ends at `nil` was of the whole level.
+            let lasts = Sx::sym("%cp.lasts");
+            let mut store = vec![Sx::sym("begin")];
+            store.extend(ps[1..].iter().enumerate().map(|(j, p)| prim("vector-set!", [lasts.clone(), Sx::int(j as i64), p.clone()])));
+            let kept = Sx::call("if", [lasts.clone(), Sx::List(store), Sx::Bool(false)]);
+            let listened = prim("vector-ref", [counter.clone(), Sx::int(8)]);
+            let b = Sx::call("begin", [Sx::call("let", [Sx::List(vec![Sx::List(vec![lasts, listened])]), kept]), b]);
+            defs.push(Sx::List(vec![iters[i].1.clone(), Sx::call("lambda", [Sx::List(ps), b])]));
+        }
+        defs
     }
 
     /// A call, where check mode changes it: an iteration of a loop being
@@ -875,4 +909,13 @@ fn tick(counter: &Sx) -> Sx {
 fn prim<const N: usize>(op: &str, args: [Sx; N]) -> Sx {
     let note = Sx::List(vec![Sx::sym("%fx-note"), Sx::call("integrable", [Sx::sym(op)]), Sx::call("basis", [Sx::sym("checked")])]);
     Sx::call("begin", [Sx::quote(note), Sx::call(op, args)])
+}
+
+/// Whether `x` holds `v`, a name made in lowering, anywhere.
+fn mentions(x: &Sx, v: &Sx) -> bool {
+    match x {
+        Sx::List(xs) | Sx::Vector(xs) => xs.iter().any(|y| mentions(y, v)),
+        Sx::Dotted(xs, d) => xs.iter().any(|y| mentions(y, v)) || mentions(d, v),
+        _ => x == v,
+    }
 }

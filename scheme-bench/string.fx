@@ -7,16 +7,28 @@
 ;;; The global string `s`, which the benchmark assigns, is a reference. The
 ;;; `do` loops are local `letrec` loops (their unused counters kept).
 ;;; `string-append` takes two strings, so appending five is four calls.
+;;; Its cost predictions are of the benchmark's input, 500000: each `trial`
+;;; grows the string past it at most once, to 524277 at most, a copy of each
+;;; half after.
 
 (define s (ref string @heap) (new "abcdef"))
 
 (define* grow (subr (maxeff (read @heap) (write @heap)) () string)
   (lambda ()
     (begin
-      (set s (string-append "123" (string-append (get s) (string-append "456" (string-append (get s) "789")))))
       (set s (string-append
-              (substring (get s) (quotient (string-length (get s)) 2) (string-length (get s)))
-              (substring (get s) 0 (+ 1 (quotient (string-length (get s)) 2)))))
+              "123"
+              (string-append
+               (get s)
+               (string-append "456" (string-append (get s) "789" #:at-most 524288)
+                              #:at-most 524288)
+               #:at-most 524288)
+              #:at-most 524288))
+      (set s (string-append
+              (substring (get s) (quotient (string-length (get s)) 2) (string-length (get s))
+                         #:at-most 262144)
+              (substring (get s) 0 (+ 1 (quotient (string-length (get s)) 2)) #:at-most 262144)
+              #:at-most 524288))
       (get s))))
 
 (define* trial (subr (maxeff (read @heap) (write @heap) spin) (int) int)

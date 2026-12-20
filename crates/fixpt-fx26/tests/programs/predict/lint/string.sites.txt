@@ -1,7 +1,7 @@
-scheme-bench/string.fx:16:14: no cost prediction: call of `string-append`, which walks a collection
-scheme-bench/string.fx:16:35: no cost prediction: call of `string-append`, which walks a collection
-scheme-bench/string.fx:16:58: no cost prediction: call of `string-append`, which walks a collection
-scheme-bench/string.fx:16:79: no cost prediction: call of `string-append`, which walks a collection
-scheme-bench/string.fx:17:14: no cost prediction: call of `string-append`, which walks a collection
-scheme-bench/string.fx:18:15: no cost prediction: call of `substring`, which walks a collection
-scheme-bench/string.fx:19:15: no cost prediction: call of `substring`, which walks a collection
+scheme-bench/string.fx:19:14: no cost prediction: call of `string-append`, which walks a collection
+scheme-bench/string.fx:21:15: no cost prediction: call of `string-append`, which walks a collection
+scheme-bench/string.fx:23:16: no cost prediction: call of `string-append`, which walks a collection
+scheme-bench/string.fx:23:37: no cost prediction: call of `string-append`, which walks a collection
+scheme-bench/string.fx:27:14: no cost prediction: call of `string-append`, which walks a collection
+scheme-bench/string.fx:28:15: no cost prediction: call of `substring`, which walks a collection
+scheme-bench/string.fx:30:15: no cost prediction: call of `substring`, which walks a collection

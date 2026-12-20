@@ -4634,3 +4634,27 @@ checks it. `fixpt check` now passes on `dedup.fx`, `check-cases.fx` and
 `lint-cases.fx`, both checkers agreeing; the three, and bounds refused,
 are compared in `tests/checker.rs` (`cost_predictions_check_alike`).
 Choices 302-305.
+
+## 2026-12-20: cost predictions, the corpus annotated and run in check mode (§366)
+
+The five corpus programs of the note's §6 (`primes.fx`, `nqueens.fx`,
+`deriv.fx`, `string.fx`, `bench/lists.fx`) state a prediction at every
+site the lint lists: `--cost-predictions strict` passes on each, both
+checkers agreeing, and their lint goldens list nothing missing. In check
+mode on `rs-scheme-vm`, on their own inputs (one iteration each), none
+reports anything: primes at 1000, string at 500000, deriv, lists, and
+13 queens. On larger inputs they report at the site: primes at 5000
+blames `sieve` for `remove-multiples`' list, and string at 4000000 blames
+`grow` for each copy. Three faults of check mode found on the way,
+fixed, and kept in `check-cases.fx`:
+
+- A walking call's cost was its longest argument; `string-append` and
+  `append` walk each argument they walk whole, so it is their sum (a
+  literal measured nothing beside a longer string).
+- A loop nested in another, its bound naming a size of its own entry,
+  read a record not bound where its iterations were built
+  (`CLAUDE_CHOICES.md` 307).
+- A size with no record there now leaves the comparison undecided
+  rather than naming an unbound variable (308).
+
+Choices 306-308.

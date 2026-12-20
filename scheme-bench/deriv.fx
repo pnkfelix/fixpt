@@ -22,7 +22,7 @@
 ;;; Returns the wrong answer for quotients.
 ;;; Fortunately these aren't used in the benchmark.
 
-(define* sym (subr pure (string) datum) (lambda (s) (string->symbol s)))
+(define* sym (subr pure ((string #:at-most 1)) datum) (lambda (s) (string->symbol s)))
 (define* is? (subr pure (datum symbol) bool)
   (lambda (a s) (and (symbol? a) (symbol=? a s))))
 (define* list2 (subr pure (datum datum) datum)

@@ -1,3 +1,0 @@
-crates/fixpt-fx26/tests/programs/bench/lists.fx:2:51: no cost prediction: parameter `acc` of `iota`, the list (listof int @l)
-crates/fixpt-fx26/tests/programs/bench/lists.fx:4:10: no cost prediction: loop `add-up`, over its parameter `xs`
-crates/fixpt-fx26/tests/programs/bench/lists.fx:4:48: no cost prediction: parameter `xs` of `add-up`, the list (listof int @l)

@@ -12501,10 +12501,6 @@ them:
 
 Step 3's lint and strict modes are done too (`DONE.md` §366). Left of it:
 
-- The five corpus programs annotated until `--cost-predictions strict`
-  passes (`CLAUDE_CHOICES.md` 286), now that the front end written in
-  FX-26 takes predictions; their sites are golden in
-  `tests/programs/predict/lint/`.
 - The flag at the REPL, and on the modules a program loads (281).
 
 Step 4's check mode runs on `rs-scheme-vm`, with the demo's cases A to D,
@@ -12514,6 +12510,12 @@ a level followed into callees by walk summaries (Q6) among them
 - A level followed through a loop's iterations into a callee: a loop
   passes on none of the records it was handed (`CLAUDE_CHOICES.md`
   299).
+- A record fed through a tail: a parameter's `(cdr l)` handed to a
+  walker (the loop itself, or a callee) feeds nothing, so a list walked
+  only by its tails is never measured, and a bound naming its size stays
+  undecided. `primes.fx`'s `sieve` and `nqueens.fx`'s `my-try` state
+  numbers for that reason (`CLAUDE_CHOICES.md` 306). To propose to the
+  user before building.
 - Inner levels counted: each has a record, never measured, so a
   prediction on one is not yet compared.
 - Check mode's cost: 3 times plain on a long scan, 10 times on many

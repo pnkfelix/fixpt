@@ -1,1 +1,0 @@
-scheme-bench/deriv.fx:25:26: no cost prediction: parameter `s` of `sym`, the string string

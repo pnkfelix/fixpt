@@ -16,9 +16,14 @@
         nil
         (cons m (interval-list (+ 1 m) n)))))
 
-(define* sieve (subr (maxeff (read @heap) (alloc @heap) spin) (ints) ints)
+;; Its predictions are of the input's size, 1000, and not of `l`'s, which
+;; check mode does not know: nothing walks `l` itself, only its tail.
+(define* sieve (subr (maxeff (read @heap) (alloc @heap) spin) ((ints #:at-most 1000)) ints)
+  #:at-most 1000
   (lambda (l)
-    (letrec ((remove-multiples (subr (maxeff (read @heap) (alloc @heap) spin) (int ints) ints)
+    (letrec ((remove-multiples (subr (maxeff (read @heap) (alloc @heap) spin)
+                                     (int (ints #:of-size rest #:at-most 1000)) ints)
+               #:at-most rest
                (lambda (n l)
                  (if (null? l)
                      nil
@@ -41,6 +46,6 @@
 (define input1 int 1000)
 (define iterations int 10000)
 
-(define* run (subr (maxeff (read @heap) (alloc @heap) spin) (int ints) ints)
+(define* run (subr (maxeff (read @heap) (alloc @heap) spin) (int (ints #:at-most 1000)) ints)
   (lambda (i result) (if (= i 0) result (run (- i 1) (primes<= input1)))))
 (run iterations nil)

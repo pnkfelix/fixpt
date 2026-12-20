@@ -68,6 +68,22 @@
                  (lambda (i) (if (<= i 0) m (begin (mapping-set! m i i) (fill (- i 1)))))))
         (fill k)))))
 
+;; `string-append` walks each of its arguments whole, a literal too: its
+;; cost is their sum, 80 here, where each alone is 40.
+(define joined
+  (subr pure ((s : string)) string)
+  (lambda (s) (string-append s "0123456789012345678901234567890123456789" #:at-most 16)))
+
+;; A loop within a loop, its bound a library procedure of its own size: the
+;; inner loop's records are made at each of its activations.
+(define* tails (subr (maxeff spin) ((listof int acyclic #:at-most 1000)) int)
+  #:at-most 1000
+  (lambda (l)
+    (letrec ((count (subr (maxeff spin) ((listof int acyclic #:of-size m #:at-most 1000) int) int)
+               #:at-most (arithmetic-shift m -2)
+               (lambda (l i) (if (null? l) i (count (cdr l) (+ i 1))))))
+      (if (null? l) 0 (+ (count l 0) (tails (cdr l)))))))
+
 (define upto
   (subr pure ((k : int)) (listof int acyclic))
   (lambda (k)
@@ -85,3 +101,5 @@
 (starts? (upto 40) (cons 1 (cons 2 nil)))
 (starts? (upto 40) (upto 40))
 (entries (filled 20))
+(string-length (joined "0123456789012345678901234567890123456789"))
+(tails (upto 40))

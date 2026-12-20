@@ -10,7 +10,7 @@ use fixpt_read::FileId;
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 /// The programs, from the repository's root: the five corpus programs of
-/// the note's §6, not yet annotated, and the tests of this one.
+/// the note's §6, annotated (nothing missing), and the tests of this one.
 const PROGRAMS: &[&str] = &[
     "scheme-bench/primes.fx",
     "scheme-bench/nqueens.fx",

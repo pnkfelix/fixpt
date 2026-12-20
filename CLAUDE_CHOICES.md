@@ -1838,3 +1838,22 @@ start, so each is taken as the note recommends, to be overridden at will:
     instances, and a first version that loaded `parser.fx` itself
     aborted to another instance's prompt tag, so its refusals escaped
     the parse.
+306. **A corpus bound is a number where check mode cannot know a size**:
+    `sieve`'s and `my-try`'s lists are only ever walked by their tails
+    (`(cdr l)` handed to the loop itself, or a walk not of the parameter
+    alone), so a bound naming their size would stay undecided on every
+    run. They state the benchmark's input instead (1000 for primes, 13
+    queens and the 21144459 calls of the search, with room), which check
+    mode compares; the note's §6 sketch, `#:at-most n` on `sieve`, would
+    never have been compared.
+307. **A loop whose iterations' bounds name the entry's sizes builds its
+    iterations inside the entry**, at each activation, with the entry's
+    records in scope: a nested loop's bound in terms of the size of the
+    loop it is called from (`primes.fx`'s `remove-multiples`) read a
+    record that was not bound there. A loop whose iterations read none
+    keeps the shape built once, outside the entry.
+308. **A size in scope with no record where a bound reads it is
+    `%cp-never`**, a level record never measured, so the comparison stays
+    undecided and is counted as such, rather than the lowering naming a
+    variable that is not bound: a size of another member of the loop's
+    group, read from an iteration, is one.

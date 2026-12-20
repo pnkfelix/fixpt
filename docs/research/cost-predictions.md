@@ -785,6 +785,16 @@ nothing under `--check-cost-predictions` on its own input:
 Then running it on `(primes<= 100000)` reports the caller of `sieve`,
 which is the change in input the program was never written for.
 
+As built (`CLAUDE_CHOICES.md` 306-308): all five are annotated, pass
+strict, and report nothing in check mode on their own inputs. `sieve`
+and `nqueens.fx`'s `my-try` state numbers (1000; 13 queens, and the
+search's 21144459 calls) rather than sizes, since their lists are only
+walked by their tails, which check mode does not feed. `primes.fx` at
+5000 reports the caller of `sieve` for `remove-multiples`' list, as
+sketched; `string.fx` at 4000000 reports each copy, blaming `grow`. A
+walking call's cost is the sum of what it walks of its arguments, each
+walked whole one after another.
+
 ## 7. Steps, once this note is agreed
 
 Each step is tested before the next begins. The front end comes first,

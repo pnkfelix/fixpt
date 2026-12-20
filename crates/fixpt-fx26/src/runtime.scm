@@ -139,6 +139,9 @@
     ((mapping) (%fx26-eqtable-count v))
     (else #f)))
 (define (%cp-size r) (if (vector-ref r 6) (vector-ref r 4) (vector-ref r 5)))
+;; A level record never known: a size a bound names where no record of it is
+;; made (`lower_cost`'s `cp_size`), whose comparison stays undecided.
+(define %cp-never (vector #f #f '() 1 0 0 #f #f #f #f))
 (define (%cp-all-known? rs) (or (null? rs) (and (vector-ref (car rs) 6) (%cp-all-known? (cdr rs)))))
 ;; A bound: a thunk, or a constant's `(p . threshold)` worked out in lowering.
 (define (%cp-bound thunk k) (if (pair? thunk) thunk (let ((p (thunk))) (cons p (%cp-threshold p k)))))
