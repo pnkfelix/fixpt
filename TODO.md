@@ -12507,17 +12507,13 @@ Step 4's check mode runs on `rs-scheme-vm`, with the demo's cases A to D,
 a level followed into callees by walk summaries (Q6) among them
 (`DONE.md` §366). Left of it:
 
-- A level followed through a loop's iterations into a callee: a loop
-  passes on none of the records it was handed (`CLAUDE_CHOICES.md`
-  299).
-- Records handed into a loop at a position its iterations do not step:
-  its first iteration could pass them on, as it passes its own
-  (`CLAUDE_CHOICES.md` 310), but the loop's walk summary names only the
-  stepped positions, which its counter counts against; a summary of
-  positions it measures, apart from those it counts, would carry them.
-- A position every iteration passes unchanged: each iteration's value is
-  the entry's, so the entry's records could hold in every iteration, not
-  only the first.
+- A level followed through a loop's later iterations at a position it
+  steps: each holds a tail of the entry's list, but how far along is the
+  frame's depth, not the activation's count (a tree recursion has many
+  frames at one depth), so no offset is known (`CLAUDE_CHOICES.md` 312).
+- A loop's measured positions miss a walk by a sibling procedure of the
+  same `letrec` whose summary is worked out after the loop's (loops are
+  summarized first): a walk missed, never a wrong report.
 - Inner levels counted: each has a record, never measured, so a
   prediction on one is not yet compared.
 - Check mode's cost: 3 times plain on a long scan, 10 times on many

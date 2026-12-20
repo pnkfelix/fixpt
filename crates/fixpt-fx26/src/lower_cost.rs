@@ -44,9 +44,11 @@
 //!   the entry's records are theirs there (`First`): a loop that does not
 //!   step a list can still measure it, by handing it to a walk then.
 //!
-//! Not yet: inner levels counted; a loop's iterations passing a level on
-//! past the first; records handed into a loop at a position it does not
-//! step; and a loop's bound in terms of another member's sizes when it is
+//!   At a position every iteration passes unchanged they are the entry's
+//!   in every iteration, and records its caller handed it hold there too.
+//!
+//! Not yet: inner levels counted; a stepped position's later iterations
+//! passing a level on; and a loop's bound in terms of another member's sizes when it is
 //! entered by that member.
 
 use fixpt_read::{Span, Sym};
@@ -87,17 +89,29 @@ pub(crate) struct CpState {
     firsts: Vec<First>,
 }
 
-/// The iteration of a loop's entry member, lowered within that entry: in
-/// the first iteration, flagged by `flag` (the count is 0 only there, each
-/// later one entered after a tick), its parameters are the entry's, and
-/// the entry's records are theirs.
+/// An iteration of a loop, lowered within an entry, whose parameters at
+/// some positions are the entry's: at a position every iteration passes
+/// unchanged, always; at any other, in the first iteration, flagged by
+/// `flag` (the count is 0 only there, each later one entered after a
+/// tick), and then only in the entry member's own. There the entry's
+/// records are theirs.
 struct First {
     flag: Sx,
     /// Where in `locals` the iteration's parameters are bound.
     at: usize,
     params: Vec<Sym>,
-    /// The entry's outer records: parameter and record.
-    recs: Vec<(Sym, Sx)>,
+    /// By position, the entry's records there, and whether only in the
+    /// first iteration.
+    recs: Vec<(usize, Src, bool)>,
+}
+
+/// Where an entry's records at a position are.
+#[derive(Clone)]
+enum Src {
+    /// One the entry made, its parameter's outer level.
+    Own(Sx),
+    /// Those the caller handed it, in `%cp-handed`'s list.
+    Handed(Sx),
 }
 
 impl CpState {
@@ -319,27 +333,20 @@ impl Lowerer<'_> {
                 continue;
             }
             group.iter().for_each(|&g| looping[g] = true);
+            // The positions it counts, and those a body hands to a walker,
+            // which an iteration measures for the entry's records where its
+            // value is the entry's (`First`).
+            let mut walks = self.loop_positions(members, group, |c| TAKING_APART.contains(&c));
+            let skip: Vec<Sym> = group.iter().map(|&g| names[g]).collect();
             let arity = lambdas.iter().map(|(ps, _)| ps.len()).min().unwrap_or(0);
-            let mut stepped: Vec<usize> = (0..arity).collect();
-            for (params, body) in &lambdas {
-                stepped.retain(|&j| !self.rebinds(*body, params[j]));
-                for x in crate::ids::subtrees(self.c, &[*body]) {
-                    let Exp::App { fun, args } = self.c.arena.exp_at(x) else { continue };
-                    let Exp::Var(s) = self.c.arena.exp_at(*fun) else { continue };
-                    if !group.iter().any(|&g| names[g] == *s) {
-                        continue;
-                    }
-                    stepped.retain(|&j| {
-                        args.get(j).is_some_and(|a| {
-                            TAKING_APART.contains(&self.operation(*a).unwrap_or(""))
-                                && matches!(self.c.arena.exp_at(*a), Exp::App { args: inner, .. }
-                                    if inner.first().is_some_and(|i| matches!(self.c.arena.exp_at(*i), Exp::Var(v) if *v == params[j])))
-                        })
-                    });
+            for j in 0..arity {
+                if !walks.contains(&j) && lambdas.iter().any(|(ps, b)| !self.rebinds(*b, ps[j]) && self.passes_to_walker(*b, ps[j], &names, members, &skip)) {
+                    walks.push(j);
                 }
             }
+            walks.sort();
             for &g in group {
-                self.set_walks(self.c.arena.span_of(members[g].1), stepped.clone());
+                self.set_walks(self.c.arena.span_of(members[g].1), walks.clone());
             }
         }
         // The others, to a fixed point: a member's callees among them first.
@@ -355,7 +362,7 @@ impl Lowerer<'_> {
                     if walks.contains(&j) || self.rebinds(body, *p) {
                         continue;
                     }
-                    if self.passes_to_walker(body, *p, &names, members) {
+                    if self.passes_to_walker(body, *p, &names, members, &[]) {
                         walks.push(j);
                     }
                 }
@@ -371,10 +378,42 @@ impl Lowerer<'_> {
         }
     }
 
+    /// The positions of loop `group` of `members` at which every call of a
+    /// member from the group's bodies passes the caller's parameter there,
+    /// taken apart by an operation `by` accepts (`TAKING_APART`: the
+    /// positions it steps), or, if `by` accepts `""`, itself (those it
+    /// passes unchanged); a position a body binds again is neither.
+    fn loop_positions(&self, members: &[(Sym, ExpId)], group: &[usize], by: impl Fn(&str) -> bool) -> Vec<usize> {
+        let lambdas: Vec<(Vec<Sym>, ExpId)> = group.iter().filter_map(|&g| self.lambda_of(members[g].1)).collect();
+        let arity = lambdas.iter().map(|(ps, _)| ps.len()).min().unwrap_or(0);
+        let mut at: Vec<usize> = (0..arity).collect();
+        for (params, body) in &lambdas {
+            at.retain(|&j| !self.rebinds(*body, params[j]));
+            for x in crate::ids::subtrees(self.c, &[*body]) {
+                let Exp::App { fun, args } = self.c.arena.exp_at(x) else { continue };
+                let Exp::Var(s) = self.c.arena.exp_at(*fun) else { continue };
+                if !group.iter().any(|&g| members[g].0 == *s) {
+                    continue;
+                }
+                at.retain(|&j| {
+                    args.get(j).is_some_and(|a| match self.c.arena.exp_at(*a) {
+                        Exp::Var(v) => by("") && *v == params[j],
+                        Exp::App { args: inner, .. } => {
+                            self.operation(*a).is_some_and(|op| !op.is_empty() && by(op)) && inner.first().is_some_and(|i| matches!(self.c.arena.exp_at(*i), Exp::Var(v) if *v == params[j]))
+                        }
+                        _ => false,
+                    })
+                });
+            }
+        }
+        at
+    }
+
     /// Whether `body` gives `p` to a walking operation, or passes it at a
     /// position its callee walks: a member among `names`, or a procedure
-    /// in scope not bound again within `body`.
-    fn passes_to_walker(&self, body: ExpId, p: Sym, names: &[Sym], members: &[(Sym, ExpId)]) -> bool {
+    /// in scope not bound again within `body`; a call of one of `skip`, an
+    /// iteration of the loop `body` is in, measures nothing.
+    fn passes_to_walker(&self, body: ExpId, p: Sym, names: &[Sym], members: &[(Sym, ExpId)], skip: &[Sym]) -> bool {
         crate::ids::subtrees(self.c, &[body]).into_iter().any(|x| {
             let Exp::App { fun, args } = self.c.arena.exp_at(x) else { return false };
             let at: Vec<usize> = args.iter().enumerate().filter(|(_, a)| self.tail_of(**a).is_some_and(|(v, _)| v == p)).map(|(i, _)| i).collect();
@@ -385,6 +424,9 @@ impl Lowerer<'_> {
                 return true;
             }
             let Exp::Var(f) = self.c.arena.exp_at(*fun) else { return false };
+            if skip.contains(f) {
+                return false;
+            }
             let value = match names.iter().position(|n| n == f) {
                 Some(m) => Some(self.c.arena.span_of(members[m].1)),
                 None => match self.bound_within(body, *f) {
@@ -435,10 +477,17 @@ impl Lowerer<'_> {
         }
         // The entry's, in its loop's first iteration.
         let mut firsts = Vec::new();
-        for f in self.cp.firsts.iter().filter(|f| f.params.contains(&v) && !self.rebound(v, f.at + f.params.len())) {
-            let rs: Vec<Sx> = f.recs.iter().filter(|(q, _)| *q == v).map(|(_, r)| entry(r)).collect();
-            if !rs.is_empty() {
-                firsts.push(Sx::call("if", [f.flag.clone(), Sx::call("list", rs), Sx::quote(Sx::List(Vec::new()))]));
+        for f in self.cp.firsts.iter() {
+            let Some(j) = f.params.iter().position(|p| *p == v) else { continue };
+            if self.rebound(v, f.at + f.params.len()) {
+                continue;
+            }
+            for (_, src, flagged) in f.recs.iter().filter(|(q, _, _)| *q == j) {
+                let rs = match src {
+                    Src::Own(r) => Sx::call("list", [entry(r)]),
+                    Src::Handed(h) => Sx::call("%cp-pass", [h.clone(), Sx::int(j as i64), Sx::int(i as i64)]),
+                };
+                firsts.push(if *flagged { Sx::call("if", [f.flag.clone(), rs, Sx::quote(Sx::List(Vec::new()))]) } else { rs });
             }
         }
         let mut handed: Vec<Sx> = self
@@ -823,9 +872,13 @@ impl Lowerer<'_> {
         let blame = format!("`{blamed}`: the loop runs past the bound it states{}", if sized { " in terms of its inputs" } else { "" });
         let info = Sx::quote(Sx::List(vec![Sx::Str(self.place(form)), Sx::Str(what), Sx::Str(written), Sx::Str(blame), Sx::sym(format!("%cp:{}:{}", form.file.0, form.start))]));
         let own_names: Vec<Sym> = self.param_predictions(by_value).iter().filter_map(|q| q.of_size).collect();
-        // The positions it walks: records are fed there only.
-        let walks = self.walks_of(by_value);
-        let positions = Sx::quote(Sx::List(walks.iter().map(|w| Sx::int(*w as i64)).collect()));
+        // The positions it counts: its counter counts records there. Those
+        // it measures besides, by handing on a parameter that is the
+        // entry's, are handed to the entry (`%cp-handed`) and read there.
+        let stepped = self.loop_positions(members, group, |c| TAKING_APART.contains(&c));
+        let unchanged = self.loop_positions(members, group, |c| c.is_empty());
+        let measured: Vec<usize> = self.walks_of(by_value).into_iter().filter(|w| !stepped.contains(w)).collect();
+        let positions = Sx::quote(Sx::List(stepped.iter().map(|w| Sx::int(*w as i64)).collect()));
         // Each member's entry.
         let mut out = Vec::new();
         for (i, &g) in group.iter().enumerate() {
@@ -834,7 +887,14 @@ impl Lowerer<'_> {
             let depth = self.locals.len();
             let records = self.cp.records.len();
             self.locals.extend_from_slice(&params);
-            let (binds, outer) = self.make_records(value, &params);
+            let (mut binds, outer) = self.make_records(value, &params);
+            let mut recs: Vec<(usize, Src, bool)> = outer.iter().map(|(j, r)| (*j, Src::Own(r.clone()), !unchanged.contains(j))).collect();
+            if !measured.is_empty() {
+                let h = self.fresh("h");
+                let at = Sx::quote(Sx::List(measured.iter().map(|w| Sx::int(*w as i64)).collect()));
+                binds.insert(0, Sx::List(vec![h.clone(), Sx::call("%cp-handed", [self.id(value, ""), at])]));
+                recs.extend(measured.iter().map(|j| (*j, Src::Handed(h.clone()), !unchanged.contains(j))));
+            }
             // The bound, where its names are in scope here.
             let names_own = p.and_then(|p| p.exp).is_some_and(|e| crate::ids::subtrees(self.c, &[e]).iter().any(|x| matches!(self.c.arena.exp_at(*x), Exp::Var(s) if own_names.contains(s))));
             let (thunk, names) = match p {
@@ -846,15 +906,18 @@ impl Lowerer<'_> {
             // one of their sizes reads this activation's. Within the entry,
             // after its records, if they read one; else made once, outside.
             self.cp.groups.push(Group { members: iters.clone(), counter: counter.clone(), depth: self.locals.len() });
-            let recs: Vec<(Sym, Sx)> = self.cp.records[records..].iter().filter(|r| r.outer).map(|r| (r.param, r.var.clone())).collect();
             let defs = self.iterations(members, group, &iters, &counter, (g, recs));
             self.cp.groups.pop();
-            let vars: Vec<Sx> = self.cp.records[records..].iter().map(|r| r.var.clone()).collect();
+            let mut vars: Vec<Sx> = self.cp.records[records..].iter().map(|r| r.var.clone()).collect();
+            vars.extend(binds.iter().filter_map(|b| match b {
+                Sx::List(xs) => xs.first().cloned(),
+                _ => None,
+            }));
             let within = defs.iter().any(|d| vars.iter().any(|v| mentions(d, v)));
             self.locals.truncate(depth);
             self.cp.records.truncate(records);
             let ps: Vec<Sx> = params.iter().map(|n| self.local(*n)).collect();
-            let own = Sx::call("list", outer.into_iter().filter(|(j, _)| walks.contains(j)).map(|(j, r)| Sx::call("cons", [Sx::int(j as i64), Sx::call("cons", [Sx::int(0), r])])).collect::<Vec<_>>());
+            let own = Sx::call("list", outer.into_iter().filter(|(j, _)| stepped.contains(j)).map(|(j, r)| Sx::call("cons", [Sx::int(j as i64), Sx::call("cons", [Sx::int(0), r])])).collect::<Vec<_>>());
             let activate = Sx::call("%cp-activate", [info.clone(), thunk, names, Sx::int(k as i64), self.id(value, ""), own, positions.clone(), Sx::call("list", ps.clone())]);
             let mut call = vec![iters[i].1.clone(), counter.clone()];
             call.extend(ps.iter().cloned());
@@ -881,16 +944,19 @@ impl Lowerer<'_> {
 
     /// The iterations of loop `group` of `members`, named `iters`, each
     /// taking the activation's counter first; within the entry of member
-    /// `entry.0`, whose outer records are `entry.1` (`First`).
-    fn iterations(&mut self, members: &[(Sym, ExpId)], group: &[usize], iters: &[(Sym, Sx)], counter: &Sx, entry: (usize, Vec<(Sym, Sx)>)) -> Vec<Sx> {
+    /// `entry.0`, whose records by position are `entry.1` (`First`).
+    fn iterations(&mut self, members: &[(Sym, ExpId)], group: &[usize], iters: &[(Sym, Sx)], counter: &Sx, entry: (usize, Vec<(usize, Src, bool)>)) -> Vec<Sx> {
         let mut defs = Vec::new();
         for (i, &g) in group.iter().enumerate() {
             let (params, body) = self.loop_member(members, g);
             let mut ps = vec![counter.clone()];
             ps.extend(params.iter().map(|n| self.local(*n)));
-            let first = (g == entry.0 && !entry.1.is_empty()).then(|| self.fresh("first"));
+            // The entry member's own iteration may be the first; any other is
+            // entered after a tick.
+            let recs: Vec<(usize, Src, bool)> = entry.1.iter().filter(|(_, _, flagged)| g == entry.0 || !flagged).cloned().collect();
+            let first = (!recs.is_empty()).then(|| self.fresh("first"));
             if let Some(flag) = &first {
-                self.cp.firsts.push(First { flag: flag.clone(), at: self.locals.len(), params: params.clone(), recs: entry.1.clone() });
+                self.cp.firsts.push(First { flag: flag.clone(), at: self.locals.len(), params: params.clone(), recs });
             }
             let mut b = self.body(&params, body);
             if let Some(flag) = first {

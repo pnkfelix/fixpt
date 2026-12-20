@@ -97,6 +97,27 @@
   #:at-most (arithmetic-shift t -3)
   (lambda (l) (if (null? l) 0 (+ (list-length (cdr l)) (thin (reverse (cdr l)))))))
 
+;; A loop handed a list it passes on unchanged: each iteration's is the
+;; entry's, so a walk of it in any iteration, here the last, measures it
+;; for the records it was handed.
+(define rescan
+  (subr pure ((xs : (listof int acyclic #:at-most 4))) int)
+  (lambda (xs)
+    (letrec ((go (subr pure ((listof int acyclic) int) int)
+               #:at-most 1000
+               (lambda (l i) (if (>= i 3) (list-length l) (go l (+ i 1))))))
+      (go xs 0))))
+
+;; A loop handed a list it neither steps nor passes on: its first
+;; iteration's is the entry's, measured there for the records it was handed.
+(define first-pass
+  (subr (maxeff spin) ((xs : (listof int acyclic #:at-most 4))) int)
+  (lambda (xs)
+    (letrec ((go (subr (maxeff spin) ((listof int acyclic)) int)
+               #:at-most 1000
+               (lambda (l) (if (null? l) 0 (+ (list-length l) (go (reverse (cdr l))))))))
+      (go xs))))
+
 (define upto
   (subr pure ((k : int)) (listof int acyclic))
   (lambda (k)
@@ -118,3 +139,5 @@
 (tails (upto 40))
 (how-many-more (upto 40))
 (thin (upto 40))
+(rescan (upto 40))
+(first-pass (upto 40))

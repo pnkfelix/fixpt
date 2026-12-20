@@ -1879,3 +1879,13 @@ start, so each is taken as the note recommends, to be overridden at will:
     records walked it whole, at a cost the program never pays and with a
     "counted by" naming the wrong call. Found once 310 made `sieve`'s
     records reach its `null?`.
+312. **A loop's iterations pass on the entry's records where their values
+    are the entry's** (the user's "Keep going on 366", 2026-12-20; lifts
+    299 in part): at a position every iteration passes unchanged, in every
+    iteration; at any other, in the entry member's first iteration (310).
+    The records are the entry's own and those its caller handed it. A
+    loop's walk summary now names the positions it measures, those it
+    steps and those a body hands to a walker, and it counts only those it
+    steps (`loop_positions`); the others are read at the entry with
+    `%cp-handed`. A stepped position's later iterations pass nothing on:
+    their value's offset is the frame's depth, which the count is not.

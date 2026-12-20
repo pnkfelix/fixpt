@@ -4674,3 +4674,14 @@ breaks, with the size known. Primes at 5000 now also blames `primes<=`
 for `sieve`'s list. Only walking operations measure now: any standard
 operation did, so `(null? l)` walked `l`. Kept in `check-cases.fx`
 (`how-many-more`, `thin`). Choices 309-311.
+
+## 2026-12-20: cost predictions, records through a loop's iterations (§366)
+
+A loop's iterations pass on the records its entry has, its own and
+those its caller handed it, wherever an iteration's parameter is the
+entry's: at a position every iteration passes unchanged, in every
+iteration, and at any other in the first. So a loop that carries a list
+and walks it in some iteration, or walks it once at the start, measures
+it for its caller (`check-cases.fx`: `rescan`, `first-pass`); a loop
+whose later iterations get longer lists measures only the first. The
+corpus reports as before. Choice 312.
