@@ -129,20 +129,22 @@
 (define (%cp-call-mark id)
   (let ((m (continuation-mark-set-first #f %cp-key #f)))
     (if (and m (eq? (vector-ref m 0) id)) m #f)))
-(define (%cp-length v)
-  (cond ((vector? v) (vector-length v))
-        ((string? v) (string-length v))
-        ((bytevector? v) (bytevector-length v))
-        ;; An array (`%fx26-make-array`): only an array has a level here.
-        ((%bloblet? v) (%fx26-array-length v))
-        (else #f)))
+;; A value's size where that is O(1), by its level's kind, which its type
+;; says (`LevelKind`): an array's length, a string's, a mapping's count;
+;; #f for a list, or a kind not known.
+(define (%cp-length v kind)
+  (case kind
+    ((array) (%fx26-array-length v))
+    ((string) (cond ((string? v) (string-length v)) ((bytevector? v) (bytevector-length v)) (else #f)))
+    ((mapping) (%fx26-eqtable-count v))
+    (else #f)))
 (define (%cp-size r) (if (vector-ref r 6) (vector-ref r 4) (vector-ref r 5)))
 (define (%cp-all-known? rs) (or (null? rs) (and (vector-ref (car rs) 6) (%cp-all-known? (cdr rs)))))
 ;; A bound: a thunk, or a constant's `(p . threshold)` worked out in lowering.
 (define (%cp-bound thunk k) (if (pair? thunk) thunk (let ((p (thunk))) (cons p (%cp-threshold p k)))))
-(define (%cp-level info thunk names k id v)
+(define (%cp-level info thunk names k id v kind)
   (let* ((m (%cp-call-mark id))
-         (n (and v (%cp-length v)))
+         (n (and v (%cp-length v kind)))
          (r (vector info thunk names k (or n 0) (or n 0) (if n #t #f) #f #f (if m (vector-ref m 1) #f))))
     (%cp-settle-level r #f)
     r))
@@ -166,18 +168,27 @@
   (cond ((null? h) '())
         ((= (car (car h)) j) (cons (cons i (cdr (car h))) (%cp-pass (cdr h) j i)))
         (else (%cp-pass (cdr h) j i))))
-;; A walking operation's argument `v`, measured whole for records `rs`
-;; (`(position . record)`): its size, exact.
-(define (%cp-feed rs by v)
-  (let ((n (%cp-measure v)))
-    (for-each
-     (lambda (e)
-       (let ((r (cdr e)))
-         (if (> n (vector-ref r 5)) (vector-set! r 5 n))
-         (if (not (vector-ref r 6))
-             (begin (vector-set! r 4 n) (vector-set! r 6 #t) (%cp-settle-level r by)))
-         (if (vector-ref r 8) (%cp-note-most! (vector-ref r 0) (%cp-size r)))))
-     rs)))
+;; A walking operation's count `n` of an argument, for records `rs`
+;; (`(position . record)`): the size, if `whole`, else a least size.
+(define (%cp-feed rs by n whole)
+  (for-each
+   (lambda (e)
+     (let ((r (cdr e)))
+       (if (> n (vector-ref r 5)) (vector-set! r 5 n))
+       (if (and whole (not (vector-ref r 6)))
+           (begin (vector-set! r 4 n) (vector-set! r 6 #t)))
+       (%cp-settle-level r by)
+       (if (vector-ref r 8) (%cp-note-most! (vector-ref r 0) (%cp-size r)))))
+   rs))
+;; How far `equal?` compared lists `a` and `b`: `#(n a-whole b-whole)`, `n`
+;; the places equal and the first unequal, if any; each whole if it ended
+;; there. A walk as far as `equal?`'s own, so no more cost than it.
+(define (%cp-equal-steps a b)
+  (let loop ((a a) (b b) (n 0))
+    (cond ((and (pair? a) (pair? b))
+           (if (%fx26-equal? (car a) (car b)) (loop (cdr a) (cdr b) (+ n 1)) (vector (+ n 1) #f #f)))
+          ((or (pair? a) (pair? b)) (vector n (not (pair? a)) (not (pair? b))))
+          (else (vector n #t #t)))))
 (define (%cp-activate info thunk names k id own ps args)
   (let* ((m (%cp-call-mark id))
          (given (if m (%cp-at-positions (vector-ref m 2) ps) '()))
@@ -188,17 +199,17 @@
     (if (and thunk (%cp-all-known? names)) (vector-set! c 5 (%cp-bound thunk k)))
     (%cp-next! c)
     c))
-;; A walking call's arguments, measured: lists by their pairs, arrays and
-;; strings by their length; its cost, the longest.
-(define (%cp-measure v)
-  (cond ((pair? v) (let loop ((v v) (n 0)) (if (pair? v) (loop (cdr v) (+ n 1)) n)))
-        ((%cp-length v))
-        (else 0)))
-(define (%cp-walk info thunk names k args)
+;; A walking call's argument, of kind `kind`, measured whole: a list by its
+;; pairs, the others by their length or count.
+(define (%cp-measure v kind)
+  (if (eq? kind 'list)
+      (let loop ((v v) (n 0)) (if (pair? v) (loop (cdr v) (+ n 1)) n))
+      (or (%cp-length v kind) 0)))
+;; A walking call's cost `n`, against its bound.
+(define (%cp-walk info thunk names k n exact)
   (if (and thunk (%cp-all-known? names))
-      (let ((t (%cp-bound thunk k))
-            (n (let loop ((as args) (most 0)) (if (pair? as) (loop (cdr as) (max most (%cp-measure (car as)))) most))))
-        (if (>= n (cdr t)) (%cp-report-loop (vector info thunk names k) (car t) n #t)))))
+      (let ((t (%cp-bound thunk k)))
+        (if (>= n (cdr t)) (%cp-report-loop (vector info thunk names k) (car t) n exact)))))
 ;; The least threshold above the count, of the activation's and its records'.
 (define (%cp-next! c)
   (let ((n (vector-ref c 4)))

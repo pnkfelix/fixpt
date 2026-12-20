@@ -62,6 +62,22 @@ pub struct Prediction {
     pub checked: bool,
     /// `E`, parsed and checked, for check mode to lower (`lower_cost`).
     pub exp: Option<crate::ast::ExpId>,
+    /// On a parameter's type, the constructor it is written on, as kept
+    /// (its predictions and those within it taken out).
+    pub ctor: Option<Form>,
+    /// What the constructor's values are, found when `E` is checked: how
+    /// check mode measures a value of the level (`LevelKind`).
+    pub kind: Option<LevelKind>,
+}
+
+/// What a parameter level's values are, by its type: how check mode reads
+/// a value's size, `None` where its type says none of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelKind {
+    List,
+    Array,
+    String,
+    Mapping,
 }
 
 /// A binding a prediction is written in: its name, its form, its type's
@@ -127,7 +143,7 @@ pub const COLLECTION_CONSTRUCTORS: &[&str] =
 /// The standard operations that walk a collection, whose calls take a
 /// prediction last (§2.3).
 pub const WALKING_OPERATIONS: &[&str] =
-    &["append", "reverse", "list-length", "length", "member", "memq", "assoc", "assq", "list->array", "array->list", "equal?", "mapping-for-each",
+    &["append", "reverse", "list-length", "length", "list->array", "array->list", "equal?", "mapping-for-each",
       "string-append", "substring", "string-copy", "string->list", "list->string"];
 
 const WHERE: &str =
@@ -169,8 +185,37 @@ impl Checker {
             let p = self.predictions.all[i].clone();
             let exp = self.check_prediction(&p)?;
             self.predictions.all[i].exp = exp;
+            self.predictions.all[i].kind = self.level_kind(&p);
         }
         Ok(())
+    }
+
+    /// What the values of `p`'s level are, by its constructor's type, an
+    /// alias seen through: `None` if it is on no parameter's type, or its
+    /// type is none of `LevelKind`'s, or does not parse here (a region of
+    /// a `poly` around it, say). A level of no kind is counted by its walks
+    /// alone.
+    fn level_kind(&mut self, p: &Prediction) -> Option<LevelKind> {
+        let s = p.ctor.as_ref()?.get();
+        let mark = self.mark();
+        let t = self.parse_type_syn(&s);
+        let kind = t.ok().and_then(|t| self.kind_of(t));
+        self.rollback(mark);
+        kind
+    }
+
+    fn kind_of(&self, t: crate::ast::TyId) -> Option<LevelKind> {
+        use crate::ast::Ty;
+        match self.arena.get(self.arena.resolve(t)) {
+            Ty::Pair(..) | Ty::Nil | Ty::NList { .. } => Some(LevelKind::List),
+            Ty::Union(ts) => ts.iter().all(|t| self.kind_of(*t) == Some(LevelKind::List)).then_some(LevelKind::List),
+            Ty::Array(..) => Some(LevelKind::Array),
+            Ty::Base(s) if matches!(self.name(*s), "string" | "str" | "utf8" | "bytes" | "bytevector") => Some(LevelKind::String),
+            Ty::Named { which, .. } if matches!(self.name(self.generatives[*which as usize].name), "mapping" | "ordered-mapping" | "eqtable") => {
+                Some(LevelKind::Mapping)
+            }
+            _ => None,
+        }
     }
 
     /// `p`'s bound checked: an `int`, and `pure`, over the program's
@@ -274,7 +319,7 @@ impl Checker {
         let _ = clause.at;
         let at_most = clause.at_most.map(Form::new);
         let top = self.predictions.top.unwrap_or(span);
-        self.predictions.all.push(Prediction { site, span, of_size: clause.of_size, at_most, scope, top, checked: false, exp: None });
+        self.predictions.all.push(Prediction { site, span, of_size: clause.of_size, at_most, scope, top, checked: false, exp: None, ctor: None, kind: None });
     }
 
     fn head_name(&self, items: &[Syn]) -> Option<&str> {
@@ -492,13 +537,14 @@ impl Checker {
             parts.push(self.type_predictions(part, site, path)?);
             path.pop();
         }
+        let kept = if parts.len() == 1 && clause.is_some() { parts[0] } else { Syn::lst(t.at(), parts) };
         if let Some(c) = clause {
             self.record_prediction_in(site(path.clone()), t.span(), c, scope);
-            if parts.len() == 1 {
-                return Ok(parts[0]);
+            if let Some(p) = self.predictions.all.last_mut() {
+                p.ctor = Some(Form::new(kept));
             }
         }
-        Ok(Syn::lst(t.at(), parts))
+        Ok(kept)
     }
 }
 
@@ -537,7 +583,7 @@ mod tests {
     fn a_loop_and_a_call() {
         let (c, r) = read(
             "(define f (subr pure ((x : int) (l : (listof int acyclic))) bool) #:at-most 64
-               (lambda (x l) (if (member x l #:at-most 8) #t #f)))",
+               (lambda (x l) (if (equal? l l #:at-most 8) #t #f)))",
         );
         r.expect("reads");
         assert!(matches!(c.predictions.all[0].site, PredictionSite::Binding { .. }));

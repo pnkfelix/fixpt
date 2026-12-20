@@ -194,7 +194,7 @@ definition   ::= "(" "define" name type prediction* expression ")"
 ```
 
 **A call of a standard operation that walks a collection**: `append`,
-`reverse`, `list-length`, `member`, `assoc`, `list->array`,
+`reverse`, `list-length`, `list->array`,
 `array->list`, `equal?`, `mapping-for-each`, and the copies
 `string-append`, `substring`, `string-copy`, `string->list` and
 `list->string` (the list is `predict::WALKING_OPERATIONS`). These are loops whose bodies are in the runtime,
@@ -447,7 +447,12 @@ compile listing. A walking call is checked by measuring its arguments
 before it walks. Q6 is built (`CLAUDE_CHOICES.md` 297-300) with the
 call's mark as the hidden argument; a loop walks a position only if
 every iteration takes it apart there; a loop's iterations pass on no
-records yet; inner levels are not counted yet.
+records yet; inner levels are not counted yet. Each walking operation
+is measured by what it walks (301): whole walks before the call,
+`substring` by its span, `equal?` after it, by how far it compared; a
+level's kind (list, array, string, mapping) is found from its type.
+`member`, `assoc` and their kin are not FX-26 operations, and are not
+listed.
 
 ### 4.2 Counting a loop
 

@@ -68,8 +68,9 @@ fn check_mode_demo() {
 
 /// A loop past a bound in terms of an exact size, a walking call, an
 /// undecided comparison, a level measured by a helper's walking operation,
-/// and a list a loop carries uncounted; at k = 3 the walking call and the
-/// helper's measure are within their slack.
+/// a list a loop carries uncounted, `equal?` counted as far as it
+/// compared, and a mapping's count; at k = 3 the smaller ones are within
+/// their slack.
 #[test]
 fn check_mode_cases() {
     check_golden("check-cases.k1", &["--machine", "rs-scheme-vm", "--check-cost-predictions", "eval", "check-cases.fx"]);

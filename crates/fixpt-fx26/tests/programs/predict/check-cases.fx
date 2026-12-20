@@ -44,6 +44,30 @@
                (lambda (l i) (if (>= i 100) i (go l (+ i 1))))))
       (go xs 0))))
 
+;; `equal?` stops at the first difference: its cost is how far it compared,
+;; and what it walks of a parameter is a least size, the whole size only if
+;; it reached the end.
+(define same?
+  (subr pure ((xs : (listof int acyclic)) (ys : (listof int acyclic))) bool)
+  (lambda (xs ys) (equal? xs ys #:at-most 4)))
+(define starts?
+  (subr pure ((xs : (listof int acyclic #:at-most 4)) (ys : (listof int acyclic))) bool)
+  (lambda (xs ys) (equal? xs ys)))
+
+;; A mapping's count is read at entry.
+(define entries
+  (subr pure ((m : (mapping int int @heap #:at-most 2))) int)
+  (lambda (m) 0))
+(define filled
+  (subr (maxeff (alloc @heap) (read @heap) (write @heap)) ((k : int)) (mapping int int @heap))
+  (lambda (k)
+    (let ((m (the (mapping int int @heap) (make-mapping (identity-of int)))))
+      (letrec ((fill (subr (maxeff (alloc @heap) (read @heap) (write @heap))
+                           (int)
+                           (mapping int int @heap))
+                 (lambda (i) (if (<= i 0) m (begin (mapping-set! m i i) (fill (- i 1)))))))
+        (fill k)))))
+
 (define upto
   (subr pure ((k : int)) (listof int acyclic))
   (lambda (k)
@@ -56,3 +80,8 @@
 (spin-on (upto 3))
 (how-many (upto 40))
 (carry (upto 3))
+(same? (upto 40) (cons 1 (cons 2 nil)))
+(same? (upto 40) (upto 40))
+(starts? (upto 40) (cons 1 (cons 2 nil)))
+(starts? (upto 40) (upto 40))
+(entries (filled 20))

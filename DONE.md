@@ -4613,4 +4613,6 @@ walks counts against them, and a walking operation measures for them.
 A report from a record says what counted it. The demo's case D,
 `total-of`, reports its list counted by `sum-from` two procedures down;
 a loop is no longer fed records at a position it does not take apart.
-Choices 297-300.
+Choices 297-300. Then each walking operation measured by what it walks,
+`equal?` as far as it compared, and a level's kind found from its type
+(301, at the user's question).

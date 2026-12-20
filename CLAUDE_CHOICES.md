@@ -1755,7 +1755,8 @@ start, so each is taken as the note recommends, to be overridden at will:
     many short activations; making it cheaper is left in TODO §366.
 293. **An array's level is its length**, as a vector's: the runtime's
     arrays are bloblets, and only an array reaches a level a type
-    states as `arrayof`.
+    states as `arrayof`. (Superseded by 301: a mapping is a bloblet
+    too, so a level's kind now comes from its type.)
 294. **Places are written as the file was named on the command line**,
     as the checker's errors are, so goldens do not hold the machine's
     paths.
@@ -1791,4 +1792,23 @@ start, so each is taken as the note recommends, to be overridden at will:
 300. **A walking operation measures for records only where it walks its
     argument whole** (`reverse`, `list-length`, the list and string
     copies), so the measure costs no more than the walk; `member`,
-    `assoc` and `equal?` may stop early and do not.
+    `assoc` and `equal?` may stop early and do not. (Superseded by 301,
+    at the user's question, 2026-12-20: an operation that stops early
+    still walks, and is measured by what it walks.)
+301. **Each walking operation is measured by what it walks** (the user's
+    question, 2026-12-20: "They should still have a predicted upper
+    bound and check it, right?"). A whole walk (`reverse`,
+    `list-length`, the copies, `append`'s arguments but its last,
+    `mapping-for-each`) is measured before the call; `substring` by
+    `end - start`; `equal?`, which stops at the first difference, after
+    the call, by a walk as far as it compared (`%cp-equal-steps`). That
+    count is the call's cost, exactly, for its own prediction, and for
+    each record its arguments carry, the size if the walk reached the
+    end and a least size if not; no measure walks further than the
+    operation did, in order. `member`, `memq`, `assoc` and `assq` were
+    in the walking list from the note, but are not FX-26 operations, and
+    are taken out. A level's kind (list, array, string, mapping) comes
+    from its type, through aliases, parsed when its bound is checked
+    (`LevelKind`): arrays and mappings are both bloblets, and could not
+    be told apart by the value; a level of no kind is counted by its
+    walks alone.

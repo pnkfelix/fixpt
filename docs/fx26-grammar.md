@@ -450,8 +450,8 @@ rec-binding ::= "(" name type prediction lambda ")"   ; `define-rec`, `letrec`
 
 ; last in a call of an operation that walks a collection:
 expression ::= … | "(" walking-op expression+ prediction ")"
-walking-op ::= "append" | "reverse" | "list-length" | "length" | "member" | "memq"
-             | "assoc" | "assq" | "list->array" | "array->list" | "equal?"
+walking-op ::= "append" | "reverse" | "list-length" | "length"
+             | "list->array" | "array->list" | "equal?"
              | "mapping-for-each" | "string-append" | "substring" | "string-copy"
              | "string->list" | "list->string"
 ```

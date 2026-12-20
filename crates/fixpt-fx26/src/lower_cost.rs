@@ -113,10 +113,47 @@ struct Rec {
 /// steps the walk (`summarize`).
 const TAKING_APART: &[&str] = &["cdr", "cddr", "cdddr", "list-tail"];
 
-/// The walking operations that walk the whole of each argument, measured
-/// for the records it carries at no more cost than the walk (`%cp-feed`).
-/// The others (`member`, `equal?`) may stop early, and are not.
-const FEEDING: &[&str] = &["reverse", "list-length", "length", "list->array", "array->list", "string->list", "list->string", "string-append", "string-copy"];
+/// How check mode measures a walking operation: what it walks, and how.
+enum Plan {
+    /// Each argument at these positions, whole, a value of this kind
+    /// (`%cp-measure`): measured before the call, at the cost of the walk.
+    Whole(&'static str, Vec<usize>),
+    /// From the argument at the first position to the one at the second:
+    /// `substring`'s `start` and `end`.
+    Span(usize, usize),
+    /// Two lists compared, as far as they are equal: counted after the
+    /// call by a walk as far (`%cp-equal-steps`).
+    Compare,
+}
+
+impl Plan {
+    /// Whether it counts the list at position `i`: what a walk summary
+    /// looks for.
+    fn counts_list(&self, i: usize) -> bool {
+        match self {
+            Plan::Whole(kind, at) => *kind == "list" && at.contains(&i),
+            Plan::Span(..) => false,
+            Plan::Compare => i < 2,
+        }
+    }
+}
+
+/// `op`'s plan, called with `n` arguments: `append` walks all but its last;
+/// `equal?` stops at the first difference.
+fn walk_plan(op: &str, n: usize) -> Plan {
+    match op {
+        "append" => Plan::Whole("list", (0..n.saturating_sub(1).max(1).min(n)).collect()),
+        "reverse" | "list-length" | "length" | "list->array" | "list->string" => Plan::Whole("list", vec![0]),
+        "array->list" => Plan::Whole("array", vec![0]),
+        "string-append" => Plan::Whole("string", (0..n).collect()),
+        "string-copy" | "string->list" => Plan::Whole("string", vec![0]),
+        "substring" if n == 3 => Plan::Span(1, 2),
+        "substring" => Plan::Whole("string", Vec::new()),
+        "equal?" => Plan::Compare,
+        "mapping-for-each" => Plan::Whole("mapping", vec![0]),
+        _ => Plan::Whole("list", (0..n).collect()),
+    }
+}
 
 impl Lowerer<'_> {
     fn preds(&self) -> &[Prediction] {
@@ -317,7 +354,7 @@ impl Lowerer<'_> {
             if at.is_empty() {
                 return false;
             }
-            if self.operation(x).is_some_and(|op| FEEDING.contains(&op)) {
+            if self.operation(x).is_some_and(|op| crate::predict::WALKING_OPERATIONS.contains(&op) && at.iter().any(|i| walk_plan(op, args.len()).counts_list(*i))) {
                 return true;
             }
             let Exp::Var(f) = self.c.arena.exp_at(*fun) else { return false };
@@ -497,10 +534,8 @@ impl Lowerer<'_> {
         self.preds().iter().rev().find(|p| matches!(&p.site, PredictionSite::Call { call, .. } if *call == at)).cloned()
     }
 
-    /// Call `e` of a walking operation, stating `p`: its arguments, each
-    /// once, measured before the call, whose cost is their length. The
-    /// operation walks them anyway, so measuring adds work of the same
-    /// order; it may walk less (`list-tail`), never more.
+    /// Call `e` of a walking operation stating `p`: what it walks measured,
+    /// against its bound and for the records its arguments carry.
     fn cp_walk(&mut self, e: ExpId, fun: ExpId, args: &[ExpId], p: &Prediction) -> Sx {
         let op = match &p.site {
             PredictionSite::Call { op, .. } => self.name_of(*op).to_owned(),
@@ -518,50 +553,78 @@ impl Lowerer<'_> {
         let info = Sx::quote(Sx::List(vec![Sx::Str(self.place(p.span)), Sx::Str(what), Sx::Str(self.written(p)), Sx::Str(blame), Sx::sym(format!("%cp:{}:{}", span.file.0, span.start))]));
         let (thunk, names) = self.bound(p);
         let k = self.cp.on.unwrap_or(1);
-        let vars: Vec<Sx> = args.iter().map(|_| self.fresh("a")).collect();
-        let binds: Vec<Sx> = vars.iter().zip(args).map(|(v, a)| Sx::List(vec![v.clone(), self.go(*a)])).collect();
-        let mut call = vec![self.go(fun)];
-        call.extend(vars.iter().cloned());
-        let measure = Sx::call("%cp-walk", [info, thunk, names, Sx::int(k as i64), Sx::call("list", vars)]);
-        let mut seq = vec![measure];
-        seq.extend(self.feeds(e, &op, args));
-        seq.push(Sx::List(call));
-        Sx::call("let*", [Sx::List(binds), Sx::call("begin", seq)])
-    }
-
-    /// For each argument of walking call `e` that is a parameter carrying
-    /// records, its measure fed to them (`%cp-feed`), if `op` walks the
-    /// whole of it.
-    fn feeds(&self, e: ExpId, op: &str, args: &[ExpId]) -> Vec<Sx> {
-        if !FEEDING.contains(&op) {
-            return Vec::new();
-        }
-        let by = match self.cp.enclosing {
-            Some(enc) => format!("call of `{op}` in `{}`, at {}", self.name_of(enc), self.place(self.c.arena.span_of(e))),
-            None => format!("call of `{op}`, at {}", self.place(self.c.arena.span_of(e))),
-        };
-        args.iter()
-            .filter_map(|a| {
-                let Exp::Var(v) = self.c.arena.exp_at(*a) else { return None };
-                let rs = self.arg_records(*v, 0)?;
-                Some(Sx::call("%cp-feed", [rs, Sx::Str(by.clone()), self.local(*v)]))
-            })
-            .collect()
+        let check = move |cost: Sx| Sx::call("%cp-walk", [info.clone(), thunk.clone(), names.clone(), Sx::int(k as i64), cost, Sx::Bool(true)]);
+        self.walked(e, fun, args, &op, Some(&check))
     }
 
     /// A walking call stating no prediction, whose argument carries
     /// records: measured for them, then made.
     fn cp_feed(&mut self, e: ExpId, fun: ExpId, args: &[ExpId]) -> Option<Sx> {
         let op = self.operation(e)?.to_owned();
-        let feeds = self.feeds(e, &op, args);
-        if feeds.is_empty() {
-            return None;
-        }
+        let carries = args.iter().any(|a| matches!(self.c.arena.exp_at(*a), Exp::Var(v) if self.arg_records(*v, 0).is_some()));
+        carries.then(|| self.walked(e, fun, args, &op, None))
+    }
+
+    /// Call `e` of walking operation `op`, made with what it walks of its
+    /// arguments measured (`walk_plan`): its cost given to `check`, if it
+    /// states a prediction, and each argument that carries records fed
+    /// to them (`%cp-feed`), by the count and whether it was the whole.
+    fn walked(&mut self, e: ExpId, fun: ExpId, args: &[ExpId], op: &str, check: Option<&dyn Fn(Sx) -> Sx>) -> Sx {
+        let vars: Vec<Sx> = args.iter().map(|_| self.fresh("a")).collect();
+        let binds: Vec<Sx> = vars.iter().zip(args).map(|(v, a)| Sx::List(vec![v.clone(), self.go(*a)])).collect();
         let mut call = vec![self.go(fun)];
-        call.extend(args.iter().map(|a| self.go(*a)));
-        let mut seq = feeds;
-        seq.push(Sx::List(call));
-        Some(Sx::call("begin", seq))
+        call.extend(vars.iter().cloned());
+        let call = Sx::List(call);
+        let by = match self.cp.enclosing {
+            Some(enc) => format!("call of `{op}` in `{}`, at {}", self.name_of(enc), self.place(self.c.arena.span_of(e))),
+            None => format!("call of `{op}`, at {}", self.place(self.c.arena.span_of(e))),
+        };
+        // The records each argument carries, if it is a parameter.
+        let records: Vec<Option<Sx>> = args
+            .iter()
+            .map(|a| match self.c.arena.exp_at(*a) {
+                Exp::Var(v) => self.arg_records(*v, 0),
+                _ => None,
+            })
+            .collect();
+        let feed = |i: usize, n: Sx, whole: Sx| records[i].clone().map(|rs| Sx::call("%cp-feed", [rs, Sx::Str(by.clone()), n, whole]));
+        let mut seq = Vec::new();
+        match walk_plan(op, args.len()) {
+            Plan::Whole(kind, walked) => {
+                let measure = |i: usize| Sx::call("%cp-measure", [vars[i].clone(), Sx::quote(Sx::sym(kind))]);
+                if let Some(check) = check {
+                    let most = walked.iter().map(|&i| measure(i)).collect::<Vec<_>>();
+                    seq.push(check(match most.len() {
+                        0 => Sx::int(0),
+                        1 => most[0].clone(),
+                        _ => Sx::call("max", most),
+                    }));
+                }
+                seq.extend(walked.iter().filter_map(|&i| feed(i, measure(i), Sx::Bool(true))));
+                seq.push(call);
+            }
+            Plan::Span(start, end) => {
+                if let Some(check) = check {
+                    seq.push(check(Sx::call("-", [vars[end].clone(), vars[start].clone()])));
+                }
+                seq.push(call);
+            }
+            Plan::Compare => {
+                // The call first; then how far it compared, a walk as far.
+                let r = self.fresh("r");
+                let st = self.fresh("st");
+                let at = |j: i64| Sx::call("vector-ref", [st.clone(), Sx::int(j)]);
+                let mut after = Vec::new();
+                if let Some(check) = check {
+                    after.push(check(at(0)));
+                }
+                after.extend((0..2).filter_map(|i| feed(i, at(0), at(1 + i as i64))));
+                after.push(r.clone());
+                let steps = Sx::call("%cp-equal-steps", [vars[0].clone(), vars[1].clone()]);
+                seq.push(Sx::call("let*", [Sx::List(vec![Sx::List(vec![r, call]), Sx::List(vec![st, steps])]), Sx::List(std::iter::once(Sx::sym("begin")).chain(after).collect())]));
+            }
+        }
+        Sx::call("let*", [Sx::List(binds), Sx::List(std::iter::once(Sx::sym("begin")).chain(seq).collect())])
     }
 
     /// Whether the binding whose value is `init` states a prediction.
@@ -596,7 +659,14 @@ impl Lowerer<'_> {
             let var = self.fresh("r");
             // An inner level is not counted yet: no value to measure.
             let v = if path.is_empty() { self.local(param) } else { Sx::Bool(false) };
-            let make = Sx::call("%cp-level", [info, thunk, names, Sx::int(k as i64), self.id(value, ""), v]);
+            let kind = match p.kind {
+                Some(crate::predict::LevelKind::List) => Sx::quote(Sx::sym("list")),
+                Some(crate::predict::LevelKind::Array) => Sx::quote(Sx::sym("array")),
+                Some(crate::predict::LevelKind::String) => Sx::quote(Sx::sym("string")),
+                Some(crate::predict::LevelKind::Mapping) => Sx::quote(Sx::sym("mapping")),
+                None => Sx::Bool(false),
+            };
+            let make = Sx::call("%cp-level", [info, thunk, names, Sx::int(k as i64), self.id(value, ""), v, kind]);
             binds.push(Sx::List(vec![var.clone(), make]));
             if path.is_empty() {
                 outer.push((*index, var.clone()));
