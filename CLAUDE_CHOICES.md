@@ -1766,3 +1766,29 @@ start, so each is taken as the note recommends, to be overridden at will:
     is a loop predicted `#:at-most n` that runs `n * n` times, the
     second blame rule with a bound in terms of the input, beside a
     walking call and an undecided comparison.
+
+## Cost predictions, Q6: a level followed into callees (TODO.md §366; the user's "Go ahead", 2026-12-20)
+
+297. **The design note's hidden argument is the call's mark**: step 4's
+    mark already names its callee and carries records by position, so a
+    procedure whose summary says it walks a parameter reads its records
+    from the mark at entry, and a caller marks each call of a procedure
+    that walks or states a prediction. Each procedure still has one way
+    of being called in check mode, decided by its own summary.
+298. **A loop walks a position only if every iteration takes it apart**:
+    each call of a member from the group's bodies passes there `cdr`,
+    `cddr`, `cdddr` or `list-tail` of the caller's parameter at that
+    position, never bound again. Then its count is at most the level's
+    length, and only then is a record fed by it. Step 4 fed a loop's
+    records at any position its caller passed one, which a loop carrying
+    a list unchanged would have overcounted; `carry` in `check-cases.fx`
+    is that case.
+299. **A loop's iterations pass on no records**: a loop body handing its
+    parameter to a helper does not give the helper the loop's records,
+    since they are bound in the loop's entry, not its iterations. A
+    walk missed is a size not reported, never a wrong report. Left in
+    TODO.
+300. **A walking operation measures for records only where it walks its
+    argument whole** (`reverse`, `list-length`, the list and string
+    copies), so the measure costs no more than the walk; `member`,
+    `assoc` and `equal?` may stop early and do not.

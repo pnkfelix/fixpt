@@ -40,6 +40,19 @@
                      (go (cdr l) (if (member? (car l) seen) seen (cons (car l) seen)))))))
       (go xs nil))))
 
+;; D: the assumption is kept across procedures. `total-of` never walks its
+;; list; `sum-list`, stating nothing, hands it to the loop `sum-from`.
+(define* sum-from (subr (maxeff spin (read acyclic)) ((listof int acyclic) int) int)
+  (lambda (l acc) (if (null? l) acc (sum-from (cdr l) (+ acc (car l))))))
+(define sum-list
+  (subr (maxeff spin (read acyclic) (read (globals sum-from))) ((listof int acyclic)) int)
+  (lambda (l) (sum-from l 0)))
+(define total-of
+  (subr (maxeff spin (read acyclic) (read (globals sum-list sum-from)))
+        ((xs : (listof int acyclic #:at-most 64)))
+        int)
+  (lambda (xs) (sum-list xs)))
+
 ;; (0 1 … k-1), and k ints of ten values.
 (define distinct
   (subr pure ((k : int)) (listof int acyclic))
@@ -67,5 +80,8 @@
 (list-length (dedup-b (distinct 1024)))
 (list-length (dedup-a (distinct 2048)))
 (list-length (dedup-b (distinct 2048)))
+;; D, quiet and then reported.
+(total-of (distinct 64))
+(total-of (distinct 512))
 ;; C: the input itself grows past what dedup-a states.
 (list-length (dedup-a (repeats 40000)))

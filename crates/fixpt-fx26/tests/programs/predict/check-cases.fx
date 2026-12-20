@@ -26,6 +26,24 @@
                (lambda (i) (if (>= i 100) i (go (+ i 1))))))
       (go 0))))
 
+;; A level followed into a helper that walks it by an operation: measured
+;; there, for the caller's record.
+(define count-of
+  (subr pure ((l : (listof int acyclic))) int)
+  (lambda (l) (list-length l)))
+(define how-many
+  (subr (read (globals count-of)) ((xs : (listof int acyclic #:at-most 4))) int)
+  (lambda (xs) (count-of xs)))
+
+;; A list a loop carries without taking it apart is not counted by it.
+(define carry
+  (subr pure ((xs : (listof int acyclic #:at-most 2))) int)
+  (lambda (xs)
+    (letrec ((go (subr pure ((listof int acyclic) int) int)
+               #:at-most 1000
+               (lambda (l i) (if (>= i 100) i (go l (+ i 1))))))
+      (go xs 0))))
+
 (define upto
   (subr pure ((k : int)) (listof int acyclic))
   (lambda (k)
@@ -36,3 +54,5 @@
 (square-steps (make-array 40 0))
 (list-length (backwards (upto 40)))
 (spin-on (upto 3))
+(how-many (upto 40))
+(carry (upto 3))

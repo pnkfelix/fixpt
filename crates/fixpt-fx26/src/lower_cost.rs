@@ -25,10 +25,21 @@
 //! * A bound is lowered as a thunk of the records whose sizes it names
 //!   (`%cp-size`), evaluated when they are known.
 //!
-//! Not yet (step 4, rest): a level followed into another of the program's
-//! procedures (walk summaries, §4.3), inner levels counted, the walking
-//! operations' counting twins, and a loop's bound in terms of another
-//! member's sizes when it is entered by that member.
+//! * A level is followed into the program's other procedures (§4.3, Q6):
+//!   each procedure's *walk summary*, the positions of the parameters
+//!   whose outer level it walks, is worked out as it is lowered: a loop's,
+//!   the positions every iteration takes apart; any other procedure's,
+//!   those it applies a walking operation to or passes at a position its
+//!   callee walks. A procedure that walks one reads, at entry, the records
+//!   its caller's mark hands it (`%cp-handed`), and passes them on as it
+//!   passes the parameter; a loop counts against them, unpredicted or not,
+//!   and a walking operation measures for them (`%cp-feed`). The design
+//!   note's hidden argument is the mark: it names its callee, so each
+//!   procedure has one way of being called in check mode.
+//!
+//! Not yet: inner levels counted; a loop's iterations passing a level on;
+//! and a loop's bound in terms of another member's sizes when it is
+//! entered by that member.
 
 use fixpt_read::{Span, Sym};
 
@@ -50,9 +61,13 @@ pub(crate) struct CpState {
     groups: Vec<Group>,
     /// The level records in scope, innermost last.
     records: Vec<Rec>,
-    /// Procedures bound locally whose bindings state a prediction: name,
-    /// value's place, and how many locals were bound when it was.
+    /// Procedures bound locally whose bindings state a prediction, or that
+    /// walk a parameter (their summary): name, value's place, and how many
+    /// locals were bound when it was.
     procs: Vec<(Sym, Span, usize)>,
+    /// The parameters whose levels the procedure being lowered was handed
+    /// records for, by its caller's mark.
+    hands: Vec<Hand>,
     /// Lowering a bound: its sizes' names are records'.
     in_bound: bool,
     /// The records a bound being lowered names.
@@ -73,6 +88,15 @@ struct Group {
     depth: usize,
 }
 
+/// A parameter at `pos` whose records, handed by the caller, are in `var`
+/// (`%cp-handed`'s list, by position).
+struct Hand {
+    param: Sym,
+    pos: usize,
+    var: Sx,
+    depth: usize,
+}
+
 struct Rec {
     /// The level's name, `#:of-size`, if it has one.
     name: Option<Sym>,
@@ -84,6 +108,15 @@ struct Rec {
     /// How many locals were bound when it was made.
     depth: usize,
 }
+
+/// Operations that take a list apart: an iteration's argument made by one
+/// steps the walk (`summarize`).
+const TAKING_APART: &[&str] = &["cdr", "cddr", "cdddr", "list-tail"];
+
+/// The walking operations that walk the whole of each argument, measured
+/// for the records it carries at no more cost than the walk (`%cp-feed`).
+/// The others (`member`, `equal?`) may stop early, and are not.
+const FEEDING: &[&str] = &["reverse", "list-length", "length", "list->array", "array->list", "string->list", "list->string", "string-append", "string-copy"];
 
 impl Lowerer<'_> {
     fn preds(&self) -> &[Prediction] {
@@ -110,6 +143,246 @@ impl Lowerer<'_> {
     /// Whether `s`, a local bound when `depth` were, is bound again since.
     fn rebound(&self, s: Sym, depth: usize) -> bool {
         self.locals.get(depth..).is_some_and(|l| l.contains(&s))
+    }
+
+    /// The walk summary of the procedure whose value is at `value`.
+    fn walks_of(&self, value: Span) -> Vec<usize> {
+        self.c.predictions.walks.lock().expect("summaries").get(&value).cloned().unwrap_or_default()
+    }
+
+    fn set_walks(&self, value: Span, walks: Vec<usize>) {
+        self.c.predictions.walks.lock().expect("summaries").insert(value, walks);
+    }
+
+    /// Whether anything within `root` binds `name` again: a parameter, a
+    /// `let` or `letrec` binding, an arm's names; a module or a `with`
+    /// may bind any.
+    fn rebinds(&self, root: ExpId, name: Sym) -> bool {
+        crate::ids::subtrees(self.c, &[root]).into_iter().any(|x| match self.c.arena.exp_at(x) {
+            Exp::Lambda { params, .. } => params.iter().any(|(n, _)| *n == name),
+            Exp::Letrec { bindings, .. } => bindings.iter().any(|(n, _, _)| *n == name),
+            Exp::Let { bindings, .. } => bindings.iter().any(|(n, _)| *n == name),
+            Exp::TagCase { arms, els, .. } => arms.iter().any(|a| a.names().contains(&name)) || els.as_ref().is_some_and(|(n, _)| *n == name),
+            Exp::Module(_) | Exp::With { .. } => true,
+            _ => false,
+        })
+    }
+
+    /// The standard operation application `e` applies, if any.
+    fn operation(&self, e: ExpId) -> Option<&str> {
+        self.c.facts.standard_operator.get(&e).map(|s| self.name_of(*s))
+    }
+
+    /// The procedure a call by name `s` reaches, where check mode may
+    /// mark it: a local one that states a prediction or walks a
+    /// parameter, or such a global; its value's place.
+    fn callee(&self, s: Sym) -> Option<Span> {
+        match self.cp.procs.iter().rev().find(|(n, _, _)| *n == s) {
+            Some((_, v, depth)) if !self.rebound(s, *depth) => Some(*v),
+            Some(_) => None,
+            None if self.locals.contains(&s) => None,
+            None => self
+                .c
+                .predictions
+                .global_values
+                .lock()
+                .expect("globals")
+                .get(&s)
+                .copied()
+                .filter(|v| self.loop_prediction(*v).is_some() || !self.param_predictions(*v).is_empty() || !self.walks_of(*v).is_empty()),
+        }
+    }
+
+    /// Who calls whom by name among `members`, and their strongly connected
+    /// groups, callees first.
+    fn groups_of(&self, members: &[(Sym, ExpId)]) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
+        let names: Vec<Sym> = members.iter().map(|(m, _)| *m).collect();
+        let mut edges = vec![Vec::new(); members.len()];
+        for (i, (_, init)) in members.iter().enumerate() {
+            for x in crate::ids::subtrees(self.c, &[*init]) {
+                if let Exp::App { fun, .. } = self.c.arena.exp_at(x)
+                    && let Exp::Var(s) = self.c.arena.exp_at(*fun)
+                    && let Some(j) = names.iter().position(|m| m == s)
+                {
+                    edges[i].push(j);
+                }
+            }
+        }
+        let groups = crate::predict_lint::strongly_connected(&edges);
+        (edges, groups)
+    }
+
+    fn lambda_of(&self, init: ExpId) -> Option<(Vec<Sym>, ExpId)> {
+        match self.c.arena.exp_at(init) {
+            Exp::Lambda { params, body } => Some((params.iter().map(|(n, _)| *n).collect(), *body)),
+            _ => None,
+        }
+    }
+
+    /// The walk summaries of `members`, a group of bindings whose names are
+    /// in scope, worked out and kept (`walks_of`). A loop walks the
+    /// positions every iteration takes apart: each call of a member from
+    /// the group's bodies passes there `cdr` (or the like) of the caller's
+    /// parameter at the same position, so the count of iterations is at
+    /// most the level's length. Any other procedure walks a parameter it
+    /// gives a walking operation, or passes at a position its callee
+    /// walks, to a fixed point among the members.
+    fn summarize(&mut self, members: &[(Sym, ExpId)]) {
+        // The groups bound within them first, innermost first: a member may
+        // walk a level by one.
+        let roots: Vec<ExpId> = members.iter().map(|(_, e)| *e).collect();
+        let mut inner: Vec<ExpId> = crate::ids::subtrees(self.c, &roots).into_iter().filter(|x| matches!(self.c.arena.exp_at(*x), Exp::Letrec { .. })).collect();
+        inner.sort_by_key(|x| {
+            let s = self.c.arena.span_of(*x);
+            (s.end - s.start, s.start)
+        });
+        for x in inner {
+            let Exp::Letrec { bindings, .. } = self.c.arena.exp_at(x) else { continue };
+            let group: Vec<(Sym, ExpId)> = bindings.iter().map(|(n, _, init)| (*n, *init)).collect();
+            self.summarize_group(&group);
+        }
+        self.summarize_group(members);
+    }
+
+    fn summarize_group(&mut self, members: &[(Sym, ExpId)]) {
+        let (edges, groups) = self.groups_of(members);
+        let names: Vec<Sym> = members.iter().map(|(m, _)| *m).collect();
+        let mut looping = vec![false; members.len()];
+        for group in &groups {
+            let lambdas: Option<Vec<(Vec<Sym>, ExpId)>> = group.iter().map(|&g| self.lambda_of(members[g].1)).collect();
+            let Some(lambdas) = lambdas else { continue };
+            if !(group.len() > 1 || edges[group[0]].contains(&group[0])) {
+                continue;
+            }
+            group.iter().for_each(|&g| looping[g] = true);
+            let arity = lambdas.iter().map(|(ps, _)| ps.len()).min().unwrap_or(0);
+            let mut stepped: Vec<usize> = (0..arity).collect();
+            for (params, body) in &lambdas {
+                stepped.retain(|&j| !self.rebinds(*body, params[j]));
+                for x in crate::ids::subtrees(self.c, &[*body]) {
+                    let Exp::App { fun, args } = self.c.arena.exp_at(x) else { continue };
+                    let Exp::Var(s) = self.c.arena.exp_at(*fun) else { continue };
+                    if !group.iter().any(|&g| names[g] == *s) {
+                        continue;
+                    }
+                    stepped.retain(|&j| {
+                        args.get(j).is_some_and(|a| {
+                            TAKING_APART.contains(&self.operation(*a).unwrap_or(""))
+                                && matches!(self.c.arena.exp_at(*a), Exp::App { args: inner, .. }
+                                    if inner.first().is_some_and(|i| matches!(self.c.arena.exp_at(*i), Exp::Var(v) if *v == params[j])))
+                        })
+                    });
+                }
+            }
+            for &g in group {
+                self.set_walks(self.c.arena.span_of(members[g].1), stepped.clone());
+            }
+        }
+        // The others, to a fixed point: a member's callees among them first.
+        let others: Vec<usize> = (0..members.len()).filter(|&i| !looping[i] && self.lambda_of(members[i].1).is_some()).collect();
+        others.iter().for_each(|&i| self.set_walks(self.c.arena.span_of(members[i].1), Vec::new()));
+        loop {
+            let mut changed = false;
+            for &i in &others {
+                let (params, body) = self.lambda_of(members[i].1).expect("a lambda");
+                let value = self.c.arena.span_of(members[i].1);
+                let mut walks = self.walks_of(value);
+                for (j, p) in params.iter().enumerate() {
+                    if walks.contains(&j) || self.rebinds(body, *p) {
+                        continue;
+                    }
+                    if self.passes_to_walker(body, *p, &names, members) {
+                        walks.push(j);
+                    }
+                }
+                walks.sort();
+                if walks != self.walks_of(value) {
+                    self.set_walks(value, walks);
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+    }
+
+    /// Whether `body` gives `p` to a walking operation, or passes it at a
+    /// position its callee walks: a member among `names`, or a procedure
+    /// in scope not bound again within `body`.
+    fn passes_to_walker(&self, body: ExpId, p: Sym, names: &[Sym], members: &[(Sym, ExpId)]) -> bool {
+        crate::ids::subtrees(self.c, &[body]).into_iter().any(|x| {
+            let Exp::App { fun, args } = self.c.arena.exp_at(x) else { return false };
+            let at: Vec<usize> = args.iter().enumerate().filter(|(_, a)| matches!(self.c.arena.exp_at(**a), Exp::Var(v) if *v == p)).map(|(i, _)| i).collect();
+            if at.is_empty() {
+                return false;
+            }
+            if self.operation(x).is_some_and(|op| FEEDING.contains(&op)) {
+                return true;
+            }
+            let Exp::Var(f) = self.c.arena.exp_at(*fun) else { return false };
+            let value = match names.iter().position(|n| n == f) {
+                Some(m) => Some(self.c.arena.span_of(members[m].1)),
+                None => match self.bound_within(body, *f) {
+                    Some(v) => Some(v),
+                    None if self.rebinds(body, *f) => None,
+                    None => self.callee(*f),
+                },
+            };
+            value.is_some_and(|v| self.walks_of(v).iter().any(|w| at.contains(w)))
+        })
+    }
+
+    /// The value's place of the one binding of `f` within `body`, if that
+    /// is a `letrec`'s and `f` is bound there only.
+    fn bound_within(&self, body: ExpId, f: Sym) -> Option<Span> {
+        let mut found = None;
+        for x in crate::ids::subtrees(self.c, &[body]) {
+            if let Exp::Letrec { bindings, .. } = self.c.arena.exp_at(x)
+                && let Some((_, _, init)) = bindings.iter().find(|(n, _, _)| *n == f)
+            {
+                if found.is_some() {
+                    return None;
+                }
+                found = Some(self.c.arena.span_of(*init));
+            }
+        }
+        let v = found?;
+        let others = crate::ids::subtrees(self.c, &[body]).into_iter().any(|x| match self.c.arena.exp_at(x) {
+            Exp::Lambda { params, .. } => params.iter().any(|(n, _)| *n == f),
+            Exp::Let { bindings, .. } => bindings.iter().any(|(n, _)| *n == f),
+            Exp::TagCase { arms, els, .. } => arms.iter().any(|a| a.names().contains(&f)) || els.as_ref().is_some_and(|(n, _)| *n == f),
+            Exp::Module(_) | Exp::With { .. } => true,
+            _ => false,
+        });
+        (!others).then_some(v)
+    }
+
+    /// The records an argument `v` at position `i` of a call carries: its
+    /// own level's, and those it was handed, as a list of `(i . record)`.
+    fn arg_records(&self, v: Sym, i: usize) -> Option<Sx> {
+        let mut own = Vec::new();
+        for r in self.cp.records.iter().rev().filter(|r| r.param == v && r.outer) {
+            if !self.rebound(v, r.depth) {
+                own.push(Sx::call("cons", [Sx::int(i as i64), r.var.clone()]));
+            }
+        }
+        let handed: Vec<Sx> = self
+            .cp
+            .hands
+            .iter()
+            .filter(|h| h.param == v && !self.rebound(v, h.depth))
+            .map(|h| Sx::call("%cp-pass", [h.var.clone(), Sx::int(h.pos as i64), Sx::int(i as i64)]))
+            .collect();
+        match (own.is_empty(), handed.is_empty()) {
+            (true, true) => None,
+            (_, true) => Some(Sx::call("list", own)),
+            _ => {
+                let mut parts = vec![Sx::call("list", own)];
+                parts.extend(handed);
+                Some(Sx::call("append", parts))
+            }
+        }
     }
 
     /// The loop prediction of the binding whose value is at `value`.
@@ -194,16 +467,18 @@ impl Lowerer<'_> {
             Exp::Lambda { params, body } => self.cp_lambda(e, &params, body),
             Exp::App { fun, args } => match self.walk_prediction(e) {
                 Some(p) => Some(self.cp_walk(e, fun, &args, &p)),
-                None => self.cp_app(e, fun, &args),
+                None => self.cp_feed(e, fun, &args).or_else(|| self.cp_app(e, fun, &args)),
             },
             Exp::Letrec { bindings, body } => {
                 let members: Vec<(Sym, ExpId)> = bindings.iter().map(|(n, _, init)| (*n, *init)).collect();
-                if !members.iter().any(|(_, init)| self.states_one(*init)) {
+                let depth = self.locals.len();
+                self.locals.extend(members.iter().map(|(n, _)| *n));
+                self.summarize(&members);
+                if !members.iter().any(|(_, init)| self.states_one(*init) || !self.walks_of(self.c.arena.span_of(*init)).is_empty()) {
+                    self.locals.truncate(depth);
                     return None;
                 }
-                let depth = self.locals.len();
                 let procs = self.cp.procs.len();
-                self.locals.extend(members.iter().map(|(n, _)| *n));
                 self.note_procs(&members);
                 let inits = self.cp_inits(&members);
                 let b = self.go(body);
@@ -248,7 +523,45 @@ impl Lowerer<'_> {
         let mut call = vec![self.go(fun)];
         call.extend(vars.iter().cloned());
         let measure = Sx::call("%cp-walk", [info, thunk, names, Sx::int(k as i64), Sx::call("list", vars)]);
-        Sx::call("let*", [Sx::List(binds), measure, Sx::List(call)])
+        let mut seq = vec![measure];
+        seq.extend(self.feeds(e, &op, args));
+        seq.push(Sx::List(call));
+        Sx::call("let*", [Sx::List(binds), Sx::call("begin", seq)])
+    }
+
+    /// For each argument of walking call `e` that is a parameter carrying
+    /// records, its measure fed to them (`%cp-feed`), if `op` walks the
+    /// whole of it.
+    fn feeds(&self, e: ExpId, op: &str, args: &[ExpId]) -> Vec<Sx> {
+        if !FEEDING.contains(&op) {
+            return Vec::new();
+        }
+        let by = match self.cp.enclosing {
+            Some(enc) => format!("call of `{op}` in `{}`, at {}", self.name_of(enc), self.place(self.c.arena.span_of(e))),
+            None => format!("call of `{op}`, at {}", self.place(self.c.arena.span_of(e))),
+        };
+        args.iter()
+            .filter_map(|a| {
+                let Exp::Var(v) = self.c.arena.exp_at(*a) else { return None };
+                let rs = self.arg_records(*v, 0)?;
+                Some(Sx::call("%cp-feed", [rs, Sx::Str(by.clone()), self.local(*v)]))
+            })
+            .collect()
+    }
+
+    /// A walking call stating no prediction, whose argument carries
+    /// records: measured for them, then made.
+    fn cp_feed(&mut self, e: ExpId, fun: ExpId, args: &[ExpId]) -> Option<Sx> {
+        let op = self.operation(e)?.to_owned();
+        let feeds = self.feeds(e, &op, args);
+        if feeds.is_empty() {
+            return None;
+        }
+        let mut call = vec![self.go(fun)];
+        call.extend(args.iter().map(|a| self.go(*a)));
+        let mut seq = feeds;
+        seq.push(Sx::List(call));
+        Some(Sx::call("begin", seq))
     }
 
     /// Whether the binding whose value is `init` states a prediction.
@@ -259,7 +572,7 @@ impl Lowerer<'_> {
 
     fn note_procs(&mut self, members: &[(Sym, ExpId)]) {
         for (n, init) in members {
-            if self.states_one(*init) {
+            if self.states_one(*init) || !self.walks_of(self.c.arena.span_of(*init)).is_empty() {
                 let depth = self.locals.len();
                 self.cp.procs.push((*n, self.c.arena.span_of(*init), depth));
             }
@@ -298,17 +611,29 @@ impl Lowerer<'_> {
     /// entry.
     fn cp_lambda(&mut self, e: ExpId, params: &[(Sym, Option<crate::ast::TyId>)], body: ExpId) -> Option<Sx> {
         let value = self.c.arena.span_of(e);
-        if self.param_predictions(value).is_empty() {
+        let walks = self.walks_of(value);
+        if self.param_predictions(value).is_empty() && walks.is_empty() {
             return None;
         }
         let names: Vec<Sym> = params.iter().map(|(n, _)| *n).collect();
         let depth = self.locals.len();
         let records = self.cp.records.len();
+        let hands = self.cp.hands.len();
         self.locals.extend_from_slice(&names);
-        let (binds, _) = self.make_records(value, &names);
+        let mut binds = Vec::new();
+        if !walks.is_empty() {
+            let h = self.fresh("h");
+            let positions = Sx::quote(Sx::List(walks.iter().map(|w| Sx::int(*w as i64)).collect()));
+            binds.push(Sx::List(vec![h.clone(), Sx::call("%cp-handed", [self.id(value, ""), positions])]));
+            for &pos in &walks {
+                self.cp.hands.push(Hand { param: names[pos], pos, var: h.clone(), depth: self.locals.len() });
+            }
+        }
+        binds.extend(self.make_records(value, &names).0);
         let b = self.go(body);
         self.locals.truncate(depth);
         self.cp.records.truncate(records);
+        self.cp.hands.truncate(hands);
         let ps: Vec<Sx> = names.iter().map(|n| self.local(*n)).collect();
         Some(Sx::call("lambda", [Sx::List(ps), Sx::call("let*", [Sx::List(binds), b])]))
     }
@@ -318,28 +643,24 @@ impl Lowerer<'_> {
     /// Their names are in scope.
     pub(crate) fn cp_inits(&mut self, members: &[(Sym, ExpId)]) -> Vec<Sx> {
         let n = members.len();
-        let names: Vec<Sym> = members.iter().map(|(m, _)| *m).collect();
-        // Who calls whom, by name, among them.
-        let mut edges = vec![Vec::new(); n];
-        for (i, (_, init)) in members.iter().enumerate() {
-            for x in crate::ids::subtrees(self.c, &[*init]) {
-                if let Exp::App { fun, .. } = self.c.arena.exp_at(x)
-                    && let Exp::Var(s) = self.c.arena.exp_at(*fun)
-                    && let Some(j) = names.iter().position(|m| m == s)
-                {
-                    edges[i].push(j);
-                }
-            }
-        }
+        self.summarize(members);
+        let (edges, groups) = self.groups_of(members);
         let mut out: Vec<Option<Sx>> = vec![None; n];
-        for group in crate::predict_lint::strongly_connected(&edges) {
+        for group in groups {
             let looping = group.len() > 1 || edges[group[0]].contains(&group[0]);
             let lambdas = group.iter().all(|&g| matches!(self.c.arena.exp_at(members[g].1), Exp::Lambda { .. }));
             let pred = group.iter().find_map(|&g| self.loop_prediction(self.c.arena.span_of(members[g].1)).map(|p| (g, p)));
-            if let (true, true, Some((by, p))) = (looping, lambdas, pred) {
+            // A loop is counted if it states a prediction or walks a level
+            // that may carry records.
+            let walks = !self.walks_of(self.c.arena.span_of(members[group[0]].1)).is_empty();
+            if looping && lambdas && (pred.is_some() || walks) {
                 let mut sorted = group.clone();
                 sorted.sort();
-                for (g, code) in self.lower_loop(members, &sorted, by, &p) {
+                let (by, p) = match pred {
+                    Some((by, p)) => (by, Some(p)),
+                    None => (sorted[0], None),
+                };
+                for (g, code) in self.lower_loop(members, &sorted, by, p.as_ref()) {
                     out[g] = Some(code);
                 }
             }
@@ -347,9 +668,10 @@ impl Lowerer<'_> {
         members.iter().zip(out).map(|((_, init), code)| code.unwrap_or_else(|| self.go(*init))).collect()
     }
 
-    /// Loop `group` of `members`, predicted by `p` on member `by`: each
-    /// member's entry.
-    fn lower_loop(&mut self, members: &[(Sym, ExpId)], group: &[usize], by: usize, p: &Prediction) -> Vec<(usize, Sx)> {
+    /// Loop `group` of `members`, predicted by `p` on member `by`, or
+    /// stating none and counted for the records it walks: each member's
+    /// entry.
+    fn lower_loop(&mut self, members: &[(Sym, ExpId)], group: &[usize], by: usize, p: Option<&Prediction>) -> Vec<(usize, Sx)> {
         let k = self.cp.on.unwrap_or(1);
         let counter = self.fresh("c");
         let tag = self.cp.fresh;
@@ -379,15 +701,20 @@ impl Lowerer<'_> {
         self.cp.groups.pop();
         // What a report on it says.
         let name = self.name_of(members[by].0).to_owned();
-        let form = self.c.predictions.bindings.iter().rev().find(|b| b.value == self.c.arena.span_of(members[by].1)).map(|b| b.form).unwrap_or(p.span);
+        let by_value = self.c.arena.span_of(members[by].1);
+        let form = self.c.predictions.bindings.iter().rev().find(|b| b.value == by_value).map(|b| b.form).or(p.map(|p| p.span)).unwrap_or(by_value);
         let (what, blamed) = match self.cp.enclosing.map(|s| self.name_of(s).to_owned()) {
             Some(enc) if enc != name => (format!("loop `{name}` in `{enc}`"), enc),
             _ => (format!("loop `{name}`"), name.clone()),
         };
-        let sized = !p.scope.is_empty() && self.written(p).chars().any(|c| c.is_alphabetic());
+        let written = p.map(|p| self.written(p)).unwrap_or_default();
+        let sized = p.is_some_and(|p| !p.scope.is_empty()) && written.chars().any(|c| c.is_alphabetic());
         let blame = format!("`{blamed}`: the loop runs past the bound it states{}", if sized { " in terms of its inputs" } else { "" });
-        let info = Sx::quote(Sx::List(vec![Sx::Str(self.place(form)), Sx::Str(what), Sx::Str(self.written(p)), Sx::Str(blame), Sx::sym(format!("%cp:{}:{}", form.file.0, form.start))]));
-        let own_names: Vec<Sym> = self.param_predictions(self.c.arena.span_of(members[by].1)).iter().filter_map(|q| q.of_size).collect();
+        let info = Sx::quote(Sx::List(vec![Sx::Str(self.place(form)), Sx::Str(what), Sx::Str(written), Sx::Str(blame), Sx::sym(format!("%cp:{}:{}", form.file.0, form.start))]));
+        let own_names: Vec<Sym> = self.param_predictions(by_value).iter().filter_map(|q| q.of_size).collect();
+        // The positions it walks: records are fed there only.
+        let walks = self.walks_of(by_value);
+        let positions = Sx::quote(Sx::List(walks.iter().map(|w| Sx::int(*w as i64)).collect()));
         // Each member's entry.
         let mut out = Vec::new();
         for (i, &g) in group.iter().enumerate() {
@@ -398,13 +725,16 @@ impl Lowerer<'_> {
             self.locals.extend_from_slice(&params);
             let (binds, outer) = self.make_records(value, &params);
             // The bound, where its names are in scope here.
-            let names_own = p.exp.is_some_and(|e| crate::ids::subtrees(self.c, &[e]).iter().any(|x| matches!(self.c.arena.exp_at(*x), Exp::Var(s) if own_names.contains(s))));
-            let (thunk, names) = if g == by || !names_own { self.bound(p) } else { (Sx::Bool(false), Sx::quote(Sx::List(Vec::new()))) };
+            let names_own = p.and_then(|p| p.exp).is_some_and(|e| crate::ids::subtrees(self.c, &[e]).iter().any(|x| matches!(self.c.arena.exp_at(*x), Exp::Var(s) if own_names.contains(s))));
+            let (thunk, names) = match p {
+                Some(p) if g == by || !names_own => self.bound(p),
+                _ => (Sx::Bool(false), Sx::quote(Sx::List(Vec::new()))),
+            };
             self.locals.truncate(depth);
             self.cp.records.truncate(records);
             let ps: Vec<Sx> = params.iter().map(|n| self.local(*n)).collect();
-            let own = Sx::call("list", outer.into_iter().map(|(j, r)| Sx::call("cons", [Sx::int(j as i64), r])).collect::<Vec<_>>());
-            let activate = Sx::call("%cp-activate", [info.clone(), thunk, names, Sx::int(k as i64), self.id(value, ""), own, Sx::call("list", ps.clone())]);
+            let own = Sx::call("list", outer.into_iter().filter(|(j, _)| walks.contains(j)).map(|(j, r)| Sx::call("cons", [Sx::int(j as i64), r])).collect::<Vec<_>>());
+            let activate = Sx::call("%cp-activate", [info.clone(), thunk, names, Sx::int(k as i64), self.id(value, ""), own, positions.clone(), Sx::call("list", ps.clone())]);
             let mut call = vec![iters[i].1.clone(), counter.clone()];
             call.extend(ps.iter().cloned());
             let run = Sx::call("let", [Sx::List(vec![Sx::List(vec![counter.clone(), activate])]), Sx::call("%cp-done", [counter.clone(), Sx::List(call)])]);
@@ -429,20 +759,17 @@ impl Lowerer<'_> {
             call.extend(args.iter().map(|a| self.go(*a)));
             return Some(Sx::call("begin", [tick(&counter), Sx::List(call)]));
         }
-        // A call of a procedure that states a prediction.
-        let value = match self.cp.procs.iter().rev().find(|(n, _, _)| *n == s) {
-            Some((_, v, depth)) if !self.rebound(s, *depth) => *v,
-            Some(_) => return None,
-            None if self.locals.contains(&s) => return None,
-            None => self.c.predictions.bindings.iter().rev().find(|b| b.global && b.name == s && (self.loop_prediction(b.value).is_some() || !self.param_predictions(b.value).is_empty()))?.value,
-        };
+        // A call of a procedure that states a prediction or walks a level:
+        // the records of what it is passed where it walks.
+        let value = self.callee(s)?;
+        let walks = self.walks_of(value);
         let records: Vec<Sx> = args
             .iter()
             .enumerate()
+            .filter(|(j, _)| walks.contains(j))
             .filter_map(|(j, a)| {
                 let Exp::Var(v) = self.c.arena.exp_at(*a) else { return None };
-                let r = self.cp.records.iter().rev().find(|r| r.param == *v && r.outer)?;
-                (!self.rebound(*v, r.depth)).then(|| Sx::call("cons", [Sx::int(j as i64), r.var.clone()]))
+                self.arg_records(*v, j)
             })
             .collect();
         let caller = match self.cp.enclosing {
@@ -456,7 +783,8 @@ impl Lowerer<'_> {
             let Sx::List(id) = self.id(value, "") else { unreachable!("an id is quoted") };
             Sx::quote(Sx::Vector(vec![id[1].clone(), Sx::Str(caller), Sx::List(Vec::new())]))
         } else {
-            Sx::call("vector", [self.id(value, ""), Sx::Str(caller), Sx::call("list", records)])
+            let list = if records.len() == 1 { records.into_iter().next().expect("one") } else { Sx::call("append", records) };
+            Sx::call("vector", [self.id(value, ""), Sx::Str(caller), list])
         };
         Some(Sx::call("with-continuation-mark", [Sx::sym("%cp-key"), mark, Sx::List(call)]))
     }

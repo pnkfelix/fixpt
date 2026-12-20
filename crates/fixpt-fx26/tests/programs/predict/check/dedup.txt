@@ -4,9 +4,16 @@ fixpt: cost prediction broken: dedup.fx:8:14, loop `seen?` in `dedup-a`
 fixpt: cost prediction broken: dedup.fx:21:30, parameter `l` of `member?`
   predicted at most 64 (7 bits); observed at least 256 (9 bits); k = 1
   blame: the caller, `dedup-b`, at dedup.fx:40:38
+  counted by: loop `scan` in `member?`, at dedup.fx:23:14
+fixpt: cost prediction broken: dedup.fx:52:16, parameter `xs` of `total-of`
+  predicted at most 64 (7 bits); observed at least 256 (9 bits); k = 1
+  blame: the caller, at dedup.fx:85:1
+  counted by: loop `sum-from`, at dedup.fx:46:3
 fixpt: cost prediction broken: dedup.fx:6:21, parameter `xs` of `dedup-a`
   predicted at most 10000 (14 bits); observed at least 32768 (16 bits); k = 1
-  blame: the caller, at dedup.fx:71:14
+  blame: the caller, at dedup.fx:87:14
+  counted by: loop `go` in `dedup-a`, at dedup.fx:11:14
 fixpt: cost prediction summary: dedup.fx:8:14, loop `seen?` in `dedup-a`: broken 2816 times, at most 2047 seen
 fixpt: cost prediction summary: dedup.fx:21:30, parameter `l` of `member?`: broken 2816 times, at most 2047 seen
+fixpt: cost prediction summary: dedup.fx:52:16, parameter `xs` of `total-of`: broken 1 time, at most 512 seen
 fixpt: cost prediction summary: dedup.fx:6:21, parameter `xs` of `dedup-a`: broken 1 time, at most 40000 seen

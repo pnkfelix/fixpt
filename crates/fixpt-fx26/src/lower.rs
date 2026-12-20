@@ -751,6 +751,10 @@ pub fn lower_definitions(c: &Checker, globals: &Globals, members: &[(Sym, ExpId)
         return members.iter().map(|(_, e)| l.go(*e)).collect();
     }
     l.cp.enclosing = members.first().map(|(n, _)| *n);
+    // Each global's value, found from calls by name (`Lowerer::callee`).
+    for (n, e) in members {
+        c.predictions.global_values.lock().expect("globals").insert(*n, c.arena.span_of(*e));
+    }
     l.cp_inits(members)
 }
 

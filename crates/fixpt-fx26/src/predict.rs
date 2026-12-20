@@ -94,6 +94,14 @@ pub struct CostPredictions {
     /// In check mode, each text read as the session's, where it starts in
     /// characters and its name: for the places reports give (`place`).
     pub places: Vec<(usize, String, std::sync::Arc<str>)>,
+    /// In check mode, each procedure's walk summary, by its value's place:
+    /// the positions of the parameters whose outer level it walks
+    /// (`lower_cost`). Kept as definitions are lowered, so a later one
+    /// finds an earlier one's.
+    pub walks: std::sync::Arc<std::sync::Mutex<fixpt_hash::HashMap<Span, Vec<usize>>>>,
+    /// In check mode, each global's value's place, as its definition was
+    /// last lowered, to find its summary from a call by name.
+    pub global_values: std::sync::Arc<std::sync::Mutex<fixpt_hash::HashMap<Sym, Span>>>,
 }
 
 impl CostPredictions {

@@ -59,14 +59,17 @@ fn check_golden(name: &str, args: &[&str]) {
 
 /// The demo (`docs/research/cost-predictions.md` §5): A and B quiet through
 /// 256 and each reported once at 512, blaming `dedup-a` and `dedup-b`'s
-/// call; C reported as `go` walks `xs`, blaming the top-level call.
+/// call; D, `total-of`'s list counted two procedures down, by `sum-from`;
+/// C reported as `go` walks `xs`, blaming the top-level call.
 #[test]
 fn check_mode_demo() {
     check_golden("dedup", &["--machine", "rs-scheme-vm", "--check-cost-predictions", "run", "dedup.fx"]);
 }
 
-/// A loop past a bound in terms of an exact size, a walking call, and an
-/// undecided comparison; at k = 3 the walking call is within its slack.
+/// A loop past a bound in terms of an exact size, a walking call, an
+/// undecided comparison, a level measured by a helper's walking operation,
+/// and a list a loop carries uncounted; at k = 3 the walking call and the
+/// helper's measure are within their slack.
 #[test]
 fn check_mode_cases() {
     check_golden("check-cases.k1", &["--machine", "rs-scheme-vm", "--check-cost-predictions", "eval", "check-cases.fx"]);

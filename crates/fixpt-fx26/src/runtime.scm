@@ -144,17 +144,43 @@
   (let* ((m (%cp-call-mark id))
          (n (and v (%cp-length v)))
          (r (vector info thunk names k (or n 0) (or n 0) (if n #t #f) #f #f (if m (vector-ref m 1) #f))))
-    (%cp-settle-level r)
+    (%cp-settle-level r #f)
     r))
-(define (%cp-settle-level r)
+;; `by`: the walk that counted it, its `info`, or #f for a length read.
+(define (%cp-settle-level r by)
   (if (and (not (vector-ref r 7)) (vector-ref r 1) (%cp-all-known? (vector-ref r 2)))
       (vector-set! r 7 (%cp-bound (vector-ref r 1) (vector-ref r 3))))
   (let ((t (vector-ref r 7)))
     (if (and t (>= (%cp-size r) (cdr t)))
-        (%cp-report-level r (%cp-size r) (vector-ref r 6)))))
-(define (%cp-activate info thunk names k id own args)
+        (%cp-report-level r (%cp-size r) (vector-ref r 6) by))))
+;; The records a call's mark hands procedure `id`, at positions `ps` it walks.
+(define (%cp-handed id ps)
+  (let ((m (%cp-call-mark id)))
+    (if m (%cp-at-positions (vector-ref m 2) ps) '())))
+(define (%cp-at-positions es ps)
+  (cond ((null? es) '())
+        ((memv (car (car es)) ps) (cons (car es) (%cp-at-positions (cdr es) ps)))
+        (else (%cp-at-positions (cdr es) ps))))
+;; Those of `h` at position `j`, passed on at position `i`.
+(define (%cp-pass h j i)
+  (cond ((null? h) '())
+        ((= (car (car h)) j) (cons (cons i (cdr (car h))) (%cp-pass (cdr h) j i)))
+        (else (%cp-pass (cdr h) j i))))
+;; A walking operation's argument `v`, measured whole for records `rs`
+;; (`(position . record)`): its size, exact.
+(define (%cp-feed rs by v)
+  (let ((n (%cp-measure v)))
+    (for-each
+     (lambda (e)
+       (let ((r (cdr e)))
+         (if (> n (vector-ref r 5)) (vector-set! r 5 n))
+         (if (not (vector-ref r 6))
+             (begin (vector-set! r 4 n) (vector-set! r 6 #t) (%cp-settle-level r by)))
+         (if (vector-ref r 8) (%cp-note-most! (vector-ref r 0) (%cp-size r)))))
+     rs)))
+(define (%cp-activate info thunk names k id own ps args)
   (let* ((m (%cp-call-mark id))
-         (given (if m (vector-ref m 2) '()))
+         (given (if m (%cp-at-positions (vector-ref m 2) ps) '()))
          (entries (if (and (null? own) (null? given)) '()
                       (map (lambda (e) (vector (car e) (cdr e))) (append own given))))
          (lasts (and (pair? entries) (list->vector args)))
@@ -191,7 +217,7 @@
           (let ((r (vector-ref (car es) 1)))
             (if (> n (vector-ref r 5)) (vector-set! r 5 n))
             (let ((t (vector-ref r 7)))
-              (if (and t (= n (cdr t))) (%cp-report-level r n #f)))
+              (if (and t (= n (cdr t))) (%cp-report-level r n #f (vector-ref c 0))))
             (loop (cdr es)))))
     (%cp-next! c)))
 (define (%cp-done c v)
@@ -204,7 +230,7 @@
          (if (> n (vector-ref r 5)) (vector-set! r 5 n))
          ;; The walk reached the end: the size is its count.
          (if (and (null? (vector-ref (vector-ref c 8) (vector-ref e 0))) (not (vector-ref r 6)))
-             (begin (vector-set! r 4 n) (vector-set! r 6 #t) (%cp-settle-level r)))
+             (begin (vector-set! r 4 n) (vector-set! r 6 #t) (%cp-settle-level r (vector-ref c 0))))
          (if (vector-ref r 8) (%cp-note-most! (vector-ref r 0) (%cp-size r)))))
      (vector-ref c 6))
     (let ((thunk (vector-ref c 1)))
@@ -250,7 +276,7 @@
         (%cp-say "fixpt: cost prediction broken: " (list-ref info 0) ", " (list-ref info 1) "\n"
                  "  " (%cp-predicted (list-ref info 2) p) "; " (%cp-observed n exact (vector-ref c 3)) "\n"
                  "  blame: " (list-ref info 3) "\n"))))
-(define (%cp-report-level r n exact)
+(define (%cp-report-level r n exact by)
   (if (not (vector-ref r 8))
       (let ((info (vector-ref r 0)) (caller (vector-ref r 9)))
         (vector-set! r 8 #t)
@@ -259,7 +285,10 @@
                      "  " (%cp-predicted (list-ref info 2) (car (vector-ref r 7))) "; "
                      (%cp-observed n exact (vector-ref r 3)) "\n"
                      "  blame: the caller, "
-                     (or caller "not known (called through a value whose type states no prediction)") "\n")))))
+                     (or caller "not known (called through a value whose type states no prediction)") "\n"
+                     (cond ((string? by) (string-append "  counted by: " by "\n"))
+                           ((pair? by) (string-append "  counted by: " (list-ref by 1) ", at " (list-ref by 0) "\n"))
+                           (else "")))))))
 ;; The exit summary: each site broken, how often and the most seen.
 (define (%cp-summary)
   (for-each

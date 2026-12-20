@@ -4,6 +4,11 @@ fixpt: cost prediction broken: check-cases.fx:10:14, loop `go` in `square-steps`
 fixpt: cost prediction broken: check-cases.fx:18:16, call of `reverse` in `backwards`
   predicted at most 8 (4 bits); observed 40 (6 bits); k = 1
   blame: `backwards`: the call walks past the bound it states
+fixpt: cost prediction broken: check-cases.fx:35:42, parameter `xs` of `how-many`
+  predicted at most 4 (3 bits); observed 40 (6 bits); k = 1
+  blame: the caller, at check-cases.fx:57:1
+  counted by: call of `list-length` in `count-of`, at check-cases.fx:33:15
 fixpt: cost prediction summary: check-cases.fx:10:14, loop `go` in `square-steps`: broken 1 time, at most 1600 seen
 fixpt: cost prediction summary: check-cases.fx:18:16, call of `reverse` in `backwards`: broken 1 time, at most 40 seen
+fixpt: cost prediction summary: check-cases.fx:35:42, parameter `xs` of `how-many`: broken 1 time, at most 40 seen
 fixpt: cost prediction summary: 1 comparison undecided (a size not known exactly)

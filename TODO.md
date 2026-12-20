@@ -12505,12 +12505,13 @@ Step 3's lint and strict modes are done too (`DONE.md` §366). Left of it:
   `tests/programs/predict/lint/`.
 - The flag at the REPL, and on the modules a program loads (281).
 
-Step 4's check mode runs on `rs-scheme-vm`, with the demo's cases A to C
+Step 4's check mode runs on `rs-scheme-vm`, with the demo's cases A to D,
+a level followed into callees by walk summaries (Q6) among them
 (`DONE.md` §366). Left of it:
 
-- Q6, a level followed into a callee that states no prediction (the
-  note's §4.3, walk summaries and the hidden argument), and the demo's
-  case D, `total-of`. Today such a callee's walk is not counted.
+- A level followed through a loop's iterations into a callee: a loop
+  passes on none of the records it was handed (`CLAUDE_CHOICES.md`
+  299).
 - Inner levels counted: each has a record, never measured, so a
   prediction on one is not yet compared.
 - Check mode's cost: 3 times plain on a long scan, 10 times on many

@@ -4600,3 +4600,17 @@ predictions deleted (`tests/cost_predictions.rs`). The demo,
 `programs/predict/dedup.fx`, and `check-cases.fx` at k = 1 and 3, are
 golden in `programs/predict/check/` (`fixpt-cli/tests/cost_predictions.rs`).
 Choices in `CLAUDE_CHOICES.md` 287-296.
+
+Then Q6 (2026-12-20, the user's "Go ahead"): a level is followed into
+the program's other procedures, predicted or not. Each procedure's walk
+summary, the positions of the parameters it walks, is worked out as it
+is lowered: a loop's, where every iteration takes the parameter apart;
+any other's, where it gives the parameter to a whole walking operation
+or passes it where its callee walks, through `letrec`s within and
+globals defined before. A procedure that walks reads at entry the
+records its caller's mark hands it and passes them on; any loop that
+walks counts against them, and a walking operation measures for them.
+A report from a record says what counted it. The demo's case D,
+`total-of`, reports its list counted by `sum-from` two procedures down;
+a loop is no longer fed records at a position it does not take apart.
+Choices 297-300.
