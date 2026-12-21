@@ -12430,6 +12430,53 @@ done: the type a conversion gives is kept past it
 `programs/terminate/generative-pair-tree.fx`). Next, the user's: a design
 for item 4, discussed first.
 
+**Item 4, one checker for macros** (`docs/research/macros-one-checker.md`):
+steps 2 and 3 built, shadow mode on by default. What is left before the
+flip (step 4: Herman's binding-shape verdicts retired, his walk kept as the
+expander's resolver), as of 2026-12-21, 75 clauses not elaborated over
+`programs/macros`:
+
+1. **Sort the clauses of programs expected refused** (36 before the
+   `with` step, recount): a refusal not about binding shape (ellipsis
+   depth, literal kinds, a template binding `if`) stays the walk's and
+   needs no elaboration; one about binding shape (`ellipsis-earlier`,
+   `defn-rib-repeated`, …) must come from the one checker. Cheap; it
+   gives the real size of what is left.
+2. **Measure shadow mode over the other corpora**: the pinned Kayak
+   snapshot (`b88c3c8e26`) and Heist, which may hold cases the list
+   below lacks. Measured so far only over `programs/macros`.
+3. **The template's own binders under an ellipsis** (5: `ellipsis-fresh`,
+   `define-data`, …). Shown expressible by hand (2026-12-21,
+   `listed*`, checked by both checkers and run): a helper polymorphic in
+   the world, recursing at each fresh one (polymorphic recursion, its
+   effect `(maxeff spin (read (globals f)))`); each pattern expression
+   lifted by `m-weaken`; the references so far weakened by a map; a
+   rank-2 builder for the clauses. The elaborator is to generate this,
+   in both front ends.
+4. **A use's binder, a list by ellipsis passed whole, or a part not code,
+   under an own binder** (7: `defn-export`, `my-or`, `and-then`, …): the
+   same weakening of a family by a map as 3.
+5. **Description and place binders a template makes itself** (9:
+   `desc-plambda`, `defn-define-type-fresh`, `desc-letrena`, …): `m-fresh`
+   over the description and place sorts. Not probed yet.
+6. **Kernel parts the library lacks** (about 10): parts of a literal
+   type (symbol, integer, string, bytevector) and a macro's families over
+   them (`leaf-kinds`, `match-quasi`, `narrow-covered`); `moduleof` or a
+   named procedure-type parameter around a part; an alias of a kernel
+   form. Mostly signatures, as `with`'s was (`template-forms`).
+7. **A macro a template defines without a signature** (4, the
+   `defn-defines-macro*` family): infer it as Herman's checker does, or
+   require one. A design decision, discussed first.
+8. **Odds and ends** (4): `defn-rec`'s mutually referring binders, a rib
+   case, `define-data-family`, `ellipsis-every-scope`'s family.
+9. **The flip** (step 4), decisions first: whose message when both
+   refuse (Herman's recommended: it is in the macro's terms, and the
+   tests compare messages); a partial swap now (the one checker decides
+   where it elaborates) or the full one after 3 to 8; `with2` flips to
+   accepted (decided 2026-12-18), `less?` stays refused by the walk.
+   Then Herman's binding-shape checks go, and `FIXPT_MACRO_SHADOW` with
+   shadow mode, `macro_trust`'s tests with it.
+
 ## 365. A convention's core apart from its variants (kayak's request, `docs/requests/fixpt-convention-core.md` in kayak, `0eaf17fd7c`; the user's "Sure go ahead", 2026-12-18) — Done
 
 Kayak asked for two primitives, `(native-convention-core)` and
