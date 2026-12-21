@@ -58,6 +58,11 @@ pub fn macro_limit(name: &str) -> Result<usize, String> {
         // thread collects the reports (`worlds_collect`).
         "WORLDS" if WORLDS.with(|w| w.borrow().is_some()) => return Ok(1),
         "WORLDS" => (0, 0, 1),
+        // `SHADOW`: whether each `syntax-rules` clause is elaborated too, and
+        // checked by FX-26's checker, Herman's checker deciding, each macro
+        // the two judge differently said (`shadow_said`), 1 (the default)
+        // or 0 (`docs/research/macros-one-checker.md`, step 3).
+        "SHADOW" => (1, 0, 1),
         _ => return Err(format!("no limit of macro expansion is named `{name}`")),
     };
     let var = format!("FIXPT_MACRO_{name}");
@@ -66,7 +71,7 @@ pub fn macro_limit(name: &str) -> Result<usize, String> {
         Some(v) if v.to_str().is_some_and(|s| s.trim().is_empty()) => Ok(default),
         Some(v) => match v.to_str().map(str::trim).and_then(|s| s.parse::<usize>().ok()) {
             Some(n) if (least..=most).contains(&n) => Ok(n),
-            _ if matches!(name, "RECHECK" | "CONTRACTS" | "CONFIRM" | "TEST_REALIAS" | "WORLDS") => Err(format!("`{var}` is `{}`: it is 0 or 1", v.to_string_lossy())),
+            _ if matches!(name, "RECHECK" | "CONTRACTS" | "CONFIRM" | "TEST_REALIAS" | "WORLDS" | "SHADOW") => Err(format!("`{var}` is `{}`: it is 0 or 1", v.to_string_lossy())),
             _ => Err(format!("`{var}` is `{}`: a limit of macro expansion is a whole number from 1 to 1000000000", v.to_string_lossy())),
         },
     }
@@ -79,12 +84,68 @@ thread_local! {
 }
 
 /// One report of a clause's worlds, by either front end (`FIXPT_MACRO_WORLDS`;
-/// `%macros:worlds`): collected, or on standard error.
+/// `%macros:worlds`): collected, or on standard error. Where only shadow mode
+/// asked for it (`FIXPT_MACRO_SHADOW`), a clause's elaboration kept for its
+/// check (`shadow_kept`), the rest dropped.
 pub fn worlds_said(line: &str) {
     let kept = WORLDS.with(|w| w.borrow_mut().as_mut().map(|v| v.push(line.to_string())).is_some());
-    if !kept {
-        eprintln!("{line}");
+    if kept {
+        return;
     }
+    if macro_limit("WORLDS") == Ok(1) {
+        eprintln!("{line}");
+    } else if line.starts_with("elaborated: ") {
+        SHADOW.with(|s| s.borrow_mut().push(line.to_string()));
+    }
+}
+
+thread_local! {
+    /// Shadow mode's elaborations not yet checked, on this thread.
+    static SHADOW: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Shadow mode's verdicts collected on this thread, if a caller collects
+    /// them (`shadow_collect`); else they are written on standard error.
+    static SHADOW_SAID: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Whether each clause is elaborated: reported (`FIXPT_MACRO_WORLDS`) or
+/// checked in shadow mode (`FIXPT_MACRO_SHADOW`).
+pub fn elaborating() -> bool {
+    macro_limit("WORLDS") == Ok(1) || macro_limit("SHADOW") == Ok(1)
+}
+
+/// Whether shadow mode is on: `FIXPT_MACRO_SHADOW=1` (the default), and the
+/// clauses not reported instead (`FIXPT_MACRO_WORLDS`).
+pub fn shadowing() -> bool {
+    macro_limit("SHADOW") == Ok(1) && macro_limit("WORLDS") != Ok(1)
+}
+
+/// How many of shadow mode's elaborations wait on this thread: a mark for
+/// [`shadow_kept`].
+pub fn shadow_waiting() -> usize {
+    SHADOW.with(|s| s.borrow().len())
+}
+
+/// Shadow mode's elaborations kept since `mark` ([`shadow_waiting`]), taken.
+pub fn shadow_kept(mark: usize) -> Vec<String> {
+    SHADOW.with(|s| {
+        let mut s = s.borrow_mut();
+        let at = mark.min(s.len());
+        s.split_off(at)
+    })
+}
+
+/// One of shadow mode's verdicts: collected, or on standard error.
+pub fn shadow_said(line: &str) {
+    let kept = SHADOW_SAID.with(|w| w.borrow_mut().as_mut().map(|v| v.push(line.to_string())).is_some());
+    if !kept {
+        eprintln!("fixpt: {line}");
+    }
+}
+
+/// Shadow mode's verdicts on this thread collected from now on, if `on`; or
+/// no longer. What was collected so far.
+pub fn shadow_collect(on: bool) -> Vec<String> {
+    SHADOW_SAID.with(|w| std::mem::replace(&mut *w.borrow_mut(), on.then(Vec::new)).unwrap_or_default())
 }
 
 /// The reports of worlds on this thread collected from now on, if `on`, as

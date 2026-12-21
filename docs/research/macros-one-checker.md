@@ -984,3 +984,62 @@ elaborated. `twisted`'s flip now agrees. The new `back`
 (`defn-heads-before`) is not elaborated: its `lt` is read as a free name,
 which the elaborator takes for the template's own binder of `lt` where it
 is not yet bound.
+
+## Step 3: shadow mode, on (2026-12-20)
+
+The user's "Turn on shadow mode", 2026-12-20, on by default ("On by
+default (Recommended)").
+
+Every `syntax-rules` clause is now elaborated as it is checked
+(`FIXPT_MACRO_SHADOW`, 1 by default; 0 turns it off). Its elaboration
+is checked by FX-26's checker after the library, and Herman's checker
+still decides. Each macro the two judge differently is said, one line on
+standard error:
+
+```
+fixpt: shadow: `with2`: Herman's checker refuses it, and the one checker accepts it
+fixpt: shadow: `m`: Herman's checker accepts it, and the one checker refuses it: …why…
+```
+
+A macro with a clause not elaborated yet says nothing. Both front ends'
+elaborations are judged by one function (`macros/shadow.rs`,
+`verdicts`):
+- **The Rust front end** judges each definition as it is made
+  (`Macros::define_written`), checking each elaboration with the Rust
+  checker in a scratch scope over a checker of its own that has checked
+  the library, once on each thread (`shadow::rust_check`). A definition is refused when Herman's
+  checker refuses any clause, and judged on the clauses elaborated up to
+  that one. An inferred signature tried again is judged as the second
+  try has it.
+- **The FX-26 front end** cannot call its checker from inside its
+  expander. So its accepted macros' elaborations are kept as it says them
+  (`%macros:worlds`, kept rather than written when only shadow mode asked
+  for them), and a refused definition's clauses are kept too
+  (`worlds-refused!`, where they were dropped). After its checker is done,
+  `syn::check_with_fx26_checker` asks for those (the entry
+  `elaborator-said` "refused"; the entry was `kernel-worlds`, which it
+  still is for "" and "library"). It checks each elaboration with the
+  FX-26 checker after the library as the FX-26 expander writes it.
+- `fixpt check` runs the Rust checker twice and the FX-26 one once, so
+  it says each verdict once, after.
+
+The cost: in the Rust front end, one library check (about 0.12 s) for
+each thread that defines a macro, then a few milliseconds for each
+clause. The FX-26 checker has no scratch scope and starts afresh at each
+program, so the FX-26 front end checks the library (about 0.14 s) for
+each program that defines a macro (only in `fixpt check` and the tests).
+The first try, checking the library for every elaboration, doubled the
+release suite's CPU time; this way it is up 17% (2088 s to 2435 s), and
+the suite took 3 min 29 s. Programs
+have about one macro each: 324 clauses in 300 programs here; the Kayak
+snapshot has 547 `define-syntax` forms in 375 files, at most 18 in one;
+Heist has 176.
+
+**Measured**: over `programs/macros`, both front ends say the same
+verdicts on every program, and the only one is `with2`, which was
+decided (2026-12-18). The nine disagreements the probe attributed to the
+macros (the loops, `nested-error`, `template-arithmetic`,
+`macro-over-global`) are not disagreements: Herman's checker accepts
+those definitions, and shadow mode judges definitions, not uses.
+`shadow_mode_says_only_what_is_decided` (in two halves) holds this. A new
+disagreement fails it until it is decided and listed (`SHADOW_DECIDED`).

@@ -505,3 +505,64 @@ fn the_elaborator_refuses_counts_and_bare_labels() {
         assert!(got.starts_with("refused: ") && got.contains(why), "`{m}` in {file}: {got}");
     }
 }
+
+/// One checker for macros, step 3: shadow mode (`macros/shadow.rs`; the
+/// user's "Turn on shadow mode", 2026-12-20). Over every program in
+/// `programs/macros`, both front ends judge each macro alike, the one
+/// checker beside Herman's, and the only macros the two checkers judge
+/// differently are those decided: `with2`, the relaxation of 2026-12-18.
+/// In two halves, the programs in turn, so that neither is the suite's
+/// longest test.
+#[test]
+fn shadow_mode_says_only_what_is_decided() {
+    shadow_alike(0);
+}
+
+/// What shadow mode says, decided: each program's verdicts.
+const SHADOW_DECIDED: &[(&str, &str)] = &[("bind-rib-not-nested.fx", "shadow: `with2`: Herman's checker refuses it, and the one checker accepts it")];
+
+/// [`shadow_mode_says_only_what_is_decided`], its other half.
+#[test]
+fn shadow_mode_says_only_what_is_decided_too() {
+    shadow_alike(1);
+}
+
+/// Shadow mode over the programs in `programs/macros` whose place in order
+/// is `half` modulo 2: both front ends alike, and what they say decided
+/// (`SHADOW_DECIDED`).
+fn shadow_alike(half: usize) {
+    use fixpt_runtime::syscall::shadow_collect;
+    let dir = format!("{}/tests/programs/macros", env!("CARGO_MANIFEST_DIR"));
+    let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+    names.sort();
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let (mut wrong, mut said) = (Vec::new(), Vec::new());
+    // Each verdict once: the Rust checker checks a definition twice here.
+    let once = |mut v: Vec<String>| {
+        v.dedup();
+        v
+    };
+    for path in names.into_iter().skip(half).step_by(2) {
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let text = std::fs::read_to_string(&path).unwrap();
+        s.checker.base_dir = path.parent().map(|d| d.to_path_buf());
+        fixpt_fx26::syn::set_load_base(path.parent().map(|d| d.to_path_buf()));
+        shadow_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+            compare::tell_front_end(&mut c, &text);
+        });
+        let rust = once(shadow_collect(true));
+        let _ = s.check_with_own_checker(&text);
+        let fx26 = once(shadow_collect(false));
+        if rust != fx26 {
+            wrong.push(format!("{name}: Rust {rust:?}, FX-26 {fx26:?}"));
+        }
+        let wanted: Vec<String> = SHADOW_DECIDED.iter().filter(|(p, _)| *p == name).map(|(_, l)| l.to_string()).collect();
+        if rust != wanted {
+            said.push(format!("{name}: {rust:?}, decided {wanted:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(said.is_empty(), "{}", said.join("\n"));
+}

@@ -3898,7 +3898,7 @@ impl Fx26Session {
         "native-assemble-x64", "native-assemble-x64-regs", "native-adapter-x64", "native-compile-x64-proc",
         "checked-reps", "checked-reps-again", "check-more-typed", "import-types", "check-text-typed",
         "native-assemble-arm64-regs", "native-adapter-arm64",
-        "native-compile-arm64-proc", "program-walked", "program-shaped", "kernel-worlds", "check-global-shapes!",
+        "native-compile-arm64-proc", "program-walked", "program-shaped", "elaborator-said", "check-global-shapes!",
         // The eager reader's (`crate::eager`), run compiled with the rest.
         "eager-start-fx26", "eager-feed", "eager-feed-string", "eager-status", "eager-state-kind", "eager-state-position",
         "eager-state-message", "eager-state-data", "eager-context", "eager-hole-closers", "eager-state-syntax",
@@ -4729,14 +4729,14 @@ fn names_its_word(c: &Checker, mut x: crate::ast::ExpId) -> bool {
     /// over worlds, as the FX-26 expander says them (`macros-templates.fx`'s
     /// `kernel-worlds`), for holding them to the Rust one's.
     pub fn own_kernel_worlds(&mut self) -> R<Vec<String>> {
-        self.own_strings_of("kernel-worlds", "")
+        self.own_strings_of("elaborator-said", "")
     }
 
     /// The library of step 2b as the FX-26 expander writes it
     /// (`macros-templates.fx`'s `kernel-library`), and each constructor it
     /// cannot write yet, and why.
     pub fn own_kernel_library(&mut self) -> R<(String, Vec<String>)> {
-        let mut out = self.own_strings_of("kernel-worlds", "library")?;
+        let mut out = self.own_strings_of("elaborator-said", "library")?;
         let lib = if out.is_empty() { String::new() } else { out.remove(0) };
         Ok((lib, out))
     }

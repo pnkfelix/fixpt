@@ -1442,6 +1442,20 @@ pub fn test(backend: Backend, name: &str, text: &str, runs: usize) -> i32 {
 }
 
 pub fn check(backend: Backend, name: &str, text: &str, module: bool) -> i32 {
+    // Shadow mode's verdicts (`fixpt_fx26::macros::shadow`), each said once,
+    // after: the Rust checker runs twice here, and the FX-26 one says the same.
+    fixpt_runtime::syscall::shadow_collect(true);
+    let code = check_both(backend, name, text, module);
+    let mut said = fixpt_runtime::syscall::shadow_collect(false);
+    let mut seen = fixpt_hash::HashSet::default();
+    said.retain(|l| seen.insert(l.clone()));
+    for l in said {
+        eprintln!("fixpt: {l}");
+    }
+    code
+}
+
+fn check_both(backend: Backend, name: &str, text: &str, module: bool) -> i32 {
     let mut session = match start(backend) {
         Ok(s) => s,
         Err(code) => return code,

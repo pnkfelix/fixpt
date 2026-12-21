@@ -491,7 +491,8 @@
 (define worlds-said (->* (strings) strings)
   (lambda (ws)
     (if (null? ws) nil (cons (string-append "(" (car ws) " world)") (worlds-said (cdr ws))))))
-;; Clause of macro `name` reported, if `FIXPT_MACRO_WORLDS=1`, its pattern variables, what it
+;; Clause of macro `name` reported, if `FIXPT_MACRO_WORLDS=1` (or `FIXPT_MACRO_SHADOW=1`, the
+;; default, which keeps only its elaboration, for shadow mode), its pattern variables, what it
 ;; defines and its groups, `pv`, and its pattern if it is one part, `root`; and, if translated,
 ;; kept with its template for the elaborator (`macros-elaborate.fx`), which says it once the macro
 ;; is defined, and with its signature and pattern, which a `define-syntax` in it reads (step 2f).
@@ -502,10 +503,23 @@
 ;; A definition of macros refused, or a program begun (`macros-at!`): no clause waits, of a
 ;; definition refused, or of a macro that no top-level definition made (in a `module`, by an
 ;; expansion), whose templates' checks the parser does not run.
-(define worlds-begin! (->* () unit) (lambda () (set w-pending nil)))
+(define worlds-begin! (->* () unit) (lambda () (begin (set w-pending nil) (set w-refused nil))))
+;; The clauses of a definition Herman's checker refused, waiting for shadow mode
+;; (`macros-elaborate.fx`'s `refused-said`, which `syn.rs`'s `check_with_fx26_checker` asks for
+;; once the checker is done): those kept since `n` clauses waited (`pending-count`); none waits.
+(define w-refused (ref (listof pending acyclic) rs) (new nil))
+(define pending-count (->* () int) (lambda () (pendings-length (get w-pending))))
+(define worlds-refused! (->* (int) unit)
+  (lambda (n)
+    (begin (set w-refused (append (get w-refused) (pendings-dropped n (get w-pending))))
+           (set w-pending nil))))
+(define pendings-length (->* ((listof pending acyclic)) int)
+  (lambda (ps) (if (null? ps) 0 (+ 1 (pendings-length (cdr ps))))))
+(define pendings-dropped (->* (int (listof pending acyclic)) (listof pending acyclic))
+  (lambda (n ps) (if (or (<= n 0) (null? ps)) ps (pendings-dropped (- n 1) (cdr ps)))))
 (define worlds-report! (->* (symbol (tupleof pvars declareds groups) int syms syn sty syn) unit)
   (lambda (name pv defn root template sig pattern)
-    (if (string=? (%macros:limit "WORLDS") "=1")
+    (if (or (string=? (%macros:limit "WORLDS") "=1") (string=? (%macros:limit "SHADOW") "=1"))
         (let* ((ps (extract pv 1)) (gs (extract pv 3))
                (t (clause-worlds ps gs defn (extract pv 2) root)))
           (begin

@@ -22,13 +22,24 @@
         s-literal s-mark s-bvar s-dvar s-label literal-word-syn? (type sty fails))
 (import macros-module macro?)
 (define worlds-module (with align-module worlds-module))
-(import worlds-module w-pending spaced (type families said-params pending group groups))
+(import worlds-module w-pending w-refused spaced (type families said-params pending group groups))
 (import templates-module kernel-library kernel-entries lib-texts fam-name words-of inner
         shape-number lib-type head-of nth-family count-families lib-subs (type entry))
 (define own-module (with terms-module own-module))
 (import own-module own-library own-saved own-restored! uses-not macro-binders mac-typed)
 (import templates-module mac-word? mref-word?)
 (define kernel-worlds (with templates-module kernel-worlds))
+;; What the front end's entry `elaborator-said` gives (`conductor.fx`): of `text` "library", the
+;; library and each constructor it cannot write yet; "refused", the clauses of each definition
+;; Herman's checker refused, elaborated, as `each-said!` says them, for shadow mode (`syn.rs`'s
+;; `check_with_fx26_checker`); else the kernel's forms over worlds.
+(define elaborator-said (->* (string) strs)
+  (lambda (text)
+    (cond ((string=? text "library") (kernel-library))
+          ((not (string=? text "refused")) (kernel-worlds))
+          ((null? (get w-refused)) nil)
+          (else (let ((ps (get w-refused))) (begin (set w-refused nil) (library-ready!)
+                                                   (clauses-said ps)))))))
 (import terms-module fresh! var? world-found unify! unify-all! type-world ty-of sort-ty? lib-ty
         type-worlds t-var t-quote t-app t-fresh t-loop t-case t-cast t-moved settled! el-binds
         el-count el-open rendered str-in? el-result-lib el-eff bound-to (type ty term terms strs))
@@ -44,7 +55,8 @@
         ribbed! clause-deltas clause-params lib-tys names-of typed worlds-all tys-of not-in
         own-in-types? freshes params-why drivers-of same-names last-param member-car dref
         mentions-dref? el-affine el-in-many affine-in? placed-once many-flags why-said
-        labels-written! labels-in-desc! last-syn but-last last-ty
+        labels-written! labels-in-desc! last-syn but-last last-ty fresh-each instanced-each
+        instanced
         (type inner-clauses scope scopes witness typed-params own owns steps))
 
 ;; The parser's check of macro `n`'s templates (`macros-templates.fx`'s), each of its clauses
@@ -63,13 +75,16 @@
                  (each-said! (ones-of n ps)))
           #u))))
 (define each-said! (->* ((listof pending acyclic)) unit)
+  (lambda (ps) (lines-said! (clauses-said ps))))
+(define lines-said! (->* (strs) unit)
+  (lambda (ls) (if (null? ls) #u (begin (%macros:worlds (car ls)) (lines-said! (cdr ls))))))
+(define clauses-said (->* ((listof pending acyclic)) strs)
   (lambda (ps)
     (if (null? ps)
-        #u
-        (begin
-          (%macros:worlds (string-append "elaborated: `" (symbol->string (extract (car ps) 1))
-                                         "`: " (clause-elaborated (car ps))))
-          (each-said! (cdr ps))))))
+        nil
+        (cons (string-append "elaborated: `" (symbol->string (extract (car ps) 1)) "`: "
+                             (clause-elaborated (car ps)))
+              (clauses-said (cdr ps))))))
 ;; The library made, once: its entries and families' names (`kernel-library`).
 (define library-made (ref bool rs) (new #f))
 (define library-ready! (->* () unit)
@@ -851,28 +866,6 @@
       (tuple (instanced-each (extract e 5) names fresh fs)
              (instanced (ty-of (extract e 6) fs) names fresh)
              fresh))))
-(define fresh-each (->* (strs) strs)
-  (lambda (ns) (if (null? ns) nil (let ((w (fresh!))) (cons w (fresh-each (cdr ns)))))))
-(define instanced-each (->* (said-params strs strs families) (listof ty acyclic))
-  (lambda (ps names fresh fs)
-    (if (null? ps)
-        nil
-        (cons (instanced (ty-of (extract (car ps) 2) fs) names fresh)
-              (instanced-each (cdr ps) names fresh fs)))))
-(define instanced (->* (ty strs strs) ty)
-  (lambda (t names fresh)
-    (if (< (extract t 1) 2)
-        (tuple (extract t 1) (extract t 2) (renamed (extract t 3) names fresh))
-        t)))
-(define renamed (->* (strs strs strs) strs)
-  (lambda (ws names fresh)
-    (if (null? ws) nil (cons (renamed-one (car ws) names fresh) (renamed (cdr ws) names fresh)))))
-(define renamed-one (->* (string strs strs) string)
-  (lambda (w names fresh)
-    (cond ((null? names) w)
-          ((string=? w (car names)) (car fresh))
-          (else (renamed-one w (cdr names) (cdr fresh))))))
-
 ;;; ------------------------------------------------------------ a clause
 
 ;; Clause `p` waiting (`pending`: its macro, its template, its worlds, parameters, result,

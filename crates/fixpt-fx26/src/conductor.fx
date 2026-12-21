@@ -914,12 +914,13 @@
                   (if (null? read)
                       (the (listof string acyclic) nil)
                       ((with shapes-module shaped-forms) (car read) (get loaded))))))
-             ;; Each kernel form as its constructor's type over worlds, or,
-             ;; `text` "library", the library (`macros-templates.fx`).
-             (kernel-worlds
+             ;; Each kernel form as its constructor's type over worlds; of
+             ;; `text` "library", the library; "refused", the clauses of the
+             ;; definitions Herman's checker refused, elaborated, for shadow
+             ;; mode (`macros-elaborate.fx`'s `elaborator-said`).
+             (elaborator-said
               (lambda ((text string))
-                ((with (with imports-module templates-module)
-                       (if (string=? text "library") kernel-library kernel-worlds)))))
+                ((with (with imports-module templates-module) elaborator-said) text)))
              (run-checked (with eval-core run-checked))
              (run-checked-more (with eval-core run-checked-more))
              (run-program (with eval-core run-program))

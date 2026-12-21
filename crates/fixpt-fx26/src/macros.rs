@@ -72,6 +72,7 @@ mod shown;
 mod elaborate;
 mod graph;
 mod worlds;
+pub mod shadow;
 pub(crate) mod shapes;
 pub(crate) mod hygiene;
 pub(crate) mod procedural;
@@ -2967,7 +2968,27 @@ impl Macros {
         Some(Syn::lst(at, vec![Syn::named(at, ADDRESSED, interner), union, k]))
     }
 
+    /// Macros `ws` defined ([`Self::define_written_checked`]), and in shadow
+    /// mode each the one checker judges otherwise than Herman's said
+    /// (`shadow::verdicts`), of the elaborations their clauses made.
     fn define_written(&mut self, ws: &[Written], interner: &mut Interner, file: Option<&FileScope>) -> R<Vec<Sym>> {
+        let mark = fixpt_runtime::syscall::shadow_waiting();
+        let r = self.define_written_checked(ws, interner, file);
+        let lines = fixpt_runtime::syscall::shadow_kept(mark);
+        if !lines.is_empty() {
+            let mut lib: Option<String> = None;
+            let mut check = |body: &str| {
+                let lib = lib.get_or_insert_with(|| format!("{}{}", Self::kernel_library(interner).0, crate::MACROS_LIBRARY_PRELUDE));
+                shadow::rust_check(lib, body)
+            };
+            for v in shadow::verdicts(&lines, r.is_err(), &mut check) {
+                fixpt_runtime::syscall::shadow_said(&v);
+            }
+        }
+        r
+    }
+
+    fn define_written_checked(&mut self, ws: &[Written], interner: &mut Interner, file: Option<&FileScope>) -> R<Vec<Sym>> {
         if let [w @ Written { procedural: Some((style, code)), .. }] = ws {
             let def_env = self.def_env_of(file);
             return self.define_procedural(w.name, *style, code, w.sig.as_ref(), def_env, interner);
@@ -3062,6 +3083,7 @@ impl Macros {
             if w.clauses.is_empty() {
                 return Err(FxError::at(w.span, "a macro has at least one clause"));
             }
+            let tried = fixpt_runtime::syscall::shadow_waiting();
             let checked = match self.clauses_fit(w, &sig, defn, desc, &poly, interner, file) {
                 Ok(checked) => (sig, defn, desc, checked),
                 Err(e) => match inferred.iter().find(|(n, _)| *n == w.name) {
@@ -3069,7 +3091,9 @@ impl Macros {
                     // Inferred: the union of its clauses' shapes whole, if
                     // its clauses fit that, as they did not the one
                     // inferred of them together, position by position.
+                    // Shadow mode judges the clauses as that one has them.
                     Some((_, shown)) => {
+                        fixpt_runtime::syscall::shadow_kept(tried);
                         let said = FxError::at(e.span, refused_inferred(interner.name(w.name), shown, &e.message));
                         let Some(alt) = self.by_clauses(w, interner) else { return Err(said) };
                         let Ok((_, alt, adefn, adesc)) = self.signature(&alt, interner) else { return Err(said) };
@@ -3555,7 +3579,7 @@ impl Macros {
         let (order, pvars, declared, groups) = self.pattern_vars(sig, &pattern, defn, desc, lits, earlier, interner)?;
         // One checker for macros, step 2a: the clause's pattern variables as
         // FX-26 types over worlds, reported, never refusing.
-        if worlds::reporting() {
+        if fixpt_runtime::syscall::elaborating() {
             let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
             let said = worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), pattern.sym(), &mut Vec::new(), false, interner);
             match &said {

@@ -575,6 +575,56 @@ pub type Checked26 = Result<Vec<String>, FxError>;
 /// written in FX-26, in the initial environment of [`crate::standard`].
 /// The outer error is the front end failing to read or parse.
 pub fn check_with_fx26_checker(scheme: &mut Front, standard: Handle, file: FileId, text: &str) -> R<Checked26> {
+    let mark = fixpt_runtime::syscall::shadow_waiting();
+    let r = checked_by_fx26(scheme, standard, file, text);
+    if fixpt_runtime::syscall::shadowing() {
+        shadow_judged(scheme, standard, fixpt_runtime::syscall::shadow_kept(mark));
+    }
+    r
+}
+
+/// Shadow mode (`macros/shadow.rs`), of the FX-26 front end: the
+/// elaborations of the macros its checker just defined, `accepted`, and of
+/// those Herman's checker refused (`elaborator-said` "refused"), each checked
+/// by the FX-26 checker after the library as the FX-26 expander writes it;
+/// each macro the two judge differently said.
+fn shadow_judged(scheme: &mut Front, standard: Handle, accepted: Vec<String>) {
+    let refused = strings_of(scheme, "elaborator-said", "refused");
+    if accepted.is_empty() && refused.is_empty() {
+        return;
+    }
+    let mut lib: Option<String> = None;
+    let mut check = |body: &str| -> Result<(), String> {
+        let lib = lib.get_or_insert_with(|| {
+            let l = strings_of(scheme, "elaborator-said", "library");
+            format!("{}{}", l.first().cloned().unwrap_or_default(), crate::MACROS_LIBRARY_PRELUDE)
+        });
+        match checked_by_fx26(scheme, standard, FileId(0), &format!("{lib}{body}")) {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(e)) | Err(e) => Err(e.message.to_string()),
+        }
+    };
+    let said = crate::macros::shadow::verdicts(&accepted, false, &mut check);
+    let said = said.into_iter().chain(crate::macros::shadow::verdicts(&refused, true, &mut check));
+    for v in said.collect::<Vec<_>>() {
+        fixpt_runtime::syscall::shadow_said(&v);
+    }
+}
+
+/// What FX-26 global `entry` makes of `text`: a list of strings (none, if
+/// it fails).
+fn strings_of(scheme: &mut Front, entry: &str, text: &str) -> Vec<String> {
+    scheme.scope(|s| {
+        let t = s.make(|m| m.heap().make_string(text));
+        match crate::entries::call(&mut *s, entry, &[t]) {
+            Ok(r) => s.view(|v| v.get(r).list().unwrap_or_default().into_iter().map(|x| x.string().unwrap_or_default()).collect()),
+            Err(_) => Vec::new(),
+        }
+    })
+}
+
+/// [`check_with_fx26_checker`] but shadow mode.
+fn checked_by_fx26(scheme: &mut Front, standard: Handle, file: FileId, text: &str) -> R<Checked26> {
     let fail = |m: String| FxError::at(Span::new(file, 0, 0), m);
     // With `FIXPT_TIME_PHASES` set, how long each phase took.
     let timing = std::env::var_os("FIXPT_TIME_PHASES").is_some();

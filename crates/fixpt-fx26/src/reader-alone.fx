@@ -20,10 +20,8 @@
 (define macro-source (with macros-module source-of))
 (define shapes-module (with parser-top-module shapes-module))
 (define walk-module (with shapes-module walk-module))
-(define kernel-worlds
-  (lambda ((text string))
-    ((with (with imports-module templates-module)
-           (if (string=? text "library") kernel-library kernel-worlds)))))
+(define elaborator-said
+  (lambda ((text string)) ((with (with imports-module templates-module) elaborator-said) text)))
 (define program-walked
   (lambda ((text string))
     (let ((read (read-text text)))

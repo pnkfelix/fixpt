@@ -17,7 +17,8 @@
 //! in the order the pattern has them.
 //!
 //! Read-only: reported where `FIXPT_MACRO_WORLDS=1`, on standard error,
-//! never refusing a macro. The shadow mode (step 3) builds on it. The FX-26
+//! never refusing a macro; and made, unreported, for shadow mode (step 3,
+//! `macros/shadow.rs`). The FX-26
 //! front end's twin is `macros-worlds.fx`, which says the same, character
 //! for character (`tests/macros_both.rs`).
 
@@ -25,11 +26,6 @@ use super::{Atom, Level, Ns, PInfo, STy};
 use fixpt_hash::HashMap;
 use fixpt_read::{Interner, Sym};
 
-/// Whether the translation is reported (`FIXPT_MACRO_WORLDS=1`, or a
-/// caller collecting the reports, `fixpt_runtime::syscall::worlds_collect`).
-pub(crate) fn reporting() -> bool {
-    fixpt_runtime::syscall::macro_limit("WORLDS") == Ok(1)
-}
 
 /// What a macro's uses make.
 #[derive(Clone, Copy)]

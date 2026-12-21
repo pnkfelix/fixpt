@@ -1781,3 +1781,28 @@ Decided without asking:
     `aligned-heads` and the check of bound kernel words it calls moved to
     `macros-groups.fx`, which loads it, and `macros.fx` imports
     `aligned-heads` from there.
+285. **Shadow mode: the details** (the user's "Turn on shadow mode",
+    2026-12-20, on by default). A verdict is per macro, not per clause,
+    as Herman's is per definition. A macro with a clause not elaborated
+    says nothing, since the one checker has not judged all of it. Herman's
+    verdict comes from the definition itself (`define_written` failing;
+    FX-26's `undo`), not from where a program's error is, so the nine
+    disagreements the probe attributed to macros go away. The Rust front
+    end judges at each definition, because `fixpt run` has no end of
+    program. The FX-26 front end judges after its checker, because the
+    expander cannot re-enter the checker. Each is checked by its own
+    checker against its own library. To keep `conductor.fx` under 1000
+    lines, the entry `kernel-worlds` became `elaborator-said`, with a
+    "refused" case, instead of adding an entry. The FX-26 front end
+    elaborates a refused definition's clauses after `undo` has dropped
+    the macro, so a refused macro's uses of itself read as no macro's.
+    That can change only its "Herman refuses, the one checker accepts"
+    line, never a verdict that decides anything. `fixpt check` prints
+    each verdict once. The Rust checker checks the library once per
+    thread and each elaboration in a scratch scope over it, since checking
+    the library for every elaboration doubled the suite's CPU time. The
+    FX-26 side checks the library once per program: its checker has no
+    scratch scope. The shadow test runs in two halves, so that it is
+    not the suite's longest test. Five helpers moved from
+    `macros-elaborate.fx` to `macros-inner.fx` to keep the former under
+    1000 lines.

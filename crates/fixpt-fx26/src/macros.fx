@@ -23,7 +23,7 @@
 (define align-module (with files-module align-module))
 (define nodes-module (with align-module nodes-module))
 (define worlds-module (with align-module worlds-module))
-(import worlds-module worlds-report! worlds-begin! (type groups))
+(import worlds-module worlds-report! worlds-begin! worlds-refused! pending-count (type groups))
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
         use-bound with-kernel-heads? given-places given-on given-around kernel-heads-fixed
         module-internal module-macro-names use-given opened-by openings opened-around
@@ -364,9 +364,9 @@
 ;; another of its `define-syntax-rec`; what was defined before put back if one fails.
 (define define-macro (->* (fails syn scopes) names)
   (lambda (fail form file)
-    (let* ((before (get defined))
+    (let* ((before (get defined)) (waited (pending-count))
            (undo (lambda ((m string) (a int) (b int))
-                   (begin (set defined before) (worlds-begin!) (fail m a b)))))
+                   (begin (set defined before) (worlds-refused! waited) (fail m a b)))))
       (cond ((alias-form? form) (alias-defined! fail form))
             ((not (null? (trailmark-form form))) (define-trailmark fail form))
             ((not (null? (syntax-type-form form))) (define-syntax-type fail form))
