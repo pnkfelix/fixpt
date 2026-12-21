@@ -1041,5 +1041,10 @@ decided (2026-12-18). The nine disagreements the probe attributed to the
 macros (the loops, `nested-error`, `template-arithmetic`,
 `macro-over-global`) are not disagreements: Herman's checker accepts
 those definitions, and shadow mode judges definitions, not uses.
-`shadow_mode_says_only_what_is_decided` (in two halves) holds this. A new
+`shadow_mode_says_only_what_is_decided` (in two halves) holds this.
+`FIXPT_MACRO_SHADOW` goes with shadow mode, at the flip. Until then,
+`macro_trust`'s tests turn it off (the user's "I'm okay with that",
+2026-12-20). They start a process for each program, each of which
+checked the library again: 275 s to 806 s in the debug suite, its longest
+test. What they compare, the expansion, shadow mode does not touch. A new
 disagreement fails it until it is decided and listed (`SHADOW_DECIDED`).

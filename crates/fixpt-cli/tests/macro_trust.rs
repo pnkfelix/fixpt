@@ -9,10 +9,13 @@ use std::process::Command;
 const FIXPT: &str = env!("CARGO_BIN_EXE_fixpt");
 
 /// `fixpt check` of `path`, `FIXPT_MACRO_RECHECK` set to `recheck`: what it
-/// printed and said.
+/// printed and said. Shadow mode off (`FIXPT_MACRO_SHADOW=0`, the user's
+/// "I'm okay with that", 2026-12-20): what is compared here is the
+/// expansion's, which shadow mode does not touch, and with it each process
+/// checked the library again, which made this the debug suite's longest test.
 fn checked(path: &std::path::Path, recheck: &str) -> String {
     let dir = path.parent().expect("a directory");
-    let out = Command::new(FIXPT).current_dir(dir).args(["check", &path.to_string_lossy()]).env("FIXPT_MACRO_RECHECK", recheck).output().expect("runs");
+    let out = Command::new(FIXPT).current_dir(dir).args(["check", &path.to_string_lossy()]).env("FIXPT_MACRO_RECHECK", recheck).env("FIXPT_MACRO_SHADOW", "0").output().expect("runs");
     String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
 }
 
