@@ -1806,3 +1806,18 @@ Decided without asking:
     not the suite's longest test. Five helpers moved from
     `macros-elaborate.fx` to `macros-inner.fx` to keep the former under
     1000 lines.
+286. **A template's `with` in the elaborator** (the user's "Okay go
+    ahead", 2026-12-21). Its signature there is `(expr data)`, not
+    Herman's `(id data)`: that the module is written as a name is a rule
+    of syntax that Herman's walk keeps, and for scopes the module is
+    only code. The signature is data in `macros-kernel.fx`
+    (`template-forms`) rather than written in each front end, so both
+    read one table. The library takes the `scope-forms` that bind
+    nothing too, since Herman's walk lets a template write them; that
+    closed `bloblet-ref`'s clause besides. `less?`, whose module is a
+    top level's, is decided as a disagreement (`SHADOW_DECIDED`) rather
+    than refused by the elaborator: Herman refuses it because the
+    expander cannot yet resolve it, which the walk still says at the
+    flip. Rust's `shown` changed to write a name as the FX-26 side does
+    (`escape_symbol`, the unit bare), since the two first differed on
+    `#%fx`.

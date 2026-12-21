@@ -18,9 +18,11 @@
         parse-tag p-ok p-err (type syns-a presult) (effect parses))
 (import types-module fail-at split datum->syn kernel-sigs kernel-definitions s-pair s-import
         s-export s-nil s-literal s-mark s-union s-bvar s-dvar s-mu s-many s-typed bind-rib bind-cage
-        ring-rib unfold-mu (type fails sty stys named bind entries rings))
+        ring-rib unfold-mu scope-sigs kernel-tables read-kernel kernel proper-items
+        (type fails sty stys named bind entries rings))
 (define nodes-module (with align-module nodes-module))
-(import nodes-module earlier-saved earlier-begin! earlier-restore! sorted-strings (type strings))
+(import nodes-module earlier-saved earlier-begin! earlier-restore! sorted-strings binds-nothing?
+        (type strings))
 (define worlds-module (with align-module worlds-module))
 (import worlds-module clause-worlds member-worlds words-out exports? w-families ok? w-params
         w-result all-worlds spaced (type families said-params))
@@ -249,6 +251,10 @@
     (begin
       (set kernel-families nil) (set kernel-entries nil)
       (let* ((said (append (kernel-said "form" (kernel-members (kernel-sigs pfail-kernel)) 0)
+                           (kernel-said "form" (kernel-members (scoped-sigs (scope-sigs
+                                                                             pfail-kernel)))
+                                        0)
+                           (kernel-said "form" (kernel-members (template-sigs)) 0)
                            (kernel-said "definition"
                                         (kernel-members (kernel-definitions pfail-kernel)) 1)))
              (all (family-lines 0 said)))
@@ -256,6 +262,18 @@
                             (cons "kernel family: more than 100, not all said" all)
                             all)
                         nil)))))
+;; Those of `scope-forms` that bind nothing, which a template may write (`bloblet-ref`'s).
+(define scoped-sigs (->* (named) named)
+  (lambda (ns)
+    (cond ((null? ns) nil)
+          ((binds-nothing? (extract (car ns) 2)) (cons (car ns) (scoped-sigs (cdr ns))))
+          (else (scoped-sigs (cdr ns))))))
+;; The forms a template writes otherwise than a program (`template-forms`), for the library alone.
+(define template-sigs (->* () named)
+  (lambda ()
+    (extract (read-kernel pfail-kernel (proper-items (datum->syn (with kernel template-forms)))
+                          (extract (kernel-tables pfail-kernel) 3) nil nil)
+             1)))
 ;; The families found, each once, by text, in the order found.
 (define kernel-families (ref families rs) (new nil))
 (define families-added! (->* (families) unit)

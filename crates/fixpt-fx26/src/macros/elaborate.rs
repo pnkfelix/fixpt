@@ -211,11 +211,14 @@ impl<'a> Lib<'a> {
     }
 }
 
-/// Syntax `s` written as the FX-26 expander's `show-syn` writes it: names
-/// as they are, lists with their tails.
+/// Syntax `s` written as the FX-26 expander's `show-syn` writes it: a name
+/// between bars where it would not read back bare (`|#%fx|`), as the
+/// machines' writer writes a symbol, but the unit, which this reader keeps
+/// as a name (`#u`); lists with their tails.
 pub(crate) fn shown(s: Syn, interner: &Interner) -> String {
     match s.shape() {
-        Shape::Symbol(n) => interner.name(n).to_string(),
+        Shape::Symbol(n) if interner.name(n) == fixpt_read::SyntaxProfile::FX26.unit_name => interner.name(n).to_string(),
+        Shape::Symbol(n) => fixpt_read::escape_symbol(interner.name(n)),
         Shape::List | Shape::Dotted => {
             let (items, tail) = s.parts().expect("a list");
             let mut out: Vec<String> = items.map(|x| shown(x, interner)).collect();

@@ -330,6 +330,40 @@ fn a_macro_use_elaborated_checks_and_runs() {
 }
 
 
+/// A template's `(with module name)` (step 3, `template-forms`): the name a
+/// label, in no scope of the template's, the module code. `less-of`'s
+/// checks with both checkers and runs to what the transcriber makes (its
+/// application `%app`); an expression part where the name is, refused.
+#[test]
+fn a_template_with_elaborated_checks_and_runs() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let elaborated = |s: &mut Fx26Session, template: &str| -> String {
+        let text = format!("(define-syntax less-of\n  (macro (_ id expr expr) expr)\n  (syntax-rules ((_ m x y) {template})))");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        said.into_iter().find_map(|x| x.strip_prefix("elaborated: `less-of`: ").map(str::to_string)).expect("said")
+    };
+    let good = elaborated(&mut s, "((with m less) x y)");
+    assert!(good.contains("(proj k-with w0)"), "{good}");
+    let program = format!("{lib}{good}");
+    match compare::both_checkers(&mut s, &program) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("does not check: {other:?}\n{good}"),
+    }
+    let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit) ((proj up-m-ident unit) 'o) ((proj up-m-code unit) '1) ((proj up-m-code unit) '2)))\n");
+    assert_eq!(s.run_program(&used).expect("runs"), Ok("(%app (with o less) 1 2)".to_string()));
+    let bad = elaborated(&mut s, "((with m y) x)");
+    match compare::both_checkers(&mut s, &format!("{lib}{bad}")) {
+        Ok((Err(_), Err(_))) => {}
+        other => panic!("not refused: {other:?}\n{bad}"),
+    }
+}
+
 /// A description written with parts (step 2e): a list of descriptions,
 /// the library's family of them made one (`m-famK-desc`), a `t ...` a loop
 /// over the group. `as-tuple`'s `(tupleof t ...)` checks with both
@@ -519,7 +553,12 @@ fn shadow_mode_says_only_what_is_decided() {
 }
 
 /// What shadow mode says, decided: each program's verdicts.
-const SHADOW_DECIDED: &[(&str, &str)] = &[("bind-rib-not-nested.fx", "shadow: `with2`: Herman's checker refuses it, and the one checker accepts it")];
+const SHADOW_DECIDED: &[(&str, &str)] = &[
+    ("bind-rib-not-nested.fx", "shadow: `with2`: Herman's checker refuses it, and the one checker accepts it"),
+    // The module a top level's: Herman's walk, the expander's resolver,
+    // cannot resolve it yet, and refuses it so at the flip too.
+    ("with-value-free.fx", "shadow: `less?`: Herman's checker refuses it, and the one checker accepts it"),
+];
 
 /// [`shadow_mode_says_only_what_is_decided`], its other half.
 #[test]

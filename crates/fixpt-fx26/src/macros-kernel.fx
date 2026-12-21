@@ -240,6 +240,15 @@
     (definition define-syntax-rec data)
     (definition %module-syntax data))))
 
+;; The forms a template writes otherwise than a program, for the elaborator's library alone
+;; (`macros-one-checker.md`, step 3): a template's `(with module name)`, the value `name` of the
+;; module, the name a label looked up in the module alone, in no scope of the template's; the
+;; module's being a name, a binder's or a use's, is Herman's walk's to say.
+(define template-forms datum
+  (quote
+   (
+    (form with (expr data)))))
+
 ;; The kernel's keywords (`top::KEYWORDS`, which a test holds this to); with
 ;; `#%fx`, `#%toplevel` and `define-syntax`, the names that are reserved.
 (define reserved-words datum

@@ -1048,3 +1048,35 @@ those definitions, and shadow mode judges definitions, not uses.
 checked the library again: 275 s to 806 s in the debug suite, its longest
 test. What they compare, the expansion, shadow mode does not touch. A new
 disagreement fails it until it is decided and listed (`SHADOW_DECIDED`).
+
+## Step 3: a template's `with` (2026-12-21)
+
+The user's "Okay go ahead", 2026-12-21, after a probe. Herman's checker
+lets a template write `with` one way only: `(with module name)`, or
+`(with #%fx name)` and `(with #%toplevel name)` (`macros.rs`, `Mode::Template`);
+a `with` around a body it refuses. Every `with` in a template in Fixpt,
+the Kayak snapshot (`b88c3c8e26`) and Heist is that one. Its name is
+looked up in the module alone (`with-value-missing`), so it is in no
+scope of the template's: a label, as `extract`'s is. So the elaborator
+needs nothing of what the module gives, and the dependent case, the
+world in a `with`'s body made by a module's type, never reaches it.
+
+**Built**: a third list in `macros-kernel.fx`, `template-forms`, for the
+elaborator's library alone: `(form with (expr data))`. The module is
+code; that it is a name, a binder's or a use's, is Herman's walk's to
+say (`(id data)`), and stays so at the flip. The library also takes the
+`scope-forms` that bind nothing, as Herman's walk does in a template
+(`bloblet-ref`'s). Both front ends write the library alike. On the way:
+the Rust elaborator wrote a quoted name bare and the FX-26 one between
+bars where it would not read back (`'|#%fx|`); both write it as the
+machines' writer does now, but the unit, which Rust's reader keeps as a
+name (`#u`).
+
+**Measured**: 245 agree, 75 not elaborated (81 before): `less-of`,
+`max-fn` (the module the template's own parameter, under three of its
+own binders), `size-of` (`#%fx`), `call-more` and `field1`. One new
+disagreement, decided: `less?` (`with-value-free`), whose module is a
+top level's. Herman's walk refuses it as "not yet", the expander being
+unable to resolve it; the one checker accepts it. At the flip the walk,
+staying the resolver, refuses it still, so nothing unsound is let in.
+

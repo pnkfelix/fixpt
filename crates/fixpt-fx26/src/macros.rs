@@ -901,6 +901,9 @@ struct Kernel {
     /// `scope-forms`, for a program's walk alone; and its definitions.
     scope_forms: HashMap<String, Rc<STy>>,
     scope_definitions: HashMap<String, Rc<STy>>,
+    /// The forms a template writes otherwise than a program
+    /// (`template-forms`), for the elaborator's library alone.
+    template_forms: Vec<(String, Rc<STy>)>,
     /// The standard environment's trailmarks (`STANDARD_MARKS`), which a
     /// file sees too.
     marks: HashMap<Sym, Rc<Mark>>,
@@ -1209,7 +1212,14 @@ impl Macros {
         // The families the constructors' parts are of, each once, by text,
         // in the order found; then theirs, to a fixed point.
         let mut families: Vec<(String, STy)> = Vec::new();
-        for (made, table) in [(worlds::Made::Expr, &k.forms), (worlds::Made::Defn, &k.definitions)] {
+        // The kernel's forms; those of `scope-forms` that bind nothing, which
+        // a template may write (`bloblet-ref`'s); a template's own
+        // (`template-forms`); the kernel's definitions.
+        let mut scoped: Vec<(String, Rc<STy>)> = k.scope_forms.iter().filter(|(_, t)| m.binds_nothing(t)).map(|(n, t)| (n.clone(), t.clone())).collect();
+        scoped.sort_by(|a, b| a.0.cmp(&b.0));
+        let forms: Vec<(String, Rc<STy>)> = k.forms.iter().map(|(n, t)| (n.clone(), t.clone())).chain(scoped).chain(k.template_forms.iter().cloned()).collect();
+        let definitions: Vec<(String, Rc<STy>)> = k.definitions.iter().map(|(n, t)| (n.clone(), t.clone())).collect();
+        for (made, table) in [(worlds::Made::Expr, &forms), (worlds::Made::Defn, &definitions)] {
             for (name, t) in table {
                 let members: Vec<(String, Rc<STy>)> = match &**t {
                     STy::Union(ms) => ms.iter().enumerate().map(|(i, s)| (format!("{name}/{i}"), s.clone())).collect(),
@@ -1471,6 +1481,12 @@ impl Macros {
                 "definition" => _ = k.scope_definitions.insert(interner.name(name).to_string(), t),
                 _ => _ = k.scope_forms.insert(interner.name(name).to_string(), t),
             }
+        }
+        for f in &kernel_list(&forms, interner, "template-forms") {
+            let items = f.list().expect("a template's entry");
+            let name = interner.name(items[1].sym().expect("a name")).to_string();
+            let t = self.sty(&items[2], interner, &named)?;
+            k.template_forms.push((name, t));
         }
         let names = |list: &str, i: &Interner| kernel_list(&forms, i, list).iter().map(|w| i.name(w.sym().expect("a word")).to_string()).collect::<HashSet<_>>();
         k.heads = names("description-heads", interner);
