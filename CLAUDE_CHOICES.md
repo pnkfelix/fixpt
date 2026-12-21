@@ -1821,3 +1821,32 @@ Decided without asking:
     flip. Rust's `shown` changed to write a name as the FX-26 side does
     (`escape_symbol`, the unit bare), since the two first differed on
     `#%fx`.
+287. **Kayak's `load-input` shadowing request, fixed with more than
+    asked** (the user's "fix the bug Kayak team found", 2026-12-21).
+    The FX-26 front end had a second gap that the request did not name:
+    it walked a loaded file (a module's or an input's) only when one of
+    its items defined a kernel word, so a `lambda`'s `or` there was the
+    form even in a `load-module` file, where Kayak saw it shadow (they
+    ran the Rust front end). Its gate now asks what
+    `kernel-heads-written` itself asks of each form, a word written
+    twice (`any-scoped-words?`), so the cost stays with the files that
+    have one. The input's expression is walked as the item it is parsed
+    as, `(define input e)`, through the same `items_heads_written` as a
+    module file's items, rather than as a bare expression. The binders
+    renamed were all variables: `or` (a walk's reading number, `rd` as
+    Kayak suggested) in ten checker files, and `cond` (a condition
+    code, `cc`) in the two native compilers' ops. The other binders of
+    kernel words found by a scan (`region`, `read`, `fields`) are
+    called where they head a list, which is what the walk now makes
+    them. A file of module parameters' items are walked before the
+    front end makes its module of them (`modules_made`), as a module
+    file's are, not the module it made. Walking input files showed a
+    latent bug: the walk took a form's `#:relied` notes out and put
+    them back by the form's place, and the nested `with`s of one
+    expansion share a place in the Rust front end, so each got the
+    outermost's (`import_with_syntax`'s bundles). Both front ends now
+    put them back by walking the old and new forms together
+    (`relied_back`, `relied-back`), which the walk's rewrites allow:
+    it adds `%app` before a list's items and otherwise keeps lengths.
+    The FX-26 side had not met it (its places differ there), changed
+    too so the two stay alike.

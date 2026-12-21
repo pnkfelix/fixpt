@@ -59,7 +59,7 @@
                (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) te)
-        (k-err (m ea eb ok or)
+        (k-err (m ea eb ok rd)
           ;; Its second line, an effect's delta, apart, and put back last.
           (let* ((nl (string-search m k-newline 0))
                  (first (if (< nl 0) m (substring m 0 nl)))
@@ -68,8 +68,8 @@
             (if (and (= ea a) (= eb b) (not (string=? rest "")) (>= at 0))
                 (let ((w (substring rest 0 at))
                       (g (substring rest (+ at (string-length k-sep)) (string-length rest))))
-                  (k-fail-found (string-append (say m w g) delta) ea eb ok or))
-                (k-fail-found m ea eb ok or))))
+                  (k-fail-found (string-append (say m w g) delta) ea eb ok rd))
+                (k-fail-found m ea eb ok rd))))
         (k-ok (xs) (k-fail "k-ok inside" a b))))))
 ;; The same, for any error at `a`..`b`.
 (define k-prefixing (->* ((subr checks () k-te) int int (subr checks () string)) k-te)
@@ -79,10 +79,10 @@
                (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) te)
-        (k-err (m ea eb ok or)
+        (k-err (m ea eb ok rd)
           (if (and (= ea a) (= eb b))
-              (k-fail-found (string-append (prefix) m) ea eb ok or)
-              (k-fail-found m ea eb ok or)))
+              (k-fail-found (string-append (prefix) m) ea eb ok rd)
+              (k-fail-found m ea eb ok rd)))
         (k-ok (xs) (k-fail "k-ok inside" a b))))))
 
 ;; The convention `want` asks of `got`, where a procedure differs from what

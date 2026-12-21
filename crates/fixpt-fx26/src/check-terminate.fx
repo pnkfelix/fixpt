@@ -571,10 +571,10 @@
                (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) te)
-        (k-err (m ea eb ok or)
+        (k-err (m ea eb ok rd)
           (if (and (= ea a) (= eb b))
-              (k-fail-found (k-declared-error m n t a b) ea eb ok or)
-              (k-fail-found m ea eb ok or)))
+              (k-fail-found (k-declared-error m n t a b) ea eb ok rd)
+              (k-fail-found m ea eb ok rd)))
         (k-ok (xs) (k-fail "k-ok inside" a b))))))
 
 ;; The error for `n`, bound in a recursive group to `x`, which is not a lambda.

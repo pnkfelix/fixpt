@@ -87,10 +87,10 @@
                 (k-now-back k-at-now k-caught)))
            (out (set k-in-built-in (- (get k-in-built-in) n))))
       (tagcase r
-        (k-err (m ea eb ok or)
+        (k-err (m ea eb ok rd)
           (if (and (>= ea base) (< ea (+ base load-base)))
-              (k-fail-placed-found m ea ok or)
-              (k-fail-found m ea eb ok or)))
+              (k-fail-placed-found m ea ok rd)
+              (k-fail-found m ea eb ok rd)))
         (else y #u)))))
 ;; Error `m` at `at`, in a file read, said in each file on the way out to
 ;; the program (`loaded-placed`), there.
@@ -100,9 +100,9 @@
       (k-fail (extract p 1) (extract p 2) (extract p 2)))))
 ;; The same, of an error caught, found in `ok` of reading `or`.
 (define k-fail-placed-found (->* (string int int int) void)
-  (lambda (m at ok or)
+  (lambda (m at ok rd)
     (let ((p (loaded-placed (get loaded) m at)))
-      (k-fail-found (extract p 1) (extract p 2) (extract p 2) ok or))))
+      (k-fail-found (extract p 1) (extract p 2) (extract p 2) ok rd))))
 ;; What a module's first item says of where it was read: from its file, at
 ;; a base (> 3); not, and why (-1); or not from a file (0 to 3).
 (define k-items-kind (->* (mod-items) int)
@@ -660,7 +660,7 @@
         (begin (set k-ahead-names outer-names)
                (set k-ahead-filled outer-filled)
                (tagcase r
-                 (k-err (m a b ok or) (k-fail-found m a b ok or))
+                 (k-err (m a b ok rd) (k-fail-found m a b ok rd))
                  (else y (begin (k-ground-filled (k-filled-reversed filled nil))
                                 (k-note-closed-filled filled))))
                (get got)))))

@@ -320,7 +320,7 @@
            (popped (set k-dead-arms (cdr (get k-dead-arms)))))
       (tagcase r
         (k-done (te) (extract te 2))
-        (k-err (m a b ok or) (k-fail-found m a b ok or))
+        (k-err (m a b ok rd) (k-fail-found m a b ok rd))
         (k-ok (xs) (k-fail "k-ok inside" (k-start x) (k-end x)))))))
 (define k-allof-run (->* (kx k-ids k-check-fn) k-te)
   (lambda (x ms check)
@@ -652,25 +652,25 @@
             (if (null? tried)
                 te
                 (k-split-or-whole x f args expected app tried te))))
-        (k-err (m a b ok or)
+        (k-err (m a b ok rd)
           ;; An error found inside an argument that is not a variable is that
           ;; argument's, which no member of another makes go away. Inside by
           ;; structure, not by place: a macro's expansion may give its nodes
           ;; one place, and an argument it copies the place of another's.
-          (let ((tried (if (k-err-in-arg? args ok or) nil (k-split-candidates args 0 synth))))
+          (let ((tried (if (k-err-in-arg? args ok rd) nil (k-split-candidates args 0 synth))))
             (if (null? tried)
-                (k-fail-found m a b ok or)
+                (k-fail-found m a b ok rd)
                 (k-split-tries x f args expected app (k-code-but (k-start x) (k-end x)) tried
-                               m a b ok or))))
+                               m a b ok rd))))
         (k-ok (xs) (k-fail "k-ok inside" (k-start x) (k-end x)))))))
 ;; Whether the expression of walk number `ok` and reading `or` is in one of
 ;; `args` that is not a variable.
 (define k-err-in-arg? (->* (kxs int int) bool)
-  (lambda (args ok or)
+  (lambda (args ok rd)
     (and (not (null? args))
          (or (and (tagcase (car args) (x-var (v xa xb abk abkr) #f) (else y #t))
-                  (k-skipped? (product (1 0) (2 0) (3 ok) (4 or)) (k-keys-onto (car args) nil)))
-             (k-err-in-arg? (cdr args) ok or)))))
+                  (k-skipped? (product (1 0) (2 0) (3 ok) (4 rd)) (k-keys-onto (car args) nil)))
+             (k-err-in-arg? (cdr args) ok rd)))))
 ;; Each of `args`, from the `i`th, whose type is a union, in order, as it is
 ;; taken apart: a variable, by its name and binding (`k-narrowed`; 4 is -1);
 ;; any other, by its place (`k-pinned`), its type synthesized (4 is its
@@ -744,12 +744,12 @@
 ;; error `m` at `a`..`b`, found in `ok` of reading `or`.
 (define k-split-tries
   (->* (kx kx kxs int k-app-fn k-code (listof k-split acyclic) string int int int int) k-te)
-  (lambda (x f args expected app saved tried m a b ok or)
+  (lambda (x f args expected app saved tried m a b ok rd)
     (if (null? tried)
-        (k-fail-found m a b ok or)
+        (k-fail-found m a b ok rd)
         (let ((runs (k-split-runs x f args expected app saved (car tried) (extract (car tried) 3))))
           (if (null? runs)
-              (k-split-tries x f args expected app saved (cdr tried) m a b ok or)
+              (k-split-tries x f args expected app saved (cdr tried) m a b ok rd)
               (k-split-joined x saved (car tried) (car runs)))))))
 ;; One member's: what it found, and the call's type and effect with it.
 (define-type k-run (productof (1 k-found) (2 k-te)))

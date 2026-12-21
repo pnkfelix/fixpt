@@ -459,15 +459,15 @@
                 (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) (extract te 2))
-        (k-err (m a b ok or)
+        (k-err (m a b ok rd)
           (if (or star (not (k-all-lambdas? bs)))
-              (k-fail-found m a b ok or)
+              (k-fail-found m a b ok rd)
               (begin
                 (k-unbind-to saved)
                 (set k-recursive rsaved)
                 (let* ((size (k-group-size bs 0))
                        (found (k-letrec-found bs (k-types-of bs) check (+ size 2))))
                   (if (null? found)
-                      (k-fail-found m a b ok or)
+                      (k-fail-found m a b ok rd)
                       (begin (k-bind-group (car found)) (check-group (car found))))))))
         (else y (k-fail "k-ok inside" 0 0)))))))))

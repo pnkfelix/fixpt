@@ -199,7 +199,7 @@
                (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) te)
-        (k-err (m ea eb ok or) (k-fail-found (say m) ea eb ok or))
+        (k-err (m ea eb ok rd) (k-fail-found (say m) ea eb ok rd))
         (k-ok (xs) (k-fail "k-ok inside" 0 0))))))
 ;; What `define*` says when `name`, found to be a `tf`, does not check at
 ;; it, as `m` says: the program's error, since only that check sees a call

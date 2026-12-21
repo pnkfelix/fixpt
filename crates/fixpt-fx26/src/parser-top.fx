@@ -49,7 +49,7 @@
                   (get (with (with macros-module types-module) marks)))))
 (define scopes-module (with walk-module scopes-module))
 (import scopes-module words-in reserved-sym? reserved-only names-among syn-defined-names top-words
-        standards-in)
+        standards-in any-scoped-words?)
 (define any-reserved? (->* (names) bool)
   (lambda (ns) (and (not (null? ns)) (or (not (null? (reserved-only (list (car ns)))))
                                          (any-reserved? (cdr ns))))))
@@ -802,13 +802,13 @@
 ;; File `f`, of no macro of its own, each item's lists a kernel's word heads
 ;; that a binder around it binds or an item before it defines, applications
 ;; (`own-headed`), as every module file's items are in the Rust checker
-;; (`items_heads_written`): if an item defines such a word or names a
-;; standard procedure a file built in gives, else itself.
+;; (`items_heads_written`): if an item binds and heads a list with such a word, defines one or
+;; names a standard procedure a file built in gives, else itself.
 (define words-headed (->* (loaded-file) loaded-file)
   (lambda (f)
     (if (or (<= (extract f 2) 0) (extract f 8)
-            (not (or (any-defines-word? (extract f 5)) (any-standards? (extract f 5))
-                     (any-with-heads? (extract f 5)))))
+            (not (or (any-scoped-words? (extract f 5)) (any-defines-word? (extract f 5))
+                     (any-standards? (extract f 5)) (any-with-heads? (extract f 5)))))
         f
         (let* ((outer (get own-words)) (fgiven (file-given-begun! (extract f 5)))
                (xs (begin (set own-words nil) (headed-each (extract f 5)))))

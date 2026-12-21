@@ -510,32 +510,41 @@ pub(crate) fn unshaped(s: &Syn, interner: &Interner) -> Syn {
     s.with_parts((items, *tail), &out, tail.as_ref().map(|t| unshaped(t, interner)))
 }
 
-/// What is written of the modules `s`'s forms open (`#:relied …`), by each
-/// form's place: its keyword and its value, onto `out`.
-pub(crate) fn relied_of(s: &Syn, interner: &Interner, out: &mut HashMap<At, (Syn, Syn)>) {
-    let V::List { items, tail } = &s.view() else { return };
-    if items.len() > 3 && matches!(&items[2].view(), V::Keyword(w) if interner.name(*w) == "relied") {
-        out.insert(s.at(), (items[2], items[3]));
-    }
-    for i in items.iter() {
-        relied_of(i, interner, out);
-    }
-    if let Some(t) = tail {
-        relied_of(t, interner, out);
-    }
+/// Whether `s` writes what a module a form of it opens gives (`#:relied …`).
+pub(crate) fn relied_in(s: &Syn, interner: &Interner) -> bool {
+    let V::List { items, tail } = &s.view() else { return false };
+    (items.len() > 3 && matches!(&items[2].view(), V::Keyword(w) if interner.name(*w) == "relied"))
+        || items.iter().any(|i| relied_in(i, interner))
+        || tail.as_ref().is_some_and(|t| relied_in(t, interner))
 }
 
-/// `s`, a form `unshaped` made of one, what `relied_of` found of it written
-/// back, each at the form of its place.
-pub(crate) fn relied_put(s: &Syn, relied: &HashMap<At, (Syn, Syn)>) -> Syn {
-    let V::List { items, tail } = &s.view() else { return s.clone() };
-    let mut out: Vec<Syn> = items.iter().map(|i| relied_put(i, relied)).collect();
-    if let Some((k, v)) = relied.get(&s.at())
-        && out.len() >= 2
-    {
-        out.splice(2..2, [*k, *v]);
+/// `new`, what `kernel_heads_written` made of `s` `unshaped`, with what `s`
+/// writes of the modules it opens (`#:relied …`) written back, each at its
+/// form's: found by walking the two alike, not by place, as the forms of
+/// one expansion share a place (nested `with`s a template writes). The
+/// walk only puts `%app` before a list's items, renames a list's head and
+/// writes a name as a list (`apps_written`), so the lists match, but for
+/// `%app`.
+pub(crate) fn relied_back(s: &Syn, new: &Syn, interner: &Interner) -> Syn {
+    let (V::List { items: old, tail: old_tail }, V::List { items, tail }) = (&s.view(), &new.view()) else { return new.clone() };
+    let record = old.len() > 3 && matches!(&old[2].view(), V::Keyword(w) if interner.name(*w) == "relied");
+    let bare: Vec<Syn> = old.iter().enumerate().filter(|(k, _)| !record || !(2..4).contains(k)).map(|(_, x)| *x).collect();
+    let app = items.len() == bare.len() + 1 && items[0].sym().is_some_and(|h| interner.name(h) == "%app");
+    let skip = usize::from(app);
+    if items.len() != bare.len() + skip {
+        debug_assert!(false, "kernel_heads_written changed a list's length");
+        return new.clone();
     }
-    s.with_parts((items, *tail), &out, tail.as_ref().map(|t| relied_put(t, relied)))
+    let mut out: Vec<Syn> = items[..skip].to_vec();
+    out.extend(bare.iter().zip(&items[skip..]).map(|(o, n)| relied_back(o, n, interner)));
+    if record {
+        out.splice(skip + 2..skip + 2, [old[2], old[3]]);
+    }
+    let t = match (old_tail, tail) {
+        (Some(o), Some(n)) => Some(relied_back(o, n, interner)),
+        (_, n) => *n,
+    };
+    new.with_parts((items, *tail), &out, t)
 }
 
 /// The forms that bind what the module at their first operand gives.

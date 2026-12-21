@@ -4491,11 +4491,9 @@ impl Macros {
         // A module file's item, the shapes of what it opens written in
         // already: read without them, which no walk aligns, and they put
         // back after.
-        let mut relied = HashMap::default();
-        shapes::relied_of(form, interner, &mut relied);
-        if !relied.is_empty() {
+        if shapes::relied_in(form, interner) {
             let bare = shapes::unshaped(form, interner);
-            return self.kernel_heads_written(&bare, interner).map(|f| shapes::relied_put(&f, &relied));
+            return self.kernel_heads_written(&bare, interner).map(|f| shapes::relied_back(form, &f, interner));
         }
         let (seen, twice) = self.words_of(form, interner);
         let standards = bound_standards_written(form, interner);

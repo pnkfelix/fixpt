@@ -465,7 +465,7 @@
 (define ado-op2-ends
   (subr da-assembles (int int bool int int int bool bool int int int int int) unit)
   (lambda (i x imm? small other r fast-int add-sub d dst prim entry back)
-    (let ((cond (if (= r routine-int-less) ada-c-lt ada-c-eq))
+    (let ((cc (if (= r routine-int-less) ada-c-lt ada-c-eq))
           (slow (lambda ((ov int) (into int) (bl int) (bt bool))
                   (product (1 entry) (2 ov) (3 back) (4 x) (5 (if imm? -1 other)) (6 small)
                            (7 into) (8 prim) (9 (= r routine-int-sub)) (10 bl) (11 bt)))))
@@ -481,7 +481,7 @@
                           (if (= dst d) #u (ada-mov d dst))
                           (note (slow ov d -1 #f)))))
                 (else
-                 (ado-op2-test cond (lambda ((l int) (t bool)) (note (slow -1 d-result l t))))))
+                 (ado-op2-test cc (lambda ((l int) (t bool)) (note (slow -1 d-result l t))))))
           (ada-bind back))))))
 
 ;; A test that only a branch just after reads: the branch on the flags,
@@ -489,14 +489,14 @@
 ;; else the boolean. `noted` notes the slow path, with the branch's label
 ;; (-1 for none) and whether it is taken when true.
 (define ado-op2-test (subr da-assembles (int (subr da-assembles (int bool) unit)) unit)
-  (lambda (cond noted)
+  (lambda (cc noted)
     (let ((j (adp-branch-on (- (get adp-si) 1))))
       (if (>= j 0)
           (let* ((to (adp-branch-to j))
                  ;; `branchf` goes where the test fails; `brancht` where it
                  ;; holds.
                  (taken-if-true (= (adp-op j) rop-brancht))
-                 (c (cond (taken-if-true cond) ((= cond ada-c-eq) ada-c-ne) (else ada-c-ge))))
+                 (c (cond (taken-if-true cc) ((= cc ada-c-eq) ada-c-ne) (else ada-c-ge))))
             (begin
               (ada-bind (adp-label j))
               (let ((l (adp-edge (get adp-si) to)))
@@ -504,7 +504,7 @@
               (set adp-si (+ (get adp-si) 1))))
           (begin (ada-imm d-x9 d-true)
                  (ada-imm d-x17 d-false)
-                 (ada-e (arm-csel d-result d-x9 d-x17 cond))
+                 (ada-e (arm-csel d-result d-x9 d-x17 cc))
                  (noted -1 #f))))))
 
 ;;; ------------------------------------------------------------ calls

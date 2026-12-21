@@ -453,8 +453,8 @@
                (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) te)
-        (k-err (m ea eb ok or)
-          (if (and (= ea a) (= eb b)) (k-fail-found m ta tb ok or) (k-fail-found m ea eb ok or)))
+        (k-err (m ea eb ok rd)
+          (if (and (= ea a) (= eb b)) (k-fail-found m ta tb ok rd) (k-fail-found m ea eb ok rd)))
         (k-ok (xs) (k-fail "k-ok inside" a b))))))
 (define k-bind-each (->* (k-parts) unit)
   (lambda (ps)

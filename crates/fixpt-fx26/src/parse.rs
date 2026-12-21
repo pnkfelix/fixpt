@@ -4340,35 +4340,48 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         if crate::built_in_module(path).is_none() {
             warn_bare_labels(path, &text);
         }
-        let made = if input { self.modules_made(&forms) } else { None };
-        let r = if input {
-            match &forms[..] {
-                _ if made.is_some() => {
-                    let one = made.expect("made");
-                    let item = Syn::lst(
-                        one.span(),
-                        vec![Syn::named(span, "define", &mut self.interner), Syn::named(span, "input", &mut self.interner), one],
-                    );
-                    self.parse_module_in(&[item]).map(|items| (None, items))
-                }
-                [one] => {
-                    let item = Syn::lst(
-                        one.span(),
-                        vec![Syn::named(span, "define", &mut self.interner), Syn::named(span, "input", &mut self.interner), one.clone()],
-                    );
-                    self.parse_module_in(&[item]).map(|items| (None, items))
-                }
-                _ => Err(FxError::at(span, "a `load-input` file is one expression")),
+        // Its items, each list a kernel's word heads that a binder around it
+        // binds, or an item before it defines, an application, as a
+        // program's (`TODO.md` §341, 1 and 2); a `load-input` file's one
+        // expression too, the item `(define input e)` (Kayak's request,
+        // 2026-12-21, `docs/requests/fixpt-load-input-kernel-shadow.md`).
+        // What a module an item opens gives read from the items before it
+        // (§341, 5).
+        let headed = |c: &mut Self, items: &[Syn]| {
+            let opens = items.iter().any(|f| crate::macros::opens_word_heads(f, &c.interner));
+            let was = c.macros.items_given_begun(opens, c.base_dir.clone());
+            let r = c.items_heads_written(items, &mut fixpt_hash::HashSet::default());
+            c.macros.items_given_ended(was);
+            r
+        };
+        // A file of module parameters' items walked as a module file's,
+        // before the module they are made into (`modules_made`), whose
+        // frame is the front end's.
+        let made = if !input || forms.len() < 2 || module_parameters_of(&forms[0], &self.interner).is_none() {
+            None
+        } else {
+            match headed(self, &forms[1..]) {
+                Ok(items) => self.modules_made(&[&forms[..1], &items[..]].concat()).map(Ok),
+                Err(e) => Some(Err(e)),
             }
+        };
+        let r = if input {
+            let one = match (&forms[..], made) {
+                (_, Some(made)) => made.map(|m| (m, true)),
+                ([one], None) => Ok((one.clone(), false)),
+                _ => Err(FxError::at(span, "a `load-input` file is one expression")),
+            };
+            one.and_then(|(one, walked)| {
+                let at = one.span();
+                let item = vec![Syn::named(span, "define", &mut self.interner), Syn::named(span, "input", &mut self.interner), one];
+                let item = [Syn::lst(at, item)];
+                let items = if walked { item.to_vec() } else { headed(self, &item)? };
+                self.parse_module_in(&items).map(|items| (None, items))
+            })
         } else {
             self.module_parameters(&forms).and_then(|(params, rest)| {
-                // What a module an item opens gives read from the items
-                // before it (`TODO.md` §341, 5).
-                let opens = rest.iter().any(|f| crate::macros::opens_word_heads(f, &self.interner));
-                let was = self.macros.items_given_begun(opens, self.base_dir.clone());
-                let rest = self.items_heads_written(rest, &mut fixpt_hash::HashSet::default());
-                self.macros.items_given_ended(was);
-                Ok((params, self.parse_module_in(&rest?)?))
+                let rest = headed(self, rest)?;
+                Ok((params, self.parse_module_in(&rest)?))
             })
         };
         self.base_dir = outer_dir;

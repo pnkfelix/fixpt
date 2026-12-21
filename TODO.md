@@ -11121,6 +11121,13 @@ before choosing the twice-written gate: aligning every form costs about a
 tenth of the Rust checker's time over the macro-free test programs.
 Choices made unasked: `CLAUDE_CHOICES.md`. Test: `run/kernel-words-bound.fx`
 (the same on all twelve machines), three same-trees cases.
+Fixed (2026-12-21, Kayak's request `fixpt-load-input-kernel-shadow.md`):
+a `load-input` file's one expression is walked too, as the item `(define
+input e)` (`parse_load_file`), and the FX-26 front end walks a loaded
+file whose items bind and head a list with a word (`any-scoped-words?`),
+not only one whose items define one; Fixpt's own files' `or` (a walk's
+reading) renamed `rd`, and the native compilers' `cond` `cc`. Tests:
+`modules/kernel-bound-files.fx`, `modules/kernel-bound-input-refused.fx`.
 
 Built (2026-12-08), step 2's top-level part, both front ends: a word a
 top level defines (`define`, `define*`, `define-rec`, a syscall) is bound

@@ -664,6 +664,11 @@
   (lambda (s bound)
     (let ((w (written-twice s (tuple nil nil))))
       (reserved-onto bound (extract w 1) (with-words-on s (extract w 2))))))
+;; Whether a form of `xs` may both bind a kernel's word and write it at a
+;; list's head (`scoped-words-of`, no binder around it; `TODO.md` §341, 1).
+(define any-scoped-words? (->* (syns-a) bool)
+  (lambda (xs) (and (not (null? xs)) (or (not (null? (scoped-words-of (car xs) nil)))
+                                         (any-scoped-words? (cdr xs))))))
 ;; The kernel's words written in `s`, once at least.
 (define words-in (->* (syn) names)
   (lambda (s) (append (extract (written-twice s (tuple nil nil)) 1) (standards-in s nil))))

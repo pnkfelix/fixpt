@@ -77,7 +77,7 @@
     (abort-current-continuation k-tag (k-err m a b (get k-now-kth) (get k-now-reading)))))
 ;; An error caught raised again, perhaps said otherwise: found where it was.
 (define k-fail-found (subr checks (string int int int int) void)
-  (lambda (m a b ok or) (abort-current-continuation k-tag (k-err m a b ok or))))
+  (lambda (m a b ok rd) (abort-current-continuation k-tag (k-err m a b ok rd))))
 ;; Where checking is, `(k-now)`, put back by `k-now-back` once a `prompt`
 ;; has caught an error raised deeper.
 (define k-now (subr kbuilds () (productof (1 int) (2 int)))

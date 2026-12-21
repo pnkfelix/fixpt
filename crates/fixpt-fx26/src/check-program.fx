@@ -317,7 +317,7 @@
                      (recorded (k-record form (extract u 1)))
                      (ran (k-note-run form assigns)))
                 (k-rerun (cdr users) ns (k-lines-append lines ls))))
-            (k-err (msg a b ok or)
+            (k-err (msg a b ok rd)
               (begin (k-unbind-to m)
                      (let ((why (k-cat5 "since " (k-shown ns) " was redefined (" msg ")")))
                        (k-break-all (extract u 1) why))
