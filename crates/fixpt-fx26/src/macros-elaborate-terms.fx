@@ -114,8 +114,27 @@
   (t-case ty ty string (listof (tupleof string strs term) acyclic))
   (t-cast ty string string string term)
   ;; A description of the first world where one of the second is wanted (`Term::Moved`).
-  (t-moved string string term))
+  (t-moved string string term)
+  ;; A template's own binder under an ellipsis, made in each repetition, and the form around the
+  ;; list it binds (`Term::OwnLoop`): its number, its worlds where a repetition is and where the
+  ;; list ends, where it starts; the group's family, the list's, the form's type; the group;
+  ;; whether its end's arm is first, the repeated member's parameters, what the list's end makes,
+  ;; the repetition; the binder's parameter and world; the family of a list of code, its end's
+  ;; constructor and its member's, whether the end's arm is first; and the form.
+  (t-own-loop string string string string ty ty ty term bool strs term term string string string
+              string string bool term))
 (define-type terms (listof term acyclic))
+;; An own binder's loop being elaborated (`elaborate.rs`'s `LoopAt`): its number, the binder's
+;; name, the worlds where a repetition is and where the list ends, where it starts, how many loops
+;; are around its repetition, whether its repetition is being elaborated, and the world of the
+;; binder it made ("" if none); innermost first. The own binders' names bound under an ellipsis,
+;; by the first pass; the worlds of those made in each repetition; the loops elaborated whose form
+;; is not yet, innermost first.
+(define-type loop-at (tupleof string string string string string int bool string))
+(define el-loops-at (ref (listof loop-at acyclic) rs) (new nil))
+(define el-loop-names (ref strs rs) (new nil))
+(define el-looped (ref strs rs) (new nil))
+(define el-pending (ref terms rs) (new nil))
 ;; Each world left open where `t` moves a description (outermost first), proposed: the world on
 ;; the move's other side (`elaborate.rs`'s `settle`).
 (define settled! (->* (term) unit)
@@ -130,6 +149,8 @@
       (t-loop (name at scrut built start group body) (begin (settled! body) (settled! group)))
       (t-case (t built scrut arms) (settled-arms! arms))
       (t-app (c ws args) (settled-each! args))
+      (t-own-loop (n at en st sc bu an group ef ps et arm v fk rf r0 r1 rfe form)
+        (begin (settled! form) (settled! group) (settled! et) (settled! arm)))
       (else y #u))))
 (define settled-arms! (->* ((listof (tupleof string strs term) acyclic)) unit)
   (lambda (as)
@@ -174,7 +195,57 @@
                (u (opened! tw))
                (f (if (null? tw) c (string-append "(proj " c " " (spaced tw) ")")))
                (as (rendered-each args)))
-          (string-append "(" f (if (null? as) "" " ") (spaced as) ")"))))))
+          (string-append "(" f (if (null? as) "" " ") (spaced as) ")")))
+      (t-own-loop (n at en st sc bu an group ef ps et arm v fk rf r0 r1 rfe form)
+        (own-loop-rendered n at en st sc bu an group ef ps et arm v fk rf r0 r1 rfe form)))))
+;; A `t-own-loop` written (`elaborate.rs`'s `render_own_loop`).
+(define own-loop-rendered
+  (->* (string string string string ty ty ty term bool strs term term string string string string
+        string bool term)
+       string)
+  (lambda (n at en st sc bu an group ef ps et arm v fk refs r0 r1 rfe form)
+    (let* ((eff (get el-eff)) (rf (fam-name refs)) (s (world-open st)) (a (lib-ty-open an))
+           (scrut (lib-ty-open sc)) (built (lib-ty-open bu))
+           (pa (string-append "pa" n)) (pf (string-append "pf" n)) (pp (string-append pa " " pf))
+           (push-end (string-append "(lambda () ((proj " r1 " " pf ") ((proj m-ref " pp ") ((proj "
+                                    "m-own-binder " pp ") %t)) ((proj " r0 " " pf "))))"))
+           (push-one (string-append "(lambda (%c %rest) ((proj " r1 " " pf ") ((proj m-weaken " pp
+                                    ") %t %c) ((proj %push" n " " pp ") %t %rest)))"))
+           (push (string-append "(%push" n " (poly ((" pa " type) (" pf " type)) (subr " eff
+                                " ((m-own " pp ") (" rf " " pa ")) (" rf " " pf "))) (plambda (("
+                                pa " type) (" pf " type)) (lambda (%t %rs) ((proj " rf "-case " pa
+                                " (" rf " " pf ") " eff ") %rs "
+                                (if rfe (string-append push-end " " push-one)
+                                    (string-append push-one " " push-end))
+                                "))))"))
+           (k-ty (string-append "(poly ((" en " type)) (subr " eff " (" built " (" rf " " en ") "
+                                (lift-ty eff s en) ") " a "))"))
+           (go-ty (string-append "(poly ((" at " type)) (subr " eff " (" scrut " "
+                                 (lift-ty eff s at) " (" rf " " at ") " k-ty ") " a "))"))
+           (gws (type-worlds (extract sc 3)))
+           (end-arm (string-append "(lambda () ((proj %k" n " " at ") " (rendered et) " %refs" n
+                                   " %lift" n "))"))
+           (then (string-append "(plambda ((" en " type)) (lambda (%cl" n " %refs" n " %lifte" n
+                                ") ((proj %k" n " " en ") " (rendered arm) " %refs" n " %lifte" n
+                                ")))"))
+           (next (string-append "((proj %go" n " " fk ") %r" n " (lambda (%c) ((proj m-weaken " at
+                                " " fk ") " v " (%lift" n " %c))) ((proj %push" n " " at " " fk ") "
+                                v " %refs" n ") " then ")"))
+           (one-arm (string-append "(lambda (" (spaced ps) ") ((proj m-fresh " at " " a
+                                   ") (plambda ((" fk " type)) (lambda ((" v " (m-own " at " " fk
+                                   "))) " next "))))"))
+           (case (string-append "((proj " (fam-name (extract sc 2)) "-case " (spaced gws) " " a " "
+                                eff ") %g " (if ef (string-append end-arm " " one-arm)
+                                                (string-append one-arm " " end-arm))
+                                ")"))
+           (go (string-append "(%go" n " " go-ty " (plambda ((" at " type)) (lambda (%g %lift" n
+                              " %refs" n " %k" n ") " case ")))"))
+           (f (rendered form)) (g (rendered group)))
+      (string-append "(letrec (" push " " go ") ((proj %go" n " " s ") " g " (lambda (%c) %c) "
+                     "((proj " r0 " " s ")) (plambda ((" en " type)) (lambda (%cl" n " %refs" n
+                     " %lifte" n ") " f "))))"))))
+(define lift-ty (->* (string string string) string)
+  (lambda (eff s w) (string-append "(subr " eff " ((m-code " s ")) (m-code " w "))")))
 (define arms-rendered (->* ((listof (tupleof string strs term) acyclic)) strs)
   (lambda (as)
     (if (null? as)

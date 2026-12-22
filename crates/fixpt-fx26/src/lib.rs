@@ -524,6 +524,9 @@ pub const MACROS_ELABORATE_TERMS: &str = include_str!("macros-elaborate-terms.fx
 /// One checker for macros, step 2f: the macros a template defines, each clause aligned with the
 /// defined macro's signature, and the elaborator's state (`macros-elaborate.fx` loads it).
 pub const MACROS_INNER: &str = include_str!("macros-inner.fx");
+/// The elaborator's view of the library: its entries indexed, whether a part fits a signature, a
+/// family member's arm (`macros-elaborate.fx` loads it, and it `macros-inner.fx`).
+pub const MACROS_ELABORATE_LIB: &str = include_str!("macros-elaborate-lib.fx");
 /// One checker for macros, step 2b: a macro's own library, the macros its template uses and its
 /// own families, after the kernel's (step 2g: the binders of macros of signatures).
 pub const MACROS_LIBRARY_OWN: &str = include_str!("macros-library-own.fx");
@@ -897,7 +900,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 248] = [
+pub const FRONT_END_MODULES: [(&str, &str); 249] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("syn.fx", SYN),
@@ -990,6 +993,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 248] = [
     ("macros-templates.fx", MACROS_TEMPLATES),
     ("macros-elaborate-terms.fx", MACROS_ELABORATE_TERMS),
     ("macros-inner.fx", MACROS_INNER),
+    ("macros-elaborate-lib.fx", MACROS_ELABORATE_LIB),
     ("macros-library-own.fx", MACROS_LIBRARY_OWN),
     ("macros-elaborate.fx", MACROS_ELABORATE),
     ("macros-fresh.fx", MACROS_FRESH),

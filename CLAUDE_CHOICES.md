@@ -1870,3 +1870,35 @@ Decided without asking:
     a term no elaboration of that loop makes right. A new step, a use of
     a procedural macro in a template, added to §364's list, which the
     corpora showed and Fixpt's tests do not.
+289. **Own binders under an ellipsis: what the first cut takes, and
+    where the FX-26 code went** (the user's "Go ahead" to the step 1
+    design, 2026-12-22). The loop the elaborator writes is the hand
+    probe's, made general: rank 2 in the repetition's world, told what
+    to make of the list and where it ends (`k`), the references so far
+    a list of code (`%app`'s operands' family, which every library
+    has), and the code of where it starts lifted to where it is
+    (`%liftN`, `%lifteN`). Taken: one own binder in each repetition,
+    a group that binds nothing itself, nothing after the repetitions;
+    the list's worlds read from its family's members (where a
+    repetition is, the repeated member's binder's; where the list
+    ends, those its end says are that one), so `let`, `let*` and
+    `lambda` all fit with no form named. Else "not yet". `letrec`
+    fits the types but its bindings refer to binders made after
+    them, which no weakening reaches: said "not yet" by the weakening
+    rather than by naming the form. A binder referred to outside its
+    repetitions, or where the repetition is before its binder, is
+    refused with Herman's words, since both are refusals about binding
+    shape that the one checker must say at the flip. `define-data`
+    now elaborates up to a use's description binder referred to inside
+    a loop over the use's binders: "not yet" there too, where the
+    elaborator had handed the checker a term of the wrong world. Only
+    where the world wanted is a loop's (`iK`, `jK`, `eK`): a first cut
+    said it past any binder, which made `desc-bad-scope` and
+    `desc-shadow`, true scope errors both checkers refuse, not
+    elaborated.
+    `macros-elaborate.fx` was at 997 lines and `macros-inner.fx` at 990:
+    the helpers that never call `elab` (the library indexed, `fits`, a
+    member's arm, an entry's types, a group taken apart, the own loops'
+    bookkeeping) moved to a new module between them,
+    `macros-elaborate-lib.fx`, which loads `macros-inner.fx` and gives it
+    on, so that the elaborator's state stays one instance.

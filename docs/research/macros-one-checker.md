@@ -1159,3 +1159,64 @@ the refusal at the flip:
 - A literal part's sort (2, `leaf-as-expr`, `narrow-uncovered`); a macro
   a template defines without a signature (2); an inferred signature shown
   (4, `infer-shown-*`, a macro's own `mu` family, `my-let*`'s union).
+
+## Own binders under an ellipsis (2026-12-22)
+
+The user's "Go ahead", 2026-12-22, `TODO.md` §364's step 1. A template
+like `listed*`'s, `(let* ((t e) ...) (list t ...))`, makes a fresh `t`
+in each repetition: each a world of its own, after the one before, so the
+world where the clauses end, where the body is, is one no type written
+before the loop can name. The elaborator writes the loop the hand probe
+showed, made general (`Elab::own_loop`, `own-loop`; `Term::OwnLoop`,
+`t-own-loop`):
+
+- The loop is rank 2 in the world where its repetition is (`iN`); each
+  repetition makes its binder there (`m-fresh`) and recurses at the
+  binder's world (polymorphic recursion).
+- What it makes is the type of the form whose part the list is (the
+  `let*`'s code), none of the loop's worlds; it is told what to make of
+  the list and where it ends by `k`, rank 2 in that world (`eN`). The
+  first `k` is the form, the list its part `%clN`; each repetition's is
+  its repetition put around the rest, then the `k` before.
+- Each is given the references to the binders made so far, at the world
+  where it is: a list of code (the family of `%app`'s operands, which
+  every library has), each weakened past each new binder (`%pushN`).
+  The form's parts after the list have it as the group of `t`, so `t
+  ...` there is that list, and `(f t) ...` a loop over it.
+- Code of where the loop starts is made code of where it is by a lift it
+  is given (`%liftN`; `%lifteN` where the list ends): the `let*`'s
+  expressions, each in the scope of the binders before, and an own
+  binder made before the loop.
+
+The list's worlds are read from its family's members, no form named:
+where a repetition is, the world the repeated member's binder starts at;
+where the list ends, the worlds the family's end says are that one; the
+rest the list's throughout (a `let`'s scope). So `let`, `let*` and typed
+`lambda` parameters fit. Not elaborated yet ("not yet"): two binders in a
+repetition, a part after the repetitions, a group that binds, and
+`letrec`'s bindings, which fit the types but refer to binders made after
+them, which no weakening reaches. None is met in the corpora.
+
+Two refusals about binding shape are the one checker's now, in Herman's
+words: the binder referred to outside its repetitions (`ellipsis-outside`:
+its group placed under fewer ellipses), and in its own repetition before
+it is bound (`ellipsis-earlier`: where the repetition is, the name means
+the repetition before's, or one around the loop in the first).
+
+Measured over the three corpora (the probe as in "Before the flip"):
+`listed`, `listed*`, `last` and `summed` agree in each, no disagreement
+new, none lost.
+
+| | agree | not elaborated | disagree |
+|---|---|---|---|
+| `programs/macros` | 248 | 72 | 12 |
+| Kayak snapshot (`b88c3c8e26`) | 264 | 82 | 16 |
+| Heist (`737ddc08c0`) | 489 | 133 | 17 |
+
+`define-data` now goes on to a use's description binder, `name`,
+referred to inside the loop over the use's binders, where no evidence
+reaches past them yet ("not yet", step 3's); `pairs`, once its second
+binder is found by a later pass, to two lists repeated together (step 7).
+Tests: `own_binders_under_an_ellipsis_elaborated_check_and_run`
+(`macros_both.rs`: `let`'s and `let*`'s check with both checkers and run,
+each binder a name of its own), `programs/macros/ellipsis-fresh-lambda.fx`.

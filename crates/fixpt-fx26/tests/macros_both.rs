@@ -257,6 +257,48 @@ fn an_ellipsis_elaborated_checks_and_runs() {
     }
 }
 
+/// A template's own binder under an ellipsis, made new in each repetition
+/// (`Elab::own_loop`): the loop rank 2 in the world where its repetition
+/// is, each repetition's binder the world of the next, told what to make of
+/// the list and where it ends; the references to the binders made, each
+/// weakened past those after it, the body's `t ...`. Elaborated, `let`'s and
+/// `let*`'s check with both checkers beside the library, and run to what the
+/// transcriber makes, each binder its own name (a `gensym`'s, which prints
+/// as `tt`, two not `eq?`); a reference to the binder
+/// outside its repetitions is refused, as Herman refuses it.
+#[test]
+fn own_binders_under_an_ellipsis_elaborated_check_and_run() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let elaborated = |s: &mut Fx26Session, template: &str| -> String {
+        let text = format!("(define-syntax listed (macro (_ expr ...) expr)\n  (syntax-rules ((_ e ...) {template})))");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        said.into_iter().find_map(|x| x.strip_prefix("elaborated: `listed`: ").map(str::to_string)).expect("said")
+    };
+    for form in ["let", "let*"] {
+        let good = elaborated(&mut s, &format!("({form} ((t e) ...) (list t ...))"));
+        assert!(good.contains("(proj m-fresh i0 "), "{good}");
+        let program = format!("{lib}{good}");
+        match compare::both_checkers(&mut s, &program) {
+            Ok((Ok(_), Ok(_))) => {}
+            other => panic!("does not check: {other:?}\n{good}"),
+        }
+        // Its value, its binders apart; each run in a session of its own,
+        // which defines the library's types once.
+        let made = "(define made datum ((proj down-m-code unit) ((proj m-clause unit) ((proj up-m-fam4 unit) '(1 2)))))";
+        let used = format!("{program}{made}\n(if (eq? (car (car (car (cdr made)))) (car (car (cdr (car (cdr made)))))) 'same made)\n");
+        let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+        assert_eq!(run.run_program(&used).expect("runs"), Ok(format!("({form} ((tt 1) (tt 2)) (%app list tt tt))")), "{good}");
+    }
+    let bad = elaborated(&mut s, "(let ((t e) ...) t)");
+    assert!(bad.starts_with("refused: `t` is bound in each repetition"), "{bad}");
+}
+
 /// A macro's own families (step 2b): a family the kernel has not, keyed by
 /// its graph, is written after the library, its constructors, cast and
 /// eliminator, and a coercion to each family that includes it. `fun`'s

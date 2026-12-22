@@ -4566,3 +4566,24 @@ shape the one checker must say, the rest the walk's or other steps'.
 `docs/research/macros-one-checker.md`, "Before the flip". Tests:
 `programs/macros/letrec-own-use-binder.fx`,
 `ellipsis-own-use-binders.fx`.
+
+## 2026-12-22: one checker for macros, the template's own binders under an ellipsis (§364, item 4's list, 1)
+
+The elaborator makes a template's own binder in each repetition of an
+ellipsis, both front ends (`Elab::own_loop`, `own-loop`): a loop rank 2
+in the world where its repetition is, each repetition's binder the world
+the next is at (polymorphic recursion), told what to make of the list
+and the world where it ends; the references to the binders made so far a
+list of code, each weakened past the binders after it, which the form's
+parts after the list place as `t ...`. `let`, `let*` and `lambda`
+parameters taken, one binder in each repetition; else "not yet". A
+binder referred to outside its repetitions (`ellipsis-outside`), or in
+its own repetition before it is bound (`ellipsis-earlier`), is refused,
+in Herman's words. `listed`, `listed*`, `last` and `summed` agree in
+each corpus, no disagreement new; `define-data` goes on to a use's
+description binder in a loop over the use's binders (step 3's), `pairs`
+to two lists repeated together. The FX-26 elaborator's helpers that do
+not elaborate moved to a module of their own, `macros-elaborate-lib.fx`,
+for room. `docs/research/macros-one-checker.md`, "Own binders under an
+ellipsis"; test `own_binders_under_an_ellipsis_elaborated_check_and_run`
+(`macros_both.rs`).

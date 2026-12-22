@@ -29,7 +29,7 @@
 (import worlds-module clause-worlds ok? all-worlds w-params w-result w-families w-open w-loose
         w-why w-affine (type families pending said-params groups))
 (import terms-module t-var t-app t-fresh str-in? world-found var? unify! fresh! ty-of sort-ty?
-        type-worlds lib-ty (type ty term terms strs))
+        type-worlds lib-ty el-loops-at el-looped (type ty term terms strs loop-at))
 (import templates-module mac-word? mref-word? kernel-entries lib-type words-of inner (type entry))
 (define own-module (with terms-module own-module))
 (import own-module macro-binders)
@@ -389,8 +389,13 @@
   (lambda (name at sts)
     (if (var? at)
         (scope-named name)
-        (let ((o (own-at-world at)))
+        (let ((o (own-at-world at)) (l (loop-world at)))
           (cond
+            ;; Where a repetition is, or where the list ends: on from where the loop starts, by
+            ;; no binder known.
+            ((not (null? l))
+             (let ((f (scope-of name (extract (car l) 5))))
+               (if (= (extract f 1) 1) (tuple 1 (extract f 2) #f (the steps nil)) f)))
             ((and (not (null? o)) (string=? (extract (car o) 1) name)) (tuple 1 (car o) #t sts))
             ((not (null? o))
              (scope-walk name (world-found (extract (car o) 3))
@@ -453,8 +458,21 @@
 (define reach-from (->* (string string) bool)
   (lambda (h w)
     (or (string=? w h) (var? w) (var? h)
-        (let ((o (own-at-world w)))
-          (and (not (null? o)) (reach-from h (world-found (extract (car o) 3))))))))
+        (let ((o (own-at-world w)) (l (loop-world w)))
+          (if (not (null? l))
+              (reach-from h (world-found (extract (car l) 5)))
+              (and (not (null? o)) (reach-from h (world-found (extract (car o) 3)))))))))
+;; The own binder's loop (`el-loops-at`) where a repetition is at world `w`, or where its list
+;; ends, in a list of one.
+(define loop-world (->* (string) (listof loop-at acyclic))
+  (lambda (w) (loop-world-in w (get el-loops-at))))
+(define loop-world-in (->* (string (listof loop-at acyclic)) (listof loop-at acyclic))
+  (lambda (w ls)
+    (cond ((null? ls) nil)
+          ((or (and (extract (car ls) 7) (string=? (extract (car ls) 3) w))
+               (string=? (extract (car ls) 4) w))
+           (list (car ls)))
+          (else (loop-world-in w (cdr ls))))))
 ;; Whether use's binder `x`, of world `have` after it, is referred to at `want` past only binders
 ;; of its own rib (and the template's own): Herman's rib, whose names are one each; not yet here.
 (define within-rib? (->* (string string string) bool)
@@ -504,10 +522,28 @@
           (begin (unify! have want) t)
           (let ((o (own-at-world w)))
             (if (null? o)
-                t
+                (loop-lifted t have w)
                 (t-app "m-weaken" (list (extract (car o) 3) (extract (car o) 4))
                        (list (t-var (extract (car o) 2))
                              (weakened t have (extract (car o) 3))))))))))
+;; Code `t` of `have` where code of `w` is wanted, where a repetition of an own binder's loop is or
+;; where its list ends: from where the loop starts, by its lift, if it reaches; else `t`.
+(define loop-lifted (->* (term string string) term)
+  (lambda (t have w)
+    (let ((l (loop-world w)))
+      (cond
+        ((null? l) t)
+        ((not (reaches? have (extract (car l) 5)))
+         (begin (if (string=? (get el-not-yet) "")
+                    (set el-not-yet (string-append "code of a template's own binder under an "
+                                                   "ellipsis, placed past the binders of the "
+                                                   "repetitions after it: not yet"))
+                    #u)
+                t))
+        (else (t-app (string-append (if (and (extract (car l) 7) (string=? (extract (car l) 3) w))
+                                        "%lift" "%lifte")
+                                    (extract (car l) 1))
+                     (the strs nil) (list (weakened t have (extract (car l) 5)))))))))
 ;; A reference `r` to a use's binder of a macro of the `k`th signature, of world `have`, where one
 ;; of `want` is wanted: the same world, or through the template's own binders after it, in a list
 ;; of one; none else.
@@ -729,10 +765,13 @@
 ;; Term `t`, each own binder of `os` (the last first) made around it.
 (define freshes (->* (owns term) term)
   (lambda (os t)
-    (if (null? os)
-        t
+    (cond
+      ((null? os) t)
+      ;; One made in each repetition, there.
+      ((str-in? (extract (car os) 4) (get el-looped)) (freshes (cdr os) t))
+      (else
         (freshes (cdr os)
-                 (t-fresh (extract (car os) 2) (extract (car os) 3) (extract (car os) 4) t)))))
+                 (t-fresh (extract (car os) 2) (extract (car os) 3) (extract (car os) 4) t))))))
 (define params-why (->* (said-params families) string)
   (lambda (ps fs)
     (if (null? ps)
@@ -773,13 +812,25 @@
   (lambda (n t want)
     (let ((a (world-found (car (cdr (extract t 3))))) (b (world-found (car (extract want 3)))))
       (begin
-        (if (and (not (var? a)) (not (var? b)) (not (string=? a b)) (not (null? (own-at-world b)))
-                 (string=? (get el-not-yet) ""))
+        (if (and (not (var? a)) (not (var? b)) (not (string=? a b)) (string=? (get el-not-yet) "")
+                 (or (not (null? (own-at-world b))) (loop-world? b)))
             (set el-not-yet (string-append "`" n "`, a use's binder referred to in a description "
-                                           "under the template's own binder: not yet"))
+                                           (if (null? (own-at-world b))
+                                               "past the binders of a list by ellipsis"
+                                               "under the template's own binder")
+                                           ": not yet"))
             #u)
         (unify! (car (cdr (extract t 3))) (car (extract want 3)))
         (t-app (if (sort-ty? t "dbinder") "m-dref" "m-pdref") (extract t 3) (list (t-var n)))))))
+;; Whether world `w` is one a loop makes (`elaborate.rs`'s `loop_world`).
+(define loop-world? (->* (string) bool)
+  (lambda (w)
+    (and (> (string-length w) 1) (digits? w 1)
+         (let ((c (string-ref w 0))) (or (char=? c #\i) (char=? c #\j) (char=? c #\e))))))
+(define digits? (->* (string int) bool)
+  (lambda (w k)
+    (or (= k (string-length w))
+        (and (char-numeric? (string-ref w k)) (digits? w (+ k 1))))))
 ;; Whether syntax `s` mentions a use's description or place binder.
 (define mentions-dref? (->* (syn) bool)
   (lambda (s)
@@ -946,45 +997,3 @@
   (lambda (xs) (if (null? (cdr xs)) (car xs) (last-syn (cdr xs)))))
 (define but-last (->* (syns-a) syns-a)
   (lambda (xs) (if (null? (cdr xs)) nil (cons (car xs) (but-last (cdr xs))))))
-;; Why a use of macro `h` is not elaborated, by `ws`; entries `es` of sort `sort`.
-(define use-why (->* (string (listof (tupleof string string) acyclic)) string)
-  (lambda (h ws)
-    (cond ((null? ws) "not yet") ((string=? h (extract (car ws) 1)) (extract (car ws) 2))
-          (else (use-why h (cdr ws))))))
-(define of-sort (->* ((listof entry acyclic) string) (listof entry acyclic))
-  (lambda (es sort)
-    (cond ((null? es) nil)
-          ((string=? sort (car (words-of (inner (extract (car es) 6)))))
-           (cons (car es) (of-sort (cdr es) sort)))
-          (else (of-sort (cdr es) sort)))))
-(define last-ty (->* ((listof ty acyclic)) ty)
-  (lambda (ts) (if (null? (cdr ts)) (car ts) (last-ty (cdr ts)))))
-;; Entry `e`'s parameters' and result's types, its worlds made new; and those worlds.
-(define instance (->* (entry) (tupleof (listof ty acyclic) ty strs))
-  (lambda (e)
-    (let* ((names (extract e 7)) (fresh (fresh-each names)) (fs (extract e 8)))
-      (tuple (instanced-each (extract e 5) names fresh fs)
-             (instanced (ty-of (extract e 6) fs) names fresh)
-             fresh))))
-;; Types `ts` of an entry, its worlds `names` made new, `fresh` (`instance`).
-(define fresh-each (->* (strs) strs)
-  (lambda (ns) (if (null? ns) nil (let ((w (fresh!))) (cons w (fresh-each (cdr ns)))))))
-(define instanced-each (->* (said-params strs strs families) (listof ty acyclic))
-  (lambda (ps names fresh fs)
-    (if (null? ps)
-        nil
-        (cons (instanced (ty-of (extract (car ps) 2) fs) names fresh)
-              (instanced-each (cdr ps) names fresh fs)))))
-(define instanced (->* (ty strs strs) ty)
-  (lambda (t names fresh)
-    (if (< (extract t 1) 2)
-        (tuple (extract t 1) (extract t 2) (renamed (extract t 3) names fresh))
-        t)))
-(define renamed (->* (strs strs strs) strs)
-  (lambda (ws names fresh)
-    (if (null? ws) nil (cons (renamed-one (car ws) names fresh) (renamed (cdr ws) names fresh)))))
-(define renamed-one (->* (string strs strs) string)
-  (lambda (w names fresh)
-    (cond ((null? names) w)
-          ((string=? w (car names)) (car fresh))
-          (else (renamed-one w (cdr names) (cdr fresh))))))

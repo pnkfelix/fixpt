@@ -12438,14 +12438,11 @@ Kayak snapshot and Heist, no disagreement left but the decided ones, and
 about a dozen pieces of work for what is not elaborated (`DONE.md`,
 2026-12-21; the research note's "Before the flip"; counts there):
 
-1. **The template's own binders under an ellipsis** (5: `ellipsis-fresh`,
-   `define-data`, …). Shown expressible by hand (2026-12-21,
-   `listed*`, checked by both checkers and run): a helper polymorphic in
-   the world, recursing at each fresh one (polymorphic recursion, its
-   effect `(maxeff spin (read (globals f)))`); each pattern expression
-   lifted by `m-weaken`; the references so far weakened by a map; a
-   rank-2 builder for the clauses. The elaborator is to generate this,
-   in both front ends.
+1. **The template's own binders under an ellipsis**: done for `let`,
+   `let*` and `lambda`, one binder in each repetition (`DONE.md`,
+   2026-12-22). Left: two binders in a repetition, `letrec`'s bindings
+   (they refer to binders made after them), a part after the
+   repetitions, a group that binds; none met in the corpora.
 2. **A use's binder, a list by ellipsis passed whole, or a part not code,
    under an own binder** (7: `defn-export`, `my-or`, `and-then`, …): the
    same weakening of a family by a map as 3.
