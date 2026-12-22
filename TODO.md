@@ -12451,9 +12451,12 @@ about a dozen pieces of work for what is not elaborated (`DONE.md`,
    weakening (`ident`, `lambda-code`, `form`, a binder of a description or
    place), and code from before a list of a use's binders placed past
    them (`my-do`'s `loop`, which Herman refuses); none met but `my-do`.
-3. **Description and place binders a template makes itself** (9:
-   `desc-plambda`, `defn-define-type-fresh`, `desc-letrena`, …): `m-fresh`
-   over the description and place sorts. Not probed yet.
+3. **Description and place binders a template makes itself**: done for
+   every case the corpora meet (`DONE.md`, 2026-12-22). Left: one under an
+   ellipsis, one named in a description before its binder is elaborated
+   (said "not yet", not read as free), and a step back over a use's
+   description binder in the walk to it (`m-in` has none: the checker is
+   left to judge it, as it refuses or accepts); none met.
 4. **Kernel parts the library lacks** (about 10): parts of a literal
    type (symbol, integer, string, bytevector) and a macro's families over
    them (`leaf-kinds`, `match-quasi`, `narrow-covered`); `moduleof` or a

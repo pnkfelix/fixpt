@@ -390,6 +390,10 @@ struct Elab<'a, 'i> {
     /// bound so far, each with the world it is from and its own.
     own_names: Vec<String>,
     own: Vec<Own>,
+    /// The own binders' names that bind descriptions (a description's, a
+    /// place's), by the first pass: a description written that names one
+    /// refers to it (step 3).
+    own_dnames: Vec<String>,
     /// Each use's binder placed past the template's own binders (step 2g):
     /// by its name, the world it is placed at and its term there.
     lifted: HashMap<String, (W, Term)>,
@@ -451,6 +455,9 @@ struct Own {
     mac: Option<String>,
     /// Whether it is made in each repetition of a loop (`OwnLoop`).
     looped: bool,
+    /// Its sort: `binder`, a value's; `dbinder`, a description's; or
+    /// `pbinder`, a place's, which binds a description and a value of it.
+    sort: String,
 }
 
 /// A step from a world to the one before it: the binder between them, its
@@ -587,13 +594,19 @@ impl Elab<'_, '_> {
             if let Ty::Sort(h, ws) = want
                 && h == "binder"
             {
-                return self.own_bound(&name, ws);
+                return self.own_bound(&name, ws, h);
+            }
+            // A template's own description or place binder (step 3).
+            if let Ty::Sort(h, ws) = want
+                && (h == "dbinder" || h == "pbinder")
+            {
+                return self.own_bound(&name, ws, h);
             }
             // A template's own binder of a macro (step 2g), bound.
             if let Ty::Sort(h, ws) = want
                 && worlds::is_mac(h)
             {
-                let t = self.own_bound(&name, ws)?;
+                let t = self.own_bound(&name, ws, "binder")?;
                 if let Some(o) = self.own.last_mut().filter(|o| o.name == name && !self.finding) {
                     o.mac = Some(h.clone());
                 }
@@ -607,7 +620,7 @@ impl Elab<'_, '_> {
             if let Ty::Sort(k, vs) = want
                 && worlds::is_mref(k)
             {
-                let Some(Ok((i, steps))) = self.scope(&name, &vs[0]) else {
+                let Some(Ok((i, steps))) = self.scope(&name, &vs[0], false) else {
                     return Err(format!("`{name}`, a template's own binder, used as a macro where its scope is not known: not yet"));
                 };
                 let o = self.own[i].clone();
@@ -622,6 +635,13 @@ impl Elab<'_, '_> {
                 && h == "code"
             {
                 return self.own_ref(&name, &ws[0]);
+            }
+            // An own description or place binder named in a description.
+            if self.own_dnames.contains(&name)
+                && let Ty::Sort(h, ws) = want
+                && h == "desc"
+            {
+                return self.own_dref(&name, &ws[0]);
             }
         }
         match want {
@@ -641,7 +661,7 @@ impl Elab<'_, '_> {
                 let (_, operands) = s.split().expect("a list");
                 self.apply_first(&is, operands, want, &format!("a use of `{m}`"))
             }
-            Ty::Sort(h, ws) if h == "desc" && !matches!(s.shape(), Shape::Symbol(_)) && (self.has_dots(s) || self.mentions_param(s)) => self.desc_parts(s, &ws[0]),
+            Ty::Sort(h, ws) if h == "desc" && !matches!(s.shape(), Shape::Symbol(_)) && (self.has_dots(s) || self.mentions_param(s) || self.mentions_dref(s)) => self.desc_parts(s, &ws[0]),
             // Written as it is, an ellipsis in it is the transcriber's: a
             // repetition of nothing the pattern repeats, or of a part.
             Ty::Datum if self.has_dots(s) => Err("an ellipsis in a part written as it is: not yet".into()),
@@ -649,8 +669,8 @@ impl Elab<'_, '_> {
                 self.moduleof_labels(s)?;
                 Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Quote(shown(s, self.interner))]))
             }
-            Ty::Sort(h, _) if h == "dbinder" => Err("a template's own description binder: not yet".into()),
-            Ty::Sort(h, _) if h == "pbinder" => Err("a template's own place binder: not yet".into()),
+            Ty::Sort(h, _) if h == "dbinder" => Err("a template's own description binder not a name: not yet".into()),
+            Ty::Sort(h, _) if h == "pbinder" => Err("a template's own place binder not a name: not yet".into()),
             Ty::Sort(h, _) if h == "binder" => Err("a template's own binder not a name: not yet".into()),
             Ty::Sort(h, _) => Err(format!("a part of sort `{h}` written: not yet")),
             Ty::Fam(f, ws) => self.member(s, f, ws),
@@ -725,7 +745,7 @@ impl Elab<'_, '_> {
         match self.params.get(h) {
             Some(Ty::Sort(m, _)) if worlds::is_mac(m) => Some(m.clone()),
             Some(_) => None,
-            None => match self.scope(h, w) {
+            None => match self.scope(h, w, false) {
                 Some(Ok((i, _))) => self.own[i].mac.clone(),
                 _ => None,
             },
@@ -737,7 +757,11 @@ impl Elab<'_, '_> {
     /// one before, until the own binder's (each step's binder onto the
     /// list, outermost last). Where the worlds do not lead to it, the one
     /// own binder of its name, if one, of no steps known; `Err` if more.
-    fn scope(&self, name: &str, w: &W) -> Option<Result<(usize, Option<Vec<Step>>), ()>> {
+    /// Of descriptions' names if `desc` (a description's or a place's
+    /// binder), else values' (a value's or a place's): a binder of the
+    /// other only a step.
+    fn scope(&self, name: &str, w: &W, desc: bool) -> Option<Result<(usize, Option<Vec<Step>>), ()>> {
+        let named = |o: &Own| o.name == name && (o.sort == "pbinder" || (o.sort == "dbinder") == desc);
         let mut steps = Vec::new();
         let mut at = self.find(w);
         loop {
@@ -746,13 +770,13 @@ impl Elab<'_, '_> {
             // the loop starts, by no binder known (`m-in` says none).
             if let Some(l) = self.loops_at.iter().find(|l| (l.in_arm && l.at == n) || l.end == n) {
                 at = self.find(&l.start);
-                return match self.scope(name, &at) {
+                return match self.scope(name, &at, desc) {
                     Some(Ok((i, _))) => Some(Ok((i, None))),
                     r => r,
                 };
             }
             if let Some(i) = self.own.iter().position(|o| o.world == n) {
-                if self.own[i].name == name {
+                if named(&self.own[i]) {
                     return Some(Ok((i, Some(steps))));
                 }
                 let o = &self.own[i];
@@ -768,7 +792,7 @@ impl Elab<'_, '_> {
                 None => break,
             }
         }
-        let mut of = self.own.iter().enumerate().filter(|(_, o)| o.name == name);
+        let mut of = self.own.iter().enumerate().filter(|(_, o)| named(o));
         match (of.next(), of.next()) {
             (Some((i, _)), None) => Some(Ok((i, None))),
             (Some(_), Some(_)) => Some(Err(())),
@@ -1005,12 +1029,19 @@ impl Elab<'_, '_> {
         Term::Moved(have.clone(), want.clone(), Box::new(t))
     }
 
-    /// Own binder `name` bound, where a binder from `ws[0]` to `ws[1]` is
-    /// wanted: a world of its own after it.
-    fn own_bound(&mut self, name: &str, ws: &[W]) -> Result<Term, String> {
+    /// Own binder `name` bound, where a binder of sort `sort` from `ws[0]`
+    /// to `ws[1]` is wanted: a world of its own after it.
+    fn own_bound(&mut self, name: &str, ws: &[W], sort: &str) -> Result<Term, String> {
+        // A description's or a place's in each repetition: not yet.
+        if self.depth > 0 && sort != "binder" {
+            return Err(format!("a template's own {} binder under an ellipsis: not yet", if sort == "dbinder" { "description" } else { "place" }));
+        }
         if self.finding {
             if !self.own_names.iter().any(|n| n == name) {
                 self.own_names.push(name.to_string());
+            }
+            if sort != "binder" && !self.own_dnames.iter().any(|n| n == name) {
+                self.own_dnames.push(name.to_string());
             }
             if self.depth > 0 && !self.loop_names.iter().any(|n| n == name) {
                 self.loop_names.push(name.to_string());
@@ -1038,11 +1069,11 @@ impl Elab<'_, '_> {
         self.unify(&W::Rigid(own.clone()), &ws[1]);
         // Bound again, shadowing: a parameter of its own.
         let var = if self.own.iter().any(|o| o.name == name) { format!("{name}/{own}") } else { name.to_string() };
-        self.own.push(Own { name: name.to_string(), var: var.clone(), from: from.clone(), world: own.clone(), mac: None, looped });
+        self.own.push(Own { name: name.to_string(), var: var.clone(), from: from.clone(), world: own.clone(), mac: None, looped, sort: sort.to_string() });
         if looped && let Some(l) = self.loops_at.last_mut() {
             l.own = Some(self.own.len() - 1);
         }
-        Ok(Term::App("m-own-binder".into(), vec![from, W::Rigid(own)], vec![Term::Var(var)]))
+        Ok(Term::App(format!("m-own-{sort}"), vec![from, W::Rigid(own)], vec![Term::Var(var)]))
     }
 
     /// Own binder `name` referred to, code of `w` wanted: the innermost of
@@ -1057,7 +1088,7 @@ impl Elab<'_, '_> {
         {
             return Err(format!("refused: `{name}` is bound by the repetitions before this one, which its name does not tell apart: a repeated part refers to no binder it repeats in its own scope"));
         }
-        let (i, steps) = match self.scope(name, w) {
+        let (i, steps) = match self.scope(name, w, false) {
             Some(Ok(found)) => found,
             Some(Err(())) => return Err(format!("a template's own binder, `{name}`, bound twice, referred to where its scope is not known: not yet")),
             None => return Err(format!("a template's own binder, `{name}`, referred to where it is not bound: not yet")),
@@ -1070,6 +1101,21 @@ impl Elab<'_, '_> {
         let ws = vec![o.from.clone(), W::Rigid(o.world.clone())];
         let r = Term::App("m-ref".into(), ws.clone(), vec![Term::App("m-own-binder".into(), ws, vec![Term::Var(o.var.clone())])]);
         Ok(self.weakened(r, &W::Rigid(o.world), w))
+    }
+
+    /// Own description or place binder `name` named in a description of
+    /// `w`: the innermost of its name where `w` is, by its scope
+    /// (`m-own-dref`); a description of where it is named, not moved, so
+    /// that one named outside its scope is refused.
+    fn own_dref(&mut self, name: &str, w: &W) -> Result<Term, String> {
+        let (i, steps) = match self.scope(name, w, true) {
+            Some(Ok(found)) => found,
+            Some(Err(())) => return Err(format!("a template's own description binder, `{name}`, bound twice, named where its scope is not known: not yet")),
+            None => return Err(format!("a template's own description binder, `{name}`, named where it is not bound: not yet")),
+        };
+        let o = self.own[i].clone();
+        let ev = self.evidence(&o, steps);
+        Ok(Term::App("m-own-dref".into(), vec![o.from.clone(), W::Rigid(o.world.clone()), w.clone()], vec![Term::Var(o.var.clone()), ev]))
     }
 
     /// Code `t` of world `have`, where code of `want` is wanted: the same
@@ -1336,7 +1382,8 @@ impl Elab<'_, '_> {
     /// Whether syntax `s` mentions a use's description or place binder.
     fn mentions_dref(&self, s: Syn) -> bool {
         if let Some(n) = s.sym() {
-            return matches!(self.params.get(self.interner.name(n)), Some(Ty::Sort(h, _)) if h == "dbinder" || h == "pbinder");
+            let n = self.interner.name(n);
+            return matches!(self.params.get(n), Some(Ty::Sort(h, _)) if h == "dbinder" || h == "pbinder") || self.own_dnames.iter().any(|o| o == n);
         }
         match s.split() {
             Some((a, d)) => self.mentions_dref(a) || self.mentions_dref(d),
@@ -2336,10 +2383,11 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     // The first pass finds the template's own binders; the second, them
     // known, elaborates.
     let mut own_names = Vec::new();
+    let mut own_dnames: Vec<String> = Vec::new();
     let mut loop_names = Vec::new();
     let (e, term, order, result) = loop {
         let finding = own_names.is_empty();
-        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), lifted: HashMap::default(), rib_of: HashMap::default(), affine: said.affine.iter().map(|(n, _)| n.clone()).collect(), in_many: 0, finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0, loop_names: loop_names.clone(), loops_at: Vec::new(), pending: Vec::new(), weakens: Vec::new() };
+        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), own_dnames: own_dnames.clone(), lifted: HashMap::default(), rib_of: HashMap::default(), affine: said.affine.iter().map(|(n, _)| n.clone()).collect(), in_many: 0, finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0, loop_names: loop_names.clone(), loops_at: Vec::new(), pending: Vec::new(), weakens: Vec::new() };
         let mut order = Vec::new();
         for (n, t) in &said.params {
             let mut t = ty(t, &said.families);
@@ -2374,16 +2422,20 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
         let term = e.elab(template, &result);
         if finding && !e.own_names.is_empty() {
             own_names = e.own_names;
+            own_dnames = e.own_dnames;
             loop_names = e.loop_names;
             continue;
         }
         // An own binder the first pass did not reach (it stops where it
         // fails): found now, so elaborated again, until none is new, so
         // that no name of one is read as free before it.
-        let before = own_names.len();
+        let (before, dbefore) = (own_names.len(), own_dnames.len());
         for o in &e.own {
             if !finding && !own_names.contains(&o.name) {
                 own_names.push(o.name.clone());
+            }
+            if !finding && o.sort != "binder" && !own_dnames.contains(&o.name) {
+                own_dnames.push(o.name.clone());
             }
         }
         // And one bound under an ellipsis, which the loop around it is to
@@ -2397,7 +2449,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
                 }
             }
         }
-        if own_names.len() > before || grown {
+        if own_names.len() > before || own_dnames.len() > dbefore || grown {
             continue;
         }
         let term = term?;

@@ -49,6 +49,14 @@
     (lambda (k) ((proj k s) ((proj up-m-own s s) (gensym "t" 't))))))
 (define* m-own-binder (poly ((a type) (b type)) (subr pure ((m-own a b)) (m-binder a b)))
   (plambda ((a type) (b type)) (lambda (x) ((proj up-m-binder a b) ((proj down-m-own a b) x)))))
+;; A template's own description or place binder (step 3): of the same token as a value's, made
+;; new by `m-fresh`, which code of the world before it may be placed under as under any own binder
+;; (`m-weaken`); the elaborator, which reads a template's names by their namespaces, names it by
+;; `m-own-dref` in a description, and a place's by `m-own-ref` in an expression too.
+(define* m-own-dbinder (poly ((a type) (b type)) (subr pure ((m-own a b)) (m-dbinder a b)))
+  (plambda ((a type) (b type)) (lambda (x) ((proj up-m-dbinder a b) ((proj down-m-own a b) x)))))
+(define* m-own-pbinder (poly ((a type) (b type)) (subr pure ((m-own a b)) (m-pbinder a b)))
+  (plambda ((a type) (b type)) (lambda (x) ((proj up-m-pbinder a b) ((proj down-m-own a b) x)))))
 (define* m-weaken (poly ((a type) (b type)) (subr pure ((m-own a b) (m-code a)) (m-code b)))
   (plambda ((a type) (b type)) (lambda (x c) ((proj up-m-code b) ((proj down-m-code a) c)))))
 ;; A use's binder placed past a template's own binder: the world after it the use's, which code
@@ -77,6 +85,13 @@
   (poly ((x type) (f type) (w type)) (subr pure ((m-own x f) (m-in f w)) (m-code w)))
   (plambda ((x type) (f type) (w type))
     (lambda (o e) ((proj up-m-code w) ((proj down-m-own x f) o)))))
+;; A template's own description or place binder, from `x` to `f`, named in a description of `w`,
+;; where it is in scope: not moved, as a description part is, so that one named outside its scope
+;; is refused, as a use's is (`m-dref`).
+(define* m-own-dref
+  (poly ((x type) (f type) (w type)) (subr pure ((m-own x f) (m-in f w)) (m-desc w)))
+  (plambda ((x type) (f type) (w type))
+    (lambda (o e) ((proj up-m-desc w) ((proj down-m-own x f) o)))))
 ;; Ellipses: a world the same as itself, where a cast (`m-famK-cast`) keeps one.
 (define* m-refl (poly ((a type)) (subr pure () (m-same a a)))
   (plambda ((a type)) (lambda () ((proj up-m-same a a) #u))))

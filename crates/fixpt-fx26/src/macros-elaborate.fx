@@ -31,8 +31,8 @@
 (import templates-module mac-word? mref-word?)
 (define kernel-worlds (with templates-module kernel-worlds))
 (import lib-module use-under-own? own-world? own-pre-unified! binder-part-of use-no! scope-replaced
-        own-mac-ref desc-moved own-ref param all-maps maps-text fam-weakened weaken-maps el-weakens
-        candidates ctor members-ending recursive?
+        own-mac-ref desc-moved own-ref own-dref param all-maps maps-text fam-weakened weaken-maps
+        el-weakens candidates ctor members-ending recursive?
         arm-types firsts seconds rest-unified!
         found-each ends-at fits first-why families-why last-ty fresh-each instanced-each use-why
         of-sort instanced instance loop-no! names-unrepeated loop-named all-same? refs-var?
@@ -55,6 +55,7 @@
         el-count el-open rendered str-in? el-result-lib el-eff bound-to t-own-loop t-use-loop
         el-loops-at el-loop-names el-looped el-pending (type ty term terms strs loop-at))
 (import inner-module inner-collect! inner-at el-params el-name el-why el-own-names el-own el-finding
+        el-own-dnames
         el-not-yet el-ok? el-groups el-loops el-depth el-clause el-outside el-defined el-todo
         el-in-sum el-label no! param-of head-name listish? has-dots? names-in group-var?
         mentions-param? str-index outside-worlds outside-types template-name? names-clashing
@@ -135,24 +136,38 @@
              (no! (string-append "`" (car name) "`, a part of a list by ellipsis, placed under "
                                  "fewer ellipses than the pattern has it: not yet")))
             ((and (not (null? name)) (sort-ty? want "binder"))
-             (own-bound (car name) (extract want 3)))
+             (own-bound (car name) (extract want 3) "binder"))
+            ;; A template's own description or place binder (step 3).
+            ((and (not (null? name)) (or (sort-ty? want "dbinder") (sort-ty? want "pbinder")))
+             (own-bound (car name) (extract want 3) (extract want 2)))
             ((and (not (null? name)) (= (extract want 1) 0) (mac-word? (extract want 2)))
              (own-mac-bound (car name) want))
             ((and (not (null? name)) (= (extract want 1) 0) (mref-word? (extract want 2)))
              (own-mac-ref (car name) want))
             ((and (not (null? name)) (str-in? (car name) (get el-own-names)) (sort-ty? want "code"))
              (own-ref (car name) (car (extract want 3))))
+            ((and (not (null? name)) (str-in? (car name) (get el-own-dnames))
+                  (sort-ty? want "desc"))
+             (own-dref (car name) (car (extract want 3))))
             (else (elab-as s want))))))
-;; Own binder `n` bound, where a binder from `ws`' first world to its second is wanted: a world of
-;; its own after it.
-(define own-bound (->* (string strs) term)
-  (lambda (n ws)
+;; Own binder `n` bound, where a binder of sort `sort` from `ws`' first world to its second is
+;; wanted: a world of its own after it.
+(define own-bound (->* (string strs string) term)
+  (lambda (n ws sort)
     (let ((looped (> (get el-depth) 0)) (ls (get el-loops-at)))
       (cond
+        ;; A description's or a place's in each repetition: not yet.
+        ((and looped (not (string=? sort "binder")))
+         (no! (string-append "a template's own "
+                             (if (string=? sort "dbinder") "description" "place")
+                             " binder under an ellipsis: not yet")))
         ((get el-finding)
          (begin (if (str-in? n (get el-own-names))
                     #u
                     (set el-own-names (append (get el-own-names) (list n))))
+                (if (or (string=? sort "binder") (str-in? n (get el-own-dnames)))
+                    #u
+                    (set el-own-dnames (append (get el-own-dnames) (list n))))
                 (if (and looped (not (str-in? n (get el-loop-names))))
                     (set el-loop-names (append (get el-loop-names) (list n)))
                     #u)
@@ -176,12 +191,12 @@
             (begin
               (unify! from (car ws))
               (unify! own (car (cdr ws)))
-              (set el-own (append (get el-own) (list (tuple n var from own ""))))
+              (set el-own (append (get el-own) (list (tuple n var from own "" sort))))
               (if looped
                   (begin (set el-looped (cons own (get el-looped)))
                          (set el-loops-at (cons (loop-at-owned (car ls) own) (cdr ls))))
                   #u)
-              (t-app "m-own-binder" (list from own) (list (t-var var))))))))))
+              (t-app (string-append "m-own-" sort) (list from own) (list (t-var var))))))))))
 (define elab-as (->* (syn ty) term)
   (lambda (s want)
     (let ((k (extract want 1)) (h (extract want 2)) (ws (extract want 3)))
@@ -194,15 +209,16 @@
         ((sort-ty? want "form") (form s ws))
         ((and (sort-ty? want "desc") (not (null? (head-name s))) (el-macro? (car (head-name s))))
          (use-applied (car (head-name s)) "desc" (car (cdr (split s))) want))
-        ((and (sort-ty? want "desc") (not (syn-symbol? s)) (or (has-dots? s) (mentions-param? s)))
+        ((and (sort-ty? want "desc") (not (syn-symbol? s))
+              (or (has-dots? s) (mentions-param? s) (mentions-dref? s)))
          (desc-parts s (car ws)))
         ;; Written as it is, an ellipsis in it is the transcriber's.
         ((and (= k 2) (has-dots? s)) (no! "an ellipsis in a part written as it is: not yet"))
         ((sort-ty? want "desc")
          (begin (labels-in-desc! s)
                 (t-app "m-free-desc" (list (car ws)) (list (t-quote (show-syn s))))))
-        ((sort-ty? want "dbinder") (no! "a template's own description binder: not yet"))
-        ((sort-ty? want "pbinder") (no! "a template's own place binder: not yet"))
+        ((sort-ty? want "dbinder") (no! "a template's own description binder not a name: not yet"))
+        ((sort-ty? want "pbinder") (no! "a template's own place binder not a name: not yet"))
         ((sort-ty? want "binder") (no! "a template's own binder not a name: not yet"))
         ((= k 0) (no! (string-append "a part of sort `" h "` written: not yet")))
         ((= k 1) (family-member s h ws))
@@ -322,7 +338,7 @@
 ;; A template's own binder `n` of a macro, bound.
 (define own-mac-bound (->* (string ty) term)
   (lambda (n want)
-    (let ((t (own-bound n (extract want 3))) (h (extract want 2)))
+    (let ((t (own-bound n (extract want 3) "binder")) (h (extract want 2)))
       (begin
         (if (get el-finding) #u (set el-own (mac-marked n h (get el-own))))
         (tagcase t (t-app (c ws args) (t-app (string-append "m-own-" h) ws args)) (else y t))))))
@@ -895,12 +911,23 @@
 ;; so that no name of one is read as free before it.
 (define passes (->* (pending strs) pass)
   (lambda (p names)
-    (let* ((lb (length (get el-loop-names))) (r (elaborated-pass p names))
+    (let* ((lb (length (get el-loop-names))) (db (length (get el-own-dnames)))
+           (r (elaborated-pass p names))
+           ;; Those binding descriptions, found by the passes after the first.
+           (u (if (null? names) #u
+                  (set el-own-dnames (dnames-onto (get el-own) (get el-own-dnames)))))
            ;; And one bound under an ellipsis, which the loop around it is to make.
-           (grown (and (not (null? names)) (> (length (get el-loop-names)) lb)))
+           (grown (or (and (not (null? names)) (> (length (get el-loop-names)) lb))
+                      (and (not (null? names)) (> (length (get el-own-dnames)) db))))
            (more (if (null? names) (get el-own-names) (names-onto (get el-own) names)))
            (more (if grown (append more (not-in (get el-loop-names) more)) more)))
       (if (or grown (> (length more) (length names))) (passes p more) r))))
+(define dnames-onto (->* (owns strs) strs)
+  (lambda (os out)
+    (cond ((null? os) out)
+          ((or (string=? (extract (car os) 6) "binder") (str-in? (extract (car os) 1) out))
+           (dnames-onto (cdr os) out))
+          (else (dnames-onto (cdr os) (append out (list (extract (car os) 1))))))))
 (define names-onto (->* (owns strs) strs)
   (lambda (os out)
     (cond ((null? os) out)
@@ -917,7 +944,7 @@
         (set el-own-names names) (set el-own nil) (set el-finding (null? names))
         (set el-lifted nil) (set el-rib-of nil)
         (set el-loops-at nil) (set el-looped nil) (set el-pending nil) (set el-weakens nil)
-        (if (null? names) (set el-loop-names nil) #u)
+        (if (null? names) (begin (set el-loop-names nil) (set el-own-dnames nil)) #u)
         (set el-groups nil) (set el-loops 0) (set el-depth 0) (set el-defined 0) (set el-todo nil)
         (set el-affine (extract p 12)) (set el-in-many 0)
         (let* ((params (clause-params (mac-typed ps (macro-binders (extract p 10) (extract p 11)))

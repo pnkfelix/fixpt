@@ -1934,3 +1934,21 @@ Decided without asking:
     room, `param`, `own-ref`, `lifted`, `own-mac-ref` and two helpers
     moved from `macros-elaborate.fx` and `macros-inner.fx` to
     `macros-elaborate-lib.fx`, none of which elaborates.
+
+291. **A template's own description and place binders: one token,
+    namespaces in the elaborator** (the user's "Go ahead" to step 3,
+    2026-12-22, `TODO.md` §364's step 3). An own description or place
+    binder is an `m-own`, the token a value's own binder is, not a type
+    of its own: what makes weakening past an own binder sound is that its
+    name is fresh, whatever namespace it binds in, so `m-weaken`, the
+    family maps, `m-in-own` and `m-weaken-binder` serve all three sorts
+    unchanged. Which binder a name in the template refers to (a
+    description's in a description, a value's in an expression, a place's
+    in both) is the elaborator's reading of the template, as its choice
+    of `m-free` or a pattern variable already is; the checker checks the
+    scope of what the elaborator says is referred to (`m-own-dref`'s
+    `m-in`), not the namespace. Separate token types per sort would have
+    tripled the weakening constructors and the maps for no gain in what
+    the checker proves of the expansion. A description naming an own
+    description binder before the elaborator has reached its binder is
+    "not yet" rather than read as free, as an own value binder's is.

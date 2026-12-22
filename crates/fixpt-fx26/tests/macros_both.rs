@@ -362,6 +362,46 @@ fn parts_under_an_own_binder_elaborated_check_and_run() {
     }
 }
 
+/// A template's own description and place binders (step 3): made fresh,
+/// as a value's are, by `m-fresh`, bound by `m-own-dbinder` or
+/// `m-own-pbinder`, named in a description by `m-own-dref` and a place in
+/// an expression as a value is; a use's code placed under one weakened.
+/// Each checks with both checkers and runs to what the transcriber makes;
+/// one named past its scope is refused by both.
+#[test]
+fn own_description_binders_elaborated_check_and_run() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let cases = [
+        ("ident", "(macro (_) expr)", "((_) (plambda ((a type)) (lambda ((x a)) x)))", "m-own-dbinder", "", "(plambda ((tt type)) (lambda ((tt tt)) tt))"),
+        ("arena", "(macro (_ expr) expr)", "((_ e) (letrena r (car (the (listof int r) (rcons r e nil)))))", "m-own-pbinder", "((proj up-m-code unit) '7)", "(letrena tt (%app car (the (listof int tt) (%app rcons tt 7 nil))))"),
+        ("cell", "(macro (_ bvar) defn)", "((_ n) (begin (define-type cell (ref int @heap)) (define n cell (new 3))))", "m-own-dref", "((proj up-m-binder unit unit) 'c)", "(begin (define-type tt (ref int @heap)) (define c tt (%app new 3)))"),
+        ("escape", "(macro (_ expr) expr)", "((_ e) (begin (letregion r e) (the (listof int r) nil)))", "m-own-dref", "", ""),
+    ];
+    for (name, sig, clause, has, args, out) in cases {
+        let text = format!("(define-syntax {name} {sig}\n  (syntax-rules {clause}))");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        let good = said.into_iter().find_map(|x| x.strip_prefix(&format!("elaborated: `{name}`: ")).map(str::to_string)).expect("said");
+        assert!(good.contains(has), "{name}: {good}");
+        let program = format!("{lib}{good}");
+        match (name, compare::both_checkers(&mut s, &program)) {
+            ("escape", Ok((Err(_), Err(_)))) => continue,
+            ("escape", other) => panic!("escape: not refused by both: {other:?}\n{good}"),
+            (_, Ok((Ok(_), Ok(_)))) => {}
+            (_, other) => panic!("{name}: does not check: {other:?}\n{good}"),
+        }
+        let (result, ws) = if name == "cell" { ("m-form unit unit", "unit unit") } else { ("m-code unit", "unit") };
+        let used = format!("{program}(define made datum ((proj down-{result}) ((proj m-clause {ws}) {args})))\nmade\n");
+        let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
+    }
+}
+
 /// A macro's own families (step 2b): a family the kernel has not, keyed by
 /// its graph, is written after the library, its constructors, cast and
 /// eliminator, and a coercion to each family that includes it. `fun`'s

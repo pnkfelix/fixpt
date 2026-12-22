@@ -488,7 +488,7 @@
 ;; own binders alone, weakened (`m-weaken`); past a use's binder, by its scope (`m-own-ref`).
 (define own-ref (->* (string string) term)
   (lambda (n w)
-    (let* ((f (scope-of n w)) (o (extract f 2)))
+    (let* ((f (scope-of n w #f)) (o (extract f 2)))
       (cond
         ;; Where a repetition is, before its own binder: the binder of the repetition before, or
         ;; one around the loop in the first, which its name does not tell apart.
@@ -510,6 +510,21 @@
             (weakened (t-app "m-ref" ws
                              (list (t-app "m-own-binder" ws (list (t-var (extract o 2))))))
                       (extract o 4) w)))))))
+;; Own description or place binder `n` named in a description of `w`: the innermost of its name
+;; where `w` is, by its scope (`m-own-dref`); of where it is named, not moved, so that one named
+;; outside its scope is refused (`elaborate.rs`'s `own_dref`).
+(define own-dref (->* (string string) term)
+  (lambda (n w)
+    (let* ((f (scope-of n w #t)) (o (extract f 2)))
+      (cond
+        ((= (extract f 1) 2)
+         (no! (string-append "a template's own description binder, `" n "`, bound twice, named "
+                             "where its scope is not known: not yet")))
+        ((= (extract f 1) 0)
+         (no! (string-append "a template's own description binder, `" n "`, named where it is "
+                             "not bound: not yet")))
+        (else (t-app "m-own-dref" (list (extract o 3) (extract o 4) w)
+                     (list (t-var (extract o 2)) (evidence o (extract f 3) (extract f 4)))))))))
 ;; Pattern variable `n`, of type `t`, where a `want` is wanted.
 (define param (->* (string ty ty) term)
   (lambda (n t want)
@@ -609,7 +624,7 @@
 (define own-mac-ref (->* (string ty) term)
   (lambda (n want)
     (let* ((k (substring (extract want 2) 4 (string-length (extract want 2))))
-           (w (car (extract want 3))) (f (scope-of n w)) (o (extract f 2)) (m (extract o 5)))
+           (w (car (extract want 3))) (f (scope-of n w #f)) (o (extract f 2)) (m (extract o 5)))
       (cond
         ((not (= (extract f 1) 1))
          (no! (string-append "`" n "`, a template's own binder, used as a macro where its scope "

@@ -1282,3 +1282,49 @@ binders in what its uses define. Tests:
 `parts_under_an_own_binder_elaborated_check_and_run` (`macros_both.rs`:
 each case checks with both checkers and runs, `let-fields` with fields
 and without), `programs/macros/ellipsis-own-use-binders-placed.fx`.
+
+## Own description and place binders (2026-12-22)
+
+The user's "Go ahead", 2026-12-22, `TODO.md` §364's step 3: a binder of a
+description or a place the template makes itself, `(plambda ((a type))
+…)`, `(letregion r …)`, `(letrena r …)`, `(define-type cell …)`, `(define-type
+(box (a type)) …)`, `(define-effect calm …)`, `(define-generative c …)`.
+
+- **Made fresh as a value's is**, by `m-fresh`, and of the same token,
+  `m-own`: the weakening past an own binder is sound because its name is
+  fresh, whatever namespace it binds in, so `m-weaken`, the families'
+  maps and the `m-in` steps serve every sort as they are. A use's code
+  under `letrena`'s place is weakened past it as under a `let`.
+- **Bound** by `m-own-dbinder` or `m-own-pbinder` (the prelude), where the
+  kernel's signature wants an `m-dbinder` or an `m-pbinder`.
+- **Named in a description** by `m-own-dref`: a description of the world
+  where it is named, with the evidence that the binder is in scope there
+  (`m-in`, as `m-own-ref`'s), and not moved as a description part is, so
+  a template that names its own region past its `letregion` is refused
+  by FX-26's checker. A place named in an expression is code by
+  `m-own-ref` or `m-ref`, as a value's own binder is. A description with
+  one in it is elaborated part by part (`desc_parts`) at the world it is
+  wanted, as one naming a use's description binder is.
+- **Namespaces are the elaborator's**: `Elab::scope` (`scope-of`) looks
+  among descriptions' names or values', a place's in both, a binder of
+  the other only a step back. The checker checks the scope of what the
+  elaborator says a name refers to, not the namespace (CLAUDE_CHOICES.md
+  291).
+
+Measured over the three corpora: the step's nine cases agree in each (the
+Kayak and Heist corpora's are copies of Fixpt's tests, with
+`import-with-syntax/poly.fx` the tenth); no disagreement new, none lost.
+
+| | agree | not elaborated | disagree |
+|---|---|---|---|
+| `programs/macros` | 264 | 56 | 12 |
+| Kayak snapshot (`b88c3c8e26`) | 283 | 63 | 16 |
+| Heist (`737ddc08c0`) | 522 | 100 | 17 |
+
+Not yet, none met: an own description or place binder under an
+ellipsis; one named before the elaborator reaches its binder; a walk to
+one back over a use's description binder, which `m-in` has no step for
+(the evidence then is of the binder's own world, and the checker judges).
+Test: `own_description_binders_elaborated_check_and_run` (`macros_both.rs`:
+`plambda`, `letrena`, `define-type` check with both checkers and run; a
+region named past its `letregion` refused by both).

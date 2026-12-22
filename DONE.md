@@ -4615,3 +4615,26 @@ and `macros-inner.fx`'s parts that do not elaborate moved to
 "Parts under an own binder"; test
 `parts_under_an_own_binder_elaborated_check_and_run` (`macros_both.rs`),
 `programs/macros/ellipsis-own-use-binders-placed.fx`.
+
+## 2026-12-22: one checker for macros, description and place binders a template makes itself (§364, item 4's list, 3)
+
+Both front ends. A template's own description binder (`plambda`'s,
+`letregion`'s, `define-type`'s and its family's parameters,
+`define-effect`'s, `define-generative`'s type) and place binder
+(`letrena`'s, which `rlambda` names) are made fresh by `m-fresh`, as a
+value's are, and of the same token, `m-own`: code of the world before one
+is weakened under it as under any own binder. Bound by `m-own-dbinder` or
+`m-own-pbinder`, new in the library's prelude beside `m-own-binder`;
+named in a description by `m-own-dref`, new too, of the world where it is
+named, by the evidence (`m-in`) that it is in scope there, and not moved,
+so that one named outside its scope is refused by FX-26's checker; a
+place named in an expression as a value's binder is. The elaborator reads
+a template's names by their namespaces (`Elab::scope`'s `desc`,
+`scope-of`'s `d`): a description names a description's or a place's
+binder, an expression a value's or a place's, a binder of the other only
+a step. Agree now: 9 more in `programs/macros`, 10 in the Kayak snapshot
+(`b88c3c8e26`), 10 in Heist (`737ddc08c0`), the step's every case (both
+corpora's are copies of Fixpt's tests); no disagreement new, none lost.
+`docs/research/macros-one-checker.md`, "Own description and place
+binders"; test `own_description_binders_elaborated_check_and_run`
+(`macros_both.rs`).

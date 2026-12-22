@@ -173,10 +173,13 @@
 ;; (`own`); the clause's result's type, which `m-fresh` makes; and why it is not elaborated, found
 ;; where no error is said at once.
 (define el-own-names (ref strs rs) (new nil))
+;; Those that bind descriptions (a description's, a place's), by the first pass (step 3).
+(define el-own-dnames (ref strs rs) (new nil))
 ;; A template's own binder, bound: its name; the parameter it is in the clause's definition, its
 ;; name but where a binder of that name is around it (`name/fK`); the world it is from and its
-;; own; the sort of the macro it binds, `macI`, if it binds one, else "" (`elaborate.rs`'s `Own`).
-(define-type own (tupleof string string string string string))
+;; own; the sort of the macro it binds, `macI`, if it binds one, else ""; and its sort, `binder`, a
+;; value's, `dbinder`, a description's, or `pbinder`, a place's (`elaborate.rs`'s `Own`).
+(define-type own (tupleof string string string string string string))
 (define-type owns (listof own acyclic))
 (define el-own (ref owns rs) (new nil))
 ;; Each use's binder placed past the template's own binders (step 2g): its name, the world it is
@@ -342,11 +345,18 @@
     (and (not (null? os)) (or (string=? n (extract (car os) 1)) (own-named? n (cdr os))))))
 (define own-count (->* (owns) int)
   (lambda (os) (if (null? os) 0 (+ 1 (own-count (cdr os))))))
-(define owns-named (->* (string owns) owns)
-  (lambda (n os)
+(define owns-named (->* (string bool owns) owns)
+  (lambda (n d os)
     (cond ((null? os) nil)
-          ((string=? n (extract (car os) 1)) (cons (car os) (owns-named n (cdr os))))
-          (else (owns-named n (cdr os))))))
+          ((own-in-ns? (car os) n d) (cons (car os) (owns-named n d (cdr os))))
+          (else (owns-named n d (cdr os))))))
+;; Whether own binder `o` is named `n` among descriptions' names if `d`, else values': a place's
+;; among both.
+(define own-in-ns? (->* (own string bool) bool)
+  (lambda (o n d)
+    (and (string=? (extract o 1) n)
+         (or (string=? (extract o 6) "pbinder")
+             (if d (string=? (extract o 6) "dbinder") (not (string=? (extract o 6) "dbinder")))))))
 ;; The own binder whose own world is `w`, in a list of one.
 (define own-at-world (->* (string) owns) (lambda (w) (own-world-in w (get el-own))))
 ;; How many of `xs` there are, onto `k`; those of `xs` in `ys`.
@@ -381,34 +391,37 @@
 ;; The own binder named `name` in scope at world `w`, the innermost (`elaborate.rs`'s `scope`):
 ;; found by the worlds from `w` back, each made by a binder from the one before, until the own
 ;; binder's: 1, it, and the steps (the one nearest it first). Where the worlds do not lead to it,
-;; the one own binder of its name, if one, of no steps known; 2 if more; 0 if none.
+;; the one own binder of its name, if one, of no steps known; 2 if more; 0 if none. Of
+;; descriptions' names if `d`, else values': a binder of the other only a step.
 (define-type found-own (tupleof int own bool steps))
-(define scope-of (->* (string string) found-own)
-  (lambda (name w) (scope-walk name (world-found w) nil)))
-(define scope-walk (->* (string string steps) found-own)
-  (lambda (name at sts)
+(define scope-of (->* (string string bool) found-own)
+  (lambda (name w d) (scope-walk name (world-found w) nil d)))
+(define scope-walk (->* (string string steps bool) found-own)
+  (lambda (name at sts d)
     (if (var? at)
-        (scope-named name)
+        (scope-named name d)
         (let ((o (own-at-world at)) (l (loop-world at)))
           (cond
             ;; Where a repetition is, or where the list ends: on from where the loop starts, by
             ;; no binder known.
             ((not (null? l))
-             (let ((f (scope-of name (extract (car l) 5))))
+             (let ((f (scope-of name (extract (car l) 5) d)))
                (if (= (extract f 1) 1) (tuple 1 (extract f 2) #f (the steps nil)) f)))
-            ((and (not (null? o)) (string=? (extract (car o) 1) name)) (tuple 1 (car o) #t sts))
+            ((and (not (null? o)) (own-in-ns? (car o) name d)) (tuple 1 (car o) #t sts))
             ((not (null? o))
              (scope-walk name (world-found (extract (car o) 3))
                          (cons (tuple (t-var (extract (car o) 2)) "own" (extract (car o) 3) at)
-                               sts)))
+                               sts)
+                         d))
             (else
               (let ((m (made-in at (get el-params))))
                 (if (null? m)
-                    (scope-named name)
-                    (scope-walk name (world-found (extract (car m) 3)) (cons (car m) sts))))))))))
-(define scope-named (->* (string) found-own)
-  (lambda (name)
-    (let ((os (owns-named name (get el-own))) (none (tuple "" "" "" "" "")))
+                    (scope-named name d)
+                    (scope-walk name (world-found (extract (car m) 3)) (cons (car m) sts)
+                                d)))))))))
+(define scope-named (->* (string bool) found-own)
+  (lambda (name d)
+    (let ((os (owns-named name d (get el-own))) (none (tuple "" "" "" "" "" "")))
       (cond ((null? os) (tuple 0 none #f (the steps nil)))
             ((null? (cdr os)) (tuple 1 (car os) #f (the steps nil)))
             (else (tuple 2 none #f (the steps nil)))))))
@@ -637,7 +650,7 @@
              (if (and (= (extract (car p) 1) 0) (mac-word? (extract (car p) 2)))
                  (list (extract (car p) 2))
                  nil))
-            (else (let ((f (scope-of h w)))
+            (else (let ((f (scope-of h w #f)))
                     (if (and (= (extract f 1) 1) (not (string=? (extract (extract f 2) 5) "")))
                         (list (extract (extract f 2) 5))
                         nil)))))))
@@ -646,7 +659,8 @@
   (lambda (n h os)
     (cond ((null? os) nil)
           ((and (null? (cdr os)) (string=? n (extract (car os) 1)))
-           (list (tuple n (extract (car os) 2) (extract (car os) 3) (extract (car os) 4) h)))
+           (list (tuple n (extract (car os) 2) (extract (car os) 3) (extract (car os) 4) h
+                        (extract (car os) 6))))
           (else (cons (car os) (mac-marked n h (cdr os)))))))
 (define rigid-apart? (->* (strs strs) bool)
   (lambda (ws vs)
@@ -807,12 +821,13 @@
   (lambda (w k)
     (or (= k (string-length w))
         (and (char-numeric? (string-ref w k)) (digits? w (+ k 1))))))
-;; Whether syntax `s` mentions a use's description or place binder.
+;; Whether syntax `s` mentions a use's description or place binder, or a template's own.
 (define mentions-dref? (->* (syn) bool)
   (lambda (s)
     (if (syn-symbol? s)
-        (let ((p (param-of (symbol->string (syn-symbol s)) (get el-params))))
-          (and (not (null? p)) (or (sort-ty? (car p) "dbinder") (sort-ty? (car p) "pbinder"))))
+        (let* ((n (symbol->string (syn-symbol s))) (p (param-of n (get el-params))))
+          (or (and (not (null? p)) (or (sort-ty? (car p) "dbinder") (sort-ty? (car p) "pbinder")))
+              (str-in? n (get el-own-dnames))))
         (let ((p (split s)))
           (and (not (null? p)) (or (mentions-dref? (car p)) (mentions-dref? (car (cdr p)))))))))
 ;; The pattern variables placed once at most (`elaborate.rs`'s `affine`), and how many `many` parts
