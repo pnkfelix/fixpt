@@ -1080,3 +1080,82 @@ top level's. Herman's walk refuses it as "not yet", the expander being
 unable to resolve it; the one checker accepts it. At the flip the walk,
 staying the resolver, refuses it still, so nothing unsound is let in.
 
+
+## Before the flip: the corpora measured, the refused programs sorted (2026-12-21)
+
+The user's "Okay resume macro checker unification work", 2026-12-21,
+`TODO.md` §364's steps 1 and 2. The probe (each file's macros
+elaborated as they are defined, each elaboration checked after the
+library, Herman's verdict read from where the program is refused) over
+`programs/macros`, the Kayak snapshot (`b88c3c8e26`, its 377 files that
+define a macro, a module file's `module-parameters` form dropped) and
+Heist (`737ddc08c0`, 529 files), copied apart.
+
+**Two elaborator bugs found, both in Heist's `kit/macros.fx`**, the only
+places where Herman's checker accepted and the one checker refused (37
+of Heist's disagreements, its files loading that one):
+- `do-each` and `map-each`: a use's binder in the `lambda` of the
+  template's own `letrec`. The elaborator infers worlds left to right,
+  and reached the `lambda` before the rest of the bindings, `()`, which
+  says the bindings are in the `letrec`'s inner world, `go`'s: it put the
+  `lambda` outside, and the clash after was left for the checker. Now,
+  before a member's parts, the worlds the rest's constructors say are
+  found (`tail_worlds`, `tail-worlds!`): no part elaborated, only the
+  equalities any elaboration has. Elaborating the rest first instead
+  changed the order the own binders are made in, which broke 11 clauses.
+- `let-fields`: a use's binders repeated by an ellipsis inside the
+  template's own `let`, their rib from where the use starts. A list by
+  ellipsis passed whole there was not elaborated; a loop over one now is
+  not either ("a list by ellipsis repeated under the template's own
+  binder, its worlds from outside it"), where it was elaborated with the
+  clash left. `infer-do`'s `my-do` goes with it, from agreeing to not
+  elaborated: Herman refuses it, and the one checker had refused it by a
+  term no elaboration of the loop could make right.
+
+Tests: `letrec-own-use-binder.fx` (elaborated, agreeing, runs),
+`ellipsis-own-use-binders.fx` (not elaborated, runs).
+
+**Measured after**, the macros each file defines or loads, counted once
+for each file:
+
+| | agree | not elaborated | disagree |
+|---|---|---|---|
+| `programs/macros` | 244 | 76 | 12 |
+| Kayak snapshot | 260 | 86 | 16 |
+| Heist | 485 | 137 | 17 |
+
+Every disagreement left is the probe's: a use refused, which it blames
+on the macro (the loops, `nested-error`, `template-arithmetic`,
+`macro-over-global`, the copies of these test programs the other two
+hold; Heist's `three`, whose defining use both front ends refuse; four
+module files' macros, which refer to the parameters the probe dropped),
+or decided (`with2`, `less?`).
+
+**The not elaborated, by reason**, over the three corpora, each macro
+once: the template's own binders under an ellipsis (16); a use's binder,
+a list by ellipsis, or a part not code, under an own binder (12);
+description and place binders a template makes (18); parts of literal
+types and a macro's families over them (25); a use of a procedural macro
+in a template (13, Kayak's and Heist's alone); macros a template defines
+without a signature (10); a procedure type's named parameters, a
+description that binds around a part (6); a few of one each. About a
+dozen pieces of work, not one for each clause.
+
+**The refused programs' 34 sorted**, by whether the one checker must say
+the refusal at the flip:
+- About binding shape, the one checker's (10): `defn-heads-before`,
+  `defn-rib-repeated`, `defn-rib-repeated-outer`,
+  `desc-subr-free-in-spec`, `desc-subr-repeated-self`,
+  `ellipsis-binders-differ`, `ellipsis-earlier`, `ellipsis-outside`,
+  `ellipsis-every-scope`, `lambda-dependent-repeated`: most the own
+  binders under an ellipsis, two ribs.
+- Not about binding shape, the walk's after the flip (16): `...` in a
+  macro a template defines, a name defined already, a procedural macro a
+  template defines, `define-generative`'s conversions, `define` made in a
+  template, a definition not made, a macro making an expression for a
+  description or the other way, ellipsis depth, lengths and no driver,
+  literal kinds (`leaf-trailmark`, `leaf-wrong-kind`), a template binding
+  `if` or `when2`, `typecase` of no signature.
+- A literal part's sort (2, `leaf-as-expr`, `narrow-uncovered`); a macro
+  a template defines without a signature (2); an inferred signature shown
+  (4, `infer-shown-*`, a macro's own `mu` family, `my-let*`'s union).

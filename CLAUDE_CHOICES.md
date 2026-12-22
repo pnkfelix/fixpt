@@ -1850,3 +1850,23 @@ Decided without asking:
     it adds `%app` before a list's items and otherwise keeps lengths.
     The FX-26 side had not met it (its places differ there), changed
     too so the two stay alike.
+288. **The corpora's disagreements fixed in the elaborator, and how**
+    (the user's "Okay resume macro checker unification work",
+    2026-12-21). Measured with the scratch probe over copies of the
+    Kayak snapshot and Heist, a module file's `module-parameters` form
+    dropped so that its macros are defined; the disagreements that
+    come from that, or from a use's refusal the probe blames on the
+    macro, read as the probe's and not fixed. For `do-each`, the worlds
+    the rest of a family's member says are found before its parts,
+    without elaborating the rest (`tail_worlds`): reordering the
+    elaboration instead changed the order the own binders are made in
+    and broke 11 clauses, and a world clash left as it is, the
+    elaborator's way, stays the checker's to refuse, as it must for a
+    template truly placed out of scope. For `let-fields`, "not yet"
+    rather than elaborating loops under an own binder: it is the case
+    of a list by ellipsis passed whole there, which is not elaborated,
+    and elaborating it is `TODO.md` §364's step 2. `my-do` moves from
+    agreeing to not elaborated with it, accepted: its agreement was by
+    a term no elaboration of that loop makes right. A new step, a use of
+    a procedural macro in a template, added to §364's list, which the
+    corpora showed and Fixpt's tests do not.

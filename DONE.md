@@ -4549,3 +4549,20 @@ other frozen data: covariant in lifetimes, kept in its place, read by
 which allocates it in the arena; tests in `regions.rs`, `register_code.rs`
 and `programs/regions/data-*.fx`. Found on the way: the FX-26 checker's
 interning compared a sum's parts and not its region.
+
+## 2026-12-21: one checker for macros, the corpora measured and the refused programs sorted (§364, item 4's steps 1 and 2)
+
+Over `programs/macros`, the Kayak snapshot (`b88c3c8e26`) and Heist
+(`737ddc08c0`): no disagreement left but the probe's own (a use's
+refusal blamed on the macro) and the two decided (`with2`, `less?`). Two
+elaborator bugs found in Heist's `kit/macros.fx` and fixed, both front
+ends: a use's binder in the template's own `letrec`'s `lambda`
+(`do-each`, `map-each`; the worlds the rest of the bindings say found
+first, `tail_worlds`), and a loop over a use's binders under the
+template's own `let` (`let-fields`; not elaborated, as a list passed
+whole there is not). Not elaborated, about a dozen pieces of work by
+reason; of the refused programs' 34 clauses, 10 refusals about binding
+shape the one checker must say, the rest the walk's or other steps'.
+`docs/research/macros-one-checker.md`, "Before the flip". Tests:
+`programs/macros/letrec-own-use-binder.fx`,
+`ellipsis-own-use-binders.fx`.

@@ -55,8 +55,9 @@
         ribbed! clause-deltas clause-params lib-tys names-of typed worlds-all tys-of not-in
         own-in-types? freshes params-why drivers-of same-names last-param member-car dref
         mentions-dref? el-affine el-in-many affine-in? placed-once many-flags why-said
-        labels-written! labels-in-desc! last-syn but-last last-ty fresh-each instanced-each
-        instanced
+        labels-written! labels-in-desc! last-syn but-last last-ty fresh-each instanced-each use-why
+        loop-under-own? entry-count ty-count only-in
+        of-sort instanced instance
         (type inner-clauses scope scopes witness typed-params own owns steps))
 
 ;; The parser's check of macro `n`'s templates (`macros-templates.fx`'s), each of its clauses
@@ -546,16 +547,6 @@
             (if (null? is)
                 (no! (string-append "a use of a macro, `" h "`, where it makes no " sort))
                 (apply-first is s want (string-append "a use of `" h "`"))))))))
-(define use-why (->* (string (listof (tupleof string string) acyclic)) string)
-  (lambda (h ws)
-    (cond ((null? ws) "not yet") ((string=? h (extract (car ws) 1)) (extract (car ws) 2))
-          (else (use-why h (cdr ws))))))
-(define of-sort (->* ((listof entry acyclic) string) (listof entry acyclic))
-  (lambda (es sort)
-    (cond ((null? es) nil)
-          ((string=? sort (car (words-of (inner (extract (car es) 6)))))
-           (cons (car es) (of-sort (cdr es) sort)))
-          (else (of-sort (cdr es) sort)))))
 ;; `s` as a member of family `f`, of worlds `ws`.
 (define family-member (->* (syn string strs) term)
   (lambda (s f ws)
@@ -650,10 +641,6 @@
                                      (car ends) (car ones) (extract arm 1)
                                      (append ps (list (string-append "%r" (int->string n))))
                                      saved-ps saved-gs)))))))))))))
-(define entry-count (->* ((listof entry acyclic) int) int)
-  (lambda (xs k) (if (null? xs) k (entry-count (cdr xs) (+ k 1)))))
-(define ty-count (->* ((listof ty acyclic) int) int)
-  (lambda (xs k) (if (null? xs) k (ty-count (cdr xs) (+ k 1)))))
 ;; The members of `es` whose last part is not (`end`), or is, of family `gf`.
 (define members-ending (->* ((listof entry acyclic) string bool) (listof entry acyclic))
   (lambda (es gf end)
@@ -689,11 +676,6 @@
       (else (begin (no! (string-append "`" (show-syn (car parts)) "`, a part of a list by "
                                        "ellipsis's elements: not yet"))
                    ps)))))
-(define only-in (->* (strs strs) strs)
-  (lambda (xs ys)
-    (cond ((null? xs) nil)
-          ((str-in? (car xs) ys) (cons (car xs) (only-in (cdr xs) ys)))
-          (else (only-in (cdr xs) ys)))))
 (define one-arm
   (->* ((listof entry acyclic) syn syn syn string strs strs scope int bool string string strs ty
         (listof entry acyclic) entry entry string strs (listof (tupleof string ty) acyclic) scopes)
@@ -731,7 +713,12 @@
                           (tuple "" (list q) (t-cast (tuple 1 f tws) end-w q at r)))
                         (tuple "" (the strs nil) (elab rest built))))
            (arms (if (eq? (car gms) end) (list end-arm one-arm) (list one-arm end-arm)))
-           (u (rest-unified! ws tws chain at (if chain (car (cdr gws)) "")))
+           (u (if (loop-under-own? ws tws chain at (if chain (car (cdr gws)) ""))
+                  (begin (no! (string-append "`" (extract g 1) "`, a list by ellipsis repeated "
+                                             "under the template's own binder, its worlds from "
+                                             "outside it: not yet"))
+                         #u)
+                  (rest-unified! ws tws chain at (if chain (car (cdr gws)) ""))))
            (scrut (tuple 1 (extract (extract g 2) 2) (if chain (list (car gws) at end-w) gws))))
       (t-loop name (if chain at "") scrut built (if chain (car (cdr gws)) "") (t-var (extract g 1))
               (t-case scrut built "%g" arms)))))
@@ -818,8 +805,36 @@
                           (and (= (extract result 1) 1) (= (extract want 1) 1)))
                       (unify-all! (extract result 3) (extract want 3))
                       #u)
+                  ;; A member whose last part is the family's rest: the worlds its constructors say
+                  ;; first (`elaborate.rs`'s `apply_first`).
+                  (if (or (null? params) (null? (extract fit 2))) #u
+                      (let ((l (last-ty params)))
+                        (if (and (= (extract want 1) 1) (= (extract l 1) 1)
+                                 (string=? (extract l 2) (extract want 2)))
+                            (tail-worlds! (last-syn (extract fit 2)) l)
+                            #u)))
                   (t-app (ctor (car es)) (extract inst 3)
                          (entry-parts (car es) (extract fit 2) params)))))))))
+;; The worlds of family part `s`, where `want` is wanted, as the constructors that fit it say, and
+;; those of its family parts, none elaborated, none of a repetition's (`elaborate.rs`'s
+;; `tail_worlds`).
+(define tail-worlds! (->* (syn ty) unit)
+  (lambda (s want)
+    (if (or (not (= (extract want 1) 1)) (dotted-tail? s)) #u
+        (tail-fit! (candidates 2 (extract want 2)) s want))))
+(define tail-fit! (->* ((listof entry acyclic) syn ty) unit)
+  (lambda (es s want)
+    (if (null? es) #u
+        (let ((fit (fits (extract (car es) 4) s)))
+          (if (not (extract fit 1)) (tail-fit! (cdr es) s want)
+              (let* ((inst (instance (car es))) (r (extract inst 2)))
+                (begin (if (= (extract r 1) 1) (unify-all! (extract r 3) (extract want 3)) #u)
+                       (tail-parts! (extract fit 2) (extract inst 1)))))))))
+(define tail-parts! (->* (syns-a (listof ty acyclic)) unit)
+  (lambda (ps ts)
+    (if (or (null? ps) (null? ts)) #u
+        (begin (if (= (extract (car ts) 1) 1) (tail-worlds! (car ps) (car ts)) #u)
+               (tail-parts! (cdr ps) (cdr ts))))))
 ;; Entry `e`'s parts `ps`, each where its `ts` is wanted: its labels written as keywords or pattern
 ;; variables, and each inside a `many` part where its signature says so.
 (define entry-parts (->* (entry syns-a (listof ty acyclic)) terms)
@@ -859,13 +874,6 @@
       ;; A label is no word the kernel's forms read by name.
       (s-label () (tuple (not (literal-word-syn? s)) (list s)))
       (else y (tuple #t (list s))))))
-;; Entry `e`'s parameters' and result's types, its worlds made new; and those worlds.
-(define instance (->* (entry) (tupleof (listof ty acyclic) ty strs))
-  (lambda (e)
-    (let* ((names (extract e 7)) (fresh (fresh-each names)) (fs (extract e 8)))
-      (tuple (instanced-each (extract e 5) names fresh fs)
-             (instanced (ty-of (extract e 6) fs) names fresh)
-             fresh))))
 ;;; ------------------------------------------------------------ a clause
 
 ;; Clause `p` waiting (`pending`: its macro, its template, its worlds, parameters, result,

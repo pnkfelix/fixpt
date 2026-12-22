@@ -1297,6 +1297,18 @@ impl Elab<'_, '_> {
             (None, vec![], self.elab(rest, &built)?)
         };
         let arms = if gis.iter().position(|&i| i == end) < gis.iter().position(|&i| i == one) { vec![end_arm, one_arm] } else { vec![one_arm, end_arm] };
+        // A loop placed under the template's own binder whose worlds are
+        // from outside it (the group's binders the use's, from where it
+        // starts): as a list by ellipsis passed whole there, not yet.
+        for (k, w) in ws.iter().enumerate() {
+            let to = if chain && self.find(&tws[k]) == W::Rigid(at.clone()) { gws[1].clone() } else { tws[k].clone() };
+            if let (W::Rigid(a), W::Rigid(b)) = (self.find(w), self.find(&to))
+                && a != b
+                && self.own.iter().any(|o| o.world == a)
+            {
+                return Err(format!("`{}`, a list by ellipsis repeated under the template's own binder, its worlds from outside it: not yet", g.name));
+            }
+        }
         // The loop, from where the group starts, of the worlds wanted.
         for (k, w) in ws.iter().enumerate() {
             if chain && self.find(&tws[k]) == W::Rigid(at.clone()) {
@@ -1389,6 +1401,17 @@ impl Elab<'_, '_> {
                 (Ty::Sort(_, a), Ty::Sort(_, b)) | (Ty::Fam(_, a), Ty::Fam(_, b)) => self.unify_all(a, b),
                 _ => {}
             }
+            // A family's member whose last part is the rest of the family
+            // (`(x . rest)`): the worlds the rest's constructors say first,
+            // which say those the member's parts are in (a `letrec`'s
+            // bindings, the inner one), before a part is placed by a world
+            // not known yet.
+            if let (Some(Ty::Fam(f, _)), Ty::Fam(g, _)) = (params.last(), want)
+                && f == g
+                && let Some(&last) = parts.last()
+            {
+                self.tail_worlds(last, &params[params.len() - 1]);
+            }
             let mut args = Vec::new();
             self.labels_written(&self.lib.entries[i].sig, &parts)?;
             let many = many_parts(&self.lib.entries[i].sig);
@@ -1398,6 +1421,38 @@ impl Elab<'_, '_> {
             return Ok(Term::App(self.lib.ctor(i), fresh, args));
         }
         Err(format!("{what} the kernel's signatures do not fit: `{}`", shown(s, self.interner)))
+    }
+
+    /// The worlds of family part `s`, where a `want` is wanted, as the
+    /// constructors that fit it say, and those of its family parts: the
+    /// equalities any elaboration of it has, made before it is elaborated
+    /// (`apply_first`). No part elaborated, and nothing of a repetition's,
+    /// whose worlds are its loop's.
+    fn tail_worlds(&mut self, s: Syn, want: &Ty) {
+        let Ty::Fam(f, _) = want else { return };
+        let Some(ms) = self.lib.members.get(f).cloned() else { return };
+        if let Some((_, d)) = s.split()
+            && let Some((dots, _)) = d.split()
+            && dots.sym().is_some_and(|n| self.interner.name(n) == "...")
+        {
+            return;
+        }
+        for (_, i) in ms {
+            let mut parts = Vec::new();
+            if !self.fits(&self.lib.entries[i].sig, s, &mut parts) {
+                continue;
+            }
+            let (params, result, _) = self.instance(i);
+            if let (Ty::Fam(_, a), Ty::Fam(_, b)) = (&result, want) {
+                self.unify_all(a, b);
+            }
+            for (p, t) in parts.into_iter().zip(&params) {
+                if matches!(t, Ty::Fam(..)) {
+                    self.tail_worlds(p, t);
+                }
+            }
+            return;
+        }
     }
 
     /// Parts `parts` of a form of signature `t`: each its signature says is

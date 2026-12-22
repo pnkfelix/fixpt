@@ -30,7 +30,7 @@
         w-why w-affine (type families pending said-params groups))
 (import terms-module t-var t-app t-fresh str-in? world-found var? unify! fresh! ty-of sort-ty?
         type-worlds lib-ty (type ty term terms strs))
-(import templates-module mac-word? mref-word? kernel-entries lib-type (type entry))
+(import templates-module mac-word? mref-word? kernel-entries lib-type words-of inner (type entry))
 (define own-module (with terms-module own-module))
 (import own-module macro-binders)
 
@@ -349,6 +349,27 @@
           (else (owns-named n (cdr os))))))
 ;; The own binder whose own world is `w`, in a list of one.
 (define own-at-world (->* (string) owns) (lambda (w) (own-world-in w (get el-own))))
+;; How many of `xs` there are, onto `k`; those of `xs` in `ys`.
+(define entry-count (->* ((listof entry acyclic) int) int)
+  (lambda (xs k) (if (null? xs) k (entry-count (cdr xs) (+ k 1)))))
+(define ty-count (->* ((listof ty acyclic) int) int)
+  (lambda (xs k) (if (null? xs) k (ty-count (cdr xs) (+ k 1)))))
+(define only-in (->* (strs strs) strs)
+  (lambda (xs ys)
+    (cond ((null? xs) nil)
+          ((str-in? (car xs) ys) (cons (car xs) (only-in (cdr xs) ys)))
+          (else (only-in (cdr xs) ys)))))
+;; Whether a loop's worlds `hs`, wanted where `tws` (or along a chain, at `at`, `to`) are, is
+;; under the template's own binder, its worlds from outside it (`elaborate.rs`'s `ellipsis`).
+(define loop-under-own? (->* (strs strs bool string string) bool)
+  (lambda (hs tws chain at to)
+    (and (not (null? hs)) (not (null? tws))
+         (or (let ((a (world-found (car hs)))
+                   (b (world-found (if (and chain (string=? (world-found (car tws)) at)) to
+                                       (car tws)))))
+               (and (not (var? a)) (not (var? b)) (not (string=? a b))
+                    (not (null? (own-at-world a)))))
+             (loop-under-own? (cdr hs) (cdr tws) chain at to)))))
 (define own-world-in (->* (string owns) owns)
   (lambda (w os)
     (cond ((null? os) nil) ((string=? w (extract (car os) 4)) (list (car os)))
@@ -925,10 +946,27 @@
   (lambda (xs) (if (null? (cdr xs)) (car xs) (last-syn (cdr xs)))))
 (define but-last (->* (syns-a) syns-a)
   (lambda (xs) (if (null? (cdr xs)) nil (cons (car xs) (but-last (cdr xs))))))
+;; Why a use of macro `h` is not elaborated, by `ws`; entries `es` of sort `sort`.
+(define use-why (->* (string (listof (tupleof string string) acyclic)) string)
+  (lambda (h ws)
+    (cond ((null? ws) "not yet") ((string=? h (extract (car ws) 1)) (extract (car ws) 2))
+          (else (use-why h (cdr ws))))))
+(define of-sort (->* ((listof entry acyclic) string) (listof entry acyclic))
+  (lambda (es sort)
+    (cond ((null? es) nil)
+          ((string=? sort (car (words-of (inner (extract (car es) 6)))))
+           (cons (car es) (of-sort (cdr es) sort)))
+          (else (of-sort (cdr es) sort)))))
 (define last-ty (->* ((listof ty acyclic)) ty)
   (lambda (ts) (if (null? (cdr ts)) (car ts) (last-ty (cdr ts)))))
-;; Types `ts` of an entry, its worlds `names` made new, `fresh` (`macros-elaborate.fx`'s
-;; `instance`).
+;; Entry `e`'s parameters' and result's types, its worlds made new; and those worlds.
+(define instance (->* (entry) (tupleof (listof ty acyclic) ty strs))
+  (lambda (e)
+    (let* ((names (extract e 7)) (fresh (fresh-each names)) (fs (extract e 8)))
+      (tuple (instanced-each (extract e 5) names fresh fs)
+             (instanced (ty-of (extract e 6) fs) names fresh)
+             fresh))))
+;; Types `ts` of an entry, its worlds `names` made new, `fresh` (`instance`).
 (define fresh-each (->* (strs) strs)
   (lambda (ns) (if (null? ns) nil (let ((w (fresh!))) (cons w (fresh-each (cdr ns)))))))
 (define instanced-each (->* (said-params strs strs families) (listof ty acyclic))
