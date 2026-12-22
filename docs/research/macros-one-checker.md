@@ -1220,3 +1220,65 @@ binder is found by a later pass, to two lists repeated together (step 7).
 Tests: `own_binders_under_an_ellipsis_elaborated_check_and_run`
 (`macros_both.rs`: `let`'s and `let*`'s check with both checkers and run,
 each binder a name of its own), `programs/macros/ellipsis-fresh-lambda.fx`.
+
+## Parts under an own binder (2026-12-22)
+
+The user's "Do step 2", 2026-12-22, `TODO.md` §364's step 2: a part of a
+use placed under the template's own binder that is not an expression.
+Before, only code was weakened there (`m-weaken`); now each part the
+corpora place there is, in both front ends.
+
+- **A family's value of one world** (a list by ellipsis passed whole,
+  `(my-or r ...)` under `my-or`'s `t`; a family's part, `and-then`'s
+  `rest`): weakened by the family's map, `m-famK-weaken`, written beside
+  the clause (`Elab::weaken_maps`, `weaken-maps`). It takes the value
+  apart by the family's eliminator and makes each member again, its code
+  weakened (`m-weaken`), its binders placed past the own binder
+  (`m-weaken-binder`), its descriptions moved, its family parts by their
+  own maps, a part of the member's own world as it is. FX-26's checker
+  checks it as it checks the clause: nothing is trusted that `m-weaken`
+  and `m-weaken-binder` are not. A family part of no weakening
+  (`ident`, `lambda-code`, `form`, a description's or a place's binder)
+  is "not yet"; none is met.
+- **A loop over a list of one world** placed there (`(list t r ...)`):
+  the list's worlds are proposed the own world before its parts are
+  elaborated, so the parts are weakened.
+- **A use's binder whose start no signature says** (a defining macro's,
+  `(begin (define count …) (define name …))`): proposed to start before
+  the own binders, a world the clause's type can name, and placed past
+  them (`m-weaken-binder`); before, it was proposed the own world, which
+  no clause's type may hold.
+- **A use's binders by ellipsis placed under the own binder** (Heist's
+  `let-fields`, `(let ((p e)) (let ((x (extract p k)) ...) body))`): no
+  map can weaken a family that binds, since the world where its binders
+  start changes, and an empty list ends where it starts: the eliminator
+  says the group's end is where the group starts, and the list placed
+  would need its end to be the own world, a world no type before the
+  list can name. So it is a loop of its own (`Elab::use_loop`,
+  `use-loop`; `Term::UseLoop`, `t-use-loop`), as step 1's own binders
+  are: the form around the list is told it and where it ends (`k`, rank
+  2 in that world), with code of where the group ends made code of there
+  (`%lifteN`). With elements, the first is taken apart, its binder placed
+  past the own binder, the rest an ordinary loop from the world after it,
+  and the list ends where the group does. With none, it ends where it
+  starts, and the body is cast to where the group starts by the
+  eliminator's word (`m-code-cast`, new in the prelude, the same trust as
+  a family's cast, in the direction the eliminator says) and weakened
+  past the own binder.
+
+Measured over the three corpora (the probe as in "Before the flip"): no
+disagreement new, none lost.
+
+| | agree | not elaborated | disagree |
+|---|---|---|---|
+| `programs/macros` | 255 | 65 | 12 |
+| Kayak snapshot (`b88c3c8e26`) | 273 | 73 | 16 |
+| Heist (`737ddc08c0`) | 512 | 110 | 17 |
+
+Left of the step's cases: `my-do` (refused by Herman) places its own
+`loop` past the use's binders, code from before them, which reaches
+there by no lift ("not yet"); `h1` (refused too) goes on to its own
+binders in what its uses define. Tests:
+`parts_under_an_own_binder_elaborated_check_and_run` (`macros_both.rs`:
+each case checks with both checkers and runs, `let-fields` with fields
+and without), `programs/macros/ellipsis-own-use-binders-placed.fx`.

@@ -122,7 +122,13 @@
   ;; the repetition; the binder's parameter and world; the family of a list of code, its end's
   ;; constructor and its member's, whether the end's arm is first; and the form.
   (t-own-loop string string string string ty ty ty term bool strs term term string string string
-              string string bool term))
+              string string bool term)
+  ;; A list of a use's binders, by ellipsis, placed under the template's own binders, and the form
+  ;; around it (`Term::UseLoop`): its number, the world where the list ends, where it starts, where
+  ;; the group ends; the group's family, the list's, the form's type; the group; whether its end's
+  ;; arm is first, the repeated member's own world and parameters, what the list makes with no
+  ;; element, code of where the group ends lifted there; the first element, the rest; the form.
+  (t-use-loop string string string string ty ty ty term bool string strs term term term term term))
 (define-type terms (listof term acyclic))
 ;; An own binder's loop being elaborated (`elaborate.rs`'s `LoopAt`): its number, the binder's
 ;; name, the worlds where a repetition is and where the list ends, where it starts, how many loops
@@ -151,6 +157,9 @@
       (t-app (c ws args) (settled-each! args))
       (t-own-loop (n at en st sc bu an group ef ps et arm v fk rf r0 r1 rfe form)
         (begin (settled! form) (settled! group) (settled! et) (settled! arm)))
+      (t-use-loop (n en st fr sc bu an group ef po ps et le fi re form)
+        (begin (settled! form) (settled! group) (settled! et) (settled! le) (settled! fi)
+               (settled! re)))
       (else y #u))))
 (define settled-arms! (->* ((listof (tupleof string strs term) acyclic)) unit)
   (lambda (as)
@@ -197,7 +206,32 @@
                (as (rendered-each args)))
           (string-append "(" f (if (null? as) "" " ") (spaced as) ")")))
       (t-own-loop (n at en st sc bu an group ef ps et arm v fk rf r0 r1 rfe form)
-        (own-loop-rendered n at en st sc bu an group ef ps et arm v fk rf r0 r1 rfe form)))))
+        (own-loop-rendered n at en st sc bu an group ef ps et arm v fk rf r0 r1 rfe form))
+      (t-use-loop (n en st fr sc bu an group ef po ps et le fi re form)
+        (use-loop-rendered n en st fr sc bu an group ef po ps et le fi re form)))))
+;; A `t-use-loop` written (`elaborate.rs`'s `render_use_loop`).
+(define use-loop-rendered
+  (->* (string string string string ty ty ty term bool string strs term term term term term) string)
+  (lambda (n en st fr sc bu an group ef po ps et le fi re form)
+    (let* ((eff (get el-eff)) (a (lib-ty-open an)) (built (lib-ty-open bu)) (from (world-open fr))
+           (start (world-open st))
+           (k-ty (string-append "(poly ((" en " type)) (subr " eff " (" built " "
+                                (lift-ty eff from en) ") " a "))"))
+           (gws (type-worlds (extract sc 3)))
+           (end-arm (string-append "(lambda (q" n ") ((proj %k" n " " start ") " (rendered et)
+                                   " (lambda (%c) " (rendered le) ")))"))
+           (r (rendered re)) (f1 (rendered fi))
+           (one (string-append "(lambda (" (spaced ps) ") ((proj %k" n " " from ") (let ((%rest" n
+                               " " r ")) " f1 ") (lambda (%c) %c)))"))
+           (one (if (string=? po "") one (string-append "(plambda ((" po " type)) " one ")")))
+           (g (rendered group))
+           (case (string-append "((proj " (fam-name (extract sc 2)) "-case " (spaced gws) " " a " "
+                                eff ") " g " " (if ef (string-append end-arm " " one)
+                                                   (string-append one " " end-arm))
+                                ")"))
+           (f (rendered form)))
+      (string-append "((lambda ((%k" n " " k-ty ")) " case ") (plambda ((" en " type)) (lambda (%cl"
+                     n " %lifte" n ") " f ")))"))))
 ;; A `t-own-loop` written (`elaborate.rs`'s `render_own_loop`).
 (define own-loop-rendered
   (->* (string string string string ty ty ty term bool strs term term string string string string

@@ -12444,8 +12444,13 @@ about a dozen pieces of work for what is not elaborated (`DONE.md`,
    (they refer to binders made after them), a part after the
    repetitions, a group that binds; none met in the corpora.
 2. **A use's binder, a list by ellipsis passed whole, or a part not code,
-   under an own binder** (7: `defn-export`, `my-or`, `and-then`, …): the
-   same weakening of a family by a map as 3.
+   under an own binder**: done for every case the corpora meet (`DONE.md`,
+   2026-12-22). Left: a family's value of three worlds passed whole there
+   (its map would change the world its parts are at, not where its
+   binders start: checkable, not written), a family whose parts have no
+   weakening (`ident`, `lambda-code`, `form`, a binder of a description or
+   place), and code from before a list of a use's binders placed past
+   them (`my-do`'s `loop`, which Herman refuses); none met but `my-do`.
 3. **Description and place binders a template makes itself** (9:
    `desc-plambda`, `defn-define-type-fresh`, `desc-letrena`, …): `m-fresh`
    over the description and place sorts. Not probed yet.

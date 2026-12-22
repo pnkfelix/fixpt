@@ -1902,3 +1902,35 @@ Decided without asking:
     bookkeeping) moved to a new module between them,
     `macros-elaborate-lib.fx`, which loads `macros-inner.fx` and gives it
     on, so that the elaborator's state stays one instance.
+
+290. **Parts under an own binder: a map per family, checked, and one
+    new primitive** (the user's "Do step 2", 2026-12-22, `TODO.md`
+    §364's step 2). A family's value under the template's own binder is
+    weakened by a map written beside the clause, not by a trusted cast:
+    the family's eliminator and constructors with `m-weaken` and
+    `m-weaken-binder`, so FX-26's checker checks it and nothing new is
+    trusted. Only families of one world: for a family that binds, the
+    world where its binders start would change, and where the list is
+    empty its end is that world, which no map can say (the eliminator
+    tells `b` is `a`; a map would need `b` is the own world, which,
+    with the first, would let code of the own world be cast out of it).
+    So a use's binders repeated under an own binder (Heist's
+    `let-fields`) are a loop of their own (`UseLoop`), as step 1's own
+    binders are: the first element taken apart, its binder placed past
+    the own binder, the rest an ordinary loop from the world after it,
+    and the form around told where the list ends (rank 2), with code of
+    where the group ends made code of there. Where the list is empty,
+    that is a cast of code by the eliminator's `m-same`, `m-code-cast`,
+    added to the prelude: the same trust as each family's cast, which
+    the library has had since step 2b (choice 248), and no more, since
+    it goes from where the group ends to where it starts, the direction
+    the eliminator says. A use's binder whose start no signature says
+    (a defining macro's) is proposed to start before the own binders,
+    a world the clause's type can name, and placed past them; it had
+    been proposed the own world itself, which no clause type may hold.
+    A loop of one world placed under own binders now has the list's
+    worlds proposed the own world before its parts are elaborated, so
+    its parts are weakened rather than its worlds taken from them. For
+    room, `param`, `own-ref`, `lifted`, `own-mac-ref` and two helpers
+    moved from `macros-elaborate.fx` and `macros-inner.fx` to
+    `macros-elaborate-lib.fx`, none of which elaborates.

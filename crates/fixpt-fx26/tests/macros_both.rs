@@ -299,6 +299,69 @@ fn own_binders_under_an_ellipsis_elaborated_check_and_run() {
     assert!(bad.starts_with("refused: `t` is bound in each repetition"), "{bad}");
 }
 
+/// `TODO.md` §364's step 2 (the user's "Do step 2", 2026-12-22): a part
+/// under the template's own binder that is not code. A list by ellipsis
+/// passed whole, or a family's part, is weakened by its family's map
+/// (`m-famK-weaken`, written beside the clause and checked as it is); a
+/// loop over a list of one world placed there is the list's parts
+/// weakened; a use's binder whose start no signature says starts before
+/// the own binders; a use's binders by ellipsis placed under one are a
+/// loop told where the list ends, which, with no element, is where it
+/// starts (`m-code-cast`). Each checks with both checkers beside the
+/// library, and runs to what the transcriber makes.
+#[test]
+fn parts_under_an_own_binder_elaborated_check_and_run() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let cases = [
+        ("whole", "(macro (_ expr expr ...) expr)", "((_ e r ...) (let ((t e)) (begin r ...)))", "-weaken", "((proj up-m-code unit) '1) ((proj up-m-fam4 unit) '(2 3))", "(let ((tt 1)) (begin 2 3))"),
+        ("rest", "(macro (_ expr . (mu es (union () (expr . es)))) expr)", "((_ e . r) (let ((t e)) (begin . r)))", "-weaken", "((proj up-m-code unit) '1) ((proj up-m-fam4 unit) '(2 3))", "(let ((tt 1)) (begin 2 3))"),
+        ("looped", "(macro (_ expr expr ...) expr)", "((_ e r ...) (let ((t e)) (list t r ...)))", "m-weaken", "((proj up-m-code unit) '1) ((proj up-m-fam4 unit) '(2 3))", "(let ((tt 1)) (%app list tt 2 3))"),
+        ("defined", "(macro (_ bvar) defn)", "((_ n) (begin (define c 1) (define n c)))", "m-weaken-binder", "((proj up-m-binder unit unit) 'x)", "(begin (define tt 1) (define x tt))"),
+    ];
+    for (name, sig, clause, has, args, out) in cases {
+        let text = format!("(define-syntax {name} {sig}\n  (syntax-rules {clause}))");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        let good = said.into_iter().find_map(|x| x.strip_prefix(&format!("elaborated: `{name}`: ")).map(str::to_string)).expect("said");
+        assert!(good.contains(has), "{name}: {good}");
+        let program = format!("{lib}{good}");
+        match compare::both_checkers(&mut s, &program) {
+            Ok((Ok(_), Ok(_))) => {}
+            other => panic!("{name}: does not check: {other:?}\n{good}"),
+        }
+        let result = if name == "defined" { "m-form unit unit" } else { "m-code unit" };
+        let ws = if name == "defined" { "unit unit" } else { "unit" };
+        let used = format!("{program}(define made datum ((proj down-{result}) ((proj m-clause {ws}) {args})))\nmade\n");
+        let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
+    }
+    // A use's binders by ellipsis under the template's own binder, with
+    // elements and without.
+    let text = "(define-syntax let-fields (macro (_ e @ expr ((x @ bvar k @ label) ...) body @ expr) expr (bind (x ...) in body))\n  (syntax-rules ((_ e ((x k) ...) body) (let ((p e)) (let ((x (extract p k)) ...) body)))))";
+    worlds_collect(true);
+    s.fresh(|mut c| {
+        let _ = compare::check_with_rust_checker(&mut c, text);
+    });
+    let said = worlds_collect(true);
+    let good = said.into_iter().find_map(|x| x.strip_prefix("elaborated: `let-fields`: ").map(str::to_string)).expect("said");
+    assert!(good.contains("(proj m-code-cast ") && good.contains("(proj m-weaken-binder "), "{good}");
+    let program = format!("{lib}{good}");
+    match compare::both_checkers(&mut s, &program) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("let-fields: does not check: {other:?}\n{good}"),
+    }
+    for (fields, out) in [("((u #:a) (v #:b))", "(let ((tt s)) (let ((u (extract tt #:a)) (v (extract tt #:b))) (+ u v)))"), ("()", "(let ((tt s)) (let () (+ u v)))")] {
+        let used = format!("{program}(define made datum ((proj down-m-code unit) ((proj m-clause unit unit) ((proj up-m-code unit) 's) ((proj up-m-code unit) '(+ u v)) ((proj up-m-own0 unit unit unit) '{fields}))))\nmade\n");
+        let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{good}");
+    }
+}
+
 /// A macro's own families (step 2b): a family the kernel has not, keyed by
 /// its graph, is written after the library, its constructors, cast and
 /// eliminator, and a coercion to each family that includes it. `fun`'s

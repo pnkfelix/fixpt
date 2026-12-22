@@ -80,6 +80,11 @@
 ;; Ellipses: a world the same as itself, where a cast (`m-famK-cast`) keeps one.
 (define* m-refl (poly ((a type)) (subr pure () (m-same a a)))
   (plambda ((a type)) (lambda () ((proj up-m-same a a) #u))))
+;; Code of a world the eliminator says is another (`m-same`), as a family's value is cast
+;; (`m-famK-cast`): where a list of a use's binders placed past the template's own binders has no
+;; element, its end, the group's, is where the group starts (`elaborate.rs`'s `UseLoop`).
+(define* m-code-cast (poly ((a type) (b type)) (subr pure ((m-same a b) (m-code a)) (m-code b)))
+  (plambda ((a type) (b type)) (lambda (q c) ((proj up-m-code b) ((proj down-m-code a) c)))))
 ;; Step 2f, a macro a template defines: its transformer as the expansion writes it, of the world
 ;; where it is defined (`m-rules`), each name from the template there code of that world.
 (define-generative (m-rules (w type)) datum #:seal up-m-rules #:unseal down-m-rules)

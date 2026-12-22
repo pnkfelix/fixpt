@@ -100,6 +100,44 @@ enum Term {
     /// A template's own binder under an ellipsis, made in each repetition
     /// (`Elab::own_loop`), and the form around the list it binds.
     OwnLoop(Box<OwnLoop>),
+    /// A list of a use's binders, by ellipsis, placed under the template's
+    /// own binders (`Elab::use_loop`), and the form around it.
+    UseLoop(Box<UseLoop>),
+}
+
+/// `(t ...)` over a group of a use's binders, placed under the template's
+/// own binders, `start` an own world: the group's first binder is from a
+/// world before it, and placed past them (`m-weaken-binder`), the rest are
+/// from the world after the one before, as an ordinary loop has them
+/// (`rest`, the group's rest `%rN`, the first's `first`). Where the list
+/// ends is the group's, `from`, but where it has no element: there it ends
+/// where it starts, an own world, which no type before it says. So the
+/// form around the list is told it and that world, `k`, rank 2 in it
+/// (`end`), and code of where the group ends made code of it (`%lifteN`):
+/// itself where there are elements, else cast to where the group starts
+/// (`m-code-cast`, the eliminator's word that they are one) and weakened
+/// past the own binders (`lift_empty`).
+#[derive(Clone)]
+struct UseLoop {
+    n: usize,
+    end: String,
+    start: W,
+    from: W,
+    scrut: Ty,
+    built: Ty,
+    answer: Ty,
+    group: Term,
+    /// The group's members' arms, the end's first or not; the repeated
+    /// member's own world and parameters; what the list makes with no
+    /// element; the first element, before the rest `%restN`.
+    end_first: bool,
+    poly: Option<String>,
+    params: Vec<String>,
+    end_term: Term,
+    lift_empty: Term,
+    first: Term,
+    rest: Term,
+    form: Term,
 }
 
 /// `(t ... )`, each `t` binding a template's own binder, made new in each
@@ -394,7 +432,10 @@ struct Elab<'a, 'i> {
     /// elaborated whose form is not yet (`apply_first` makes it).
     loop_names: Vec<String>,
     loops_at: Vec<LoopAt>,
-    pending: Vec<OwnLoop>,
+    pending: Vec<Term>,
+    /// The families whose values are placed under the template's own
+    /// binders, each weakened by its map (`weaken_maps`), in the order met.
+    weakens: Vec<String>,
 }
 
 /// A template's own binder, bound: its name; the parameter it is in the
@@ -835,14 +876,22 @@ impl Elab<'_, '_> {
 
     /// A use's binder `t`, of sort `h`, from world `have`, placed at `want`,
     /// a template's own world after it: through each own binder between;
-    /// none if `want` is no such world.
-    fn binder_lifted(&self, t: Term, h: &str, have: &W, want: &W, after: &W) -> Option<Term> {
+    /// none if `want` is no such world. Where it starts not known (the
+    /// signature does not say), it starts before them, a world the
+    /// clause's type may name.
+    fn binder_lifted(&mut self, t: Term, h: &str, have: &W, want: &W, after: &W) -> Option<Term> {
         let (hv, w) = (self.find(have), self.find(want));
         if hv == w {
             return Some(t);
         }
         let W::Rigid(n) = &w else { return None };
-        let o = self.own.iter().find(|o| o.world == *n)?;
+        let Some(o) = self.own.iter().find(|o| o.world == *n).cloned() else {
+            if matches!(hv, W::Var(_)) {
+                self.unify(have, want);
+                return Some(t);
+            }
+            return None;
+        };
         let inner = self.binder_lifted(t, h, have, &o.from, after)?;
         let ctor = if h == "binder" { "m-weaken-binder".to_string() } else { format!("m-weaken-{h}") };
         Some(Term::App(ctor, vec![o.from.clone(), W::Rigid(o.world.clone()), after.clone()], vec![Term::Var(o.var.clone()), inner]))
@@ -1040,12 +1089,14 @@ impl Elab<'_, '_> {
         }
         // Where a repetition of an own binder's loop is, or where its list
         // ends: from where it starts, by the loop's lift, if it reaches.
+        // Where a use's binders' list placed under own binders ends (its
+        // loop of no binder's name): from where the group ends.
         if let W::Rigid(n) = &w
-            && let Some((k, lift, start)) = self.loops_at.iter().find_map(|l| {
+            && let Some((k, lift, start, used)) = self.loops_at.iter().find_map(|l| {
                 if l.in_arm && l.at == *n {
-                    Some((l.n, "lift", l.start.clone()))
+                    Some((l.n, "lift", l.start.clone(), l.name.is_empty()))
                 } else if l.end == *n {
-                    Some((l.n, "lifte", l.start.clone()))
+                    Some((l.n, "lifte", l.start.clone(), l.name.is_empty()))
                 } else {
                     None
                 }
@@ -1053,7 +1104,11 @@ impl Elab<'_, '_> {
         {
             if !self.reaches(have, &start) {
                 if self.not_yet.is_none() {
-                    self.not_yet = Some("code of a template's own binder under an ellipsis, placed past the binders of the repetitions after it: not yet".into());
+                    self.not_yet = Some(if used {
+                        "code from before a list of a use's binders by ellipsis, placed past them under the template's own binder: not yet".into()
+                    } else {
+                        "code of a template's own binder under an ellipsis, placed past the binders of the repetitions after it: not yet".into()
+                    });
                 }
                 return t;
             }
@@ -1061,6 +1116,85 @@ impl Elab<'_, '_> {
             return Term::App(format!("%{lift}{k}"), vec![], vec![inner]);
         }
         t
+    }
+
+    /// Value `t` of family `f`, of one world, `have`, where one of `want`
+    /// is wanted, a template's own world after it: weakened through each
+    /// own binder between, by the family's map (`weaken_maps`). `None` if
+    /// `want` is no such world; why not, if the family has no map.
+    fn fam_weakened(&mut self, t: Term, f: &str, have: &W, want: &W) -> Option<Result<Term, String>> {
+        let (h, w) = (self.find(have), self.find(want));
+        if h == w || matches!(w, W::Var(_)) || matches!(h, W::Var(_)) {
+            self.unify(have, want);
+            return Some(Ok(t));
+        }
+        let W::Rigid(n) = &w else { return None };
+        let o = self.own.iter().find(|o| o.world == *n)?.clone();
+        if let Err(why) = self.weaken_maps(f, &mut Vec::new()) {
+            return Some(Err(why));
+        }
+        let inner = match self.fam_weakened(t, f, have, &o.from)? {
+            Ok(t) => t,
+            e => return Some(e),
+        };
+        if !self.weakens.iter().any(|x| x == f) {
+            self.weakens.push(f.to_string());
+        }
+        Some(Ok(Term::App(format!("{}-weaken", (self.lib.fam)(f)), vec![o.from, W::Rigid(o.world)], vec![Term::Var(o.var), inner])))
+    }
+
+    /// Family `f`'s map, `m-famK-weaken`, onto `out` with those of the
+    /// families it needs, each once: a value of one world `a` made one of
+    /// `b`, a template's own world after it, by taking it apart and making
+    /// each member again of its parts weakened (`m-weaken`,
+    /// `m-weaken-binder`, `m-desc-moved`, a family's map), those of the
+    /// member's own worlds as they are. Checked as any definition is, so
+    /// nothing is trusted that `m-weaken` and `m-weaken-binder` are not.
+    /// Why not, where a part has no weakening.
+    fn weaken_maps(&self, f: &str, out: &mut Vec<(String, String)>) -> Result<(), String> {
+        if out.iter().any(|(x, _)| x == f) {
+            return Ok(());
+        }
+        let fam = (self.lib.fam)(f);
+        out.push((f.to_string(), String::new()));
+        let k = out.len() - 1;
+        let mut arms = Vec::new();
+        for &(j, i) in self.lib.members.get(f).map(|v| v.as_slice()).unwrap_or(&[]) {
+            let said = &self.lib.entries[i].said;
+            let Ty::Fam(_, rws) = ty(&said.result, &said.families) else { return Err(format!("`{fam}`'s member not of it")) };
+            let [W::Rigid(r)] = &rws[..] else { return Err(format!("`{fam}`'s member of other worlds: not yet")) };
+            let xs: Vec<&String> = said.worlds.iter().filter(|w| *w != r).collect();
+            let named = |w: &W| match w {
+                W::Rigid(n) if n == r => "b".to_string(),
+                W::Rigid(n) => xs.iter().position(|x| *x == n).map(|p| format!("x{p}")).unwrap_or_else(|| n.clone()),
+                W::Var(_) => String::new(),
+            };
+            let mut args = Vec::new();
+            for (p, (_, t)) in said.params.iter().enumerate() {
+                let t = ty(t, &said.families);
+                let at_r = |ws: &[W]| ws.iter().any(|w| matches!(w, W::Rigid(n) if n == r));
+                args.push(match &t {
+                    Ty::Sort(_, ws) | Ty::Fam(_, ws) if !at_r(ws) => format!("p{p}"),
+                    Ty::Sort(h, ws) if h == "code" && ws.len() == 1 => format!("((proj m-weaken a b) o p{p})"),
+                    Ty::Sort(h, ws) if h == "desc" && ws.len() == 1 => format!("((proj m-desc-moved a b) p{p})"),
+                    Ty::Sort(h, ws) if h == "binder" && ws.len() == 2 && !at_r(&ws[1..]) => format!("((proj m-weaken-binder a b {}) o p{p})", named(&ws[1])),
+                    Ty::Fam(g, ws) if ws.len() == 1 => {
+                        self.weaken_maps(g, out)?;
+                        format!("((proj {}-weaken a b) o p{p})", (self.lib.fam)(g))
+                    }
+                    Ty::Sort(..) | Ty::Fam(..) => return Err(format!("a family's value, `{fam}`, of a part of type `{}`: not yet", said.params[p].1)),
+                    _ => format!("p{p}"),
+                });
+            }
+            let ps: Vec<String> = (0..said.params.len()).map(|p| format!("p{p}")).collect();
+            let ws: Vec<String> = said.worlds.iter().map(|w| named(&W::Rigid(w.clone()))).collect();
+            let body = format!("((proj {fam}-{j} {}){}{})", ws.join(" "), if args.is_empty() { "" } else { " " }, args.join(" "));
+            let l = format!("(lambda ({}) {body})", ps.join(" "));
+            arms.push(if xs.is_empty() { l } else { format!("(plambda ({}) {l})", (0..xs.len()).map(|p| format!("(x{p} type)")).collect::<Vec<_>>().join(" ")) });
+        }
+        let eff = "(maxeff (read @globals) spin)";
+        out[k].1 = format!("(define* {fam}-weaken (poly ((a type) (b type)) (subr {eff} ((m-own a b) ({fam} a)) ({fam} b)))\n  (plambda ((a type) (b type)) (lambda (o v) ((proj {fam}-case a ({fam} b) {eff}) v {}))))\n", arms.join(" "));
+        Ok(())
     }
 
     /// Pattern variable `name`, of type `t`, where a `want` is wanted.
@@ -1146,10 +1280,26 @@ impl Elab<'_, '_> {
                 self.lifted.insert(name.to_string(), (vs[0].clone(), t.clone()));
                 t
             }
+            // A family's value of one world under the template's own
+            // binders: weakened by the family's map.
+            (Ty::Fam(f, ws), Ty::Fam(g, vs)) if f == g && ws.len() == 1 && self.find(&ws[0]) != self.find(&vs[0]) => {
+                let (f, h, w) = (f.clone(), ws[0].clone(), vs[0].clone());
+                match self.fam_weakened(Term::Var(name.into()), &f, &h, &w) {
+                    Some(Ok(t)) => t,
+                    Some(Err(why)) => {
+                        if self.not_yet.is_none() {
+                            self.not_yet = Some(format!("`{name}`, a part under the template's own binder: {why}"));
+                        }
+                        Term::Var(name.into())
+                    }
+                    None => Term::Var(name.into()),
+                }
+            }
             (Ty::Sort(_, ws), Ty::Sort(_, vs)) | (Ty::Fam(_, ws), Ty::Fam(_, vs)) => {
                 let (ws, vs) = (ws.clone(), vs.clone());
-                // Only code is weakened yet: another part under the
-                // template's own binders is not elaborated.
+                // Only code, and a family's value of one world, is weakened
+                // yet: another part under the template's own binders is not
+                // elaborated.
                 if let (Some(h), Some(w)) = (ws.first(), vs.first())
                     && self.find(h) != self.find(w)
                     && let W::Rigid(n) = self.find(w)
@@ -1320,7 +1470,15 @@ impl Elab<'_, '_> {
         // The group itself, where the template writes its elements as the
         // pattern has them, of its family.
         if rest.is_nil() && gf == f && shown(t, self.interner) == shown(g.elem, self.interner) {
-            // Only code is weakened yet, as a parameter's (`param`).
+            // Under the template's own binders, of one world, weakened by
+            // its family's map, as a parameter's (`param`); else not yet.
+            if gws.len() == 1 && ws.len() == 1 && self.find(&gws[0]) != self.find(&ws[0]) {
+                match self.fam_weakened(Term::Var(g.name.clone()), &gf, &gws[0], &ws[0]) {
+                    Some(Ok(t)) => return Ok(t),
+                    Some(Err(why)) => return Err(format!("`{}`, a list by ellipsis passed whole, under the template's own binder: {why}", g.name)),
+                    None => {}
+                }
+            }
             if let (Some(h), Some(w)) = (gws.first(), ws.first())
                 && self.find(h) != self.find(w)
                 && let W::Rigid(n) = self.find(w)
@@ -1342,12 +1500,30 @@ impl Elab<'_, '_> {
             }
             return self.own_loop(is, s, d, rest, f, ws, gk, g, name.clone());
         }
+        // A list of a use's binders placed under the template's own
+        // binders: where the group's binders start, the list is of an own
+        // world.
+        let own_world = |e: &Self, w: &W| match e.find(w) {
+            W::Rigid(x) if e.own.iter().any(|o| o.world == x) => Some(W::Rigid(x)),
+            _ => None,
+        };
+        let chain = gws.len() == 3;
+        if chain && ws.len() == 3 && (0..3).any(|k| own_world(self, &ws[k]).is_some_and(|x| self.find(&gws[k]) == self.find(&gws[1]) && self.find(&gws[k]) != x)) {
+            return self.use_loop(is, s, t, d, rest, f, ws, gk, g);
+        }
         let n = self.loops;
         self.loops += 1;
-        let chain = gws.len() == 3;
         let (at, next) = (format!("i{n}"), format!("j{n}"));
         let scrut_ws: Vec<W> = if chain { vec![gws[0].clone(), W::Rigid(at.clone()), gws[2].clone()] } else { gws.clone() };
         let tws: Vec<W> = ws.iter().map(|_| self.fresh()).collect();
+        // Where the list is of the template's own world and the group of
+        // one before it, not where its binders start: the group's parts
+        // placed there, weakened past the own binders.
+        for k in 0..ws.len() {
+            if own_world(self, &ws[k]).is_some() && (!chain || self.find(&gws[k]) != self.find(&gws[1])) {
+                self.unify(&tws[k], &ws[k]);
+            }
+        }
         let built = Ty::Fam(f.to_string(), tws.clone());
         let saved = (self.params.clone(), self.groups.clone());
         // Within, the group is taken apart: its elements' parts in scope.
@@ -1515,11 +1691,96 @@ impl Elab<'_, '_> {
         let refs_end_first = rms.iter().position(|(_, i)| *i == r_end) < rms.iter().position(|(_, i)| *i == r_one);
         let end_first = gis.iter().position(|&i| i == g_end) < gis.iter().position(|&i| i == g_one);
         self.groups.push(Scope { name: format!("%refs{n}"), ty: Ty::Fam(refs.clone(), vec![W::Rigid(end.clone())]), elem: binder, vars: vec![name] });
-        self.pending.push(OwnLoop {
+        self.pending.push(Term::OwnLoop(Box::new(OwnLoop {
             n, at, end, start, scrut, built, answer: Ty::Datum, group: Term::Var(g.name.clone()),
             end_first, params: arm_params, end_term, arm, var: o.var, world: o.world,
             refs_end: self.lib.ctor(r_end), refs_one: self.lib.ctor(r_one), refs, refs_end_first, form: Term::Var(String::new()),
+        })));
+        Ok(Term::Var(format!("%cl{n}")))
+    }
+
+    /// `(t ... . rest)`, `s`, as family `f` of worlds `ws`, over group `g`,
+    /// the `gk`th, of a use's binders, the list placed under the
+    /// template's own binders ([`UseLoop`], which says how): pending till
+    /// the form whose part it is is made (`apply_first`), which is told the
+    /// list, this part, `%clN`. Its family's worlds: the repeated member's
+    /// binder's first, where the list starts, an own world; those the
+    /// family's end says are that one, where the list ends; the rest the
+    /// list's throughout.
+    #[allow(clippy::too_many_arguments)]
+    fn use_loop(&mut self, is: &[usize], s: Syn, t: Syn, d: Syn, rest: Syn, f: &str, ws: &[W], gk: usize, g: Scope) -> Result<Term, String> {
+        let not_yet = |why: &str| Err(format!("`{}`, a list by ellipsis repeated under the template's own binder, {why}: not yet", g.name));
+        let Ty::Fam(gf, gws) = g.ty.clone() else { return Err("a group not of a family".into()) };
+        let fitting = is.iter().find_map(|&i| {
+            let mut parts = Vec::new();
+            (self.fits(&self.lib.entries[i].sig, s, &mut parts) && parts.last().is_some_and(|p| shown(*p, self.interner) == shown(d, self.interner))).then_some((i, parts))
         });
+        let Some((one, parts)) = fitting else { return not_yet("the family's members not fitting") };
+        let (params, result, _) = self.instance(one);
+        let Ty::Fam(_, rws) = result else { return not_yet("not a family's member") };
+        let bound = parts.iter().zip(&params).find_map(|(p, t)| match t {
+            Ty::Sort(h, ws) if h == "binder" && p.sym().is_some_and(|n| g.vars.iter().any(|v| v == self.interner.name(n))) => Some(ws[0].clone()),
+            _ => None,
+        });
+        let Some(a) = bound else { return not_yet("its binder not the group's") };
+        let cur: Vec<usize> = (0..rws.len()).filter(|&k| self.find(&rws[k]) == self.find(&a)).collect();
+        let Some(&k) = cur.first() else { return not_yet("its binder's world not one of the list's") };
+        let ends: Vec<usize> = is.iter().copied().filter(|&i| self.lib.entries[i].said.params.is_empty()).collect();
+        let [end_i] = ends[..] else { return not_yet("of a family of no one end") };
+        let (_, end_ty, _) = self.instance(end_i);
+        let Ty::Fam(_, ews) = end_ty else { return not_yet("not a family's member") };
+        let es: Vec<usize> = (0..ews.len()).filter(|&j| !cur.contains(&j) && cur.iter().any(|&c| self.find(&ews[j]) == self.find(&ews[c]))).collect();
+        let start = ws[k].clone();
+        if !matches!(self.find(&start), W::Rigid(x) if self.own.iter().any(|o| o.world == x)) {
+            return not_yet("where it starts not the template's own world");
+        }
+        let n = self.loops;
+        self.loops += 1;
+        let (end, next) = (format!("e{n}"), format!("j{n}"));
+        for &j in &es {
+            if matches!(self.find(&ws[j]), W::Rigid(x) if x != end) {
+                return not_yet("where it ends a world known");
+            }
+            self.unify(&ws[j], &W::Rigid(end.clone()));
+        }
+        for &j in &cur[1..] {
+            self.unify(&ws[j], &start);
+        }
+        let built = Ty::Fam(f.to_string(), ws.to_vec());
+        let saved = (self.params.clone(), self.groups.clone(), self.lifted.clone());
+        self.groups.remove(gk);
+        let (g_end, g_one, poly, mut arm_params, gis) = self.take_apart(&g, &gf, &gws, &next, n)?;
+        let (_, _, one_ps) = self.arm_types(g_one, &gws, &next);
+        let Some(rest_ty) = one_ps.last().cloned() else { return not_yet("of a member of no rest") };
+        let r = format!("%r{n}");
+        arm_params.push(r.clone());
+        // The first element, where the list starts, before the rest; its
+        // binder placed past the own binders.
+        let first_ws: Vec<W> = (0..ws.len()).map(|j| if es.contains(&j) { gws[2].clone() } else { ws[j].clone() }).collect();
+        self.depth += 1;
+        let made = self.apply_hole(is, s, d, &Ty::Fam(f.to_string(), first_ws), Term::Var(format!("%rest{n}")));
+        self.depth -= 1;
+        let (hole_ws, first) = made?;
+        // The rest, an ordinary loop over the group's rest, from the world
+        // after the first binder.
+        self.params = saved.0.clone();
+        self.lifted = saved.2.clone();
+        self.groups = saved.1.clone();
+        self.groups[gk] = Scope { name: r, ty: rest_ty, elem: g.elem, vars: g.vars.clone() };
+        let rest_term = self.ellipsis(is, s, t, d, rest, f, &hole_ws);
+        (self.params, self.groups, self.lifted) = saved;
+        let rest_term = rest_term?;
+        // No element: where the list ends, where it starts.
+        let ews: Vec<W> = (0..ws.len()).map(|j| if es.contains(&j) { start.clone() } else { ws[j].clone() }).collect();
+        let end_term = self.elab(rest, &Ty::Fam(f.to_string(), ews))?;
+        let cast = Term::App("m-code-cast".into(), vec![gws[2].clone(), gws[1].clone()], vec![Term::Var(format!("q{n}")), Term::Var("%c".into())]);
+        let lift_empty = self.weakened(cast, &gws[1], &start);
+        let end_first = gis.iter().position(|&i| i == g_end) < gis.iter().position(|&i| i == g_one);
+        self.loops_at.push(LoopAt { n, name: String::new(), at: String::new(), end: end.clone(), start: gws[2].clone(), depth: self.depth, in_arm: false, own: None });
+        self.pending.push(Term::UseLoop(Box::new(UseLoop {
+            n, end, start, from: gws[2].clone(), scrut: Ty::Fam(gf, gws), built, answer: Ty::Datum, group: Term::Var(g.name.clone()),
+            end_first, poly, params: arm_params, end_term, lift_empty, first, rest: rest_term, form: Term::Var(String::new()),
+        })));
         Ok(Term::Var(format!("%cl{n}")))
     }
 
@@ -1697,19 +1958,35 @@ impl Elab<'_, '_> {
         if self.pending.len() == pending {
             return Ok(term);
         }
-        let ns: Vec<(String, String)> = self.pending[pending..].iter().map(|o| (o.at.clone(), o.end.clone())).collect();
+        let ns: Vec<(String, String)> = self.pending[pending..].iter().map(|t| match t {
+            Term::OwnLoop(o) => (o.at.clone(), o.end.clone()),
+            Term::UseLoop(u) => (u.end.clone(), u.end.clone()),
+            _ => (String::new(), String::new()),
+        }).collect();
         if rws.iter().any(|w| matches!(self.find(w), W::Rigid(x) if ns.iter().any(|(a, e)| *a == x || *e == x))) {
             return Err("a form whose type is of where its own binders' list ends: not yet".into());
         }
         let mut term = term;
-        let loops: Vec<OwnLoop> = self.pending.drain(pending..).collect();
-        for mut o in loops.into_iter().rev() {
-            let n = o.n;
-            self.groups.retain(|g| g.name != format!("%refs{n}"));
-            self.loops_at.retain(|l| l.n != n);
-            o.form = term;
-            o.answer = result.clone();
-            term = Term::OwnLoop(Box::new(o));
+        let loops: Vec<Term> = self.pending.drain(pending..).collect();
+        for l in loops.into_iter().rev() {
+            term = match l {
+                Term::OwnLoop(mut o) => {
+                    let n = o.n;
+                    self.groups.retain(|g| g.name != format!("%refs{n}"));
+                    self.loops_at.retain(|l| l.n != n);
+                    o.form = term;
+                    o.answer = result.clone();
+                    Term::OwnLoop(o)
+                }
+                Term::UseLoop(mut u) => {
+                    let n = u.n;
+                    self.loops_at.retain(|l| l.n != n);
+                    u.form = term;
+                    u.answer = result.clone();
+                    Term::UseLoop(u)
+                }
+                _ => term,
+            };
         }
         Ok(term)
     }
@@ -1895,6 +2172,11 @@ impl Elab<'_, '_> {
                     self.settle(t);
                 }
             }
+            Term::UseLoop(u) => {
+                for t in [&u.form, &u.group, &u.end_term, &u.lift_empty, &u.first, &u.rest] {
+                    self.settle(t);
+                }
+            }
         }
     }
 
@@ -1928,6 +2210,31 @@ impl Elab<'_, '_> {
         let form = self.render(&o.form, open);
         let group = self.render(&o.group, open);
         format!("(letrec ({push} {go}) ((proj %go{n} {s}) {group} (lambda (%c) %c) ((proj {r0} {s})) (plambda (({en} type)) (lambda (%cl{n} %refs{n} %lifte{n}) {form}))))")
+    }
+
+    /// [`UseLoop`] `u` written (`render`).
+    fn render_use_loop(&self, u: &UseLoop, open: &mut Vec<String>) -> String {
+        let (n, eff, en) = (u.n, &self.eff, &u.end);
+        let answer = self.lib_ty_open(&u.answer, open);
+        let built = self.lib_ty_open(&u.built, open);
+        let from = self.world_open(&u.from, open);
+        let start = self.world_open(&u.start, open);
+        let k_ty = format!("(poly (({en} type)) (subr {eff} ({built} (subr {eff} ((m-code {from})) (m-code {en}))) {answer}))");
+        let Ty::Fam(gf, gws) = &u.scrut else { return String::new() };
+        let gws: Vec<String> = gws.iter().map(|w| self.type_world(w)).collect();
+        let end_arm = format!("(lambda (q{n}) ((proj %k{n} {start}) {} (lambda (%c) {})))", self.render(&u.end_term, open), self.render(&u.lift_empty, open));
+        let rest = self.render(&u.rest, open);
+        let first = self.render(&u.first, open);
+        let one = format!("(lambda ({}) ((proj %k{n} {from}) (let ((%rest{n} {rest})) {first}) (lambda (%c) %c)))", u.params.join(" "));
+        let one = match &u.poly {
+            Some(p) => format!("(plambda (({p} type)) {one})"),
+            None => one,
+        };
+        let arms = if u.end_first { format!("{end_arm} {one}") } else { format!("{one} {end_arm}") };
+        let group = self.render(&u.group, open);
+        let case = format!("((proj {}-case {} {answer} {eff}) {group} {arms})", (self.lib.fam)(gf), gws.join(" "));
+        let form = self.render(&u.form, open);
+        format!("((lambda ((%k{n} {k_ty})) {case}) (plambda (({en} type)) (lambda (%cl{n} %lifte{n}) {form})))")
     }
 
     /// Term `t` written, its worlds as proposed; each world left open onto
@@ -1980,6 +2287,7 @@ impl Elab<'_, '_> {
                 format!("((proj {}-cast {} {}) {} {v})", (self.lib.fam)(f), from.join(" "), to.join(" "), sames.join(" "))
             }
             Term::OwnLoop(o) => self.render_own_loop(o, open),
+            Term::UseLoop(u) => self.render_use_loop(u, open),
             Term::Moved(have, want, t) => {
                 let (h, w) = (self.type_world(have), self.type_world(want));
                 if h == w {
@@ -2031,7 +2339,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     let mut loop_names = Vec::new();
     let (e, term, order, result) = loop {
         let finding = own_names.is_empty();
-        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), lifted: HashMap::default(), rib_of: HashMap::default(), affine: said.affine.iter().map(|(n, _)| n.clone()).collect(), in_many: 0, finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0, loop_names: loop_names.clone(), loops_at: Vec::new(), pending: Vec::new() };
+        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), lifted: HashMap::default(), rib_of: HashMap::default(), affine: said.affine.iter().map(|(n, _)| n.clone()).collect(), in_many: 0, finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0, loop_names: loop_names.clone(), loops_at: Vec::new(), pending: Vec::new(), weakens: Vec::new() };
         let mut order = Vec::new();
         for (n, t) in &said.params {
             let mut t = ty(t, &said.families);
@@ -2153,7 +2461,13 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
         (false, true) => "(maxeff gensym spin)",
         _ => e.eff.as_str(),
     };
-    let witnesses = e.witnesses.concat();
+    // Each family's map a value placed under own binders needs.
+    let mut maps = Vec::new();
+    for f in &e.weakens {
+        e.weaken_maps(f, &mut maps)?;
+    }
+    let effect = if maps.is_empty() { effect } else { e.eff.as_str() };
+    let witnesses = e.witnesses.concat() + &maps.into_iter().map(|(_, m)| m).collect::<String>();
     Ok(format!("{witnesses}(define* {name} (poly ({ws}) (subr {effect} ({}) {result_lib}))\n  (plambda ({ws}) (lambda ({names}) {body})))\n", lib_params.join(" ")))
 }
 

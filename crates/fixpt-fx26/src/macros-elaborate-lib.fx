@@ -1,7 +1,9 @@
 ;;; The elaborator's view of the library (`macros-elaborate.fx`, below it): its entries indexed,
 ;;; each constructor's name, whether a template part fits a signature, and a family member's arm;
 ;;; as `macros/elaborate.rs` has them. On top of `macros-inner.fx`, which it loads and gives on,
-;;; so that the elaborator's state is one.
+;;; so that the elaborator's state is one. Also what places a pattern variable where a part is
+;;; wanted (`param`), an own binder referred to, and a family's value weakened, none of which
+;;; elaborates a template.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 (define inner-module ((proj (load-module "fx26:macros-inner.fx") rs re rm rc rp)))
@@ -19,11 +21,15 @@
 (import types-module split syn-nil? s-pair s-import s-export s-nil s-literal s-mark s-bvar s-dvar
         s-label literal-word-syn? show-syn (type sty))
 (import worlds-module (type families said-params))
-(import templates-module kernel-entries fam-name words-of inner head-of (type entry))
-(import terms-module world-found unify! ty-of bound-to fresh! sort-ty? str-in? t-var t-own-loop var?
-        el-loop-names el-loops-at el-pending (type ty strs term terms loop-at))
+(import templates-module kernel-entries fam-name words-of inner head-of lib-subs mac-word?
+        (type entry))
+(import terms-module world-found unify! ty-of bound-to fresh! sort-ty? str-in? t-var t-app
+        t-own-loop t-use-loop t-moved unify-all! var? el-loop-names el-loops-at el-pending
+        (type ty strs term terms loop-at))
 (import inner-module last-param not-in params-why no! last-syn el-groups el-params el-ok? names-in
-        only-in member-car same-names ty-count entry-count length (type scope scopes))
+        only-in member-car same-names ty-count entry-count length own-at-world dref el-not-yet
+        evidence binder-lifted el-lifted past-use? reaches? scope-of sub-pair? weakened within-rib?
+        (type scope scopes))
 
 ;;; ------------------------------------------------------------ the library, indexed
 
@@ -437,6 +443,11 @@
               (loops-around
                 (t-own-loop n at en st sc bu result group ef ps et arm v fk rf r0 r1 rfe t)
                 result (cdr ls))))
+          (t-use-loop (n en st fr sc bu an group ef po ps et le fi re form)
+            (begin
+              (set el-loops-at (loops-not n (get el-loops-at)))
+              (loops-around (t-use-loop n en st fr sc bu result group ef po ps et le fi re t) result
+                            (cdr ls))))
           (else y t)))))
 (define loop-worlds-in? (->* (strs terms) bool)
   (lambda (ws ls)
@@ -449,6 +460,8 @@
         (tagcase (car ls)
           (t-own-loop (n at en st sc bu an group ef ps et arm v fk rf r0 r1 rfe form)
             (cons at (cons en (loops-worlds (cdr ls)))))
+          (t-use-loop (n en st fr sc bu an group ef po ps et le fi re form)
+            (cons en (cons en (loops-worlds (cdr ls)))))
           (else y (loops-worlds (cdr ls)))))))
 (define scopes-not (->* (string scopes) scopes)
   (lambda (x gs)
@@ -464,3 +477,323 @@
   (lambda (ts k) (if (or (= k 0) (null? ts)) nil (cons (car ts) (terms-first (cdr ts) (- k 1))))))
 (define terms-after (->* (terms int) terms)
   (lambda (ts k) (if (or (= k 0) (null? ts)) ts (terms-after (cdr ts) (- k 1)))))
+;;; ------------------------------------------------------------ a family's value weakened
+
+;; Description `t` of world `have`, where one of `want` is wanted: moved (`m-desc-moved`) if the
+;; worlds proposed are not one, as Herman places a description part whatever its scope. A
+;; description proposes no world.
+(define desc-moved (->* (term string string) term)
+  (lambda (t have want) (t-moved have want t)))
+;; Own binder `n` referred to, code of `w` wanted: the innermost of its name where `w` is. Through
+;; own binders alone, weakened (`m-weaken`); past a use's binder, by its scope (`m-own-ref`).
+(define own-ref (->* (string string) term)
+  (lambda (n w)
+    (let* ((f (scope-of n w)) (o (extract f 2)))
+      (cond
+        ;; Where a repetition is, before its own binder: the binder of the repetition before, or
+        ;; one around the loop in the first, which its name does not tell apart.
+        ((loop-at-named? n (world-found w) (get el-loops-at))
+         (no! (string-append "refused: `" n "` is bound by the repetitions before this one, which "
+                             "its name does not tell apart: a repeated part refers to no binder it "
+                             "repeats in its own scope")))
+        ((= (extract f 1) 2)
+         (no! (string-append "a template's own binder, `" n "`, bound twice, referred to where "
+                             "its scope is not known: not yet")))
+        ((= (extract f 1) 0)
+         (no! (string-append "a template's own binder, `" n "`, referred to where it is not "
+                             "bound: not yet")))
+        ((and (extract f 3) (past-use? (extract f 4)))
+         (t-app "m-own-ref" (list (extract o 3) (extract o 4) w)
+                (list (t-var (extract o 2)) (evidence o #t (extract f 4)))))
+        (else
+          (let ((ws (list (extract o 3) (extract o 4))))
+            (weakened (t-app "m-ref" ws
+                             (list (t-app "m-own-binder" ws (list (t-var (extract o 2))))))
+                      (extract o 4) w)))))))
+;; Pattern variable `n`, of type `t`, where a `want` is wanted.
+(define param (->* (string ty ty) term)
+  (lambda (n t want)
+    (let ((ws (extract t 3)) (vs (extract want 3)))
+      (cond
+        ;; A use's binder referred to: code of the world after it.
+        ((and (sort-ty? t "binder") (sort-ty? want "code"))
+         (begin
+           ;; Past another use's binder (a `define-rec` group's member in the scope of those
+           ;; after it): no weakening crosses one (decision A), not yet.
+           (if (and (not (reaches? (car (cdr ws)) (car vs))) (within-rib? n (car (cdr ws)) (car vs))
+                    (string=? (get el-not-yet) ""))
+               (set el-not-yet (string-append "`" n "`, a use's binder, referred to past another "
+                                              "use's binder: not yet"))
+               #u)
+           (weakened (t-app "m-ref" ws (list (t-var n))) (car (cdr ws)) (car vs))))
+        ;; A use's place binder referred to as a value (`letrena`'s): code of the world after it.
+        ((and (sort-ty? t "pbinder") (sort-ty? want "code"))
+         (weakened (t-app "m-pref" ws (list (t-var n))) (car (cdr ws)) (car vs)))
+        ;; A use's description or place binder referred to in a description: one of the world
+        ;; just after it, and not moved, so that one outside its scope, or past another binder
+        ;; (Herman's K), is refused.
+        ((and (or (sort-ty? t "dbinder") (sort-ty? t "pbinder")) (sort-ty? want "desc"))
+         (dref n t want))
+        ;; An expression part, under the template's own binders.
+        ((and (sort-ty? t "code") (sort-ty? want "code")) (weakened (t-var n) (car ws) (car vs)))
+        ;; An identifier part, an expression (Herman's `id`).
+        ((and (sort-ty? t "ident") (sort-ty? want "code"))
+         (weakened (t-app "m-ident-code" ws (list (t-var n))) (car ws) (car vs)))
+        ;; An expression part where a `lambda` is wanted.
+        ((and (sort-ty? t "code") (sort-ty? want "lambda-code"))
+         (let ((c (weakened (t-var n) (car ws) (car vs))))
+           (t-app "m-as-lambda" vs (list c))))
+        ;; A description part, placed whatever its scope.
+        ((and (sort-ty? t "desc") (sort-ty? want "desc")) (desc-moved (t-var n) (car ws) (car vs)))
+        ;; A family's value where one that includes it is wanted: coerced.
+        ((and (= (extract t 1) 1) (= (extract want 1) 1)
+              (not (string=? (extract t 2) (extract want 2)))
+              (sub-pair? (extract t 2) (extract want 2) (get lib-subs)))
+         (t-app (string-append (fam-name (extract t 2)) "-as-" (fam-name (extract want 2))) vs
+                (list (param n t (tuple 1 (extract t 2) vs)))))
+        ;; A use's binder placed past the template's own binders: what is in its scope is the
+        ;; use's, which no code of an own world reaches (step 2g).
+        ((and (= (extract t 1) 0) (= (extract want 1) 0) (string=? (extract t 2) (extract want 2))
+              (or (string=? (extract t 2) "binder") (mac-word? (extract t 2)))
+              (not (string=? (world-found (car ws)) (world-found (car vs))))
+              (not (null? (own-at-world (world-found (car vs))))))
+         (lifted n (extract t 2) ws vs))
+        ;; A family's value of one world under the template's own binders: weakened by its map.
+        ((and (= (extract t 1) 1) (= (extract want 1) 1) (string=? (extract t 2) (extract want 2))
+              (= (length ws) 1) (not (string=? (world-found (car ws)) (world-found (car vs)))))
+         (let ((r (fam-weakened (t-var n) (extract t 2) (car ws) (car vs))))
+           (cond ((not (string=? (extract r 1) ""))
+                  (begin (if (string=? (get el-not-yet) "")
+                             (set el-not-yet (string-append "`" n "`, a part under the template's "
+                                                            "own binder: " (extract r 1)))
+                             #u)
+                         (t-var n)))
+                 ((null? (extract r 2)) (t-var n))
+                 (else (car (extract r 2))))))
+        ((or (and (= (extract t 1) 0) (= (extract want 1) 0))
+             (and (= (extract t 1) 1) (= (extract want 1) 1)))
+         (begin
+           ;; Only code, and a family's value of one world, is weakened yet: another part under
+           ;; the template's own binders is not elaborated.
+           (if (and (not (null? ws)) (not (null? vs))
+                    (not (string=? (world-found (car ws)) (world-found (car vs))))
+                    (not (var? (world-found (car vs))))
+                    (not (null? (own-at-world (world-found (car vs)))))
+                    (string=? (get el-not-yet) ""))
+               (set el-not-yet (string-append "`" n "`, a part not code, under the template's own "
+                                              "binder: not yet"))
+               #u)
+           (unify-all! ws vs) (t-var n)))
+        (else (t-var n))))))
+;; Each family's map a value placed under own binders needs (`weaken-maps`), and their text.
+(define all-maps (->* (strs pairs) pairs)
+  (lambda (fs out) (if (null? fs) out (all-maps (cdr fs) (extract (weaken-maps (car fs) out) 2)))))
+(define maps-text (->* (pairs) string)
+  (lambda (ms) (if (null? ms) "" (string-append (extract (car ms) 2) (maps-text (cdr ms))))))
+;; A use's binder `n` of sort `h`, of worlds `ws`, placed past the template's own binders, at `vs`.
+(define lifted (->* (string string strs strs) term)
+  (lambda (n h ws vs)
+    (let ((t (binder-lifted (t-var n) h (car ws) (car vs) (car (cdr ws)))))
+      (if (null? t)
+          (begin
+            (if (string=? (get el-not-yet) "")
+                (set el-not-yet (string-append "`" n "`, a use's binder, placed under the "
+                                               "template's own binder not after its own start: "
+                                               "not yet"))
+                #u)
+            (t-var n))
+          (begin (unify! (car (cdr ws)) (car (cdr vs)))
+                 (set el-lifted (cons (tuple n (car vs) (car t)) (get el-lifted)))
+                 (car t))))))
+;; A use's head, a template's own binder `n` of a macro: the innermost of its name where the use is.
+(define own-mac-ref (->* (string ty) term)
+  (lambda (n want)
+    (let* ((k (substring (extract want 2) 4 (string-length (extract want 2))))
+           (w (car (extract want 3))) (f (scope-of n w)) (o (extract f 2)) (m (extract o 5)))
+      (cond
+        ((not (= (extract f 1) 1))
+         (no! (string-append "`" n "`, a template's own binder, used as a macro where its scope "
+                             "is not known: not yet")))
+        ((not (and (> (string-length m) 3) (string=? (substring m 3 (string-length m)) k)))
+         (no! (string-append "`" n "`, a template's own binder, used as a macro of another "
+                             "signature: not yet")))
+        (else (t-app (string-append "m-own-mac" k "-ref") (list (extract o 3) (extract o 4) w)
+                     (list (t-var (extract o 2)) (evidence o (extract f 3) (extract f 4)))))))))
+;; The families whose values are placed under the template's own binders, each weakened by its map,
+;; in the order met (`elaborate.rs`'s `weakens`).
+(define el-weakens (ref strs rs) (new nil))
+;; Value `t` of family `f`, of one world `have`, where one of `want` is wanted (`elaborate.rs`'s
+;; `fam_weakened`): why not, if the family has no map; and the value weakened through each own
+;; binder between, none if `want` is no template's own world after `have`.
+(define fam-weakened (->* (term string string string) (tupleof string terms))
+  (lambda (t f have want)
+    (let ((h (world-found have)) (w (world-found want)))
+      (if (or (string=? h w) (var? h) (var? w))
+          (begin (unify! have want) (tuple "" (list t)))
+          (let ((o (own-at-world w)))
+            (if (null? o)
+                (tuple "" nil)
+                (let ((why (extract (weaken-maps f nil) 1)))
+                  (if (not (string=? why ""))
+                      (tuple why nil)
+                      (let ((inner (fam-weakened t f have (extract (car o) 3))))
+                        (if (or (not (string=? (extract inner 1) "")) (null? (extract inner 2)))
+                            inner
+                            (begin
+                              (if (str-in? f (get el-weakens)) #u
+                                  (set el-weakens (append (get el-weakens) (list f))))
+                              (tuple "" (list (t-app (string-append (fam-name f) "-weaken")
+                                                     (list (extract (car o) 3) (extract (car o) 4))
+                                                     (list (t-var (extract (car o) 2))
+                                                           (car (extract inner 2)))))))))))))))))
+;; Family `f`'s map, `m-famK-weaken`, onto `out` with those of the families it needs, each once
+;; (`elaborate.rs`'s `weaken_maps`, which says how); or why not.
+(define weaken-maps (->* (string pairs) (tupleof string pairs))
+  (lambda (f out)
+    (if (not (null? (bound-to f out)))
+        (tuple "" out)
+        (let ((r (member-arms (candidates 2 f) (fam-name f) (append out (list (tuple f ""))) nil)))
+          (if (string=? (extract r 1) "")
+              (tuple "" (pair-set (extract r 2) f (map-text (fam-name f) (extract r 3))))
+              (tuple (extract r 1) out))))))
+(define pair-set (->* (pairs string string) pairs)
+  (lambda (ps k v)
+    (cond ((null? ps) nil)
+          ((string=? (extract (car ps) 1) k) (cons (tuple k v) (cdr ps)))
+          (else (cons (car ps) (pair-set (cdr ps) k v))))))
+(define map-text (->* (string strs) string)
+  (lambda (fam arms)
+    (let ((eff "(maxeff (read @globals) spin)"))
+      (string-append "(define* " fam "-weaken (poly ((a type) (b type)) (subr " eff
+                     " ((m-own a b) (" fam " a)) (" fam " b)))\n  (plambda ((a type) (b type)) "
+                     "(lambda (o v) ((proj " fam "-case a (" fam " b) " eff ") v "
+                     (spaced-words arms) "))))\n"))))
+(define spaced-words (->* (strs) string)
+  (lambda (xs)
+    (cond ((null? xs) "") ((null? (cdr xs)) (car xs))
+          (else (string-append (car xs) " " (spaced-words (cdr xs)))))))
+;; The arms of members `es` of family `fam`, onto `arms`, the maps they need onto `out`; or why not.
+(define member-arms (->* ((listof entry acyclic) string pairs strs) (tupleof string pairs strs))
+  (lambda (es fam out arms)
+    (if (null? es)
+        (tuple "" out arms)
+        (let* ((e (car es)) (rt (ty-of (extract e 6) (extract e 8))))
+          (cond
+            ((not (= (extract rt 1) 1))
+             (tuple (string-append "`" fam "`'s member not of it") out arms))
+            ((not (= (length (extract rt 3)) 1))
+             (tuple (string-append "`" fam "`'s member of other worlds: not yet") out arms))
+            (else
+              (let* ((r (car (extract rt 3))) (xs (not-in (extract e 7) (list r)))
+                     (a (part-args (extract e 5) 0 r xs e fam out nil)))
+                (if (string=? (extract a 1) "")
+                    (member-arms (cdr es) fam (extract a 2)
+                                 (append arms (list (arm-text e r xs (extract a 3)))))
+                    (tuple (extract a 1) out arms)))))))))
+;; World `w` of a member whose world is `r`, its own `xs`, as the map names it.
+(define map-named (->* (string string strs int) string)
+  (lambda (w r xs k)
+    (cond ((string=? w r) "b") ((null? xs) w)
+          ((string=? w (car xs)) (string-append "x" (int->string k)))
+          (else (map-named w r (cdr xs) (+ k 1))))))
+(define map-named-each (->* (strs string strs) strs)
+  (lambda (ws r xs)
+    (if (null? ws) nil (cons (map-named (car ws) r xs 0) (map-named-each (cdr ws) r xs)))))
+(define arm-text (->* (entry string strs strs) string)
+  (lambda (e r xs args)
+    (let* ((ps (p-names (length args) nil))
+           (body (string-append "((proj " (ctor e) " "
+                                (spaced-words (map-named-each (extract e 7) r xs)) ")"
+                                (if (null? args) "" " ") (spaced-words args) ")"))
+           (l (string-append "(lambda (" (spaced-words ps) ") " body ")")))
+      (if (null? xs) l
+          (string-append "(plambda (" (spaced-words (x-typed (length xs) nil)) ") " l ")")))))
+;; `p0` … the `n`th's, `(x0 type)` …, before `acc`.
+(define p-names (->* (int strs) strs)
+  (lambda (n acc)
+    (if (<= n 0) acc (p-names (- n 1) (cons (string-append "p" (int->string (- n 1))) acc)))))
+(define x-typed (->* (int strs) strs)
+  (lambda (n acc)
+    (if (<= n 0) acc
+        (x-typed (- n 1) (cons (string-append "(x" (int->string (- n 1)) " type)") acc)))))
+;; Each part of params `ps`, the `k`th on, weakened, a member's of world `r`, its own `xs`.
+(define part-args (->* (said-params int string strs entry string pairs strs)
+                       (tupleof string pairs strs))
+  (lambda (ps k r xs e fam out args)
+    (if (null? ps)
+        (tuple "" out args)
+        (let* ((t (ty-of (extract (car ps) 2) (extract e 8))) (ws (extract t 3))
+               (p (string-append "p" (int->string k)))
+               (m (part-weakened t ws p r xs fam out)))
+          (if (string=? (extract m 1) "")
+              (part-args (cdr ps) (+ k 1) r xs e fam (extract m 2) (append args (extract m 3)))
+              (tuple (if (string=? (extract m 1) "?")
+                         (string-append "a family's value, `" fam "`, of a part of type `"
+                                        (extract (car ps) 2) "`: not yet")
+                         (extract m 1))
+                     out args))))))
+;; Part `p`, of type `t`, its worlds `ws`, weakened: why not ("?" no weakening), the maps needed,
+;; and it.
+(define part-weakened (->* (ty strs string string strs string pairs) (tupleof string pairs strs))
+  (lambda (t ws p r xs fam out)
+    (cond
+      ((or (> (extract t 1) 1) (not (str-in? r ws))) (tuple "" out (list p)))
+      ((sort-n? t "code" 1) (tuple "" out (list (string-append "((proj m-weaken a b) o " p ")"))))
+      ((sort-n? t "desc" 1) (tuple "" out (list (string-append "((proj m-desc-moved a b) " p ")"))))
+      ((and (sort-n? t "binder" 2) (not (string=? (car (cdr ws)) r)))
+       (tuple "" out (list (string-append "((proj m-weaken-binder a b "
+                                          (map-named (car (cdr ws)) r xs 0) ") o " p ")"))))
+      ((and (= (extract t 1) 1) (= (length ws) 1))
+       (let ((m (weaken-maps (extract t 2) out)))
+         (if (string=? (extract m 1) "")
+             (tuple "" (extract m 2)
+                    (list (string-append "((proj " (fam-name (extract t 2)) "-weaken a b) o " p
+                                         ")")))
+             (tuple (extract m 1) out nil))))
+      (else (tuple "?" out nil)))))
+(define sort-n? (->* (ty string int) bool)
+  (lambda (t h n)
+    (and (= (extract t 1) 0) (string=? (extract t 2) h) (= (length (extract t 3)) n))))
+;;; ------------------------------------------------------------ a use's binders under own binders
+
+;; Whether a list of a use's binders, the group's worlds `gws`, is placed under the template's own
+;; binders, at `ws`: where the group's binders start, an own world (`elaborate.rs`'s `ellipsis`).
+(define use-under-own? (->* (strs strs) bool)
+  (lambda (ws gws)
+    (and (= (length gws) 3) (= (length ws) 3) (own-apart? ws gws (world-found (car (cdr gws)))))))
+(define own-apart? (->* (strs strs string) bool)
+  (lambda (ws gws g1)
+    (and (not (null? ws)) (not (null? gws))
+         (or (and (own-world? (car ws)) (string=? (world-found (car gws)) g1)
+                  (not (string=? g1 (world-found (car ws)))))
+             (own-apart? (cdr ws) (cdr gws) g1)))))
+(define own-world? (->* (string) bool)
+  (lambda (w) (let ((x (world-found w))) (and (not (var? x)) (not (null? (own-at-world x)))))))
+;; Each of `tws` one with `ws`' where that is the template's own world and the group's, `gws`, not
+;; where its binders start (along a chain): the group's parts placed there, weakened.
+(define own-pre-unified! (->* (strs strs strs bool int) unit)
+  (lambda (ws tws gws chain k)
+    (if (or (null? ws) (null? tws))
+        #u
+        (begin
+          (if (and (own-world? (car ws))
+                   (or (not chain) (not (string=? (world-found (nth-world gws k))
+                                                  (world-found (car (cdr gws)))))))
+              (unify! (car tws) (car ws))
+              #u)
+          (own-pre-unified! (cdr ws) (cdr tws) gws chain (+ k 1))))))
+;; The world a part of `ps`, of types `ts`, a binder named one of `ns`, is from; in a list of one.
+(define binder-part-of (->* (syns-a (listof ty acyclic) strs) strs)
+  (lambda (ps ts ns)
+    (cond ((or (null? ps) (null? ts)) nil)
+          ((and (sort-ty? (car ts) "binder") (syn-symbol? (car ps))
+                (str-in? (symbol->string (syn-symbol (car ps))) ns))
+           (list (car (extract (car ts) 3))))
+          (else (binder-part-of (cdr ps) (cdr ts) ns)))))
+(define use-no! (->* (scope string) term)
+  (lambda (g why)
+    (no! (string-append "`" (extract g 1) "`, a list by ellipsis repeated under the template's own "
+                        "binder, " why ": not yet"))))
+(define scope-replaced (->* (scopes int scope) scopes)
+  (lambda (gs k g)
+    (if (= k 0) (cons g (cdr gs)) (cons (car gs) (scope-replaced (cdr gs) (- k 1) g)))))

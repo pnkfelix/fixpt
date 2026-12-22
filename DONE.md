@@ -4587,3 +4587,31 @@ not elaborate moved to a module of their own, `macros-elaborate-lib.fx`,
 for room. `docs/research/macros-one-checker.md`, "Own binders under an
 ellipsis"; test `own_binders_under_an_ellipsis_elaborated_check_and_run`
 (`macros_both.rs`).
+
+## 2026-12-22: one checker for macros, parts under the template's own binder that are not code (§364, item 4's list, 2)
+
+Both front ends. A list by ellipsis passed whole under the template's own
+binder, or a family's part there (`my-or`, `or*`, `and-then`,
+`let-fields`'s labels, Heist's `string-case`), is weakened by its
+family's map, `m-famK-weaken`, written beside the clause: the value taken
+apart by the family's eliminator and made again, its code weakened
+(`m-weaken`), its binders placed past the own binder
+(`m-weaken-binder`), its descriptions moved, its family parts by their
+maps; checked as the clause is, so nothing new is trusted. A loop over a
+list of one world placed there weakens the list's parts. A use's binder
+whose start no signature says starts before the own binders and is
+placed past them (`define-counter`, `define-via`, Kayak's
+`define-clamped`, `define-twice`). A use's binders by ellipsis placed
+under the own binder (Heist's `let-fields`, in 13 files): a loop that
+takes the first element apart, its binder placed past the own binder,
+the rest an ordinary loop, and tells the form around it where the list
+ends, which with no element is where it starts: code of where the group
+ends cast there by the eliminator's word (`m-code-cast`, new in the
+library's prelude, as each family's cast is). Agree now: 7 more in
+`programs/macros`, 9 in the Kayak snapshot (`b88c3c8e26`), 23 in Heist
+(`737ddc08c0`); no disagreement new, none lost. `macros-elaborate.fx`'s
+and `macros-inner.fx`'s parts that do not elaborate moved to
+`macros-elaborate-lib.fx`, for room. `docs/research/macros-one-checker.md`,
+"Parts under an own binder"; test
+`parts_under_an_own_binder_elaborated_check_and_run` (`macros_both.rs`),
+`programs/macros/ellipsis-own-use-binders-placed.fx`.

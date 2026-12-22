@@ -535,9 +535,14 @@
         ((null? l) t)
         ((not (reaches? have (extract (car l) 5)))
          (begin (if (string=? (get el-not-yet) "")
-                    (set el-not-yet (string-append "code of a template's own binder under an "
-                                                   "ellipsis, placed past the binders of the "
-                                                   "repetitions after it: not yet"))
+                    (set el-not-yet
+                         (if (string=? (extract (car l) 2) "")
+                             (string-append "code from before a list of a use's binders by "
+                                            "ellipsis, placed past them under the template's own "
+                                            "binder: not yet")
+                             (string-append "code of a template's own binder under an ellipsis, "
+                                            "placed past the binders of the repetitions after it: "
+                                            "not yet")))
                     #u)
                 t))
         (else (t-app (string-append (if (and (extract (car l) 7) (string=? (extract (car l) 3) w))
@@ -569,9 +574,9 @@
     (let ((hv (world-found have)) (w (world-found want)))
       (if (string=? hv w)
           (list t)
-          (let ((o (if (var? w) nil (own-at-world w))))
+          (let ((o (if (var? w) nil (own-at-world w))))  ; where it starts not known, before them
             (if (null? o)
-                nil
+                (if (and (var? hv) (not (var? w))) (begin (unify! have want) (list t)) nil)
                 (let ((inner (binder-lifted t h have (extract (car o) 3) after)))
                   (if (null? inner)
                       nil
@@ -636,20 +641,6 @@
                     (if (and (= (extract f 1) 1) (not (string=? (extract (extract f 2) 5) "")))
                         (list (extract (extract f 2) 5))
                         nil)))))))
-;; A use's head, a template's own binder `n` of a macro: the innermost of its name where the use is.
-(define own-mac-ref (->* (string ty) term)
-  (lambda (n want)
-    (let* ((k (substring (extract want 2) 4 (string-length (extract want 2))))
-           (w (car (extract want 3))) (f (scope-of n w)) (o (extract f 2)) (m (extract o 5)))
-      (cond
-        ((not (= (extract f 1) 1))
-         (no! (string-append "`" n "`, a template's own binder, used as a macro where its scope "
-                             "is not known: not yet")))
-        ((not (and (> (string-length m) 3) (string=? (substring m 3 (string-length m)) k)))
-         (no! (string-append "`" n "`, a template's own binder, used as a macro of another "
-                             "signature: not yet")))
-        (else (t-app (string-append "m-own-mac" k "-ref") (list (extract o 3) (extract o 4) w)
-                     (list (t-var (extract o 2)) (evidence o (extract f 3) (extract f 4)))))))))
 ;; Own binders `os`, the last, if named `n`, binding a macro of sort `h`.
 (define mac-marked (->* (string string owns) owns)
   (lambda (n h os)
@@ -657,21 +648,6 @@
           ((and (null? (cdr os)) (string=? n (extract (car os) 1)))
            (list (tuple n (extract (car os) 2) (extract (car os) 3) (extract (car os) 4) h)))
           (else (cons (car os) (mac-marked n h (cdr os)))))))
-;; A use's binder `n` of sort `h`, of worlds `ws`, placed past the template's own binders, at `vs`.
-(define lifted (->* (string string strs strs) term)
-  (lambda (n h ws vs)
-    (let ((t (binder-lifted (t-var n) h (car ws) (car vs) (car (cdr ws)))))
-      (if (null? t)
-          (begin
-            (if (string=? (get el-not-yet) "")
-                (set el-not-yet (string-append "`" n "`, a use's binder, placed under the "
-                                               "template's own binder not after its own start: "
-                                               "not yet"))
-                #u)
-            (t-var n))
-          (begin (unify! (car (cdr ws)) (car (cdr vs)))
-                 (set el-lifted (cons (tuple n (car vs) (car t)) (get el-lifted)))
-                 (car t))))))
 (define rigid-apart? (->* (strs strs) bool)
   (lambda (ws vs)
     (and (not (null? ws)) (not (null? vs))
