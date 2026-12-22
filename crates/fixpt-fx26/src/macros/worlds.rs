@@ -504,11 +504,31 @@ pub(crate) fn tree(text: &str) -> Tree {
     go(&toks, &mut 0)
 }
 
+/// Whether a part of syntax type `t` is data alone: literals, `()`,
+/// trailmarks, labels and data, and pairs and choices of them; no binder,
+/// expression, description or definition, and nothing it exports.
+pub(crate) fn data_only(t: &STy) -> bool {
+    match t {
+        STy::Data | STy::Nil | STy::Leaf(_) | STy::Literal(_) | STy::Mark(..) | STy::Label | STy::Kind | STy::Var(_) => true,
+        STy::Pair(a, d) => data_only(a) && data_only(d),
+        STy::Mu(s, _) | STy::Many(s) => data_only(s),
+        STy::Union(ms) => ms.iter().all(|m| data_only(m)),
+        _ => false,
+    }
+}
+
+/// Whether a part of type `w` is a datum to the library: a label, a kind,
+/// data, or a literal of any kind (`CLAUDE_CHOICES.md` 292), whose kind is
+/// the walk's to check, not binding shape.
+pub(crate) fn datum_type(w: &str) -> bool {
+    matches!(w, "label" | "kind" | "datum") || crate::macros::Leaf::ALL.iter().any(|l| l.name() == w)
+}
+
 /// Type `t` of a translation, `families` its `shapeK`s by text, as the
 /// library writes it, `fam` naming a family by text; or why not.
 pub(crate) fn lib_type(t: &Tree, families: &[(String, STy)], fam: &dyn Fn(&str) -> String) -> Result<String, String> {
     match t {
-        Tree::Word(w) if matches!(w.as_str(), "label" | "kind" | "datum") => Ok("datum".into()),
+        Tree::Word(w) if datum_type(w) => Ok("datum".into()),
         Tree::Word(w) if w == "unit" => Ok("unit".into()),
         Tree::Word(w) => Err(format!("a part of type `{w}`: not yet")),
         Tree::List(items) => {

@@ -234,6 +234,9 @@ pub(crate) struct Lib<'a> {
     /// its forms read by name where a label may be too: no template's label
     /// fits one (`Macros::literal_word`).
     literals: Vec<String>,
+    /// The aliases of kernel's forms, `(define-syntax also-if if)`, by
+    /// name: a use of one is the form's.
+    aliases: HashMap<String, String>,
 }
 
 /// A clause of a macro a template defines (step 2f), aligned with the
@@ -271,7 +274,7 @@ impl<'a> Lib<'a> {
         for v in members.values_mut() {
             v.sort_unstable();
         }
-        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not, inner: HashMap::default(), macs, literals: Vec::new() }
+        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not, inner: HashMap::default(), macs, literals: Vec::new(), aliases: HashMap::default() }
     }
 
     /// The macros the template defines, each clause aligned (step 2f).
@@ -283,6 +286,12 @@ impl<'a> Lib<'a> {
     /// The library, the kernel's literal words `literals` known.
     pub(crate) fn with_literals(mut self, literals: Vec<String>) -> Self {
         self.literals = literals;
+        self
+    }
+
+    /// The library, the aliases of kernel's forms `aliases` known.
+    pub(crate) fn with_aliases(mut self, aliases: HashMap<String, String>) -> Self {
+        self.aliases = aliases;
         self
     }
 
@@ -300,6 +309,16 @@ impl<'a> Lib<'a> {
     /// The constructors of macro `h`'s uses that make a `sort` (`code`,
     /// `form`, `desc`); or why it has none.
     fn uses_of(&self, h: &str, sort: &str) -> Result<Vec<usize>, String> {
+        // An alias of a kernel's form: the form's constructors, or the
+        // definition's.
+        if let Some(w) = self.aliases.get(h) {
+            let all: Vec<usize> = self.forms.get(w).into_iter().chain(self.definitions.get(w)).flatten().copied().collect();
+            if all.is_empty() {
+                return Err(format!("a use of a macro, `{h}`: an alias of a form the kernel has no signature for, `{w}`: not yet"));
+            }
+            let is: Vec<usize> = all.into_iter().filter(|&i| matches!(ty(&self.entries[i].said.result, &self.entries[i].said.families), Ty::Sort(s, _) if s == sort)).collect();
+            return if is.is_empty() { Err(format!("a use of a macro, `{h}`, where it makes no {sort}")) } else { Ok(is) };
+        }
         match self.uses.get(h) {
             Some(is) => {
                 let is: Vec<usize> = is.iter().copied().filter(|&i| matches!(ty(&self.entries[i].said.result, &self.entries[i].said.families), Ty::Sort(s, _) if s == sort)).collect();
@@ -355,7 +374,7 @@ fn name_of(b: &Built) -> String {
 /// Type text `t` read, its `shapeK`s of `families`, its worlds rigid.
 fn ty(t: &str, families: &[(String, STy)]) -> Ty {
     match worlds::tree(t) {
-        Tree::Word(w) if matches!(w.as_str(), "label" | "kind" | "datum") => Ty::Datum,
+        Tree::Word(w) if worlds::datum_type(&w) => Ty::Datum,
         Tree::Word(w) => Ty::Other(w),
         Tree::List(items) => {
             let Some(Tree::Word(h)) = items.first() else { return Ty::Other(t.to_string()) };
@@ -440,6 +459,20 @@ struct Elab<'a, 'i> {
     /// The families whose values are placed under the template's own
     /// binders, each weakened by its map (`weaken_maps`), in the order met.
     weakens: Vec<String>,
+    /// The families of data alone whose values are placed where a datum
+    /// is wanted, each made its datum by its map (`datum_map`): the
+    /// library's name, and how many worlds it takes, in the order met.
+    quoted: Vec<(String, usize)>,
+}
+
+/// A family's map to its datum, `m-famK-datum`, for family `x` of `k`
+/// worlds, of data alone: what the expansion is made of, unsealed, as a
+/// family's cast is; a datum, which binds and names nothing.
+fn datum_map(x: &str, k: usize) -> String {
+    let ws: Vec<String> = (0..k).map(|i| format!("q{i}")).collect();
+    let typed: String = ws.iter().map(|w| format!("({w} type)")).collect::<Vec<_>>().join(" ");
+    let ws = ws.join(" ");
+    format!("(define* {x}-datum (poly ({typed}) (subr pure (({x} {ws})) datum))\n  (plambda ({typed}) (lambda (%x) ((proj down-{x} {ws}) %x))))\n")
 }
 
 /// A template's own binder, bound: its name; the parameter it is in the
@@ -983,11 +1016,14 @@ impl Elab<'_, '_> {
     /// an ellipsis (step 2e): a list of descriptions, a member of the
     /// library's family of them (`worlds::DESCS`), made one (`m-famK-desc`):
     /// each word one written, each part one a use gives, a `T ...` a loop.
-    /// Its parts all of `w`: so a form that binds, or names values, around
-    /// a part is not yet (`poly`, `dlambda`, `mu`, `dletrec`, `moduleof`,
-    /// `select`, `globals`, a procedure type's `(x : T)` or clauses), nor is
-    /// a part not a description, but a label as a `sumof`'s or
-    /// `productof`'s item has it.
+    /// Its parts all of `w`, moved as any description part is: so a form
+    /// that binds, or names values, around a part (`poly`, `dlambda`, `mu`,
+    /// `dletrec`, `moduleof`, `select`, `globals`, a procedure type's
+    /// `(x : T)` or clauses) binds only the template's own names there,
+    /// fresh, which no part can name, where every part it mentions is a
+    /// description part (`only_desc_parts`); a use's binder or a family's
+    /// value in one is not yet. Nor is a part not a description, but a
+    /// label as a `sumof`'s or `productof`'s item has it.
     fn desc_parts(&mut self, s: Syn, w: &W) -> Result<Term, String> {
         self.moduleof_labels(s)?;
         let Some(items) = s.list() else {
@@ -998,11 +1034,12 @@ impl Elab<'_, '_> {
             e.params.contains_key(n) || e.groups.iter().any(|g| g.vars.iter().any(|v| v == n))
         };
         let head = items.first().and_then(|h| h.sym()).filter(|h| !given(self, *h)).map(|h| self.interner.name(h).to_string());
-        if let Some(h) = head.as_deref().filter(|h| BINDS.contains(h)) {
-            return Err(format!("`{h}`, a description that binds or names values, around a part: not yet"));
+        let whole = self.only_desc_parts(s);
+        if let Some(h) = head.as_deref().filter(|h| BINDS.contains(h) && !whole) {
+            return Err(format!("`{h}`, a description that binds or names values, around a part not a description: not yet"));
         }
-        if items.iter().any(|i| i.sym().is_some_and(|n| self.interner.name(n) == ":")) {
-            return Err("a procedure type's parameter named, `(x : T)`, around a part: not yet".into());
+        if !whole && items.iter().any(|i| i.sym().is_some_and(|n| self.interner.name(n) == ":")) {
+            return Err("a procedure type's parameter named, `(x : T)`, around a part not a description: not yet".into());
         }
         let f = worlds::DESCS.to_string();
         let labelled = std::mem::replace(&mut self.in_sum, matches!(head.as_deref(), Some("sumof" | "productof")));
@@ -1341,6 +1378,13 @@ impl Elab<'_, '_> {
                     None => Term::Var(name.into()),
                 }
             }
+            // A family's value of data alone (literals, `()`, pairs of
+            // them) where a datum is wanted: its datum, by its map, as a
+            // literal part is one.
+            (Ty::Fam(f, ws), Ty::Datum) if self.lib.families.iter().any(|(t, s)| t == f && worlds::data_only(s)) => {
+                let x = (self.lib.fam)(f);
+                self.quoted_part(name, &x, ws)
+            }
             (Ty::Sort(_, ws), Ty::Sort(_, vs)) | (Ty::Fam(_, ws), Ty::Fam(_, vs)) => {
                 let (ws, vs) = (ws.clone(), vs.clone());
                 // Only code, and a family's value of one world, is weakened
@@ -1361,6 +1405,15 @@ impl Elab<'_, '_> {
         }
     }
 
+    /// Part `name`, of family `x` (the library's name) of worlds `ws`, as
+    /// its datum.
+    fn quoted_part(&mut self, name: &str, x: &str, ws: &[W]) -> Term {
+        if !self.quoted.iter().any(|(y, _)| y == x) {
+            self.quoted.push((x.to_string(), ws.len()));
+        }
+        Term::App(format!("{x}-datum"), ws.to_vec(), vec![Term::Var(name.into())])
+    }
+
     /// Whether syntax `s` has an ellipsis in it.
     fn has_dots(&self, s: Syn) -> bool {
         let mut found = false;
@@ -1376,6 +1429,23 @@ impl Elab<'_, '_> {
         match s.split() {
             Some((a, d)) => self.mentions_param(a) || self.mentions_param(d),
             None => false,
+        }
+    }
+
+    /// Whether every part syntax `s` mentions is a description part: no
+    /// binder of the use's, nor a family's value, a list by ellipsis or a
+    /// datum, nor a template's own description binder, which a form there
+    /// might bind again.
+    fn only_desc_parts(&self, s: Syn) -> bool {
+        if let Some(n) = s.sym() {
+            let n = self.interner.name(n);
+            return !self.own_dnames.iter().any(|d| d == n)
+                && !self.groups.iter().any(|g| g.vars.iter().any(|v| v == n))
+                && self.params.get(n).is_none_or(|t| matches!(t, Ty::Sort(h, _) if h == "desc"));
+        }
+        match s.split() {
+            Some((a, d)) => self.only_desc_parts(a) && self.only_desc_parts(d),
+            None => true,
         }
     }
 
@@ -2387,7 +2457,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     let mut loop_names = Vec::new();
     let (e, term, order, result) = loop {
         let finding = own_names.is_empty();
-        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), own_dnames: own_dnames.clone(), lifted: HashMap::default(), rib_of: HashMap::default(), affine: said.affine.iter().map(|(n, _)| n.clone()).collect(), in_many: 0, finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0, loop_names: loop_names.clone(), loops_at: Vec::new(), pending: Vec::new(), weakens: Vec::new() };
+        let mut e = Elab { lib, is_macro, params: HashMap::default(), vars: Vec::new(), interner, own_names: own_names.clone(), own: Vec::new(), own_dnames: own_dnames.clone(), lifted: HashMap::default(), rib_of: HashMap::default(), affine: said.affine.iter().map(|(n, _)| n.clone()).collect(), in_many: 0, finding, result_lib: String::new(), not_yet: None, groups: Vec::new(), loops: 0, eff: String::new(), depth: 0, in_sum: false, label: None, name: name.to_string(), outside: outside.to_vec(), witnesses: Vec::new(), defined: 0, loop_names: loop_names.clone(), loops_at: Vec::new(), pending: Vec::new(), weakens: Vec::new(), quoted: Vec::new() };
         let mut order = Vec::new();
         for (n, t) in &said.params {
             let mut t = ty(t, &said.families);
@@ -2519,7 +2589,7 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
         e.weaken_maps(f, &mut maps)?;
     }
     let effect = if maps.is_empty() { effect } else { e.eff.as_str() };
-    let witnesses = e.witnesses.concat() + &maps.into_iter().map(|(_, m)| m).collect::<String>();
+    let witnesses = e.witnesses.concat() + &maps.into_iter().map(|(_, m)| m).collect::<String>() + &e.quoted.iter().map(|(x, k)| datum_map(x, *k)).collect::<String>();
     Ok(format!("{witnesses}(define* {name} (poly ({ws}) (subr {effect} ({}) {result_lib}))\n  (plambda ({ws}) (lambda ({names}) {body})))\n", lib_params.join(" ")))
 }
 

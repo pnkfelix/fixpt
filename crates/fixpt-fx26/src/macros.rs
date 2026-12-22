@@ -1316,8 +1316,9 @@ impl Macros {
                 (mine.0.clone(), mine.1, mine.2)
             } else {
                 let m = &self.defined[&h];
+                // An alias of a kernel's form: the form's constructors
+                // (`Lib::with_aliases`).
                 if m.kernel.is_some() {
-                    not.insert(name, "an alias of a kernel's form: not yet".to_string());
                     continue;
                 }
                 if m.procedural.is_some() {
@@ -3650,7 +3651,8 @@ impl Macros {
                                 (_, not) if !not.is_empty() => Err(format!("a constructor of the macro's own families, {}", not[0])),
                                 (ext, _) => {
                                     let literals = self.k.literals.iter().map(|n| interner.name(*n).to_string()).collect();
-                                    let lib = elaborate::Lib::new(&entries, &families, own, worlds::coercions(&families, own, interner), uses_not).with_inner(inner).with_literals(literals);
+                                    let aliases = self.defined.iter().filter_map(|(k, m)| m.kernel.map(|w| (interner.name(*k).to_string(), interner.name(w).to_string()))).collect();
+                                    let lib = elaborate::Lib::new(&entries, &families, own, worlds::coercions(&families, own, interner), uses_not).with_inner(inner).with_literals(literals).with_aliases(aliases);
                                     elaborate::clause(&lib, &is_macro, &s, &groups, "m-clause", *template, interner, &[]).map(|t| format!("{ext}{t}"))
                                 }
                             },

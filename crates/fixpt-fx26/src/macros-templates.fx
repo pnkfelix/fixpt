@@ -20,6 +20,7 @@
         s-export s-nil s-literal s-mark s-union s-bvar s-dvar s-mu s-many s-typed bind-rib bind-cage
         ring-rib unfold-mu scope-sigs kernel-tables read-kernel kernel proper-items
         (type fails sty stys named bind entries rings))
+(define leaf-named (with (with types-module syntax-module) leaf-named))
 (define nodes-module (with align-module nodes-module))
 (import nodes-module earlier-saved earlier-begin! earlier-restore! sorted-strings binds-nothing?
         (type strings))
@@ -578,13 +579,17 @@
           ((char-numeric? (string-ref h i))
            (digits-of h (+ i 1) (+ (* n 10) (- (char->integer (string-ref h i)) 48))))
           (else -1))))
+;; Whether a part of type `t` is a datum to the library: a label, a kind, data, or a literal of
+;; any kind (`CLAUDE_CHOICES.md` 292), whose kind is the walk's to check, not binding shape.
+(define datum-type? (->* (string) bool)
+  (lambda (t)
+    (or (string=? t "label") (string=? t "kind") (string=? t "datum") (>= (leaf-named t) 0))))
 ;; Type `t` of a translation, `fs` its `shapeK`s, as the library writes it; "" and why (`why`, a
 ;; list of one) if not.
 (define lib-type (->* (string families) (tupleof string strings))
   (lambda (t fs)
     (if (not (char=? (string-ref t 0) #\())
-        (cond ((or (string=? t "label") (string=? t "kind") (string=? t "datum"))
-               (tuple "datum" nil))
+        (cond ((datum-type? t) (tuple "datum" nil))
               ((string=? t "unit") (tuple "unit" nil))
               (else (tuple "" (list (string-append "a part of type `" t "`: not yet")))))
         (let* ((ws (words-of (inner t))) (h (car ws)) (args (spaced (cdr ws))) (k (shape-number h)))

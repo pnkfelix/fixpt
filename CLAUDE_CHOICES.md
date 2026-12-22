@@ -1952,3 +1952,31 @@ Decided without asking:
     the checker proves of the expansion. A description naming an own
     description binder before the elaborator has reached its binder is
     "not yet" rather than read as free, as an own value binder's is.
+
+292. **Kernel parts the library lacked: literal parts as data, own
+    binders in a description around its parts, aliases as their forms**
+    (the user's "Start step 4", 2026-12-22, `TODO.md` §364's step 4).
+    A part of a literal kind (`symbol`, `integer`, `string`, `char`,
+    `boolean`, `real`, `keyword`, `utf8`, `bytevector`) is a `datum` to
+    the library, as `label`, `kind` and `data` already were, not the
+    value type of the kind's name: a use's integer may be a bignum, which
+    no `int` is, and which kind a literal is is the walk's check, not
+    binding shape (the research note's sorting of 2026-12-21). A family of
+    data alone (literals, `()`, trailmarks, labels, pairs and choices of
+    them) placed where a datum is wanted, as under `quote`, is made its
+    datum by a map written beside the clause when used, `m-famK-datum`,
+    which unseals it, the trust a family's cast already takes; it is no
+    wider: an expression or a binder part where a datum is wanted stays
+    refused (`with`'s label is `data` too, and Herman refuses an
+    expression there). A description the template writes that binds or
+    names values around a part (`poly`, `moduleof`, a procedure type's
+    `(x : T)`, …) is elaborated as one without binders is when every part
+    it mentions is a description part: what it binds is then the
+    template's own, fresh, which no part can name, and its parts are
+    moved as any description part is; a use's binder, a family's value, a
+    list by ellipsis or an own description binder in one stays not yet,
+    the design for a use's binder bound in a description being the
+    user's to discuss. An alias of a kernel's form, `(define-syntax
+    also-if if)`, is the form's constructors in the library
+    (`Lib::with_aliases`, `use-aliases`), as the expander makes a use of
+    it the form's.

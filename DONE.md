@@ -4638,3 +4638,29 @@ corpora's are copies of Fixpt's tests); no disagreement new, none lost.
 `docs/research/macros-one-checker.md`, "Own description and place
 binders"; test `own_description_binders_elaborated_check_and_run`
 (`macros_both.rs`).
+
+## 2026-12-22: one checker for macros, kernel parts the library lacked (§364, item 4's list, 4)
+
+Both front ends. A part of a literal kind (`symbol`, `integer`,
+`string`, `char`, `boolean`, `real`, `keyword`, `utf8`, `bytevector`) is
+a datum to the library, as a label is (`worlds::datum_type`,
+`datum-type?`), not the value type of its kind's name, which a bignum
+literal is not; its kind stays the walk's to check. A family of data
+alone (literals, `()`, trailmarks, pairs and choices of them) placed where
+a datum is wanted is made its datum by a map written beside the clause
+when used (`m-famK-datum`, `Elab::quoted`, `el-quoted`), which unseals it
+as a family's cast does; an expression or binder part there stays
+refused. A description the template writes that binds or names values
+around a part (`poly`, `moduleof`, a procedure type's `(x : T)`) is
+elaborated as one without binders is when every part it mentions is a
+description part (`only_desc_parts`, `only-desc-parts?`): what it binds
+is the template's own, fresh. An alias of a kernel's form is the form's
+constructors (`Lib::with_aliases`, `use-aliases`). CLAUDE_CHOICES.md
+292. Agree now: 12 more in `programs/macros`, 16 in the Kayak snapshot
+(`b88c3c8e26`), 18 in Heist (`737ddc08c0`): `leaf-kinds`' five,
+`narrow-covered`, `alias-kernel-form`'s `pick`, `counter-sig`,
+`import-with-syntax`'s `swapped`, `kept` and `ident`, Heist's `vq`, and
+four programs both refuse (`leaf-as-expr`, `leaf-trailmark`,
+`leaf-wrong-kind`, `narrow-uncovered`); no disagreement new, none lost.
+`docs/research/macros-one-checker.md`, "Kernel parts the library
+lacked"; test `kernel_parts_elaborated_check_and_run` (`macros_both.rs`).

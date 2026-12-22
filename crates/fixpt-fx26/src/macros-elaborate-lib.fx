@@ -19,17 +19,18 @@
 (import reader-types vec (type syn))
 (import parser-module syn-symbol? syn-symbol len (type syns-a))
 (import types-module split syn-nil? s-pair s-import s-export s-nil s-literal s-mark s-bvar s-dvar
-        s-label literal-word-syn? show-syn (type sty))
+        s-label literal-word-syn? show-syn s-data s-leaf s-kind s-var s-mu s-many s-union
+        (type sty))
 (import worlds-module (type families said-params))
 (import templates-module kernel-entries fam-name words-of inner head-of lib-subs mac-word?
-        (type entry))
+        kernel-families (type entry))
 (import terms-module world-found unify! ty-of bound-to fresh! sort-ty? str-in? t-var t-app
         t-own-loop t-use-loop t-moved unify-all! var? el-loop-names el-loops-at el-pending
         (type ty strs term terms loop-at))
 (import inner-module last-param not-in params-why no! last-syn el-groups el-params el-ok? names-in
         only-in member-car same-names ty-count entry-count length own-at-world dref el-not-yet
         evidence binder-lifted el-lifted past-use? reaches? scope-of sub-pair? weakened within-rib?
-        (type scope scopes))
+        param-of group-var? el-own-dnames typed (type scope scopes))
 
 ;;; ------------------------------------------------------------ the library, indexed
 
@@ -169,6 +170,9 @@
   (lambda (h ws)
     (cond ((null? ws) "not yet") ((string=? h (extract (car ws) 1)) (extract (car ws) 2))
           (else (use-why h (cdr ws))))))
+(define named-in? (->* (string (listof (tupleof string string) acyclic)) bool)
+  (lambda (h ws)
+    (and (not (null? ws)) (or (string=? h (extract (car ws) 1)) (named-in? h (cdr ws))))))
 (define of-sort (->* ((listof entry acyclic) string) (listof entry acyclic))
   (lambda (es sort)
     (cond ((null? es) nil)
@@ -585,6 +589,11 @@
                          (t-var n)))
                  ((null? (extract r 2)) (t-var n))
                  (else (car (extract r 2))))))
+        ;; A family's value of data alone (literals, `()`, pairs of them) where a datum is wanted:
+        ;; its datum, by its map, as a literal part is one.
+        ((and (= (extract t 1) 1) (= (extract want 1) 2)
+              (data-family? (extract t 2) (get kernel-families)))
+         (quoted-part n (fam-name (extract t 2)) ws))
         ((or (and (= (extract t 1) 0) (= (extract want 1) 0))
              (and (= (extract t 1) 1) (= (extract want 1) 1)))
          (begin
@@ -600,6 +609,57 @@
                #u)
            (unify-all! ws vs) (t-var n)))
         (else (t-var n))))))
+;; The families of data alone whose values are placed where a datum is wanted, each made its datum
+;; by its map (`elaborate.rs`'s `quoted`): the library's name, and how many worlds it takes, in the
+;; order met.
+(define el-quoted (ref (listof (tupleof string int) acyclic) rs) (new nil))
+(define quoted-part (->* (string string strs) term)
+  (lambda (n x ws)
+    (begin
+      (if (quoted-in? x (get el-quoted))
+          #u
+          (set el-quoted (append (get el-quoted) (list (tuple x (length ws))))))
+      (t-app (string-append x "-datum") ws (list (t-var n))))))
+(define quoted-in? (->* (string (listof (tupleof string int) acyclic)) bool)
+  (lambda (x qs)
+    (and (not (null? qs)) (or (string=? x (extract (car qs) 1)) (quoted-in? x (cdr qs))))))
+;; The maps written beside the clause: each family's a value under own binders needs, and each
+;; part's a datum is made of.
+(define maps-beside (->* () string)
+  (lambda ()
+    (string-append (maps-text (all-maps (get el-weakens) nil)) (datum-maps (get el-quoted)))))
+;; Each family's map to its datum, `m-famK-datum` (`elaborate.rs`'s `datum_map`), of data alone:
+;; what the expansion is made of, unsealed, as a family's cast is; a datum, which binds and names
+;; nothing.
+(define datum-maps (->* ((listof (tupleof string int) acyclic)) string)
+  (lambda (qs)
+    (if (null? qs)
+        ""
+        (let* ((x (extract (car qs) 1)) (ws (q-worlds (extract (car qs) 2) nil))
+               (ty (spaced-words (typed ws))) (ws (spaced-words ws)))
+          (string-append "(define* " x "-datum (poly (" ty ") (subr pure ((" x " " ws ")) datum))\n"
+                         "  (plambda (" ty ") (lambda (%x) ((proj down-" x " " ws ") %x))))\n"
+                         (datum-maps (cdr qs)))))))
+;; Whether family `f` of `fs` is of data alone: literals, `()`, trailmarks, labels and data, and
+;; pairs and choices of them (`worlds.rs`'s `data_only`).
+(define data-family? (->* (string families) bool)
+  (lambda (f fs)
+    (and (not (null? fs))
+         (if (string=? f (extract (car fs) 1)) (data-only? (extract (car fs) 2))
+             (data-family? f (cdr fs))))))
+(define data-only? (->* (sty) bool)
+  (lambda (t)
+    (tagcase t
+      (s-data () #t) (s-nil () #t) (s-leaf (c) #t) (s-literal (x) #t) (s-mark (x k) #t)
+      (s-label () #t) (s-kind () #t) (s-var (j) #t)
+      (s-pair (a d) (and (data-only? a) (data-only? d)))
+      (s-mu (b r p) (data-only? b)) (s-many (b) (data-only? b)) (s-union (ms) (all-data-only? ms))
+      (else y #f))))
+(define all-data-only? (->* ((listof sty acyclic)) bool)
+  (lambda (ms) (or (null? ms) (and (data-only? (car ms)) (all-data-only? (cdr ms))))))
+(define q-worlds (->* (int strs) strs)
+  (lambda (k out)
+    (if (= k 0) out (q-worlds (- k 1) (cons (string-append "q" (int->string (- k 1))) out)))))
 ;; Each family's map a value placed under own binders needs (`weaken-maps`), and their text.
 (define all-maps (->* (strs pairs) pairs)
   (lambda (fs out) (if (null? fs) out (all-maps (cdr fs) (extract (weaken-maps (car fs) out) 2)))))
@@ -812,3 +872,14 @@
 (define scope-replaced (->* (scopes int scope) scopes)
   (lambda (gs k g)
     (if (= k 0) (cons g (cdr gs)) (cons (car gs) (scope-replaced (cdr gs) (- k 1) g)))))
+;; Whether every part `s` mentions is a description part: no binder of the use's, nor a family's
+;; value, a list by ellipsis or a datum, nor a template's own description binder, which a form
+;; there might bind again (`elaborate.rs`'s `only_desc_parts`).
+(define only-desc-parts? (->* (syn) bool)
+  (lambda (s)
+    (if (syn-symbol? s)
+        (let* ((n (symbol->string (syn-symbol s))) (p (param-of n (get el-params))))
+          (and (not (str-in? n (get el-own-dnames))) (not (group-var? n (get el-groups)))
+               (or (null? p) (sort-ty? (car p) "desc"))))
+        (let ((p (split s)))
+          (or (null? p) (and (only-desc-parts? (car p)) (only-desc-parts? (car (cdr p)))))))))

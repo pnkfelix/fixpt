@@ -9,6 +9,8 @@
 (define macros-module (with templates-module macros-module))
 (define files-module (with macros-module files-module))
 (import files-module aliased?)
+(define words-module (with files-module words-module))
+(import words-module alias-word)
 (define align-module (with files-module align-module))
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))
@@ -18,7 +20,7 @@
 (import types-module split s-pair s-import s-export s-union s-bvar s-mu s-many s-typed bind-rib
         bind-cage ring-rib show-syn syntax-sig-of (type sty stys bind entries rings))
 (define nodes-module (with align-module nodes-module))
-(import nodes-module sorted-strings syntax-sig-read (type strings))
+(import nodes-module sorted-strings syntax-sig-read (type strings macro))
 (define worlds-module (with align-module worlds-module))
 (import worlds-module words-out (type families said-params))
 (import align-module defined macro-of)
@@ -37,16 +39,18 @@
   (lambda (o)
     (begin (set kernel-families (extract o 1)) (set kernel-entries (extract o 2))
            (set own-texts (extract o 3)) (set lib-not (extract o 4)) (set lib-subs (extract o 5))
-           (set uses-not nil))))
+           (set uses-not nil) (set use-aliases nil))))
 
 ;; The constructors of the macros template `t` uses (`macros.rs`'s `use_entries`): each macro
 ;; named at the head of a list in it, its signature translated as a kernel form's is, entries of
 ;; kind 3 (`u-m`, `u-m/i` a choice's members), the families their parts are of added; and why each
 ;; other cannot be, by name (`uses-not`).
 (define uses-not (ref text-pairs rs) (new nil))
+;; The aliases of kernel's forms it uses, `(define-syntax also-if if)`: each its form's word.
+(define use-aliases (ref text-pairs rs) (new nil))
 (define uses-added! (->* (syn) unit)
   (lambda (t)
-    (begin (set uses-not nil) (set use-binders nil)
+    (begin (set uses-not nil) (set use-aliases nil) (set use-binders nil)
            (uses-each! (sorted-strings (macro-heads t nil) nil)))))
 (define macro-heads (->* (syn strings) strings)
   (lambda (s out)
@@ -69,9 +73,17 @@
   (lambda (ns) (if (null? ns) #u (begin (use-added! (car ns)) (uses-each! (cdr ns))))))
 (define use-added! (->* (string) unit)
   (lambda (n)
-    (let* ((m (car (macro-of (string->symbol n) (get defined)))) (sig (extract m 1))
-           (why (cond ((aliased? m) "an alias of a kernel's form: not yet")
-                      ;; Procedural, its signature a contract or none: no clauses.
+    (let ((m (car (macro-of (string->symbol n) (get defined)))))
+      ;; An alias of a kernel's form: the form's constructors (`Lib::with_aliases`).
+      (if (aliased? m)
+          (set use-aliases
+               (cons (tuple n (alias-word (extract m 3) (if (null? (extract m 2)) 0 1)))
+                     (get use-aliases)))
+          (use-made! n m)))))
+(define use-made! (->* (string macro) unit)
+  (lambda (n m)
+    (let* ((sig (extract m 1))
+           (why (cond ;; Procedural, its signature a contract or none: no clauses.
                       ((or (= (extract m 4) 3) (null? (extract m 2))) "a procedural macro: not yet")
                       ((not (null? (extract m 3))) "a macro of a `poly` signature: not yet")
                       ;; Its uses define a macro (step 2g): of a signature, where its own parts

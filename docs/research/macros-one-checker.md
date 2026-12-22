@@ -1328,3 +1328,44 @@ one back over a use's description binder, which `m-in` has no step for
 Test: `own_description_binders_elaborated_check_and_run` (`macros_both.rs`:
 `plambda`, `letrena`, `define-type` check with both checkers and run; a
 region named past its `letregion` refused by both).
+
+## Kernel parts the library lacked (2026-12-22)
+
+The user's "Start step 4", 2026-12-22, `TODO.md` §364's step 4
+(CLAUDE_CHOICES.md 292).
+
+- **Literal parts are data.** A part of a literal kind is a `datum` to
+  the library, as `label`, `kind` and `data` were. Not the kind's value
+  type: a use's integer may be a bignum, and the kind is the walk's to
+  check, not binding shape. Placed as an expression, it is refused by
+  FX-26's checker, as Herman refuses it (`leaf-as-expr`).
+- **A family of data alone, under `quote`.** A family whose syntax type
+  has only literals, `()`, trailmarks, labels, data, and pairs and
+  choices of them is made its datum by `m-famK-datum`, written beside
+  the clause when used, as the weakening maps are. It unseals what the
+  expansion is made of, the trust a family's cast takes, and gives a
+  datum, which binds and names nothing. Wider would be wrong: `with`'s
+  label is `data` too, and an expression there is refused.
+- **Own binders in a description around its parts.** `(poly ((a type))
+  (subr pure (a t) t))` with `t` a use's description: what the
+  description binds is the template's own, fresh, so no part can name
+  it, and the parts are moved as any description part is. Elaborated so
+  when every part mentioned is a description part; a use's binder, a
+  family's value, a list by ellipsis or a template's own description
+  binder there is not yet.
+- **An alias of a kernel's form** (`(define-syntax also-if if)`) is the
+  form's constructors in the library, as the expander makes its use the
+  form's.
+
+| | agree | not elaborated | disagree |
+|---|---|---|---|
+| `programs/macros` | 276 | 44 | 12 |
+| Kayak snapshot (`b88c3c8e26`) | 299 | 47 | 16 |
+| Heist (`737ddc08c0`) | 540 | 82 | 17 |
+
+Left: a use's binder bound in a description the template writes
+(`box-sig`, `define-sum`, `define-capped`, `define-poly`). The kernel's
+signatures say nothing of descriptions' forms; elaborating these needs
+them, each form's scope rule, which is a design. `define` and `typecase`
+in a template have no signature and are refused by the walk. Test:
+`kernel_parts_elaborated_check_and_run` (`macros_both.rs`).

@@ -27,18 +27,18 @@
 (import templates-module kernel-library kernel-entries lib-texts fam-name words-of inner
         shape-number lib-type head-of nth-family count-families lib-subs (type entry))
 (define own-module (with terms-module own-module))
-(import own-module own-library own-saved own-restored! uses-not macro-binders mac-typed)
+(import own-module own-library own-saved own-restored! uses-not use-aliases macro-binders mac-typed)
 (import templates-module mac-word? mref-word?)
 (define kernel-worlds (with templates-module kernel-worlds))
 (import lib-module use-under-own? own-world? own-pre-unified! binder-part-of use-no! scope-replaced
         own-mac-ref desc-moved own-ref own-dref param all-maps maps-text fam-weakened weaken-maps
-        el-weakens candidates ctor members-ending recursive?
-        arm-types firsts seconds rest-unified!
+        el-weakens candidates ctor members-ending recursive? arm-types firsts seconds rest-unified!
         found-each ends-at fits first-why families-why last-ty fresh-each instanced-each use-why
         of-sort instanced instance loop-no! names-unrepeated loop-named all-same? refs-var?
         loop-at-named? loop-at-armed loop-at-owned hole-fit binder-part positions-of ends-where
         nth-world ends-of first-with end-known? each-unified! at-each ended-each holes-unified!
-        refs-family own-loops-made terms-count take-apart dotted-tail? (type pairs taken))
+        refs-family own-loops-made terms-count take-apart dotted-tail? only-desc-parts? named-in?
+        el-quoted maps-beside (type pairs taken))
 ;; What the front end's entry `elaborator-said` gives (`conductor.fx`): of `text` "library", the
 ;; library and each constructor it cannot write yet; "refused", the clauses of each definition
 ;; Herman's checker refused, elaborated, as `each-said!` says them, for shadow mode (`syn.rs`'s
@@ -235,7 +235,8 @@
                             "not yet")))))
 ;; A description `s` the template writes, of world `w`, with parts or an ellipsis (step 2e): a
 ;; member of the library's family of lists of descriptions, made one (`elaborate.rs`'s
-;; `desc_parts`). A form that binds, or names values, around a part is not yet.
+;; `desc_parts`). A form that binds, or names values, around a part binds the template's own
+;; names alone there, where every part it mentions is a description part; else not yet.
 (define desc-parts (->* (syn string) term)
   (lambda (s w)
     (begin
@@ -249,11 +250,12 @@
                  (list (symbol->string (syn-symbol (car items))))
                  nil)))
       (cond
-        ((and (not (null? h)) (str-in? (car h) desc-binds))
+        ((and (not (null? h)) (str-in? (car h) desc-binds) (not (only-desc-parts? s)))
          (no! (string-append "`" (car h) "`, a description that binds or names values, around a "
-                             "part: not yet")))
-        ((str-in? ":" (item-names items))
-         (no! "a procedure type's parameter named, `(x : T)`, around a part: not yet"))
+                             "part not a description: not yet")))
+        ((and (str-in? ":" (item-names items)) (not (only-desc-parts? s)))
+         (no! (string-append "a procedure type's parameter named, `(x : T)`, around a part not a "
+                             "description: not yet")))
         (else (desc-made s items w h))))))
 (define desc-made (->* (syn syns-a string strs) term)
   (lambda (s items w h)
@@ -462,9 +464,15 @@
 ;; (`Lib::uses_of`), or why not.
 (define use-applied (->* (string string syn ty) term)
   (lambda (h sort s want)
-    (let ((all (candidates 3 h)))
+    (let* ((w (use-why h (get use-aliases)))
+           (aliased (named-in? h (get use-aliases)))
+           (all (if aliased (append (candidates 0 w) (candidates 1 w)) (candidates 3 h))))
       (if (null? all)
-          (no! (string-append "a use of a macro, `" h "`: " (use-why h (get uses-not))))
+          (no! (string-append "a use of a macro, `" h "`: "
+                              (if aliased
+                                  (string-append "an alias of a form the kernel has no signature "
+                                                 "for, `" w "`: not yet")
+                                  (use-why h (get uses-not)))))
           (let ((is (of-sort all sort)))
             (if (null? is)
                 (no! (string-append "a use of a macro, `" h "`, where it makes no " sort))
@@ -944,9 +952,9 @@
         (set el-own-names names) (set el-own nil) (set el-finding (null? names))
         (set el-lifted nil) (set el-rib-of nil)
         (set el-loops-at nil) (set el-looped nil) (set el-pending nil) (set el-weakens nil)
+        (set el-quoted nil) (set el-groups nil) (set el-loops 0) (set el-depth 0) (set el-defined 0)
         (if (null? names) (begin (set el-loop-names nil) (set el-own-dnames nil)) #u)
-        (set el-groups nil) (set el-loops 0) (set el-depth 0) (set el-defined 0) (set el-todo nil)
-        (set el-affine (extract p 12)) (set el-in-many 0)
+        (set el-todo nil) (set el-affine (extract p 12)) (set el-in-many 0)
         (let* ((params (clause-params (mac-typed ps (macro-binders (extract p 10) (extract p 11)))
                                       fs (extract p 8)))
                (u (set el-params (ungrouped params (extract p 9))))
@@ -980,7 +988,7 @@
                  (ws (spaced (typed all))))
             (if (own-in-types? (cons result (tys-of params)))
                 "not elaborated: a template's own binder in what its uses define: not yet"
-                (string-append (maps-text (all-maps (get el-weakens) nil))
+                (string-append (maps-beside)
                                "(define* " (get el-clause) " (poly (" ws ") (subr "
                                (cond ((> (get el-loops) 0) (get el-eff))
                                      ((not (null? (get el-weakens))) (get el-eff))

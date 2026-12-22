@@ -12,7 +12,8 @@
 (define align-module (with files-module align-module))
 (define worlds-module (with align-module worlds-module))
 (import worlds-module spaced (type families))
-(import templates-module fam-name words-of inner shape-number nth-family count-families mac-sort?)
+(import templates-module fam-name words-of inner shape-number nth-family count-families mac-sort?
+        datum-type?)
 (define-type strs (listof string acyclic))
 ;; The clause's result's type, which `m-fresh` makes; and the effect of a clause with loops.
 (define el-result-lib (ref string rs) (new ""))
@@ -73,7 +74,7 @@
 (define ty-of (->* (string families) ty)
   (lambda (t fs)
     (if (not (char=? (string-ref t 0) #\())
-        (if (or (string=? t "label") (string=? t "kind") (string=? t "datum"))
+        (if (datum-type? t)
             (tuple 2 "" nil)
             (tuple 3 t nil))
         (let* ((ws (words-of (inner t))) (h (car ws)) (k (shape-number h)))

@@ -12457,11 +12457,21 @@ about a dozen pieces of work for what is not elaborated (`DONE.md`,
    (said "not yet", not read as free), and a step back over a use's
    description binder in the walk to it (`m-in` has none: the checker is
    left to judge it, as it refuses or accepts); none met.
-4. **Kernel parts the library lacks** (about 10): parts of a literal
-   type (symbol, integer, string, bytevector) and a macro's families over
-   them (`leaf-kinds`, `match-quasi`, `narrow-covered`); `moduleof` or a
-   named procedure-type parameter around a part; an alias of a kernel
-   form. Mostly signatures, as `with`'s was (`template-forms`).
+4. **Kernel parts the library lacks**: literal parts, families of data,
+   own binders in a description around its parts and aliases of kernel
+   forms done (`DONE.md`, 2026-12-22). Left: **a use's binder bound in a
+   description the template writes** (`box-sig`'s `(abs name type)`,
+   `define-sum`'s and `define-capped`'s `(a : int)`, `define-poly`'s
+   `poly`, which Herman refuses): the kernel has no signatures for
+   descriptions' forms, so this wants them, each form's scope rule (a
+   `poly`'s binders over its body, `moduleof`'s `abs` over the items after
+   it, a procedure type's parameters over those after and its
+   specification): a design, discussed first. `define` and `typecase` in
+   a template (no signature; the walk refuses both) stay not elaborated.
+   A family of three worlds passed whole under an own binder (item 2) is
+   now what stops `match` (Heist's `kit/match.fx` and its copies) and
+   `vmatch`. Not met: a part not data where a datum is wanted (an
+   expression or binder under `quote`, which Herman accepts).
 5. **A use of a procedural macro in a template** (13, in Kayak's and
    Heist's files alone). Not looked into yet.
 6. **A macro a template defines without a signature** (4, the

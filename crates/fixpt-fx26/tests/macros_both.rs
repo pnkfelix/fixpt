@@ -402,6 +402,46 @@ fn own_description_binders_elaborated_check_and_run() {
     }
 }
 
+/// Kernel parts the library lacked (step 4): a literal part a datum,
+/// placed under `quote`; a family of data alone there, made its datum by
+/// its map (`m-own0-datum`); a description binding the template's own
+/// name around a part; an alias of a kernel's form, the form's. Each checks
+/// with both checkers and runs to what the transcriber makes; a literal
+/// part placed as an expression is refused by both.
+#[test]
+fn kernel_parts_elaborated_check_and_run() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let cases = [
+        ("lits", "", "(macro (_ symbol integer) expr)", "((_ s i) (list 's 'i))", "(subr pure (datum datum)", "'a '3", "m-code unit", "unit", "(%app list (quote a) (quote 3))"),
+        ("pairs", "", "(macro (_ (oneof symbol (symbol . symbol))) expr)", "((_ p) 'p)", "(define* m-own0-datum", "((proj up-m-own0 unit) '(a . b))", "m-code unit", "unit", "(quote (a . b))"),
+        ("ident", "", "(macro (_ desc) desc)", "((_ t) (poly ((a type)) (subr pure (a t) t)))", "(subr pure ((m-desc w0)) (m-desc w0))", "((proj up-m-desc unit) 'int)", "m-desc unit", "unit", "(poly ((a type)) (subr pure (a int) int))"),
+        ("pick", "(define-syntax also-if if)\n", "(macro (_ expr expr) expr)", "((_ a b) (also-if a b 0))", "(proj k-if ", "((proj up-m-code unit) '#t) ((proj up-m-code unit) '1)", "m-code unit", "unit", "(if #t 1 0)"),
+        ("one", "", "(macro (_ symbol) expr)", "((_ s) s)", "(subr pure (datum) (m-code w0))", "", "", "", ""),
+    ];
+    for (name, before, sig, clause, has, args, result, ws, out) in cases {
+        let text = format!("{before}(define-syntax {name} {sig}\n  (syntax-rules {clause}))");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        let good = said.into_iter().find_map(|x| x.strip_prefix(&format!("elaborated: `{name}`: ")).map(str::to_string)).expect("said");
+        assert!(good.contains(has), "{name}: {good}");
+        let program = format!("{lib}{good}");
+        match (name, compare::both_checkers(&mut s, &program)) {
+            ("one", Ok((Err(_), Err(_)))) => continue,
+            ("one", other) => panic!("one: not refused by both: {other:?}\n{good}"),
+            (_, Ok((Ok(_), Ok(_)))) => {}
+            (_, other) => panic!("{name}: does not check: {other:?}\n{good}"),
+        }
+        let used = format!("{program}(define made datum ((proj down-{result}) ((proj m-clause {ws}) {args})))\nmade\n");
+        let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
+    }
+}
+
 /// A macro's own families (step 2b): a family the kernel has not, keyed by
 /// its graph, is written after the library, its constructors, cast and
 /// eliminator, and a coercion to each family that includes it. `fun`'s
