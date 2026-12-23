@@ -21,7 +21,7 @@
 (import types-module fail-at split show-syn kind-of proper-items
         s-expr s-bvar s-id s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu
         s-many s-union s-typed s-lambda s-defn s-dvar s-kind bind-rib bind-cage ring-rib ring-at
-        bind-direct bind-earlier atm-var atm-rib-of atm-lit
+        bind-direct atm-var atm-rib-of atm-lit
         (type fails addr entries ring rings bind sty stys atm atms))
 (import align-module defined lv-rib lv-cage lv-earlier lv-shape (type macro macro-env levels))
 (import infer-module shape-of path-of region leaf? union? boundary-of var-of var-part regions

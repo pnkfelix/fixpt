@@ -610,8 +610,8 @@ fn a_template_with_elaborated_checks_and_runs() {
 /// over the group. `as-tuple`'s `(tupleof t ...)` checks with both
 /// checkers and runs to what the transcriber makes. `define-data` places
 /// its fields' descriptions under the use's own binder of a type, as
-/// Herman places a description part whatever its scope: moved
-/// (`m-desc-moved`), a label written where a `sumof`'s item has it.
+/// Herman places a description part whatever its scope: its `sumof` by
+/// that form's constructor, of a world of its own, moved (`m-desc-moved`).
 #[test]
 fn a_description_with_parts_elaborated_checks_and_runs() {
     use fixpt_runtime::syscall::worlds_collect;
@@ -640,7 +640,7 @@ fn a_description_with_parts_elaborated_checks_and_runs() {
     let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit) ((proj up-m-code unit) '(tuple 1 #t)) ((proj up-{fam} unit) '(int bool))))\n");
     assert_eq!(s.run_program(&used).expect("runs"), Ok("(the (tupleof int bool) (tuple 1 #t))".to_string()));
     let data = elaborated(&mut s, "define-data.fx", "define-data");
-    assert!(data.contains("(proj m-desc-moved w0 w1)") && data.contains("((proj m-free-desc w0) t)"), "{data}");
+    assert!(data.contains("(proj m-desc-moved w0 w1)") && data.contains("((proj k-sumof w0)"), "{data}");
     let program = format!("{lib}{data}");
     match compare::both_checkers(&mut s, &program) {
         Ok((Ok(_), Ok(_))) => {}

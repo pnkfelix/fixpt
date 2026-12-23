@@ -43,9 +43,8 @@
 (define-type atms (listof atm acyclic))
 ;; What an annotation binds (Herman's `β`): a rib, or a ribcage; or a rib of
 ;; what it binds, as found, the binders a template's description writes
-;; (`macros.rs`'s `Bind::Direct`), or what the repetitions before a repeated
-;; part bound (`Bind::Earlier`).
-(define-datatype bind (bind-rib entries) (bind-cage rings) (bind-direct atms) (bind-earlier atms)
+;; (`macros.rs`'s `Bind::Direct`).
+(define-datatype bind (bind-rib entries) (bind-cage rings) (bind-direct atms)
   ;; What the module at an address gives, `(shape A)`: what `with` and
   ;; `include` bind, in a program's walk (`scope-forms`).
   (bind-shape addr))
@@ -68,6 +67,8 @@
   (s-defn)
   ;; A description's binder; a binder's kind, which names nothing.
   (s-dvar) (s-kind)
+  ;; A specification's proposition, the kernel's descriptions' alone (`STy::Spec`).
+  (s-spec)
   ;; A module's item, as a program's walk takes one (`scope-forms`): a
   ;; definition, a string (a comment), or an expression run as the module
   ;; is made.
@@ -81,8 +82,7 @@
 ;; 0 raises one `k` or more out by `d`; 1 replaces `k`'s by `x` and lowers
 ;; those further out, as its `mu` is gone; 2 closes one `k` or more out, by
 ;; `env`'s `mu`s (closed, the innermost first); 3 finds one that is `k`.
-(define vars-map (->* (sty int int int sty stys) stys)
-  (lambda (t k op d x env)
+(define vars-map (->* (sty int int int sty stys) stys) (lambda (t k op d x env)
     (tagcase t
       (s-var (j)
         (cond ((< j k) nil)
@@ -121,8 +121,7 @@
 ;; `t`, under the `mu` `k` around it, `x` for its variable, that `mu` gone.
 (define subst (->* (sty int sty) sty) (lambda (t k x) (or-same (vars-map t k 1 0 x nil) t)))
 ;; `mu` `t` unfolded once: its body, its variable `t` again.
-(define unfold-mu (->* (sty) sty)
-  (lambda (t) (tagcase t (s-mu (b r p) (subst b 0 t)) (else y t))))
+(define unfold-mu (->* (sty) sty) (lambda (t) (tagcase t (s-mu (b r p) (subst b 0 t)) (else y t))))
 ;; `t` closed by the `mu`s `env` around it, closed, the innermost first.
 (define closed-by (->* (sty stys) sty) (lambda (t env) (or-same (vars-map t 0 2 0 t env) t)))
 ;; Whether `t` refers to a `mu` `k` or more out from it; to the one `k`.
@@ -130,8 +129,7 @@
 (define refers? (->* (sty int) bool) (lambda (t k) (not (null? (vars-map t k 3 0 t nil)))))
 ;; `t`, under one `mu` it does not refer to, without it, in a list of one;
 ;; none if it refers to it.
-(define lowered (->* (sty) stys)
-  (lambda (t) (if (refers? t 0) nil (list (subst t 0 (s-nil))))))
+(define lowered (->* (sty) stys) (lambda (t) (if (refers? t 0) nil (list (subst t 0 (s-nil))))))
 ;; The trailmarks defined (`macros.rs`'s `Mark`), the last first: each name's
 ;; number, 0 where a macro of the name hides one; else the standard ones,
 ;; `else` 1 and `=>` 2, which a file sees too. A syntax type is bound so
@@ -144,8 +142,7 @@
 (define syntax-types (ref typed-marks rs)
   (new (list (tuple 3 (s-union (list (s-leaf 0) (s-leaf 1) (s-leaf 2) (s-leaf 3) (s-leaf 4)
                                      (s-leaf 5) (s-leaf 6) (s-leaf 7) (s-leaf 8)))))))
-(define type-of-id (->* (int typed-marks) stys)
-  (lambda (k ts)
+(define type-of-id (->* (int typed-marks) stys) (lambda (k ts)
     (cond ((null? ts) nil)
           ((= k (extract (car ts) 1)) (list (extract (car ts) 2)))
           (else (type-of-id k (cdr ts))))))
@@ -156,8 +153,7 @@
 (define trail-in (->* (symbol marked typed-marks) int)
   (lambda (n ms ts) (let ((k (mark-in n ms))) (if (null? (type-of-id k ts)) k 0))))
 ;; What is said of a name a macro takes for a trailmark that is none.
-(define no-trailmark (->* (string) string)
-  (lambda (n)
+(define no-trailmark (->* (string) string) (lambda (n)
     (string-append "`" n "` names no trailmark here: `(define-syntax " n " (trailmark))`")))
 (define mark-in (->* (symbol marked) int)
   (lambda (n ms)
@@ -532,6 +528,9 @@
     (if (null? xs)
         nil
         (cons (read-sty fail (car xs) named scope) (read-each fail (cdr xs) named scope)))))
+;; Whether a `union` read is an ordered choice, its members not told apart: the kernel's
+;; `description-forms` alone, for the library (`Macros::ordered`).
+(define sty-ordered (ref bool rs) (new #f))
 (define read-sty-name (->* (fails syn named mu-scope) sty)
   (lambda (fail s named scope)
     (let ((n (syn-symbol s)))
@@ -547,6 +546,9 @@
                     ;; expression is typed.
                     ((desc) (s-type)) ((label) (s-label)) ((dvar) (s-dvar)) ((kind) (s-kind))
                     ((item) (s-item))
+                    ((spec) (if (get sty-ordered) (s-spec)
+                                (begin (fail-at fail "`spec` is the kernel's descriptions' own" s)
+                                       (s-nil))))
                     ((symbol keyword string utf8 bytevector char boolean integer real)
                      (s-leaf ((with syntax-module leaf-named) (symbol->string n))))
                     ((type)
@@ -834,7 +836,7 @@
       (s-expr () 0) (s-bvar () 1) (s-id () 2) (s-data () 3) (s-type () 4) (s-label () 5)
       (s-nil () 6) (s-literal (n) 7) (s-pair (a d) 8) (s-lambda () 10) (s-defn () 11)
       (s-dvar () 12) (s-kind () 13) (s-item () 14) (s-mark (n i) 15) (s-rules () 16)
-      (s-leaf (c) 17) (else y 9))))
+      (s-leaf (c) 17) (s-spec () 18) (else y 9))))
 ;; Whether `k` is a kind of no parts: one of what `(Expr | Id | Data | Type
 ;; | Label | Bvar | Dvar | Kind | Lambda | Defn)` names in `macros.rs`.
 (define simple-kind? (->* (int) bool) (lambda (k) (or (< k 6) (> k 9))))
@@ -884,9 +886,6 @@
 (define any-kind? (->* (int) bool)
   (lambda (k) (or (= k 0) (= k 3) (= k 4) (= k 11) (= k 13) (= k 14))))
 ;; Whether two of `ms` overlap.
-;; Whether a `union` read is an ordered choice, its members not told apart: the kernel's
-;; `description-forms` alone, for the library (`Macros::ordered`).
-(define sty-ordered (ref bool rs) (new #f))
 (define any-overlap? (->* (stys) bool)
   (lambda (ms)
     (and (not (get sty-ordered)) (not (null? ms))
@@ -920,7 +919,6 @@
       (bind-cage (rs) (tagcase q (bind-cage (ss) (rings=? rs ss)) (else y #f)))
       ;; Found, never written in a signature.
       (bind-direct (as) #f)
-      (bind-earlier (as) #f)
       (bind-shape (a) (tagcase q (bind-shape (b) (addr=? a b)) (else y #f))))))
 (define rings=? (->* (rings rings) bool)
   (lambda (rs ss)

@@ -259,6 +259,7 @@
                 (s-dvar () (binder-type n (if (place-in? n (get w-places)) "pbinder" "dbinder")
                                         depth w))
                 (s-expr () (string-append "(code " here ")"))
+                (s-spec () (string-append "(code " here ")"))
                 (s-lambda () (string-append "(lambda-code " here ")"))
                 (s-id () (string-append "(ident " here ")"))
                 (s-type () (string-append "(desc " here ")"))

@@ -52,8 +52,10 @@
 //! as the program sees it; one the template writes is made fresh, as its
 //! other binders are, so that nothing outside it can name it.
 //!
-//! A description a template writes is aligned name by name (`Aligner::desc`):
-//! a name it binds made fresh, a pattern variable's what the use gave, the
+//! A description a template writes is aligned name by name (`Aligner::desc`),
+//! each form of descriptions with its signature in the kernel's
+//! `description-forms`, which the elaborator's library is made from too: a
+//! name it binds made fresh, a pattern variable's what the use gave, the
 //! words of descriptions as written, and any other name the top level's,
 //! `#%toplevel:name` (`typed-macros.md`, "Decided: a template's free
 //! description names, one qualified name each").
@@ -145,6 +147,11 @@ impl Leaf {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum STy {
     Expr,
+    /// A procedure type's specification's proposition or integer
+    /// (`description-forms` alone): its names values', a call's head the
+    /// top level's, the logic's words as they are (`Aligner::spec`); to the
+    /// elaborator's library, code.
+    Spec,
     /// An expression that is a lambda, where a form wants one (`letrec`'s
     /// bindings): as the checkers take one (`Checker::is_lambda`), a
     /// `lambda` or `rlambda`, in `plambda`s and `the`s.
@@ -225,12 +232,9 @@ impl Hole {
 pub(crate) enum Bind {
     Rib(Vec<(Addr, Delta)>),
     Cage(Vec<Ring>),
-    /// A rib of what it binds, as found: the binders a template's
-    /// description writes (`Aligner::desc`), no signature's.
+    /// A rib of what it binds, as found, no signature's: none, what a
+    /// description a template writes exports (`Aligner::fill_step`).
     Direct(Vec<Atom>),
-    /// What the repetitions before a repeated part bound, as found
-    /// (`Level::Earlier`): a repeated parameter's name in its own type.
-    Earlier(Vec<Atom>),
     /// The names of the module at an address, `(shape A)`: what `with` and
     /// `include` bind (`binding-shapes.md`), not known to a program's walk
     /// yet (`Level::Shape`).
@@ -914,8 +918,9 @@ struct Kernel {
     /// The forms a template writes otherwise than a program
     /// (`template-forms`), for the elaborator's library alone.
     template_forms: Vec<(String, Rc<STy>)>,
-    /// The forms of descriptions that bind or name values
-    /// (`description-forms`), for the elaborator's library alone.
+    /// The forms of descriptions (`description-forms`), by the binding
+    /// structure of their parts: Herman's walk's (`Aligner::desc`) and the
+    /// elaborator's library's.
     description_forms: Vec<(String, Rc<STy>)>,
     /// The standard environment's trailmarks (`STANDARD_MARKS`), which a
     /// file sees too.
@@ -924,6 +929,13 @@ struct Kernel {
     /// read by name, where a label may be too (`tagcase`'s arms), so that
     /// no use gives a label one (`literal_word`).
     literals: HashSet<Sym>,
+}
+
+impl Kernel {
+    /// The signature of the form of descriptions headed `h`, if it is one.
+    fn description_form(&self, h: &str) -> Option<Rc<STy>> {
+        self.description_forms.iter().find(|(n, _)| n == h).map(|(_, t)| t.clone())
+    }
 }
 
 /// The kernel's forms a template may use, with their binding structure
@@ -1133,6 +1145,10 @@ struct Aligner<'m> {
     /// of the clauses before it, which narrow a pattern variable's type
     /// (`Macros::covers_at`, `TODO.md` §319).
     earlier: Option<(&'m Rc<STy>, &'m [Syn])>,
+    /// Where a form of descriptions is aligned (`desc`): how a value's name
+    /// in it is written, the top level's in the description namespace's
+    /// way where the template does not bind it, or a `globals`' as it is.
+    desc_values: Option<Free>,
 }
 
 /// A program's form read by its scopes (`Aligner::program`): the lists read
@@ -1690,6 +1706,8 @@ impl Macros {
                         "dvar" => STy::Dvar,
                         "kind" => STy::Kind,
                         "item" => STy::Item,
+                        "spec" if self.ordered => STy::Spec,
+                        "spec" => return Err(bad("`spec`, a specification's proposition, is the kernel's descriptions' own")),
                         other => match Leaf::ALL.into_iter().find(|l| l.name() == other) {
                             Some(l) => STy::Leaf(l),
                             None => return Err(bad(&format!("`{other}` is none (`expr`, `bvar`, `id`, `data`, `desc`, `label`, `lambda`, `dvar`, `kind`, `item`, a literal's kind, `symbol`, `keyword`, `string`, `utf8`, `bytevector`, `char`, `boolean`, `integer` or `real`, or a `mu`'s variable)"))),
@@ -2025,6 +2043,16 @@ impl Macros {
         self.mark_of(given.unwrap_or(n))
     }
 
+    /// Whether `t`, which `s` fits, reads a word in it by name, `(literal
+    /// w)`, along the lists `s` is made of.
+    fn reads_word(&self, t: &Rc<STy>, s: &Syn) -> bool {
+        match &*self.unfold(t) {
+            STy::Pair(a, d) => s.split().is_some_and(|(x, y)| self.reads_word(a, &x) || self.reads_word(d, &y)),
+            STy::Literal(_) => true,
+            _ => false,
+        }
+    }
+
     /// `fits` in a use, a trailmark only a trailmark: a form's word or a
     /// macro's mark read by name before any name a binder may bind
     /// (`TODO.md` §341, 2).
@@ -2150,7 +2178,7 @@ impl Macros {
             Expr => (matches!(mode, Mode::Program | Mode::Template) || !shape.sym().is_some_and(|n| reserved(interner.name(n)) || kernel_path(interner.name(n)).is_some())) && shape != Shape::Nil,
             Lambda => shape == Shape::List && lambda_shaped(&syn(), interner),
             Defn => matches!(shape, Shape::List | Shape::Dotted),
-            Data | Type | Kind | Item | Rules => true,
+            Data | Type | Kind | Item | Rules | Spec => true,
             Import(..) | Export(..) | Mu(..) | Many(_) | Typed(..) | Var(_) => unreachable!("unfolded, closed"),
         }
     }
@@ -2179,7 +2207,7 @@ impl Macros {
             Pair(a, d) => depth == 0 || (self.fits_within(a, &x, mode, interner, pvars, depth - 1) && self.fits_rest(d, after, tail, span, mode, interner, pvars, depth - 1)),
             Nil | Leaf(_) | Literal(_) | Mark(..) | Bvar | Dvar | Id | Label => false,
             Lambda => lambda_shaped(&whole(), interner),
-            Expr | Defn | Data | Type | Kind | Item | Rules => true,
+            Expr | Defn | Data | Type | Kind | Item | Rules | Spec => true,
             Import(..) | Export(..) | Mu(..) | Many(_) | Typed(..) | Var(_) => unreachable!("unfolded, closed"),
         }
     }
@@ -3549,7 +3577,7 @@ impl Macros {
         // The pattern, aligned with the signature: each variable's type and
         // declared environment.
         let none = HashMap::default();
-        let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: Some((sig, earlier)) };
+        let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: Some((sig, earlier)), desc_values: None };
         let root = p.align(sig, pattern, None, Path::ROOT)?;
         // A `syntax-rules`' literals, each a name the signature has written
         // as it is, `(literal name)`, where the pattern has it; and no other.
@@ -3720,7 +3748,7 @@ impl Macros {
         let mut heads: HashMap<u64, Head> = HashMap::default();
         let mut decided: HashMap<u64, Head> = HashMap::default();
         let (t, root, found, seqs, read) = loop {
-            let mut t = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: scoped.then_some(&heads), pending: Vec::new(), apps: None, whole: false, earlier: None };
+            let mut t = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: scoped.then_some(&heads), pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
             let root = t.align(&made, template, None, Path::ROOT)?;
             let (mut found, mut seqs) = (Vec::new(), Vec::new());
             t.walk(root, &Env::default(), false, 0, &mut found, &mut seqs)?;
@@ -4024,7 +4052,7 @@ impl Macros {
                 && h.sym() == Some(name)
                 && !pvars.contains_key(&name)
             {
-                let mut a = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
+                let mut a = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
                 if a.align(sig, &operands, None, Path::ROOT).is_ok() {
                     checked_uses.insert(node.syn.at().start);
                 }
@@ -4702,7 +4730,7 @@ impl Macros {
         let trusted = self.withs.trusted.contains(&s.at());
         if !trusted || self.withs.recheck {
             let none = HashMap::default();
-            let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
+            let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
             let fault = if trusted { " (a use a template made, which its macro's definition found fits: a fault in the binding-shape check, not in the program)" } else { "" };
             u.align(&m.sig, &operands, None, Path::ROOT).map_err(|e| FxError::at(e.span, format!("a use of `{}`: {}{fault}", interner.name(name), e.message)))?;
         }
@@ -4783,7 +4811,7 @@ impl Macros {
         let refused = |why: &str| FxError::at(s.at(), format!("a use of `{shown}`: {why}"));
         let (head, operands) = split(s).expect("a list");
         let none = HashMap::default();
-        let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
+        let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
         u.align(sig, &operands, None, Path::ROOT).map_err(|e| FxError::at(e.span, format!("a use of `{shown}`: {}", e.message)))?;
         let made = fixpt_read::record_expansion(&shown, s.span(), None, false);
         self.expansion_begun(made, p.def_env.clone());
@@ -4904,7 +4932,7 @@ impl Macros {
     fn contract_renames(&self, sig: &Rc<STy>, operands: &Syn, interner: &mut Interner) -> R<(HashMap<u64, (HashMap<Sym, Sym>, Rc<STy>, Syn)>, HashMap<Sym, Sym>)> {
         let (pattern, parts) = self.contract_pattern(sig, operands, interner)?;
         let none = HashMap::default();
-        let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
+        let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
         let root = p.align(sig, &pattern, None, Path::ROOT)?;
         let mut found = Vec::new();
         p.walk(root, &Env::default(), false, 0, &mut found, &mut Vec::new())?;
@@ -4974,7 +5002,7 @@ impl Macros {
         let (pattern, parts) = self.contract_pattern(sig, operands, interner)?;
         let mut said: Vec<(Sym, Ns)> = Vec::new();
         {
-            let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
+            let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
             let root = p.align(sig, &pattern, None, Path::ROOT)?;
             p.walk(root, &Env::default(), false, 0, &mut Vec::new(), &mut Vec::new())?;
             if let Some((b, r)) = p.nodes[root].export.clone() {
@@ -5030,9 +5058,9 @@ impl Macros {
     /// `%part:k`, the part `parts[k]`.
     fn contract_pattern(&self, sig: &Rc<STy>, operands: &Syn, interner: &mut Interner) -> R<(Syn, Vec<Syn>)> {
         let none = HashMap::default();
-        let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
+        let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
         u.align(sig, operands, None, Path::ROOT)?;
-        let leaf = |t: &STy| matches!(t, STy::Expr | STy::Lambda | STy::Bvar | STy::Dvar | STy::Id | STy::Data | STy::Leaf(_) | STy::Type | STy::Label | STy::Kind | STy::Defn | STy::Item);
+        let leaf = |t: &STy| matches!(t, STy::Expr | STy::Spec | STy::Lambda | STy::Bvar | STy::Dvar | STy::Id | STy::Data | STy::Leaf(_) | STy::Type | STy::Label | STy::Kind | STy::Defn | STy::Item);
         let mut leaves: HashSet<u64> = HashSet::default();
         for n in &u.nodes {
             if n.hole.is_some() {
@@ -5526,6 +5554,20 @@ impl Aligner<'_> {
                         return Ok(Some((at, one, s_owned, root)));
                     }
                 }
+                // A template's where a `union` is (a procedure type's
+                // parameter, `(x : T)` or a description): as the first member
+                // its syntax type may be (`placed`), what that binds.
+                if self.mode == Mode::Template
+                    && let STy::Union(ms) = &*self.m.unfold(t)
+                    && let Some(m) = self.union_member(&self.pvars[&n].core, ms)
+                {
+                    // Its export the part's, if it has one already.
+                    let m = match &*m {
+                        STy::Export(b, _) if self.nodes[at].export.is_some() => b.clone(),
+                        _ => m,
+                    };
+                    return Ok(Some((at, m, s_owned, root)));
+                }
                 self.nodes[at].kids = Kids::PVar(n);
                 return Ok(None);
             }
@@ -5603,9 +5645,27 @@ impl Aligner<'_> {
                         fit = strict;
                     }
                 }
+                // Still more than one, which only shapes the kernel's
+                // descriptions' table does not tell apart may be (a
+                // parameter `(x : T)`, or a description): those that read a
+                // word the signature writes, `(literal :)`, if any.
+                if fit.len() > 1 {
+                    let worded: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| self.m.reads_word(m, s)).collect();
+                    if !worded.is_empty() {
+                        fit = worded;
+                    }
+                }
                 match &fit[..] {
                     [one] => {
-                        let one = (*one).clone();
+                        let mut one = (*one).clone();
+                        // A list's element that exports its own rib (`seq_of`):
+                        // what the member it is exports.
+                        if let STy::Export(b, bind) = &*one
+                            && matches!(&self.nodes[at].export, Some((Bind::Rib(es), _)) if matches!(&es[..], [(here, Delta::Rib)] if here.is_empty()))
+                        {
+                            self.nodes[at].export = Some((bind.clone(), at));
+                            one = b.clone();
+                        }
                         Ok(Some((at, one, s_owned, at)))
                     }
                     [] => Err(fail(format!("`{}` is of none of the shapes this part may have", self.show(s)))),
@@ -5710,7 +5770,7 @@ impl Aligner<'_> {
             STy::Id => match shape.sym() {
                 Some(n) => {
                     if self.writes() {
-                        self.nodes[at].kids = Kids::Ref(n, Ns::Value, Free::Toplevel);
+                        self.nodes[at].kids = Kids::Ref(n, Ns::Value, self.desc_values.unwrap_or(Free::Toplevel));
                     }
                     Ok(None)
                 }
@@ -5733,19 +5793,24 @@ impl Aligner<'_> {
                 }
                 Ok(None)
             }
-            // A description a template writes, name by name; the binders of
-            // the `poly`s at its top, what it exports (what a definition's
-            // type puts in scope in what it is defined as).
+            // A description a template writes, name by name; it exports
+            // nothing: a definition's value names its type's binders by its
+            // own `plambda` (the user's, 2026-12-23).
             STy::Type if self.writes() => {
                 self.nodes[at].desc = true;
                 self.desc(at, s)?;
                 if self.nodes[at].export.is_none() {
-                    let atoms = self.poly_binders(at);
-                    self.nodes[at].export = Some((Bind::Direct(atoms), at));
+                    self.nodes[at].export = Some((Bind::Direct(Vec::new()), at));
                 }
                 Ok(None)
             }
             STy::Type => Ok(None),
+            // A specification's proposition, name by name.
+            STy::Spec if self.writes() => {
+                self.spec(at, s)?;
+                Ok(None)
+            }
+            STy::Spec => Ok(None),
             // A template writes a lambda (its form aligned as any of the
             // kernel's); a use gives one, of the shape the checkers take.
             // A program's lambda, as any expression of one.
@@ -6188,7 +6253,7 @@ impl Aligner<'_> {
         }
         loop {
             let scoped = Scoped { apps, words: words.clone(), kernel: HashSet::default(), words_at: HashMap::default(), clauses: HashMap::default(), refused: None, given_uses, given_at: HashMap::default(), opened_at: HashMap::default() };
-            let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(scoped), whole, earlier: None };
+            let mut a = Aligner { m, interner, mode: Mode::Program, pvars: none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: Some(scoped), whole, earlier: None, desc_values: None };
             let root = a.align(core, s, None, Path::ROOT)?;
             let mut found = Vec::new();
             a.walk(root, &Env::default(), false, 0, &mut found, &mut Vec::new())?;
@@ -6396,11 +6461,11 @@ impl Aligner<'_> {
     /// Description `s`, which a template writes, at node `at`, aligned name
     /// by name: each name referred to in the description namespace, the top
     /// level's if the template does not bind it (`Free::Qualified`); but a
-    /// word of descriptions written as it is, a pattern variable placed, and
-    /// what `poly`, `dlambda`, `mu` and `dletrec` bind in scope in what
-    /// follows. Labels, a `restrict`'s names and an `io` effect's kind are
-    /// written as they are; `(globals g …)`'s names and `(select m n)`'s
-    /// module are values.
+    /// word of descriptions written as it is, and a pattern variable placed.
+    /// A form of descriptions (`poly`, `moduleof`, a procedure type, …)
+    /// aligned with its signature in the kernel's `description-forms`, which
+    /// says what it binds where, its labels and data written as they are,
+    /// its values' names the top level's.
     fn desc(&mut self, at: usize, s: &Syn) -> R<()> {
         let fail = |why: String| FxError::at(s.at(), why);
         let items = match &s.view() {
@@ -6441,254 +6506,70 @@ impl Aligner<'_> {
             return Ok(());
         }
         let head = items[0].sym().filter(|h| !self.pvars.contains_key(h)).map(|h| self.name(h).to_string());
+        // A file's module type, given descriptions and module values,
+        // which a name alone does not tell apart: the checker decides by
+        // what binds it, so a program's walk leaves the names unplaced
+        // (`binding-shapes.md`, step 3, decides them by shape).
+        if self.mode == Mode::Program && matches!(head.as_deref(), Some("load-moduleof" | "load-input-moduleof")) {
+            self.desc_kids(at, &items);
+            for i in &items[2..] {
+                self.symbols_into(i);
+            }
+            return Ok(());
+        }
+        // A form of descriptions: its operands aligned with its signature
+        // (`description-forms`), as a macro's use is, the elaborator's
+        // library's constructors made from the same; a value's name in it
+        // the top level's in the description namespace's way, a
+        // `globals`' as it is. A template's `moduleof` writes its labels as
+        // keywords, or a use gives them, a rule of names the elaborator
+        // holds it to alike (`Elab::moduleof_labels`).
+        if let Some(h) = head.as_deref()
+            && let Some(sig) = self.m.k.description_form(h)
+        {
+            if self.mode == Mode::Template && h == "moduleof" {
+                self.moduleof_labels(&items[1..])?;
+            }
+            let (_, operands) = split(s).expect("a list");
+            let p = self.nodes[at].path.push(false);
+            let values = std::mem::replace(&mut self.desc_values, Some(if h == "globals" { Free::Plain } else { Free::Qualified }));
+            let x = self.align(&sig, &operands, None, p);
+            self.desc_values = values;
+            self.nodes[at].kids = Kids::Form(x?);
+            return Ok(());
+        }
         let kids = self.desc_kids(at, &items);
-        match head.as_deref() {
-            Some("poly" | "dlambda") if self.mode == Mode::Program && items.len() > 3 => {
-                let atoms = self.desc_binders(kids[1], &items[1])?;
-                for (k, i) in kids[2..].iter().zip(&items[2..]) {
-                    self.desc_scoped(*k, i, atoms.clone())?;
-                }
-                Ok(())
+        if items[0].sym().is_some_and(|h| head.is_some() && self.word(h, true)) {
+            for (k, i) in kids[1..].iter().zip(&items[1..]) {
+                self.desc(*k, i)?;
             }
-            Some(h @ ("poly" | "dlambda")) => {
-                let [_, bs, body] = &items[..] else {
-                    return Err(fail(format!("`({h} ((name kind) …) description)`")));
-                };
-                let atoms = self.desc_binders(kids[1], bs)?;
-                self.desc_scoped(kids[2], body, atoms)
-            }
-            Some("mu") => {
-                let [_, n, body] = &items[..] else {
-                    return Err(fail("`(mu name type)`".into()));
-                };
-                let a = self.desc_binder(kids[1], n)?;
-                self.desc_scoped(kids[2], body, vec![a])
-            }
-            // Each name in scope in each description and the body.
-            Some("dletrec") => {
-                let [_, bs, body] = &items[..] else {
-                    return Err(fail("`(dletrec ((name description) …) description)`".into()));
-                };
-                let entries = bs.list().map(|l| l.to_vec()).unwrap_or_default();
-                let ek = self.desc_kids(kids[1], &entries);
-                let (mut atoms, mut parts) = (Vec::new(), Vec::new());
-                for (k, e) in ek.iter().zip(&entries) {
-                    let listed = e.list();
-                    let Some([n, d]) = listed.as_deref() else {
-                        return Err(FxError::at(e.at(), "`(name description)`"));
-                    };
-                    let p = self.desc_kids(*k, &[n.clone(), d.clone()]);
-                    atoms.push(self.desc_binder(p[0], n)?);
-                    parts.push((p[1], d.clone()));
-                }
-                for (k, d) in parts {
-                    self.desc_scoped(k, &d, atoms.clone())?;
-                }
-                self.desc_scoped(kids[2], body, atoms)
-            }
-            // `(label type)`s.
-            Some("productof" | "sumof") => {
-                for (k, f) in kids[1..].iter().zip(&items[1..]) {
-                    let listed = f.list();
-                    let Some([label, ty]) = listed.as_deref() else {
-                        // A program's flat sum's tag type, `(sumof u8 …)`.
-                        if self.mode == Mode::Program {
-                            self.desc(*k, f)?;
-                            continue;
-                        }
-                        return Err(FxError::at(f.at(), "`(label type)`"));
-                    };
-                    let p = self.desc_kids(*k, &[label.clone(), ty.clone()]);
-                    // A label a use gives, placed.
-                    if let Some(n) = label.sym().filter(|n| self.pvars.contains_key(n)) {
-                        self.nodes[p[0]].core = Rc::new(STy::Label);
-                        self.nodes[p[0]].kids = Kids::PVar(n);
-                    }
-                    self.desc(p[1], ty)?;
-                }
-                Ok(())
-            }
-            Some("restrict") if items.len() >= 2 => self.desc(kids[1], &items[1]),
-            // A file's module type, given descriptions and module values,
-            // which a name alone does not tell apart: the checker decides
-            // by what binds it, so a program's walk leaves the names
-            // unplaced (`binding-shapes.md`, step 3, decides them by shape).
-            Some("load-moduleof" | "load-input-moduleof") if self.mode == Mode::Program => {
-                for i in &items[2..] {
-                    self.symbols_into(i);
-                }
-                Ok(())
-            }
-            Some("io") => Ok(()),
-            // Values: a global's name, written as it is, since no local can
-            // shadow it; a module's, the top level's.
-            Some(h @ ("globals" | "select")) => {
-                let names: &[usize] = if h == "select" { &kids[1..kids.len().min(2)] } else { &kids[1..] };
-                let free = if h == "select" { Free::Qualified } else { Free::Plain };
-                for &k in names {
-                    let syn = self.nodes[k].syn.clone();
-                    if h == "select" && syn.sym().is_none() {
-                        self.select_path(k, &syn)?;
-                        continue;
-                    }
-                    let Some(n) = syn.sym() else {
-                        return Err(FxError::at(syn.at(), "a name"));
-                    };
-                    self.nodes[k].core = Rc::new(STy::Id);
-                    self.nodes[k].kids = if self.pvars.contains_key(&n) { Kids::PVar(n) } else { Kids::Ref(n, Ns::Value, free) };
-                }
-                Ok(())
-            }
-            // Each member's type in the scope of the abstract and
-            // transparent types before it, a value's name a label. An
-            // `abs`'s or `desc`'s label written as a keyword is apart from
-            // its binder, after it, `(abs #:t u type)`: a template's labels
-            // are written so, as labels in templates are, or are names a use
-            // gives (`typed-macros.md`, "a `moduleof`'s label and binder
-            // written apart").
-            Some("moduleof") => {
-                let template = self.mode != Mode::Program;
-                let mut atoms = Vec::new();
-                for (k, m) in kids[1..].iter().zip(&items[1..]) {
-                    let parts = m.list().map(|l| l.to_vec()).unwrap_or_default();
-                    let word = parts.first().and_then(|h| h.sym()).map(|h| self.name(h).to_string());
-                    if parts.len() < 2 {
-                        self.desc(*k, m)?;
-                        continue;
-                    }
-                    let p = self.desc_kids(*k, &parts);
-                    let binds = matches!(word.as_deref(), Some("abs" | "desc"));
-                    let keyword = matches!(parts[1].view(), V::Keyword(_));
-                    let apart = binds && keyword && parts.len() == 4 && parts[2].sym().is_some();
-                    let given = parts[1].sym().filter(|n| self.pvars.contains_key(n));
-                    if template && !keyword && given.is_none() {
-                        return match (binds, parts[1].sym()) {
-                            (_, None) => Err(FxError::at(parts[1].at(), "a list of names in a template's `moduleof`: not yet")),
-                            (true, Some(_)) => Err(FxError::at(parts[1].at(), "a template's `abs` or `desc` writes its label as a keyword, its binder after it: `(abs #:t t type)`")),
-                            (false, Some(_)) => Err(FxError::at(parts[1].at(), "a template's `val` writes its label as a keyword: `(val #:x type)`")),
-                        };
-                    }
-                    // A value's label a use gives, placed.
-                    if let (Some(n), false) = (given, binds) {
-                        self.nodes[p[1]].core = Rc::new(STy::Label);
-                        self.nodes[p[1]].kids = Kids::PVar(n);
-                    }
-                    // An `abs`'s last part is a kind, of words alone: not a
-                    // description, nothing in it named.
-                    let first = if apart { 3 } else { 2 };
-                    if word.as_deref() != Some("abs") {
-                        for (q, x) in p[first..].iter().zip(&parts[first..]) {
-                            self.desc_scoped(*q, x, atoms.clone())?;
-                        }
-                    }
-                    if apart {
-                        atoms.push(self.desc_binder(p[2], &parts[2])?);
-                    } else if binds && parts[1].sym().is_some() {
-                        atoms.push(self.desc_binder(p[1], &parts[1])?);
-                    }
-                }
-                Ok(())
-            }
-            Some("subr" | "->" | "->*") => self.desc_subr(s, &items, &kids),
-            Some(_) if self.word(items[0].sym().expect("a name"), true) => {
-                for (k, i) in kids[1..].iter().zip(&items[1..]) {
-                    self.desc(*k, i)?;
-                }
-                Ok(())
-            }
-            // A description function applied, its name the head.
-            _ => {
-                for (k, i) in kids.iter().zip(&items) {
-                    self.desc(*k, i)?;
-                }
-                Ok(())
-            }
+            return Ok(());
         }
-    }
-
-    /// A procedure type, `(subr …)`, `(-> …)` or `(->* …)`, its parts `items`
-    /// at nodes `kids`: each parameter named, `(x : T)`, a value's binder in
-    /// scope in the types after it, the result and the specification's
-    /// clauses (`Checker::parse_subr_type`, `specified`), and a repeated
-    /// one's in its own type only as the repetitions before it bound it,
-    /// which a name cannot say; `(ensures r Q)`'s `r` in scope in `Q`. A
-    /// `(bool …)` result's propositions are written as they are.
-    fn desc_subr(&mut self, s: &Syn, items: &[Syn], kids: &[usize]) -> R<()> {
-        let clause = |c: &Self, x: &Syn| x.list().and_then(|l| l.first().copied()).and_then(|h| h.sym()).is_some_and(|h| matches!(c.name(h), "requires" | "ensures"));
-        let plain = items.len() - items.iter().rev().take_while(|c| clause(self, c)).count();
-        if plain < 3 || kids.len() != items.len() {
-            return Err(FxError::at(s.at(), "`(subr effect (param …) result)` or `(-> (param …) result)`, then a specification's clauses"));
-        }
-        let (pi, ri) = (plain - 2, plain - 1);
-        for i in 1..pi {
-            self.desc(kids[i], &items[i])?;
-        }
-        let mut atoms = Vec::new();
-        if !matches!(items[pi].view(), V::Nil) {
-            let Some(ps) = items[pi].list().map(|l| l.to_vec()) else {
-                return Err(FxError::at(items[pi].at(), "a procedure type's parameters are a list"));
-            };
-            let pk = self.desc_kids(kids[pi], &ps);
-            for (k, p) in pk.iter().zip(&ps) {
-                let named = p.list().filter(|q| q.len() == 3 && q[1].sym().is_some_and(|c| self.name(c) == ":")).map(|q| q.to_vec());
-                let Some(parts) = named else {
-                    self.desc_scoped(*k, p, atoms.clone())?;
-                    continue;
-                };
-                let q = self.desc_kids(*k, &parts);
-                let a = self.value_binder(q[0], &parts[0])?;
-                self.nodes[q[2]].imports.push((Bind::Direct(atoms.clone()), q[2]));
-                if self.nodes[*k].repeated {
-                    self.nodes[q[2]].imports.push((Bind::Earlier(vec![a.clone()]), q[2]));
-                }
-                self.desc(q[2], &parts[2])?;
-                atoms.push(a);
-            }
-        }
-        let result = &items[ri];
-        if result.list().and_then(|l| l.first().copied()).and_then(|h| h.sym()).is_some_and(|h| self.name(h) == "bool" && !self.pvars.contains_key(&h)) {
-            if let Some(n) = self.pvar_in(result) {
-                return Err(FxError::at(result.at(), format!("pattern variable `{}` in a `(bool …)` result's propositions: not yet", self.name(n))));
-            }
-        } else {
-            self.desc_scoped(kids[ri], result, atoms.clone())?;
-        }
-        for (k, c) in kids[plain..].iter().zip(&items[plain..]) {
-            let parts = c.list().expect("a clause").to_vec();
-            let q = self.desc_kids(*k, &parts);
-            match (self.name(parts[0].sym().expect("a clause")), &q[..]) {
-                ("requires", [_, p]) => {
-                    self.nodes[*p].imports.push((Bind::Direct(atoms.clone()), *p));
-                    self.spec(*p, &parts[1])?;
-                }
-                ("ensures", [_, r, p]) => {
-                    let mut scope = atoms.clone();
-                    scope.push(self.value_binder(*r, &parts[1])?);
-                    self.nodes[*p].imports.push((Bind::Direct(scope), *p));
-                    self.spec(*p, &parts[2])?;
-                }
-                _ => return Err(FxError::at(c.at(), "a specification is `(requires proposition)`, then `(ensures name proposition)`")),
-            }
+        // A description function applied, its name the head.
+        for (k, i) in kids.iter().zip(&items) {
+            self.desc(*k, i)?;
         }
         Ok(())
     }
 
-    /// A value's binder `n` a description writes (a procedure type's
-    /// parameter named, its result's name), at node `at`: a pattern variable
-    /// (a `bvar` the use gives), or a name the template binds; what it binds.
-    fn value_binder(&mut self, at: usize, n: &Syn) -> R<Atom> {
-        self.nodes[at].core = Rc::new(STy::Bvar);
-        match n.sym() {
-            Some(m) if self.pvars.contains_key(&m) => {
-                self.nodes[at].kids = Kids::PVar(m);
-                Ok(Atom::Var(m, Ns::Value, 0))
+    /// A template's `moduleof`'s items `ms`: each label a keyword, or a
+    /// name a use gives; an `abs`'s or `desc`'s binder after its label,
+    /// `(abs #:t u type)` (`typed-macros.md`, "a `moduleof`'s label and
+    /// binder written apart").
+    fn moduleof_labels(&self, ms: &[Syn]) -> R<()> {
+        for m in ms {
+            let parts = m.list().map(|l| l.to_vec()).unwrap_or_default();
+            if parts.len() < 2 || matches!(parts[1].view(), V::Keyword(_)) || parts[1].sym().is_some_and(|n| self.pvars.contains_key(&n)) {
+                continue;
             }
-            Some(m) if !reserved(self.name(m)) && !self.word(m, false) => {
-                self.nodes[at].kids = Kids::Binder(m, Ns::Value);
-                Ok(Atom::Lit(at, Ns::Value))
-            }
-            _ => Err(FxError::at(n.at(), format!("`{}` is not a name that may be bound", self.show(n)))),
+            let binds = parts[0].sym().is_some_and(|h| matches!(self.name(h), "abs" | "desc"));
+            return Err(match (binds, parts[1].sym()) {
+                (_, None) => FxError::at(parts[1].at(), "a list of names in a template's `moduleof`: not yet"),
+                (true, Some(_)) => FxError::at(parts[1].at(), "a template's `abs` or `desc` writes its label as a keyword, its binder after it: `(abs #:t t type)`"),
+                (false, Some(_)) => FxError::at(parts[1].at(), "a template's `val` writes its label as a keyword: `(val #:x type)`"),
+            });
         }
+        Ok(())
     }
 
     /// A specification's proposition or integer `s`, at node `at`
@@ -6741,105 +6622,6 @@ impl Aligner<'_> {
         }
         self.nodes[at].kids = Kids::Desc(kids.clone());
         kids
-    }
-
-    /// A `select`'s module at node `at`: a name, as above, or a path to a
-    /// module, `(with m x)`, its base `m` read as a `select`'s module is
-    /// and `x` the label of a value of it (`docs/fx26.md`, "A *path* to a
-    /// module").
-    fn select_path(&mut self, at: usize, s: &Syn) -> R<()> {
-        if let Some(n) = s.sym() {
-            self.nodes[at].core = Rc::new(STy::Id);
-            self.nodes[at].kids = if self.pvars.contains_key(&n) { Kids::PVar(n) } else { Kids::Ref(n, Ns::Value, Free::Qualified) };
-            return Ok(());
-        }
-        let items = match &s.view() {
-            V::List { items, tail: None } => items.clone(),
-            _ => Vec::new(),
-        };
-        // `with`, or `#%fx::with`, as a renamed template writes it.
-        let is_path = matches!(&items[..], [h, _, x] if h.sym().is_some_and(|h| kernel_path(self.name(h)).unwrap_or(self.name(h)) == "with") && x.sym().is_some());
-        if !is_path {
-            return Err(FxError::at(s.at(), "a module's name, or a path to one, `(with module name)`"));
-        }
-        let kids = self.desc_kids(at, &items);
-        self.select_path(kids[1], &items[1])
-    }
-
-    /// Description `s` at node `at`, in the scope of `atoms`.
-    fn desc_scoped(&mut self, at: usize, s: &Syn, atoms: Vec<Atom>) -> R<()> {
-        self.nodes[at].imports.push((Bind::Direct(atoms), at));
-        self.desc(at, s)
-    }
-
-    /// A description's binder `n`, at node `at`: a pattern variable (a
-    /// `dvar` the use gives), or a name the template binds; what it binds.
-    fn desc_binder(&mut self, at: usize, n: &Syn) -> R<Atom> {
-        self.nodes[at].core = Rc::new(STy::Dvar);
-        match n.sym() {
-            Some(m) if self.pvars.contains_key(&m) => {
-                self.nodes[at].kids = Kids::PVar(m);
-                Ok(Atom::Var(m, Ns::Desc, 0))
-            }
-            Some(m) if self.mode == Mode::Program || (!reserved(self.name(m)) && !self.word(m, false)) => {
-                self.nodes[at].kids = Kids::Binder(m, Ns::Desc);
-                Ok(Atom::Lit(at, Ns::Desc))
-            }
-            _ => Err(FxError::at(n.at(), format!("`{}` is not a name that may be bound", self.show(n)))),
-        }
-    }
-
-    /// `((name kind) …)` at node `at`, a binder's place or `distinct` third
-    /// if any, each in the scope of those before it: what they bind.
-    fn desc_binders(&mut self, at: usize, bs: &Syn) -> R<Vec<Atom>> {
-        let entries = bs.list().map(|l| l.to_vec()).unwrap_or_default();
-        let ek = self.desc_kids(at, &entries);
-        let mut atoms = Vec::new();
-        for (k, e) in ek.iter().zip(&entries) {
-            let parts = e.list().map(|l| l.to_vec()).unwrap_or_default();
-            // `(t type #:show "text")` (`TODO.md` §359): its text a datum,
-            // which binds nothing (the checkers read the keyword).
-            let parts = match &parts[..] {
-                [n, k, w, _] if matches!(w.view(), V::Keyword(_)) => vec![n.clone(), k.clone()],
-                _ => parts,
-            };
-            let ([n, _] | [n, _, _]) = &parts[..] else {
-                return Err(FxError::at(e.at(), "a binder is `(name kind)`"));
-            };
-            let p = self.desc_kids(*k, &parts);
-            let a = self.desc_binder(p[0], n)?;
-            if let Some(third) = parts.get(2) {
-                self.desc_scoped(p[2], third, atoms.clone())?;
-            }
-            atoms.push(a);
-        }
-        Ok(atoms)
-    }
-
-    /// The binders of the `poly`s at the top of the description at node
-    /// `at`, outermost first (`Checker::bind_signature`'s).
-    fn poly_binders(&self, at: usize) -> Vec<Atom> {
-        let mut out = Vec::new();
-        let mut at = at;
-        loop {
-            let Kids::Desc(kids) = &self.nodes[at].kids else { return out };
-            let is_poly = self.nodes[at].syn.list().and_then(|l| l.first().copied()).and_then(|h| h.sym()).is_some_and(|h| self.name(h) == "poly" && !self.pvars.contains_key(&h));
-            if !is_poly || kids.len() != 3 {
-                return out;
-            }
-            if let Kids::Desc(entries) = &self.nodes[kids[1]].kids {
-                for e in entries {
-                    if let Kids::Desc(parts) = &self.nodes[*e].kids {
-                        match self.nodes[parts[0]].kids {
-                            Kids::PVar(n) => out.push(Atom::Var(n, Ns::Desc, 0)),
-                            Kids::Binder(..) => out.push(Atom::Lit(parts[0], Ns::Desc)),
-                            _ => {}
-                        }
-                    }
-                }
-            }
-            at = kids[2];
-        }
     }
 
     /// The binder node that binds a reference to `n`, of namespace `ns`, in
@@ -7030,7 +6812,6 @@ impl Aligner<'_> {
         match b {
             Bind::Rib(entries) => Ok(vec![Level::Rib(Rc::new(self.rib(entries, root, span)?))]),
             Bind::Direct(atoms) => Ok(vec![Level::Rib(Rc::new(atoms.clone()))]),
-            Bind::Earlier(atoms) => Ok(vec![Level::Earlier(Rc::new(atoms.clone()))]),
             Bind::Shape(addr) => Ok(vec![Level::Shape(self.nav(root, addr, span)?)]),
             // A part's own cage, in place, in a loop: a list's ribcage, each
             // element's then the rest's, takes no stack.
@@ -7215,6 +6996,13 @@ impl Aligner<'_> {
         let name = self.name(n);
         let have = &info.core;
         let want_u = self.m.unfold(want);
+        // Where a `union` is wanted (a procedure type's parameter, `(x : T)`
+        // or a description): as the first member its syntax type may be.
+        if let Union(ms) = &*want_u
+            && let Some(m) = self.union_member(have, ms)
+        {
+            return self.placed(n, info, &m, env, span);
+        }
         let fits = match (&**have, &*want_u) {
             (Bvar, Bvar) | (Dvar, Dvar) => return Ok(()),
             // A pattern's binder referred to, a value's or a description's.
@@ -7251,6 +7039,37 @@ impl Aligner<'_> {
             return Err(FxError::at(span, format!("`{name}` is placed in {found}, but its signature says it is in {said}")));
         }
         Ok(())
+    }
+
+    /// The member of `union` `ms` a pattern variable of syntax type `have`, a
+    /// name's, is placed as: the one member a name may be, if one is (a
+    /// procedure type's parameter, `(x : T)` or a description, is the
+    /// description), else the first its syntax type may be. None for a
+    /// part of a compound type, placed where the `union` is whole.
+    fn union_member(&self, have: &Rc<STy>, ms: &[Rc<STy>]) -> Option<Rc<STy>> {
+        use STy::*;
+        if !matches!(&**have, Expr | Spec | Id | Data | Type | Label | Bvar | Dvar | Kind | Lambda | Defn | Leaf(_)) {
+            return None;
+        }
+        let named: Vec<&Rc<STy>> = ms.iter().filter(|m| !matches!(&*self.m.unfold(m), Pair(..) | Nil | Literal(_) | Mark(..) | Lambda)).collect();
+        if let [one] = &named[..] {
+            return Some((*one).clone());
+        }
+        ms.iter().find(|m| self.kinds_fit(have, m)).cloned()
+    }
+
+    /// Whether a pattern variable of syntax type `have` may be placed where
+    /// a `want` is, by syntax types alone, its scope not looked at: as
+    /// `placed` has it.
+    fn kinds_fit(&self, have: &Rc<STy>, want: &Rc<STy>) -> bool {
+        use STy::*;
+        match (&**have, &*self.m.unfold(want)) {
+            (Bvar, Bvar | Expr | Id) | (Dvar, Dvar | Type | Expr | Id) | (Expr, Expr | Lambda) | (Id, Expr | Id) | (Lambda, Lambda | Expr) => true,
+            (Data, Data) | (Type, Type) | (Label, Label) | (Kind, Kind) | (Leaf(_), Data) | (_, Rules) => true,
+            (Leaf(x), Leaf(y)) => x == y,
+            (Expr | Id | Data | Type | Label | Bvar | Dvar | Kind | Lambda | Defn, _) | (_, Expr | Id | Data | Type | Label | Bvar | Dvar | Kind | Lambda | Defn) => false,
+            _ => self.m.sub(have, want, &mut Vec::new()),
+        }
     }
 
     /// Environment `env` as a refusal says it (Heist's should-work note,
@@ -8752,7 +8571,7 @@ fn bind_empty(b: &Bind) -> bool {
     match b {
         Bind::Rib(es) => es.is_empty(),
         Bind::Cage(rs) => rs.is_empty(),
-        Bind::Direct(xs) | Bind::Earlier(xs) => xs.is_empty(),
+        Bind::Direct(xs) => xs.is_empty(),
         Bind::Shape(_) => false,
     }
 }

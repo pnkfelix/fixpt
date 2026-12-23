@@ -2026,3 +2026,39 @@ Decided without asking:
     `select`'s module, a `globals`' name), is one of any world,
     `m-free-ident`, read where the expansion has it, as `m-free` is code;
     a template's own binder there is said not yet.
+
+295. **Herman's walk reads the descriptions' table** (the user's "Do
+    both", 2026-12-23, `TODO.md` §364's step 4). Herman's walk aligns a
+    description's form with its signature in `description-forms`, as it
+    aligns a macro's use with its signature, in a template and in a
+    program alike; its rules by hand (`desc_subr`, `desc_binders`,
+    `select_path` and the rest, and their FX-26 mirrors) are gone, so what
+    it scopes and what the library elaborates come from one table. The
+    choices it needed. The table became the whole grammar of the forms it
+    has: a procedure type's convention, `(subr (conv C) …)`; an `abs`'s
+    `#:show` text, and a binder's; a program's `(abs (t …) type)`, binding
+    none, as the walk had it; `productof` and `sumof`, their items a
+    `(label type)`, a keyword or a name: a flat sum's key, a place's last
+    `#:at r`, its region's name written as it is (`#:at (acyclic r)` reads
+    as an item, which scopes `r` as before); `io` and a test's `(bool …)` result written as
+    they are; a `poly` of several descriptions, in a template too. A
+    specification's proposition is a sort of its own, `spec`, which only
+    the table may write (`Macros::ordered`): the walk reads it as before
+    (`Aligner::spec`), the library as code. A value's name in a form of
+    descriptions is written as one in a description is (`Free::Qualified`),
+    a `globals`' as it is (`Aligner::desc_values`, `desc-free`), as the
+    rules by hand wrote them. Two rules of the walk's unions, general, each
+    met only by this table: a template's pattern variable where a `union`
+    is wanted is placed as the member a name may be, if one is, else the
+    first its syntax type may be (`union_member`, `union-placed`), and the
+    part takes what that member binds; and of members that fit alike, those
+    that read a word by name are taken (`reads_word`, `worded`), `(x : T)`
+    before a description, as the library's first-fitting constructor has
+    it. A list's element that exports its own rib exports what the member
+    of a `union` it is exports. What stays by hand: a program's
+    `load-moduleof`'s names, left unplaced for the checker, and a template's
+    `moduleof` labels written as keywords, a rule of names both checkers
+    hold (`moduleof_labels`). In the library, a form of descriptions is
+    elaborated at a world of its own and moved, as the whole-description
+    path had it, but where it names a use's description or place binder.
+    `Bind::Earlier` and `poly_binders` are gone, nothing making them.

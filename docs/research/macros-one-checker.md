@@ -1376,7 +1376,8 @@ The user's "Go ahead", 2026-12-23, to phase B without its exporting
 description (CLAUDE_CHOICES.md 293). The forms of descriptions that bind
 or name values have signatures in the kernel's notation, a table of their
 own, `description-forms` (`macros-kernel.fx`), read by the elaborator's
-library alone; Herman's walk keeps its rules by hand (`desc`, `desc_subr`).
+library alone; Herman's walk kept its rules by hand (`desc`, `desc_subr`),
+till it read the table too (below, "Every form by its constructor").
 
 - `subr`, `->`, `->*`: the parameters as `lambda`'s formals are, each
   `(x : T)` in scope in those after it, the whole a rib imported by the
@@ -1427,8 +1428,18 @@ through its constructor; the table gains `restrict` and a path, `(mu p
 not to narrow a name-or-list part to the name (`Macros::library`), an
 identifier fitting only a name, a sort's pattern variable where a family
 is wanted taken as its member, and `m-free-ident`. No verdict changed
-over the corpora. Step two: Herman's walk aligns a description against
-the same table, as it aligns a macro's use against its signature.
+over the corpora. Step two (CLAUDE_CHOICES.md 295): Herman's walk aligns
+a description's form against the same table, as it aligns a macro's use
+against its signature, in templates and programs; its rules by hand are
+gone. The table grew into the forms' whole grammar (a convention, `#:show`,
+`productof`, `sumof`, `io`, `(bool …)`, several bodies of a `poly`), a
+specification's proposition a sort of its own, `spec`. Two rules of
+unions it needed, general: a template's pattern variable at a `union`
+placed as the member a name may be, with what that member binds; and of
+members alike, the one that reads a word, `(x : T)` before a description.
+No verdict of Herman's changed over the 1206 files; the probe is as
+before; and an `abs` with `#:show`, which the rules by hand never bound,
+now binds (`desc-forms-one-table`).
 
 ## A definition's value binds its type's names itself (2026-12-23)
 

@@ -13,12 +13,13 @@
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-symbol syn-expansion syn-name syn-datums
         syn->datum (type syns-a names))
-(import types-module fail-at kind-of unfold simple-kind? sub? atm-var atm-rib-of atm-lit show-syn
+(import types-module fail-at kind-of unfold simple-kind? sub? s-union atm-var atm-rib-of atm-lit
+        show-syn
         split syn-nil? name-in? addr=? reserved-sym?
-        bind-rib bind-cage bind-direct bind-earlier bind-shape ring-rib ring-at ring-shape
+        bind-rib bind-cage bind-direct bind-shape ring-rib ring-at ring-shape
         s-expr s-defn s-literal s-mark
-        (type fails addr entries rings bind sty atm atms))
-(import align-module sorted-strings
+        (type fails addr entries rings bind sty stys atm atms))
+(import align-module union-placed sorted-strings
         node-export node-imports node-syn node-core node-kids node-many? repeated?
         seq-depths
         cage-seq? program-walk lv-rib lv-cage lv-earlier lv-shape k-pair k-pvar k-binder k-ref
@@ -45,8 +46,7 @@
 ;; The tree under `at`, walked with environment `env`, under `depth0`
 ;; ellipses: what it finds, in the order a walk finds them; each node an
 ;; ellipsis follows noted in `seq-depths`.
-(define walk (->* (fails int env bool int) found)
-  (lambda (fail at env many0 depth0)
+(define walk (->* (fails int env bool int) found) (lambda (fail at env many0 depth0)
     (let* ((many (or many0 (node-many? at)))
            (depth (if (repeated? at) (+ depth0 1) depth0))
            (noted (if (repeated? at) (set seq-depths (cons (tuple at depth) (get seq-depths))) #u))
@@ -74,26 +74,22 @@
           (append first (walk-each fail (cdr xs) env many depth))))))
 ;; `env` with what the repetitions of element `x` before each bound, which
 ;; its binders' names cannot tell from its own.
-(define earlier (->* (fails int env) env)
-  (lambda (fail x env)
+(define earlier (->* (fails int env) env) (lambda (fail x env)
     (let ((ls (levels-of fail x (node-syn x))))
       (env-within env (cons (lv-earlier (earlier-atoms ls)) (earlier-cages ls)) binder-name))))
-(define earlier-atoms (->* (levels) atms)
-  (lambda (ls)
+(define earlier-atoms (->* (levels) atms) (lambda (ls)
     (if (null? ls)
         nil
         (append (tagcase (car ls)
                   (lv-rib (as) as) (lv-earlier (as) as) (lv-cage (n) nil) (lv-shape (m) nil))
                 (earlier-atoms (cdr ls))))))
-(define earlier-cages (->* (levels) levels)
-  (lambda (ls)
+(define earlier-cages (->* (levels) levels) (lambda (ls)
     (cond ((null? ls) nil)
           ((tagcase (car ls) (lv-cage (n) #t) (lv-shape (m) #t) (else y #f))
            (cons (car ls) (earlier-cages (cdr ls))))
           (else (earlier-cages (cdr ls))))))
 ;; `env` with what each import binds before it, the last import innermost.
-(define imported (->* (fails rooted env syn) env)
-  (lambda (fail is env s)
+(define imported (->* (fails rooted env syn) env) (lambda (fail is env s)
     (if (null? is)
         env
         (imported fail (cdr is)
@@ -105,8 +101,7 @@
 ;; In a program's walk, what one import binds of its own before the modules
 ;; it opens: a module's items before what its `include`s give, as the
 ;; checkers read them (`macros/shapes.rs`'s `segments_of`).
-(define own-first (->* (levels) levels)
-  (lambda (ls)
+(define own-first (->* (levels) levels) (lambda (ls)
     (if (get program-walk)
         (append (levels-shaped #f ls) (levels-shaped #t ls))
         ls)))
@@ -123,7 +118,6 @@
       (bind-rib (es) (list (lv-rib (rib fail es root s))))
       (bind-cage (rings) (cage fail rings root s))
       (bind-direct (as) (list (lv-rib as)))
-      (bind-earlier (as) (list (lv-earlier as)))
       (bind-shape (a) (list (lv-shape (nav fail root a s)))))))
 (define cage (->* (fails rings int syn) levels)
   (lambda (fail rings root s)
@@ -280,6 +274,10 @@
            (said (lambda ((why string)) (fail-at fail (string-append "`" name "` " why) s)))
            (simple? (lambda ((k int)) (simple-kind? k))))
       (cond
+        ;; Where a `union` is wanted (a procedure type's parameter, `(x : T)` or a description): as
+        ;; the first member its syntax type may be.
+        ((not (null? (union-placed have want)))
+         (placed fail n info (car (union-placed have want)) env s ps))
         ((or (and (= kh 1) (= kw 1)) (and (= kh 12) (= kw 12))) #u)
         ;; A pattern's binder referred to, a value's or a description's: in
         ;; its scope, and where no other of the pattern's binders of its

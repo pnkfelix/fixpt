@@ -788,7 +788,7 @@ impl Macros {
             };
             pvars.insert(n, PInfo { core, declared: Vec::new(), many: false, hole: None, depth: parts.depth[&(c, n)] });
         }
-        let mut t = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
+        let mut t = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
         let ty = Rc::new(match made {
             Makes::Defn => STy::Defn,
             Makes::Type => STy::Type,
@@ -1173,6 +1173,7 @@ impl Macros {
         let sym = |s: &str, i: &mut Interner| Syn::named(at, s, i);
         match &**t {
             STy::Expr => sym("expr", interner),
+            STy::Spec => sym("spec", interner),
             STy::Lambda => sym("lambda", interner),
             STy::Item => sym("item", interner),
             STy::Bvar => sym("bvar", interner),
@@ -1369,7 +1370,7 @@ fn shown_bind(b: &Bind, at: At, interner: &mut Interner) -> Syn {
             }
             Syn::lst(at, items)
         }
-        Bind::Direct(_) | Bind::Earlier(_) => rib(&[], interner),
+        Bind::Direct(_) => rib(&[], interner),
     }
 }
 

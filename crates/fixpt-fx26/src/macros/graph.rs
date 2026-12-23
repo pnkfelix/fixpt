@@ -288,7 +288,7 @@ fn bind_text(b: &Bind) -> Result<String, String> {
             format!("(cage{}{})", if rs.is_empty() { "" } else { " " }, rs.join(" "))
         }
         Bind::Shape(a) => format!("(shape {})", addr_text(a)),
-        Bind::Direct(_) | Bind::Earlier(_) => return Err("a family whose binding is found, not declared: not yet".into()),
+        Bind::Direct(_) => return Err("a family whose binding is found, not declared: not yet".into()),
     })
 }
 

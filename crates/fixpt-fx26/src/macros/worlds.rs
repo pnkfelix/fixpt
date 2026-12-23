@@ -112,6 +112,7 @@ impl Worlds {
 pub(crate) fn sty_text(t: &STy, interner: &Interner) -> String {
     match t {
         STy::Expr => "expr".into(),
+        STy::Spec => "spec".into(),
         STy::Lambda => "lambda".into(),
         STy::Bvar => "bvar".into(),
         STy::Id => "id".into(),
@@ -332,7 +333,7 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
                     }
                 }
             }
-            STy::Expr => format!("(code {here})"),
+            STy::Expr | STy::Spec => format!("(code {here})"),
             STy::Lambda => format!("(lambda-code {here})"),
             STy::Id => format!("(ident {here})"),
             STy::Type => format!("(desc {here})"),

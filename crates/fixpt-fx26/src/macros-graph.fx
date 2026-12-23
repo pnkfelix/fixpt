@@ -11,7 +11,7 @@
 (define types-module (with nodes-module types-module))
 (import types-module leaf-name s-expr s-bvar s-id s-data s-type s-label s-nil s-leaf s-literal
         s-pair s-import s-export s-mark s-mu s-var s-many s-union s-typed s-lambda s-defn s-dvar
-        s-kind s-item s-rules bind-rib bind-cage bind-direct bind-earlier bind-shape ring-rib
+        s-kind s-item s-rules bind-rib bind-cage bind-direct bind-shape ring-rib
         ring-at ring-shape (type sty stys bind ring rings entries addr))
 
 (define-type ints (listof int acyclic))
@@ -261,7 +261,7 @@
 (define leaf-text (->* (sty) string)
   (lambda (t)
     (tagcase t
-      (s-expr () "expr") (s-lambda () "lambda") (s-bvar () "bvar") (s-id () "id")
+      (s-expr () "expr") (s-spec () "spec") (s-lambda () "lambda") (s-bvar () "bvar") (s-id () "id")
       (s-data () "data") (s-type () "type") (s-label () "label") (s-dvar () "dvar")
       (s-kind () "kind") (s-defn () "defn") (s-rules () "rules") (s-item () "item")
       (s-nil () "()") (s-leaf (c) (leaf-name c))

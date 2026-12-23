@@ -4714,3 +4714,22 @@ is code. Measured over `programs/macros`, the Kayak snapshot
 (`b88c3c8e26`) and Heist (`737ddc08c0`): no verdict changed (278, 300 and
 542 agree). Tests `desc-forms-path-restrict`, and `path`, `named` and
 `cut` in `description_forms_elaborated_check_and_run`.
+
+## 2026-12-23: one checker for macros, Herman's walk reads the descriptions' table (§364, item 4's list, 4)
+
+Both front ends. Herman's walk aligns a form of descriptions with its
+signature in the kernel's `description-forms`, as it aligns a macro's use
+with its signature, in templates and programs alike; its rules by hand are
+gone, so what it scopes and what the elaborator's library elaborates are
+one table's (CLAUDE_CHOICES.md 295). The table became the forms' whole
+grammar (a convention, `#:show`, `productof`, `sumof`, `io`, `(bool …)`, a
+`poly` of several descriptions), with a sort of its own for a
+specification's proposition, `spec`. Measured: `fixpt check` over the 1206
+files of `programs/macros`, the Kayak snapshot (`b88c3c8e26`) and Heist
+(`737ddc08c0`), against the walk by hand: no verdict changed on a macro
+(the only differences are Heist's copies of fixpt's own `.fx` sources,
+which load the embedded modules and named `bind-earlier`, now gone); the
+probe of the one checker against Herman: 278, 300 and 542 agree, as
+before. A case the rules by hand missed falls out: an `abs` with its
+`#:show` text binds its name over the items after it
+(`desc-forms-one-table`, which the walk by hand refused).

@@ -75,7 +75,8 @@
 (define leaf-sty? (->* (sty) bool)
   (lambda (t)
     (tagcase t
-      (s-expr () #t) (s-lambda () #t) (s-bvar () #t) (s-dvar () #t) (s-id () #t) (s-data () #t)
+      (s-expr () #t) (s-spec () #t) (s-lambda () #t)
+      (s-bvar () #t) (s-dvar () #t) (s-id () #t) (s-data () #t)
       (s-type () #t) (s-label () #t) (s-kind () #t) (s-defn () #t) (s-item () #t) (s-leaf (c) #t)
       (else y #f))))
 (define pseudo-parts (ref syns-a rs) (new nil))

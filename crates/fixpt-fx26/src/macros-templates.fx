@@ -29,7 +29,7 @@
         w-result all-worlds spaced (type families said-params))
 (define graph-module (with worlds-module graph-module))
 (import graph-module includes?)
-(import align-module defined macro-of pvar-of atm-var lv-rib
+(import align-module description-sigs defined macro-of pvar-of atm-var lv-rib
         (type macro clause clauses pvars levels atms))
 (import macros-module transcribe checking list-at bound-of def-env! pattern-vars (type binds))
 (define fresh-module (with macros-module fresh-module))
@@ -258,8 +258,8 @@
                            (kernel-said "form" (kernel-members (template-sigs)) 0 0)
                            (kernel-said "definition"
                                         (kernel-members (kernel-definitions pfail-kernel)) 1 1)
-                           (kernel-said "description form" (kernel-members (description-sigs))
-                                        2 5)))
+                           (kernel-said "description form"
+                                        (kernel-members (description-sigs pfail-kernel)) 2 5)))
              (all (family-lines 0 said)))
         (set pvar-library #f)
         (sorted-strings (if (> (count-families (get kernel-families)) 100)
@@ -278,15 +278,6 @@
     (extract (read-kernel pfail-kernel (proper-items (datum->syn (with kernel template-forms)))
                           (extract (kernel-tables pfail-kernel) 3) nil nil)
              1)))
-;; The forms of descriptions that bind or name values (`description-forms`), for the library alone,
-;; each `union` an ordered choice (`sty-ordered`).
-(define description-sigs (->* () named)
-  (lambda ()
-    (begin
-      (set sty-ordered #t)
-      (let ((r (read-kernel pfail-kernel (proper-items (datum->syn (with kernel description-forms)))
-                            (extract (kernel-tables pfail-kernel) 3) nil nil)))
-        (begin (set sty-ordered #f) (extract r 1))))))
 ;; The families found, each once, by text, in the order found.
 (define kernel-families (ref families rs) (new nil))
 (define families-added! (->* (families) unit)

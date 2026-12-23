@@ -12462,12 +12462,10 @@ about a dozen pieces of work for what is not elaborated (`DONE.md`,
    forms done (`DONE.md`, 2026-12-22), and a use's binder bound in a
    description the template writes, by the kernel's `description-forms`
    (`DONE.md`, 2026-12-23), every such form by its constructor, `restrict`
-   and a `select` of a path too (`DONE.md`, 2026-12-23). Left: Herman's
-   walk reading the same table, its rules by hand (`desc`, `desc_subr`)
-   retired, so that what it scopes and what the library elaborates are
-   one (the user's "Do both", 2026-12-23); a `moduleof`'s list of names,
-   which Herman refuses in a template, then refused by both from the
-   table. `define` and `typecase` in
+   and a `select` of a path too, and Herman's walk reading the same table,
+   its rules by hand gone (`DONE.md`, 2026-12-23). A `moduleof`'s list of
+   names in a template is refused by both, in the same words, a rule of
+   labels each holds (`moduleof_labels`). `define` and `typecase` in
    a template (no signature; the walk refuses both) stay not elaborated.
    A family of three worlds passed whole under an own binder (item 2) is
    now what stops `match` (Heist's `kit/match.fx` and its copies) and

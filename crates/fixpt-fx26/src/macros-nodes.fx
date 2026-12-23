@@ -16,7 +16,7 @@
         reserved-sym? literal-of literal-word-syn?
         sub? kind-of simple-kind? lambda-shaped? proper? kernel-sigs kernel-definitions
         syn-number? s-mark s-lambda s-defn scope-definitions scope-sigs
-        bind-rib bind-cage bind-direct bind-earlier
+        bind-rib bind-cage bind-direct
         ring-rib ring-at s-expr s-bvar s-id s-dvar s-kind
         s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu s-many s-union s-typed
         ring-shape s-rules s-leaf syn-leaf leaf-said peel-export bind=?
@@ -114,8 +114,7 @@
 (define makes-top-defns? (->* (symbol) bool) (lambda (n) (or (= (makes n) 1) (= (makes n) 3))))
 ;; Whether `n` is a macro that makes a description.
 (define makes-desc? (->* (symbol) bool) (lambda (n) (= (makes n) 2)))
-(define makes (->* (symbol) int)
-  (lambda (n)
+(define makes (->* (symbol) int) (lambda (n)
     (let ((m (macro-of n (get defined)))) (if (null? m) -1 (extract (car m) 4)))))
 
 ;; What a file's macros are defined in (`macros.rs`'s `FileScope`): the
@@ -131,14 +130,12 @@
 (define-type strings (listof string acyclic))
 (define sorted-strings (->* (strings strings) strings)
   (lambda (xs out) (if (null? xs) out (sorted-strings (cdr xs) (inserted (car xs) out)))))
-(define inserted (->* (string strings) strings)
-  (lambda (x ys)
+(define inserted (->* (string strings) strings) (lambda (x ys)
     (cond ((null? ys) (list x))
           ((string<? x (car ys)) (cons x ys))
           ((string=? x (car ys)) ys)
           (else (cons (car ys) (inserted x (cdr ys)))))))
-(define joined (->* (strings) string)
-  (lambda (ss)
+(define joined (->* (strings) string) (lambda (ss)
     (if (null? (cdr ss)) (car ss) (string-append (car ss) ", " (joined (cdr ss))))))
 
 ;;; ------------------------------------------------------------ matching
@@ -263,7 +260,7 @@
   (lambda (b)
     (tagcase b
       (bind-rib (es) (null? es)) (bind-cage (rs) (null? rs)) (bind-direct (as) (null? as))
-      (bind-earlier (as) (null? as)) (else y #f))))
+      (else y #f))))
 ;; Whether kind `k` is a name's: `bvar`, `dvar`, `id`, `label`.
 (define name-kind? (->* (int) bool) (lambda (k) (or (= k 1) (= k 12) (= k 2) (= k 5))))
 
@@ -376,6 +373,9 @@
 ;; walk cannot place, written where an address reaches no part (inside a
 ;; quasiquoted vector, a `load-moduleof`'s arguments).
 (define program-walk (ref bool rs) (new #f))
+;; Where a form of descriptions is aligned (`macros-align.fx`'s `desc-form`): how a value's name in
+;; it is written, the top level's in the description namespace's way (1) or as it is (2); else 0.
+(define desc-free (ref int rs) (new 0))
 (define unplaced (ref names rs) (new nil))
 ;; A program's form read by its scopes (`macros-scopes.fx`'s
 ;; `program-scoped`; `macros.rs`'s `Aligner::program`, `TODO.md` §295):
@@ -530,7 +530,7 @@
     (begin (set nnodes 0) (set desc-roots nil) (set repeated nil) (set seq-depths nil)
            (set cage-seqs nil) (set pending nil) (set scoped-on #f) (set earlier-on #f)
            (set scoped-kernel nil) (set scoped-words-at nil) (set scoped-clauses nil)
-           (set scoped-refused nil) (set program-walk #f))))
+           (set scoped-refused nil) (set program-walk #f) (set desc-free 0))))
 ;; The nodes an ellipsis follows, so that each is repeated; and, as a walk
 ;; finds them, each with how many ellipses it is under, itself counted, the
 ;; last found first (`macros.rs`'s `Node::repeated`, `walk`'s `seqs`).

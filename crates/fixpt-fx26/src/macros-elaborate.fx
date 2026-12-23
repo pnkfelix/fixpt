@@ -72,13 +72,11 @@
 
 ;; The parser's check of macro `n`'s templates (`macros-templates.fx`'s), each of its clauses
 ;; waiting first said elaborated.
-(define template-checks (->* (fails symbol) syns-a)
-  (lambda (fail n)
+(define template-checks (->* (fails symbol) syns-a) (lambda (fail n)
     (begin
       (elaborations-said! n)
       ((with templates-module template-checks) fail n))))
-(define elaborations-said! (->* (symbol) unit)
-  (lambda (n)
+(define elaborations-said! (->* (symbol) unit) (lambda (n)
     (let ((ps (get w-pending)))
       (if (any-of? n ps)
           (begin (library-ready!)
@@ -89,8 +87,7 @@
   (lambda (ps) (lines-said! (clauses-said ps))))
 (define lines-said! (->* (strs) unit)
   (lambda (ls) (if (null? ls) #u (begin (%macros:worlds (car ls)) (lines-said! (cdr ls))))))
-(define clauses-said (->* ((listof pending acyclic)) strs)
-  (lambda (ps)
+(define clauses-said (->* ((listof pending acyclic)) strs) (lambda (ps)
     (if (null? ps)
         nil
         (cons (string-append "elaborated: `" (symbol->string (extract (car ps) 1)) "`: "
@@ -246,10 +243,13 @@
                  nil)))
       (cond
         ;; A form of descriptions the kernel says the scopes of (`description-forms`): its parts
-        ;; placed by them, whatever they are.
+        ;; placed by them, whatever they are; of a world of its own, moved, but where it refers to
+        ;; a use's description or place binder.
         ((and (not (null? h)) (not (null? (candidates 5 (car h)))))
-         (apply-first (candidates 5 (car h)) (car (cdr (split s))) (tuple 0 "desc" (list w))
-                      (string-append "`(" (car h) " …)`")))
+         (let ((v (if (mentions-dref? s) w (fresh!))))
+           (desc-moved (apply-first (candidates 5 (car h)) (car (cdr (split s)))
+                                    (tuple 0 "desc" (list v)) (string-append "`(" (car h) " …)`"))
+                       v w)))
         ((and (not (null? h)) (str-in? (car h) desc-binds) (not (only-desc-parts? s)))
          (no! (string-append "`" (car h) "`, a description that binds or names values, around a "
                              "part not a description: not yet")))

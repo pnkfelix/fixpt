@@ -355,8 +355,9 @@ pub(crate) fn shown(s: Syn, interner: &Interner) -> String {
 }
 
 /// The name heading list `s`, proper or dotted, if a name does.
-/// The words of descriptions that bind, or name values, in what they hold
-/// (`Checker::desc`, `desc_subr`): no part is placed under one yet.
+/// The words of descriptions that bind, or name values, in what they hold:
+/// those the kernel's `description-forms` has not (`load-moduleof`, a
+/// clause apart from its procedure type) place no part under them yet.
 const BINDS: [&str; 12] = ["poly", "dlambda", "mu", "dletrec", "moduleof", "select", "globals", "restrict", "load-moduleof", "load-input-moduleof", "requires", "ensures"];
 
 fn head_sym(s: Syn) -> Option<fixpt_read::Sym> {
@@ -1056,10 +1057,15 @@ impl Elab<'_, '_> {
         let whole = self.only_desc_parts(s);
         // A form of descriptions the kernel says the scopes of
         // (`description-forms`): its parts placed by them, whatever they are.
+        // Of a world of its own, moved where it is wanted, as any
+        // description; or, where it refers to a use's description or place
+        // binder, of the world it is wanted at, not moved.
         if let Some(is) = head.as_deref().and_then(|h| self.lib.descs.get(h)).cloned() {
             let h = head.as_deref().expect("a head");
             let (_, operands) = s.split().expect("a list");
-            return self.apply_first(&is, operands, &Ty::Sort("desc".into(), vec![w.clone()]), &format!("`({h} …)`"));
+            let v = if self.mentions_dref(s) { w.clone() } else { self.fresh() };
+            let t = self.apply_first(&is, operands, &Ty::Sort("desc".into(), vec![v.clone()]), &format!("`({h} …)`"))?;
+            return Ok(self.desc_moved(t, &v, w));
         }
         if let Some(h) = head.as_deref().filter(|h| BINDS.contains(h) && !whole) {
             return Err(format!("`{h}`, a description that binds or names values, around a part not a description: not yet"));

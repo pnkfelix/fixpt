@@ -27,7 +27,7 @@
         name-in? show-syn kind-of sty=? type-form? kernel-sigs seq-body
         s-expr s-bvar s-id s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu s-var
         s-many s-union s-typed s-lambda s-defn s-dvar s-kind bind-rib bind-cage ring-rib ring-at
-        bind-direct bind-earlier atm-var atm-rib-of atm-lit
+        bind-direct atm-var atm-rib-of atm-lit
         (type fails addr entries ring rings bind sty stys atm atms))
 (import align-module defined macro-of nodes-reset! align node-core node-kids k-pvar lv-rib
         lv-cage lv-earlier
