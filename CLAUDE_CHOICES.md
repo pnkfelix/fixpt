@@ -2062,3 +2062,21 @@ Decided without asking:
     elaborated at a world of its own and moved, as the whole-description
     path had it, but where it names a use's description or place binder.
     `Bind::Earlier` and `poly_binders` are gone, nothing making them.
+
+296. **A macro a template defines: its signature inferred** (the user's
+    "If both front ends support inference, why aren't we doing it",
+    2026-12-23, `TODO.md` §364's item 4's list, 6). The one checker needs
+    the signature of a macro a template defines where the macro defining
+    it is defined, to elaborate its clauses once for every use; Herman's
+    checker infers only where a use has defined it, the text whole. So it
+    is inferred there, from the clauses as written, by the same inference
+    (`infer`), each name of the enclosing clause's pattern an opaque part,
+    as a free name is to it: a part a use gives cannot change what the
+    inference sees but where it is written in the defined macro's pattern
+    or heads a list in its template, which are said not yet. Only the
+    elaborator reads the inferred signature (`inner_read`); Herman's walk's
+    `inner_fit` holds a clause to a signature said or written alone, as
+    before, so no verdict of Herman's moves. A use's part in the defined
+    macro's transformer is placed where it may be placed more than once,
+    as Herman's `rules` part is `many`: an expression part there is
+    refused unless its signature says `(many …)`, in the same words.

@@ -4733,3 +4733,20 @@ probe of the one checker against Herman: 278, 300 and 542 agree, as
 before. A case the rules by hand missed falls out: an `abs` with its
 `#:show` text binds its name over the items after it
 (`desc-forms-one-table`, which the walk by hand refused).
+
+## 2026-12-23: one checker for macros, a macro a template defines, its signature inferred (§364, item 4's list, 6)
+
+Both front ends. A macro a template defines with no signature written has
+one inferred from its clauses, as a top-level macro's is, where the macro
+that defines it is defined: each name of the patterns around it an opaque
+part, as a free name is to the inference, so the signature is one for
+every use; where a part a use gives is written in its pattern or heads a
+list in its template, which could change its shape, not yet
+(`Macros::inner_inferred`, `inner-inferred`). The one checker's alone:
+Herman's walk still holds the defined macro to its signature where a use
+defines it. A use's part in the defined macro's transformer is placed
+where it may be placed more than once, refused unless its signature says
+`many`, as Herman refuses it (CLAUDE_CHOICES.md 296). Measured by the
+probe over `programs/macros`, the Kayak snapshot (`b88c3c8e26`) and Heist
+(`737ddc08c0`): agree 284, 310 and 552 (from 278, 300 and 542), no
+disagreement new. Test `an_inner_macros_inferred_signature_elaborated_checks`.

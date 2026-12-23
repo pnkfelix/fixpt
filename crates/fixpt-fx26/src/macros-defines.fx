@@ -19,7 +19,9 @@
         (type syns-a names presult) (effect parses))
 (import types-module split s-export s-nil bind-rib fail-at (type sty entries fails))
 (import files-module written-one signature-of)
-(import nodes-module earlier-saved earlier-begin! earlier-restore! syntax-sig-read)
+(import nodes-module earlier-saved earlier-begin! earlier-restore! syntax-sig-read symbols-onto)
+(import solve-module infer-caught)
+(import types-module proper-items)
 (import words-module rebuilt)
 (import align-module node-export node-kids node-syn nnodes k-pvar k-form)
 (import types-module delta=? syntax-sig-of show-syn)
@@ -259,3 +261,74 @@
                              s))))
             (else y #u))
           (kept-each! fail es pattern (cdr xs) root s head)))))
+;; The signature of the macro a template defines, by `items`, written `w`, of none written, in a
+;; clause of pattern `pattern`: inferred from its clauses, as a top-level macro's is, each name
+;; `pattern` binds an opaque part, as a free name is to the inference (`macros.rs`'s
+;; `inner_inferred`); not yet where a part a use gives could change its shape, in a pattern of
+;; its or at a list's head in a template of its.
+(define inner-inferred (->* (written-got syns-a syn) signed-got)
+  (lambda (w items pattern)
+    (let* ((cs (map-unescaped (extract w 4)))
+           (outer (names-but-parts (symbols-onto (list pattern) nil)))
+           (why (inner-given cs outer)))
+      (if (not (string=? why ""))
+          (tuple why (s-nil) 0)
+          (let ((sigs (infer-caught (list (tuple (syn-symbol (nth items 1)) (extract w 3) cs
+                                                 (car items))))))
+            (if (null? sigs)
+                (tuple (string-append "a macro a template defines, of no signature written, none "
+                                      "inferred: not yet")
+                       (s-nil) 0)
+                (let ((got (signature-read (car sigs))))
+                  (if (string=? (extract got 1) "")
+                      got
+                      (tuple (string-append "a macro a template defines, its signature inferred: "
+                                            (extract got 1))
+                             (s-nil) 0)))))))))
+;; Of names `ns`, those no pattern's `_` or `...`.
+(define names-but-parts (->* (names) names)
+  (lambda (ns)
+    (cond ((null? ns) nil)
+          ((or (string=? (symbol->string (car ns)) "_") (string=? (symbol->string (car ns)) "..."))
+           (names-but-parts (cdr ns)))
+          (else (cons (car ns) (names-but-parts (cdr ns)))))))
+;; Why clauses `cs` of a macro a template defines may not be inferred alone: a part a use gives,
+;; of `outer`, in a pattern, or at a list's head in a template; "" if none.
+(define inner-given (->* (syns-a names) string)
+  (lambda (cs outer)
+    (if (null? cs)
+        ""
+        (let* ((parts (proper-items (car cs)))
+               (in-pattern (if (null? parts) nil
+                               (names-in-of (reverse (symbols-onto (list (car parts)) nil)) outer)))
+               (at-head (if (< (len parts) 2) nil (head-given (nth parts 1) outer))))
+          (cond ((not (null? in-pattern))
+                 (string-append "a macro a template defines, of no signature written, a part `"
+                                (symbol->string (car in-pattern)) "` a use gives in its pattern: "
+                                "not yet"))
+                ((not (null? at-head))
+                 (string-append "a macro a template defines, of no signature written, a part `"
+                                (symbol->string (car at-head)) "` a use gives at a list's head: "
+                                "not yet"))
+                (else (inner-given (cdr cs) outer)))))))
+;; The first of `ns` that `outer` has, in a list of one.
+(define names-in-of (->* (names names) names)
+  (lambda (ns outer)
+    (cond ((null? ns) nil)
+          ((name-in? (car ns) outer) (list (car ns)))
+          (else (names-in-of (cdr ns) outer)))))
+;; A name of `given` heading a list in template `t`, at any depth, in a list of one (`macros.rs`'s
+;; `head_given`).
+(define head-given (->* (syn names) names)
+  (lambda (t given)
+    (let ((items (tagcase t (lst (is d a b x) is) (dotted (is tl d a b x) (append is (list tl)))
+                   (else y nil))))
+      (cond ((null? items) nil)
+            ((and (syn-symbol? (car items)) (name-in? (syn-symbol (car items)) given))
+             (list (syn-symbol (car items))))
+            (else (heads-given items given))))))
+(define heads-given (->* (syns-a names) names)
+  (lambda (xs given)
+    (if (null? xs)
+        nil
+        (let ((h (head-given (car xs) given))) (if (null? h) (heads-given (cdr xs) given) h)))))

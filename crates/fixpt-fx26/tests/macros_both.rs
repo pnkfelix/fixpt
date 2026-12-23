@@ -605,6 +605,38 @@ fn a_template_with_elaborated_checks_and_runs() {
     }
 }
 
+/// A macro a template defines with no signature written (item 4's list,
+/// 6): its signature inferred from its clauses, as a top-level macro's is,
+/// a use's part in them an opaque part (`Macros::inner_inferred`). Its
+/// clause, a witness beside the template's, checks with both checkers; a
+/// use's part placed in its transformer is placed where it may be placed
+/// more than once, refused unless its signature says `many`, as Herman
+/// refuses it.
+#[test]
+fn an_inner_macros_inferred_signature_elaborated_checks() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let elaborated = |s: &mut Fx26Session, file: &str, m: &str| -> String {
+        let text = std::fs::read_to_string(format!("{}/tests/programs/macros/{file}", env!("CARGO_MANIFEST_DIR"))).expect("reads");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        let at = format!("elaborated: `{m}`: ");
+        said.into_iter().find_map(|x| x.strip_prefix(at.as_str()).map(str::to_string)).expect("said")
+    };
+    let good = elaborated(&mut s, "defn-defines-macro.fx", "def-adder");
+    assert!(good.contains("(define* m-clause-0-0 (poly ((o0 type) (w0 type)) (subr pure ((m-code o0) (m-code w0)) (m-code w0)))"), "{good}");
+    match compare::both_checkers(&mut s, &format!("{lib}{good}")) {
+        Ok((Ok(_), Ok(_))) => {}
+        other => panic!("does not check: {other:?}\n{good}"),
+    }
+    let once = elaborated(&mut s, "defn-defines-macro-once.fx", "def-adder");
+    assert!(once.starts_with("refused: `k` is placed where it may be placed more than once"), "{once}");
+}
+
 /// A description written with parts (step 2e): a list of descriptions,
 /// the library's family of them made one (`m-famK-desc`), a `t ...` a loop
 /// over the group. `as-tuple`'s `(tupleof t ...)` checks with both

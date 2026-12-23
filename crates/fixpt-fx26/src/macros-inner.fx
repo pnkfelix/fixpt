@@ -24,7 +24,7 @@
 (import macros-module pattern-vars)
 (define defines-module (with macros-module defines-module))
 (import defines-module transformer? rules? head-word inner-fail written-read signature-read rib-sig
-        map-unescaped (type written-got signed-got))
+        map-unescaped inner-inferred (type written-got signed-got))
 (import nodes-module earlier-saved earlier-begin! earlier-restore! syntax-sig-read)
 (import worlds-module clause-worlds ok? all-worlds w-params w-result w-families w-open w-loose
         w-why w-affine (type families pending said-params groups))
@@ -112,9 +112,7 @@
     (let* ((said (rib-sig sig pattern (syn-symbol (nth items 1))))
            (got (cond ((not (null? said))
                        (tuple "" (extract (car said) 1) (extract (car said) 2)))
-                      ((null? (extract w 2))
-                       (tuple "a macro a template defines, of no signature written: not yet"
-                              (s-nil) 0))
+                      ((null? (extract w 2)) (inner-inferred w items pattern))
                       (else (signature-read (car (extract w 2)))))))
       (if (not (string=? (extract got 1) ""))
           (inner-none (extract got 1))

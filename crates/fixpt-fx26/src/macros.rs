@@ -3155,7 +3155,11 @@ impl Macros {
         // Step 2f: the signatures of the macros the templates define, read,
         // their clauses held to them where the clauses' are (`inner_fit`).
         for c in ws.iter().flat_map(|w| w.clauses.clone()) {
-            self.inner_sigs_read(c, interner);
+            let mut outer = Vec::new();
+            if let Some(p) = c.list().and_then(|l| l.first().copied()) {
+                syms_into(p, &mut outer);
+            }
+            self.inner_sigs_read(c, &outer, interner);
         }
         let mut out = Vec::new();
         for (w, s) in ws.iter().zip(sigs) {
@@ -3352,10 +3356,11 @@ impl Macros {
 
     /// Each signature a `define-syntax` in `s` writes, at any depth, read
     /// into `Withs::inner_sigs` (step 2f).
-    fn inner_sigs_read(&mut self, s: Syn, interner: &mut Interner) {
+    fn inner_sigs_read(&mut self, s: Syn, outer: &[Sym], interner: &mut Interner) {
         let Some(items) = s.list() else { return };
-        if let [h, _, sig, _] = items[..]
-            && h.sym().is_some_and(|h| interner.name(h) == "define-syntax")
+        let defines = items.first().and_then(|h| h.sym()).is_some_and(|h| interner.name(h) == "define-syntax");
+        if let [_, _, sig, _] = items[..]
+            && defines
             && !self.withs.inner_sigs.contains_key(&sig.0.raw())
         {
             let read = match self.signature(&sig, interner) {
@@ -3365,8 +3370,70 @@ impl Macros {
             };
             self.withs.inner_sigs.insert(sig.0.raw(), read);
         }
+        // Of none written: inferred from its clauses, as a macro's at the
+        // top level is, keyed by its transformer.
+        if let [_, name, t] = items[..]
+            && defines
+            && !self.withs.inner_sigs.contains_key(&t.0.raw())
+        {
+            let read = self.inner_inferred(name, t, outer, interner);
+            self.withs.inner_sigs.insert(t.0.raw(), read);
+        }
+        // Within a macro a template defines, each clause's template, its
+        // pattern's names the parts around what it defines.
+        if defines && let Some(t) = items.last() {
+            for c in t.list().unwrap_or_default().iter().skip(1) {
+                let Some([p, template]) = c.list().as_deref().map(|l| l.to_vec()).as_deref().and_then(|l| <[Syn; 2]>::try_from(l).ok()) else { continue };
+                let mut mine = Vec::new();
+                syms_into(p, &mut mine);
+                self.inner_sigs_read(template, &mine, interner);
+            }
+            return;
+        }
         for x in items {
-            self.inner_sigs_read(x, interner);
+            self.inner_sigs_read(x, outer, interner);
+        }
+    }
+
+    /// The signature of the macro a template defines, `name`, by transformer
+    /// `t`, which writes none: inferred from its clauses, as a top-level
+    /// macro's is, each name in them that `outer`, the patterns around it,
+    /// binds an opaque part, of what the use gives, which its signature
+    /// says, as a free name is to the inference. So it is one for every
+    /// use, but where a part a use gives could change its shape: such a
+    /// part in a pattern of its, or at the head of a list in a template of
+    /// its, read by its name; not yet.
+    fn inner_inferred(&mut self, name: Syn, t: Syn, outer: &[Sym], interner: &mut Interner) -> Result<SyntaxSig, String> {
+        let usage = "`(define-syntax name [signature] transformer)`";
+        let w = written_one(&name, &[t], t.at(), usage, interner).map_err(|e| format!("a macro a template defines: {}", e.message))?;
+        if w.procedural.is_some() || w.clauses.is_empty() {
+            return Err("a macro a template defines, not by `syntax-rules`: not yet".into());
+        }
+        let clauses: Vec<Syn> = w.clauses.iter().map(|c| unescaped(*c, interner)).collect();
+        // A pattern's `_` and `...` are no parts.
+        let outer: Vec<Sym> = outer.iter().copied().filter(|n| !matches!(interner.name(*n), "_" | "...")).collect();
+        let outer = &outer[..];
+        for c in &clauses {
+            let parts = c.list().unwrap_or_default();
+            let mut written = Vec::new();
+            if let Some(p) = parts.first() {
+                syms_into(*p, &mut written);
+            }
+            if let Some(n) = written.iter().find(|n| outer.contains(n)) {
+                return Err(format!("a macro a template defines, of no signature written, a part `{}` a use gives in its pattern: not yet", interner.name(*n)));
+            }
+            if let Some(n) = parts.get(1).and_then(|t| head_given(*t, outer)) {
+                return Err(format!("a macro a template defines, of no signature written, a part `{}` a use gives at a list's head: not yet", interner.name(n)));
+            }
+        }
+        let one = infer::Unsigned { name: w.name, lits: w.lits.clone(), clauses, span: w.span };
+        let Ok(Some(sig)) = self.infer(&[one], interner).map(|mut s| s.pop()) else {
+            return Err("a macro a template defines, of no signature written, none inferred: not yet".into());
+        };
+        match self.signature(&sig, interner) {
+            Ok((poly, _, _, _)) if !poly.is_empty() => Err("a macro a template defines, of a `poly` signature: not yet".to_string()),
+            Ok((_, t, d, e)) => Ok((t, d, e)),
+            Err(e) => Err(format!("a macro a template defines, its signature inferred: {}", e.message)),
         }
     }
 
@@ -3411,10 +3478,15 @@ impl Macros {
         if w.clauses.is_empty() {
             return Err("a macro a template defines, not by `syntax-rules`: not yet".into());
         }
+        // Of none said or written, the one inferred (`inner_inferred`), keyed
+        // by its transformer: the elaborator's alone, Herman's walk holding
+        // the macro to its signature where a use defines it.
         let (t, defn, desc) = match self.inner_sig(items, w.sig, pattern, sig) {
-            Some(Ok(s)) => s,
-            Some(Err(why)) => return Err(why),
-            None => return Err("a macro a template defines, of no signature written: not yet".into()),
+            Some(r) => r?,
+            None => match items.last().and_then(|t| self.withs.inner_sigs.get(&t.0.raw())) {
+                Some(r) => r.clone()?,
+                None => return Err("a macro a template defines, its signature not read: not yet".into()),
+            },
         };
         let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
         let clauses: Vec<Syn> = w.clauses.iter().map(|c| unescaped(*c, interner)).collect();
@@ -8671,6 +8743,32 @@ fn nav_syn(s: Syn, a: &Addr) -> Option<Syn> {
 /// `s`, each `(... ...)` in it the ellipsis it stands for (a macro a
 /// template defines, read as the expansion makes it); its unchanged parts
 /// kept as they are.
+/// Each name in syntax `s`, onto `out`.
+fn syms_into(s: Syn, out: &mut Vec<Sym>) {
+    match s.view() {
+        V::Symbol(n) => out.push(n),
+        V::List { items, tail } => {
+            items.iter().for_each(|x| syms_into(*x, out));
+            if let Some(t) = tail {
+                syms_into(t, out);
+            }
+        }
+        V::Vector(items) => items.iter().for_each(|x| syms_into(*x, out)),
+        _ => {}
+    }
+}
+
+/// A name of `given` heading a list in template `t`, at any depth, if one
+/// does.
+fn head_given(t: Syn, given: &[Sym]) -> Option<Sym> {
+    let (items, tail) = t.parts()?;
+    let items: Vec<Syn> = items.collect();
+    if let Some(n) = items.first().and_then(|h| h.sym()).filter(|n| given.contains(n)) {
+        return Some(n);
+    }
+    items.into_iter().chain(tail).find_map(|x| head_given(x, given))
+}
+
 fn unescaped(s: Syn, interner: &Interner) -> Syn {
     let Some((items, tail)) = s.parts() else { return s };
     let items: Vec<Syn> = items.collect();

@@ -760,7 +760,12 @@ impl Elab<'_, '_> {
             _ => None,
         });
         let binder = self.elab(n, &Ty::Sort(mac.clone().unwrap_or("binder".into()), vec![a.clone(), b.clone()]))?;
-        let made = self.rules(rules, &a)?;
+        // A use's part in its transformer, placed where it may be placed
+        // more than once (Herman's `rules`, `many`).
+        self.in_many += 1;
+        let made = self.rules(rules, &a);
+        self.in_many -= 1;
+        let made = made?;
         let k = self.defined;
         self.defined += 1;
         for (i, c) in clauses.iter().enumerate() {

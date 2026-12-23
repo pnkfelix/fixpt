@@ -1441,6 +1441,18 @@ No verdict of Herman's changed over the 1206 files; the probe is as
 before; and an `abs` with `#:show`, which the rules by hand never bound,
 now binds (`desc-forms-one-table`).
 
+### A macro a template defines, its signature inferred (2026-12-23)
+
+The user's "If both front ends support inference, why aren't we doing
+it". Herman's checker infers the signature of a macro a template defines
+only where a use has defined it; the one checker needs it where the
+defining macro is defined, and now infers it there, by the same inference,
+the enclosing pattern's names opaque parts (CLAUDE_CHOICES.md 296). A use's
+part in the defined transformer is `many`, as Herman's `rules` part is.
+Agree now: `def-adder`, `def-counter`, `def-lister` (ellipsis), and the
+`define-clamper` and `define-ticker` of `import-with-syntax`; 284, 310 and
+552 over the three corpora.
+
 ## A definition's value binds its type's names itself (2026-12-23)
 
 The kernel's `define`, `define*` and `define-rec` put the binders of

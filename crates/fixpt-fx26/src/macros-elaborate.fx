@@ -104,8 +104,7 @@
   (lambda (h) (or (string=? h (symbol->string (get el-name))) (macro? (string->symbol h)))))
 
 ;; Template part `s`, where a `want` is wanted.
-(define elab (->* (syn ty) term)
-  (lambda (s want)
+(define elab (->* (syn ty) term) (lambda (s want)
     (let* ((name (if (syn-symbol? s) (list (symbol->string (syn-symbol s))) nil))
            (p (if (null? name) nil (param-of (car name) (get el-params)))))
       (cond ((not (el-ok?)) (t-var ""))
@@ -152,8 +151,7 @@
             (else (elab-as s want))))))
 ;; Own binder `n` bound, where a binder of sort `sort` from `ws`' first world to its second is
 ;; wanted: a world of its own after it.
-(define own-bound (->* (string strs string) term)
-  (lambda (n ws sort)
+(define own-bound (->* (string strs string) term) (lambda (n ws sort)
     (let ((looped (> (get el-depth) 0)) (ls (get el-loops-at)))
       (cond
         ;; A description's or a place's in each repetition: not yet.
@@ -197,8 +195,7 @@
                          (set el-loops-at (cons (loop-at-owned (car ls) own) (cdr ls))))
                   #u)
               (t-app (string-append "m-own-" sort) (list from own) (list (t-var var))))))))))
-(define elab-as (->* (syn ty) term)
-  (lambda (s want)
+(define elab-as (->* (syn ty) term) (lambda (s want)
     (let ((k (extract want 1)) (h (extract want 2)) (ws (extract want 3)))
       (cond
         ((sort-ty? want "code") (code s (car ws)))
@@ -305,7 +302,10 @@
                  (mac (binder-mac (nth items 1)))
                  (binder (elab (nth items 1) (tuple 0 (if (null? mac) "binder" (car mac))
                                                     (list a b))))
-                 (made (rules-of (nth items (- k 1)) a))
+                 ;; A use's part in its transformer, placed where it may be placed more than once.
+                 (made (begin (set el-in-many (+ (get el-in-many) 1))
+                              (let ((r (rules-of (nth items (- k 1)) a)))
+                                (begin (set el-in-many (- (get el-in-many) 1)) r))))
                  (n (get el-defined)) (u (set el-defined (+ n 1)))
                  (u (witnesses-added! (extract (car found) 4) n 0)))
             (let ((ctor (if (null? mac)
