@@ -1370,6 +1370,49 @@ them, each form's scope rule, which is a design. `define` and `typecase`
 in a template have no signature and are refused by the walk. Test:
 `kernel_parts_elaborated_check_and_run` (`macros_both.rs`).
 
+## Descriptions' forms (2026-12-23)
+
+The user's "Go ahead", 2026-12-23, to phase B without its exporting
+description (CLAUDE_CHOICES.md 293). The forms of descriptions that bind
+or name values have signatures in the kernel's notation, a table of their
+own, `description-forms` (`macros-kernel.fx`), read by the elaborator's
+library alone; Herman's walk keeps its rules by hand (`desc`, `desc_subr`).
+
+- `subr`, `->`, `->*`: the parameters as `lambda`'s formals are, each
+  `(x : T)` in scope in those after it, the whole a rib imported by the
+  result and the clauses; `(ensures r P)`'s `r` in `P`.
+- `moduleof`: its items a chain, each `abs` or `desc` (its label written
+  apart, `(abs #:t t k)`, or one name, `(abs t k)`) in scope in the items
+  after it; a `val` binds nothing.
+- `poly`, `dlambda`: a description's binders over the body; `mu` its
+  binder; `dletrec` its bindings over each other and the body.
+- `select`, `globals`: a value's name (`id`), a `select`'s label written
+  as it is (`data`), as `with`'s is.
+
+A specification's proposition is an `expr`: its names values' references,
+checked by scope as code's are; any other name and a call's head the top
+level's, written as it is. The library writes an application in it as it
+writes one in code, `(%app < 0 b)`: what it builds is the witness, and
+the expansion is the transcriber's. A `union` in the table is an ordered
+choice (a parameter `(x : T)` before a description, which the notation
+cannot tell apart by shape, the checkers' reading).
+
+Where a template's description binds a use's binder or names a part (a
+form above, a procedure type that names a parameter or has clauses), its
+parts are placed by these scopes (`Elab::desc_parts`, `desc-items`); one
+that binds only the template's own names keeps the path it had. Measured
+over the corpora (the probe, Rust's elaborations against Herman): agree
+now `box-sig` and `define-sum`, in each corpus; Heist's `define-poly`,
+which both refuse. The probe reports `define-capped` and the copies of
+the old `desc-define-poly` in Kayak's snapshot (`b88c3c8e26`) and Heist
+(`737ddc08c0`) as disagreeing: it takes an error inside a template's text
+for Herman's refusal of the macro, and these are the checker's refusals of
+an expansion (`limit` the top level's; a value naming its type's binder
+with no `plambda`, the previous section), shadow mode saying both
+checkers agree on each macro. Tests: `desc-forms-given`,
+`desc-forms-out-of-scope` (`programs/macros`), and
+`description_forms_elaborated_check_and_run` (`macros_both.rs`).
+
 ## A definition's value binds its type's names itself (2026-12-23)
 
 The kernel's `define`, `define*` and `define-rec` put the binders of

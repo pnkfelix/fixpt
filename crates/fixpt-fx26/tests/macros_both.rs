@@ -290,7 +290,8 @@ fn own_binders_under_an_ellipsis_elaborated_check_and_run() {
         }
         // Its value, its binders apart; each run in a session of its own,
         // which defines the library's types once.
-        let made = "(define made datum ((proj down-m-code unit) ((proj m-clause unit) ((proj up-m-fam4 unit) '(1 2)))))";
+        let fam = first_family(&good);
+        let made = format!("(define made datum ((proj down-m-code unit) ((proj m-clause unit) ((proj up-{fam} unit) '(1 2)))))");
         let used = format!("{program}{made}\n(if (eq? (car (car (car (cdr made)))) (car (car (cdr (car (cdr made)))))) 'same made)\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
         assert_eq!(run.run_program(&used).expect("runs"), Ok(format!("({form} ((tt 1) (tt 2)) (%app list tt tt))")), "{good}");
@@ -336,6 +337,7 @@ fn parts_under_an_own_binder_elaborated_check_and_run() {
         }
         let result = if name == "defined" { "m-form unit unit" } else { "m-code unit" };
         let ws = if name == "defined" { "unit unit" } else { "unit" };
+        let args = if args.contains("m-fam4") { args.replace("m-fam4", &first_family(&good)) } else { args.to_string() };
         let used = format!("{program}(define made datum ((proj down-{result}) ((proj m-clause {ws}) {args})))\nmade\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
         assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
@@ -437,6 +439,53 @@ fn kernel_parts_elaborated_check_and_run() {
             (_, other) => panic!("{name}: does not check: {other:?}\n{good}"),
         }
         let used = format!("{program}(define made datum ((proj down-{result}) ((proj m-clause {ws}) {args})))\nmade\n");
+        let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
+    }
+}
+
+/// The first of the library's families clause `good`'s type names, by its
+/// name (`m-famN`): the list a clause's ellipsis passes whole, whose
+/// number is its place among the library's families.
+fn first_family(good: &str) -> String {
+    let at = good.find("(m-fam").expect("a family") + 1;
+    good[at..].split([' ', ')']).next().expect("a name").to_string()
+}
+
+/// A description the template writes that binds a use's binder or names a
+/// part a value (step 4): its parts placed by the scopes of the kernel's
+/// `description-forms` (a `moduleof`'s `abs` over the items after it, a
+/// `poly`'s binders over its body, a procedure type's named parameter over
+/// the result and the clauses, a clause's proposition read as an
+/// expression is). Elaborated, it checks with both checkers beside the
+/// library, and runs to what the transcriber makes.
+#[test]
+fn description_forms_elaborated_check_and_run() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let dbinder = "((proj up-m-dbinder unit unit) 'b)";
+    let cases = [
+        ("box", "(macro (_ dvar desc) desc)", "((_ n e) (moduleof (abs n type) (val #:get (subr pure (n) e))))", "(proj k-moduleof ", "((proj up-m-desc unit) 'int)", "(moduleof (abs b type) (val #:get (subr pure (b) int)))"),
+        ("ident", "(macro (_ dvar) desc)", "((_ d) (poly ((d type)) (subr pure (d) d)))", "(proj k-poly ", "", "(poly ((b type)) (subr pure (b) b))"),
+        ("pos", "(macro (_ bvar) desc)", "((_ x) (-> ((x : int)) int (requires (< 0 x))))", "(proj k--> ", "", "(-> ((b : int)) int (requires (%app < 0 b)))"),
+    ];
+    for (name, sig, clause, has, more, out) in cases {
+        let text = format!("(define-syntax {name} {sig}\n  (syntax-rules {clause}))");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        let good = said.into_iter().find_map(|x| x.strip_prefix(&format!("elaborated: `{name}`: ")).map(str::to_string)).expect("said");
+        assert!(good.contains(has), "{name}: {good}");
+        let program = format!("{lib}{good}");
+        match compare::both_checkers(&mut s, &program) {
+            Ok((Ok(_), Ok(_))) => {}
+            other => panic!("{name}: does not check: {other:?}\n{good}"),
+        }
+        let binder = if name == "pos" { "((proj up-m-binder unit unit) 'b)" } else { dbinder };
+        let used = format!("{program}(define made datum ((proj down-m-desc unit) ((proj m-clause unit unit) {binder} {more})))\nmade\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
         assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
     }

@@ -213,6 +213,8 @@ struct Scope {
 pub(crate) struct Lib<'a> {
     entries: &'a [Entry],
     forms: HashMap<String, Vec<usize>>,
+    /// The forms of descriptions (`description-forms`), each making one.
+    descs: HashMap<String, Vec<usize>>,
     definitions: HashMap<String, Vec<usize>>,
     members: HashMap<String, Vec<(usize, usize)>>,
     fam: Box<dyn Fn(&str) -> String + 'a>,
@@ -255,12 +257,14 @@ impl<'a> Lib<'a> {
     /// those before `own`, a macro's own after.
     pub(crate) fn new(entries: &'a [Entry], families: &'a [(String, STy)], own: usize, subs: Vec<(String, String)>, uses_not: HashMap<String, String>) -> Lib<'a> {
         let mut forms: HashMap<String, Vec<usize>> = HashMap::default();
+        let mut descs: HashMap<String, Vec<usize>> = HashMap::default();
         let mut definitions: HashMap<String, Vec<usize>> = HashMap::default();
         let mut members: HashMap<String, Vec<(usize, usize)>> = HashMap::default();
         let mut uses: HashMap<String, Vec<usize>> = HashMap::default();
         let mut macs: HashMap<usize, usize> = HashMap::default();
         for (i, e) in entries.iter().enumerate() {
             match &e.built {
+                Built::Form(n) if matches!(ty(&e.said.result, &e.said.families), Ty::Sort(s, _) if s == "desc") => descs.entry(base(n)).or_default().push(i),
                 Built::Form(n) => forms.entry(base(n)).or_default().push(i),
                 Built::Definition(n) => definitions.entry(base(n)).or_default().push(i),
                 Built::Member(t, j) => members.entry(t.clone()).or_default().push((*j, i)),
@@ -268,13 +272,13 @@ impl<'a> Lib<'a> {
                 Built::Mac(k) => _ = macs.insert(*k, i),
             }
         }
-        for v in forms.values_mut().chain(definitions.values_mut()).chain(uses.values_mut()) {
+        for v in forms.values_mut().chain(descs.values_mut()).chain(definitions.values_mut()).chain(uses.values_mut()) {
             v.sort_by_key(|i| name_of(&entries[*i].built));
         }
         for v in members.values_mut() {
             v.sort_unstable();
         }
-        Lib { entries, forms, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not, inner: HashMap::default(), macs, literals: Vec::new(), aliases: HashMap::default() }
+        Lib { entries, forms, descs, definitions, members, fam: Box::new(worlds::fam_namer(families, own)), families, subs, uses, uses_not, inner: HashMap::default(), macs, literals: Vec::new(), aliases: HashMap::default() }
     }
 
     /// The macros the template defines, each clause aligned (step 2f).
@@ -1035,6 +1039,16 @@ impl Elab<'_, '_> {
         };
         let head = items.first().and_then(|h| h.sym()).filter(|h| !given(self, *h)).map(|h| self.interner.name(h).to_string());
         let whole = self.only_desc_parts(s);
+        // A form that binds or names values around a part: its parts placed
+        // by the scopes its signature says (`description-forms`); a
+        // procedure type, where it names a parameter or has clauses.
+        if !whole
+            && let Some(h) = head.as_deref().filter(|h| BINDS.contains(h) || (matches!(*h, "subr" | "->" | "->*") && self.subr_binds(&items)))
+            && let Some(is) = self.lib.descs.get(h).cloned()
+        {
+            let (_, operands) = s.split().expect("a list");
+            return self.apply_first(&is, operands, &Ty::Sort("desc".into(), vec![w.clone()]), &format!("`({h} …)`"));
+        }
         if let Some(h) = head.as_deref().filter(|h| BINDS.contains(h) && !whole) {
             return Err(format!("`{h}`, a description that binds or names values, around a part not a description: not yet"));
         }
@@ -1447,6 +1461,15 @@ impl Elab<'_, '_> {
             Some((a, d)) => self.only_desc_parts(a) && self.only_desc_parts(d),
             None => true,
         }
+    }
+
+    /// Whether procedure type `items` binds a value: a parameter named,
+    /// `(x : T)`, or a specification's clause.
+    fn subr_binds(&self, items: &[Syn]) -> bool {
+        let word = |x: Syn, w: &[&str]| x.sym().is_some_and(|n| w.contains(&self.interner.name(n)));
+        items.iter().any(|i| {
+            i.list().is_some_and(|l| l.first().is_some_and(|h| word(*h, &["requires", "ensures"])) || l.iter().any(|p| p.list().is_some_and(|q| q.len() == 3 && word(q[1], &[":"]))))
+        })
     }
 
     /// Whether syntax `s` mentions a use's description or place binder.

@@ -4678,3 +4678,19 @@ measured (`programs/macros`, the Kayak snapshot `b88c3c8e26`, Heist
 `737ddc08c0`): `desc-define-poly`, now written with a `plambda`;
 `desc-define-poly-unbound` new. `docs/research/macros-one-checker.md`,
 "A definition's value binds its type's names itself".
+
+## 2026-12-23: one checker for macros, descriptions' forms (§364, item 4's list, 4)
+
+Both front ends. A use's binder bound in a description the template
+writes, or a part it names a value of: the forms of descriptions that bind
+or name values (`subr`, `->`, `->*`, `moduleof`, `poly`, `dlambda`, `mu`,
+`dletrec`, `select`, `globals`) have signatures in the kernel's notation,
+a table of their own, `description-forms`, read by the elaborator's
+library alone, whose constructors place such a description's parts by
+their scopes. Its unions are ordered choices; a specification's
+proposition is read as an expression (CLAUDE_CHOICES.md 293). Agree now:
+`box-sig` and `define-sum` in `programs/macros`, the Kayak snapshot
+(`b88c3c8e26`) and Heist (`737ddc08c0`), and Heist's `define-poly`, which
+both refuse. `docs/research/macros-one-checker.md`, "Descriptions'
+forms"; tests `desc-forms-given`, `desc-forms-out-of-scope`,
+`description_forms_elaborated_check_and_run`.

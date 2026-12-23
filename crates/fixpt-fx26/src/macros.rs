@@ -691,6 +691,12 @@ pub fn instance_prefix(prefix: &str, lib: &str) -> String {
 pub struct Macros {
     /// The kernel's tables, read once and shared (`ensure_kernel`).
     k: Rc<Kernel>,
+    /// Whether a `union` read is an ordered choice, its first member that
+    /// fits taken, so that its members need not be told apart: the
+    /// kernel's `description-forms` alone, which the elaborator's library
+    /// reads and no use is aligned with (a procedure type's parameter,
+    /// `(x : T)` read before a description, as the checkers read it).
+    ordered: bool,
     defined: HashMap<Sym, Rc<Macro>>,
     fresh: usize,
     /// The text being read, if it is known (`Checker::read_in`): a macro
@@ -904,6 +910,9 @@ struct Kernel {
     /// The forms a template writes otherwise than a program
     /// (`template-forms`), for the elaborator's library alone.
     template_forms: Vec<(String, Rc<STy>)>,
+    /// The forms of descriptions that bind or name values
+    /// (`description-forms`), for the elaborator's library alone.
+    description_forms: Vec<(String, Rc<STy>)>,
     /// The standard environment's trailmarks (`STANDARD_MARKS`), which a
     /// file sees too.
     marks: HashMap<Sym, Rc<Mark>>,
@@ -1219,7 +1228,9 @@ impl Macros {
         scoped.sort_by(|a, b| a.0.cmp(&b.0));
         let forms: Vec<(String, Rc<STy>)> = k.forms.iter().map(|(n, t)| (n.clone(), t.clone())).chain(scoped).chain(k.template_forms.iter().cloned()).collect();
         let definitions: Vec<(String, Rc<STy>)> = k.definitions.iter().map(|(n, t)| (n.clone(), t.clone())).collect();
-        for (made, table) in [(worlds::Made::Expr, &forms), (worlds::Made::Defn, &definitions)] {
+        // The forms of descriptions (`description-forms`), each making one.
+        let descs = k.description_forms.clone();
+        for (made, table) in [(worlds::Made::Expr, &forms), (worlds::Made::Defn, &definitions), (worlds::Made::Desc, &descs)] {
             for (name, t) in table {
                 let members: Vec<(String, Rc<STy>)> = match &**t {
                     STy::Union(ms) => ms.iter().enumerate().map(|(i, s)| (format!("{name}/{i}"), s.clone())).collect(),
@@ -1241,7 +1252,7 @@ impl Macros {
                             families.push(f);
                         }
                     }
-                    let what = if matches!(made, worlds::Made::Defn) { "definition" } else { "form" };
+                    let what = match made { worlds::Made::Defn => "definition", worlds::Made::Desc => "description form", _ => "form" };
                     out.push(format!("kernel {what} `{n}`: {said}"));
                 }
             }
@@ -1489,6 +1500,25 @@ impl Macros {
             let t = self.sty(&items[2], interner, &named)?;
             k.template_forms.push((name, t));
         }
+        self.ordered = true;
+        for f in &kernel_list(&forms, interner, "description-forms") {
+            let items = f.list().expect("a description's entry");
+            let what = interner.name(items[0].sym().expect("a head")).to_string();
+            let name = items[1].sym().expect("a name");
+            let t = self.sty(&items[2], interner, &named);
+            let t = match t {
+                Ok(t) => t,
+                Err(e) => {
+                    self.ordered = false;
+                    return Err(e);
+                }
+            };
+            match what.as_str() {
+                "define" => _ = named.insert(name, t),
+                _ => k.description_forms.push((interner.name(name).to_string(), t)),
+            }
+        }
+        self.ordered = false;
         let names = |list: &str, i: &Interner| kernel_list(&forms, i, list).iter().map(|w| i.name(w.sym().expect("a word")).to_string()).collect::<HashSet<_>>();
         k.heads = names("description-heads", interner);
         k.words = names("description-words", interner);
@@ -1599,7 +1629,7 @@ impl Macros {
     /// refer to a `mu` around them, which its reading left (`sty_in`), its
     /// members closed, told apart by their shapes.
     fn mu_read(&self, t: Rc<STy>, at: At) -> R<Rc<STy>> {
-        if self.oneofs_apart(&t, &mut Vec::new()) { Ok(t) } else { Err(FxError::at(at, format!("a syntax type: {ONEOF_APART}"))) }
+        if self.ordered || self.oneofs_apart(&t, &mut Vec::new()) { Ok(t) } else { Err(FxError::at(at, format!("a syntax type: {ONEOF_APART}"))) }
     }
 
     /// Whether, of `t` under the `mu`s `env` (closed, the innermost last),
@@ -1704,7 +1734,7 @@ impl Macros {
                         let ms = ms.iter().map(|m| self.sty_in(m, interner, named, mus)).collect::<R<Vec<_>>>()?;
                         // Members that refer to a `mu` around them, checked
                         // when it is read whole (`mu_read`).
-                        if !ms.iter().any(|m| has_free(m, 0)) && any_overlap(self, &ms) {
+                        if !self.ordered && !ms.iter().any(|m| has_free(m, 0)) && any_overlap(self, &ms) {
                             return Err(bad(ONEOF_APART));
                         }
                         STy::Union(ms)
@@ -2412,7 +2442,7 @@ impl Macros {
             None => (file.key.clone(), file.prefix.clone()),
         };
         let withs = Withs { syntax_sigs: std::mem::take(&mut self.withs.syntax_sigs), form_key: self.withs.form_key.clone(), module_prefix: prefix, def_env, world: self.withs.world.clone(), ..Withs::default() };
-        let mut own = Macros { k: self.k.clone(), defined: HashMap::default(), fresh: self.fresh, reading: Some(file.text.clone()), defined_at: HashMap::default(), checking: false, withs: Box::new(withs) };
+        let mut own = Macros { k: self.k.clone(), ordered: false, defined: HashMap::default(), fresh: self.fresh, reading: Some(file.text.clone()), defined_at: HashMap::default(), checking: false, withs: Box::new(withs) };
         let internal_of = |n: Sym, interner: &mut Interner| {
             let name = format!("%syntax:{key}:{}", interner.name(n));
             interner.intern(&name)

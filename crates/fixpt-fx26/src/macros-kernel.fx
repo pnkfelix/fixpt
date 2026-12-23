@@ -250,6 +250,49 @@
    (
     (form with (expr data)))))
 
+;; The forms of descriptions that bind or name values, for the elaborator's library alone
+;; (`macros-one-checker.md`, "Descriptions' forms"): where a template's description binds a use's
+;; binder or names a part, its parts placed by these scopes, as Herman's walk has them (`desc`,
+;; `desc_subr`, by hand). A specification's proposition is read as an expression is, its names
+;; values', a call's head the top level's.
+(define description-forms datum
+  (quote
+   (
+    ;; A procedure type's parameter, named first, `(x : T)`, each in scope in
+    ;; those after it, the result and the clauses.
+    (define dparam (union (export (bvar (literal :) desc) (rho (A var)))
+                          (export desc (rho))))
+    (define dforms (mu f (union (export () (rho))
+                                (export (dparam . (import f (rho (A rib))))
+                                        (rho (A rib) (D rib))))))
+    (define dclauses (mu c (union ()
+                                  (((literal requires) expr) . c)
+                                  (((literal ensures) bvar . (import (expr) (rho (ADA var))))
+                                   . c))))
+    (define mitems (mu m (union ()
+                                (((literal val) label desc) . m)
+                                (((literal abs) dvar kind) . (import m (rho (ADA dvar))))
+                                (((literal abs) label dvar kind) . (import m (rho (ADDA dvar))))
+                                (((literal desc) dvar desc) . (import m (rho (ADA dvar))))
+                                (((literal desc) label dvar desc) . (import m (rho (ADDA dvar)))))))
+    (define ddbinders (mu b (union (export () (rho))
+                                   (export ((dvar kind) . b) (rho (AA dvar) (D rib)))
+                                   (export ((dvar kind desc) . b) (rho (AA dvar) (D rib))))))
+    (define dletrec-bindings (mu b (union (export () (rho))
+                                          (export ((dvar desc) . b) (rho (AA dvar) (D rib))))))
+    (define gids (mu g (union () (id . g))))
+    (form subr (desc dforms . (import (desc . dclauses) (rho (AD rib)))))
+    (form -> (dforms . (import (desc . dclauses) (rho (A rib)))))
+    (form ->* (dforms . (import (desc . dclauses) (rho (A rib)))))
+    (form moduleof mitems)
+    (form poly (ddbinders . (import (desc) (rho (A rib)))))
+    (form dlambda (ddbinders . (import (desc) (rho (A rib)))))
+    (form mu (dvar . (import (desc) (rho (A dvar)))))
+    (form dletrec ((import dletrec-bindings (rho (A rib))) . (import (desc) (rho (A rib)))))
+    ;; A module's type by its label, written as it is, as `with`'s (`template-forms`).
+    (form select (id data))
+    (form globals gids))))
+
 ;; The kernel's keywords (`top::KEYWORDS`, which a test holds this to); with
 ;; `#%fx`, `#%toplevel` and `define-syntax`, the names that are reserved.
 (define reserved-words datum

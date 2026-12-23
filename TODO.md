@@ -12459,17 +12459,11 @@ about a dozen pieces of work for what is not elaborated (`DONE.md`,
    left to judge it, as it refuses or accepts); none met.
 4. **Kernel parts the library lacks**: literal parts, families of data,
    own binders in a description around its parts and aliases of kernel
-   forms done (`DONE.md`, 2026-12-22). Left: **a use's binder bound in a
-   description the template writes** (`box-sig`'s `(abs name type)`,
-   `define-sum`'s and `define-capped`'s `(a : int)`, `define-poly`'s
-   `poly`, which Herman refuses): the kernel has no signatures for
-   descriptions' forms, so this wants them, each form's scope rule (a
-   `poly`'s binders over its body, `moduleof`'s `abs` over the items after
-   it, a procedure type's parameters over those after and its
-   specification): a design, discussed first. A definition's type's
-   `poly`s bind nothing in its value, for macros (its own `plambda` binds
-   what it uses: the user's, `DONE.md`, 2026-12-23), so no description
-   binds into a value. `define` and `typecase` in
+   forms done (`DONE.md`, 2026-12-22), and a use's binder bound in a
+   description the template writes, by the kernel's `description-forms`
+   (`DONE.md`, 2026-12-23). Left: `restrict` and a `moduleof`'s list of
+   names, and a `select` of a path, `(with m x)`, around a use's part (none
+   met). `define` and `typecase` in
    a template (no signature; the walk refuses both) stay not elaborated.
    A family of three worlds passed whole under an own binder (item 2) is
    now what stops `match` (Heist's `kit/match.fx` and its copies) and

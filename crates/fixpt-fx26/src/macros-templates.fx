@@ -18,7 +18,7 @@
         parse-tag p-ok p-err (type syns-a presult) (effect parses))
 (import types-module fail-at split datum->syn kernel-sigs kernel-definitions s-pair s-import
         s-export s-nil s-literal s-mark s-union s-bvar s-dvar s-mu s-many s-typed bind-rib bind-cage
-        ring-rib unfold-mu scope-sigs kernel-tables read-kernel kernel proper-items
+        ring-rib unfold-mu scope-sigs kernel-tables read-kernel kernel proper-items sty-ordered
         (type fails sty stys named bind entries rings))
 (define leaf-named (with (with types-module syntax-module) leaf-named))
 (define nodes-module (with align-module nodes-module))
@@ -251,13 +251,15 @@
   (lambda ()
     (begin
       (set kernel-families nil) (set kernel-entries nil)
-      (let* ((said (append (kernel-said "form" (kernel-members (kernel-sigs pfail-kernel)) 0)
+      (let* ((said (append (kernel-said "form" (kernel-members (kernel-sigs pfail-kernel)) 0 0)
                            (kernel-said "form" (kernel-members (scoped-sigs (scope-sigs
                                                                              pfail-kernel)))
-                                        0)
-                           (kernel-said "form" (kernel-members (template-sigs)) 0)
+                                        0 0)
+                           (kernel-said "form" (kernel-members (template-sigs)) 0 0)
                            (kernel-said "definition"
-                                        (kernel-members (kernel-definitions pfail-kernel)) 1)))
+                                        (kernel-members (kernel-definitions pfail-kernel)) 1 1)
+                           (kernel-said "description form" (kernel-members (description-sigs))
+                                        2 5)))
              (all (family-lines 0 said)))
         (sorted-strings (if (> (count-families (get kernel-families)) 100)
                             (cons "kernel family: more than 100, not all said" all)
@@ -275,6 +277,15 @@
     (extract (read-kernel pfail-kernel (proper-items (datum->syn (with kernel template-forms)))
                           (extract (kernel-tables pfail-kernel) 3) nil nil)
              1)))
+;; The forms of descriptions that bind or name values (`description-forms`), for the library alone,
+;; each `union` an ordered choice (`sty-ordered`).
+(define description-sigs (->* () named)
+  (lambda ()
+    (begin
+      (set sty-ordered #t)
+      (let ((r (read-kernel pfail-kernel (proper-items (datum->syn (with kernel description-forms)))
+                            (extract (kernel-tables pfail-kernel) 3) nil nil)))
+        (begin (set sty-ordered #f) (extract r 1))))))
 ;; The families found, each once, by text, in the order found.
 (define kernel-families (ref families rs) (new nil))
 (define families-added! (->* (families) unit)
@@ -322,7 +333,8 @@
                                            (list f) 2 x j))
               (member-lines x (cdr ms) f (+ j 1))))))
 (define pfail-kernel (->* (string int int) void)
-  (lambda (message a b) (abort-current-continuation parse-tag (p-err message a b))))
+  (lambda (message a b)
+    (begin (set sty-ordered #f) (abort-current-continuation parse-tag (p-err message a b)))))
 (define-type members (listof (tupleof string sty) acyclic))
 ;; Signatures `ns`, each by its name, as their members, each named.
 (define kernel-members (->* (named) members)
@@ -338,22 +350,23 @@
         (reverse out)
         (members-of n (cdr ms) (+ i 1)
                     (cons (tuple (string-append n "/" (int->string i)) (car ms)) out)))))
-;; Each member said, `kernel W `n`: T`, of what a use makes (`defn`).
-(define kernel-said (->* (string members int) strings)
-  (lambda (what ms defn)
+;; Each member said, `kernel W `n`: T`, of what a use makes (`defn`), its entry of `kind`.
+(define kernel-said (->* (string members int int) strings)
+  (lambda (what ms defn kind)
     (if (null? ms)
         nil
         (cons (string-append "kernel " what " `" (extract (car ms) 1) "`: "
-                             (kernel-world (extract (car ms) 2) defn nil defn
+                             (kernel-world (extract (car ms) 2) defn nil kind
                                            (extract (car ms) 1) 0))
-              (kernel-said what (cdr ms) defn)))))
+              (kernel-said what (cdr ms) defn kind)))))
 (define kernel-out (ref string rs) (new ""))
 ;; Signature `t` (a kernel form's, or, `f` a family in a list of one, a member of `f`), its words
 ;; out (`words-out`), aligned with a pattern made from it and said; the families its parts are of
 ;; added (a member's, if it is said).
 ;; Each constructor translated, an entry of the library: what it builds, `kind` 0 a form, 1 a
-;; definition, 2 a family's member, by `name` (the family's text) and `j` (its place); its
-;; signature, words kept; its parameters, its result's type, its worlds, and its families.
+;; definition, 2 a family's member, by `name` (the family's text) and `j` (its place), 5 a form of
+;; descriptions (`description-forms`); its signature, words kept; its parameters, its result's
+;; type, its worlds, and its families.
 (define-type entry (tupleof int string int sty said-params string strings families))
 (define kernel-entries (ref (listof entry acyclic) rs) (new nil))
 (define kernel-world (->* (sty int stys int string int) string)
@@ -647,7 +660,8 @@
 (define lib-def (->* (entry) strings)
   (lambda (e)
     (let* ((kind (extract e 1)) (n (extract e 2)) (ps (extract e 5)) (fs (extract e 8))
-           (name (cond ((= kind 0) (string-append "k-" n)) ((= kind 1) (string-append "kd-" n))
+           (name (cond ((or (= kind 0) (= kind 5)) (string-append "k-" n))
+                       ((= kind 1) (string-append "kd-" n))
                        ((= kind 3) (string-append "u-" n))
                        ((= kind 4) (string-append "m-mac" (int->string (extract e 3)) "-use"))
                        (else (string-append (fam-name n) "-" (int->string (extract e 3))))))

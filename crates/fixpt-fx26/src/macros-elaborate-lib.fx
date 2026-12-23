@@ -16,8 +16,8 @@
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
 (define worlds-module (with align-module worlds-module))
-(import reader-types vec (type syn))
-(import parser-module syn-symbol? syn-symbol len (type syns-a))
+(import reader-types vec lst (type syn))
+(import parser-module syn-symbol? syn-symbol len nth (type syns-a))
 (import types-module split syn-nil? s-pair s-import s-export s-nil s-literal s-mark s-bvar s-dvar
         s-label literal-word-syn? show-syn s-data s-leaf s-kind s-var s-mu s-many s-union
         (type sty))
@@ -30,12 +30,13 @@
 (import inner-module last-param not-in params-why no! last-syn el-groups el-params el-ok? names-in
         only-in member-car same-names ty-count entry-count length own-at-world dref el-not-yet
         evidence binder-lifted el-lifted past-use? reaches? scope-of sub-pair? weakened within-rib?
-        param-of group-var? el-own-dnames typed (type scope scopes))
+        param-of group-var? el-own-dnames typed el-label (type scope scopes))
 
 ;;; ------------------------------------------------------------ the library, indexed
 
-;; The library's entries (`kernel-entries`): a kernel form's (0) or definition's (1) members, by
-;; the name before their `/i`, in their names' order; a family's (2), by its text, in order.
+;; The library's entries (`kernel-entries`): a kernel form's (0), definition's (1) or form of
+;; descriptions' (5) members, by the name before their `/i`, in their names' order; a family's (2),
+;; by its text, in order.
 (define candidates (->* (int string) (listof entry acyclic))
   (lambda (kind h) (by-name (entries-of kind h (get kernel-entries)) nil)))
 (define entries-of (->* (int string (listof entry acyclic)) (listof entry acyclic))
@@ -62,7 +63,7 @@
 ;; Entry `e`'s constructor's name in the library.
 (define ctor (->* (entry) string)
   (lambda (e)
-    (cond ((= (extract e 1) 0) (string-append "k-" (extract e 2)))
+    (cond ((or (= (extract e 1) 0) (= (extract e 1) 5)) (string-append "k-" (extract e 2)))
           ((= (extract e 1) 1) (string-append "kd-" (extract e 2)))
           ((= (extract e 1) 3) (string-append "u-" (extract e 2)))
           ((= (extract e 1) 4) (string-append "m-mac" (int->string (extract e 3)) "-use"))
@@ -872,6 +873,32 @@
 (define scope-replaced (->* (scopes int scope) scopes)
   (lambda (gs k g)
     (if (= k 0) (cons g (cdr gs)) (cons (car gs) (scope-replaced (cdr gs) (- k 1) g)))))
+;; A label part, where a description is wanted: where a `sumof`'s or `productof`'s item has it,
+;; written as it is.
+(define label-desc (->* (string ty) term)
+  (lambda (n want)
+    (if (and (not (null? (get el-label))) (string=? n (car (get el-label))))
+        (begin (set el-label nil)
+               (t-app "m-free-desc" (list (car (extract want 3))) (list (t-var n))))
+        (no! (string-append "`" n "`, a part not a description, where a description is wanted: "
+                            "not yet")))))
+;; Whether procedure type `items` binds a value: a parameter named, `(x : T)`, or a specification's
+;; clause (`elaborate.rs`'s `subr_binds`).
+(define subr-binds? (->* (syns-a) bool)
+  (lambda (items)
+    (and (not (null? items))
+         (or (let ((l (tagcase (car items) (lst (is d a b x) is) (else y nil))))
+               (and (not (null? l))
+                    (or (word-in? (car l) (list "requires" "ensures")) (named-param? l))))
+             (subr-binds? (cdr items))))))
+(define named-param? (->* (syns-a) bool)
+  (lambda (ps)
+    (and (not (null? ps))
+         (or (let ((q (tagcase (car ps) (lst (is d a b x) is) (else y nil))))
+               (and (= (len q) 3) (word-in? (nth q 1) (list ":"))))
+             (named-param? (cdr ps))))))
+(define word-in? (->* (syn strs) bool)
+  (lambda (x ws) (and (syn-symbol? x) (str-in? (symbol->string (syn-symbol x)) ws))))
 ;; Whether every part `s` mentions is a description part: no binder of the use's, nor a family's
 ;; value, a list by ellipsis or a datum, nor a template's own description binder, which a form
 ;; there might bind again (`elaborate.rs`'s `only_desc_parts`).

@@ -1980,3 +1980,29 @@ Decided without asking:
     also-if if)`, is the form's constructors in the library
     (`Lib::with_aliases`, `use-aliases`), as the expander makes a use of
     it the form's.
+
+293. **Descriptions' forms: a table for the library, its unions ordered,
+    a specification read as an expression** (the user's "Go ahead" to
+    phase B without its exporting description, 2026-12-23, `TODO.md`
+    §364's step 4). The forms of descriptions that bind or name values
+    (`subr`, `->`, `->*`, `moduleof`, `poly`, `dlambda`, `mu`, `dletrec`,
+    `select`, `globals`) have signatures in the kernel's notation, a table
+    of their own, `description-forms`, which the elaborator's library alone
+    reads (constructors `k-…` making a description, an entry of kind 5 in
+    the FX-26 front end, a map of their own in the Rust one, so that no
+    expression is elaborated by them); Herman's walk keeps its rules by
+    hand. Where a template's description binds a use's binder or names a
+    part, its parts are placed by these scopes; one that binds only the
+    template's own names keeps the path it had. Three choices in it. A
+    `union` in this table is an ordered choice, its first member that fits
+    taken (`Macros::ordered`, `sty-ordered`): a procedure type's parameter
+    is `(x : T)` or a description, which the notation cannot tell apart by
+    shape, and the checkers read the named one first; the library's
+    `apply_first` already takes the first constructor that fits, and no
+    use is aligned with this table. A specification's proposition is read
+    as an expression is, not a sort of its own: its names are values',
+    checked by scope as code's are, and any other name and a call's head
+    the top level's, written as it is, which is what code's free names are
+    to the library; a new sort would have been one a macro's signature
+    could name. A `select`'s label is `data`, written as it is, as
+    `with`'s is.

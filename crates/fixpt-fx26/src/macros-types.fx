@@ -716,8 +716,7 @@
 (define kernel-read (ref (tupleof named named named) rs)
   (new (tuple (the named nil) (the named nil) (the named nil))))
 (define kernel-sigs (->* (fails) named) (lambda (fail) (extract (kernel-tables fail) 1)))
-(define kernel-definitions (->* (fails) named)
-  (lambda (fail) (extract (kernel-tables fail) 2)))
+(define kernel-definitions (->* (fails) named) (lambda (fail) (extract (kernel-tables fail) 2)))
 (define kernel-tables (->* (fails) (tupleof named named named))
   (lambda (fail)
     (begin
@@ -759,10 +758,8 @@
 ;; read with the kernel's abbreviations: read once, the first time.
 (define scope-read (ref (tupleof named named named) rs)
   (new (tuple (the named nil) (the named nil) (the named nil))))
-(define scope-sigs (->* (fails) named)
-  (lambda (fail) (extract (scope-tables fail) 1)))
-(define scope-definitions (->* (fails) named)
-  (lambda (fail) (extract (scope-tables fail) 2)))
+(define scope-sigs (->* (fails) named) (lambda (fail) (extract (scope-tables fail) 1)))
+(define scope-definitions (->* (fails) named) (lambda (fail) (extract (scope-tables fail) 2)))
 (define scope-tables (->* (fails) (tupleof named named named))
   (lambda (fail)
     (begin
@@ -887,9 +884,12 @@
 (define any-kind? (->* (int) bool)
   (lambda (k) (or (= k 0) (= k 3) (= k 4) (= k 11) (= k 13) (= k 14))))
 ;; Whether two of `ms` overlap.
+;; Whether a `union` read is an ordered choice, its members not told apart: the kernel's
+;; `description-forms` alone, for the library (`Macros::ordered`).
+(define sty-ordered (ref bool rs) (new #f))
 (define any-overlap? (->* (stys) bool)
   (lambda (ms)
-    (and (not (null? ms))
+    (and (not (get sty-ordered)) (not (null? ms))
          (or (any-overlaps-of? (car ms) (cdr ms) 6) (any-overlap? (cdr ms))))))
 
 ;; Whether two types are the same, structurally.

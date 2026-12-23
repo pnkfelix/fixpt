@@ -38,7 +38,7 @@
         loop-at-named? loop-at-armed loop-at-owned hole-fit binder-part positions-of ends-where
         nth-world ends-of first-with end-known? each-unified! at-each ended-each holes-unified!
         refs-family own-loops-made terms-count take-apart dotted-tail? only-desc-parts? named-in?
-        el-quoted maps-beside (type pairs taken))
+        subr-binds? label-desc el-quoted maps-beside (type pairs taken))
 ;; What the front end's entry `elaborator-said` gives (`conductor.fx`): of `text` "library", the
 ;; library and each constructor it cannot write yet; "refused", the clauses of each definition
 ;; Herman's checker refused, elaborated, as `each-said!` says them, for shadow mode (`syn.rs`'s
@@ -224,15 +224,6 @@
         ((= k 1) (family-member s h ws))
         ((= k 2) (t-quote (show-syn s)))
         (else (no! (string-append "a part of type `" h "`: not yet")))))))
-;; A label part, where a description is wanted: where a `sumof`'s or `productof`'s item has it,
-;; written as it is.
-(define label-desc (->* (string ty) term)
-  (lambda (n want)
-    (if (and (not (null? (get el-label))) (string=? n (car (get el-label))))
-        (begin (set el-label nil)
-               (t-app "m-free-desc" (list (car (extract want 3))) (list (t-var n))))
-        (no! (string-append "`" n "`, a part not a description, where a description is wanted: "
-                            "not yet")))))
 ;; A description `s` the template writes, of world `w`, with parts or an ellipsis (step 2e): a
 ;; member of the library's family of lists of descriptions, made one (`elaborate.rs`'s
 ;; `desc_parts`). A form that binds, or names values, around a part binds the template's own
@@ -250,6 +241,14 @@
                  (list (symbol->string (syn-symbol (car items))))
                  nil)))
       (cond
+        ;; A form that binds or names values around a part: its parts placed by the scopes its
+        ;; signature says (`description-forms`); a procedure type, where it binds a value.
+        ((and (not (null? h)) (not (only-desc-parts? s))
+              (or (str-in? (car h) desc-binds)
+                  (and (str-in? (car h) (list "subr" "->" "->*")) (subr-binds? items)))
+              (not (null? (candidates 5 (car h)))))
+         (apply-first (candidates 5 (car h)) (car (cdr (split s))) (tuple 0 "desc" (list w))
+                      (string-append "`(" (car h) " …)`")))
         ((and (not (null? h)) (str-in? (car h) desc-binds) (not (only-desc-parts? s)))
          (no! (string-append "`" (car h) "`, a description that binds or names values, around a "
                              "part not a description: not yet")))
