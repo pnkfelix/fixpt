@@ -4664,3 +4664,23 @@ four programs both refuse (`leaf-as-expr`, `leaf-trailmark`,
 `leaf-wrong-kind`, `narrow-uncovered`); no disagreement new, none lost.
 `docs/research/macros-one-checker.md`, "Kernel parts the library
 lacked"; test `kernel_parts_elaborated_check_and_run` (`macros_both.rs`).
+
+## 2026-12-22: one checker for macros, what a description binds in a definition's value (§364, item 4's list, 4)
+
+Both front ends. A macro that makes a description says what the `poly`s
+at its top bind, which a definition's value sees, `(desc (d ...))`,
+mirroring `(defn D …)`; its template is held to it, a bare `desc` saying
+none (CLAUDE_CHOICES.md 293). A use's description at a definition's top:
+where the template writes the binding form, a `desc` part is a rib its
+facts must say, `(bind (t n) in e)`; where a macro hands one back whole,
+each use is held when it is expanded (`desc_held`, `desc-held`)
+(CLAUDE_CHOICES.md 294). Measured by `fixpt check` over the 1206 files of
+`programs/macros`, the Kayak snapshot (`b88c3c8e26`) and Heist
+(`737ddc08c0`), main against this: no verdict changes. The one checker
+says not yet where a use's description's `poly`s would bind around a
+part (a description of two worlds, phase B's). The FX-26 front end's
+`program-walk` is now cleared with the nodes (`nodes-reset!`): a refusal
+in a program's walk left it set, and the next program's templates were
+walked as a program's, their own binders not made fresh.
+`docs/research/macros-one-checker.md`, "What a description binds in a
+definition's value"; nine programs in `programs/macros`.

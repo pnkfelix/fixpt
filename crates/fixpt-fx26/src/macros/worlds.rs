@@ -46,12 +46,18 @@ struct Worlds {
     edges: Vec<Option<(usize, Sym)>>,
     bound: HashMap<Sym, (usize, usize)>,
     rank: HashMap<Sym, (bool, usize)>,
+    /// The use's descriptions, and whether what their `poly`s bind around a
+    /// part is left out (a constructor's) or said not yet (a clause's).
+    descs: Vec<Sym>,
+    constructor: bool,
+    /// Those whose `poly`s' rib a constructor's part left out.
+    skipped: Vec<Sym>,
 }
 
 impl Worlds {
-    fn new(order: &[Sym], exported: &[Sym]) -> Worlds {
+    fn new(order: &[Sym], exported: &[Sym], descs: Vec<Sym>, constructor: bool) -> Worlds {
         let rank = order.iter().enumerate().map(|(i, s)| (*s, (!exported.contains(s), i))).collect();
-        Worlds { edges: vec![None], bound: HashMap::default(), rank }
+        Worlds { edges: vec![None], bound: HashMap::default(), rank, descs, constructor, skipped: Vec::new() }
     }
 
     fn name(&self, w: usize) -> String {
@@ -85,13 +91,26 @@ impl Worlds {
         let mut at = 0;
         for level in env.iter().rev() {
             let syms: Vec<Sym> = match level {
-                Level::Rib(atoms) => atoms
-                    .iter()
-                    .map(|a| match a {
-                        Atom::Var(s, _, _) | Atom::RibOf(s) => Ok(*s),
-                        Atom::Lit(..) => Err("a template's own binder in a declared environment".to_string()),
-                    })
-                    .collect::<Result<_, _>>()?,
+                Level::Rib(atoms) if atoms.iter().any(|a| matches!(a, Atom::Lit(..))) => return Err("a template's own binder in a declared environment".to_string()),
+                Level::Rib(atoms) => {
+                    let mut syms = Vec::new();
+                    for a in atoms.iter() {
+                        match a {
+                            // What a use's description's `poly`s bind
+                            // around a part: a constructor's left out, the
+                            // parameter marked (`Said::binding`), the
+                            // description given there one with no binder a
+                            // part names; a clause's part named by them, a
+                            // description of two worlds, not yet
+                            // (`CLAUDE_CHOICES.md` 294).
+                            Atom::RibOf(s) if self.descs.contains(s) && self.constructor => self.skipped.push(*s),
+                            Atom::RibOf(s) if self.descs.contains(s) => return Err(format!("a part in the scope of what `{}`'s `poly`s bind, a use's description: not yet", interner.name(*s))),
+                            Atom::Var(s, _, _) | Atom::RibOf(s) => syms.push(*s),
+                            Atom::Lit(..) => {}
+                        }
+                    }
+                    syms
+                }
                 Level::Cage(s) => vec![*s],
                 Level::Earlier(_) => return Err("what earlier repetitions bound: not yet".to_string()),
                 Level::Shape(_) => return Err("a module's names (`with`, `include`): not yet".to_string()),
@@ -203,6 +222,9 @@ pub(crate) struct Said {
     /// expression may be in them), each with how many ellipses its
     /// pattern has it under: Herman's count, the elaborator's (problem 4).
     pub(crate) affine: Vec<(String, usize)>,
+    /// Its description parameters whose `poly`s bind around another part,
+    /// a rib its type leaves out: by their places among its parameters.
+    pub(crate) binding: Vec<usize>,
 }
 
 /// A list by ellipsis in a clause's pattern, under no other (step 2b, the
@@ -242,10 +264,10 @@ impl Said {
 pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[Group], family: &STy, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, interner: &Interner) -> Result<Said, String> {
     let made = Made::Part(exports(family));
     let mut families = vec![super::graph::key(family, interner)?];
-    match worlds_with(order, pvars, groups, made, declared, root, &mut families, true, interner) {
+    match worlds_with(order, pvars, groups, made, declared, root, &mut families, true, true, interner) {
         Err(e) if e.contains("bound at two places") => {
             families.truncate(1);
-            worlds_with(order, pvars, groups, made, declared, root, &mut families, false, interner)
+            worlds_with(order, pvars, groups, made, declared, root, &mut families, false, true, interner)
         }
         r => r,
     }
@@ -257,7 +279,7 @@ pub(crate) fn member_worlds(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: 
 /// `families`' on, and, if `separate`, what is exported chained from a
 /// world of its own.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[Group], made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, families: &mut Vec<(String, STy)>, separate: bool, interner: &Interner) -> Result<Said, String> {
+pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[Group], made: Made, declared: Option<&(Vec<Atom>, Vec<Sym>)>, root: Option<Sym>, families: &mut Vec<(String, STy)>, separate: bool, constructor: bool, interner: &Interner) -> Result<Said, String> {
     // What a use of a macro of definitions defines, its signature says: the
     // world after it is its result's, made first. Or, where the pattern is
     // one part whose shape exports (a `begin`'s definitions), what it does.
@@ -270,7 +292,14 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
         (None, Some(r)) if defines && pvars.get(&r).is_some_and(|i| i.depth == 0 && exports(&i.core)) => vec![r],
         _ => Vec::new(),
     };
-    let mut ws = Worlds::new(order, &exported);
+    // A clause of a description that says what its `poly`s bind, which a
+    // definition's value sees: a description of two worlds, not yet
+    // (`CLAUDE_CHOICES.md` 294).
+    if !constructor && matches!(made, Made::Desc) && declared.is_some_and(|(a, c)| !a.is_empty() || !c.is_empty()) {
+        return Err("a description that says what its `poly`s bind, `(desc d …)`: not yet".to_string());
+    }
+    let descs = order.iter().copied().filter(|s| matches!(&*pvars[s].core, STy::Type)).collect();
+    let mut ws = Worlds::new(order, &exported, descs, constructor);
     let start = if separate && matches!(made, Made::Part(true)) {
         ws.edges.push(None);
         1
@@ -437,7 +466,8 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
         })
         .map(|s| (interner.name(*s).to_string(), pvars[s].depth))
         .collect();
-    Ok(Said { worlds: ws.all(), params, result, families: families.clone(), open, loose, groups: shown, affine })
+    let binding = order.iter().enumerate().filter(|(_, s)| ws.skipped.contains(s)).map(|(i, _)| i).collect();
+    Ok(Said { worlds: ws.all(), params, result, families: families.clone(), open, loose, groups: shown, affine, binding })
 }
 
 /// What a constructor of the library builds (step 2b): a kernel form, a

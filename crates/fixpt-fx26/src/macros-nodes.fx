@@ -529,7 +529,7 @@
     (begin (set nnodes 0) (set desc-roots nil) (set repeated nil) (set seq-depths nil)
            (set cage-seqs nil) (set pending nil) (set scoped-on #f) (set earlier-on #f)
            (set scoped-kernel nil) (set scoped-words-at nil) (set scoped-clauses nil)
-           (set scoped-refused nil))))
+           (set scoped-refused nil) (set program-walk #f))))
 ;; The nodes an ellipsis follows, so that each is repeated; and, as a walk
 ;; finds them, each with how many ellipses it is under, itself counted, the
 ;; last found first (`macros.rs`'s `Node::repeated`, `walk`'s `seqs`).

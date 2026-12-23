@@ -1980,3 +1980,45 @@ Decided without asking:
     also-if if)`, is the form's constructors in the library
     (`Lib::with_aliases`, `use-aliases`), as the expander makes a use of
     it the form's.
+
+293. **What a description a macro makes binds, said: `(desc d …)`**
+    (the user's "Go ahead", 2026-12-22, `TODO.md` §364's step 4, phase A
+    of the description-forms design). A `define` puts the binders of the
+    `poly`s at the top of its type in scope in its value, so a macro that
+    makes a description gives names, as one that makes definitions does;
+    a bare `desc` said nothing, and a `poly` a template wrote with the
+    use's description binders (`my-poly`) gave them to a definition's
+    value unsaid. Its signature now says what they are, `(desc (d ...))`,
+    each a `dvar`'s label, mirroring `(defn D …)`; the template is held to
+    it at the definition, its own binders (fresh, which nothing can name)
+    left out; a bare `desc` says it binds none. A use's description binders
+    under `...` are every repetition's, as a rib of `(d ...)` says, and a
+    macro's use at a description's top gives what its signature says
+    (`poly_binders`, `poly-binders`).
+
+294. **A use's description at a definition's top: said where the template
+    places it, held where a description macro is used** (the user's "I
+    think it behooves us to at least consider B" and "Oh I see that's what
+    you said with 2 above", 2026-12-22). A use's description placed whole
+    where `define` puts its `poly`s' binders in scope in its value gave
+    the use's own names there, unsaid (`(define n t e)`, signed `(bind n
+    in e)`: `e` saw `t`'s `poly`s). Two places, by who decides it. Where
+    the template writes the binding form, the definition decides: a
+    `desc` part is a rib, what its `poly`s bind (`Gives::Rib`,
+    `Atom::RibOf`), and a fact says it, `(bind (t n) in e)`; Herman's walk
+    holds the template to it. Where a macro makes a description and hands
+    a use's description back whole (`payload`'s `((_ f) f)`), what each
+    use passes decides it, so the use is held, when it is expanded
+    (`desc_held`): the binders of the `poly`s at the top of what it makes,
+    of the use's names, are exactly what the signature says, `(desc d …)`,
+    a `desc` label there allowing its operand's. Measured with `fixpt
+    check` over every file, main against this, a check per definition
+    alone (option B) refused `payload`, whose clauses differ (`f`, a
+    tuple of `f g ...`) so that no one signature says what all bind, and
+    nothing else; with the split nothing is refused that was not. The
+    one checker: a constructor's part placed under a description
+    parameter's `poly`s leaves that rib out, its parameter marked
+    (`Said::binding`), and is refused not yet where a use's description
+    is given there; a clause's part under one, and a clause of a
+    description that says what it binds, are not yet (a description of
+    two worlds, phase B's).

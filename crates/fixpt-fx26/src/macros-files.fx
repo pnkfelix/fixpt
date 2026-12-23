@@ -11,7 +11,7 @@
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 (define facts-module ((proj (load-module "fx26:macros-facts.fx") rs re rm rc rp)))
 (define exports-module (with facts-module exports-module))
-(import facts-module contract? elaborated)
+(import facts-module contract? elaborated defined-in old-defn-export?)
 (define align-module (with exports-module align-module))
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))
@@ -885,20 +885,6 @@
                                                                  (extract s 1) (extract s 3)))
                                      (get defined)))
                   (cons (the signed-opt (list s)) (signed-each fail (cdr ws))))))))))
-;; Operands `body` of a signature whose result is `made`, `(defn entry …)`:
-;; `body`, defining `entries`, `(export body (rho entry …))`.
-(define defined-in (->* (fails syn syn syns-a) syn)
-  (lambda (fail body made entries)
-    (let ((bs (proper-items body)) (a (syn-start made)) (b (syn-end made)))
-      (cond ((null? entries) body)
-            ((and (pair? bs) (syn-symbol? (car bs)) (string=? (syn-name (car bs)) "export"))
-             (begin (fail-at fail (string-append "what a use defines is said once, in what it "
-                                                 "makes, `(defn (ℓ δ) …)`, not by an `export` "
-                                                 "around its parts too")
-                             body)
-                    body))
-            (else (let ((rho (mk-list (cons (mk-symbol "rho" a b) entries) a b)))
-                    (mk-list (list (mk-symbol "export" a b) body rho) a b)))))))
 ;; An address of signature `s` written as Herman's letters, `AAD`, in a list
 ;; of one: the kernel's own signatures keep them, a program's write `(path
 ;; …)` (`macros.rs`'s `lettered`).
@@ -944,8 +930,8 @@
 ;; A signature in Herman's form, `(macro/addressed σ made)`, as one in shapes
 ;; and facts is elaborated to: `σ`, and what it makes, 0 an expression,
 ;; `expr`, 1 definitions, `defn`, 2 a description, `desc`. `(macro/addressed
-;; σ (defn (ℓ δ) …))`: definitions, `(export σ (rho (ℓ δ) …))`
-;; (`macros.rs`'s `signature`).
+;; σ (defn (ℓ δ) …))`: definitions, `(export σ (rho (ℓ δ) …))`; `(desc (ℓ dvar) …)` a
+;; description's alike (`macros.rs`'s `signature`).
 (define signature-made (->* (fails syn) (tupleof syn int))
   (lambda (fail s)
     (let ((items (proper-items s)))
@@ -954,8 +940,9 @@
           (let* ((m (nth items 2)) (ms (proper-items m))
                  (made (cond ((syn-symbol? m) (syn-name m))
                              ((and (pair? ms) (syn-symbol? (car ms))
-                                   (string=? (syn-name (car ms)) "defn"))
-                              "(defn")
+                                   (or (string=? (syn-name (car ms)) "defn")
+                                       (string=? (syn-name (car ms)) "desc")))
+                              (string-append "(" (syn-name (car ms))))
                              (else ""))))
             (cond ((and (string=? made "defn") (old-defn-export? (nth items 1)))
                    (begin
@@ -968,11 +955,14 @@
                      (tuple (nth items 1) 1)))
                   ((string=? made "defn") (tuple (nth items 1) 1))
                   ((string=? made "(defn") (tuple (defined-in fail (nth items 1) m (cdr ms)) 1))
+                  ;; What a description gives, `(desc (ℓ dvar) …)`, which a definition's value
+                  ;; sees (`CLAUDE_CHOICES.md` 293).
+                  ((string=? made "(desc") (tuple (defined-in fail (nth items 1) m (cdr ms)) 2))
                   ((string=? made "desc") (tuple (nth items 1) 2))
                   ((string=? made "expr") (tuple (nth items 1) 0))
                   (else (begin (fail-at fail (string-append "what a signature's uses make is "
-                                                            "`expr`, `defn`, `(defn D …)` or "
-                                                            "`desc`")
+                                                            "`expr`, `defn`, `(defn D …)`, "
+                                                            "`desc` or `(desc D …)`")
                                         (nth items 2))
                                (tuple s 0)))))
           (let ((h (if (and (pair? items) (syn-symbol? (car items))) (syn-name (car items)) "")))
@@ -989,12 +979,3 @@
                                                        "`expr`, `defn`, `(defn D …)` or `desc`")))
                             s)
                    (tuple s 0)))))))
-;; Whether `body`, operands a signature's uses make definitions of, is the
-;; old `(export σ (rho (ℓ δ) …))`, taken out (`TODO.md` §288), now `σ` with
-;; `(defn (ℓ δ) …)` (`macros.rs`'s `old_defn_export`).
-(define old-defn-export? (->* (syn) bool)
-  (lambda (body)
-    (let ((bs (proper-items body)))
-      (and (= (len bs) 3) (syn-symbol? (car bs)) (string=? (syn-name (car bs)) "export")
-           (let ((r (proper-items (nth bs 2))))
-             (and (pair? r) (syn-symbol? (car r)) (string=? (syn-name (car r)) "rho")))))))

@@ -17,9 +17,10 @@
 (define reader-types (with parser-module reader-types))
 (define worlds-module (with align-module worlds-module))
 (import reader-types vec (type syn))
-(import parser-module syn-symbol? syn-symbol len (type syns-a))
+(import parser-module syn-symbol? syn-symbol len nth (type syns-a))
 (import types-module split syn-nil? s-pair s-import s-export s-nil s-literal s-mark s-bvar s-dvar
         s-label literal-word-syn? show-syn s-data s-leaf s-kind s-var s-mu s-many s-union
+        proper-items
         (type sty))
 (import worlds-module (type families said-params))
 (import templates-module kernel-entries fam-name words-of inner head-of lib-subs mac-word?
@@ -883,3 +884,79 @@
                (or (null? p) (sort-ty? (car p) "desc"))))
         (let ((p (split s)))
           (or (null? p) (and (only-desc-parts? (car p)) (only-desc-parts? (car (cdr p)))))))))
+;; The worlds of family part `s`, where `want` is wanted, as the constructors that fit it say, and
+;; those of its family parts, none elaborated, none of a repetition's (`elaborate.rs`'s
+;; `tail_worlds`).
+(define tail-worlds! (->* (syn ty) unit)
+  (lambda (s want)
+    (if (or (not (= (extract want 1) 1)) (dotted-tail? s)) #u
+        (tail-fit! (candidates 2 (extract want 2)) s want))))
+(define tail-fit! (->* ((listof entry acyclic) syn ty) unit)
+  (lambda (es s want)
+    (if (null? es) #u
+        (let ((fit (fits (extract (car es) 4) s)))
+          (if (not (extract fit 1)) (tail-fit! (cdr es) s want)
+              (let* ((inst (instance (car es))) (r (extract inst 2)))
+                (begin (if (= (extract r 1) 1) (unify-all! (extract r 3) (extract want 3)) #u)
+                       (tail-parts! (extract fit 2) (extract inst 1)))))))))
+(define tail-parts! (->* (syns-a (listof ty acyclic)) unit)
+  (lambda (ps ts)
+    (if (or (null? ps) (null? ts)) #u
+        (begin (if (= (extract (car ts) 1) 1) (tail-worlds! (car ps) (car ts)) #u)
+               (tail-parts! (cdr ps) (cdr ts))))))
+;; Of entry parameters `bs`, those whose `poly`s bind around another part, a rib the entry's type
+;; leaves out (`Said::binding`), each of parts `ps` there: why not, if one is a use's description
+;; (`binds-nothing-named`); "" if none is.
+(define-type mac-pred (subr (maxeff (read @globals) (read rs) spin) (string) bool))
+(define binding-why (->* ((listof int acyclic) syns-a mac-pred
+                          (listof (tupleof string string) acyclic))
+                         string)
+  (lambda (bs ps mac? as)
+    (if (null? bs)
+        ""
+        (let ((why (if (< (car bs) (len ps)) (binds-nothing-named (nth ps (car bs)) mac? as) "")))
+          (if (string=? why "") (binding-why (cdr bs) ps mac? as) why)))))
+;; Description `s`, placed where a form puts what the `poly`s at its top bind around another part,
+;; a rib its constructor's type leaves out: "" unless those are not the template's own, which
+;; nothing the part is made of names. A use's description there, or one a macro gives that says
+;; what it binds, a description of two worlds: not yet (`elaborate.rs`'s `binds_nothing_named`,
+;; `CLAUDE_CHOICES.md` 294). `mac?` says which names are macros, `as` the kernel forms' aliases.
+(define binds-nothing-named (->* (syn mac-pred (listof (tupleof string string) acyclic)) string)
+  (lambda (s mac? as)
+    (if (syn-symbol? s)
+        (let* ((n (symbol->string (syn-symbol s))) (p (param-of n (get el-params))))
+          (if (or (and (not (null? p)) (sort-ty? (car p) "desc")) (group-var? n (get el-groups)))
+              (two-worlds (string-append "`" n "`, a use's description"))
+              ""))
+        (let* ((items (proper-items s))
+               (h (if (and (pair? items) (syn-symbol? (car items)))
+                      (symbol->string (syn-symbol (car items)))
+                      ""))
+               (given (or (not (null? (param-of h (get el-params))))
+                          (group-var? h (get el-groups)))))
+          (cond ((or (string=? h "") given) "")
+                ((and (string=? h "poly") (= (len items) 3))
+                 (binds-nothing-named (nth items 2) mac? as))
+                ((mac? h)
+                 (let ((is (desc-uses h as)))
+                   (if (and (not (null? is)) (unexporting? is))
+                       ""
+                       (two-worlds (string-append "a use of `" h "`, a description that says what "
+                                                  "it binds")))))
+                (else ""))))))
+(define two-worlds (->* (string) string)
+  (lambda (what)
+    (string-append what ", where a form puts what its `poly`s bind around another part: not yet")))
+;; The entries of macro `h`'s uses that make a description (`Lib::uses_of`'s), `as` the kernel
+;; forms' aliases.
+(define desc-uses (->* (string (listof (tupleof string string) acyclic)) (listof entry acyclic))
+  (lambda (h as)
+    (of-sort (if (named-in? h as)
+                 (append (candidates 0 (use-why h as)) (candidates 1 (use-why h as)))
+                 (candidates 3 h))
+             "desc")))
+(define unexporting? (->* ((listof entry acyclic)) bool)
+  (lambda (es)
+    (or (null? es)
+        (and (tagcase (extract (car es) 4) (s-export (b x) #f) (else y #t))
+             (unexporting? (cdr es))))))

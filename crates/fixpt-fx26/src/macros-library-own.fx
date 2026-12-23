@@ -231,6 +231,9 @@
                     (macs-found (cdr work) done)
                     (macs-found (append (cdr work) (deltas-of (macro-binders t (sig-pattern t))))
                                 (cons text done)))))))))
+;; Places `ks`, each one later, as a parameter put first makes them.
+(define ints-shifted (->* ((listof int acyclic)) (listof int acyclic))
+  (lambda (ks) (if (null? ks) nil (cons (+ (car ks) 1) (ints-shifted (cdr ks))))))
 ;; Each entry, a use's of a macro whose signature binds macros, or a use's of a macro a binder
 ;; binds (kind 4), its binders' parameters typed (`mac-typed`); the latter's use, `(bvar . σ)`,
 ;; its head a reference to the binder of the world the use is at (`m-mrefI`), its parts named by
@@ -247,13 +250,13 @@
               (p0 (tuple "p0" (string-append "(mref" (int->string j) " " w0 ")"))))
          (tuple 4 (extract e 2) j (s-pair (s-bvar) t)
                 (mac-typed (cons p0 (params-shifted (extract e 5))) b) (extract e 6) ws
-                (extract e 8))))
+                (extract e 8) (ints-shifted (extract e 9)))))
       ((= (extract e 1) 3)
        (let ((b (binders-named (extract e 2) (get use-binders))))
          (if (null? b)
              e
              (tuple 3 (extract e 2) (extract e 3) (extract e 4) (mac-typed (extract e 5) b)
-                    (extract e 6) (extract e 7) (extract e 8)))))
+                    (extract e 6) (extract e 7) (extract e 8) (extract e 9)))))
       (else e))))
 (define binders-named (->* (string (listof (tupleof string mac-binders) acyclic)) mac-binders)
   (lambda (n us)

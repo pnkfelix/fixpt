@@ -38,7 +38,7 @@
         loop-at-named? loop-at-armed loop-at-owned hole-fit binder-part positions-of ends-where
         nth-world ends-of first-with end-known? each-unified! at-each ended-each holes-unified!
         refs-family own-loops-made terms-count take-apart dotted-tail? only-desc-parts? named-in?
-        el-quoted maps-beside (type pairs taken))
+        el-quoted maps-beside tail-worlds! binding-why (type pairs taken))
 ;; What the front end's entry `elaborator-said` gives (`conductor.fx`): of `text` "library", the
 ;; library and each constructor it cannot write yet; "refused", the clauses of each definition
 ;; Herman's checker refused, elaborated, as `each-said!` says them, for shadow mode (`syn.rs`'s
@@ -830,30 +830,14 @@
                                  (string=? (extract l 2) (extract want 2)))
                             (tail-worlds! (last-syn (extract fit 2)) l)
                             #u)))
-                  (let ((before (terms-count (get el-pending) 0)))
-                    (own-loops-made (t-app (ctor (car es)) (extract inst 3)
-                                           (entry-parts (car es) (extract fit 2) params))
-                                    result before)))))))))
-;; The worlds of family part `s`, where `want` is wanted, as the constructors that fit it say, and
-;; those of its family parts, none elaborated, none of a repetition's (`elaborate.rs`'s
-;; `tail_worlds`).
-(define tail-worlds! (->* (syn ty) unit)
-  (lambda (s want)
-    (if (or (not (= (extract want 1) 1)) (dotted-tail? s)) #u
-        (tail-fit! (candidates 2 (extract want 2)) s want))))
-(define tail-fit! (->* ((listof entry acyclic) syn ty) unit)
-  (lambda (es s want)
-    (if (null? es) #u
-        (let ((fit (fits (extract (car es) 4) s)))
-          (if (not (extract fit 1)) (tail-fit! (cdr es) s want)
-              (let* ((inst (instance (car es))) (r (extract inst 2)))
-                (begin (if (= (extract r 1) 1) (unify-all! (extract r 3) (extract want 3)) #u)
-                       (tail-parts! (extract fit 2) (extract inst 1)))))))))
-(define tail-parts! (->* (syns-a (listof ty acyclic)) unit)
-  (lambda (ps ts)
-    (if (or (null? ps) (null? ts)) #u
-        (begin (if (= (extract (car ts) 1) 1) (tail-worlds! (car ps) (car ts)) #u)
-               (tail-parts! (cdr ps) (cdr ts))))))
+                  (let ((before (terms-count (get el-pending) 0))
+                        (why (binding-why (extract (car es) 9) (extract fit 2) el-macro?
+                                          (get use-aliases))))
+                    (if (string=? why "")
+                        (own-loops-made (t-app (ctor (car es)) (extract inst 3)
+                                               (entry-parts (car es) (extract fit 2) params))
+                                        result before)
+                        (no! why))))))))))
 ;; Entry `e`'s parts `ps`, each where its `ts` is wanted: its labels written as keywords or pattern
 ;; variables, and each inside a `many` part where its signature says so.
 (define entry-parts (->* (entry syns-a (listof ty acyclic)) terms)

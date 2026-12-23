@@ -25,8 +25,8 @@
 (import nodes-module earlier-saved earlier-begin! earlier-restore! sorted-strings binds-nothing?
         (type strings))
 (define worlds-module (with align-module worlds-module))
-(import worlds-module clause-worlds member-worlds words-out exports? w-families ok? w-params
-        w-result all-worlds spaced (type families said-params))
+(import worlds-module constructor-worlds member-worlds words-out exports? w-families ok? w-params
+        w-result w-binding all-worlds spaced (type families said-params))
 (define graph-module (with worlds-module graph-module))
 (import graph-module includes?)
 (import align-module defined macro-of pvar-of atm-var lv-rib
@@ -354,7 +354,8 @@
 ;; Each constructor translated, an entry of the library: what it builds, `kind` 0 a form, 1 a
 ;; definition, 2 a family's member, by `name` (the family's text) and `j` (its place); its
 ;; signature, words kept; its parameters, its result's type, its worlds, and its families.
-(define-type entry (tupleof int string int sty said-params string strings families))
+(define-type entry
+  (tupleof int string int sty said-params string strings families (listof int acyclic)))
 (define kernel-entries (ref (listof entry acyclic) rs) (new nil))
 (define kernel-world (->* (sty int stys int string int) string)
   (lambda (t0 defn f kind name j)
@@ -368,15 +369,15 @@
                            (begin
                              (set kernel-out
                                   (if (null? f)
-                                      (clause-worlds (extract pv 1) (extract pv 3) defn
-                                                     (extract pv 2) root)
+                                      (constructor-worlds (extract pv 1) (extract pv 3) defn
+                                                          (extract pv 2) root)
                                       (member-worlds (extract pv 1) (extract pv 3) (car f)
                                                      (extract pv 2) root)))
                              (if (or (null? f) (ok?)) (families-added! (get w-families)) #u)
                              (if (ok?)
                                  (set kernel-entries
                                       (cons (tuple kind name j t0 (get w-params) (get w-result)
-                                                   (all-worlds) (get w-families))
+                                                   (all-worlds) (get w-families) (get w-binding))
                                             (get kernel-entries)))
                                  #u)
                              (p-ok nil)))

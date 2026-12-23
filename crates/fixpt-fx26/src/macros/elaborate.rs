@@ -1449,6 +1449,33 @@ impl Elab<'_, '_> {
         }
     }
 
+    /// Description `s`, placed where a form puts what the `poly`s at its
+    /// top bind around another part, a rib its constructor's type leaves
+    /// out: refused unless those are the template's own, which nothing the
+    /// part is made of names. A use's description there, or one a macro
+    /// gives that says what it binds, a description of two worlds: not yet
+    /// (`CLAUDE_CHOICES.md` 294).
+    fn binds_nothing_named(&self, s: Syn) -> Result<(), String> {
+        let not_yet = |what: String| Err(format!("{what}, where a form puts what its `poly`s bind around another part: not yet"));
+        if let Some(n) = s.sym() {
+            let n = self.interner.name(n);
+            if self.params.get(n).is_some_and(|t| matches!(t, Ty::Sort(h, _) if h == "desc")) || self.groups.iter().any(|g| g.vars.iter().any(|v| v == n)) {
+                return not_yet(format!("`{n}`, a use's description"));
+            }
+            return Ok(());
+        }
+        let items = s.list().unwrap_or_default();
+        let head = items.first().and_then(|h| h.sym()).filter(|h| !self.given(*h)).map(|h| self.interner.name(h).to_string());
+        match head.as_deref() {
+            Some("poly") if items.len() == 3 => self.binds_nothing_named(items[2]),
+            Some(h) if (self.is_macro)(h) => match self.lib.uses_of(h, "desc") {
+                Ok(is) if is.iter().all(|&i| !matches!(self.lib.entries[i].sig, STy::Export(..))) => Ok(()),
+                _ => not_yet(format!("a use of `{h}`, a description that says what it binds")),
+            },
+            _ => Ok(()),
+        }
+    }
+
     /// Whether syntax `s` mentions a use's description or place binder.
     fn mentions_dref(&self, s: Syn) -> bool {
         if let Some(n) = s.sym() {
@@ -2052,6 +2079,11 @@ impl Elab<'_, '_> {
                 && let Some(&last) = parts.last()
             {
                 self.tail_worlds(last, &params[params.len() - 1]);
+            }
+            for &j in &self.lib.entries[i].said.binding {
+                if let Some(&p) = parts.get(j) {
+                    self.binds_nothing_named(p)?;
+                }
             }
             let mut args = Vec::new();
             self.labels_written(&self.lib.entries[i].sig, &parts)?;

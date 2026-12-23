@@ -300,12 +300,14 @@ impl Cx<'_> {
     }
 
     /// What a part of type `t` gives: a binder, itself; a part of a named
-    /// shape, what its node exports.
+    /// shape, what its node exports; a description, the binders of the
+    /// `poly`s at its top, its rib (`CLAUDE_CHOICES.md` 294).
     fn gives(&self, t: &Syn) -> Gives {
         match t.sym().map(|n| (n, self.interner.name(n))) {
             Some((_, "bvar")) => Gives::Var,
             Some((_, "dvar")) => Gives::Dvar,
             Some((_, "place")) => Gives::Place,
+            Some((_, "desc")) => Gives::Rib,
             Some((n, _)) if self.named.contains_key(&n) => self.named[&n].gives,
             _ => match t.list().and_then(|l| l.first().and_then(|h| h.sym())).map(|h| self.name(h)).as_deref() {
                 Some("bvar") => Gives::Var,
@@ -722,13 +724,31 @@ impl Cx<'_> {
         Ok(cons(at, car, cdr))
     }
 
-    /// `MADE`: `(defn D …)` Herman's, each label its path, `(label ...)`
-    /// every repetition's, the list's rib; and what each repeated element
-    /// must export for it, by the list's path.
+    /// `MADE`: `(defn D …)` or `(desc D …)` Herman's, each label its path,
+    /// `(label ...)` every repetition's, the list's rib; and what each
+    /// repeated element must export for it, by the list's path. A
+    /// description's, its description binders alone (a `poly`'s at its
+    /// top, which a definition's value sees: `CLAUDE_CHOICES.md` 293).
     fn made(&mut self, m: &Syn, labels: &HashMap<Sym, Label>) -> R<(Syn, Vec<(Vec<bool>, Syn)>)> {
         let Some(items) = m.list() else { return Ok((*m, Vec::new())) };
-        if !items.first().and_then(|h| h.sym()).is_some_and(|h| self.name(h) == "defn") {
+        let head = items.first().and_then(|h| h.sym()).map(|h| self.name(h));
+        if !matches!(head.as_deref(), Some("defn" | "desc")) {
             return Ok((*m, Vec::new()));
+        }
+        if head.as_deref() == Some("desc") {
+            for d in &items[1..] {
+                let named = match d.list().as_deref() {
+                    Some([n, dots]) if self.dots(dots) => n.sym(),
+                    _ => d.sym(),
+                };
+                let gives = named.and_then(|n| labels.get(&n)).map(|l| match l {
+                    Label::Here(_, g) | Label::Repeated(_, _, g) => *g,
+                    Label::Deep => Gives::Nothing,
+                });
+                if named.is_none() || gives.is_some_and(|g| !matches!(g, Gives::Dvar | Gives::Rib)) {
+                    return Err(FxError::at(d.at(), "what a description gives is its description binders, `(desc d …)`: each a `dvar`'s label, or a `desc`'s, what its `poly`s bind"));
+                }
+            }
         }
         let mut out = vec![items[0]];
         let mut adds = Vec::new();

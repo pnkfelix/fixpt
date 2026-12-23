@@ -347,6 +347,26 @@ fn limits(at: &Syn) -> R<(usize, usize, bool, bool)> {
 
 /// Use operands `s`, each of its parts in `leaves` (by its value) a
 /// pattern variable of its own, `%part:k`, the part `parts[k]`.
+/// The binders of the `poly`s at the top of description `s`, outermost
+/// first: what a definition of it puts in scope in its value.
+fn top_poly_binders(s: &Syn, interner: &Interner) -> Vec<Syn> {
+    let mut out = Vec::new();
+    let mut s = *s;
+    loop {
+        let items = s.list().unwrap_or_default();
+        let is_poly = items.first().and_then(|h| h.sym()).is_some_and(|h| matches!(interner.name(h), "poly" | "#%fx::poly"));
+        if !is_poly || items.len() != 3 {
+            return out;
+        }
+        for e in items[1].list().unwrap_or_default().iter() {
+            if let Some(b) = e.list().and_then(|p| p.first().copied()).filter(|b| b.sym().is_some()) {
+                out.push(b);
+            }
+        }
+        s = items[2];
+    }
+}
+
 fn pseudo_pattern(s: &Syn, leaves: &HashSet<u64>, parts: &mut Vec<Syn>, interner: &mut Interner) -> Syn {
     if leaves.contains(&s.0.raw()) {
         let k = parts.len();
@@ -1275,7 +1295,7 @@ impl Macros {
         let text = worlds::pattern_text(&s, &mut 0);
         match crate::heap_syn::read_syn_unplaced(&text, interner) {
             Ok(p) if p.len() == 1 => match self.pattern_vars(&s, &p[0], matches!(made, worlds::Made::Defn), matches!(made, worlds::Made::Desc), &[], &[], interner) {
-                Ok((order, pvars, declared, groups)) => worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), p[0].sym(), found, false, interner).map(|s| (s, p[0])),
+                Ok((order, pvars, declared, groups)) => worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), p[0].sym(), found, false, true, interner).map(|s| (s, p[0])),
                 Err(e) => Err(e.message.to_string()),
             },
             _ => Err(format!("no pattern, `{text}`")),
@@ -3239,18 +3259,23 @@ impl Macros {
         say_signature_notes();
         // Herman's form, as `macro/addressed` writes it: its addresses paths.
         let addressed = sig.list().and_then(|l| l.first().and_then(|h| h.sym())).is_some_and(|h| interner.name(h) == "macro/addressed");
+        let made_head = |m: &Syn, interner: &Interner| m.list().and_then(|l| l.first().and_then(|d| d.sym())).map(|d| interner.name(d).to_string());
         let (sig, defn, desc) = match sig.list().as_deref() {
-            Some([h, body, made]) if h.sym().is_some_and(|h| interner.name(h) == "macro/addressed") && made.list().is_some_and(|l| l.first().and_then(|d| d.sym()).is_some_and(|d| interner.name(d) == "defn")) => {
+            // `(desc (ℓ dvar) …)`: a description, giving the description
+            // binders its rib says (a `poly`'s at its top, which a
+            // definition's value sees: `CLAUDE_CHOICES.md` 293).
+            Some([h, body, made]) if h.sym().is_some_and(|h| interner.name(h) == "macro/addressed") && matches!(made_head(made, interner).as_deref(), Some("defn" | "desc")) => {
                 let entries = made.list().expect("a list")[1..].to_vec();
+                let defn = made_head(made, interner).as_deref() == Some("defn");
                 if entries.is_empty() {
-                    (*body, true, false)
+                    (*body, defn, !defn)
                 } else {
                     if body.list().and_then(|l| l.first().and_then(|e| e.sym())).is_some_and(|e| interner.name(e) == "export") {
                         return Err(FxError::at(body.at(), "what a use defines is said once, in what it makes, `(defn (ℓ δ) …)`, not by an `export` around its parts too"));
                     }
                     let at = made.at();
                     let rho = Syn::lst(at, std::iter::once(Syn::named(at, "rho", interner)).chain(entries).collect());
-                    (Syn::lst(at, vec![Syn::named(at, "export", interner), *body, rho]), true, false)
+                    (Syn::lst(at, vec![Syn::named(at, "export", interner), *body, rho]), defn, !defn)
                 }
             }
             Some([h, body, made]) if h.sym().is_some_and(|h| interner.name(h) == "macro/addressed") => match made.sym().map(|m| interner.name(m)) {
@@ -3260,7 +3285,7 @@ impl Macros {
                 Some("defn") => (*body, true, false),
                 Some("desc") => (*body, false, true),
                 Some("expr") => (*body, false, false),
-                _ => return Err(FxError::at(made.at(), "what a signature's uses make is `expr`, `defn`, `(defn D …)` or `desc`")),
+                _ => return Err(FxError::at(made.at(), "what a signature's uses make is `expr`, `defn`, `(defn D …)`, `desc` or `(desc D …)`")),
             },
             Some([h, ..]) if h.sym().is_some_and(|h| interner.name(h) == "->") => return Err(FxError::at(sig.at(), "a macro's signature is `(macro (_ part …) made fact …)`: `->` is a procedure's type")),
             Some([h, ..]) if h.sym().is_some_and(|h| interner.name(h) == "macro") => return Err(FxError::at(sig.at(), "a signature in shapes and facts is `(macro (_ part …) made fact …)`; Herman's, `(macro/addressed σ made)`")),
@@ -3364,7 +3389,7 @@ impl Macros {
             };
             let earlier = if patterns.len() == clauses.len() { &patterns[..i] } else { &patterns[..0] };
             let (order, pvars, declared, groups) = self.pattern_vars(&t, &p, defn, desc, &w.lits, earlier, interner).map_err(|e| format!("a clause of a macro a template defines: {}", e.message))?;
-            let said = worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), p.sym(), &mut Vec::new(), false, interner).map_err(|e| format!("a clause of a macro a template defines, not translated: {e}"))?;
+            let said = worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), p.sym(), &mut Vec::new(), false, false, interner).map_err(|e| format!("a clause of a macro a template defines, not translated: {e}"))?;
             found.push((*template, (p, t.clone())));
             let binders = self.macro_binders(&t, &p, interner);
             out.push(elaborate::Inner { said, groups, template: *template, binders });
@@ -3416,6 +3441,9 @@ impl Macros {
                 *n = shifted(n);
             }
             said.params.insert(0, ("p0".into(), format!("(mref{} {w0})", out.len())));
+            for j in said.binding.iter_mut() {
+                *j += 1;
+            }
             entries.push(worlds::Entry { built: worlds::Built::Mac(out.len()), sig: STy::Pair(Rc::new(STy::Bvar), t.clone()), said });
             out.push((text, b));
         }
@@ -3535,8 +3563,11 @@ impl Macros {
         // What a use of a macro that makes definitions says it defines, if
         // its signature says (`(macro σ (defn (ℓ δ) …))`): what a template
         // using it sees, and what its own template is held to.
-        let declared = match (defn, &p.nodes[root].export) {
+        // A description's, what it gives, `(desc (ℓ dvar) …)`, nothing if
+        // bare: its template held to it (`CLAUDE_CHOICES.md` 293).
+        let declared = match (defn || desc, &p.nodes[root].export) {
             (true, Some((b, r))) => Some(exports(&p.eval(b, *r, pattern.at())?)),
+            (true, None) if desc => Some((Vec::new(), Vec::new())),
             _ => None,
         };
         let mut pvars: HashMap<Sym, PInfo> = HashMap::default();
@@ -3598,7 +3629,7 @@ impl Macros {
         // FX-26 types over worlds, reported, never refusing.
         if fixpt_runtime::syscall::elaborating() {
             let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
-            let said = worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), pattern.sym(), &mut Vec::new(), false, interner);
+            let said = worlds::worlds_with(&order, &pvars, &groups, made, declared.as_ref(), pattern.sym(), &mut Vec::new(), false, false, interner);
             match &said {
                 Ok(s) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: {}", interner.name(name), s.text())),
                 Err(e) => fixpt_runtime::syscall::worlds_said(&format!("worlds: `{}`: not translated: {e}", interner.name(name))),
@@ -3891,8 +3922,21 @@ impl Macros {
         // What the template defines of what its uses give, what its
         // signature says.
         if let Some(declared) = declared {
-            let made = exports(&t.levels_of(root, template.at())?);
-            if made != declared {
+            let mut made = exports(&t.levels_of(root, template.at())?);
+            // A description's own binders, fresh, which nothing it is
+            // placed in can name: not what it gives. A use's description
+            // placed at its top: what its `poly`s bind held where the use
+            // is, as what it passes decides it (`desc_held`,
+            // `CLAUDE_CHOICES.md` 294).
+            if desc {
+                made.0.retain(|a| !matches!(a, Atom::Lit(..) | Atom::RibOf(_)));
+                made.1.clear();
+                let mut declared = declared.clone();
+                declared.0.retain(|a| !matches!(a, Atom::RibOf(_)));
+                if made != declared {
+                    return Err(FxError::at(template.at(), format!("this template's description's `poly`s bind {} in a definition's value, and its signature says {}: `(desc d …)` says what they bind", shown_exports(&made, interner), shown_exports(&declared, interner))));
+                }
+            } else if made != declared {
                 return Err(FxError::at(template.at(), format!("this template defines {}, and its signature says its uses define {}", shown_exports(&made, interner), shown_exports(&declared, interner))));
             }
         }
@@ -4686,6 +4730,9 @@ impl Macros {
             let out = self
                 .transcribe(c, &c.template.get(), Path::ROOT, &binds, &mut Made::default(), &mut Vec::new(), made, interner)
                 .map_err(|e| FxError::at(s.at(), format!("a use of `{}`: {}", interner.name(name), e.message)))?;
+            if m.desc {
+                self.desc_held(&m.sig, &operands, &out, made, interner).map_err(|e| FxError::at(s.at(), format!("a use of `{}`: {}", interner.name(name), e.message)))?;
+            }
             // A file's macro's: each kernel's word its template writes at a
             // list's head the kernel's form, `#%fx::if`, wherever it is used
             // (its own macros it names by the names the expander has them by,
@@ -4927,6 +4974,49 @@ impl Macros {
     }
 
     /// Definitions `out`, what a transformer made of use operands
+    /// Description `out`, expansion `made` of a use with `operands` of a
+    /// macro of signature `sig`: what the `poly`s at its top bind of the
+    /// use's names (a definition's value sees them) what the signature
+    /// says, `(desc d …)`, each a description binder of the use's or what
+    /// the `poly`s at the top of a description of its bind. Held
+    /// where the use is, as what a use passes decides it: a description a
+    /// use gives handed back whole (`CLAUDE_CHOICES.md` 294).
+    fn desc_held(&self, sig: &Rc<STy>, operands: &Syn, out: &Syn, made: u32, interner: &mut Interner) -> R<()> {
+        let given: Vec<Syn> = top_poly_binders(out, interner).into_iter().filter(|b| b.at().expansion != made).collect();
+        if given.is_empty() && !matches!(**sig, STy::Export(..)) {
+            return Ok(());
+        }
+        let mut said: Vec<Syn> = Vec::new();
+        if matches!(**sig, STy::Export(..)) {
+            let none = HashMap::default();
+            let (pattern, parts) = self.contract_pattern(sig, operands, interner)?;
+            let mut p = Aligner { m: self, interner, mode: Mode::Pattern, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None };
+            let root = p.align(sig, &pattern, None, Path::ROOT)?;
+            p.walk(root, &Env::default(), false, 0, &mut Vec::new(), &mut Vec::new())?;
+            if let Some((b, r)) = p.nodes[root].export.clone() {
+                let (atoms, _) = exports(&p.eval(&b, r, pattern.at())?);
+                for a in atoms {
+                    let (Atom::Var(n, _, _) | Atom::RibOf(n)) = a else { continue };
+                    let k = p.interner.name(n).strip_prefix("%part:").and_then(|k| k.parse::<usize>().ok()).expect("a part");
+                    match a {
+                        Atom::RibOf(_) => said.extend(top_poly_binders(&parts[k], p.interner)),
+                        _ => said.push(parts[k]),
+                    }
+                }
+            }
+        }
+        let same = |x: &Syn, y: &Syn| x.sym() == y.sym() && x.at() == y.at();
+        if let Some(b) = given.iter().find(|b| !said.iter().any(|s| same(b, s))) {
+            let n = b.sym().map(|n| interner.name(n).to_string()).unwrap_or_default();
+            return Err(FxError::at(b.at(), format!("the description it makes has a `poly` binding `{n}`, the use's, at its top, which a definition's value sees, and its signature says it binds no such name: a description given whole, `poly` and all, where its signature says `desc`")));
+        }
+        if let Some(b) = said.iter().find(|s| !given.iter().any(|b| same(b, s))) {
+            let n = b.sym().map(|n| interner.name(n).to_string()).unwrap_or_default();
+            return Err(FxError::at(b.at(), format!("its signature says the description it makes binds `{n}` in a definition's value, and no `poly` at its top binds it")));
+        }
+        Ok(())
+    }
+
     /// `operands` in expansion `made`, held to contract `sig`: definitions,
     /// aligned as a program's are, that define of the use's names exactly
     /// those the contract says its uses define; any other name they define
@@ -5704,7 +5794,7 @@ impl Aligner<'_> {
                 self.nodes[at].desc = true;
                 self.desc(at, s)?;
                 if self.nodes[at].export.is_none() {
-                    let atoms = self.poly_binders(at);
+                    let atoms = self.poly_binders(at)?;
                     self.nodes[at].export = Some((Bind::Direct(atoms), at));
                 }
                 Ok(None)
@@ -6781,21 +6871,40 @@ impl Aligner<'_> {
     }
 
     /// The binders of the `poly`s at the top of the description at node
-    /// `at`, outermost first (`Checker::bind_signature`'s).
-    fn poly_binders(&self, at: usize) -> Vec<Atom> {
+    /// `at`, outermost first (`Checker::bind_signature`'s); under them, a
+    /// macro's use, what its signature says it gives (`(desc D …)`).
+    fn poly_binders(&self, at: usize) -> R<Vec<Atom>> {
         let mut out = Vec::new();
         let mut at = at;
         loop {
-            let Kids::Desc(kids) = &self.nodes[at].kids else { return out };
+            if let Kids::Form(x) = self.nodes[at].kids
+                && let Some((b, r)) = &self.nodes[x].export
+            {
+                for level in self.eval(b, *r, self.nodes[at].syn.at())? {
+                    if let Level::Rib(atoms) | Level::Earlier(atoms) = level {
+                        out.extend(atoms.iter().cloned());
+                    }
+                }
+            }
+            // A use's description, placed whole: what its `poly`s bind
+            // (`CLAUDE_CHOICES.md` 294).
+            if let Kids::PVar(n) = self.nodes[at].kids
+                && self.desc_part(n)
+            {
+                out.push(Atom::RibOf(n));
+            }
+            let Kids::Desc(kids) = &self.nodes[at].kids else { return Ok(out) };
             let is_poly = self.nodes[at].syn.list().and_then(|l| l.first().copied()).and_then(|h| h.sym()).is_some_and(|h| self.name(h) == "poly" && !self.pvars.contains_key(&h));
             if !is_poly || kids.len() != 3 {
-                return out;
+                return Ok(out);
             }
             if let Kids::Desc(entries) = &self.nodes[kids[1]].kids {
                 for e in entries {
                     if let Kids::Desc(parts) = &self.nodes[*e].kids {
                         match self.nodes[parts[0]].kids {
-                            Kids::PVar(n) => out.push(Atom::Var(n, Ns::Desc, 0)),
+                            // Under `...`, every repetition's, as a rib
+                            // of `(d ...)` says it.
+                            Kids::PVar(n) => out.push(Atom::Var(n, Ns::Desc, usize::from(self.nodes[*e].repeated))),
                             Kids::Binder(..) => out.push(Atom::Lit(parts[0], Ns::Desc)),
                             _ => {}
                         }
@@ -7050,9 +7159,9 @@ impl Aligner<'_> {
                     }
                 }
                 (Delta::Dvar | Delta::Place, _) => return Err(FxError::at(node.syn.at(), "the signature says a description's binder is here")),
-                // A use's description: what its own `poly`s bind is the
-                // use's, which nothing the template writes can name.
-                (Delta::Rib, Kids::PVar(_)) if matches!(&*node.core, STy::Type) => {}
+                // A use's description: what its own `poly`s bind, the
+                // use's, a rib no name the template writes is in but its
+                // signature must say (`CLAUDE_CHOICES.md` 294).
                 (Delta::Rib, Kids::PVar(_)) if self.exported(t).export.as_ref().is_some_and(|(b, _)| bind_empty(b)) => {}
                 (Delta::Rib, Kids::PVar(n)) => out.push(Atom::RibOf(*n)),
                 (Delta::Rib, Kids::Seq(..)) => match &self.exported(t).export {
@@ -7248,6 +7357,7 @@ impl Aligner<'_> {
                     let s = (0..*k).fold(self.name(*n).to_string(), |s, _| format!("({s} ...)"));
                     Some(if *ns == Ns::Desc { format!("`{s}`, a description") } else { format!("`{s}`") })
                 }
+                Atom::RibOf(n) if self.desc_part(*n) => Some(format!("what `{}`'s `poly`s bind", self.name(*n))),
                 Atom::RibOf(n) => Some(format!("`({} ...)`", self.name(*n))),
                 Atom::Lit(..) => None,
             })
@@ -7259,6 +7369,11 @@ impl Aligner<'_> {
 }
 
 impl Aligner<'_> {
+    /// Whether pattern variable `n` is a description's part.
+    fn desc_part(&self, n: Sym) -> bool {
+        self.pvars.get(&n).is_some_and(|p| matches!(&*p.core, STy::Type))
+    }
+
     /// Pattern binder `n`, of namespace `ns`, referred to in `env`: in its
     /// scope, and where no other of the pattern's binders of that namespace
     /// may shadow it (Herman's shadow restriction). A value's binder never
@@ -7278,7 +7393,8 @@ impl Aligner<'_> {
         let shadows = |a: &Atom| match a {
             Atom::Lit(..) => false,
             Atom::Var(_, k, _) => *k == ns,
-            Atom::RibOf(_) => true,
+            // A description's `poly`s bind descriptions alone.
+            Atom::RibOf(m) => ns == Ns::Desc || !self.desc_part(*m),
         };
         if env[..i].iter().any(|l| matches!(l, Level::Cage(_)) || matches!(l, Level::Rib(atoms) | Level::Earlier(atoms) if atoms.iter().any(shadows))) {
             return Err(FxError::at(span, format!("`{name}` is referred to where another of the pattern's binders may shadow it (Herman's shadow restriction): a use giving both one name would change what it refers to")));

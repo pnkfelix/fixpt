@@ -1369,3 +1369,52 @@ signatures say nothing of descriptions' forms; elaborating these needs
 them, each form's scope rule, which is a design. `define` and `typecase`
 in a template have no signature and are refused by the walk. Test:
 `kernel_parts_elaborated_check_and_run` (`macros_both.rs`).
+
+## What a description binds in a definition's value (2026-12-22)
+
+The user's "Go ahead", "I think it behooves us to at least consider B"
+and "Oh I see that's what you said with 2 above", 2026-12-22
+(CLAUDE_CHOICES.md 293, 294). Found while designing the kernel's
+signatures for descriptions' forms: `define` puts the binders of the
+`poly`s at the top of its type in scope in its value, so a description
+gives names as definitions do, and two holes followed.
+
+- **A macro that makes a description** said nothing of what it gives.
+  A template's `(poly ((d k) ...) t)` gave the use's `d`s to a
+  definition's value unsaid. Now its signature says them, `(desc (d
+  ...))`, mirroring `(defn D …)`, each a `dvar`'s label (or a `desc`'s);
+  the template is held to it where it is defined; a bare `desc` says
+  none.
+- **A use's description placed at a definition's top.** `(define n t e)`
+  signed `(bind n in e)` let `e`, the use's, see `t`'s `poly`s. Who
+  decides what is bound decides where it is checked:
+  - where the template writes the binding form, the definition decides:
+    a `desc` part is a rib (`Atom::RibOf`), and the facts say it, `(bind
+    (t n) in e)`;
+  - where a macro makes a description and hands a use's description back
+    whole (`payload`'s `((_ f) f)`), each use decides, by what it passes:
+    the use is held when it is expanded (`desc_held`, `desc-held`), the
+    binders of the use's names at the top of what it makes exactly what
+    the signature says.
+
+A check at the definition alone (option B) was measured, by `fixpt check`
+over every file with main's binary and this one's (the corpus probe
+reports no Herman verdict for a macro the one checker does not
+elaborate, nor for one after a refusal in its file, so it cannot measure
+this): it refused `payload` in seven of Fixpt's programs (and their
+copies in Kayak and Heist), whose clauses differ (`f`, a tuple of `f g
+...`) so that no signature says what all bind, and nothing else. With the
+split, no file's verdict changes: 0 of 1206 (six of Heist's copies of
+Fixpt's sources time out at 120 s with either binary).
+
+The one checker models neither as a description of two worlds yet (phase
+B's exporting sort): a constructor whose part is placed under a
+description parameter's `poly`s leaves that rib out and marks the
+parameter (`Said::binding`, `w-binding`), weakening the part, which is
+sound for what the template writes there; a use's description given
+there, or a macro's use that says what it binds, is not yet
+(`binds_nothing_named`, `binds-nothing-named`), as is a clause whose part
+is under one or a clause of a description that says what it binds.
+Tests: `desc-gives-*`, `desc-given-whole*`, `defn-desc-part-*`,
+`desc-poly-in-tuple`, `defn-poly-gives` (`programs/macros`, both front
+ends by `macros_both.rs`).

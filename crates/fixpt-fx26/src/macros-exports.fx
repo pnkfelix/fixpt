@@ -25,8 +25,9 @@
 (import scopes-module normal atm-in? (type head-readings))
 (import align-module node-kids node-syn pvar? makes-defns? lv-rib lv-cage lv-earlier lv-shape k-pair
         k-form k-desc k-seq k-binder act-rename sorted-strings joined pending node-path
+        k-pvar k-ref pvar-of under
         not-definition
-        (type levels pvars actions strings found))
+        (type levels pvars action actions strings found))
 
 ;;; ------------------------------------------------------------ exports
 
@@ -59,6 +60,33 @@
 (define names-within? (->* (names names) bool)
   (lambda (xs ys) (or (null? xs) (and (name-in? (car xs) ys) (names-within? (cdr xs) ys)))))
 ;; An export's names, as said, in order (`shown_exports`).
+;; What the template at `at` defines, or its description gives (`desc`), `made`, what its
+;; signature says, `declared` (`Macros::clause`'s). A description's own binders, fresh, are not
+;; what it gives; a use's description placed at its top is held where the use is
+;; (`desc-held`, `CLAUDE_CHOICES.md` 294).
+(define made-held (->* (fails exported exported bool syn) unit)
+  (lambda (fail made declared desc at)
+    (if desc
+        (let ((m (tuple (no-rib-of (extract made 1)) (the names nil)))
+              (d (tuple (no-rib-of (extract declared 1)) (extract declared 2))))
+          (if (exports=? m d)
+              #u
+              (fail-at fail (string-append "this template's description's `poly`s bind "
+                                           (shown-exports m) " in a definition's value, and its "
+                                           "signature says " (shown-exports d)
+                                           ": `(desc d …)` says what they bind")
+                       at)))
+        (if (exports=? made declared)
+            #u
+            (fail-at fail (string-append "this template defines " (shown-exports made)
+                                         ", and its signature says its uses define "
+                                         (shown-exports declared))
+                     at)))))
+(define no-rib-of (->* (atms) atms)
+  (lambda (as)
+    (cond ((null? as) nil)
+          ((tagcase (car as) (atm-rib-of (n) #t) (else y #f)) (no-rib-of (cdr as)))
+          (else (cons (car as) (no-rib-of (cdr as)))))))
 (define shown-exports (->* (exported) string)
   (lambda (e)
     (let ((ss (sorted-strings (append (atm-strings (extract e 1)) (cage-strings (extract e 2)))
@@ -313,3 +341,30 @@
   (lambda (at ps)
     (and (not (null? ps))
          (or (and (= at (extract (car ps) 1)) (extract (car ps) 2)) (pending-defn? at (cdr ps))))))
+;; Each part a template repeats, `rs`, with how many ellipses it is under: refused if nothing in it
+;; says how many times (`actions`, what is done to its names).
+(define repeats-said (->* (fails (listof (tupleof int int) acyclic) pvars actions) unit)
+  (lambda (fail rs ps acts)
+    (cond ((null? rs) #u)
+          ((says-times? (under (extract (car rs) 1)) (extract (car rs) 2) ps acts)
+           (repeats-said fail (cdr rs) ps acts))
+          (else (fail-at fail (string-append "`...` follows a part with no pattern variable in "
+                                             "it under as many ellipses in the pattern, nor a "
+                                             "binder repeated as deep, to say how many times")
+                         (node-syn (extract (car rs) 1)))))))
+(define says-times? (->* ((listof int acyclic) int pvars actions) bool)
+  (lambda (ks depth ps acts)
+    (and (not (null? ks))
+         (or (tagcase (node-kids (car ks))
+               (k-pvar (n) (>= (extract (car (pvar-of n ps)) 5) depth))
+               (k-ref (n d free)
+                 (let ((a (action-at (node-path (car ks)) acts)))
+                   (and (not (null? a)) (tagcase (car a) (act-rename (p e) (>= e depth))
+                                                 (else z #f)))))
+               (else y #f))
+             (says-times? (cdr ks) depth ps acts)))))
+(define action-at (->* (addr actions) (listof action acyclic))
+  (lambda (path as)
+    (cond ((null? as) nil)
+          ((addr=? path (extract (car as) 1)) (list (extract (car as) 2)))
+          (else (action-at path (cdr as))))))
