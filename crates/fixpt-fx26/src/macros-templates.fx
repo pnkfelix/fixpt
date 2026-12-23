@@ -896,12 +896,17 @@
 (define with-part (->* (taken string) taken)
   (lambda (acc x) (tuple (append (extract acc 1) (list x)) (extract acc 2))))
 
-;; A kernel entry's name before its `/i`.
+;; An entry's name before its `/i`, a member's number: a name may have `/`s of its own (a file's
+;; macro's, `%syntax:../kit/r.fx:m`).
 (define head-of (->* (string) string)
-  (lambda (n) (extract (split-at-char n #\/ 0) 1)))
-(define split-at-char (->* (string char int) (tupleof string string))
-  (lambda (t c i)
-    (cond ((= i (string-length t)) (tuple t ""))
-          ((char=? (string-ref t i) c)
-           (tuple (substring t 0 i) (substring t (+ i 1) (string-length t))))
-          (else (split-at-char t c (+ i 1))))))
+  (lambda (n)
+    (let ((i (last-slash n (- (string-length n) 1))))
+      (if (and (>= i 0) (< (+ i 1) (string-length n)) (all-digits? n (+ i 1)))
+          (substring n 0 i)
+          n))))
+(define last-slash (->* (string int) int)
+  (lambda (t i)
+    (cond ((< i 0) -1) ((char=? (string-ref t i) #\/) i) (else (last-slash t (- i 1))))))
+(define all-digits? (->* (string int) bool)
+  (lambda (t i)
+    (or (= i (string-length t)) (and (char-numeric? (string-ref t i)) (all-digits? t (+ i 1))))))

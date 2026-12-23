@@ -4750,3 +4750,16 @@ where it may be placed more than once, refused unless its signature says
 probe over `programs/macros`, the Kayak snapshot (`b88c3c8e26`) and Heist
 (`737ddc08c0`): agree 284, 310 and 552 (from 278, 300 and 542), no
 disagreement new. Test `an_inner_macros_inferred_signature_elaborated_checks`.
+
+## 2026-12-23: one checker for macros, a procedural macro's use in a template (§364, item 4's list, 5)
+
+Both front ends. A procedural macro of a contract, used in a template, is
+elaborated by its signature, as any macro's use; one of none is refused,
+as Herman refuses it, in his words (CLAUDE_CHOICES.md 297). A library
+entry's name keeps its own `/`s, a file's macro's
+(`%syntax:../kit/records.fx:product-with`), only a member's `/i` cut.
+Measured by the probe: Kayak's snapshot (`b88c3c8e26`) 310 → 314 agree,
+Heist (`737ddc08c0`) 552 → 565 (its editor's `…-but` macros among them),
+no disagreement new;
+`programs/macros` as before (its procedural programs are in
+`programs/procedural`, which Kayak and Heist copy).

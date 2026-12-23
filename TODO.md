@@ -12471,8 +12471,13 @@ about a dozen pieces of work for what is not elaborated (`DONE.md`,
    now what stops `match` (Heist's `kit/match.fx` and its copies) and
    `vmatch`. Not met: a part not data where a datum is wanted (an
    expression or binder under `quote`, which Herman accepts).
-5. **A use of a procedural macro in a template** (13, in Kayak's and
-   Heist's files alone). Not looked into yet.
+5. **A use of a procedural macro in a template**: one of a contract
+   elaborated by its signature, one of none refused (`DONE.md`,
+   2026-12-23). Left, Heist's records kit (`kit/records.fx`'s
+   `define-updater`, and its copies): a use's data part, `fs`, placed in
+   the macro its template defines, where
+   the defined macro's witness takes every name from outside it as code;
+   typing those by the outer parts' own types is the step.
 6. **A macro a template defines without a signature**: inferred
    (`DONE.md`, 2026-12-23). Left: one whose transformer writes `...` as
    the template's (`defn-defines-macro-dots`, which Herman refuses), and

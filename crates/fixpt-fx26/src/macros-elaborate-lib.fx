@@ -892,6 +892,17 @@
           (no! (string-append "`" n "`, a template's own binder, where an identifier is wanted: "
                               "not yet"))
           (t-app "m-free-ident" (list w) (list (t-quote n)))))))
+;; Why a use of macro `h` is not elaborated, `why` the library's, `w` the form an alias `aliased`
+;; is of: a refusal as it is (a procedural macro of no contract).
+(define use-said (->* (string string bool string) string)
+  (lambda (h w aliased why)
+    (if (and (not aliased) (>= (string-length why) 9) (string=? (substring why 0 9) "refused: "))
+        why
+        (string-append "a use of a macro, `" h "`: "
+                       (if aliased
+                           (string-append "an alias of a form the kernel has no signature for, `"
+                                          w "`: not yet")
+                           why)))))
 ;; Whether every part `s` mentions is a description part: no binder of the use's, nor a family's
 ;; value, a list by ellipsis or a datum, nor a template's own description binder, which a form
 ;; there might bind again (`elaborate.rs`'s `only_desc_parts`).

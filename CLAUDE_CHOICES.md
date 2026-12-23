@@ -2080,3 +2080,14 @@ Decided without asking:
     macro's transformer is placed where it may be placed more than once,
     as Herman's `rules` part is `many`: an expression part there is
     refused unless its signature says `(many …)`, in the same words.
+
+297. **A procedural macro's use in a template** (the user's "Go ahead",
+    2026-12-23, `TODO.md` §364's item 4's list, 5). One of a contract,
+    whose signature Herman's walk aligns its use with as any macro's, is
+    elaborated by that signature, a constructor `u-m` as any macro's; one
+    of none, which Herman refuses, the one checker refuses too, in the same
+    words, `refused: …` (a refusal said as it is, not as a use not
+    elaborated). And a library entry's name is its own up to a member's
+    `/i`, a number, alone: a file's macro is named by the importer
+    `%syntax:../kit/records.fx:product-with`, whose `/`s cut its name
+    short (`base`, `head-of`).

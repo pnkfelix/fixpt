@@ -328,7 +328,11 @@ impl<'a> Lib<'a> {
                 let is: Vec<usize> = is.iter().copied().filter(|&i| matches!(ty(&self.entries[i].said.result, &self.entries[i].said.families), Ty::Sort(s, _) if s == sort)).collect();
                 if is.is_empty() { Err(format!("a use of a macro, `{h}`, where it makes no {sort}")) } else { Ok(is) }
             }
-            None => Err(format!("a use of a macro, `{h}`: {}", self.uses_not.get(h).map(String::as_str).unwrap_or("not yet"))),
+            // A refusal as it is (a procedural macro of no contract).
+            None => match self.uses_not.get(h) {
+                Some(why) if why.starts_with("refused: ") => Err(why.clone()),
+                why => Err(format!("a use of a macro, `{h}`: {}", why.map(String::as_str).unwrap_or("not yet"))),
+            },
         }
     }
 }
@@ -364,8 +368,13 @@ fn head_sym(s: Syn) -> Option<fixpt_read::Sym> {
     s.split().and_then(|(h, _)| h.sym())
 }
 
+/// An entry's name before its `/i`, a member's number: a name may have `/`s
+/// of its own (a file's macro's, `%syntax:../kit/r.fx:m`).
 fn base(n: &str) -> String {
-    n.split('/').next().unwrap_or(n).to_string()
+    match n.rsplit_once('/') {
+        Some((b, i)) if !i.is_empty() && i.bytes().all(|c| c.is_ascii_digit()) => b.to_string(),
+        _ => n.to_string(),
+    }
 }
 
 fn name_of(b: &Built) -> String {

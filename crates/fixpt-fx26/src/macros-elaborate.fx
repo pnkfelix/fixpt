@@ -38,7 +38,7 @@
         loop-at-named? loop-at-armed loop-at-owned hole-fit binder-part positions-of ends-where
         nth-world ends-of first-with end-known? each-unified! at-each ended-each holes-unified!
         refs-family own-loops-made terms-count take-apart dotted-tail? only-desc-parts? named-in?
-        label-desc ident-written el-quoted maps-beside (type pairs taken))
+        label-desc ident-written use-said el-quoted maps-beside (type pairs taken))
 ;; What the front end's entry `elaborator-said` gives (`conductor.fx`): of `text` "library", the
 ;; library and each constructor it cannot write yet; "refused", the clauses of each definition
 ;; Herman's checker refused, elaborated, as `each-said!` says them, for shadow mode (`syn.rs`'s
@@ -468,11 +468,7 @@
            (aliased (named-in? h (get use-aliases)))
            (all (if aliased (append (candidates 0 w) (candidates 1 w)) (candidates 3 h))))
       (if (null? all)
-          (no! (string-append "a use of a macro, `" h "`: "
-                              (if aliased
-                                  (string-append "an alias of a form the kernel has no signature "
-                                                 "for, `" w "`: not yet")
-                                  (use-why h (get uses-not)))))
+          (no! (use-said h w aliased (use-why h (get uses-not))))
           (let ((is (of-sort all sort)))
             (if (null? is)
                 (no! (string-append "a use of a macro, `" h "`, where it makes no " sort))

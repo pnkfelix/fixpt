@@ -83,8 +83,11 @@
 (define use-made! (->* (string macro) unit)
   (lambda (n m)
     (let* ((sig (extract m 1))
-           (why (cond ;; Procedural, its signature a contract or none: no clauses.
-                      ((or (= (extract m 4) 3) (null? (extract m 2))) "a procedural macro: not yet")
+           (why (cond ;; Procedural, of no contract: refused, in Herman's words; of one, a macro by
+                      ;; its signature.
+                      ((= (extract m 4) 3)
+                       (string-append "refused: `" n "` is a procedural macro, whose binding "
+                                      "structure no signature says: not in a template"))
                       ((not (null? (extract m 3))) "a macro of a `poly` signature: not yet")
                       ;; Its uses define a macro (step 2g): of a signature, where its own parts
                       ;; are, a binder of it; elsewhere, not yet.

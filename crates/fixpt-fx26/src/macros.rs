@@ -1353,8 +1353,11 @@ impl Macros {
                 if m.kernel.is_some() {
                     continue;
                 }
-                if m.procedural.is_some() {
-                    not.insert(name, "a procedural macro: not yet".to_string());
+                // A procedural macro: of a contract, a macro by its
+                // signature, as Herman's walk aligns its use; of none,
+                // refused, in Herman's words.
+                if m.procedural.as_ref().is_some_and(|p| !p.contract) {
+                    not.insert(name.clone(), format!("refused: `{name}` is a procedural macro, whose binding structure no signature says: not in a template"));
                     continue;
                 }
                 if !m.poly.is_empty() {
