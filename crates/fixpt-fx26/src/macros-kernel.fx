@@ -28,11 +28,11 @@
     ;; Each bound to a lambda, as the checkers take one.
     (define letrec-bindings (mu b (union (export () (rho))
                                          (export ((bvar desc lambda) . b) (rho (AA var) (D rib))))))
-    ;; A `define-rec`'s, each lambda in the scope of its type's `poly`s'
-    ;; binders, as a definition's is (`Checker::bind_signature`).
+    ;; A `define-rec`'s, each lambda's type's `poly`s binding nothing in it,
+    ;; as a definition's.
     (define defrec-bindings
       (mu b (union (export () (rho))
-                   (export ((bvar desc (import lambda (rho (ADA rib)))) . b)
+                   (export ((bvar desc lambda) . b)
                            (rho (AA var) (D rib))))))
     ;; A description's binders, `((name kind) …)`, a third the binder's place
     ;; or `distinct`; each in the scope of those before it.
@@ -88,17 +88,18 @@
     ;; before it, `(define x T lambda)` and `define*` itself, a `define-rec`
     ;; group the whole group; a `begin`'s, each in the scope of those before
     ;; it. The address `()` is the part the annotation is on. A definition's
-    ;; type's `poly`s' binders are in scope in what it is defined as.
+    ;; type's `poly`s bind nothing in what it is defined as, for macros: a
+    ;; value names them by its own `plambda` (the user's, 2026-12-23).
     (define defns (mu d (union (export () (cage))
                                (export (defn . (import d (cage (at A)))) (cage (at D) (at A))))))
     (definition define (union (export (bvar expr) (rho (A var)))
-                              (export (bvar desc (import expr (rho (A var) (AD rib))))
+                              (export (bvar desc (import expr (rho (A var))))
                                       (rho (A var)))))
     ;; `define*` with no type, `(define* name e)`, is refused by the
     ;; checkers (TODO §309): its shape here as `define`'s, so that a macro's
     ;; use in `e` is expanded and the refusal is that one.
     (definition define* (union (export (bvar expr) (rho (A var)))
-                               (export (bvar desc (import lambda (rho (A var) (AD rib))))
+                               (export (bvar desc (import lambda (rho (A var))))
                                        (rho (A var)))))
     (definition define-rec (import defrec-bindings (rho (() rib))))
     ;; A type, its name in scope in itself (types are declared ahead), a

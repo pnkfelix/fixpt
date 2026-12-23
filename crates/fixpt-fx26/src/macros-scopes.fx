@@ -12,9 +12,9 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-symbol syn-expansion syn-name syn-datums
-        syn->datum len (type syns-a names))
+        syn->datum (type syns-a names))
 (import types-module fail-at kind-of unfold simple-kind? sub? atm-var atm-rib-of atm-lit show-syn
-        split syn-nil? name-in? addr=? reserved-sym? proper-items
+        split syn-nil? name-in? addr=? reserved-sym?
         bind-rib bind-cage bind-direct bind-earlier bind-shape ring-rib ring-at ring-shape
         s-expr s-defn s-literal s-mark
         (type fails addr entries rings bind sty atm atms))
@@ -28,10 +28,8 @@
         scoped-whole addr-in? exports-nothing? macro-of defined
         (type level levels found rooted pinfo pvars env))
 (define nodes-module (with align-module nodes-module))
-(define worlds-module (with align-module worlds-module))
-(import worlds-module levels-said desc-pvar?)
 (import nodes-module scoped-words scoped-head? top-words fx-word node-head mark-now module-bound?
-        standards-in quoting? gives-at? with-words-on given-places pvar? pvar-of kid (type given))
+        standards-in quoting? gives-at? with-words-on given-places (type given))
 ;; What a module a form opens gives as macros (`TODO.md` §341, 5, C), and
 ;; the helpers moved to `macros-words.fx`, given on from here.
 (define words-module (with nodes-module words-module))
@@ -124,7 +122,7 @@
     (tagcase b
       (bind-rib (es) (list (lv-rib (rib fail es root s))))
       (bind-cage (rings) (cage fail rings root s))
-      (bind-direct (as) (list (lv-rib (append as (poly-forms fail root s)))))
+      (bind-direct (as) (list (lv-rib as)))
       (bind-earlier (as) (list (lv-earlier as)))
       (bind-shape (a) (list (lv-shape (nav fail root a s)))))))
 (define cage (->* (fails rings int syn) levels)
@@ -145,10 +143,9 @@
           (tagcase (node-kids t)
             (k-pvar (n)
               (cond ((binder-delta? delta) (append (binder-atms fail t delta) rest))
-                    ;; A use's description: what its own `poly`s bind, the use's, a rib no name
-                    ;; the template writes is in but its signature must say
-                    ;; (`CLAUDE_CHOICES.md` 294).
-                    ((and (= delta 2) (= (kind-of (node-core t)) 4)) (cons (atm-rib-of n) rest))
+                    ;; A use's description: what its own `poly`s bind is the
+                    ;; use's, which nothing the template writes can name.
+                    ((and (= delta 2) (= (kind-of (node-core t)) 4)) rest)
                     ((and (= delta 2) (exports-nothing? t)) rest)
                     ((= delta 2) (cons (atm-rib-of n) rest))
                     ((= delta 3) (begin (env-in-rib fail ts) rest))
@@ -163,32 +160,6 @@
                     ((= delta 2) (append (exported-rib fail t ts s) rest))
                     ((= delta 3) (begin (env-in-rib fail ts) rest))
                     (else rest))))))))
-;; What the macros' uses at the top of the description at node `t` give, what their signatures say
-;; (`poly-binders`, `CLAUDE_CHOICES.md` 293): at its top, or a `poly`'s body there.
-(define poly-forms (->* (fails int syn) atms)
-  (lambda (fail t s)
-    (if (not (= (kind-of (node-core t)) 4))
-        nil
-        (tagcase (node-kids t)
-          (k-form (x)
-            (let ((e (node-export x)))
-              (if (null? e)
-                  nil
-                  (level-atms (evaluate fail (extract (car e) 1) (extract (car e) 2) s)))))
-          (k-desc (kids)
-            (let ((items (proper-items (node-syn t))))
-              (if (and (= (len items) 3) (syn-symbol? (car items))
-                       (string=? (syn-name (car items)) "poly")
-                       (tagcase (node-kids (kid kids 0)) (k-pvar (n) #f) (else y #t)))
-                  (poly-forms fail (kid kids 2) s)
-                  nil)))
-          (else y nil)))))
-(define level-atms (->* (levels) atms)
-  (lambda (ls)
-    (if (null? ls)
-        nil
-        (append (tagcase (car ls) (lv-rib (as) as) (lv-earlier (as) as) (else y (the atms nil)))
-                (level-atms (cdr ls))))))
 ;; Whether δ `delta` binds a variable: a value's, a description's, or both.
 (define binder-delta? (->* (int) bool)
   (lambda (delta) (or (= delta 1) (= delta 4) (= delta 5) (>= delta 100))))
@@ -228,7 +199,7 @@
                      (the atms nil)))
           (tagcase (extract (car e) 1)
             (bind-rib (es) (gathered t (rib fail es (extract (car e) 2) s)))
-            (bind-direct (as) (append as (poly-forms fail t s)))
+            (bind-direct (as) as)
             (else y (begin (fail-at fail (string-append "the signature says what is here exports "
                                                         "a rib, and it exports none")
                                     ts)
@@ -348,22 +319,55 @@
            (cond ((not fits)
                   (said "is placed where its syntax type is not one the form takes there"))
                  ((not (levels=? (normal env) (normal (extract info 2))))
-                  (said (string-append "is placed in " (scope-said env ps)
+                  (said (string-append "is placed in " (scope-said env)
                                        ", but its signature says it is in "
-                                       (scope-said (extract info 2) ps))))
+                                       (scope-said (extract info 2)))))
                  (else #u))))))))
 ;; Environment `env` as a refusal says it (Heist's should-work note, entry 2): its levels outermost
 ;; first, each by the pattern's binders it holds, `x`, `(x ...)` every repetition's, a rib's in the
 ;; order of their names (`macros.rs`'s `scope_said`).
-(define scope-said (->* (levels pvars) string)
-  (lambda (env ps)
-    (let ((ls (levels-said (reverse (normal env)) ps)))
+(define scope-said (->* (levels) string)
+  (lambda (env)
+    (let ((ls (levels-said (reverse (normal env)))))
       (if (null? ls)
           "no scope of the pattern's binders"
           (string-append "the scope of " (car ls) (inside-said (cdr ls)))))))
 (define inside-said (->* ((listof string acyclic)) string)
   (lambda (ls)
     (if (null? ls) "" (string-append ", and inside that of " (car ls) (inside-said (cdr ls))))))
+(define levels-said (->* (levels) (listof string acyclic))
+  (lambda (ls)
+    (if (null? ls)
+        nil
+        (let ((rest (levels-said (cdr ls))))
+          (tagcase (car ls)
+            (lv-rib (as) (cons (atms-said as) rest))
+            (lv-earlier (as)
+              (cons (string-append "the earlier repetitions' " (atms-said as)) rest))
+            (lv-cage (n) (cons (string-append "what `" (symbol->string n) "` gives") rest))
+            (lv-shape (m) rest))))))
+(define atms-said (->* (atms) string)
+  (lambda (as) (and-joined (sorted-strings (atm-names as) nil))))
+(define atm-names (->* (atms) (listof string acyclic))
+  (lambda (as)
+    (if (null? as)
+        nil
+        (let ((rest (atm-names (cdr as))))
+          (tagcase (car as)
+            ;; Gathered by `k` lists, `((x ...) ...)`; a description's binder
+            ;; said so.
+            (atm-var (n d k)
+              (let ((s (string-append "`" (with-lists (symbol->string n) k) "`")))
+                (cons (if d (string-append s ", a description") s) rest)))
+            (atm-rib-of (n) (cons (string-append "`(" (symbol->string n) " ...)`") rest))
+            (atm-lit (t d) rest))))))
+(define with-lists (->* (string int) string)
+  (lambda (s k) (if (<= k 0) s (with-lists (string-append "(" s " ...)") (- k 1)))))
+(define and-joined (->* ((listof string acyclic)) string)
+  (lambda (ss)
+    (cond ((null? ss) "")
+          ((null? (cdr ss)) (car ss))
+          (else (string-append (car ss) " and " (and-joined (cdr ss)))))))
 ;; The first level of `env`, from `i`, whose rib binds pattern variable `n`; -1 if none.
 (define rib-binding (->* (symbol bool levels int) int)
   (lambda (n d env i)
@@ -434,8 +438,7 @@
          (or (tagcase (car as)
                (atm-lit (t e) #f)
                (atm-var (m e g) (eq? e d))
-               ;; A description's `poly`s bind descriptions alone.
-               (atm-rib-of (m) (or d (not (desc-pvar? m ps)))))
+               (else y #t))
              (any-pattern-atom? (cdr as) ps d)))))
 (define atm=? (->* (atm atm) bool)
   (lambda (a b)

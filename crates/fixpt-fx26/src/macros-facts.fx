@@ -290,12 +290,10 @@
                          (car ms)))
             (cons (extract r 1) (unlabelled-members fail (cdr ms))))))))
 ;; What a part of type `t` gives: a binder, itself; a part of a named shape,
-;; what its node exports; a description, the binders of the `poly`s at its
-;; top, its rib (`CLAUDE_CHOICES.md` 294).
+;; what its node exports.
 (define gives (->* (syn) int)
   (lambda (t)
     (cond ((sym-is? t "bvar") 1) ((sym-is? t "dvar") 2) ((sym-is? t "place") 3)
-          ((sym-is? t "desc") 4)
           ((and (syn-symbol? t) (not (null? (named-of (syn-symbol t) (get named)))))
            (extract (car (named-of (syn-symbol t) (get named))) 3))
           ((head-is? t "bvar") 1)
@@ -722,34 +720,15 @@
 
 ;;; ------------------------------------------------------------ what is made
 
-;; `MADE`: `(defn D …)` or `(desc D …)` Herman's, each label its path, `(label ...)` every
-;; repetition's, the list's rib; and what each repeated element must export for it, by the list's
-;; path. A description's, its description binders alone, each a `dvar`'s label or a `desc`'s (a
-;; `poly`'s at its top, which a definition's value sees: `CLAUDE_CHOICES.md` 293).
+;; `MADE`: `(defn D …)` Herman's, each label its path, `(label ...)` every repetition's, the
+;; list's rib; and what each repeated element must export for it, by the list's path.
 (define made-of (->* (fails syn labels) (tupleof syn adds))
   (lambda (fail m ls)
-    (if (not (or (head-is? m "defn") (head-is? m "desc")))
+    (if (not (head-is? m "defn"))
         (tuple m (the adds nil))
-        (let ((r (begin (if (head-is? m "desc") (desc-gives fail (cdr (proper-items m)) ls) #u)
-                        (made-entries fail (cdr (proper-items m)) ls nil nil))))
+        (let ((r (made-entries fail (cdr (proper-items m)) ls nil nil)))
           (tuple (mk-list (cons (car (proper-items m)) (extract r 1)) (syn-start m) (syn-end m))
                  (extract r 2))))))
-;; Each of a description's entries `ds` a label of what gives a description binder.
-(define desc-gives (->* (fails syns-a labels) unit)
-  (lambda (fail ds ls)
-    (if (null? ds)
-        #u
-        (let* ((d (car ds)) (two (proper-items d))
-               (n (if (and (= (len two) 2) (sym-is? (nth two 1) "...")) (car two) d))
-               (found (if (syn-symbol? n) (label-of (syn-symbol n) ls) nil))
-               (g (cond ((null? found) 2) ((= (extract (car found) 2) 2) 0)
-                        (else (extract (car found) 5)))))
-          (if (or (not (syn-symbol? n)) (not (or (= g 2) (= g 4))))
-              (fail-at fail (string-append "what a description gives is its description "
-                                           "binders, `(desc d …)`: each a `dvar`'s label, or a "
-                                           "`desc`'s, what its `poly`s bind")
-                       d)
-              (desc-gives fail (cdr ds) ls))))))
 ;; Entries `ds` onto `out`, adds onto `adds`, the last first.
 (define made-entries (->* (fails syns-a labels syns-a adds) (tupleof syns-a adds))
   (lambda (fail ds ls out adds)
@@ -800,26 +779,3 @@
                                                  (extract (car found) 5))
                                       out)
                                 adds)))))))
-;; Operands `body` of a signature whose result is `made`, `(defn entry …)`:
-;; `body`, defining `entries`, `(export body (rho entry …))`.
-(define defined-in (->* (fails syn syn syns-a) syn)
-  (lambda (fail body made entries)
-    (let ((bs (proper-items body)) (a (syn-start made)) (b (syn-end made)))
-      (cond ((null? entries) body)
-            ((and (pair? bs) (syn-symbol? (car bs)) (string=? (syn-name (car bs)) "export"))
-             (begin (fail-at fail (string-append "what a use defines is said once, in what it "
-                                                 "makes, `(defn (ℓ δ) …)`, not by an `export` "
-                                                 "around its parts too")
-                             body)
-                    body))
-            (else (let ((rho (mk-list (cons (mk-symbol "rho" a b) entries) a b)))
-                    (mk-list (list (mk-symbol "export" a b) body rho) a b)))))))
-;; Whether `body`, operands a signature's uses make definitions of, is the
-;; old `(export σ (rho (ℓ δ) …))`, taken out (`TODO.md` §288), now `σ` with
-;; `(defn (ℓ δ) …)` (`macros.rs`'s `old_defn_export`).
-(define old-defn-export? (->* (syn) bool)
-  (lambda (body)
-    (let ((bs (proper-items body)))
-      (and (= (len bs) 3) (syn-symbol? (car bs)) (string=? (syn-name (car bs)) "export")
-           (let ((r (proper-items (nth bs 2))))
-             (and (pair? r) (syn-symbol? (car r)) (string=? (syn-name (car r)) "rho")))))))

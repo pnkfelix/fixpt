@@ -11,8 +11,6 @@
 ;; Signatures inferred (`macros-solve.fx`, on `macros-infer.fx`), which loads the rest.
 (define defines-module ((proj (load-module "fx26:macros-defines.fx") rs re rm rc rp)))
 (define procedural-module (with defines-module procedural-module))
-(define contracts-module (with procedural-module contracts-module))
-(import contracts-module desc-held)
 (import defines-module inner-fit! syn-names syntax-kept!)
 (define solve-module (with procedural-module solve-module))
 (define infer-module (with solve-module infer-module))
@@ -56,7 +54,7 @@
         (type action actions clause clauses macro macro-env scope scopes pinfo pvars
               found levels env def-env def-envs
               atms kids contracts holes))
-(import exports-module exports-of made-held repeats-said action-at nested-binders unsaid-nested
+(import exports-module exports-of exports=? shown-exports nested-binders unsaid-nested
         drivers-of renames-under with-uses with-uses-given note-projection note-uses path-written
         uses-unnoted!
         binder-depths depth-of repeated-ref heads-done (type exported nested depths))
@@ -165,13 +163,11 @@
              (said (literals-said fail lits 0))
              (found (walk fail root env-empty #f 0))
              (e (node-export root))
-             ;; A description's, what it gives, `(desc (ℓ dvar) …)`, nothing if bare
-             ;; (`CLAUDE_CHOICES.md` 293).
-             (declared (cond ((and (or (= defn 1) (= defn 2)) (not (null? e)))
-                              (list (exports-of (evaluate fail (extract (car e) 1)
-                                                          (extract (car e) 2) pattern))))
-                             ((= defn 2) (list (tuple (the atms nil) (the names nil))))
-                             (else (the (listof exported acyclic) nil)))))
+             (declared (if (and (= defn 1) (not (null? e)))
+                           (the (listof exported acyclic)
+                                (list (exports-of (evaluate fail (extract (car e) 1)
+                                                            (extract (car e) 2) pattern))))
+                           nil)))
         (let ((ps (pvars-of fail found nil defn)))
           (tuple ps declared (groups-of fail root ps)))))))
 ;; What pattern variable `at` is, as the walk found it (`f`). The template, an expression or
@@ -198,9 +194,36 @@
           ;; What the template defines of what its uses give, what its signature says.
           (if (null? declared)
               #u
-              (made-held fail (exports-of (levels-of fail root template)) (car declared)
-                         (= defn 2) template))
+              (let ((made (exports-of (levels-of fail root template))))
+                (if (exports=? made (car declared))
+                    #u
+                    (fail-at fail (string-append "this template defines " (shown-exports made)
+                                                 ", and its signature says its uses define "
+                                                 (shown-exports (car declared)))
+                             template))))
           (type-actions fail 0 (get nnodes) file named))))))
+;; Each part a template repeats, `rs`, with how many ellipses it is under: refused if nothing in it
+;; says how many times (`actions`, what is done to its names).
+(define repeats-said (->* (fails (listof (tupleof int int) acyclic) pvars actions) unit)
+  (lambda (fail rs ps acts)
+    (cond ((null? rs) #u)
+          ((says-times? (under (extract (car rs) 1)) (extract (car rs) 2) ps acts)
+           (repeats-said fail (cdr rs) ps acts))
+          (else (fail-at fail (string-append "`...` follows a part with no pattern variable in "
+                                             "it under as many ellipses in the pattern, nor a "
+                                             "binder repeated as deep, to say how many times")
+                         (node-syn (extract (car rs) 1)))))))
+(define says-times? (->* ((listof int acyclic) int pvars actions) bool)
+  (lambda (ks depth ps acts)
+    (and (not (null? ks))
+         (or (tagcase (node-kids (car ks))
+               (k-pvar (n) (>= (extract (car (pvar-of n ps)) 5) depth))
+               (k-ref (n d free)
+                 (let ((a (action-at (node-path (car ks)) acts)))
+                   (and (not (null? a)) (tagcase (car a) (act-rename (p e) (>= e depth))
+                                                 (else z #f)))))
+               (else y #f))
+             (says-times? (cdr ks) depth ps acts)))))
 ;; The actions for what the walk found, onto `out`; `uses`, the affine
 ;; pattern variables placed so far; `bd`, the binders' depths.
 (define name-actions (->* (fails pvars found scopes actions names nested depths) actions)
@@ -736,12 +759,7 @@
                 ;; the form, `#%fx::w`, by hygiene (`macros.rs`'s `kernel_heads_fixed`).
                 (let ((out (transcribe in-use (car cs) (extract (car cs) 2) nil (car binds) made))
                       (k (extract (extract (car cs) 6) 1)) (ns (env-names (get defined))))
-                  (begin
-                    (if (makes-desc? name)
-                        (desc-held in-use (extract (car (macro-of name (get defined))) 1) operands
-                                   out made)
-                        #u)
-                    (if (or (= k 1) (= k 3)) (kernel-heads-fixed fail out made ns) out)))))))))
+                  (if (or (= k 1) (= k 3)) (kernel-heads-fixed fail out made ns) out))))))))
 
 
 ;; Each binder's fresh name, by its path and the repetitions it is in; how many times each repeated
@@ -752,6 +770,11 @@
 (define-type counts (listof (tupleof addr (listof int acyclic) int) acyclic))
 (define counts (ref counts rs) (new nil))
 (define iters (ref (listof int acyclic) rs) (new nil))
+(define action-at (->* (addr actions) (listof action acyclic))
+  (lambda (path as)
+    (cond ((null? as) nil)
+          (((with types-module addr=?) path (extract (car as) 1)) (list (extract (car as) 2)))
+          (else (action-at path (cdr as))))))
 ;; Template `t` of clause `c`, at `path` in it, transcribed by expansion `made`: each part the
 ;; template makes at its own place in the `define-syntax`, of that expansion, each pattern
 ;; variable's what the use gave.

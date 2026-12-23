@@ -25,7 +25,7 @@
 (import parser-module syn-start syn-end syn-symbol? syn-name syn-symbol syn-datums syn->datum
         syn-expansion len nth (type syns-a names))
 (import types-module fail-at s-expr s-defn split kind-of atm-var atm-lit atm-rib-of show-syn sub?
-        syntax-sig-of bind-rib s-export proper-items (type fails sty atms entries addr))
+        syntax-sig-of bind-rib s-export (type fails sty atms entries addr))
 (import files-module signature-of)
 (import align-module align node-syn node-kids node-core node-hole node-export nnodes nodes-reset!
         env-empty env-levels lv-rib lv-earlier k-pvar k-binder k-ref k-form program-walk defined
@@ -446,95 +446,6 @@
         (and (not (null? ys)) (syn-same? (car xs) (car ys)) (all-same? (cdr xs) (cdr ys))))))
 
 ;;; ------------------------------------------------------------ definitions
-
-;; Description `out`, expansion `made` of a use with operands `operands` of a macro of signature
-;; `sig` (`Macros::desc_held`): what the `poly`s at its top bind of the use's names (a definition's
-;; value sees them) what the signature says, `(desc d …)`, each a description binder of the use's
-;; or what the `poly`s at the top of a description of its bind. Held where the use is, as what a
-;; use passes decides it (`CLAUDE_CHOICES.md` 294).
-(define desc-held (->* (fails sty syn syn int) unit)
-  (lambda (fail sig operands out made)
-    (let* ((given (from-use (top-poly-binders out) made))
-           (export? (tagcase sig (s-export (b x) #t) (else y #f))))
-      (if (and (null? given) (not export?))
-          #u
-          (let* ((said (if export? (desc-said fail sig operands) nil))
-                 (extra (syns-not-in given said)) (missing (syns-not-in said given)))
-            (cond ((not (null? extra))
-                   (fail-at fail (string-append "the description it makes has a `poly` binding `"
-                                                (syn-name (car extra)) "`, the use's, at its top, "
-                                                "which a definition's value sees, and its "
-                                                "signature says it binds no such name: a "
-                                                "description given whole, `poly` and all, where "
-                                                "its signature says `desc`")
-                            (car extra)))
-                  ((not (null? missing))
-                   (fail-at fail (string-append "its signature says the description it makes "
-                                                "binds `" (syn-name (car missing)) "` in a "
-                                                "definition's value, and no `poly` at its top "
-                                                "binds it")
-                            (car missing)))
-                  (else #u)))))))
-;; The binders of the `poly`s at the top of description `s`, outermost first.
-(define top-poly-binders (->* (syn) syns-a)
-  (lambda (s)
-    (let* ((items (proper-items s)) (h (if (pair? items) (car items) s)))
-      (if (and (= (len items) 3) (syn-symbol? h)
-               (or (string=? (syn-name h) "poly") (string=? (syn-name h) "#%fx::poly")))
-          (append (entry-heads (proper-items (nth items 1))) (top-poly-binders (nth items 2)))
-          nil))))
-(define entry-heads (->* (syns-a) syns-a)
-  (lambda (es)
-    (if (null? es)
-        nil
-        (let ((p (proper-items (car es))))
-          (if (and (pair? p) (syn-symbol? (car p)))
-              (cons (car p) (entry-heads (cdr es)))
-              (entry-heads (cdr es)))))))
-(define from-use (->* (syns-a int) syns-a)
-  (lambda (bs made)
-    (cond ((null? bs) nil)
-          ((= (syn-expansion (car bs)) made) (from-use (cdr bs) made))
-          (else (cons (car bs) (from-use (cdr bs) made))))))
-;; The first of `xs` that `ys` has not, by name and place, in a list of one.
-(define syns-not-in (->* (syns-a syns-a) syns-a)
-  (lambda (xs ys)
-    (cond ((null? xs) nil)
-          ((syn-at-in? (car xs) ys) (syns-not-in (cdr xs) ys))
-          (else (list (car xs))))))
-(define syn-at-in? (->* (syn syns-a) bool)
-  (lambda (x ys)
-    (and (not (null? ys))
-         (or (and (symbol=? (syn-symbol x) (syn-symbol (car ys)))
-                  (= (syn-start x) (syn-start (car ys))) (= (syn-end x) (syn-end (car ys)))
-                  (= (syn-expansion x) (syn-expansion (car ys))))
-             (syn-at-in? x (cdr ys))))))
-;; What signature `sig` says a description of operands `operands` binds: each a part, a binder,
-;; or a description, the binders of its top `poly`s.
-(define desc-said (->* (fails sty syn) syns-a)
-  (lambda (fail sig operands)
-    (let* ((use (begin (nodes-reset!) (align fail 2 (the pvars nil) sig operands -1 nil)))
-           (leaves (leaves-of fail 0 (get nnodes) nil))
-           (made (begin (set pseudo-parts nil) (pseudo-pattern operands leaves)))
-           (parts (the syns-a (reverse (get pseudo-parts))))
-           (root (begin (nodes-reset!) (align fail 0 (the pvars nil) sig made -1 nil)))
-           (found (walk fail root env-empty #f 0))
-           (e (node-export root)))
-      (if (null? e)
-          nil
-          (desc-said-atms (extract (exports-of (evaluate fail (extract (car e) 1)
-                                                         (extract (car e) 2) made))
-                                   1)
-                          parts)))))
-(define desc-said-atms (->* (atms syns-a) syns-a)
-  (lambda (as parts)
-    (if (null? as)
-        nil
-        (append (tagcase (car as)
-                  (atm-var (b d g) (list (nth parts (part-number b))))
-                  (atm-rib-of (n) (top-poly-binders (nth parts (part-number n))))
-                  (atm-lit (i d) (the syns-a nil)))
-                (desc-said-atms (cdr as) parts)))))
 
 ;; Names, each with whether a description's.
 (define-type named-ns (listof (tupleof symbol bool) acyclic))

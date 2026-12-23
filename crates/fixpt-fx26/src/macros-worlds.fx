@@ -22,10 +22,6 @@
         s-kind s-item s-rules atm-var atm-rib-of atm-lit (type sty stys atm atms))
 (import nodes-module lv-rib lv-cage lv-earlier lv-shape (type level levels pinfo pvars strings))
 (import types-module show-syn pure-hole? affine-kind?)
-(import parser-module syn-symbol? syn-name syn-symbol len)
-(import types-module proper-items kind-of)
-(import nodes-module node-syn node-kids kid pvar? pvar-of repeated? k-desc k-pvar k-binder
-        sorted-strings)
 
 ;; The worlds of the clause being translated: each but the use's, `w0`, a binder after the world
 ;; it is in, world `k` the `k`th, the latest first; each binder of the use and the worlds it is
@@ -41,12 +37,6 @@
 (define-type families (listof (tupleof string sty) acyclic))
 (define w-families (ref families rs) (new nil))
 (define w-why (ref string rs) (new ""))
-;; The use's descriptions, and whether what their `poly`s bind around a part is left out (a
-;; constructor's) or said not yet (a clause's); those a constructor's part left out
-;; (`worlds.rs`'s `Worlds`).
-(define w-descs (ref syms rs) (new nil))
-(define w-constructor (ref bool rs) (new #f))
-(define w-skipped (ref syms rs) (new nil))
 ;; Whether the reason is a binder bound at two places (`member-worlds` tries again).
 (define w-twice (ref bool rs) (new #f))
 ;; Its pattern variables placed once at most (no `many`, and an expression may be in them), each
@@ -184,7 +174,7 @@
           (lv-rib (as)
             (if (any-lit? as)
                 (begin (why! "a template's own binder in a declared environment") 0)
-                (levels-from! (steps! at (rib-syms! as)) (cdr ls))))
+                (levels-from! (steps! at (atm-syms as)) (cdr ls))))
           (lv-cage (s) (levels-from! (steps! at (list s)) (cdr ls)))
           (lv-earlier (as) (begin (why! "what earlier repetitions bound: not yet") 0))
           (lv-shape (n) (begin (why! "a module's names (`with`, `include`): not yet") 0))))))
@@ -201,38 +191,6 @@
           (atm-rib-of (s) (cons s (atm-syms (cdr as))))
           (else y (atm-syms (cdr as)))))))
 
-;; The binders of rib `as`: what a use's description's `poly`s bind around a part a constructor's
-;; left out, the parameter marked (`binding-of`), the description given there one with no binder a
-;; part names; a clause's part named by them, a description of two worlds, not yet
-;; (`CLAUDE_CHOICES.md` 294).
-(define rib-syms! (->* (atms) syms)
-  (lambda (as)
-    (if (null? as)
-        nil
-        (tagcase (car as)
-          (atm-rib-of (s)
-            (cond ((not (sym-in? s (get w-descs))) (cons s (rib-syms! (cdr as))))
-                  ((get w-constructor)
-                   (begin (set w-skipped (cons s (get w-skipped))) (rib-syms! (cdr as))))
-                  (else (begin (why! (string-append "a part in the scope of what `"
-                                                    (symbol->string s) "`'s `poly`s bind, a "
-                                                    "use's description: not yet"))
-                               nil))))
-          (atm-var (s d k) (cons s (rib-syms! (cdr as))))
-          (else y (rib-syms! (cdr as)))))))
-(define descs-of (->* (pvars) syms)
-  (lambda (ps)
-    (cond ((null? ps) nil)
-          ((= (kind-of (extract (extract (car ps) 2) 1)) 4)
-           (cons (extract (car ps) 1) (descs-of (cdr ps))))
-          (else (descs-of (cdr ps))))))
-;; The places among parameters `ps`, from the `k`th, of those a constructor's part left out.
-(define binding-of (->* (pvars int) (listof int acyclic))
-  (lambda (ps k)
-    (cond ((null? ps) nil)
-          ((sym-in? (extract (car ps) 1) (get w-skipped)) (cons k (binding-of (cdr ps) (+ k 1))))
-          (else (binding-of (cdr ps) (+ k 1))))))
-(define w-binding (ref (listof int acyclic) rs) (new nil))
 ;; Every world named, the use's first.
 (define all-worlds (->* () strings) (lambda () (named-below (- (get w-count) 1) nil)))
 ;; Worlds `k` and those before it named, onto `out`.
@@ -475,11 +433,7 @@
 ;; clause's worlds, or `not translated: ` and why, the first reason found.
 (define-type declareds (listof (tupleof atms syms) acyclic))
 (define clause-worlds (->* (pvars groups int declareds syms) string)
-  (lambda (ps gs defn declared root) (worlds-with ps gs defn declared root nil #f #f)))
-;; A constructor's (a kernel form's, a definition's, a macro's): what a use's description's
-;; `poly`s bind around a part left out, the parameter marked (`w-binding`).
-(define constructor-worlds (->* (pvars groups int declareds syms) string)
-  (lambda (ps gs defn declared root) (worlds-with ps gs defn declared root nil #f #t)))
+  (lambda (ps gs defn declared root) (worlds-with ps gs defn declared root nil #f)))
 ;; A family's member (`member_worlds`), family `f` its own type, `shape0`: what it exports chained
 ;; from a world of its own, or, where its parts are in the scope of what it exports, from theirs.
 ;; The families its parts are of are then `w-families`, itself first.
@@ -487,8 +441,8 @@
   (lambda (ps gs f declared root)
     (let* ((defn (if (exports? f) 4 3)) (k (graph-key f))
            (fs (the families (list (tuple (extract k 1) (extract k 2)))))
-           (t (worlds-with ps gs defn declared root fs #t #t)))
-      (if (get w-twice) (worlds-with ps gs defn declared root fs #f #t) t))))
+           (t (worlds-with ps gs defn declared root fs #t)))
+      (if (get w-twice) (worlds-with ps gs defn declared root fs #f) t))))
 ;; `clause-worlds`, the families numbered from `fs` on, and, if `separate`, what is exported
 ;; chained from a world of its own.
 ;; The last translated, as `worlds.rs`'s `Said` has it: its parameters and its result's type;
@@ -505,20 +459,13 @@
         nil
         (cons (string-append "(" (extract (car ps) 1) " " (extract (car ps) 2) ")")
               (params-said (cdr ps))))))
-(define worlds-with (->* (pvars groups int declareds syms families bool bool) string)
-  (lambda (ps gs defn declared root fs separate constructor)
+(define worlds-with (->* (pvars groups int declareds syms families bool) string)
+  (lambda (ps gs defn declared root fs separate)
     (let ((exported (exported-of ps defn declared root)))
       (begin
         (set w-edges nil) (set w-count 1) (set w-bound nil) (set w-twice #f) (set w-loose nil)
         (set w-affine (affines-of ps))
         (set w-rank (ranks-of ps exported 0 nil)) (set w-families fs) (set w-why "")
-        (set w-descs (descs-of ps)) (set w-constructor constructor) (set w-skipped nil)
-        ;; A clause of a description that says what its `poly`s bind, which a definition's value
-        ;; sees: a description of two worlds, not yet (`CLAUDE_CHOICES.md` 294).
-        (if (and (not constructor) (= defn 2) (not (null? declared))
-                 (not (and (null? (extract (car declared) 1)) (null? (extract (car declared) 2)))))
-            (why! "a description that says what its `poly`s bind, `(desc d …)`: not yet")
-            #u)
         (let* ((start (if (and separate (= defn 4))
                           (begin (set w-edges (list (tuple -1 '%start))) (set w-count 2) 1)
                           0))
@@ -535,7 +482,7 @@
                              (else "(code w0)"))))
           (if (ok?)
               (begin
-                (set w-params params) (set w-result result) (set w-binding (binding-of ps 0))
+                (set w-params params) (set w-result result)
                 (set w-open (and (= defn 1) (= after 0)))
                 (string-append "(poly (" (spaced (worlds-said (all-worlds))) ") (subr pure ("
                                (spaced (params-said params)) ") " result "))"
@@ -585,78 +532,3 @@
                                           pattern (get w-affine)))))
                 #u)))
         #u)))
-;; The binders of the `poly`s at the top of the description at node `at`,
-;; outermost first (`Checker::bind_signature`'s); a use's description there,
-;; what its `poly`s bind (`CLAUDE_CHOICES.md` 294). A macro's use there gives
-;; what its signature says, found where this is evaluated (`poly-forms`).
-(define poly-binders (->* (int pvars) atms)
-  (lambda (at ps)
-    (let ((items (proper-items (node-syn at))))
-      (tagcase (node-kids at)
-        (k-desc (kids)
-          (if (and (= (len items) 3) (syn-symbol? (car items))
-                   (string=? (syn-name (car items)) "poly")
-                   (not (pvar? (syn-symbol (car items)) ps)))
-              (append (entry-binders (tagcase (node-kids (kid kids 1))
-                                       (k-desc (es) es)
-                                       (else y (the (listof int acyclic) nil))))
-                      (poly-binders (kid kids 2) ps))
-              (the atms nil)))
-        (k-pvar (n) (if (and (pvar? n ps) (= (kind-of (extract (car (pvar-of n ps)) 1)) 4))
-                        (list (atm-rib-of n))
-                        nil))
-        (else y (the atms nil))))))
-(define entry-binders (->* ((listof int acyclic)) atms)
-  (lambda (es)
-    (if (null? es)
-        nil
-        (let ((rest (entry-binders (cdr es))))
-          (tagcase (node-kids (car es))
-            (k-desc (parts)
-              (tagcase (node-kids (car parts))
-                ;; Under `...`, every repetition's, as a rib of `(d ...)` says it.
-                (k-pvar (n) (cons (atm-var n #t (if (repeated? (car es)) 1 0)) rest))
-                (k-binder (n d) (cons (atm-lit (car parts) #t) rest))
-                (else y rest)))
-            (else y rest))))))
-;; Levels `ls` as a refusal says them (`macros-scopes.fx`'s `scope-said`).
-(define levels-said (->* (levels pvars) (listof string acyclic))
-  (lambda (ls ps)
-    (if (null? ls)
-        nil
-        (let ((rest (levels-said (cdr ls) ps)))
-          (tagcase (car ls)
-            (lv-rib (as) (cons (atms-said as ps) rest))
-            (lv-earlier (as)
-              (cons (string-append "the earlier repetitions' " (atms-said as ps)) rest))
-            (lv-cage (n) (cons (string-append "what `" (symbol->string n) "` gives") rest))
-            (lv-shape (m) rest))))))
-(define atms-said (->* (atms pvars) string)
-  (lambda (as ps) (and-joined (sorted-strings (atm-names as ps) nil))))
-(define atm-names (->* (atms pvars) (listof string acyclic))
-  (lambda (as ps)
-    (if (null? as)
-        nil
-        (let ((rest (atm-names (cdr as) ps)))
-          (tagcase (car as)
-            ;; Gathered by `k` lists, `((x ...) ...)`; a description's binder
-            ;; said so.
-            (atm-var (n d k)
-              (let ((s (string-append "`" (with-lists (symbol->string n) k) "`")))
-                (cons (if d (string-append s ", a description") s) rest)))
-            (atm-rib-of (n)
-              (cons (if (desc-pvar? n ps)
-                        (string-append "what `" (symbol->string n) "`'s `poly`s bind")
-                        (string-append "`(" (symbol->string n) " ...)`"))
-                    rest))
-            (atm-lit (t d) rest))))))
-;; Whether pattern variable `n` is a description's part.
-(define desc-pvar? (->* (symbol pvars) bool)
-  (lambda (n ps) (and (pvar? n ps) (= (kind-of (extract (car (pvar-of n ps)) 1)) 4))))
-(define with-lists (->* (string int) string)
-  (lambda (s k) (if (<= k 0) s (with-lists (string-append "(" s " ...)") (- k 1)))))
-(define and-joined (->* ((listof string acyclic)) string)
-  (lambda (ss)
-    (cond ((null? ss) "")
-          ((null? (cdr ss)) (car ss))
-          (else (string-append (car ss) " and " (and-joined (cdr ss)))))))
