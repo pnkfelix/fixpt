@@ -35,6 +35,10 @@
 ;; An identifier part (Herman's `id`) where an expression is wanted: a reference.
 (define* m-ident-code (poly ((w type)) (subr pure ((m-ident w)) (m-code w)))
   (plambda ((w type)) (lambda (i) ((proj up-m-code w) ((proj down-m-ident w) i)))))
+;; A name the template does not bind, where an identifier is wanted (a `select`'s module, a
+;; `globals`' name): one of any world, read where the expansion has it, as `m-free`'s code.
+(define* m-free-ident (poly ((w type)) (subr pure (datum) (m-ident w)))
+  (plambda ((w type)) (lambda (d) ((proj up-m-ident w) d))))
 ;; A template's own binder, from world `a` to `b`: the world after it is the template's own, which
 ;; alone lies above the one before it (decision A): code of `a` may be placed in `b` (`m-weaken`).
 ;; A use's binder is an `m-binder`, and has no weakening.

@@ -38,13 +38,12 @@
         loop-at-named? loop-at-armed loop-at-owned hole-fit binder-part positions-of ends-where
         nth-world ends-of first-with end-known? each-unified! at-each ended-each holes-unified!
         refs-family own-loops-made terms-count take-apart dotted-tail? only-desc-parts? named-in?
-        subr-binds? label-desc el-quoted maps-beside (type pairs taken))
+        label-desc ident-written el-quoted maps-beside (type pairs taken))
 ;; What the front end's entry `elaborator-said` gives (`conductor.fx`): of `text` "library", the
 ;; library and each constructor it cannot write yet; "refused", the clauses of each definition
 ;; Herman's checker refused, elaborated, as `each-said!` says them, for shadow mode (`syn.rs`'s
 ;; `check_with_fx26_checker`); else the kernel's forms over worlds.
-(define elaborator-said (->* (string) strs)
-  (lambda (text)
+(define elaborator-said (->* (string) strs) (lambda (text)
     (cond ((string=? text "library") (kernel-library))
           ((not (string=? text "refused")) (kernel-worlds))
           ((null? (get w-refused)) nil)
@@ -125,6 +124,10 @@
             ((and (not (null? p)) (mac-misbound? (car p) want))
              (no! (string-append "`" (car name) "`, a use's binder of a macro, bound where its "
                                  "signature's rib does not have it: not yet")))
+            ;; A part of a sort where a family is wanted: the member it is, as an own binder's.
+            ((and (not (null? p)) (= (extract (car p) 1) 0) (= (extract want 1) 1)
+                  (not (null? (candidates 2 (extract want 2)))))
+             (family-member s (extract want 2) (extract want 3)))
             ((not (null? p)) (param (car name) (car p) want))
             ((and (not (null? name)) (str-in? (car name) (get el-outside)))
              (outside-ref (car name) want))
@@ -220,6 +223,7 @@
         ((sort-ty? want "dbinder") (no! "a template's own description binder not a name: not yet"))
         ((sort-ty? want "pbinder") (no! "a template's own place binder not a name: not yet"))
         ((sort-ty? want "binder") (no! "a template's own binder not a name: not yet"))
+        ((and (sort-ty? want "ident") (syn-symbol? s)) (ident-written s (car ws)))
         ((= k 0) (no! (string-append "a part of sort `" h "` written: not yet")))
         ((= k 1) (family-member s h ws))
         ((= k 2) (t-quote (show-syn s)))
@@ -241,12 +245,9 @@
                  (list (symbol->string (syn-symbol (car items))))
                  nil)))
       (cond
-        ;; A form that binds or names values around a part: its parts placed by the scopes its
-        ;; signature says (`description-forms`); a procedure type, where it binds a value.
-        ((and (not (null? h)) (not (only-desc-parts? s))
-              (or (str-in? (car h) desc-binds)
-                  (and (str-in? (car h) (list "subr" "->" "->*")) (subr-binds? items)))
-              (not (null? (candidates 5 (car h)))))
+        ;; A form of descriptions the kernel says the scopes of (`description-forms`): its parts
+        ;; placed by them, whatever they are.
+        ((and (not (null? h)) (not (null? (candidates 5 (car h)))))
          (apply-first (candidates 5 (car h)) (car (cdr (split s))) (tuple 0 "desc" (list w))
                       (string-append "`(" (car h) " …)`")))
         ((and (not (null? h)) (str-in? (car h) desc-binds) (not (only-desc-parts? s)))

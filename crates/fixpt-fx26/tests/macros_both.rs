@@ -407,7 +407,7 @@ fn own_description_binders_elaborated_check_and_run() {
 /// Kernel parts the library lacked (step 4): a literal part a datum,
 /// placed under `quote`; a family of data alone there, made its datum by
 /// its map (`m-own0-datum`); a description binding the template's own
-/// name around a part; an alias of a kernel's form, the form's. Each checks
+/// name around a part, by the form's constructor, the name made fresh; an alias of a kernel's form, the form's. Each checks
 /// with both checkers and runs to what the transcriber makes; a literal
 /// part placed as an expression is refused by both.
 #[test]
@@ -418,7 +418,7 @@ fn kernel_parts_elaborated_check_and_run() {
     let cases = [
         ("lits", "", "(macro (_ symbol integer) expr)", "((_ s i) (list 's 'i))", "(subr pure (datum datum)", "'a '3", "m-code unit", "unit", "(%app list (quote a) (quote 3))"),
         ("pairs", "", "(macro (_ (oneof symbol (symbol . symbol))) expr)", "((_ p) 'p)", "(define* m-own0-datum", "((proj up-m-own0 unit) '(a . b))", "m-code unit", "unit", "(quote (a . b))"),
-        ("ident", "", "(macro (_ desc) desc)", "((_ t) (poly ((a type)) (subr pure (a t) t)))", "(subr pure ((m-desc w0)) (m-desc w0))", "((proj up-m-desc unit) 'int)", "m-desc unit", "unit", "(poly ((a type)) (subr pure (a int) int))"),
+        ("ident", "", "(macro (_ desc) desc)", "((_ t) (poly ((a type)) (subr pure (a t) t)))", "(proj k-poly w0 f0)", "((proj up-m-desc unit) 'int)", "m-desc unit", "unit", "(poly ((tt type)) (subr pure (tt int) int))"),
         ("pick", "(define-syntax also-if if)\n", "(macro (_ expr expr) expr)", "((_ a b) (also-if a b 0))", "(proj k-if ", "((proj up-m-code unit) '#t) ((proj up-m-code unit) '1)", "m-code unit", "unit", "(if #t 1 0)"),
         ("one", "", "(macro (_ symbol) expr)", "((_ s) s)", "(subr pure (datum) (m-code w0))", "", "", "", ""),
     ];
@@ -457,7 +457,8 @@ fn first_family(good: &str) -> String {
 /// `description-forms` (a `moduleof`'s `abs` over the items after it, a
 /// `poly`'s binders over its body, a procedure type's named parameter over
 /// the result and the clauses, a clause's proposition read as an
-/// expression is). Elaborated, it checks with both checkers beside the
+/// expression is, a `select`'s module a path, a `restrict`'s names as they
+/// are). Elaborated, it checks with both checkers beside the
 /// library, and runs to what the transcriber makes.
 #[test]
 fn description_forms_elaborated_check_and_run() {
@@ -465,12 +466,18 @@ fn description_forms_elaborated_check_and_run() {
     let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
     let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
     let dbinder = "((proj up-m-dbinder unit unit) 'b)";
+    let binder = "((proj up-m-binder unit unit) 'b)";
+    let module = "((proj up-m-ident unit) 'outer)";
+    let desc = "((proj up-m-desc unit) 'sig)";
     let cases = [
-        ("box", "(macro (_ dvar desc) desc)", "((_ n e) (moduleof (abs n type) (val #:get (subr pure (n) e))))", "(proj k-moduleof ", "((proj up-m-desc unit) 'int)", "(moduleof (abs b type) (val #:get (subr pure (b) int)))"),
-        ("ident", "(macro (_ dvar) desc)", "((_ d) (poly ((d type)) (subr pure (d) d)))", "(proj k-poly ", "", "(poly ((b type)) (subr pure (b) b))"),
-        ("pos", "(macro (_ bvar) desc)", "((_ x) (-> ((x : int)) int (requires (< 0 x))))", "(proj k--> ", "", "(-> ((b : int)) int (requires (%app < 0 b)))"),
+        ("box", "(macro (_ dvar desc) desc)", "((_ n e) (moduleof (abs n type) (val #:get (subr pure (n) e))))", "(proj k-moduleof ", dbinder, "((proj up-m-desc unit) 'int)", "(moduleof (abs b type) (val #:get (subr pure (b) int)))"),
+        ("ident", "(macro (_ dvar) desc)", "((_ d) (poly ((d type)) (subr pure (d) d)))", "(proj k-poly ", dbinder, "", "(poly ((b type)) (subr pure (b) b))"),
+        ("pos", "(macro (_ bvar) desc)", "((_ x) (-> ((x : int)) int (requires (< 0 x))))", "(proj k--> ", binder, "", "(-> ((b : int)) int (requires (%app < 0 b)))"),
+        ("path", "(macro (_ id) desc)", "((_ m) (select (with (with m mid) a) t))", "(proj k-select ", module, "", "(select (with (with outer mid) a) t)"),
+        ("named", "(macro (_ id) desc)", "((_ m) (subr (read (globals m top)) () int))", "(proj m-free-ident ", module, "", "(subr (read (globals outer top)) () int)"),
+        ("cut", "(macro (_ desc) desc)", "((_ s) (restrict s t inc))", "(proj k-restrict ", desc, "", "(restrict sig t inc)"),
     ];
-    for (name, sig, clause, has, more, out) in cases {
+    for (name, sig, clause, has, first, more, out) in cases {
         let text = format!("(define-syntax {name} {sig}\n  (syntax-rules {clause}))");
         worlds_collect(true);
         s.fresh(|mut c| {
@@ -484,8 +491,8 @@ fn description_forms_elaborated_check_and_run() {
             Ok((Ok(_), Ok(_))) => {}
             other => panic!("{name}: does not check: {other:?}\n{good}"),
         }
-        let binder = if name == "pos" { "((proj up-m-binder unit unit) 'b)" } else { dbinder };
-        let used = format!("{program}(define made datum ((proj down-m-desc unit) ((proj m-clause unit unit) {binder} {more})))\nmade\n");
+        let ws = if matches!(name, "path" | "named" | "cut") { "unit" } else { "unit unit" };
+        let used = format!("{program}(define made datum ((proj down-m-desc unit) ((proj m-clause {ws}) {first} {more})))\nmade\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
         assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
     }

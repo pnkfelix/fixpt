@@ -2006,3 +2006,23 @@ Decided without asking:
     to the library; a new sort would have been one a macro's signature
     could name. A `select`'s label is `data`, written as it is, as
     `with`'s is.
+
+294. **Every form of descriptions by its constructor** (the user's "Do
+    both", 2026-12-23, `TODO.md` §364's step 4). A description a template
+    writes with parts, whose head `description-forms` has, is elaborated
+    by its constructor whatever its parts: the test that sent one binding
+    nothing to the whole-description path is gone, so one rule places
+    every such form. Four choices it needed, each the general rule, not
+    the case met. A pattern variable of a sort, where a family is wanted
+    (a procedure type's parameter `t`), is taken as the member it is, as
+    an own binder already was, not placed as the family. The library's
+    constructors, built from patterns aligned with the kernel's
+    signatures, keep a part where a name or a list may be as either
+    (`Macros::library`, `pvar-library`): a clause's pattern variable there
+    is narrowed to the name's shape, which for the library dropped a
+    `select`'s path. An identifier is a name where the library fits a part
+    to a member, as a binder is, so that `(with m x)` is no `id`. And a
+    name the template does not bind, where an identifier is wanted (a
+    `select`'s module, a `globals`' name), is one of any world,
+    `m-free-ident`, read where the expansion has it, as `m-free` is code;
+    a template's own binder there is said not yet.

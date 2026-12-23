@@ -610,6 +610,15 @@ impl Elab<'_, '_> {
                 {
                     return Err(format!("`{name}`, a use's binder of a macro, bound where its signature's rib does not have it: not yet"));
                 }
+                // A part of a sort where a family is wanted (a procedure
+                // type's parameter, a description or one named): the member
+                // it is, as an own binder's.
+                if let (Ty::Sort(..), Ty::Fam(f, ws)) = (&t, want)
+                    && self.lib.members.contains_key(f)
+                {
+                    let (f, ws) = (f.clone(), ws.clone());
+                    return self.member(s, &f, &ws);
+                }
                 return Ok(self.param(&name, &t, want));
             }
             // A name from outside the macro a template defines (step 2f):
@@ -709,6 +718,13 @@ impl Elab<'_, '_> {
             Ty::Sort(h, _) if h == "dbinder" => Err("a template's own description binder not a name: not yet".into()),
             Ty::Sort(h, _) if h == "pbinder" => Err("a template's own place binder not a name: not yet".into()),
             Ty::Sort(h, _) if h == "binder" => Err("a template's own binder not a name: not yet".into()),
+            // A name the template does not bind, where an identifier is
+            // wanted: one of any world, as `m-free`'s code; an own binder
+            // there not yet.
+            Ty::Sort(h, ws) if h == "ident" && s.sym().is_some() => match self.interner.name(s.sym().expect("a name")) {
+                n if self.own_names.iter().any(|o| o == n) => Err(format!("`{n}`, a template's own binder, where an identifier is wanted: not yet")),
+                n => Ok(Term::App("m-free-ident".into(), vec![ws[0].clone()], vec![Term::Quote(n.to_string())])),
+            },
             Ty::Sort(h, _) => Err(format!("a part of sort `{h}` written: not yet")),
             Ty::Fam(f, ws) => self.member(s, f, ws),
             Ty::Datum => Ok(Term::Quote(shown(s, self.interner))),
@@ -1020,14 +1036,13 @@ impl Elab<'_, '_> {
     /// an ellipsis (step 2e): a list of descriptions, a member of the
     /// library's family of them (`worlds::DESCS`), made one (`m-famK-desc`):
     /// each word one written, each part one a use gives, a `T ...` a loop.
-    /// Its parts all of `w`, moved as any description part is: so a form
-    /// that binds, or names values, around a part (`poly`, `dlambda`, `mu`,
-    /// `dletrec`, `moduleof`, `select`, `globals`, a procedure type's
-    /// `(x : T)` or clauses) binds only the template's own names there,
-    /// fresh, which no part can name, where every part it mentions is a
-    /// description part (`only_desc_parts`); a use's binder or a family's
-    /// value in one is not yet. Nor is a part not a description, but a
-    /// label as a `sumof`'s or `productof`'s item has it.
+    /// Its parts all of `w`, moved as any description part is. But a form
+    /// the kernel says the scopes of (`description-forms`: `poly`, `mu`,
+    /// `moduleof`, a procedure type, …) is its constructor's, its parts
+    /// placed by those scopes, whatever they are. Another that binds, or
+    /// names values (`load-moduleof`), around a part not a description is
+    /// not yet; nor is a part not a description, but a label as a
+    /// `sumof`'s or `productof`'s item has it.
     fn desc_parts(&mut self, s: Syn, w: &W) -> Result<Term, String> {
         self.moduleof_labels(s)?;
         let Some(items) = s.list() else {
@@ -1039,13 +1054,10 @@ impl Elab<'_, '_> {
         };
         let head = items.first().and_then(|h| h.sym()).filter(|h| !given(self, *h)).map(|h| self.interner.name(h).to_string());
         let whole = self.only_desc_parts(s);
-        // A form that binds or names values around a part: its parts placed
-        // by the scopes its signature says (`description-forms`); a
-        // procedure type, where it names a parameter or has clauses.
-        if !whole
-            && let Some(h) = head.as_deref().filter(|h| BINDS.contains(h) || (matches!(*h, "subr" | "->" | "->*") && self.subr_binds(&items)))
-            && let Some(is) = self.lib.descs.get(h).cloned()
-        {
+        // A form of descriptions the kernel says the scopes of
+        // (`description-forms`): its parts placed by them, whatever they are.
+        if let Some(is) = head.as_deref().and_then(|h| self.lib.descs.get(h)).cloned() {
+            let h = head.as_deref().expect("a head");
             let (_, operands) = s.split().expect("a list");
             return self.apply_first(&is, operands, &Ty::Sort("desc".into(), vec![w.clone()]), &format!("`({h} …)`"));
         }
@@ -1461,15 +1473,6 @@ impl Elab<'_, '_> {
             Some((a, d)) => self.only_desc_parts(a) && self.only_desc_parts(d),
             None => true,
         }
-    }
-
-    /// Whether procedure type `items` binds a value: a parameter named,
-    /// `(x : T)`, or a specification's clause.
-    fn subr_binds(&self, items: &[Syn]) -> bool {
-        let word = |x: Syn, w: &[&str]| x.sym().is_some_and(|n| w.contains(&self.interner.name(n)));
-        items.iter().any(|i| {
-            i.list().is_some_and(|l| l.first().is_some_and(|h| word(*h, &["requires", "ensures"])) || l.iter().any(|p| p.list().is_some_and(|q| q.len() == 3 && word(q[1], &[":"]))))
-        })
     }
 
     /// Whether syntax `s` mentions a use's description or place binder.
@@ -2238,8 +2241,9 @@ impl Elab<'_, '_> {
             STy::Import(t, _) | STy::Export(t, _) => self.fits(t, s, parts),
             STy::Nil => s.is_nil(),
             STy::Literal(w) | STy::Mark(w, _) => s.sym() == Some(*w),
-            // A binder is a name: `(x T)` is no untyped parameter.
-            STy::Bvar | STy::Dvar if s.sym().is_none() => false,
+            // A binder is a name: `(x T)` is no untyped parameter; so is an
+            // identifier.
+            STy::Bvar | STy::Dvar | STy::Id if s.sym().is_none() => false,
             // A label is no word the kernel's forms read by name.
             STy::Label if s.sym().is_some_and(|n| self.lib.literals.iter().any(|l| l == self.interner.name(n))) => false,
             _ => {

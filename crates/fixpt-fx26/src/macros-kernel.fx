@@ -289,9 +289,13 @@
     (form dlambda (ddbinders . (import (desc) (rho (A rib)))))
     (form mu (dvar . (import (desc) (rho (A dvar)))))
     (form dletrec ((import dletrec-bindings (rho (A rib))) . (import (desc) (rho (A rib)))))
-    ;; A module's type by its label, written as it is, as `with`'s (`template-forms`).
-    (form select (id data))
-    (form globals gids))))
+    ;; A module's type by its label, written as it is, as `with`'s (`template-forms`); the module
+    ;; a name, or a path to one, `(with module name)`.
+    (define mpath (mu p (union id ((literal with) p data))))
+    (form select (mpath data))
+    (form globals gids)
+    ;; A description, its names written as they are.
+    (form restrict (desc . data)))))
 
 ;; The kernel's keywords (`top::KEYWORDS`, which a test holds this to); with
 ;; `#%fx`, `#%toplevel` and `define-syntax`, the names that are reserved.

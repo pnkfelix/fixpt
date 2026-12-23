@@ -22,8 +22,8 @@
         (type fails sty stys named bind entries rings))
 (define leaf-named (with (with types-module syntax-module) leaf-named))
 (define nodes-module (with align-module nodes-module))
-(import nodes-module earlier-saved earlier-begin! earlier-restore! sorted-strings binds-nothing?
-        (type strings))
+(import nodes-module pvar-library earlier-saved earlier-begin! earlier-restore! sorted-strings
+        binds-nothing? (type strings))
 (define worlds-module (with align-module worlds-module))
 (import worlds-module clause-worlds member-worlds words-out exports? w-families ok? w-params
         w-result all-worlds spaced (type families said-params))
@@ -250,7 +250,7 @@
 (define kernel-worlds (->* () strings)
   (lambda ()
     (begin
-      (set kernel-families nil) (set kernel-entries nil)
+      (set kernel-families nil) (set kernel-entries nil) (set pvar-library #t)
       (let* ((said (append (kernel-said "form" (kernel-members (kernel-sigs pfail-kernel)) 0 0)
                            (kernel-said "form" (kernel-members (scoped-sigs (scope-sigs
                                                                              pfail-kernel)))
@@ -261,6 +261,7 @@
                            (kernel-said "description form" (kernel-members (description-sigs))
                                         2 5)))
              (all (family-lines 0 said)))
+        (set pvar-library #f)
         (sorted-strings (if (> (count-families (get kernel-families)) 100)
                             (cons "kernel family: more than 100, not all said" all)
                             all)
@@ -334,7 +335,8 @@
               (member-lines x (cdr ms) f (+ j 1))))))
 (define pfail-kernel (->* (string int int) void)
   (lambda (message a b)
-    (begin (set sty-ordered #f) (abort-current-continuation parse-tag (p-err message a b)))))
+    (begin (set sty-ordered #f) (set pvar-library #f)
+           (abort-current-continuation parse-tag (p-err message a b)))))
 (define-type members (listof (tupleof string sty) acyclic))
 ;; Signatures `ns`, each by its name, as their members, each named.
 (define kernel-members (->* (named) members)

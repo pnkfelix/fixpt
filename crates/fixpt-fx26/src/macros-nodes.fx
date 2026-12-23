@@ -101,8 +101,7 @@
 ;; The macros defined, each by the name it is used by, the last defined
 ;; first (`macros.fx`).
 (define defined (ref macro-env rs) (new nil))
-(define macro-of (->* (symbol macro-env) (listof macro acyclic))
-  (lambda (n env)
+(define macro-of (->* (symbol macro-env) (listof macro acyclic)) (lambda (n env)
     (cond ((null? env) nil)
           ((symbol=? n (extract (car env) 1)) (list (extract (car env) 2)))
           (else (macro-of n (cdr env))))))
@@ -167,9 +166,9 @@
     (let* ((u (unfold t)) (ms (tagcase u (s-union (ms) ms) (else y (the stys nil))))
            (on (and (get earlier-on) (not (null? (get earlier-pats))) (not (null? ms))))
            (left (if on (uncovered ms (node-path at)) ms)))
-      (if (or (not on) (null? left) (not (some-covered? ms (node-path at))))
-          (name-fit-of u)
-          (list (narrowed at left root))))))
+      (cond ((get pvar-library) nil)
+            ((or (not on) (null? left) (not (some-covered? ms (node-path at)))) (name-fit-of u))
+            (else (list (narrowed at left root)))))))
 (define narrowed (->* (int stys int) sty)
   (lambda (at left root)
     (let ((b (tagcase (car left)
@@ -244,6 +243,9 @@
 (define earlier-on (ref bool rs) (new #f))
 (define earlier-saved (->* () earlier-state)
   (lambda () (tuple (get earlier-sig) (get earlier-pats))))
+;; Whether the pattern aligned is a library constructor's (`Macros::library`): a part where a name
+;; or a list may be either, its variable narrowed to neither.
+(define pvar-library (ref bool rs) (new #f))
 (define earlier-begin! (->* (sty) unit)
   (lambda (sig) (begin (set earlier-sig (list sig)) (set earlier-pats nil))))
 (define earlier-restore! (->* (earlier-state) unit)
@@ -263,8 +265,7 @@
       (bind-rib (es) (null? es)) (bind-cage (rs) (null? rs)) (bind-direct (as) (null? as))
       (bind-earlier (as) (null? as)) (else y #f))))
 ;; Whether kind `k` is a name's: `bvar`, `dvar`, `id`, `label`.
-(define name-kind? (->* (int) bool)
-  (lambda (k) (or (= k 1) (= k 12) (= k 2) (= k 5))))
+(define name-kind? (->* (int) bool) (lambda (k) (or (= k 1) (= k 12) (= k 2) (= k 5))))
 
 ;;; ------------------------------------------------------------ nodes
 

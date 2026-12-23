@@ -19,18 +19,18 @@
 (import reader-types vec lst (type syn))
 (import parser-module syn-symbol? syn-symbol len nth (type syns-a))
 (import types-module split syn-nil? s-pair s-import s-export s-nil s-literal s-mark s-bvar s-dvar
-        s-label literal-word-syn? show-syn s-data s-leaf s-kind s-var s-mu s-many s-union
+        s-id s-label literal-word-syn? show-syn s-data s-leaf s-kind s-var s-mu s-many s-union
         (type sty))
 (import worlds-module (type families said-params))
 (import templates-module kernel-entries fam-name words-of inner head-of lib-subs mac-word?
         kernel-families (type entry))
-(import terms-module world-found unify! ty-of bound-to fresh! sort-ty? str-in? t-var t-app
+(import terms-module world-found unify! ty-of bound-to fresh! sort-ty? str-in? t-var t-app t-quote
         t-own-loop t-use-loop t-moved unify-all! var? el-loop-names el-loops-at el-pending
         (type ty strs term terms loop-at))
 (import inner-module last-param not-in params-why no! last-syn el-groups el-params el-ok? names-in
         only-in member-car same-names ty-count entry-count length own-at-world dref el-not-yet
         evidence binder-lifted el-lifted past-use? reaches? scope-of sub-pair? weakened within-rib?
-        param-of group-var? el-own-dnames typed el-label (type scope scopes))
+        param-of group-var? el-own-dnames el-own-names typed el-label (type scope scopes))
 
 ;;; ------------------------------------------------------------ the library, indexed
 
@@ -146,9 +146,10 @@
       (s-nil () (tuple (syn-nil? s) nil))
       (s-literal (w) (tuple (and (syn-symbol? s) (symbol=? (syn-symbol s) w)) nil))
       (s-mark (w k) (tuple (and (syn-symbol? s) (symbol=? (syn-symbol s) w)) nil))
-      ;; A binder is a name: `(x T)` is no untyped parameter.
+      ;; A binder is a name: `(x T)` is no untyped parameter; so is an identifier.
       (s-bvar () (tuple (syn-symbol? s) (list s)))
       (s-dvar () (tuple (syn-symbol? s) (list s)))
+      (s-id () (tuple (syn-symbol? s) (list s)))
       ;; A label is no word the kernel's forms read by name.
       (s-label () (tuple (not (literal-word-syn? s)) (list s)))
       (else y (tuple #t (list s))))))
@@ -882,23 +883,15 @@
                (t-app "m-free-desc" (list (car (extract want 3))) (list (t-var n))))
         (no! (string-append "`" n "`, a part not a description, where a description is wanted: "
                             "not yet")))))
-;; Whether procedure type `items` binds a value: a parameter named, `(x : T)`, or a specification's
-;; clause (`elaborate.rs`'s `subr_binds`).
-(define subr-binds? (->* (syns-a) bool)
-  (lambda (items)
-    (and (not (null? items))
-         (or (let ((l (tagcase (car items) (lst (is d a b x) is) (else y nil))))
-               (and (not (null? l))
-                    (or (word-in? (car l) (list "requires" "ensures")) (named-param? l))))
-             (subr-binds? (cdr items))))))
-(define named-param? (->* (syns-a) bool)
-  (lambda (ps)
-    (and (not (null? ps))
-         (or (let ((q (tagcase (car ps) (lst (is d a b x) is) (else y nil))))
-               (and (= (len q) 3) (word-in? (nth q 1) (list ":"))))
-             (named-param? (cdr ps))))))
-(define word-in? (->* (syn strs) bool)
-  (lambda (x ws) (and (syn-symbol? x) (str-in? (symbol->string (syn-symbol x)) ws))))
+;; A name the template does not bind, `s`, where an identifier of world `w` is wanted: one of any
+;; world, as `m-free`'s code; an own binder there not yet.
+(define ident-written (->* (syn string) term)
+  (lambda (s w)
+    (let ((n (symbol->string (syn-symbol s))))
+      (if (str-in? n (get el-own-names))
+          (no! (string-append "`" n "`, a template's own binder, where an identifier is wanted: "
+                              "not yet"))
+          (t-app "m-free-ident" (list w) (list (t-quote n)))))))
 ;; Whether every part `s` mentions is a description part: no binder of the use's, nor a family's
 ;; value, a list by ellipsis or a datum, nor a template's own description binder, which a form
 ;; there might bind again (`elaborate.rs`'s `only_desc_parts`).

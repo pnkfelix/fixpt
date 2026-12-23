@@ -4694,3 +4694,23 @@ proposition is read as an expression (CLAUDE_CHOICES.md 293). Agree now:
 both refuse. `docs/research/macros-one-checker.md`, "Descriptions'
 forms"; tests `desc-forms-given`, `desc-forms-out-of-scope`,
 `description_forms_elaborated_check_and_run`.
+
+## 2026-12-23: one checker for macros, every form of descriptions by its constructor (§364, item 4's list, 4)
+
+Both front ends. Every description a template writes with parts whose head
+the kernel's `description-forms` has is elaborated by that form's
+constructor, whatever its parts, not only where it binds a use's binder:
+no test decides which path a description takes. The table gains
+`restrict` (a description, then names written as they are) and a
+`select`'s module a path, `(with module name)`, of any depth. Four things
+it needed (CLAUDE_CHOICES.md 294): a pattern variable of a sort where a
+family is wanted is the member it is (a procedure type's parameter `t`,
+a description); the library's constructors take a part where a name or a
+list may be as either (`Macros::library`, `pvar-library`), as a clause's
+pattern does not; an identifier is a name, as a binder is, where the
+library fits a part; and a name the template does not bind, where an
+identifier is wanted, is one of any world (`m-free-ident`), as `m-free`
+is code. Measured over `programs/macros`, the Kayak snapshot
+(`b88c3c8e26`) and Heist (`737ddc08c0`): no verdict changed (278, 300 and
+542 agree). Tests `desc-forms-path-restrict`, and `path`, `named` and
+`cut` in `description_forms_elaborated_check_and_run`.

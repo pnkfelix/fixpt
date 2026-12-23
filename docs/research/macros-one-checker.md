@@ -1413,6 +1413,23 @@ checkers agree on each macro. Tests: `desc-forms-given`,
 `desc-forms-out-of-scope` (`programs/macros`), and
 `description_forms_elaborated_check_and_run` (`macros_both.rs`).
 
+### Every form by its constructor (2026-12-23)
+
+The user's question, "Why isn't elaboration sufficiently uniform and
+compositional that those cases just fall out?", and "Do both" to the two
+steps answering it. The cases left (a `restrict`, a `select` of a path)
+fell between three sources of one set of rules: Herman's rules by hand,
+the table, and the whole-description path chosen by a test of whether the
+description binds a use's binder. Step one (CLAUDE_CHOICES.md 294): the
+test is gone, every description with parts whose head the table has goes
+through its constructor; the table gains `restrict` and a path, `(mu p
+(union id ((literal with) p data)))`. That needed the library's patterns
+not to narrow a name-or-list part to the name (`Macros::library`), an
+identifier fitting only a name, a sort's pattern variable where a family
+is wanted taken as its member, and `m-free-ident`. No verdict changed
+over the corpora. Step two: Herman's walk aligns a description against
+the same table, as it aligns a macro's use against its signature.
+
 ## A definition's value binds its type's names itself (2026-12-23)
 
 The kernel's `define`, `define*` and `define-rec` put the binders of

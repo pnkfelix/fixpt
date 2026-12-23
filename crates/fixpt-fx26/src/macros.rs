@@ -697,6 +697,10 @@ pub struct Macros {
     /// reads and no use is aligned with (a procedure type's parameter,
     /// `(x : T)` read before a description, as the checkers read it).
     ordered: bool,
+    /// Whether the patterns aligned are the library's constructors'
+    /// (`kernel_said`): a part where a name or a list may be is either, its
+    /// variable not narrowed to the name's shape, as a clause's is.
+    library: bool,
     defined: HashMap<Sym, Rc<Macro>>,
     fresh: usize,
     /// The text being read, if it is known (`Checker::read_in`): a macro
@@ -1215,6 +1219,7 @@ impl Macros {
         if let Err(e) = m.ensure_kernel(interner) {
             return Err(format!("kernel: not read: {}", e.message));
         }
+        m.library = true;
         let mut entries = Vec::new();
         let k = m.k.clone();
         let mut out = Vec::new();
@@ -2442,7 +2447,7 @@ impl Macros {
             None => (file.key.clone(), file.prefix.clone()),
         };
         let withs = Withs { syntax_sigs: std::mem::take(&mut self.withs.syntax_sigs), form_key: self.withs.form_key.clone(), module_prefix: prefix, def_env, world: self.withs.world.clone(), ..Withs::default() };
-        let mut own = Macros { k: self.k.clone(), ordered: false, defined: HashMap::default(), fresh: self.fresh, reading: Some(file.text.clone()), defined_at: HashMap::default(), checking: false, withs: Box::new(withs) };
+        let mut own = Macros { k: self.k.clone(), ordered: false, library: false, defined: HashMap::default(), fresh: self.fresh, reading: Some(file.text.clone()), defined_at: HashMap::default(), checking: false, withs: Box::new(withs) };
         let internal_of = |n: Sym, interner: &mut Interner| {
             let name = format!("%syntax:{key}:{}", interner.name(n));
             interner.intern(&name)
@@ -5512,6 +5517,7 @@ impl Aligner<'_> {
                 // A pattern's variable where a name or a list may be: the
                 // name's shape, if one member is a name's.
                 if self.mode == Mode::Pattern
+                    && !self.m.library
                     && let STy::Union(ms) = &*self.m.unfold(t)
                 {
                     let names: Vec<&Rc<STy>> = ms.iter().filter(|m| matches!(&*self.m.unfold(m), STy::Bvar | STy::Dvar | STy::Id | STy::Label)).collect();
