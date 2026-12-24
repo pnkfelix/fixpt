@@ -3,7 +3,7 @@
 ;;; one glue, each generic operation is one visitor, and neither is copied
 ;;; for the other: `size` and `->datum` below are written once and run at
 ;;; `point`, at the recursive `tree`, and at a type shown by name alone.
-;;; Glue is written by hand here; `derive` would write it.
+;;; Glue is written by hand here, as the language would supply it.
 
 ;; What an operation does at each kind of type. A part comes with its own
 ;; type's glue, `a` unknown: enough to go on into it, no refinement needed.

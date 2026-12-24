@@ -13,8 +13,9 @@ note's option (b), untyped and internal, and lays out the design space
 again from there.
 
 **Revisited** (2026-12-24), after a conversation with the user about
-macros and Rust's old visit glue: §2.5 J, a type's structure as a *typed
-visitor's* glue, checked and run today; and §8, what it changes in the
+macros and Rust's old visit glue: §2.5 J and K, a type's structure as
+typed *glue*, for operations that take a value and for ones that make
+one, checked and run today; and §8, what they change in the
 recommendation. Claude's proposals, nothing decided.
 
 Sources are listed at the end with URLs and versions. Every one marked
@@ -48,7 +49,7 @@ later the same day and checked at commit `e623b23`.
   exactly. Both would also lose termination proofs that deriving gets for
   free.
 - **Toy examples, side by side (§2.5).** Each idea gets a snippet in
-  its source language and one in FX-26. Nine FX-26 programs, in
+  its source language and one in FX-26. Ten FX-26 programs, in
   `docs/research/examples/polytypic/`, check and run today. Most pass
   dictionaries: an argument per type parameter, type classes as
   products, and a representation that *is* a dictionary of generic
@@ -61,13 +62,15 @@ later the same day and checked at commit `e623b23`.
   dictionaries. Where one function is wanted for many types, a library
   of representation dictionaries (§2.5 C) works today with no language
   change. It costs `spin`, `(read @globals)` and allocation.
-- **Added 2026-12-24: derive the glue, not each operation** (§2.5 J, §8).
-  One value per type hands its parts to a visitor, and each generic
-  operation is one visitor. N types and M operations cost N + M
+- **Added 2026-12-24: glue supplied by the language** (§2.5 J and K, §8).
+  One value per type hands a value's parts to an operation, or makes a
+  value by asking an operation for each. Operations are ordinary
+  procedures, each written once: N types and M operations cost N + M
   definitions, where a `derive` per operation costs up to N × M, each
-  parsed, checked twice and compiled. It is typed, needs no GADTs and
-  adds nothing to trust. It costs `spin`, `(read @globals)` and indirect
-  calls, and covers operations that *consume* one value only.
+  parsed, checked twice and compiled. `derive` is a macro; this is a small
+  polytypic language, which says less and promises more (§8.2). It is
+  typed and needs no GADTs. It costs `spin`, `(read @globals)` and
+  indirect calls.
 - **Found on the way** (§7, Q10): `acyclic?` is typed `pure` over any
   `(t data)`, so a closure that calls it on data frozen into an arena
   escapes the arena. Both checkers accept this. A run-time generic over
@@ -250,8 +253,8 @@ In FX-26, `tree` is `(sumof (leaf (productof (1 int))) (node (productof
 **Today or proposed.** Every FX-26 snippet not marked *proposed* is an
 excerpt of a whole program under `docs/research/examples/polytypic/`. Each
 program was checked with `fixpt check` (both checkers agreed on every one)
-and run with `fixpt eval`, at commit `e623b23` (`visit-glue.fx` at
-`7402b44`). The results are given beside the snippets. Snippets marked *proposed* are syntax that does not
+and run with `fixpt eval`, at commit `e623b23` (`visit-glue.fx`
+and `round-trip.fx` at `7402b44`). The results are given beside the snippets. Snippets marked *proposed* are syntax that does not
 exist.
 
 | file                    | idea                                                          | checked, ran | effect of the generic operation                        |
@@ -265,6 +268,7 @@ exist.
 | `derived-copy.fx`       | what `derive` would write: a copy per datatype                | yes          | `pure` (a family: `e`)                                 |
 | `derived-groups.fx`     | §4's local group: `acyclic` descends, `@heap` must say `spin` | yes          | `pure`; `(maxeff (read @heap) spin)`                   |
 | `visit-glue.fx`         | Rust's visit glue, typed (J; added 2026-12-24)                | yes          | `(maxeff spin (read @globals))`                        |
+| `round-trip.fx`         | glue both ways: `encode` and `decode` (K; added 2026-12-24)   | yes          | the same, and its buffer's reads, writes, allocation   |
 | a `Rep` GADT            | Cheney–Hinze's type representation, typed                     | proposed     | would be `spin` (polymorphic recursion)                |
 | `(derived eqd T)`       | instance resolution at the use                                | proposed     | as the derived function's                              |
 
@@ -613,8 +617,8 @@ says `spin` for the same reason C does: a recursive type's `rep` is
 cyclic. What it would gain over C is an open set of generic functions,
 since the representation is data, not a fixed product of operations. So
 C is what FX-26 can do now, and H is what N4 would add. (2026-12-24: J
-has the open set today, for operations that consume one value. What is
-left to H is learning that two types are equal.)
+has the open set today for operations that take a value, and K for ones that
+make one. What is left to H is learning that two types are equal.)
 
 #### I. Proposed: the dictionary found by type, `(derived …)`
 
@@ -673,17 +677,54 @@ once each, `size` and `->datum`. Both checkers accept it. It runs:
   is refused: "a (visitable string), where a (visitable int) is
   expected". Glue that *leaves out* a field, or gives it another's label,
   checks: with `name` left out, `->datum` silently loses it. "Every part,
-  once, in order" is the invariant a deriver gives and a type here does
-  not, which is the reason to derive the glue rather than write it.
+  once, in order" is no type's to say here, which is the reason for glue
+  to come from the language, not a programmer (§8.3).
 - **What it costs.** `spin` and `(read @globals)`, as C, for its reason: a
   recursive type's glue is cyclic, tied here by procedures of no argument.
   A visitor is made at each node, and so is a recursive type's glue. Not
   measured.
-- **What it does not reach.** Operations of two values (`equal`: the
-  second value's part is not known to be of type `a`), those that *make* a
-  value (`datum->T`, `map`, `copy`), and an override at a chosen type.
-  Each must learn that two types are equal, H's refinement, or a glue of
-  its own kind.
+- **What it does not reach**: making a value, which K does, and what K
+  does not reach either.
+
+#### K. Glue that makes a value too (added 2026-12-24)
+
+A second half to the glue makes a value of its type by asking a *maker*
+for each part, by the part's own glue:
+
+```
+(define-type (maker (e effect))
+  (productof (#:int (subr e () int))
+             (#:string (subr e () string))
+             (#:tag (subr e () string))                     ; which variant
+             (#:part (poly ((a type)) (subr e (string (shape a)) a)))))
+(define-type (shape-of (t type))
+  (productof (#:visit …)                                    ; as J's
+             (#:make (poly ((e effect))
+                       (subr (maxeff e spin (read @globals)) ((maker e)) t)))))
+```
+
+The maker answers `#:part` for *any* `a`, by going on with `a`'s glue, so
+it needs no test that two types are equal. (Claude had said, in the
+conversation, that decoding needs that test. Writing it showed not.)
+
+`round-trip.fx` has such glue, by hand, for `int`, `string`, a product and
+a recursive sum, and `encode`, to a flat list of tokens, and `decode`, each
+written once. Both checkers accept it, and `(decode g (encode g t1))`
+prints as `t1`.
+
+**The law is the glue's.** With `x` and `y`, both `int`, swapped in
+`point`'s `#:make` alone, both checkers still accept the program, and the
+round trip gives them swapped. `encode` and `decode` name no field, so
+that mistake cannot be made in them.
+
+**What neither half reaches:**
+- **An override at a chosen type**, "at this type, do that instead": the
+  test that two types are equal, H's refinement.
+- **`map`**, from a `(t a)` to a `(t b)`: glue is of one type. It wants
+  glue of a type constructor, or §3.3's argument per parameter.
+- **Two values in step**, `equal` and `compare`: the second value's part
+  is not known to be of type `a`. They can be had by comparing what
+  `encode` makes of each, walking both whole and allocating; not tried.
 
 ## 3. Structure in FX-26
 
@@ -882,7 +923,7 @@ fits best, read this way:
   measurable: `spin` and `(read @globals)` through the recursion's knot,
   and a view allocated per node. Tags proper (H) wait for N4.
 - (2026-12-24) One definition per declaration *and operation* is still
-  N × M. J makes it N + M; §8.
+  N × M. J and K make it N + M; §8.
 
 ## 6. Recommendation
 
@@ -1081,14 +1122,15 @@ minutes is spent only on small programs.
     binders a region or place of their own? (Done, 2026-09-30: F13,
     `(t data p)`; see `soundness-findings.md`.)
 
-11. **Glue or operations** (2026-12-24). Should `derive` write a type's
-    glue (§8), the operations of §6.1, or both, the second where proofs
-    or speed are wanted?
-12. **Whose types may be visited** (2026-12-24). Any whose definition is
-    seen, as Rust's was, or only where its author asks? And should a
-    module say "may be printed" and "may be visited" apart (§8.3)?
+11. **Glue or `derive`** (2026-12-24). Should the language supply a type's
+    glue (§8), `derive` write the operations of §6.1, or both, the second
+    where proofs or speed are wanted?
+12. **Whose types have glue** (2026-12-24). Any whose definition is seen,
+    as Rust's had, or only those whose author asks? And should a module
+    export "may be printed", "may be visited" and "may be made" apart
+    (§8.6)?
 
-## 8. Revisited: derive the glue (2026-12-24)
+## 8. Revisited: a polytypic language, by glue (2026-12-24)
 
 ### 8.1 What the user values in Rust's visit glue
 
@@ -1100,68 +1142,127 @@ what the native code gains, and counted copies per type argument, but not
 the front end's work on N × M derived definitions, each checked by two
 checkers. By that measure (a), as §6.1 has it, does worst.
 
-### 8.2 The proposal
+### 8.2 `derive` is a macro; a polytypic function is not
 
-`derive` writes **one definition per type, its glue** (§2.5 J), and
-operations that consume one value are ordinary library procedures over
-it. It keeps (a)'s chief merit: the output is ordinary FX-26, checked,
-nothing trusted, both generators comparable as text. It gains an open set
-of operations, a program's own among them, which `key-descriptions.md`
-(§6, 5) left to dictionaries or N4.
+"Derive looks like a macro. Polytypic looks like a language extension, a
+DSL that is deliberately far less expressive than macros (but that has
+stronger properties about coverage and completeness)" (the user,
+2026-12-24).
 
-§6.1's operations stay worth deriving one by one where:
-- **a proof is wanted**: §4's flat groups are `pure` at `acyclic`, where
-  glue says `spin`;
-- **speed is**: derived code gets typed primitives and direct calls;
-- **the operation is of two values, or makes one**: `equal`, `compare`,
-  `datum->T`, `map`, `copy`.
+|                          | a macro, or `derive` an operation | a polytypic operation                        |
+| ------------------------ | --------------------------------- | -------------------------------------------- |
+| can make                 | any code                          | one function, by cases on a type's structure |
+| checked                  | each output, apart                | its definition, once                         |
+| defined at every type    | found out a type at a time        | yes, but for types with no glue              |
+| a law, as the round trip | tested, a type at a time          | open to one proof, by induction on types     |
 
-So `->datum` and `hash` would move to the glue, and `equal`, first in
-§6.1, would not.
+The last row is the gain, and the lost expressiveness is what buys it: an
+induction needs a closed set of cases, which a macro does not have.
 
-**The other way to make glue** is from what exists. `(rep-of T)` (§357) is
-already a table per type read by one shared printer, which is smaller
-than glue; a primitive `(visit r v x)` could walk it for a program's
-visitor. It needs no generated code at all, but it is trusted, and must
-give each part a rep that is truly of its type. The visitor's type would be J's in either
-case, so programs need not know which is under it.
+**The visitor's and the maker's types are that language's grammar**: a
+case for each kind of type, and no sight of a program's syntax or its
+binders. It needs no polytypic form in the checkers (§5's (c)), as `poly`
+in those types says what an operation must do at a part of any type.
 
-### 8.3 Abstract types
+### 8.3 Three kinds of coverage
+
+1. **Every kind of type is handled**: held by the types. `size` without
+   its `#:string` case is refused by both checkers (the message speaks of
+   a `lambda`'s parameter, not of the missing case; to be improved).
+2. **Every part is offered, once, in order, under its label**: held only
+   by the glue being right. J's lost field and K's swapped ones both
+   check.
+3. **An operation uses each part**: not held, nor should it be. A `size`
+   that ignores its fields checks; a constant function is a function.
+
+The second is the one place left for a macro, and it is better not one.
+
+### 8.4 The proposal: glue supplied by the language
+
+`(glue-of T)`, the name open, is a value the compiler supplies, as
+`(rep-of T)` is. Programs write operations, never generators. How it is
+made is open:
+
+- **FX-26 text**, one definition per type, written by a generator in each
+  front end and checked as any other: `derive`'s machinery (§6.5), used
+  for one thing. The checkers see to its types, and the two texts are
+  compared; only coverage's second kind rests on the generator.
+- **A primitive over descriptions**: `(rep-of T)` is already a table per
+  type, read by one shared printer, smaller than glue. One that visited
+  and made by such a table would need no code per type, but it is trusted
+  for types as well, and a description would have to hold what making
+  needs.
+
+An operation's type is the same over either, so the choice can change
+later. `materialize` (`TODO.md` §360) is the form such values come from,
+but its kinds give a datum today, and glue is procedures: the second way
+fits it as it is, the first may not.
+
+**`derive` stays the better tool** where a proof is wanted (§4's flat
+groups are `pure` at `acyclic`, where glue says `spin`), where speed is
+(typed primitives, direct calls), and for `equal`, `compare` and `map`
+(K). So `->datum` and `hash` would move to glue, `datum->T` would come of
+its making half, and `equal`, first in §6.1, would stay derived.
+
+### 8.5 The round trip, once for all types
+
+What would be proved, sketched and **not proved**: for each `T` with glue
+of the language's, `decode` of `encode`'s tokens followed by any others
+gives the value back and leaves the others. By induction on the value: at
+an `int` or a `string`, one token out and the same in; at a product, the
+parts in one order both ways, each by the hypothesis; at a sum, the tag
+picks the same variant. It uses only that the glue's two halves name the
+same parts in the same order, a fact about one generator, and that
+`encode` and `decode` are as written. It is of finite values, made of
+nothing opaque and nothing compared by identity: a `ref` comes back
+another `ref`.
+
+This is the answer this note has for a macro that writes an encoder and a
+decoder: not a signature that says they agree, but no pair to disagree.
+
+### 8.6 Abstract types
 
 Visiting shows more than printing. A module that exports its type's `rep`
-today lets a client see how a value prints. Exporting its glue gives a
-client the parts themselves, a mutable `ref` among them, to keep and to
-write. §357 has the same worry of any walk that refines a type. So the
-two should be separate exports, and a generative type outside its module
-is `#:opaque`, §3.2's leaf, unless its owner gives glue. Rust's glue had
-no such rule.
+today lets a client see how a value prints. Exporting glue that visits
+gives a client the parts themselves, a mutable `ref` among them, to keep
+and to write. Glue that *makes* gives more again: a value of the type that
+the module never made, its invariant perhaps broken, §3.2's `datum->T`,
+which goes through the owner's validator. So the three are separate
+exports, and a generative type outside its module is `#:opaque`, §3.2's
+leaf, unless its owner gives more. Rust's glue had no such rule.
 
-### 8.4 Overrides, and aspects
+### 8.7 Overrides, and aspects
 
 A default walk with "at this type, do that instead" (SYB's `everywhere`
 over `mkT f`) is near to aspect-oriented programming: the type is the
 pointcut, the override the advice. What AOP lacked, FX-26's types would
 say: the advice's effect shows in the walk's type, `e`. A pointcut by
 type also survives renaming, as one by a method's name does not. But it
-needs type equality at run time (J's last limit), and must not see
+needs type equality at run time (K's first limit), and must not see
 through an abstract type. Later, with N4.
 
-### 8.5 Macros
+### 8.8 What is left for macros
 
-The conversation began with what macros are for. Once binding is by
-`lambda`, what is left to motivate them is mostly several pieces of code,
-made from one description, that must agree: a type, its printer, its
-encoder and decoder. Where the description is a type, the agreement is
-this note's subject, and glue gives it to all consumers at once: each sees
-the same parts in the same order. An encoder and decoder that agree need
-one description read both ways, which J does not give.
+The conversation began with what macros are for. A division it suggests:
+- **binding**: `lambda`, and `let`'s clauses;
+- **what a type's structure decides**: polytypic operations, with §8.3's
+  coverage;
+- **macros**: new surface syntax, and code made from a description that is
+  not a type, an instruction table say. Where that table can itself be a
+  typed value, an encoder and a decoder may be two readings of it, as
+  here of glue, and need no macro either.
 
-### 8.6 A first test
+### 8.9 Next
 
-`->datum` over glue, in place of the hand-written ones §1 counts in the
-ports: how many lines go, and what the indirect calls and the `spin`
-cost against the ports' own. It decides between §6.1 and §8.2 better than
-more argument would.
+1. **The smallest set of kinds.** J and K have `int`, `string`, products
+   and sums. Lists, arrays, `ref`s, procedures and the regions of each
+   (§3.1, §3.3) are to be placed, and what cannot be made (a procedure)
+   refused where glue is asked for.
+2. **A first test.** `->datum` over glue, in place of the hand-written
+   ones §1 counts in the ports: how many lines go, and what the indirect
+   calls and the `spin` cost against the ports' own.
+3. **`equal`**: whether a third half, a value visited beside another, is
+   worth having, or `derive` keeps it.
 
 ## Sources
 
