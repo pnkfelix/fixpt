@@ -12595,25 +12595,16 @@ with the user before starting.
 
 The first ask, the two checkers disagreeing on `#%toplevel` in a type
 definition's body, is done (DONE.md §368): it is read where the type is
-defined. Left, for a design discussion with the user:
-
-1. **Values reading type names in order.** A name `define-type` defines
-   twice is seen by every value at its last definition (docs/fx26.md, "A
-   definition sees only the definitions before it"), even by a value
-   defined before it (kayak's h3: `(define b (listof t acyclic) (list
-   5))`, then `(define-type t string)`, refused at `b`). A late mark means
-   nothing until a value sees the newest `t` at its own form, so this
-   comes first.
-2. **The late mark**, the user's `(global-type t)` or another spelling: a
-   type definition naming it is read at each use, against the top level as
-   that use is checked; each checked definition keeps the type its use
-   resolved to; a datatype, generative type or module type decides each
-   late name once, where it is defined. Not `#%toplevel` itself, which a
-   template's free description names expand to: every type a macro
-   defines would turn late. A type definition naming a late one (kayak's
-   g8): late too, kayak's suggestion.
-3. **The REPL**: whether a late name's redefinition leaves anything out of
-   date (kayak believes not, by item 2's second clause).
+defined. Left, for the user's review: `docs/research/type-redefinition.md`
+(2026-12-24, after the user asked whether a type definition should follow
+a redefinition "like a spreadsheet cell", or modules and `dlambda` serve).
+It proposes no construct. A type defined again comes under the value
+redefinition rule: each form sees the type in force at it, and a
+redefinition re-reads the type definitions that name it, then checks again
+the definitions that name those (broken where they no longer check, out of
+date at the REPL). Code meant for several types uses `dlambda` or modules.
+kayak's per-use late mark, `(global-type t)`, is left out, since it gives
+a name two meanings at once. The note's "Steps, if taken" are the work.
 
 Small, apart: `fixpt check` drops the "defined as a type more than once"
 warning when the program is refused, though it explains the refusal (h3).
