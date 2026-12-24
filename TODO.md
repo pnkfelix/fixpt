@@ -12590,3 +12590,30 @@ Two phases, each a release of its own; the first done (`DONE.md`):
 
 Phase 2 changes a type form and the soundness note, a design to discuss
 with the user before starting.
+
+## 368. A type name read late, at each use (kayak's request, `docs/requests/fixpt-toplevel-type-late.md` in kayak, branch `work/c929`, `be76769ac1`, a draft; the user's idea, passed on 2026-12-24)
+
+The first ask, the two checkers disagreeing on `#%toplevel` in a type
+definition's body, is done (DONE.md §368): it is read where the type is
+defined. Left, for a design discussion with the user:
+
+1. **Values reading type names in order.** A name `define-type` defines
+   twice is seen by every value at its last definition (docs/fx26.md, "A
+   definition sees only the definitions before it"), even by a value
+   defined before it (kayak's h3: `(define b (listof t acyclic) (list
+   5))`, then `(define-type t string)`, refused at `b`). A late mark means
+   nothing until a value sees the newest `t` at its own form, so this
+   comes first.
+2. **The late mark**, the user's `(global-type t)` or another spelling: a
+   type definition naming it is read at each use, against the top level as
+   that use is checked; each checked definition keeps the type its use
+   resolved to; a datatype, generative type or module type decides each
+   late name once, where it is defined. Not `#%toplevel` itself, which a
+   template's free description names expand to: every type a macro
+   defines would turn late. A type definition naming a late one (kayak's
+   g8): late too, kayak's suggestion.
+3. **The REPL**: whether a late name's redefinition leaves anything out of
+   date (kayak believes not, by item 2's second clause).
+
+Small, apart: `fixpt check` drops the "defined as a type more than once"
+warning when the program is refused, though it explains the refusal (h3).

@@ -277,6 +277,11 @@
   (lambda (prefix n) (string->symbol (string-append prefix n))))
 (define k-declare (->* (top) unit)
   (lambda (form)
+   (begin
+    ;; `#%toplevel` in its body is the top level as the form begins, as in
+    ;; a value's form (`k-top-lines`): not a scope another form left.
+    (set k-form-dscope (get k-dscope))
+    (set k-toplevel-reading #f)
     (tagcase form
       (t-define-type (name def a b)
         (cond
@@ -314,7 +319,7 @@
             ;; as the form names them (`generative-conversions`).
             (set k-inside (cons (cons (car (cdr ns)) g)
                                 (cons (cons (car ns) g) (get k-inside)))))))
-      (else y #u))))
+      (else y #u)))))
 
 (define k-declare-each (->* (k-tops) unit)
   (lambda (forms)

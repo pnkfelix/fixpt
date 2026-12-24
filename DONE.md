@@ -4795,3 +4795,15 @@ defines a global: its run notes the name in the runtime's own table
 machine and the evaluator; the table kept by a dump. `docs/fx26.md`,
 "The runtime's table"; `docs/research/syscalls.md`. CLAUDE_CHOICES.md 301;
 syscalls/forged, declared-again, dump/syscalls.
+
+## 2026-12-24: `#%toplevel` in a type definition's body (§368, the first ask; kayak's request)
+
+The FX-26 checker refused `(define-type u (listof #%toplevel:t acyclic))`
+("`t` is not a type") where the Rust checker read the top level's `t`:
+the top level's description scope was noted as a value's form began
+(`k-top-lines`) and never as a type's, so a type definition read
+`#%toplevel` against a scope no form had set, or one another form left.
+`k-declare` notes it too. Both checkers now read it where the type is
+defined, as a plain name, the definition's parameters hidden (the user's
+"Yes put in the fix now", 2026-12-24). Tests:
+`modules/toplevel-qualified-type-body{,-early}.fx`.
