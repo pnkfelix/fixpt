@@ -49,7 +49,7 @@ later the same day and checked at commit `e623b23`.
   exactly. Both would also lose termination proofs that deriving gets for
   free.
 - **Toy examples, side by side (§2.5).** Each idea gets a snippet in
-  its source language and one in FX-26. Ten FX-26 programs, in
+  its source language and one in FX-26. Twelve FX-26 programs, in
   `docs/research/examples/polytypic/`, check and run today. Most pass
   dictionaries: an argument per type parameter, type classes as
   products, and a representation that *is* a dictionary of generic
@@ -253,9 +253,10 @@ In FX-26, `tree` is `(sumof (leaf (productof (1 int))) (node (productof
 **Today or proposed.** Every FX-26 snippet not marked *proposed* is an
 excerpt of a whole program under `docs/research/examples/polytypic/`. Each
 program was checked with `fixpt check` (both checkers agreed on every one)
-and run with `fixpt eval`, at commit `e623b23` (`visit-glue.fx`
-and `round-trip.fx` at `7402b44`). The results are given beside the snippets. Snippets marked *proposed* are syntax that does not
-exist.
+and run with `fixpt eval`, at commit `e623b23` (`visit-glue.fx`,
+`round-trip.fx`, `convert.fx` and `type-equality.fx` at `7402b44`). The
+results are given beside the snippets. Snippets marked *proposed* are
+syntax that does not exist.
 
 | file                    | idea                                                          | checked, ran | effect of the generic operation                        |
 | ----------------------- | ------------------------------------------------------------- | ------------ | ------------------------------------------------------ |
@@ -269,6 +270,8 @@ exist.
 | `derived-groups.fx`     | §4's local group: `acyclic` descends, `@heap` must say `spin` | yes          | `pure`; `(maxeff (read @heap) spin)`                   |
 | `visit-glue.fx`         | Rust's visit glue, typed (J; added 2026-12-24)                | yes          | `(maxeff spin (read @globals))`                        |
 | `round-trip.fx`         | glue both ways: `encode` and `decode` (K; added 2026-12-24)   | yes          | the same, and its buffer's reads, writes, allocation   |
+| `convert.fx`            | two types that differ in names, by a renaming (§8.6)          | yes          | as `round-trip.fx`                                     |
+| `type-equality.fx`      | a witness that two types are equal (§8.7)                     | yes          | `pure`, but for reads of its own globals               |
 | a `Rep` GADT            | Cheney–Hinze's type representation, typed                     | proposed     | would be `spin` (polymorphic recursion)                |
 | `(derived eqd T)`       | instance resolution at the use                                | proposed     | as the derived function's                              |
 
@@ -618,7 +621,8 @@ cyclic. What it would gain over C is an open set of generic functions,
 since the representation is data, not a fixed product of operations. So
 C is what FX-26 can do now, and H is what N4 would add. (2026-12-24: J
 has the open set today for operations that take a value, and K for ones that
-make one. What is left to H is learning that two types are equal.)
+make one. What is left to H is learning that two types are equal, for
+which §8.7 has another way.)
 
 #### I. Proposed: the dictionary found by type, `(derived …)`
 
@@ -718,13 +722,13 @@ round trip gives them swapped. `encode` and `decode` name no field, so
 that mistake cannot be made in them.
 
 **What neither half reaches:**
-- **An override at a chosen type**, "at this type, do that instead": the
-  test that two types are equal, H's refinement.
+- **An override at a chosen type**, "at this type, do that instead", and
+  **two values in step**, `equal` and `compare`, where the second value's
+  part is not known to be of type `a`. Both need a test that two types are
+  equal. That was put down to H's refinement, but one primitive would do,
+  without GADTs: §8.7.
 - **`map`**, from a `(t a)` to a `(t b)`: glue is of one type. It wants
   glue of a type constructor, or §3.3's argument per parameter.
-- **Two values in step**, `equal` and `compare`: the second value's part
-  is not known to be of type `a`. They can be had by comparing what
-  `encode` makes of each, walking both whole and allocating; not tried.
 
 ## 3. Structure in FX-26
 
@@ -1126,9 +1130,8 @@ minutes is spent only on small programs.
     glue (§8), `derive` write the operations of §6.1, or both, the second
     where proofs or speed are wanted?
 12. **Whose types have glue** (2026-12-24). Any whose definition is seen,
-    as Rust's had, or only those whose author asks? And should a module
-    export "may be printed", "may be visited" and "may be made" apart
-    (§8.6)?
+    as Rust's had, or only those whose author asks? And is one export of
+    an abstract type's structure enough (§8.8)?
 
 ## 8. Revisited: a polytypic language, by glue (2026-12-24)
 
@@ -1200,8 +1203,8 @@ fits it as it is, the first may not.
 
 **`derive` stays the better tool** where a proof is wanted (§4's flat
 groups are `pure` at `acyclic`, where glue says `spin`), where speed is
-(typed primitives, direct calls), and for `equal`, `compare` and `map`
-(K). So `->datum` and `hash` would move to glue, `datum->T` would come of
+(typed primitives, direct calls), and for `map`, and until there is
+§8.7's primitive for `equal` and `compare` too (K). So `->datum` and `hash` would move to glue, `datum->T` would come of
 its making half, and `equal`, first in §6.1, would stay derived.
 
 ### 8.5 The round trip, once for all types
@@ -1220,28 +1223,141 @@ another `ref`.
 This is the answer this note has for a macro that writes an encoder and a
 decoder: not a signature that says they agree, but no pair to disagree.
 
-### 8.6 Abstract types
+### 8.6 Correspondences between types
+
+The user asked whether two reps might be compared "to show equality or at
+least congruence", and by congruence meant "identifying a correspondence,
+potentially via type unfolding" (2026-12-24). There are three levels, with
+what both checkers say today of a `(lambda (x) x)` from one type to the
+other:
+
+| level                                  | example                                     | today                                 |
+| -------------------------------------- | ------------------------------------------- | ------------------------------------- |
+| 1. the same, recursion unfolded        | a `tree`, and one unfolded once at its left | accepted, and under `listof`          |
+| 2. the same, generative types unfolded | `int` and `meters`; lists of each           | refused; the conversion costs nothing |
+| 3. one shape, other names              | `leaf` and `node`; `tip` and `fork`         | refused; a new value must be built    |
+
+Two datatypes declared apart with the same constructors are level 1.
+
+**The user wants 1 and 3, and doubts that 2 matters.** They fit together
+without it. **3 is for the structure**: labels matched by a renaming the
+program gives, and the parts likewise. **1 is for the leaves**: where the
+two sides are the same type, the value goes across as it is. That is all
+that can be done with a procedure or an abstract type, and it keeps a
+`ref` the same `ref`, where copying would not. `meters` then corresponds to
+`meters`, never to `int`, and no abstraction is opened. (Level 2 would
+also need something like Haskell's roles, from memory: a map ordered by
+`int`'s order must not become one of `meters` with another.)
+
+**Part of it works today.** In `convert.fx`, `tree` (`leaf`, `node`; `l`,
+`r`) and `bush` (`tip`, `fork`; `left`, `right`) are two recursive types,
+and
+
+```
+(define convert
+  (poly ((a type) (b type)) (subr coded ((shape a) (shape b) names a) b)) …)
+```
+
+is `encode`, the names renamed, `decode`. The renaming takes `t1` to a
+`bush` and its inverse takes that back to what prints as `t1`. A string in
+the value that happens to be `"leaf"` stays: names are tokens apart.
+
+It lacks three things:
+- **It is late.** With `r` left out of the renaming both checkers still
+  accept the program, and it stops at the first value that has an `r`:
+  "the labels do not correspond".
+- **It has no level 1.** Every part goes through tokens, so a procedure or
+  a `ref` could not cross.
+- **It builds a list of tokens** between the two.
+
+*Proposed*, for all three: compare the *types*, before there is a value.
+
+```
+(correspond ra rb renaming)   ; a pair, a -> b and b -> a, or where they differ
+```
+
+It walks both types at once, unfolding, and takes a pair it is already
+comparing to correspond, which ends for a regular recursive type; for
+others it may answer "not known". It uses `same-type` (§8.7) at the
+leaves, and checks that the renaming takes the labels one to one. A wrong
+renaming is then reported once, with its place, not at some unlucky value,
+and perhaps when the program is compiled, where all three are known by
+then. It needs glue that says what its type is with no value in hand,
+which J's and K's do not.
+
+Labels must be matched **by name, never by place or by type**: between
+`(#:x int) (#:y int)` and `(#:a int) (#:b int)` two pairings are typed,
+and choosing one is K's swapped fields again, made by the system.
+
+A use: values of one version of a type taken to the next.
+
+### 8.7 Knowing that two types are equal
+
+A `bool` is no use, as a checker learns nothing by it. What is wanted is a
+**witness**, and its type can be written today (`type-equality.fx`):
+
+```
+(define-type (same (a type) (b type))
+  (productof (#:to (poly ((f (=> (type) type))) (subr pure ((f a)) (f b))))))
+```
+
+From one, `cast` takes an `a` to a `b`, `flip` gives a `(same b a)`, and
+`in-list` a witness for lists. Both checkers accept these and they run; a
+witness of `int` and `int` used to cast to `string` is refused. What is
+missing is what makes one for two types not known equal, *proposed*, and
+trusted:
+
+```
+(same-type ra rb)   ; a (same a b), or no
+```
+
+With it `equal`, `compare` and an override at a type are ordinary
+operations, and N4 is not needed for them.
+
+**It cannot compare the reps there are.** `(rep-of T)` describes how a
+value prints, and forgets too much:
+- every procedure type is described alike, `procedure`
+  (`crates/fixpt-fx26/src/shown.rs`), so "equal" would cast a procedure
+  that writes to a `pure` one;
+- a rep a module makes of its own abstract type is a rep of what the type
+  is inside. One whose type was `int` printed 7 as `int`'s does; "equal"
+  to `(rep-of int)` would open the abstraction.
+
+So it wants an exact **identity** of a type: effects and regions in it, an
+abstract type an identity of its own, and "not known" allowed for an
+answer.
+
+**Overrides, and aspects.** A default walk with "at this type, do that
+instead" (SYB's `everywhere` over `mkT f`) is near to aspect-oriented
+programming: the type is the pointcut, the override the advice. What AOP
+lacked, FX-26's types would say: the advice's effect shows in the walk's
+type, `e`. A pointcut by type also survives renaming, as one by a method's
+name does not. By identity, it does not see through an abstract type.
+
+### 8.8 Abstract types
 
 Visiting shows more than printing. A module that exports its type's `rep`
 today lets a client see how a value prints. Exporting glue that visits
 gives a client the parts themselves, a mutable `ref` among them, to keep
-and to write. Glue that *makes* gives more again: a value of the type that
-the module never made, its invariant perhaps broken, §3.2's `datum->T`,
-which goes through the owner's validator. So the three are separate
-exports, and a generative type outside its module is `#:opaque`, §3.2's
-leaf, unless its owner gives more. Rust's glue had no such rule.
+and to write. Glue that *makes* gives more again: a value the module never
+made, its invariant perhaps broken.
 
-### 8.7 Overrides, and aspects
+Three exports, printing, visiting and making, may be more than an author
+should have to weigh (the user: "I was wondering about that"). Proposed
+instead, printing as it is and at most two more:
+- **identity**: "this is the same type as that", and nothing of what it
+  is. Perhaps given by default; but code that holds a type variable could
+  then ask what it stands for, so it should need the identity in hand, as
+  an argument;
+- **structure**: visiting and making together, not given by default, and
+  making through the owner's validator where it has one (§3.2's
+  `datum->T`).
 
-A default walk with "at this type, do that instead" (SYB's `everywhere`
-over `mkT f`) is near to aspect-oriented programming: the type is the
-pointcut, the override the advice. What AOP lacked, FX-26's types would
-say: the advice's effect shows in the walk's type, `e`. A pointcut by
-type also survives renaming, as one by a method's name does not. But it
-needs type equality at run time (K's first limit), and must not see
-through an abstract type. Later, with N4.
+That leaves an author one question: is my type's structure public? Until
+its owner says so, a generative type outside its module is `#:opaque`,
+§3.2's leaf. Rust's glue had no such rule.
 
-### 8.8 What is left for macros
+### 8.9 What is left for macros
 
 The conversation began with what macros are for. A division it suggests:
 - **binding**: `lambda`, and `let`'s clauses;
@@ -1252,7 +1368,7 @@ The conversation began with what macros are for. A division it suggests:
   typed value, an encoder and a decoder may be two readings of it, as
   here of glue, and need no macro either.
 
-### 8.9 Next
+### 8.10 Next
 
 1. **The smallest set of kinds.** J and K have `int`, `string`, products
    and sums. Lists, arrays, `ref`s, procedures and the regions of each
@@ -1261,8 +1377,8 @@ The conversation began with what macros are for. A division it suggests:
 2. **A first test.** `->datum` over glue, in place of the hand-written
    ones §1 counts in the ports: how many lines go, and what the indirect
    calls and the `spin` cost against the ports' own.
-3. **`equal`**: whether a third half, a value visited beside another, is
-   worth having, or `derive` keeps it.
+3. **`same-type`** (§8.7): what an exact identity holds, and what is
+   trusted for it. `equal` by glue follows, and `correspond` (§8.6).
 
 ## Sources
 
