@@ -338,9 +338,18 @@
   (lambda (gs k) (if (= k 0) (cdr gs) (cons (car gs) (scopes-but (cdr gs) (- k 1))))))
 ;;; ------------------------------------------------------------ own binders, by their scope
 
-(define own-named? (->* (string owns) bool)
-  (lambda (n os)
-    (and (not (null? os)) (or (string=? n (extract (car os) 1)) (own-named? n (cdr os))))))
+;; Own binder `n`'s parameter, its own binder's world `own`: `n` but where an own binder's
+;; parameter or a part has its name, then `n/own`, again till none has (`own_binder`).
+(define own-var (->* (string string) string)
+  (lambda (n own) (if (var-taken? n) (own-var (string-append n "/" own) own) n)))
+(define var-taken? (->* (string) bool)
+  (lambda (v) (or (own-var-in? v (get el-own)) (param-named? v (get el-params)))))
+(define own-var-in? (->* (string owns) bool)
+  (lambda (v os)
+    (and (not (null? os)) (or (string=? v (extract (car os) 2)) (own-var-in? v (cdr os))))))
+(define param-named? (->* (string (listof (tupleof string ty) acyclic)) bool)
+  (lambda (v ps)
+    (and (not (null? ps)) (or (string=? v (extract (car ps) 1)) (param-named? v (cdr ps))))))
 (define own-count (->* (owns) int)
   (lambda (os) (if (null? os) 0 (+ 1 (own-count (cdr os))))))
 (define owns-named (->* (string bool owns) owns)

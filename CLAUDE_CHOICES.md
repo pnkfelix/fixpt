@@ -2091,3 +2091,21 @@ Decided without asking:
     `/i`, a number, alone: a file's macro is named by the importer
     `%syntax:../kit/records.fx:product-with`, whose `/`s cut its name
     short (`base`, `head-of`).
+
+298. **A name is never parsed for what was packed into it** (the user's
+    "Yes", 2026-12-23, after asking whether slashes are not allowed in
+    identifiers: they are). 297's fix, cutting only a trailing `/digits`,
+    still filed a macro named `foo/2` under `foo`. Now a union member's
+    place is a field of its own (`worlds::Place`; the FX-26 entry's ninth
+    field), the library's maps keyed by the name as it is and ordered by
+    place (no longer as text, which put `/10` before `/2`), and the
+    constructors named `k-n` for a whole signature, `ki-n` for member `i`
+    (so `kdi-n`, `ui-m`): the two shapes part at the character after the
+    prefix, so no two entries share a name whatever names are. `base`,
+    `head-of`, `last-slash` and `all-digits?` are gone, and the head
+    `worlds.rs` cut at the first `/`. A template's own binder bound again
+    is renamed `x/fK`, then again till no own binder's parameter and no
+    part has the name (`own-var`): before, a binder named `x/f2` itself
+    could share its parameter with a renamed `x`. Messages show a member
+    as `` `n`, its member i `` (shown, never read back).
+    names-with-slashes, own-binder-renamed, names_with_slashes_are_names.

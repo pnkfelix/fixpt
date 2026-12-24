@@ -637,6 +637,39 @@ fn an_inner_macros_inferred_signature_elaborated_checks() {
     assert!(once.starts_with("refused: `k` is placed where it may be placed more than once"), "{once}");
 }
 
+/// A name with `/`s and digits of its own (`pick/1`) is a macro's, not a
+/// choice's member's: the library keeps a member's place apart from its
+/// name (`worlds::Place`), its constructors `u0-pick` and `u1-pick` beside
+/// `u-pick/1`; and an own binder bound again is renamed to a parameter no
+/// other has (`x/f2/f2`, where `x/f2` is a binder's own name). Each
+/// witness checks with both checkers.
+#[test]
+fn names_with_slashes_are_names() {
+    use fixpt_runtime::syscall::worlds_collect;
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
+    let elaborated = |s: &mut Fx26Session, file: &str, m: &str| -> String {
+        let text = std::fs::read_to_string(format!("{}/tests/programs/macros/{file}", env!("CARGO_MANIFEST_DIR"))).expect("reads");
+        worlds_collect(true);
+        s.fresh(|mut c| {
+            let _ = compare::check_with_rust_checker(&mut c, &text);
+        });
+        let said = worlds_collect(true);
+        let at = format!("elaborated: `{m}`: ");
+        said.into_iter().find_map(|x| x.strip_prefix(at.as_str()).map(str::to_string)).expect("said")
+    };
+    for (file, m, wanted) in [("names-with-slashes.fx", "all-three", &["(proj u0-pick ", "(proj u1-pick ", "(proj u-pick/1 "][..]), ("own-binder-renamed.fx", "nest", &["(lambda ((x/f2/f2 ", "x/f2/f2 ((proj m-ref f0 f1) ((proj m-own-binder f0 f1) x/f2))"][..])] {
+        let w = elaborated(&mut s, file, m);
+        for x in wanted {
+            assert!(w.contains(x), "{file}: no `{x}`:\n{w}");
+        }
+        match compare::both_checkers(&mut s, &format!("{lib}{w}")) {
+            Ok((Ok(_), Ok(_))) => {}
+            other => panic!("{file}: does not check: {other:?}\n{w}"),
+        }
+    }
+}
+
 /// A description written with parts (step 2e): a list of descriptions,
 /// the library's family of them made one (`m-famK-desc`), a `t ...` a loop
 /// over the group. `as-tuple`'s `(tupleof t ...)` checks with both

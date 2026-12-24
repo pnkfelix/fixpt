@@ -326,8 +326,9 @@ same text, character for character, and it checks with both checkers
   `m-binder`, `m-dbinder` (two, over `symbol`), `m-form` (two);
 - each family `m-famN`, numbered by its shape's text in order, one world,
   or three if it exports;
-- each constructor (`k-let`, `kd-define/0`, `m-fam5-1`, …) a `define*` of
-  its translated type, whose body builds what the transcriber builds: its
+- each constructor (`k-let`, `kd0-define`, `m-fam5-1`, …) a `define*` of
+  its translated type (a union's member `i` `ki-n`, `kdi-n`, `ui-m`, the
+  place a field of its own, never read out of the name), whose body builds what the transcriber builds: its
   signature walked, pairs `cons`ed, words quoted, each part unsealed.
 
 `k-let`:

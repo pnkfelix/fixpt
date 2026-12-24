@@ -29,7 +29,7 @@
 (import templates-module kernel-families kernel-entries own-texts lib-not lib-subs kernel-world
         members-of families-added! own-closed count-families entry-count taken dropped
         family-texts lib-defs subs-of lib-families-said joined-lines lib-tools coercions
-        kernel-pattern kernel-count text-index (type entry text-pairs members))
+        kernel-pattern kernel-count text-index place=? (type entry text-pairs members))
 
 (define-type own-state (tupleof families (listof entry acyclic) strings strings text-pairs))
 (define own-saved (->* () own-state)
@@ -43,7 +43,7 @@
 
 ;; The constructors of the macros template `t` uses (`macros.rs`'s `use_entries`): each macro
 ;; named at the head of a list in it, its signature translated as a kernel form's is, entries of
-;; kind 3 (`u-m`, `u-m/i` a choice's members), the families their parts are of added; and why each
+;; kind 3 (`u-m`, `ui-m` a choice's member `i`), the families their parts are of added; and why each
 ;; other cannot be, by name (`uses-not`).
 (define uses-not (ref text-pairs rs) (new nil))
 ;; The aliases of kernel's forms it uses, `(define-syntax also-if if)`: each its form's word.
@@ -100,7 +100,7 @@
           (let* ((fs (get kernel-families)) (es (get kernel-entries))
                  (ms (tagcase sig
                        (s-union (xs) (members-of n xs 0 nil))
-                       (else y (list (tuple n sig)))))
+                       (else y (list (tuple n (the (listof int acyclic) nil) sig)))))
                  (bs (get use-binders))
                  (r (use-members ms (extract m 4))))
             (if (string=? r "")
@@ -114,14 +114,16 @@
   (lambda (ms made)
     (if (null? ms)
         ""
-        (let ((said (kernel-world (extract (car ms) 2) made nil 3 (extract (car ms) 1) 0)))
+        (let ((said (kernel-world (extract (car ms) 3) made nil 3 (extract (car ms) 1) 0
+                                  (extract (car ms) 2))))
           (if (and (>= (string-length said) 16) (string=? (substring said 0 16) "not translated: "))
               (substring said 16 (string-length said))
-              (let ((b (macro-binders (extract (car ms) 2) (sig-pattern (extract (car ms) 2)))))
+              (let ((b (macro-binders (extract (car ms) 3) (sig-pattern (extract (car ms) 3)))))
                 (begin
                   (if (null? b)
                       #u
-                      (set use-binders (cons (tuple (extract (car ms) 1) b) (get use-binders))))
+                      (set use-binders (cons (tuple (extract (car ms) 1) (extract (car ms) 2) b)
+                                             (get use-binders))))
                   (use-members (cdr ms) made))))))))
 ;; Whether signature `t` binds a macro anywhere (`macros.rs`'s `binds_macro`).
 (define binds-macro? (->* (sty) bool)
@@ -208,10 +210,12 @@
       (s-export (s b) (and (tagcase b (bind-rib (es) #t) (else y #f)) (not (binds-macro? s))))
       (else y #f))))
 ;; The binders of macros the uses' signatures say, each its entry's name and its binders.
-(define use-binders (ref (listof (tupleof string mac-binders) acyclic) rs) (new nil))
-(define use-deltas (->* ((listof (tupleof string mac-binders) acyclic)) (listof int acyclic))
+(define use-binders
+  (ref (listof (tupleof string (listof int acyclic) mac-binders) acyclic) rs) (new nil))
+(define use-deltas
+  (->* ((listof (tupleof string (listof int acyclic) mac-binders) acyclic)) (listof int acyclic))
   (lambda (us)
-    (if (null? us) nil (append (deltas-of (extract (car us) 2)) (use-deltas (cdr us))))))
+    (if (null? us) nil (append (deltas-of (extract (car us) 3)) (use-deltas (cdr us))))))
 (define deltas-of (->* (mac-binders) (listof int acyclic))
   (lambda (bs) (if (null? bs) nil (cons (extract (car bs) 2) (deltas-of (cdr bs))))))
 ;; The signatures of the binders of δs `ds`, and those of the binders their uses bind, to a fixed
@@ -228,7 +232,7 @@
           (if (or (text-in? text done) (null? read))
               (macs-found (cdr work) done)
               (let* ((t (extract (car read) 1))
-                     (said (kernel-world t (extract (car read) 2) nil 4 text 0)))
+                     (said (kernel-world t (extract (car read) 2) nil 4 text 0 nil)))
                 (if (and (>= (string-length said) 14)
                          (string=? (substring said 0 14) "not translated"))
                     (macs-found (cdr work) done)
@@ -250,18 +254,23 @@
               (p0 (tuple "p0" (string-append "(mref" (int->string j) " " w0 ")"))))
          (tuple 4 (extract e 2) j (s-pair (s-bvar) t)
                 (mac-typed (cons p0 (params-shifted (extract e 5))) b) (extract e 6) ws
-                (extract e 8))))
+                (extract e 8) (extract e 9))))
       ((= (extract e 1) 3)
-       (let ((b (binders-named (extract e 2) (get use-binders))))
+       (let ((b (binders-named (extract e 2) (extract e 9) (get use-binders))))
          (if (null? b)
              e
              (tuple 3 (extract e 2) (extract e 3) (extract e 4) (mac-typed (extract e 5) b)
-                    (extract e 6) (extract e 7) (extract e 8)))))
+                    (extract e 6) (extract e 7) (extract e 8) (extract e 9)))))
       (else e))))
-(define binders-named (->* (string (listof (tupleof string mac-binders) acyclic)) mac-binders)
-  (lambda (n us)
-    (cond ((null? us) nil) ((string=? n (extract (car us) 1)) (extract (car us) 2))
-          (else (binders-named n (cdr us))))))
+(define binders-named
+  (->* (string (listof int acyclic)
+           (listof (tupleof string (listof int acyclic) mac-binders) acyclic))
+       mac-binders)
+  (lambda (n p us)
+    (cond ((null? us) nil)
+          ((and (string=? n (extract (car us) 1)) (place=? p (extract (car us) 2)))
+           (extract (car us) 3))
+          (else (binders-named n p (cdr us))))))
 ;; Parameter name `pK` made `pK+1`.
 (define name-shifted (->* (string) string)
   (lambda (n)

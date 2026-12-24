@@ -445,15 +445,55 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
 /// kernel definition, or a family's member, by the family's text and the
 /// member's place.
 pub(crate) enum Built {
-    Form(String),
-    Definition(String),
+    /// A kernel's form, by its name and, of a signature that is a choice,
+    /// which member (`Place`); so a definition and a macro's use.
+    Form(String, Place),
+    Definition(String, Place),
     Member(String, usize),
-    /// A use of a macro (`u-m`), its name (`m/i` a choice's member).
-    Use(String),
+    /// A use of a macro (`u-m`, a choice's member `i` `ui-m`).
+    Use(String, Place),
     /// A use of a macro a binder binds (step 2g), of the `i`th signature
     /// among the clause's (`m-macI-use`): its signature `(bvar . σ)`, the
     /// binder at its head.
     Mac(usize),
+}
+
+/// Which member of a signature that is a choice an entry is made from, or
+/// none: kept apart from the name, which may be any name, `/`s and digits
+/// and all, so never read back out of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Place {
+    Whole,
+    Member(usize),
+}
+
+impl Place {
+    /// The constructor's name of prefix `pre` for `name`: `pre-name` of a
+    /// whole signature, `pre{i}-name` of member `i`. The two shapes part at
+    /// the character after `pre`, so no two entries share a name.
+    pub(crate) fn ctor(self, pre: &str, name: &str) -> String {
+        match self {
+            Place::Whole => format!("{pre}-{name}"),
+            Place::Member(i) => format!("{pre}{i}-{name}"),
+        }
+    }
+
+    /// Signature `t`'s members, each with its place: a choice's each, else
+    /// the whole.
+    pub(crate) fn members(t: &std::rc::Rc<STy>) -> Vec<(Place, std::rc::Rc<STy>)> {
+        match &**t {
+            STy::Union(ms) => ms.iter().enumerate().map(|(i, s)| (Place::Member(i), s.clone())).collect(),
+            _ => vec![(Place::Whole, t.clone())],
+        }
+    }
+
+    /// As a message shows it, after the name.
+    pub(crate) fn shown(self) -> String {
+        match self {
+            Place::Whole => String::new(),
+            Place::Member(i) => format!(", its member {i}"),
+        }
+    }
 }
 
 /// One constructor of the library: what it builds, its signature (its
@@ -758,10 +798,10 @@ fn families_part(entries: &[Entry], families: &[(String, STy)], fam: &dyn Fn(&st
     let mut not = Vec::new();
     for e in entries {
         let (name, head) = match &e.built {
-            Built::Form(n) => (format!("k-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
-            Built::Definition(n) => (format!("kd-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
+            Built::Form(n, p) => (p.ctor("k", n), Some(n.clone())),
+            Built::Definition(n, p) => (p.ctor("kd", n), Some(n.clone())),
             Built::Member(f, j) => (format!("{}-{j}", fam(f)), None),
-            Built::Use(n) => (format!("u-{n}"), Some(n.split('/').next().unwrap_or(n).to_string())),
+            Built::Use(n, p) => (p.ctor("u", n), Some(n.clone())),
             Built::Mac(i) => (format!("m-mac{i}-use"), None),
         };
         let params: Result<Vec<String>, String> = e.said.params.iter().map(|(_, t)| lib_type(&tree(t), &e.said.families, &fam)).collect();

@@ -22,8 +22,8 @@
         s-id s-label literal-word-syn? show-syn s-data s-leaf s-kind s-var s-mu s-many s-union
         (type sty))
 (import worlds-module (type families said-params))
-(import templates-module kernel-entries fam-name words-of inner head-of lib-subs mac-word?
-        kernel-families (type entry))
+(import templates-module kernel-entries fam-name words-of inner placed-name place<? lib-subs
+        mac-word? kernel-families (type entry))
 (import terms-module world-found unify! ty-of bound-to fresh! sort-ty? str-in? t-var t-app t-quote
         t-own-loop t-use-loop t-moved unify-all! var? el-loop-names el-loops-at el-pending
         (type ty strs term terms loop-at))
@@ -35,37 +35,35 @@
 ;;; ------------------------------------------------------------ the library, indexed
 
 ;; The library's entries (`kernel-entries`): a kernel form's (0), definition's (1) or form of
-;; descriptions' (5) members, by the name before their `/i`, in their names' order; a family's (2),
-;; by its text, in order.
+;; descriptions' (5) members, by their name, in their places' order; a family's (2), by its text,
+;; in order.
 (define candidates (->* (int string) (listof entry acyclic))
   (lambda (kind h) (by-name (entries-of kind h (get kernel-entries)) nil)))
 (define entries-of (->* (int string (listof entry acyclic)) (listof entry acyclic))
   (lambda (kind h es)
     (cond ((null? es) nil)
           ((and (= (extract (car es) 1) kind)
-                (string=? h (if (= kind 2) (extract (car es) 2) (head-of (extract (car es) 2)))))
+                (string=? h (extract (car es) 2)))
            (cons (car es) (entries-of kind h (cdr es))))
           (else (entries-of kind h (cdr es))))))
-(define entry-key (->* (entry) string)
-  (lambda (e)
-    (if (= (extract e 1) 2)
-        (string-append (padded (int->string (extract e 3))) (extract e 2))
-        (extract e 2))))
-(define padded (->* (string) string)
-  (lambda (s) (if (>= (string-length s) 6) s (padded (string-append "0" s)))))
+;; Whether entry `e` comes before `f`, of one name (`candidates`): a family's member by its place
+;; `j`, any other by its place among its name's.
+(define entry<? (->* (entry entry) bool)
+  (lambda (e f)
+    (if (= (extract e 1) 2) (< (extract e 3) (extract f 3)) (place<? (extract e 9) (extract f 9)))))
 (define by-name (->* ((listof entry acyclic) (listof entry acyclic)) (listof entry acyclic))
   (lambda (es out) (if (null? es) out (by-name (cdr es) (entry-into (car es) out)))))
 (define entry-into (->* (entry (listof entry acyclic)) (listof entry acyclic))
   (lambda (e out)
     (cond ((null? out) (list e))
-          ((string<? (entry-key e) (entry-key (car out))) (cons e out))
+          ((entry<? e (car out)) (cons e out))
           (else (cons (car out) (entry-into e (cdr out)))))))
 ;; Entry `e`'s constructor's name in the library.
 (define ctor (->* (entry) string)
   (lambda (e)
-    (cond ((or (= (extract e 1) 0) (= (extract e 1) 5)) (string-append "k-" (extract e 2)))
-          ((= (extract e 1) 1) (string-append "kd-" (extract e 2)))
-          ((= (extract e 1) 3) (string-append "u-" (extract e 2)))
+    (cond ((or (= (extract e 1) 0) (= (extract e 1) 5)) (placed-name "k" e))
+          ((= (extract e 1) 1) (placed-name "kd" e))
+          ((= (extract e 1) 3) (placed-name "u" e))
           ((= (extract e 1) 4) (string-append "m-mac" (int->string (extract e 3)) "-use"))
           (else (string-append (fam-name (extract e 2)) "-" (int->string (extract e 3)))))))
 ;; The members of `es` whose last part is not (`end`), or is, of family `gf`.

@@ -322,48 +322,68 @@
             nil)
         (cons (string-append "kernel family `" x "` member " (int->string j) ": "
                              (kernel-world (car ms) (if (exports? (words-out (car ms))) 1 0)
-                                           (list f) 2 x j))
+                                           (list f) 2 x j nil))
               (member-lines x (cdr ms) f (+ j 1))))))
 (define pfail-kernel (->* (string int int) void)
   (lambda (message a b)
     (begin (set sty-ordered #f) (set pvar-library #f)
            (abort-current-continuation parse-tag (p-err message a b)))))
-(define-type members (listof (tupleof string sty) acyclic))
+;; Each member: its name, its place (nil the whole signature, `(i)` a union's member `i`, kept
+;; apart from the name, which may have `/`s and digits of its own), its signature.
+(define-type members (listof (tupleof string (listof int acyclic) sty) acyclic))
 ;; Signatures `ns`, each by its name, as their members, each named.
 (define kernel-members (->* (named) members)
   (lambda (ns)
     (if (null? ns)
         nil
         (let ((n (symbol->string (extract (car ns) 1))) (t (extract (car ns) 2)))
-          (append (tagcase t (s-union (ms) (members-of n ms 0 nil)) (else y (list (tuple n t))))
+          (append (tagcase t
+                    (s-union (ms) (members-of n ms 0 nil))
+                    (else y (list (tuple n (the (listof int acyclic) nil) t))))
                   (kernel-members (cdr ns)))))))
 (define members-of (->* (string stys int members) members)
   (lambda (n ms i out)
     (if (null? ms)
         (reverse out)
         (members-of n (cdr ms) (+ i 1)
-                    (cons (tuple (string-append n "/" (int->string i)) (car ms)) out)))))
+                    (cons (tuple n (list i) (car ms)) out)))))
 ;; Each member said, `kernel W `n`: T`, of what a use makes (`defn`), its entry of `kind`.
 (define kernel-said (->* (string members int int) strings)
   (lambda (what ms defn kind)
     (if (null? ms)
         nil
-        (cons (string-append "kernel " what " `" (extract (car ms) 1) "`: "
-                             (kernel-world (extract (car ms) 2) defn nil kind
-                                           (extract (car ms) 1) 0))
+        (cons (string-append "kernel " what " `" (extract (car ms) 1) "`"
+                             (place-shown (extract (car ms) 2)) ": "
+                             (kernel-world (extract (car ms) 3) defn nil kind
+                                           (extract (car ms) 1) 0 (extract (car ms) 2)))
               (kernel-said what (cdr ms) defn kind)))))
 (define kernel-out (ref string rs) (new ""))
+;; A member's place as a message shows it, after its name.
+(define place-shown (->* ((listof int acyclic)) string)
+  (lambda (p) (if (null? p) "" (string-append ", its member " (int->string (car p))))))
+;; Whether places `a` and `b` are one; whether `a` comes before `b`, the whole first.
+(define place=? (->* ((listof int acyclic) (listof int acyclic)) bool)
+  (lambda (a b) (if (null? a) (null? b) (and (not (null? b)) (= (car a) (car b))))))
+(define place<? (->* ((listof int acyclic) (listof int acyclic)) bool)
+  (lambda (a b) (and (not (null? b)) (or (null? a) (< (car a) (car b))))))
 ;; Signature `t` (a kernel form's, or, `f` a family in a list of one, a member of `f`), its words
 ;; out (`words-out`), aligned with a pattern made from it and said; the families its parts are of
 ;; added (a member's, if it is said).
 ;; Each constructor translated, an entry of the library: what it builds, `kind` 0 a form, 1 a
 ;; definition, 2 a family's member, by `name` (the family's text) and `j` (its place), 5 a form of
 ;; descriptions (`description-forms`); its signature, words kept; its parameters, its result's
-;; type, its worlds, and its families.
-(define-type entry (tupleof int string int sty said-params string strings families))
+;; type, its worlds, and its families; and its place among its name's (`members`).
+(define-type entry
+  (tupleof int string int sty said-params string strings families (listof int acyclic)))
 (define kernel-entries (ref (listof entry acyclic) rs) (new nil))
-(define kernel-world (->* (sty int stys int string int) string)
-  (lambda (t0 defn f kind name j)
+;; Entry `e`'s constructor's name of prefix `pre`: `pre-n` of a whole signature, `prei-n` of a
+;; union's member `i`, the two shapes parting at the character after `pre`.
+(define placed-name (->* (string entry) string)
+  (lambda (pre e)
+    (let ((p (extract e 9)))
+      (string-append pre (if (null? p) "" (int->string (car p))) "-" (extract e 2)))))
+(define kernel-world (->* (sty int stys int string int (listof int acyclic)) string)
+  (lambda (t0 defn f kind name j place)
     (let ((saved (earlier-saved)) (t (words-out t0)))
       (begin
         (set kernel-count 0)
@@ -382,7 +402,7 @@
                              (if (ok?)
                                  (set kernel-entries
                                       (cons (tuple kind name j t0 (get w-params) (get w-result)
-                                                   (all-worlds) (get w-families))
+                                                   (all-worlds) (get w-families) place)
                                             (get kernel-entries)))
                                  #u)
                              (p-ok nil)))
@@ -524,7 +544,7 @@
     (if (null? ms)
         ""
         (let ((said (kernel-world (car ms) (if (exports? (words-out (car ms))) 1 0) (list f) 2 x
-                                  j)))
+                                  j nil)))
           (if (and (>= (string-length said) 14) (string=? (substring said 0 14) "not translated"))
               said
               (members-said x (cdr ms) f (+ j 1)))))))
@@ -653,9 +673,9 @@
 (define lib-def (->* (entry) strings)
   (lambda (e)
     (let* ((kind (extract e 1)) (n (extract e 2)) (ps (extract e 5)) (fs (extract e 8))
-           (name (cond ((or (= kind 0) (= kind 5)) (string-append "k-" n))
-                       ((= kind 1) (string-append "kd-" n))
-                       ((= kind 3) (string-append "u-" n))
+           (name (cond ((or (= kind 0) (= kind 5)) (placed-name "k" e))
+                       ((= kind 1) (placed-name "kd" e))
+                       ((= kind 3) (placed-name "u" e))
                        ((= kind 4) (string-append "m-mac" (int->string (extract e 3)) "-use"))
                        (else (string-append (fam-name n) "-" (int->string (extract e 3))))))
            (libs (lib-types ps fs)) (result (lib-type (extract e 6) fs))
@@ -665,7 +685,7 @@
           (let* ((body (begin (set lib-k 0) (built (extract e 4) ps fs)))
                  (body (if (or (= kind 2) (= kind 4))
                            body
-                           (string-append "(cons '" (head-of n) " " body ")")))
+                           (string-append "(cons '" n " " body ")")))
                  (hr (head-rest (inner (extract result 1))))
                  (ws (spaced (typed-worlds (extract e 7)))))
             (list (string-append "(define* " name " (poly (" ws ") (subr pure ("
@@ -896,17 +916,3 @@
 (define with-part (->* (taken string) taken)
   (lambda (acc x) (tuple (append (extract acc 1) (list x)) (extract acc 2))))
 
-;; An entry's name before its `/i`, a member's number: a name may have `/`s of its own (a file's
-;; macro's, `%syntax:../kit/r.fx:m`).
-(define head-of (->* (string) string)
-  (lambda (n)
-    (let ((i (last-slash n (- (string-length n) 1))))
-      (if (and (>= i 0) (< (+ i 1) (string-length n)) (all-digits? n (+ i 1)))
-          (substring n 0 i)
-          n))))
-(define last-slash (->* (string int) int)
-  (lambda (t i)
-    (cond ((< i 0) -1) ((char=? (string-ref t i) #\/) i) (else (last-slash t (- i 1))))))
-(define all-digits? (->* (string int) bool)
-  (lambda (t i)
-    (or (= i (string-length t)) (and (char-numeric? (string-ref t i)) (all-digits? t (+ i 1))))))

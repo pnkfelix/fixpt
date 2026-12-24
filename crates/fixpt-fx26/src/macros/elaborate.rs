@@ -264,16 +264,17 @@ impl<'a> Lib<'a> {
         let mut macs: HashMap<usize, usize> = HashMap::default();
         for (i, e) in entries.iter().enumerate() {
             match &e.built {
-                Built::Form(n) if matches!(ty(&e.said.result, &e.said.families), Ty::Sort(s, _) if s == "desc") => descs.entry(base(n)).or_default().push(i),
-                Built::Form(n) => forms.entry(base(n)).or_default().push(i),
-                Built::Definition(n) => definitions.entry(base(n)).or_default().push(i),
+                Built::Form(n, _) if matches!(ty(&e.said.result, &e.said.families), Ty::Sort(s, _) if s == "desc") => descs.entry(n.clone()).or_default().push(i),
+                Built::Form(n, _) => forms.entry(n.clone()).or_default().push(i),
+                Built::Definition(n, _) => definitions.entry(n.clone()).or_default().push(i),
                 Built::Member(t, j) => members.entry(t.clone()).or_default().push((*j, i)),
-                Built::Use(n) => uses.entry(base(n)).or_default().push(i),
+                Built::Use(n, _) => uses.entry(n.clone()).or_default().push(i),
                 Built::Mac(k) => _ = macs.insert(*k, i),
             }
         }
         for v in forms.values_mut().chain(descs.values_mut()).chain(definitions.values_mut()).chain(uses.values_mut()) {
-            v.sort_by_key(|i| name_of(&entries[*i].built));
+            // One name's each: by its member's place, as the choice has them.
+            v.sort_by_key(|i| place_of(&entries[*i].built));
         }
         for v in members.values_mut() {
             v.sort_unstable();
@@ -302,10 +303,10 @@ impl<'a> Lib<'a> {
     /// Constructor `i`'s name in the library.
     fn ctor(&self, i: usize) -> String {
         match &self.entries[i].built {
-            Built::Form(n) => format!("k-{n}"),
-            Built::Definition(n) => format!("kd-{n}"),
+            Built::Form(n, p) => p.ctor("k", n),
+            Built::Definition(n, p) => p.ctor("kd", n),
             Built::Member(t, j) => format!("{}-{j}", (self.fam)(t)),
-            Built::Use(n) => format!("u-{n}"),
+            Built::Use(n, p) => p.ctor("u", n),
             Built::Mac(k) => format!("m-mac{k}-use"),
         }
     }
@@ -368,20 +369,11 @@ fn head_sym(s: Syn) -> Option<fixpt_read::Sym> {
     s.split().and_then(|(h, _)| h.sym())
 }
 
-/// An entry's name before its `/i`, a member's number: a name may have `/`s
-/// of its own (a file's macro's, `%syntax:../kit/r.fx:m`).
-fn base(n: &str) -> String {
-    match n.rsplit_once('/') {
-        Some((b, i)) if !i.is_empty() && i.bytes().all(|c| c.is_ascii_digit()) => b.to_string(),
-        _ => n.to_string(),
-    }
-}
-
-fn name_of(b: &Built) -> String {
+/// An entry's place among its name's: a choice's member's, its own.
+fn place_of(b: &Built) -> worlds::Place {
     match b {
-        Built::Form(n) | Built::Definition(n) | Built::Use(n) => n.clone(),
-        Built::Mac(k) => format!("mac{k}"),
-        Built::Member(t, j) => format!("{t}/{j}"),
+        Built::Form(_, p) | Built::Definition(_, p) | Built::Use(_, p) => *p,
+        Built::Mac(_) | Built::Member(..) => worlds::Place::Whole,
     }
 }
 
@@ -1150,8 +1142,13 @@ impl Elab<'_, '_> {
         let own = format!("f{}", self.own.len());
         self.unify(&from, &ws[0]);
         self.unify(&W::Rigid(own.clone()), &ws[1]);
-        // Bound again, shadowing: a parameter of its own.
-        let var = if self.own.iter().any(|o| o.name == name) { format!("{name}/{own}") } else { name.to_string() };
+        // Bound again, shadowing: a parameter of its own, of a name no own
+        // binder's parameter has and no part's (a name may be `x/f1` itself).
+        let taken = |v: &str| self.own.iter().any(|o| o.var == v) || self.params.contains_key(v);
+        let mut var = name.to_string();
+        while taken(&var) {
+            var = format!("{var}/{own}");
+        }
         self.own.push(Own { name: name.to_string(), var: var.clone(), from: from.clone(), world: own.clone(), mac: None, looped, sort: sort.to_string() });
         if looped && let Some(l) = self.loops_at.last_mut() {
             l.own = Some(self.own.len() - 1);

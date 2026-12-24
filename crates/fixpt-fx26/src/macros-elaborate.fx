@@ -25,7 +25,7 @@
 (define worlds-module (with align-module worlds-module))
 (import worlds-module w-pending w-refused spaced (type families said-params pending group groups))
 (import templates-module kernel-library kernel-entries lib-texts fam-name words-of inner
-        shape-number lib-type head-of nth-family count-families lib-subs (type entry))
+        shape-number lib-type nth-family count-families lib-subs (type entry))
 (define own-module (with terms-module own-module))
 (import own-module own-library own-saved own-restored! uses-not use-aliases macro-binders mac-typed)
 (import templates-module mac-word? mref-word?)
@@ -60,7 +60,7 @@
         mentions-param? str-index outside-worlds outside-types template-name? names-clashing
         said-named? outside-of sub-pair? sym-names ungrouped group-named? scoped desc-binds
         descs-key item-names label-part? length length-onto any-of? ones-of others-of scope-at
-        scopes-but el-lifted el-rib-of own-named? own-count own-at-world scope-of evidence
+        scopes-but el-lifted el-rib-of own-var own-count own-at-world scope-of evidence
         reaches? within-rib? weakened mref-weakened binder-lifted inner-found past-use? mac-head?
         mac-param-ref mac-misbound? mac-marked mac-of mac-entry-of binder-mac
         ribbed! clause-deltas clause-params lib-tys names-of typed worlds-all tys-of not-in
@@ -184,8 +184,9 @@
         ((reserved? n) (no! (string-append "a template's own binder, `" n "`, is a form's name")))
         (else
           (let* ((from (fresh!)) (own (string-append "f" (int->string (own-count (get el-own)))))
-                 ;; Bound again, shadowing: a parameter of its own.
-                 (var (if (own-named? n (get el-own)) (string-append n "/" own) n)))
+                 ;; Bound again, shadowing: a parameter of its own, of a name no own binder's
+                 ;; parameter has and no part's (a name may be `x/f1` itself).
+                 (var (own-var n own)))
             (begin
               (unify! from (car ws))
               (unify! own (car (cdr ws)))

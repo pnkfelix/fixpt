@@ -1253,15 +1253,11 @@ impl Macros {
         let descs = k.description_forms.clone();
         for (made, table) in [(worlds::Made::Expr, &forms), (worlds::Made::Defn, &definitions), (worlds::Made::Desc, &descs)] {
             for (name, t) in table {
-                let members: Vec<(String, Rc<STy>)> = match &**t {
-                    STy::Union(ms) => ms.iter().enumerate().map(|(i, s)| (format!("{name}/{i}"), s.clone())).collect(),
-                    _ => vec![(name.clone(), t.clone())],
-                };
-                for (n, orig) in members {
+                for (place, orig) in worlds::Place::members(t) {
                     let mut found = Vec::new();
                     let said = match m.member_said(&orig, made, &mut found, interner) {
                         Ok((said, _)) => {
-                            let built = if matches!(made, worlds::Made::Defn) { worlds::Built::Definition(n.clone()) } else { worlds::Built::Form(n.clone()) };
+                            let built = if matches!(made, worlds::Made::Defn) { worlds::Built::Definition(name.clone(), place) } else { worlds::Built::Form(name.clone(), place) };
                             let text = said.text();
                             entries.push(worlds::Entry { built, sig: (*orig).clone(), said });
                             text
@@ -1274,7 +1270,7 @@ impl Macros {
                         }
                     }
                     let what = match made { worlds::Made::Defn => "definition", worlds::Made::Desc => "description form", _ => "form" };
-                    out.push(format!("kernel {what} `{n}`: {said}"));
+                    out.push(format!("kernel {what} `{name}`{}: {said}", place.shown()));
                 }
             }
         }
@@ -1373,21 +1369,17 @@ impl Macros {
                 continue;
             }
             let made = if defn { worlds::Made::Defn } else if desc { worlds::Made::Desc } else { worlds::Made::Expr };
-            let members: Vec<(String, Rc<STy>)> = match &*sig {
-                STy::Union(ms) => ms.iter().enumerate().map(|(i, s)| (format!("{name}/{i}"), s.clone())).collect(),
-                _ => vec![(name.clone(), sig.clone())],
-            };
             let (mut made_entries, mut found) = (Vec::new(), Vec::new());
             let mut why = None;
             let had = binders.len();
-            for (n, orig) in members {
+            for (place, orig) in worlds::Place::members(&sig) {
                 match self.member_said(&orig, made, &mut found, interner) {
                     Ok((said, p)) => {
                         let b = self.macro_binders(&orig, &p, interner);
                         if !b.is_empty() {
                             binders.push((entries.len() + made_entries.len(), b));
                         }
-                        made_entries.push(worlds::Entry { built: worlds::Built::Use(n), sig: (*orig).clone(), said })
+                        made_entries.push(worlds::Entry { built: worlds::Built::Use(name.clone(), place), sig: (*orig).clone(), said })
                     }
                     Err(e) => {
                         why = Some(format!("its signature not translated: {e}"));
