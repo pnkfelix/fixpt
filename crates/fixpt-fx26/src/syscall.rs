@@ -5,12 +5,15 @@
 //! A declaration is checked alone, never against a runtime: the form, the
 //! type's shape, its effect, the types that cross, where it is. Its type is
 //! then printed in canonical form, and the declaration expands into two
-//! definitions, each given that text: a hidden global,
-//! `%syscall-available:NAME`, whether the runtime has it (which
-//! `(syscall-available? NAME)` names), for a required one checked as it is
-//! made (`%syscall-require`); and `NAME`, a procedure that calls the
-//! runtime by host name (`%syscallN`). The checker written in FX-26 does the same
-//! (`check-program.fx`, `k-define-syscall`), word for word.
+//! forms, each given that text: its run, which notes `NAME` in the
+//! runtime's own table of syscalls declared (`%syscall-declare`), for a
+//! required one after its check (`%syscall-require`); and `NAME`'s
+//! definition, a procedure that calls the runtime by host name
+//! (`%syscallN`). `(syscall-available? NAME)` asks that table by name
+//! (`%syscall-declared?`), which no program can write: only a declaration's
+//! run, which only a runtime's own code may hold (`docs/research/
+//! syscalls.md`, "The runtime's table"). The checker written in FX-26 does
+//! the same (`check-program.fx`, `k-define-syscall`), word for word.
 
 use crate::ast::{Atom, Effect, IoKind, Kind, Region, Ty, TyId, D};
 use crate::check::Checker;
@@ -19,9 +22,6 @@ use crate::top::Top;
 use crate::heap_syn::{Syn, V};
 use fixpt_read::Span;
 use fixpt_hash::HashMap;
-
-/// The prefix of a declaration's hidden global, whether the runtime has it.
-pub const AVAILABLE: &str = "%syscall-available:";
 
 /// The most arguments a syscall takes (`fixpt_runtime::syscall::MAX_ARGS`).
 pub const MAX_ARGS: usize = 6;
@@ -64,7 +64,7 @@ pub fn text(s: &Syn, name: &dyn Fn(fixpt_read::Sym) -> String) -> String {
 /// The names a canonical type and a declaration's expansion are made of.
 const NAMES: &[&str] = &[
     "poly", "region", "subr", "maxeff", "read", "write", "alloc", "io", "spin", "nondet", "flatarrayof", "bytevectorof", "i64",
-    "lambda", "the", "begin", "define", "bool", "string", "pure", "%syscall-require", "%syscall-available?",
+    "lambda", "the", "begin", "define", "bool", "string", "pure", "%syscall-require", "%syscall-declare",
 ];
 
 impl Checker {
@@ -103,45 +103,46 @@ impl Checker {
         let names = self.syscall_names(binders);
         let canonical = self.canonical(&names, t, ty.span(), span)?;
         let canonical_text = text(&canonical, &|s| self.interner.name(s).to_string());
-        let companion = self.interner.intern(&format!("{AVAILABLE}{}", self.interner.name(name)));
-        let (available, def) = self.syscall_expansion(&names, span, name, companion, &host_name, &canonical, &canonical_text, required);
+        let (run, def) = self.syscall_expansion(&names, span, name, &host_name, &canonical, &canonical_text, required);
         self.in_built_in += 1;
-        // Whether the runtime has it, first, hidden as a loaded file's
-        // global is (`hoisted`).
-        let first = self.top_syn(&available);
+        // Its run first, hidden as a loaded file's global is (`hoisted`).
+        let first = self.top_syn(&run);
         let top = first.and_then(|first| {
-            self.hoisted.push((first, crate::heap_syn::Form::new(available)));
+            self.hoisted.push((first, crate::heap_syn::Form::new(run)));
             self.top_syn(&def)
         });
         self.in_built_in -= 1;
         top
     }
 
-    /// `(syscall-available? name)`, for `name` a syscall declared: its
-    /// hidden global, whether the runtime has it.
+    /// `(syscall-available? name)`: whether the runtime's own code declared
+    /// a syscall of the name, at a type the runtime has, asked of the
+    /// runtime's table, the standard `%syscall-declared?` whatever the
+    /// program names so: `((with #%fx %syscall-declared?) "name")`.
     pub(crate) fn syscall_available_form(&mut self, form: &Syn, items: &[Syn]) -> R<Syn> {
-        let usage = "`syscall-available?` takes the name of a syscall declared";
+        let usage = "`(syscall-available? name)`";
         let [_, name] = items else {
             return Err(FxError::at(form.span(), usage));
         };
         let Some(n) = name.sym() else { return Err(FxError::at(name.span(), usage)) };
-        let companion = self.interner.intern(&format!("{AVAILABLE}{}", self.interner.name(n)));
-        if self.lookup(companion).is_none() {
-            return Err(FxError::at(form.span(), usage));
-        }
-        Ok(Syn::symbol(form.span(), companion, &self.interner))
+        let span = form.span();
+        let sym = |c: &mut Self, s: &str| Syn::named(span, s, &mut c.interner);
+        let asks = Syn::lst(span, vec![sym(self, "with"), sym(self, "#%fx"), sym(self, "%syscall-declared?")]);
+        let named = Syn::datum(span, V::Str(self.interner.name(n).to_string()));
+        Ok(Syn::lst(span, vec![asks, named]))
     }
 
-    /// The definitions a declaration is, its type `canonical`, `TEXT`
-    /// printed, `LABEL` being `syscall NAME ("HOST")`:
+    /// The forms a declaration is, its type `canonical`, `TEXT` printed,
+    /// `LABEL` being `syscall NAME ("HOST")`:
     ///
     /// ```text
-    /// (define %syscall-available:NAME bool (%syscall-available? HOST TEXT))
+    /// (%syscall-declare LABEL "NAME" HOST TEXT)
     /// (define NAME TYPE (lambda ((x1 P1) …) (the R (%syscallN LABEL HOST TEXT x1 …))))
     /// ```
     ///
     /// for a required one the first `(begin (%syscall-require LABEL HOST
-    /// TEXT) #t)`; every part of the type the canonical form's. A `poly`'s
+    /// TEXT) (%syscall-declare …))`; every part of the type the canonical
+    /// form's. A `poly`'s
     /// binders are in scope in its definition, which is checked against its
     /// body.
     #[allow(clippy::too_many_arguments)]
@@ -150,7 +151,6 @@ impl Checker {
         names: &HashMap<String, fixpt_read::Sym>,
         span: Span,
         name: fixpt_read::Sym,
-        companion: fixpt_read::Sym,
         host: &str,
         canonical: &Syn,
         text: &str,
@@ -177,17 +177,15 @@ impl Checker {
         let call = list(call.into_iter().chain(xs.iter().cloned()).collect());
         let typed = params.iter().zip(&xs).map(|(p, x)| list(vec![x.clone(), p.clone()])).collect();
         let value = list(vec![sym("lambda"), list(typed), list(vec![sym("the"), result.clone(), call])]);
-        let available = match required {
+        let declare = list(vec![sym("%syscall-declare"), string(&label), string(self.interner.name(name)), string(host), string(text)]);
+        let run = match required {
             true => {
                 let check = list(vec![sym("%syscall-require"), string(&label), string(host), string(text)]);
-                list(vec![sym("begin"), check, Syn::datum(span, V::Bool(true))])
+                list(vec![sym("begin"), check, declare])
             }
-            false => list(vec![sym("%syscall-available?"), string(host), string(text)]),
+            false => declare,
         };
-        (
-            list(vec![sym("define"), Syn::symbol(span, companion, &self.interner), sym("bool"), available]),
-            list(vec![sym("define"), Syn::symbol(span, name, &self.interner), canonical.clone(), value]),
-        )
+        (run, list(vec![sym("define"), Syn::symbol(span, name, &self.interner), canonical.clone(), value]))
     }
 
     /// Type `t`, a syscall's, in canonical form (`docs/fx26.md`,

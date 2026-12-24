@@ -1053,9 +1053,14 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // `define-syscall` or `define-optional-syscall` expands into name; each
     // given its label for messages, its host name and its type in canonical
     // form. Trusted, as `native-procedure` is: the declaration's type is the
-    // call's. And whether one is there, which `syscall-available?` asks.
+    // call's. Whether a host name is there at a type. A declaration's run,
+    // its name noted in the runtime's own table, and whether a name is
+    // there (`syscall-available?`): `(io sys)`, as the runtime's state that
+    // the declarations change, in the order they run.
     ("%syscall-require", "(subr (io sys) (string string string) unit)"),
     ("%syscall-available?", "(subr pure (string string) bool)"),
+    ("%syscall-declare", "(subr (io sys) (string string string string) unit)"),
+    ("%syscall-declared?", "(subr (io sys) (string) bool)"),
     ("%syscall0", "(poly ((e effect) (t type)) (subr e (string string string) t))"),
     ("%syscall1", "(poly ((e effect) (a1 type) (t type)) (subr e (string string string a1) t))"),
     ("%syscall2", "(poly ((e effect) (a1 type) (a2 type) (t type)) (subr e (string string string a1 a2) t))"),

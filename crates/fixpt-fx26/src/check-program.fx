@@ -409,10 +409,10 @@
       (if (or (null? olds) assigns defer) lines (k-rerun users ns lines)))))
 
 ;;; Syscalls (`docs/research/syscalls.md`; `syscall.rs`, word for word): a
-;;; declaration checked alone, then expanded into two definitions, each
-;;; checked as any is: `%syscall-available:NAME`, whether the runtime has
-;;; it, its line not shown, and `NAME`, which may name what a module file
-;;; built in may.
+;;; declaration checked alone, then expanded into two forms, each checked
+;;; as any is: its run, which notes `NAME` in the runtime's own table, its
+;;; line not shown, and `NAME`'s definition; each may name what a module
+;;; file built in may.
 (define k-sys-host-msg string "a syscall's host name is a string, `namespace:name/version`")
 (define k-sys-part-char? (->* (char) bool)
   (lambda (c)
@@ -459,10 +459,10 @@
   (lambda (s) (tagcase s (lst (items d a b xpn) items) (else x nil))))
 ;; A reading's digest (`readings.fx`).
 (define readings ((proj (load-module "fx26:readings.fx") @s @e @m @c)))
-;; The two definitions declaration `name` at `a`..`b` is, its type
-;; `canonical`, `text` printed: whether the runtime has it, for a required
-;; one checked as it is made; and itself, each of its expressions an
-;; identity of its own. A `poly`'s binders are in scope in its definition,
+;; The two forms declaration `name` at `a`..`b` is, its type `canonical`,
+;; `text` printed: its run, `name` noted in the runtime's table, for a
+;; required one after its check; and its definition, each of its
+;; expressions an identity of its own. A `poly`'s binders are in scope in its definition,
 ;; which is checked against its body.
 (define k-sys-defs (->* (symbol string syn string bool int int) (productof (1 top) (2 top)))
   (lambda (name host canonical text required a b)
@@ -496,14 +496,15 @@
                    (else x x)))
            (body (e-lambda (k-sys-params 1 ps) (e-the (car (cdr (cdr (cdr ss)))) call a b 1030 r)
                            a b 1031 r))
-           (available
-            (if required
-                (e-begin (list (asks '%syscall-require 1040) (e-bool #t a b 1045 r)) a b 1046 r)
-                (e-app (e-var '%syscall-available? a b 1050 r)
-                       (list (k-sys-str host a b 1051 r) (k-sys-str text a b 1052 r)) a b 1053 r)))
-           (companion (string->symbol (string-append "%syscall-available:" (symbol->string name)))))
-      (product (1 (t-define companion (the syns-a (list (atom 'bool a b 0))) available a b))
-               (2 (t-define name (the syns-a (list canonical)) body a b))))))
+           (declare (e-app (e-var '%syscall-declare a b 1050 r)
+                           (list (k-sys-str label a b 1051 r)
+                                 (k-sys-str (symbol->string name) a b 1052 r)
+                                 (k-sys-str host a b 1053 r) (k-sys-str text a b 1054 r))
+                           a b 1055 r))
+           (run (if required
+                    (e-begin (list (asks '%syscall-require 1040) declare) a b 1046 r)
+                    declare)))
+      (product (1 (t-exp run)) (2 (t-define name (the syns-a (list canonical)) body a b))))))
 ;; `(define-syscall name "host" type)` (`required`), or
 ;; `(define-optional-syscall …)`, at `a`..`b`: its line, its definition's.
 (define k-define-syscall (->* (bool syn int int) k-out)

@@ -252,7 +252,9 @@
    (val ev-flat-tag (subr (maxeff evals spin) (val int) val))
    (val ev-label-is? (subr (maxeff (read @globals) spin) (val symbol int) bool))
    (val ev-views!
-        (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit)) unit))))
+        (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit)) unit))
+   (val ev-declares!
+        (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit) val) unit))))
 ;; Data as bytes, as `eval-bloblets.fx` uses it (`eval-data.fx`).
 (define-type eval-data-sig
   (moduleof

@@ -12538,10 +12538,9 @@ general fix is that internal names live where source cannot reach (names
 the reader cannot produce, or a flag or field on the item, not a prefix),
 and outcomes travel as values, not as message prefixes.
 
-Confirmed by running (the first, the witness's names, done; `DONE.md`):
+Confirmed by running (the first two, the witness's names and
+`%syscall-available:`, done; `DONE.md`):
 
-2. **`(define %syscall-available:frobnicate #t)`** makes
-   `(syscall-available? frobnicate)` answer `#t` (`syscall.rs:128`).
 3. **A user definition named `%shared:fx26:prelude.fx~1`** makes the two
    checkers disagree: FX-26 hides its type line.
 

@@ -56,6 +56,8 @@ building runtimes.** Ordinary programs cannot declare them (see
 - `(syscall-available? name)`, `name` a syscall the program declared,
   is a `bool`: whether the runtime gave it at load (always `#t` for a
   required one, since the program would not have loaded otherwise).
+  (Fixpt, 2026-12-24: any name, asked of the runtime's own table; "The
+  runtime's table" below.)
 
 ### Types that cross
 
@@ -227,33 +229,36 @@ All of the request, on all of Fixpt's machines, in both checkers (each the
 other's twin, compared by `tests/checker.rs`, `syscall_declarations_alike`).
 Where it differs, or says more:
 
-1. **A declaration is two definitions** (`fixpt-fx26/src/syscall.rs`;
+1. **A declaration is two forms** (`fixpt-fx26/src/syscall.rs`;
    `check-program.fx`, `k-define-syscall`), which every machine runs as it
    runs any:
 
-       (define %syscall-available:NAME bool (%syscall-available? HOST TEXT))
+       (%syscall-declare LABEL "NAME" HOST TEXT)
        (define NAME T (lambda ((x1 P1) …) (the R (%syscallN LABEL HOST TEXT x1 …))))
 
    `TEXT` the canonical form, `LABEL` `syscall NAME ("HOST")`, every part of
    `T` canonical; for a required one, the first is `(begin
-   (%syscall-require LABEL HOST TEXT) #t)`. So "the record of declarations
-   in what it compiles" is these definitions, the host name and the
-   canonical text in them as literals, and no runtime needs more than three
-   primitives (`fixpt_runtime::syscall`, `%fx26-syscall-require`,
-   `%fx26-syscall-available?`, `%fx26-syscall`). A `poly` value must be
-   pure, so the required check is the first definition's, not the
-   procedure's.
+   (%syscall-require LABEL HOST TEXT) (%syscall-declare …))`. So "the
+   record of declarations in what it compiles" is these forms, the host
+   name and the canonical text in them as literals, and a runtime needs
+   five primitives (`fixpt_runtime::syscall`, `%fx26-syscall-require`,
+   `%fx26-syscall-available?`, `%fx26-syscall`, `%fx26-syscall-declare`,
+   `%fx26-syscall-declared?`). A `poly` value must be pure, so the required
+   check is the first form's, not the procedure's. (Until 2026-12-24 the
+   first was `(define %syscall-available:NAME bool …)`, a global
+   `syscall-available?` read by that name, which a program could define or
+   shadow: `TODO.md` §366; "The runtime's table".)
 2. **The check at load is the declaration's own run**: a top-level form,
    it runs before any form after it, and after any before it. Fixpt has no
    load phase apart from running a program's forms in order; a runtime's
    declarations come first, as its other definitions do. A heap image
    (`fixpt build`) keeps the definitions as they ran, so its checks ran
    when it was built: an image runs on the Fixpt that made it.
-3. **`syscall-available?` names the first definition**: both parsers read
-   `(syscall-available? NAME)` as the variable `%syscall-available:NAME`,
-   which the checkers refuse, unbound, as "`syscall-available?` takes the
-   name of a syscall declared"; so `syscall-available?` is no procedure,
-   and needs no state of the checker's at a use.
+3. **`syscall-available?` asks the runtime's table**: both parsers read
+   `(syscall-available? NAME)` as `((with #%fx %syscall-declared?)
+   "NAME")`, the standard one whatever the program names so, of effect
+   `(io sys)`; so `syscall-available?` is no procedure, and needs no state
+   of the checker's at a use.
 4. **Containment.** `--syscalls` is the driver's flag (`fixpt --syscalls
    …`; `Checker::syscalls`, `check-syscalls!`). A module file built in is
    allowed too, but a declaration is a top-level form and a module file is
@@ -281,7 +286,9 @@ Where it differs, or says more:
 8. **The evaluator written in FX-26** (`fx-ast-eval`) is a runtime of its
    own, with its own table (`eval-prims.fx`): the same three, giving the
    same answers (its page's words asked of the runtime it runs on), so
-   every machine answers alike (`fixpt-cli/tests/syscalls.rs`).
+   every machine answers alike (`fixpt-cli/tests/syscalls.rs`); and its
+   own table of syscalls declared, the program's, made as it begins
+   (`eval-bloblets.fx`, `ev-declares!`).
 9. **Not compiled from the Rust checker's trees**: the FX-26 compiler's
    entry for a program the Rust checker checked (`compile-program`, which
    `fixpt compile` and the bootstrap's tests use) has no canonical form to
@@ -298,5 +305,37 @@ The open questions, decided:
 - **Per program.** Each program declares what it calls; a runtime's
   library declares its own, in the program that loads it (4 above).
 - **`syscall-available?` takes only a name declared**, no host name:
-  declaring is the point.
+  declaring is the point. (2026-12-24: any name, `#f` for one never
+  declared; "The runtime's table".)
+
+## The runtime's table (2026-12-24, `TODO.md` §366)
+
+`(syscall-available? NAME)` read a global named `%syscall-available:NAME`
+that the declaration defined. A program could define that name itself, or
+bind it in a `let`, and answer for the runtime; and a name defined again
+after its declaration was asked of the old one. The user's design: the
+answer is the runtime's, from a table the runtime provides apart from the
+program's globals, keyed by name, which the runtime keeps free of
+collisions among its own code's declarations.
+
+- **Who adds to it.** Only a declaration's run, which only a runtime's own
+  code holds (`--syscalls`, a module file built in): the checker lets
+  nothing else name `%syscall-declare`, as it lets nothing else name
+  `%syscallN`. Code past that guard could call any host name already, so
+  the table needs no guard of its own. Not one step at a runtime's build:
+  declarations run in order, as the runtime's program loads.
+- **Added to only.** A name declared again alike is as before (a
+  declaration run again); at another host name or type, the second fails
+  as it runs, naming the first.
+- **Asked by name.** `%syscall-declared?`: whether the name is there, and
+  the runtime has its host name at its type. `(io sys)`: it reads state
+  the declarations change, in the order they run, so it is never moved
+  past one. A name the program has since defined again, or binds, is
+  still the runtime's.
+- **Where it is.** Fixpt's runtime: the global `%fx26-syscalls-declared`,
+  a list of `(name host type)` strings, which no program's globals can be
+  (each is under its program's prefix, `fx:`, `lower::Globals`), kept by a
+  dump of the heap as a root of its own (`session::native_image`), since a
+  dump keeps what its roots reach, not globals by name. The evaluator
+  written in FX-26: a table of the program's own.
 

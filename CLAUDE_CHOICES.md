@@ -2148,3 +2148,37 @@ Decided without asking:
     term, retyped frozen; a frozen bloblet's byte read pure there too, its
     byte write refused. bloblet/frozen-bytes, frozen-bytes-refused;
     bloblet-errors/frozen-{bytes,blobref,field}-old-name.
+
+301. **`syscall-available?` asks the runtime's own table** (the user's
+    design, 2026-12-24, `TODO.md` §366's second finding: "Why doesn't the
+    existing primop then map to lookup against a runtime provided table,
+    separate from the globals?"; collisions the runtime's to avoid; who
+    may add to it settled as below, which the user raised). Mine, within
+    it: the table is added to as each declaration runs (its run, the
+    first of the two forms a declaration is, now
+    `(%syscall-declare LABEL "NAME" HOST TEXT)`, after `%syscall-require`
+    for a required one), not made in one step at a runtime's build, since
+    declarations already arrive so; only a declaration's run adds, the
+    checker letting nothing else name `%syscall-declare`, as with
+    `%syscallN`, whose holder could call any host name already. Declared
+    again alike, nothing; at another host name or type, a failure naming
+    the first. `(syscall-available? NAME)` is `((with #%fx
+    %syscall-declared?) "NAME")` in both parsers, so no binding of the
+    program's shadows it; any name, `#f` for one never declared, the
+    declared-only rule dropped (the user's "Yes"). Its effect `(io sys)`,
+    not the `(read @globals)` I had said: the table is state the
+    declarations change, and `(write @globals)` in the declaring
+    primitive's type is refused without `spin`, so both carry `(io sys)`,
+    which keeps them in order. Fixpt's runtime keeps the table in a global
+    of its own naming, `%fx26-syscalls-declared`, beside
+    `%fx26-adapter-code`, which no program can name (each program's
+    globals are under its prefix); a dump keeps only what its roots reach,
+    so it is a root of the dump's own after the phase-1 namespace, restored
+    as the dump is read (found by running: lost across `fixpt resume`
+    before). The evaluator written in FX-26 keeps a table of the program's
+    own, made as it begins (`ev-declares!`, in `eval-bloblets.fx`, since
+    `eval-core.fx` and `eval-prims.fx` are at their 1000 lines). The Rust
+    session told the declaration's hidden run by the companion's name
+    prefix; it is now what is hoisted that is no definition (a load's is
+    always its module's definition). forged, declared-again; the checker
+    test and the CLI's syscalls and dumps tests.

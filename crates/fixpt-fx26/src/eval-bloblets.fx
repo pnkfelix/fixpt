@@ -18,7 +18,7 @@
 (import parser-types k-array-length k-array-size)
 ;; What it uses of the module it is given.
 (import values as-f32 as-f64 as-int as-other efail efail-expected ev-arg ev-eq? the-unit
-        as-bytesv as-strv as-bytes as-sym as-str as-utf8 as-bool)
+        as-bytesv as-strv as-bytes as-sym as-str as-utf8 as-bool apply-val)
 ;; Data as bytes (`eval-data.fx`).
 (import data ev-data! ed-mapping->bytes ed-mapping-of ed-store-open ed-store-add ed-store-merge
         ed-store-commit ed-store-publish ev-io-sum ev-io-error)
@@ -457,4 +457,40 @@
         (ev-byte-ints! prim!)
         (ev-files! prim!)
         (ev-fingerprints! prim!)
-        (ev-data! prim!))))))))
+        (ev-data! prim!)))))
+
+;;; ------------------------------------------------------------ syscalls declared
+;; The runtime's table of syscalls declared (`fixpt_runtime::syscall::declare`), the
+;; program's own, made as it begins: each name's host name and type. Given `prim!`, and
+;; `available`, the evaluator's `%syscall-available?`: a declaration's run, and whether a
+;; name is there, at a type the evaluator has.
+(define-type ev-declared (listof (productof (1 string) (2 string) (3 string)) acyclic))
+(define ev-declared-of (->* (string ev-declared) ev-declared)
+  (lambda (n ds)
+    (cond ((null? ds) nil) ((string=? (extract (car ds) 1) n) (the ev-declared (list (car ds))))
+          (else (ev-declared-of n (cdr ds))))))
+(define ev-declares! (->* ((subr (maxeff stores spin) (symbol vproc) unit) val) unit)
+  (lambda (prim! available)
+    (let ((ds (the (ref ev-declared @v) (new nil))))
+      (begin
+        (prim! '%syscall-declare
+               (lambda (xs)
+                 (let* ((s (lambda ((i int)) (as-str (ev-arg xs i))))
+                        (old (ev-declared-of (s 1) (get ds))))
+                   (cond ((null? old)
+                          (let ((d (product (1 (s 1)) (2 (s 2)) (3 (s 3)))))
+                            (begin (set ds (the ev-declared (cons d (get ds)))) the-unit)))
+                         ((and (string=? (extract (car old) 2) (s 2))
+                               (string=? (extract (car old) 3) (s 3)))
+                          the-unit)
+                         (else (efail (string-append (s 0) ": `" (s 1)
+                                                     "` is declared already, as \""
+                                                     (extract (car old) 2) "\" at "
+                                                     (extract (car old) 3))))))))
+        (prim! '%syscall-declared?
+               (lambda (xs)
+                 (let ((old (ev-declared-of (as-str (ev-arg xs 0)) (get ds))))
+                   (the val (and (not (null? old))
+                                 (let ((h (the val (extract (car old) 2)))
+                                       (t (the val (extract (car old) 3))))
+                                   (as-bool (apply-val available (list h t))))))))))))))))

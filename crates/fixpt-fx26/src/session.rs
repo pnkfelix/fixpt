@@ -651,16 +651,19 @@ fn save_front_end(heap: &fixpt_heap::Heap, w: fixpt_heap::Value, path: &std::pat
 fn save_native_front_end(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fixpt_heap::Value, path: &std::path::Path, key: u64) {
     let mut bytes = key.to_le_bytes().to_vec();
     bytes.resize(CACHE_IMAGE_AT, 0);
-    bytes.extend(native_image(heap, pieces, standard, fixpt_heap::Value::FALSE, crate::phase1::saving(heap)));
+    let none = fixpt_heap::Value::FALSE;
+    bytes.extend(native_image(heap, pieces, standard, none, crate::phase1::saving(heap), none));
     write_cache(path, &bytes);
 }
 
 /// The image of what [`save_native_front_end`] keeps: `pieces` and their
 /// native code, the adapter, `standard`, `start` (a dump's, `dump_image`,
-/// or `#f`), and `ready` (a phase-1 namespace made ahead, `(front-end .
-/// mode)`, `phase1::READY`, or `#f`), copied out of `heap` into a heap of
-/// their own: its root `(pieces codes adapter standard start ready)`.
-fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fixpt_heap::Value, start: fixpt_heap::Value, ready: fixpt_heap::Value) -> Vec<u8> {
+/// or `#f`), `ready` (a phase-1 namespace made ahead, `(front-end .
+/// mode)`, `phase1::READY`, or `#f`), and `declared` (a dump's runtime's
+/// table of syscalls declared, `fixpt_runtime::syscall::declared_table`,
+/// or `#f`), copied out of `heap` into a heap of their own: its root
+/// `(pieces codes adapter standard start ready declared)`.
+fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fixpt_heap::Value, start: fixpt_heap::Value, ready: fixpt_heap::Value, declared: fixpt_heap::Value) -> Vec<u8> {
     use fixpt_heap::Value;
     let mut alone = fixpt_heap::Heap::new();
     // The shared stub first, where a session's heap has it when the image
@@ -710,7 +713,10 @@ fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fi
     // The standard environment as the reader written in FX-26 reads it
     // (`standard26`): the same at every start, read once (`TODO.md` §177).
     let (standard, _) = alone.copy_graph_with(heap, standard, |_| false, &let_go);
-    let rest = alone.cons(ready, Value::NULL);
+    // Strings in lists, sharing nothing.
+    let declared = if declared == Value::FALSE { declared } else { alone.copy_graph_from(heap, declared) };
+    let rest = alone.cons(declared, Value::NULL);
+    let rest = alone.cons(ready, rest);
     let rest = alone.cons(start, rest);
     let rest = alone.cons(standard, rest);
     let rest = alone.cons(adapter, rest);
@@ -785,13 +791,17 @@ fn load_native_front_end_keeping(k: &NativeKeeping, heap: &mut fixpt_heap::Heap,
         }
         // What follows the standard environment: a dump's start, `#f` if
         // none; then a phase-1 namespace made ahead, the runtime's
-        // (`phase1::READY`), `#f` if none.
+        // (`phase1::READY`), `#f` if none; then a dump's table of syscalls
+        // declared, the runtime's, `#f` if none.
         let rest = heap.cdr(heap.cdr(heap.cdr(root)));
         if rest.is_pair() && heap.cdr(rest).is_pair() {
             kept = heap.car(heap.cdr(rest));
             let after = heap.cdr(heap.cdr(rest));
             let ready = if after.is_pair() { heap.car(after) } else { Value::FALSE };
             crate::phase1::ready(heap, ready);
+            let after = if after.is_pair() { heap.cdr(after) } else { Value::NULL };
+            let declared = if after.is_pair() { heap.car(after) } else { Value::FALSE };
+            fixpt_runtime::syscall::restore_declared(heap, declared);
         }
         (heap.car(root), standard_of(heap, root), list(heap, heap.car(heap.cdr(root))))
     };
@@ -923,7 +933,8 @@ fn dump_bytes(heap: &mut fixpt_heap::Heap, standard: fixpt_heap::Value, start: f
     let pieces = heap.make_frozen(fixpt_heap::layout::kind("product"), &entries);
     let (standard, start) = (heap.root_at(base), heap.root_at(base + 1));
     heap.pop_roots_to(base);
-    header.extend(native_image(heap, pieces, standard, start, fixpt_heap::Value::FALSE));
+    let declared = fixpt_runtime::syscall::declared_table(heap);
+    header.extend(native_image(heap, pieces, standard, start, fixpt_heap::Value::FALSE, declared));
     Ok(header)
 }
 
@@ -1935,11 +1946,12 @@ impl Fx26Session {
                 Top::Define { name, .. } => self.checker.interner.name(*name).strip_prefix("%shared:").map(str::to_string),
                 _ => None,
             };
-            // A syscall's hidden global, whether the runtime has it: the
-            // front end written in FX-26 makes it itself, from the
-            // declaration (`syscall.rs`), as the Rust lowering does not.
-            let syscall = matches!(&top, Top::Define { name, .. }
-                if self.checker.interner.name(*name).starts_with(crate::syscall::AVAILABLE));
+            // A syscall declaration's run, its name noted in the runtime's
+            // table (`syscall.rs`): what is hoisted that is no definition, a
+            // load's being its file's module, defined. The front end
+            // written in FX-26 makes it itself, from the declaration, as
+            // the Rust lowering does not.
+            let syscall = matches!(&top, Top::Exp(_));
             if syscall && self.strategy != Strategy::Lower {
                 continue;
             }

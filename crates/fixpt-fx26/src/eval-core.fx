@@ -42,7 +42,7 @@
         efail-expected ev-eq? eval-tag show-val the-unit ev-intern ev-datum-val
         ev-shown ev-arg)
 (import prims prim! standard)
-(import bloblets ev-bloblet ev-bref ev-blobref ev-flat-tag ev-label-is? ev-views!)
+(import bloblets ev-bloblet ev-bref ev-blobref ev-flat-tag ev-label-is? ev-views! ev-declares!)
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include env) (include resolve))
 
@@ -916,7 +916,7 @@
   (lambda (rs ws fs)
     (begin (set genv nil) (set ev-keep nil) (set ev-reshapes rs) (set ev-withs ws)
            (set ev-facts fs) (set ev-sessions nil) (ev-session-prims!) (ev-views! prim!)
-           (ev-show-prims!))))
+           (ev-show-prims!) (ev-declares! prim! (standard '%syscall-available?)))))
 ;; `(display e)` and `(write e)` (`TODO.md` §357), `display/type` and `write/type`
 ;; given a rep made of `e`'s type (§360), printed as it says (`ev-shown`); unit.
 (define ev-show-prims! (->* () unit)

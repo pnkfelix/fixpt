@@ -750,7 +750,7 @@ fn both_syscalls(program: &str) -> Result<Vec<String>, (String, u32, u32)> {
 fn syscall_declarations_alike() {
     let ok = "(define-optional-syscall pw \"code:page-words/1\" (subr (io sys) () int))\n(syscall-available? pw)";
     let lines = both_syscalls(ok).expect("accepted");
-    assert_eq!(lines, ["define pw : (subr (io sys) () int) ! pure", "bool ! (read (globals %syscall-available:pw))"]);
+    assert_eq!(lines, ["define pw : (subr (io sys) () int) ! pure", "bool ! (io sys)"]);
     // A pure one, called from a pure procedure, which stays so; its call's
     // operator noted as the plain `%syscall1` in both.
     let pure = "(define-syscall n \"test:n/1\" (subr pure (string) int))\n\
@@ -784,12 +784,18 @@ fn syscall_declarations_alike() {
     refused(&declared("(subr (io sys) () f64)"), crossing);
     refused(&declared("(subr (io sys) ((flatarrayof i64 @k)) int)"), "a syscall's regions are its `poly`'s");
     refused(&declared("(subr (io sys) (int int int int int int int) int)"), "a syscall takes at most 6 arguments");
-    // Asked of a name declared, and only by a runtime's own code made.
-    let usage = "`syscall-available?` takes the name of a syscall declared";
-    refused("(define g 1)\n(syscall-available? g)", usage);
+    // Asked of any name, the runtime's own table, which no program writes
+    // or shadows (`TODO.md` §366): only a declaration's run writes it, and
+    // only a runtime's own code makes one.
+    let asked = "(define g 1)\n(define %syscall-available:g bool #t)\n\
+                 (let ((%syscall-declared? (lambda ((n string)) #t))) (syscall-available? g))";
+    let lines = both(asked).expect("accepted");
+    assert_eq!(lines, ["define g : int ! pure", "define %syscall-available:g : bool ! pure", "bool ! (io sys)"]);
+    let usage = "`(syscall-available? name)`";
     refused("(syscall-available? 5)", usage);
     refused("(syscall-available?)", usage);
     refused("(%syscall0 \"l\" \"code:page-words/1\" \"(subr (io sys) () int)\")", "unbound variable `%syscall0`");
+    refused("(%syscall-declare \"l\" \"g\" \"code:page-words/1\" \"(subr (io sys) () int)\")", "unbound variable `%syscall-declare`");
 }
 
 /// `native-procedure` (`TODO.md` §97) makes a native closure: its stated

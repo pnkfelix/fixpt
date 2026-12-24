@@ -617,6 +617,8 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("marks-of", "%fx26-marks-of", false),
     ("%syscall-require", "%fx26-syscall-require", true),
     ("%syscall-available?", "%fx26-syscall-available?", true),
+    ("%syscall-declare", "%fx26-syscall-declare", true),
+    ("%syscall-declared?", "%fx26-syscall-declared?", true),
     ("%syscall0", "%fx26-syscall", true),
     ("%syscall1", "%fx26-syscall", true),
     ("%syscall2", "%fx26-syscall", true),

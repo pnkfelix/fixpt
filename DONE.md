@@ -4783,3 +4783,15 @@ the FX-26 evaluator freezes too, refusing writes through names from before
 the freeze in the machines' words (it froze nothing before). `docs/fx26.md`,
 "Bloblets". CLAUDE_CHOICES.md 300; bloblet/frozen-bytes*,
 bloblet-errors/frozen-*-old-name, the evaluator test over bloblet-errors.
+
+## 2026-12-24: whether a syscall is there, asked of the runtime (§366, 2)
+
+`(define %syscall-available:frobnicate bool #t)`, or a `let` of that name,
+made `(syscall-available? frobnicate)` answer `#t`; a name defined again
+after its declaration was asked of the old one. The declaration no longer
+defines a global: its run notes the name in the runtime's own table
+(`%syscall-declare`), and `(syscall-available? NAME)` asks it
+(`((with #%fx %syscall-declared?) "NAME")`), in both front ends, every
+machine and the evaluator; the table kept by a dump. `docs/fx26.md`,
+"The runtime's table"; `docs/research/syscalls.md`. CLAUDE_CHOICES.md 301;
+syscalls/forged, declared-again, dump/syscalls.

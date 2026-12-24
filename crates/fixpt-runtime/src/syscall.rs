@@ -222,6 +222,80 @@ pub fn available(host: &str, canonical: &str) -> bool {
     find(host, canonical).is_ok()
 }
 
+/// The global holding the syscalls a runtime's own code declared, by name
+/// (`declare`): one the runtime names, never an FX-26 program's, whose
+/// globals are each under a prefix of its own (`fx:`, `lower::Globals`),
+/// so that no program can write or shadow it; and, a global, kept with the
+/// heap in an image, as `%fx26-adapter-code` is.
+const DECLARED: &str = "%fx26-syscalls-declared";
+
+/// The syscalls declared so far, in the order declared, each its name, host
+/// name and type in canonical form: a list of lists of three strings.
+fn declared(rt: &mut Runtime) -> Vec<[String; 3]> {
+    let sym = rt.heap.intern(DECLARED);
+    let table = rt.heap.global_of(sym);
+    let entries = if table == Value::UNBOUND { Vec::new() } else { rt.heap.list_to_vec(table).expect("a list") };
+    let field = |rt: &Runtime, v: Value| rt.heap.string_to_rust(v);
+    entries
+        .into_iter()
+        .map(|e| {
+            let fs = rt.heap.list_to_vec(e).expect("an entry");
+            [field(rt, fs[0]), field(rt, fs[1]), field(rt, fs[2])]
+        })
+        .collect()
+}
+
+/// A declaration's run, after its check if it is required: `name` noted as
+/// declared, `host` at `canonical`, in the runtime's own table, which only
+/// a runtime's own code adds to (the checker lets only it name
+/// `%syscall-declare`, as it does `%syscallN`). Declared again alike, as a
+/// module file built in loaded again is, nothing; at another host name or
+/// type, a failure: the runtime's own code is to keep its names apart.
+pub fn declare(rt: &mut Runtime, label: &str, name: &str, host: &str, canonical: &str) -> Outcome<Value> {
+    match declared(rt).into_iter().find(|[n, ..]| n == name) {
+        Some([_, h, c]) if h == host && c == canonical => return Ok(Value::UNIT),
+        Some([_, h, c]) => return rt.fail(&format!("{label}: `{name}` is declared already, as \"{h}\" at {c}"), &[]),
+        None => {}
+    }
+    let base = rt.heap.root_count();
+    let sym = rt.heap.intern(DECLARED);
+    let table = rt.heap.global_of(sym);
+    rt.heap.push_root(if table == Value::UNBOUND { Value::NULL } else { table });
+    let entry = rt.heap.push_root(Value::NULL);
+    for s in [canonical, host, name] {
+        let v = rt.heap.make_string(s);
+        let e = rt.heap.cons(v, rt.heap.root_at(entry));
+        rt.heap.set_root_at(entry, e);
+    }
+    let table = rt.heap.cons(rt.heap.root_at(entry), rt.heap.root_at(base));
+    rt.heap.pop_roots_to(base);
+    let sym = rt.heap.intern(DECLARED);
+    rt.heap.set_global_of(sym, table);
+    Ok(Value::UNIT)
+}
+
+/// The table, for a dump of the heap to keep (`fixpt dump`, `dump-heap!`),
+/// which keeps what its roots reach and no global by its name: `#f` if
+/// nothing was declared.
+pub fn declared_table(heap: &fixpt_heap::Heap) -> Value {
+    let table = heap.interned(DECLARED).map_or(Value::UNBOUND, |s| heap.global_of(s));
+    if table == Value::UNBOUND { Value::FALSE } else { table }
+}
+
+/// A dump's table read back (`declared_table`), the runtime's own again.
+pub fn restore_declared(heap: &mut fixpt_heap::Heap, table: Value) {
+    if table != Value::FALSE {
+        let sym = heap.intern(DECLARED);
+        heap.set_global_of(sym, table);
+    }
+}
+
+/// `(syscall-available? name)`: whether the runtime's own code declared
+/// `name` (`declare`), and this runtime has it at the type declared.
+pub fn declared_available(rt: &mut Runtime, name: &str) -> bool {
+    declared(rt).into_iter().any(|[n, h, c]| n == name && available(&h, &c))
+}
+
 /// A call of a syscall, with its arguments.
 pub fn call(rt: &mut Runtime, label: &str, host: &str, canonical: &str, args: &[Value]) -> Outcome<Value> {
     match find(host, canonical) {

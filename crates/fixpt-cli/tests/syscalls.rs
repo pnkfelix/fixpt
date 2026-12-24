@@ -102,6 +102,26 @@ fn a_required_syscall_missing_or_of_another_type() {
     assert_eq!(on_every_machine("other-type.fx", 2), ["flush-code".to_string(), says]);
 }
 
+/// Whether one is there, asked of the runtime's own table (`TODO.md` §366):
+/// no global the program defines, nor a name it binds, answers for it; a
+/// name never declared is not there; one defined again after its
+/// declaration is still the runtime's.
+#[test]
+fn whether_one_is_there_is_the_runtimes() {
+    let said = [": bool", "#f", ": bool", "#f", ": bool", "#f"];
+    assert_eq!(on_every_machine("forged.fx", 11)[..6], said);
+    assert_eq!(on_every_machine("forged.fx", 2), [": bool", "#t"]);
+}
+
+/// A name declared again alike is as before; at another host name or
+/// type, the second declaration fails as it runs.
+#[test]
+fn a_syscalls_name_declared_again() {
+    let says = "! evaluation failed: syscall page-words (\"test:page-words/2\"): `page-words` is declared \
+                already, as \"code:page-words/1\" at (subr (io sys) () int)";
+    assert_eq!(on_every_machine("declared-again.fx", 1), [says]);
+}
+
 /// Not a runtime's program: its declaration refused.
 #[test]
 fn an_ordinary_program_declares_none() {

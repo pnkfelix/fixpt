@@ -4188,10 +4188,23 @@ prims! {
     });
     // A report of a clause's worlds, by the expander written in FX-26
     // (`%macros:worlds`; `crate::syscall::worlds_said`, which the Rust
-    // expander's go to too). Last, so that no primitive's number moves.
+    // expander's go to too). After the rest, so that no primitive's number moves.
     "%fx26-macro-worlds", 1, Some(1), simple!(|rt, a| {
         crate::syscall::worlds_said(&get_string(rt, a[0])?);
         Ok(Value::UNIT)
+    });
+    // Syscalls (`docs/research/syscalls.md`, "The runtime's table"): a
+    // declaration's run, its label, name, host name and type in canonical
+    // form, noted in the runtime's table; and whether the name is there,
+    // at a type the runtime has (`syscall-available?`).
+    "%fx26-syscall-declare", 4, Some(4), simple!(|rt, a| {
+        let (label, name) = (get_string(rt, a[0])?, get_string(rt, a[1])?);
+        let (host, canonical) = (get_string(rt, a[2])?, get_string(rt, a[3])?);
+        crate::syscall::declare(rt, &label, &name, &host, &canonical)
+    });
+    "%fx26-syscall-declared?", 1, Some(1), simple!(|rt, a| {
+        let name = get_string(rt, a[0])?;
+        Ok(Value::boolean(crate::syscall::declared_available(rt, &name)))
     });
 }
 

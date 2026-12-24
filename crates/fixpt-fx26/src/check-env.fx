@@ -141,8 +141,8 @@
          '%prelude:mapping-update! '%prelude:session-commit!
          ;; What a syscall's declaration expands into
          ;; (`docs/research/syscalls.md`).
-         '%syscall-require '%syscall0 '%syscall1 '%syscall2 '%syscall3 '%syscall4 '%syscall5
-         '%syscall6)))
+         '%syscall-require '%syscall-declare '%syscall0 '%syscall1 '%syscall2 '%syscall3
+         '%syscall4 '%syscall5 '%syscall6)))
 (define k-built-in-only? (->* (symbol) bool)
   (lambda (s) (table-ref k-built-in-only-table s #f)))
 ;; Whether the innermost binding of `s` was made at depth `mark` or after.
@@ -275,10 +275,8 @@
   (lambda (s)
     (let ((why (k-broken-why s)) (n (symbol->string s)))
       (if (null? why)
-          (if (or (string=? n "syscall-available?")
-                  (and (>= (string-length n) 19)
-                   (string=? (substring n 0 19) "%syscall-available:")))
-              "`syscall-available?` takes the name of a syscall declared"
+          (if (string=? n "syscall-available?")
+              "`(syscall-available? name)`"
               (if (or (string=? n "display") (string=? n "write") (string=? n "eqv?")) ; Rust's
                   (k-cat3 "`" n (string-append "` is a form, named only to call it; a `lambda` "
                                                 "whose body calls it is a procedure"))

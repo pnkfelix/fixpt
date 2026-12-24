@@ -2348,8 +2348,8 @@ impl Checker {
             "letrec" => self.parse_letrec_form(span, items),
             "let" => self.parse_let_form(span, items),
             "begin" => self.parse_body(span, &items[1..]),
-            // A syscall declared (`syscall.rs`): its hidden global, whether
-            // the runtime has it.
+            // Whether the runtime's own code declared a syscall of the name
+            // (`syscall.rs`).
             "syscall-available?" => {
                 let asked = self.syscall_available_form(s, items)?;
                 self.parse_exp_syn(&asked)

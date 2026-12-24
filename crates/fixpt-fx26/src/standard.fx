@@ -520,6 +520,7 @@
          (("symbol-name-hash") "%symbol-hash")
          (("close-over-word!") "%fx26-close-over-word!")
          (("%syscall-require") "%fx26-syscall-require")
+         (("%syscall-declare") "%fx26-syscall-declare")
          (else "")))
       ((17)
        (case n
@@ -552,6 +553,7 @@
          (("%mmap-mapping-file") "%fx26-mmap-mapping-file")
          (("mapping-walk-next!") "%fx26-mapping-walk-next!")
          (("mapping-walk-value") "%fx26-mapping-walk-value")
+         (("%syscall-declared?") "%fx26-syscall-declared?")
          (else "")))
       ((19)
        (case n

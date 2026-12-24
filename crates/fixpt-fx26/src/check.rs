@@ -318,9 +318,9 @@ pub(crate) fn module_binding(name: &str) -> Option<(&'static str, &'static str)>
 /// see them. The runtime's part says nothing of what the tasks it is given
 /// do, so a program that could name it could hide an effect.
 pub(crate) fn built_in_only(name: &str) -> bool {
-    // What a syscall's declaration expands into, but `%syscall-available?`,
-    // which only asks.
-    name == "%sched" || name.starts_with("%processes:") || name.starts_with("%prelude:") || (name.starts_with("%syscall") && name != "%syscall-available?")
+    // What a syscall's declaration expands into, but `%syscall-available?`
+    // and `%syscall-declared?`, which only ask.
+    name == "%sched" || name.starts_with("%processes:") || name.starts_with("%prelude:") || (name.starts_with("%syscall") && name != "%syscall-available?" && name != "%syscall-declared?")
 }
 /// A scalar flat's layout (`fixpt_heap::layout::FLAT_*`), as the runtime
 /// reads and writes its bytes.
