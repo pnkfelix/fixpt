@@ -12526,3 +12526,59 @@ conventions; on x86_64 it gives three.
 Not done: the finer split kayak raised, the argument and closure registers
 in the core. It would split the `registers` clause, a change to the
 convention's text; a later decision of its own.
+
+## 366. Names that user code can write, used as internal marks (a scan, 2026-12-23, after aab62335's `name/i`; the user's "Yes")
+
+The scan after the macro library's `name/i` fault looked for the same
+mistake elsewhere: something internal told apart from user code by a name
+prefix or by text packed into a name, where user code can write that name
+or that text. No namespace is reserved: user code may write names that
+start with `%`, and generated code shares a scope with user names. The
+general fix is that internal names live where source cannot reach (names
+the reader cannot produce, or a flag or field on the item, not a prefix),
+and outcomes travel as values, not as message prefixes.
+
+Confirmed by running:
+
+1. **The witness's names and the user's share a scope.** A pattern
+   variable or a template's own binder named `m-ref` shadows the library's
+   `m-ref` in the witness; shadow mode says Herman's checker accepts, the
+   one checker refuses. `own-var` (aab62335) avoids other own binders and
+   parts, not library names or temporaries (`%g`, `q0`, …). Must be fixed
+   before the flip (§364 item 8): every user-derived name in the witness
+   renamed into a namespace the generator never uses, both front ends.
+2. **`(define %syscall-available:frobnicate #t)`** makes
+   `(syscall-available? frobnicate)` answer `#t` (`syscall.rs:128`).
+3. **A user definition named `%shared:fx26:prelude.fx~1`** makes the two
+   checkers disagree: FX-26 hides its type line.
+
+From reading, not yet run (most serious first):
+
+- `fasl.rs:1063`: `%fasl-dep:` replaced as text across a .fasl, string
+  literals of inlined members included.
+- `%keys-t` (`keys.rs:321`): a user type of that name may skip the
+  representation check. `%hidden:`, `%hiddenv:` (`check.rs`, `modules.rs`).
+- `%syntax:{file}@{instance}:{name}` (`macros.rs:2475`): not injective if
+  `:` may occur in an instance's name.
+- File ids by numeric ranges: session texts from 1 (`sessions.rs:293`),
+  loads from 1000 (`heap_syn.rs:197`), also `2_000_000+`, `1<<24`.
+- A load's abstract types keyed by basename, `x.fx..t`, and split back
+  (`check-env.fx`, `check-modules.fx`, `check-read-descs.fx`): `a/x.fx` and
+  `b/x.fx` collide; `input:` keys handled differently at the two sites.
+- `check-modules.fx:165`: any shown name starting with `%` hidden;
+  `check-env.fx:175`: `%shared:` bindings visible inside loads;
+  `shapes.rs:643` drops `%` module members.
+- Outcomes by message prefix: `"!! check:"` (`session.rs:3722`) against a
+  user `(error "check: …")`; `"!!"` in `fixpt-cli` (`fx26.rs:1022`) against
+  a value `'!!done`; `"refused: "`, `"not translated"`, `"not elaborated:"`,
+  `"bound at two places"` (`worlds.rs:247`), shadow lines split at `": "`.
+- Sentinels: `m-own18446744073709551615` (`worlds.rs:640`),
+  `Some(usize::MAX)` (`macros.rs:6703`), `Loc::Slot(usize::MAX)`; places
+  packed as `k*1e9+offset`; module path keys joined with `.`.
+- Hygiene's fresh `%{name}~{key}.{n}` against an alias `%~T:`
+  (`hygiene.rs:440`).
+
+Tested, not reproduced: the prelude's trusted types for a forged module
+name (`check-processes.fx`); `x:2` against a second `(define x …)`
+(`lower.rs:713`, outside the REPL); an `%include` not first in a module
+(`modules.rs:148`), its runtime layout.
