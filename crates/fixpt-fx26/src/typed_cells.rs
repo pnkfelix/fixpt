@@ -1791,6 +1791,7 @@ impl Verifier<'_> {
             ("%bloblet-set-byte!", 3) => BlobletOp::SetByte,
             ("%bloblet-bytes", 1) => BlobletOp::Bytes,
             ("%bloblet-set!", 3) => BlobletOp::Set(0),
+            ("%bloblet-freeze!", 3) => BlobletOp::Freeze,
             ("%fx26-flat-tag", 2) => return Some(self.flat_tag(s, at).map(|()| 1)),
             // A flat sum's tag that no arm has: an error at run time.
             ("%fx26-flat-no-arm", 1) => {
@@ -1812,18 +1813,43 @@ impl Verifier<'_> {
             Some(Err(()))
         };
         // A bloblet's own: its suffix's bytes, or a field written.
+        // `bloblet-freeze` (`dup`, `#t`, `#t`, the primitive, `drop`): the
+        // bloblet frozen whole, its fields and its bytes, and the copy left
+        // under it, the same term, of the frozen type. Its other names keep
+        // theirs, whose writes the header's bits refuse.
+        if op == BlobletOp::Freeze {
+            let Some(Ty::Bloblet { fields, region, .. }) = self.ty_of(&vals[0]) else {
+                return fail(self, format!("{pname} of no bloblet"));
+            };
+            let whole = |v: &V| matches!(v.term, Term::Lit(k) if k == Value::TRUE);
+            if !(whole(&vals[1]) && whole(&vals[2])) || s.stack.last().is_none_or(|v| v.term != vals[0].term) {
+                return fail(self, "a bloblet frozen but not whole, or its copy not under it".into());
+            }
+            self.effect = self.effect.union(&Effect::atom(Atom::Write(region)));
+            let t = self.c.arena.ty(Ty::Bloblet { fields, frozen: true, region });
+            let copy = s.stack.pop().expect("under it");
+            self.push_made(s, Some(t), Some(copy.term));
+            self.push_made(s, None, None);
+            return Some(Ok(1));
+        }
         if matches!(op, BlobletOp::Byte | BlobletOp::SetByte | BlobletOp::Bytes | BlobletOp::Set(_)) {
             let Some(Ty::Bloblet { fields, frozen, region }) = self.ty_of(&vals[0]) else {
                 return fail(self, format!("{pname} of no bloblet"));
             };
             let result = match op {
                 BlobletOp::Bytes => Some(int),
+                // A frozen bloblet's bytes frozen with its fields.
                 BlobletOp::Byte => {
                     self.holds(&vals[1], int, at);
-                    self.effect = self.effect.union(&Effect::atom(Atom::Read(region)));
+                    if !frozen {
+                        self.effect = self.effect.union(&Effect::atom(Atom::Read(region)));
+                    }
                     Some(int)
                 }
                 BlobletOp::SetByte => {
+                    if frozen {
+                        return fail(self, "a frozen bloblet's byte written".into());
+                    }
                     self.holds(&vals[1], int, at);
                     self.holds(&vals[2], int, at);
                     self.effect = self.effect.union(&Effect::atom(Atom::Write(region)));

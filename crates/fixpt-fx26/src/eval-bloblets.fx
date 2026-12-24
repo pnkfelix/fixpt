@@ -38,14 +38,15 @@
     (let* ((n (as-int (ev-arg xs 0))) (fields (cdr xs))
            (fs (the (arrayof val @v) (make-array (ev-vals-count fields) the-unit))))
       (begin (ev-fill-array fs fields 0)
-             (o-blob fs (the (arrayof int @v) (make-array n 0)))))))
+             (o-blob fs (the (arrayof int @v) (make-array n 0))
+                     (the (arrayof bool @v) (make-array 1 #f)))))))
 
 ;;; ------------------------------------------------------------ blobrefs
 ;; A blobref to byte `at` of `owner`'s suffix, checked to be one of it.
 (define ev-bref (->* (val int) val)
   (lambda (owner at)
     (tagcase (as-other owner "a bloblet")
-      (o-blob (fs bs)
+      (o-blob (fs bs fz)
         (if (and (>= at 0) (< at (array-length bs)))
             (o-bref owner at)
             (efail "suffix ref: the bloblet's suffix has no such byte")))
@@ -57,16 +58,26 @@
     (let ((p (ev-bref-bytes r)))
       (if (<= (+ (cdr p) size) (array-length (car p)))
           r
-          (efail "suffix ref: a flat runs past the end of the suffix")))))
+          (efail (string-append "suffix ref: a flat of " (int->string size) " bytes at byte "
+                                (int->string (cdr p)) " runs past the end of the suffix"))))))
 ;; Blobref `v`'s owner's suffix's bytes, and its offset.
 (define ev-bref-bytes (->* (val) (pairof (arrayof int @v) int @v))
   (lambda (v)
     (tagcase (as-other v "a blobref")
       (o-bref (o at)
         (tagcase (as-other o "a bloblet")
-          (o-blob (fs bs) (cons bs at))
+          (o-blob (fs bs fz) (cons bs at))
           (else y (efail "a bloblet"))))
       (else y (efail-expected "a blobref")))))
+;; The same, to write: refused if the owner is frozen.
+(define ev-bref-bytes-w (->* (val) (pairof (arrayof int @v) int @v))
+  (lambda (v)
+    (tagcase (as-other (ev-bref-owner v) "a bloblet")
+      (o-blob (fs bs fz)
+        (if (array-ref fz 0)
+            (efail "suffix ref: the bloblet's suffix is frozen")
+            (ev-bref-bytes v)))
+      (else y (efail "a bloblet")))))
 ;; 256 to the `w`, times `acc`.
 (define ev-pow256 (->* (int int) int)
   (lambda (w acc) (if (= w 0) acc (ev-pow256 (- w 1) (* 256 acc)))))
@@ -130,7 +141,7 @@
                        (efail "blobref-index: out of range"))))
                 ((blobref-get) (let ((p (ev-bref-bytes r))) (ev-scalar-get (car p) at i)))
                 ((blobref-variant!) (ev-flat-variant r i (ev-arg xs 1)))
-                (else (let ((p (ev-bref-bytes r)))
+                (else (let ((p (ev-bref-bytes-w r)))
                         (begin (ev-scalar-set! (car p) at i (ev-arg xs 1)) the-unit)))))
             (else y (efail-expected "a blobref")))))))
 
@@ -156,7 +167,7 @@
             (if (= (modulo (quotient k 8) 2) 1)
                 n
                 (tagcase (as-other (ev-bref-owner r) "a bloblet")
-                  (o-blob (fs gs)
+                  (o-blob (fs gs fz)
                     (if (< n (array-length fs))
                         (array-ref fs n)
                         (efail "flat sum: its tag names no field of its owner")))
@@ -174,11 +185,11 @@
 ;; blobref to the variant.
 (define ev-flat-variant (->* (val int val) val)
   (lambda (r k label)
-    (let* ((p (ev-bref-bytes r)) (bs (car p)) (at (cdr p)) (w (modulo k 8))
+    (let* ((p (ev-bref-bytes-w r)) (bs (car p)) (at (cdr p)) (w (modulo k 8))
            (n (if (= (modulo (quotient k 8) 2) 1)
                   (as-int label)
                   (tagcase (as-other (ev-bref-owner r) "a bloblet")
-                    (o-blob (fs gs) (ev-field-holding fs label 0))
+                    (o-blob (fs gs fz) (ev-field-holding fs label 0))
                     (else y (efail-expected "a bloblet"))))))
       (cond ((>= n (ev-pow256 w 1)) (efail "blobref-variant!: the tag does not fit its key"))
             ((> (+ at w) (array-length bs))
@@ -209,14 +220,20 @@
        (ev-blobref op i xs))
       (else
        (tagcase (as-other (ev-arg xs 0) "a bloblet")
-         (o-blob (fs bs)
+         (o-blob (fs bs fz)
            (case op
              ((bloblet-ref) (array-ref fs i))
-             ((bloblet-set!) (begin (array-set! fs i (ev-arg xs 1)) the-unit))
-             ((bloblet-freeze) (ev-arg xs 0))
+             ((bloblet-set!)
+              (if (array-ref fz 0)
+                  (efail "bloblet field: the bloblet's fields are frozen")
+                  (begin (array-set! fs i (ev-arg xs 1)) the-unit)))
+             ;; Frozen whole, its fields and its bytes.
+             ((bloblet-freeze) (begin (array-set! fz 0 #t) (ev-arg xs 0)))
              ((bloblet-byte) (array-ref bs (as-int (ev-arg xs 1))))
              ((bloblet-set-byte!)
-              (begin (array-set! bs (as-int (ev-arg xs 1)) (as-int (ev-arg xs 2))) the-unit))
+              (if (array-ref fz 0)
+                  (efail "bloblet byte: the bloblet's suffix is frozen")
+                  (begin (array-set! bs (as-int (ev-arg xs 1)) (as-int (ev-arg xs 2))) the-unit)))
              (else (array-length bs))))
          (else y (efail-expected "a bloblet")))))))
 

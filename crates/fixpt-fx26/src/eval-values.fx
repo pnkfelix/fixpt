@@ -200,7 +200,7 @@
         (typecase p
           (sum y
             (tagcase x
-              (o-blob (fs bs) (tagcase y (o-blob (gs cs) (eq? fs gs)) (else z #f)))
+              (o-blob (fs bs fz) (tagcase y (o-blob (gs cs gz) (eq? fs gs)) (else z #f)))
               (else z #f)))
           (else #f)))
       (else #f))))
@@ -212,7 +212,7 @@
     (tagcase a
       (o-unit () (tagcase b (o-unit () #t) (else y #f)))
       (o-icell (c) (tagcase b (o-icell (d) (eq? c d)) (else y #f)))
-      (o-blob (fs bs) (tagcase b (o-blob (gs cs) (eq? fs gs)) (else y #f)))
+      (o-blob (fs bs fz) (tagcase b (o-blob (gs cs gz) (eq? fs gs)) (else y #f)))
       ;; Owner and offset, as the machines' one word.
       (o-bref (o i) (tagcase b (o-bref (p j) (and (= i j) (ev-same-blob? o p))) (else y #f)))
       (o-bytes (x) (tagcase b (o-bytes (y) (eq? x y)) (else y #f)))
@@ -741,7 +741,7 @@
       (o-product (fs) (k-cat3 "#<product of " (int->string (ev-count fs)) ">"))
       (o-sum (t x) (k-cat3 "#<sum " (symbol->string t) ">"))
       (o-icell (c) "#<icell 4 fields 0 bytes>")
-      (o-blob (fs bs) (show-bloblet (+ 1 (array-length fs)) (array-length bs)))
+      (o-blob (fs bs fz) (show-bloblet (+ 1 (array-length fs)) (array-length bs)))
       (o-bref (o i) (k-cat3 "#<suffix-ref bloblet +" (int->string i) ">"))
       (o-bytes (b) (k-cat3 "#u8(" (show-bytes b (- (bytevector-length b) 1) "") ")"))
       (o-socket (s) "#<socket>")

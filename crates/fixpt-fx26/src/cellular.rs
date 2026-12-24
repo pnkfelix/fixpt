@@ -2775,11 +2775,12 @@ impl<'a> Compiler<'a> {
                 self.prim(code, "%bloblet-set!", 3)?;
                 self.unit_after(code);
             }
+            // Frozen whole, its fields and its bytes.
             BlobletOp::Freeze => {
                 self.exps(args, e, depth, code)?;
                 self.op(code, "dup");
                 self.lit(code, Value::TRUE);
-                self.lit(code, Value::FALSE);
+                self.lit(code, Value::TRUE);
                 self.prim(code, "%bloblet-freeze!", 3)?;
                 self.op(code, "drop");
             }

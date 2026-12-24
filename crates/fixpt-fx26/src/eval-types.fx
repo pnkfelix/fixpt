@@ -110,7 +110,8 @@
   (o-sum symbol val)
   ;; The machines' own, which the scheduler's tasks can wait for.
   (o-icell (icell val @v))
-  (o-blob (arrayof val @v) (arrayof int @v))
+  ;; Its one element whether the bloblet is frozen, whole (`bloblet-freeze`).
+  (o-blob (arrayof val @v) (arrayof int @v) (arrayof bool @v))
   ;; A blobref (`TODO.md` §77): its owner, a bloblet, and a byte of its
   ;; suffix.
   (o-bref val int)

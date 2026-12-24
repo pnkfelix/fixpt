@@ -561,7 +561,7 @@
                        (c-prim c "%bloblet-set!" 3) (c-unit-after c)))
                (("bloblet-freeze")
                 (begin (c-exps args e depth c) (c-op c routine-dup)
-                       (c-lit c (wcell-bool #t)) (c-lit c (wcell-bool #f))
+                       (c-lit c (wcell-bool #t)) (c-lit c (wcell-bool #t))
                        (c-prim c "%bloblet-freeze!" 3) (c-op c routine-drop)))
                (("bloblet-byte") (c-prim c "%bloblet-byte" (c-exps args e depth c)))
                (("bloblet-set-byte!")

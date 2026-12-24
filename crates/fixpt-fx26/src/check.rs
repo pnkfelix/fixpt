@@ -6749,12 +6749,18 @@ impl Checker {
                 eff.0.insert(Atom::Write(region));
                 self.arena.ty(Ty::Bloblet { fields: fields.clone(), frozen: true, region })
             }
+            // A frozen bloblet is frozen whole, its bytes with its fields.
             BlobletOp::Byte => {
                 eff = eff.union(&self.check(rest[0], int)?);
-                eff.0.insert(Atom::Read(region));
+                if !frozen {
+                    eff.0.insert(Atom::Read(region));
+                }
                 int
             }
             BlobletOp::SetByte => {
+                if frozen {
+                    return Err(FxError::at(span, format!("a {} cannot be changed: its bytes are frozen", self.show_ty(bt))));
+                }
                 eff = eff.union(&self.check(rest[0], int)?);
                 eff = eff.union(&self.check(rest[1], int)?);
                 eff.0.insert(Atom::Write(region));

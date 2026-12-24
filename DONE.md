@@ -4773,3 +4773,13 @@ Each user-derived name is now written `%:` before it, escaped as the
 writer escapes a symbol, in both front ends; a group's parameter `%gN`
 avoids parts' names. CLAUDE_CHOICES.md 299; `names-user-apart.fx`,
 `names_with_slashes_are_names`.
+
+## 2026-12-23: a bloblet frozen whole (§367, phase 1; kayak's request)
+
+`bloblet-freeze` freezes a bloblet's bytes with its fields
+(`(%bloblet-freeze! b #t #t)`) in all three compilers; `bloblet-byte` of a
+frozen bloblet pure, `bloblet-set-byte!` of one refused, in both checkers;
+the FX-26 evaluator freezes too, refusing writes through names from before
+the freeze in the machines' words (it froze nothing before). `docs/fx26.md`,
+"Bloblets". CLAUDE_CHOICES.md 300; bloblet/frozen-bytes*,
+bloblet-errors/frozen-*-old-name, the evaluator test over bloblet-errors.

@@ -217,7 +217,7 @@
 
 (define ev-array? (->* (val) bool)
   (lambda (v)
-    (typecase v (bloblet a #t) (sum o (tagcase o (o-blob (fs bs) #t) (else y #f))) (else #f))))
+    (typecase v (bloblet a #t) (sum o (tagcase o (o-blob (fs bs fz) #t) (else y #f))) (else #f))))
 
 (define ev-sum? (->* (val) bool)
   (lambda (v) (typecase v (sum o (tagcase o (o-sum (t x) #t) (else y #f))) (else #f))))

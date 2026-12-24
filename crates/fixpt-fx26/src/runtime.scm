@@ -23,7 +23,8 @@
 ;;; FX-26 result differs from Scheme's.
 (define (%fx26-bloblet-set! b k v) (%bloblet-set! b k v) %fx26-unit)
 (define (%fx26-bloblet-set-byte! b i n) (%bloblet-set-byte! b i n) %fx26-unit)
-(define (%fx26-bloblet-freeze b) (%bloblet-freeze! b #t #f) b)
+;;; Freezing a bloblet freezes it whole, its fields and its bytes.
+(define (%fx26-bloblet-freeze b) (%bloblet-freeze! b #t #t) b)
 
 
 ;;; ---- products and sums ----

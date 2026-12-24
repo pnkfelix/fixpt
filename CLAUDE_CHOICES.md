@@ -2127,3 +2127,24 @@ Decided without asking:
     finds a group's parameter by its place, the last ones, as they are
     made, not by recomputing `%gN`. A renamed own binder avoids names from
     outside too. names-user-apart; names_with_slashes_are_names extended.
+
+300. **A bloblet frozen whole, as phase 1 of kayak's request** (the user's
+    "Phase 1 first", 2026-12-23, `TODO.md` §367). `bloblet-freeze` lowers
+    to `(%bloblet-freeze! b #t #t)` in all three compilers (`runtime.scm`,
+    `cellular.rs`, `compile-exps.fx`); `bloblet-byte` of a frozen bloblet is
+    pure and `bloblet-set-byte!` of one refused, in both checkers, in words
+    beside the fields' own: "a … cannot be changed: its bytes are frozen"
+    (the fields' message kept as kayak's checker now gives it). The FX-26
+    evaluator did not freeze at all: its bloblet gains a frozen flag
+    (`o-blob`'s third part), set by `bloblet-freeze`, refusing
+    `bloblet-set!`, `bloblet-set-byte!`, `blobref-set!` and
+    `blobref-variant!` in the machines' words, so a write through a name
+    from before the freeze fails there too. The evaluator test now reads
+    `bloblet-errors` as well, which showed its message for a flat past the
+    suffix shorter than the machines'; it says the size and offset now.
+    `seal-code` unchanged. The cell verifier (`typed_cells.rs`) had no
+    rule for `%bloblet-freeze!`, no test program having run a freeze: it
+    gains one, the freeze whole (`#t #t`) and the copy under it the same
+    term, retyped frozen; a frozen bloblet's byte read pure there too, its
+    byte write refused. bloblet/frozen-bytes, frozen-bytes-refused;
+    bloblet-errors/frozen-{bytes,blobref,field}-old-name.
