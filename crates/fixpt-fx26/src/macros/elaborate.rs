@@ -71,6 +71,21 @@ enum Ty {
     Other(String),
 }
 
+/// A name the user wrote (a part's, a template's own binder's, one from
+/// outside the macro a template defines), as the witness binds it: `%:`
+/// before it, written as the writer writes a symbol (between bars where it
+/// would not read back bare). Apart from every name the witness makes and
+/// the library defines (`m-…`, `k-…`, `%g`, `%g0`, `q0`, `o0`, a world's),
+/// none of which begins `%:`; and one name the user's alone, so that no
+/// user's name captures one of them or is captured, whatever it is.
+fn user_var(name: &str) -> String {
+    fixpt_read::escape_symbol(&format!("%:{name}"))
+}
+
+fn user(name: &str) -> Term {
+    Term::Var(user_var(name))
+}
+
 /// A term: a parameter, a quoted datum, or a constructor applied to its
 /// worlds and its arguments.
 #[derive(Clone)]
@@ -584,7 +599,7 @@ impl Elab<'_, '_> {
                     return Err(format!("`{name}`, a part not a description, where a description is wanted: not yet"));
                 }
                 self.label = None;
-                return Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![Term::Var(name)]));
+                return Ok(Term::App("m-free-desc".into(), vec![ws[0].clone()], vec![user(&name)]));
             }
             if let Some(t) = self.params.get(&name).cloned() {
                 // A use's binder of a macro at a use's head (step 2g): a
@@ -595,7 +610,7 @@ impl Elab<'_, '_> {
                     && worlds::is_mref(k)
                     && h[3..] == k[4..]
                 {
-                    let r = Term::App(format!("m-{h}-ref"), ws.clone(), vec![Term::Var(name.clone())]);
+                    let r = Term::App(format!("m-{h}-ref"), ws.clone(), vec![user(&name)]);
                     return match self.mref_weakened(r, &k[4..], &ws[1], &vs[0]) {
                         Some(t) => Ok(t),
                         None => Err(format!("`{name}`, a use's binder of a macro, used where its signature's rib does not have it: not yet")),
@@ -629,7 +644,7 @@ impl Elab<'_, '_> {
             // resolves it where the `define-syntax` is.
             if let Some(k) = self.outside.iter().position(|o| *o == name) {
                 return match want {
-                    Ty::Sort(h, ws) if h == "code" => Ok(Term::App("m-from-def".into(), vec![W::Rigid(format!("o{k}")), ws[0].clone()], vec![Term::Var(name)])),
+                    Ty::Sort(h, ws) if h == "code" => Ok(Term::App("m-from-def".into(), vec![W::Rigid(format!("o{k}")), ws[0].clone()], vec![user(&name)])),
                     _ => Err(format!("`{name}`, from outside the macro a template defines, where no expression is wanted: not yet")),
                 };
             }
@@ -869,7 +884,7 @@ impl Elab<'_, '_> {
             }
             let (from, binder) = match self.lifted.get(p) {
                 Some((f, t)) => (f.clone(), t.clone()),
-                None => (ws[0].clone(), Term::Var(p.clone())),
+                None => (ws[0].clone(), user(p)),
             };
             return Some(Step { binder, sort: h.clone(), from, to: ws[1].clone() });
         }
@@ -1121,7 +1136,7 @@ impl Elab<'_, '_> {
             if self.depth > 0 && !self.loop_names.iter().any(|n| n == name) {
                 self.loop_names.push(name.to_string());
             }
-            return Ok(Term::Var(name.into()));
+            return Ok(user(name));
         }
         // One in each repetition, each its own world: the repetition's of
         // the loop around it (`own_loop`), one binder in each, as yet.
@@ -1143,12 +1158,14 @@ impl Elab<'_, '_> {
         self.unify(&from, &ws[0]);
         self.unify(&W::Rigid(own.clone()), &ws[1]);
         // Bound again, shadowing: a parameter of its own, of a name no own
-        // binder's parameter has and no part's (a name may be `x/f1` itself).
-        let taken = |v: &str| self.own.iter().any(|o| o.var == v) || self.params.contains_key(v);
+        // binder's parameter has and no part's (a name may be `x/f1` itself),
+        // nor one from outside.
+        let taken = |v: &str| self.own.iter().any(|o| o.var == user_var(v)) || self.params.contains_key(v) || self.outside.iter().any(|o| o == v);
         let mut var = name.to_string();
         while taken(&var) {
             var = format!("{var}/{own}");
         }
+        let var = user_var(&var);
         self.own.push(Own { name: name.to_string(), var: var.clone(), from: from.clone(), world: own.clone(), mac: None, looped, sort: sort.to_string() });
         if looped && let Some(l) = self.loops_at.last_mut() {
             l.own = Some(self.own.len() - 1);
@@ -1334,13 +1351,13 @@ impl Elab<'_, '_> {
                 if !self.reaches(&ws[1], &vs[0]) && self.within_rib(name, &ws[1], &vs[0]) && self.not_yet.is_none() {
                     self.not_yet = Some(format!("`{name}`, a use's binder, referred to past another use's binder: not yet"));
                 }
-                let r = Term::App("m-ref".into(), ws.clone(), vec![Term::Var(name.into())]);
+                let r = Term::App("m-ref".into(), ws.clone(), vec![user(name)]);
                 self.weakened(r, &ws[1], &vs[0])
             }
             // A use's place binder referred to as a value (`letrena`'s):
             // code of the world after it, as a binder's.
             (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "pbinder" && k == "code") => {
-                let r = Term::App("m-pref".into(), ws.clone(), vec![Term::Var(name.into())]);
+                let r = Term::App("m-pref".into(), ws.clone(), vec![user(name)]);
                 self.weakened(r, &ws[1], &vs[0])
             }
             // A use's description or place binder referred to in a
@@ -1363,23 +1380,23 @@ impl Elab<'_, '_> {
                     _ => {}
                 }
                 self.unify(&ws[1], &vs[0]);
-                Term::App(c.into(), ws.clone(), vec![Term::Var(name.into())])
+                Term::App(c.into(), ws.clone(), vec![user(name)])
             }
             // An expression part, under the template's own binders.
-            (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "code" && k == "code") => self.weakened(Term::Var(name.into()), &ws[0], &vs[0]),
+            (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "code" && k == "code") => self.weakened(user(name), &ws[0], &vs[0]),
             // An identifier part, an expression (Herman's `id`).
             (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "ident" && k == "code") => {
-                let c = Term::App("m-ident-code".into(), ws.clone(), vec![Term::Var(name.into())]);
+                let c = Term::App("m-ident-code".into(), ws.clone(), vec![user(name)]);
                 self.weakened(c, &ws[0], &vs[0])
             }
             // An expression part where a `lambda` is wanted: Herman's, its
             // use's checked where it is.
             (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "code" && k == "lambda-code") => {
-                let c = self.weakened(Term::Var(name.into()), &ws[0], &vs[0]);
+                let c = self.weakened(user(name), &ws[0], &vs[0]);
                 Term::App("m-as-lambda".into(), vs.clone(), vec![c])
             }
             // A description part, placed whatever its scope.
-            (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "desc" && k == "desc") => self.desc_moved(Term::Var(name.into()), &ws[0], &vs[0]),
+            (Ty::Sort(h, ws), Ty::Sort(k, vs)) if (h == "desc" && k == "desc") => self.desc_moved(user(name), &ws[0], &vs[0]),
             // A family's value where one that includes it is wanted: coerced.
             (Ty::Fam(f, ws), Ty::Fam(g, vs)) if f != g && self.lib.subs.iter().any(|(a, b)| a == f && b == g) => {
                 let (ws, vs) = (ws.clone(), vs.clone());
@@ -1396,11 +1413,11 @@ impl Elab<'_, '_> {
                     && matches!(self.find(&vs[0]), W::Rigid(n) if self.own.iter().any(|o| o.world == n)) =>
             {
                 let (ws, vs) = (ws.clone(), vs.clone());
-                let Some(t) = self.binder_lifted(Term::Var(name.into()), h, &ws[0], &vs[0], &ws[1]) else {
+                let Some(t) = self.binder_lifted(user(name), h, &ws[0], &vs[0], &ws[1]) else {
                     if self.not_yet.is_none() {
                         self.not_yet = Some(format!("`{name}`, a use's binder, placed under the template's own binder not after its own start: not yet"));
                     }
-                    return Term::Var(name.into());
+                    return user(name);
                 };
                 self.unify(&ws[1], &vs[1]);
                 self.lifted.insert(name.to_string(), (vs[0].clone(), t.clone()));
@@ -1410,15 +1427,15 @@ impl Elab<'_, '_> {
             // binders: weakened by the family's map.
             (Ty::Fam(f, ws), Ty::Fam(g, vs)) if f == g && ws.len() == 1 && self.find(&ws[0]) != self.find(&vs[0]) => {
                 let (f, h, w) = (f.clone(), ws[0].clone(), vs[0].clone());
-                match self.fam_weakened(Term::Var(name.into()), &f, &h, &w) {
+                match self.fam_weakened(user(name), &f, &h, &w) {
                     Some(Ok(t)) => t,
                     Some(Err(why)) => {
                         if self.not_yet.is_none() {
                             self.not_yet = Some(format!("`{name}`, a part under the template's own binder: {why}"));
                         }
-                        Term::Var(name.into())
+                        user(name)
                     }
-                    None => Term::Var(name.into()),
+                    None => user(name),
                 }
             }
             // A family's value of data alone (literals, `()`, pairs of
@@ -1442,9 +1459,9 @@ impl Elab<'_, '_> {
                     self.not_yet = Some(format!("`{name}`, a part not code, under the template's own binder: not yet"));
                 }
                 self.unify_all(&ws, &vs);
-                Term::Var(name.into())
+                user(name)
             }
-            _ => Term::Var(name.into()),
+            _ => user(name),
         }
     }
 
@@ -1454,7 +1471,7 @@ impl Elab<'_, '_> {
         if !self.quoted.iter().any(|(y, _)| y == x) {
             self.quoted.push((x.to_string(), ws.len()));
         }
-        Term::App(format!("{x}-datum"), ws.to_vec(), vec![Term::Var(name.into())])
+        Term::App(format!("{x}-datum"), ws.to_vec(), vec![user(name)])
     }
 
     /// Whether syntax `s` has an ellipsis in it.
@@ -1981,7 +1998,7 @@ impl Elab<'_, '_> {
         for (p, pt) in parts.iter().zip(&params) {
             if let Some(v) = p.sym() {
                 let v = self.interner.name(v).to_string();
-                arm_params.push(v.clone());
+                arm_params.push(user_var(&v));
                 self.params.insert(v, pt.clone());
             } else if let (Some((x, dd)), Ty::Fam(..)) = (p.split(), pt)
                 && let Some((dots, tail)) = dd.split()
@@ -2620,7 +2637,10 @@ pub(crate) fn clause(lib: &Lib, is_macro: &dyn Fn(&str) -> bool, said: &Said, gr
     let all: Vec<String> = (0..outside.len()).map(|k| format!("o{k}")).chain(all).collect();
     let lib_params: Vec<String> = (0..outside.len()).map(|k| format!("(m-code o{k})")).chain(lib_params).collect();
     let ws = all.iter().map(|w| format!("({w} type)")).collect::<Vec<_>>().join(" ");
-    let names = outside.iter().cloned().chain(said.params.iter().map(|(n, _)| n.clone())).collect::<Vec<_>>().join(" ");
+    // A group's name the witness's own (`%gN`); a part's and one from
+    // outside the user's.
+    let grouped = |n: &str| said.groups.iter().any(|(g, _)| g == n);
+    let names = outside.iter().map(|n| user_var(n)).chain(said.params.iter().map(|(n, _)| if grouped(n) { n.clone() } else { user_var(n) })).collect::<Vec<_>>().join(" ");
     // Making an own binder's name is an effect.
     let effect = match (e.own.is_empty(), e.loops == 0) {
         (true, true) => "pure",

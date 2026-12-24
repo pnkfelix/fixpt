@@ -2109,3 +2109,21 @@ Decided without asking:
     could share its parameter with a renamed `x`. Messages show a member
     as `` `n`, its member i `` (shown, never read back).
     names-with-slashes, own-binder-renamed, names_with_slashes_are_names.
+
+299. **A user's name is the user's alone in the witness** (the user's
+    "Yes", 2026-12-23, to starting `TODO.md` §366 with its first finding).
+    The witness binds the names a clause's pattern and template give
+    (parts, own binders, names from outside a macro a template defines) in
+    one scope with the library's globals (`m-ref`, `k-…`) and the names it
+    makes (`%g`, `q0`, `%r0`): a part named `m-ref` captured the library's,
+    and Herman accepted what the one checker refused. Each such name is now
+    written `%:` before it, as the writer writes a symbol (`|%:a b|`), in
+    both front ends (`user_var`, `user-var`): no generated or library name
+    begins `%:`, and prefixing is injective, so none captures another
+    whatever the user wrote. Renaming at the witness alone, not in the
+    elaborator's maps, keeps messages in the user's words. A group's
+    parameter stays the witness's own, `%gN`, now with `_` after it till no
+    part has the name (a part may be named `%g0`); the FX-26 front end
+    finds a group's parameter by its place, the last ones, as they are
+    made, not by recomputing `%gN`. A renamed own binder avoids names from
+    outside too. names-user-apart; names_with_slashes_are_names extended.

@@ -4763,3 +4763,13 @@ Heist (`737ddc08c0`) 552 → 565 (its editor's `…-but` macros among them),
 no disagreement new;
 `programs/macros` as before (its procedural programs are in
 `programs/procedural`, which Kayak and Heist copy).
+
+## 2026-12-23: a user's name the user's alone in the witness (§366, 1)
+
+A pattern variable or a template's own binder named as a library global
+(`m-ref`) or a name the witness makes (`q0`, `%g`, a group's `%g0`) was
+captured in the witness, so the one checker refused what Herman accepted.
+Each user-derived name is now written `%:` before it, escaped as the
+writer escapes a symbol, in both front ends; a group's parameter `%gN`
+avoids parts' names. CLAUDE_CHOICES.md 299; `names-user-apart.fx`,
+`names_with_slashes_are_names`.

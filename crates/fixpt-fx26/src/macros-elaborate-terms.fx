@@ -104,6 +104,13 @@
 ;; A term: a parameter, a quoted datum, or a constructor applied to its worlds and arguments.
 ;; Or an own binder made: its name, the world it is from, and its own world, around what is in
 ;; its scope.
+;; A name the user wrote (a part's, a template's own binder's, one from outside the macro a
+;; template defines), as the witness binds it: `%:` before it, as the writer writes a symbol.
+;; Apart from every name the witness makes and the library defines, none of which begins `%:`,
+;; and one name the user's alone, whatever it is (`elaborate.rs`'s `user_var`).
+(define user-var (->* (string) string)
+  (lambda (n) (%written (string->symbol (string-append "%:" n)))))
+(define user (->* (string) term) (lambda (n) (t-var (user-var n))))
 (define-datatype term
   (t-var string) (t-quote string) (t-app string strs (listof term acyclic))
   (t-fresh string string string term)

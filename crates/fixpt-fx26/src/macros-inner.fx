@@ -28,8 +28,8 @@
 (import nodes-module earlier-saved earlier-begin! earlier-restore! syntax-sig-read)
 (import worlds-module clause-worlds ok? all-worlds w-params w-result w-families w-open w-loose
         w-why w-affine (type families pending said-params groups))
-(import terms-module t-var t-app t-fresh str-in? world-found var? unify! fresh! ty-of sort-ty?
-        type-worlds lib-ty el-loops-at el-looped (type ty term terms strs loop-at))
+(import terms-module t-var user user-var t-app t-fresh str-in? world-found var? unify! fresh!
+        ty-of sort-ty? type-worlds lib-ty el-loops-at el-looped (type ty term terms strs loop-at))
 (import templates-module mac-word? mref-word? kernel-entries lib-type words-of inner (type entry))
 (define own-module (with terms-module own-module))
 (import own-module macro-binders)
@@ -281,26 +281,20 @@
              (sub-pair? a b (cdr ps))))))
 (define sym-names (->* ((listof symbol acyclic)) strs)
   (lambda (ss) (if (null? ss) nil (cons (symbol->string (car ss)) (sym-names (cdr ss))))))
-;; Of the clause's parameters `ps`, those not groups `gs`'s; and the groups, from the `i`th, in
-;; scope.
+;; Of the clause's parameters `ps`, those not groups `gs`'s; and the groups in scope. A group's
+;; parameter is one of the last, one each, in order (`groups-params`), whatever its name.
 (define-type typed-params (listof (tupleof string ty) acyclic))
 (define ungrouped (->* (typed-params groups) typed-params)
+  (lambda (ps gs) (if (= (ps-count ps) (gs-count gs)) nil (cons (car ps) (ungrouped (cdr ps) gs)))))
+(define scoped (->* (typed-params groups) scopes)
   (lambda (ps gs)
-    (cond ((null? ps) nil)
-          ((group-named? (extract (car ps) 1) gs 0) (ungrouped (cdr ps) gs))
-          (else (cons (car ps) (ungrouped (cdr ps) gs))))))
-(define group-named? (->* (string groups int) bool)
-  (lambda (n gs i)
-    (and (not (null? gs))
-         (or (string=? n (string-append "%g" (int->string i))) (group-named? n (cdr gs) (+ i 1))))))
-(define scoped (->* ((listof (tupleof string ty) acyclic) groups int) scopes)
-  (lambda (ps gs i)
-    (if (null? gs)
-        nil
-        (let* ((n (string-append "%g" (int->string i))) (t (param-of n ps)) (g (car gs)))
-          (cons (tuple n (if (null? t) (tuple 3 "" nil) (car t)) (extract g 4)
-                       (sym-names (extract g 3)))
-                (scoped ps (cdr gs) (+ i 1)))))))
+    (cond ((null? gs) nil)
+          ((> (ps-count ps) (gs-count gs)) (scoped (cdr ps) gs))
+          (else (cons (tuple (extract (car ps) 1) (extract (car ps) 2) (extract (car gs) 4)
+                             (sym-names (extract (car gs) 3)))
+                      (scoped (cdr ps) (cdr gs)))))))
+(define ps-count (->* (typed-params) int) (lambda (ps) (if (null? ps) 0 (+ 1 (ps-count (cdr ps))))))
+(define gs-count (->* (groups) int) (lambda (gs) (if (null? gs) 0 (+ 1 (gs-count (cdr gs))))))
 (define desc-binds
   (list "poly" "dlambda" "mu" "dletrec" "moduleof" "select" "globals" "restrict" "load-moduleof"
         "load-input-moduleof" "requires" "ensures"))
@@ -338,12 +332,13 @@
   (lambda (gs k) (if (= k 0) (cdr gs) (cons (car gs) (scopes-but (cdr gs) (- k 1))))))
 ;;; ------------------------------------------------------------ own binders, by their scope
 
-;; Own binder `n`'s parameter, its own binder's world `own`: `n` but where an own binder's
-;; parameter or a part has its name, then `n/own`, again till none has (`own_binder`).
+;; Own binder `n`'s name, its own binder's world `own`: `n` but where an own binder's parameter,
+;; a part or one from outside has it, then `n/own`, again till none has (`own_binder`).
 (define own-var (->* (string string) string)
   (lambda (n own) (if (var-taken? n) (own-var (string-append n "/" own) own) n)))
 (define var-taken? (->* (string) bool)
-  (lambda (v) (or (own-var-in? v (get el-own)) (param-named? v (get el-params)))))
+  (lambda (v) (or (own-var-in? (user-var v) (get el-own)) (param-named? v (get el-params))
+                  (str-in? v (get el-outside)))))
 (define own-var-in? (->* (string owns) bool)
   (lambda (v os)
     (and (not (null? os)) (or (string=? v (extract (car os) 2)) (own-var-in? v (cdr os))))))
@@ -443,7 +438,7 @@
                    (= (length ws) 2) (string=? (world-found (car (cdr ws))) n))
               (let ((l (lifted-of p (get el-lifted))))
                 (list (if (null? l)
-                          (tuple (t-var p) (extract t 2) (car ws) (car (cdr ws)))
+                          (tuple (user p) (extract t 2) (car ws) (car (cdr ws)))
                           (tuple (extract (car l) 3) (extract t 2) (extract (car l) 2)
                                  (car (cdr ws))))))
               (made-in n (cdr ps)))))))
@@ -688,7 +683,7 @@
 (define mac-param-ref (->* (string ty ty) term)
   (lambda (n t want)
     (let* ((h (extract t 2)) (ws (extract t 3)) (k (substring h 3 (string-length h)))
-           (r (mref-weakened (t-app (string-append "m-" h "-ref") ws (list (t-var n))) k
+           (r (mref-weakened (t-app (string-append "m-" h "-ref") ws (list (user n))) k
                              (car (cdr ws)) (car (extract want 3)))))
       (if (null? r)
           (no! (string-append "`" n "`, a use's binder of a macro, used where its signature's rib "
@@ -818,7 +813,7 @@
                                            ": not yet"))
             #u)
         (unify! (car (cdr (extract t 3))) (car (extract want 3)))
-        (t-app (if (sort-ty? t "dbinder") "m-dref" "m-pdref") (extract t 3) (list (t-var n)))))))
+        (t-app (if (sort-ty? t "dbinder") "m-dref" "m-pdref") (extract t 3) (list (user n)))))))
 ;; Whether world `w` is one a loop makes (`elaborate.rs`'s `loop_world`).
 (define loop-world? (->* (string) bool)
   (lambda (w)

@@ -30,15 +30,16 @@
 (import own-module own-library own-saved own-restored! uses-not use-aliases macro-binders mac-typed)
 (import templates-module mac-word? mref-word?)
 (define kernel-worlds (with templates-module kernel-worlds))
-(import lib-module use-under-own? own-world? own-pre-unified! binder-part-of use-no! scope-replaced
-        own-mac-ref desc-moved own-ref own-dref param all-maps maps-text fam-weakened weaken-maps
-        el-weakens candidates ctor members-ending recursive? arm-types firsts seconds rest-unified!
-        found-each ends-at fits first-why families-why last-ty fresh-each instanced-each use-why
-        of-sort instanced instance loop-no! names-unrepeated loop-named all-same? refs-var?
-        loop-at-named? loop-at-armed loop-at-owned hole-fit binder-part positions-of ends-where
-        nth-world ends-of first-with end-known? each-unified! at-each ended-each holes-unified!
-        refs-family own-loops-made terms-count take-apart dotted-tail? only-desc-parts? named-in?
-        label-desc ident-written use-said el-quoted maps-beside (type pairs taken))
+(import lib-module witness-names use-under-own? own-world? own-pre-unified! binder-part-of use-no!
+        scope-replaced own-mac-ref desc-moved own-ref own-dref param all-maps maps-text fam-weakened
+        weaken-maps el-weakens candidates ctor members-ending recursive? arm-types firsts seconds
+        rest-unified! found-each ends-at fits first-why families-why last-ty fresh-each
+        instanced-each use-why of-sort instanced instance loop-no! names-unrepeated loop-named
+        all-same? refs-var? loop-at-named? loop-at-armed loop-at-owned hole-fit binder-part
+        positions-of ends-where nth-world ends-of first-with end-known? each-unified! at-each
+        ended-each holes-unified! refs-family own-loops-made terms-count take-apart dotted-tail?
+        only-desc-parts? named-in? label-desc ident-written use-said el-quoted maps-beside
+        (type pairs taken))
 ;; What the front end's entry `elaborator-said` gives (`conductor.fx`): of `text` "library", the
 ;; library and each constructor it cannot write yet; "refused", the clauses of each definition
 ;; Herman's checker refused, elaborated, as `each-said!` says them, for shadow mode (`syn.rs`'s
@@ -50,15 +51,15 @@
           (else (let ((ps (get w-refused))) (begin (set w-refused nil) (library-ready!)
                                                    (clauses-said ps)))))))
 (import terms-module fresh! var? world-found unify! unify-all! type-world ty-of sort-ty? lib-ty
-        type-worlds t-var t-quote t-app t-fresh t-loop t-case t-cast t-moved settled! el-binds
-        el-count el-open rendered str-in? el-result-lib el-eff bound-to t-own-loop t-use-loop
-        el-loops-at el-loop-names el-looped el-pending (type ty term terms strs loop-at))
+        type-worlds t-var user user-var t-quote t-app t-fresh t-loop t-case t-cast t-moved settled!
+        el-binds el-count el-open rendered str-in? el-result-lib el-eff bound-to t-own-loop
+        t-use-loop el-loops-at el-loop-names el-looped el-pending (type ty term terms strs loop-at))
 (import inner-module inner-collect! inner-at el-params el-name el-why el-own-names el-own el-finding
         el-own-dnames
         el-not-yet el-ok? el-groups el-loops el-depth el-clause el-outside el-defined el-todo
         el-in-sum el-label no! param-of head-name listish? has-dots? names-in group-var?
         mentions-param? str-index outside-worlds outside-types template-name? names-clashing
-        said-named? outside-of sub-pair? sym-names ungrouped group-named? scoped desc-binds
+        said-named? outside-of sub-pair? sym-names ungrouped scoped desc-binds
         descs-key item-names label-part? length length-onto any-of? ones-of others-of scope-at
         scopes-but el-lifted el-rib-of own-var own-count own-at-world scope-of evidence
         reaches? within-rib? weakened mref-weakened binder-lifted inner-found past-use? mac-head?
@@ -169,7 +170,7 @@
                 (if (and looped (not (str-in? n (get el-loop-names))))
                     (set el-loop-names (append (get el-loop-names) (list n)))
                     #u)
-                (t-var n)))
+                (user n)))
         ;; One in each repetition, each its own world: the repetition's of the loop around it
         ;; (`own-loop`), one binder in each, as yet.
         ((and looped (not (and (not (null? ls)) (extract (car ls) 7)
@@ -186,7 +187,7 @@
           (let* ((from (fresh!)) (own (string-append "f" (int->string (own-count (get el-own)))))
                  ;; Bound again, shadowing: a parameter of its own, of a name no own binder's
                  ;; parameter has and no part's (a name may be `x/f1` itself).
-                 (var (own-var n own)))
+                 (var (user-var (own-var n own))))
             (begin
               (unify! from (car ws))
               (unify! own (car (cdr ws)))
@@ -281,7 +282,7 @@
     (if (sort-ty? want "code")
         (t-app "m-from-def" (list (string-append "o" (int->string (str-index n (get el-outside) 0)))
                                   (car (extract want 3)))
-               (list (t-var n)))
+               (list (user n)))
         (no! (string-append "`" n "`, from outside the macro a template defines, where no "
                             "expression is wanted: not yet")))))
 ;; `(define-syntax n [σ] transformer)`, `s`, a definition from `ws`' first world to its second
@@ -955,7 +956,7 @@
         (let* ((params (clause-params (mac-typed ps (macro-binders (extract p 10) (extract p 11)))
                                       fs (extract p 8)))
                (u (set el-params (ungrouped params (extract p 9))))
-               (u (set el-groups (scoped params (extract p 9) 0)))
+               (u (set el-groups (scoped params (extract p 9))))
                (r0 (ty-of (extract p 5) fs))
                (result (if (and (extract p 7) (sort-ty? r0 "form"))
                            (tuple 0 "form" (list (car (extract r0 3)) (fresh!)))
@@ -993,5 +994,7 @@
                                      (else "(maxeff gensym spin)"))
                                " ("
                                (spaced libs) ") " rlib "))\n  (plambda (" ws ") (lambda ("
-                               (spaced (append (get el-outside) (names-of params))) ") " body
+                               (spaced (witness-names (get el-outside) params
+                                                      (ungrouped params (extract p 9))))
+                               ") " body
                                ")))\n"))))))))

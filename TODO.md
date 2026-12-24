@@ -12538,15 +12538,8 @@ general fix is that internal names live where source cannot reach (names
 the reader cannot produce, or a flag or field on the item, not a prefix),
 and outcomes travel as values, not as message prefixes.
 
-Confirmed by running:
+Confirmed by running (the first, the witness's names, done; `DONE.md`):
 
-1. **The witness's names and the user's share a scope.** A pattern
-   variable or a template's own binder named `m-ref` shadows the library's
-   `m-ref` in the witness; shadow mode says Herman's checker accepts, the
-   one checker refuses. `own-var` (aab62335) avoids other own binders and
-   parts, not library names or temporaries (`%g`, `q0`, …). Must be fixed
-   before the flip (§364 item 8): every user-derived name in the witness
-   renamed into a namespace the generator never uses, both front ends.
 2. **`(define %syscall-available:frobnicate #t)`** makes
    `(syscall-available? frobnicate)` answer `#t` (`syscall.rs:128`).
 3. **A user definition named `%shared:fx26:prelude.fx~1`** makes the two

@@ -381,7 +381,12 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
     // in scope of a part, a world of its own after it).
     let mut shown = Vec::new();
     for (i, g) in groups.iter().enumerate() {
-        let name = format!("%g{i}");
+        // `%gN`, and `_` after it till no part has the name: a pattern's
+        // variable may be named `%g0`.
+        let mut name = format!("%g{i}");
+        while params.iter().any(|(p, _)| *p == name) {
+            name.push('_');
+        }
         let here = ws.of(&g.env, interner)?;
         let (text, canon) = super::graph::key(&g.core, interner)?;
         let k = match families.iter().position(|f| f.0 == text) {

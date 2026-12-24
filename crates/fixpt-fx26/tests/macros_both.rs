@@ -641,8 +641,11 @@ fn an_inner_macros_inferred_signature_elaborated_checks() {
 /// choice's member's: the library keeps a member's place apart from its
 /// name (`worlds::Place`), its constructors `u0-pick` and `u1-pick` beside
 /// `u-pick/1`; and an own binder bound again is renamed to a parameter no
-/// other has (`x/f2/f2`, where `x/f2` is a binder's own name). Each
-/// witness checks with both checkers.
+/// other has (`x/f2/f2`, where `x/f2` is a binder's own name). A name the
+/// user writes is the user's alone in the witness, `%:` before it, as the
+/// writer writes it (`|%:a b|`): a part named `m-ref`, an own binder named
+/// `%g`, a part named `%g0` beside a group (`%g0_`, then). Each witness
+/// checks with both checkers.
 #[test]
 fn names_with_slashes_are_names() {
     use fixpt_runtime::syscall::worlds_collect;
@@ -658,7 +661,7 @@ fn names_with_slashes_are_names() {
         let at = format!("elaborated: `{m}`: ");
         said.into_iter().find_map(|x| x.strip_prefix(at.as_str()).map(str::to_string)).expect("said")
     };
-    for (file, m, wanted) in [("names-with-slashes.fx", "all-three", &["(proj u0-pick ", "(proj u1-pick ", "(proj u-pick/1 "][..]), ("own-binder-renamed.fx", "nest", &["(lambda ((x/f2/f2 ", "x/f2/f2 ((proj m-ref f0 f1) ((proj m-own-binder f0 f1) x/f2))"][..])] {
+    for (file, m, wanted) in [("names-with-slashes.fx", "all-three", &["(proj u0-pick ", "(proj u1-pick ", "(proj u-pick/1 "][..]), ("own-binder-renamed.fx", "nest", &["(lambda ((%:x/f2/f2 ", "%:x/f2/f2 ((proj m-ref f0 f1) ((proj m-own-binder f0 f1) %:x/f2))"][..]), ("names-user-apart.fx", "twice", &["(lambda (%:m-ref) "][..]), ("names-user-apart.fx", "twice-own", &["%:q0", "(%:%g ", "(%:m-ref "][..]), ("names-user-apart.fx", "plus-all", &["%:%g0 %g0_)"][..]), ("names-user-apart.fx", "spaced", &["|%:a b|"][..])] {
         let w = elaborated(&mut s, file, m);
         for x in wanted {
             assert!(w.contains(x), "{file}: no `{x}`:\n{w}");
@@ -737,7 +740,7 @@ fn a_macro_a_template_defines_elaborated_checks_and_runs() {
     });
     let said = worlds_collect(true);
     let good = said.into_iter().find_map(|x| x.strip_prefix("elaborated: `def-adder`: ").map(str::to_string)).expect("said");
-    assert!(good.contains("(define* m-clause-0-0 ") && good.contains("((proj m-from-def o0 w0) k)") && good.contains("(proj m-mac0-define w0 w1)"), "{good}");
+    assert!(good.contains("(define* m-clause-0-0 ") && good.contains("((proj m-from-def o0 w0) %:k)") && good.contains("(proj m-mac0-define w0 w1)"), "{good}");
     let program = format!("{lib}{good}");
     match compare::both_checkers(&mut s, &program) {
         Ok((Ok(_), Ok(_))) => {}

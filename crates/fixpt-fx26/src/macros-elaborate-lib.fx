@@ -25,6 +25,7 @@
 (import templates-module kernel-entries fam-name words-of inner placed-name place<? lib-subs
         mac-word? kernel-families (type entry))
 (import terms-module world-found unify! ty-of bound-to fresh! sort-ty? str-in? t-var t-app t-quote
+        user user-var
         t-own-loop t-use-loop t-moved unify-all! var? el-loop-names el-loops-at el-pending
         (type ty strs term terms loop-at))
 (import inner-module last-param not-in params-why no! last-syn el-groups el-params el-ok? names-in
@@ -270,7 +271,7 @@
       ((syn-symbol? (car parts))
        (let ((v (symbol->string (syn-symbol (car parts)))))
          (begin (set el-params (cons (tuple v (car ts)) (get el-params)))
-                (arm-bound (cdr parts) (cdr ts) g n (append ps (list v))))))
+                (arm-bound (cdr parts) (cdr ts) g n (append ps (list (user-var v)))))))
       ((and (= (extract (car ts) 1) 1) (dotted-tail? (car parts))
             (syn-nil? (car (cdr (split (car (cdr (split (car parts)))))))))
        (let* ((x (car (split (car parts))))
@@ -544,26 +545,26 @@
                (set el-not-yet (string-append "`" n "`, a use's binder, referred to past another "
                                               "use's binder: not yet"))
                #u)
-           (weakened (t-app "m-ref" ws (list (t-var n))) (car (cdr ws)) (car vs))))
+           (weakened (t-app "m-ref" ws (list (user n))) (car (cdr ws)) (car vs))))
         ;; A use's place binder referred to as a value (`letrena`'s): code of the world after it.
         ((and (sort-ty? t "pbinder") (sort-ty? want "code"))
-         (weakened (t-app "m-pref" ws (list (t-var n))) (car (cdr ws)) (car vs)))
+         (weakened (t-app "m-pref" ws (list (user n))) (car (cdr ws)) (car vs)))
         ;; A use's description or place binder referred to in a description: one of the world
         ;; just after it, and not moved, so that one outside its scope, or past another binder
         ;; (Herman's K), is refused.
         ((and (or (sort-ty? t "dbinder") (sort-ty? t "pbinder")) (sort-ty? want "desc"))
          (dref n t want))
         ;; An expression part, under the template's own binders.
-        ((and (sort-ty? t "code") (sort-ty? want "code")) (weakened (t-var n) (car ws) (car vs)))
+        ((and (sort-ty? t "code") (sort-ty? want "code")) (weakened (user n) (car ws) (car vs)))
         ;; An identifier part, an expression (Herman's `id`).
         ((and (sort-ty? t "ident") (sort-ty? want "code"))
-         (weakened (t-app "m-ident-code" ws (list (t-var n))) (car ws) (car vs)))
+         (weakened (t-app "m-ident-code" ws (list (user n))) (car ws) (car vs)))
         ;; An expression part where a `lambda` is wanted.
         ((and (sort-ty? t "code") (sort-ty? want "lambda-code"))
-         (let ((c (weakened (t-var n) (car ws) (car vs))))
+         (let ((c (weakened (user n) (car ws) (car vs))))
            (t-app "m-as-lambda" vs (list c))))
         ;; A description part, placed whatever its scope.
-        ((and (sort-ty? t "desc") (sort-ty? want "desc")) (desc-moved (t-var n) (car ws) (car vs)))
+        ((and (sort-ty? t "desc") (sort-ty? want "desc")) (desc-moved (user n) (car ws) (car vs)))
         ;; A family's value where one that includes it is wanted: coerced.
         ((and (= (extract t 1) 1) (= (extract want 1) 1)
               (not (string=? (extract t 2) (extract want 2)))
@@ -580,14 +581,14 @@
         ;; A family's value of one world under the template's own binders: weakened by its map.
         ((and (= (extract t 1) 1) (= (extract want 1) 1) (string=? (extract t 2) (extract want 2))
               (= (length ws) 1) (not (string=? (world-found (car ws)) (world-found (car vs)))))
-         (let ((r (fam-weakened (t-var n) (extract t 2) (car ws) (car vs))))
+         (let ((r (fam-weakened (user n) (extract t 2) (car ws) (car vs))))
            (cond ((not (string=? (extract r 1) ""))
                   (begin (if (string=? (get el-not-yet) "")
                              (set el-not-yet (string-append "`" n "`, a part under the template's "
                                                             "own binder: " (extract r 1)))
                              #u)
-                         (t-var n)))
-                 ((null? (extract r 2)) (t-var n))
+                         (user n)))
+                 ((null? (extract r 2)) (user n))
                  (else (car (extract r 2))))))
         ;; A family's value of data alone (literals, `()`, pairs of them) where a datum is wanted:
         ;; its datum, by its map, as a literal part is one.
@@ -607,8 +608,8 @@
                (set el-not-yet (string-append "`" n "`, a part not code, under the template's own "
                                               "binder: not yet"))
                #u)
-           (unify-all! ws vs) (t-var n)))
-        (else (t-var n))))))
+           (unify-all! ws vs) (user n)))
+        (else (user n))))))
 ;; The families of data alone whose values are placed where a datum is wanted, each made its datum
 ;; by its map (`elaborate.rs`'s `quoted`): the library's name, and how many worlds it takes, in the
 ;; order met.
@@ -619,7 +620,7 @@
       (if (quoted-in? x (get el-quoted))
           #u
           (set el-quoted (append (get el-quoted) (list (tuple x (length ws))))))
-      (t-app (string-append x "-datum") ws (list (t-var n))))))
+      (t-app (string-append x "-datum") ws (list (user n))))))
 (define quoted-in? (->* (string (listof (tupleof string int) acyclic)) bool)
   (lambda (x qs)
     (and (not (null? qs)) (or (string=? x (extract (car qs) 1)) (quoted-in? x (cdr qs))))))
@@ -668,7 +669,7 @@
 ;; A use's binder `n` of sort `h`, of worlds `ws`, placed past the template's own binders, at `vs`.
 (define lifted (->* (string string strs strs) term)
   (lambda (n h ws vs)
-    (let ((t (binder-lifted (t-var n) h (car ws) (car vs) (car (cdr ws)))))
+    (let ((t (binder-lifted (user n) h (car ws) (car vs) (car (cdr ws)))))
       (if (null? t)
           (begin
             (if (string=? (get el-not-yet) "")
@@ -676,7 +677,7 @@
                                                "template's own binder not after its own start: "
                                                "not yet"))
                 #u)
-            (t-var n))
+            (user n))
           (begin (unify! (car (cdr ws)) (car (cdr vs)))
                  (set el-lifted (cons (tuple n (car vs) (car t)) (get el-lifted)))
                  (car t))))))
@@ -872,13 +873,22 @@
 (define scope-replaced (->* (scopes int scope) scopes)
   (lambda (gs k g)
     (if (= k 0) (cons g (cdr gs)) (cons (car gs) (scope-replaced (cdr gs) (- k 1) g)))))
+;; The witness's parameters: each name from outside `os`, then each of the clause's `ps`; each the
+;; user's (`user-var`) but a group's, the witness's own (`%gN`), those of `ps` past its parts `us`.
+(define witness-names (->* (strs (listof (tupleof string ty) acyclic)
+                                 (listof (tupleof string ty) acyclic)) strs)
+  (lambda (os ps us)
+    (cond ((not (null? os)) (cons (user-var (car os)) (witness-names (cdr os) ps us)))
+          ((null? ps) nil)
+          ((null? us) (cons (extract (car ps) 1) (witness-names os (cdr ps) us)))
+          (else (cons (user-var (extract (car ps) 1)) (witness-names os (cdr ps) (cdr us)))))))
 ;; A label part, where a description is wanted: where a `sumof`'s or `productof`'s item has it,
 ;; written as it is.
 (define label-desc (->* (string ty) term)
   (lambda (n want)
     (if (and (not (null? (get el-label))) (string=? n (car (get el-label))))
         (begin (set el-label nil)
-               (t-app "m-free-desc" (list (car (extract want 3))) (list (t-var n))))
+               (t-app "m-free-desc" (list (car (extract want 3))) (list (user n))))
         (no! (string-append "`" n "`, a part not a description, where a description is wanted: "
                             "not yet")))))
 ;; A name the template does not bind, `s`, where an identifier of world `w` is wanted: one of any

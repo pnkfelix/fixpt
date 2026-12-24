@@ -342,12 +342,20 @@
 ;; Groups `gs`, from the `i`th: their parameters, each its family at the world it is in; and, if it
 ;; exports, the worlds its binders take that one to, one after another (or, none in scope of a
 ;; part, a world of its own after it).
-(define groups-params (->* (groups int) said-params)
-  (lambda (gs i)
+(define groups-params (->* (groups int said-params) said-params)
+  (lambda (gs i ps)
     (if (or (null? gs) (not (ok?)))
         nil
-        (let* ((name (string-append "%g" (int->string i))) (t (group-type (car gs) name)))
-          (if (ok?) (cons (tuple name t) (groups-params (cdr gs) (+ i 1))) nil)))))
+        (let* ((name (group-key (string-append "%g" (int->string i)) ps))
+               (t (group-type (car gs) name)))
+          (if (ok?) (cons (tuple name t) (groups-params (cdr gs) (+ i 1) ps)) nil)))))
+;; `%gN`, and `_` after it till no part of `ps` has the name: a pattern's variable may be named
+;; `%g0` (`worlds.rs`).
+(define group-key (->* (string said-params) string)
+  (lambda (n ps) (if (part-named? n ps) (group-key (string-append n "_") ps) n)))
+(define part-named? (->* (string said-params) bool)
+  (lambda (n ps)
+    (and (not (null? ps)) (or (string=? n (extract (car ps) 1)) (part-named? n (cdr ps))))))
 (define group-type (->* (group string) string)
   (lambda (g name)
     (let* ((here (world-of (extract g 2))) (core (extract g 1))
@@ -404,13 +412,13 @@
     (cond ((null? es) -1)
           ((= (extract (car es) 1) at) (extract (car es) 2))
           (else (edge-from at (cdr es))))))
-;; Groups `gs` as reported, from the `i`th: ` %gN = pattern ...`.
-(define groups-said (->* (groups int) string)
-  (lambda (gs i)
+;; Groups `gs` as reported, from the `i`th, beside parts `ps`: ` %gN = pattern ...`.
+(define groups-said (->* (groups int said-params) string)
+  (lambda (gs i ps)
     (if (null? gs)
         ""
-        (string-append " %g" (int->string i) " = " (show-syn (extract (car gs) 4)) " ..."
-                       (groups-said (cdr gs) (+ i 1))))))
+        (string-append " " (group-key (string-append "%g" (int->string i)) ps) " = "
+                       (show-syn (extract (car gs) 4)) " ..." (groups-said (cdr gs) (+ i 1) ps)))))
 ;; What a use of a macro of definitions (`defn` 1) defines, `declared` (`pattern-vars`'s, a list
 ;; of one if its signature says), its binders; or, where the pattern is one part, `root`, whose
 ;; shape exports (a `begin`'s definitions), that part.
@@ -473,8 +481,8 @@
                (after (steps! start exported))
                (u (set w-places (places-of ps gs declared)))
                (ws (if (ok?) (worlds-of ps) nil))
-               (params (if (ok?) (params-of ps ws) nil))
-               (params (if (ok?) (append params (groups-params gs 0)) nil))
+               (parts (if (ok?) (params-of ps ws) nil))
+               (params (if (ok?) (append parts (groups-params gs 0 parts)) nil))
                (result (cond ((= defn 1) (string-append "(form w0 " (world-name after) ")"))
                              ((= defn 2) "(desc w0)")
                              ((= defn 3) "(shape0 w0)")
@@ -487,7 +495,7 @@
                 (set w-open (and (= defn 1) (= after 0)))
                 (string-append "(poly (" (spaced (worlds-said (all-worlds))) ") (subr pure ("
                                (spaced (params-said params)) ") " result "))"
-                               (shapes-said (get w-families) 0) (groups-said gs 0)))
+                               (shapes-said (get w-families) 0) (groups-said gs 0 parts)))
               (string-append "not translated: " (get w-why))))))))
 (define worlds-said (->* (strings) strings)
   (lambda (ws)
