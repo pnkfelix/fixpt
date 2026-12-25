@@ -25,10 +25,11 @@
 (define-effect checks (select check-types-types checks))
 (define-effect b-stages (maxeff parses checks compiles (comefrom @p) (comefrom @z) (comefrom @y)))
 
-;; Every form of `text`, as the reader reads it, or none if it cannot.
+;; Every form of `text`, as the reader reads it, or none if it cannot: the
+;; front end's own, which it compiles (`TODO.md` §366).
 (define b-read (->* (string) (listof syns acyclic))
   (lambda (text)
-    (let ((st (b-feed (eager-start-fx26) text 0)))
+    (let ((st (b-feed (eager-start-fx26-own) text 0)))
       (if (string=? (symbol->string (eager-status st)) "complete")
           (cons (eager-state-syntax st) nil)
           nil))))

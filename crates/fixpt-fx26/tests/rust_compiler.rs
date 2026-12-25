@@ -184,6 +184,7 @@ fn the_rust_compilers_words_run_as_lowered() {
 #[test]
 #[cfg_attr(not(optimized), ignore = "seconds in release: run with --release")]
 fn the_bootstrap_program_compiles_the_same() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     let mut s = common::front_end_session();
     let text = fixpt_fx26::bootstrap_program();
     assert_eq!(compare(&mut s, &text), Some(Ok(())));

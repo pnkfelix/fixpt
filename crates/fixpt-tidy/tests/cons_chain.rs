@@ -28,7 +28,7 @@ fn report() {
                 if fixpt_tidy::ignored(&text) {
                     continue;
                 }
-                if let Ok(found) = cons_chains(&text, SyntaxProfile::FX26)
+                if let Ok(found) = cons_chains(&text, SyntaxProfile::FX26_TRUSTED)
                     && !found.is_empty()
                 {
                     rows.push(format!("{:4} {}", found.len(), p.strip_prefix(root).unwrap().display()));
@@ -50,7 +50,7 @@ fn the_front_end_has_none() {
     let mut report = Vec::new();
     for p in paths {
         let text = std::fs::read_to_string(&p).unwrap();
-        for f in cons_chains(&text, SyntaxProfile::FX26).unwrap_or_else(|e| panic!("{}: {e}", p.display())) {
+        for f in cons_chains(&text, SyntaxProfile::FX26_TRUSTED).unwrap_or_else(|e| panic!("{}: {e}", p.display())) {
             report.push(format!("{}:{}:{}: {} pairs, where `list` would do", p.display(), f.line, f.col, f.elements));
         }
     }

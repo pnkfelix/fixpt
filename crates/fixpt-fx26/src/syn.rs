@@ -663,7 +663,8 @@ fn checked_by_fx26(scheme: &mut Front, standard: Handle, file: FileId, text: &st
 /// reader, as `(name type)` for each binding: what `check-program` takes.
 pub fn read_standard(scheme: &mut Front) -> R<Handle> {
     let text = crate::standard::standard_text();
-    read_to_syns(scheme, FileId(0), &text)
+    // The front end's own text: its names with `§` too (`TODO.md` §366).
+    crate::heap_syn::own_texts(|| read_to_syns(scheme, FileId(0), &text))
 }
 
 /// What the FX-26 reader reads from `text`: a list of `syn`s, as a handle
@@ -674,6 +675,36 @@ pub fn read_to_syns(scheme: &mut Front, file: FileId, text: &str) -> R<Handle> {
 
 /// [`read_to_syns`], its positions counted from `at`: a loaded file's
 /// base, so that the parser takes its syntax as read, not moved there.
+thread_local! {
+    /// What the front end written in FX-26 was last told of its texts
+    /// ([`told_own`]).
+    static TOLD_OWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `f`, the front end written in FX-26 told whether what it reads in it is
+/// its own text (`own-reading!`; [`crate::heap_syn::own_texts`], `TODO.md`
+/// §366): a program's text, and what it loads, read as a program's. Told
+/// back what it was after, so that a read of the front end's own nested in
+/// a program's (a transformer's namespace made as it is expanded) leaves
+/// the program's read as a program's.
+fn told_own<T>(scheme: &mut Front, f: impl FnOnce(&mut Front) -> R<T>) -> R<T> {
+    let own = crate::heap_syn::reading_own();
+    let before = TOLD_OWN.with(|t| t.replace(own));
+    let tell = |scheme: &mut Front, own: bool| {
+        let v = scheme.make(|_| fixpt_heap::Value::boolean(own));
+        crate::entries::call(&mut *scheme, "own-reading!", &[v]).map(|_| ()).map_err(|e| FxError::at(Span::new(FileId(0), 0, 0), e.to_string()))
+    };
+    if own != before {
+        tell(scheme, own)?;
+    }
+    let r = f(scheme);
+    TOLD_OWN.with(|t| t.set(before));
+    if own != before {
+        tell(scheme, before)?;
+    }
+    r
+}
+
 pub fn read_to_syns_at(scheme: &mut Front, file: FileId, text: &str, at: i64) -> R<Handle> {
     let fail = |m: String| FxError::at(Span::new(file, 0, 0), m);
     // The whole text read inside FX-26 (`read-text`), not fed from here a
@@ -686,7 +717,7 @@ pub fn read_to_syns_at(scheme: &mut Front, file: FileId, text: &str, at: i64) ->
     let limit = scheme.step_limit();
     scheme.set_step_limit(None);
     let at = scheme.make(|_| fixpt_heap::Value::fixnum(at));
-    let read = crate::entries::call(&mut *scheme, "read-text-at", &[s, at]);
+    let read = told_own(scheme, |scheme| Ok(crate::entries::call(&mut *scheme, "read-text-at", &[s, at])))?;
     scheme.set_step_limit(limit);
     let read = read.map_err(|e| fail(e.to_string()))?;
     // Its forms, the list's one element, or `#f` for none.
@@ -701,7 +732,7 @@ pub fn read_to_syns_at(scheme: &mut Front, file: FileId, text: &str, at: i64) ->
         // reads (`tests/syn.rs`), and it places its errors, where an
         // unfinished read here has no one place to blame.
         let mut interner = fixpt_read::Interner::new();
-        if let Err(e) = fixpt_read::Reader::new(text, file, fixpt_read::SyntaxProfile::FX26, &mut interner).read_all() {
+        if let Err(e) = fixpt_read::Reader::new(text, file, crate::heap_syn::profile(), &mut interner).read_all() {
             return Err(FxError::at(crate::chars::of_bytes(text, e.span), e.message));
         }
         return Err(fail("the FX-26 reader did not read the whole text".into()));
@@ -753,7 +784,7 @@ pub fn prewarm_bootstrap_facts() -> Result<f64, String> {
 
 fn prewarm_facts(text: &str) -> Result<f64, String> {
     let started = std::time::Instant::now();
-    form_facts(FileId(0), text, crate::ast::Conv::Cellular, false).map_err(|e| e.message)?;
+    crate::heap_syn::own_texts(|| form_facts(FileId(0), text, crate::ast::Conv::Cellular, false)).map_err(|e| e.message)?;
     Ok(started.elapsed().as_secs_f64())
 }
 
@@ -872,6 +903,11 @@ pub struct Parsed {
 /// `check-more`, not `check-program`), its globals' shapes told the
 /// expander (`check-global-shapes!`).
 fn parse_to_trees_at(scheme: &mut Front, file: FileId, given: Given<'_>, state: &State, globals: bool) -> R<Parsed> {
+    told_own(scheme, |scheme| parse_to_trees_told(scheme, file, given, state, globals))
+}
+
+/// [`parse_to_trees_at`], the front end told of its texts ([`told_own`]).
+fn parse_to_trees_told(scheme: &mut Front, file: FileId, given: Given<'_>, state: &State, globals: bool) -> R<Parsed> {
     match given {
         Given::Text(text, base) => {
             supply_loaded_at(scheme, file, text, base)?;

@@ -451,6 +451,11 @@ fn reader_text() -> String {
 /// Once a build: a mark kept in the cache directory once it holds (none
 /// with `FIXPT_NO_CACHE`, when it is checked each time).
 pub fn reader_licensed() -> Result<(), String> {
+    crate::heap_syn::own_texts(reader_licensed_own)
+}
+
+/// [`reader_licensed`], its texts the front end's own (`heap_syn::own_texts`).
+fn reader_licensed_own() -> Result<(), String> {
     use std::hash::{Hash, Hasher};
     let text = reader_text();
     let mark = (std::env::var_os("FIXPT_NO_CACHE").is_none())
@@ -498,6 +503,11 @@ fn entry_defines(entries: &[&str], native: &str, prefix: &str) -> String {
 /// licence is checked, and read from there by the next process of this
 /// build, which neither checks nor lowers it again (`TODO.md` §237).
 fn load_lowered(scheme: &mut Session, text: &str) -> Result<(), String> {
+    crate::heap_syn::own_texts(|| load_lowered_own(scheme, text))
+}
+
+/// [`load_lowered`], its texts the front end's own (`heap_syn::own_texts`).
+fn load_lowered_own(scheme: &mut Session, text: &str) -> Result<(), String> {
     let cache = lowered_cache(text);
     let cached = cache.as_ref().and_then(|(path, key)| read_lowered(path, *key));
     let code = match cached {
@@ -1084,7 +1094,7 @@ pub const BOOTSTRAP_PREFIX: &str = "fx26-boot:";
 /// [`BOOTSTRAP_PREFIX`], so that each piece can be run and timed lowered,
 /// as the compiled ones are.
 pub fn load_bootstrap_program(scheme: &mut Session) -> Result<(), String> {
-    let compiled = compile_program_as(&crate::bootstrap_program(), BOOTSTRAP_PREFIX).map_err(|e| e.to_string())?;
+    let compiled = crate::heap_syn::own_texts(|| compile_program_as(&crate::bootstrap_program(), BOOTSTRAP_PREFIX)).map_err(|e| e.to_string())?;
     compiled.load_into(scheme)
 }
 
@@ -3902,8 +3912,8 @@ impl Fx26Session {
 
     /// The front end's entry points the Rust side calls by name
     /// (`READER_PREFIX`), each rebound by [`Self::front_end_as_register_code`].
-    pub const FRONT_ENTRIES: [&'static str; 76] = [
-        "read-text-at", "stale-fasl-answer", "stale-fasl-policy!", "check-program", "check-more", "checked-tops", "checked-extracts", "checked-effects", "check-conv-native!", "checked-withs!", "checked-reshapes!",
+    pub const FRONT_ENTRIES: [&'static str; 77] = [
+        "read-text-at", "own-reading!", "stale-fasl-answer", "stale-fasl-policy!", "check-program", "check-more", "checked-tops", "checked-extracts", "checked-effects", "check-conv-native!", "checked-withs!", "checked-reshapes!",
         "check-globals-effects!", "check-defer-reruns!", "check-hold-breaks!", "check-break!", "check-lines!", "parse-program", "loaded-files!", "includes-given!", "standard-names!", "check-macro-uses!", "keys-mirrored!", "expansions-made", "macro-source", "run-checked", "run-checked-more", "compile-program", "compile-checked", "compile-registers!", "compile-conv-native!",
         "compile-global-cell", "compile-new-global", "compile-adopt-globals!", "compile-adopt-broken?", "compile-name-word!", "compile-defining!", "compile-keep-global!", "compile-note-inline!", "compile-note-loaded!", "compile-forget-globals!", "native-assemble", "eval-session!", "eval-session-sync!",
         "check-built-in!", "check-syscalls!", "checked-settings", "make-stage-check", "make-eval-stage!", "make-session-compiler",
@@ -3951,6 +3961,22 @@ impl Fx26Session {
     /// `{prefix}{name}`.
     #[allow(clippy::too_many_arguments)]
     fn as_register_code(
+        &mut self,
+        what: &str,
+        text: &str,
+        entries: &[&str],
+        native: &str,
+        prefix: &str,
+        keep: bool,
+        read_error: fn(FxError) -> FxError,
+    ) -> Result<(), String> {
+        crate::heap_syn::own_texts(|| self.as_register_code_own(what, text, entries, native, prefix, keep, read_error))
+    }
+
+    /// [`Self::as_register_code`], its texts the front end's own
+    /// (`heap_syn::own_texts`).
+    #[allow(clippy::too_many_arguments)]
+    fn as_register_code_own(
         &mut self,
         what: &str,
         text: &str,

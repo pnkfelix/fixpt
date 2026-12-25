@@ -36,7 +36,7 @@
 (import eager-reader-module waiting advance need fail entry eager-feed eager-feed-string
         eager-state-kind eager-state-position eager-state-message eager-state-data
         eager-state-syntax eager-context eager-status eager-hole-closers eager-start
-        eager-start-fx26 read-text atom lst dotted vec
+        eager-start-fx26 eager-start-fx26-own read-text atom lst dotted vec
         (type chars data syn syns state result word context closers)
         (effect marks parsing reads reading asks))
 ;; From `parser.fx`.

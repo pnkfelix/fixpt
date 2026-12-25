@@ -637,13 +637,20 @@ pub fn call_procedural(rt: &mut Runtime, a: &[Value]) -> Result<Value, String> {
         forms.push(Form::decoded(&rt.heap.string_to_rust(rt.heap.car(l))));
         l = rt.heap.cdr(l);
     }
+    // The datum rooted: a namespace tried here and not made may have
+    // collected, and moved it, before it is copied apart.
+    let at = rt.heap.push_root(a[2]);
     let out = match run_transformer(rt, style, &code, &forms, a[2]) {
         Some(out) => {
             CALLED.with(|c| c.set(c.get() + 1));
             out
         }
-        None => crate::macros::procedural::apply_copied(style, &code, &forms, &mut rt.heap, a[2]),
+        None => {
+            let datum = rt.heap.root_at(at);
+            crate::macros::procedural::apply_copied(style, &code, &forms, &mut rt.heap, datum)
+        }
     };
+    rt.heap.pop_roots_to(at);
     Ok(match out {
         Ok(v) => crate::sessions::sum(rt, "ok", v),
         Err(why) => {

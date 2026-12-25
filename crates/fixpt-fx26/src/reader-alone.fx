@@ -6,7 +6,11 @@
 ;;; its own program's (`conductor.fx`).
 
 (define parser-top-module ((proj make-reader @s @e @m @c @p)))
-(define read-text-at (with eager-reader-module read-text-at))
+(define own-reading (ref bool @s) (new #f))
+(define read-text-at
+  (lambda ((text string) (at int))
+    ((with eager-reader-module read-text-at) text at (get own-reading))))
+(define own-reading! (lambda ((own bool)) (set own-reading own)))
 (define parse-program (with parser-top-module parse-program))
 (define parser-exps-module (with parser-top-module parser-exps-module))
 (define parser-of-top (with parser-exps-module parser-module))

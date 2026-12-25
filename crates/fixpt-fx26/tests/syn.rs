@@ -75,6 +75,32 @@ fn a_reading_error_says_where() {
     assert!(err.message.contains("middle of a form"), "{}", err.message);
 }
 
+/// A name with `§`, the front end's own character (`TODO.md` §366): neither
+/// reader reads one in a program's text, in bars or not, after `#%toplevel:`
+/// or as a keyword's; both read one in the front end's own
+/// (`heap_syn::own_texts`). And no program makes one at run time.
+#[test]
+fn a_name_of_the_front_ends_is_read_in_its_texts_alone() {
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    for text in ["(a §b)", "(a |b§c|)", "#%toplevel:§x", "(f #:§k)", "x\\§y"] {
+        let refused = |m: &str| m.contains("`§` is kept for the front end's own names") || m.contains("unknown `#` syntax: `#%toplevel:§x`");
+        let err = s.read_with_own_reader(text).expect_err("refused");
+        assert!(refused(&err.message), "{text}: {}", err.message);
+        let mut c = fixpt_fx26::Checker::new();
+        let err = c.read_in(FileId(0), text).expect_err("refused");
+        assert!(refused(&err.message), "{text}: {}", err.message);
+    }
+    // The FX-26 reader's own texts are the front end's files, which it
+    // reads so wherever it builds itself (`fixpt prewarm`).
+    let mut c = fixpt_fx26::Checker::new();
+    let read = fixpt_fx26::heap_syn::own_texts(|| c.read_in(FileId(0), "(quote (a |b§c| §d))"));
+    assert_eq!(read.expect("reads").len(), 1);
+    for program in ["(string->symbol \"a§b\")", "(define f (lambda ((s string)) (string->symbol s)))\n(f \"a§b\")", "(gensym \"§g\" 'seed)"] {
+        let v = s.run_program_read_by_fx26(program).expect("checks");
+        assert!(matches!(&v, Err(e) if e.contains("`§` is kept for the front end's own names")), "{program}: {v:?}");
+    }
+}
+
 /// Both front ends' `syn` (`docs/research/heap-syntax.md`): what the Rust
 /// reader builds in the heap as it reads (`heap_syn::HeapSyn`) is what the
 /// reader written in FX-26 makes of the same text, field for field: each

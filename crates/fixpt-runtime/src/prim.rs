@@ -3356,6 +3356,10 @@ prims! {
     "%fx26-gensym", 2, Some(2), simple!(|rt, a| {
         if !rt.heap.is_a(a[0], ObjType::String) { return rt.type_error("a string", a[0]); }
         if !rt.heap.is_a(a[1], ObjType::Symbol) { return rt.type_error("a symbol", a[1]); }
+        // No name of the front end's (`%fx26-string->symbol`, `TODO.md` §366).
+        if get_string(rt, a[0])?.contains('§') {
+            return rt.fail("gensym: `§` is kept for the front end's own names: no program's name has it", &[a[0]]);
+        }
         Ok(rt.heap.make_gensym_of_string(a[0], a[1]))
     });
     // Files (Heist's, `FIXPT-CHANGES.md` F5), as SRFI 170 names them: what
@@ -4205,6 +4209,17 @@ prims! {
     "%fx26-syscall-declared?", 1, Some(1), simple!(|rt, a| {
         let name = get_string(rt, a[0])?;
         Ok(Value::boolean(crate::syscall::declared_available(rt, &name)))
+    });
+    // FX-26's `string->symbol` (`TODO.md` §366): no name with the front
+    // end's own character, `§`, which no program's text has either, so that
+    // a name with it is the front end's; the front end's `§string->symbol`
+    // is the plain `string->symbol`.
+    "%fx26-string->symbol", 1, Some(1), simple!(|rt, a| {
+        if !rt.heap.is_a(a[0], ObjType::String) { return rt.type_error("a string", a[0]); }
+        if get_string(rt, a[0])?.contains('§') {
+            return rt.fail("string->symbol: `§` is kept for the front end's own names: no program's name has it", &[a[0]]);
+        }
+        Ok(rt.heap.intern_string(a[0]))
     });
 }
 

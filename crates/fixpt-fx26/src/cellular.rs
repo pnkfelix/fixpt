@@ -2704,7 +2704,7 @@ impl<'a> Compiler<'a> {
                 self.op(code, "int-sub");
             }
             "modulo" | "char->integer" | "integer->char" | "string-append" | "string-length"
-            | "string-ref" | "substring" | "string=?" | "string->symbol" | "symbol->string" => self.prim(code, name, n)?,
+            | "string-ref" | "substring" | "string=?" | "symbol->string" => self.prim(code, name, n)?,
             // The rest, as the lowering runs them: a runtime primitive, or
             // nothing at all.
             _ => match standard_primitive(name) {
@@ -3580,11 +3580,13 @@ pub(crate) fn app_op(arena: &crate::ast::Arena, s: ExpId) -> ExpId {
 /// The name of the symbol `name` applied to `args` makes, if it is
 /// `(string->symbol "name")` (`TODO.md` §326, 2; `c-symbol-literal`): a
 /// string's symbol is the interned one of its name, a quote's, and a
-/// literal's text never changes, so the call is that quote, made once.
+/// literal's text never changes, so the call is that quote, made once. Not
+/// of a name with `§`, which `string->symbol` refuses as it runs (`TODO.md`
+/// §366), as the front end's `§string->symbol` does not.
 pub(crate) fn symbol_literal(c: &Checker, name: &str, args: &[ExpId]) -> Option<String> {
     match (name, args) {
-        ("string->symbol", [a]) => match c.arena.exp_at(*a) {
-            Exp::Str(t) => Some(t.clone()),
+        ("string->symbol" | "§string->symbol", [a]) => match c.arena.exp_at(*a) {
+            Exp::Str(t) if name.starts_with('§') || !t.contains('§') => Some(t.clone()),
             _ => None,
         },
         _ => None,

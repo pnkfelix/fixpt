@@ -189,6 +189,47 @@ fn of_heaps(heap: &Heap, interner: &Interner) {
 thread_local! {
     /// The side texts read so far ([`side_base`]).
     static SIDES: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+    /// Whether what is read now is the front end's own ([`own_texts`]).
+    static OWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `f`, every text it reads the front end's own (`TODO.md` §366): its
+/// files, built in it, as it builds itself, and what it writes to read
+/// again; names with `fixpt_read::INTERNAL` read in them. Anything else
+/// read is a program's, whose names never have it, whatever file it is
+/// (a program may load a file of the front end's; it reads as the
+/// program's).
+pub fn own_texts<R>(f: impl FnOnce() -> R) -> R {
+    let outer = OWN.with(|o| o.replace(true));
+    let r = f();
+    OWN.with(|o| o.set(outer));
+    r
+}
+
+/// [`own_texts`] until it is dropped: for a test of the front end's parts,
+/// which reads them as the front end does.
+pub struct OwnTexts(bool);
+
+impl OwnTexts {
+    pub fn begin() -> OwnTexts {
+        OwnTexts(OWN.with(|o| o.replace(true)))
+    }
+}
+
+impl Drop for OwnTexts {
+    fn drop(&mut self) {
+        OWN.with(|o| o.set(self.0));
+    }
+}
+
+/// Whether what is read now is the front end's own ([`own_texts`]).
+pub fn reading_own() -> bool {
+    OWN.with(|o| o.get())
+}
+
+/// The profile a text is read in now ([`own_texts`]).
+pub fn profile() -> fixpt_read::SyntaxProfile {
+    if OWN.with(|o| o.get()) { fixpt_read::SyntaxProfile::FX26_TRUSTED } else { fixpt_read::SyntaxProfile::FX26 }
 }
 
 /// File numbers by what is read, in ranges apart (`TODO.md` §366): file 0
@@ -1570,7 +1611,7 @@ pub fn read_syn_from(text: &str, file: FileId, start: usize, interner: &mut Inte
 /// or why not, where, in its characters (`crate::chars`).
 fn read_at(text: &str, base: i64, file: FileId, start: usize, interner: &mut Interner) -> fixpt_read::ReadResult<Vec<Syn>> {
     fixpt_memmgmt::lend::with_lent_pair::<Heap, SymTable, _>(|heap, syms| {
-        let mut r = fixpt_read::Reader::with_builder(text, file, fixpt_read::SyntaxProfile::FX26, interner, HeapSyn::new(heap, syms, base));
+        let mut r = fixpt_read::Reader::with_builder(text, file, profile(), interner, HeapSyn::new(heap, syms, base));
         r.seek(start);
         r.read_all_built()
     })
@@ -1642,7 +1683,7 @@ pub fn read_syn_passing_mut<T>(text: &str, interner: &mut Interner, f: impl FnOn
 pub fn read_syn_first(text: &str, interner: &mut Interner) -> fixpt_read::ReadResult<Option<Syn>> {
     let base = side_base();
     fixpt_memmgmt::lend::with_lent_pair::<Heap, SymTable, _>(|heap, syms| {
-        let mut r = fixpt_read::Reader::with_builder(text, FileId(0), fixpt_read::SyntaxProfile::FX26, interner, HeapSyn::new(heap, syms, base));
+        let mut r = fixpt_read::Reader::with_builder(text, FileId(0), profile(), interner, HeapSyn::new(heap, syms, base));
         r.read_built()
     })
     .map(|first| first.map(|f| first_unnoted(f, interner)))
@@ -1663,7 +1704,7 @@ pub fn aside<R>(f: impl FnOnce(&mut Interner) -> R) -> R {
 /// program's text: the macros' kernel's tables).
 pub fn read_syn_unplaced(text: &str, interner: &mut Interner) -> fixpt_read::ReadResult<Vec<Syn>> {
     fixpt_memmgmt::lend::with_lent_pair::<Heap, SymTable, _>(|heap, syms| {
-        let mut r = fixpt_read::Reader::with_builder(text, FileId(0), fixpt_read::SyntaxProfile::FX26, interner, HeapSyn::new(heap, syms, UNPLACED));
+        let mut r = fixpt_read::Reader::with_builder(text, FileId(0), profile(), interner, HeapSyn::new(heap, syms, UNPLACED));
         r.read_all_built()
     })
     .map_err(|e| in_chars(text, e))

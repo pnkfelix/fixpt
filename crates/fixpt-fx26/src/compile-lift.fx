@@ -429,7 +429,7 @@
       (("array-length")
        (begin (c-prim c "%bloblet-fields" 1) (c-int c 1) (c-op c routine-int-sub)))
       (("modulo" "char->integer" "integer->char" "string-append" "string-length" "string-ref"
-        "substring" "string=?" "string->symbol" "symbol->string")
+        "substring" "string=?" "symbol->string")
        (c-prim c name n))
       (else
        (cond ((std-eq-name? name) (c-op c routine-eq))

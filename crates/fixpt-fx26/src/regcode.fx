@@ -596,7 +596,7 @@
         (string=? name "char->integer") (string=? name "integer->char")
         (string=? name "string-append") (string=? name "string-length")
         (string=? name "string-ref") (string=? name "substring")
-        (string=? name "string=?") (string=? name "string->symbol")
+        (string=? name "string=?")
         (string=? name "symbol->string"))))
 ;; Whether `name` is `+` or `-`.
 (define r-add-name? (->* (string) bool)

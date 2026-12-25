@@ -51,7 +51,7 @@ pub(crate) fn total_operation(name: &str) -> bool {
         "bytes-length", "bytes=?", "bytes->bytevector", "str-length", "str=?", "str<?", "str->string", "bytes-fingerprint", "utf8-fingerprint", "string-fingerprint", "bitwise-and", "bitwise-ior", "bitwise-xor", "bitwise-not",
         "string-append", "string-length", "string=?", "string<?", "string<=?", "string>?", "string>=?", "char=?",
         "char<?", "char<=?", "char>?", "char>=?", "char->integer", "char-upcase", "char-downcase", "symbol->string",
-        "string->symbol", "gensym", "gensym?", "symbol=?", "symbol->keyword", "keyword->symbol", "int->f64", "int->f32", "f64->string", "f32->string", "f32->f64", "f64->f32",
+        "§string->symbol", "gensym?", "symbol=?", "symbol->keyword", "keyword->symbol", "int->f64", "int->f32", "f64->string", "f32->string", "f32->f64", "f64->f32",
         "string-hash", "char-in?", "wcell-nil", "wcell-unit", "wglobal=?", "equal?", "eqv-by?", "%eqv?",
     ];
     // What is lowered to the identity (`wcell-int` and its kin) does nothing.
@@ -511,7 +511,8 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("certify-length", "%fx26-first", false),
     ("datum-int?", "%fx26-fixnum?", false),
     ("int->string", "number->string", false),
-    ("string->symbol", "string->symbol", true),
+    ("string->symbol", "%fx26-string->symbol", true),
+    ("§string->symbol", "string->symbol", true),
     ("symbol->string", "symbol->string", true),
     ("gensym", "%fx26-gensym", false),
     ("gensym?", "%fx26-gensym?", true),

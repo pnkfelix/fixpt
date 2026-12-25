@@ -12,7 +12,7 @@ use fixpt_read::{Datum, FileId, Interner, Reader, Sym, Syntax, SyntaxProfile, To
 
 /// The reader's profile for a file, by extension.
 pub fn profile_for(path: &str) -> SyntaxProfile {
-    if path.ends_with(".fx") { SyntaxProfile::FX26 } else { SyntaxProfile::SCHEME }
+    if path.ends_with(".fx") { SyntaxProfile::FX26_TRUSTED } else { SyntaxProfile::SCHEME }
 }
 
 /// A definition found in a file.

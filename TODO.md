@@ -12543,10 +12543,10 @@ Confirmed by running: the first three done (the witness's names,
 2026-12-25 at 55f93df7, the seven fixed by structure (module paths, file
 macro instances, `.fasl` routes, basename keys, file numbers, shadow
 lines, `fixpt dump`'s `!!`; `DONE.md`). Left, for the reserved character
-agreed that day (internal names spelled with a character both readers
-refuse in source, read only in the front end's own texts; `string->symbol`
-and the like refusing it too), most serious first; the two checkers agree
-on each:
+agreed that day, `§` (its first stage done, `DONE.md`: both readers refuse
+it in a program's text, `string->symbol` and `gensym` as they run, the
+front end reads it in its own texts; next, its internal names moved to
+it), most serious first; the two checkers agree on each:
 
 - A module bound to a `%` name never renamed `m..t`
   (`check-modules.fx:168`, `modules.rs:1154`; also `%with:`, `%opened:`,

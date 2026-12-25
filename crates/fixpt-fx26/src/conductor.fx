@@ -4,16 +4,14 @@
 ;;; takes, each typed by its signature; the modules of the files not
 ;;; converted yet are the top-level ones of the files before this. Every
 ;;; load of a file is one value, so loading it here costs nothing more.
-;;; Last of the front end. The modules are made inside one `let*`, so that
-;;; only what Rust calls of them is named at top level: a module bound at
-;;; top level has its whole type shown, and the types of modules are large.
+;;; Last of the front end. The modules are made inside one `let*`, so that only
+;;; what Rust calls of them is named at top level (a module's type is large).
 
 ;; What a `.fasl` not used is answered (`TODO.md` §299): its file read from
-;; source, or its load refused, saying why. A policy is given the `.fasl`,
-;; its file, why it is not used, whether that says it is not as a build left
-;; it (a bug's, or a build's damage) rather than out of date, and what the
-;; driver's setting answers (`fasl.rs`'s `StaleAnswer`); stderr is all it
-;; may write (the user's, 2026-11-18).
+;; source, or its load refused, saying why. A policy is given the `.fasl`, its
+;; file, why it is not used, whether that says it is not as a build left it (a
+;; bug's, or a build's damage) rather than out of date, and what the driver's
+;; setting answers (`fasl.rs`'s `StaleAnswer`); stderr is all it may write.
 (define-type stale-answer (sumof (source unit) (refuse unit)))
 (define-type stale-policy (subr (io stderr) (string string string bool bool) stale-answer))
 ;; The files a phase-1 form's or staged code's text loads (`loads_list`): where
@@ -33,7 +31,11 @@
          ;; inside another's (a phase-1 namespace's, `phase1.rs`), leaves the
          ;; other's as it was.
          (eager-reader ((proj make-eager-reader @s @e @m @c)))
-         (read-text-at (with eager-reader read-text-at))
+         ;; Whether the texts read now are the front end's own (`own-reading!`;
+         ;; `heap_syn::own_texts`, `TODO.md` §366): names with `§` read in them.
+         (own-reading (the (ref bool @s) (new #f)))
+         (read-text-at (lambda ((text string) (at int))
+                         ((with eager-reader read-text-at) text at (get own-reading))))
          (parser-top ((proj make-reader @s @e @m @c @p)))
          (parse-program (with parser-top parse-program))
          (parser-exps (with parser-top parser-exps-module))
@@ -574,9 +576,8 @@
          ;; each standard environment given.
          (standard-made
           (the (ref (listof (productof (1 (listof syn acyclic)) (2 int)) acyclic) @t) (new nil)))
-         ;; The policy in force: at first, what the driver's setting
-         ;; answers; a REPL's, or a driver's, once one is given
-         ;; (`stale-fasl-policy!`).
+         ;; The policy in force: at first, what the driver's setting answers;
+         ;; a REPL's, or a driver's, once one is given (`stale-fasl-policy!`).
          (stale-fasl-policy
           (the (ref stale-policy @t)
                (new (lambda ((fasl string) (file string) (why string) (suspicious bool)
@@ -883,6 +884,7 @@
     ;; What Rust and `bootstrap.fx` call of them (`syn.rs`, `session.rs`).
     (product (parse-program parse-program)
              (read-text-at read-text-at)
+             (own-reading! (lambda ((own bool)) (set own-reading own)))
              ;; A stale `.fasl`'s answer, by the policy in force; and that
              ;; policy replaced (`fasl.rs`'s `fasl_load`, `TODO.md` §299).
              (stale-fasl-answer

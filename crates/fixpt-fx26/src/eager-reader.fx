@@ -17,14 +17,13 @@
 ;;; * **Data.** What is read is a `syn`: a datum, or a list of `syn`s, with
 ;;;   where it starts and ends, in characters. `eager-state-syntax` gives
 ;;;   those; `eager-state-data`, and the marks, give plain `datum`s, opaque
-;;;   Scheme data, made from them. The cursor
-;;;   and the state, which the Scheme version keeps in lists and a record,
-;;;   are pairs with a declared type each.
-;;; * **No `values`.** A reading procedure returns a `result`: the datum and
-;;;   the cursor after it, in a pair.
+;;;   Scheme data, made from them. The cursor and the state are pairs with a
+;;;   declared type each. A reading procedure returns a `result`: the datum
+;;;   and the cursor after it, in a pair (no `values`).
 ;;;
 ;;; It reads Scheme, from `eager-start`, or FX-26's own lexical syntax, from
-;;; `eager-start-fx26`.
+;;; `eager-start-fx26` (a program's: no name with `§`, `TODO.md` §366) or
+;;; `eager-start-fx26-own` (the front end's own texts, as `read-text-at` told).
 ;;;
 ;;; The procedures a caller uses keep the Scheme version's names and
 ;;; meanings — `eager-start`, `eager-feed`, `eager-status`,
@@ -62,6 +61,9 @@
 ;; it along, since the marks of a captured continuation are part of it.
 (define dialect-key (mark-key bool rm) (make-continuation-mark-key))
 (define fx26? (->* () bool) (lambda () (first-mark dialect-key #f)))
+;; Whether names with `§` read: in Scheme's text, and the front end's own.
+(define own-key (mark-key bool rm) (make-continuation-mark-key))
+(define own-names? (->* () bool) (lambda () (or (not (fx26?)) (first-mark own-key #f))))
 
 ;;; ------------------------------------------------------------- the states
 
@@ -88,7 +90,6 @@
 ;; later text starts later), so an atom read while it stays the same is all
 ;; in one text, and is taken from it whole (`read-atom-from`).
 (define ahead-origin (ref int rs) (new -1))
-
 ;; The next character: the next one given ahead, or, if there is none,
 ;; suspend for it.
 (define next-char (->* (int syns) char)
@@ -116,7 +117,6 @@
 ;; An atom `d` read from `start` to `cur`, and `cur`.
 (define atom-at (->* (datum int cursor) result)
   (lambda (d start cur) (cons (atom d start (cur-pos cur) 0) cur)))
-
 ;; A cursor with `c` in hand at `pos`: what a loop that reads characters
 ;; itself, keeping only the last and where it is, makes when it is done,
 ;; one for a token rather than one for each character.
@@ -205,7 +205,6 @@
 
 (define delimiter? (->* (char) bool)
   (lambda (c) (or (char-whitespace? c) (char-in? c "()[]\";'`,"))))
-
 ;; Whether an atom starting so may be a number: only then is it parsed as one.
 (define number-start? (->* (char) bool)
   (lambda (c) (or (char-numeric? c) (char-in? c "+-.#"))))
@@ -224,7 +223,6 @@
 ;; Whether `i` is a position in `text`.
 (define in-text? (->* (int string) bool)
   (lambda (i text) (and (>= i 0) (< i (string-length text)))))
-
 ;; Feed one character to a waiting state, giving the next state.
 (define eager-feed (->* (state char) state)
   (lambda (st ch)
@@ -233,7 +231,6 @@
                (set ahead-origin -1)
                (eager-run (lambda () ((car (state-ks st)) ch))))
         st)))
-
 ;; The same as feeding each of `text`'s characters in turn, but the reader
 ;; suspends only when it has read them all, not after each: for text that
 ;; is all there, such as a file's.
@@ -258,7 +255,6 @@
 ;; The same, with where each piece is.
 (define eager-state-syntax (->* (state) syns)
   (lambda (st) (the syns (reverse (state-data st)))))
-
 ;; What the suspended parse is in the middle of, innermost first.
 (define eager-context (->* (state) context)
   (lambda (st)
@@ -279,7 +275,6 @@
     (or (null? ctx)
         (and (either? (entry-name (car ctx)) "top" "comment")
              (settled? (cdr ctx))))))
-
 ;; `complete`, `incomplete` or `error`.
 (define eager-status (->* (state) symbol)
   (lambda (st)
@@ -526,11 +521,13 @@
       (and (> k j) (string=? (substring word 0 j) p)
            (let ((n (substring word j k)))
              (and (null? (as-number n #f)) (plain-name? n 0)))))))
-;; Whether `n` from `i` on has no `|` and no `\`.
+;; Whether `n` from `i` on has no `|`, no `\` and no `§` (but in the front
+;; end's own text, `own-names?`).
 (define plain-name? (->* (string int) bool)
   (lambda (n i)
     (cond ((= i (string-length n)) #t)
           ((or (char=? (string-ref n i) #\|) (char=? (string-ref n i) #\\)) #f)
+          ((and (char=? (string-ref n i) #\§) (not (own-names?))) #f)
           (else (plain-name? n (+ i 1))))))
 ;; The atom that ends as `text`, `c` in hand at `cur`: a symbol, or a number.
 (define atom-finish (->* (atom-in cursor string bool char) result)
@@ -538,7 +535,9 @@
     (if (and (string=? text "") (not escaped))
         (fail cur (string-append "unexpected `" (char-string c) "`"))
         (let ((n (as-number text escaped)))
-          (cond ((null? n) (atom-at (string->symbol text) (extract in start) cur))
+          (cond ((and (null? n) (not (own-names?)) (>= (string-search text "§" 0) 0))
+                 (fail cur "`§` is kept for the front end's own names: no program's name has it"))
+                ((null? n) (atom-at (§string->symbol text) (extract in start) cur))
                 ((not (or (int? (car n)) (f64? (car n)))) ; a ratio, as Rust's (`TODO.md` §320)
                  (fail cur (string-append "`" text "` is an exact ratio: FX-26 has none")))
                 (else (atom-at (car n) (extract in start) cur)))))))
@@ -663,7 +662,7 @@
     (let* ((w (read-word cur)) (word (car w)))
       (if (or (string=? word "%fx") (string=? word "%toplevel") (qualified-by? word "%toplevel:")
               (qualified-by? word "%fx::"))
-          (atom-at (string->symbol (string-append "#" word)) start (cdr w))
+          (atom-at (§string->symbol (string-append "#" word)) start (cdr w))
           (unknown-hash (cdr w) start word)))))
 ;; FX-26's `#:name`, a keyword, `cur` at the name: a symbol's, read as one
 ;; is, and nothing else.
@@ -925,15 +924,15 @@
 ;; A reader with nothing read yet, for Scheme or for FX-26.
 ;; Reading from position `at`: 0 for a program, or a loaded file's base,
 ;; so that its positions are already its own (`read-text-at`).
-(define start-reading-at (->* (bool int) state)
-  (lambda (fx26 at)
+(define start-reading-at (->* (bool bool int) state)
+  (lambda (fx26 own at)
     (eager-run
      (lambda ()
-       (with-mark dialect-key fx26
-         (lambda () (read-top (make-cursor (cons (next-char at nil) nil) at nil nil))))))))
-(define start-reading (->* (bool) state) (lambda (fx26) (start-reading-at fx26 0)))
-(define eager-start (->* () state) (lambda () (start-reading #f)))
-(define eager-start-fx26 (->* () state) (lambda () (start-reading #t)))
+       (with-mark dialect-key fx26 (lambda () (with-mark own-key own (lambda ()
+         (read-top (make-cursor (cons (next-char at nil) nil) at nil nil))))))))))
+(define eager-start (->* () state) (lambda () (start-reading-at #f #f 0)))
+(define eager-start-fx26 (->* () state) (lambda () (start-reading-at #t #f 0)))
+(define eager-start-fx26-own (->* () state) (lambda () (start-reading-at #t #t 0)))
 
 ;; `forms`, a text's, a string among the binders of its first form,
 ;; `(module-parameters (binder …))`, dropped: a comment, as among a module's
@@ -989,12 +988,13 @@
 ;; end run as register code reads as register code (`read_to_syns`). Its
 ;; positions from `at`: a loaded file's base, its positions its own.
 (define read-text-at
-  (->* (string int) (listof syns acyclic))
-  (lambda (text at)
-    (let ((st (eager-feed (eager-feed-string (start-reading-at #t at) text) (integer->char 10))))
+  (->* (string int bool) (listof syns acyclic))
+  (lambda (text at own)
+    (let ((st (eager-feed (eager-feed-string (start-reading-at #t own at) text)
+                          (integer->char 10))))
       (if (string=? (symbol->string (eager-status st)) "complete")
           (list (parameters-unnoted (eager-state-syntax st)))
           nil))))
 ;; The same, from position 0.
 (define read-text (->* (string) (listof syns acyclic))
-  (lambda (text) (read-text-at text 0)))
+  (lambda (text) (read-text-at text 0 #f)))

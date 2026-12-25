@@ -4882,3 +4882,15 @@ Probed by running at 55f93df7, then fixed in both front ends:
   `dump/bang-value.fx`.
 
 CLAUDE_CHOICES.md 304.
+
+## 2026-12-25: `§`, the front end's own character (§366, first stage)
+
+No program's name holds `§`: both readers refuse it in a program's text,
+`string->symbol` (now `%fx26-string->symbol`) and `gensym` as they run,
+and a literal's `(string->symbol "…")` of one is not compiled as a quote.
+The front end reads it in its own texts (`heap_syn::own_texts`, the flag
+`own-reading!` for the reader written in FX-26), and makes one by
+`§string->symbol`, a name no program writes. A front-end file a program
+loads reads as the program's. Fixed on the way: `call_procedural`'s
+fallback read the use's datum unrooted. CLAUDE_CHOICES.md 305; test
+`a_name_of_the_front_ends_is_read_in_its_texts_alone`.

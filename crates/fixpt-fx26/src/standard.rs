@@ -685,6 +685,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("datum-int?", "(subr pure (datum) (bool (then (shape 0 int)) (else)))"),
     ("int->string", "(subr pure (int) string)"),
     ("string->symbol", "(subr pure (string) symbol)"),
+    // The front end's own (`TODO.md` §366): of any name, `§` too, which no
+    // program's text can write, so that no program calls it.
+    ("§string->symbol", "(subr pure (string) symbol)"),
     // A symbol equal to itself alone, its name `prefix` then the seed's
     // (`TODO.md` §292): its own effect, so no compiler makes two of one
     // call, or one of two.

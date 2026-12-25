@@ -158,7 +158,7 @@ pub fn forms_state(s: i64, settings: &Settings, text: &str, loads: &[Vec<(String
 /// state before; the text of this build's (`standard::standard_text`).
 pub fn standard_state() -> i64 {
     static STATE: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
-    *STATE.get_or_init(|| reading_of(0, &crate::standard::standard_text()).unwrap_or(0))
+    *STATE.get_or_init(|| crate::heap_syn::own_texts(|| reading_of(0, &crate::standard::standard_text())).unwrap_or(0))
 }
 
 /// The state `s`, as a staged step's text is read in it: with the type it

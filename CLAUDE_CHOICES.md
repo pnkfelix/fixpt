@@ -2247,3 +2247,31 @@ Decided without asking:
     begins so, a symbol of a space being written in bars, a string in
     quotes. Shadow mode's report writes the macro's name as the writer
     writes a symbol, and reads it to its closing bar or first backtick.
+
+305. **`§` reserved for the front end's names, its first stage** (`TODO.md`
+    §366; the user's agreement to a reserved character, 2026-12-25, and
+    choice of a visible rare one; the design of two reading modes, the
+    user's "a guarded mode for untrusted code, and a trusted mode for code
+    that is part of our trusted computing base"). Chosen without asking:
+    `§` itself (the user chose a visible rare character, `§` the example
+    given); trust by the reading's context, not the file, since a program
+    may load any of the front end's files (`fx26:compile-state.fx`), and
+    one whose functions make `§` names from a program's strings would hand
+    it them: so a program's loads, of front-end files too, read as its
+    own, and such a file is refused; `heap_syn::own_texts` (and a guard,
+    `OwnTexts`, for tests of the front end's parts) around what builds the
+    front end (the lowering, the register code, the reader's licence, the
+    bootstrap compile, the facts prewarmed), the standard environment's
+    text, both readers; the reader written in FX-26 told by a flag the
+    conductor holds, set and set back around each read and parse Rust
+    drives (a front end's build nested in a program's parse, a
+    transformer's namespace, left it set before: a hole, found by a
+    test); `string->symbol` a new primitive (`%fx26-string->symbol`,
+    last), the plain one the front end's `§string->symbol`, and `gensym`'s
+    prefix checked, since staged code and macros turn run-time symbols
+    into names; FX-26 `string->symbol` no longer listed as never failing.
+    A latent fault found on the way and fixed: `call_procedural` rooted the
+    use's datum only in the attempt to run the transformer in place, so the
+    fallback to the transformers' session read it moved by a collection
+    (seen as `#<unknown>`, when the extra reads changed when collections
+    ran).

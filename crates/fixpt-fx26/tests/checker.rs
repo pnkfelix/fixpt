@@ -22,6 +22,7 @@ fn locate(at: usize) -> String {
 
 #[test]
 fn the_checker_checks() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     if let Err(e) = compile_program_as(&fixpt_fx26::front_end(), "fx:") {
         panic!("{}: {}", locate(e.span.start as usize), e.message);
     }

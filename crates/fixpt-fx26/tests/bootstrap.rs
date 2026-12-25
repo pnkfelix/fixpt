@@ -24,6 +24,7 @@ fn supply_loaded(sc: &mut fixpt_fx26::front::Front, pieces: fixpt_scheme::Handle
 /// Rust checker's facts.
 #[test]
 fn the_compiler_compiles_the_front_end() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     let mut s = common::front_end_session();
     let text = fixpt_fx26::front_end();
     let t = std::time::Instant::now();
@@ -76,6 +77,7 @@ fn probe_primitives() {
 
 #[test]
 fn the_bootstrap_program_checks() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     if let Err(e) = fixpt_fx26::session::compile_program_as(&fixpt_fx26::bootstrap_program(), "fx:") {
         let at = e.span.start as usize;
         let text = fixpt_fx26::bootstrap_program();
@@ -97,6 +99,7 @@ use common::same_code;
 #[test]
 #[cfg_attr(not(optimized), ignore = "4 s in release, 7 minutes in debug: run with --release, or --ignored")]
 fn fixpoint() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     // Where no machine code runs, on the machine written in Rust.
     fixpoint_on(if fixpt_native::CELLULAR_AVAILABLE { fixpt_native::cellular::run_word } else { fixpt_engine::cellular::run_word });
 }
@@ -107,6 +110,7 @@ fn fixpoint() {
 #[cfg_attr(all(not(optimized), any(target_arch = "aarch64", target_arch = "x86_64")), ignore = "4 s in release, 7 minutes in debug: run with --release, or --ignored")]
 #[cfg_attr(not(any(target_arch = "aarch64", target_arch = "x86_64")), ignore = "runs machine code")]
 fn fixpoint_with_words_compiled() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     fixpoint_on(fixpt_native::cellular::run_word_compiled);
 }
 
@@ -116,6 +120,7 @@ fn fixpoint_with_words_compiled() {
 #[test]
 #[cfg_attr(not(optimized), ignore = "seconds in release: run with --release, or --ignored")]
 fn fixpoint_as_register_code() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     let mut s = common::front_end_session();
     // Where no machine code runs, register code on the machine written in Rust.
     s.scheme.runtime_unrooted().run_word =
@@ -472,6 +477,7 @@ fn probe_read() {
 #[cfg_attr(all(not(optimized), any(target_arch = "aarch64", target_arch = "x86_64")), ignore = "seconds in release, minutes in debug: run with --release, or --ignored")]
 #[cfg_attr(not(any(target_arch = "aarch64", target_arch = "x86_64")), ignore = "runs machine code")]
 fn fixpoint_with_words_compiled_by_fx26() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     let mut s = common::front_end_session();
     s.scheme.runtime_unrooted().run_word = Some(fixpt_native::cellular::run_word_as_is);
     let text = fixpt_fx26::bootstrap_program();

@@ -428,9 +428,15 @@
 ;; never changes. Else nil.
 (define c-symbol-literal (->* (string exps) (listof exp @k))
   (lambda (name args)
-    (if (and (string=? name "string->symbol") (= (c-count-exps args) 1))
+    (if (and (or (string=? name "string->symbol") (string=? name "§string->symbol"))
+             (= (c-count-exps args) 1))
         (tagcase (car args)
-          (e-str (v a b abk abkr) (cons (e-sym (string->symbol v) a b abk abkr) nil))
+          ;; Not of a name with `§`, which `string->symbol` refuses as it
+          ;; runs (`TODO.md` §366).
+          (e-str (v a b abk abkr)
+            (if (or (string=? name "§string->symbol") (< (string-search v "§" 0) 0))
+                (cons (e-sym (§string->symbol v) a b abk abkr) nil)
+                nil))
           (else y nil))
         nil)))
 ;; The standard operation of the checker's code `k` (`n-equal`).

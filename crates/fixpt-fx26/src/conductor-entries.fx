@@ -39,6 +39,7 @@
 
 (define parse-program (extract front-end-entries parse-program))
 (define read-text-at (extract front-end-entries read-text-at))
+(define own-reading! (extract front-end-entries own-reading!))
 (define stale-fasl-answer (extract front-end-entries stale-fasl-answer))
 (define stale-fasl-policy! (extract front-end-entries stale-fasl-policy!))
 (define loaded-files! (extract front-end-entries loaded-files!))

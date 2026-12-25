@@ -91,7 +91,19 @@ pub struct SyntaxProfile {
     /// An exact ratio, `1/2`, a number (`Num::Ratio`); off, a read error
     /// where it is written (FX-26 has none; `TODO.md` §320).
     pub ratios: bool,
+    /// Names with [`INTERNAL`] in them read: in the front end's own texts
+    /// (FX-26's files, and what it writes to read again), never in a
+    /// program's (`TODO.md` §366), whose names are then never the front
+    /// end's.
+    pub internal_names: bool,
 }
+
+/// The character of the front end's own names (`TODO.md` §366; the user's
+/// choice, 2026-12-25): no program's text names one
+/// ([`SyntaxProfile::internal_names`]), nor does a program make one at run
+/// time (`string->symbol` refuses it), so a name with it is the front end's
+/// by construction, never told apart by a prefix a program may write.
+pub const INTERNAL: char = '§';
 
 impl SyntaxProfile {
     /// R7RS-flavoured Scheme.
@@ -110,6 +122,7 @@ impl SyntaxProfile {
         keywords: false,
         utf8_literals: false,
         ratios: true,
+        internal_names: true,
     };
 
     pub const FX87: SyntaxProfile = SyntaxProfile {
@@ -127,6 +140,7 @@ impl SyntaxProfile {
         keywords: false,
         utf8_literals: false,
         ratios: true,
+        internal_names: true,
     };
 
     pub const FX91: SyntaxProfile = SyntaxProfile {
@@ -145,6 +159,7 @@ impl SyntaxProfile {
         keywords: false,
         utf8_literals: false,
         ratios: true,
+        internal_names: true,
     };
 
     /// FX-26: Scheme's lexical syntax, with `#u` as unit beside `#u8(`, and
@@ -165,7 +180,12 @@ impl SyntaxProfile {
         keywords: true,
         utf8_literals: true,
         ratios: false,
+        internal_names: false,
     };
+
+    /// FX-26's, in the front end's own texts: its names read too
+    /// ([`SyntaxProfile::internal_names`]).
+    pub const FX26_TRUSTED: SyntaxProfile = SyntaxProfile { internal_names: true, ..SyntaxProfile::FX26 };
 
     pub fn by_name(name: &str) -> Option<SyntaxProfile> {
         match name {

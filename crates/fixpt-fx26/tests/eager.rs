@@ -24,7 +24,8 @@ fn reader_program() -> String {
 /// lowered, so that both are Scheme globals the one driver calls.
 fn session(backend: Backend) -> Fx26Session {
     let mut s = Fx26Session::lowering(backend).expect("starts");
-    let loaded = s.run_program(&reader_program()).expect("the reader checks");
+    // The front end's own reader: read as the front end reads it.
+    let loaded = fixpt_fx26::heap_syn::own_texts(|| s.run_program(&reader_program())).expect("the reader checks");
     loaded.expect("the reader loads");
     s.scheme.lowered().eval_str("<scheme-eager>", fixpt_scheme::eager::SOURCE).expect("the Scheme reader loads");
     s.scheme.lowered().eval_str("<helper>", include_str!("programs/eager/read-all.scm")).expect("the helper loads");
@@ -208,7 +209,7 @@ fn the_context_is_the_parse_stack() {
 /// What the Rust reader reads `text` to in the FX-26 profile, written.
 fn rust_fx26(text: &str) -> String {
     let mut interner = fixpt_read::Interner::new();
-    let forms = fixpt_read::Reader::new(text, fixpt_read::FileId(0), fixpt_read::SyntaxProfile::FX26, &mut interner)
+    let forms = fixpt_read::Reader::new(text, fixpt_read::FileId(0), fixpt_read::SyntaxProfile::FX26_TRUSTED, &mut interner)
         .read_all()
         .expect("reads");
     let written: Vec<String> = forms.iter().map(|f| fixpt_read::write_syntax(f, &interner)).collect();
@@ -242,7 +243,9 @@ two lines" #utf8r##"a "# \n"## #utf8r"")"###,
         fixpt_fx26::EAGER_READER,
     ];
     for text in sources {
-        let got = s.scheme.lowered().eval_to_string("<fx26>", &format!("(fx26-data {})", scheme_string(text)));
+        // The reader's own source, the front end's text: its names with `§`.
+        let data = if text == fixpt_fx26::EAGER_READER { "fx26-own-data" } else { "fx26-data" };
+        let got = s.scheme.lowered().eval_to_string("<fx26>", &format!("({data} {})", scheme_string(text)));
         let want = rust_fx26(text);
         if let Err(e) = &got {
             panic!("the FX-26 reader failed: {e}");
@@ -333,6 +336,7 @@ fn the_driver_survives_collections_anywhere() {
 /// is none.
 #[test]
 fn the_readers_lowering_reads_back_as_it_was_written() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     use fixpt_fx26::sx::{Code, Sx};
     let reader = fixpt_fx26::FRONT_END_FILES.iter().position(|(n, _)| *n == "reader.fx").expect("listed");
     let text = fixpt_fx26::FRONT_END_FILES[..=reader].iter().map(|(_, t)| *t).collect::<Vec<_>>().join("\n");
