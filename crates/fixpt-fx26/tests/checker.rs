@@ -183,9 +183,10 @@ fn every_test_program() {
     // binder written as a path, `define*` of no type, a form of too few
     // parts, `datum/mapping-update-arity.fx`, or a `placing-in` of what it
     // does not build, `regions/placing-in-*.fx`, or a `place-of` of no
-    // constant, `regions/place-of-variable.fx`, are not parsed either; the
-    // parsers' refusals are compared in `tests/parser.rs`.)
-    assert!(unparsed.len() <= 14 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
+    // constant, `regions/place-of-variable.fx`, or a load's hidden global
+    // defined otherwise, `modules/shared-forged*.fx`, are not parsed either;
+    // the parsers' refusals are compared in `tests/parser.rs`.)
+    assert!(unparsed.len() <= 16 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
 }
 
 /// What is wrong with a message's shape, if anything (`docs/fx26.md`,

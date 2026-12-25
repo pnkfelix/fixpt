@@ -12538,11 +12538,8 @@ general fix is that internal names live where source cannot reach (names
 the reader cannot produce, or a flag or field on the item, not a prefix),
 and outcomes travel as values, not as message prefixes.
 
-Confirmed by running (the first two, the witness's names and
-`%syscall-available:`, done; `DONE.md`):
-
-3. **A user definition named `%shared:fx26:prelude.fx~1`** makes the two
-   checkers disagree: FX-26 hides its type line.
+Confirmed by running: all three done (the witness's names,
+`%syscall-available:`, a load's hidden global; `DONE.md`).
 
 From reading, not yet run (most serious first):
 
@@ -12558,7 +12555,6 @@ From reading, not yet run (most serious first):
   (`check-env.fx`, `check-modules.fx`, `check-read-descs.fx`): `a/x.fx` and
   `b/x.fx` collide; `input:` keys handled differently at the two sites.
 - `check-modules.fx:165`: any shown name starting with `%` hidden;
-  `check-env.fx:175`: `%shared:` bindings visible inside loads;
   `shapes.rs:643` drops `%` module members.
 - Outcomes by message prefix: `"!! check:"` (`session.rs:3722`) against a
   user `(error "check: …")`; `"!!"` in `fixpt-cli` (`fx26.rs:1022`) against

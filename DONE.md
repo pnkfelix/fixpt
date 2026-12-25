@@ -4833,3 +4833,20 @@ gone, the value naming `R`; the refused write stays a checked error;
 `acyclic` not asked for. CLAUDE_CHOICES.md 302. Tests:
 `bloblet/frozen-region{,-escape}.fx`, `regions/const-of-region-escape.fx`;
 `(frozen …)` moved to `(fields …) const` in the others.
+
+## 2026-12-24: a load's hidden global defined only as a load (§366, 3)
+
+`(define %shared:lib.fx (module (define m string "forged")))`, then
+`(with (load-module "lib.fx") m)`: the Rust checker took the user's module
+for every later load of `lib.fx` (`string`, and `rs-scheme-vm` gave
+"forged"), the FX-26 one the file (`int`, 1 on its machines), and hid the
+definition's line, as it hides any `%shared:` name's: one program meaning
+two things. Both parsers now refuse a definition of `%shared:key` but as a
+load writes it, `(%loaded "key" "path")`, the same key (the value then that
+file's module, which a program may write too), and any `define-rec`
+binding of one: so every global of that name is a load's, and what told
+them apart by the prefix (what a loaded file sees, a load's abstract types'
+names, the lines `fixpt check` hides, in both checkers) is right by
+construction. The Rust comparison hides a written load's line too, as the
+FX-26 checker did. `parser-shared.fx`, `hidden_global_defined`
+(CLAUDE_CHOICES.md 303). Tests: `modules/shared-forged{,-rec}.fx`.

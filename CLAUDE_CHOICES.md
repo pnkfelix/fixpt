@@ -2200,3 +2200,23 @@ Decided without asking:
     with a message saying the region is `(const r)`. The type's flag is
     gone from both checkers and their shared encoding (`reps.rs`,
     `check-reps.fx`), so frozenness has one source, the region.
+
+303. **A load's hidden global defined only as a load** (`TODO.md` §366's
+    third finding; the user's "sure §366 item 3", 2026-12-24). The fault
+    was larger than the hidden line the scan saw: a user definition of
+    `%shared:key` was taken by the Rust checker for later loads of `key`,
+    while the FX-26 checker loaded the file. Chosen: refuse, in both
+    parsers, a `define` or `define*` of a `%shared:` name whose value is
+    not `(%loaded "key" "path")` of the same key, and any `define-rec`
+    binding of one, rather than track loads by identity in the checkers:
+    only the syntax shows the key (the checkers see the file's module, and
+    a `%loaded` of another key would be taken for this one), and with the
+    rule every global of the name is a genuine load, so the prefix tests
+    elsewhere (both checkers' visibility of hidden globals inside loads,
+    `x.fx..t` names, `query.rs`'s listing) need no change. A program's own
+    `(define %shared:key (%loaded "key" "path"))` stays allowed: it loads
+    the file, its value that file's module. Not reserved: a local binder
+    of such a name, which no load sees. The FX-26 rule in a module of its
+    own (`parser-shared.fx`), `parser-top.fx` being at 1000 lines, failing
+    through the caller's `pfail`, its instance of `parser.fx` not the
+    caller's.

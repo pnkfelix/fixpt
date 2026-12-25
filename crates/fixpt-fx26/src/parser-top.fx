@@ -32,6 +32,8 @@
         (type syns-a exp top param-list top-list presult names)
         (effect parses))
 (import parser-exps-module parse-exp parse-rec-bindings type-loaded)
+(define shared-module ((proj (load-module "fx26:parser-shared.fx") rs re rm rc rp)))
+(import shared-module shared-checked shared-rec)
 ;; The expander (`macros.fx`), which each form goes through first. A program's binding structure,
 ;; walked, and the shapes of the modules its forms open written in (`macros-shapes.fx`).
 (define shapes-module ((proj (load-module "fx26:macros-shapes.fx") rs re rm rc rp)))
@@ -106,7 +108,8 @@
 ;; `define*` (`star?`), the type's list holds the head too.
 (define parse-define (->* (syn bool) top)
   (lambda (s star?)
-    (let* ((items (syn-items s "a definition")) (n (len items)) (a (syn-start s)) (b (syn-end s)))
+    (let* ((items (syn-items s "a definition")) (n (len items)) (a (syn-start s)) (b (syn-end s))
+           (u (if (> n 1) (shared-checked pfail (nth items 1) (nth items (- n 1)) (> n 2)) #u)))
       (case n ((4)
                (let* ((name (syn-symbol (nth items 1)))
                       (heads (if star? (the syns-a (cons (car items) nil)) (the syns-a nil)))
@@ -133,7 +136,8 @@
                   (let ((items (syn-items s "a group of definitions")))
                     (if (null? (cdr items))
                         (pfail "`(define-rec (name type lambda) …)`" s)
-                        (t-define-rec (parse-rec-bindings (cdr items)) (syn-start s) (syn-end s)))))
+                        (t-define-rec (parse-rec-bindings (shared-rec pfail (cdr items)))
+                                      (syn-start s) (syn-end s)))))
                  ((define-type)
                   (let ((items (syn-items s "a type definition")))
                     (if (= (len items) 3)
@@ -786,8 +790,7 @@
             ;; error said where it is loaded (`parse-load-file`).
             (p-err (m x y)
               (product (1 (extract f 1)) (2 (extract f 2))
-                       ;; At its place in the file, an expansion's part's
-                       ;; where its template has it.
+                       ;; At its place in the file, an expansion's part's where its template has it.
                        (3 (in-loaded-as (get loaded) (extract f 2) (extract f 4) m
                                         (extract (source-of x) 1)))
                        (4 (extract f 4)) (5 (extract f 5)) (6 (extract f 6)) (7 (extract f 7))
@@ -850,8 +853,7 @@
 ;; (`params-loaded`), and whether the form read is in a `hide`.
 (define own-params (ref file-loads rs) (new nil))
 (define own-hidden (ref bool rs) (new #f))
-;; Whether forms `xs` import a file's macros (`import-with-syntax`), hidden
-;; or not.
+;; Whether forms `xs` import a file's macros (`import-with-syntax`), hidden or not.
 (define imports-syntax-in? (->* (syns-a) bool)
   (lambda (xs) (and (not (null? xs))
                     (or (form-of? (car xs) 'import-with-syntax)
@@ -881,8 +883,7 @@
              (and (form-of? (car xs) 'hide) (own-macros? (cdr (syn-items (car xs) ""))))
              (own-macros? (cdr xs))))))
 ;; Where the loads of a module file's phase-1 form `x` are from: its file's
-;; directory, by its key (`key-dir`; `top.rs`'s `own_dir`), `""` the
-;; program's.
+;; directory, by its key (`key-dir`; `top.rs`'s `own_dir`), `""` the program's.
 (define phase1-dir (->* (syn) string)
   (lambda (x)
     (let* ((a (syn-start x))
@@ -931,8 +932,7 @@
           (cons x (own-expanded (cdr xs)))))))
 ;; A module file's item `x`, each list a kernel's word heads that a binder
 ;; around it binds, or an item before it defines (`own-words`), an
-;; application (`Checker::items_heads_written`, `TODO.md` §341, 2); what
-;; it defines of them noted.
+;; application (`Checker::items_heads_written`, `TODO.md` §341, 2); what it defines of them noted.
 (define own-words (ref names rs) (new nil))
 (define own-headed (->* (syn) syn)
   (lambda (x)

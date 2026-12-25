@@ -2604,6 +2604,25 @@ impl Checker {
         }
     }
 
+    /// A definition of `%shared:key`, the hidden global every load of the
+    /// file `key` names is (TODO.md §366): only as the load machinery
+    /// writes it, `(%loaded "key" "path")`, whose value is that file's
+    /// module, so that no other value is taken for a load of it; `init`
+    /// none for a binder that may not be one (`define-rec`'s).
+    fn hidden_global_defined(&self, at: &Syn, key: &str, init: Option<&Syn>) -> R<()> {
+        let listed = init.and_then(|i| i.list());
+        let loaded = match listed.as_deref() {
+            Some([h, k, p]) if h.sym().is_some_and(|h| self.interner.name(h) == "%loaded") => {
+                matches!((k.view(), p.view()), (V::Str(k), V::Str(_)) if k.as_str() == key)
+            }
+            _ => false,
+        };
+        if loaded {
+            return Ok(());
+        }
+        Err(FxError::at(at.span(), format!("`%shared:{key}` is the hidden global of a load of `{key}`: only `(%loaded \"{key}\" \"path\")` defines it")))
+    }
+
     fn binder_name(&self, s: &Syn) -> R<Sym> {
         s.sym().ok_or_else(|| FxError::at(s.span(), "expected a name"))
     }
@@ -2618,6 +2637,9 @@ impl Checker {
     fn sharing(&mut self, items: &[Syn], f: impl FnOnce(&mut Self) -> R<Top>) -> R<Top> {
         let name = items.get(1).and_then(|n| n.sym());
         let key = name.and_then(|n| self.interner.name(n).strip_prefix("%shared:").map(str::to_string));
+        if let (Some(key), Some(at)) = (&key, items.get(1)) {
+            self.hidden_global_defined(at, key, items.last().filter(|_| items.len() > 2))?;
+        }
         let r = f(self);
         if let (Ok(_), Some(key)) = (&r, key) {
             let name = name.expect("named");
@@ -2875,6 +2897,9 @@ impl Checker {
                 let Some([name, ty, init]) = listed.as_deref() else {
                     return Err(FxError::at(b.span(), "a define-rec binding is `(name type lambda)`"));
                 };
+                if let Some(key) = name.sym().and_then(|n| self.interner.name(n).strip_prefix("%shared:")) {
+                    self.hidden_global_defined(name, key, None)?;
+                }
                 let name = self.binder_name(name)?;
                 let span = ty.span();
                 self.arrow_star = self.written_arrow_star(ty);
