@@ -194,6 +194,8 @@
 (define syn-leaf (with syntax-module syn-leaf)) (define leaf-said (with syntax-module leaf-said))
 (define lambda-shaped? (with syntax-module lambda-shaped?))
 (define proper-items (with syntax-module proper-items))
+(define name-part (with syntax-module name-part))
+(define syntax-member (with syntax-module syntax-member))
 (define leaf-name (with syntax-module leaf-name))
 (define ellipsis? (with syntax-module ellipsis?))
 (define ellipsis-of (with syntax-module ellipsis-of))

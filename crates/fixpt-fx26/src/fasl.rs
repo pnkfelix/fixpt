@@ -1002,18 +1002,22 @@ impl crate::check::Checker {
                 return stale(self, &format!("`{}` changed", d.path));
             }
         }
+        // Each load its type names by its route, `%fasl-dep:i.j…`, the
+        // global the route reaches from the loads just made (`route_name`):
+        // in the type alone, not the members kept to be inlined, which name
+        // none (`fasl_inline_type`) and whose text, a string's too, is as
+        // written (`TODO.md` §366).
+        let written = if header.made.is_empty() { &header.ty } else { &header.made };
+        let resolved = match self.routes_resolved(written, &names) {
+            Ok(ty) => ty,
+            Err(why) => return suspicious(self, &why),
+        };
         // Its members kept to be inlined, a module bound beside its value
         // (`fasl_inline.rs`): checked as the rest, never made.
         let ty = match (header.made.is_empty(), header.inlines.is_empty()) {
-            (true, true) => format!("(the {} %fasl-value)", header.ty),
-            (true, false) => format!("(the {} (let ((%fasl-inlines (module {}))) %fasl-value))", header.ty, header.inlines.join(" ")),
-            (false, _) => header.made.clone(),
-        };
-        // Each load named by its route, `%fasl-dep:i.j…`, the global the
-        // route reaches from the loads just made (`route_name`).
-        let ty = match self.routes_resolved(&ty, &names) {
-            Ok(ty) => ty,
-            Err(why) => return suspicious(self, &why),
+            (true, true) => format!("(the {resolved} %fasl-value)"),
+            (true, false) => format!("(the {resolved} (let ((%fasl-inlines (module {}))) %fasl-value))", header.inlines.join(" ")),
+            (false, _) => resolved,
         };
         let loads: String = header
             .deps
@@ -1023,8 +1027,9 @@ impl crate::check::Checker {
         let text = format!("(begin {loads}{ty})");
         // Read and parsed as the file's module would be: in the standard
         // environment, its loads from its directory.
+        use crate::heap_syn::{numbered, LOADS, MACRO_FILES};
+        let file = numbered(LOADS, self.files_read as usize + 1, MACRO_FILES).map_err(|why| crate::FxError::at(span, why))?;
         self.files_read += 1;
-        let file = fixpt_read::FileId(self.files_read + 1000);
         self.load_sites.insert(file, (span, path.to_string(), text.as_str().into()));
         #[cfg(debug_assertions)]
         fixpt_read::note_source(file, path, text.as_str().into());

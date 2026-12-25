@@ -202,6 +202,21 @@ fn a_sessions_steps_load_files() {
     }
 }
 
+/// A session's step that loads a file refused, after 998 others
+/// (`programs/stage/session-many-steps.fx`; `TODO.md` §366): the refusal
+/// placed in the file. Before, on `rs-scheme-vm`, a session's texts were
+/// numbered from 1 and its loads from 1001, so the text of the step's loads
+/// and its first load were one, and placing the refusal never ended.
+#[test]
+fn a_session_of_many_steps_places_a_loads_refusal() {
+    let want = "refused: in `loads/refused.fx`, 2:15: a int is expected here, and this is a string\n";
+    let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "session-many-steps.fx")))).collect();
+    for (m, t) in runs {
+        let (status, out, err) = t.join().expect("ran");
+        assert_eq!((status, out.as_str()), (Some(0), want), "{m}: {err}");
+    }
+}
+
 /// A session's macros (`programs/stage/session-macros.fx`): a
 /// `define-syntax` step, pending, then committed, which the steps after
 /// read with, a redefinition the new one after; and a file's macros,

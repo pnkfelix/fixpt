@@ -25,8 +25,9 @@ pub struct Source {
 }
 
 /// The first source's file number: past those of the files a program loads
-/// (`Checker::files_read`, from 1001), so that a place says which.
-const SOURCE0: u32 = 1 << 24;
+/// (`Checker::files_read`, from 1001), so that a place says which; a range
+/// of its own (`heap_syn::numbered`).
+const SOURCE0: u32 = crate::heap_syn::SOURCES;
 
 /// A question. Of a procedure, it *gives* a `T` if the type mentions `T`
 /// where a value comes out (its result, a field of that, what a callback

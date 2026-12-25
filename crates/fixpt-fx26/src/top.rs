@@ -1814,8 +1814,9 @@ impl Checker {
         for step in whole.split("::").skip(1) {
             let (at, _) = crate::macros::shapes::load_key(dir.as_deref(), &path, false);
             let text = module_text(&path, &at, site)?;
+            use crate::heap_syn::{numbered, MACRO_FILES, SESSION_TEXTS};
+            let file = numbered(MACRO_FILES, self.macro_files as usize + 1, SESSION_TEXTS).map_err(|why| FxError::at(site, why))?;
             self.macro_files += 1;
-            let file = FileId(2_000_000 + self.macro_files);
             self.load_sites.insert(file, (site, path.clone(), text.as_str().into()));
             #[cfg(debug_assertions)]
             fixpt_read::note_source(file, &path, text.as_str().into());
@@ -1957,8 +1958,9 @@ impl Checker {
             return Err(FxError::at(site, format!("`{path}` takes module parameters: import the macros of an instance of it, `(define name ((proj (load-module \"{path}\") arg …)))`")));
         }
         let text = module_text(path, &at, site)?;
+        use crate::heap_syn::{numbered, MACRO_FILES, SESSION_TEXTS};
+        let file = numbered(MACRO_FILES, self.macro_files as usize + 1, SESSION_TEXTS).map_err(|why| FxError::at(site, why))?;
         self.macro_files += 1;
-        let file = FileId(2_000_000 + self.macro_files);
         self.load_sites.insert(file, (site, path.to_string(), text.as_str().into()));
         #[cfg(debug_assertions)]
         fixpt_read::note_source(file, path, text.as_str().into());

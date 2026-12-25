@@ -88,6 +88,18 @@ fn a_dump_keeps_the_syscalls_declared() {
     }
 }
 
+/// A program whose last value is written `!!done` is dumped (`TODO.md`
+/// §366): a failure is `!! ` and why, which no value is written as; before,
+/// any output beginning `!!` was taken for one, and no image was written.
+#[test]
+fn a_last_value_written_with_bangs_is_no_failure() {
+    let dir = scratch("bangs");
+    let (code, _, err) = fixpt(&dir, &["dump", "bang-value.img", "bang-value.fx"]);
+    assert_eq!(code, Some(0), "{err}");
+    let (code, _, err) = fixpt(&dir, &["resume", "bang-value.img"]);
+    assert_eq!(code, Some(7), "{err}");
+}
+
 #[test]
 fn a_resumed_program_is_extended_by_more_files() {
     let dir = scratch("more");

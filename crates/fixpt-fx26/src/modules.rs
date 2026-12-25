@@ -1181,7 +1181,7 @@ impl Checker {
         // path's from this binding (`m.base..t`), as `component` reads it:
         // every file given this module agrees on them by path.
         let vals = match anchor {
-            Some(anchor) => self.members_closed_by(&vals, &mut |c, x, t| c.path_opened(anchor, &format!("{n}.{}", c.interner.name(x)), &[x], t)),
+            Some(anchor) => self.members_closed_by(&vals, &mut |c, x, t| c.path_opened(anchor, &path_step(&n, c.interner.name(x)), &[x], t)),
             None => self.members_closed(&vals),
         };
         let named = self.arena.ty(Ty::Module { abs: fresh, descs, vals });
@@ -1343,7 +1343,7 @@ impl Checker {
         }
         let _ = (descs, vals);
         let (anchor, base) = at?;
-        let path = format!("{base}.{}", self.interner.name(x));
+        let path = path_step(&base, self.interner.name(x));
         // Its members' names from the binding: the base's, and `x`.
         let mut steps = self.path_steps.get(&(anchor, base)).cloned().unwrap_or_default();
         steps.push(x);
@@ -2105,7 +2105,7 @@ impl Checker {
         let vals = self.members_closed_by(&vals, &mut |c, x, t| {
             let mut deeper = steps.to_vec();
             deeper.push(x);
-            c.path_opened(anchor, &format!("{path}.{}", c.interner.name(x)), &deeper, t)
+            c.path_opened(anchor, &path_step(path, c.interner.name(x)), &deeper, t)
         });
         let opened = self.arena.ty(Ty::Module { abs: Vec::new(), descs: shown.clone(), vals });
         (opened, shown)
@@ -2214,3 +2214,34 @@ impl Checker {
         ))
     }
 }
+
+/// Member `x`'s part of path `path`'s name, `path.x`: `x` as written where it
+/// is not empty and has no `.`, `|` or `\`, else between bars, a `\` before
+/// each `|` or `\`, so that a path's name gives its members back (`a.b` and
+/// `a`'s `b` are two paths, keyed apart in `module_paths`; `TODO.md` §366).
+pub(crate) fn path_step(path: &str, x: &str) -> String {
+    if x.is_empty() {
+        return format!("{path}.||");
+    }
+    format!("{path}.{}", name_part(x, &['.']))
+}
+
+/// `x` as written where it has no character of `cs`, `|` or `\\`, else
+/// between bars, a `\\` before each `|` or `\\`: one part of a name made of
+/// several (a path's, `m.a.b`; a file's macro's, `%syntax:key@instance:name`),
+/// so that the name gives its parts back (`TODO.md` §366).
+pub(crate) fn name_part(x: &str, cs: &[char]) -> String {
+    if !x.contains(|c: char| c == '|' || c == '\\' || cs.contains(&c)) {
+        return x.to_string();
+    }
+    let mut out = String::from("|");
+    for c in x.chars() {
+        if c == '|' || c == '\\' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('|');
+    out
+}
+

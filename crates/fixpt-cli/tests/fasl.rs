@@ -365,6 +365,27 @@ fn a_fasls_utf8_text_is_as_written() {
     }
 }
 
+/// A string of an inlined member that names a route as text, `%fasl-dep:0`,
+/// is as written read from the `.fasl` (`TODO.md` §366): routes are resolved
+/// in the `.fasl`'s type alone, which the members kept to be inlined never
+/// need. Before, every `%fasl-dep:0` of the text was replaced, the string's
+/// too, so the inlined call gave `x %shared:lib.fx y` and the others `x
+/// %fasl-dep:0 y`.
+#[test]
+fn a_fasls_inlined_string_naming_a_route_is_as_written() {
+    let dir = scratch("route-text");
+    std::fs::write(dir.join("lib.fx"), "(define k int 7)\n").expect("written");
+    let m = "(define l (load-module \"lib.fx\"))\n(define greet (subr pure () string) (lambda () \"x %fasl-dep:0 y\"))\n";
+    std::fs::write(dir.join("m.fx"), m).expect("written");
+    let main = "(define m (load-module \"m.fx\"))\n(import m greet)\n(list (greet) ((with m greet)))\n";
+    std::fs::write(dir.join("main.fx"), main).expect("written");
+    let (ok, out, err) = fixpt(&dir, &["compile-file", "m.fx"], &[]);
+    assert!(ok, "{out}{err}");
+    let (ok, out, err) = fixpt(&dir, &["eval", "main.fx"], &[("FIXPT_FASL_SAY", "1")]);
+    assert!(ok && err.contains("`m.fx` is read from `m.fasl`"), "{out}{err}");
+    assert!(ends_with(&out, "(\"x %fasl-dep:0 y\" \"x %fasl-dep:0 y\")", ""), "{out}{err}");
+}
+
 /// A small library: `a.fx`, and `b.fx`, which loads it, and a program of
 /// both.
 fn library(dir: &Path) {

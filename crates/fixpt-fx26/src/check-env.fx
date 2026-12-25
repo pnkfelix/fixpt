@@ -232,25 +232,38 @@
       (if (< i 0)
           -1
           (k-shared-abs-in (get k-trail) (substring n 0 i)
-                           (string->symbol (substring n (+ i 2) (string-length n))))))))
+                           (string->symbol (substring n (+ i 2) (string-length n))) -1 sym)))))
 (define k-last-dots (->* (string int int) int)
   (lambda (n from last)
     (let ((i (string-search n ".." from))) (if (< i 0) last (k-last-dots n (+ i 1) i)))))
-(define k-shared-abs-in (->* (k-names string symbol) int)
-  (lambda (ss file t)
-    (cond ((null? ss) -1)
-          ((and (k-shared-name? (car ss)) (string=? (k-file-shown (symbol->string (car ss))) file))
+;; The variable of `t` of the load of `ss` of a file shown as `file`, `found`
+;; that of `g`'s if one was: -2 if a load of another has a `t` too, which
+;; `file..t` does not tell apart (`TODO.md` §366, `k-shared-twice`).
+(define k-shared-abs-in (->* (k-names string symbol int symbol) int)
+  (lambda (ss file t found g)
+    (cond ((null? ss) found)
+          ((and (k-shared-name? (car ss)) (not (eq? (car ss) g))
+                (string=? (k-file-shown (symbol->string (car ss))) file))
            (let ((v (k-abs-var-of (k-lookup-raw (car ss)) t)))
-             (if (< v 0) (k-shared-abs-in (cdr ss) file t) v)))
-          (else (k-shared-abs-in (cdr ss) file t)))))
-;; A hidden global's name, `%shared:key`, as its file is shown: after the
-;; key's last `/`.
+             (cond ((< v 0) (k-shared-abs-in (cdr ss) file t found g))
+                   ((< found 0) (k-shared-abs-in (cdr ss) file t v (car ss)))
+                   (else -2))))
+          (else (k-shared-abs-in (cdr ss) file t found g)))))
+(define k-shared-twice (->* (symbol) string)
+  (lambda (sym) (string-append (k-quote (symbol->string sym))
+                               " is a type of loads of more than one file of that name")))
+;; A hidden global's name, `%shared:key` (`k-shared-name?`), as its file is
+;; shown: after the key's last `/`, an `input:` dropped (`k-binding-shown`).
 (define k-file-shown (->* (string) string)
   (lambda (n)
-    (let ((i (string-search n "/" 0)))
-      (if (< i 0)
-          (if (string=? (substring n 0 8) "%shared:") (substring n 8 (string-length n)) n)
-          (k-file-shown (substring n (+ i 1) (string-length n)))))))
+    (let ((f (k-after-last-slash (substring n 8 (string-length n)))))
+      (if (and (>= (string-length f) 6) (string=? (substring f 0 6) "input:"))
+          (substring f 6 (string-length f))
+          f))))
+(define k-after-last-slash (->* (string) string)
+  (lambda (key)
+    (let ((i (string-search key "/" 0)))
+      (if (< i 0) key (k-after-last-slash (substring key (+ i 1) (string-length key)))))))
 ;; Abstract type `t` of module type `ty`, its variable; -1 if none.
 (define k-abs-var-of (->* (int symbol) int)
   (lambda (ty t)

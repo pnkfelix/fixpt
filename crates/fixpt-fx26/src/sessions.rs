@@ -290,7 +290,8 @@ pub(crate) fn step_expression(text: &str) -> Wrapped {
 
 /// `text`, read in a file of the session's own, kept: its forms.
 fn read(state: &mut State, text: &str) -> Result<(FileId, Vec<crate::heap_syn::Form>), crate::FxError> {
-    let file = FileId(state.texts.len() as u32 + 1);
+    use crate::heap_syn::{numbered, SESSION_TEXTS, SOURCES};
+    let file = numbered(SESSION_TEXTS, state.texts.len() + 1, SOURCES).map_err(|why| crate::FxError::at(fixpt_read::Span::new(FileId(0), 0, 0), why))?;
     state.texts.insert(file.0, text.to_string());
     Ok((file, state.checker.read_in(file, text)?))
 }

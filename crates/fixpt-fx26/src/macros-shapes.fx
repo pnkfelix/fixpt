@@ -407,8 +407,7 @@
   (lambda (key ns)
     (if (null? ns)
         nil
-        (cons (tuple (car ns) (string->symbol (string-append "%syntax:" key ":"
-                                                             (symbol->string (car ns)))))
+        (cons (tuple (car ns) ((with types-module syntax-member) key (car ns)))
               (internal-members key (cdr ns))))))
 (define file-kept! (->* (string syns-a bool) unit)
   (lambda (key forms0 input?)

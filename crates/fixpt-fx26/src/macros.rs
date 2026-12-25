@@ -2466,13 +2466,13 @@ impl Macros {
         let shared = instance.unwrap_or(file.shared);
         let def_env = hygiene::DefEnv::File { shared, values: Rc::new(file.values.clone()), instance: instance.is_some(), internal: Rc::default(), frame: file.frame.clone() };
         let (key, prefix) = match instance {
-            Some(lib) => (format!("{}@{}", file.key, interner.name(lib)), instance_prefix(&file.prefix, interner.name(lib))),
+            Some(lib) => (format!("{}@{}", file.key, crate::modules::name_part(interner.name(lib), &[':', '@'])), instance_prefix(&file.prefix, interner.name(lib))),
             None => (file.key.clone(), file.prefix.clone()),
         };
         let withs = Withs { syntax_sigs: std::mem::take(&mut self.withs.syntax_sigs), form_key: self.withs.form_key.clone(), module_prefix: prefix, def_env, world: self.withs.world.clone(), ..Withs::default() };
         let mut own = Macros { k: self.k.clone(), ordered: false, library: false, defined: HashMap::default(), fresh: self.fresh, reading: Some(file.text.clone()), defined_at: HashMap::default(), checking: false, withs: Box::new(withs) };
         let internal_of = |n: Sym, interner: &mut Interner| {
-            let name = format!("%syntax:{key}:{}", interner.name(n));
+            let name = format!("%syntax:{key}:{}", crate::modules::name_part(interner.name(n), &[':']));
             interner.intern(&name)
         };
         // Each name the importer has a macro of the file's by: its written
@@ -3795,7 +3795,7 @@ impl Macros {
                     Err(e) if e.starts_with("refused: ") => e,
                     Err(e) => format!("not elaborated: {e}"),
                 };
-                fixpt_runtime::syscall::worlds_said(&format!("elaborated: `{}`: {shown}", interner.name(name)));
+                fixpt_runtime::syscall::worlds_said(&format!("elaborated: `{}`: {shown}", fixpt_read::escape_symbol(interner.name(name))));
             }
         }
         // The template, an expression or definitions, aligned with the

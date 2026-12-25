@@ -12538,33 +12538,45 @@ general fix is that internal names live where source cannot reach (names
 the reader cannot produce, or a flag or field on the item, not a prefix),
 and outcomes travel as values, not as message prefixes.
 
-Confirmed by running: all three done (the witness's names,
-`%syscall-available:`, a load's hidden global; `DONE.md`).
+Confirmed by running: the first three done (the witness's names,
+`%syscall-available:`, a load's hidden global), and of those run
+2026-12-25 at 55f93df7, the seven fixed by structure (module paths, file
+macro instances, `.fasl` routes, basename keys, file numbers, shadow
+lines, `fixpt dump`'s `!!`; `DONE.md`). Left, for the reserved character
+agreed that day (internal names spelled with a character both readers
+refuse in source, read only in the front end's own texts; `string->symbol`
+and the like refusing it too), most serious first; the two checkers agree
+on each:
 
-From reading, not yet run (most serious first):
+- A module bound to a `%` name never renamed `m..t`
+  (`check-modules.fx:168`, `modules.rs:1154`; also `%with:`, `%opened:`,
+  `%shared:` at `modules.rs:1145`): its abstract type escapes its scope.
+  With `letrena`, lists of an ended region read after reuse (all three
+  `(5000 5001)`).
+- `%keys-t` carried in by `include` (`keys.rs:319`, `modules.rs`
+  `included`): a sealed identity-via-rep module's `(desc %keys-t int)`
+  included beside a fresh `t` over `string` gives a table keyed wrongly
+  (`(0 0)` for `(10 0)`), and passes a rep `#:identity-via-rep` refuses.
+- Hygiene's captor `%{name}~{key}.{n}` (`hygiene.rs:440`): a raw symbol of
+  that spelling, from an er-macro, is captured by the renamed binder in a
+  module's macro use (6 for 1001).
+- `%hidden:`, `%hiddenv:` (`modules.rs:179`, `parse.rs:4927`): a user's
+  `(define-type %hiddenv:f unit)` hides `f`, as `hide` would; no wrong
+  value found.
+- Not run, by reading while fixing: a file macro's internal name keeps its
+  file key as written, so a key with `@` in it could meet another file's
+  with an instance; a top-level module's macros' names, `%syntax:{tag}:x`
+  and `%syntax:m{key}.{n}`, are of the same `%syntax:` space as files'.
+  And a `.fasl`'s type naming a user's type spelled `%fasl-dep:0`.
 
-- `fasl.rs:1063`: `%fasl-dep:` replaced as text across a .fasl, string
-  literals of inlined members included.
-- `%keys-t` (`keys.rs:321`): a user type of that name may skip the
-  representation check. `%hidden:`, `%hiddenv:` (`check.rs`, `modules.rs`).
-- `%syntax:{file}@{instance}:{name}` (`macros.rs:2475`): not injective if
-  `:` may occur in an instance's name.
-- File ids by numeric ranges: session texts from 1 (`sessions.rs:293`),
-  loads from 1000 (`heap_syn.rs:197`), also `2_000_000+`, `1<<24`.
-- A load's abstract types keyed by basename, `x.fx..t`, and split back
-  (`check-env.fx`, `check-modules.fx`, `check-read-descs.fx`): `a/x.fx` and
-  `b/x.fx` collide; `input:` keys handled differently at the two sites.
-- `check-modules.fx:165`: any shown name starting with `%` hidden;
-  `shapes.rs:643` drops `%` module members.
-- Outcomes by message prefix: `"!! check:"` (`session.rs:3722`) against a
-  user `(error "check: …")`; `"!!"` in `fixpt-cli` (`fx26.rs:1022`) against
-  a value `'!!done`; `"refused: "`, `"not translated"`, `"not elaborated:"`,
-  `"bound at two places"` (`worlds.rs:247`), shadow lines split at `": "`.
-- Sentinels: `m-own18446744073709551615` (`worlds.rs:640`),
-  `Some(usize::MAX)` (`macros.rs:6703`), `Loc::Slot(usize::MAX)`; places
-  packed as `k*1e9+offset`; module path keys joined with `.`.
-- Hygiene's fresh `%{name}~{key}.{n}` against an alias `%~T:`
-  (`hygiene.rs:440`).
+Not reproduced or out of reach (2026-12-25): `"!! check:"` against a
+user's `(error "check: …")`; the `"!! "` strip (the writer bars or quotes
+every such value); `"bound at two places"`; `shapes.rs:643`'s `%` members;
+the `input:` keys; `m-own18446744073709551615` (user names enter the
+library quoted); `usize::MAX` sentinels and `k*1e9+offset` places (2^64
+entries, 10^9 characters). Not read as faults, by reading only:
+`"refused: "`, `"not elaborated:"`, `"not translated"` (each a literal
+prefix before generated text).
 
 Tested, not reproduced: the prelude's trusted types for a forged module
 name (`check-processes.fx`); `x:2` against a second `(define x …)`

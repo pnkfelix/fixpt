@@ -266,3 +266,28 @@
           ((= k 5) (or (= c 0) (= c 1) (= c 7)))
           ((or (= k 6) (= k 8) (= k 10) (= k 15) (= k 16)) #f)
           (else #t))))
+;; `s` as written where it has no character of `cs`, `|` or `\`, else between
+;; bars, a `\` before each `|` or `\`: one part of a name made of several,
+;; `%syntax:key@instance:name`, so that the name gives its parts back
+;; (`TODO.md` §366). As the Rust checker's `name_part`.
+(define name-part (->* (string string) string)
+  (lambda (s cs)
+    (if (part-plain? s (string-append cs "|\\") 0)
+        s
+        (string-append "|" (part-escaped s 0 "") "|"))))
+(define part-plain? (->* (string string int) bool)
+  (lambda (s cs i)
+    (or (= i (string-length cs))
+        (and (< (string-search s (substring cs i (+ i 1)) 0) 0) (part-plain? s cs (+ i 1))))))
+(define part-escaped (->* (string int string) string)
+  (lambda (s i acc)
+    (if (= i (string-length s))
+        acc
+        (let ((c (substring s i (+ i 1))))
+          (part-escaped s (+ i 1) (string-append acc (if (or (string=? c "|") (string=? c "\\"))
+                                                         (string-append "\\" c)
+                                                         c)))))))
+;; The name the importer has macro `n` of the file or instance `key` by.
+(define syntax-member (->* (string symbol) symbol)
+  (lambda (key n)
+    (string->symbol (string-append "%syntax:" key ":" (name-part (symbol->string n) ":")))))

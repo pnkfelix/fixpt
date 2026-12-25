@@ -177,6 +177,7 @@
    (val k-std-dscope (ref k-scope @t))
    (val k-shared-name? (subr (maxeff (read @globals) spin) (symbol) bool))
    (val k-lookup-raw (subr (maxeff (read @globals) (read @t) spin) (symbol) int))
+   (val k-shared-twice (subr (maxeff (read @globals) spin) (symbol) string))
    (val k-shared-abs-named
         (subr (maxeff (read @globals) (read @t) (alloc @t) (write @t) spin) (symbol) int))
    (val k-bound-since? (subr (maxeff (read @globals) (read @t) spin) (symbol int) bool))

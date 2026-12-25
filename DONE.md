@@ -4850,3 +4850,35 @@ names, the lines `fixpt check` hides, in both checkers) is right by
 construction. The Rust comparison hides a written load's line too, as the
 FX-26 checker did. `parser-shared.fx`, `hidden_global_defined`
 (CLAUDE_CHOICES.md 303). Tests: `modules/shared-forged{,-rec}.fx`.
+
+## 2026-12-25: names made of parts give their parts back (§366, the rest by structure)
+
+Probed by running at 55f93df7, then fixed in both front ends:
+
+- A module's member `a.b` and member `b` of member `a` were one path,
+  `outer.a.b`, so two generative types were one: accepted by both
+  checkers, and the default machine segfaulted. A member's name with `.`,
+  `|` or `\` is now barred in a path (`m.|a.b|..t`), both checkers
+  (`path_step`, `k-path-joined`). `modules/path-dotted-member.fx`.
+- Instances `a` and `a:b` of one file gave `a`'s macro `b:c` and `a:b`'s
+  `c` one internal name; `a`'s `d` ticked `a:b`'s counter. The instance
+  and the macro's name are barred where they have `:` (`name_part`,
+  `name-part`, `syntax-member`). `modules/colon-instances.fx`.
+- A string `"x %fasl-dep:0 y"` of an inlined member read `x
+  %shared:lib.fx y` from the `.fasl`: routes are resolved in its type
+  alone. `a_fasls_inlined_string_naming_a_route_is_as_written`.
+- `a/abstracts.fx` and `b/abstracts.fx` made `abstracts.fx..t` the first
+  load's to the Rust checker and the last's to the FX-26 one; refused now
+  by both. And the FX-26 checker took a short basename in a directory
+  past its end (`k-file-shown`), its front end failing on any `..` type
+  name. `run_loads.rs`'s two tests.
+- On `rs-scheme-vm`, a session's 998 steps then a refused load hung: its
+  texts were numbered from 1, its loads from 1001. File numbers are in
+  ranges by kind, each refused when full (`heap_syn::numbered`).
+  `stage/session-many-steps.fx`.
+- A macro named `|my: id|` gave a false shadow line: the report writes and
+  reads the name as a symbol is written. `macros/name-with-colon-space.fx`.
+- `fixpt dump` took a last value `'!!done` for a failure.
+  `dump/bang-value.fx`.
+
+CLAUDE_CHOICES.md 304.

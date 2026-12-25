@@ -185,7 +185,7 @@
                              (k-members-closed vs1)
                              (k-members-closed-by
                               vs1 (lambda ((x symbol) (t int))
-                                    (k-path-opened anchor (k-cat3 n "." (symbol->string x)) (list x)
+                                    (k-path-opened anchor (k-path-joined n x) (list x)
                                                    t)))))
                     (named (k-ty-push
                             (ty-module (extract r 1) ds1 vs2))))
@@ -212,7 +212,7 @@
                (vs2 (k-members-closed-by
                      (k-subst-each vs m)
                      (lambda ((x symbol) (t int))
-                       (k-path-opened anchor (k-cat3 path "." (symbol->string x))
+                       (k-path-opened anchor (k-path-joined path x)
                                       (append steps (list x)) t)))))
           (product (1 (k-ty-new (ty-module nil shown vs2))) (2 shown))))
       (else y (product (1 t) (2 (the k-parts nil)))))))
@@ -367,7 +367,7 @@
       (else y k-no-path))))
 (define k-component-named (->* (k-path-at symbol k-parts k-parts k-parts) k-path-at)
   (lambda (p x abs ds vs)
-    (let* ((anchor (extract p 2)) (path (k-cat3 (extract p 3) "." (symbol->string x)))
+    (let* ((anchor (extract p 2)) (path (k-path-joined (extract p 3) x))
            ;; Its members' names from the binding: the base's, and `x`.
            (steps (append (k-path-steps-of (get k-module-paths) anchor (extract p 3)) (list x)))
            (opened (k-path-opened anchor path steps (k-ty-new (ty-module abs ds vs)))))

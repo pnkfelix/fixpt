@@ -196,15 +196,15 @@
                         (else (de (k-parse-effect (car args))))))
                (rest (k-gen-args (cdr ps) (cdr args))))
           (cons d rest)))))
-;; A type name nothing defines: in a module with `include`s (marked by
-;; `k-include-mark`), the modules included's, found when they are typed (`TODO.md`
-;; §69), as `parse.rs`; else what `no` says.
+;; A type name nothing defines: in a module with `include`s (`k-include-mark`), the
+;; modules included's, found when typed (`TODO.md` §69), as `parse.rs`; else a load's.
 (define k-type-unknown
   (->* (symbol syn (subr (maxeff checks spin) () string)) int)
   (lambda (sym s no)
     (if (not (null? (k-lookup-desc '%include-scope)))
         (k-ty-new (ty-select '%include sym))
-        (let ((v (k-shared-abs-named sym))) (if (< v 0) (k-sfail (no) s) v)))))
+        (let ((v (k-shared-abs-named sym)))
+          (if (< v 0) (k-sfail (if (= v -2) (k-shared-twice sym) (no)) s) v)))))
 ;; The type a name stands for.
 (define k-type-named (->* (syn) int)
   (lambda (s)

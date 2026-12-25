@@ -88,6 +88,26 @@
 ;;; ---------------------------------------------------------------- strings
 
 (define k-cat3 (subr pure (string string string) string) (lambda (a b c) (string-append a b c)))
+;; Member `x`'s part of path `path`'s name, `path.x`: `x` as written where it
+;; is not empty and has no `.`, `|` or `\`, else between bars, a `\` before
+;; each `|` or `\`, so a path's name gives its members back (`a.b` and `a`'s
+;; `b` two paths, `TODO.md` §366). As the Rust checker's `path_step`.
+(define k-path-joined (->* (string symbol) string)
+  (lambda (path x)
+    (let ((s (symbol->string x)))
+      (k-cat3 path "." (if (k-plain-step? s) s (k-cat3 "|" (k-step-escaped s 0 "") "|"))))))
+(define k-plain-step? (->* (string) bool)
+  (lambda (s)
+    (and (> (string-length s) 0) (< (string-search s "." 0) 0) (< (string-search s "|" 0) 0)
+         (< (string-search s "\\" 0) 0))))
+(define k-step-escaped (->* (string int string) string)
+  (lambda (s i acc)
+    (if (= i (string-length s))
+        acc
+        (let ((c (substring s i (+ i 1))))
+          (k-step-escaped s (+ i 1) (string-append acc (if (or (string=? c "|") (string=? c "\\"))
+                                                           (string-append "\\" c)
+                                                           c)))))))
 (define k-cat4 (subr (maxeff (read @globals) spin) (string string string string) string)
   (lambda (a b c d) (string-append a (k-cat3 b c d))))
 (define k-cat5 (subr (maxeff (read @globals) spin) (string string string string string) string)

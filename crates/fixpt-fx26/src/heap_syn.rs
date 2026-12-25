@@ -191,10 +191,31 @@ thread_local! {
     static SIDES: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
 }
 
-/// The base of file `file`'s places: the program's 0; a module file's, its
-/// number past 1000 times a billion (`syn.rs`'s `LOAD_BASE_STEP`).
+/// File numbers by what is read, in ranges apart (`TODO.md` §366): file 0
+/// the program; a load's `LOADS + k`, its `k`th (`Checker::files_read`); a
+/// file's whose macros are imported by a path of steps, `MACRO_FILES + k`;
+/// a session's texts, `SESSION_TEXTS + k`; a query's sources, `SOURCES + k`
+/// (`query.rs`). Each is given by [`numbered`], which refuses one past its
+/// range rather than give the next range's.
+pub const LOADS: u32 = 1000;
+pub const MACRO_FILES: u32 = 2_000_000;
+pub const SESSION_TEXTS: u32 = 3_000_000;
+pub const SOURCES: u32 = 1 << 24;
+
+/// The `k`th file of the range from `start` to `end` (`LOADS`, …), `k`
+/// from 1; or why there is none.
+pub fn numbered(start: u32, k: usize, end: u32) -> Result<FileId, String> {
+    match u32::try_from(k).ok().and_then(|k| start.checked_add(k)) {
+        Some(n) if k > 0 && n < end => Ok(FileId(n)),
+        _ => Err(format!("more files read than {} of this kind", end - start - 1)),
+    }
+}
+
+/// The base of file `file`'s places: the program's 0, and a session's
+/// text's; any other's, its number past 1000 times a billion (`syn.rs`'s
+/// `LOAD_BASE_STEP`).
 pub fn base_of(file: FileId) -> i64 {
-    if file.0 > 1000 { (file.0 as i64 - 1000) * 1_000_000_000 } else { 0 }
+    if file.0 > LOADS && !(SESSION_TEXTS < file.0 && file.0 < SOURCES) { (file.0 as i64 - 1000) * 1_000_000_000 } else { 0 }
 }
 
 /// How far apart side texts' bases are, below every file's and below

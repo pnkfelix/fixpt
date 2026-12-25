@@ -2220,3 +2220,30 @@ Decided without asking:
     own (`parser-shared.fx`), `parser-top.fx` being at 1000 lines, failing
     through the caller's `pfail`, its instance of `parser.fx` not the
     caller's.
+
+304. **Structural fixes of the rest of `TODO.md` §366's findings** (the
+    user's "Yes", 2026-12-25, to probing them, and to the fixes proposed
+    after; the reserved character for internal names, agreed the same
+    day, comes after these). Each name made of parts is written so that
+    it gives its parts back, rather than refusing user names that contain
+    a separator: a module path's member with `.`, `|` or `\` written
+    between bars (`m.|a.b|..t`), which keys paths in both checkers and
+    shows them; a file's macro's internal name, `%syntax:key@inst:name`,
+    with the instance barred where it has `:` or `@` and the macro's name
+    where it has `:` (the file key left as it is, its `@` rare; to be
+    closed by the reserved character's phase, which revisits these
+    names). A load's abstract type read back by its file's basename,
+    `x.fx..t`, is refused where two loaded files share the basename and
+    both have `t`, rather than shown by full path (which would change
+    every message naming a load's type): the name is a session step's
+    text, and an ambiguous one must not pick. File numbers in ranges by
+    kind (loads, macro files, session texts, query sources), each
+    refused when full rather than overflowing into the next; session texts
+    keep the program's place base, as before. A `.fasl`'s routes resolved
+    in its type alone, since the members kept to be inlined never name a
+    load (`fasl_inline_type` refuses a `%` in their types; their writer
+    names only the standard scope's globals). `fixpt dump` reads a failure
+    as `!! ` with a space, as every other caller does: no written value
+    begins so, a symbol of a space being written in bars, a string in
+    quotes. Shadow mode's report writes the macro's name as the writer
+    writes a symbol, and reads it to its closing bar or first backtick.

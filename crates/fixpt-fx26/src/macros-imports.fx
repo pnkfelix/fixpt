@@ -421,7 +421,10 @@
                  (shown (names-shown (file-items forms) nil nil))
                  ;; An instance's macros by names of their own, and its uses'
                  ;; keys (`instance-prefix`), so that two instances' are apart.
-                 (ikey (if (null? inst) key (string-append key "@" (symbol->string (car inst)))))
+                 (ikey (if (null? inst)
+                           key
+                           (string-append key "@" ((with (with files-module types-module) name-part)
+                                                   (symbol->string (car inst)) ":@"))))
                  (prefix (if (null? inst)
                              (file-prefix key #t)
                              (instance-prefix (file-prefix key #t) (car inst))))

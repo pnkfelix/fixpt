@@ -13,7 +13,8 @@
 use std::collections::BTreeMap;
 
 /// Each macro whose clauses' elaborations are `lines` (`elaborated: `name`:
-/// …`, as both front ends report them), judged by the one checker, `check`
+/// …`, as both front ends report them, the name as the writer writes it,
+/// [`said_name`]), judged by the one checker, `check`
 /// the elaborated definition after the library, beside Herman's verdict on
 /// the definition they are of, `refused`: a line for each the two judge
 /// differently, by its name. One a clause of which is not elaborated: none.
@@ -21,7 +22,7 @@ pub fn verdicts(lines: &[String], refused: bool, mut check: impl FnMut(&str) -> 
     let mut by: BTreeMap<&str, (bool, Option<String>)> = BTreeMap::new();
     let mut seen = fixpt_hash::HashSet::default();
     for l in lines {
-        let Some((name, body)) = l.strip_prefix("elaborated: ").and_then(|r| r.split_once(": ")) else { continue };
+        let Some((name, body)) = l.strip_prefix("elaborated: `").and_then(said_name) else { continue };
         if !seen.insert(l) {
             continue;
         }
@@ -41,12 +42,36 @@ pub fn verdicts(lines: &[String], refused: bool, mut check: impl FnMut(&str) -> 
     for (name, (not, why)) in by {
         match (not, refused, why) {
             (true, ..) => {}
-            (false, false, Some(why)) => out.push(format!("shadow: {name}: Herman's checker accepts it, and the one checker refuses it: {why}")),
-            (false, true, None) => out.push(format!("shadow: {name}: Herman's checker refuses it, and the one checker accepts it")),
+            (false, false, Some(why)) => out.push(format!("shadow: `{name}`: Herman's checker accepts it, and the one checker refuses it: {why}")),
+            (false, true, None) => out.push(format!("shadow: `{name}`: Herman's checker refuses it, and the one checker accepts it")),
             _ => {}
         }
     }
     out
+}
+
+/// `rest`, after a line's ``elaborated: ` ``: the macro's name, as the writer
+/// writes a symbol, and what follows its `` `: ``. The name is read to its
+/// closing bar if it has bars, else to the first `` ` `` (which a name
+/// written without bars has none of), so that no name is taken for part of
+/// the line (`TODO.md` §366: a macro `|my: id|` was split at its `: `).
+fn said_name(rest: &str) -> Option<(&str, &str)> {
+    let end = match rest.strip_prefix('|') {
+        Some(barred) => {
+            let mut chars = barred.char_indices();
+            loop {
+                match chars.next()? {
+                    (_, '\\') => {
+                        chars.next()?;
+                    }
+                    (i, '|') => break i + 2,
+                    _ => {}
+                }
+            }
+        }
+        None => rest.find('`')?,
+    };
+    Some((&rest[..end], rest[end..].strip_prefix("`: ")?))
 }
 
 /// Elaborated definition `body` checked by the Rust checker, after `lib`, the

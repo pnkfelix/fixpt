@@ -307,8 +307,7 @@
   (lambda (key ns)
     (if (null? ns)
         nil
-        (cons (tuple (car ns) (string->symbol (string-append "%syntax:" key ":"
-                                                             (symbol->string (car ns)))))
+        (cons (tuple (car ns) ((with types-module syntax-member) key (car ns)))
               (internal-names key (cdr ns))))))
 (define taken? (->* (symbol (listof filter acyclic)) bool)
   (lambda (n filter)

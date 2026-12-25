@@ -934,7 +934,11 @@ impl Checker {
                 let inc = self.interner.intern("%include");
                 Ok(self.arena.ty(Ty::Select(inc, sym)))
             }
-            _ => self.shared_abs_named(sym).ok_or_else(|| FxError::at(s.span(), format!("`{}` is not a type", self.name(sym)))),
+            _ => match self.shared_abs_named(sym) {
+                Ok(Some(t)) => Ok(t),
+                Ok(None) => Err(FxError::at(s.span(), format!("`{}` is not a type", self.name(sym)))),
+                Err(why) => Err(FxError::at(s.span(), why)),
+            },
         }
     }
 
@@ -942,12 +946,15 @@ impl Checker {
     /// which nothing else binds: as a session's step writes a definition's
     /// type found by a trial (`sessions.rs`). The variable the module type of
     /// a load bound now, of file `x.fx` (its key after the last `/`), gives
-    /// for `t`; none if no such load is bound. As `k-shared-abs-named`.
-    fn shared_abs_named(&mut self, sym: Sym) -> Option<TyId> {
+    /// for `t`; none if no such load is bound; refused if loads of two
+    /// files of that name (`a/x.fx`, `b/x.fx`) both have a `t`, which the
+    /// name does not tell apart (`TODO.md` §366). As `k-shared-abs-named`.
+    fn shared_abs_named(&mut self, sym: Sym) -> Result<Option<TyId>, String> {
         let name = self.name(sym).to_string();
-        let (file, t) = name.rsplit_once("..")?;
-        let t = self.interner.get(t)?;
+        let Some((file, t)) = name.rsplit_once("..") else { return Ok(None) };
+        let Some(t) = self.interner.get(t) else { return Ok(None) };
         let globals: Vec<Sym> = self.shared_globals.iter().copied().collect();
+        let mut found = None;
         for g in globals {
             let key = self.name(g).strip_prefix("%shared:").unwrap_or_default();
             let shown = key.rsplit_once('/').map_or(key.strip_prefix("input:").unwrap_or(key), |(_, f)| f);
@@ -958,10 +965,13 @@ impl Checker {
             if let Ty::Module { abs, .. } = self.arena.get(self.arena.resolve(ty)).clone()
                 && let Some((_, v)) = abs.iter().find(|(n, _)| *n == t)
             {
-                return Some(self.arena.ty(Ty::Var(*v)));
+                if found.is_some() {
+                    return Err(format!("`{name}` is a type of loads of more than one file of that name"));
+                }
+                found = Some(self.arena.ty(Ty::Var(*v)));
             }
         }
-        None
+        Ok(found)
     }
 
     fn parse_type_list(&mut self, s: &Syn) -> R<TyId> {
@@ -4316,8 +4326,9 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     /// forms a module's items; or, `input`, its one form an expression, the
     /// one item, `input`, of the module made.
     fn parse_load_file(&mut self, span: fixpt_read::Span, path: &str, at: &std::path::Path, input: bool, text: String) -> R<ExpId> {
+        use crate::heap_syn::{numbered, LOADS, MACRO_FILES};
+        let file = numbered(LOADS, self.files_read as usize + 1, MACRO_FILES).map_err(|why| FxError::at(span, why))?;
         self.files_read += 1;
-        let file = fixpt_read::FileId(self.files_read + 1000);
         self.load_sites.insert(file, (span, path.to_string(), text.as_str().into()));
         #[cfg(debug_assertions)]
         fixpt_read::note_source(file, path, text.as_str().into());

@@ -1019,8 +1019,10 @@ pub fn dump_files(backend: Backend, image: &str, files: &[String], machine: &str
     let joined: String = sources.iter().map(|(_, t)| format!("{t}\n")).collect();
     session.checker.base_dir = files.first().and_then(|f| std::path::Path::new(f).parent().map(|d| d.to_path_buf()));
     match session.compile_with_own_compiler_showing(&joined, false) {
-        Ok((out, _)) if out.starts_with("!!") => {
-            eprintln!("fixpt: {}", out.trim_start_matches("!! "));
+        // A failure, `!! ` and why: no value is written so, a symbol of a
+        // space written in bars (`TODO.md` §366: `'!!done` was taken for one).
+        Ok((out, _)) if out.starts_with("!! ") => {
+            eprintln!("fixpt: {}", &out[3..]);
             return 1;
         }
         Ok(_) => {}
