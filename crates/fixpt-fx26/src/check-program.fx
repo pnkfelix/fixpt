@@ -446,13 +446,13 @@
     (if (= i 0)
         acc
         (k-sys-xs (- i 1) a b k r
-                  (cons (e-var (string->symbol (string-append "x" (int->string i))) a b (+ k i) r)
+                  (cons (e-var (§string->symbol (string-append "x" (int->string i))) a b (+ k i) r)
                         acc)))))
 (define k-sys-params (->* (int (listof syn acyclic)) param-list)
   (lambda (i ps)
     (if (null? ps)
         nil
-        (cons (product (1 (string->symbol (string-append "x" (int->string i))))
+        (cons (product (1 (§string->symbol (string-append "x" (int->string i))))
                        (2 (the syns-a (list (car ps)))))
               (k-sys-params (+ i 1) (cdr ps))))))
 (define k-sys-items (->* (syn) (listof syn acyclic))
@@ -489,7 +489,7 @@
                           (lst (cons str (cons str (cons str ps))) nil a b 0)
                           (car (cdr (cdr (cdr ss)))))
                     nil a b 0))
-           (call (tagcase (asks (string->symbol (string-append "%syscall" (int->string n))) 1010)
+           (call (tagcase (asks (§string->symbol (string-append "%syscall" (int->string n))) 1010)
                    (e-app (f xs a2 b2 k2 k2r)
                      (e-app (e-the at f a b 1016 r) (append xs (k-sys-xs n a b 1020 r nil)) a b k2
                             k2r))
@@ -685,7 +685,7 @@
                               (k-kind-syn (cdr (car a)))))))))
   (k-kinds-syn (->* (k-ids) syns-a)
     (lambda (ks) (if (null? ks) nil (cons (k-kind-syn (car ks)) (k-kinds-syn (cdr ks)))))))
-(define k-syn-word (->* (string) syn) (lambda (w) (atom (string->symbol w) 0 0 0)))
+(define k-syn-word (->* (string) syn) (lambda (w) (atom (§string->symbol w) 0 0 0)))
 (define k-syn-list (->* (syns-a) syn) (lambda (xs) (lst xs (k-syn-datums xs) 0 0 0)))
 (define k-syn-datums (->* (syns-a) (listof datum acyclic))
   (lambda (xs)
@@ -701,7 +701,7 @@
               (rest (k-fields-shapes (cdr ps) depth)))
           (if (null? s) rest (cons (tuple (extract (car ps) 1) s (the syns-a nil)) rest))))))
 (define k-own-name? (->* (symbol) bool)
-  (lambda (n) (not (string=? (substring (symbol->string n) 0 1) "%"))))
+  (lambda (n) (not (>= (string-search "%§" (substring (symbol->string n) 0 1) 0) 0))))
 (define k-parts-shapes (->* (k-parts int) members)
   (lambda (ps depth)
     (cond ((null? ps) nil)

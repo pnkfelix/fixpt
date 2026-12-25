@@ -193,7 +193,7 @@ fn definitions(c: &mut Checker, tops: &[(Top, Option<Span>)]) -> Vec<Def> {
         let Some(ty) = c.global_type(name) else { continue };
         let text = c.interner.name(name).to_string();
         let shared = text.strip_prefix("%shared:").map(str::to_string);
-        if text.starts_with('%') && shared.is_none() {
+        if text.starts_with(['%', fixpt_read::INTERNAL]) && shared.is_none() {
             continue;
         }
         if shared.is_none() {

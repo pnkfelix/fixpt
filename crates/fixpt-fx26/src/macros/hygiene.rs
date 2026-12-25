@@ -55,7 +55,7 @@ pub(crate) enum DefEnv {
     /// any if a module opened around it may give it (`around_unknown`);
     /// any other name the top level's. `tag`, the module's, which no other
     /// has (`Withs::openings`). And `frame`, the module's frame (C's rest,
-    /// step 3), a shown item, `%frame:tag`, of the values and descriptions
+    /// step 3), a shown item, `§frame:tag`, of the values and descriptions
     /// its macros' text names that it hides or that are bound around it: one
     /// of them is `(with (with P frame) x)`, as a shown one is `(with P x)`,
     /// a description `(select (with P frame) %ft:t)`.

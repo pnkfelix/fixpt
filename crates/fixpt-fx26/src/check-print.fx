@@ -135,7 +135,8 @@
             (ty-module (abs ds vs)
               (let ((shown (symbol->string n)))
                 (if (or (symbol=? n (get k-print-self)) (k-std-binding? n t)
-                        (and (> (string-length shown) 0) (string=? (substring shown 0 1) "%")))
+                        (and (> (string-length shown) 0)
+                             (>= (string-search "%§" (substring shown 0 1) 0) 0)))
                     #u
                     (k-selects-descs shown ds tbl))))
             (else y #u))))))
@@ -493,7 +494,7 @@
   (string-append "a syscall's effect holds only reads, writes and allocations "
                  "of its regions, I/O, `spin` and `nondet`"))
 (define k-sys-regions string "a syscall's regions are its `poly`'s")
-(define k-sys-sym (->* (string int int) syn) (lambda (n a b) (atom (string->symbol n) a b 0)))
+(define k-sys-sym (->* (string int int) syn) (lambda (n a b) (atom (§string->symbol n) a b 0)))
 ;; A list of `xs`; its datum, which nothing reads of a type, empty.
 (define k-sys-list (->* ((listof syn acyclic) int int) syn) (lambda (xs a b) (lst xs nil a b 0)))
 (define k-sys-2 (->* (syn syn int int) syn)

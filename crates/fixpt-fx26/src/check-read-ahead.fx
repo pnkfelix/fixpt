@@ -95,7 +95,7 @@
            (t-define-type (name def a b)
              (if (and (syn-symbol? name) (not (string=? (k-list-head def) "dlambda"))
                       (not (k-names-a-file? def)))
-                 (cons (string->symbol (syn-name name)) acc)
+                 (cons (§string->symbol (syn-name name)) acc)
                  acc))
            (else y acc))
          stop?))))
@@ -124,7 +124,7 @@
   (lambda (form)
     (tagcase form
       (t-define-effect (name def a b)
-        (and (syn-symbol? name) (string=? (syn-name name) "%included")))
+        (and (syn-symbol? name) (string=? (syn-name name) "§included")))
       (else y #f))))
 ;; Where a type's or an effect's definition starts; -1 for any other form.
 (define k-type-top-start (->* (top) int)

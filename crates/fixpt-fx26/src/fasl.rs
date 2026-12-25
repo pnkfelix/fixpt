@@ -1036,7 +1036,8 @@ impl crate::check::Checker {
         let (depth, standard) = (self.dscope.len(), self.standard_dscope);
         let outer = self.hidden.replace(((0, 0), (standard, depth)));
         let outer_dir = std::mem::replace(&mut self.base_dir, dir);
-        let e = self.syn(|c| c.read_module_file(file, &text).and_then(|forms| c.parse_exp_syn(&forms[0])));
+        // The text the front end wrote: its own (`heap_syn::own_texts`).
+        let e = crate::heap_syn::own_texts(|| self.syn(|c| c.read_module_file(file, &text).and_then(|forms| c.parse_exp_syn(&forms[0]))));
         self.base_dir = outer_dir;
         self.dscope.truncate(depth);
         self.hidden = outer;

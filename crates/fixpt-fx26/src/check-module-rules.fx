@@ -340,7 +340,7 @@
     (if (null? vs)
         out
         (let* ((x (extract (car vs) 1))
-               (own (and (not (string=? (substring (symbol->string x) 0 1) "%"))
+               (own (and (not (>= (string-search "%§" (substring (symbol->string x) 0 1) 0) 0))
                          (k-bound-since? x mark)))
                (bt (if own (k-lookup-raw x) -1))
                (more (if (< bt 0)
@@ -432,13 +432,13 @@
 ;;; ------------------------------------------------------------ extend
 
 ;; Whether a module is an `(extend e0 e1)` as the parser makes it (`TODO.md`
-;; §69): of just `%extend-0` and `%extend-1`.
+;; §69): of just `§extend-0` and `§extend-1`.
 (define k-extend-item? (->* (k-item symbol) bool)
   (lambda (it n) (and (= (extract it 1) 2) (symbol=? (car (extract it 2)) n))))
 (define k-extend-items? (->* (k-items) bool)
   (lambda (items)
     (and (not (null? items)) (not (null? (cdr items))) (null? (cdr (cdr items)))
-         (k-extend-item? (car items) '%extend-0) (k-extend-item? (car (cdr items)) '%extend-1))))
+         (k-extend-item? (car items) '§extend-0) (k-extend-item? (car (cdr items)) '§extend-1))))
 ;; One side of an `extend`, of type `t`, its own abstract types `own` and
 ;; `m` for all the sides' (`k-taken-abs`): a module, a bound one's abstract
 ;; types its descriptions, aliases.
@@ -555,7 +555,7 @@
 (define k-incs-of (->* (k-parts k-parts k-picks k-incs) k-incs)
   (lambda (d v p acc) (product (1 d) (2 v) (3 p) (4 (extract acc 4)) (5 (extract acc 5)))))
 ;; Whether a module is an `include`s' bucket, as the parser makes one: of
-;; values `%include-0`, … only.
+;; values `§include-0`, … only.
 (define k-bucket-items? (->* (k-items) bool)
   (lambda (items)
     (letrec ((all (subr (maxeff (read @globals) spin) (k-items) bool)
@@ -563,7 +563,7 @@
                   (or (null? its)
                       (let ((s (symbol->string (car (extract (car its) 2)))))
                         (and (= (extract (car its) 1) 2)
-                             (or (k-prefix? "%include-" s) (k-prefix? "%hinclude-" s))
+                             (or (k-prefix? "§include-" s) (k-prefix? "§hinclude-" s))
                              (all (cdr its))))))))
       (and (not (null? items)) (all items)))))
 ;; Whether `s` begins with `p`.
@@ -694,9 +694,9 @@
                    (r (k-inc-vals vs (if (< at 0) k at) 0 (k-inc-descs ds acc own-abs dseen a b)
                                   vseen a b)))
               (k-inc-all (cdr from) (+ k 1) at
-                         ;; A hidden `include`'s (`%hinclude-k`): each name marked
+                         ;; A hidden `include`'s (`§hinclude-k`): each name marked
                          ;; hidden, for the module's type to leave out (`k-hiding`).
-                         (if (k-prefix? "%hinclude-" (symbol->string (extract (car from) 1)))
+                         (if (k-prefix? "§hinclude-" (symbol->string (extract (car from) 1)))
                              (k-incs-of (k-hidden-marks
                                          "%hiddenv:" vs dseen
                                          (k-hidden-marks "%hidden:" ds dseen
@@ -718,8 +718,8 @@
                  (k-hidden-marks prefix (cdr ps) seen
                                  (cons (product (1 n) (2 k-unit)) acc)))))))
 (define k-hidden-name (->* (string symbol) symbol)
-  (lambda (prefix n) (string->symbol (string-append prefix (symbol->string n)))))
-;; The positions of a module's own values `own`, past `%include`'s, at `k`.
+  (lambda (prefix n) (§string->symbol (string-append prefix (symbol->string n)))))
+;; The positions of a module's own values `own`, past `§include`'s, at `k`.
 (define k-own-at (->* (k-parts int int) k-picks)
   (lambda (own k i)
     (if (or (null? own) (< k 0))
@@ -733,7 +733,7 @@
           (else (the k-parts (cons (car vs) (k-parts-but (cdr vs) k (+ i 1))))))))
 ;; The modules `from` included, their values and types with `abs`, `ds` and
 ;; `own`, the module's own: one bucket, a name given twice refused. Made of
-;; theirs by path, from value `at` if it is a module's own `%include` (its
+;; theirs by path, from value `at` if it is a module's own `§include` (its
 ;; values then after it), else from each of `from`. As Rust's
 ;; `Checker::included`.
 (define k-included
@@ -764,7 +764,7 @@
   (lambda (ds prefix)
     (cond ((null? ds) nil)
           ((k-prefix? prefix (symbol->string (extract (car ds) 1)))
-           (cons (string->symbol (substring (symbol->string (extract (car ds) 1))
+           (cons (§string->symbol (substring (symbol->string (extract (car ds) 1))
                                             (string-length prefix)
                                             (string-length (symbol->string (extract (car ds) 1)))))
                  (k-hidden-in (cdr ds) prefix)))
@@ -807,7 +807,7 @@
 ;; The first of `ps`, the parts shown, whose type mentions one of `gone`,
 ;; the abstract types hidden: refused (the user's, 2026-10-09; kept so,
 ;; 2026-11-13, `TODO.md` §69), the error saying the two ways out; but a
-;; frame's (`%frame:…`, `TODO.md` §341, C's rest, step 3), whose are kept.
+;; frame's (`§frame:…`, `TODO.md` §341, C's rest, step 3), whose are kept.
 (define k-hidden-escape (->* (k-parts k-parts int int) unit)
   (lambda (ps gone a b)
     (if (null? ps)
@@ -830,7 +830,7 @@
     (cond ((null? ps) '?) ((= (extract (car ps) 2) v) (extract (car ps) 1))
           (else (k-part-named (cdr ps) v)))))
 ;; Whether `n` is a module's frame's.
-(define k-framed? (->* (symbol) bool) (lambda (n) (k-prefix? "%frame:" (symbol->string n))))
+(define k-framed? (->* (symbol) bool) (lambda (n) (k-prefix? "§frame:" (symbol->string n))))
 ;; The abstract types of `abs` shown, and, unnamed, `%hidden:t`, each hidden that a frame of `vs`
 ;; mentions, as `restrict` keeps one (`Checker::hiding`).
 (define k-abs-kept (->* (k-parts k-saw k-parts) k-parts)
@@ -894,7 +894,7 @@
 ;; those and its own. As Rust's `Checker::module_type`.
 (define k-module-type (->* (k-items k-parts k-parts k-parts k-at) int)
   (lambda (items abs ds vs at)
-    (let ((k (k-part-position vs '%include 0)) (a (extract at 1)) (b (extract at 2))
+    (let ((k (k-part-position vs '§include 0)) (a (extract at 1)) (b (extract at 2))
           (which (extract at 3)) (whichr (extract at 4)))
       (cond ((k-extend-items? items) (k-extended vs a b which whichr))
             ((k-bucket-items? items) (k-included vs nil nil nil -1 a b which whichr))

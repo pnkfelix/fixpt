@@ -470,7 +470,7 @@
 ;; `body` assembled as the word `name`, with register code as standard
 ;; operation `op` of `n` arguments has it, to be.
 (define c-standard-assembled (->* (code string string int) tword)
-  (lambda (body name op n) (c-register-twin (c-assemble body (string->symbol name)) op n)))
+  (lambda (body name op n) (c-register-twin (c-assemble body (§string->symbol name)) op n)))
 ;; A standard operation's word as a value: a procedure of its arity that
 ;; applies it to its parameters. A `vsubr`'s is of one list, its
 ;; operation's on that list (`c-vsubr-list-op`), whose register code is

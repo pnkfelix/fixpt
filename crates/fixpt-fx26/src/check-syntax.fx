@@ -58,8 +58,8 @@
 ;; its name (`parser.fx`'s `label`).
 (define k-syn-label (->* (syn) symbol)
   (lambda (s)
-    (cond ((syn-symbol? s) (string->symbol (k-label-name (symbol->string (syn-head s)))))
-          ((>= (syn-int s) 0) (string->symbol (int->string (syn-int s))))
+    (cond ((syn-symbol? s) (§string->symbol (k-label-name (symbol->string (syn-head s)))))
+          ((>= (syn-int s) 0) (§string->symbol (int->string (syn-int s))))
           (else
            (tagcase s
              (atom (d a b xpn)
@@ -286,7 +286,7 @@
                  (("native") (cv-native))
                  (("fx") (cv-fx))
                  (else
-                  (let ((d (k-lookup-desc (string->symbol n))))
+                  (let ((d (k-lookup-desc (§string->symbol n))))
                     (if (null? d)
                         (k-sfail no s)
                         (tagcase (car d)
@@ -325,7 +325,7 @@
   (lambda (s usage)
     (if (string=? (syn-name s) "finite")
         (sz-finite)
-        (let ((d (k-lookup-desc (string->symbol (syn-name s)))))
+        (let ((d (k-lookup-desc (§string->symbol (syn-name s)))))
           (if (null? d)
               (k-sfail usage s)
               (tagcase (car d)

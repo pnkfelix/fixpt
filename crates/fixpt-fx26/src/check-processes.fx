@@ -67,7 +67,7 @@
           -1
           (tagcase body
             (x-var (n c d cdk cdkr)
-              (k-std-type (string->symbol (string-append prefix (symbol->string n)))))
+              (k-std-type (§string->symbol (string-append prefix (symbol->string n)))))
             (else y -1))))))
 ;; Whether `m` is the hidden global of a load of the scheduler's module,
 ;; `%shared:fx26:processes.fx`, marked or not.
@@ -453,8 +453,8 @@
 ;; `(productof (1 a) (2 b))`.
 (define k-pair-type (->* (int int) int)
   (lambda (a b)
-    (let ((one (product (1 (string->symbol "1")) (2 a)))
-          (two (product (1 (string->symbol "2")) (2 b))))
+    (let ((one (product (1 (§string->symbol "1")) (2 a)))
+          (two (product (1 (§string->symbol "2")) (2 b))))
       (k-ty-new (ty-product (list one two) (r-frozen -1 #t))))))
 ;; A branch, of effect `e`, that transfers no control out of itself.
 (define k-par-ends (->* (kx k-eff) unit)

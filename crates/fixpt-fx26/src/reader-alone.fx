@@ -28,13 +28,13 @@
   (lambda ((text string)) ((with (with imports-module templates-module) elaborator-said) text)))
 (define program-walked
   (lambda ((text string))
-    (let ((read (read-text text)))
+    (let ((read (read-text-at text 0)))
       (if (null? read)
           (the (listof string acyclic) nil)
           ((with walk-module walked-forms) (car read))))))
 (define program-shaped
   (lambda ((text string))
-    (let ((read (read-text text)))
+    (let ((read (read-text-at text 0)))
       (if (null? read)
           (the (listof string acyclic) nil)
           ((with shapes-module shaped-forms) (car read) (get loaded))))))

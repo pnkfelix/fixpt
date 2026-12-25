@@ -744,7 +744,7 @@
   (lambda (n)
     (let ((s (symbol->string n)))
       (if (and (> (string-length s) 8) (string=? (substring s 0 8) "%hidden:"))
-          (string->symbol (substring s 8 (string-length s)))
+          (§string->symbol (substring s 8 (string-length s)))
           n))))
 ;; The part of `ps` named `n`, its mark left out (`k-bare-name`); or -1.
 (define k-bare-part-of (->* (k-parts symbol) int)

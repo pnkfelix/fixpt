@@ -540,7 +540,7 @@ then what is outside it, the standard names too (a `with`'s, the same).
 The parser read a type name in a module with `include`s from the
 `include`s last, after what is outside, and a standard type (`int`)
 before any `with`'s; values were read innermost first already, through
-`(with %include …)`. No program of the suite, nor Heist's, reads a type
+`(with §include …)`. No program of the suite, nor Heist's, reads a type
 otherwise than before; Heist includes its own `keyword?`, `parse-number`
 and `make-session`, values over standard ones, as it did. The walk takes a
 part's own binders before the modules it opens, as the checkers do.

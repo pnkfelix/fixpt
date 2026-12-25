@@ -4894,3 +4894,13 @@ The front end reads it in its own texts (`heap_syn::own_texts`, the flag
 loads reads as the program's. Fixed on the way: `call_procedural`'s
 fallback read the use's datum unrooted. CLAUDE_CHOICES.md 305; test
 `a_name_of_the_front_ends_is_read_in_its_texts_alone`.
+
+## 2026-12-25: the front end's module bindings named with `§` (§366)
+
+A module bound to a `%` name was never renamed `m..t` (`name_module`'s
+exemption for the front end's own bindings), so its abstract type left
+its scope: with `letrena`, lists of an ended region were read after reuse
+(all three `(5000 5001)`), accepted by both checkers. The front end's
+bindings are named with `§` now (`§include`, `§hinclude-k`, `§frame:…`,
+`§extend-k`, `§included`), the exemption theirs alone, in both front
+ends. CLAUDE_CHOICES.md 306; `regions/percent-module-escape.fx`.

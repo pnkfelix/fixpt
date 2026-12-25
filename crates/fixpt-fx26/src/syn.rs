@@ -687,7 +687,7 @@ thread_local! {
 /// back what it was after, so that a read of the front end's own nested in
 /// a program's (a transformer's namespace made as it is expanded) leaves
 /// the program's read as a program's.
-fn told_own<T>(scheme: &mut Front, f: impl FnOnce(&mut Front) -> R<T>) -> R<T> {
+pub(crate) fn told_own<T>(scheme: &mut Front, f: impl FnOnce(&mut Front) -> R<T>) -> R<T> {
     let own = crate::heap_syn::reading_own();
     let before = TOLD_OWN.with(|t| t.replace(own));
     let tell = |scheme: &mut Front, own: bool| {
@@ -1156,14 +1156,48 @@ pub(crate) fn frame_of(at: &std::path::Path, text: &str) -> Option<String> {
 /// (`Checker::framed`): made now if no checker read the file before, and it
 /// may define a macro (`Checker::frame_made_for`).
 fn file_text(at: &std::path::Path) -> std::io::Result<String> {
+    file_parts(at).map(|(t, _)| t)
+}
+
+/// [`file_text`], and where its frame begins, if it has one: the front
+/// end's own text, read as such (`TODO.md` §366), after the file's own.
+fn file_parts(at: &std::path::Path) -> std::io::Result<(String, Option<usize>)> {
     let t = crate::reads::read_file(at)?;
     if t.contains("define-syntax") && frame_of(at, &t).is_none() {
         crate::Checker::frame_made_for(at);
     }
     Ok(match frame_of(at, &t) {
-        Some(frame) => format!("{t}\n{frame}"),
-        None => t,
+        Some(frame) => (format!("{t}\n{frame}"), Some(t.len() + 1)),
+        None => (t, None),
     })
+}
+
+/// A loaded file's text `ftext` read from place `base` ([`read_to_syns_at`]):
+/// the file's own as a program's; a frame the front end wrote after it,
+/// from byte `frame`, and a `.fasl`'s whole text (`own`), as the front
+/// end's own (`heap_syn::own_texts`, `TODO.md` §366).
+fn read_load_at(scheme: &mut Front, file: FileId, ftext: &str, base: i64, frame: Option<usize>, own: bool) -> R<Handle> {
+    if own {
+        return crate::heap_syn::own_texts(|| read_to_syns_at(scheme, file, ftext, base));
+    }
+    let Some(k) = frame else { return read_to_syns_at(scheme, file, ftext, base) };
+    let mine = read_to_syns_at(scheme, file, &ftext[..k - 1], base)?;
+    let at = base + ftext[..k].chars().count() as i64;
+    let theirs = crate::heap_syn::own_texts(|| read_to_syns_at(scheme, file, &ftext[k..], at))?;
+    Ok(scheme.make(|m| {
+        let (a, b) = (m.get(mine), m.get(theirs));
+        let mut items = Vec::new();
+        let mut l = a;
+        while l.is_pair() {
+            items.push(m.heap().car(l));
+            l = m.heap().cdr(l);
+        }
+        let mut out = b;
+        for x in items.into_iter().rev() {
+            out = m.heap().cons(x, out);
+        }
+        out
+    }))
 }
 
 /// Set the loads read from `.fasl`s (`FASL_USED`).
@@ -1577,10 +1611,15 @@ fn supply_loaded_in(
             // Each form as the checkers read it: a list a kernel's word heads
             // where it is bound an application, which loads nothing
             // (`TODO.md` §341; a shadowed `(send x v)` loaded the scheduler).
-            let read = crate::heap_syn::aside(|names| {
-                crate::heap_syn::read_syn_passing_mut(text, names, |forms, interner| {
-                    let forms = crate::macros::kernel_heads_aside(forms, interner);
-                    load_modules_in(&forms, interner, &mut loads)
+            // Its loads alone, a file's frame after its text read too (the
+            // front end's own, names with `§`; `TODO.md` §366): what it may
+            // name is the reading's, `read_load_at`, to refuse.
+            let read = crate::heap_syn::own_texts(|| {
+                crate::heap_syn::aside(|names| {
+                    crate::heap_syn::read_syn_passing_mut(text, names, |forms, interner| {
+                        let forms = crate::macros::kernel_heads_aside(forms, interner);
+                        load_modules_in(&forms, interner, &mut loads)
+                    })
                 })
             });
             if read.is_err() {
@@ -1647,8 +1686,8 @@ fn supply_loaded_in(
             // the one above).
             let macros_given = || opens && file_text(&at).is_ok_and(|t| t.contains("define-syntax"));
             if (imports_syntax || macros_given()) && crate::built_in_module(&path).is_none() && seen.forms_read.insert(shared.clone()) {
-                let Ok(ftext) = file_text(&at) else { continue };
-                let Ok(syns) = read_to_syns_at(scheme, FileId(1001 + *read), &ftext, LOAD_BASE_STEP * (*read as i64 + 1)) else { continue };
+                let Ok((ftext, frame)) = file_parts(&at) else { continue };
+                let Ok(syns) = read_load_at(scheme, FileId(1001 + *read), &ftext, LOAD_BASE_STEP * (*read as i64 + 1), frame, false) else { continue };
                 *read += 1;
                 let file_base = LOAD_BASE_STEP * *read as i64;
                 entry_at(scheme, list, &Read { base: file_base, why: String::new(), syns, text: ftext.clone(), fasl: false }, -2)?;
@@ -1660,12 +1699,12 @@ fn supply_loaded_in(
         // the Rust checker read from its `.fasl`, the expression it read.
         let fasl = FASL_USED.with(|f| f.borrow().get(&shared).cloned());
         let contents = |at: &std::path::Path| match (fasl.as_deref(), crate::built_in_module(&path)) {
-            (Some(t), _) | (None, Some(t)) => Ok(t.to_string()),
-            (None, None) => file_text(at),
+            (Some(t), _) | (None, Some(t)) => Ok((t.to_string(), None)),
+            (None, None) => file_parts(at),
         };
         let (file_base, why, syns, ftext) = match contents(&at) {
             Err(e) => (0, format!("cannot read `{path}`: {e}"), scheme.make(|_| Value::NULL), String::new()),
-            Ok(ftext) => match read_to_syns_at(scheme, FileId(1001 + *read), &ftext, LOAD_BASE_STEP * (*read as i64 + 1)) {
+            Ok((ftext, frame)) => match read_load_at(scheme, FileId(1001 + *read), &ftext, LOAD_BASE_STEP * (*read as i64 + 1), frame, fasl.is_some()) {
                 Err(e) => {
                     let (line, col) = crate::chars::line_col(&ftext, e.span.start as usize);
                     (0, format!("in `{path}`, {line}:{col}: {}", e.message), scheme.make(|_| Value::NULL), ftext)

@@ -140,7 +140,7 @@
         (product (1 (the k-parts nil)) (2 (the k-map nil)))
         (let* ((a (extract (car abs) 1))
                (k (k-dvar-kind (extract (car abs) 2)))
-               (w (k-new-dvar-of (string->symbol (string-append prefix (symbol->string a))) k))
+               (w (k-new-dvar-of (§string->symbol (string-append prefix (symbol->string a))) k))
                (noted (begin (set k-skolems (cons w (get k-skolems)))
                              (set k-module-vars (cons w (get k-module-vars)))
                              (if (= k 2) #u (set k-abstract-funs (cons w (get k-abstract-funs))))
@@ -156,7 +156,7 @@
 ;; holds a module that has abstract types, an anchor for the binding
 ;; (`k-module-anchors`), which the names of those a path reaches are made
 ;; for when it is read (`k-component`). Any other type as it is; and a
-;; hidden item's (`%extend-0`, …), the module's own making, whose module
+;; hidden item's (`§extend-0`, …), the module's own making, whose module
 ;; keeps the names it has (`TODO.md` §69).
 (define k-name-module (->* (symbol int) int)
   (lambda (name t)
@@ -166,9 +166,9 @@
           (cond
             ;; A dependent module type's members naming earlier ones'
             ;; (`ty-member`): a binding of no path its own.
-            ((and (string=? (substring n 0 1) "%") (k-dependent-vals? vs))
+            ((and (string=? (substring n 0 1) "§") (k-dependent-vals? vs))
              (k-ty-push (ty-module abs ds (k-members-closed vs))))
-            ((or (string=? (substring n 0 1) "%") (and (null? abs) (not holds))) t)
+            ((or (string=? (substring n 0 1) "§") (and (null? abs) (not holds))) t)
             ;; Of no other binding, whatever it is made of (`k-ty-push`, not
             ;; interned): its anchor is its own (`k-anchor!`). Bound as long
             ;; as the binding, as its own names are; the binding about to be
@@ -193,7 +193,7 @@
       (else y t))))
 (define k-new-anchor (->* (string) int)
   (lambda (n)
-    (let ((anchor (k-new-dvar-of (string->symbol n) 2)))
+    (let ((anchor (k-new-dvar-of (§string->symbol n) 2)))
       (begin (set k-skolems (cons anchor (get k-skolems)))
              (set k-module-vars (cons anchor (get k-module-vars)))
              anchor))))
@@ -478,7 +478,7 @@
 ;; Each `(select m n)` node in `t`, onto `out` (newest first); the
 ;; nodes walked, `seen`.
 ;; A type name in a module with `include`s that nothing else defines
-;; (`k-type-unknown`): said of the name, not of the hidden `%include`. As
+;; (`k-type-unknown`): said of the name, not of the hidden `§include`. As
 ;; the Rust checker's.
 (define k-not-included (->* (symbol) string)
   (lambda (n)
@@ -516,7 +516,7 @@
              (k-fail (string-append (k-quote (symbol->string n))
                                     " is not a type, nor one a module opened by `with` gives")
                      a b))
-            ((symbol=? m '%include) (k-fail (k-not-included n) a b))
+            ((symbol=? m '§include) (k-fail (k-not-included n) a b))
             (else (k-fail (k-cat5 (k-select-shown m n) ": `" (k-module-path-shown m)
                                   "` has no type `"
                                   (string-append (symbol->string n) "`"))
@@ -583,7 +583,7 @@
         (let* ((m (extract (car found) 1)) (n (extract (car found) 2))
                (mt (k-module-at m))
                (to (if (< mt 0)
-                       (if (symbol=? m '%include)
+                       (if (symbol=? m '§include)
                            (k-fail (k-not-included n) a b)
                            (k-fail (k-unselected m n) a b))
                        (tagcase (k-get mt)
@@ -774,7 +774,7 @@
            (cons (car abs) (k-abs-kept (cdr abs) kept parts)))
           ((k-parts-mention? parts (extract (car abs) 2))
            (let ((n (symbol->string (extract (car abs) 1))))
-             (cons (product (1 (string->symbol (string-append "%hidden:" n)))
+             (cons (product (1 (§string->symbol (string-append "%hidden:" n)))
                             (2 (extract (car abs) 2)))
                    (k-abs-kept (cdr abs) kept parts))))
           (else (k-abs-kept (cdr abs) kept parts)))))
@@ -798,7 +798,7 @@
   (lambda (m e a b)
     (let ((mt (k-module-at m)))
       (if (< mt 0)
-          (begin (k-fail (if (symbol=? m '%include)
+          (begin (k-fail (if (symbol=? m '§include)
                              (k-not-included-effect e)
                              (k-unselected m e))
                          a b)
@@ -808,7 +808,7 @@
               (let* ((d (k-part-find ds e))
                      (x (if (< d 0) (the (listof k-eff acyclic) nil) (k-desc-effect d))))
                 (if (null? x)
-                    (let ((msg (if (symbol=? m '%include)
+                    (let ((msg (if (symbol=? m '§include)
                                    (k-not-included-effect e)
                                    (k-cat4 (k-select-prefix m e) "` has no effect `"
                                            (symbol->string e) "`"))))

@@ -125,7 +125,7 @@
     (if (null? ts)
         nil
         (let ((t (k-parse-type (car ts))))
-          (cons (product (1 (string->symbol (int->string i))) (2 t))
+          (cons (product (1 (§string->symbol (int->string i))) (2 t))
                 (k-tuple-parts (cdr ts) (+ i 1)))))))
 ;; Storage written: a procedure kept there may not reach itself unsaid
 ;; (`spin`).
@@ -201,14 +201,14 @@
 (define k-type-unknown
   (->* (symbol syn (subr (maxeff checks spin) () string)) int)
   (lambda (sym s no)
-    (if (not (null? (k-lookup-desc '%include-scope)))
-        (k-ty-new (ty-select '%include sym))
+    (if (not (null? (k-lookup-desc '§include-scope)))
+        (k-ty-new (ty-select '§include sym))
         (let ((v (k-shared-abs-named sym)))
           (if (< v 0) (k-sfail (if (= v -2) (k-shared-twice sym) (no)) s) v)))))
 ;; The type a name stands for.
 (define k-type-named (->* (syn) int)
   (lambda (s)
-    (let* ((n (syn-name s)) (sym (string->symbol n)) (base (k-find (get k-base) sym)))
+    (let* ((n (syn-name s)) (sym (§string->symbol n)) (base (k-find (get k-base) sym)))
       (cond ((string=? n "void") k-void)
             ;; The empty list's own type (`docs/research/logical-types.md`, L1).
             ((and (string=? n "nil") (null? (k-lookup-desc sym))) (k-ty-new (ty-nil)))
@@ -246,7 +246,7 @@
       ((syn-symbol? s) (k-type-named s))
       (else
        (let* ((items (k-items s "a type"))
-              (hd (if (null? items) '|()| (string->symbol (k-type-word (syn-name (car items))))))
+              (hd (if (null? items) '|()| (§string->symbol (k-type-word (syn-name (car items))))))
               ;; In `with` bodies, `(f d …)` is the modules' `f` first, as
               ;; names alone (`k-type-by-withs`).
               (r (if (or (symbol=? hd '|()|) (k-type-form? hd) (k-qualified? (car items)))
@@ -512,9 +512,9 @@
          (cond ((k-module-type-head? hd) (k-read-module-type s items hd))
                ;; In a module with `include`s, an unbound name applied: the
                ;; modules included's family (`TODO.md` §69), as `parse.rs`.
-               ((and (not (symbol=? hd '|()|)) (not (null? (k-lookup-desc '%include-scope)))
+               ((and (not (symbol=? hd '|()|)) (not (null? (k-lookup-desc '§include-scope)))
                      (null? (k-lookup-desc hd)))
-                (k-parse-app s (k-ty-new (ty-select '%include hd)) (cdr items)))
+                (k-parse-app s (k-ty-new (ty-select '§include hd)) (cdr items)))
                (else (k-sfail (k-not-type-list hd) s))))))))
 ;; `(dletrec ((name type) …) type)`: each name gets a forwarding slot
 ;; before any body is read, so the bodies can refer to it and each other.
@@ -682,7 +682,7 @@
 ;; A `proj` argument that is a name.
 (define k-parse-d-name (->* (syn) k-desc)
   (lambda (s)
-    (let* ((n (syn-name s)) (sym (string->symbol n)))
+    (let* ((n (syn-name s)) (sym (§string->symbol n)))
       (cond ((k-at-name? n) (dr (k-region-constant sym)))
             ((string=? n "pure") (de nil))
             ((string=? n "spin") (de (k-one (a-spin))))
@@ -795,7 +795,7 @@
     (if (k-qualified? s)
         (let* ((was (k-toplevel-enter)) (f (k-fun-named (k-unqualified s))))
           (begin (k-toplevel-leave was) f))
-        (let* ((n (syn-name s)) (sym (string->symbol n)) (d (k-lookup-desc sym))
+        (let* ((n (syn-name s)) (sym (§string->symbol n)) (d (k-lookup-desc sym))
                (no (k-cat3 (k-quote n) " is not a description function" "")))
           (if (null? d)
               (let ((ctor (k-ctor-params n)))

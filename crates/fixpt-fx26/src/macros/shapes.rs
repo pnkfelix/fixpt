@@ -436,7 +436,8 @@ pub(crate) fn frame_names(frame: &str) -> Option<(String, Vec<String>, Vec<Strin
     use fixpt_read::Datum;
     let mut interner = Interner::new();
     let mut sources = fixpt_read::SourceMap::default();
-    let read = fixpt_read::read_string(&mut sources, &mut interner, "frame", frame, fixpt_read::SyntaxProfile::FX26).ok()?;
+    // The front end's own text, its frame's name `§frame:…` (`TODO.md` §366).
+    let read = fixpt_read::read_string(&mut sources, &mut interner, "frame", frame, fixpt_read::SyntaxProfile::FX26_TRUSTED).ok()?;
     let items = |d: &Datum| match d {
         Datum::List { items, .. } => items.clone(),
         _ => Vec::new(),
@@ -468,7 +469,7 @@ pub(crate) fn frame_names(frame: &str) -> Option<(String, Vec<String>, Vec<Strin
 /// `include` brings them; and of its text, not of where it is read from, so
 /// that it is the same from its source and from its `.fasl`, wherever.
 pub(crate) fn frame_name(text: &str) -> String {
-    format!("%frame:{:016x}", crate::fasl::digest(text))
+    format!("§frame:{:016x}", crate::fasl::digest(text))
 }
 
 /// The paths each `load-module`, `load-input`, `load-moduleof` and
@@ -631,7 +632,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
     }
 
     /// Shape `s` without the checkers' own names (`%…`), which no program
-    /// reads, as a type has them; but a file's frame (`%frame:…`, `TODO.md`
+    /// reads, as a type has them; but a file's frame (`§frame:…`, `TODO.md`
     /// §300), which its macros' expansions read.
     fn own(&self, s: &Rc<Shape>) -> Rc<Shape> {
         match &**s {
@@ -640,7 +641,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 result: result.as_ref().map(|r| self.own(r)),
             }),
             Shape::Module { vals, descs, macros } => {
-                let mine = |n: &Sym| !self.name(*n).starts_with('%') || self.name(*n).starts_with("%frame:");
+                let mine = |n: &Sym| !self.name(*n).starts_with(['%', fixpt_read::INTERNAL]) || self.name(*n).starts_with("§frame:");
                 Rc::new(Shape::Module {
                     vals: vals.iter().filter(|(n, _)| mine(n)).map(|(n, x)| (*n, x.as_ref().map(|x| self.own(x)))).collect(),
                     descs: descs.iter().filter(|(n, ..)| mine(n)).cloned().collect(),

@@ -447,20 +447,20 @@
 (define c-rec-exps (->* (c-recs) exps)
   (lambda (bs) (if (null? bs) nil (cons (extract (car bs) 3) (c-rec-exps (cdr bs))))))
 
-;; The `(with %include …)`s of modules' items whose names the module binds
+;; The `(with §include …)`s of modules' items whose names the module binds
 ;; once, where it is made (`c-note-included!`): they bind nothing. As the
 ;; Rust compiler's `included_withs`.
 (define c-included-index (ref c-with-table @k) (new (make-table c-int-hash c-int=?)))
 (define c-included? (->* (int int int int) bool)
   (lambda (a b k kr) (not (null? (c-with-in (table-ref (get c-included-index) k nil) a b k kr)))))
-;; Item value `x`'s `(with %include …)` (`with_includes`), in a list of one.
+;; Item value `x`'s `(with §include …)` (`with_includes`), in a list of one.
 ;; A parameter of its lambda shadows the included names, and the `with`
 ;; binds none of its (`k-include-free`).
 (define c-include-with (->* (exp) exps)
   (lambda (x)
     (tagcase x
       (e-with (m body a b abk abkr wrl)
-        (if (and (string=? (symbol->string m) "%include") (not (null? (c-with-at a b abk abkr))))
+        (if (and (string=? (symbol->string m) "§include") (not (null? (c-with-at a b abk abkr))))
             (the exps (cons x nil))
             nil))
       (e-lambda (qs body a b abk abkr) (c-include-with body))
@@ -515,22 +515,22 @@
         (c-included-oldest (cdr ns) (cdr ps) (the syms (cons (car ns) os))
                            (the k-ids (cons (car ps) qs))))))
 ;; A module's included values (`TODO.md` §69): the names its items'
-;; `(with %include …)`s use, in order, each with its position in
-;; `%include`, to be bound once where the module is made, after `%include`,
+;; `(with §include …)`s use, in order, each with its position in
+;; `§include`, to be bound once where the module is made, after `§include`,
 ;; as an import line's were; and those `with`s, which then bind nothing,
 ;; so that a lambda captures the names it uses rather than loading each
-;; from `%include` at every call. As the Rust compiler's `included_names`.
+;; from `§include` at every call. As the Rust compiler's `included_names`.
 (define c-included-names (->* (mod-items) c-included)
   (lambda (items)
     (let ((none (the c-included (product (1 nil) (2 nil) (3 nil)))))
       ;; A module read from a file: its item that says so (`loaded-mark`,
-      ;; its kind the file's base) read past, `%include` its first value
+      ;; its kind the file's base) read past, `§include` its first value
       ;; there too (`TODO.md` §133), as the Rust compiler finds it.
       (if (and (not (null? items)) (>= (extract (car items) 1) load-base))
           (c-included-names (cdr items))
       (if (or (null? items)
               (not (= (extract (car items) 1) 2))
-              (not (string=? (symbol->string (car (extract (car items) 2))) "%include")))
+              (not (string=? (symbol->string (car (extract (car items) 2))) "§include")))
           none
           (let* ((inc (c-included-items (cdr items) none (make-table c-int-hash c-int=?)))
                  (old (c-included-oldest (extract inc 1) (extract inc 2) nil nil)))
@@ -596,7 +596,7 @@
                      (string=? (symbol->string m) "#%toplevel"))
                  acc)
                 ;; A module's included names, bound where it is made, from
-                ;; inside the item (outside, `%include` is bound, and the
+                ;; inside the item (outside, `§include` is bound, and the
                 ;; names bound in it are as good).
                 ((and (c-included? a b abk abkr) (not (c-member? bound m))) (c-free body bound acc))
                 (else

@@ -235,7 +235,7 @@
              (let ((f (list-of (list (named-at "with" 0 end s) out x) end s)))
                (begin
                  (set with-uses (cons (tuple (syn-start f) (syn-end f)
-                                             (string->symbol (substring n 0 end)) (syn-start x)
+                                             (§string->symbol (substring n 0 end)) (syn-start x)
                                              (syn-end x) 2)
                                       (get with-uses)))
                  (if (< k 0) f (path-from fail s d f end)))))))))
@@ -248,7 +248,7 @@
 ;; Name `n` at characters `a` to `b` of `s`, of its expansion.
 (define named-at (->* (string int int syn) syn)
   (lambda (n a b s)
-    (atom (string->symbol n) (+ (syn-start s) a) (+ (syn-start s) b) (syn-expansion s))))
+    (atom (§string->symbol n) (+ (syn-start s) a) (+ (syn-start s) b) (syn-expansion s))))
 ;; Items `xs` as a list at the first `b` characters of `s`.
 (define list-of (->* (syns-a int syn) syn)
   (lambda (xs b s) (lst xs (syn-datums xs) (syn-start s) (+ (syn-start s) b) (syn-expansion s))))

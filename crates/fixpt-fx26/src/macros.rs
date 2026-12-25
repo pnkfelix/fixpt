@@ -6211,7 +6211,7 @@ impl Aligner<'_> {
             {
                 Some(self.m.k.scope_forms[n].clone())
             }
-            Some((_, n)) if self.m.k.forms.contains_key(n) && !n.starts_with('%') => Some(self.m.k.forms[n].clone()),
+            Some((_, n)) if self.m.k.forms.contains_key(n) && !n.starts_with(['%', fixpt_read::INTERNAL]) => Some(self.m.k.forms[n].clone()),
             // `(%app f e …)`, an application written so where a kernel's
             // word heads it, bound there (`Macros::kernel_heads_written`).
             Some((_, "%app")) if self.mode == Mode::Program => Some(self.m.k.forms["%app"].clone()),
@@ -6243,7 +6243,7 @@ impl Aligner<'_> {
     /// lists of their own.
     fn misfits(&self, h: Sym, s: &Syn) -> bool {
         let n = self.name(h);
-        let sig = self.m.k.scope_forms.get(n).or_else(|| self.m.k.forms.get(n).filter(|_| !n.starts_with('%')));
+        let sig = self.m.k.scope_forms.get(n).or_else(|| self.m.k.forms.get(n).filter(|_| !n.starts_with(['%', fixpt_read::INTERNAL])));
         match (sig, split(s)) {
             (Some(sig), Some((_, operands))) => !self.m.fits(sig, &operands, Mode::Program, self.interner, self.pvars),
             _ => false,
@@ -7337,7 +7337,7 @@ pub(crate) struct ModuleSyntax {
 /// (`shapes::DescKind`) (`TODO.md` §341, C's rest, step 3): the
 /// values and descriptions its macros' text names that it hides, or that
 /// are bound around it, not its own, as `Frame`, and as its item, `(define
-/// %frame:tag (let ((%fr:x x) …) (module (define x %fr:x) … (define-type
+/// §frame:tag (let ((%fr:x x) …) (module (define x %fr:x) … (define-type
 /// %ft:t t) …)))`, in name order, each description by its alias
 /// (`shapes::DescKind::alias`): none if no such name, or if every macro is
 /// hidden. Each is so the module's when it is made, which never changes,
@@ -7376,7 +7376,7 @@ fn module_frame(at: At, found: &[(Syn, bool)], tag: &str, names: &ItemNames, (ar
     }
     held.sort_by(|a, b| interner.name(*a).cmp(interner.name(*b)));
     aliases.sort_by(|a, b| interner.name(a.0).cmp(interner.name(b.0)));
-    let name = interner.intern(&format!("%frame:{tag}"));
+    let name = interner.intern(&format!("§frame:{tag}"));
     let w = |n: &str, interner: &mut Interner| Syn::named(at, n, interner);
     let (mut binds, mut defs) = (Vec::new(), vec![w("#%fx::module", interner)]);
     for x in &held {
@@ -7949,7 +7949,7 @@ enum Part {
 /// Whether `name` is a path, `a::b::c` (`TODO.md` §296): a program's, not
 /// a name of the expander's own (`%…`).
 fn path_named(name: &str) -> bool {
-    !name.starts_with('%') && name.contains("::")
+    !name.starts_with(['%', fixpt_read::INTERNAL]) && name.contains("::")
 }
 
 /// Module `m`, the name of an instance its macros are imported of, which
@@ -8960,7 +8960,7 @@ mod tests {
         for line in body.lines().filter(|l| l.starts_with("            \"") || l.starts_with("            head @ (") || l.starts_with("            loader @ (")) {
             let pattern = line.split("=>").next().unwrap_or("");
             for name in pattern.split('"').skip(1).step_by(2) {
-                if !name.starts_with('%') && !crate::top::KEYWORDS.contains(&name) {
+                if !name.starts_with(['%', fixpt_read::INTERNAL]) && !crate::top::KEYWORDS.contains(&name) {
                     missing.push(name.to_string());
                 }
             }

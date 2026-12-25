@@ -224,7 +224,7 @@
   (c-module (->* (mod-items cenv int code bool) unit)
     (lambda (items e depth c tail)
       (let* ((vs (c-module-values items))
-             ;; The included names, in slots after `%include`'s.
+             ;; The included names, in slots after `§include`'s.
              (inc (c-note-included! items))
              (np (c-length (extract inc 1)))
              (slots (if (null? vs)
@@ -498,7 +498,7 @@
                         ;; In the callee's convention, as its type says
                         ;; (`c-call-conv`).
                         (c-call-in c n tail (c-call-conv f)))))
-              ;; `(string->symbol "name")`: the quote `'name`.
+              ;; `(§string->symbol "name")`: the quote `'name`.
               ((not (null? (c-symbol-literal standard args)))
                (c-exp (car (c-symbol-literal standard args)) e depth c tail))
               ;; In tail position, the mark replaces this frame's: a loop

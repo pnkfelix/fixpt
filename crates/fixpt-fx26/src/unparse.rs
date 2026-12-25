@@ -502,7 +502,7 @@ impl Checker {
         let mut out: HashMap<u64, Vec<(String, TyId)>> = HashMap::default();
         for (n, t) in bound.into_iter().rev() {
             let name = self.interner.name(n);
-            if name.starts_with('%') || Some(n) == self.print_self.get() {
+            if name.starts_with(['%', fixpt_read::INTERNAL]) || Some(n) == self.print_self.get() {
                 continue;
             }
             let Ty::Module { descs, .. } = self.arena.get(self.arena.resolve(t)) else { continue };

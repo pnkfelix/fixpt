@@ -32,9 +32,9 @@
 (import check-read-helpers k-param-name k-no-name)
 
 ;; `#t`, `#f` and `#u`, as the FX-26 reader gives them: symbols.
-(define k-sym-true symbol (string->symbol "#t"))
-(define k-sym-false symbol (string->symbol "#f"))
-(define k-sym-unit symbol (string->symbol "#u"))
+(define k-sym-true symbol (§string->symbol "#t"))
+(define k-sym-false symbol (§string->symbol "#f"))
+(define k-sym-unit symbol (§string->symbol "#u"))
 ;; What a proposition may name: each name, what it names (`sx-param i`,
 ;; `sx-result`), and its type.
 (define-type k-snames (listof (productof (1 symbol) (2 k-sx) (3 int)) acyclic))

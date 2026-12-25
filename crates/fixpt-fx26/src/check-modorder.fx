@@ -235,9 +235,9 @@
 (define k-too-soon (->* (symbol k-names) string)
   (lambda (x chain)
     (let* ((last (car (reverse chain)))
-           ;; Of `%include` (the modules a module includes), what an
+           ;; Of `§include` (the modules a module includes), what an
            ;; `include` is.
-           (include? (symbol=? x '%include))
+           (include? (symbol=? x '§include))
            (head (k-cat4 (if include? "an `include`" (k-quote-name x)) " uses "
                          (k-quote-name (car chain)) (k-chain-rest (cdr chain)))))
       (cond (include?
@@ -266,7 +266,7 @@
 ;; made yet, and bound outside it too: as the Rust checker's `capture_said`.
 (define k-capture-said (->* (symbol symbol) string)
   (lambda (x c)
-    (let ((when (cond ((symbol=? x '%include) "made after the modules included")
+    (let ((when (cond ((symbol=? x '§include) "made after the modules included")
                       ((symbol=? x c) "this one")
                       (else (k-cat3 "made after `" (symbol->string x) "`")))))
       (k-cat4 (k-quote-name c) " here is the module's own item, " when

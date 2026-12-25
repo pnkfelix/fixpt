@@ -116,7 +116,7 @@
                           ;; Every binder nearer than the one meant: a top-level module's
                           ;; macro's item of the module's, the item's (kind 5).
                           (within
-                           (let ((cs (captors-but (string->symbol base) d h env top x)))
+                           (let ((cs (captors-but (§string->symbol base) d h env top x)))
                              (tuple parts (captors-noted fail cs top base #f (node-syn at) x
                                                          (extract out 2)))))
                           ;; Through `#%opened`, the innermost `with` of an expression's module,
@@ -227,26 +227,26 @@
 (define member-named? (->* (string int bool def-env) bool)
   (lambda (base free d h)
     (and (= (extract h 1) 4) (not d) (or (= free 0) (= free 3))
-         (or (name-in? (string->symbol base) (extract h 3))
-             (name-in? (string->symbol base) (extract (extract h 8) 6))))))
+         (or (name-in? (§string->symbol base) (extract h 3))
+             (name-in? (§string->symbol base) (extract (extract h 8) 6))))))
 ;; Whether `base`, a description the template names as a type is named (free 1), is one the
 ;; module whose macro's `h` is shows, or its frame holds (`def-more`'s seventh and eighth).
 (define desc-member? (->* (string int bool def-env) bool)
   (lambda (base free d h)
     (and (= (extract h 1) 4) d (= free 1)
-         (or (name-in? (string->symbol base) (extract (extract h 8) 7))
-             (name-in? (string->symbol base) (extract (extract h 8) 8))))))
+         (or (name-in? (§string->symbol base) (extract (extract h 8) 7))
+             (name-in? (§string->symbol base) (extract (extract h 8) 8))))))
 ;; The frame description `base` is reached through, `h`'s, in a list of one; none if shown.
 (define desc-framed-by (->* (string def-env) names)
   (lambda (base h)
-    (if (and (not (name-in? (string->symbol base) (extract (extract h 8) 7)))
-             (name-in? (string->symbol base) (extract (extract h 8) 8)))
+    (if (and (not (name-in? (§string->symbol base) (extract (extract h 8) 7)))
+             (name-in? (§string->symbol base) (extract (extract h 8) 8)))
         (list (extract (extract h 8) 5))
         nil)))
 ;; The frame `base` is reached through, `h`'s, in a list of one; none if the module shows it.
 (define framed-by (->* (string def-env) names)
   (lambda (base h)
-    (if (name-in? (string->symbol base) (extract (extract h 8) 6))
+    (if (name-in? (§string->symbol base) (extract (extract h 8) 6))
         (list (extract (extract h 8) 5))
         nil)))
 ;; Every binder of `n` in `env` but, where the module whose macro's `h` is used in its items (kind
@@ -333,8 +333,8 @@
 (define instance-named? (->* (string int def-env) bool)
   (lambda (base free h)
     (and (= (extract h 1) 3)
-         (or (and (= free 0) (name-in? (string->symbol base) (extract h 3)))
-             (and (= free 0) (name-in? (string->symbol base) (extract h 6)))
+         (or (and (= free 0) (name-in? (§string->symbol base) (extract h 3)))
+             (and (= free 0) (name-in? (§string->symbol base) (extract h 6)))
              (and (= free 1) (string=? base (symbol->string (extract h 2))))))))
 ;; Binder `c` (`captor-of`'s) onto `cs`, if it captures `base`, which a
 ;; module file's own macro introduces at `s`, or the instance an imported
@@ -515,7 +515,7 @@
         ;; its frame holds, through its frame, a description by its alias; one it hides otherwise,
         ;; or a name bound around it, refused; any other the top level's (`macros/hygiene.rs`'s).
         ((4)
-          (let* ((x (string->symbol base)) (m (symbol->string (extract h 2))) (more (extract h 8))
+          (let* ((x (§string->symbol base)) (m (symbol->string (extract h 2))) (more (extract h 8))
                  (dm (desc-member? base free d h)) (vm (member-named? base free d h))
                  (fr (if dm (desc-framed-by base h) (framed-by base h)))
                  (made (lambda ((p syn))
@@ -560,10 +560,10 @@
                   ((or (= free 0) (and (= free 3) (not d))) (with-of "#%toplevel"))
                   (else (mk-symbol (string-append "#%toplevel:" base) a b)))))
         (else
-          (cond ((and (= free 0) (name-in? (string->symbol base) (extract h 3)))
+          (cond ((and (= free 0) (name-in? (§string->symbol base) (extract h 3)))
                  (with-of (symbol->string (extract h 2))))
                 ;; One of its frame's, through its frame (`TODO.md` §300).
-                ((and (= free 0) (name-in? (string->symbol base) (extract h 6)))
+                ((and (= free 0) (name-in? (§string->symbol base) (extract h 6)))
                  (mk-list (list (mk-symbol "with" a b)
                                 (mk-list (list (mk-symbol "with" a b)
                                                (module-named (symbol->string (extract h 2)) a b)

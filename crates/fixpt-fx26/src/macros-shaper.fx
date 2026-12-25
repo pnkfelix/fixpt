@@ -297,7 +297,7 @@
       (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) ""))))
 ;; The name at the head of list `s`, or `no-head`: asked of every list a
 ;; pass reaches, its name not made a string (`head-of`).
-(define no-head symbol (string->symbol ""))
+(define no-head symbol (§string->symbol ""))
 (define head-sym (->* (syn) symbol)
   (lambda (s)
     (let ((items (proper-items s)))
@@ -821,7 +821,7 @@
             ;; A template's free description name, the top level's, qualified.
             ((and (syn-symbol? s) (> (string-length (syn-name s)) 11)
                   (string=? (substring (syn-name s) 0 11) "#%toplevel:"))
-             (let ((m (names-find (string->symbol (substring (syn-name s) 11
+             (let ((m (names-find (§string->symbol (substring (syn-name s) 11
                                                              (string-length (syn-name s))))
                                   (get top-descs))))
                (if (null? m) nil (extract (car m) 2))))

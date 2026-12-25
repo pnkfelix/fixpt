@@ -83,9 +83,9 @@
 (define syn-symbol (->* (syn) symbol)
   (lambda (s) (if (syn-symbol? s) (syn-head s) (pfail "a name" s))))
 ;; `#t`, `#f` and `#u` as the FX-26 reader gives them: symbols.
-(define sym-true symbol (string->symbol "#t"))
-(define sym-false symbol (string->symbol "#f"))
-(define sym-unit symbol (string->symbol "#u"))
+(define sym-true symbol (§string->symbol "#t"))
+(define sym-false symbol (§string->symbol "#f"))
+(define sym-unit symbol (§string->symbol "#u"))
 ;; `()`, which reads as an empty list.
 (define syn-nil? (->* (syn) bool)
   (lambda (s) (tagcase s (lst (items d a b xpn) (null? items)) (else x #f))))
@@ -111,8 +111,8 @@
 ;; §228).
 (define label (->* (syn) symbol)
   (lambda (s)
-    (cond ((syn-symbol? s) (string->symbol (label-name (symbol->string (syn-head s)))))
-          ((>= (syn-int s) 0) (string->symbol (int->string (syn-int s))))
+    (cond ((syn-symbol? s) (§string->symbol (label-name (symbol->string (syn-head s)))))
+          ((>= (syn-int s) 0) (§string->symbol (int->string (syn-int s))))
           (else
            (tagcase s
              (atom (d a b xpn)
@@ -147,7 +147,7 @@
   (lambda (items n shape a b) (if (< (len items) n) (pfail-at shape a b) #u)))
 
 (define mk-symbol (->* (string int int) syn)
-  (lambda (n a b) (atom (string->symbol n) a b 0)))
+  (lambda (n a b) (atom (§string->symbol n) a b 0)))
 (define syn-datums (->* (syns-a) (listof datum acyclic))
   (lambda (xs) (if (null? xs) nil (cons (syn->datum (car xs)) (syn-datums (cdr xs))))))
 (define mk-list (->* (syns-a int int) syn)
@@ -373,10 +373,10 @@
 ;;; ------------------------------------------------------------ include
 
 ;; A module's `(include m)`s (`TODO.md` §69), as `parse.rs`'s
-;; `with_includes`: one hidden item first, `%include`, a module of hidden
-;; items `%include-0`, … that are the modules included, made before the
+;; `with_includes`: one hidden item first, `§include`, a module of hidden
+;; items `§include-0`, … that are the modules included, made before the
 ;; module's own items and seeing none of them; each own item's value in a
-;; `(with %include …)` (a lambda's body, so that it stays a lambda), its
+;; `(with §include …)` (a lambda's body, so that it stays a lambda), its
 ;; place the item's, as the compilers find facts by place. An `include`
 ;; is read as an item of kind 9, its form kept for its place.
 (define include-form? (->* (syn) bool)
@@ -406,12 +406,12 @@
 ;; its own, onto `rest`: a type's `%hidden:name`, a value's `%hiddenv:name`
 ;; (a type and a value may share a name); types, so that no compiler makes
 ;; a value of them; the checkers leave them out of the module's type. A
-;; hidden `include` is `%hinclude`. As `parse.rs`.
+;; hidden `include` is `§hinclude`. As `parse.rs`.
 (define hidden-marks (->* (mod-item syn mod-items) mod-items)
   (lambda (it f rest)
     (let* ((k (extract it 1)) (ns (extract it 2)) (a (syn-start f)) (b (syn-end f)))
       (cond ((= k 9)
-             (cons (product (1 9) (2 (the names (list '%hinclude))) (3 (extract it 3))
+             (cons (product (1 9) (2 (the names (list '§hinclude))) (3 (extract it 3))
                             (4 (extract it 4)))
                    rest))
             ;; A generative type: its name, then its conversions'.
@@ -424,21 +424,21 @@
   (lambda (prefix ns a b rest)
     (if (null? ns)
         rest
-        (cons (mod-item-of 1 (string->symbol (string-append prefix (symbol->string (car ns))))
+        (cons (mod-item-of 1 (§string->symbol (string-append prefix (symbol->string (car ns))))
                            (one-syn (mk-symbol "unit" a b)) nil)
               (hidden-marks-of prefix (cdr ns) a b rest)))))
-;; `x` in `(with %include …)` at `a`..`b`: a lambda's body, under any
+;; `x` in `(with §include …)` at `a`..`b`: a lambda's body, under any
 ;; `plambda`, `the` or region lambda.
 (define in-includes (->* (exp int int) exp)
   (lambda (x a b)
     (tagcase x
       (e-lambda (ps body la lb lalbk lalbkr)
-                (e-lambda ps (e-with '%include body a b 0 0 (rl-none)) la lb lalbk lalbkr))
+                (e-lambda ps (e-with '§include body a b 0 0 (rl-none)) la lb lalbk lalbkr))
       (e-plambda (bs body la lb lalbk lalbkr)
                  (e-plambda bs (in-includes body a b) la lb lalbk lalbkr))
       (e-the (t e la lb lalbk lalbkr) (e-the t (in-includes e a b) la lb lalbk lalbkr))
       (e-rlambda (r l la lb lalbk lalbkr) (e-rlambda r (in-includes l a b) la lb lalbk lalbkr))
-      (else y (e-with '%include x a b 0 0 (rl-none))))))
+      (else y (e-with '§include x a b 0 0 (rl-none))))))
 ;; Each of `xs` so, at the place of the binding of `bs` it is.
 (define inits-in-includes (->* (exp-list syns-a) exp-list)
   (lambda (xs bs)
@@ -455,7 +455,7 @@
                         ((= k 3) (tagcase f (lst (bs d a b xpn) (inits-in-includes xs (cdr bs)))
                                    (else y xs)))
                         (else xs)))))))
-;; The included modules of `items`, from `%include-k` on: each with its
+;; The included modules of `items`, from `§include-k` on: each with its
 ;; `include` form for its types, if the expander wrote what it relied on of
 ;; the module (`#:relied`), which the checker reads (`k-resolve-item`).
 (define include-items (->* (mod-items int) mod-items)
@@ -473,11 +473,11 @@
 ;; `(include m #:relied S)`.
 (define relied-form? (->* (syn) bool)
   (lambda (f) (tagcase f (lst (xs d a b xpn) (= (len xs) 4)) (else y #f))))
-;; The `k`th included module's item's name: `%hinclude-k` if hidden.
+;; The `k`th included module's item's name: `§hinclude-k` if hidden.
 (define include-name (->* (symbol int) symbol)
   (lambda (n k)
-    (string->symbol
-     (string-append (if (symbol=? n '%hinclude) "%hinclude-" "%include-") (int->string k)))))
+    (§string->symbol
+     (string-append (if (symbol=? n '§hinclude) "§hinclude-" "§include-") (int->string k)))))
 ;; `items` but their includes; and the first include's form.
 (define own-items (->* (mod-items) mod-items)
   (lambda (items)
@@ -489,13 +489,13 @@
     (cond ((null? items) nil)
           ((= (extract (car items) 1) 9) (extract (car items) 3))
           (else (first-include (cdr items))))))
-;; A module's items, its includes made one `%include` first.
+;; A module's items, its includes made one `§include` first.
 (define with-includes (->* (mod-items) mod-items)
   (lambda (items)
     (let ((f (first-include items)))
       (if (null? f)
           items
-          (cons (mod-item-of 2 '%include nil
+          (cons (mod-item-of 2 '§include nil
                              (list (e-module (include-items items 0) (syn-start (car f))
                                              (syn-end (car f)) 0 0)))
                 (own-items items))))))
@@ -885,12 +885,12 @@
 (define loaded-mark (->* (int string syns-a) mod-item)
   (lambda (base path ps)
     (let ((bs (if (null? ps) (the syns-a nil) (syn-items (car ps) "`((name kind) …)`"))))
-      (mod-item-of base (string->symbol path) bs nil))))
+      (mod-item-of base (§string->symbol path) bs nil))))
 ;; A module's item that says reading its file failed, and why: refused where
 ;; the module is checked, as the Rust checker refuses it where it parses
 ;; the form.
 (define loaded-error (->* (string) mod-items)
-  (lambda (m) (cons (mod-item-of -1 (string->symbol m) (the syns-a nil) nil) nil)))
+  (lambda (m) (cons (mod-item-of -1 (§string->symbol m) (the syns-a nil) nil) nil)))
 
 ;; A module's file's parameters, if its first form is `(module-parameters
 ;; ((name kind) …))`, in a list of one; none if not.

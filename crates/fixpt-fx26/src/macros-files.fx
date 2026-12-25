@@ -237,7 +237,7 @@
            (list (syn-symbol (car (proper s)))))
           (else nil))))
 ;; A module file's frame (`Checker::frame_text`, `TODO.md` §300), of its
-;; forms `forms`: the last of them, if it is one, `(define %frame:F (let
+;; forms `forms`: the last of them, if it is one, `(define §frame:F (let
 ;; (…) (module (define x %fr:x) …)))`, as its name and the values it
 ;; holds; else `'-` and none.
 (define frame-of (->* (syns-a) (tupleof symbol names names))
@@ -249,7 +249,7 @@
                   (named (if (< (len items) 3) nil (defined-name (nth items 1))))
                   (s (if (null? named) "" (symbol->string (car named)))))
              (if (and (string=? (head-name (car forms)) "define") (> (string-length s) 7)
-                      (string=? (substring s 0 7) "%frame:"))
+                      (string=? (substring s 0 7) "§frame:"))
                  (let ((inner (proper (nth items 2))))
                    (if (< (len inner) 3)
                        (tuple (car named) (the names nil) (the names nil))
@@ -276,7 +276,7 @@
         nil
         (let ((s (symbol->string (car ns))))
           (if (and (> (string-length s) 4) (string=? (substring s 0 4) "%ft:"))
-              (cons (string->symbol (substring s 4 (string-length s))) (unaliased (cdr ns)))
+              (cons (§string->symbol (substring s 4 (string-length s))) (unaliased (cdr ns)))
               (unaliased (cdr ns)))))))
 (define rec-names (->* (syns-a) names)
   (lambda (bs)
@@ -591,7 +591,7 @@
   (lambda (xs n) (and (not (null? xs)) (or (writes? (car xs) n) (any-writes? (cdr xs) n)))))
 (define written-one (->* (fails syn syns-a syn string) written)
   (lambda (fail name rest at usage)
-    (let ((none (tuple (string->symbol "") (the syns-a nil) (the names nil) (the syns-a nil) at)))
+    (let ((none (tuple (§string->symbol "") (the syns-a nil) (the names nil) (the syns-a nil) at)))
       (cond
         ((not (string=? (macro-name-said name usage) ""))
          (begin (fail-at fail (macro-name-said name usage) name) none))
@@ -708,7 +708,7 @@
   (lambda (fail form)
     (let* ((name (nth (proper form) 1)) (old (nth (proper form) 2))
            (n (syn-symbol name)) (o (syn-symbol old)) (w (fx-word (syn-name old)))
-           (ws (string->symbol w)) (path (not (string=? w (syn-name old))))
+           (ws (§string->symbol w)) (path (not (string=? w (syn-name old))))
            (m (macro-of-env o (get defined)))
            (k (max (if (or path (not (null? m))) 0 (mark-in o (get marks)))
                    (if (reserved? w) (std-mark ws) 0)))

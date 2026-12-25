@@ -2271,7 +2271,7 @@ impl Fx26Session {
                     // One that only reads globals whose definitions ran runs
                     // too: making it does nothing else (a module of
                     // procedures, say).
-                    Top::Define { name, exp, effect, .. } if !Self::names_its_word(&self.checker, *exp) && !self.checker.interner.name(*name).starts_with('%') => {
+                    Top::Define { name, exp, effect, .. } if !Self::names_its_word(&self.checker, *exp) && !self.checker.interner.name(*name).starts_with(['%', fixpt_read::INTERNAL]) => {
                         if !self.only_reads_ran(effect) {
                             self.declare_only(form)?;
                             return Ok(Outcome { top, code: Made::Nothing, printed: String::new(), value: Ok(None) });
@@ -4784,7 +4784,8 @@ fn names_its_word(c: &Checker, mut x: crate::ast::ExpId) -> bool {
         self.own_pieces()?;
         let mark = self.scheme.root_mark();
         let t = self.scheme.make(|m| m.heap().make_string(text));
-        let r = crate::entries::call(&mut self.scheme, entry, &[t]);
+        // Told whether `text` is the front end's own (`syn::told_own`).
+        let r = crate::syn::told_own(&mut self.scheme, |s| Ok(crate::entries::call(s, entry, &[t])))?;
         let out = r.map(|r| {
             self.scheme.view(|v| v.get(r).list().unwrap_or_default().into_iter().map(|x| x.string().unwrap_or_default()).collect::<Vec<String>>())
         });

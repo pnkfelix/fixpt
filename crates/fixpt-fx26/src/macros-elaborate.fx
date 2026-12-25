@@ -102,7 +102,7 @@
 ;;; ------------------------------------------------------------ elaborating
 
 (define el-macro? (->* (string) bool)
-  (lambda (h) (or (string=? h (symbol->string (get el-name))) (macro? (string->symbol h)))))
+  (lambda (h) (or (string=? h (symbol->string (get el-name))) (macro? (§string->symbol h)))))
 
 ;; Template part `s`, where a `want` is wanted.
 (define elab (->* (syn ty) term) (lambda (s want)

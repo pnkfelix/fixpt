@@ -155,7 +155,7 @@
           ((r-assume (car cs)) (r-guard-all g (cdr cs) call any))
           (else (begin (r-guard g (car cs) call) (r-guard-all g (cdr cs) call #t))))))
 ;; What the call is, in a list, if `name` applied to `args` is one of these:
-;; the quote `(string->symbol "name")` is (`c-symbol-literal`); or the operand
+;; the quote `(§string->symbol "name")` is (`c-symbol-literal`); or the operand
 ;; an identity leaves, `x` of `x + 0`, `0 + x`, `x - 0`, `x * 1` or `1 * x`. As
 ;; the Rust compiler's `symbol_literal` and `r_identity_arg`.
 (define r-identity-arg (->* (renv string exps) (listof exp @k))
@@ -305,7 +305,7 @@
                (at-global (w) (begin (r-op1 g rop-global (wcell-global w)) (r-done g tail)))
                (else y (r-decline))))
             ((string=? n "") (r-decline))
-            (else (begin (r-var-value g (the rlocs nil) (string->symbol n) tail)
+            (else (begin (r-var-value g (the rlocs nil) (§string->symbol n) tail)
                          (r-done g tail)))))))
 ;; Whether `x` is an integer, boolean or character literal.
 (define r-literal? (->* (exp) bool)

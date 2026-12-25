@@ -188,17 +188,17 @@
 (define k-scope-newest (->* (int k-scope k-scope) k-scope)
   (lambda (n s onto)
     (if (or (<= n 0) (null? s)) onto (cons (car s) (k-scope-newest (- n 1) (cdr s) onto)))))
-;; Whether names `ns` are an included module's item's, `%include-k` or
-;; `%hinclude-k` (`include-items`).
+;; Whether names `ns` are an included module's item's, `§include-k` or
+;; `§hinclude-k` (`include-items`).
 (define k-included-item? (->* (k-names) bool)
   (lambda (ns)
     (and (not (null? ns))
          (let ((n (symbol->string (car ns))))
-           (or (and (> (string-length n) 9) (string=? (substring n 0 9) "%include-"))
-               (and (> (string-length n) 10) (string=? (substring n 0 10) "%hinclude-")))))))
-;; In a module with `include`s (its first item `%include`; a file's, after
+           (or (and (> (string-length n) 9) (string=? (substring n 0 9) "§include-"))
+               (and (> (string-length n) 10) (string=? (substring n 0 10) "§hinclude-")))))))
+;; In a module with `include`s (its first item `§include`; a file's, after
 ;; the item that says the file), a mark in the description scope,
-;; `%include-scope`, so that a type name nothing else defines is the modules
+;; `§include-scope`, so that a type name nothing else defines is the modules
 ;; included's (`k-type-unknown`, `TODO.md` §69); gone with the module's scope.
 ;; And what the `include`s give, as the expander found (`#:relied`, all of
 ;; them), in scope outside its own types (declared ahead, after) and inside
@@ -206,13 +206,13 @@
 ;; Whether it has `include`s.
 (define k-include-mark (->* (mod-items) bool)
   (lambda (items)
-    (if (and (not (null? items)) (symbol=? (car (extract (car items) 2)) '%include))
-        (begin (k-push-desc '%include-scope (ds-var -1 0))
+    (if (and (not (null? items)) (symbol=? (car (extract (car items) 2)) '§include))
+        (begin (k-push-desc '§include-scope (ds-var -1 0))
                (k-include-frame! (k-includes-record (extract (car items) 4)))
                #t)
         #f)))
 ;; What the modules included give, as the expander found, together, from
-;; the `%include` item's expressions `xs` (the modules included, each with
+;; the `§include` item's expressions `xs` (the modules included, each with
 ;; its `include` form, `include-items`); none if one of them has no record
 ;; (`parse.rs`'s `includes_relied`).
 (define k-includes-record (->* (exp-list) k-record)
@@ -326,7 +326,7 @@
 ;; relied on of it, written on the `with` of it, `xs` the items resolved.
 (define k-extend-held (->* (mod-items k-items) unit)
   (lambda (items xs)
-    (if (and (= (k-length-items items) 2) (symbol=? (car (extract (car items) 2)) '%extend-0))
+    (if (and (= (k-length-items items) 2) (symbol=? (car (extract (car items) 2)) '§extend-0))
         (tagcase (car (extract (car (cdr items)) 4))
           (e-with (m body a b abk abkr wrl)
             (k-hold-exp (car (extract (car xs) 5)) (k-record-of wrl) (k-frame-past -1)))
@@ -457,11 +457,11 @@
                  (rels (k-resolve-let els)))
             (x-tagcase sx rarms rels a b abk abkr)))
         (e-module (items a b abk abkr) (k-resolve-module-items items a b abk abkr))
-        ;; `(with %include …)`, made after a module's items are read: no mark
+        ;; `(with §include …)`, made after a module's items are read: no mark
         ;; of its own; held to what its module's `include`s were relied on
         ;; for (`with_includes`).
         (e-with (m body a b abk abkr wrl)
-          (if (symbol=? m '%include)
+          (if (symbol=? m '§include)
               (let ((x (k-resolve-exp body)) (ir (k-include-record)))
                 (begin
                   (if (= (extract (extract ir 2) 1) 2)
@@ -482,7 +482,7 @@
              (x (begin (if (k-opened-binder? m) (set k-opened-stack (cons m opened)) #u)
                        (k-resolve-exp body))))
         (begin (set k-dscope saved) (k-with-unmark m f) (set k-opened-stack opened)
-               (if (or (= (extract rec 1) 0) (symbol=? m '%extend-0))
+               (if (or (= (extract rec 1) 0) (symbol=? m '§extend-0))
                    #u
                    (k-note-opened! (product (1 (product (1 a) (2 b) (3 abk) (4 abkr))) (2 rec)
                                             (3 past) (4 m))))

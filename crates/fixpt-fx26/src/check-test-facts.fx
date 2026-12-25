@@ -415,7 +415,7 @@
         (let* ((g (k-under f)) (op (k-std-op g))
                (t (if (string=? op "")
                       (tagcase g (x-var (s sa sb sasbk sasbkr) (k-lookup s)) (else y -1))
-                      (k-std-type (string->symbol op)))))
+                      (k-std-type (§string->symbol op)))))
           (if (< t 0)
               nil
               (tagcase (k-get (extract (k-binders-of t) 2))
@@ -689,7 +689,7 @@
                   (ty-lam (bs body)
                     (k-fail "`#:identity-via-rep`: a generative type of parameters, not yet" a b))
                   (else y (k-via-rep-checked r a b)))
-                (cons (product (1 (string->symbol (string-append "%keys-" (symbol->string
+                (cons (product (1 (§string->symbol (string-append "%keys-" (symbol->string
                                                                            (extract (car abs) 1)))))
                                (2 r))
                       rest)))))))

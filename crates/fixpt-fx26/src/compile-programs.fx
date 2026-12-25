@@ -686,7 +686,7 @@
           (set c-made-reuse (the (listof c-made @k) nil))
           (if (forms c) #u (c-lit c (wcell-unit)))
           (c-op c routine-exit)
-          (c-ok (c-assemble c (string->symbol "program")))))
+          (c-ok (c-assemble c (§string->symbol "program")))))
       (lambda (r) r))))
 
 ;; The entry point for a program the checker written in FX-26 checked: what
@@ -728,7 +728,7 @@
                 (c-lit body (wcell-unit))
                 (c-op body routine-return)
                 (c-op1 c (c-closure-routine)
-                       (wcell-word (c-assemble body (string->symbol "session-commit"))))
+                       (wcell-word (c-assemble body (§string->symbol "session-commit"))))
                 (c-emit c (i-cell (wcell-int 0)))
                 #t)))
      facts w))))))

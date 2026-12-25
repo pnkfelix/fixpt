@@ -416,7 +416,7 @@
           s
           (begin
             (if (get scoped-on) (set scoped-kernel (cons (node-path at) (get scoped-kernel))) #u)
-            (headed-by s (atom (string->symbol w) (syn-start hd) (syn-end hd)
+            (headed-by s (atom (§string->symbol w) (syn-start hd) (syn-end hd)
                                (syn-expansion hd))))))))
 (define headed-by (->* (syn syn) syn)
   (lambda (s h)
@@ -842,7 +842,7 @@
   (lambda (ns)
     (cond ((null? ns) nil)
           ((let ((h (symbol->string (extract (car ns) 1))))
-             (and (> (string-length h) 0) (string=? (substring h 0 1) "%")))
+             (and (> (string-length h) 0) (>= (string-search "%§" (substring h 0 1) 0) 0)))
            (cons (extract (car ns) 1) (percent-of (cdr ns))))
           (else (percent-of (cdr ns))))))
 ;; Whether one of `xs` has an `unquote` or `unquote-splicing` in it.
@@ -873,7 +873,7 @@
                      "")))
       (cond ((string=? head "") #f)
             ((string=? head "begin") (and (not (null? (cdr items))) (all-define? fail (cdr items))))
-            (else (let ((n (string->symbol head)))
+            (else (let ((n (§string->symbol head)))
                     (or (not (null? (sig-of n (kernel-definitions fail))))
                         (not (null? (sig-of n (scope-definitions fail)))))))))))
 (define all-define? (->* (fails syns-a) bool)

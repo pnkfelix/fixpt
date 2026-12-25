@@ -77,7 +77,7 @@
 ;; A name made fresh: `prefix` and the count.
 (define fresh-symbol (->* (string) symbol)
   (lambda (prefix)
-    (string->symbol (string-append prefix (fresh-tag)))))
+    (§string->symbol (string-append prefix (fresh-tag)))))
 ;; Where pattern variable `n` is in clause `c`'s pattern (else the pattern).
 (define pattern-place (->* (clause symbol) syn)
   (lambda (c n)
@@ -424,7 +424,7 @@
       (s-nil () (the datum (the (listof datum acyclic) nil)))
       (else y (let ((k (get kernel-count)))
                 (begin (set kernel-count (+ k 1))
-                       (the datum (string->symbol (string-append "p" (int->string k))))))))))
+                       (the datum (§string->symbol (string-append "p" (int->string k))))))))))
 
 ;;; ------------------------------------------------------------ the library, step 2b
 

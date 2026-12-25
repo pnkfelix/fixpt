@@ -12548,11 +12548,9 @@ it in a program's text, `string->symbol` and `gensym` as they run, the
 front end reads it in its own texts; next, its internal names moved to
 it), most serious first; the two checkers agree on each:
 
-- A module bound to a `%` name never renamed `m..t`
-  (`check-modules.fx:168`, `modules.rs:1154`; also `%with:`, `%opened:`,
-  `%shared:` at `modules.rs:1145`): its abstract type escapes its scope.
-  With `letrena`, lists of an ended region read after reuse (all three
-  `(5000 5001)`).
+- `%with:`, `%opened:`, `%shared:` (`modules.rs:1145`), names a binding
+  may have that `name_module` reads as a path's or a load's: still `%`.
+  (A module bound to any other `%` name is renamed now, `DONE.md`.)
 - `%keys-t` carried in by `include` (`keys.rs:319`, `modules.rs`
   `included`): a sealed identity-via-rep module's `(desc %keys-t int)`
   included beside a fresh `t` over `string` gives a table keyed wrongly

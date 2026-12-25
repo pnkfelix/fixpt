@@ -626,7 +626,7 @@
         nil
         (append (makes-of (car xs) pv us known) (each-makes (cdr xs) pv us known)))))
 (define kernel-form? (->* (string) bool)
-  (lambda (n) (named-in? (string->symbol n) (kernel-sigs pfail-at))))
+  (lambda (n) (named-in? (§string->symbol n) (kernel-sigs pfail-at))))
 (define named-in? (->* (symbol (listof (tupleof symbol sty) acyclic)) bool)
   (lambda (n xs)
    (and (not (null? xs)) (or (symbol=? n (extract (car xs) 1)) (named-in? n (cdr xs))))))

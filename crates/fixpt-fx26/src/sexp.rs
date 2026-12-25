@@ -192,7 +192,7 @@ fn show_exp(c: &Checker, e: ExpId, kth: &Kth) -> String {
                     // FX-26 parser keeps it).
                     ModItem::Val { name: n, ty, init, infer } => {
                         let shown = name(*n);
-                        let included = (shown.starts_with("%include-") || shown.starts_with("%hinclude-")) && c.arena.withs.shaped.contains_key(init);
+                        let included = (shown.starts_with("§include-") || shown.starts_with("§hinclude-")) && c.arena.withs.shaped.contains_key(init);
                         let ts = if *infer { "(_ _)" } else if ty.is_some() || included { "(_)" } else { "()" };
                         format!("[2 ({}) {ts} ({})]", name(*n), go(*init))
                     }
@@ -208,12 +208,12 @@ fn show_exp(c: &Checker, e: ExpId, kth: &Kth) -> String {
         }
         // What the expander relied on of the module, as the FX-26 parser
         // keeps it (`relied`): an `extend`'s on its `with`; none on a
-        // `(with %include …)`, made after the items are read.
+        // `(with §include …)`, made after the items are read.
         Exp::With { module, body } => {
             let tables = &c.arena.withs;
             let written = match c.interner.name(module) {
-                "%include" => None,
-                "%extend-0" => tables.extended.get(&e),
+                "§include" => None,
+                "§extend-0" => tables.extended.get(&e),
                 _ => tables.opened.get(&e),
             };
             let relied = match written {

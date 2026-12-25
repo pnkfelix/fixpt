@@ -1,7 +1,7 @@
 ;; => (116 122 22 1 8 30 30 5 4)
 ;; A `module`'s macro's template naming what the module hides or what is bound around it (`TODO.md`
 ;; §341, C's rest, step 3): where the module is opened, through its frame, `(with (with P
-;; %frame:…) x)`, a shown item of the values its macros' text so names, made with the module,
+;; §frame:…) x)`, a shown item of the values its macros' text so names, made with the module,
 ;; each `P`'s own (`i`'s `a` and `h`, `j`'s); a binder at the use of `P`'s first name renamed. In
 ;; its items, what the name means where the macro is defined: the item, though a parameter around
 ;; the module has its name (`mk2`), or the parameter (`mk3`). An item of a module around it

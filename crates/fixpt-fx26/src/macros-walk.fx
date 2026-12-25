@@ -265,8 +265,8 @@
   (lambda (h)
     (let* ((n (if (syn-symbol? h) (syn-name h) "")) (k (string-length n))
            (w (if (> k 6) (substring n 6 k) "")))
-      (if (and (> k 6) (string=? (substring n 0 6) "#%fx::") (reserved-sym? (string->symbol w)))
-          (atom (string->symbol w) (syn-start h) (syn-end h) (syn-expansion h))
+      (if (and (> k 6) (string=? (substring n 0 6) "#%fx::") (reserved-sym? (§string->symbol w)))
+          (atom (§string->symbol w) (syn-start h) (syn-end h) (syn-expansion h))
           h))))
 ;; `s`, which the walk refuses, each list `(#%fx::w …)` outside a quoted
 ;; datum written `(w …)`, for the parser to refuse as it does `(w …)`.
@@ -497,7 +497,7 @@
         (cond ((string? dt) (atom "" a b x))
               ((syn-symbol? s)
                (let ((nm (name-at path rs)))
-                 (if (null? nm) s (atom (string->symbol (car nm)) a b x))))
+                 (if (null? nm) s (atom (§string->symbol (car nm)) a b x))))
               (else s)))
       (else y s))))
 (define renamed-items (->* (syns-a addr renames) syns-a)

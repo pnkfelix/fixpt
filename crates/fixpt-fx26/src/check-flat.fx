@@ -494,7 +494,7 @@
     (tagcase lx
       (x-const (t n c d cdk cdkr)
         (cond ((= (modulo (quotient code 8) 2) 1)
-               (if (= t k-int) (list (string->symbol (int->string n))) nil))
+               (if (= t k-int) (list (§string->symbol (int->string n))) nil))
               ((or (= t k-int) (not (= n -1))) nil)
               (else (tagcase (k-get t) (ty-base (s) (list s)) (else y nil)))))
       (else y nil))))

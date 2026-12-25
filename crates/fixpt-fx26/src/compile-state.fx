@@ -421,7 +421,7 @@
 (define c-run-args-of (->* (string exps exp) exps)
   (lambda (name args x)
     (c-run-args name args (exp-start x) (exp-end x) (exp-kth x) (exp-reading x))))
-;; `(string->symbol "name")`, `name` applied to `args`: the quote `'name`, at
+;; `(§string->symbol "name")`, `name` applied to `args`: the quote `'name`, at
 ;; the string's place, in a list (`TODO.md` §326, 2; the Rust compilers'
 ;; `symbol_literal`), which each compiler makes as it makes a quote: a
 ;; string's symbol is the interned one of its name, and a literal's text

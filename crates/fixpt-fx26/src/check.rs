@@ -733,7 +733,7 @@ pub struct Checker {
     pub(crate) loading: Vec<(String, String)>,
     /// How many modules being read have `include`s (`TODO.md` §69): in
     /// one, a type name nothing else defines is the modules included's,
-    /// `(select %include t)`, found when they are typed.
+    /// `(select §include t)`, found when they are typed.
     pub(crate) include_scope: usize,
     /// How many expressions among the items of the module being read have
     /// been made hidden definitions (`%run-N`, `parse_module_items`).
@@ -924,7 +924,7 @@ pub struct NodeFacts {
     /// Each `proj`: the descriptions it gives, as checking took them,
     /// each as its binder's kind takes it and its `select`s resolved
     /// (`synth_node_proj`), where the module that resolves them is in
-    /// scope: a module file's `%include` is not, where its words are
+    /// scope: a module file's `§include` is not, where its words are
     /// verified (Heist's `fx26-surprises.md`, entry 50). With
     /// `record_types`, for the verifier (`%proj`).
     pub proj_args: HashMap<ExpId, Vec<D>>,
@@ -4245,10 +4245,10 @@ impl Checker {
             };
             for n in names {
                 let shown = self.interner.name(n);
-                if shown.starts_with("%include") {
+                if shown.starts_with("§include") {
                     return None;
                 }
-                if !shown.starts_with('%') && !hidden.contains(&shown) {
+                if !shown.starts_with(['%', fixpt_read::INTERNAL]) && !hidden.contains(&shown) {
                     vals.push(n);
                 }
             }

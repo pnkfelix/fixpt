@@ -269,7 +269,7 @@ impl Checker {
             // it (`library_type`).
             Exp::With { module, body } if self.library_type(module, body).is_some() => self.check_node_library(e, expected),
             // `(with m e)` checked as its body is, `m`'s values in scope:
-            // so an `include`'s module item, `(with %include e)`, is checked
+            // so an `include`'s module item, `(with §include e)`, is checked
             // against the type the item declares (`TODO.md` §69).
             Exp::With { module, body } if !self.is_named_module(module) => Ok(self.with_as(e, module, body, Some(expected))?.1),
             Exp::Var(s) if self.lookup(s).is_some_and(|t| matches!(self.arena.get(t), Ty::Poly { .. })) => self.check_node_var(e, expected),

@@ -18,7 +18,7 @@
 (define parser-types ((proj (load-module "fx26:parser-types.fx") rs re rm rc rp)))
 (import parser-types (type keys keyed loaded-file loaded-files))
 (define reader-types (with parser-module reader-types))
-(import reader-types lst (type syn))
+(import reader-types lst atom (type syn))
 (import parser-module parse-tag syn-start syn-end pfail syn-symbol? syn-symbol syn-items len nth
         keep mk-list form-head form-of? datatype? mk-pure-subr mk-poly expand-datatype import?
         expand-import e-var e-lambda t-define t-define-rec t-define-type t-define-effect drop
@@ -232,7 +232,7 @@
 (define included-mark (->* (syn) top)
   (lambda (x)
     (let ((a (syn-start x)) (b (syn-end x)))
-      (t-define-effect (mk-symbol "%included" a b) (mk-symbol "pure" a b) a b))))
+      (t-define-effect (atom '§included a b 0) (mk-symbol "pure" a b) a b))))
 ;; What a top-level `include`, `x`, makes: the forms of the `import` the driver says it is
 ;; (`include-import`); or, refused, a form refused where it is checked, so that what is before it is
 ;; checked first, as the Rust checker checks it.
@@ -640,7 +640,7 @@
       (e-var (s a b k kr)
         (if (or (not (alias? s)) (name-in? s bound) (name-in? s (get alias-defs)))
             e
-            (e-with '#%toplevel (e-var (string->symbol (label-name (symbol->string s))) a b k kr)
+            (e-with '#%toplevel (e-var (§string->symbol (label-name (symbol->string s))) a b k kr)
                     a b k kr (rl-none))))
       (e-lambda (ps body a b k kr) (e-lambda ps (unalias body (param-names ps bound)) a b k kr))
       (e-app (f xs a b k kr) (e-app (unalias f bound) (unalias-each xs bound) a b k kr))

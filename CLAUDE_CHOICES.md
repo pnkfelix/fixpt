@@ -2275,3 +2275,22 @@ Decided without asking:
     fallback to the transformers' session read it moved by a collection
     (seen as `#<unknown>`, when the extra reads changed when collections
     ran).
+
+306. **The front end's module bindings named with `§`** (`TODO.md` §366,
+    the reserved character's second stage; the user's design, 2026-12-25).
+    The families a module binding of the front end's own is named by, and
+    which `name_module` left unrenamed by a `%` before them, renamed in both
+    front ends, their docs and tests: `§include` (and `-k`, `-scope`),
+    `§hinclude-k`, `§frame:…`, `§extend-0`/`-1`, `§included`; found by
+    logging every binding the exemption met over the module and macro
+    tests, rather than by reading. The exemption is `§` now, so a
+    program's `%m` is renamed as `m` is. Other checks that read any `%`
+    name as hidden (shown members, a file's own values, messages) take `§`
+    too. The front end's code makes names with `§string->symbol` wherever
+    it derives a name from names (170 sites, by a script): the evaluator,
+    the reader (which checks first), the macro library and the standard
+    libraries keep the checking one, as they act for a program. Texts the
+    front end writes and reads again read as its own: a module file's
+    frame, apart from the file's text (`read_load_at`, which reads the two
+    apart and joins their forms), a `.fasl`'s text, and the scan for a
+    text's loads (which only gathers them; the reading refuses).

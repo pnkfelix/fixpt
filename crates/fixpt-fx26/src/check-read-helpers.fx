@@ -79,8 +79,8 @@
     (let ((w (if (and (> (string-length n) 6) (string=? (substring n 0 6) "#%fx::"))
                  (substring n 6 (string-length n))
                  "")))
-      (if (and (not (string=? w "")) (k-type-form? (string->symbol w))
-               (k-keyword? (string->symbol w)))
+      (if (and (not (string=? w "")) (k-type-form? (§string->symbol w))
+               (k-keyword? (§string->symbol w)))
           w
           n))))
 ;; Whether `hd` heads a type form: not a name a `with` shadows.
@@ -208,7 +208,7 @@
         ;; `#%toplevel:f`: the top level's `f`.
         (let* ((was (k-toplevel-enter)) (b (k-fun-bound? (substring n 11 (string-length n)))))
           (begin (k-toplevel-leave was) b))
-        (let ((d (k-lookup-desc (string->symbol n))))
+        (let ((d (k-lookup-desc (§string->symbol n))))
           (and (not (null? d))
                (tagcase (car d) (ds-var (v k) (k-arrow-kind? k)) (ds-fun (f) #t) (else y #f)))))))
 ;; What binds `hd`, a type's head: none if it is a type form's name, read
@@ -275,7 +275,7 @@
   (lambda (m path)
     (if (null? path)
         m
-        (let ((p (string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
+        (let ((p (§string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
                                          (symbol->string (car path)) ")"))))
           (begin (if (null? (k-module-path-of p))
                      (set k-select-paths (cons (cons p (cons m (car path))) (get k-select-paths)))
@@ -318,7 +318,7 @@
                 (if (symbol=? m '||)
                     '||
                     (let* ((x (syn-head (k-nth items 2)))
-                           (p (string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
+                           (p (§string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
                                                       (symbol->string x) ")"))))
                       (begin (if (null? (k-module-path-of p))
                                  (set k-select-paths
@@ -473,7 +473,7 @@
         (let ((n (syn-name s)))
           (or (string=? n "pure") (string=? n "spin") (string=? n "nondet") (string=? n "stage")
               (string=? n "gensym") (string=? n "flush")
-              (let ((d (k-lookup-desc (string->symbol n))))
+              (let ((d (k-lookup-desc (§string->symbol n))))
                 (and (not (null? d))
                      (tagcase (car d) (ds-eff (e) #t) (ds-var (v k) (= k 1)) (else x #f))))))
         (let ((h (k-list-head s))) (or (k-atom-head? h) (string=? h "maxeff"))))))
@@ -524,7 +524,7 @@
                                          (k-cat3 "`" used "` after it"))
                                      (k-cat5 " names `" name "`: " fix ""))
                              p))
-                          ((and (null? (k-lookup-desc '%include-scope)) (null? (k-withs-over h)))
+                          ((and (null? (k-lookup-desc '§include-scope)) (null? (k-withs-over h)))
                            (k-sfail (k-cat5 "`" name "` is not a description function: " fix "") p))
                           (else #u)))))
             #u))

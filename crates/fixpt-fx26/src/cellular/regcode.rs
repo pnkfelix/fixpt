@@ -1379,7 +1379,7 @@ impl Compiler<'_> {
                 self.r_adapted(g)?;
                 g.op("setfield", &[Value::fixnum((super::CLOSURE_FREE0 + j) as i64), Gen::n(1)]);
             }
-            // The included names, once `%include`, the first item, is made,
+            // The included names, once `§include`, the first item, is made,
             // each into a slot of its own (`Compiler::included_names`).
             if k == 0 {
                 for (n, i) in self.note_included(items) {

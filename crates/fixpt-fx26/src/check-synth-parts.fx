@@ -178,7 +178,7 @@
   (lambda () (product (1 (the datum 1)) (2 (the k-ids nil)))))
 (define k-shown-opaque (->* (string) k-shown-part)
   (lambda (s)
-    (product (1 (k-shown-list 2 (list (the datum (string->symbol s))))) (2 (the k-ids nil)))))
+    (product (1 (k-shown-list 2 (list (the datum (§string->symbol s))))) (2 (the k-ids nil)))))
 (define k-shown-wrap (->* (int k-shown-part) k-shown-part)
   (lambda (c p) (product (1 (k-shown-list c (list (extract p 1)))) (2 (extract p 2)))))
 ;; Values of type `t0`, inside the types `inside`, innermost first.

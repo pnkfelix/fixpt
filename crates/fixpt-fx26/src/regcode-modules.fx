@@ -61,7 +61,7 @@
                 #u)
             (r-give-waiting g (cdr ws) s))))))
 ;; Each closure of `ws` waiting for slot `s` given it; then, if `items`, the
-;; module's whose first item, `%include`, is in slot `s`, the included names
+;; module's whose first item, `§include`, is in slot `s`, the included names
 ;; (`c-note-included!`), each into a slot of its own: scopes `sc` with them.
 ;; As the Rust compiler's `r_module`.
 (define r-module-made (->* (rgen c-waits int mod-items r-scopes) r-scopes)

@@ -75,7 +75,9 @@ fn walked_shard(k: usize) {
                 walked += 1;
                 let renamed = forms.join("\n");
                 renamings += renamed.matches('%').count().saturating_sub(text.matches('%').count());
-                let again = c_types(f, &renamed).map(|ts| ts.iter().map(|t| unrenamed(t)).collect()).map_err(|e| unrenamed(&e));
+                // The expander's text, written: the front end's own, its
+                // names with `§` (`TODO.md` §366).
+                let again = fixpt_fx26::heap_syn::own_texts(|| c_types(f, &renamed)).map(|ts| ts.iter().map(|t| unrenamed(t)).collect()).map_err(|e| unrenamed(&e));
                 let types = types.clone().map(|ts| ts.iter().map(|t| unrenamed(t)).collect::<Vec<_>>()).map_err(|e| unrenamed(&e));
                 if again != types {
                     let name = f.strip_prefix(root).unwrap_or(f).display().to_string();
@@ -236,7 +238,8 @@ fn records_shard(k: usize) {
         // Each form as FX-26 shapes it, in order, those declared ahead
         // too, which the Rust checker does not shape.
         let before: Vec<&str> = seen.iter().map(|(b, _)| b.as_str()).collect();
-        let fx = s.own_program_shaped(&before.join("\n"), f.parent().map(|d| d.to_path_buf())).unwrap_or_else(|e| vec![format!("shape: {}", e.message)]);
+        // The forms as the Rust expander wrote them: the front end's own text.
+        let fx = fixpt_fx26::heap_syn::own_texts(|| s.own_program_shaped(&before.join("\n"), f.parent().map(|d| d.to_path_buf()))).unwrap_or_else(|e| vec![format!("shape: {}", e.message)]);
         compared += 1;
         let same = |a: &str, b: &str| b.is_empty() || normal(a) == normal(b);
         if fx.len() != seen.len() || fx.iter().zip(&seen).any(|(a, (_, b))| !same(a, b)) {

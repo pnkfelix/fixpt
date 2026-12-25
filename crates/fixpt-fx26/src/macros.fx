@@ -795,7 +795,7 @@
                         (else y ""))))
            (framed (frame-selected act t made)))
       (cond
-        ((not (string=? typed "")) (selected (string->symbol typed) t made))
+        ((not (string=? typed "")) (selected (§string->symbol typed) t made))
         ((not (null? framed)) (car framed))
         ((syn-symbol? t)
          (let* ((a (source-key ta made)) (b (source-key tb made)))
@@ -804,7 +804,7 @@
         ((tagcase t
            (lst (xs d a b x) (and (= (len xs) 2) (ellipsis? (car xs)) (ellipsis? (nth xs 1))))
            (else y #f))
-         (atom (string->symbol "...") (source-key ta made) (source-key tb made) made))
+         (atom (§string->symbol "...") (source-key ta made) (source-key tb made) made))
         ((not (null? (list-items t)))
          (let* ((a (source-key ta made)) (tr (trust-if! c ta a made))
                 (xs (transcribe-items fail c (list-items t) path bs made))
@@ -962,7 +962,7 @@
               (tagcase (car act)
                 (act-rename (binder d) (atom (fresh-name n binder d) a b made))
                 (act-alias ()
-                  (atom (string->symbol (alias (symbol->string n) made)) a b made))
+                  (atom (§string->symbol (alias (symbol->string n) made)) a b made))
                 (act-mark (i) (atom i a b made))
                 (else y (atom n a b made))))))))
 ;; The fresh name of the binder at `binder`, under `d` ellipses, in the
@@ -971,7 +971,7 @@
   (lambda (n binder d)
     (let* ((is (ints-prefix (get iters) d)) (known (fresh-of binder is (get fresh))))
       (if (null? known)
-          (let ((f (string->symbol (string-append "%" (symbol->string n) ":" (fresh-tag)))))
+          (let ((f (§string->symbol (string-append "%" (symbol->string n) ":" (fresh-tag)))))
             (begin (set fresh (cons (tuple binder is f) (get fresh))) f))
           (car known)))))
 (define fresh-of (->* (addr (listof int acyclic) freshes) (listof symbol acyclic))

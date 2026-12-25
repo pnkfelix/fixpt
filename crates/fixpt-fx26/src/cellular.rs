@@ -317,7 +317,7 @@ pub struct Compiler<'a> {
     /// position, its arguments collecting nothing, counts as no call
     /// (`regcode::r_leaf_tail_call`).
     tail_calls_leave: bool,
-    /// The `(with %include …)`s of modules' items whose names the module
+    /// The `(with §include …)`s of modules' items whose names the module
     /// binds once, where it is made (`included_names`): they bind nothing.
     included_withs: fixpt_hash::HashSet<ExpId>,
 }
@@ -703,7 +703,7 @@ impl<'a> Compiler<'a> {
             // the top level's: nothing free.
             Exp::With { module, .. } if self.c.is_named_module(module) => {}
             // A module's included names, bound where it is made, from inside
-            // the item (outside, `%include` is bound, and the names bound in
+            // the item (outside, `§include` is bound, and the names bound in
             // it are as good).
             Exp::With { module, body } if self.included_withs.contains(&x) && !bound.contains(&module) => self.free(body, bound, acc),
             // The module, then the body, the module's values bound in it.
@@ -1113,7 +1113,7 @@ impl<'a> Compiler<'a> {
             Exp::Module(items) => {
                 let lambdas = self.c.module_lambdas(&items);
                 let is_lambda = |n: Sym, i: usize| lambdas.iter().any(|(m, _, _, at)| *m == n && *at == i);
-                // The included names, in slots after `%include`'s.
+                // The included names, in slots after `§include`'s.
                 let pre = self.note_included(&items);
                 // Each name's slot, in written order.
                 let mut slots: Vec<(Sym, usize)> = Vec::new();
@@ -1982,17 +1982,17 @@ impl<'a> Compiler<'a> {
     }
 
     /// A module's included values (`TODO.md` §69): the names its items'
-    /// `(with %include …)`s use (`Checker::with_includes`), each with its
-    /// position in `%include`, to be bound once where the module is made,
-    /// after `%include`, as an import line's were; and those `with`s, which
+    /// `(with §include …)`s use (`Checker::with_includes`), each with its
+    /// position in `§include`, to be bound once where the module is made,
+    /// after `§include`, as an import line's were; and those `with`s, which
     /// then bind nothing, so that a lambda captures the names it uses rather
-    /// than loading each from `%include` at every call. A parameter of the
+    /// than loading each from `§include` at every call. A parameter of the
     /// item's lambda shadows them, and its `with` binds none of its names
     /// (`Checker::with_as`).
     fn included_names(&self, items: &[ModItem]) -> (Vec<(Sym, usize)>, Vec<ExpId>) {
         let (mut names, mut withs): (Vec<(Sym, usize)>, Vec<ExpId>) = (Vec::new(), Vec::new());
         let Some(ModItem::Val { name: inc, .. }) = items.first() else { return (names, withs) };
-        if self.name(*inc) != "%include" {
+        if self.name(*inc) != "§include" {
             return (names, withs);
         }
         for item in &items[1..] {
@@ -3097,15 +3097,15 @@ impl<'a> Compiler<'a> {
     fn lambda_cert(&self, params: &[Sym], body: ExpId, fv: &[Sym], sig: &crate::check::LambdaSig) -> Option<crate::typed_cells::Cert> {
         // A name its lambda does not bind or see: a lifted procedure's added
         // parameter (free in a sibling), or a module's member (seen through
-        // `%include`); its type as another lambda saw it, or a global's.
+        // `§include`); its type as another lambda saw it, or a global's.
         // The certificate is not trusted, so a wrong guess only fails.
         let c = self.c;
         // A name a module's item uses from what the module includes: the
-        // lambda's body is `(with %include …)`, its free variable
-        // `%include`, whose module type has the name among its values
+        // lambda's body is `(with §include …)`, its free variable
+        // `§include`, whose module type has the name among its values
         // (`Compiler::included_names` captures them).
         let included = |n: &Sym| {
-            sig.frees.iter().filter(|(m, _)| c.interner.name(*m) == "%include").find_map(|(_, t)| match c.arena.get(c.arena.resolve(*t)) {
+            sig.frees.iter().filter(|(m, _)| c.interner.name(*m) == "§include").find_map(|(_, t)| match c.arena.get(c.arena.resolve(*t)) {
                 crate::ast::Ty::Module { vals, .. } => vals.iter().find(|(v, _)| v == n).map(|(_, t)| *t),
                 _ => None,
             })

@@ -118,7 +118,7 @@ impl Checker {
     /// resolved as an effect, so refused unless `m` gives one of that name;
     /// and that name resolved, a description function of no parameters to
     /// an effect, is that effect. A module given as a parameter unqualified
-    /// gives its names so (`%include`): an effect it names, given a type's
+    /// gives its names so (`§include`): an effect it names, given a type's
     /// parameter, was left a type, and the parameter unbound (Heist's
     /// `fx26-surprises.md`, entry 50; `TODO.md` §335). A `with` body's
     /// name, which falls back to what it means outside, is left as it is.

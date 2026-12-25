@@ -254,7 +254,7 @@ fn a_files_macro_expanding_to_its_procedural_one() {
 }
 
 /// A module file that defines macros has a frame (`TODO.md` §300), a shown
-/// member of its own name, `%frame:…`, holding the values its expansions may
+/// member of its own name, `§frame:…`, holding the values its expansions may
 /// reach that it does not show: its `hide`n ones and those its module
 /// parameters bring. Those its `syntax-rules` templates name, if its macros
 /// are all such; every one, if one is procedural. A file of no macros has
@@ -270,7 +270,7 @@ fn a_module_files_frame_holds_what_its_macros_may_reach() {
     for name in ["core.fx", "rules.fx", "er.fx", "plain.fx", "param.fx", "main.fx"] {
         std::fs::copy(from.join(name), dir.join(name)).expect("copied");
     }
-    let frame = |l: &str| l.split("(val %frame:").nth(1).map(|r| r.split_once(' ').map(|(_, f)| f.to_string()).unwrap_or_default());
+    let frame = |l: &str| l.split("(val §frame:").nth(1).map(|r| r.split_once(' ').map(|(_, f)| f.to_string()).unwrap_or_default());
     for round in ["source", "fasl"] {
         if round == "fasl" {
             for name in ["rules.fx", "er.fx", "plain.fx", "core.fx", "param.fx"] {

@@ -158,7 +158,7 @@
 ;; Whether `name` is a form's, `#%fx`, `#%toplevel` or `define-syntax`: never
 ;; bound, so never a binder or a variable.
 (define reserved? (->* (string) bool)
-  (lambda (name) (reserved-sym? (string->symbol name))))
+  (lambda (name) (reserved-sym? (§string->symbol name))))
 (define reserved-sym? (->* (symbol) bool) (lambda (n) (table-ref reserved-table n #f)))
 ;; Whether `name` is a word of descriptions (the kernel's): one read
 ;; anywhere (`pure`, `heap`, a region constant `@r`, or a name already
@@ -167,12 +167,12 @@
   (lambda (name head)
     (or (and (> (string-length name) 0) (char=? (string-ref name 0) #\@))
         (and (> (string-length name) 1) (string=? (substring name 0 2) "#%"))
-        (let ((n (string->symbol name)))
+        (let ((n (§string->symbol name)))
           (or (table-ref description-words n #f) (and head (table-ref description-heads n #f)))))))
 ;; Whether `name` is a type form's head (the kernel's `type-forms`), whose
 ;; template makes a description.
 (define type-form? (->* (string) bool)
-  (lambda (name) (table-ref type-forms (string->symbol name) #f)))
+  (lambda (name) (table-ref type-forms (§string->symbol name) #f)))
 ;; Whether `s` is a name, and a reserved one.
 (define reserved-syn? (->* (syn) bool)
   (lambda (s) (and (syn-symbol? s) (reserved-sym? (syn-symbol s)))))
@@ -290,4 +290,4 @@
 ;; The name the importer has macro `n` of the file or instance `key` by.
 (define syntax-member (->* (string symbol) symbol)
   (lambda (key n)
-    (string->symbol (string-append "%syntax:" key ":" (name-part (symbol->string n) ":")))))
+    (§string->symbol (string-append "%syntax:" key ":" (name-part (symbol->string n) ":")))))

@@ -274,7 +274,7 @@
           (else (k-conv-line-of (cdr cs) role)))))
 ;; The symbol `prefix` then `n` spells.
 (define k-prefixed (->* (string string) symbol)
-  (lambda (prefix n) (string->symbol (string-append prefix n))))
+  (lambda (prefix n) (§string->symbol (string-append prefix n))))
 (define k-declare (->* (top) unit)
   (lambda (form)
    (begin

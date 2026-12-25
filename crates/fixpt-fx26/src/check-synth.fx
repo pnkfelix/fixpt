@@ -131,7 +131,7 @@
           ;; the name for the name, `TODO.md` §296): a value `m` gives,
           ;; never what `name` is where the macro or the path is.
           ((and (= (extract (car us) 1) a) (= (extract (car us) 2) b) (> (extract (car us) 6) 0)
-                (not (k-part-named? ps (string->symbol (k-said-name (car us))))))
+                (not (k-part-named? ps (§string->symbol (k-said-name (car us))))))
            (k-fail (k-projection-said (car us) m) (extract (car us) 4) (extract (car us) 5)))
           ((and (= (extract (car us) 1) a) (= (extract (car us) 2) b) (> (extract (car us) 6) 0))
            (k-macro-clash ps (cdr us) a b m))

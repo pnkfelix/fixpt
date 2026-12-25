@@ -700,7 +700,7 @@ impl Checker {
             // In a module with `include`s, the modules included's, as a
             // type's (`include_scope`).
             _ if self.include_scope > 0 => {
-                let inc = self.interner.intern("%include");
+                let inc = self.interner.intern("§include");
                 Ok(Effect::atom(Atom::Var(self.effect_select(inc, sym))))
             }
             _ => Err(FxError::at(s.span(), format!("`{}` is not an effect", self.name(sym)))),
@@ -931,7 +931,7 @@ impl Checker {
             // In a module with `include`s, the modules included's, found
             // when they are typed (`TODO.md` §69).
             _ if self.include_scope > 0 => {
-                let inc = self.interner.intern("%include");
+                let inc = self.interner.intern("§include");
                 Ok(self.arena.ty(Ty::Select(inc, sym)))
             }
             _ => match self.shared_abs_named(sym) {
@@ -1121,7 +1121,7 @@ impl Checker {
             // as a type's name is (`TODO.md` §69).
             _ => match items.first().and_then(|h| h.sym()) {
                 Some(h) if !toplevel && self.include_scope > 0 && self.lookup_desc(h).is_none() => {
-                    let inc = self.interner.intern("%include");
+                    let inc = self.interner.intern("§include");
                     let f = self.arena.ty(Ty::Select(inc, h));
                     self.parse_app(s, f, &items[1..])
                 }
@@ -2395,9 +2395,9 @@ impl Checker {
             }
             "module" => self.parse_module(span, &items[1..]),
             // `(extend e0 e1)` (FX-91's, `TODO.md` §69): a module of the two,
-            // `%extend-0` and `%extend-1`, whose values the checker makes it
+            // `§extend-0` and `§extend-1`, whose values the checker makes it
             // of, `e1`'s where both have a name (`Checker::extended`). `e1`
-            // sees `e0`'s bindings, `(with %extend-0 e1)`, as FX-91's.
+            // sees `e0`'s bindings, `(with §extend-0 e1)`, as FX-91's.
             "extend" => self.parse_extend_form(span, items),
             // `(load-module "file")`: the file's forms, a module's items,
             // seeing only the standard environment (M7). `(load-input
@@ -2912,7 +2912,7 @@ impl Checker {
         let [_, e0, rest @ ..] = &items[..] else { return Err(usage()) };
         let (shape, rest) = self.written_shape(rest)?;
         let [e1] = rest else { return Err(usage()) };
-        let names = [self.interner.intern("%extend-0"), self.interner.intern("%extend-1")];
+        let names = [self.interner.intern("§extend-0"), self.interner.intern("§extend-1")];
         let e0 = self.parse_exp_syn(e0)?;
         if let Some(s) = shape.clone() {
             self.arena.withs.shaped.insert(e0, s);
@@ -4600,12 +4600,12 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     fn parse_module_in(&mut self, forms: &[Syn]) -> R<Vec<ModItem>> {
         // What its `include`s give, as the expander found, in scope outside
         // its own types (declared ahead, below) and inside what is outside
-        // it: `(with %include …)`'s, as its values are (`with_includes`).
+        // it: `(with §include …)`'s, as its values are (`with_includes`).
         let includes = forms.iter().any(|f| self.includes_in(f));
         let frame = self.includes_relied(forms).map(|r| {
             self.arena.withs.frames.push((r, Vec::new()));
             let f = self.arena.withs.frames.len() - 1;
-            let (mark, inc) = (self.interner.intern("%with"), self.interner.intern("%include"));
+            let (mark, inc) = (self.interner.intern("%with"), self.interner.intern("§include"));
             self.dscope.push((mark, DScope::With(inc, Some(f))));
             self.with_depth += 1;
             f
@@ -4956,23 +4956,23 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     }
 
     /// A module's `(include m)`s (`TODO.md` §69): one hidden item first,
-    /// `%include`, a module of hidden items `%include-0`, … that are the
+    /// `§include`, a module of hidden items `§include-0`, … that are the
     /// modules included, made before the module's own items and seeing
-    /// none of them; each own item's value in a `(with %include …)` (a
+    /// none of them; each own item's value in a `(with §include …)` (a
     /// lambda's body, so that it stays a lambda), its place the item's, as
     /// the compilers find facts by place. The checkers make the module's
     /// type of its own values and those (`Checker::included`).
     fn with_includes(&mut self, out: &mut Vec<ModItem>, spans: &[Vec<fixpt_read::Span>], includes: Vec<(fixpt_read::Span, ExpId, bool)>) {
-        let inc = self.interner.intern("%include");
+        let inc = self.interner.intern("§include");
         let first = includes[0].0;
-        // A hidden one's, `%hinclude-k`: its values in scope, not in the
+        // A hidden one's, `§hinclude-k`: its values in scope, not in the
         // module's type.
         let included: Vec<ExpId> = includes.iter().map(|(_, m, _)| *m).collect();
         let bucket = includes
             .into_iter()
             .enumerate()
             .map(|(k, (_, m, hidden))| {
-                let name = self.interner.intern(&format!("%{}include-{k}", if hidden { "h" } else { "" }));
+                let name = self.interner.intern(&format!("§{}include-{k}", if hidden { "h" } else { "" }));
                 ModItem::Val { name, ty: None, init: m, infer: false }
             })
             .collect();
@@ -4990,7 +4990,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             }
         }
         // What the expander relied on of the modules included, all of them:
-        // each `(with %include …)` held to it (the values its items name),
+        // each `(with §include …)` held to it (the values its items name),
         // and each module included to the descriptions read past them.
         if let Some(&Some(f)) = self.arena.withs.include_frames.last() {
             let (all, past) = self.arena.withs.frames[f].clone();

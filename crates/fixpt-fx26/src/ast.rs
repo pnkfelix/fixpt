@@ -843,7 +843,7 @@ pub struct WithTables {
     /// `None` where the expander did not know the shape (`#:relied #f`).
     pub opened: fixpt_hash::HashMap<ExpId, Option<Relied>>,
     pub shaped: fixpt_hash::HashMap<ExpId, Option<Relied>>,
-    /// Of each `extend`, by the `(with %extend-0 …)` it makes, what the
+    /// Of each `extend`, by the `(with §extend-0 …)` it makes, what the
     /// expander relied on of its first module (that module's, `shaped`):
     /// as the FX-26 parser keeps it, on the `with`, for writing the tree.
     pub extended: fixpt_hash::HashMap<ExpId, Option<Relied>>,

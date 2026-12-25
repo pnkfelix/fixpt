@@ -291,7 +291,7 @@
   (lambda (fail s items named scope)
     (if (null? (cdr (cdr items)))
         (mu-read fail (seq-type (read-sty fail (car items) named
-                                          (cons (tuple (string->symbol "") #f) scope)))
+                                          (cons (tuple (§string->symbol "") #f) scope)))
                  s scope)
         (let ((first (read-sty fail (car items) named scope)))
           (s-pair first (read-seq-list fail s (cdr items) named scope))))))
@@ -843,7 +843,7 @@
 ;; | Label | Bvar | Dvar | Kind | Lambda | Defn)` names in `macros.rs`.
 (define simple-kind? (->* (int) bool) (lambda (k) (or (< k 6) (> k 9))))
 (define literal-of (->* (sty) symbol)
-  (lambda (t) (tagcase t (s-literal (n) n) (else y (string->symbol "")))))
+  (lambda (t) (tagcase t (s-literal (n) n) (else y (§string->symbol "")))))
 (define mark-of (->* (sty) int) (lambda (t) (tagcase t (s-mark (n i) i) (else y 0))))
 (define leaf-of (->* (sty) int) (lambda (t) (tagcase t (s-leaf (c) c) (else y -1))))
 (define leaf-meets? (with syntax-module leaf-meets?))

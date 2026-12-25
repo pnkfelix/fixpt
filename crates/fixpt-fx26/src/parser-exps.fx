@@ -257,7 +257,7 @@
         ;; `((proj %reify-effect E) (product (1 g) …))`, as `parse.rs`.
         ((reify-effect reify-region reify-type)
          (begin (at-least items 2 reify-usage a b)
-                (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head)))
+                (e-app (e-proj (e-var (§string->symbol (string-append "%" (symbol->string head)))
                                       a b 0 0)
                                (keep (list (nth items 1))) a b 0 0)
                        (list (parse-exp (given-form pfail-at items 2 a b))) a b 0 0)))
@@ -273,7 +273,7 @@
                 (told (e-materialize head (atom '_ a b 0) a b 0 0)))
            (cond (eqv (e-app (e-var '%eqv? a b 0 0) (list told (parse-exp x) (parse-nth items 2))
                              a b 0 0))
-                 (p? (e-app (standard-ref (string->symbol (string-append h "/type")) a b)
+                 (p? (e-app (standard-ref (§string->symbol (string-append h "/type")) a b)
                             (list told (parse-exp x)) a b 0 0))
                  ((and (syn-symbol? x) (string=? (syn-name x) "_"))
                   (begin (arity nil 2 use a b) (e-unit a b 0 0)))
@@ -392,15 +392,15 @@
         ((module) (e-module (parse-module-items (cdr items)) a b 0 0))
         ;; `(extend e0 e1)` (`TODO.md` §69): a module of the two, made of
         ;; their values by the checker (`k-extended`), as `parse.rs`; `e1`
-        ;; sees `e0`'s bindings, `(with %extend-0 e1)`, as FX-91's, made at the form.
+        ;; sees `e0`'s bindings, `(with §extend-0 e1)`, as FX-91's, made at the form.
         ;; What the expander relied on of `e0` (`#:relied`) is the `with`'s.
         ((extend)
          (let ((r (written-relied pfail-at (drop items 2))))
            (begin (arity (extract r 2) 1 "`(extend module module)`" a b)
                   (e-module (the mod-items
-                              (list (mod-item-of 2 '%extend-0 nil (list (parse-nth items 1)))
-                                    (mod-item-of 2 '%extend-1 nil
-                                                 (list (e-with '%extend-0
+                              (list (mod-item-of 2 '§extend-0 nil (list (parse-nth items 1)))
+                                    (mod-item-of 2 '§extend-1 nil
+                                                 (list (e-with '§extend-0
                                                                (parse-exp (car (extract r 2)))
                                                                a b 0 0 (extract r 1))))))
                             a b 0 0))))
@@ -782,7 +782,7 @@
       (let* ((outer (get run-count)) (reset (set run-count 0))
              (items (with-includes (parse-module-items-in fs (any-include? fs) #f))))
         (begin (set run-count outer) items))))
-  ;; The same, each item's values in `(with %include …)` if `inc?`, each
+  ;; The same, each item's values in `(with §include …)` if `inc?`, each
   ;; hidden if `hid?` (`hidden-marks`).
   (parse-module-items-in (->* (syns-a bool bool) mod-items)
     (lambda (fs inc? hid?)
@@ -860,7 +860,7 @@
               ;; the expander relied on of `m` (`#:relied`).
               ((and (symbol=? head 'include)
                     (or (= n 2) (and (= n 4) (relied-word? (nth parts 2)))))
-               (mod-item-of 9 '%include (one-syn f) (list (parse-exp (nth parts 1)))))
+               (mod-item-of 9 '§include (one-syn f) (list (parse-exp (nth parts 1)))))
               ((symbol=? head 'define-rec)
                (let ((bs (parse-typed-bindings (cdr parts) "`(name type expression)`"
                                                "`(define-rec (name type expression) …)`")))
@@ -882,7 +882,7 @@
             (let* ((raw (extract (car f) 7))
                    (input? (or input? (input-key? raw)))
                    (key (if (input-key? raw) raw (string-append (if input? "input:" "") raw)))
-                   (name (string->symbol (string-append "%shared:" key)))
+                   (name (§string->symbol (string-append "%shared:" key)))
                    (cycle (load-cycle key path)))
               (if here?
                   ;; The hidden global's own definition: the file's module.

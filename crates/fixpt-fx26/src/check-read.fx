@@ -196,7 +196,7 @@
 ;; The region a name stands for.
 (define k-region-named (->* (syn) k-region)
   (lambda (s)
-    (let* ((n (syn-name s)) (sym (string->symbol n)))
+    (let* ((n (syn-name s)) (sym (§string->symbol n)))
       (cond ((k-at-name? n) (k-region-constant sym))
             ((string=? n "const") (r-frozen -1 #f))
             ((string=? n "acyclic") (r-frozen -1 #t))
@@ -403,8 +403,8 @@
 (define k-effect-unknown
   (->* (symbol syn (subr (maxeff checks spin) () string)) k-eff)
   (lambda (sym s no)
-    (if (not (null? (k-lookup-desc '%include-scope)))
-        (k-one (a-var (k-effect-select '%include sym)))
+    (if (not (null? (k-lookup-desc '§include-scope)))
+        (k-one (a-var (k-effect-select '§include sym)))
         (k-sfail (no) s))))
 ;; Whether `s` is a name `#%toplevel:n`, the top level's `n`, whatever binds
 ;; `n` where it is written (`typed-macros.md`, "Decided: a template's free
@@ -420,7 +420,7 @@
 (define k-unqualified (->* (syn) syn)
   (lambda (s)
     (let ((n (syn-name s)))
-      (atom (string->symbol (substring n 11 (string-length n))) (syn-start s) (syn-end s) 0))))
+      (atom (§string->symbol (substring n 11 (string-length n))) (syn-start s) (syn-end s) 0))))
 ;; The effect a name stands for: in `with` bodies, the modules' first
 ;; (`k-with-effect-selected`); `#%toplevel:n`, the top level's `n`.
 (define k-effect-named (->* (syn) k-eff)
@@ -428,7 +428,7 @@
     (if (k-qualified? s)
         (let* ((was (k-toplevel-enter)) (e (k-effect-named (k-unqualified s))))
           (begin (k-toplevel-leave was) e))
-        (let* ((n (syn-name s)) (sym (string->symbol n)))
+        (let* ((n (syn-name s)) (sym (§string->symbol n)))
           (case n (("pure") nil)
                   (("spin") (k-one (a-spin)))
                   (("nondet") (k-one (a-nondet)))
@@ -439,7 +439,7 @@
                   (else
                    (let* ((r (k-withs-reading sym)) (withs (extract r 1))
                           (has (or (not (null? (k-lookup-desc sym)))
-                                   (not (null? (k-lookup-desc '%include-scope))))))
+                                   (not (null? (k-lookup-desc '§include-scope))))))
                      (cond ((not (null? (extract r 2)))
                             (let ((e (k-one (a-var (k-effect-select (car (extract r 2)) sym)))))
                               (if (null? withs) e (k-with-effect-selected withs sym #t e))))
@@ -450,10 +450,10 @@
 ;; Effect name `n`, written `s`, as the description scope and `include`s say.
 (define k-effect-name-read (->* (syn string) k-eff)
   (lambda (s n)
-    (let ((d (k-lookup-desc (string->symbol n)))
+    (let ((d (k-lookup-desc (§string->symbol n)))
           (no (lambda () (string-append (k-quote n) " is not an effect"))))
       (if (null? d)
-          (k-effect-unknown (string->symbol n) s no)
+          (k-effect-unknown (§string->symbol n) s no)
           (tagcase (car d)
             (ds-var (v k) (if (= k 1) (k-one (a-var v)) (k-sfail (no) s)))
             (ds-eff (e) e)
@@ -482,7 +482,7 @@
         (let* ((inner (k-with-effect-selected (cdr withs) sym has outer))
                (falls (or has (not (null? (cdr withs)))))
                (m (car withs))
-               (v (k-new-dvar-of (string->symbol (k-cat5 "(select " (symbol->string m) " "
+               (v (k-new-dvar-of (§string->symbol (k-cat5 "(select " (symbol->string m) " "
                                                          (symbol->string sym) ")"))
                                  1)))
           (begin
@@ -525,7 +525,7 @@
     (let ((found (k-effect-sel-find (get k-effect-selects) m e)))
       (if (null? found)
           (let* ((shown (k-cat5 "(select " (symbol->string m) " " (symbol->string e) ")"))
-                 (v (k-new-dvar-of (string->symbol shown) 1)))
+                 (v (k-new-dvar-of (§string->symbol shown) 1)))
             (begin (set k-effect-selects (cons (product (1 m) (2 e) (3 v)) (get k-effect-selects)))
                    v))
           (extract (car found) 3)))))

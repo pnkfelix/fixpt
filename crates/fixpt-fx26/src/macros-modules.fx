@@ -129,14 +129,14 @@
            (aliases (frame-aliases found ns more (extract at 4) (extract at 3)))
            (frame (if (and (null? held) (null? aliases))
                       '-
-                      (string->symbol (string-append "%frame:"
+                      (§string->symbol (string-append "§frame:"
                                                      (substring key 8 (string-length key))))))
            (h-in (tuple 5 'module (extract ns 1) (the pairs nil) '- (the names nil)
                         (the names nil)
                         (tuple (the names nil) (the names nil) #f
                                (tuple (syn-start m) (syn-end m) (the names nil)) '-
                                (the names nil) (the names nil) (the names nil))))
-           (h-out (tuple 4 name (extract ns 2) (the pairs nil) (string->symbol key)
+           (h-out (tuple 4 name (extract ns 2) (the pairs nil) (§string->symbol key)
                          (names-but (extract ns 1) (extract ns 2)) (extract ns 3)
                          (tuple (extract more 1) (extract more 2) (extract more 3)
                                 (extract more 4) frame held (extract ns 4)
@@ -409,7 +409,7 @@
   (lambda (ns prefix)
     (if (null? ns)
         nil
-        (cons (tuple (car ns) (string->symbol (string-append prefix (symbol->string (car ns)))))
+        (cons (tuple (car ns) (§string->symbol (string-append prefix (symbol->string (car ns)))))
               (prefixed (cdr ns) prefix)))))
 (define pair-names (->* (pairs) names)
   (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (pair-names (cdr ps))))))

@@ -51,12 +51,12 @@
 (define rp-node (->* (string k-rargs) k-rarg)
   (lambda (head args)
     (let ((slot (rp-reserve)))
-      (begin (rp-fill slot (string->symbol head) #f nil args) (sum node slot)))))
+      (begin (rp-fill slot (§string->symbol head) #f nil args) (sum node slot)))))
 (define rp-set (->* (string k-rargs) k-rarg)
   (lambda (head args)
     (let ((slot (rp-reserve)))
-      (begin (rp-fill slot (string->symbol head) #t nil args) (sum node slot)))))
-(define rp-sym (->* (string) k-rarg) (lambda (s) (sum sym (string->symbol s))))
+      (begin (rp-fill slot (§string->symbol head) #t nil args) (sum node slot)))))
+(define rp-sym (->* (string) k-rarg) (lambda (s) (sum sym (§string->symbol s))))
 (define rp-syms-of (->* ((listof string acyclic)) k-rargs)
   (lambda (ss) (if (null? ss) nil (cons (rp-sym (car ss)) (rp-syms-of (cdr ss))))))
 ;; Names `ns`, each an argument.
@@ -345,7 +345,7 @@
         (ty-product (ps prg)
           (if (k-data-region? prg)
               (rp-fill slot 'productof #f nil (rp-parts ps))
-              (rp-fill slot (string->symbol "productof@") #f nil
+              (rp-fill slot (§string->symbol "productof@") #f nil
                       (cons (rp-region prg) (rp-parts ps)))))
         (ty-sum (ps prg)
           (if (k-data-region? prg)
@@ -688,7 +688,7 @@
                    (vs (ri-variances (ri-args (ri-child (ri-nth args n)))))
                    (g (get k-ngens)) (slot (k-slot)))
               (begin
-                (set k-gens (cons (product (1 (string->symbol name)) (2 bs) (3 vs) (4 slot))
+                (set k-gens (cons (product (1 (§string->symbol name)) (2 bs) (3 vs) (4 slot))
                                   (get k-gens)))
                 (set k-ngens (+ g 1))
                 (set ri-gendefs (cons (cons def g) (get ri-gendefs)))

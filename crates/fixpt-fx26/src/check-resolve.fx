@@ -800,7 +800,7 @@
           (k-hidden-values (cdr items)
                            (if (and (= (extract it 1) 1) (> (string-length n) 9)
                                     (string=? (substring n 0 9) "%hiddenv:"))
-                               (cons (string->symbol (substring n 9 (string-length n))) out)
+                               (cons (§string->symbol (substring n 9 (string-length n))) out)
                                out))))))
 ;; Whether item `it` defines values: a `define` or a `define-rec`.
 (define k-value-item? (->* (k-item) bool)
@@ -814,7 +814,7 @@
   (lambda (ns)
     (and (not (null? ns))
          (let ((n (symbol->string (car ns))))
-           (or (and (>= (string-length n) 8) (string=? (substring n 0 8) "%include"))
+           (or (and (>= (string-length n) 8) (string=? (substring n 0 8) "§include"))
                (k-include-name? (cdr ns)))))))
 (define k-shown-values (->* (k-items k-names k-names) k-names)
   (lambda (items hidden out)
@@ -830,7 +830,8 @@
         out
         (k-shown-onto (cdr ns) hidden
                       (if (or (k-has-name? hidden (car ns))
-                              (string=? (substring (symbol->string (car ns)) 0 1) "%"))
+                              (>= (string-search "%§" (substring (symbol->string (car ns)) 0 1) 0)
+                                  0))
                           out
                           (cons (car ns) out))))))
 

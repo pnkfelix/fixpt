@@ -319,7 +319,7 @@ impl Checker {
         let crate::ast::Ty::Module { abs, descs, vals } = self.arena.get(self.arena.resolve(t)).clone() else {
             return Err(FxError::at(m.span(), format!("`include` includes a module, and `{}` is a {}", self.interner.name(name), self.show_ty(t))));
         };
-        let shown = |c: &Self, n: &Sym| !c.interner.name(*n).starts_with('%');
+        let shown = |c: &Self, n: &Sym| !c.interner.name(*n).starts_with(['%', fixpt_read::INTERNAL]);
         let mut types: Vec<Sym> = abs.iter().map(|(n, _)| *n).filter(|n| shown(self, n)).collect();
         let mut effects = Vec::new();
         for (n, d) in &descs {
@@ -841,7 +841,7 @@ impl Checker {
     /// its own macros' uses expanded, read from directory `dir` (`TODO.md`
     /// §300), as the text of one more item after its own, if any of its
     /// forms defines a macro and its macros may reach hidden values:
-    /// `(define %frame:F (let ((%fr:x x) …) (module (define x %fr:x) …)))`,
+    /// `(define §frame:F (let ((%fr:x x) …) (module (define x %fr:x) …)))`,
     /// a shown member of a name of the file's own (`shapes::frame_name`),
     /// holding the values its expansions may reach that the file does not
     /// show. Every one if a macro of it is procedural, whose transformer may
@@ -976,14 +976,14 @@ impl Checker {
         }
         let mut kept: Vec<String> = Vec::new();
         for n in bound {
-            if !n.starts_with('%') && (procedural || written.contains(&n)) && !kept.contains(&n) {
+            if !n.starts_with(['%', fixpt_read::INTERNAL]) && (procedural || written.contains(&n)) && !kept.contains(&n) {
                 kept.push(n);
             }
         }
         let mut aliases: Vec<String> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
         for (n, alias) in descs {
-            if !n.starts_with('%') && (procedural || written.contains(&n)) && !seen.contains(&n) {
+            if !n.starts_with(['%', fixpt_read::INTERNAL]) && (procedural || written.contains(&n)) && !seen.contains(&n) {
                 seen.push(n);
                 aliases.push(alias);
             }
@@ -1060,7 +1060,8 @@ impl Checker {
         crate::syn::frame_made(at, text, frame.clone());
         let whole = format!("{text}\n{frame}");
         let start = text.len() + 1;
-        let read = self.syn(|c| crate::heap_syn::read_syn_side_from(&whole, start, &mut c.interner));
+        // The frame the front end wrote: its own text, its names with `§`.
+        let read = crate::heap_syn::own_texts(|| self.syn(|c| crate::heap_syn::read_syn_side_from(&whole, start, &mut c.interner)));
         if let Ok(frame) = read {
             forms.extend(frame.iter().map(|f| match file {
                 Some(file) => placed_in(f, file),
@@ -3176,7 +3177,7 @@ impl Checker {
     pub fn type_names(&self) -> Vec<Sym> {
         self.dscope
             .iter()
-            .filter(|(n, d)| matches!(d, crate::parse::DScope::Rec(_)) && !self.interner.name(*n).starts_with('%'))
+            .filter(|(n, d)| matches!(d, crate::parse::DScope::Rec(_)) && !self.interner.name(*n).starts_with(['%', fixpt_read::INTERNAL]))
             .map(|(n, _)| *n)
             .collect()
     }

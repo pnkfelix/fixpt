@@ -87,7 +87,7 @@
     (if (place-in? (syn-start s) (syn-end s) leaves)
         (let ((k (len (get pseudo-parts))))
           (begin (set pseudo-parts (cons s (get pseudo-parts)))
-                 (atom (string->symbol (string-append "%part:" (int->string k)))
+                 (atom (§string->symbol (string-append "%part:" (int->string k)))
                        (syn-start s) (syn-end s) (syn-expansion s))))
         (tagcase s
           (lst (items d a b x)
@@ -174,7 +174,7 @@
     (if (null? bs)
         nil
         (cons (tuple (extract (car bs) 1)
-                     (string->symbol (string-append "%contract:" (int->string (extract (car bs) 1))
+                     (§string->symbol (string-append "%contract:" (int->string (extract (car bs) 1))
                                                     ":" (symbol->string (extract (car bs) 2)))))
               (fresh-names (cdr bs))))))
 (define fresh-originals (->* (numbered numbered) renames)
@@ -612,10 +612,10 @@
                 (cond ((string=? x "")
                        (refused (string-append "its signature says a macro of `" shown "` is "
                                                "defined at a part that is not a name")))
-                      ((not (name-in-from? (string->symbol x) (get made-syntax) from))
+                      ((not (name-in-from? (§string->symbol x) (get made-syntax) from))
                        (refused (string-append "its signature says it defines `" x "`, a macro "
                                                "of `" shown "`, and its expansion does not")))
-                      ((not (same-signature? fail (string->symbol x) said))
+                      ((not (same-signature? fail (§string->symbol x) said))
                        (refused (string-append "its signature says `" x "` is a macro of `"
                                                shown "`, and its expansion defines one of "
                                                "another signature")))

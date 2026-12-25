@@ -876,7 +876,7 @@
   (lambda (base forms) (fresh-from base forms 0)))
 (define fresh-from (->* (string syns-a int) symbol)
   (lambda (base forms i)
-    (let ((n (string->symbol (if (= i 0) base (string-append base (int->string i))))))
+    (let ((n (§string->symbol (if (= i 0) base (string-append base (int->string i))))))
       (if (syns-mention? n forms) (fresh-from base forms (+ i 1)) n))))
 ;; `#:relied S` at the start of `rest`, as the expander writes it into a
 ;; form that opens a module (`macros-shapes.fx`): the module's names,
@@ -904,14 +904,14 @@
 (define with-module (->* (fails syn) symbol)
   (lambda (fail s)
     (let ((p (path-written s)))
-      (cond ((not (string=? p "")) (string->symbol (string-append "%with:" p)))
+      (cond ((not (string=? p "")) (§string->symbol (string-append "%with:" p)))
             ((and (syn-symbol? s) (symbol=? (syn-head s) '|#%opened|) (null? (get opened-stack)))
              (begin (fail-at-syn fail (string-append "`#%opened`, the module a `with` of an "
                                                      "expression around opens: none is around")
                                  s)
                     '||))
             ((syn-symbol? s) (opened-named (syn-head s)))
-            (else (string->symbol (string-append "%opened:" (int->string (syn-start s)) "."
+            (else (§string->symbol (string-append "%opened:" (int->string (syn-start s)) "."
                                                  (int->string (syn-end s)))))))))
 ;; The names the `with`s of expressions being parsed bind their modules to, innermost first.
 (define opened-stack (ref names rs) (new nil))
