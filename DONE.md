@@ -4915,3 +4915,12 @@ as an `int` (a table's lookups `(0 0)` for `(10 0)`, and a rep
 `moduleof` refuses a `%keys-N` with no `(abs N …)` before it, and hiding
 `N` hides `%keys-N`, in both. CLAUDE_CHOICES.md 307;
 `datum/identity-via-rep-{orphan,hidden}.fx`.
+
+## 2026-12-25: hygiene's renamed binders spelled with `§` (§366)
+
+A binder hygiene renamed in a module's macro use was `%x~K.N`, which a
+program could spell: an er-macro's raw `'%x~K.N` was captured by it (6
+for 1001). Renamed binders are `§x~K.N` in both expanders; and the last
+four of the front end's `string->symbol`s written over a line break, which
+the script of CLAUDE_CHOICES.md 306 missed, are `§string->symbol` too.
+`macros/captor-spelling.fx`.

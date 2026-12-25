@@ -436,8 +436,10 @@ impl Macros {
                     let Kids::Binder(n, _) = a.nodes[b].kids else { unreachable!("a binder") };
                     next_fresh += 1;
                     // Spelled apart from a template's fresh names, `%x:K.N`,
-                    // and counted apart, as the FX-26 one counts them.
-                    fresh.insert(b, format!("%{}~{key}.{next_fresh}", a.name(n)));
+                    // and counted apart, as the FX-26 one counts them; with
+                    // `§`, so no program's name is one (`TODO.md` §366: a
+                    // raw symbol of the spelling was captured).
+                    fresh.insert(b, format!("§{}~{key}.{next_fresh}", a.name(n)));
                 }
                 for (at, env, _, _) in &found {
                     let Kids::Ref(n, ns, _) = a.nodes[*at].kids else { continue };

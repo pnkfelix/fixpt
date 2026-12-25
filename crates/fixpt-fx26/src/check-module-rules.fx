@@ -849,7 +849,7 @@
           ((k-shown? hs (extract (car abs) 1))
            (the k-parts (cons (car abs) (k-abs-kept (cdr abs) hs vs))))
           ((k-frame-mentions? vs (extract (car abs) 2))
-           (the k-parts (cons (product (1 (string->symbol
+           (the k-parts (cons (product (1 (§string->symbol
                                            (string-append "%hidden:"
                                                           (symbol->string (extract (car abs) 1)))))
                                        (2 (extract (car abs) 2)))

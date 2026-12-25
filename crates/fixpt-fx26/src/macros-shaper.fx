@@ -190,7 +190,7 @@
                    ;; The module it describes, of a value that is a function
                    ;; (a file of module parameters', an input's of modules):
                    ;; what that makes, as `file-kept!` keeps it.
-                   (let* ((v (names-find (string->symbol
+                   (let* ((v (names-find (§string->symbol
                                           (string-append "%shared:"
                                                          (file-key (car g) (load-input-at? a))))
                                          (get top-vals)))

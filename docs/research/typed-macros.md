@@ -2790,7 +2790,7 @@ binders of every later one, and no two forms could be expanded apart.
 FX-26's `form-begin!`, `macros-fresh.fx`) before anything of it is
 expanded or defined, a `hide` and each of its forms, a module file's own
 forms each: its names are `%x:K.N` (and `%h:…:K.N`, `%a:K.N`,
-`%template:m:K.N`, a renamed captor `%x~K.N`), `N` counted from 1 within
+`%template:m:K.N`, a renamed captor `§x~K.N`), `N` counted from 1 within
 the form. `K` is a hash of what was written, below 2³¹ − 1, of its
 shape and every atom by its value: a symbol's, string's or keyword's
 characters (`string-hash`), an integer's value, a real's text as

@@ -12551,9 +12551,6 @@ it), most serious first; the two checkers agree on each:
 - `%with:`, `%opened:`, `%shared:` (`modules.rs:1145`), names a binding
   may have that `name_module` reads as a path's or a load's: still `%`.
   (A module bound to any other `%` name is renamed now, `DONE.md`.)
-- Hygiene's captor `%{name}~{key}.{n}` (`hygiene.rs:440`): a raw symbol of
-  that spelling, from an er-macro, is captured by the renamed binder in a
-  module's macro use (6 for 1001).
 - `%hidden:`, `%hiddenv:` (`modules.rs:179`, `parse.rs:4927`): a user's
   `(define-type %hiddenv:f unit)` hides `f`, as `hide` would; no wrong
   value found.

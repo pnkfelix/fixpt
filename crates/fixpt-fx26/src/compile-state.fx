@@ -313,7 +313,7 @@
 ;; its body starts, so that a profile can say which.
 (define c-word-symbol (->* (string (listof string @k) exp) symbol)
   (lambda (base named body)
-    (string->symbol
+    (§string->symbol
       (if (null? named)
           (string-append base "@" (c-place-name (exp-start body)))
           (car named)))))

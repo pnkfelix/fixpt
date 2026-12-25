@@ -53,7 +53,7 @@
 ;; its macro is defined (`def-env-of`): a top-level macro's the top level's, written so (`(with
 ;; #%toplevel x)`, `#%toplevel:x`); a file's macro's the file's value, `(with %shared:key x)`, else
 ;; the standard one, `(with #%fx x)`; a module file's own macro's the plain name, a binder at the
-;; use that would capture it renamed, `%x~N`, and each reference to that binder; an alias the
+;; use that would capture it renamed, `§x~N`, and each reference to that binder; an alias the
 ;; expansion bound, here or at the top level before, a name of its own. Itself if it has no alias.
 ;; No alias reaches the checker. A captor's tag is `tag`'s, the expander's (`macros-fresh.fx`'s
 ;; `captor-tag`), whose instance this one is not.
@@ -442,7 +442,7 @@
         nil
         (append (tagcase (car as) (atm-lit (b d) (list b)) (else y nil))
                 (atms-binders (cdr as))))))
-;; Each captor, `cs`, with its fresh name, `%x~K.N`: spelled apart from a
+;; Each captor, `cs`, with its fresh name, `§x~K.N`: spelled apart from a
 ;; template's fresh names, which another count makes (`captor-tag`).
 (define-type captors (listof (tupleof int symbol) acyclic))
 (define captors-named (->* (ints captors tagger) captors)
@@ -453,8 +453,8 @@
           (k-binder (n e)
             (captors-named (cdr cs)
                            (cons (tuple (car cs)
-                                        (string->symbol
-                                         (string-append "%" (symbol->string n) "~" (tag))))
+                                        (§string->symbol
+                                         (string-append "§" (symbol->string n) "~" (tag))))
                                  out)
                            tag))
           (else y (captors-named (cdr cs) out tag))))))

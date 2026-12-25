@@ -733,7 +733,7 @@ before the file's shape is found (`Checker::file_own_expanded`;
 read, before they are shaped). Their definition environment is the
 file's items (`DefEnv::Within`, kind 2): a free alias becomes the plain
 name, and a binder at the use that the plain name would reach, other
-than the item's own definitions, is renamed `%x~N` with each reference to
+than the item's own definitions, is renamed `§x~N` with each reference to
 it (counted apart from a template's fresh names, `%x:N`, in both front
 ends alike). A `with` or `include` around the use, whose names may
 include it, is refused for now (stage 5), and so is a typed hole in a
