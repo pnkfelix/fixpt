@@ -40,6 +40,20 @@
 
 (define k-sfail (->* (string syn) void)
   (lambda (m s) (k-fail m (syn-start s) (syn-end s))))
+;; A `moduleof`'s `(desc %keys-t R)`, component `c`, how its abstract type `t`
+;; compares, which `#:identity-via-rep` gives: refused unless `t` is among
+;; `abs`, those declared before it (`TODO.md` §366: one with no `t` of its
+;; own was included beside another's `t`). As `parse.rs`'s `parse_moduleof`.
+(define k-keys-of-own (->* (string k-parts symbol syn) unit)
+  (lambda (head abs n c)
+    (let* ((s (symbol->string n)) (k (string-length "%keys-")))
+      (if (and (string=? head "desc") (> (string-length s) k) (string=? (substring s 0 k) "%keys-")
+               (< (k-part-find abs (string->symbol (substring s k (string-length s)))) 0))
+          (let ((t (substring s k (string-length s))))
+            (k-sfail (string-append "`" s "` says how `" t "` compares: this module type "
+                                    "has no abstract type `" t "` before it")
+                     c))
+          #u))))
 ;; `#:show "text"` (`TODO.md` §359; the Rust parser's `SHOW_TYPE_ONLY`): what a
 ;; type given it prints as, refused anywhere but a type.
 (define k-show-type-only string

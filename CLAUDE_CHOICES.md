@@ -2294,3 +2294,16 @@ Decided without asking:
     frame, apart from the file's text (`read_load_at`, which reads the two
     apart and joins their forms), a `.fasl`'s text, and the scan for a
     text's loads (which only gathers them; the reading refuses).
+
+307. **`%keys-t` said only of a module type's own `t`** (`TODO.md` §366).
+    Not moved to `§`, as the reserved character's plan had it: programs
+    write `(desc %keys-t int)` in signatures, documented, to ask for a
+    `t` that compares by its representation. The fault was that a module
+    type could hold `%keys-t` with no `t` of its own (written so, or with
+    `t` hidden), and `keyed_renamed` pairs the component with an abstract
+    type by name, so an `include` beside another `t` paired it with that
+    one. Chosen: the invariant that a `%keys-N` goes with its module type's
+    `N`, at the two places a module type is made without it: a written
+    `moduleof` refuses one with no `(abs N …)` before it, and hiding `N`
+    hides `%keys-N` (both checkers). An `include` and then a definition of
+    `t` again was refused already (defined twice).

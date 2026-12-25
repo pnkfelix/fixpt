@@ -12551,10 +12551,6 @@ it), most serious first; the two checkers agree on each:
 - `%with:`, `%opened:`, `%shared:` (`modules.rs:1145`), names a binding
   may have that `name_module` reads as a path's or a load's: still `%`.
   (A module bound to any other `%` name is renamed now, `DONE.md`.)
-- `%keys-t` carried in by `include` (`keys.rs:319`, `modules.rs`
-  `included`): a sealed identity-via-rep module's `(desc %keys-t int)`
-  included beside a fresh `t` over `string` gives a table keyed wrongly
-  (`(0 0)` for `(10 0)`), and passes a rep `#:identity-via-rep` refuses.
 - Hygiene's captor `%{name}~{key}.{n}` (`hygiene.rs:440`): a raw symbol of
   that spelling, from an er-macro, is captured by the renamed binder in a
   module's macro use (6 for 1001).

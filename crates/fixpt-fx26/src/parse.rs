@@ -3900,6 +3900,18 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                 }
                 seen.push(*n);
             }
+            // `(desc %keys-t R)`, how abstract type `t` compares, which
+            // `#:identity-via-rep` gives: of an abstract type of this module
+            // type, declared before it (`TODO.md` §366: one with no `t` of
+            // its own was included beside another's `t`, which then
+            // compared as it said, whatever `t` was).
+            if self.head(&parts) == Some("desc")
+                && let Some(t) = self.name(names[0]).strip_prefix(crate::keys::KEYS_PREFIX)
+                && !abs.iter().any(|(a, _)| self.name(*a) == t)
+            {
+                let msg = format!("`{}` says how `{t}` compares: this module type has no abstract type `{t}` before it", self.name(names[0]));
+                return Err(FxError::at(c.span(), msg));
+            }
             match self.head(&parts) {
                 Some("abs") => {
                     // A type, or a type constructor: a description function

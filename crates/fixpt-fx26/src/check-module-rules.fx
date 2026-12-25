@@ -787,6 +787,16 @@
                (k-prefix? "%hidden" (symbol->string (extract (car ps) 1))))
            (k-parts-shown (cdr ps) hs))
           (else (the k-parts (cons (car ps) (k-parts-shown (cdr ps) hs)))))))
+;; Descriptions `ds` but how each abstract type hidden by `hs` compares,
+;; `%keys-t` (`TODO.md` §366). As Rust's `Checker::hiding`.
+(define k-keys-shown (->* (k-parts k-saw) k-parts)
+  (lambda (ds hs)
+    (cond ((null? ds) nil)
+          ((let ((s (symbol->string (extract (car ds) 1))))
+             (and (k-prefix? "%keys-" s)
+                  (not (k-shown? hs (string->symbol (substring s 6 (string-length s)))))))
+           (k-keys-shown (cdr ds) hs))
+          (else (the k-parts (cons (car ds) (k-keys-shown (cdr ds) hs)))))))
 ;; The positions `at` of the values of `vs` shown.
 (define k-at-shown
   (->* (k-parts k-picks k-saw) k-picks)
@@ -874,7 +884,7 @@
                      (mine (and (not (null? rs)) (k-at-is? (extract (car rs) 1) a b which whichr)))
                      (at (if mine (extract (car rs) 2) (k-upto (k-length vs) nil)))
                      (out (k-parts-shown vs hv))
-                     (shown (k-parts-shown ds hs))
+                     (shown (k-keys-shown (k-parts-shown ds hs) hs))
                      (gone (k-abs-split abs hs #t))
                      (checked (k-hidden-escape (append out shown) gone a b))
                      (path (k-at-shown vs at hv)))

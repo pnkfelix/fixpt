@@ -4904,3 +4904,14 @@ its scope: with `letrena`, lists of an ended region were read after reuse
 bindings are named with `§` now (`§include`, `§hinclude-k`, `§frame:…`,
 `§extend-k`, `§included`), the exemption theirs alone, in both front
 ends. CLAUDE_CHOICES.md 306; `regions/percent-module-escape.fx`.
+
+## 2026-12-25: `%keys-t` said only of a module type's own `t` (§366)
+
+A sealed `(moduleof (desc %keys-t int))`, or a module hiding its
+identity-via-rep `t`, kept how `t` compares with no `t` of its own, and an
+`include` of it beside another `t` (over `string`) made that one compare
+as an `int` (a table's lookups `(0 0)` for `(10 0)`, and a rep
+`#:identity-via-rep` refuses taken), both checkers accepting. A written
+`moduleof` refuses a `%keys-N` with no `(abs N …)` before it, and hiding
+`N` hides `%keys-N`, in both. CLAUDE_CHOICES.md 307;
+`datum/identity-via-rep-{orphan,hidden}.fx`.

@@ -51,6 +51,11 @@
                                (write @t))
                        (string syn)
                        void))
+            (val k-keys-of-own
+                 (subr (maxeff (alloc @t) (goto @z) (read @globals) spin (read @s) (read @t)
+                               (write @t))
+                       (string k-parts symbol syn)
+                       unit))
             (val k-items
                  (subr (maxeff (alloc @t)
                                (goto @z)

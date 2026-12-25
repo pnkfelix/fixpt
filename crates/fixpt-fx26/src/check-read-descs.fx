@@ -65,7 +65,7 @@
 (import check-read k-at-name? k-atom-head? k-ctor-params k-effect-desc k-effect-named
         k-effect-selected k-frozen-into k-head k-items k-items-or-nil k-name-of k-not-applied
         k-parse-binders k-parse-place k-parse-region k-region-constant k-sfail k-symbol-head
-        k-settle-withins k-qualified? k-unqualified k-at-made)
+        k-settle-withins k-qualified? k-unqualified k-at-made k-keys-of-own)
 (import check-effects k-one k-union)
 (import check-specs k-spec-clause? k-specified k-spec-pnames)
 
@@ -887,7 +887,7 @@
                                 k-moduleof-usage c))
                (head (k-symbol-head parts))
                (names (k-component-names (k-nth parts 1) head))
-               (val? (string=? head "val"))
+               (val? (begin (k-keys-of-own head abs (car names) c) (string=? head "val")))
                (seen (if val? seen (k-names-once names seen c)))
                (vseen (if val? (k-names-once names vseen c) vseen))
                (what (k-nth parts (if (symbol=? binder '%none) 2 3))))

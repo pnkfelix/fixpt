@@ -190,7 +190,11 @@ impl Checker {
         let shown_val = |_: &Self, n: Sym| !hidden_vals.contains(&n);
         let marker = |c: &Self, n: Sym| c.interner.name(n).starts_with("%hidden:") || c.interner.name(n).starts_with("%hiddenv:");
         let gone: Vec<(Sym, DVar)> = abs.iter().filter(|(n, _)| !shown(self, *n)).copied().collect();
-        let descs: Vec<(Sym, TyId)> = descs.into_iter().filter(|(n, _)| !marker(self, *n) && shown(self, *n)).collect();
+        // And how a hidden abstract type compares, `%keys-t`, which says so
+        // of the module's `t` alone (`TODO.md` §366: kept, it was included
+        // beside another `t`, which then compared as it said).
+        let keys_of_hidden = |c: &Self, n: Sym| c.interner.name(n).strip_prefix(crate::keys::KEYS_PREFIX).and_then(|t| c.interner.get(t)).is_some_and(|t| hidden.contains(&t));
+        let descs: Vec<(Sym, TyId)> = descs.into_iter().filter(|(n, _)| !marker(self, *n) && shown(self, *n) && !keys_of_hidden(self, *n)).collect();
         let at: Vec<Pick> = self.facts.reshaped.get(&e).cloned().unwrap_or_else(|| (0..vals.len()).map(Pick::Value).collect());
         let (mut out, mut path) = (Vec::new(), Vec::new());
         for (v, p) in vals.iter().zip(at) {
