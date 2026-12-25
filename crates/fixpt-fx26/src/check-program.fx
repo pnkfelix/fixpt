@@ -247,7 +247,7 @@
                 (ty-markkey (a r) (k-kept-reading a ns seen))
                 (ty-nlist (a z r) (k-kept-reading a ns seen))
                 (ty-pair (a b r nl) (k-kept-in (the k-ids (cons a (one b))) ns seen))
-                (ty-bloblet (fs z r) (k-kept-in fs ns seen))
+                (ty-bloblet (fs r) (k-kept-in fs ns seen))
                 (ty-product (ps prg) (k-kept-in (k-parts-types ps) ns seen))
                 (ty-sum (ps prg) (k-kept-in (k-parts-types ps) ns seen))
                 (ty-union (ms) (k-kept-in ms ns seen))

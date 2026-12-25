@@ -356,8 +356,7 @@
         (ty-icell (a r) (rp-fill slot 'icell #f nil (list (rp-ty a) (rp-region r))))
         (ty-place (r) (rp-fill slot 'place #f nil (list (rp-region r))))
         (ty-nat (z) (rp-fill slot 'nat #f nil (list (rp-size z))))
-        (ty-bloblet (fs z r)
-          (rp-fill slot 'bloblet #f nil (cons (sum flag z) (cons (rp-region r) (rp-tys fs)))))
+        (ty-bloblet (fs r) (rp-fill slot 'bloblet #f nil (cons (rp-region r) (rp-tys fs))))
         (ty-named (g ds)
           (let* ((gen (k-gen-of g))
                  (n (k-length (extract gen 2)))
@@ -780,7 +779,7 @@
           ((string=? h "place") (ty-place (ri-region-in args 0)))
           ((string=? h "nat") (ty-nat (ri-size (ri-nth args 0))))
           ((string=? h "bloblet")
-           (ty-bloblet (ri-tys (ri-drop args 2)) (ri-flag (ri-nth args 0)) (ri-region-in args 1)))
+           (ty-bloblet (ri-tys (ri-drop args 1)) (ri-region-in args 0)))
           ((string=? h "named")
            (tagcase (ri-nth args 0)
              (const c

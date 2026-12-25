@@ -388,7 +388,7 @@
     (letrec ((thawed? (subr pure (k-region) bool)
                (lambda (r) (tagcase r (r-frozen (p f) #f) (else y #t)))))
       (tagcase (k-get (k-resolve t))
-        (ty-ref (a r) #t) (ty-array (a z r) #t) (ty-bloblet (fs z r) #t)
+        (ty-ref (a r) #t) (ty-array (a z r) #t) (ty-bloblet (fs r) #t)
         (ty-icell (a r) #t) (ty-markkey (a r) #t) (ty-place (r) #t)
         (ty-pair (a b r nl) (thawed? r))
         (ty-nlist (e z r) (thawed? r))

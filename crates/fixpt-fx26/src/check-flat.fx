@@ -418,7 +418,7 @@
 (define k-owner-region (->* (int int int int) k-region)
   (lambda (a z xt b)
     (tagcase (k-get (k-resolve b))
-      (ty-bloblet (fs fz r) r)
+      (ty-bloblet (fs r) r)
       (else y (k-fail (k-cat3 "the region of a " (k-show-ty xt) "'s owner is not known") a z)))))
 ;; `body`'s type and effect with `y` bound to `t`, by `synth-as` (the
 ;; checker's knot), against `expected` if given (≥ 0).

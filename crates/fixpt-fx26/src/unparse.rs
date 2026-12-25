@@ -425,7 +425,7 @@ impl Checker {
             Ty::Array(_, z, r) => (self.show_size(z), self.show_region(*r)).hash(&mut h),
             Ty::Nat(z) => self.show_size(z).hash(&mut h),
             Ty::NList { size, region, .. } => (self.show_size(size), self.show_region(*region)).hash(&mut h),
-            Ty::Bloblet { fields, frozen, region } => (fields.len(), frozen, self.show_region(*region)).hash(&mut h),
+            Ty::Bloblet { fields, region } => (fields.len(), self.show_region(*region)).hash(&mut h),
             Ty::PromptTag { effect, region, .. } => (self.show_effect(effect), self.show_region(*region)).hash(&mut h),
             Ty::Composable { effect, region, once, .. } => (self.show_effect(effect), self.show_region(*region), once).hash(&mut h),
             Ty::Product(ps, r) | Ty::Sum(ps, r) => {
@@ -814,11 +814,10 @@ impl Checker {
                 self.show_region(region)
             ),
             Ty::MarkKey(x, r) => format!("(mark-key {} {})", self.show_ty_on(x, path), self.show_region(r)),
-            Ty::Bloblet { fields, frozen, region } => {
+            Ty::Bloblet { fields, region } => {
                 let fs: Vec<String> = fields.iter().map(|f| self.show_ty_on(*f, path)).collect();
-                let head = if frozen { "frozen" } else { "fields" };
                 let sep = if fs.is_empty() { "" } else { " " };
-                format!("(bloblet ({head}{sep}{}) {})", fs.join(" "), self.show_region(region))
+                format!("(bloblet (fields{sep}{}) {})", fs.join(" "), self.show_region(region))
             }
             Ty::NList { elem, size, region } => match region {
                 Region::Frozen(Some(p), _) => format!(

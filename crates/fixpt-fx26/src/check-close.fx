@@ -120,7 +120,7 @@
               (ty-icell (a x) (k-writes-in a r seen))
               (ty-markkey (a x) (k-writes-in a r seen))
               (ty-pair (a b x nl) (or (k-writes-in a r seen) (k-writes-in b r seen)))
-              (ty-bloblet (fs z x) (k-writes-list fs r seen))
+              (ty-bloblet (fs x) (k-writes-list fs r seen))
               (ty-product (ps prg) (k-writes-parts ps r seen))
               (ty-sum (ps prg) (k-writes-parts ps r seen))
               (ty-union (ms) (k-writes-list ms r seen))
@@ -149,10 +149,13 @@
 ;; Whether an atom of rank `k` writes: a write, or an I-cell's fill.
 (define k-writing-rank? (->* (int) bool) (lambda (k) (or (= k 1) (= k 6))))
 (define k-writes-frozen? (->* (k-eff) bool)
+  (lambda (e) (not (null? (k-frozen-written e)))))
+;; Its first atom that writes frozen data, in a list of one; or none.
+(define k-frozen-written (->* (k-eff) k-eff)
   (lambda (e)
-    (and (not (null? e))
-         (or (and (k-frozen-atom? (car e)) (k-writing-rank? (k-atom-rank (car e))))
-             (k-writes-frozen? (cdr e))))))
+    (cond ((null? e) nil)
+          ((and (k-frozen-atom? (car e)) (k-writing-rank? (k-atom-rank (car e)))) (list (car e)))
+          (else (k-frozen-written (cdr e))))))
 ;; Whether an atom reads, allocates or awaits data frozen in the heap,
 ;; which never ends: that is pure.
 (define k-pure-on-const? (->* (k-atom) bool)
@@ -179,7 +182,9 @@
   (lambda (x e)
     (cond ((not (k-any-frozen? e)) e)
           ((k-writes-frozen? e)
-           (k-fail "this writes frozen data, whose region is `const`" (k-start x) (k-end x)))
+           (k-fail (k-cat3 "this writes frozen data, whose region is `"
+                           (k-region-show (k-atom-region (car (k-frozen-written e)))) "`")
+                   (k-start x) (k-end x)))
           (else (let ((kept (k-drop-frozen e)))
                   (begin (k-note-waits-spun x (k-dropped-waits e kept) #t)
                          (k-waits-dropped e kept)))))))

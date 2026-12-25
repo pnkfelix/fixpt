@@ -621,7 +621,7 @@ pub enum Ty {
     /// the types `T…`, with a suffix of bytes (`docs/object-model.md`).
     /// `(bloblet (frozen T…) R)` is one whose fields have been frozen: they
     /// cannot change, so reading one is pure.
-    Bloblet { fields: Vec<TyId>, frozen: bool, region: Region },
+    Bloblet { fields: Vec<TyId>, region: Region },
     /// A forwarding slot, for building recursive types: `dletrec` allocates
     /// one per name, parses the bodies against them, then fills them in.
     Link(Option<TyId>),

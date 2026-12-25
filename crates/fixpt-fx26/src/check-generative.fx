@@ -74,7 +74,9 @@
                   (ty-markkey (a r) (begin (reg r) (go a 2)))
                   (ty-pair (a b r nl)
                     (let ((p (if (k-frozen? r) at 2))) (begin (reg r) (go a p) (go b p))))
-                  (ty-bloblet (fs z r) (begin (reg r) (gos fs (if z at 2))))
+                  (ty-bloblet (fs r)
+                    (let ((z (tagcase r (r-frozen (p0 f0) #t) (else y0 #f))))
+                      (begin (reg r) (gos fs (if z at 2)))))
                   (ty-product (ps prg) (begin (reg prg) (k-polarity-parts ps v at seen found)))
                   (ty-sum (ps prg) (begin (reg prg) (k-polarity-parts ps v at seen found)))
                   ;; Immutable, as a sum: covariant in its members.

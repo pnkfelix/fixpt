@@ -306,7 +306,7 @@
                   (ty-icell (x r) (or (reg r) (go (cons x rest))))
                   (ty-place (r) (or (reg r) (go rest)))
                   (ty-pair (x y r nl) (or (reg r) (go (cons x (cons y rest)))))
-                  (ty-bloblet (fs z r) (or (reg r) (go (k-push-ids fs rest))))
+                  (ty-bloblet (fs r) (or (reg r) (go (k-push-ids fs rest))))
                   (ty-product (ps prg) (or (reg prg) (go (k-push-parts ps rest))))
                   (ty-sum (ps prg) (or (reg prg) (go (k-push-parts ps rest))))
                   (ty-union (ms) (go (k-push-ids ms rest)))
@@ -344,7 +344,7 @@
                   (ty-markkey (a r) (w a))
                   (ty-array (a nz r) (w a))
                   (ty-icell (a r) (w a))
-                  (ty-bloblet (fs z r) (ws fs))
+                  (ty-bloblet (fs r) (ws fs))
                   (ty-product (ps prg) (ws (k-push-parts ps nil)))
                   (ty-sum (ps prg) (ws (k-push-parts ps nil)))
                   (ty-union (ms) (ws ms))
@@ -571,9 +571,9 @@
                     (let ((y (k-greatest-of (k-member-holding a pp))))
                       (if (< y 0) #u (k-unify y a kinds solved trail)))
                     #u))))
-          (ty-bloblet (fp zp r)
+          (ty-bloblet (fp r)
             (tagcase at
-              (ty-bloblet (fa za s)
+              (ty-bloblet (fa s)
                 ;; The fields the pattern lists, of an actual bloblet of
                 ;; at least as many.
                 (if (<= (k-length fp) (k-length fa))

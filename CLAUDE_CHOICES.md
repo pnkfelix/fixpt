@@ -2182,3 +2182,21 @@ Decided without asking:
     prefix; it is now what is hoisted that is no definition (a load's is
     always its module's definition). forged, declared-again; the checker
     test and the CLI's syscalls and dumps tests.
+
+302. **A frozen bloblet at `(const R)`, the details** (the user's design,
+    2026-12-24, `TODO.md` §367's second phase: "const is something you
+    intersect with a region", meaning frozen). Chosen without asking:
+    freezing a frozen bloblet leaves it as it was, no effect, as the
+    runtime's freeze is idempotent (before, `(write R)` at the old
+    region); `(const @c)` is `const`, an `@` constant never ending, as the
+    heap does not, so the two are each below the other by frozen data's
+    covariance and one form is kept; `(const (const r))` refused ("is
+    frozen already"); `make-bloblet` checked against a frozen bloblet
+    makes its own region, as it did against `(frozen …)`; the cell
+    verifier keeps a read of data frozen into a region that ends as an
+    effect, as both checkers do (it dropped every frozen read: F2's gap,
+    in the verifier alone); "this writes frozen data" names the region
+    written, not `const` whatever it was. The `(frozen T …)` form refused
+    with a message saying the region is `(const r)`. The type's flag is
+    gone from both checkers and their shared encoding (`reps.rs`,
+    `check-reps.fx`), so frozenness has one source, the region.

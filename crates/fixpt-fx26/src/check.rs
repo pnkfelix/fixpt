@@ -3112,8 +3112,12 @@ impl Checker {
         if !eff.0.iter().any(|a| a.region().is_some_and(Region::is_frozen)) {
             return Ok(eff);
         }
-        if eff.0.iter().any(|a| matches!(a, Atom::Write(r) | Atom::Init(r) if r.is_frozen())) {
-            return Err(FxError::at(self.arena.span_of(e), "this writes frozen data, whose region is `const`"));
+        if let Some(r) = eff.0.iter().find_map(|a| match a {
+            Atom::Write(r) | Atom::Init(r) if r.is_frozen() => Some(*r),
+            _ => None,
+        }) {
+            let shown = self.show_region(r);
+            return Err(FxError::at(self.arena.span_of(e), format!("this writes frozen data, whose region is `{shown}`")));
         }
         let in_heap = |r: &Region| matches!(r, Region::Frozen(None, _));
         // An I-cell frozen in the heap cannot be filled after, so a wait on
@@ -4411,8 +4415,8 @@ impl Checker {
                 }
                 vec![a, b]
             }
-            Ty::Bloblet { fields, frozen, region } => {
-                if !frozen {
+            Ty::Bloblet { fields, region } => {
+                if !region.is_frozen() {
                     add(region, out);
                 }
                 fields
@@ -4479,8 +4483,8 @@ impl Checker {
             Ty::Pair(a, b, r, _) => {
                 r.is_frozen() && here(Self::data_place(r)) && self.data_walk(a, seen, place) && self.data_walk(b, seen, place)
             }
-            Ty::Bloblet { fields, frozen, region } => {
-                frozen && here(Self::data_place(region)) && fields.iter().all(|f| self.data_walk(*f, seen, place))
+            Ty::Bloblet { fields, region } => {
+                region.is_frozen() && here(Self::data_place(region)) && fields.iter().all(|f| self.data_walk(*f, seen, place))
             }
             Ty::NList { elem, region, .. } => here(Self::data_place(region)) && self.data_walk(elem, seen, place),
             _ => false,
@@ -4521,8 +4525,8 @@ impl Checker {
             Ty::Pair(a, b, q, _) => {
                 (if q.is_frozen() { near(q) } else { q == r }) && self.forget_walk(a, r, seen) && self.forget_walk(b, r, seen)
             }
-            Ty::Bloblet { fields, frozen, region: q } => {
-                (if frozen { near(q) } else { q == r }) && fields.iter().all(|f| self.forget_walk(*f, r, seen))
+            Ty::Bloblet { fields, region: q } => {
+                (if q.is_frozen() { near(q) } else { q == r }) && fields.iter().all(|f| self.forget_walk(*f, r, seen))
             }
             Ty::Product(ps, q) | Ty::Sum(ps, q) => (if q.is_frozen() { near(q) } else { q == r }) && ps.iter().all(|(_, x)| self.forget_walk(*x, r, seen)),
             Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().all(|x| self.forget_walk(*x, r, seen)),
@@ -4645,9 +4649,8 @@ impl Checker {
             Ty::Product(ps, r) => Ty::Product(ps.into_iter().map(|(l, x)| (l, self.finitize_memo(x, memo))).collect(), fin(r)),
             Ty::Sum(ps, r) => Ty::Sum(ps.into_iter().map(|(l, x)| (l, self.finitize_memo(x, memo))).collect(), fin(r)),
             Ty::Union(ms) => Ty::Union(ms.into_iter().map(|x| self.finitize_memo(x, memo)).collect()),
-            Ty::Bloblet { fields, frozen, region } => Ty::Bloblet {
+            Ty::Bloblet { fields, region } => Ty::Bloblet {
                 fields: fields.into_iter().map(|f| self.finitize_memo(f, memo)).collect(),
-                frozen,
                 region: fin(region),
             },
             other => other,
@@ -4768,10 +4771,10 @@ impl Checker {
                 self.polarity(a, v, p, seen, found);
                 self.polarity(b, v, p, seen, found);
             }
-            Ty::Bloblet { fields, frozen, region } => {
+            Ty::Bloblet { fields, region } => {
                 reg(region, found);
                 for f in fields {
-                    self.polarity(f, v, if frozen { at } else { Variance::Inv }, seen, found);
+                    self.polarity(f, v, if region.is_frozen() { at } else { Variance::Inv }, seen, found);
                 }
             }
             Ty::Product(parts, r) | Ty::Sum(parts, r) => {
@@ -4962,8 +4965,8 @@ impl Checker {
                 let k = if r.is_frozen() { kept.to_vec() } else { with(r) };
                 self.knot_in(a, &k, seen).or_else(|| self.knot_in(b, &k, seen))
             }
-            Ty::Bloblet { fields, frozen, region } => {
-                let k = if frozen { kept.to_vec() } else { with(region) };
+            Ty::Bloblet { fields, region } => {
+                let k = if region.is_frozen() { kept.to_vec() } else { with(region) };
                 fields.iter().find_map(|f| self.knot_in(*f, &k, seen))
             }
             Ty::Product(parts, _) | Ty::Sum(parts, _) => parts.iter().find_map(|(_, x)| self.knot_in(*x, kept, seen)),
@@ -5599,11 +5602,13 @@ impl Checker {
             // as frozen through one name could still be written through
             // another.
             (
-                Ty::Bloblet { fields: fa, frozen: za, region: r },
-                Ty::Bloblet { fields: fb, frozen: zb, region: s },
+                Ty::Bloblet { fields: fa, region: r },
+                Ty::Bloblet { fields: fb, region: s },
             ) => {
+                // Frozen where its region is `(const r)` (TODO.md §367).
+                let za = r.is_frozen();
                 (ra(r) == rb(s) || (za && self.frozen_le(ra(r), rb(s))))
-                    && za == zb
+                    && za == s.is_frozen()
                     && fa.len() >= fb.len()
                     && fa.iter().zip(&fb).all(|(x, y)| self.sub(*x, *y, env, st) && (za || self.sub(*y, *x, &flip, st)))
                     // Fields past the wider type's are forgotten: only
@@ -6020,9 +6025,8 @@ impl Checker {
                 descs: descs.iter().map(|(l, t)| (*l, self.subst_memo(*t, map, memo))).collect(),
                 vals: vals.iter().map(|(l, t)| (*l, self.subst_memo(*t, map, memo))).collect(),
             },
-            Ty::Bloblet { fields, frozen, region: r } => Ty::Bloblet {
+            Ty::Bloblet { fields, region: r } => Ty::Bloblet {
                 fields: fields.iter().map(|f| self.subst_memo(*f, map, memo)).collect(),
-                frozen,
                 region: region(r),
             },
             Ty::NList { elem, size, region: r } => {
@@ -6661,8 +6665,8 @@ impl Checker {
             let (bytes, fields) = args.split_first().expect("parsed");
             eff = eff.union(&self.check(*bytes, int)?);
             let want = expected.and_then(|t| match self.arena.get(t).clone() {
-                Ty::Bloblet { fields: fs, frozen: false, region }
-                    if fs.len() == fields.len() && given.is_none_or(|g| g == region) =>
+                Ty::Bloblet { fields: fs, region }
+                    if !region.is_frozen() && fs.len() == fields.len() && given.is_none_or(|g| g == region) =>
                 {
                     Some((fs, region))
                 }
@@ -6686,7 +6690,7 @@ impl Checker {
                 }
             };
             eff.0.insert(Atom::Alloc(region));
-            let t = self.arena.ty(Ty::Bloblet { fields: tys, frozen: false, region });
+            let t = self.arena.ty(Ty::Bloblet { fields: tys, region });
             self.no_knot(t, span)?;
             let eff = self.mask(e, &eff, t);
             return Ok((t, eff));
@@ -6710,9 +6714,12 @@ impl Checker {
         }
         let (b, rest) = args.split_first().expect("parsed");
         let (bt, mut eff) = self.synth(*b)?;
-        let Ty::Bloblet { fields, frozen, region } = self.arena.get(bt).clone() else {
+        let Ty::Bloblet { fields, region } = self.arena.get(bt).clone() else {
             return Err(FxError::at(self.arena.span_of(*b), format!("a bloblet is expected here, and this is a {}", self.show_ty(bt))));
         };
+        // Frozen where its region is `(const r)`, the part of `r` that is
+        // (TODO.md §367): reading it is `(read (const r))`, pure in the heap.
+        let frozen = region.is_frozen();
         let field = |c: &Self, i: usize| -> R<TyId> {
             fields.get(i).copied().ok_or_else(|| {
                 FxError::at(span, format!("a {} has no field {i}: its fields are 0 to {}", c.show_ty(bt), fields.len() as i64 - 1))
@@ -6731,9 +6738,7 @@ impl Checker {
             | BlobletOp::RefVariant => unreachable!("synth_blobref"),
             BlobletOp::Ref(i) => {
                 let t = field(self, i)?;
-                if !frozen {
-                    eff.0.insert(Atom::Read(region));
-                }
+                eff.0.insert(Atom::Read(region));
                 t
             }
             BlobletOp::Set(i) => {
@@ -6745,16 +6750,23 @@ impl Checker {
                 eff.0.insert(Atom::Write(region));
                 self.unit
             }
-            BlobletOp::Freeze => {
-                eff.0.insert(Atom::Write(region));
-                self.arena.ty(Ty::Bloblet { fields: fields.clone(), frozen: true, region })
-            }
+            // Into the part of its region that is frozen; a frozen one is as
+            // it was.
+            BlobletOp::Freeze => match region {
+                Region::Frozen(..) => bt,
+                Region::Var(v) => {
+                    eff.0.insert(Atom::Write(region));
+                    self.arena.ty(Ty::Bloblet { fields: fields.clone(), region: Region::Frozen(Some(v), false) })
+                }
+                _ => {
+                    eff.0.insert(Atom::Write(region));
+                    self.arena.ty(Ty::Bloblet { fields: fields.clone(), region: Region::Frozen(None, false) })
+                }
+            },
             // A frozen bloblet is frozen whole, its bytes with its fields.
             BlobletOp::Byte => {
                 eff = eff.union(&self.check(rest[0], int)?);
-                if !frozen {
-                    eff.0.insert(Atom::Read(region));
-                }
+                eff.0.insert(Atom::Read(region));
                 int
             }
             BlobletOp::SetByte => {

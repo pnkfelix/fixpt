@@ -781,7 +781,7 @@ fn children(ty: &Ty) -> Vec<(TyId, Side)> {
         Ty::PromptTag { answer, payload, .. } => vec![(*answer, Both), (*payload, Both)],
         Ty::Composable { arg, answer, .. } => vec![(*arg, Flip), (*answer, Same)],
         Ty::Product(fs, _) | Ty::Sum(fs, _) => fs.iter().map(|(_, t)| (*t, Same)).collect(),
-        Ty::Bloblet { fields, frozen, .. } => fields.iter().map(|f| (*f, if *frozen { Same } else { Both })).collect(),
+        Ty::Bloblet { fields, region } => fields.iter().map(|f| (*f, if region.is_frozen() { Same } else { Both })).collect(),
         Ty::Named { args, .. } => ds(args),
         Ty::NList { elem, .. } => vec![(*elem, Same)],
         Ty::Module { descs, vals, .. } => descs.iter().chain(vals).map(|(_, t)| (*t, Same)).collect(),
@@ -807,7 +807,7 @@ fn mutable_regions(c: &Checker, t: TyId) -> HashSet<Region> {
             Ty::Ref(_, r) | Ty::Array(_, _, r) | Ty::ICell(_, r) | Ty::Pair(_, _, r, _) => {
                 out.insert(*r);
             }
-            Ty::Bloblet { frozen: false, region, .. } => {
+            Ty::Bloblet { region, .. } if !region.is_frozen() => {
                 out.insert(*region);
             }
             Ty::Subr { .. } | Ty::Composable { .. } | Ty::PromptTag { .. } => continue,

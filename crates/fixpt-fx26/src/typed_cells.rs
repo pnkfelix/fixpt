@@ -10,7 +10,7 @@
 //! room to grow: a VC the verifier cannot discharge is kept, open, for a
 //! prover outside.
 
-use crate::ast::{Effect, Size, Ty, TyId};
+use crate::ast::{Effect, Region, Size, Ty, TyId};
 use fixpt_read::Sym;
 use crate::check::Checker;
 use crate::logic::{Expr, Formula};
@@ -1825,25 +1825,32 @@ impl Verifier<'_> {
             if !(whole(&vals[1]) && whole(&vals[2])) || s.stack.last().is_none_or(|v| v.term != vals[0].term) {
                 return fail(self, "a bloblet frozen but not whole, or its copy not under it".into());
             }
-            self.effect = self.effect.union(&Effect::atom(Atom::Write(region)));
-            let t = self.c.arena.ty(Ty::Bloblet { fields, frozen: true, region });
+            // Into the part of its region that is frozen (TODO.md §367).
+            let frozen = match region {
+                Region::Frozen(..) => region,
+                Region::Var(v) => Region::Frozen(Some(v), false),
+                _ => Region::Frozen(None, false),
+            };
+            if !region.is_frozen() {
+                self.effect = self.effect.union(&Effect::atom(Atom::Write(region)));
+            }
+            let t = self.c.arena.ty(Ty::Bloblet { fields, region: frozen });
             let copy = s.stack.pop().expect("under it");
             self.push_made(s, Some(t), Some(copy.term));
             self.push_made(s, None, None);
             return Some(Ok(1));
         }
         if matches!(op, BlobletOp::Byte | BlobletOp::SetByte | BlobletOp::Bytes | BlobletOp::Set(_)) {
-            let Some(Ty::Bloblet { fields, frozen, region }) = self.ty_of(&vals[0]) else {
+            let Some(Ty::Bloblet { fields, region }) = self.ty_of(&vals[0]) else {
                 return fail(self, format!("{pname} of no bloblet"));
             };
+            let frozen = region.is_frozen();
             let result = match op {
                 BlobletOp::Bytes => Some(int),
                 // A frozen bloblet's bytes frozen with its fields.
                 BlobletOp::Byte => {
                     self.holds(&vals[1], int, at);
-                    if !frozen {
-                        self.effect = self.effect.union(&Effect::atom(Atom::Read(region)));
-                    }
+                    self.reads(region);
                     Some(int)
                 }
                 BlobletOp::SetByte => {
@@ -2295,7 +2302,9 @@ impl Verifier<'_> {
 
     /// The effect of reading region `r`, unless it is frozen.
     fn reads(&mut self, r: crate::ast::Region) {
-        if !matches!(r, crate::ast::Region::Frozen(..)) {
+        // Pure of data frozen in the heap alone: one frozen into a region
+        // that ends ties a closure to it (soundness-findings.md, F2).
+        if !matches!(r, crate::ast::Region::Frozen(None, _)) {
             self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Read(r)));
         }
     }
@@ -2573,7 +2582,7 @@ impl Verifier<'_> {
                     (_, ty) => ty,
                 };
                 let ty = ty.map(|t| self.unpack(&o, t));
-                let fixed = matches!(o.ty.map(|t| self.c.arena.get(self.c.arena.resolve(t)).clone()), Some(Ty::Module { .. } | Ty::Product(..) | Ty::Bloblet { frozen: true, .. }));
+                let fixed = matches!(o.ty.map(|t| self.c.arena.get(self.c.arena.resolve(t)).clone()), Some(Ty::Module { .. } | Ty::Product(..) | Ty::Bloblet { region: Region::Frozen(..), .. }));
                 if fixed && self.is_stable(&o.term) && !self.stable.contains(&term) {
                     self.stable.push(term.clone());
                 }
@@ -2953,7 +2962,7 @@ impl Verifier<'_> {
                         self.holds(&x, t, at);
                         self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Write(r)));
                     }
-                    Some(Ty::Bloblet { fields, frozen: false, region }) if k >= 2 && k - 2 < fields.len() => {
+                    Some(Ty::Bloblet { fields, region }) if !region.is_frozen() && k >= 2 && k - 2 < fields.len() => {
                         self.holds(&x, fields[k - 2], at);
                         self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Write(region)));
                     }
@@ -4067,7 +4076,11 @@ impl Verifier<'_> {
     /// suffix's bytes then its fields; `rmake-bloblet`'s, a place first,
     /// whose region is the bloblet's.
     fn bloblet_made(&mut self, vals: &[V], t: TyId, at: &str) -> Result<(), ()> {
-        let Ty::Bloblet { fields, frozen: false, region } = self.c.arena.get(self.c.arena.resolve(t)).clone() else {
+        let Ty::Bloblet { fields, region } = self.c.arena.get(self.c.arena.resolve(t)).clone() else {
+            self.out.failed.push(format!("{at}: a bloblet made frozen"));
+            return Err(());
+        };
+        if region.is_frozen() {
             self.out.failed.push(format!("{at}: a bloblet made frozen"));
             return Err(());
         };
@@ -4128,10 +4141,8 @@ impl Verifier<'_> {
                 self.reads(r);
                 Ok(Some(t))
             }
-            Ty::Bloblet { fields, frozen, region } if k >= 2 && k - 2 < fields.len() => {
-                if !frozen {
-                    self.reads(region);
-                }
+            Ty::Bloblet { fields, region } if k >= 2 && k - 2 < fields.len() => {
+                self.reads(region);
                 Ok(Some(fields[k - 2]))
             }
             Ty::Module { vals, .. } if k >= 2 && k - 2 < vals.len() => Ok(Some(vals[k - 2].1)),

@@ -462,14 +462,16 @@
                (k-ty-new (ty-comp t a e r once))))))
         ((bloblet)
          (begin
-           (k-shape (= n 3) "`(bloblet (fields type …) region)`, or `(frozen type …)`" s)
+           (k-shape (= n 3) "`(bloblet (fields type …) region)`" s)
            (let* ((fields (k-nth items 1))
                   (parts (k-items fields "`(fields type …)`"))
                   (which (k-head parts)))
-             (if (or (string=? which "fields") (string=? which "frozen"))
+             (if (string=? which "fields")
                  (let* ((fs (k-parse-types (cdr parts))) (r (k-parse-region (k-nth items 2))))
-                   (k-ty-new (ty-bloblet fs (string=? which "frozen") r)))
-                 (k-sfail "`(fields type …)` or `(frozen type …)`" fields)))))
+                   (k-ty-new (ty-bloblet fs r)))
+                 (k-sfail (string-append "`(fields type …)`; a frozen bloblet's region is "
+                                         "`(const r)`")
+                          fields)))))
         ((productof) (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-parse-parts xs nil)) #f)))
         ((tupleof) (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-tuple-parts xs 1)) #f)))
         ;; With a key, a flat sum (`TODO.md` §77).

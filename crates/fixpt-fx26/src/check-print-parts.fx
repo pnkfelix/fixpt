@@ -419,7 +419,7 @@
         (ty-comp (a h e r once) 512)
         ;; An array is a bloblet as `(bloblet …)` is, of the same kind.
         (ty-array (a nz r) 1024)
-        (ty-bloblet (fs z r) 1024)
+        (ty-bloblet (fs r) 1024)
         (ty-ref (a r) 2048)
         (ty-sum (ps prg) 4096)
         (ty-product (ps prg) 8192)

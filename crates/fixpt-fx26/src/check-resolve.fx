@@ -642,7 +642,7 @@
                   (ty-comp (b a e r once)
                     (begin (add r) (k-walk-add-eff out e) (walk a) (walk b)))
                   (ty-markkey (a r) (begin (add r) (walk a)))
-                  (ty-bloblet (fs z r) (begin (add r) (walks fs)))
+                  (ty-bloblet (fs r) (begin (add r) (walks fs)))
                   ;; Placed, its region; the heap's frozen data's, none.
                   (ty-product (ps prg)
                     (begin (if (k-data-region? prg) #u (add prg)) (k-regions-parts ps seen out)))
@@ -935,7 +935,7 @@
       (ty-base (s) 0) (ty-void () 1) (ty-var (v) 2) (ty-subr (e ps r cv spc) 3) (ty-poly (bs x) 4)
       (ty-ref (x r) 5) (ty-pair (x y r nl) 6) (ty-tag (x y e r) 7) (ty-comp (x y e r once) 8)
       (ty-markkey (x r) 9) (ty-product (ps prg) 10) (ty-sum (ps prg) 11) (ty-array (x nz r) 12)
-      (ty-bloblet (fs z r) 13) (ty-link (x) 14) (ty-icell (x r) 15) (ty-place (r) 16)
+      (ty-bloblet (fs r) 13) (ty-link (x) 14) (ty-icell (x r) 15) (ty-place (r) 16)
       (ty-named (g ds) 17) (ty-nlist (e z r) 18) (ty-nat (z) 19)
       (ty-module (abs ds vs) 20) (ty-select (m n) 21) (ty-param (k n p) 22)
       (ty-member (k x n) 27)

@@ -66,7 +66,7 @@
                    (ty-icell (a r) (k-cyclic-at? a #f p d))
                    (ty-markkey (a r) (k-cyclic-at? a #f p d))
                    (ty-pair (a b r nl) (or (k-cyclic-at? a #f p d) (k-cyclic-at? b #f p d)))
-                   (ty-bloblet (fs z r) (k-cyclic-list? fs #f p d))
+                   (ty-bloblet (fs r) (k-cyclic-list? fs #f p d))
                    (ty-product (ps prg) (k-cyclic-parts? ps p d))
                    (ty-sum (ps prg) (k-cyclic-parts? ps p d))
                    (ty-union (ms) (k-cyclic-list? ms #f p d))

@@ -530,17 +530,19 @@ impl Checker {
         if self.globals_region(s)?.is_some() {
             return Err(FxError::at(s.span(), "globals are a region only in effects: `(read @globals)`, `(write (globals g))`"));
         }
-        // `(const p)`: data frozen into place `p`; `(acyclic p)`, and never
-        // written, so with no cycle through it.
-        if let Some([head, p]) = s.list().as_deref()
+        // `(const r)`: the part of region `r` that is frozen, its lifetime
+        // `r`'s (TODO.md §367); `(acyclic r)`, and never written, so with
+        // no cycle through it. Of a region that never ends, the heap's.
+        if let Some([head, r]) = s.list().as_deref()
             && let Some(h) = head.sym()
             && matches!(self.name(h), "const" | "acyclic")
         {
             let acyclic = self.name(h) == "acyclic";
-            return Ok(match self.parse_place(p)? {
-                Region::Var(v) => Region::Frozen(Some(v), acyclic),
-                _ => Region::Frozen(None, acyclic),
-            });
+            return match self.parse_region(r)? {
+                Region::Var(v) => Ok(Region::Frozen(Some(v), acyclic)),
+                Region::Heap | Region::Const(_) => Ok(Region::Frozen(None, acyclic)),
+                f => Err(FxError::at(r.span(), format!("`{}` is frozen already", self.show_region(f)))),
+            };
         }
         let Some(sym) = s.sym() else {
             return Err(FxError::at(s.span(), "expected a region"));
@@ -1337,17 +1339,15 @@ impl Checker {
     /// `(bloblet …)`, of `parse_type_list_found`.
     fn parse_type_bloblet(&mut self, s: &Syn, items: &[Syn]) -> R<TyId> {
         let [_, fields, r] = &items[..] else {
-            return Err(FxError::at(s.span(), "`(bloblet (fields type …) region)`, or `(frozen type …)`"));
+            return Err(FxError::at(s.span(), "`(bloblet (fields type …) region)`"));
         };
         let parts = self.items(fields, "`(fields type …)`")?.to_vec();
-        let frozen = match parts.first().and_then(|h| h.sym()).map(|h| self.name(h)) {
-            Some("fields") => false,
-            Some("frozen") => true,
-            _ => return Err(FxError::at(fields.span(), "`(fields type …)` or `(frozen type …)`")),
-        };
+        if parts.first().and_then(|h| h.sym()).map(|h| self.name(h)) != Some("fields") {
+            return Err(FxError::at(fields.span(), "`(fields type …)`; a frozen bloblet's region is `(const r)`"));
+        }
         let fields = parts[1..].iter().map(|t| self.parse_type_syn(t)).collect::<R<Vec<_>>>()?;
         let region = self.parse_region(r)?;
-        Ok(self.arena.ty(Ty::Bloblet { fields, frozen, region }))
+        Ok(self.arena.ty(Ty::Bloblet { fields, region }))
     }
 
     /// A sum's, a product's or a tuple's items, less a last `#:at R`, and

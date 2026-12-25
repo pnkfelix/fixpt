@@ -351,8 +351,8 @@ impl Checker {
             Ty::NList { elem, region, .. } => data_at(self, region, bound, "list").or_else(|| self.untransmissible_in(elem, seen, bound)),
             Ty::Array(a, _, r) => data_at(self, r, bound, "array").or_else(|| self.untransmissible_in(a, seen, bound)),
             Ty::Ref(a, r) => data_at(self, r, bound, "reference").or_else(|| self.untransmissible_in(a, seen, bound)),
-            Ty::Bloblet { fields, frozen, region } => {
-                let r = if frozen { None } else { data_at(self, region, bound, "bloblet") };
+            Ty::Bloblet { fields, region } => {
+                let r = if region.is_frozen() { None } else { data_at(self, region, bound, "bloblet") };
                 r.or_else(|| fields.iter().find_map(|f| self.untransmissible_in(*f, seen, bound)))
             }
             Ty::ICell(a, _) => self.untransmissible_in(a, seen, bound),

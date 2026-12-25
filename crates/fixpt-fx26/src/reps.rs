@@ -618,8 +618,8 @@ impl Ex<'_> {
             Ty::ICell(a, r) => ("icell", vec![], vec![Arg::Node(self.ty(a)?), self.region(r)]),
             Ty::Place(r) => ("place", vec![], vec![self.region(r)]),
             Ty::Nat(n) => ("nat", vec![], vec![self.size(&n)]),
-            Ty::Bloblet { fields, frozen, region } => {
-                let mut args = vec![Arg::Flag(frozen), self.region(region)];
+            Ty::Bloblet { fields, region } => {
+                let mut args = vec![self.region(region)];
                 for f in fields {
                     args.push(Arg::Node(self.ty(f)?));
                 }
@@ -1103,10 +1103,9 @@ impl Im<'_, '_> {
             "place" => Ty::Place(self.region(arg(0)?)?),
             "nat" => Ty::Nat(self.size(arg(0)?)?),
             "bloblet" => {
-                let frozen = Self::flag(arg(0)?)?;
-                let region = self.region(arg(1)?)?;
-                let fields = args[2..].iter().map(|x| self.ty(Self::child(*x)?)).collect::<Result<_, _>>()?;
-                Ty::Bloblet { fields, frozen, region }
+                let region = self.region(arg(0)?)?;
+                let fields = args[1..].iter().map(|x| self.ty(Self::child(*x)?)).collect::<Result<_, _>>()?;
+                Ty::Bloblet { fields, region }
             }
             "named" => {
                 let Arg::Const(c) = arg(0)? else { return Err("a generative type expected".into()) };

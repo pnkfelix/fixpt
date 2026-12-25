@@ -4807,3 +4807,29 @@ the top level's description scope was noted as a value's form began
 defined, as a plain name, the definition's parameters hidden (the user's
 "Yes put in the fix now", 2026-12-24). Tests:
 `modules/toplevel-qualified-type-body{,-early}.fx`.
+
+## 2026-12-24: a frozen bloblet at `(const R)`, `const` of any region (§367, phase 2; kayak's request, the user's design)
+
+kayak asked (`docs/requests/fixpt-bloblet-freeze-const.md` in kayak,
+`8f7089ee25`) that a frozen bloblet's region be `(const p)`, `p` its
+region's place. The user evolved it (2026-12-24): "const is something you
+intersect with a region, rather than its own region", frozen, as the
+bloblet's runtime tag makes it. So `(const R)` is the part of any region
+`R` that is frozen, its lifetime `R`'s (before, `R` had to be a place),
+and `bloblet-freeze : (bloblet (fields T …) R) → (bloblet (fields T …)
+(const R))`; `(bloblet (frozen T …) R)` is gone, the type's flag with it.
+Reading a frozen bloblet is `(read (const R))`, pure where `R` never ends.
+
+It closes a hole found while weighing the design: a frozen bloblet's reads
+were pure at any region, so a closure reading one left `letrena r` typed
+`(subr pure () int)` (accepted by both checkers; every machine gave the
+value, bloblets perhaps being made in the heap). Now refused. The cell
+verifier had the same gap for every frozen read, and keeps them now. The
+soundness note's C2 restated: frozen data never seen to change, by
+`letfreeze` statically and the header's bits dynamically.
+
+kayak's questions: a region of no known place, and escape at `(const p)`,
+gone, the value naming `R`; the refused write stays a checked error;
+`acyclic` not asked for. CLAUDE_CHOICES.md 302. Tests:
+`bloblet/frozen-region{,-escape}.fx`, `regions/const-of-region-escape.fx`;
+`(frozen …)` moved to `(fields …) const` in the others.

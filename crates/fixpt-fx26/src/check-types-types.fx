@@ -139,7 +139,7 @@
   ;; The place a region is allocated in, as a value: what `letrena` and
   ;; `letreap` bind.
   (ty-place k-region)
-  (ty-bloblet k-ids bool k-region)
+  (ty-bloblet k-ids k-region)
   ;; A forwarding slot: none or one.
   (ty-link k-ids)
   ;; A generative type applied to its descriptions: the `n`th

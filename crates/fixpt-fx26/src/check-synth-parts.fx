@@ -228,7 +228,7 @@
       (ty-tag (a b e r) (k-shown-opaque "prompt-tag"))
       (ty-markkey (e r) (k-shown-opaque "mark-key"))
       (ty-place (r) (k-shown-opaque "place"))
-      (ty-bloblet (fs fr r) (k-shown-opaque "bloblet"))
+      (ty-bloblet (fs r) (k-shown-opaque "bloblet"))
       ;; A type variable or an abstract type given `#:show` (§359): that text. A
       ;; module's abstract type, outside it, `m..t`: by its label `t`, never a
       ;; binder's name; a type variable, `?`.

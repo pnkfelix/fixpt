@@ -12575,22 +12575,6 @@ name (`check-processes.fx`); `x:2` against a second `(define x …)`
 (`lower.rs:713`, outside the REPL); an `%include` not first in a module
 (`modules.rs:148`), its runtime layout.
 
-## 367. `bloblet-freeze` freezes the whole bloblet, then gives it the region `const` (kayak's request, `docs/requests/fixpt-bloblet-freeze-const.md` in kayak, branch `work/c929`, `8f7089ee25`, a draft; the user passed it on, 2026-12-23: "When you get to it")
-
-Two phases, each a release of its own; the first done (`DONE.md`):
-
-2. `(bloblet (frozen T …) R)` removed: `bloblet-freeze` gives
-   `(bloblet (fields T …) (const p))`, `p` being `R`'s place, so a frozen
-   bloblet's reads are pure and its writes refused by the region rule. It
-   needs `const`'s soundness argument restated: not "frozen data is never
-   written" (C2) but "never seen to change", the old names' writes refused
-   by the header's bits. Their questions: a region of no known place; a
-   frozen bloblet escaping its `letregion` at `(const p)`; whether the
-   refused write stays a checked error; `acyclic` not asked for.
-
-Phase 2 changes a type form and the soundness note, a design to discuss
-with the user before starting.
-
 ## 368. A type name read late, at each use (kayak's request, `docs/requests/fixpt-toplevel-type-late.md` in kayak, branch `work/c929`, `be76769ac1`, a draft; the user's idea, passed on 2026-12-24)
 
 The first ask, the two checkers disagreeing on `#%toplevel` in a type
@@ -12608,3 +12592,23 @@ a name two meanings at once. The note's "Steps, if taken" are the work.
 
 Small, apart: `fixpt check` drops the "defined as a type more than once"
 warning when the program is refused, though it explains the refusal (h3).
+
+## 369. A note lost from a `.fasl`: a top-level form calling a procedure with no register code (found 2026-12-24, by `programs_give_the_same_from_fasls`)
+
+Run from source, a top-level form that calls a global with no register code
+(today, one whose body has `bloblet-freeze`) says "; not in the native
+convention yet, so `v` runs as cellular code: `define v` has no register
+code" (or `lambda@N`, for an expression); run from its `.fasl`, the line is
+missing. The callee's own line is in both. Seen with:
+
+```
+(define b (bloblet (fields int) @b) (make-bloblet 1 5))
+(define g (subr (maxeff (read (globals b)) (write @b)) () int)
+  (lambda () (bloblet-ref (bloblet-freeze b) 0)))
+(define v int (g))
+```
+
+`compile-file --program`, then `eval` with `FIXPT_NO_FASL=1` and without.
+Not run against the build before §367's second phase, which touched no
+compiler or note; no test program had the shape before
+(`bloblet/frozen-region.fx` was written around it).

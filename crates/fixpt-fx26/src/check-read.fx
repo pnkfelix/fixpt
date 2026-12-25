@@ -229,14 +229,18 @@
                       s))
             ((syn-symbol? s) (k-region-named s))
             (else (k-parse-frozen s)))))
-  ;; `(const p)`: data frozen into place `p`; `(acyclic p)`, and never
-  ;; written, so with no cycle through it.
+  ;; `(const r)`: the part of region `r` that is frozen, its lifetime
+  ;; `r`'s (`TODO.md` §367); `(acyclic r)`, and never written, so with no
+  ;; cycle through it. Of a region that never ends, the heap's.
   (k-parse-frozen (->* (syn) k-region)
     (lambda (s)
       (let* ((items (k-items-or-nil s "a region")) (head (k-symbol-head items)))
         (if (and (= (k-length items) 2) (or (string=? head "const") (string=? head "acyclic")))
-            (let ((p (k-parse-place (k-nth items 1))) (f (string=? head "acyclic")))
-              (k-frozen-into p f))
+            (let* ((rs (k-nth items 1)) (r (k-parse-region rs)) (f (string=? head "acyclic")))
+              (tagcase r
+                (r-frozen (v g)
+                  (k-sfail (string-append (k-quote (k-region-show r)) " is frozen already") rs))
+                (else y (k-frozen-into r f))))
             (k-sfail "expected a region" s)))))
   ;; A place: a region that is one.
   (k-parse-place (->* (syn) k-region)

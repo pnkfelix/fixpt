@@ -4,5 +4,5 @@
 (define-type o (bloblet (fields) @b))
 (define b o (make-bloblet 8))
 (define r (blobref o f64) (blobref-at b 0))
-(define c (bloblet (frozen) @b) (bloblet-freeze b))
+(define c (bloblet (fields) const) (bloblet-freeze b))
 (blobref-set! r 1.5)
