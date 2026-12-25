@@ -162,11 +162,11 @@ impl Checker {
     }
 
     /// Module type `t` without what `(hide item …)` hid (`TODO.md` §69):
-    /// each name a `%hidden:name` type marks (the parser's, or `included`'s
+    /// each name a `§hidden:name` type marks (the parser's, or `included`'s
     /// for a hidden `include`), the markers too. A hidden abstract type an
     /// exported type mentions is refused, for now (the user's, 2026-10-09),
     /// but one its frame's does (`§frame:…`, `TODO.md` §341, C's rest, step
-    /// 3), kept unnamed, `%hidden:t`, as `restrict` keeps one: abstract,
+    /// 3), kept unnamed, `§hidden:t`, as `restrict` keeps one: abstract,
     /// the existential's (the user's, 2026-12-10); a hidden abbreviation is
     /// in what it abbreviates already. Made of the values left by position
     /// (a reshape, on any it has).
@@ -174,12 +174,12 @@ impl Checker {
         let Ty::Module { abs, descs, vals } = self.arena.get(t).clone() else {
             return Ok(t);
         };
-        // Types and values marked apart (`%hidden:`, `%hiddenv:`): a type
+        // Types and values marked apart (`§hidden:`, `§hiddenv:`): a type
         // and a value may share a name.
         let marked = |c: &Self, prefix: &str| -> Vec<String> {
             descs.iter().filter_map(|(n, _)| c.interner.name(*n).strip_prefix(prefix).map(str::to_string)).collect()
         };
-        let (hidden, hidden_vals) = (marked(self, "%hidden:"), marked(self, "%hiddenv:"));
+        let (hidden, hidden_vals) = (marked(self, "§hidden:"), marked(self, "§hiddenv:"));
         if hidden.is_empty() && hidden_vals.is_empty() {
             return Ok(t);
         }
@@ -188,7 +188,7 @@ impl Checker {
         let hidden_vals: HashSet<Sym> = hidden_vals.iter().map(|h| self.interner.intern(h)).collect();
         let shown = |_: &Self, n: Sym| !hidden.contains(&n);
         let shown_val = |_: &Self, n: Sym| !hidden_vals.contains(&n);
-        let marker = |c: &Self, n: Sym| c.interner.name(n).starts_with("%hidden:") || c.interner.name(n).starts_with("%hiddenv:");
+        let marker = |c: &Self, n: Sym| c.interner.name(n).starts_with("§hidden:") || c.interner.name(n).starts_with("§hiddenv:");
         let gone: Vec<(Sym, DVar)> = abs.iter().filter(|(n, _)| !shown(self, *n)).copied().collect();
         // And how a hidden abstract type compares, `%keys-t`, which says so
         // of the module's `t` alone (`TODO.md` §366: kept, it was included
@@ -219,7 +219,7 @@ impl Checker {
             if shown(self, n) {
                 kept_abs.push((n, v));
             } else if frames.iter().any(|t| self.mentions_var(*t, v)) {
-                let hidden = format!("%hidden:{}", self.interner.name(n));
+                let hidden = format!("§hidden:{}", self.interner.name(n));
                 kept_abs.push((self.interner.intern(&hidden), v));
             }
         }
@@ -273,7 +273,7 @@ impl Checker {
                 let prior = desc_at.get(&d.0).copied();
                 let same = prior.is_some_and(|t| self.arena.resolve(t) == self.arena.resolve(d.1) || (self.subtype(t, d.1) && self.subtype(d.1, t)));
                 let twice = (prior.is_some() && !same) || abs.iter().chain(&fresh).any(|(n, _)| *n == d.0);
-                if !self.interner.name(d.0).starts_with("%hidden") && twice {
+                if !self.interner.name(d.0).starts_with("§hidden") && twice {
                     return Err(FxError::at(span, format!("`{}` is defined twice in this module", self.interner.name(d.0))));
                 }
                 if !same {
@@ -289,7 +289,7 @@ impl Checker {
                 path.push(Pick::Path(at.unwrap_or(k), j));
             }
             for (n, value) in marks {
-                let name = self.interner.intern(&format!("{}{}", if value { "%hiddenv:" } else { "%hidden:" }, self.interner.name(n)));
+                let name = self.interner.intern(&format!("{}{}", if value { "§hiddenv:" } else { "§hidden:" }, self.interner.name(n)));
                 desc_at.entry(name).or_insert(self.unit);
                 descs.push((name, self.unit));
             }
@@ -907,7 +907,7 @@ impl Checker {
             if kept.contains(&n) {
                 out.push((n, v));
             } else if descs.iter().chain(&out_vals).any(|(_, t)| self.mentions_var(*t, v)) {
-                let hidden = format!("%hidden:{}", self.interner.name(n));
+                let hidden = format!("§hidden:{}", self.interner.name(n));
                 out.push((self.interner.intern(&hidden), v));
             }
         }

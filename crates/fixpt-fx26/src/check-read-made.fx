@@ -163,7 +163,7 @@
 ;; `(restrict T name …)`, `items`, `T` read by `parse-type`: module type `T`
 ;; with only the values, types and effects named. It drops names, not types:
 ;; an abstract type not named that a type kept mentions stays, unnamed,
-;; `%hidden:t` (`restricted`).
+;; `§hidden:t` (`restricted`).
 (define k-restrict-by (->* (syn k-syns k-type-reader) int)
   (lambda (s items parse-type)
     (if (< (k-length items) 2)
@@ -179,7 +179,7 @@
                                      (k-show-ty t) "")
                              s)))))))
 ;; The values `vs` of a module type that `restrict` keeps: those named in
-;; `names`, and, unnamed, `%hidden:x`, each left out that one kept names, or
+;; `names`, and, unnamed, `§hidden:x`, each left out that one kept names, or
 ;; one so kept does (a dependent module type's, `ty-member`), so that what
 ;; is kept means what it meant; each member named by its place among those
 ;; kept. As `Parser::vals_kept`.
@@ -231,7 +231,7 @@
            (let* ((n (extract (car vs) 1))
                   (m (if (k-has-name? names n)
                          n
-                         (§string->symbol (string-append "%hidden:" (symbol->string n))))))
+                         (§string->symbol (string-append "§hidden:" (symbol->string n))))))
              (cons (product (1 m) (2 (k-instantiate-members (extract (car vs) 2) given)))
                    (k-vals-kept-from (cdr vs) names at given (+ i 1)))))
           (else (k-vals-kept-from (cdr vs) names at given (+ i 1))))))
@@ -331,7 +331,7 @@
                (rest (k-abs-kept (cdr abs) names kept)))
           (cond ((k-has-name? names n) (cons (car abs) rest))
                 ((k-parts-mention? kept v)
-                 (cons (product (1 (§string->symbol (string-append "%hidden:" (symbol->string n))))
+                 (cons (product (1 (§string->symbol (string-append "§hidden:" (symbol->string n))))
                                 (2 v))
                        rest))
                 (else rest))))))

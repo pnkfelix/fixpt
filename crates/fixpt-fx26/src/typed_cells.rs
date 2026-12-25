@@ -3613,7 +3613,7 @@ impl Verifier<'_> {
             for x in steps {
                 let Ty::Module { vals, .. } = self.c.arena.get(self.c.arena.resolve(at)) else { break };
                 // The member the path names, or the one `restrict` keeps
-                // unnamed as it (`%hidden:base`, `Checker::val_fits_name`).
+                // unnamed as it (`§hidden:base`, `Checker::val_fits_name`).
                 let Some((_, y)) = vals.iter().find(|(m, _)| self.c.val_fits_name(*m, *x)) else { break };
                 at = *y;
             }

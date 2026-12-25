@@ -1,4 +1,4 @@
-;; ! %hidden:g` is a module's abstract type, not known outside the scope where the module is named
+;; ! §hidden:g` is a module's abstract type, not known outside the scope where the module is named
 ;; A `module`'s macro whose template names a type its module hides, through its frame, of a
 ;; module an expression makes (`TODO.md` §341, C's rest): the type is that opening's own, which
 ;; does not leave the `with`.

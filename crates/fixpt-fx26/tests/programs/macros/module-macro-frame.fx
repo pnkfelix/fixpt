@@ -5,7 +5,7 @@
 ;; each `P`'s own (`i`'s `a` and `h`, `j`'s); a binder at the use of `P`'s first name renamed. In
 ;; its items, what the name means where the macro is defined: the item, though a parameter around
 ;; the module has its name (`mk2`), or the parameter (`mk3`). An item of a module around it
-;; (`o`'s `c`); a hidden abstract type, which the module's type keeps unnamed, `(abs %hidden:t
+;; (`o`'s `c`); a hidden abstract type, which the module's type keeps unnamed, `(abs §hidden:t
 ;; type)`, its values passed between its macros (`m`).
 (define mk (lambda ((a int))
   (module

@@ -639,7 +639,7 @@
                (same (and (>= prior 0)
                           (or (= (k-resolve prior) (k-resolve t))
                               (and (k-subtype prior t) (k-subtype t prior))))))
-          (cond ((and (not (k-prefix? "%hidden" (symbol->string n)))
+          (cond ((and (not (k-prefix? "§hidden" (symbol->string n)))
                       (or (and (>= prior 0) (not same))
                           (k-named-in? n own-abs (extract acc 4) nil nil)))
                  (k-twice n a b))
@@ -698,16 +698,16 @@
                          ;; hidden, for the module's type to leave out (`k-hiding`).
                          (if (k-prefix? "§hinclude-" (symbol->string (extract (car from) 1)))
                              (k-incs-of (k-hidden-marks
-                                         "%hiddenv:" vs dseen
-                                         (k-hidden-marks "%hidden:" ds dseen
-                                                         (k-hidden-marks "%hidden:" (extract o 1)
+                                         "§hiddenv:" vs dseen
+                                         (k-hidden-marks "§hidden:" ds dseen
+                                                         (k-hidden-marks "§hidden:" (extract o 1)
                                                                           dseen (extract r 1))))
                                         (extract r 2) (extract r 3) r)
                              r)
                          own-abs own-ds dseen vseen a b)))
           (else z acc)))))
 ;; A `prefix`ed type for each of `ps`, onto `acc` (newest first): a type's
-;; `%hidden:name`, a value's `%hiddenv:name`.
+;; `§hidden:name`, a value's `§hiddenv:name`.
 (define k-hidden-marks
   (->* (string k-parts k-saw k-parts) k-parts)
   (lambda (prefix ps seen acc)
@@ -759,7 +759,7 @@
 ;;; ------------------------------------------------------------ hide
 
 ;; The names `(hide item …)` hid (`TODO.md` §69): each a `prefix`ed type
-;; marks (types `%hidden:`, values `%hiddenv:`), in order.
+;; marks (types `§hidden:`, values `§hiddenv:`), in order.
 (define k-hidden-in (->* (k-parts string) k-names)
   (lambda (ds prefix)
     (cond ((null? ds) nil)
@@ -784,7 +784,7 @@
   (lambda (ps hs)
     (cond ((null? ps) nil)
           ((or (not (k-shown? hs (extract (car ps) 1)))
-               (k-prefix? "%hidden" (symbol->string (extract (car ps) 1))))
+               (k-prefix? "§hidden" (symbol->string (extract (car ps) 1))))
            (k-parts-shown (cdr ps) hs))
           (else (the k-parts (cons (car ps) (k-parts-shown (cdr ps) hs)))))))
 ;; Descriptions `ds` but how each abstract type hidden by `hs` compares,
@@ -841,7 +841,7 @@
           (else (k-part-named (cdr ps) v)))))
 ;; Whether `n` is a module's frame's.
 (define k-framed? (->* (symbol) bool) (lambda (n) (k-prefix? "§frame:" (symbol->string n))))
-;; The abstract types of `abs` shown, and, unnamed, `%hidden:t`, each hidden that a frame of `vs`
+;; The abstract types of `abs` shown, and, unnamed, `§hidden:t`, each hidden that a frame of `vs`
 ;; mentions, as `restrict` keeps one (`Checker::hiding`).
 (define k-abs-kept (->* (k-parts k-saw k-parts) k-parts)
   (lambda (abs hs vs)
@@ -850,7 +850,7 @@
            (the k-parts (cons (car abs) (k-abs-kept (cdr abs) hs vs))))
           ((k-frame-mentions? vs (extract (car abs) 2))
            (the k-parts (cons (product (1 (§string->symbol
-                                           (string-append "%hidden:"
+                                           (string-append "§hidden:"
                                                           (symbol->string (extract (car abs) 1)))))
                                        (2 (extract (car abs) 2)))
                               (k-abs-kept (cdr abs) hs vs))))
@@ -870,13 +870,13 @@
           (else (the k-parts (cons (car abs) (k-abs-split (cdr abs) hs gone?)))))))
 ;; Module type `t`, at `a`..`b`, the `which`th there, without what `(hide
 ;; item …)` hid: each name
-;; a `%hidden:name` type marks, the markers too; made of the values left
+;; a `§hidden:name` type marks, the markers too; made of the values left
 ;; by position (a reshape, on any it has). As Rust's `Checker::hiding`.
 (define k-hiding (->* (int int int int int) int)
   (lambda (t a b which whichr)
     (tagcase (k-get t)
       (ty-module (abs ds vs)
-        (let ((hs0 (k-hidden-in ds "%hidden:")) (hv0 (k-hidden-in ds "%hiddenv:")))
+        (let ((hs0 (k-hidden-in ds "§hidden:")) (hv0 (k-hidden-in ds "§hiddenv:")))
           (if (and (null? hs0) (null? hv0))
               t
               (let* ((hs (k-saw-of hs0)) (hv (k-saw-of hv0))

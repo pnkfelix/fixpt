@@ -11,7 +11,7 @@ members in a comparison and a reshape (`members_closed`,
 `members_closed_as`); tests `modules/dependent-moduleof*.fx`. **Step 2 is
 built** (2026-11-21): inclusion leaving out a member a kept one names gives
 its types by their own names (`left_members_types`, `k-reshaped-type`), and
-`restrict` keeps it as `%hidden:x` (`vals_kept`, `k-vals-kept`). **Step 3
+`restrict` keeps it as `§hidden:x` (`vals_kept`, `k-vals-kept`). **Step 3
 is built** (2026-11-21): an item's type naming an earlier item's own types
 names them as that member's (`items_own_types`, `members_named`; `k-members-named`).
 **Step 4** (2026-11-21): an `include` of a path aliased by it already; a
@@ -165,8 +165,8 @@ files take with it is the next bundle, `(val env (load-moduleof "env.fx"))
    type says `t` otherwise: abstract, `(moduleof (abs t type) …)`, which
    `a`'s fits by M4 once its selection is read as `a`'s path. `restrict`,
    dropping a member a kept one names, keeps it unnamed, as it keeps an
-   abstract type unnamed today (`(abs %hidden:t type)`): `(val
-   %hidden:base …)`, present, never named by a client, so that what was
+   abstract type unnamed today (`(abs §hidden:t type)`): `(val
+   §hidden:base …)`, present, never named by a client, so that what was
    kept still means what it meant.
 
 6. **`with`, `include`, `select`.** `(with m buffer)` has `buffer`'s type

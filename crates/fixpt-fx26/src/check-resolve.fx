@@ -799,7 +799,7 @@
         (let* ((it (car items)) (n (symbol->string (car (extract it 2)))))
           (k-hidden-values (cdr items)
                            (if (and (= (extract it 1) 1) (> (string-length n) 9)
-                                    (string=? (substring n 0 9) "%hiddenv:"))
+                                    (string=? (substring n 0 9) "§hiddenv:"))
                                (cons (§string->symbol (substring n 9 (string-length n))) out)
                                out))))))
 ;; Whether item `it` defines values: a `define` or a `define-rec`.

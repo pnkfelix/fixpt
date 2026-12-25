@@ -12551,9 +12551,6 @@ it), most serious first; the two checkers agree on each:
 - `%with:`, `%opened:`, `%shared:` (`modules.rs:1145`), names a binding
   may have that `name_module` reads as a path's or a load's: still `%`.
   (A module bound to any other `%` name is renamed now, `DONE.md`.)
-- `%hidden:`, `%hiddenv:` (`modules.rs:179`, `parse.rs:4927`): a user's
-  `(define-type %hiddenv:f unit)` hides `f`, as `hide` would; no wrong
-  value found.
 - Not run, by reading while fixing: a file macro's internal name keeps its
   file key as written, so a key with `@` in it could meet another file's
   with an instance; a top-level module's macros' names, `%syntax:{tag}:x`

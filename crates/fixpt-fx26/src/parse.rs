@@ -4096,7 +4096,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     /// `(restrict T name …)`, `items`: module type `T` with only the values,
     /// types and effects named. It drops names, not types: a description
     /// not named is spelt out where a type kept uses it; an abstract type
-    /// not named that a type kept mentions stays, unnamed, `%hidden:t`,
+    /// not named that a type kept mentions stays, unnamed, `§hidden:t`,
     /// so a module of `T` fits it (`bare_name`), and a client may pass its
     /// values but not name its type. `T` must be known as a module's type
     /// where it is read: a `define-type` of one is read in order.
@@ -4138,7 +4138,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             if kept.contains(&n) {
                 out.push((n, v));
             } else if descs.iter().chain(&vals).any(|(_, t)| self.mentions_var(*t, v)) {
-                let hidden = format!("%hidden:{}", self.name(n));
+                let hidden = format!("§hidden:{}", self.name(n));
                 out.push((self.interner.intern(&hidden), v));
             }
         }
@@ -4146,7 +4146,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     }
 
     /// The values `vals` of a module type that `restrict` keeps: those
-    /// named in `kept`, and, unnamed, `%hidden:x`, each left out that one
+    /// named in `kept`, and, unnamed, `§hidden:x`, each left out that one
     /// kept names, or one so kept does (a dependent module type's,
     /// `Ty::MemberSel`), so that what is kept means what it meant: its types
     /// the same member's (`docs/research/dependent-moduleof.md`, §4.5). Each
@@ -4182,7 +4182,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             if !at[i] {
                 continue;
             }
-            let n = if kept.contains(n) { *n } else { self.interner.intern(&format!("%hidden:{}", self.name(*n))) };
+            let n = if kept.contains(n) { *n } else { self.interner.intern(&format!("§hidden:{}", self.name(*n))) };
             out.push((n, self.instantiate_members(*t, &map)));
         }
         out
@@ -4943,7 +4943,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             }
             spans.resize(out.len(), vec![f.span()]);
             // Each name a hidden item defines, marked by a type of its own:
-            // a type's `%hidden:name`, a value's `%hiddenv:name`, as a type
+            // a type's `§hidden:name`, a value's `§hiddenv:name`, as a type
             // and a value may share a name; types, so that no compiler makes
             // a value of them. The checkers leave them out of the module's
             // type.
@@ -4958,7 +4958,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                     }
                 }
                 for (n, value) in names {
-                    let name = self.interner.intern(&format!("{}{}", if value { "%hiddenv:" } else { "%hidden:" }, self.name(n)));
+                    let name = self.interner.intern(&format!("{}{}", if value { "§hiddenv:" } else { "§hidden:" }, self.name(n)));
                     out.push(ModItem::Desc { name, ty: self.unit });
                 }
                 spans.resize(out.len(), vec![f.span()]);

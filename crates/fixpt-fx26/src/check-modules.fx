@@ -766,7 +766,7 @@
               (list (car ms))
               (k-modnames-member n (cdr ms)))))))
 ;; The abstract types `abs` that `kept` names, and those left out that
-;; `parts` mention, each `%hidden:t`.
+;; `parts` mention, each `§hidden:t`.
 (define k-abs-kept (->* (k-parts k-names k-parts) k-parts)
   (lambda (abs kept parts)
     (cond ((null? abs) nil)
@@ -774,7 +774,7 @@
            (cons (car abs) (k-abs-kept (cdr abs) kept parts)))
           ((k-parts-mention? parts (extract (car abs) 2))
            (let ((n (symbol->string (extract (car abs) 1))))
-             (cons (product (1 (§string->symbol (string-append "%hidden:" n)))
+             (cons (product (1 (§string->symbol (string-append "§hidden:" n)))
                             (2 (extract (car abs) 2)))
                    (k-abs-kept (cdr abs) kept parts))))
           (else (k-abs-kept (cdr abs) kept parts)))))

@@ -923,7 +923,7 @@ impl Checker {
     fn show_module_ty(&self, t: TyId, path: &mut Vec<TyId>) -> String {
         let Ty::Module { abs, descs, vals } = self.arena.get(t).clone() else { unreachable!("show_ty_body: a Module") };
         // For a `.fasl`, each abstract type named as its component,
-        // which a restricted one's is not (`%hidden:t`).
+        // which a restricted one's is not (`§hidden:t`).
         let renamed: Vec<_> = match self.print_for_fasl.borrow_mut().as_mut() {
             Some(m) => abs.iter().map(|(n, v)| (*v, m.insert(*v, self.interner.name(*n).to_string()))).collect(),
             None => Vec::new(),

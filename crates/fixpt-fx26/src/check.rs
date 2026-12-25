@@ -4232,7 +4232,7 @@ impl Checker {
         let hidden: Vec<&str> = items
             .iter()
             .filter_map(|it| match it {
-                ModItem::Desc { name, .. } => self.interner.name(*name).strip_prefix("%hiddenv:"),
+                ModItem::Desc { name, .. } => self.interner.name(*name).strip_prefix("§hiddenv:"),
                 _ => None,
             })
             .collect();
@@ -5774,9 +5774,9 @@ impl Checker {
     }
 
     /// `n`, without the mark `restrict` gives an abstract type it keeps
-    /// unnamed (`%hidden:t` is `t`).
+    /// unnamed (`§hidden:t` is `t`).
     pub(crate) fn bare_name(&mut self, n: Sym) -> Sym {
-        match self.interner.name(n).strip_prefix("%hidden:") {
+        match self.interner.name(n).strip_prefix("§hidden:") {
             Some(m) => {
                 let m = m.to_string();
                 self.interner.intern(&m)
@@ -5786,11 +5786,11 @@ impl Checker {
     }
 
     /// Whether value `a` of one module type is value `b` of another: the
-    /// same name, or `b` the one `restrict` keeps unnamed (`%hidden:a`), a
+    /// same name, or `b` the one `restrict` keeps unnamed (`§hidden:a`), a
     /// member a kept one's type names. Not the other way: a member kept
     /// unnamed is named by no client.
     pub(crate) fn val_fits_name(&self, a: Sym, b: Sym) -> bool {
-        a == b || self.interner.name(b).strip_prefix("%hidden:") == Some(self.interner.name(a))
+        a == b || self.interner.name(b).strip_prefix("§hidden:") == Some(self.interner.name(a))
     }
 
     /// Module type `a` ≤ `b`: each abstract type of `b`'s an abstract type
@@ -5817,7 +5817,7 @@ impl Checker {
             (va, vb)
         };
         // An abstract type a type restricted to other names keeps unnamed,
-        // `%hidden:t` (`restrict`), is still `t`'s.
+        // `§hidden:t` (`restrict`), is still `t`'s.
         let bare = |c: &mut Self, ps: &[(Sym, DVar)]| -> Vec<(Sym, DVar)> { ps.iter().map(|(n, v)| (c.bare_name(*n), *v)).collect() };
         let (aa, ab) = (&bare(self, aa), &bare(self, ab));
         let mut inner = env.clone();

@@ -403,7 +403,7 @@
       (lst (xs d a b xpn) (and (not (null? xs)) (symbol=? (syn-head (car xs)) 'hide)))
       (else y #f))))
 ;; Each name hidden item `it` (read from `f`) defines, marked by a type of
-;; its own, onto `rest`: a type's `%hidden:name`, a value's `%hiddenv:name`
+;; its own, onto `rest`: a type's `§hidden:name`, a value's `§hiddenv:name`
 ;; (a type and a value may share a name); types, so that no compiler makes
 ;; a value of them; the checkers leave them out of the module's type. A
 ;; hidden `include` is `§hinclude`. As `parse.rs`.
@@ -416,9 +416,9 @@
                    rest))
             ;; A generative type: its name, then its conversions'.
             ((= k 0)
-             (cons it (hidden-marks-of "%hidden:" (the names (list (car ns))) a b
-                                       (hidden-marks-of "%hiddenv:" (cdr ns) a b rest))))
-            (else (cons it (hidden-marks-of (if (= k 1) "%hidden:" "%hiddenv:") ns a b rest)))))))
+             (cons it (hidden-marks-of "§hidden:" (the names (list (car ns))) a b
+                                       (hidden-marks-of "§hiddenv:" (cdr ns) a b rest))))
+            (else (cons it (hidden-marks-of (if (= k 1) "§hidden:" "§hiddenv:") ns a b rest)))))))
 (define hidden-marks-of
   (->* (string names int int mod-items) mod-items)
   (lambda (prefix ns a b rest)

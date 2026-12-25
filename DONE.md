@@ -4924,3 +4924,11 @@ for 1001). Renamed binders are `§x~K.N` in both expanders; and the last
 four of the front end's `string->symbol`s written over a line break, which
 the script of CLAUDE_CHOICES.md 306 missed, are `§string->symbol` too.
 `macros/captor-spelling.fx`.
+
+## 2026-12-25: what `hide` hides marked with `§` (§366)
+
+A program's `(define-type %hiddenv:f unit)` hid `f`, as `hide` does, its
+name read as the mark `hide` makes. The marks are `§hidden:` and
+`§hiddenv:` now, in both checkers, so a program's `%hidden:t` is a name of
+its own. `modules/dependent-moduleof-restrict-hidden.fx` names its marker
+as a program may now, an unbound name.

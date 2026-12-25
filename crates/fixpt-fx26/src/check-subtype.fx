@@ -739,11 +739,11 @@
 ;;; ------------------------------------------------- modules compared
 ;;; (`check-module-rules.fx` has the rest of their rules.)
 ;; `n`, without the mark `restrict` gives an abstract type it keeps
-;; unnamed (`%hidden:t` is `t`: `bare_name`).
+;; unnamed (`§hidden:t` is `t`: `bare_name`).
 (define k-bare-name (->* (symbol) symbol)
   (lambda (n)
     (let ((s (symbol->string n)))
-      (if (and (> (string-length s) 8) (string=? (substring s 0 8) "%hidden:"))
+      (if (and (> (string-length s) 8) (string=? (substring s 0 8) "§hidden:"))
           (§string->symbol (substring s 8 (string-length s)))
           n))))
 ;; The part of `ps` named `n`, its mark left out (`k-bare-name`); or -1.
@@ -766,14 +766,14 @@
              (k-val-fits-name? (extract (car xs) 1) (extract (car ys) 1))
              (k-val-names-fit? (cdr xs) (cdr ys))))))
 ;; Whether value `a` of one module type is value `b` of another: the same
-;; name, or `b` the one `restrict` keeps unnamed (`%hidden:a`), a member a
+;; name, or `b` the one `restrict` keeps unnamed (`§hidden:a`), a member a
 ;; kept one's type names. Not the other way: a member kept unnamed is named
 ;; by no client. As `Checker::val_fits_name`.
 (define k-val-fits-name? (->* (symbol symbol) bool)
   (lambda (a b)
     (or (symbol=? a b)
         (let ((s (symbol->string b)))
-          (and (> (string-length s) 8) (string=? (substring s 0 8) "%hidden:")
+          (and (> (string-length s) 8) (string=? (substring s 0 8) "§hidden:")
                (string=? (substring s 8 (string-length s)) (symbol->string a)))))))
 ;; The position in `ps` of the value that fits `n` (`k-val-fits-name?`), from
 ;; `i`; or -1.
