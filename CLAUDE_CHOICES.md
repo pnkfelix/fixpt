@@ -2419,3 +2419,11 @@ Decided without asking:
     `step_loads`). That is sound because the front end wrote the text from
     the code's datum, in which any name a program made is barred (`|§x|`),
     and a program makes no name the front end's.
+
+313. **`jit_lines`'s `rows_of` takes a directory per call** (the user's
+    "yeah", 2026-12-26, to making it unique per call). Named by machine
+    and process alone, two tests of one machine run as threads of one
+    process (libtest, not nextest) shared it and its `lines.txt`, each
+    run's rows written into the other's and the directory removed under
+    it. Chosen: a counter in the name, not the program file's name, so
+    that no two calls share one whatever programs the tests run.

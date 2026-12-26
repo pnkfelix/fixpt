@@ -63,8 +63,12 @@ fn beside_lines_on(machine: &str) {
 
 /// The lines of procedure `name`'s rows, in order, from `program` run
 /// (as file `file`) on `machine`.
+/// Its directory is the call's own: tests run as threads of one process
+/// (libtest) would otherwise share it, and its `lines.txt`.
 fn rows_of(machine: &str, file: &str, program: &str, name: &str) -> Vec<u32> {
-    let dir = std::env::temp_dir().join(format!("fixpt-jit-rows-{machine}-{}", std::process::id()));
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("fixpt-jit-rows-{machine}-{}-{call}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(file), program).unwrap();
     let lines = dir.join("lines.txt");
