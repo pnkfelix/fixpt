@@ -393,7 +393,7 @@
 ;; Output `out2`, the transformer's of the α-renamed use, held to output
 ;; `out`, its of the use: the same up to their binders' names; else refused
 ;; at use `s`, by `in-use`: a fresh name of `fresh`, or its alias of
-;; expansion `made` (`%~K.N:x′`), free in `out2`, placed outside its binder's
+;; expansion `made` (`§~K.N:x′`), free in `out2`, placed outside its binder's
 ;; scope; else a name read (`Macros::contract_expanded`).
 (define contract-held (->* (fails syn syn syn renames int sty) unit)
   (lambda (in-use s out out2 fresh made ty)
@@ -422,7 +422,7 @@
     (cond ((null? fresh) nil)
           ((or (symbol=? n (extract (car fresh) 1))
                (string=? (§symbol->string n)
-                         (string-append "%~" (tag-of made) ":"
+                         (string-append "§~" (tag-of made) ":"
                                         (§symbol->string (extract (car fresh) 1)))))
            (list (extract (car fresh) 2)))
           (else (fresh-of n (cdr fresh) made)))))
@@ -454,14 +454,14 @@
 ;; expansion `made`, held to contract `sig` (`Macros::defined_held`):
 ;; definitions, aligned as a program's are, that define of the use's names
 ;; exactly those the contract says its uses define; any other name they
-;; define their own, an alias of the expansion (`%~K.N:x`). Refused at `out`.
+;; define their own, an alias of the expansion (`§~K.N:x`). Refused at `out`.
 (define defined-held (->* (fails sty syn syn int) unit)
   (lambda (fail sig operands out made)
     (let* ((said (contract-said fail sig operands))
            (ours (lambda ((m string) (a int) (b int))
                    (fail (string-append "its expansion: " m) a b)))
            (defines (expansion-defines ours out))
-           (own (string-append "%~" (tag-of made) ":"))
+           (own (string-append "§~" (tag-of made) ":"))
            (extra (named-not-in defines said own))
            (missing (named-not-in said defines "")))
       (cond ((not (null? extra))
@@ -710,7 +710,7 @@
   (->* (string (listof (tupleof symbol symbol) acyclic) int) (listof symbol acyclic))
   (lambda (n internal tag)
     (cond ((null? internal) nil)
-          ((string=? n (string-append "%~" (tag-of tag) ":"
+          ((string=? n (string-append "§~" (tag-of tag) ":"
                                       (§symbol->string (extract (car internal) 1))))
            (list (extract (car internal) 2)))
           (else (renamed-macro n (cdr internal) tag)))))

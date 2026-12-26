@@ -66,10 +66,10 @@
                (if (keyword? d) (keyword->symbol d) (k-sfail k-label-usage s)))
              (else x (k-sfail k-label-usage s)))))))
 (define k-label-usage string "a label is a keyword, a name or a natural number")
-;; Name `n`, a procedural macro's alias `%~K.N:x` its name `x`.
+;; Name `n`, a procedural macro's alias `§~K.N:x` its name `x`.
 (define k-label-name (->* (string) string)
   (lambda (n)
-    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "%~"))
+    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "§~"))
                  (k-label-digits-end n 2)
                  -1)))
       (if (and (> c 2) (< c (string-length n)) (char=? (string-ref n c) #\:))

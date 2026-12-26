@@ -29,7 +29,7 @@ fn a_transformer_defined_in_phase_1_is_called_on_a_datum_of_the_heap() {
     let rt = s.scheme.runtime_unrooted();
     p.define(rt, "inc", SC, "(lambda (form env) `(+ ,(car (cdr form)) 1))").unwrap_or_else(|e| panic!("defined: {e}"));
     let form = use_of(rt, "inc");
-    let env = rt.heap.intern("%env:use");
+    let env = rt.heap.intern("§env:use");
     let out = p.call(rt, "inc", &[form, env]).unwrap_or_else(|e| panic!("called: {e}"));
     assert_eq!(fixpt_runtime::write_value(&rt.heap, out), "(+ 5 1)");
     // The prelude's procedures are there for a transformer to use: bound
@@ -39,9 +39,9 @@ fn a_transformer_defined_in_phase_1_is_called_on_a_datum_of_the_heap() {
                   (lambda (form env) (make-syntactic-closure env '() (car (cdr form)))))";
     p.define(rt, "closes", SC, closes).unwrap_or_else(|e| panic!("defined: {e}"));
     let form = use_of(rt, "closes");
-    let env = rt.heap.intern("%env:use");
+    let env = rt.heap.intern("§env:use");
     let out = p.call(rt, "closes", &[form, env]).unwrap_or_else(|e| panic!("called: {e}"));
-    assert!(fixpt_runtime::write_value(&rt.heap, out).starts_with("(%sc "), "a syntactic closure");
+    assert!(fixpt_runtime::write_value(&rt.heap, out).starts_with("(§sc "), "a syntactic closure");
     p.end(rt);
 }
 
@@ -199,7 +199,7 @@ fn the_first_namespace_is_the_one_made_ahead_and_the_next_is_made() {
     for p in [&one, &two] {
         p.define(rt, "inc", SC, "(lambda (form env) `(+ ,(car (cdr form)) 1))").unwrap_or_else(|e| panic!("defined: {e}"));
         let form = use_of(rt, "inc");
-        let env = rt.heap.intern("%env:use");
+        let env = rt.heap.intern("§env:use");
         let out = p.call(rt, "inc", &[form, env]).unwrap_or_else(|e| panic!("called: {e}"));
         assert_eq!(fixpt_runtime::write_value(&rt.heap, out), "(+ 5 1)");
     }

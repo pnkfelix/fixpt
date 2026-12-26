@@ -606,7 +606,7 @@
 ;;; ------------------------------------------------------------ aliases
 
 ;; A procedural macro's aliases (`macros-procedural.fx`; `TODO.md` §228), decided where both the
-;; checker and the compiler read them: `%~K.N:x`, which an expansion bound, is a name of its own;
+;; checker and the compiler read them: `§~K.N:x`, which an expansion bound, is a name of its own;
 ;; one it left free is the top level's `x`, `(with #%toplevel x)` (`aliases.rs`). The aliases the
 ;; top level defined so far, in the session: each read alone, as a REPL's entry or `fixpt eval`'s
 ;; form; an alias is spelled once in a session.
@@ -870,7 +870,8 @@
       (atom (d a b x)
         (and (syn-symbol? s)
              (let ((n (§symbol->string (syn-symbol s))))
-               (and (> (string-length n) 0) (not (char=? (string-ref n 0) #\%))
+               (and (> (string-length n) 0)
+                    (not (or (char=? (string-ref n 0) #\%) (char=? (string-ref n 0) #\§)))
                     (>= (string-search n "::" 0) 0))))))))
 ;; Whether forms `xs` define a macro, hidden or not.
 (define own-macros? (->* (syns-a) bool)

@@ -566,10 +566,11 @@
 (define-datatype part (pt-use names names (listof (tupleof symbol symbol) acyclic) openeds)
   (pt-path bool) (pt-app))
 (define-type uses (listof (tupleof ixs part) acyclic))
-;; Whether `n` is a path, `a::b::c`: a program's, not a name of the expander's own (`%…`).
+;; Whether `n` is a path, `a::b::c`: a program's, not a name of the expander's own (`%…`, `§…`).
 (define path-named? (->* (string) bool)
   (lambda (n)
-    (and (> (string-length n) 0) (not (char=? (string-ref n 0) #\%))
+    (and (> (string-length n) 0)
+         (not (or (char=? (string-ref n 0) #\%) (char=? (string-ref n 0) #\§)))
          (>= (string-search n "::" 0) 0))))
 ;; The part found here, of uses `us` from here: in a list of one.
 (define part-here (->* (uses) (listof part acyclic))

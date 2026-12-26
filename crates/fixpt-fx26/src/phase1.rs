@@ -36,6 +36,10 @@ const E_CELL: usize = 9;
 /// The standard bindings' names, which a file's macro may name, given it
 /// (`standard-names!`, as a session's: `sessions26::E_NAMES`).
 const E_NAMES: usize = 10;
+/// Whether the steps are the front end's own text (`own-reading!`): the
+/// prelude is, so that its `rename` makes the front end's own alias, `§~:x`,
+/// which no transformer writes (`TODO.md` §366).
+const E_OWN: usize = 12;
 
 /// How `session-step` checks: the first, in the standard environment, only
 /// checked; and more, kept and compiled.
@@ -344,7 +348,10 @@ impl Phase1 {
         // The first step begins the checker in the standard environment, and
         // only checks; the prelude is the next, compiled.
         p.run(rt, "(define %phase1 unit #u)\n", FIRST).map_err(|e| format!("phase 1's start: {e}"))?;
-        p.run(rt, PRELUDE, MORE).map_err(|e| format!("phase 1's prelude: {e}"))?;
+        p.call_entry(rt, E_OWN, &[Value::TRUE]).map_err(|e| format!("phase 1's prelude: {e}"))?;
+        let prelude = p.run(rt, PRELUDE, MORE);
+        p.call_entry(rt, E_OWN, &[Value::FALSE]).map_err(|e| format!("phase 1's prelude: {e}"))?;
+        prelude.map_err(|e| format!("phase 1's prelude: {e}"))?;
         Ok(p)
     }
 

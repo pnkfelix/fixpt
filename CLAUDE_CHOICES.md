@@ -2376,3 +2376,27 @@ Decided without asking:
     The module-against-file meeting was not reproduced (it needs a key
     equal to a module's hashed tag); argued only. Found while reading and
     left for the next step: `%~K.N:x` aliases and `%syntax-N` step globals.
+
+311. **A procedural macro's alias made only by `rename`** (`TODO.md`
+    §366; the user chose this, "(a)", 2026-12-26; how it is done is mine).
+    Shown by running first: a transformer writing `'%~1570682455.1:tmp`
+    was taken for `bind-def`'s alias, captured by its `define`, which took
+    over the program's own global of that spelling (`(1 2000)` for
+    `(1000 2000)`, `procedural/alias-forged.fx`). Aliases are `§~K.N:x`
+    now, in both expanders. The prelude's `rename` makes `§~:x` with
+    `§string->symbol`, and the expander alone tags it, so no transformer
+    names another expansion's alias: a name it writes or makes with
+    `string->symbol` is its own. For the prelude to write `§`, phase 1's
+    session compiler has a field `own` (`own-reading!`, `phase1.rs`'s
+    `E_OWN`), set around the prelude alone, rather than a new primitive
+    that a program could name. A syntactic closure's mark `%sc` and the
+    environments `%env:use`, `%env:macro`, the same kind of name, moved to
+    `§` too. Shadow mode re-reads the elaborations the front end wrote,
+    which hold `syntax-rules`' aliases: now read as its own text
+    (`heap_syn::own_texts`, in `shadow::rust_check` and `shadow_judged`).
+    The gensym tests' `"%~"` prefix is an arbitrary prefix, left. The
+    FX-26 expander's three tests of whether a name is a program's path,
+    `a::b` (`path-sep`, `path-named?`, `parser-top.fx`'s), left out names
+    starting with `%` only, where the Rust one's (`path_named`) leaves out
+    `§` too: an alias `§~K.N:env2::m-frame` was taken for a path by FX-26's
+    alone (`a_bundle_over_a_bundle_gives_its_members_types`); now alike.

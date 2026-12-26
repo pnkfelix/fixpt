@@ -78,8 +78,14 @@ fn said_name(rest: &str) -> Option<(&str, &str)> {
 /// library (`Macros::kernel_library`, then `macros-library-prelude.fx`): in
 /// a checker of its own that has checked the library, once on this thread
 /// for each library, `body` checked in a scratch scope over it, so that
-/// none of it stays.
+/// none of it stays. Both are the front end's own text, which it wrote
+/// (`heap_syn::own_texts`): an alias, `§~K.N:x`, reads.
 pub(crate) fn rust_check(lib: &str, body: &str) -> Result<(), String> {
+    crate::heap_syn::own_texts(|| rust_check_own(lib, body))
+}
+
+/// [`rust_check`], reading the front end's own text.
+fn rust_check_own(lib: &str, body: &str) -> Result<(), String> {
     thread_local! {
         static CHECKED: std::cell::RefCell<Option<(String, Result<crate::check::Checker, String>)>> = const { std::cell::RefCell::new(None) };
     }

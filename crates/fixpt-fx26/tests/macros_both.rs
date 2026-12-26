@@ -14,7 +14,7 @@ fn both_expanders_agree_on_macro_programs() {
 }
 
 /// Procedural macros (`TODO.md` §228): both expanders run the transformers
-/// alike, and decide their aliases alike, spelled alike: `%~K.N:x`, of the
+/// alike, and decide their aliases alike, spelled alike: `§~K.N:x`, of the
 /// form and its count of expansions, not of the session's (whose count the
 /// two front ends, each in a session of its own here, did not share).
 #[test]

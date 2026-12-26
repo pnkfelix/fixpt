@@ -49,7 +49,7 @@
 ;;; ------------------------------------------------------------ aliases resolved
 
 ;; Hygiene, one mechanism (`binding-shapes.md`, step 3; `macros/hygiene.rs`): top-level form `x`,
-;; after expansion, each alias an expansion left free, `%~K.N:x`, made the name it stands for where
+;; after expansion, each alias an expansion left free, `§~K.N:x`, made the name it stands for where
 ;; its macro is defined (`def-env-of`): a top-level macro's the top level's, written so (`(with
 ;; #%toplevel x)`, `#%toplevel:x`); a file's macro's the file's value, `(with §shared:key x)`, else
 ;; the standard one, `(with #%fx x)`; a module file's own macro's the plain name, a binder at the
@@ -624,7 +624,7 @@
                 (symbol=? (extract g 2) (extract h 2)))
                ((= (extract g 1) 4) (symbol=? (extract g 5) (extract h 5)))
                (else #t)))))
-;; The tag of the expansion that first made alias `x`, its innermost `%~T:`'s `T`; else "".
+;; The tag of the expansion that first made alias `x`, its innermost `§~T:`'s `T`; else "".
 (define alias-first (->* (string) string)
   (lambda (x)
     (let ((k (alias-made x)))
@@ -639,11 +639,11 @@
     (cond ((null? hs) (def-env-top))
           ((string=? k (extract (car hs) 1)) (extract (car hs) 2))
           (else (def-env-of k (cdr hs))))))
-;; The tag of the expansion that made alias `x`, its outermost `%~T:`'s
+;; The tag of the expansion that made alias `x`, its outermost `§~T:`'s
 ;; `T`; else "".
 (define alias-made (->* (string) string)
   (lambda (x)
-    (let ((c (if (and (> (string-length x) 2) (string=? (substring x 0 2) "%~"))
+    (let ((c (if (and (> (string-length x) 2) (string=? (substring x 0 2) "§~"))
                  (digits-end x 2)
                  -1)))
       (if (and (> c 2) (< c (string-length x)) (char=? (string-ref x c) #\:))
@@ -743,12 +743,12 @@
           ((addr=? p (extract (car ws) 1)) (list (extract (car ws) 2)))
           (else (part-at p (cdr ws))))))
 ;; `x`'s name as where its alias's macro was defined, if it is an alias
-;; (`%~K.N:x`): every `%~K.N:` taken off; else "" (`macros-procedural.fx`'s).
+;; (`§~K.N:x`): every `§~K.N:` taken off; else "" (`macros-procedural.fx`'s).
 (define alias-base (->* (string) string)
   (lambda (n) (alias-base-from n #f)))
 (define alias-base-from (->* (string bool) string)
   (lambda (n any)
-    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "%~"))
+    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "§~"))
                  (digits-end n 2)
                  -1)))
       (if (and (> c 2) (< c (string-length n)) (char=? (string-ref n c) #\:))

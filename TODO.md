@@ -12548,12 +12548,12 @@ the front end's, and a program's name starting with it is held behind `¤`,
 so no program makes one; the front end's internal names moved to it), most
 serious first; the two checkers agree on each:
 
-- Found 2026-12-26, by reading, not run: a procedural macro's alias,
-  `%~K.N:x` (`macros/procedural.rs`'s `alias`, `tagged_name`;
-  `check-syntax.fx`, `macros-contracts.fx`), which a program can write;
-  and a REPL step's global that defines syntax, `%syntax-N`
-  (`sessions.rs`'s `syntax_form`), in the program's own namespace, found
-  again by `rfind` in the step's text.
+- Found 2026-12-26, by reading, not run: a REPL step's global that
+  defines syntax, `%syntax-N` (`sessions.rs`'s `syntax_form`), in the
+  program's own namespace, found again by `rfind` in the step's text,
+  padding a syntax step to look like a value definition (to be taken out,
+  the user's "do all that", 2026-12-26); and `%import-N`
+  (`sessions26.rs`'s `imported`), a module name the step makes.
 
 Not reproduced or out of reach (2026-12-25): `"!! check:"` against a
 user's `(error "check: …")`; the `"!! "` strip (the writer bars or quotes

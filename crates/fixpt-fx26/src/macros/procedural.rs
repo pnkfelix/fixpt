@@ -12,7 +12,7 @@
 //! the use's datum and gives one, made syntax at the use's place, with no
 //! text between (`heap_syn::syn_of_datum`, `copy_datum`).
 //!
-//! Hygiene is by aliases, one spelling for both systems: `%~K.N:x` is `x` as
+//! Hygiene is by aliases, one spelling for both systems: `§~K.N:x` is `x` as
 //! where the macro was defined, made by the `N`th expansion of the form of
 //! key `K` (`Macros::expansion_begun`). An alias the expansion
 //! binds is a name of its own, which nothing the use wrote can capture; one
@@ -87,10 +87,10 @@ pub(crate) struct Procedural {
 
 /// The syntactic environments a syntactic-closure transformer is given and
 /// closes in: the use's, and the macro's.
-pub(crate) const USE_ENV: &str = "%env:use";
-pub(crate) const MACRO_ENV: &str = "%env:macro";
-/// A syntactic closure as a datum: `(%sc env (free …) form)`.
-const CLOSURE: &str = "%sc";
+pub(crate) const USE_ENV: &str = "§env:use";
+pub(crate) const MACRO_ENV: &str = "§env:macro";
+/// A syntactic closure as a datum: `(§sc env (free …) form)`.
+const CLOSURE: &str = "§sc";
 
 thread_local! {
     /// The transformers' session: a session of its own, made at the first
@@ -291,8 +291,8 @@ pub(crate) fn helpers(code: &str) -> String {
 
 
 /// What an explicit-renaming transformer gave, `s`, each name its `rename`
-/// made (`%~:x`, the prelude's `%er-rename`) an alias of the expansion of
-/// tag `tag`, `%~K.N:x` (`tagged_name`): the transformer is given nothing
+/// made (`§~:x`, the prelude's `%er-rename`) an alias of the expansion of
+/// tag `tag`, `§~K.N:x` (`tagged_name`): the transformer is given nothing
 /// of the expansion that calls it, so what it gives is the same whatever
 /// expansion calls it, and the expander, which knows the expansion, makes
 /// its aliases; as a syntactic closure's are made where it is opened
@@ -314,18 +314,18 @@ pub(crate) fn tagged(s: &Syn, tag: &str, interner: &mut Interner) -> Syn {
     }
 }
 
-/// Name `x`, each `%~:` at its start (before its name, among the tags of
-/// the aliases it is of) `%~TAG:`; none if it has none.
+/// Name `x`, each `§~:` at its start (before its name, among the tags of
+/// the aliases it is of) `§~TAG:`; none if it has none.
 pub(crate) fn tagged_name(x: &str, tag: &str) -> Option<String> {
     let (mut s, mut out, mut any) = (x, String::new(), false);
-    while let Some(rest) = s.strip_prefix("%~") {
+    while let Some(rest) = s.strip_prefix("§~") {
         let Some(c) = rest.find(':') else { break };
         let t = &rest[..c];
         if !t.bytes().all(tag_byte) {
             break;
         }
         any |= t.is_empty();
-        out.push_str("%~");
+        out.push_str("§~");
         out.push_str(if t.is_empty() { tag } else { t });
         out.push(':');
         s = &rest[c + 1..];
@@ -334,11 +334,11 @@ pub(crate) fn tagged_name(x: &str, tag: &str) -> Option<String> {
 }
 
 /// `x`'s name as where its alias's macro was defined, if `x` is an alias:
-/// every `%~K.N:` taken off.
+/// every `§~K.N:` taken off.
 pub fn alias_base(x: &str) -> Option<&str> {
     let mut s = x;
     let mut any = false;
-    while let Some(rest) = s.strip_prefix("%~") {
+    while let Some(rest) = s.strip_prefix("§~") {
         let Some(c) = rest.find(':') else { break };
         if c == 0 || !rest[..c].bytes().all(tag_byte) {
             break;
@@ -356,11 +356,11 @@ fn tag_byte(b: u8) -> bool {
 }
 
 /// The tag of the expansion that first made alias `x`, its innermost
-/// `%~T:`'s `T`: the one whose macro wrote the name.
+/// `§~T:`'s `T`: the one whose macro wrote the name.
 pub(crate) fn alias_first(x: &str) -> Option<&str> {
     let mut s = x;
     let mut last = None;
-    while let Some(rest) = s.strip_prefix("%~") {
+    while let Some(rest) = s.strip_prefix("§~") {
         let Some(c) = rest.find(':') else { break };
         if c == 0 || !rest[..c].bytes().all(tag_byte) {
             break;
@@ -371,17 +371,17 @@ pub(crate) fn alias_first(x: &str) -> Option<&str> {
     last
 }
 
-/// The tag of the expansion that made alias `x`, its outermost `%~T:`'s
+/// The tag of the expansion that made alias `x`, its outermost `§~T:`'s
 /// `T`.
 pub(crate) fn alias_made(x: &str) -> Option<&str> {
-    let rest = x.strip_prefix("%~")?;
+    let rest = x.strip_prefix("§~")?;
     let t = &rest[..rest.find(':')?];
     (!t.is_empty() && t.bytes().all(tag_byte)).then_some(t)
 }
 
 /// `x`'s alias, made by the expansion of tag `tag`.
 pub(crate) fn alias(x: &str, tag: &str) -> String {
-    format!("%~{tag}:{x}")
+    format!("§~{tag}:{x}")
 }
 
 /// What a syntactic-closure transformer gave, `s`, its closures opened: in
@@ -401,7 +401,7 @@ pub(crate) fn closed(s: &Syn, macro_env: bool, tag: &str, interner: &mut Interne
             }
             if head.as_deref() == Some(CLOSURE) {
                 let [_, env, free, form] = &items[..] else {
-                    return Err(FxError::at(s.at(), "a syntactic closure is `(%sc env (free …) form)`"));
+                    return Err(FxError::at(s.at(), "a syntactic closure is `(§sc env (free …) form)`"));
                 };
                 let inner = match env.sym().map(|e| interner.name(e)) {
                     Some(USE_ENV) => false,
@@ -497,29 +497,29 @@ fn unaliased(s: &Syn, interner: &mut Interner) -> Syn {
 mod tests {
     use super::{alias_base, alias_made, tagged_name};
 
-    /// What `rename` made, `%~:x`, an alias of the expansion after the call:
+    /// What `rename` made, `§~:x`, an alias of the expansion after the call:
     /// each empty tag among a name's aliases', none else.
     #[test]
     fn a_renamed_name_is_tagged_after_the_call() {
-        assert_eq!(tagged_name("%~:x", "5.1").as_deref(), Some("%~5.1:x"));
-        assert_eq!(tagged_name("%~:%~3.2:x", "5.1").as_deref(), Some("%~5.1:%~3.2:x"));
-        assert_eq!(tagged_name("%~:%~:x", "5.1").as_deref(), Some("%~5.1:%~5.1:x"));
-        assert_eq!(tagged_name("%~3.2:x", "5.1"), None);
+        assert_eq!(tagged_name("§~:x", "5.1").as_deref(), Some("§~5.1:x"));
+        assert_eq!(tagged_name("§~:§~3.2:x", "5.1").as_deref(), Some("§~5.1:§~3.2:x"));
+        assert_eq!(tagged_name("§~:§~:x", "5.1").as_deref(), Some("§~5.1:§~5.1:x"));
+        assert_eq!(tagged_name("§~3.2:x", "5.1"), None);
         assert_eq!(tagged_name("x", "5.1"), None);
-        assert_eq!(tagged_name("%~ab:x", "5.1"), None);
-        assert_eq!(tagged_name("%~x", "5.1"), None);
+        assert_eq!(tagged_name("§~ab:x", "5.1"), None);
+        assert_eq!(tagged_name("§~x", "5.1"), None);
     }
 
     #[test]
     fn an_alias_is_its_base_name_marked() {
-        assert_eq!(alias_base("%~3:let"), Some("let"));
-        assert_eq!(alias_base("%~7:%~3:x"), Some("x"));
+        assert_eq!(alias_base("§~3:let"), Some("let"));
+        assert_eq!(alias_base("§~7:§~3:x"), Some("x"));
         assert_eq!(alias_base("let"), None);
         assert_eq!(alias_base("%x:3"), None);
-        assert_eq!(alias_base("%~:x"), None);
-        assert_eq!(alias_made("%~7:%~3:x"), Some("7"));
-        assert_eq!(alias_base("%~m12-1.4:%~5.2:x"), Some("x"));
-        assert_eq!(alias_made("%~m12-1.4:%~5.2:x"), Some("m12-1.4"));
+        assert_eq!(alias_base("§~:x"), None);
+        assert_eq!(alias_made("§~7:§~3:x"), Some("7"));
+        assert_eq!(alias_base("§~m12-1.4:§~5.2:x"), Some("x"));
+        assert_eq!(alias_made("§~m12-1.4:§~5.2:x"), Some("m12-1.4"));
         assert_eq!(alias_made("x"), None);
     }
 }

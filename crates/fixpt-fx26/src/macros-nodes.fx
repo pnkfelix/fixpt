@@ -51,7 +51,7 @@
 
 ;; What becomes of one of a template's parts where it is transcribed
 ;; (`macros.rs`'s `Action`): a name made fresh, one for the binder at a
-;; path and each reference to it; a free name its alias, `%~K.N:n`, which
+;; path and each reference to it; a free name its alias, `§~K.N:n`, which
 ;; the resolution after expansion makes the name where the macro is defined
 ;; (`macros-shapes.fx`'s `aliases-resolved`); a file's macro's description read whole through
 ;; the file's module or the standard environment, by `select`, or an instance's, its

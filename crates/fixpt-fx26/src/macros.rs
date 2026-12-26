@@ -556,7 +556,7 @@ struct Clause {
 
 /// What becomes of one of a template's parts: a name made fresh, one name
 /// for the binder found at a path and for each reference to it; a name
-/// free in the template, its alias, `%~K.N:name`, which the resolution after
+/// free in the template, its alias, `§~K.N:name`, which the resolution after
 /// expansion makes the name where the macro is defined, nothing at the use
 /// capturing it (`hygiene`): a top-level macro's the top level's, `(with
 /// #%toplevel name)` or, a description's, `#%toplevel:name`
@@ -575,7 +575,7 @@ struct Clause {
 enum Action {
     /// The binder's path, and how many ellipses it is under.
     Rename(Path, usize),
-    /// A name free in the template: its alias, `%~K.N:name`, which the
+    /// A name free in the template: its alias, `§~K.N:name`, which the
     /// resolution after expansion makes the name where the macro is
     /// defined (`hygiene`).
     Alias,
@@ -853,7 +853,7 @@ pub(crate) struct Withs {
     pub(crate) def_envs: HashMap<String, hygiene::DefEnv>,
     /// Each expansion's tag, by its number (`Macros::expansion_begun`):
     /// `K.N`, the form's key and how many expansions of it so far, `N`, so
-    /// that its aliases, `%~K.N:x`, are of the form and the macros it uses
+    /// that its aliases, `§~K.N:x`, are of the form and the macros it uses
     /// alone, not of how many expansions the forms before it made.
     pub(crate) tags: HashMap<u32, String>,
     pub(crate) expanded: u32,
@@ -4923,14 +4923,14 @@ impl Macros {
         if alpha_same(&a, &b) {
             return Ok(out);
         }
-        // Which way it is not: a fresh name, or its alias (`%~K.N:x′`, a name
+        // Which way it is not: a fresh name, or its alias (`§~K.N:x′`, a name
         // the transformer wrote where its macro is defined), free in the
         // second, placed outside its binder's scope; else the transformer
         // read a name.
         let escaped = b.iter().find_map(|n| match n {
             AlphaNode::Free(x, _) => fresh.get(x).copied().or_else(|| {
                 let name = interner.name(*x);
-                let base = name.strip_prefix(&format!("%~{}:", self.tag_of(made)))?;
+                let base = name.strip_prefix(&format!("§~{}:", self.tag_of(made)))?;
                 fresh.iter().find(|(f, _)| interner.name(**f) == base).map(|(_, o)| *o)
             }),
             _ => None,
@@ -5060,7 +5060,7 @@ impl Macros {
     /// `operands` in expansion `made`, held to contract `sig`: definitions,
     /// aligned as a program's are, that define of the use's names exactly
     /// those the contract says its uses define; any other name they define
-    /// their own, an alias of the expansion (`%~K.N:x`), which nothing outside
+    /// their own, an alias of the expansion (`§~K.N:x`), which nothing outside
     /// it names.
     fn defined_held(&self, sig: &Rc<STy>, operands: &Syn, out: &Syn, made: u32, interner: &mut Interner) -> R<()> {
         let none = HashMap::default();
@@ -5110,7 +5110,7 @@ impl Macros {
                 }
             }
         }
-        let own = format!("%~{}:", self.tag_of(made));
+        let own = format!("§~{}:", self.tag_of(made));
         if let Some((n, _)) = defines.iter().find(|d| !said.contains(d) && !interner.name(d.0).starts_with(&own)) {
             return Err(FxError::at(out.at(), format!("its expansion defines `{}`, which its contract does not say a use defines, nor is it its own (an alias, as `rename` makes one)", interner.name(*n))));
         }

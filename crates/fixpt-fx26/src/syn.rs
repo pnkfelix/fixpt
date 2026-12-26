@@ -599,7 +599,8 @@ fn shadow_judged(scheme: &mut Front, standard: Handle, accepted: Vec<String>) {
             let l = strings_of(scheme, "elaborator-said", "library");
             format!("{}{}", l.first().cloned().unwrap_or_default(), crate::MACROS_LIBRARY_PRELUDE)
         });
-        match checked_by_fx26(scheme, standard, FileId(0), &format!("{lib}{body}")) {
+        // The front end wrote it: its own text, its aliases `§~K.N:x`.
+        match crate::heap_syn::own_texts(|| checked_by_fx26(scheme, standard, FileId(0), &format!("{lib}{body}"))) {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(e)) | Err(e) => Err(e.message.to_string()),
         }

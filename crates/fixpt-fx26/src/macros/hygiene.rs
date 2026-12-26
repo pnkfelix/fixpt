@@ -1,6 +1,6 @@
 //! Hygiene, one mechanism (`docs/research/binding-shapes.md`, step 3):
 //! after a form is expanded, each name an expansion introduced and left
-//! free, an alias `%~K.N:x` (`procedural::alias_base`), made the name it
+//! free, an alias `§~K.N:x` (`procedural::alias_base`), made the name it
 //! stands for where its macro is defined (`DefEnv`), by the program's walk:
 //! a top-level macro's, the top level's `x`, written so (`(with #%toplevel
 //! x)`, `#%toplevel:x`); a file's macro's, the file's value `(with

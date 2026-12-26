@@ -4978,3 +4978,13 @@ The FX-26 expander reads a key back out of a name by parsing it
 program's type `%fasl-dep:0` or `|§fasl-dep:0|` is its own
 (`a_fasls_routes_are_apart_from_a_programs_type_names`). CLAUDE_CHOICES.md
 310.
+
+## 2026-12-26: a procedural macro's alias made only by `rename` (§366)
+
+A procedural macro's alias is `§~K.N:x` (the user's "(a)", 2026-12-26):
+the prelude's `rename`, read as the front end's own text, makes `§~:x`,
+and only the expander tags it, so a transformer's `'%~3.2:x` or
+`(string->symbol "§~3.2:x")` is its own name. Before, a written
+`%~K.N:x` was taken for that expansion's alias and captured
+(`procedural/alias-forged.fx`, `(1 2000)` for `(1000 2000)`). `%sc`,
+`%env:use` and `%env:macro` moved to `§` too. CLAUDE_CHOICES.md 311.

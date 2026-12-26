@@ -90,7 +90,7 @@
            (string-append (get form-key) "." (int->string (get captors-made))))))
 
 ;; Expansion `made` begun: its tag, `K.N`, counted apart from the names'
-;; (`macros.rs`'s `expansion_begun`), so that its aliases, `%~K.N:x`, are of
+;; (`macros.rs`'s `expansion_begun`), so that its aliases, `§~K.N:x`, are of
 ;; the form and the macros it uses alone.
 (define expansion-begun! (->* (int) string)
   (lambda (made)
@@ -111,8 +111,8 @@
   (lambda (c) (or (char-numeric? c) (char=? c #\.) (char=? c #\-) (char=? c #\m))))
 
 ;; What an explicit-renaming transformer gave, `s`, each name its `rename`
-;; made (`%~:x`, the prelude's `%er-rename`) an alias of expansion `made`,
-;; `%~K.N:x`: the transformer is given nothing of the expansion that calls
+;; made (`§~:x`, the prelude's `%er-rename`) an alias of expansion `made`,
+;; `§~K.N:x`: the transformer is given nothing of the expansion that calls
 ;; it, so what it gives is the same whatever expansion calls it, and the
 ;; expander makes its aliases, as a syntactic closure's are made where it is
 ;; opened. A quoted datum's too; a vector's left as it is. As
@@ -133,16 +133,16 @@
       (vec (items d a b x) s))))
 (define tagged-each (->* (syns-a int) syns-a)
   (lambda (xs made) (if (null? xs) nil (cons (tagged (car xs) made) (tagged-each (cdr xs) made)))))
-;; Name `n` from `i`, each `%~:` at its start `%~TAG:`, after `out`; "" if it
+;; Name `n` from `i`, each `§~:` at its start `§~TAG:`, after `out`; "" if it
 ;; has none (`any`). As `procedural::tagged_name`.
 (define tagged-name (->* (string int string string bool) string)
   (lambda (n i tag out any)
-    (let ((c (if (and (<= (+ i 2) (string-length n)) (string=? (substring n i (+ i 2)) "%~"))
+    (let ((c (if (and (<= (+ i 2) (string-length n)) (string=? (substring n i (+ i 2)) "§~"))
                  (tag-end n (+ i 2))
                  -1)))
       (if (and (>= c 0) (< c (string-length n)) (char=? (string-ref n c) #\:))
           (let* ((t (substring n (+ i 2) c))
-                 (seg (string-append "%~" (string-append (if (string=? t "") tag t) ":"))))
+                 (seg (string-append "§~" (string-append (if (string=? t "") tag t) ":"))))
             (tagged-name n (+ c 1) tag (string-append out seg) (or any (string=? t ""))))
           (if any (string-append out (substring n i (string-length n))) "")))))
 (define tag-end (->* (string int) int)
@@ -220,10 +220,13 @@
            (w (lst items (syn-datums items) a b 0)))
       (if (< k 0) w (module-named-from m w (+ k 2) a b)))))
 ;; Where a path's first `::` is in `m`, -1 if it is no path (a name of the
-;; expander's own, `%…`, is none).
+;; expander's own, `%…` or `§…`, is none; `macros.rs`'s `path_named`).
 (define path-sep (->* (string) int)
   (lambda (m)
-    (if (and (> (string-length m) 0) (char=? (string-ref m 0) #\%)) -1 (string-search m "::" 0))))
+    (if (and (> (string-length m) 0)
+             (or (char=? (string-ref m 0) #\%) (char=? (string-ref m 0) #\§)))
+        -1
+        (string-search m "::" 0))))
 ;; The name a binder at a use would capture module `m` by (`module-named`):
 ;; a path's first (`macros.rs`'s `path_root`).
 (define module-root (->* (symbol) symbol)

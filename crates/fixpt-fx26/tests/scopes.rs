@@ -278,7 +278,7 @@ fn a_file_is_shaped() {
 
 /// Form text `t` read and written again by the Rust reader, its strings
 /// emptied: two writers' spellings of one form alike (the FX-26 one escapes
-/// nothing in a string). Aliases, `%~K.N:x`, are spelled alike by both
+/// nothing in a string). Aliases, `§~K.N:x`, are spelled alike by both
 /// expanders, of the form and its expansions, so are left as they are.
 fn normal(t: &str) -> String {
     let mut interner = fixpt_read::Interner::default();

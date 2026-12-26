@@ -29,8 +29,9 @@
                ;; And a name's global, in a list, if it has one: what a phase-1
                ;; namespace's definition made (`phase1.rs`); and the names a file's macro may name.
                (cell (extract fe compile-global-cell)) (names (extract fe standard-names!))
-               ;; And how far the program's front end has numbered trees, which its go past.
-               (walk (extract fe session-walk!))))))
+               ;; And how far the program's front end has numbered trees, which its go past;
+               ;; and whether its steps are the front end's own text (phase 1's prelude).
+               (walk (extract fe session-walk!)) (own (extract fe own-reading!))))))
 ;; A session's front end on the evaluator, given by number, which it runs
 ;; the steps of as that front end checked them (`eval-sessions.fx`); and
 ;; told, before each step, how far this one has numbered trees.

@@ -402,12 +402,12 @@
 ;;; ------------------------------------------------------------ aliases
 
 ;; `x`'s name as where its alias's macro was defined, if it is an alias
-;; (`%~T:x`, `T` its expansion's tag): every `%~T:` taken off; else "".
+;; (`§~T:x`, `T` its expansion's tag): every `§~T:` taken off; else "".
 (define alias-base (->* (string) string)
   (lambda (n) (alias-base-from n #f)))
 (define alias-base-from (->* (string bool) string)
   (lambda (n any)
-    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "%~"))
+    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "§~"))
                  (digits-end n 2)
                  -1)))
       (if (and (> c 2) (< c (string-length n)) (char=? (string-ref n c) #\:))
@@ -418,7 +418,7 @@
     (if (and (< i (string-length s)) (tag-char? (string-ref s i))) (digits-end s (+ i 1)) i)))
 ;; `n`'s alias, of expansion `made`, by its tag.
 (define alias (->* (string int) string)
-  (lambda (n made) (string-append "%~" (tag-of made) ":" n)))
+  (lambda (n made) (string-append "§~" (tag-of made) ":" n)))
 
 ;; What a syntactic-closure transformer gave, `s`, its closures opened: in
 ;; the macro's environment (`macro-env`), each name an alias of expansion
@@ -435,7 +435,7 @@
       (lst (items d a b x)
         (let ((head (head-of items)))
           (cond ((string=? head "quote") s)
-                ((string=? head "%sc") (opened-closure fail s items macro-env made))
+                ((string=? head "§sc") (opened-closure fail s items macro-env made))
                 (else (let ((xs (closed-each fail items macro-env made)))
                         (lst xs (syn-datums xs) a b x))))))
       (dotted (items tail d a b x)
@@ -449,22 +449,22 @@
 (define head-of (->* (syns-a) string)
   (lambda (items)
     (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) "")))
-;; A closure, `(%sc env (free …) form)`, placed where names are in
+;; A closure, `(§sc env (free …) form)`, placed where names are in
 ;; `outer`'s environment.
 (define opened-closure (->* (fails syn syns-a bool int) syn)
   (lambda (fail s items outer made)
     (if (not (= (len items) 4))
-        (begin (fail (string-append "a syntactic closure is `(%sc env (free …) form)`")
+        (begin (fail (string-append "a syntactic closure is `(§sc env (free …) form)`")
                      (syn-start s) (syn-end s))
                s)
         (let* ((env (car (cdr items))) (free (car (cdr (cdr items))))
                (form (car (cdr (cdr (cdr items)))))
                (e (if (syn-symbol? env) (syn-name env) "")))
-          (cond ((not (or (string=? e "%env:use") (string=? e "%env:macro")))
+          (cond ((not (or (string=? e "§env:use") (string=? e "§env:macro")))
                  (begin (fail "a syntactic closure's environment is one a transformer was given"
                               (syn-start env) (syn-end env))
                         s))
-                (else (opened fail form (string=? e "%env:macro") outer (free-names free)
+                (else (opened fail form (string=? e "§env:macro") outer (free-names free)
                               made)))))))
 (define free-names (->* (syn) (listof symbol acyclic))
   (lambda (s)
@@ -488,7 +488,7 @@
             (closed fail s inner made)))
       (lst (items d a b x)
         (let ((head (head-of items)))
-          (if (or (string=? head "quote") (string=? head "%sc"))
+          (if (or (string=? head "quote") (string=? head "§sc"))
               (closed fail s inner made)
               (let ((xs (opened-each fail items inner outer free made)))
                 (lst xs (syn-datums xs) a b x)))))
