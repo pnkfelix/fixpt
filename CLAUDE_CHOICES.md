@@ -2439,3 +2439,13 @@ Decided without asking:
     gains `map_shared_from` beside `map_from`, read-only, which
     `Heap::map_bytes` alone uses; an image's splice and the code's view
     stay private, as they are written or must agree with the heap's view.
+
+315. **`fixpt_lldb.py` calls the runtime's functions by their symbols'
+    addresses** (the user's "Fix fixpt_lldb.py first", 2026-12-26). By
+    name, in a debug build, lldb's expression lookup found
+    `fixpt_debug_show` twice in the debugging information and refused it
+    as ambiguous, so `fx-frame` showed no values
+    (`lldb_shows_the_frames_values` failed in the debug suite alone).
+    Chosen: `target.FindSymbols(name)`, its one load address cast to the
+    function's type, for `fixpt_debug_show` and `fixpt_place_at` both; a
+    name with no address, or more than one, is said rather than guessed.
