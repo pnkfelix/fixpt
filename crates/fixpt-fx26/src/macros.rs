@@ -563,11 +563,11 @@ struct Clause {
 /// (`typed-macros.md`, item 5).
 ///
 /// A file's macro (`import-with-syntax`) means what it meant in its file: a
-/// free name the file's own, `(with %shared:key name)`, the one value every
+/// free name the file's own, `(with §shared:key name)`, the one value every
 /// load of the file is, which nothing shadows; else the standard one, `(with
 /// #%fx name)` (a file sees the standard environment alone), both by its
 /// alias; a type, read
-/// through the file's module, `(select %shared:key type)`, or the standard
+/// through the file's module, `(select §shared:key type)`, or the standard
 /// environment, `(select #%fx type)`; a use of another of the file's
 /// macros, that macro, by the name the importer has it by
 /// (`typed-macros.md`, "Decided: macros come with a file").
@@ -596,7 +596,7 @@ enum Action {
 }
 
 /// What a file's macros are defined in (`Macros::define_file`): the
-/// hidden global every load of the file is, `%shared:key`, or the instance
+/// hidden global every load of the file is, `§shared:key`, or the instance
 /// of it, if `instance` (`binding-shapes.md`, step 4 (c)); the values and
 /// types its module shows; each of its macros' names, and the name the
 /// importer has it by, which no program writes; and which names are
@@ -650,7 +650,7 @@ pub enum FileEntry {
 }
 
 /// A file's macros, as `import-with-syntax` reads them (`FileEntry`): the
-/// hidden global every load of the file is, `%shared:key`, the values
+/// hidden global every load of the file is, `§shared:key`, the values
 /// and types its module shows, the key the importer names its macros by
 /// (`%syntax:key:name`), the keys of the forms its uses expand as at an
 /// import (`m{F}mm`, apart from its own expansion's, `m{F}m`), and its

@@ -51,7 +51,7 @@ fn a_load_type_named_by_two_files_basename_is_refused_alike() {
     assert!(out.contains("`abstracts.fx..t` is a type of loads of more than one file of that name") && out.contains("both checkers agree"), "{out}");
 }
 
-/// A load of a file of a name shorter than `%shared:` in a directory, and
+/// A load of a file of a name shorter than `§shared:` in a directory, and
 /// then a type name with `..`: the FX-26 checker took the file's shown name
 /// apart past its end (`TODO.md` §366), and its front end failed.
 #[test]

@@ -795,7 +795,7 @@
           (else
            (k-fail (k-cat5 (k-cat3 "this call, taken apart by "
                                    (if (< (extract s 4) 0)
-                                       (k-cat3 "`" (symbol->string (extract s 1)) "`'s")
+                                       (k-cat3 "`" (§symbol->string (extract s 1)) "`'s")
                                        (k-cat3 "argument " (int->string (+ (extract s 4) 1)) "'s"))
                                    " members, would be compiled differently with a ")
                            (k-show-ty (car (extract s 3))) " and with a "

@@ -280,7 +280,7 @@ fn a_region_made_up_is_one_from_source_or_a_fasl() {
     let main = "(define x (load-module \"other.fx\"))\n(define u (load-module \"user.fx\"))\n(define d (load-module \"dep.fx\"))\n(+ (with u (peek)) (with d (get (extract (g) #:c))))\n";
     std::fs::write(dir.join("main.fx"), main).expect("written");
     let (_, out, err) = fixpt(&dir, &["eval", "main.fx"], &[("FIXPT_NO_FASL", "1")]);
-    assert!(shows(&out, "10", "int ! (maxeff (read @r.%shared:dep.fx.2) (alloc @r.%shared:dep.fx.2) (read (globals d u)))"), "{out}{err}");
+    assert!(shows(&out, "10", "int ! (maxeff (read @r.§shared:dep.fx.2) (alloc @r.§shared:dep.fx.2) (read (globals d u)))"), "{out}{err}");
     for f in ["other.fx", "dep.fx", "user.fx"] {
         let (ok, fout, ferr) = fixpt(&dir, &["compile-file", f], &[]);
         assert!(ok, "{fout}{ferr}");
@@ -369,7 +369,7 @@ fn a_fasls_utf8_text_is_as_written() {
 /// is as written read from the `.fasl` (`TODO.md` §366): routes are resolved
 /// in the `.fasl`'s type alone, which the members kept to be inlined never
 /// need. Before, every `%fasl-dep:0` of the text was replaced, the string's
-/// too, so the inlined call gave `x %shared:lib.fx y` and the others `x
+/// too, so the inlined call gave `x §shared:lib.fx y` and the others `x
 /// %fasl-dep:0 y`.
 #[test]
 fn a_fasls_inlined_string_naming_a_route_is_as_written() {
@@ -505,7 +505,7 @@ fn a_load_of_a_load_is_named_by_its_route() {
     assert!(ok, "{out}{err}");
     let alone = header();
     assert!(alone.iter().any(|l| l.starts_with("type ") && l.contains("%fasl-dep:0.0")), "{alone:?}");
-    assert!(!alone.iter().any(|l| l.contains("%shared:")), "{alone:?}");
+    assert!(!alone.iter().any(|l| l.contains("§shared:")), "{alone:?}");
     for f in ["layer3.fasl"] {
         std::fs::remove_file(dir.join(f)).expect("removed");
     }
@@ -711,7 +711,7 @@ fn a_clients_fasl_links_what_it_includes() {
     let (ok, out, err) = fixpt(&dir, &["compile-file", "counter.fx", "client.fx"], &[]);
     assert!(ok, "{out}{err}");
     let client = std::fs::read(dir.join("client.fasl")).expect("compiled");
-    let copied = String::from_utf8_lossy(&client).matches("define %shared:counter.fx/").count();
+    let copied = String::from_utf8_lossy(&client).matches("define §shared:counter.fx/").count();
     assert_eq!(copied, 0, "the client's `.fasl` copies the load's procedures");
     let (ok, out, err) = fixpt(&dir, &["eval", "--raw", "drive.fx"], &[("FIXPT_FASL_SAY", "1")]);
     assert!(ok && out.trim() == "23", "{out}{err}");

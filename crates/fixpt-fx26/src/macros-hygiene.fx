@@ -51,7 +51,7 @@
 ;; Hygiene, one mechanism (`binding-shapes.md`, step 3; `macros/hygiene.rs`): top-level form `x`,
 ;; after expansion, each alias an expansion left free, `%~K.N:x`, made the name it stands for where
 ;; its macro is defined (`def-env-of`): a top-level macro's the top level's, written so (`(with
-;; #%toplevel x)`, `#%toplevel:x`); a file's macro's the file's value, `(with %shared:key x)`, else
+;; #%toplevel x)`, `#%toplevel:x`); a file's macro's the file's value, `(with §shared:key x)`, else
 ;; the standard one, `(with #%fx x)`; a module file's own macro's the plain name, a binder at the
 ;; use that would capture it renamed, `§x~N`, and each reference to that binder; an alias the
 ;; expansion bound, here or at the top level before, a name of its own. Itself if it has no alias.

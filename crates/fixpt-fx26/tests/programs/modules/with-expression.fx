@@ -1,6 +1,6 @@
 ;; => (3 3 3 116 7)
 ;; `with` of a module an expression makes, not a name or a path (the user's, 2026-12-11): read as
-;; a `let` of a name no program writes, `%opened:place`, around the `with` of it; its abstract
+;; a `let` of a name no program writes, `§opened:place`, around the `with` of it; its abstract
 ;; types its own, as a `let`'s binding's. A macro of the module reaches what it shows, and through
 ;; its frame what it hides, by that name; a `let` at the use does not capture it.
 (define mk (lambda ((a int))

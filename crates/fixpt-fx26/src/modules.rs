@@ -1143,13 +1143,13 @@ impl Checker {
         // the names its module has (`TODO.md` §69); a load's hidden global
         // names them for its file, `x.fx..t`, which every binding of a load
         // of it shares (`strengthened`); a path's, by the path; an
-        // expression's a `with` opens, `%opened:place`, as `opened:place`,
+        // expression's a `with` opens, `§opened:place`, as `opened:place`,
         // a binding as a `let`'s, its types named and kept in its scope.
         let n = self.interner.name(name);
-        let n = match (n.strip_prefix("%shared:"), n.strip_prefix("%with:")) {
+        let n = match (n.strip_prefix("§shared:"), n.strip_prefix("§with:")) {
             (Some(key), _) => key.rsplit('/').next().unwrap_or(key).trim_start_matches("input:").to_string(),
             (_, Some(path)) => path.to_string(),
-            _ => n.strip_prefix("%opened:").map_or_else(|| n.to_string(), |p| format!("opened:{p}")),
+            _ => n.strip_prefix("§opened:").map_or_else(|| n.to_string(), |p| format!("opened:{p}")),
         };
         let holds = self.holds_abstract(&vals);
         // A dependent module type's members naming earlier ones' types
@@ -1254,7 +1254,7 @@ impl Checker {
 
     /// What a binding of `e` keeps, if `e` is a path to a module, a
     /// variable bound to one or `(with p x)` of a path `p` (as the parser
-    /// makes one, `(let ((%with:p p)) (with %with:p x))` for a longer):
+    /// makes one, `(let ((§with:p p)) (with §with:p x))` for a longer):
     /// its type with its abstract types the ones the path's base was bound
     /// with (`m..t`, `m.x..t`), transparent, so that the binding names the
     /// same types the path does. None for anything else, which a binding
@@ -1367,7 +1367,7 @@ impl Checker {
     }
 
     /// The module type `select`'s `m` names: a variable's as it is bound,
-    /// or a path's (`%path:(with p x)`, `WithTables::paths`), its abstract
+    /// or a path's (`§path:(with p x)`, `WithTables::paths`), its abstract
     /// types its base's (`module_path_type`), found from the base as bound
     /// here.
     pub(crate) fn module_at(&mut self, m: Sym) -> Option<TyId> {

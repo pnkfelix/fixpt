@@ -293,7 +293,7 @@ impl Checker {
             return read(self).map(|t| (t, Vec::new()));
         }
         let depth = self.dscope.len();
-        let mark = self.interner.intern("%with");
+        let mark = self.interner.intern("§with");
         let frame = relied.map(|r| {
             self.arena.withs.frames.push((r, Vec::new()));
             self.arena.withs.frames.len() - 1
@@ -956,7 +956,7 @@ impl Checker {
         let globals: Vec<Sym> = self.shared_globals.iter().copied().collect();
         let mut found = None;
         for g in globals {
-            let key = self.name(g).strip_prefix("%shared:").unwrap_or_default();
+            let key = self.name(g).strip_prefix("§shared:").unwrap_or_default();
             let shown = key.rsplit_once('/').map_or(key.strip_prefix("input:").unwrap_or(key), |(_, f)| f);
             if shown != file {
                 continue;
@@ -1477,7 +1477,7 @@ impl Checker {
         };
         // A file of module parameters is loaded as a `load-input`
         // file is (`modules_made`), its global's key so.
-        let input = input || self.name(name).starts_with("%shared:input:");
+        let input = input || self.name(name).starts_with("§shared:input:");
         let made = if input { self.module_val(made, "input").expect("a `load-input` file's module gives `input`") } else { made };
         self.type_made(made, &items[2..], s.span(), &path)
     }
@@ -2955,7 +2955,7 @@ impl Checker {
     }
 
     /// `(with …)`, of `parse_exp`. Its module a variable, or a path to a
-    /// module, `(with m x)`: a `let` of it, its binder `%with:(with m x)`,
+    /// module, `(with m x)`: a `let` of it, its binder `§with:(with m x)`,
     /// around the `with` of that, the binding keeping the path's types
     /// (`Checker::module_path_type`).
     fn parse_with_form(&mut self, span: fixpt_read::Span, at: crate::heap_syn::At, items: &[Syn]) -> R<ExpId> {
@@ -2976,17 +2976,17 @@ impl Checker {
             return self.parse_exp_syn(&member);
         }
         // A module a path names, or an expression: bound by a `let`
-        // around the `with`, to `%with:path`, or to `%opened:place`, which
+        // around the `with`, to `§with:path`, or to `§opened:place`, which
         // `#%opened` names in its body, as a macro's template reaches the
         // module (`hygiene::Made::Opened`).
         let path = match m.sym() {
             Some(_) => None,
             None => match self.module_named(m)? {
-                Some(p) => Some(self.interner.intern(&format!("%with:{}", self.path_shown(p)))),
-                None => Some(self.interner.intern(&format!("%opened:{}.{}", m.at().start, m.at().end))),
+                Some(p) => Some(self.interner.intern(&format!("§with:{}", self.path_shown(p)))),
+                None => Some(self.interner.intern(&format!("§opened:{}.{}", m.at().start, m.at().end))),
             },
         };
-        let opened = path.filter(|p| self.name(*p).starts_with("%opened:"));
+        let opened = path.filter(|p| self.name(*p).starts_with("§opened:"));
         let module = match (path, m.sym()) {
             (Some(p), _) => p,
             (None, Some(n)) => self.opened_named(n, m.span())?,
@@ -3028,7 +3028,7 @@ impl Checker {
     }
 
     /// A module named by a path, `(with m x)`, `m` a variable or a path,
-    /// `x` a value of it: the path's own name, `%path:(with m x)`, kept
+    /// `x` a value of it: the path's own name, `§path:(with m x)`, kept
     /// with its parts (`WithTables::paths`); none if `s` is a variable or
     /// no path. A path's every module is a value bound once, so each is
     /// the same module wherever the path is read in its base's scope.
@@ -3054,12 +3054,12 @@ impl Checker {
             },
         };
         let shown = format!("(with {} {})", self.path_shown(m), self.name(x));
-        let p = self.interner.intern(&format!("%path:{shown}"));
+        let p = self.interner.intern(&format!("§path:{shown}"));
         self.arena.withs.paths.insert(p, (m, x));
         Ok(Some(p))
     }
 
-    /// A path's name, `%path:(with (with m a) b)`, as its first name and
+    /// A path's name, `§path:(with (with m a) b)`, as its first name and
     /// its members', `(m, [a, b])`; a variable's, itself and none.
     pub(crate) fn path_steps_of(&self, m: Sym) -> (Sym, Vec<Sym>) {
         match self.arena.withs.paths.get(&m).copied() {
@@ -3072,14 +3072,14 @@ impl Checker {
         }
     }
 
-    /// The name of path `(with … x)` from `m`, `%path:(with m x)`, noted
+    /// The name of path `(with … x)` from `m`, `§path:(with m x)`, noted
     /// (`WithTables::paths`), as `module_named` makes it; `m` itself if
     /// `path` is empty.
     pub(crate) fn path_named(&mut self, m: Sym, path: &[Sym]) -> Sym {
         let mut out = m;
         for x in path {
             let shown = format!("(with {} {})", self.path_shown(out), self.name(*x));
-            let p = self.interner.intern(&format!("%path:{shown}"));
+            let p = self.interner.intern(&format!("§path:{shown}"));
             self.arena.withs.paths.insert(p, (out, *x));
             out = p;
         }
@@ -3101,7 +3101,7 @@ impl Checker {
     /// itself.
     pub(crate) fn path_shown(&self, m: Sym) -> String {
         let n = self.name(m);
-        n.strip_prefix("%path:").or_else(|| n.strip_prefix("%with:")).unwrap_or(n).to_string()
+        n.strip_prefix("§path:").or_else(|| n.strip_prefix("§with:")).unwrap_or(n).to_string()
     }
 
     /// Whether `f` is `(include m)`, its shape written or not.
@@ -4014,7 +4014,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     /// load of a path is one value, made once (`TODO.md` §68). A load is its
     /// key, the path resolved (`input:` before it, for a `load-input`), as
     /// Sheldon's `(input "file")` is the file it names; its value the hidden
-    /// global `%shared:key`, which the first defines, `(define %shared:key
+    /// global `§shared:key`, which the first defines, `(define §shared:key
     /// (%loaded "key" "path"))`, checked so, alone, its definition running
     /// before the form that loads it (`hoisted`). Making it must be pure: a
     /// file's state is made by applying what it makes, so that two loads
@@ -4042,7 +4042,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         let name = match self.shared_loads.get(&key) {
             Some(n) => *n,
             None => {
-                let name = self.interner.intern(&format!("%shared:{key}"));
+                let name = self.interner.intern(&format!("§shared:{key}"));
                 let sym = |c: &mut Self, s: &str| Syn::named(span, s, &mut c.interner);
                 let str = |s: &str| Syn::datum(span, V::Str(s.to_string()));
                 let loaded = Syn::lst(span, vec![sym(self, "%loaded"), str(&key), str(path)]);
@@ -4312,7 +4312,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             None => crate::reads::read_file(at).map_err(|e| FxError::at(span, format!("cannot read `{path}`: {e}")))?,
         };
         let source = crate::fasl::digest(&text);
-        let name = self.interner.intern(&format!("%shared:{key}"));
+        let name = self.interner.intern(&format!("§shared:{key}"));
         // Its loads its own, read from source or from its `.fasl`: never the
         // file's that reads it (`TODO.md` §294), whose `.fasl` names a load's
         // loads by their routes (`fasl::route_name`).
@@ -4617,7 +4617,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         let frame = self.includes_relied(forms).map(|r| {
             self.arena.withs.frames.push((r, Vec::new()));
             let f = self.arena.withs.frames.len() - 1;
-            let (mark, inc) = (self.interner.intern("%with"), self.interner.intern("§include"));
+            let (mark, inc) = (self.interner.intern("§with"), self.interner.intern("§include"));
             self.dscope.push((mark, DScope::With(inc, Some(f))));
             self.with_depth += 1;
             f

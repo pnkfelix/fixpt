@@ -175,7 +175,7 @@
 (define k-shared-name? (->* (symbol) bool)
   (lambda (name)
     (let ((n (§symbol->string name)))
-      (and (>= (string-length n) 8) (string=? (substring n 0 8) "%shared:")))))
+      (and (>= (string-length n) 8) (string=? (substring n 0 8) "§shared:")))))
 ;; What `s` is where it is used: its innermost binding, as a test may have
 ;; narrowed it; none, if that is broken. While a module read from a file is
 ;; checked, a binding made before it began only if it is a standard one, or
@@ -252,7 +252,7 @@
 (define k-shared-twice (->* (symbol) string)
   (lambda (sym) (string-append (k-quote (§symbol->string sym))
                                " is a type of loads of more than one file of that name")))
-;; A hidden global's name, `%shared:key` (`k-shared-name?`), as its file is
+;; A hidden global's name, `§shared:key` (`k-shared-name?`), as its file is
 ;; shown: after the key's last `/`, an `input:` dropped (`k-binding-shown`).
 (define k-file-shown (->* (string) string)
   (lambda (n)
@@ -502,7 +502,7 @@
   (lambda (n) (let ((st (table-ref (get k-fixed) n nil))) (and (not (null? st)) (car st)))))
 
 (define k-dscope (ref k-scope @t) (new nil))
-;; The names the `with`s of expressions being read bind their modules to, `%opened:start.end`,
+;; The names the `with`s of expressions being read bind their modules to, `§opened:start.end`,
 ;; innermost first: what `#%opened` names (`parse.rs`'s `opened_named`).
 (define k-opened-stack (ref k-names @t) (new nil))
 (define k-find-desc (->* (k-scope symbol) (listof k-ds acyclic))
@@ -519,7 +519,7 @@
 ;; How many `with` bodies are being read (`k-with-mark`): where none is, no
 ;; type name is looked for among `with`s' modules.
 (define k-with-depth (ref int @t) (new 0))
-;; In a `(with m …)` body, a mark in the description scope, `%with:m`, so
+;; In a `(with m …)` body, a mark in the description scope, `§with:m`, so
 ;; that a type name bound before it is `m`'s, if `m` gives it: `with`
 ;; shadows (FX-91 §2.3.19). `#%fx`'s are the standard's.
 (define k-with-mark (->* (symbol k-record) int)
@@ -530,7 +530,7 @@
           (begin (set k-with-depth (+ (get k-with-depth) 1))
                  ;; Its frame, if its record was written: what the module
                  ;; was relied on for, and what is read past it.
-                 (k-push-desc (§string->symbol (string-append "%with:" (§symbol->string m)))
+                 (k-push-desc (§string->symbol (string-append "§with:" (§symbol->string m)))
                               (ds-var f 0))
                  f)))))
 ;; The end of a `with` body that `k-with-mark` marked, its frame `f` (its
@@ -588,7 +588,7 @@
         (product (1 (reverse out)) (2 nil))
         (let ((n (§symbol->string (car (car ds)))))
           (cond ((symbol=? (car (car ds)) s) (product (1 (reverse out)) (2 nil)))
-                ((and (> (string-length n) 6) (string=? (substring n 0 6) "%with:"))
+                ((and (> (string-length n) 6) (string=? (substring n 0 6) "§with:"))
                  (let* ((m (§string->symbol (substring n 6 (string-length n))))
                         (f (tagcase (cdr (car ds)) (ds-var (v k) v) (else y -1)))
                         (fr (if (< f 0) nil (k-frame-of f (get k-frames)))))
@@ -737,7 +737,7 @@
                       nil
                       (let ((n (§symbol->string (car (car ds)))))
                         (cond ((symbol=? (car (car ds)) s) nil)
-                              ((and (> (string-length n) 6) (string=? (substring n 0 6) "%with:"))
+                              ((and (> (string-length n) 6) (string=? (substring n 0 6) "§with:"))
                                (cons (§string->symbol (substring n 6 (string-length n)))
                                      (walk (cdr ds))))
                               (else (walk (cdr ds)))))))))

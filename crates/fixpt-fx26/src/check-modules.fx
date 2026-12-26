@@ -267,7 +267,7 @@
   (lambda (w) (if (= (k-dvar-kind w) 2) (dt (k-ty-new (ty-var w))) (df (k-ty-new (ty-var w))))))
 ;; What a binding of `x` keeps, if `x` is a path to a module, a variable
 ;; bound to one or `(with p y)` of a path `p` (as the parser makes one,
-;; `(let ((%with:p p)) (with %with:p y))` for a longer): its type with its
+;; `(let ((§with:p p)) (with §with:p y))` for a longer): its type with its
 ;; abstract types the ones the path's base was bound with (`m..t`,
 ;; `m.y..t`), transparent, so that the binding names the same types the path
 ;; does; with the anchor its paths read on from, if any, for the binding made
@@ -413,7 +413,7 @@
         (cons (cons (extract (car abs) 2) (k-var-desc (extract (car made) 2)))
               (k-path-made-map (cdr abs) (cdr made))))))
 ;; The module type `select`'s `m` names: a variable's as it is bound, or a
-;; path's (`%path:(with p x)`, `k-select-paths`), its abstract types its
+;; path's (`§path:(with p x)`, `k-select-paths`), its abstract types its
 ;; base's (`k-module-path-type`), found from the base as bound here. As the
 ;; Rust checker's `module_at`.
 (define k-module-at (->* (symbol) int)
@@ -428,16 +428,16 @@
             (if (< (extract q 1) 0) k-no-path (k-component q (cdr (car p)))))))))
 ;; What a binding's abstract types are named for: its name; a load's hidden
 ;; global's, its file's, `x.fx`, which every binding of a load of it shares
-;; (`k-lookup-used`); a path's (`%with:(with m x)`), the path; an expression's a `with` opens
-;; (`%opened:place`), `opened:place`, a binding as a `let`'s.
+;; (`k-lookup-used`); a path's (`§with:(with m x)`), the path; an expression's a `with` opens
+;; (`§opened:place`), `opened:place`, a binding as a `let`'s.
 (define k-binding-shown (->* (symbol) string)
   (lambda (name)
     (let ((n (§symbol->string name)))
-      (cond ((and (> (string-length n) 8) (string=? (substring n 0 8) "%shared:"))
+      (cond ((and (> (string-length n) 8) (string=? (substring n 0 8) "§shared:"))
              (k-unprefixed (k-after-slashes (substring n 8 (string-length n)))))
-            ((and (> (string-length n) 6) (string=? (substring n 0 6) "%with:"))
+            ((and (> (string-length n) 6) (string=? (substring n 0 6) "§with:"))
              (substring n 6 (string-length n)))
-            ((and (> (string-length n) 8) (string=? (substring n 0 8) "%opened:"))
+            ((and (> (string-length n) 8) (string=? (substring n 0 8) "§opened:"))
              (substring n 1 (string-length n)))
             (else n)))))
 ;; `key` after its last `/`, each found by `string-search`.

@@ -147,7 +147,7 @@
   (lambda (v want name)
     (k-cat4 (k-quote (k-dvar-string v)) " is declared "
             (if (= want 0) "covariant (+)" "contravariant (-)")
-            (k-cat3 " in " (k-quote (symbol->string name)) ", but occurs where it may not"))))
+            (k-cat3 " in " (k-quote (§symbol->string name)) ", but occurs where it may not"))))
 ;; Whether parameter `v` of `gen`, declared of variance `want` (0 or 1),
 ;; occurs in its representation only so.
 (define k-check-param-variance (->* (k-gen int int syn) unit)

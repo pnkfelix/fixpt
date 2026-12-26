@@ -248,7 +248,7 @@
         (car (get k-opened-stack))
         n)))
 ;; Each module path a `select` names, by the name it is given,
-;; `%path:(with m x)`: its module and the value of it taken.
+;; `§path:(with m x)`: its module and the value of it taken.
 (define k-select-paths (ref k-path-entries @t) (new nil))
 ;; The module and value of path `p`, in a list; none if `p` is no path.
 (define k-module-path-of (->* (symbol) (listof k-sym-pair acyclic))
@@ -258,7 +258,7 @@
     (cond ((null? es) nil)
           ((symbol=? (car (car es)) p) (list (cdr (car es))))
           (else (k-select-path-find (cdr es) p)))))
-;; A path's name, `%path:(with (with m a) b)`, as its first name and its
+;; A path's name, `§path:(with (with m a) b)`, as its first name and its
 ;; members', `m` and `(a b)`; a variable's, itself and none. As the Rust
 ;; parser's `path_steps_of`.
 (define k-path-steps (->* (symbol) (productof (1 symbol) (2 k-names)))
@@ -275,7 +275,7 @@
   (lambda (m path)
     (if (null? path)
         m
-        (let ((p (§string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
+        (let ((p (§string->symbol (k-cat5 "§path:(with " (k-module-path-shown m) " "
                                          (§symbol->string (car path)) ")"))))
           (begin (if (null? (k-module-path-of p))
                      (set k-select-paths (cons (cons p (cons m (car path))) (get k-select-paths)))
@@ -294,11 +294,11 @@
   (lambda (m)
     (let ((n (§symbol->string m)))
       (if (and (> (string-length n) 6)
-               (or (string=? (substring n 0 6) "%path:") (string=? (substring n 0 6) "%with:")))
+               (or (string=? (substring n 0 6) "§path:") (string=? (substring n 0 6) "§with:")))
           (substring n 6 (string-length n))
           n))))
 ;; A module named by a path, `(with m x)`, `m` a variable or a path, `x` a
-;; value of it: the path's own name, `%path:(with m x)`, kept with its parts
+;; value of it: the path's own name, `§path:(with m x)`, kept with its parts
 ;; (`k-select-paths`); `||` if `s` is no path. A path's every module is a value
 ;; bound once, so each is the same module wherever the path is read in its
 ;; base's scope. As the Rust parser's `module_named`.
@@ -318,7 +318,7 @@
                 (if (symbol=? m '||)
                     '||
                     (let* ((x (syn-head (k-nth items 2)))
-                           (p (§string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
+                           (p (§string->symbol (k-cat5 "§path:(with " (k-module-path-shown m) " "
                                                       (§symbol->string x) ")"))))
                       (begin (if (null? (k-module-path-of p))
                                  (set k-select-paths

@@ -69,9 +69,9 @@
 (define-type actions (listof (tupleof addr action) acyclic))
 ;; Where a macro is defined, what its expansions' aliases are read in (`macros/hygiene.rs`'s
 ;; `DefEnv`), by its kind: the top level (0); a file as its importer has it (1), its hidden global
-;; `%shared:key` and the values its module shows (its other names the standard environment's); or a
+;; `§shared:key` and the values its module shows (its other names the standard environment's); or a
 ;; module file's items, as its own macros see them (2); or a file as an importer of an instance of
-;; it has it (3), the instance's name in place of `%shared:key`, which a binder at a use is kept
+;; it has it (3), the instance's name in place of `§shared:key`, which a binder at a use is kept
 ;; from capturing. Then each of the file's macros' names and the name the importer has it by; and
 ;; its frame (`TODO.md` §300), its name and the values it holds, which a name it does not show
 ;; reaches before the standard environment's (`'-` and none, if it has none); a `module`'s

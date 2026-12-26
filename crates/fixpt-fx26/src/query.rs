@@ -192,7 +192,7 @@ fn definitions(c: &mut Checker, tops: &[(Top, Option<Span>)]) -> Vec<Def> {
     for (name, exp, span) in named {
         let Some(ty) = c.global_type(name) else { continue };
         let text = c.interner.name(name).to_string();
-        let shared = text.strip_prefix("%shared:").map(str::to_string);
+        let shared = text.strip_prefix("§shared:").map(str::to_string);
         if text.starts_with(['%', fixpt_read::INTERNAL]) && shared.is_none() {
             continue;
         }
@@ -201,7 +201,7 @@ fn definitions(c: &mut Checker, tops: &[(Top, Option<Span>)]) -> Vec<Def> {
         }
         // A module's items, each where its module has it.
         let module = match c.arena.exp_at(exp).clone() {
-            Exp::Var(v) => c.interner.name(v).starts_with("%shared:").then(|| loaded_module(c, v)).flatten(),
+            Exp::Var(v) => c.interner.name(v).starts_with("§shared:").then(|| loaded_module(c, v)).flatten(),
             Exp::Module(_) => Some(exp),
             _ => loaded_module_of(c, exp),
         };
@@ -218,7 +218,7 @@ fn definitions(c: &mut Checker, tops: &[(Top, Option<Span>)]) -> Vec<Def> {
 
 /// The module expression a load's hidden global `v` was made from.
 fn loaded_module(c: &Checker, v: Sym) -> Option<ExpId> {
-    let key = c.interner.name(v).strip_prefix("%shared:")?.to_string();
+    let key = c.interner.name(v).strip_prefix("§shared:")?.to_string();
     c.loaded.iter().find(|(_, (p, _, _))| key.ends_with(p.as_str()) || *p == key).map(|(e, _)| *e)
 }
 

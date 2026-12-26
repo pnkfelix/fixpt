@@ -364,13 +364,13 @@ impl Kth {
 
 /// The files the hidden globals `hoisted` are, which a form loads first,
 /// each by its key and its text, as [`form_reading`] takes them: a hidden
-/// global is `%shared:` and its key, its value the file's module, which
+/// global is `§shared:` and its key, its value the file's module, which
 /// the checker read (`Checker::loaded`).
 pub fn form_loads(c: &Checker, hoisted: &[&Top]) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for t in hoisted {
         let Top::Define { name, exp, .. } = t else { continue };
-        let Some(key) = c.interner.name(*name).strip_prefix("%shared:") else { continue };
+        let Some(key) = c.interner.name(*name).strip_prefix("§shared:") else { continue };
         let inside = subtrees(c, &[*exp]);
         if let Some((_, text, _)) = inside.iter().find_map(|x| c.loaded.get(x)) {
             out.push((key.to_string(), text.clone()));

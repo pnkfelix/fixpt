@@ -608,11 +608,11 @@
   (lambda () (shapes-count (get file-shapes) 0)))
 (define shapes-count (->* ((listof file-shape acyclic) int) int)
   (lambda (fs n) (if (null? fs) n (shapes-count (cdr fs) (+ n 1)))))
-;; Hidden global `n`, `%shared:key`, defined as its file's module: its
+;; Hidden global `n`, `§shared:key`, defined as its file's module: its
 ;; shape the file's, for the forms after (as the Rust checker finds it from
 ;; its type), whose own parses forget the files'.
 ;; Of tree `t`, onto `out`, the hidden globals of files loaded,
-;; `%shared:key`: a module file's items read alone, their top level's own,
+;; `§shared:key`: a module file's items read alone, their top level's own,
 ;; reach the files the program loaded through them (`load-shape`).
 (define shared-only (->* (name-tree name-tree) name-tree)
   (lambda (t out)
@@ -622,11 +622,11 @@
       (else y out))))
 (define shared-name? (->* (symbol) bool)
   (lambda (n)
-    (let ((s (symbol->string n)))
-      (and (> (string-length s) 8) (string=? (substring s 0 8) "%shared:")))))
+    (let ((s (§symbol->string n)))
+      (and (> (string-length s) 8) (string=? (substring s 0 8) "§shared:")))))
 (define shared-shaped! (->* (symbol) unit)
   (lambda (n)
-    (let* ((name (symbol->string n))
+    (let* ((name (§symbol->string n))
            (f (if (> (string-length name) 8)
                   (file-shape-keyed (substring name 8 (string-length name)) (get file-shapes))
                   nil)))

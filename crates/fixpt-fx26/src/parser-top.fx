@@ -32,8 +32,6 @@
         (type syns-a exp top param-list top-list presult names)
         (effect parses))
 (import parser-exps-module parse-exp parse-rec-bindings type-loaded)
-(define shared-module ((proj (load-module "fx26:parser-shared.fx") rs re rm rc rp)))
-(import shared-module shared-checked shared-rec)
 ;; The expander (`macros.fx`), which each form goes through first. A program's binding structure,
 ;; walked, and the shapes of the modules its forms open written in (`macros-shapes.fx`).
 (define shapes-module ((proj (load-module "fx26:macros-shapes.fx") rs re rm rc rp)))
@@ -108,8 +106,7 @@
 ;; `define*` (`star?`), the type's list holds the head too.
 (define parse-define (->* (syn bool) top)
   (lambda (s star?)
-    (let* ((items (syn-items s "a definition")) (n (len items)) (a (syn-start s)) (b (syn-end s))
-           (u (if (> n 1) (shared-checked pfail (nth items 1) (nth items (- n 1)) (> n 2)) #u)))
+    (let* ((items (syn-items s "a definition")) (n (len items)) (a (syn-start s)) (b (syn-end s)))
       (case n ((4)
                (let* ((name (syn-symbol (nth items 1)))
                       (heads (if star? (the syns-a (cons (car items) nil)) (the syns-a nil)))
@@ -136,7 +133,7 @@
                   (let ((items (syn-items s "a group of definitions")))
                     (if (null? (cdr items))
                         (pfail "`(define-rec (name type lambda) …)`" s)
-                        (t-define-rec (parse-rec-bindings (shared-rec pfail (cdr items)))
+                        (t-define-rec (parse-rec-bindings (cdr items))
                                       (syn-start s) (syn-end s)))))
                  ((define-type)
                   (let ((items (syn-items s "a type definition")))

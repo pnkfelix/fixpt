@@ -296,7 +296,7 @@ impl Checker {
     }
 
     /// The procedure of the scheduler's that `fun` names, if it names one:
-    /// `(with %shared:fx26:processes.fx name)`.
+    /// `(with §shared:fx26:processes.fx name)`.
     pub(crate) fn library_op(&self, fun: ExpId) -> Option<&str> {
         let Exp::With { module, body } = *self.arena.exp_at(fun) else { return None };
         self.library_type(module, body)?;

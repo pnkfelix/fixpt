@@ -89,7 +89,7 @@
   (lambda (k v solved) (and (= k 0) (null? (k-map-find (get solved) v)))))
 ;; A fresh region named after binder `v`.
 (define k-fresh-region-for (->* (int) k-region)
-  (lambda (v) (k-fresh-region (string-append "@" (symbol->string (k-dvar-name v))))))
+  (lambda (v) (k-fresh-region (string-append "@" (§symbol->string (k-dvar-name v))))))
 (define k-default-bounded (->* (k-binders k-binders k-solved) unit)
   (lambda (all kinds solved)
     (if (null? kinds)

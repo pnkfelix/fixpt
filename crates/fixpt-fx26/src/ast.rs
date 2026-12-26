@@ -872,7 +872,7 @@ pub struct WithTables {
     pub include_frames: Vec<Option<usize>>,
     /// Each module path a `select` or `with` names (`(with m x)`, `m` a
     /// variable or a path), by the name the parser gives it,
-    /// `%path:(with m x)`: its module and the value of it taken
+    /// `§path:(with m x)`: its module and the value of it taken
     /// (`Checker::path_module`).
     pub paths: fixpt_hash::HashMap<Sym, (Sym, Sym)>,
 }

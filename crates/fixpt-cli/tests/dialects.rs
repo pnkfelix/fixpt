@@ -275,7 +275,7 @@ fn the_fx26_repl_names_where_each_procedure_was_written() {
     let out = child.wait_with_output().expect("finishes");
     let (out, err) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(out.contains("procedure define m/f@"), "{out}\n{err}");
-    assert!(out.contains("procedure define %shared:lib.fx/g@"), "{out}\n{err}");
+    assert!(out.contains("procedure define §shared:lib.fx/g@"), "{out}\n{err}");
     assert!(out.contains("of register code, lib.fx:2):"), "{out}\n{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }

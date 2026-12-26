@@ -4950,3 +4950,18 @@ attacks of the stages before, spelled `|§m|`, `|§hidden:base|`,
 each stay a program's own name, both checkers agreeing. The eager reader's
 character helpers moved to `eager-reader-chars.fx`. CLAUDE_CHOICES.md 308;
 test `a_programs_name_with_the_front_ends_character_is_held_apart`.
+
+## 2026-12-26: the binding names read as a path's or a load's, `§` (§366)
+
+`%with:`, `%opened:`, `%shared:` and `%path:`, names a binding of a module
+may have that both checkers read as a path's or a load's, are `§with:`,
+`§opened:`, `§shared:` and `§path:` (the user's "Move them", 2026-12-26),
+and the Rust parser's description scope mark `§with`; no program can write
+them. The rule refusing a program's definition of a `%shared:` name not a
+load's (CLAUDE_CHOICES.md 303) is gone with its reason, `parser-shared.fx`
+too: a program's `%shared:key` or `|§shared:key|` is its own global, and a
+later load of the file is the file's module
+(`modules/shared-forged.fx`, `modules/shared-forged-rec.fx`,
+`a_programs_name_spelled_as_a_hidden_global_is_its_own`). The FX-26
+checker shows names by held text, as the Rust one does (an effect's
+`(globals ¤§shared:f)` was shown decoded). CLAUDE_CHOICES.md 309.

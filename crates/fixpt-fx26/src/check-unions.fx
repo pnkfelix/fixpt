@@ -194,7 +194,7 @@
                 ((k-both-sums? m o)
                  (k-fail (k-cat5 "a `oneof`'s sums must have no tag in common: a " (k-show-ty m)
                                  " and a " (k-show-ty o)
-                                 (k-cat3 " both have `" (symbol->string (car (k-sums-share m o)))
+                                 (k-cat3 " both have `" (§symbol->string (car (k-sums-share m o)))
                                          "`"))
                          start end))
                 (else

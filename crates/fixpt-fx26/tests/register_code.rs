@@ -753,7 +753,7 @@ fn members_imported_by_a_module_file_are_inlined_behind_a_guard() {
     let word = rust.split("\nword run").nth(1).unwrap_or_else(|| panic!("no word run:\n{rust}"));
     let run = word.split("its register code").nth(1).unwrap_or_else(|| panic!("no register code:\n{word}"));
     let run = run.split("\nword ").next().unwrap_or(run);
-    let guard = run.find("global-guard %shared:").unwrap_or_else(|| panic!("no guard:\n{run}"));
+    let guard = run.find("global-guard §shared:").unwrap_or_else(|| panic!("no guard:\n{run}"));
     assert!(guard < run.find("save").unwrap_or(0), "the guard first:\n{run}");
     assert!(run.contains("%fx26-bitwise-xor") && run.contains("%fx26-arithmetic-shift"), "{run}");
 }

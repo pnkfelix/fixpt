@@ -619,11 +619,11 @@ impl<'a, 'm> Shaper<'a, 'm> {
 
     /// What the checker's types say of `n` (`Global`), without its own
     /// names.
-    /// The shape of a file's hidden global, `%shared:key`, which a file's
+    /// The shape of a file's hidden global, `§shared:key`, which a file's
     /// macro names its file's values through, where no top level has it (a
     /// module file's own walk): its file's (FX-26's `shared-shaped!`).
     fn shared(&self, n: Sym) -> Option<Rc<Shape>> {
-        let key = self.name(n).strip_prefix("%shared:")?;
+        let key = self.name(n).strip_prefix("§shared:")?;
         self.files.get(key)?.value.clone()
     }
 

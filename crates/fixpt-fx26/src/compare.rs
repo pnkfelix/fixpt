@@ -42,7 +42,7 @@ pub fn check_with_rust_checker(c: &mut Checker, text: &str) -> Checked26 {
                 // Not a macro's template's check, which the program does
                 // not name (`Macros::template_checks`).
                 // Nor a load's hidden global written out, `(define
-                // %shared:key (%loaded …))`, which only a load defines.
+                // §shared:key (%loaded …))`, which only a load defines.
                 Top::Define { name, .. } if crate::macros::template_check(c.interner.name(name)) || c.shared_globals.contains(&name) => {}
                 Top::Define { name, ty, effect, .. } => {
                     c.print_self.set(Some(name));

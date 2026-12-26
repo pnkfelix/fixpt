@@ -1953,7 +1953,7 @@ impl Fx26Session {
         let mut first = String::new();
         for (top, f) in done.hoisted {
             let shared = match &top {
-                Top::Define { name, .. } => self.checker.interner.name(*name).strip_prefix("%shared:").map(str::to_string),
+                Top::Define { name, .. } => self.checker.interner.name(*name).strip_prefix("§shared:").map(str::to_string),
                 _ => None,
             };
             // A syscall declaration's run, its name noted in the runtime's
@@ -2462,7 +2462,7 @@ impl Fx26Session {
     }
 
     /// The hidden global `name` of a load read from `.fasl` file `fasl`
-    /// defined, as `form` (`(define %shared:key (%loaded …))`) says: checked
+    /// defined, as `form` (`(define §shared:key (%loaded …))`) says: checked
     /// by the checker written in FX-26 as the next form, as the Rust
     /// checker checked it, its global made by the compiler written in
     /// FX-26, and given the value kept, linked to this session (`crate::fasl`):
@@ -3576,7 +3576,7 @@ impl Fx26Session {
             return None;
         }
         let used = self.checker.uses_of(name);
-        if used.iter().any(|u| self.checker.interner.name(*u).starts_with("%shared:")) {
+        if used.iter().any(|u| self.checker.interner.name(*u).starts_with("§shared:")) {
             return None;
         }
         let uses = self.checker.with_fasl_selects(|c| {

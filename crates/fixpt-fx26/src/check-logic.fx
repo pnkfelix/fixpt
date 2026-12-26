@@ -88,7 +88,7 @@
 (define k-spec-param (->* (k-spec int) string)
   (lambda (spec i)
     (let ((n (if (< i (k-length (extract spec 1))) (k-nth (extract spec 1) i) '||)))
-      (if (symbol=? n '||) (string-append "$" (int->string i)) (symbol->string n)))))
+      (if (symbol=? n '||) (string-append "$" (int->string i)) (§symbol->string n)))))
 ;; An atom's name: a parameter's, the result's (as named, else `result`),
 ;; or what a test proves, of parameters named.
 (define k-spec-name (->* (k-spec k-sx) string)
@@ -101,9 +101,9 @@
       (sx-nat (i) (k-cat3 "(nat " (k-spec-param spec i) ")"))
       (sx-length-is (i j)
         (k-cat5 "(length-is " (k-spec-param spec i) " " (k-spec-param spec j) ")"))
-      (sx-call (f xs) (k-cat3 "(" (symbol->string f) (string-append (k-show-args spec xs) ")")))
+      (sx-call (f xs) (k-cat3 "(" (§symbol->string f) (string-append (k-show-args spec xs) ")")))
       (else z
-        (if (symbol=? (extract spec 2) '||) "result" (symbol->string (extract spec 2)))))))
+        (if (symbol=? (extract spec 2) '||) "result" (§symbol->string (extract spec 2)))))))
 (define k-show-sx (->* (k-spec k-sx) string)
   (lambda (spec x)
     (tagcase x

@@ -12548,9 +12548,6 @@ the front end's, and a program's name starting with it is held behind `¤`,
 so no program makes one; the front end's internal names moved to it), most
 serious first; the two checkers agree on each:
 
-- `%with:`, `%opened:`, `%shared:` (`modules.rs:1145`), names a binding
-  may have that `name_module` reads as a path's or a load's: still `%`.
-  (A module bound to any other `%` name is renamed now, `DONE.md`.)
 - Not run, by reading while fixing: a file macro's internal name keeps its
   file key as written, so a key with `@` in it could meet another file's
   with an instance; a top-level module's macros' names, `%syntax:{tag}:x`

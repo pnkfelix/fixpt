@@ -4,7 +4,7 @@
 //! stands for where its macro is defined (`DefEnv`), by the program's walk:
 //! a top-level macro's, the top level's `x`, written so (`(with #%toplevel
 //! x)`, `#%toplevel:x`); a file's macro's, the file's value `(with
-//! %shared:key x)` or else the standard one, `(with #%fx x)`: none of
+//! §shared:key x)` or else the standard one, `(with #%fx x)`: none of
 //! which anything around it captures. An alias the expansion bound, here
 //! or at the top level before, is a name of its own, and stays. No alias
 //! reaches the checkers.
@@ -19,10 +19,10 @@ use fixpt_hash::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Where a macro is defined, what its expansions' aliases are read in: the
-/// top level; a file, `%shared:key` the hidden global every load of it is
+/// top level; a file, `§shared:key` the hidden global every load of it is
 /// and the values its module shows (its other names the standard
 /// environment's, which a file's macro's check has held them to); or, if
-/// `instance`, the importer's instance of the file in place of `%shared:key`
+/// `instance`, the importer's instance of the file in place of `§shared:key`
 /// (`binding-shapes.md`, step 4 (c)), a binder at the use that would
 /// capture its name renamed, as for a module file's items below; an
 /// instance a path names, `env::m` (`import-with-syntax` of one), is

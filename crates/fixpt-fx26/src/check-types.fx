@@ -94,7 +94,7 @@
 ;; `b` two paths, `TODO.md` §366). As the Rust checker's `path_step`.
 (define k-path-joined (->* (string symbol) string)
   (lambda (path x)
-    (let ((s (symbol->string x)))
+    (let ((s (§symbol->string x)))
       (k-cat3 path "." (if (k-plain-step? s) s (k-cat3 "|" (k-step-escaped s 0 "") "|"))))))
 (define k-plain-step? (->* (string) bool)
   (lambda (s)
@@ -200,7 +200,7 @@
 ;; itself if `p` is none. As the Rust checker's `with_path`.
 (define k-with-path (subr (maxeff (read @globals) spin) (string k-names) string)
   (lambda (m p)
-    (if (null? p) m (k-with-path (k-cat5 "(with " m " " (symbol->string (car p)) ")") (cdr p)))))
+    (if (null? p) m (k-with-path (k-cat5 "(with " m " " (§symbol->string (car p)) ")") (cdr p)))))
 ;; Whether two paths of members' names, `(with $k m …)`'s, are one.
 (define k-path=? (subr (maxeff (read @globals) spin) (k-names k-names) bool)
   (lambda (p q)
@@ -832,13 +832,13 @@
     (if (or (null? abs) (null? fresh))
         #u
         (let ((t (k-keys-component
-                  ds (string-append "%keys-" (symbol->string (extract (car abs) 1))))))
+                  ds (string-append "%keys-" (§symbol->string (extract (car abs) 1))))))
           (begin (if (< t 0) #u (set k-keyed (cons (cons (extract (car fresh) 2) t) (get k-keyed))))
                  (k-keyed-renamed (cdr abs) (cdr fresh) ds))))))
 (define k-keys-component (subr kreads (k-parts string) int)
   (lambda (ds n)
     (cond ((null? ds) -1)
-          ((string=? (symbol->string (extract (car ds) 1)) n) (extract (car ds) 2))
+          ((string=? (§symbol->string (extract (car ds) 1)) n) (extract (car ds) 2))
           (else (k-keys-component (cdr ds) n)))))
 (define k-ngens (ref int @t) (new 0))
 (define k-gen-of (subr kreads (int) k-gen)

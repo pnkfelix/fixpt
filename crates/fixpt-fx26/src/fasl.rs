@@ -1,7 +1,7 @@
 //! `.fasl` files: a module file checked and compiled once, and loaded after
 //! without either (`docs/research/fasl.md`; the user's, 2026-10-28).
 //!
-//! A load of a file is one value, its hidden global's (`%shared:key`,
+//! A load of a file is one value, its hidden global's (`§shared:key`,
 //! `TODO.md` §68). A `.fasl` beside the file keeps what a load needs of it:
 //! the type the load is checked at, the files it loads itself, and the
 //! value, a heap graph of its procedures and data. A load whose `.fasl` is
@@ -185,7 +185,7 @@ pub struct Dep {
 /// one, the `.fasl` and the expression its load was checked as.
 #[derive(Clone, Debug)]
 pub struct SharedFile {
-    /// Its key (`input:` before a `load-input`'s), as `%shared:key` names it.
+    /// Its key (`input:` before a `load-input`'s), as `§shared:key` names it.
     pub key: String,
     /// The file.
     pub path: PathBuf,
@@ -1052,7 +1052,7 @@ impl crate::check::Checker {
             }
         };
         let deps = header.deps.iter().zip(names).map(|(d, n)| (d.path.clone(), d.input, n)).collect();
-        let name = self.interner.intern(&format!("%shared:{key}"));
+        let name = self.interner.intern(&format!("§shared:{key}"));
         if std::env::var_os("FIXPT_FASL_SAY").is_some() {
             self.fasl_notes.push(format!("`{path}` is read from `{}`", fasl.display()));
         }

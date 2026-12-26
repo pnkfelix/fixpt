@@ -292,7 +292,7 @@ pub(crate) const VIEWS: [(u32, u32); 2] = [(BYTEVECTOROF_INDEX, BYTESOF_INDEX), 
 /// call through the hidden global of its load (`Checker::library_type`).
 pub const PROCESSES: &str = "fx26:processes.fx";
 /// The standard names whose values a module file built in gives, each a
-/// member of the file's load, `(with %shared:FILE name)`, typed as the
+/// member of the file's load, `(with §shared:FILE name)`, typed as the
 /// standard binding of its name after the prefix (`Checker::library_type`):
 /// once forms only for that load (`TODO.md` §341, 3). A free reference to
 /// one is written `(with #%fx name)` (`Macros::kernel_heads_written`),
@@ -707,7 +707,7 @@ pub struct Checker {
     /// (`parse_with_form`).
     pub(crate) opened: Vec<Sym>,
     /// Each file loaded, by its path (`input:` before a `load-input`'s),
-    /// and the hidden global its one value is (`%shared:…`): every load of
+    /// and the hidden global its one value is (`§shared:…`): every load of
     /// a path is that value (`TODO.md` §68), made once, purely.
     pub(crate) shared_loads: HashMap<String, Sym>,
     /// Each file loaded, by its hidden global: what a `.fasl` of it keeps,

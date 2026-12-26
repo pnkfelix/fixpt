@@ -280,7 +280,7 @@
                (begin (fail-at fail (instance-in-file (syn-symbol (nth items 1))) form) nil))
               ((null? f) (begin (fail-at fail (not-load (syn-symbol (nth items 1))) form) nil))
               (else
-               (include-of (mk-symbol (string-append "%shared:" (extract (car f) 7)) a b) filter
+               (include-of (mk-symbol (string-append "§shared:" (extract (car f) 7)) a b) filter
                            (given-names (file-macros-of fail form (car f) filter fs nil))
                            a b)))))))))
 ;; `import-in-file` of a path, `lib`, `env::m`, from a module parameter `env`:
@@ -430,7 +430,7 @@
                              (instance-prefix (file-prefix key #t) (car inst))))
                  (internal (internal-names ikey (macro-names ms)))
                  (shared (if (null? inst)
-                             (§string->symbol (string-append "%shared:" key))
+                             (§string->symbol (string-append "§shared:" key))
                              (car inst)))
                  (frame (frame-of forms))
                  (scope (tuple shared (extract shown 1) (extract shown 2) internal

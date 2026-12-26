@@ -37,8 +37,8 @@
 (define k-base-below? (->* (symbol symbol) bool)
   (lambda (x y)
     (or (symbol=? x y)
-        (and (string=? (symbol->string y) "int")
-             (case (symbol->string x)
+        (and (string=? (§symbol->string y) "int")
+             (case (§symbol->string x)
                (("i8" "u8" "i32" "u32" "i64" "u64") #t)
                (else #f))))))
 

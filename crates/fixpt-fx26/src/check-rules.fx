@@ -610,7 +610,7 @@
             (let ((t (k-lookup s)))
               (cond
                ;; `nil` is a `nlist` of no elements, or of some.
-               ((and (string=? (symbol->string s) "nil") (>= t 0) (k-std-binding? s t)
+               ((and (string=? (§symbol->string s) "nil") (>= t 0) (k-std-binding? s t)
                      (k-may-be-empty? et)) nil)
                ((and (>= t 0) (tagcase (k-get t) (ty-poly (bs body) #t) (else y #f)))
                 (let ((inst (k-instantiate-against t expected a b)))
@@ -720,7 +720,7 @@
   ;;; ------------------------------------------------------------ bloblets
   (k-synth-bloblet (->* (kx symbol int kxs int) k-te)
     (lambda (x op i args expected)
-      (let ((name (symbol->string op)))
+      (let ((name (§symbol->string op)))
         (if (k-op-either? name "make-bloblet" "rmake-bloblet")
             ;; `rmake-bloblet`'s region is its first operand's; `make-bloblet`'s
             ;; the type it is checked against, or a fresh one.
@@ -867,9 +867,9 @@
     (lambda (n w init decl group why)
       (let ((other (k-other-member group n)))
         (if (not (null? other))
-            (begin (k-fail-at (k-cat5 "`define*` `" (symbol->string n)
+            (begin (k-fail-at (k-cat5 "`define*` `" (§symbol->string n)
                                       "` is in a recursive group with `"
-                                      (symbol->string (extract (car other) 1)) "`: use `define`")
+                                      (§symbol->string (extract (car other) 1)) "`: use `define`")
                               init)
                    (product (1 (the k-eff nil)) (2 w)))
             (let* ((rsaved (get k-recursive))
@@ -979,7 +979,7 @@
   ;; types for `m`; checked against `expected` if given (≥ 0).
   (k-synth-with (->* (kx symbol kx int int int) k-te)
     (lambda (x m body a b expected)
-      (let ((mt (k-lookup m)) (shown (symbol->string m)) (lt (k-library-type m body)))
+      (let ((mt (k-lookup m)) (shown (§symbol->string m)) (lt (k-library-type m body)))
         (if (k-named-module? m)
             ((if (k-fx-module? m) k-synth-fx k-synth-toplevel) x mt body a b)
         (if (and (>= lt 0) (>= mt 0))

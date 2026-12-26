@@ -197,7 +197,7 @@
     (cond ((k-has-id? bound v) "")
           ((= (k-dvar-kind v) 8) "")
           ((k-heap-data-var? v) "")
-          (else (k-cat3 "a `" (symbol->string (k-dvar-name v)) "`, which could be anything")))))
+          (else (k-cat3 "a `" (§symbol->string (k-dvar-name v)) "`, which could be anything")))))
 ;; Whether `v` is of kind `data` in the heap.
 (define k-heap-data-var? (->* (int) bool)
   (lambda (v)

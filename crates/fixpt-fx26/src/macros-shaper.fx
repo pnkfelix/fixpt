@@ -162,7 +162,7 @@
           ((= a (extract (car fs) 1)) (list (car fs)))
           (else (file-given-at a (cdr fs))))))
 ;; The key of file `f`, loaded as an input's if `input?`, as `parse-loaded`
-;; makes it: what its hidden global is named by, `%shared:key`.
+;; makes it: what its hidden global is named by, `§shared:key`.
 (define file-key (->* (loaded-file bool) string)
   (lambda (f input?)
     (let ((raw (extract f 7)))
@@ -177,7 +177,7 @@
                                           (get file-shapes))))))
 ;; What the load at `a` makes, or (`module?`) the module it describes: its
 ;; file's shape; or, its file made by a form before and not read for this
-;; one, its hidden global's, `%shared:key`, as the top level has it.
+;; one, its hidden global's, `§shared:key`, as the top level has it.
 (define load-shape (->* (int bool) shapes)
   (lambda (a module?)
     (let* ((f (file-at a))
@@ -191,7 +191,7 @@
                    ;; (a file of module parameters', an input's of modules):
                    ;; what that makes, as `file-kept!` keeps it.
                    (let* ((v (names-find (§string->symbol
-                                          (string-append "%shared:"
+                                          (string-append "§shared:"
                                                          (file-key (car g) (load-input-at? a))))
                                          (get top-vals)))
                           (s (if (null? v) nil (extract (car v) 2)))
@@ -519,7 +519,7 @@
   (lambda (n d)
     (let* ((name (§symbol->string n))
            (shared (and (not d) (> (string-length name) 8)
-                        (string=? (substring name 0 8) "%shared:")))
+                        (string=? (substring name 0 8) "§shared:")))
            (m (if (get shaping-top) (names-find n (get (if d top-descs top-vals))) nil)))
       (cond ((and (not (null? m)) (not (null? (extract (car m) 2)))) (extract (car m) 2))
             (shared

@@ -883,7 +883,7 @@
             (let* ((raw (extract (car f) 7))
                    (input? (or input? (input-key? raw)))
                    (key (if (input-key? raw) raw (string-append (if input? "input:" "") raw)))
-                   (name (§string->symbol (string-append "%shared:" key)))
+                   (name (§string->symbol (string-append "§shared:" key)))
                    (cycle (load-cycle key path)))
               (if here?
                   ;; The hidden global's own definition: the file's module.
@@ -953,7 +953,7 @@
 ;; Form `s` with each `(load-moduleof "file" arg …)` and
 ;; `(load-input-moduleof "file" arg …)` in it, outside quotations, loaded in
 ;; order as a load of the file is, before the loads of its expressions: each
-;; made `(%type-made %shared:key "file" arg …)` (`%input-made`, a
+;; made `(%type-made §shared:key "file" arg …)` (`%input-made`, a
 ;; `load-input` file's), which the checker reads (`type_loads`,
 ;; `load_modules_in`).
 ;; Unchanged if it has none.
@@ -975,7 +975,7 @@
                         (shown (§symbol->string name))
                         (input? (or asked
                                     (and (> (string-length shown) 14)
-                                         (string=? (substring shown 0 14) "%shared:input:")))))
+                                         (string=? (substring shown 0 14) "§shared:input:")))))
                    (lst (cons (mk-symbol (if input? "%input-made" "%type-made") a b)
                               (cons (mk-symbol (§symbol->string name) a b) (cdr items)))
                         d a b 0)))

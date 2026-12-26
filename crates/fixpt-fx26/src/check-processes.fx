@@ -61,7 +61,7 @@
 (define k-library-type (->* (symbol kx) int)
   (lambda (m body)
     (let ((prefix (cond ((k-processes-global? m) "%processes:")
-                        ((k-loaded-global? m "%shared:fx26:prelude.fx") "%prelude:")
+                        ((k-loaded-global? m "§shared:fx26:prelude.fx") "%prelude:")
                         (else ""))))
       (if (string=? prefix "")
           -1
@@ -70,9 +70,9 @@
               (k-std-type (§string->symbol (string-append prefix (§symbol->string n)))))
             (else y -1))))))
 ;; Whether `m` is the hidden global of a load of the scheduler's module,
-;; `%shared:fx26:processes.fx`, marked or not.
+;; `§shared:fx26:processes.fx`, marked or not.
 (define k-processes-global? (->* (symbol) bool)
-  (lambda (m) (k-loaded-global? m "%shared:fx26:processes.fx")))
+  (lambda (m) (k-loaded-global? m "§shared:fx26:processes.fx")))
 ;; Whether `m` is hidden global `p` of a load, marked or not; so of the
 ;; prelude's, `fx26:prelude.fx` (`TODO.md` §341, 3).
 (define k-loaded-global? (->* (symbol string) bool)

@@ -267,26 +267,25 @@ fn placing_in_parse_errors_agree() {
     }
 }
 
-/// A load's hidden global defined but as a load defines it, which each
-/// parser refuses alike (`TODO.md` §366).
+/// A program's names spelled as a load's hidden global was, `%shared:…`,
+/// or as the front end's is, `|§shared:…|` (held apart from it): its own,
+/// which each parser takes alike, and which no later load takes for the
+/// file's (`TODO.md` §366; the rule refusing them gone with the reason).
 #[test]
-fn a_hidden_global_defined_otherwise_is_refused_alike() {
+fn a_programs_name_spelled_as_a_hidden_global_is_its_own() {
     let mut s = common::front_end_session();
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/modules");
-    let programs = ["shared-forged.fx", "shared-forged-rec.fx"].map(|f| std::fs::read_to_string(format!("{dir}/{f}")).unwrap());
     let written = [
-        "(define %shared:lib.fx (%loaded \"other.fx\" \"lib.fx\"))",
-        "(define %shared:x)",
         "(define %shared:x int 5)",
-        "(define* %shared:f (subr pure () int) (lambda () 1))",
-        "(define-datatype t (%shared:mk int))",
+        "(define |§shared:x| int 5)",
+        "(define* |§shared:f| (subr pure () int) (lambda () 1))",
+        "(define-rec (|§shared:f| (subr pure () int) (lambda () 1)))",
+        "(define-datatype t (|§shared:mk| int))",
     ];
-    for text in programs.iter().map(String::as_str).chain(written) {
-        let ours = s.parse_with_own_parser(text).expect_err("refused");
+    for text in written {
+        s.parse_with_own_parser(text).unwrap_or_else(|e| panic!("{text}: {}", e.message));
         let mut c = Checker::new();
         let forms = c.read_in(FileId(0), text).expect("reads");
-        let rust = forms.iter().find_map(|f| c.top(f).err()).expect("refused");
-        assert_eq!((ours.message, ours.span.start, ours.span.end), (rust.message, rust.span.start, rust.span.end), "{text}");
+        assert!(forms.iter().all(|f| c.top(f).is_ok()), "{text}");
     }
 }
 

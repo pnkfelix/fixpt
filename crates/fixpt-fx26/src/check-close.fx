@@ -42,7 +42,7 @@
 ;; what it does to `r` is masked, as nothing outside can name `r`.
 (define k-close-region (->* (kx string int int k-eff int int) k-te)
   (lambda (x form r t e a b)
-    (let ((name (k-cat3 form " " (symbol->string (k-dvar-name r)))))
+    (let ((name (k-cat3 form " " (§symbol->string (k-dvar-name r)))))
       (if (k-has-region-in? (k-regions-in t) (r-var r))
           (k-fail (k-cat4 "the value of `" name "` would outlive its region: its type is "
                           (k-show-ty t))
@@ -195,7 +195,7 @@
   (lambda (r into written t a b)
     (if (begin (set k-wrote-param #f) (set k-given #f)
                (or (k-writes-in t (r-var r) (k-new-epoch)) (and (get k-wrote-param) (get k-given))))
-        (k-fail (k-cat4 "the value of `letfreeze " (symbol->string (k-dvar-name r))
+        (k-fail (k-cat4 "the value of `letfreeze " (§symbol->string (k-dvar-name r))
                         "` could still write its region's data: its type is " (k-show-ty t))
                 a b)
         (let ((frozen (tagcase into (r-frozen (p f) (r-frozen p (not written))) (else y into))))

@@ -714,7 +714,7 @@
     (cond ((null? xs) #t)
           ((k-same-show? (extract (car xs) 1) (extract (car ys) 1))
            (k-shows-held (cdr xs) (cdr ys) a b))
-          (else (k-fail (k-cat3 "`" (symbol->string (k-dvar-name (extract (car xs) 1)))
+          (else (k-fail (k-cat3 "`" (§symbol->string (k-dvar-name (extract (car xs) 1)))
                                 (string-append "` shows differently from the `poly` it is checked "
                                                "against: `#:show` is part of the type"))
                         a b)))))
@@ -745,7 +745,7 @@
   (lambda (ms) (k-upper-bound ms ms)))
 (define k-part-names (->* (k-parts) (listof string acyclic))
   (lambda (ps)
-    (if (null? ps) nil (cons (symbol->string (extract (car ps) 1)) (k-part-names (cdr ps))))))
+    (if (null? ps) nil (cons (§symbol->string (extract (car ps) 1)) (k-part-names (cdr ps))))))
 (define k-arm-named? (->* (k-arms symbol) bool)
   (lambda (arms l)
     (cond ((null? arms) #f)
@@ -761,7 +761,7 @@
 (define k-positional? (->* (k-parts int) bool)
   (lambda (fs i)
     (cond ((null? fs) #t)
-          ((string=? (symbol->string (extract (car fs) 1)) (int->string i))
+          ((string=? (§symbol->string (extract (car fs) 1)) (int->string i))
            (k-positional? (cdr fs) (+ i 1)))
           (else #f))))
 ;; Whether an arm's `names` bind the fields `fs`, one each, by position.
@@ -775,7 +775,7 @@
     (let ((named (tagcase (k-get t)
                    (ty-product (fs prg) (if (k-positional? fs 1) "" k-not-positional))
                    (else y ""))))
-      (k-fail (k-cat5 (k-quote (symbol->string tag)) " carries a " (k-show-ty t)
+      (k-fail (k-cat5 (k-quote (§symbol->string tag)) " carries a " (k-show-ty t)
                       ", which cannot be taken apart into "
                       (string-append (int->string (k-length names)) " name(s)" named))
               (k-start body) (k-end body)))))

@@ -45,7 +45,7 @@
   (lambda (v how)
     (cond ((get k-show-marks) (k-cat4 k-mark how (int->string v) k-mark))
           ((string=? how "h") "")
-          (else (symbol->string (k-dvar-name v))))))
+          (else (§symbol->string (k-dvar-name v))))))
 ;; A description variable's name, free where it is printed.
 (define k-dvar-string (->* (int) string)
   (lambda (v) (k-dvar-text v "f")))
@@ -58,11 +58,11 @@
 (define k-region-show (->* (k-region) string)
   (lambda (r)
     (tagcase r
-      (r-const (n) (symbol->string n))
+      (r-const (n) (§symbol->string n))
       (r-var (v) (k-dvar-string v))
       (r-frozen (p f) (k-frozen-show p f))
       (r-heap () "heap")
-      (r-global (g) (k-cat3 "(globals " (symbol->string g) ")"))
+      (r-global (g) (k-cat3 "(globals " (§symbol->string g) ")"))
       (r-globals () "@globals"))))
 ;; `(op r)`: an atom on region `r`.
 (define k-region-atom-show (->* (string k-region) string)
@@ -121,7 +121,7 @@
   (lambda (xs) (if (null? xs) "" (k-cat3 " " (car xs) (k-strings-spaced (cdr xs))))))
 ;; ` g`, for the binding of global `g`; nothing for any other region.
 (define k-global-shown (->* (k-region) string)
-  (lambda (r) (tagcase r (r-global (g) (string-append " " (symbol->string g))) (else y ""))))
+  (lambda (r) (tagcase r (r-global (g) (string-append " " (§symbol->string g))) (else y ""))))
 ;; The names of the globals `e` reads (`op` 0) or writes (1), each after a
 ;; space, in the order of their text: effects are kept in their hashes'
 ;; order (`k-atom-cmp`), and put in this one only to be shown.
@@ -148,7 +148,7 @@
   (lambda (xs)
     (if (null? xs)
         ""
-        (string-append " " (symbol->string (car xs)) (k-names-spaced (cdr xs))))))
+        (string-append " " (§symbol->string (car xs)) (k-names-spaced (cdr xs))))))
 (define k-one-global? (->* (k-atom) bool)
   (lambda (a)
     (tagcase a
@@ -388,7 +388,7 @@
 ;; or -1 if they are not known.
 (define k-base-shape (->* (symbol) int)
   (lambda (s)
-    (case (symbol->string s)
+    (case (§symbol->string s)
       (("int" "i8" "u8" "i32" "u32" "i64" "u64") 0)
       (("f64") 1) (("f32") 2) (("char") 3) (("bool") 4)
       (("string") 7)
@@ -457,7 +457,7 @@
           (let ((h (lambda ((x int)) (k-shape-hash x (- depth 1))))
                 (mix (lambda ((a int) (b int)) (modulo (+ (* a 31) b) 65521))))
             (tagcase (k-get t)
-              (ty-base (s) (mix 1 (string-length (symbol->string s))))
+              (ty-base (s) (mix 1 (string-length (§symbol->string s))))
               (ty-var (v) (mix 2 v)) (ty-nil () 3) (ty-false () 4) (ty-void () 5) (ty-nat (m) 6)
               (ty-subr (e ps r cv spc) (mix (mix 7 (k-length ps)) (h r)))
               (ty-poly (bs x) (mix 8 (h x)))
@@ -476,7 +476,7 @@
 ;; by it.
 (define k-own-name? (->* (symbol) bool)
   (lambda (n)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (and (> (string-length s) 0) (char=? (string-ref s 0) #\%)))))
 (define k-abbrev-in (->* (k-scope k-scope int int) k-strings)
   (lambda (all ds i t)
@@ -486,7 +486,7 @@
           (tagcase (cdr (car ds))
             (ds-rec (d)
               (if (and (not (k-own-name? n)) (k-fits? d t) (not (k-rec-named-within? all i n)))
-                  (cons (symbol->string n) nil)
+                  (cons (§symbol->string n) nil)
                   (k-abbrev-in all (cdr ds) (+ i 1) t)))
             (else y (k-abbrev-in all (cdr ds) (+ i 1) t)))))))
 (define k-scramble (->* (int) int) (lambda (t) (remainder (* t 40503) 65521)))
@@ -546,7 +546,7 @@
               (let ((best (k-atree-best (car trs) (k-shape-hash t 2) t all -1 '|()|)))
                 (if (< (car best) 0)
                     nil
-                    (the k-strings (list (symbol->string (cdr best))))))))))))
+                    (the k-strings (list (§symbol->string (cdr best))))))))))))
 ;; A binding's number and name, the best found.
 (define-type k-best (pairof int symbol acyclic))
 ;; Of the entries of `tr` of hash `h`, the innermost (least binding number)
@@ -633,7 +633,7 @@
   (lambda (n v)
     ;; `v` is bound here, as a `poly`'s binders are.
     (let ((bound (k-dvar-text v "h")))
-      (k-cat5 " (abs " (symbol->string n) bound " "
+      (k-cat5 " (abs " (§symbol->string n) bound " "
               (k-cat3 (k-kind-text (k-dvar-kind v)) (k-show-said v) ")")))))
 ;; ` #:show "text"` of variable `v` (`TODO.md` §359; Rust's `show_said`), written
 ;; as the reader reads a string; "" if it has none.
@@ -671,7 +671,7 @@
   (lambda (ps t)
     (cond ((null? ps) nil)
           ((k-fits? (extract (car ps) 2) t)
-           (the k-strings (cons (symbol->string (extract (car ps) 1)) nil)))
+           (the k-strings (cons (§symbol->string (extract (car ps) 1)) nil)))
           (else (k-part-named (cdr ps) t)))))
 
 ;; A shape's name (`check-unions.fx`'s numbers).
@@ -787,7 +787,7 @@
     (if (null? rest)
         (cons ps hint)
         (let* ((v (car rest)) (n (k-dvar-name v)) (same (k-named-like free n))
-               (x (symbol->string n)) (count (k-length same)))
+               (x (§symbol->string n)) (count (k-length same)))
           (if (or (k-primed? v ps) (< count 2))
               (k-prime-all (cdr rest) free ps hint)
               (k-prime-all (cdr rest) free (k-primes-of same x 0 ps)
@@ -808,7 +808,7 @@
                  (v (k-digits s (+ a 2) b 0))
                  (name (cond ((string=? how "h") "")
                              ((k-primed? v ps) (k-prime-of v ps))
-                             (else (symbol->string (k-dvar-name v))))))
+                             (else (§symbol->string (k-dvar-name v))))))
             (k-cat3 (substring s i a) name (k-named-marks s (+ b 1) ps)))))))
 (define k-named-each (->* (k-strings k-primes) k-strings)
   (lambda (ss ps)

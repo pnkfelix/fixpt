@@ -899,19 +899,19 @@
                  "the names it gives that the program asked of it"))
 ;; The module a `with` opens, `s`: a variable (`#%opened`, the innermost `with` of an
 ;; expression's module); or a path to a module (`path-written`) or an expression, the binder of
-;; the `let` of it around the `with`, `%with:(with m x)` or `%opened:start.end`, the expression's
+;; the `let` of it around the `with`, `§with:(with m x)` or `§opened:start.end`, the expression's
 ;; place (`parse_with_form`).
 (define with-module (->* (fails syn) symbol)
   (lambda (fail s)
     (let ((p (path-written s)))
-      (cond ((not (string=? p "")) (§string->symbol (string-append "%with:" p)))
+      (cond ((not (string=? p "")) (§string->symbol (string-append "§with:" p)))
             ((and (syn-symbol? s) (symbol=? (syn-head s) '|#%opened|) (null? (get opened-stack)))
              (begin (fail-at-syn fail (string-append "`#%opened`, the module a `with` of an "
                                                      "expression around opens: none is around")
                                  s)
                     '||))
             ((syn-symbol? s) (opened-named (syn-head s)))
-            (else (§string->symbol (string-append "%opened:" (int->string (syn-start s)) "."
+            (else (§string->symbol (string-append "§opened:" (int->string (syn-start s)) "."
                                                  (int->string (syn-end s)))))))))
 ;; The names the `with`s of expressions being parsed bind their modules to, innermost first.
 (define opened-stack (ref names rs) (new nil))
@@ -925,7 +925,7 @@
 (define opened-binder? (->* (symbol) bool)
   (lambda (m)
     (let ((n (§symbol->string m)))
-      (and (> (string-length n) 8) (string=? (substring n 0 8) "%opened:")))))
+      (and (> (string-length n) 8) (string=? (substring n 0 8) "§opened:")))))
 ;; A path to a module, `(with m x)`, `m` a variable or a path, `x` a value
 ;; of it, as written, the expander's records in it left out (`#:relied`);
 ;; "" if `s` is no path (`parse.rs`'s `module_named`).

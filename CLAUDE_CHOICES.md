@@ -2338,3 +2338,22 @@ Decided without asking:
     told apart, and keeps them loadable by a program (`readings.fx`,
     which a program's `parser-ids.fx` loads, was refused when changed). The eager reader
     split (`eager-reader-chars.fx`) to keep within tidy's 1000 lines.
+
+309. **The binding names read as a path's or a load's moved to `§`**
+    (`TODO.md` §366; the user's "Move them", 2026-12-26). Beyond the three
+    named, `%with:`, `%opened:` and `%shared:`, moved too: `%path:`, the
+    name a path's binding has, which `k-module-path-shown` and
+    `path_shown` read beside `%with:`, and the Rust parser's description
+    scope mark `%with` (now `§with`), of the same family. Not moved:
+    `%loaded`, a form a program may write (a load by key, its value the
+    file's module, harmless now that only a load defines `§shared:`), and
+    the standard environment's `%prelude:` names. CLAUDE_CHOICES.md 303's
+    rule, refusing a program's definition of a `%shared:` name not a
+    load's, is gone, and `parser-shared.fx` with it: no program can write
+    `§shared:`, and a program's `%shared:key` or `|§shared:key|` is its
+    own global, which no load takes. The FX-26 checker's files show names
+    by held text everywhere (`§symbol->string` in every `check-*.fx`), as
+    the Rust checker does: an effect's `(globals ¤§shared:f)` was shown
+    decoded by the FX-26 one; no program loads a checker file. The
+    shaper's `shared-name?` reads held text, so a program's
+    `|§shared:key|` is not taken for a load.

@@ -84,7 +84,7 @@
       (x-var (s a b abk abkr)
         (let ((t (k-lookup s)))
           (if (and (k-std-binding? s t) (not (k-sc-in? sc s)) (k-sc-nonmember? s))
-              (symbol->string s)
+              (§symbol->string s)
               "")))
       ;; The standard binding as `fx` gives it, as Rust's `Walk::std_op`.
       (x-with (m body a b abk abkr) (k-std-op (k-under f)))

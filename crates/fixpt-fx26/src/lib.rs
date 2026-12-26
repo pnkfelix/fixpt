@@ -492,8 +492,6 @@ pub const PARSER_IDS: &str = include_str!("parser-ids.fx");
 /// The parser's record of the files a program loads, its `include`s and its
 /// shared loads: loaded by [`PARSER`], which gives on what it defines.
 pub const PARSER_LOADS: &str = include_str!("parser-loads.fx");
-/// A load's hidden global defined only as a load (`TODO.md` §366).
-pub const PARSER_SHARED: &str = include_str!("parser-shared.fx");
 
 /// The macros' kernel: the kernel's forms' syntax types and the keywords, as
 /// data, which both expanders read (`macros.rs`, [`MACROS`]).
@@ -906,7 +904,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 251] = [
+pub const FRONT_END_MODULES: [(&str, &str); 250] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("eager-reader-chars.fx", EAGER_READER_CHARS),
@@ -961,7 +959,6 @@ pub const FRONT_END_MODULES: [(&str, &str); 251] = [
     ("parser-types.fx", PARSER_TYPES),
     ("parser.fx", PARSER),
     ("parser-loads.fx", PARSER_LOADS),
-    ("parser-shared.fx", PARSER_SHARED),
     ("parser-forms.fx", PARSER_FORMS),
     ("parser-exps.fx", PARSER_EXPS),
     ("parser-ids.fx", PARSER_IDS),
