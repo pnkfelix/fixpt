@@ -2449,3 +2449,19 @@ Decided without asking:
     Chosen: `target.FindSymbols(name)`, its one load address cast to the
     function's type, for `fixpt_debug_show` and `fixpt_place_at` both; a
     name with no address, or more than one, is said rather than guessed.
+
+316. **A template's binders' fresh names are `§x:K.N`** (`TODO.md` §366;
+    the user's "Go", 2026-12-26, after asking whether such a global is ever
+    referenced: by its expansion alone, as `define-counter`'s `count`).
+    Shown by running with the build before: a program's own
+    `%seen:41807190.1` was taken over by `check`'s `define`, and a raw
+    `'%tmp:1669246730.1` placed in `with-tmp`'s `let` was captured by its
+    local (`1` for `1000` each; `macros/fresh-forged.fx`,
+    `procedural/fresh-forged-local.fx`). Both expanders, transcription and
+    template checking alike (`macros.rs`'s two, `macros.fx`'s `fresh-name`,
+    `macros-templates.fx`'s `bvar-binds`). The template checker's other
+    names (`%template:`, `%KIND-of-n`, `%contract:`) are left in §366, not
+    read yet. The FX-26 checker's printer showed a type by a fresh name,
+    `§cell:K.N`, where the Rust one's shows what it stands for: its
+    `k-own-name?` left out `%` names only, the Rust one's (`check.rs`)
+    `§` too; now alike.

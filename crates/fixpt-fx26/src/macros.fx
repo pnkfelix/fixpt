@@ -971,7 +971,7 @@
   (lambda (n binder d)
     (let* ((is (ints-prefix (get iters) d)) (known (fresh-of binder is (get fresh))))
       (if (null? known)
-          (let ((f (§string->symbol (string-append "%" (§symbol->string n) ":" (fresh-tag)))))
+          (let ((f (§string->symbol (string-append "§" (§symbol->string n) ":" (fresh-tag)))))
             (begin (set fresh (cons (tuple binder is f) (get fresh))) f))
           (car known)))))
 (define fresh-of (->* (addr (listof int acyclic) freshes) (listof symbol acyclic))

@@ -12548,13 +12548,10 @@ the front end's, and a program's name starting with it is held behind `¤`,
 so no program makes one; the front end's internal names moved to it), most
 serious first; the two checkers agree on each:
 
-- Found and run 2026-12-26: a `syntax-rules` macro's fresh name for a
-  definition's binder, `%name:K.N` (`macros.fx`'s `fresh-tag` use,
-  `macros-templates.fx`'s `fresh-symbol`; the Rust expander's alike):
-  `(check 1)`, defining `%seen:41807190.1`, took over the program's own
-  global of that spelling, read by a procedure defined before it (`1` for
-  `1000`), both checkers agreeing. To move to `§`, as the aliases did. Not
-  read yet: `macros-templates.fx`'s `%KIND-of-N`.
+- Not read yet (found 2026-12-26 beside the fresh names): names the
+  expander makes while checking a template, `%template:m:K`,
+  `%KIND-of-n` (`macros-templates.fx`, `macros.rs`'s `template_check`) and
+  `%contract:N:x` (`macros-contracts.fx`, `contract_renames`).
 
 Not reproduced or out of reach (2026-12-25): `"!! check:"` against a
 user's `(error "check: …")`; the `"!! "` strip (the writer bars or quotes

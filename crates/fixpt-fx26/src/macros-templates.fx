@@ -98,7 +98,7 @@
                (k ((with types-module kind-of) (extract (extract (car ps) 2) 1))))
           (cond ((or (= k 0) (= k 10)) (bvar-binds fail c (cdr ps) out))
                 ((= k 1)
-                 (let ((f (fresh-symbol (string-append "%" (§symbol->string n) ":"))))
+                 (let ((f (fresh-symbol (string-append "§" (§symbol->string n) ":"))))
                    (bvar-binds fail c (cdr ps)
                                (append out (the binds (list (tuple n (mk-symbol (§symbol->string f)
                                                                                 0 0))))))))

@@ -50,7 +50,7 @@ fn a_macro_makes_definitions_in_later_entries() {
     assert!(out.contains("tick : (subr") && out.contains("tock : (subr"), "{out}");
     // Each use's own, named by its form's key (`Macros::form_begin`).
     let counts: Vec<&str> = out.lines().filter_map(|l| l.split(" : (ref int").next().filter(|_| l.contains(" : (ref int"))?.rsplit(' ').next()).collect();
-    assert!(counts.len() >= 2 && counts.iter().all(|c| c.starts_with("%count:") && c.ends_with(".1")) && counts[0] != counts[1], "{out}");
+    assert!(counts.len() >= 2 && counts.iter().all(|c| c.starts_with("§count:") && c.ends_with(".1")) && counts[0] != counts[1], "{out}");
     assert!(shows(&out, "3", "int") && !out.contains("panicked"), "{out}");
 }
 
@@ -99,7 +99,7 @@ fn a_forms_key_is_of_its_numbers_too() {
     let def = "(define-syntax check (macro (_ expr) defn) (syntax-rules ((_ v) (define seen v))))\n";
     let ab = check(&format!("{def}(check 1)\n(check 2)\n(check 1.5)\n(check #\\a)\n"));
     let ba = check(&format!("{def}(check #\\a)\n(check 1.5)\n(check 2)\n(check 1)\n"));
-    let seen = |out: &str| out.lines().filter(|l| l.starts_with("%seen:")).map(|l| l.split(' ').next().unwrap_or("").to_string()).collect::<Vec<_>>();
+    let seen = |out: &str| out.lines().filter(|l| l.starts_with("§seen:")).map(|l| l.split(' ').next().unwrap_or("").to_string()).collect::<Vec<_>>();
     let (mut a, b) = (seen(&ab), seen(&ba));
     assert!(a.len() == 4 && a.iter().all(|n| n.ends_with(".1") && !n.contains('-')), "{ab}");
     a.reverse();

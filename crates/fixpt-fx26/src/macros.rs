@@ -2207,7 +2207,7 @@ impl Macros {
         }
     }
 
-    /// Top-level form `form` begun: the names it makes fresh are `%x:K.N`,
+    /// Top-level form `form` begun: the names it makes fresh are `§x:K.N`,
     /// `K` its key, `N` counted from 1 within it. Its key is a hash of what
     /// was written (`syn_hash`) and, past the first form of that hash, how
     /// many came before it, `H-1`, …: no two forms' keys are one, so neither
@@ -2302,7 +2302,7 @@ impl Macros {
             match &*p.core {
                 STy::Expr | STy::Lambda => {}
                 STy::Bvar => {
-                    let f = format!("%{}:{}", shown(*n, interner), self.fresh_tag());
+                    let f = format!("§{}:{}", shown(*n, interner), self.fresh_tag());
                     binds.insert(*n, sym(&f, interner));
                 }
                 _ => {
@@ -5319,7 +5319,9 @@ impl Macros {
                             Some(f) => *f,
                             None => {
                                 let tag = self.fresh_tag();
-                                let f = interner.intern(&format!("%{}:{}", interner.name(*n), tag));
+                                // The front end's own name (`TODO.md` §366): reachable
+                                // by the expansion alone, never written by a program.
+                                let f = interner.intern(&format!("§{}:{}", interner.name(*n), tag));
                                 fresh.fresh.insert(key, f);
                                 f
                             }

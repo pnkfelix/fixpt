@@ -1,5 +1,5 @@
 ;;; The names the expander makes fresh, numbered within each top-level form
-;;; (`macros.rs`'s `Macros::form_begin`, alike): `%x:K.N`, `K` the form's
+;;; (`macros.rs`'s `Macros::form_begin`, alike): `§x:K.N`, `K` the form's
 ;;; key, `N` the count of names it made so far. A form's key is a hash of
 ;;; what was written (`syn-hash`, every atom by its value), and, past the first form of that hash,
 ;;; how many came before it, `H-1`, `H-2`: two forms' keys are never one, so

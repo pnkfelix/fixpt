@@ -472,12 +472,14 @@
               (ty-allof (ms) (mix 19 (k-length ms)))
               (else y (mix 17 t))))))))
 ;; Whether `n` is a name the machinery gives a type for a step, not one a
-;; program wrote (`%stage-type` and its kin, `stage.rs`): no type is shown
-;; by it.
+;; program wrote (`%stage-type` and its kin, `stage.rs`; the front end's
+;; own, `§…`, as a template's fresh `§cell:K.N`): no type is shown by it,
+;; as the Rust checker's (`check.rs`).
 (define k-own-name? (->* (symbol) bool)
   (lambda (n)
     (let ((s (§symbol->string n)))
-      (and (> (string-length s) 0) (char=? (string-ref s 0) #\%)))))
+      (and (> (string-length s) 0)
+           (or (char=? (string-ref s 0) #\%) (char=? (string-ref s 0) #\§))))))
 (define k-abbrev-in (->* (k-scope k-scope int int) k-strings)
   (lambda (all ds i t)
     (if (null? ds)

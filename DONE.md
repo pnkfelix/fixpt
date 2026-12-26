@@ -4998,3 +4998,11 @@ takes a step that leaves no form, keeping its state and running nothing
 (`a_sessions_syntax_step_defines_no_global`). An import's hidden module is
 `§import-N`, its step's text read as the front end's own. CLAUDE_CHOICES.md
 312.
+
+## 2026-12-26: a template's binders' fresh names, `§` (§366)
+
+A `syntax-rules` template's own binder is renamed `§x:K.N`, not `%x:K.N`
+(the user's "Go", 2026-12-26), in both expanders: a program's
+`%seen:41807190.1` was taken over by a macro's `define` before, and a raw
+`'%tmp:1669246730.1` captured by a macro's `let` (`macros/fresh-forged.fx`,
+`procedural/fresh-forged-local.fx`). CLAUDE_CHOICES.md 316.
