@@ -249,7 +249,7 @@
 (define labelled-name (->* (fails symbol (tupleof int steps steps int) labels syn) labels)
   (lambda (fail n l ls at)
     (if (not (null? (label-of n ls)))
-        (begin (fail-at fail (string-append "`" (symbol->string n) "` labels two parts") at) ls)
+        (begin (fail-at fail (string-append "`" (§symbol->string n) "` labels two parts") at) ls)
         (cons (tuple n (extract l 1) (extract l 2) (extract l 3) (extract l 4)) ls))))
 (define label-of (->* (symbol labels) labels)
   (lambda (n ls)

@@ -401,7 +401,7 @@
   (lambda (sh)
     (tagcase sh
       (sh-nil () "n") (sh-pair (a d) (string-append "p" (int->string a) "," (int->string d)))
-      (sh-seq (e) (string-append "s" (int->string e))) (sh-lit (n) (symbol->string n))
+      (sh-seq (e) (string-append "s" (int->string e))) (sh-lit (n) (§symbol->string n))
       (sh-leaf () "l") (sh-union (ms) (string-append "u" (ints-text ms))))))
 (define ints-text (->* (ints) string)
   (lambda (is) (if (null? is) "." (string-append (int->string (car is)) " " (ints-text (cdr is))))))
@@ -553,7 +553,7 @@
                     (begin
                       (fail-at fail (string-append "this template makes " (made-said (car k))
                                                    ", and another of `"
-                                                   (symbol->string (extract u 1)) "`'s "
+                                                   (§symbol->string (extract u 1)) "`'s "
                                                    (made-said (car j)))
                                t)
                       next)

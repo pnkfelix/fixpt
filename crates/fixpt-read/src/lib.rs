@@ -21,7 +21,7 @@ pub mod writer;
 
 pub use datum::{Datum, Num, Syntax};
 pub use intern::{Interner, Sym};
-pub use profile::{Brackets, SyntaxProfile, UnitSyntax, INTERNAL};
+pub use profile::{internal_text, ordinary_text, shown_name, Brackets, SyntaxProfile, UnitSyntax, ESCAPE, INTERNAL};
 pub use reader::{Build, SyntaxBuild, Place, ReadError, ReadResult, Reader, form_status, FormStatus};
 pub use span::{describe_source, expansion, expansion_placed_in, expansion_trace, note_source, record_expansion, Expansion, FileId, SourceMap, Span};
 pub use reader::{match_delimiter, tokens, Token, TokenKind};

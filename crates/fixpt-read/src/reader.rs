@@ -686,12 +686,19 @@ impl<'a, B: Build> Reader<'a, B> {
                 // plain.
                 let word = self.take_while(|c, r| !r.is_delimiter(c));
                 let internal = self.profile.internal_names;
-                let plain = |n: &str| !n.is_empty() && !n.contains(['|', '\\']) && (internal || !n.contains(crate::profile::INTERNAL)) && parse_number(n, 10, None).is_none();
-                let qualified = word.strip_prefix("%toplevel:").or_else(|| word.strip_prefix("%fx::")).is_some_and(plain);
-                if word != "%fx" && word != "%toplevel" && !qualified {
+                let plain = |n: &str| !n.is_empty() && !n.contains(['|', '\\']) && (internal || !n.starts_with(crate::profile::INTERNAL)) && parse_number(n, 10, None).is_none();
+                let (top, fx) = (word.strip_prefix("%toplevel:"), word.strip_prefix("%fx::"));
+                if word != "%fx" && word != "%toplevel" && !top.or(fx).is_some_and(plain) {
                     return Err(ReadError::at(self.span_from(start), format!("unknown `#` syntax: `#{word}`")));
                 }
-                let (span, sym) = (self.span_from(start), self.interner.intern(&format!("#{word}")));
+                // The name after the prefix held as a name is (`TODO.md` §366).
+                let held = match (top, fx) {
+                    _ if internal => format!("#{word}"),
+                    (Some(n), _) => format!("#%toplevel:{}", crate::profile::ordinary_text(n)),
+                    (_, Some(n)) => format!("#%fx::{}", crate::profile::ordinary_text(n)),
+                    _ => format!("#{word}"),
+                };
+                let (span, sym) = (self.span_from(start), self.interner.intern(&held));
                 Ok(self.atom(span, Datum::Symbol(sym)))
             }
             _ => {
@@ -961,8 +968,7 @@ impl<'a, B: Build> Reader<'a, B> {
             if let Some(n) = parse_number(text, 10, None) {
                 return self.number(span, text, n);
             }
-            self.internal_refused(span, text)?;
-            let s = if self.profile.case_fold { self.interner.intern(&text.to_lowercase()) } else { self.interner.intern(text) };
+            let s = if self.profile.case_fold { self.held_name(span, true, &text.to_lowercase())? } else { self.held_name(span, true, text)? };
             return Ok((span, Datum::Symbol(s)));
         }
         let mut text = String::new();
@@ -1015,19 +1021,27 @@ impl<'a, B: Build> Reader<'a, B> {
             return self.number(span, &text, n);
         }
         let name = if self.profile.case_fold && !escaped { text.to_lowercase() } else { text };
-        self.internal_refused(span, &name)?;
-        let s = self.interner.intern(&name);
+        let lead_bare = !matches!(src[start..].chars().next(), Some('|' | '\\'));
+        let s = self.held_name(span, lead_bare, &name)?;
         Ok((span, Datum::Symbol(s)))
     }
 
-    /// Name `name`, at `span`, refused if it has the front end's own
-    /// character and this text is not the front end's
-    /// ([`SyntaxProfile::internal_names`]).
-    fn internal_refused(&self, span: Span, name: &str) -> ReadResult<()> {
-        if self.profile.internal_names || !name.contains(crate::profile::INTERNAL) {
-            return Ok(());
+    /// The symbol of name `name`, read at `span`, its first character
+    /// written bare if `lead_bare` (`TODO.md` §366,
+    /// [`SyntaxProfile::internal_names`]): in the front end's own text, a
+    /// name so written held as its text is; else as a program's name is
+    /// held ([`ordinary_text`](crate::profile::ordinary_text)), and in a
+    /// program's text a bare [`INTERNAL`](crate::profile::INTERNAL) first
+    /// refused.
+    fn held_name(&mut self, span: Span, lead_bare: bool, name: &str) -> ReadResult<crate::intern::Sym> {
+        if lead_bare && self.profile.internal_names {
+            return Ok(self.interner.intern(name));
         }
-        Err(ReadError::at(span, format!("`{}` is kept for the front end's own names: no program's name has it", crate::profile::INTERNAL)))
+        if lead_bare && name.starts_with(crate::profile::INTERNAL) {
+            let c = crate::profile::INTERNAL;
+            return Err(ReadError::at(span, format!("`{c}` is kept for the front end's own names: a program's name starting with it is written `|{c}…|`")));
+        }
+        Ok(self.interner.intern(&crate::profile::ordinary_text(name)))
     }
 }
 

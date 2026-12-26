@@ -215,7 +215,7 @@ fn put(
                 out.push_str(&fixpt_read::escape_symbol(&name));
             }
         }
-        Some(ObjType::Symbol) => out.push_str(&heap.symbol_name(v)),
+        Some(ObjType::Symbol) => out.push_str(fixpt_read::shown_name(&heap.symbol_name(v))),
         Some(ObjType::Flonum) | Some(ObjType::Bignum) | Some(ObjType::Ratnum) => {
             let n = N::load(heap, v).expect("numeric object");
             out.push_str(&n.to_string_radix(10));

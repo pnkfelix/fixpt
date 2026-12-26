@@ -188,12 +188,12 @@
         (s-literal (n)
           (if (literal-at! at s n)
               #u
-              (said (string-append (shown) " where `" (symbol->string n) "` is written"))))
+              (said (string-append (shown) " where `" (§symbol->string n) "` is written"))))
         ;; A trailmark: a name bound to this one, where it is read.
         (s-mark (n i)
           (if (and (syn-symbol? s) (= (mark-now (use-named s)) i))
               #u
-              (said (string-append (shown) " where the trailmark `" (symbol->string n)
+              (said (string-append (shown) " where the trailmark `" (§symbol->string n)
                                    "` is written"))))
         (s-bvar () (fill-binder fail mode at s #f))
         (s-dvar () (fill-binder fail mode at s #t)) (s-kind () #u)
@@ -256,7 +256,7 @@
         (else z
           (let ((inside (pvar-inside s ps)))
             (if (and (= mode 1) (not (null? inside)))
-                (said (string-append "pattern variable `" (symbol->string (car inside))
+                (said (string-append "pattern variable `" (§symbol->string (car inside))
                                      "` inside a quoted datum: only a whole one is placed"))
                 #u)))))))
 ;; A binder at `at`, of a description if `d`, else of a value: a macro's name
@@ -423,7 +423,7 @@
       (cond
         ((and (scoped-at? n at) (scoped-read! fail ps at s defn)) #u)
         ((and (macro? n) (= (makes n) 3))
-         (fail-at fail (string-append "`" (symbol->string n) "` is a procedural macro, whose "
+         (fail-at fail (string-append "`" (§symbol->string n) "` is a procedural macro, whose "
                                       "binding structure no signature says: not in a template")
                   s))
         (defn (defn-form fail ps at s 3))
@@ -435,11 +435,11 @@
                                          (path+ (path+ (node-path at) #f) #t) 1 nil))))
         ((and (symbol=? n 'with) (standard-with? s)) #u)
         ((and (macro? n) (makes-defns? n))
-         (fail-at fail (string-append "`" (symbol->string n) "` makes definitions, which are made "
+         (fail-at fail (string-append "`" (§symbol->string n) "` makes definitions, which are made "
                                       "at the top level, not where an expression is")
                   s))
         ((and (macro? n) (makes-desc? n))
-         (fail-at fail (string-append "`" (symbol->string n) "` makes a description, not an "
+         (fail-at fail (string-append "`" (§symbol->string n) "` makes a description, not an "
                                       "expression")
                   s))
         ((macro? n) (operands-as fail 3 ps at (extract (car (macro-of n (get defined))) 1)
@@ -685,7 +685,7 @@
        (with-kids at (k-form (align fail 1 ps (extract (car (macro-of n (get defined))) 1)
                                     (nth (split s) 1) -1 (path+ (node-path at) #f)))))
       (else
-       (fail-at fail (string-append "`" (symbol->string n) "` makes "
+       (fail-at fail (string-append "`" (§symbol->string n) "` makes "
                                     (if (makes-defns? n) "definitions" "an expression")
                                     ", not a description")
                 s)))))

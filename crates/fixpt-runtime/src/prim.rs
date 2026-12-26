@@ -1434,12 +1434,24 @@ prims! {
     });
 
     // ---- symbols ----
+    // A name as a program has it (`TODO.md` §366): `string->symbol` holds
+    // one starting with `§` or `¤` behind `¤` (`fixpt_read::ordinary_text`),
+    // so that no program makes the front end's own name, and
+    // `symbol->string` gives it back as it was made.
     "symbol->string", 1, Some(1), simple!(|rt, a| {
         if !rt.heap.is_a(a[0], ObjType::Symbol) { return rt.type_error("a symbol", a[0]); }
+        let text = rt.heap.symbol_name(a[0]);
+        if text.starts_with(fixpt_read::ESCAPE) {
+            return Ok(rt.heap.make_string(fixpt_read::shown_name(&text)));
+        }
         Ok(rt.heap.symbol_to_string(a[0]))
     });
     "string->symbol", 1, Some(1), simple!(|rt, a| {
         if !rt.heap.is_a(a[0], ObjType::String) { return rt.type_error("a string", a[0]); }
+        let name = get_string(rt, a[0])?;
+        if name.starts_with([fixpt_read::INTERNAL, fixpt_read::ESCAPE]) {
+            return Ok(rt.heap.intern(&fixpt_read::ordinary_text(&name)));
+        }
         Ok(rt.heap.intern_string(a[0]))
     });
 
@@ -3356,9 +3368,11 @@ prims! {
     "%fx26-gensym", 2, Some(2), simple!(|rt, a| {
         if !rt.heap.is_a(a[0], ObjType::String) { return rt.type_error("a string", a[0]); }
         if !rt.heap.is_a(a[1], ObjType::Symbol) { return rt.type_error("a symbol", a[1]); }
-        // No name of the front end's (`%fx26-string->symbol`, `TODO.md` §366).
-        if get_string(rt, a[0])?.contains('§') {
-            return rt.fail("gensym: `§` is kept for the front end's own names: no program's name has it", &[a[0]]);
+        // Its prefix held as a program's name is (`string->symbol`,
+        // `TODO.md` §366).
+        let prefix = get_string(rt, a[0])?;
+        if prefix.starts_with([fixpt_read::INTERNAL, fixpt_read::ESCAPE]) {
+            return Ok(rt.heap.make_gensym(&fixpt_read::ordinary_text(&prefix), a[1]));
         }
         Ok(rt.heap.make_gensym_of_string(a[0], a[1]))
     });
@@ -4210,16 +4224,17 @@ prims! {
         let name = get_string(rt, a[0])?;
         Ok(Value::boolean(crate::syscall::declared_available(rt, &name)))
     });
-    // FX-26's `string->symbol` (`TODO.md` §366): no name with the front
-    // end's own character, `§`, which no program's text has either, so that
-    // a name with it is the front end's; the front end's `§string->symbol`
-    // is the plain `string->symbol`.
-    "%fx26-string->symbol", 1, Some(1), simple!(|rt, a| {
+    // The front end's `§string->symbol` and `§symbol->string` (`TODO.md`
+    // §366): a symbol of the text given, the front end's own name if it
+    // starts with `§`, and a symbol's text as it is held, a program's name
+    // starting with `§` or `¤` behind `¤` (`fixpt_read::ordinary_text`).
+    "%text->symbol", 1, Some(1), simple!(|rt, a| {
         if !rt.heap.is_a(a[0], ObjType::String) { return rt.type_error("a string", a[0]); }
-        if get_string(rt, a[0])?.contains('§') {
-            return rt.fail("string->symbol: `§` is kept for the front end's own names: no program's name has it", &[a[0]]);
-        }
         Ok(rt.heap.intern_string(a[0]))
+    });
+    "%symbol->text", 1, Some(1), simple!(|rt, a| {
+        if !rt.heap.is_a(a[0], ObjType::Symbol) { return rt.type_error("a symbol", a[0]); }
+        Ok(rt.heap.symbol_to_string(a[0]))
     });
 }
 

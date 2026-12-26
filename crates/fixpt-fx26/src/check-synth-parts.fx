@@ -127,7 +127,7 @@
 ;; data description (`k-data-made`). As Rust's `synth_materialize`.
 (define k-materialized (->* (kx symbol int int int) k-te)
   (lambda (x fm t a b)
-    (let ((f (symbol->string fm)))
+    (let ((f (§symbol->string fm)))
       (cond ((< t 0) (k-fail (string-append "what `" f "` describes is not known here") a b))
             ((or (string=? f "rep-of") (string=? f "display") (string=? f "write"))
              (k-rep-made x t))
@@ -197,7 +197,7 @@
 (define k-shown-of (->* (int k-ids) k-shown-part)
   (lambda (t inside)
     (tagcase (k-get t)
-      (ty-base (s) (let ((n (symbol->string s)))
+      (ty-base (s) (let ((n (§symbol->string s)))
                      (if (k-shown-atom? n) (k-shown-whole) (k-shown-opaque n))))
       (ty-nat (z) (k-shown-whole))
       (ty-nil () (k-shown-whole))
@@ -209,7 +209,7 @@
             (begin (if (null? ds) #u (tagcase (car ds) (dr (r) (k-shown-at! r)) (else y #u)))
                    (k-shown-whole))
             (let ((s (k-show-in (get k-gen-shows) g)))   ; its `#:show` (§359), else its name
-              (k-shown-opaque (if (null? s) (symbol->string (extract (k-gen-of g) 1)) (car s))))))
+              (k-shown-opaque (if (null? s) (§symbol->string (extract (k-gen-of g) 1)) (car s))))))
       (ty-ref (e r) (begin (k-shown-at! r) (k-shown-wrap 11 (k-shown e inside))))
       (ty-array (e z r) (begin (k-shown-at! r) (k-shown-wrap 12 (k-shown e inside))))
       (ty-pair (h tl r n) (begin (k-shown-at! r) (k-shown-compound 7 t (list h tl) nil inside)))
@@ -233,7 +233,7 @@
       ;; module's abstract type, outside it, `m..t`: by its label `t`, never a
       ;; binder's name; a type variable, `?`.
       (ty-var (v) (let ((s (k-show-of v)))
-                    (k-shown-opaque (if (null? s) (k-shown-label (symbol->string (k-dvar-name v)))
+                    (k-shown-opaque (if (null? s) (k-shown-label (§symbol->string (k-dvar-name v)))
                                         (car s)))))
       (else y (k-shown-opaque "?")))))
 (define k-shown-atom? (->* (string) bool)
@@ -396,7 +396,7 @@
   (lambda (t)
     (tagcase (k-get (k-resolve t))
       (ty-base (s)
-        (let ((n (symbol->string s)))
+        (let ((n (§symbol->string s)))
           (cond ((or (string=? n "symbol") (string=? n "bool") (string=? n "char")
                      (string=? n "unit") (string=? n "i8") (string=? n "u8")
                      (string=? n "i32") (string=? n "u32"))

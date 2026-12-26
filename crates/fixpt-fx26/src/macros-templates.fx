@@ -72,7 +72,7 @@
            (proc (if (null? poly)
                      lam
                      (mk-list (list (mk-symbol "plambda" a b) (mk-list poly a b) lam) a b)))
-           (hidden (fresh-symbol (string-append "%template:" (symbol->string n) ":"))))
+           (hidden (fresh-symbol (string-append "%template:" (§symbol->string n) ":"))))
       (mk-list (list (mk-symbol "define" a b) (atom hidden a b 0) proc) a b))))
 ;; A name made fresh: `prefix` and the count.
 (define fresh-symbol (->* (string) symbol)
@@ -98,13 +98,13 @@
                (k ((with types-module kind-of) (extract (extract (car ps) 2) 1))))
           (cond ((or (= k 0) (= k 10)) (bvar-binds fail c (cdr ps) out))
                 ((= k 1)
-                 (let ((f (fresh-symbol (string-append "%" (symbol->string n) ":"))))
+                 (let ((f (fresh-symbol (string-append "%" (§symbol->string n) ":"))))
                    (bvar-binds fail c (cdr ps)
-                               (append out (the binds (list (tuple n (mk-symbol (symbol->string f)
+                               (append out (the binds (list (tuple n (mk-symbol (§symbol->string f)
                                                                                 0 0))))))))
                 (else
                  (begin
-                   (fail-at fail (string-append "`" (symbol->string n) "` is not an `expr`, a "
+                   (fail-at fail (string-append "`" (§symbol->string n) "` is not an `expr`, a "
                                                 "`lambda` or a `bvar`: a macro whose parts are "
                                                 "typed is checked once, of those alone, not yet")
                             (pattern-place c n))
@@ -116,7 +116,7 @@
     (if (null? ps)
         acc
         (let* ((n (extract (car ps) 1)) (info (extract (car ps) 2)) (h (extract info 4))
-               (shown (symbol->string n)) (k ((with types-module kind-of) (extract info 1))))
+               (shown (§symbol->string n)) (k ((with types-module kind-of) (extract info 1))))
           (cond
             ((not (or (= k 0) (= k 10))) (hole-params fail c (cdr ps) a b acc))
             ((null? h)
@@ -137,8 +137,8 @@
                     (eff (if (= k 10)
                              (list (mk-symbol "pure" a b))
                              (hole-part (extract (car h) 2) "effect" shown a b)))
-                    (hole (mk-symbol (symbol->string (fresh-symbol (string-append "%h:" shown ":")))
-                                     a b))
+                    (hole (mk-symbol
+                           (§symbol->string (fresh-symbol (string-append "%h:" shown ":"))) a b))
                     (subr (mk-list (list (mk-symbol "subr" a b) (car eff)
                                          (list-at a b 0 (scope-types scope) nil) (car ty))
                                    a b))
@@ -160,7 +160,7 @@
                (or (not (null? (proper-of (nth items 2))))
                    ((with types-module syn-nil?) (nth items 2))))
           (list (car ty))
-          (begin (fail-at fail (string-append "`" (symbol->string n) "` is a `lambda` part: its "
+          (begin (fail-at fail (string-append "`" (§symbol->string n) "` is a `lambda` part: its "
                                               "type is written, `(lambda #:type (subr E (A …) "
                                               "R))`, which its stand-in in the check is made of")
                           (pattern-place c n))
@@ -182,11 +182,11 @@
   (lambda (ns ts a b)
     (if (null? ns)
         nil
-        (cons (mk-list (list (mk-symbol (symbol->string (car ns)) a b) (car ts)) a b)
+        (cons (mk-list (list (mk-symbol (§symbol->string (car ns)) a b) (car ts)) a b)
               (arg-params (cdr ns) (cdr ts) a b)))))
 (define arg-refs (->* ((listof symbol acyclic) int int) syns-a)
   (lambda (ns a b)
-    (if (null? ns) nil (cons (mk-symbol (symbol->string (car ns)) a b) (arg-refs (cdr ns) a b)))))
+    (if (null? ns) nil (cons (mk-symbol (§symbol->string (car ns)) a b) (arg-refs (cdr ns) a b)))))
 ;; A hole's type or effect: as written, or a binder of `kind` named for the
 ;; hole `n` (`%type-of-e`), what a message about it says, in a list with
 ;; that binder.
@@ -206,7 +206,7 @@
         (tagcase (car levels)
           (lv-rib (as) (append (rib-scope fail c n as ps) (hole-scope fail c n (cdr levels) ps)))
           (else y
-            (begin (fail-at fail (string-append "`" (symbol->string n) "` is in the scope of a "
+            (begin (fail-at fail (string-append "`" (§symbol->string n) "` is in the scope of a "
                                                 "part's ribcage: not yet where a macro's parts "
                                                 "are typed")
                             (pattern-place c n))
@@ -219,8 +219,8 @@
           (atm-var (v e g)
             (let* ((info (pvar-of v ps)) (h (if (null? info) nil (extract (car info) 4))))
               (if (or (null? h) (null? (extract (car h) 1)))
-                  (begin (fail-at fail (string-append "`" (symbol->string v)
-                                                      "` binds a variable `" (symbol->string n)
+                  (begin (fail-at fail (string-append "`" (§symbol->string v)
+                                                      "` binds a variable `" (§symbol->string n)
                                                       "` is in the scope of: its type is written, "
                                                       "`(bvar #:type T)`, where a macro's parts "
                                                       "are typed")
@@ -228,7 +228,7 @@
                          (the scope-vars nil))
                   (cons (tuple v (car (extract (car h) 1))) (rib-scope fail c n (cdr as) ps)))))
           (else y
-            (begin (fail-at fail (string-append "`" (symbol->string n) "` is in the scope of the "
+            (begin (fail-at fail (string-append "`" (§symbol->string n) "` is in the scope of the "
                                                 "binders a part exports: not yet where a macro's "
                                                 "parts are typed")
                             (pattern-place c n))
@@ -336,7 +336,7 @@
   (lambda (ns)
     (if (null? ns)
         nil
-        (let ((n (symbol->string (extract (car ns) 1))) (t (extract (car ns) 2)))
+        (let ((n (§symbol->string (extract (car ns) 1))) (t (extract (car ns) 2)))
           (append (tagcase t
                     (s-union (ms) (members-of n ms 0 nil))
                     (else y (list (tuple n (the (listof int acyclic) nil) t))))
@@ -660,8 +660,8 @@
       (s-import (s b) (built s ps fs))
       (s-export (s b) (built s ps fs))
       (s-nil () "'()")
-      (s-literal (s) (string-append "'" (symbol->string s)))
-      (s-mark (s k) (string-append "'" (symbol->string s)))
+      (s-literal (s) (string-append "'" (§symbol->string s)))
+      (s-mark (s k) (string-append "'" (§symbol->string s)))
       (else y (let* ((k (get lib-k)) (n (string-append "p" (int->string k))))
                 (begin (set lib-k (+ k 1)) (unsealed n (param-type n ps) fs)))))))
 ;; Each entry's definition, onto `out`; those it cannot write yet onto `lib-not`.
@@ -906,8 +906,8 @@
       (s-import (u b) (taken-apart u at acc))
       (s-export (u b) (taken-apart u at acc))
       (s-nil () (with-test acc (string-append "(null? " at ")")))
-      (s-literal (w) (with-test acc (string-append "(eq? " at " '" (symbol->string w) ")")))
-      (s-mark (w k) (with-test acc (string-append "(eq? " at " '" (symbol->string w) ")")))
+      (s-literal (w) (with-test acc (string-append "(eq? " at " '" (§symbol->string w) ")")))
+      (s-mark (w k) (with-test acc (string-append "(eq? " at " '" (§symbol->string w) ")")))
       (s-bvar () (with-part (with-test acc (string-append "(symbol? " at ")")) at))
       (s-dvar () (with-part (with-test acc (string-append "(symbol? " at ")")) at))
       (else y (with-part acc at)))))

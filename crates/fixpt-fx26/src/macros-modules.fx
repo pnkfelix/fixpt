@@ -191,7 +191,7 @@
   (lambda (x ys)
     (cond ((null? ys) (list x))
           ((symbol=? x (car ys)) ys)
-          ((string<? (symbol->string x) (symbol->string (car ys))) (cons x ys))
+          ((string<? (§symbol->string x) (§symbol->string (car ys))) (cons x ys))
           (else (cons (car ys) (name-inserted x (cdr ys)))))))
 ;; The descriptions a module's frame holds, by their aliases (`macros.rs`'s `module_frame`): of
 ;; those its macros `found` name, each it defines, `ns`'s, and does not show, or bound around it,
@@ -218,7 +218,7 @@
   (lambda (x i ys)
     (cond ((null? ys) (list (tuple x i)))
           ((symbol=? x (extract (car ys) 1)) ys)
-          ((string<? (symbol->string x) (symbol->string (extract (car ys) 1)))
+          ((string<? (§symbol->string x) (§symbol->string (extract (car ys) 1)))
            (cons (tuple x i) ys))
           (else (cons (car ys) (alias-inserted x i (cdr ys)))))))
 (define alias-names (->* (aliases) names)
@@ -230,7 +230,7 @@
 (define frame-item (->* (symbol names aliases syn) syn)
   (lambda (frame held aliases f)
     (let* ((a (syn-start f)) (b (syn-end f)) (w (lambda ((n string)) (mk-symbol n a b))))
-      (mk-list (list (w "#%fx::define") (w (symbol->string frame))
+      (mk-list (list (w "#%fx::define") (w (§symbol->string frame))
                      (mk-list (list (w "#%fx::let") (mk-list (frame-binds held a b) a b)
                                     (mk-list (cons (w "#%fx::module")
                                                    (append (frame-defs held a b)
@@ -242,14 +242,14 @@
   (lambda (xs a b)
     (if (null? xs)
         nil
-        (let ((x (symbol->string (car xs))))
+        (let ((x (§symbol->string (car xs))))
           (cons (mk-list (list (mk-symbol (string-append "%fr:" x) a b) (mk-symbol x a b)) a b)
                 (frame-binds (cdr xs) a b))))))
 (define frame-defs (->* (names int int) syns-a)
   (lambda (xs a b)
     (if (null? xs)
         nil
-        (let ((x (symbol->string (car xs))))
+        (let ((x (§symbol->string (car xs))))
           (cons (mk-list (list (mk-symbol "#%fx::define" a b) (mk-symbol x a b)
                                (mk-symbol (string-append "%fr:" x) a b))
                          a b)
@@ -278,11 +278,11 @@
         (let* ((x (extract (car found) 1)) (ns (syntax-names x)))
           (begin
             (cond ((not (null? (procedural-form x)))
-                   (fail-at fail (string-append "`" (symbol->string (car ns)) "`: a `module`'s "
+                   (fail-at fail (string-append "`" (§symbol->string (car ns)) "`: a `module`'s "
                                                 "procedural macro, not yet")
                             x))
                   ((not (null? (names-in ns values)))
-                   (fail-at fail (string-append "`" (symbol->string (car (names-in ns values)))
+                   (fail-at fail (string-append "`" (§symbol->string (car (names-in ns values)))
                                                 "` is defined twice in this module, as a value "
                                                 "and as a macro")
                             x))
@@ -334,14 +334,14 @@
 ;; after it.
 (define module-alias-checked (->* (fails syn symbol pairs names) unit)
   (lambda (fail x n ins values)
-    (let* ((o (alias-target x)) (old (symbol->string o)) (i (internal-of o ins)))
+    (let* ((o (alias-target x)) (old (§symbol->string o)) (i (internal-of o ins)))
       (cond ((name-in? o values)
              (fail-at fail (string-append "`" old "` is a value of this module, which no macro's "
                                           "name stands for")
                       x))
             ((and (not (null? i)) (null? (macro-of (car i) (get defined)))
                   (= (own-mark (car i) (get marks)) 0))
-             (fail-at fail (string-append "`" (symbol->string n) "`: `" old "` is a macro of this "
+             (fail-at fail (string-append "`" (§symbol->string n) "`: `" old "` is a macro of this "
                                           "module defined after it, and an alias stands for what "
                                           "its name is bound to where it is defined")
                       x))
@@ -409,7 +409,7 @@
   (lambda (ns prefix)
     (if (null? ns)
         nil
-        (cons (tuple (car ns) (§string->symbol (string-append prefix (symbol->string (car ns)))))
+        (cons (tuple (car ns) (§string->symbol (string-append prefix (§symbol->string (car ns)))))
               (prefixed (cdr ns) prefix)))))
 (define pair-names (->* (pairs) names)
   (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (pair-names (cdr ps))))))
@@ -459,8 +459,8 @@
     (if (null? ns)
         nil
         (cons (mk-list (list (mk-symbol "%module-syntax" a b)
-                             (mk-symbol (symbol->string (car ns)) a b)
-                             (mk-symbol (symbol->string (car (internal-of (car ns) ps))) a b))
+                             (mk-symbol (§symbol->string (car ns)) a b)
+                             (mk-symbol (§symbol->string (car (internal-of (car ns) ps))) a b))
                        a b)
               (marks-made (cdr ns) ps a b)))))
 ;; `out`, a form `module-syntax-defined!` made, expanded: each `(%module-syntax name inside)` made
@@ -486,7 +486,7 @@
                    (if (null? o)
                        rest
                        (cons (mk-list (list (car l) (nth l 1)
-                                            (mk-symbol (symbol->string (car o)) (syn-start x)
+                                            (mk-symbol (§symbol->string (car o)) (syn-start x)
                                                        (syn-end x)))
                                       (syn-start x) (syn-end x))
                              rest))))
@@ -852,7 +852,7 @@
                   (cdr ns) kinds
                   (cons (let ((k (def-of (car ns) kinds)))
                           (if (null? k)
-                              (mk-list (list (mk-symbol (symbol->string (car ns)) 0 0)) 0 0)
+                              (mk-list (list (mk-symbol (§symbol->string (car ns)) 0 0)) 0 0)
                               (car k)))
                         out))))))
 (define desc-defs-atms (->* (atms syn (listof int acyclic) syn syns-a) syns-a)
@@ -926,7 +926,7 @@
                    (cond ((null? o) (cons x rest))
                          ((symbol=? (car o) '-) rest)
                          (else (cons (mk-list (list (car l) (nth l 1)
-                                                    (mk-symbol (symbol->string (car o))
+                                                    (mk-symbol (§symbol->string (car o))
                                                                (syn-start x) (syn-end x)))
                                               (syn-start x) (syn-end x))
                                      rest)))))

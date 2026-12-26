@@ -247,7 +247,7 @@
           (else
            (let* ((items (proper (car forms)))
                   (named (if (< (len items) 3) nil (defined-name (nth items 1))))
-                  (s (if (null? named) "" (symbol->string (car named)))))
+                  (s (if (null? named) "" (§symbol->string (car named)))))
              (if (and (string=? (head-name (car forms)) "define") (> (string-length s) 7)
                       (string=? (substring s 0 7) "§frame:"))
                  (let ((inner (proper (nth items 2))))
@@ -274,7 +274,7 @@
   (lambda (ns)
     (if (null? ns)
         nil
-        (let ((s (symbol->string (car ns))))
+        (let ((s (§symbol->string (car ns))))
           (if (and (> (string-length s) 4) (string=? (substring s 0 4) "%ft:"))
               (cons (§string->symbol (substring s 4 (string-length s))) (unaliased (cdr ns)))
               (unaliased (cdr ns)))))))
@@ -522,7 +522,7 @@
               (begin (fail-at fail rec-usage (car ms)) nil)
               (let ((w (written-one fail (car parts) (cdr parts) (car ms) rec-usage)))
                 (if (written-in? (extract w 1) out)
-                    (begin (fail-at fail (string-append "`" (symbol->string (extract w 1))
+                    (begin (fail-at fail (string-append "`" (§symbol->string (extract w 1))
                                                         "` is defined twice in this "
                                                         "`define-syntax-rec`")
                                     (car parts))
@@ -547,7 +547,7 @@
            (let ((w (syn-name name)) (by (writer-of (get defined) (syn-symbol name))))
              (if (null? by)
                  ""
-                 (let ((m (own-name (symbol->string (car by)))))
+                 (let ((m (own-name (§symbol->string (car by)))))
                    (string-append "`" w "` is written by `" m "`'s template, where it is the "
                                   "kernel's `" w "`: a macro of that name would change what `" m
                                   "` makes"))))))))
@@ -571,7 +571,7 @@
 (define writer-of (->* (macro-env symbol) names)
   (lambda (ms n)
     (cond ((null? ms) nil)
-          ((and (internal-name? (symbol->string (extract (car ms) 1)))
+          ((and (internal-name? (§symbol->string (extract (car ms) 1)))
                 (let ((cs (extract (extract (car ms) 2) 2)))
                   (or (null? cs) (< (extract (extract (car cs) 6) 1) 4))))
            (writer-of (cdr ms) n))
@@ -621,7 +621,7 @@
         ;; Each of its `#:trailmarks` bound to one where it is defined.
         (if (null? unbound)
             #u
-            (fail-at fail (no-trailmark (symbol->string (car unbound))) at))
+            (fail-at fail (no-trailmark (§symbol->string (car unbound))) at))
         (tuple n sig lits (extract rp 2) at)))))
 (define names-only-unmarked (->* (names) names)
   (lambda (ns)

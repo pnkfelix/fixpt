@@ -88,7 +88,7 @@
   (lambda (fail form ms fs)
     (if (null? ms)
         #u
-        (let* ((n (symbol->string (extract (car ms) 1))) (i (symbol->string (extract (car ms) 2)))
+        (let* ((n (§symbol->string (extract (car ms) 1))) (i (§symbol->string (extract (car ms) 2)))
                (key (substring i 8 (- (string-length i) (+ (string-length n) 1))))
                (f (if (or (macro? (extract (car ms) 2))
                           (> (own-mark (extract (car ms) 2) (get marks)) 0))
@@ -247,7 +247,7 @@
 (define not-load (->* (symbol) string)
   (lambda (lib)
     (string-append "`import-with-syntax` takes a name defined as `(load-module \"path\")`, "
-                   "and `" (symbol->string lib) "` is not one")))
+                   "and `" (§symbol->string lib) "` is not one")))
 ;; An `import-with-syntax`, `form`, in a module file, of loads `ls`, the
 ;; file's so far (`file-loads`): its file's macros defined, each as the
 ;; file means it, and the rest the `include` of the hidden global every
@@ -309,12 +309,12 @@
 (define path-not-param (->* (string symbol) string)
   (lambda (lib root)
     (string-append "`" lib "`: `import-with-syntax` of a path in a module file takes one from a "
-                   "module parameter, `(m (load-moduleof \"path\"))`, and `" (symbol->string root)
+                   "module parameter, `(m (load-moduleof \"path\"))`, and `" (§symbol->string root)
                    "` is not one")))
 ;; Why a module parameter's macros are imported in a `hide` alone.
 (define param-not-hidden (->* (symbol) string)
   (lambda (m)
-    (let ((s (symbol->string m)))
+    (let ((s (§symbol->string m)))
       (string-append "`" s "` is a module parameter of this file, which no importer of it "
                      "sees: import its macros in a `hide`, `(hide (import-with-syntax " s "))`"))))
 ;; A module file's module parameters given an instance of a file, `(m
@@ -342,7 +342,7 @@
       (if (and (not (null? l)) (not (null? (instance-path (car l))))) l nil))))
 (define instance-in-file (->* (symbol) string)
   (lambda (lib)
-    (string-append "`" (symbol->string lib) "` is an instance of a file with module parameters: "
+    (string-append "`" (§symbol->string lib) "` is an instance of a file with module parameters: "
                    "a module file cannot import its macros, not yet")))
 ;; A module file's `(define name (load-module "path"))`s so far, the last
 ;; first, each with its load, which the driver read it by where it starts.
@@ -424,7 +424,7 @@
                  (ikey (if (null? inst)
                            key
                            (string-append key "@" ((with (with files-module types-module) name-part)
-                                                   (symbol->string (car inst)) ":@"))))
+                                                   (§symbol->string (car inst)) ":@"))))
                  (prefix (if (null? inst)
                              (file-prefix key #t)
                              (instance-prefix (file-prefix key #t) (car inst))))
@@ -560,7 +560,7 @@
 ;; Of a file's macros, `own`, those by the name the importer has them by.
 (define internal-name? (->* (symbol) bool)
   (lambda (n)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (and (> (string-length s) 8) (string=? (substring s 0 8) "%syntax:")))))
 (define internal-macros (->* (macro-env) macro-env)
   (lambda (own)
@@ -581,7 +581,7 @@
         nil
         (let* ((n (extract (car made) 1))
                (twice (if (name-in? n seen)
-                          (fail-at fail (string-append "`" (symbol->string n) "` is a macro this "
+                          (fail-at fail (string-append "`" (§symbol->string n) "` is a macro this "
                                                        "file gives twice")
                                    first)
                           #u))
@@ -602,12 +602,12 @@
             (if (> k 0)
                 ;; A trailmark of the file's: bound as its macros are.
                 (if (or (macro? n) (> (own-mark n (get marks)) 0))
-                    (fail-at fail (string-append "`" (symbol->string n) "` is defined already: "
+                    (fail-at fail (string-append "`" (§symbol->string n) "` is defined already: "
                                                  "a file's trailmark may not be defined again")
                              first)
                     (set marks (cons (tuple n k) (get marks))))
                 (if (macro? n)
-                    (fail-at fail (string-append "`" (symbol->string n) "` is a macro defined "
+                    (fail-at fail (string-append "`" (§symbol->string n) "` is a macro defined "
                                                  "already: a file's may not be defined again")
                              first)
                     (set defined (cons (tuple n (car (macro-of n own))) (get defined)))))

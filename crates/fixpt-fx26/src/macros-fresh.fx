@@ -39,13 +39,13 @@
   (lambda (s)
     (tagcase s
       (atom (d a b x)
-        (cond ((symbol? d) (mix 1 (text-hash (symbol->string d))))
+        (cond ((symbol? d) (mix 1 (text-hash (§symbol->string d))))
               ((string? d) (mix 2 (text-hash d)))
               ((int? d) (mix 7 (modulo d hash-p)))
               ((f64? d) (mix 8 (text-hash (f64->string d))))
               ((char? d) (mix 9 (char->integer d)))
               ((bool? d) (mix 10 (if d 1 0)))
-              ((keyword? d) (mix 11 (text-hash (symbol->string (keyword->symbol d)))))
+              ((keyword? d) (mix 11 (text-hash (§symbol->string (keyword->symbol d)))))
               ((utf8? d) (mix 13 (text-hash (utf8->string d))))
               ((bytevector? d) (bytes-hash d 0 12))
               (else 3)))
@@ -122,7 +122,7 @@
     (tagcase s
       (atom (d a b x)
         (if (symbol? d)
-            (let ((n (tagged-name (symbol->string d) 0 (tag-of made) "" #f)))
+            (let ((n (tagged-name (§symbol->string d) 0 (tag-of made) "" #f)))
               (if (string=? n "") s (atom (§string->symbol n) a b x)))
             s))
       (lst (items d a b x)
@@ -167,7 +167,7 @@
 ;; as a symbol's, so that two instances' are apart (`instance_prefix`).
 (define instance-prefix (->* (string symbol) string)
   (lambda (prefix lib)
-    (string-append prefix (int->string (mix 1 (text-hash (symbol->string lib)))) "m")))
+    (string-append prefix (int->string (mix 1 (text-hash (§symbol->string lib)))) "m")))
 ;; A module file's forms begun, their keys of `prefix`: their own; what is
 ;; given back puts the program's back (`fresh-scope-end!`).
 (define-type fresh-saved (tupleof string int int seen-keys string int tags))
@@ -228,7 +228,7 @@
 ;; a path's first (`macros.rs`'s `path_root`).
 (define module-root (->* (symbol) symbol)
   (lambda (m)
-    (let* ((s (symbol->string m)) (k (path-sep s)))
+    (let* ((s (§symbol->string m)) (k (path-sep s)))
       (if (<= k 0) m (§string->symbol (substring s 0 k))))))
 ;; The state a session keeps after a form, and puts back before the next.
 (define seen-now (->* () seen-keys) (lambda () (get keys-seen)))

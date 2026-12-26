@@ -174,7 +174,7 @@
 ;; (`parse-loaded`; `TODO.md` §68).
 (define k-shared-name? (->* (symbol) bool)
   (lambda (name)
-    (let ((n (symbol->string name)))
+    (let ((n (§symbol->string name)))
       (and (>= (string-length n) 8) (string=? (substring n 0 8) "%shared:")))))
 ;; What `s` is where it is used: its innermost binding, as a test may have
 ;; narrowed it; none, if that is broken. While a module read from a file is
@@ -228,7 +228,7 @@
 ;; module type of a load bound now, of file `x.fx`, gives for `t`; -1 if none.
 (define k-shared-abs-named (->* (symbol) int)
   (lambda (sym)
-    (let* ((n (symbol->string sym)) (i (k-last-dots n 0 -1)))
+    (let* ((n (§symbol->string sym)) (i (k-last-dots n 0 -1)))
       (if (< i 0)
           -1
           (k-shared-abs-in (get k-trail) (substring n 0 i)
@@ -243,14 +243,14 @@
   (lambda (ss file t found g)
     (cond ((null? ss) found)
           ((and (k-shared-name? (car ss)) (not (eq? (car ss) g))
-                (string=? (k-file-shown (symbol->string (car ss))) file))
+                (string=? (k-file-shown (§symbol->string (car ss))) file))
            (let ((v (k-abs-var-of (k-lookup-raw (car ss)) t)))
              (cond ((< v 0) (k-shared-abs-in (cdr ss) file t found g))
                    ((< found 0) (k-shared-abs-in (cdr ss) file t v (car ss)))
                    (else -2))))
           (else (k-shared-abs-in (cdr ss) file t found g)))))
 (define k-shared-twice (->* (symbol) string)
-  (lambda (sym) (string-append (k-quote (symbol->string sym))
+  (lambda (sym) (string-append (k-quote (§symbol->string sym))
                                " is a type of loads of more than one file of that name")))
 ;; A hidden global's name, `%shared:key` (`k-shared-name?`), as its file is
 ;; shown: after the key's last `/`, an `input:` dropped (`k-binding-shown`).
@@ -286,7 +286,7 @@
 ;; What an unbound name's use says: why, if it is broken.
 (define k-unbound (->* (symbol) string)
   (lambda (s)
-    (let ((why (k-broken-why s)) (n (symbol->string s)))
+    (let ((why (k-broken-why s)) (n (§symbol->string s)))
       (if (null? why)
           (if (string=? n "syscall-available?")
               "`(syscall-available? name)`"
@@ -305,7 +305,7 @@
 ;; given one, can call them unchecked.
 (define k-second-class? (->* (symbol) bool)
   (lambda (s)
-    (let ((n (symbol->string s)))
+    (let ((n (§symbol->string s)))
       (or (string=? n "cwcc") (string=? n "certify-length") (string=? n "certify-acyclic")
           (string=? n "certify-nat") (string=? n "native-procedure") (string=? n "%stage")
           (string=? n "%eqv?") (string=? n "%data->bytes")
@@ -319,19 +319,19 @@
       (and (symbol=? (extract o 1) s) (k-at-is? (extract o 2) a b k kr)))))
 (define k-named-only (->* (symbol) string)
   (lambda (s)
-    (string-append "`" (symbol->string s)
+    (string-append "`" (§symbol->string s)
                    "` is named only to call it: its calls are checked where it is named")))
 ;; Whether `m` is `#%fx`, the module of the standard bindings, which
 ;; nothing binds: `(with #%fx n)` is the standard `n` wherever it is,
 ;; shadowed or redefined (`TODO.md` §46).
 (define k-fx-module? (->* (symbol) bool)
-  (lambda (m) (string=? (symbol->string m) "#%fx")))
+  (lambda (m) (string=? (§symbol->string m) "#%fx")))
 ;; Whether `m` is `#%toplevel`, the top level's module, which nothing binds:
 ;; `(with #%toplevel n)` is the top level's `n` as it is where it is named,
 ;; whatever binds `n` between: what a template's free name expands to
 ;; (`typed-macros.md`, item 5). And whether `m` is a module only a name is.
 (define k-toplevel-module? (->* (symbol) bool)
-  (lambda (m) (string=? (symbol->string m) "#%toplevel")))
+  (lambda (m) (string=? (§symbol->string m) "#%toplevel")))
 (define k-named-module? (->* (symbol) bool)
   (lambda (m) (or (k-fx-module? m) (k-toplevel-module? m))))
 ;; Which of `s`'s bindings the top level's is, the innermost 0: the newest
@@ -377,7 +377,7 @@
 (define k-toplevel-qualified (->* (symbol) symbol)
   (lambda (m)
     (if (get k-toplevel-reading)
-        (§string->symbol (string-append "#%toplevel:" (symbol->string m)))
+        (§string->symbol (string-append "#%toplevel:" (§symbol->string m)))
         m)))
 ;; Reading as the top level reads, as `(select #%toplevel T)` reads `T`
 ;; (`k-read-scoped`): what was, for `k-toplevel-leave` to put back.
@@ -391,7 +391,7 @@
 ;; or, qualified, the top level's binding of it.
 (define k-lookup-module (->* (symbol) int)
   (lambda (m)
-    (let ((n (symbol->string m)))
+    (let ((n (§symbol->string m)))
       (if (and (> (string-length n) 11) (string=? (substring n 0 11) "#%toplevel:"))
           (let* ((s (§string->symbol (substring n 11 (string-length n)))) (i (k-toplevel-index s)))
             (if (or (< i 0) (not (null? (k-toplevel-broken s i)))) -1 (k-toplevel-type s i)))
@@ -530,7 +530,7 @@
           (begin (set k-with-depth (+ (get k-with-depth) 1))
                  ;; Its frame, if its record was written: what the module
                  ;; was relied on for, and what is read past it.
-                 (k-push-desc (§string->symbol (string-append "%with:" (symbol->string m)))
+                 (k-push-desc (§string->symbol (string-append "%with:" (§symbol->string m)))
                               (ds-var f 0))
                  f)))))
 ;; The end of a `with` body that `k-with-mark` marked, its frame `f` (its
@@ -586,7 +586,7 @@
   (lambda (s ds out)
     (if (null? ds)
         (product (1 (reverse out)) (2 nil))
-        (let ((n (symbol->string (car (car ds)))))
+        (let ((n (§symbol->string (car (car ds)))))
           (cond ((symbol=? (car (car ds)) s) (product (1 (reverse out)) (2 nil)))
                 ((and (> (string-length n) 6) (string=? (substring n 0 6) "%with:"))
                  (let* ((m (§string->symbol (substring n 6 (string-length n))))
@@ -667,9 +667,9 @@
     (tagcase (k-get (k-resolve mt))
       (ty-module (abs ds vs)
         (let ((shown (if (or (symbol=? m '||)
-                             (>= (string-search "%§" (substring (symbol->string m) 0 1) 0) 0))
+                             (>= (string-search "%§" (substring (§symbol->string m) 0 1) 0) 0))
                          "this module"
-                         (string-append "`" (symbol->string m) "`"))))
+                         (string-append "`" (§symbol->string m) "`"))))
           (if (= (extract rec 1) 1)
               (k-fail (string-append "the names " shown " gives are not known before it is "
                                      "checked: give it a type where it is bound, `(the (moduleof "
@@ -724,8 +724,8 @@
 (define k-quoted-names (->* (k-names) string)
   (lambda (ns)
     (cond ((null? ns) "")
-          ((null? (cdr ns)) (string-append "`" (symbol->string (car ns)) "`"))
-          (else (string-append "`" (symbol->string (car ns)) "`, " (k-quoted-names (cdr ns)))))))
+          ((null? (cdr ns)) (string-append "`" (§symbol->string (car ns)) "`"))
+          (else (string-append "`" (§symbol->string (car ns)) "`, " (k-quoted-names (cdr ns)))))))
 ;; The modules of the `with`s whose bodies `s` is read in since it was last
 ;; bound, innermost first: each shadows what `s` was before it. As
 ;; `parse.rs`'s `withs_over`.
@@ -735,7 +735,7 @@
                 (lambda (ds)
                   (if (null? ds)
                       nil
-                      (let ((n (symbol->string (car (car ds)))))
+                      (let ((n (§symbol->string (car (car ds)))))
                         (cond ((symbol=? (car (car ds)) s) nil)
                               ((and (> (string-length n) 6) (string=? (substring n 0 6) "%with:"))
                                (cons (§string->symbol (substring n 6 (string-length n)))

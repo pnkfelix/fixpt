@@ -266,8 +266,8 @@
       (tagcase x
         (atom (d a b xpn)
           (cond ((not (symbol? d)) d)
-                ((string=? (symbol->string d) "#t") #t)
-                ((string=? (symbol->string d) "#f") #f)
+                ((string=? (§symbol->string d) "#t") #t)
+                ((string=? (§symbol->string d) "#f") #f)
                 (else d)))
         (lst (items d a b xpn) (datum-list (exp-quote-datums items)))
         (dotted (items tail d a b xpn)
@@ -323,7 +323,7 @@
 ;; heap's, `(place-of @c)`), or a place in scope.
 (define k-resolve-place (->* (symbol int int) k-region)
   (lambda (n a b)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (cond
         ((symbol=? n 'heap) (r-heap))
         ((and (> (string-length s) 0) (char=? (string-ref s 0) #\@)) (r-const n))
@@ -796,7 +796,7 @@
   (lambda (items out)
     (if (null? items)
         out
-        (let* ((it (car items)) (n (symbol->string (car (extract it 2)))))
+        (let* ((it (car items)) (n (§symbol->string (car (extract it 2)))))
           (k-hidden-values (cdr items)
                            (if (and (= (extract it 1) 1) (> (string-length n) 9)
                                     (string=? (substring n 0 9) "§hiddenv:"))
@@ -813,7 +813,7 @@
 (define k-include-name? (->* (k-names) bool)
   (lambda (ns)
     (and (not (null? ns))
-         (let ((n (symbol->string (car ns))))
+         (let ((n (§symbol->string (car ns))))
            (or (and (>= (string-length n) 8) (string=? (substring n 0 8) "§include"))
                (k-include-name? (cdr ns)))))))
 (define k-shown-values (->* (k-items k-names k-names) k-names)
@@ -830,7 +830,7 @@
         out
         (k-shown-onto (cdr ns) hidden
                       (if (or (k-has-name? hidden (car ns))
-                              (>= (string-search "%§" (substring (symbol->string (car ns)) 0 1) 0)
+                              (>= (string-search "%§" (substring (§symbol->string (car ns)) 0 1) 0)
                                   0))
                           out
                           (cons (car ns) out))))))

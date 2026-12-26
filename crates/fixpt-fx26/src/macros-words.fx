@@ -255,7 +255,7 @@
 ;; module has it by, `%syntax:T:x`, as the shapes read it (`Withs::module_outside`); else itself.
 (define outside-of (->* (symbol) symbol)
   (lambda (i)
-    (let* ((n (symbol->string i))
+    (let* ((n (§symbol->string i))
            (k (if (and (> (string-length n) 9) (string=? (substring n 0 9) "%syntax:m"))
                   (string-search n ":" 9)
                   -1)))

@@ -95,7 +95,7 @@
       (atom (hd a b x)
         (tagcase t
           (atom (td c e y)
-            (if (symbol? hd) (if (utf8? td) (tagged-text (symbol->string hd) td) "") ""))
+            (if (symbol? hd) (if (utf8? td) (tagged-text (§symbol->string hd) td) "") ""))
           (else z "")))
       (else z ""))))
 (define tagged-text (->* (string utf8) string)
@@ -211,7 +211,7 @@
 (define keyword-name (->* (syn) string)
   (lambda (s)
     (tagcase s
-      (atom (d a b x) (if (keyword? d) (symbol->string (keyword->symbol d)) ""))
+      (atom (d a b x) (if (keyword? d) (§symbol->string (keyword->symbol d)) ""))
       (else y ""))))
 ;; Whether `s`'s letters from `i` on are each `A` or `D`.
 (define a-or-d? (->* (string int) bool)
@@ -290,4 +290,4 @@
 ;; The name the importer has macro `n` of the file or instance `key` by.
 (define syntax-member (->* (string symbol) symbol)
   (lambda (key n)
-    (§string->symbol (string-append "%syntax:" key ":" (name-part (symbol->string n) ":")))))
+    (§string->symbol (string-append "%syntax:" key ":" (name-part (§symbol->string n) ":")))))

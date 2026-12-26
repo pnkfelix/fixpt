@@ -65,7 +65,7 @@ impl Printer<'_> {
     }
 
     fn name(&self, sym: Value) -> String {
-        self.heap.symbol_name(sym)
+        fixpt_read::shown_name(&self.heap.symbol_name(sym)).to_string()
     }
 
     /// `d` with each `(10 n)` and `(9 n d)` looked through, the names in

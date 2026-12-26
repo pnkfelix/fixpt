@@ -137,7 +137,7 @@
            (k-macro-clash ps (cdr us) a b m))
           ((and (= (extract (car us) 1) a) (= (extract (car us) 2) b)
                 (k-part-named? ps (extract (car us) 3)))
-           (let ((n (symbol->string (extract (car us) 3))) (shown (symbol->string m)))
+           (let ((n (§symbol->string (extract (car us) 3))) (shown (§symbol->string m)))
              (k-fail (if (k-keyword? (extract (car us) 3))
                          (string-append "`" n "` is the kernel's form here, as outside this "
                                         "`with`, and `" shown "` gives a value of that name, "
@@ -150,7 +150,7 @@
 ;; The name a projection `u` takes: a path's last (after its last `::`).
 (define k-said-name (->* ((tupleof int int symbol int int int)) string)
   (lambda (u)
-    (let ((n (symbol->string (extract u 3))))
+    (let ((n (§symbol->string (extract u 3))))
       (if (= (extract u 6) 2) (substring n (+ (k-last-colons n 0 -1) 2) (string-length n)) n))))
 (define k-last-colons (->* (string int int) int)
   (lambda (n i found)
@@ -158,12 +158,12 @@
 ;; Why projection `u`, of module `m`, is refused.
 (define k-projection-said (->* ((tupleof int int symbol int int int) symbol) string)
   (lambda (u m)
-    (let ((n (k-said-name u)) (whole (symbol->string (extract u 3))))
+    (let ((n (k-said-name u)) (whole (§symbol->string (extract u 3))))
       (if (= (extract u 6) 2)
           (string-append "`" (substring whole 0 (k-last-colons whole 0 -1)) "` gives no value `" n
                          "`, which the path `" whole "` takes from it alone")
-          (string-append "`" (symbol->string m) "` gives no value `" n "`, which a template's "
-                         "`(with " (symbol->string m) " " n ")` takes from it alone")))))
+          (string-append "`" (§symbol->string m) "` gives no value `" n "`, which a template's "
+                         "`(with " (§symbol->string m) " " n ")` takes from it alone")))))
 (define k-part-named? (->* (k-parts symbol) bool)
   (lambda (ps n)
     (and (not (null? ps)) (or (symbol=? n (extract (car ps) 1)) (k-part-named? (cdr ps) n)))))
@@ -477,7 +477,7 @@
           (k-fail-ty-at "a product is expected here, and this is a " pt ex)
           (let ((fld (k-flat-field (cdr (car p)) l)))
             (if (< (car fld) 0)
-                (k-fail (k-cat5 "a " (k-show-ty pt) " has no `" (symbol->string l) "` laid out")
+                (k-fail (k-cat5 "a " (k-show-ty pt) " has no `" (§symbol->string l) "` laid out")
                         a z)
                 (begin (k-note-extract (k-at-of x) (datum-blobref-field (car fld)))
                        (k-te-masked x (k-blobref-of (car (car p)) (cdr fld)) (extract r 2)))))))))

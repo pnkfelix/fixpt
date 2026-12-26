@@ -113,7 +113,7 @@
     (tagcase s
       (atom (d a b xpn)
         (if (symbol? d)
-            (let ((n (symbol->string d)))
+            (let ((n (§symbol->string d)))
               (not (and (> (string-length n) 0) (string=? (substring n 0 1) "#"))))
             #f))
       (else x #f))))
@@ -124,7 +124,9 @@
       (atom (d a b xpn)
         (if (datum-int? d)
             (int->string d)
-            (if (k-conv-name? s) (symbol->string (k-name-of s "a name")) (k-sfail k-conv-atoms s))))
+            (if (k-conv-name? s)
+                (§symbol->string (k-name-of s "a name"))
+                (k-sfail k-conv-atoms s))))
       (lst (items d a b xpn) (string-append "(" (k-conv-texts items) ")"))
       (else x (k-sfail k-conv-atoms s)))))
 (define k-conv-texts (->* ((listof syn acyclic)) string)
@@ -147,7 +149,7 @@
                (role (tagcase c
                        (lst (items d a b xpn)
                          (if (and (not (null? items)) (k-conv-name? (car items)))
-                             (symbol->string (k-name-of (car items) "a name"))
+                             (§symbol->string (k-name-of (car items) "a name"))
                              (k-sfail "a convention's clause is `(role …)`" c)))
                        (else x (k-sfail "a convention's clause is `(role …)`" c)))))
           (k-conv-ours (cdr xs)
@@ -358,7 +360,7 @@
 ;; Whether `name` is a macro's template's check (`Macros::template_checks`).
 (define k-template-check? (->* (symbol) bool)
   (lambda (name)
-    (let ((s (symbol->string name)))
+    (let ((s (§symbol->string name)))
       (and (> (string-length s) 10) (string=? (substring s 0 10) "%template:")))))
 ;; The line for a form of type `t` and effect `e`; empty, if none are made.
 (define k-line (->* (int k-eff) string)
@@ -372,7 +374,7 @@
     (if (and (get k-show-lines) (not (k-template-check? name)))
         ;; Not named by its own module's descriptions (`k-print-self`).
         (let* ((self (k-print-self! name)) (line (k-line t e)) (none (k-print-self! '||)))
-          (k-cat4 "define " (symbol->string name) " : " line))
+          (k-cat4 "define " (§symbol->string name) " : " line))
         "")))
 (define k-push-lines (->* (k-out k-out) k-out)
   (lambda (lines out) (if (null? lines) out (k-push-lines (cdr lines) (cons (car lines) out)))))
@@ -571,7 +573,7 @@
                (lambda (xs)
                  (if (null? xs)
                      nil
-                     (the k-texts (cons (k-quote (symbol->string (car xs))) (go (cdr xs))))))))
+                     (the k-texts (cons (k-quote (§symbol->string (car xs))) (go (cdr xs))))))))
       (k-join (go ns) ", "))))
 (define k-break-all (->* (k-names string) unit)
   (lambda (ns why)
@@ -756,9 +758,9 @@
     (set k-form-dscope (get k-dscope))
     (set k-toplevel-reading #f)
     (k-fresh-begin! (tagcase form
-                      (t-define (name ty init a b) (symbol->string name))
+                      (t-define (name ty init a b) (§symbol->string name))
                       (t-define-rec (bs a b)
-                        (if (null? bs) "" (symbol->string (extract (car bs) 1))))
+                        (if (null? bs) "" (§symbol->string (extract (car bs) 1))))
                       (else y "")))
     (the k-out (tagcase form
                  (t-define (name ty init a b)

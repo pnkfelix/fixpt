@@ -67,7 +67,7 @@
           -1
           (tagcase body
             (x-var (n c d cdk cdkr)
-              (k-std-type (§string->symbol (string-append prefix (symbol->string n)))))
+              (k-std-type (§string->symbol (string-append prefix (§symbol->string n)))))
             (else y -1))))))
 ;; Whether `m` is the hidden global of a load of the scheduler's module,
 ;; `%shared:fx26:processes.fx`, marked or not.
@@ -77,7 +77,7 @@
 ;; prelude's, `fx26:prelude.fx` (`TODO.md` §341, 3).
 (define k-loaded-global? (->* (symbol string) bool)
   (lambda (m p)
-    (let* ((n (symbol->string m)) (k (string-length p)))
+    (let* ((n (§symbol->string m)) (k (string-length p)))
       (or (string=? n p)
           (and (> (string-length n) k) (string=? (substring n 0 (+ k 1)) (string-append p "~")))))))
 ;; The procedure of the scheduler's that operator `f` names, given `args`
@@ -90,7 +90,7 @@
             ""
             (tagcase body
               (x-var (n c d cdk cdkr)
-                (let ((s (symbol->string n)) (k (k-length args)))
+                (let ((s (§symbol->string n)) (k (k-length args)))
                   (cond ((and (string=? s "spawn-process") (= k 1)) s)
                         ((and (string=? s "spawn-monitored") (= k 3)) "spawn-process")
                         ((and (string=? s "par2") (= k 2)) s)
@@ -245,7 +245,7 @@
             (k-spawn-holds (cdr vs) a b))))))
 ;; That a process's body holds `v`, which it may not, and why.
 (define k-holds-why (->* (symbol string) string)
-  (lambda (v why) (k-cat5 k-shares-nothing "its body holds `" (symbol->string v) "`: " why)))
+  (lambda (v why) (k-cat5 k-shares-nothing "its body holds `" (§symbol->string v) "`: " why)))
 ;; `e` without its atoms on region `r`.
 (define k-without-region (->* (k-eff k-region) k-eff)
   (lambda (e r)
@@ -538,7 +538,7 @@
         (k-fail "`#%toplevel` is the top level's module, which nothing else may be" a b)
         (tagcase body
           (x-var (n c d cdk cdkr)
-            (let ((i (k-toplevel-index n)) (shown (symbol->string n))
+            (let ((i (k-toplevel-index n)) (shown (§symbol->string n))
                   (op (k-operator? n a b (k-kth x) (k-reading x))))
               (cond ((and (k-second-class? n) (not op)) (k-fail (k-named-only n) a b))
                     ((< i 0) (k-fail (k-cat3 "`" shown "` is not defined at the top level") a b))
@@ -579,7 +579,7 @@
       (x-the (t body a b abk abkr)
         (tagcase body
           (x-var (n c d cdk cdkr)
-            (if (let ((s (symbol->string n)))
+            (if (let ((s (§symbol->string n)))
                   (and (> (string-length s) 8) (string=? (substring s 0 8) "%syscall")
                        (not (string=? (k-std-op body) ""))))
                 (k-note-fx-plain body (k-at-of f))

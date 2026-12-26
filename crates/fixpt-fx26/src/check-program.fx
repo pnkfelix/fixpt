@@ -147,7 +147,7 @@
            (m (k-first-read reads ns))
            (a (k-top-start form))
            (b (k-top-end form)))
-      (cond ((not (null? m)) (k-fail (k-reads-itself name (symbol->string (car m))) a b))
+      (cond ((not (null? m)) (k-fail (k-reads-itself name (§symbol->string (car m))) a b))
             ((k-has-region-in? reads (r-globals)) (k-fail (k-reads-any name) a b))
             (else #u)))))
 ;; Defining a global writes it: a procedure stored in global `f` whose calls
@@ -166,7 +166,7 @@
                      (let* ((n (car ms)) (t (k-lookup-raw n)))
                        (if (k-type-spins? t)
                            (each (cdr ms))
-                           (begin (k-not-reaching form (symbol->string n) t ns)
+                           (begin (k-not-reaching form (§symbol->string n) t ns)
                                   (each (cdr ms))))))))
              ;; What a global that is no procedure holds (`no_reaching_itself`).
              (kept (subr (maxeff checks spin) (k-names) unit)
@@ -177,7 +177,7 @@
                             (found (if (k-procedure? t) nil (extract (k-kept-reading t ns nil) 1))))
                        (if (null? found)
                            (kept (cdr ms))
-                           (k-fail (k-kept-message (symbol->string n) (extract (car found) 2)
+                           (k-fail (k-kept-message (§symbol->string n) (extract (car found) 2)
                                                    (k-show-ty (extract (car found) 1)))
                                    (k-top-start form) (k-top-end form))))))))
       (begin (each ns) (kept ns)))))
@@ -201,7 +201,7 @@
                         "")))
           (if (string=? why "")
               (k-relied-defined form (cdr ns))
-              (k-fail (k-cat5 (k-quote (symbol->string n)) k-relied-message
+              (k-fail (k-cat5 (k-quote (§symbol->string n)) k-relied-message
                               (k-show-ty t) " is not: " why)
                       (k-top-start form) (k-top-end form)))))))
 ;; Whether `t` is a procedure, under any `poly`.
@@ -271,7 +271,7 @@
     (if (k-has-spin? e)
         (the k-kept-found nil)
         (let* ((reads (k-atoms-globals e)) (m (k-first-read reads ns)))
-          (cond ((not (null? m)) (list (product (1 t) (2 (symbol->string (car m))))))
+          (cond ((not (null? m)) (list (product (1 t) (2 (§symbol->string (car m))))))
                 ((k-has-region-in? reads (r-globals))
                  (list (product (1 t) (2 "@globals"))))
                 (else (the k-kept-found nil)))))))
@@ -467,7 +467,7 @@
 (define k-sys-defs (->* (symbol string syn string bool int int) (productof (1 top) (2 top)))
   (lambda (name host canonical text required a b)
     (let*
-     ((label (string-append "syscall " (symbol->string name) " (\"" host "\")"))
+     ((label (string-append "syscall " (§symbol->string name) " (\"" host "\")"))
            ;; A reading of their own, what they are made of, in no session's
            ;; state (-1: apart from every text read).
            (r ((with readings text-reading-of) -1
@@ -498,7 +498,7 @@
                            a b 1031 r))
            (declare (e-app (e-var '%syscall-declare a b 1050 r)
                            (list (k-sys-str label a b 1051 r)
-                                 (k-sys-str (symbol->string name) a b 1052 r)
+                                 (k-sys-str (§symbol->string name) a b 1052 r)
                                  (k-sys-str host a b 1053 r) (k-sys-str text a b 1054 r))
                            a b 1055 r))
            (run (if required
@@ -663,7 +663,7 @@
     (if (null? bs)
         (reverse out)
         (let ((b (car bs)))
-          (k-binder-params (cdr bs) (cons (k-param-syn (symbol->string (k-dvar-name (extract b 1)))
+          (k-binder-params (cdr bs) (cons (k-param-syn (§symbol->string (k-dvar-name (extract b 1)))
                                                        (extract b 2))
                                           out))))))
 (define k-param-syn (->* (string int) syn)
@@ -672,7 +672,7 @@
 (define k-kind-def (->* (bool symbol syns-a) syns-a)
   (lambda (effect n ps)
     (let ((w (k-syn-word (if effect "define-effect" "define-type")))
-          (x (k-syn-word (symbol->string n))))
+          (x (k-syn-word (§symbol->string n))))
       (list (k-syn-list (list w (if (null? ps) x (k-syn-list (cons x ps)))))))))
 (define-rec
   ;; Kind `k` as written, `type` or `(=> (type) type)`, at no place.
@@ -701,7 +701,7 @@
               (rest (k-fields-shapes (cdr ps) depth)))
           (if (null? s) rest (cons (tuple (extract (car ps) 1) s (the syns-a nil)) rest))))))
 (define k-own-name? (->* (symbol) bool)
-  (lambda (n) (not (>= (string-search "%§" (substring (symbol->string n) 0 1) 0) 0))))
+  (lambda (n) (not (>= (string-search "%§" (substring (§symbol->string n) 0 1) 0) 0))))
 (define k-parts-shapes (->* (k-parts int) members)
   (lambda (ps depth)
     (cond ((null? ps) nil)
@@ -986,4 +986,4 @@
   (lambda (n ns) (and (not (null? ns)) (or (symbol=? (car ns) n) (k-name-in? n (cdr ns))))))
 (define k-names-strings (->* (k-names (listof string acyclic)) (listof string acyclic))
   (lambda (ns rest)
-    (if (null? ns) rest (cons (symbol->string (car ns)) (k-names-strings (cdr ns) rest)))))))))
+    (if (null? ns) rest (cons (§symbol->string (car ns)) (k-names-strings (cdr ns) rest)))))))))

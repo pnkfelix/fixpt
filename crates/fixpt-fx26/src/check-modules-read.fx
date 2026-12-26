@@ -137,7 +137,7 @@
 ;; Whether `n` is a name `#:identity-via-rep` gives, `%keys-t`.
 (define k-keys-name? (->* (symbol) bool)
   (lambda (n)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (and (> (string-length s) 6) (string=? (substring s 0 6) "%keys-")))))
 ;; The names a module's item defines as descriptions (`types`), or as values:
 ;; a generative type's name is one, its two conversions (the names after
@@ -193,7 +193,7 @@
 (define k-included-item? (->* (k-names) bool)
   (lambda (ns)
     (and (not (null? ns))
-         (let ((n (symbol->string (car ns))))
+         (let ((n (§symbol->string (car ns))))
            (or (and (> (string-length n) 9) (string=? (substring n 0 9) "§include-"))
                (and (> (string-length n) 10) (string=? (substring n 0 10) "§hinclude-")))))))
 ;; In a module with `include`s (its first item `§include`; a file's, after
@@ -334,7 +334,7 @@
         #u)))
 (define k-opened-binder? (->* (symbol) bool)
   (lambda (m)
-    (let ((n (symbol->string m)))
+    (let ((n (§symbol->string m)))
       (and (> (string-length n) 8) (string=? (substring n 0 8) "%opened:")))))
 (define k-length-items (->* (mod-items) int)
   (lambda (xs) (if (null? xs) 0 (+ 1 (k-length-items (cdr xs))))))
@@ -508,7 +508,7 @@
           nil
           (let ((l (extract (car fs) 1)))
             (if (k-has-name? seen l)
-                (k-fail (string-append (k-quote (symbol->string l)) " appears twice") a b)
+                (k-fail (string-append (k-quote (§symbol->string l)) " appears twice") a b)
                 (let* ((x (k-resolve-exp (extract (car fs) 2)))
                        (rest (k-resolve-fields (cdr fs) (cons l seen) a b)))
                   (cons (product (1 l) (2 x)) rest)))))))
@@ -518,7 +518,7 @@
           nil
           (let* ((arm (car arms)) (tag (extract arm 1)))
             (if (k-has-name? seen tag)
-                (k-fail (string-append (k-quote (symbol->string tag)) " has two arms")
+                (k-fail (string-append (k-quote (§symbol->string tag)) " has two arms")
                         (exp-start (extract arm 4)) (exp-end (extract arm 4)))
                 (let* ((x (k-resolve-exp (extract arm 4)))
                        (rest (k-resolve-arms (cdr arms) (cons tag seen)))
@@ -674,11 +674,11 @@
           ;; Said in each file on the way out, if loaded in a file read.
           ((< k 0)
            (if (>= a load-base)
-               (k-fail-placed (symbol->string (car (extract (car items) 2))) a)
-               (k-fail (symbol->string (car (extract (car items) 2))) a b)))
+               (k-fail-placed (§symbol->string (car (extract (car items) 2))) a)
+               (k-fail (§symbol->string (car (extract (car items) 2))) a b)))
           ;; From a file, said at its start, as the file is the module.
           ((not (null? (k-defined-twice items nil nil)))
-           (let ((m (string-append (k-quote (symbol->string (car (k-defined-twice items nil nil))))
+           (let ((m (string-append (k-quote (§symbol->string (car (k-defined-twice items nil nil))))
                                    " is defined twice in this module")))
              (if (> k 3) (k-fail-placed m k) (k-fail m a b))))
           ((> k 3)

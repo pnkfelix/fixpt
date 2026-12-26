@@ -117,7 +117,7 @@
     (let ((e (def-env-of-file file)) (cs (contracts-of ps (binder-names poly) file)))
       (begin
         (if (and (= (extract e 1) 2) (not (null? cs)))
-            (fail-at fail (string-append "`" (symbol->string (extract (car cs) 1)) "`: a typed "
+            (fail-at fail (string-append "`" (§symbol->string (extract (car cs) 1)) "`: a typed "
                                          "hole in a macro a file uses itself, not yet")
                      c)
             #u)
@@ -142,7 +142,7 @@
                               ((and (syn-symbol? ty)
                                     (not (name-in? (syn-symbol ty) (extract (car file) 3))))
                                "#%fx")
-                              (else (symbol->string (extract (car file) 1))))))
+                              (else (§symbol->string (extract (car file) 1))))))
                 (cons (tuple n (mk-list (list (mk-symbol "select" a b) (module-named m a b) ty)
                                         a b))
                       rest)))))))
@@ -235,7 +235,7 @@
                (depth (extract (car fs) 4)) (s (node-syn at)) (path (node-path at)))
           (tagcase (node-kids at)
             (k-pvar (n)
-              (let* ((info (car (pvar-of n ps))) (name (symbol->string n))
+              (let* ((info (car (pvar-of n ps))) (name (§symbol->string n))
                      ;; Anything with an expression in it, placed twice, runs
                      ;; twice: placed once, unless its signature says `many`,
                      ;; or it is a typed hole of no effect, `pure`.
@@ -295,13 +295,13 @@
     (cond ((not (null? b)) (list (act-rename (node-path (car b)) (depth-of (car b) bd))))
           ((= free 2) nil)
           ;; An alias already: kept (but where `FIXPT_MACRO_TEST_REALIAS=1`, `macros.rs`'s).
-          ((and (not (= free 3)) (not (string=? (alias-base (symbol->string n)) ""))
+          ((and (not (= free 3)) (not (string=? (alias-base (§symbol->string n)) ""))
                 (not (string=? (%macros:limit "TEST_REALIAS") "=1"))) nil)
           ;; A name in a macro the template defines (`s-rules`): its alias.
           ((= free 4) (list (act-alias)))
           ((= free 3)
            (begin
-             (fail-at fail (string-append "`" (symbol->string n) "`, the module a template's "
+             (fail-at fail (string-append "`" (§symbol->string n) "`, the module a template's "
                                           "`(with module name)` takes from, is bound by the "
                                           "template or given by a use: a top level's, not yet")
                       s)
@@ -323,7 +323,7 @@
            (list (act-alias)))
           (else
            (begin
-             (fail-at fail (string-append "`" (symbol->string n) "` is neither a value the file "
+             (fail-at fail (string-append "`" (§symbol->string n) "` is neither a value the file "
                                           "defines nor a standard binding: a file's macro "
                                           "names only those, as they are where it is imported")
                       s)
@@ -408,7 +408,7 @@
        (cons (tuple (car written) (the (listof string acyclic) nil))
              (inferred-each fail (cdr ws) (cdr written) inferred)))
       (else
-       (let* ((n (symbol->string (extract (car ws) 1))) (cs (extract (car ws) 4))
+       (let* ((n (§symbol->string (extract (car ws) 1))) (cs (extract (car ws) 4))
               ;; Not a signature: the union of its clauses' shapes whole,
               ;; if that is one (`macros.rs`'s).
               (alt (if (null? (tried-sig (car inferred))) (alt-sig (car ws)) nil))
@@ -463,7 +463,7 @@
     (if (null? ws)
         nil
         (let* ((w (car ws)) (s0 (car (extract (car sigs) 1))) (shown (extract (car sigs) 2))
-               (f (if (null? shown) fail (said-fail fail (symbol->string (extract w 1))
+               (f (if (null? shown) fail (said-fail fail (§symbol->string (extract w 1))
                                                     (car shown))))
                (empty (if (null? (extract w 4))
                           (fail-at fail "a macro has at least one clause" (extract w 5))
@@ -723,7 +723,7 @@
   (lambda (fail name s)
     (let* ((m (car (macro-of name (get defined))))
            (operands (nth (split s) 1))
-           (shown (symbol->string name))
+           (shown (§symbol->string name))
            (in-use (lambda ((msg string) (a int) (b int))
                      (fail (string-append "a use of `" shown "`: " msg) a b))))
       (cond
@@ -741,7 +741,7 @@
 (define first-match (->* (fails symbol syn syn clauses) syn)
   (lambda (fail name s operands cs)
     (if (null? cs)
-        (begin (fail-at fail (string-append "a use of `" (symbol->string name) "` that no clause "
+        (begin (fail-at fail (string-append "a use of `" (§symbol->string name) "` that no clause "
                                             "of it matches")
                         s)
                s)
@@ -750,7 +750,7 @@
           (if (null? binds)
               (first-match fail name s operands (cdr cs))
               (let* ((made (record-expansion name s (holed? (extract (car cs) 4))))
-                     (shown (symbol->string name))
+                     (shown (§symbol->string name))
                      (noted (def-env! made (opened-filled (extract (car cs) 6))))
                      (in-use (lambda ((msg string) (a int) (b int))
                                (fail (string-append "a use of `" shown "`: " msg)
@@ -790,8 +790,8 @@
                       ""
                       (tagcase (car act)
                         (act-standard-type () "#%fx")
-                        (act-module-type (m) (symbol->string m))
-                        (act-instance-type (m) (alias (symbol->string m) made))
+                        (act-module-type (m) (§symbol->string m))
+                        (act-instance-type (m) (alias (§symbol->string m) made))
                         (else y ""))))
            (framed (frame-selected act t made)))
       (cond
@@ -924,8 +924,8 @@
                               (list (len (car lists)))))))
       (cond
         ((>= odd 0)
-         (begin (fail-at fail (string-append "`" (symbol->string (car drivers)) "` and `"
-                                             (symbol->string (nth-name drivers odd))
+         (begin (fail-at fail (string-append "`" (§symbol->string (car drivers)) "` and `"
+                                             (§symbol->string (nth-name drivers odd))
                                              "`, repeated together, are given "
                                              (int->string (len (car lists))) " and "
                                              (int->string (len (nth-list lists odd))) " times")
@@ -962,7 +962,7 @@
               (tagcase (car act)
                 (act-rename (binder d) (atom (fresh-name n binder d) a b made))
                 (act-alias ()
-                  (atom (§string->symbol (alias (symbol->string n) made)) a b made))
+                  (atom (§string->symbol (alias (§symbol->string n) made)) a b made))
                 (act-mark (i) (atom i a b made))
                 (else y (atom n a b made))))))))
 ;; The fresh name of the binder at `binder`, under `d` ellipses, in the
@@ -971,7 +971,7 @@
   (lambda (n binder d)
     (let* ((is (ints-prefix (get iters) d)) (known (fresh-of binder is (get fresh))))
       (if (null? known)
-          (let ((f (§string->symbol (string-append "%" (symbol->string n) ":" (fresh-tag)))))
+          (let ((f (§string->symbol (string-append "%" (§symbol->string n) ":" (fresh-tag)))))
             (begin (set fresh (cons (tuple binder is f) (get fresh))) f))
           (car known)))))
 (define fresh-of (->* (addr (listof int acyclic) freshes) (listof symbol acyclic))

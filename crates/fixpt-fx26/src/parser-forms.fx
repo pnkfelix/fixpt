@@ -29,9 +29,9 @@
 (define bindable! (->* (fails names int int) unit)
   (lambda (fail ns a b)
     (cond ((null? ns) #u)
-          ((let ((n (symbol->string (car ns))))
+          ((let ((n (§symbol->string (car ns))))
              (and (>= (string-length n) 2) (string=? (substring n 0 2) "#%")))
-           (fail (string-append "`" (symbol->string (car ns))
+           (fail (string-append "`" (§symbol->string (car ns))
                                 "` may not be bound or defined: a `#%` name is the language's")
                  a b))
           (else (bindable! fail (cdr ns) a b)))))
@@ -206,7 +206,7 @@
 ;; messages too.
 (define generative-conversions (->* (fails syns-a symbol syn) names)
   (lambda (fail rest n s)
-    (let ((given (gen-named fail rest '%none '%none #f #f s)) (t (symbol->string n)))
+    (let ((given (gen-named fail rest '%none '%none #f #f s)) (t (§symbol->string n)))
       (if (null? given)
           (begin (fail-at-syn fail (string-append "a generative type names its conversions, "
                                                   "`#:seal` and `#:unseal`: as they were, "
@@ -318,16 +318,16 @@
 ;; The forms whose operand is a type's description, made where it is checked (`TODO.md` §317, §337):
 ;; how many types each names, how many items it has, and its shape.
 (define desc-form-types (->* (symbol) int)
-  (lambda (h) (case (symbol->string h) (("data->bytes" "bytes->data") 1) (else 2))))
+  (lambda (h) (case (§symbol->string h) (("data->bytes" "bytes->data") 1) (else 2))))
 (define desc-form-arity (->* (symbol) int)
   (lambda (h)
-    (case (symbol->string h)
+    (case (§symbol->string h)
       (("data->bytes" "bytes->data") 3)
       (("mmap-mapping-file" "mmap-mapping-store" "mapping-store-merge!") 4)
       (("mapping-store-add!" "mapping-store-commit!") 6) (else 5))))
 (define desc-form-usage (->* (symbol) string)
   (lambda (h)
-    (case (symbol->string h)
+    (case (§symbol->string h)
       (("data->bytes") "`(data->bytes type value)`")
       (("bytes->data") "`(bytes->data type bytes)`")
       (("mmap-mapping-file") "`(mmap-mapping-file key-type value-type path)`")
@@ -924,7 +924,7 @@
 ;; Whether `m`, a `with`'s module's name, is an expression's.
 (define opened-binder? (->* (symbol) bool)
   (lambda (m)
-    (let ((n (symbol->string m)))
+    (let ((n (§symbol->string m)))
       (and (> (string-length n) 8) (string=? (substring n 0 8) "%opened:")))))
 ;; A path to a module, `(with m x)`, `m` a variable or a path, `x` a value
 ;; of it, as written, the expander's records in it left out (`#:relied`);
@@ -941,7 +941,7 @@
                        (string=? (syn-name (car items)) "#%fx::with")))
               (let* ((m (nth items 1)) (n (syn-name m))
                      (base (cond ((or (string=? n "#%fx") (string=? n "#%toplevel")) "")
-                                 ((syn-symbol? m) (symbol->string (opened-named (syn-symbol m))))
+                                 ((syn-symbol? m) (§symbol->string (opened-named (syn-symbol m))))
                                  (else (path-written m)))))
                 (if (string=? base "")
                     ""

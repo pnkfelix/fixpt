@@ -460,7 +460,7 @@
   (lambda (x)
     (tagcase x
       (e-with (m body a b abk abkr wrl)
-        (if (and (string=? (symbol->string m) "§include") (not (null? (c-with-at a b abk abkr))))
+        (if (and (string=? (§symbol->string m) "§include") (not (null? (c-with-at a b abk abkr))))
             (the exps (cons x nil))
             nil))
       (e-lambda (qs body a b abk abkr) (c-include-with body))
@@ -530,7 +530,7 @@
           (c-included-names (cdr items))
       (if (or (null? items)
               (not (= (extract (car items) 1) 2))
-              (not (string=? (symbol->string (car (extract (car items) 2))) "§include")))
+              (not (string=? (§symbol->string (car (extract (car items) 2))) "§include")))
           none
           (let* ((inc (c-included-items (cdr items) none (make-table c-int-hash c-int=?)))
                  (old (c-included-oldest (extract inc 1) (extract inc 2) nil nil)))
@@ -592,8 +592,8 @@
         (e-module (items a b abk abkr) (c-free-items items (c-module-bound items bound) acc))
         ;; The module, then the body, the module's values bound in it.
         (e-with (m body a b abk abkr wrl)
-          (cond ((or (string=? (symbol->string m) "#%fx")
-                     (string=? (symbol->string m) "#%toplevel"))
+          (cond ((or (string=? (§symbol->string m) "#%fx")
+                     (string=? (§symbol->string m) "#%toplevel"))
                  acc)
                 ;; A module's included names, bound where it is made, from
                 ;; inside the item (outside, `§include` is bound, and the

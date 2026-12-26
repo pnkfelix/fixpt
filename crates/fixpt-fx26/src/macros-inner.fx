@@ -624,7 +624,8 @@
         #u
         (begin
           (if (syn-symbol? (car parts))
-              (let* ((n (symbol->string (syn-symbol (car parts)))) (p (param-of n (get el-params))))
+              (let* ((n (symbol->string (syn-symbol (car parts))))
+                     (p (param-of n (get el-params))))
                 (if (and (not (null? p)) (sort-ty? (car p) "binder"))
                     (set el-rib-of (cons (tuple n h) (get el-rib-of)))
                     #u))

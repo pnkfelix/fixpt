@@ -133,7 +133,7 @@
           #u
           (tagcase (k-get (k-resolve t))
             (ty-module (abs ds vs)
-              (let ((shown (symbol->string n)))
+              (let ((shown (§symbol->string n)))
                 (if (or (symbol=? n (get k-print-self)) (k-std-binding? n t)
                         (and (> (string-length shown) 0)
                              (>= (string-search "%§" (substring shown 0 1) 0) 0)))
@@ -150,7 +150,7 @@
             (k-selects-descs g (cdr ds) tbl)
             (if (and (k-abbreviates? x) (tagcase (k-get x) (ty-lam (bs b) #f) (else y #t)))
                 (let ((h (modulo (k-shape-hash x 2) k-sel-buckets))
-                      (s (k-cat5 "(select " g " " (symbol->string (extract (car ds) 1)) ")")))
+                      (s (k-cat5 "(select " g " " (§symbol->string (extract (car ds) 1)) ")")))
                   (array-set! tbl h (cons (cons s x) (array-ref tbl h))))
                 #u))))))
 (define k-selects-clear! (->* () unit)
@@ -185,7 +185,7 @@
         (and (char-numeric? (string-ref s i)) (k-digits-only? s (+ i 1))))))
 (define k-label-shown (->* (symbol) string)
   (lambda (l)
-    (let ((n (symbol->string l)))
+    (let ((n (§symbol->string l)))
       (if (and (> (string-length n) 0) (k-digits-only? n 0)) n (string-append "#:" n)))))
 ;; Variable `v`, printed where `ids` are the nodes from it to the root: an
 ;; abstract type of a module type among them by its label, as its binder
@@ -199,7 +199,7 @@
         (let ((label (tagcase (k-get (car ids))
                        (ty-module (abs ds vs) (k-abs-label abs v))
                        (else y nil))))
-          (if (null? label) (k-var-shown v (cdr ids)) (symbol->string (car label)))))))
+          (if (null? label) (k-var-shown v (cdr ids)) (§symbol->string (car label)))))))
 ;; What closes a sum or product of region `r`: `#:at R` first where it is
 ;; placed (`docs/fx26.md`, "Sums and products in a place").
 (define k-at-shown (->* (k-region) string)
@@ -281,7 +281,7 @@
       (if (null? ps)
           st
           (let* ((n (if (null? names) '|| (car names)))
-                 (st (if (symbol=? n '||) st (k-put (k-cat3 "(" (symbol->string n) " : ") st)))
+                 (st (if (symbol=? n '||) st (k-put (k-cat3 "(" (§symbol->string n) " : ") st)))
                  (st (k-show-on (car ps) p st))
                  (st (if (symbol=? n '||) st (k-put ")" st)))
                  (st (if (null? (cdr ps)) st (k-put " " st))))
@@ -325,7 +325,7 @@
   (k-show-node (->* (int k-printing k-shown) k-shown)
     (lambda (t p st)
       (tagcase (k-get t)
-        (ty-base (s) (k-put (symbol->string s) st))
+        (ty-base (s) (k-put (§symbol->string s) st))
         (ty-void () (k-put "void" st))
         (ty-nil () (k-put "nil" st))
         (ty-false () (k-put "false" st))
@@ -378,7 +378,7 @@
         (ty-nat (z)
           (k-put (tagcase z (sz-finite () "nat") (else y (k-cat3 "(nat " (k-show-size z) ")"))) st))
         (ty-named (g ds)
-          (let ((name (symbol->string (extract (k-gen-of g) 1))))
+          (let ((name (§symbol->string (extract (k-gen-of g) 1))))
             (if (null? ds)
                 (k-put name st)
                 (k-put ")" (k-show-descs ds p (k-put (k-cat3 "(" name " ") st))))))
@@ -388,15 +388,15 @@
                  (st (k-show-comps "desc" ds p st)))
             (k-put ")" (k-show-comps "val" vs (k-printing-named p ds) st))))
         (ty-select (m n)
-          (k-put (k-cat5 "(select " (symbol->string m) " " (symbol->string n) ")") st))
+          (k-put (k-cat5 "(select " (§symbol->string m) " " (§symbol->string n) ")") st))
         (ty-param (k n p)
           (k-put (k-cat5 "(select " (k-with-path (string-append "$" (int->string (+ k 1))) p) " "
-                         (symbol->string n) ")")
+                         (§symbol->string n) ")")
                  st))
         ;; An earlier member of the `moduleof` it is in, by its name, as it is
         ;; written and read back (`ty-member`).
         (ty-member (k x n)
-          (k-put (k-cat5 "(select " (symbol->string x) " " (symbol->string n) ")") st))
+          (k-put (k-cat5 "(select " (§symbol->string x) " " (§symbol->string n) ")") st))
         (ty-app (g ds)
           (let ((st (k-put " " (k-show-on g p (k-put "(" st)))))
             (k-put ")" (k-show-descs ds p st))))
@@ -409,7 +409,7 @@
     (lambda (what ps p st)
       (if (null? ps)
           st
-          (let* ((one (k-cat5 " (" what " " (symbol->string (extract (car ps) 1)) " "))
+          (let* ((one (k-cat5 " (" what " " (§symbol->string (extract (car ps) 1)) " "))
                  (after (if (string=? what "desc") (k-printing-named p (list (car ps))) p))
                  (own (if (string=? what "desc") (extract (car ps) 1) '||))
                  (st (k-put ")" (k-show-comp (extract (car ps) 2) p own (k-put one st)))))
@@ -435,7 +435,7 @@
              (name (if (null? named) (k-abbrev-or-select (extract p 3) r) named)))
         ;; Nor a description by a module's `select` (`k-select-by`), which,
         ;; of the module printed, would name it by itself.
-        (if (or (null? name) (string=? (car name) (symbol->string n))
+        (if (or (null? name) (string=? (car name) (§symbol->string n))
                 (and (not (symbol=? n '||)) (k-select-name? (car name))))
             (k-show-body r p st)
             (k-put (car name) st))))))
@@ -503,7 +503,7 @@
 (define k-syn-text (->* (syn) string)
   (lambda (s)
     (tagcase s
-      (atom (d a b xpn) (typecase d (symbol n (symbol->string n)) (else x "")))
+      (atom (d a b xpn) (typecase d (symbol n (§symbol->string n)) (else x "")))
       (lst (items d a b xpn) (string-append "(" (k-syn-texts items) ")"))
       (else x ""))))
 (define k-syn-texts (->* ((listof syn acyclic)) string)
@@ -524,7 +524,7 @@
       (if (string=? n "") (k-fail m ta tb) (k-sys-sym n a b)))))
 (define k-sys-base? (->* (symbol) bool)
   (lambda (n)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (or (string=? s "int") (string=? s "i64") (string=? s "u64") (string=? s "bool")
           (string=? s "char") (string=? s "unit") (string=? s "string")))))
 (define k-sys-i64? (->* (int) bool)

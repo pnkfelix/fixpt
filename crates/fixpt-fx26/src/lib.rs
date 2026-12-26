@@ -466,6 +466,10 @@ pub const EAGER_READER_TYPES: &str = include_str!("eager-reader-types.fx");
 /// load mention no continuation.
 pub const EAGER_READER_STATES: &str = include_str!("eager-reader-states.fx");
 
+/// The eager reader's characters: what each is to the reader, and a
+/// string's escapes; a module file of no state, which only the reader loads.
+pub const EAGER_READER_CHARS: &str = include_str!("eager-reader-chars.fx");
+
 /// `syn->datum`, apart from the reader: a module file of no state, which the
 /// reader and the parser load, so that the parser loads no reader.
 pub const SYN: &str = include_str!("syn.fx");
@@ -902,9 +906,10 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 250] = [
+pub const FRONT_END_MODULES: [(&str, &str); 251] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
+    ("eager-reader-chars.fx", EAGER_READER_CHARS),
     ("syn.fx", SYN),
     ("table-types.fx", TABLE_TYPES),
     ("table.fx", TABLE),

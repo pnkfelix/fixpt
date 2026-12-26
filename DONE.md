@@ -4932,3 +4932,21 @@ name read as the mark `hide` makes. The marks are `§hidden:` and
 `§hiddenv:` now, in both checkers, so a program's `%hidden:t` is a name of
 its own. `modules/dependent-moduleof-restrict-hidden.fx` names its marker
 as a program may now, an unbound name.
+
+## 2026-12-26: a program's names held apart from the front end's (§366)
+
+The reserved character by how a name is held, not by refusals (the user's,
+2026-12-26). A symbol whose text starts with `§` is the front end's. A
+program's name that starts with `§` (or `¤`) is held behind `¤`
+(`fixpt_read::ordinary_text`), so `string->symbol` and `gensym` refuse
+nothing and no program makes the front end's name: `(string->symbol "§x")`
+is `'|§x|`, which `symbol->string` gives back as `"§x"`. The readers refuse
+only a bare `§` first in a program's text; `|§x|` is a program's name in
+either. The front end reads and makes names by their held text
+(`§string->symbol`, `§symbol->string`, `%text->symbol`, `%symbol->text`).
+The writers write `|§x|` for a program's, `§x` for the front end's. The
+attacks of the stages before, spelled `|§m|`, `|§hidden:base|`,
+`|§x~K.N|`, `|§hiddenv:f|` and an er-macro's `(string->symbol "§include")`,
+each stay a program's own name, both checkers agreeing. The eager reader's
+character helpers moved to `eager-reader-chars.fx`. CLAUDE_CHOICES.md 308;
+test `a_programs_name_with_the_front_ends_character_is_held_apart`.

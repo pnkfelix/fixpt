@@ -39,7 +39,7 @@
 ;; The error that a `t` has no `what` `l` (a part or a tag), at `a`..`b`.
 (define k-fail-no-part (->* (int string symbol int int) void)
   (lambda (t what l a b)
-    (k-fail (k-cat4 "a " (k-show-ty t) what (k-quote (symbol->string l))) a b)))
+    (k-fail (k-cat4 "a " (k-show-ty t) what (k-quote (§symbol->string l))) a b)))
 ;; The error that a subroutine of `want` parameters is expected, and this `form` has `n`.
 (define k-fail-arity (->* (int string int int int) void)
   (lambda (want form n a b)

@@ -64,7 +64,7 @@
   (lambda (hd)
     (if (symbol=? hd '|()|)
         "expected a type"
-        (string-append (k-quote (symbol->string hd)) " is not a description function"))))
+        (string-append (k-quote (§symbol->string hd)) " is not a description function"))))
 ;; The heads of the type forms a type is read from, and every keyword: no
 ;; parameter's name.
 (define k-type-forms k-names
@@ -276,7 +276,7 @@
     (if (null? path)
         m
         (let ((p (§string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
-                                         (symbol->string (car path)) ")"))))
+                                         (§symbol->string (car path)) ")"))))
           (begin (if (null? (k-module-path-of p))
                      (set k-select-paths (cons (cons p (cons m (car path))) (get k-select-paths)))
                      #u)
@@ -292,7 +292,7 @@
 ;; A module's name as written: a path's `(with m x)`, a variable's itself.
 (define k-module-path-shown (->* (symbol) string)
   (lambda (m)
-    (let ((n (symbol->string m)))
+    (let ((n (§symbol->string m)))
       (if (and (> (string-length n) 6)
                (or (string=? (substring n 0 6) "%path:") (string=? (substring n 0 6) "%with:")))
           (substring n 6 (string-length n))
@@ -319,7 +319,7 @@
                     '||
                     (let* ((x (syn-head (k-nth items 2)))
                            (p (§string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
-                                                      (symbol->string x) ")"))))
+                                                      (§symbol->string x) ")"))))
                       (begin (if (null? (k-module-path-of p))
                                  (set k-select-paths
                                       (cons (cons p (cons m x)) (get k-select-paths)))
@@ -421,7 +421,7 @@
 (define k-names-once (->* (k-names k-names syn) k-names)
   (lambda (names seen c)
     (cond ((null? names) seen)
-          ((k-has-name? seen (car names)) (k-sfail (k-twice (symbol->string (car names))) c))
+          ((k-has-name? seen (car names)) (k-sfail (k-twice (§symbol->string (car names))) c))
           (else (k-names-once (cdr names) (cons (car names) seen) c)))))
 ;; Abstract types `names`, each a variable of kind `k`, in scope from here
 ;; by its name, or by `binder` if it is one (not `%none`), onto `abs`; a type
@@ -510,7 +510,7 @@
     (tagcase p
       (lst (items d a b xpn)
         (if (and (= (k-length items) 2) (syn-symbol? (car items)))
-            (let* ((h (syn-head (car items))) (name (symbol->string h)))
+            (let* ((h (syn-head (car items))) (name (§symbol->string h)))
               (if (or (k-has-name? k-type-forms h) (k-has-name? k-keywords h)
                       (not (null? (k-lookup-desc h))) (>= (k-find (get k-base) h) 0))
                   #u
@@ -554,7 +554,7 @@
   (lambda (xs) (or (null? xs) (and (syn-symbol? (car xs)) (k-all-names? (cdr xs))))))
 (define k-names-shown (->* (k-syns) string)
   (lambda (xs)
-    (let ((n (symbol->string (syn-head (car xs)))))
+    (let ((n (§symbol->string (syn-head (car xs)))))
       (if (null? (cdr xs)) n (k-cat3 n " " (k-names-shown (cdr xs)))))))
 ;; Where `m` last is among `names` (each a name, or `||` for none), from
 ;; `i`; or -1.
@@ -632,10 +632,10 @@
 ;; (`Checker::literal_in_range`).
 (define k-in-fixed-range? (->* (symbol int int int) bool)
   (lambda (t k a b)
-    (let ((r (k-fixed-range (symbol->string t))))
+    (let ((r (k-fixed-range (§symbol->string t))))
       (cond ((null? r) #f)
             ((and (>= k (car (car r))) (<= k (cdr (car r)))) #t)
-            (else (k-fail (k-cat5 (int->string k) " is not a " (symbol->string t)
+            (else (k-fail (k-cat5 (int->string k) " is not a " (§symbol->string t)
                                   ": its range is "
                                   (k-cat3 (int->string (car (car r))) " to "
                                           (int->string (cdr (car r)))))
@@ -673,7 +673,7 @@
             (tagcase f
               (x-var (s fa fb fafbk fafbkr)
                 (if (and (= fa a) (= fb b) (k-std-binding? s (k-lookup s)))
-                    (k-literal-op (symbol->string s) (k-literal-value (car args) a b)
+                    (k-literal-op (§symbol->string s) (k-literal-value (car args) a b)
                                   (k-literal-value (car (cdr args)) a b))
                     nil))
               (else y nil))

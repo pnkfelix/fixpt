@@ -440,7 +440,7 @@
 (define literal-at! (->* (int syn symbol) bool)
   (lambda (at s n)
     (and (syn-symbol? s)
-         (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (symbol->string n)))
+         (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (§symbol->string n)))
              (lit-named? (syn-symbol s) (mark-now (syn-symbol s)) n))
          (begin (if (and (get scoped-on) (not (symbol=? (syn-symbol s) n)))
                     (set scoped-words-at (cons (tuple (node-path at) n) (get scoped-words-at)))
@@ -676,7 +676,7 @@
 ;; definition's, a macro's or a trailmark's name (`Aligner::rules`).
 (define rules-word? (->* (fails symbol) bool)
   (lambda (fail n)
-    (let ((name (symbol->string n)))
+    (let ((name (§symbol->string n)))
       (or (string=? name "_") (reserved? name)
           (not (null? (sig-of-name n (kernel-sigs fail))))
           (not (null? (sig-of-name n (kernel-definitions fail))))
@@ -770,7 +770,7 @@
             ;; `#%fx::else` the kernel's `else` (`fx-word`).
             (s-literal (n)
               (and (syn-symbol? s)
-                   (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (symbol->string n)))
+                   (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (§symbol->string n)))
                        (lit-named? (syn-symbol s) (- 0 (pvar? (use-named s))) n))))
             (s-mark (n i) (and (syn-symbol? s) (= i (- 0 (pvar? (use-named s))))))
             ;; A program's binder: any name the checkers let it bind.
@@ -841,7 +841,7 @@
 (define percent-of (->* (named) names)
   (lambda (ns)
     (cond ((null? ns) nil)
-          ((let ((h (symbol->string (extract (car ns) 1))))
+          ((let ((h (§symbol->string (extract (car ns) 1))))
              (and (> (string-length h) 0) (>= (string-search "%§" (substring h 0 1) 0) 0)))
            (cons (extract (car ns) 1) (percent-of (cdr ns))))
           (else (percent-of (cdr ns))))))
@@ -923,7 +923,7 @@
   (lambda (fail h ps)
     (if (pvar? h ps)
         (= (kind-of (extract (car (pvar-of h ps)) 1)) 1)
-        (not (or (reserved? (symbol->string h)) (macro? h) (> (mark-now h) 0)
+        (not (or (reserved? (§symbol->string h)) (macro? h) (> (mark-now h) 0)
                  (not (null? (sig-of h (kernel-sigs fail))))
                  (not (null? (sig-of h (kernel-definitions fail))))
                  (not (null? (sig-of h (scope-sigs fail))))
@@ -977,7 +977,7 @@
                 ((and (> (extract (car fs) 4) 0) (not (null? (node-hole at))))
                  (begin (fail-at fail "a typed part under an ellipsis: not yet" (node-syn at)) ps))
                 ((pvar? n ps)
-                  (begin (fail-at fail (string-append "`" (symbol->string n) "` is a pattern "
+                  (begin (fail-at fail (string-append "`" (§symbol->string n) "` is a pattern "
                                                       "variable twice")
                                   (node-syn at))
                          ps))

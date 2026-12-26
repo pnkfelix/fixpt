@@ -112,7 +112,7 @@
         (let* ((v (extract (car bs) 1)) (k (extract (car bs) 2)) (d (parse-d (car args))))
           (if (k-made-fits? d k)
               (cons (cons v d) (k-made-map (cdr bs) (cdr args) parse-d))
-              (k-sfail (k-cat4 (k-quote (symbol->string (k-dvar-name v))) " is bound as a "
+              (k-sfail (k-cat4 (k-quote (§symbol->string (k-dvar-name v))) " is bound as a "
                                (k-kind-word k) ", and the description given is not one")
                        (car args)))))))
 ;; Whether description `d` is of kind `k` (`k-desc-of-kind?`, which comes
@@ -231,7 +231,7 @@
            (let* ((n (extract (car vs) 1))
                   (m (if (k-has-name? names n)
                          n
-                         (§string->symbol (string-append "§hidden:" (symbol->string n))))))
+                         (§string->symbol (string-append "§hidden:" (§symbol->string n))))))
              (cons (product (1 m) (2 (k-instantiate-members (extract (car vs) 2) given)))
                    (k-vals-kept-from (cdr vs) names at given (+ i 1)))))
           (else (k-vals-kept-from (cdr vs) names at given (+ i 1))))))
@@ -246,14 +246,14 @@
              (let ((m (syn-head n)))
                (if (or (k-made-has? abs m) (k-made-has? ds m) (k-made-has? vs m))
                    (cons m (k-kept-names (cdr ns) abs ds vs))
-                   (k-sfail (k-cat3 "the module gives no `" (symbol->string m) "`") n))))
+                   (k-sfail (k-cat3 "the module gives no `" (§symbol->string m) "`") n))))
             ;; A type's spelt as `import` spells it, `(type t)` (Heist's
             ;; should-work note, entry 20).
             ((not (null? typed))
              (let ((m (syn-head (car typed))))
                (if (or (k-made-has? abs m) (k-made-has? ds m))
                    (cons m (k-kept-names (cdr ns) abs ds vs))
-                   (k-sfail (k-cat3 "the module gives no type `" (symbol->string m) "`") n))))
+                   (k-sfail (k-cat3 "the module gives no type `" (§symbol->string m) "`") n))))
             (else (k-sfail "`restrict` keeps names: `x`, or a type's `(type t)`" n)))))))
 ;; `x` of `(type x)`, `x` a name, in a list of one; none if `n` is not so.
 (define k-type-kept (->* (syn) k-syns)
@@ -282,7 +282,7 @@
                    (ty-module (abs ds vs)
                      (if (or (k-made-has? abs x) (k-made-has? ds x)) #u
                          (k-sfail (k-cat5 "`" (k-module-path-shown m) "` has no type `"
-                                          (symbol->string x) "`") s)))
+                                          (§symbol->string x) "`") s)))
                    (else y #u))
                  (k-param-selects-given (cdr found) names tys s)))
         #u)))
@@ -311,7 +311,7 @@
 (define k-member-refused (->* (symbol symbol syn) unit)
   (lambda (m x s)
     (k-sfail (string-append
-              (k-cat5 "`" (symbol->string m) "` gives no type `" (symbol->string x) "`")
+              (k-cat5 "`" (§symbol->string m) "` gives no type `" (§symbol->string x) "`")
               ": a member's type names an earlier member's types")
              s)))
 ;; Those of `ps` named among `names`.
@@ -331,7 +331,7 @@
                (rest (k-abs-kept (cdr abs) names kept)))
           (cond ((k-has-name? names n) (cons (car abs) rest))
                 ((k-parts-mention? kept v)
-                 (cons (product (1 (§string->symbol (string-append "§hidden:" (symbol->string n))))
+                 (cons (product (1 (§string->symbol (string-append "§hidden:" (§symbol->string n))))
                                 (2 v))
                        rest))
                 (else rest))))))

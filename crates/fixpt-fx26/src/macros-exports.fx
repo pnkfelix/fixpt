@@ -70,14 +70,14 @@
         nil
         (let ((rest (atm-strings (cdr as))))
           (tagcase (car as)
-            (atm-var (n d g) (cons (string-append "`" (symbol->string n) "`") rest))
-            (atm-rib-of (n) (cons (string-append "what `" (symbol->string n) "` defines") rest))
+            (atm-var (n d g) (cons (string-append "`" (§symbol->string n) "`") rest))
+            (atm-rib-of (n) (cons (string-append "what `" (§symbol->string n) "` defines") rest))
             (atm-lit (t d) rest))))))
 (define cage-strings (->* (names) strings)
   (lambda (ns)
     (if (null? ns)
         nil
-        (cons (string-append "what `" (symbol->string (car ns)) "` defines")
+        (cons (string-append "what `" (§symbol->string (car ns)) "` defines")
               (cage-strings (cdr ns))))))
 ;; The names a template binds in its uses of macros that make definitions,
 ;; nodes `i` to `n`, each with the macro: what their signatures do not say
@@ -126,8 +126,8 @@
   (lambda (fail n b nested s)
     (let ((m (nested-of n nested)))
       (if (and (null? b) (not (null? m)))
-          (let ((n (symbol->string n)))
-            (fail-at fail (string-append "`" n "` is bound in a use of `" (symbol->string (car m))
+          (let ((n (§symbol->string n)))
+            (fail-at fail (string-append "`" n "` is bound in a use of `" (§symbol->string (car m))
                                          "`, whose signature does not say its uses define it: "
                                          "say so (`(macro σ (defn (ℓ δ) …))`), or write `(with "
                                          "#%toplevel " n ")` for the top level's")
@@ -272,7 +272,7 @@
 (define repeated-ref (->* (fails symbol (listof int acyclic) int depths syn) unit)
   (lambda (fail n b depth bd s)
     (if (and (not (null? b)) (> (depth-of (car b) bd) depth))
-        (fail-at fail (string-append "`" (symbol->string n) "` is bound in each repetition of a "
+        (fail-at fail (string-append "`" (§symbol->string n) "` is bound in each repetition of a "
                                      "part, and referred to under fewer ellipses than it is "
                                      "bound: which repetition's it is is not said")
                  s)

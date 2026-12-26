@@ -197,7 +197,7 @@
 ;; a parameter or the result, named.
 (define k-spec-call (->* (syn k-syns k-snames bool) k-sx)
   (lambda (s items names want-bool)
-    (let* ((f (syn-head (car items))) (fname (symbol->string f)) (args (cdr items)))
+    (let* ((f (syn-head (car items))) (fname (§symbol->string f)) (args (cdr items)))
       (tagcase (k-get (k-resolve (k-lookup-raw f)))
         (ty-subr (e ps r cv sp)
           (begin

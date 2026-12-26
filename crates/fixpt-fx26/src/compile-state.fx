@@ -89,7 +89,7 @@
   (lambda (named)
     (let ((d (c-take c-defining (the (listof symbol @k) nil))) (n (get c-defining-named)))
       (if (and (null? d) (not (null? n)) (not (null? named))
-               (string=? (car named) (symbol->string (car n))))
+               (string=? (car named) (§symbol->string (car n))))
           (begin (set c-defining-named (the (listof symbol @k) nil)) n)
           d))))
 
@@ -303,8 +303,8 @@
 (define c-word-base (->* ((listof string @k) syms (listof symbol @k)) string)
   (lambda (named own bound)
     (if (null? named)
-        (let ((inner (cond ((not (null? own)) (symbol->string (car own)))
-                           ((not (null? bound)) (symbol->string (car bound)))
+        (let ((inner (cond ((not (null? own)) (§symbol->string (car own)))
+                           ((not (null? bound)) (§symbol->string (car bound)))
                            (else "lambda")))
               (scope (get c-scope-name)))
           (if (null? scope) inner (string-append (car scope) "/" inner)))
@@ -365,9 +365,9 @@
   (lambda (m body)
     (tagcase body
       (e-var (n a b abk abkr)
-        (cond ((string=? (symbol->string m) "#%fx") (symbol->string n))
-              ((and (string=? (symbol->string m) "#%toplevel") (null? (c-toplevel-global n)))
-               (symbol->string n))
+        (cond ((string=? (§symbol->string m) "#%fx") (§symbol->string n))
+              ((and (string=? (§symbol->string m) "#%toplevel") (null? (c-toplevel-global n)))
+               (§symbol->string n))
               (else "")))
       (else y ""))))
 ;; The standard operation `f` names, if it is a name bound nowhere else;
@@ -375,7 +375,7 @@
 (define c-standard-name (->* (exp cenv) string)
   (lambda (f e)
     (tagcase f
-      (e-var (n a b abk abkr) (if (null? (c-where e n)) (symbol->string n) ""))
+      (e-var (n a b abk abkr) (if (null? (c-where e n)) (§symbol->string n) ""))
       ;; `(with #%fx n)` where `n` is shadowed: the standard `n`.
       (e-with (m body a b abk abkr wrl) (c-fx-name m body))
       (else y ""))))
@@ -431,12 +431,11 @@
     (if (and (or (string=? name "string->symbol") (string=? name "§string->symbol"))
              (= (c-count-exps args) 1))
         (tagcase (car args)
-          ;; Not of a name with `§`, which `string->symbol` refuses as it
-          ;; runs (`TODO.md` §366).
+          ;; Held as each holds it (`TODO.md` §366): a program's name as
+          ;; `string->symbol` holds it, the front end's own as it is.
           (e-str (v a b abk abkr)
-            (if (or (string=? name "§string->symbol") (< (string-search v "§" 0) 0))
-                (cons (e-sym (§string->symbol v) a b abk abkr) nil)
-                nil))
+            (let ((s (if (string=? name "§string->symbol") (§string->symbol v) (string->symbol v))))
+              (cons (e-sym s a b abk abkr) nil)))
           (else y nil))
         nil)))
 ;; The standard operation of the checker's code `k` (`n-equal`).

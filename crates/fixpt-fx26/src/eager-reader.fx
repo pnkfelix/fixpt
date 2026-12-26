@@ -45,6 +45,9 @@
         (effect own-data marks parsing reads inspects reading in-context asks))
 (define reader-states ((proj (load-module "fx26:eager-reader-states.fx") rs re rm rc)))
 (import reader-states (type cursor cursors result word atom-in state-rest state cont))
+(define reader-chars ((proj (load-module "fx26:eager-reader-chars.fx") rs re rm rc)))
+(import reader-chars char-string delimiter? number-start? hex-digit? either? blank? acc->string
+        in-text? escape-code)
 (define syn-module ((proj (load-module "fx26:syn.fx") rs re rm rc)))
 (import syn-module syn->datum)
 
@@ -201,28 +204,6 @@
 
 ;;; -------------------------------------------------------------- strings
 
-(define char-string (->* (char) string) (lambda (c) (char->string c)))
-
-(define delimiter? (->* (char) bool)
-  (lambda (c) (or (char-whitespace? c) (char-in? c "()[]\";'`,"))))
-;; Whether an atom starting so may be a number: only then is it parsed as one.
-(define number-start? (->* (char) bool)
-  (lambda (c) (or (char-numeric? c) (char-in? c "+-.#"))))
-
-(define hex-digit? (->* (char) bool)
-  (lambda (c) (or (char-numeric? c) (char-in? (char-downcase c) "abcdef"))))
-;; Whether `s` is `a` or `b`.
-(define either? (->* (string string string) bool)
-  (lambda (s a b) (or (string=? s a) (string=? s b))))
-;; A space or a tab.
-(define blank? (->* (char) bool)
-  (lambda (c) (or (char=? c #\space) (char=? c (integer->char 9)))))
-;; What was listed, newest first, as a string.
-(define acc->string (->* (chars) string)
-  (lambda (acc) (list->string (the chars (reverse acc)))))
-;; Whether `i` is a position in `text`.
-(define in-text? (->* (int string) bool)
-  (lambda (i text) (and (>= i 0) (< i (string-length text)))))
 ;; Feed one character to a waiting state, giving the next state.
 (define eager-feed (->* (state char) state)
   (lambda (st ch)
@@ -355,16 +336,6 @@
 
 ;;; ----------------------------------------------------------------- strings
 
-;; The character a string's escape `\e` stands for, as a code, or -1.
-(define escape-code (->* (char) int)
-  (lambda (e)
-    (case e ((#\n) 10)
-            ((#\t) 9)
-            ((#\r) 13)
-            ((#\a) 7)
-            ((#\b) 8)
-            ((#\0) 0)
-            (else -1))))
 (define byte-text-message string
   "a byte string's characters are ASCII: `\\xHH;` for another byte")
 (define byte-escape-message string "a byte string's `\\x` escape is at most `FF`")
@@ -489,10 +460,6 @@
 ;;; A symbol or a number: which one can only be decided once the whole token
 ;;; is in hand. `prefix` is text already consumed as part of it (`.` or `#`).
 
-;;; ------------------------------------------------------------------- atoms
-;;; A symbol or a number: which one can only be decided once the whole token
-;;; is in hand. `prefix` is text already consumed as part of it (`.` or `#`).
-
 ;; The atom's characters from its start to `pos`, newest first, from the
 ;; text given ahead.
 (define atom-so-far (->* (atom-in int) chars)
@@ -521,13 +488,13 @@
       (and (> k j) (string=? (substring word 0 j) p)
            (let ((n (substring word j k)))
              (and (null? (as-number n #f)) (plain-name? n 0)))))))
-;; Whether `n` from `i` on has no `|`, no `\` and no `§` (but in the front
-;; end's own text, `own-names?`).
+;; Whether `n` from `i` on has no `|` and no `\`, and does not start with
+;; `§` (but in the front end's own text, `own-names?`).
 (define plain-name? (->* (string int) bool)
   (lambda (n i)
     (cond ((= i (string-length n)) #t)
           ((or (char=? (string-ref n i) #\|) (char=? (string-ref n i) #\\)) #f)
-          ((and (char=? (string-ref n i) #\§) (not (own-names?))) #f)
+          ((and (= i 0) (char=? (string-ref n i) #\§) (not (own-names?))) #f)
           (else (plain-name? n (+ i 1))))))
 ;; The atom that ends as `text`, `c` in hand at `cur`: a symbol, or a number.
 (define atom-finish (->* (atom-in cursor string bool char) result)
@@ -535,9 +502,16 @@
     (if (and (string=? text "") (not escaped))
         (fail cur (string-append "unexpected `" (char-string c) "`"))
         (let ((n (as-number text escaped)))
-          (cond ((and (null? n) (not (own-names?)) (>= (string-search text "§" 0) 0))
-                 (fail cur "`§` is kept for the front end's own names: no program's name has it"))
-                ((null? n) (atom-at (§string->symbol text) (extract in start) cur))
+          ;; A name held as `fixpt_read::Reader::held_name` holds it (`TODO.md`
+          ;; §366): its first character bare, as its text is in the front end's
+          ;; own text, and refused if `§` in a program's; else as `string->symbol`
+          ;; holds a program's name.
+          (cond ((and (null? n) (extract in lead) (own-names?))
+                 (atom-at (§string->symbol text) (extract in start) cur))
+                ((and (null? n) (extract in lead) (char=? (string-ref text 0) #\§))
+                 (fail cur (string-append "`§` is kept for the front end's own names: a program's"
+                                          " name starting with it is written `|§…|`")))
+                ((null? n) (atom-at (string->symbol text) (extract in start) cur))
                 ((not (or (int? (car n)) (f64? (car n)))) ; a ratio, as Rust's (`TODO.md` §320)
                  (fail cur (string-append "`" text "` is an exact ratio: FX-26 has none")))
                 (else (atom-at (car n) (extract in start) cur)))))))
@@ -598,7 +572,11 @@
     (marking (entry m-atom start)
       (lambda ()
         (let* ((text (get ahead-text)) (origin (get ahead-origin))
-               (in (product (start start) (data (cur-data cur)) (text text) (origin origin)))
+               ;; Whether its first character is written bare (`TODO.md` §366).
+               (lead (or (not (string=? prefix ""))
+                         (not (or (char=? (cur-char cur) #\|) (char=? (cur-char cur) #\\)))))
+               (in (product (start start) (data (cur-data cur)) (text text) (origin origin)
+                            (lead lead)))
                (given (chars-back prefix 0 (string-length prefix))))
           (if (and (string=? prefix "") (in-text? (- start origin) text))
               (atom-loop in (cur-char cur) (cur-pos cur) nil 0)
@@ -662,8 +640,19 @@
     (let* ((w (read-word cur)) (word (car w)))
       (if (or (string=? word "%fx") (string=? word "%toplevel") (qualified-by? word "%toplevel:")
               (qualified-by? word "%fx::"))
-          (atom-at (§string->symbol (string-append "#" word)) start (cdr w))
+          (atom-at (§string->symbol (string-append "#" (held-qualified word))) start (cdr w))
           (unknown-hash (cdr w) start word)))))
+;; `word`, its name after `%toplevel:` or `%fx::` held as a name is
+;; (`TODO.md` §366; the reader written in Rust's `#%` names).
+(define held-qualified (->* (string) string)
+  (lambda (word)
+    (cond ((own-names?) word)
+          ((qualified-by? word "%toplevel:") (string-append "%toplevel:" (held-after word 10)))
+          ((qualified-by? word "%fx::") (string-append "%fx::" (held-after word 5)))
+          (else word))))
+;; The name in `word` from `k` on, held as a program's (`fixpt_read::ordinary_text`).
+(define held-after (->* (string int) string)
+  (lambda (word k) (§symbol->string (string->symbol (substring word k (string-length word))))))
 ;; FX-26's `#:name`, a keyword, `cur` at the name: a symbol's, read as one
 ;; is, and nothing else.
 (define read-keyword (->* (cursor int) result)

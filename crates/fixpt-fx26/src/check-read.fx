@@ -46,9 +46,9 @@
 ;; own was included beside another's `t`). As `parse.rs`'s `parse_moduleof`.
 (define k-keys-of-own (->* (string k-parts symbol syn) unit)
   (lambda (head abs n c)
-    (let* ((s (symbol->string n)) (k (string-length "%keys-")))
+    (let* ((s (§symbol->string n)) (k (string-length "%keys-")))
       (if (and (string=? head "desc") (> (string-length s) k) (string=? (substring s 0 k) "%keys-")
-               (< (k-part-find abs (string->symbol (substring s k (string-length s)))) 0))
+               (< (k-part-find abs (§string->symbol (substring s k (string-length s)))) 0))
           (let ((t (substring s k (string-length s))))
             (k-sfail (string-append "`" s "` says how `" t "` compares: this module type "
                                     "has no abstract type `" t "` before it")
@@ -335,7 +335,7 @@
 ;; `bindable`; `TODO.md` §218).
 (define k-bindable (->* (symbol syn) unit)
   (lambda (n s)
-    (let ((t (symbol->string n)))
+    (let ((t (§symbol->string n)))
       (if (and (>= (string-length t) 2) (string=? (substring t 0 2) "#%"))
           (k-sfail (string-append "`" t "` may not be bound or defined: "
                                   "a `#%` name is the language's")
@@ -496,8 +496,8 @@
         (let* ((inner (k-with-effect-selected (cdr withs) sym has outer))
                (falls (or has (not (null? (cdr withs)))))
                (m (car withs))
-               (v (k-new-dvar-of (§string->symbol (k-cat5 "(select " (symbol->string m) " "
-                                                         (symbol->string sym) ")"))
+               (v (k-new-dvar-of (§string->symbol (k-cat5 "(select " (§symbol->string m) " "
+                                                         (§symbol->string sym) ")"))
                                  1)))
           (begin
             (set k-effect-selects (cons (product (1 m) (2 sym) (3 v)) (get k-effect-selects)))
@@ -538,7 +538,7 @@
   (lambda (m e)
     (let ((found (k-effect-sel-find (get k-effect-selects) m e)))
       (if (null? found)
-          (let* ((shown (k-cat5 "(select " (symbol->string m) " " (symbol->string e) ")"))
+          (let* ((shown (k-cat5 "(select " (§symbol->string m) " " (§symbol->string e) ")"))
                  (v (k-new-dvar-of (§string->symbol shown) 1)))
             (begin (set k-effect-selects (cons (product (1 m) (2 e) (3 v)) (get k-effect-selects)))
                    v))

@@ -96,7 +96,7 @@
         (cons (mk-list (list (name-syn (extract (car xs) 1) a b) (car (extract (car xs) 2))) a b)
               (shape-defs (cdr xs) a b)))))
 (define name-syn (->* (symbol int int) syn)
-  (lambda (n a b) (mk-symbol (symbol->string n) a b)))
+  (lambda (n a b) (mk-symbol (§symbol->string n) a b)))
 ;; `s` written, each list's tail that is a list its items: the same structure, however built.
 (define flat (->* (syn) string)
   (lambda (s)
@@ -379,7 +379,7 @@
 (define shape-named? (->* (string (listof (tupleof symbol syns-a) acyclic)) bool)
   (lambda (s xs)
     (and (not (null? xs))
-         (or (string=? s (symbol->string (extract (car xs) 1))) (shape-named? s (cdr xs))))))
+         (or (string=? s (§symbol->string (extract (car xs) 1))) (shape-named? s (cdr xs))))))
 
 ;;; ------------------------------------------------------------ trees
 
@@ -461,7 +461,7 @@
 ;; `mu` `n`'s shape, `body`, written once: a union's members each a node, or one node.
 (define shape! (->* (symbol syn) unit)
   (lambda (n body)
-    (if (shape-named? (symbol->string n) (get shapes))
+    (if (shape-named? (§symbol->string n) (get shapes))
         #u
         (let* ((pushed (set shapes (cons (tuple n (the syns-a nil)) (get shapes))))
                (a (syn-start body)) (b (syn-end body))

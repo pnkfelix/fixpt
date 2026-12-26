@@ -552,7 +552,7 @@
                                 (begin (fail-at fail "`spec` is the kernel's descriptions' own" s)
                                        (s-nil))))
                     ((symbol keyword string utf8 bytevector char boolean integer real)
-                     (s-leaf ((with syntax-module leaf-named) (symbol->string n))))
+                     (s-leaf ((with syntax-module leaf-named) (§symbol->string n))))
                     ((type)
                      (begin (fail-at fail (string-append "a syntax type: a part that is a "
                                                          "description is written `desc`, not "
@@ -561,7 +561,7 @@
                             (s-nil)))
                     (else
                      (begin
-                       (fail-at fail (string-append "a syntax type: `" (symbol->string n) "` is "
+                       (fail-at fail (string-append "a syntax type: `" (§symbol->string n) "` is "
                                                     "none (`expr`, `bvar`, `id`, `data`, `desc`, "
                                                     "`label`, `lambda`, `dvar`, `kind`, `item`, "
                                                     "a literal's kind, `symbol`, `keyword`, "

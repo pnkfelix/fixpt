@@ -830,7 +830,7 @@ fn a_literal_strings_symbol_is_its_quote() {
         let word = word.split("\nword ").next().unwrap_or(word);
         let (cells, regs) = word.split_once("its register code").unwrap_or_else(|| panic!("no register code:\n{word}"));
         for code in [cells, regs] {
-            assert_eq!(code.contains("prim %fx26-string->symbol"), calls, "{name}:\n{word}");
+            assert_eq!(code.contains("prim string->symbol"), calls, "{name}:\n{word}");
         }
     }
 }

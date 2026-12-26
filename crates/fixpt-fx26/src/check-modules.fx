@@ -140,7 +140,7 @@
         (product (1 (the k-parts nil)) (2 (the k-map nil)))
         (let* ((a (extract (car abs) 1))
                (k (k-dvar-kind (extract (car abs) 2)))
-               (w (k-new-dvar-of (§string->symbol (string-append prefix (symbol->string a))) k))
+               (w (k-new-dvar-of (§string->symbol (string-append prefix (§symbol->string a))) k))
                (noted (begin (set k-skolems (cons w (get k-skolems)))
                              (set k-module-vars (cons w (get k-module-vars)))
                              (if (= k 2) #u (set k-abstract-funs (cons w (get k-abstract-funs))))
@@ -432,7 +432,7 @@
 ;; (`%opened:place`), `opened:place`, a binding as a `let`'s.
 (define k-binding-shown (->* (symbol) string)
   (lambda (name)
-    (let ((n (symbol->string name)))
+    (let ((n (§symbol->string name)))
       (cond ((and (> (string-length n) 8) (string=? (substring n 0 8) "%shared:"))
              (k-unprefixed (k-after-slashes (substring n 8 (string-length n)))))
             ((and (> (string-length n) 6) (string=? (substring n 0 6) "%with:"))
@@ -481,16 +481,16 @@
 ;; (`k-type-unknown`): said of the name, not of the hidden `§include`. As
 ;; the Rust checker's.
 (define k-not-included (->* (symbol) string)
-  (lambda (n)
-    (string-append (k-quote (symbol->string n)) " is not a type, nor one a module included gives")))
+  (lambda (n) (string-append (k-quote (§symbol->string n))
+                             " is not a type, nor one a module included gives")))
 ;; The same for an effect name (`k-effect-unknown`).
 (define k-not-included-effect (->* (symbol) string)
   (lambda (n)
-    (string-append (k-quote (symbol->string n))
+    (string-append (k-quote (§symbol->string n))
                    " is not an effect, nor one a module included gives")))
 ;; `(select m n)`, as an error shows it.
 (define k-select-shown (->* (symbol symbol) string)
-  (lambda (m n) (k-cat5 "`(select " (k-module-path-shown m) " " (symbol->string n) ")`")))
+  (lambda (m n) (k-cat5 "`(select " (k-module-path-shown m) " " (§symbol->string n) ")`")))
 ;; What `(select m n)` is, `m` a module bound to a type of abstract types
 ;; `abs` and descriptions `ds`: its abstract type `n`, or its description;
 ;; an error at `a`..`b` if it has neither. -3 if it is a `with`'s applied,
@@ -506,20 +506,20 @@
             ((and (>= app 0) (>= outer 0))
              (begin (k-set-link app (k-resolve-selects outer a b)) -3))
             ((>= app 0)
-             (k-fail (k-cat3 (k-quote (symbol->string n)) " is not a description function,"
+             (k-fail (k-cat3 (k-quote (§symbol->string n)) " is not a description function,"
                              " nor one a module opened by `with` gives")
                      a b))
             ;; A name read in a `with` body that `m` does not give: what it
             ;; is outside the `with` (`k-with-selected`).
             ((>= outer 0) (k-resolve-selects outer a b))
             ((= outer -1)
-             (k-fail (string-append (k-quote (symbol->string n))
+             (k-fail (string-append (k-quote (§symbol->string n))
                                     " is not a type, nor one a module opened by `with` gives")
                      a b))
             ((symbol=? m '§include) (k-fail (k-not-included n) a b))
             (else (k-fail (k-cat5 (k-select-shown m n) ": `" (k-module-path-shown m)
                                   "` has no type `"
-                                  (string-append (symbol->string n) "`"))
+                                  (string-append (§symbol->string n) "`"))
                           a b))))))
 ;; Why `(select m n)` names nothing: `m` unbound, or a path that reaches no
 ;; module whose types a binding named.
@@ -692,7 +692,7 @@
         (let* ((m (car ms)) (parts (tagcase m (lst (xs d a b x) xs) (else y (the k-syns nil))))
                (w (if (syn-symbol? m) "val" (syn-name (car parts))))
                (n (if (syn-symbol? m) (syn-head m) (syn-head (k-nth parts 1))))
-               (shown (symbol->string n))
+               (shown (§symbol->string n))
                (is-abs (k-sealed-has? n abs)) (d (k-part-of n ds)) (is-val (k-sealed-has? n vs))
                (eff (and (>= d 0) (not (null? (k-desc-effect d)))))
                (said (lambda ((what string) (word string))
@@ -745,7 +745,7 @@
                            (s (k-sealed t (cdr (cdr (tagcase m (lst (xs d a b x) xs)
                                                       (else y (the k-syns nil)))))
                                         (syn-start m) (syn-end m)))
-                           (shown (symbol->string (extract (car vs) 1))))
+                           (shown (§symbol->string (extract (car vs) 1))))
                       (if (= (k-module-count s) (k-module-count t))
                           (product (1 (extract (car vs) 1)) (2 s))
                           (k-fail (string-append "`" shown "` gives more than this names of it: a "
@@ -773,7 +773,7 @@
           ((k-has-name? kept (extract (car abs) 1))
            (cons (car abs) (k-abs-kept (cdr abs) kept parts)))
           ((k-parts-mention? parts (extract (car abs) 2))
-           (let ((n (symbol->string (extract (car abs) 1))))
+           (let ((n (§symbol->string (extract (car abs) 1))))
              (cons (product (1 (§string->symbol (string-append "§hidden:" n)))
                             (2 (extract (car abs) 2)))
                    (k-abs-kept (cdr abs) kept parts))))
@@ -811,7 +811,7 @@
                     (let ((msg (if (symbol=? m '§include)
                                    (k-not-included-effect e)
                                    (k-cat4 (k-select-prefix m e) "` has no effect `"
-                                           (symbol->string e) "`"))))
+                                           (§symbol->string e) "`"))))
                       (begin (k-fail msg a b) (the k-eff nil)))
                     (car x))))
             (else y (begin (k-fail (k-cat4 (k-select-prefix m e) "` is a " (k-show-ty mt)
@@ -836,7 +836,7 @@
                               (else y (the (listof k-eff acyclic) nil))))))
             (cond ((not (null? given)) (car given))
                   ((extract (car fall) 2) (k-effect-resolved (extract (car fall) 3) a b))
-                  (else (begin (k-fail (k-cat3 (k-quote (symbol->string e)) " is not an effect, "
+                  (else (begin (k-fail (k-cat3 (k-quote (§symbol->string e)) " is not an effect, "
                                                "nor one a module opened by `with` gives")
                                        a b)
                                (the k-eff nil)))))))))

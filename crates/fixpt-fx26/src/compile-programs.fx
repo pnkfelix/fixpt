@@ -280,7 +280,7 @@
                     k
                     (let ((l (c-where (the cenv nil) n)))
                       (if (null? l)
-                          (if (std-nil-name? (symbol->string n))
+                          (if (std-nil-name? (§symbol->string n))
                               (the rconsts (cons (rc-nil) nil))
                               nil)
                           (tagcase (car l)
@@ -307,8 +307,8 @@
 ;; `list` or `cons` of constants `vs`.
 (define c-const-standard (->* (symbol rconsts) rconsts)
   (lambda (f vs)
-    (cond ((string=? (symbol->string f) "list") (the rconsts (cons (c-const-list-of vs) nil)))
-          ((and (string=? (symbol->string f) "cons") (= (c-length-consts vs) 2))
+    (cond ((string=? (§symbol->string f) "list") (the rconsts (cons (c-const-list-of vs) nil)))
+          ((and (string=? (§symbol->string f) "cons") (= (c-length-consts vs) 2))
            (tagcase (car (cdr vs))
              (rc-pair (x d) (the rconsts (cons (rc-pair (car vs) (car (cdr vs))) nil)))
              (rc-nil () (the rconsts (cons (rc-pair (car vs) (car (cdr vs))) nil)))
@@ -399,7 +399,7 @@
 
 ;; The next lambda's word named for global `n`.
 (define c-name-word! (->* (symbol) unit)
-  (lambda (n) (set c-word-name (the (listof string @k) (cons (symbol->string n) nil)))))
+  (lambda (n) (set c-word-name (the (listof string @k) (cons (§symbol->string n) nil)))))
 ;; The next lambdas' words named `ns`, one each, in order, and those after
 ;; for where their bodies start (none: no longer named): for the Rust side,
 ;; which compiles a definition's value on its own, in a thunk, in the
@@ -422,7 +422,7 @@
       (if (null? n) nil (compile-global-cell (car n))))))
 (define c-strings-of-rev (->* ((listof symbol @k) (listof string @k)) (listof string @k))
   (lambda (ns acc)
-    (if (null? ns) acc (c-strings-of-rev (cdr ns) (cons (symbol->string (car ns)) acc)))))
+    (if (null? ns) acc (c-strings-of-rev (cdr ns) (cons (§symbol->string (car ns)) acc)))))
 (define c-strings-of (->* ((listof string @k) (listof string @k)) (listof string @k))
   (lambda (xs acc) (if (null? xs) acc (c-strings-of (cdr xs) (cons (car xs) acc)))))
 ;; The next lambda's word named for global `n`, when `x`, its definition, is

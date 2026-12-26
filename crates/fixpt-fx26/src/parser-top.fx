@@ -267,7 +267,7 @@
 ;; Names `ns` as symbols at `a`..`b`.
 (define names-at (->* (names int int) syns-a)
   (lambda (ns a b)
-    (if (null? ns) nil (cons (mk-symbol (symbol->string (car ns)) a b) (names-at (cdr ns) a b)))))
+    (if (null? ns) nil (cons (mk-symbol (§symbol->string (car ns)) a b) (names-at (cdr ns) a b)))))
 ;; `(word n …)` at `a`..`b`, in a list of one; none if `ns` is.
 (define group-at (->* (string names int int) syns-a)
   (lambda (word ns a b)
@@ -511,7 +511,7 @@
   (lambda (ns s)
     (cond ((null? ns) #u)
           ((global-before? (car ns))
-           (pfail (string-append "`" (symbol->string (car ns))
+           (pfail (string-append "`" (§symbol->string (car ns))
                                  "` is defined already: a macro may not take its name")
                   s))
           (else (globals-taken (cdr ns) s)))))
@@ -521,7 +521,7 @@
   (lambda (ns s)
     (cond ((null? ns) #u)
           ((global-now? (car ns))
-           (pfail (string-append "`" (symbol->string (car ns))
+           (pfail (string-append "`" (§symbol->string (car ns))
                                  "` is defined already: a macro may not take its name")
                   s))
           (else (globals-taken-now (cdr ns) s)))))
@@ -537,7 +537,7 @@
           (if (null? bad)
               (begin (globals! (top-names (car ts)))
                      (cons (car ts) (guard-defs (cdr ts) later)))
-              (let* ((n (symbol->string (extract (car bad) 1))) (site (extract (car bad) 2))
+              (let* ((n (§symbol->string (extract (car bad) 1))) (site (extract (car bad) 2))
                      (why (if (null? site)
                               (string-append "`" n "` is a macro's name, which is not defined "
                                              "again")
@@ -588,7 +588,7 @@
         nil
         (tagcase (car ts)
           (t-define (n ty e a b)
-            (let* ((name (symbol->string n)) (key (substring name 8 (string-length name)))
+            (let* ((name (§symbol->string n)) (key (substring name 8 (string-length name)))
                    (f (loaded-keyed (get loaded) key)))
               (if (null? f)
                   (loads-of (cdr ts))
@@ -615,7 +615,7 @@
 ;; form; an alias is spelled once in a session.
 (define alias-defs (ref names rs) (new nil))
 (define alias? (->* (symbol) bool)
-  (lambda (n) (not (string=? (label-name (symbol->string n)) (symbol->string n)))))
+  (lambda (n) (not (string=? (label-name (§symbol->string n)) (§symbol->string n)))))
 (define name-in? (->* (symbol names) bool)
   (lambda (n ns) (and (not (null? ns)) (or (symbol=? n (car ns)) (name-in? n (cdr ns))))))
 (define unalias-tops (->* (top-list) top-list)
@@ -640,7 +640,7 @@
       (e-var (s a b k kr)
         (if (or (not (alias? s)) (name-in? s bound) (name-in? s (get alias-defs)))
             e
-            (e-with '#%toplevel (e-var (§string->symbol (label-name (symbol->string s))) a b k kr)
+            (e-with '#%toplevel (e-var (§string->symbol (label-name (§symbol->string s))) a b k kr)
                     a b k kr (rl-none))))
       (e-lambda (ps body a b k kr) (e-lambda ps (unalias body (param-names ps bound)) a b k kr))
       (e-app (f xs a b k kr) (e-app (unalias f bound) (unalias-each xs bound) a b k kr))
@@ -872,7 +872,7 @@
       (vec (items d a b x) #f)
       (atom (d a b x)
         (and (syn-symbol? s)
-             (let ((n (symbol->string (syn-symbol s))))
+             (let ((n (§symbol->string (syn-symbol s))))
                (and (> (string-length n) 0) (not (char=? (string-ref n 0) #\%))
                     (>= (string-search n "::" 0) 0))))))))
 ;; Whether forms `xs` define a macro, hidden or not.

@@ -2307,3 +2307,34 @@ Decided without asking:
     `moduleof` refuses one with no `(abs N …)` before it, and hiding `N`
     hides `%keys-N` (both checkers). An `include` and then a definition of
     `t` again was refused already (defined twice).
+
+308. **A program's names held apart from the front end's, by an escape in
+    the held text** (`TODO.md` §366; the user's direction, 2026-12-26:
+    "nonforgeability be part of the underlying representation of
+    symbols", and "This is fine" to a separate kind of internal symbol
+    with `|§x|` as a program's name's written form). Chosen without
+    asking: the representation is the symbol's text, not a separate
+    index: a program's name starting with `§` or `¤` is held as `¤` then
+    the name (`fixpt_read::ordinary_text`), one to one, never starting
+    with `§`. Why not the separate index described to the user: both
+    front ends make names of names by string building (`§` + `x` +
+    `~K.N`, `m..t`, `%keys-t`), and a separate kind would have to be
+    carried through each, where a held text keeps every derivation as it
+    was, "starts with `§`" still the front end's own, and the Rust
+    front end's `Sym` is the heap's text. `¤` rather than a doubled `§`,
+    which a front-end `§` before it would make ambiguous (`§` + `§§y`).
+    `symbol->string`, `display` and `show`'s labels undo it; the
+    front end's messages and printed types show the held text (`¤§x`),
+    both front ends alike. In the front end's own texts, a name whose
+    first character is written bare is held as its text is (so the type
+    printer's bare `¤§x` reads back); in a program's, a bare first `§` is
+    refused and every name held as `ordinary_text`'s. `symbol-compare`
+    keeps comparing held texts (a program's names starting with `§` or
+    `¤` order by their held text). `string->symbol` and `gensym` are
+    total again, back in the compilers' direct lists. `§symbol->string`
+    replaces `symbol->string` only in the front-end files that already
+    made or tested its names with `§` (53); the 34 that never did keep
+    the plain one, which is right where no front-end name is built or
+    told apart, and keeps them loadable by a program (`readings.fx`,
+    which a program's `parser-ids.fx` loads, was refused when changed). The eager reader
+    split (`eager-reader-chars.fx`) to keep within tidy's 1000 lines.

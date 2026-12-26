@@ -113,7 +113,7 @@
   (lambda (ns)
     (if (null? ns)
         nil
-        (cons (k-cat3 "warning: `" (symbol->string (car ns))
+        (cons (k-cat3 "warning: `" (§symbol->string (car ns))
                       "` is defined as a type more than once; every value sees the last")
               (k-again-lines (cdr ns))))))
 ;; Where a top-level `include` ended what is declared ahead (`k-included?`),

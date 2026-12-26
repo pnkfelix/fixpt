@@ -279,9 +279,9 @@
 (define r-var-value (->* (rgen rlocs symbol bool) unit)
   (lambda (g l n tail)
     (if (null? l)
-        (if (std-nil-name? (symbol->string n))
+        (if (std-nil-name? (§symbol->string n))
             (r-op1 g rop-const (wcell-nil))
-            (r-standard-value g (symbol->string n) tail))
+            (r-standard-value g (§symbol->string n) tail))
         (tagcase (car l)
           (rl-reg (k) (r-opn g rop-reg k))
           (rl-slot (s) (r-opn g rop-stack s))
@@ -296,7 +296,7 @@
 ;; `with` the checker did not see: declined.
 (define r-fx-value (->* (rgen symbol exp bool) unit)
   (lambda (g m body tail)
-    (let* ((top (if (string=? (symbol->string m) "#%toplevel")
+    (let* ((top (if (string=? (§symbol->string m) "#%toplevel")
                     (tagcase body (e-var (v a b abk abkr) (c-toplevel-global v)) (else y nil))
                     nil))
            (n (c-fx-name m body)))
@@ -398,7 +398,7 @@
     (tagcase x
       (e-bloblet (sop fi args got a b abk abkr)
         (begin
-         (r-bloblet-op g (symbol->string sop) (if (< fi 0) (r-datum-operand got a b abk abkr) fi)
+         (r-bloblet-op g (§symbol->string sop) (if (< fi 0) (r-datum-operand got a b abk abkr) fi)
                              args env te r-exp r-prim)
                (r-done g tail)))
       (else y (r-decline)))))
@@ -691,8 +691,8 @@
   (lambda (e)
     (tagcase e
       (e-sym (v a b abk abkr)
-        (cond ((string=? (symbol->string v) "little") 0)
-              ((string=? (symbol->string v) "big") 8)
+        (cond ((string=? (§symbol->string v) "little") 0)
+              ((string=? (§symbol->string v) "big") 8)
               (else -1)))
       (else y -1))))
 ;; A multi-byte integer of bytes read or written, `name` of `args`, whose

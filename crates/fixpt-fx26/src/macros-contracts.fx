@@ -109,7 +109,7 @@
 ;; Part `k` of a pattern variable `%part:k`; -1 for another name.
 (define part-number (->* (symbol) int)
   (lambda (n)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (if (and (> (string-length s) 6) (string=? (substring s 0 6) "%part:"))
           (parse-nat (substring s 6 (string-length s)) 10)
           -1))))
@@ -175,7 +175,7 @@
         nil
         (cons (tuple (extract (car bs) 1)
                      (§string->symbol (string-append "%contract:" (int->string (extract (car bs) 1))
-                                                    ":" (symbol->string (extract (car bs) 2)))))
+                                                    ":" (§symbol->string (extract (car bs) 2)))))
               (fresh-names (cdr bs))))))
 (define fresh-originals (->* (numbered numbered) renames)
   (lambda (bs fs)
@@ -405,9 +405,9 @@
           (let ((x (escaped b fresh made)))
             (in-use (if (null? x)
                         "its expansion depends on how its use's bound names are spelled"
-                        (string-append "its expansion places `" (symbol->string (car x))
+                        (string-append "its expansion places `" (§symbol->string (car x))
                                        "` where its contract does not put it in `"
-                                       (symbol->string (car x)) "`'s scope"))
+                                       (§symbol->string (car x)) "`'s scope"))
                     (syn-start s) (syn-end s)))))))
 (define escaped (->* (anodes renames int) (listof symbol acyclic))
   (lambda (ns fresh made)
@@ -421,9 +421,9 @@
   (lambda (n fresh made)
     (cond ((null? fresh) nil)
           ((or (symbol=? n (extract (car fresh) 1))
-               (string=? (symbol->string n)
+               (string=? (§symbol->string n)
                          (string-append "%~" (tag-of made) ":"
-                                        (symbol->string (extract (car fresh) 1)))))
+                                        (§symbol->string (extract (car fresh) 1)))))
            (list (extract (car fresh) 2)))
           (else (fresh-of n (cdr fresh) made)))))
 ;; Whether syntax `a` and `b` are the same, part by part, wherever each is.
@@ -465,13 +465,13 @@
            (extra (named-not-in defines said own))
            (missing (named-not-in said defines "")))
       (cond ((not (null? extra))
-             (fail-at fail (string-append "its expansion defines `" (symbol->string (car extra))
+             (fail-at fail (string-append "its expansion defines `" (§symbol->string (car extra))
                                           "`, which its contract does not say a use defines, "
                                           "nor is it its own (an alias, as `rename` makes one)")
                       out))
             ((not (null? missing))
              (fail-at fail (string-append "its contract says a use defines `"
-                                          (symbol->string (car missing))
+                                          (§symbol->string (car missing))
                                           "`, and its expansion does not")
                       out))
             (else #u)))))
@@ -491,7 +491,7 @@
              (named-in? x (cdr ys))))))
 (define own-name? (->* (symbol string) bool)
   (lambda (n own)
-    (let ((s (symbol->string n)) (k (string-length own)))
+    (let ((s (§symbol->string n)) (k (string-length own)))
       (and (> k 0) (>= (string-length s) k) (string=? (substring s 0 k) own)))))
 ;; What contract `sig` says a use of operands `operands` defines, of the
 ;; use's names: the use aligned, then made a pattern, each leaf a part, whose
@@ -607,7 +607,7 @@
                             (syn-name (car part))
                             ""))
                      (refused (lambda ((m string))
-                                (fail (string-append "a use of `" (symbol->string name) "`: " m)
+                                (fail (string-append "a use of `" (§symbol->string name) "`: " m)
                                       (syn-start s) (syn-end s)))))
                 (cond ((string=? x "")
                        (refused (string-append "its signature says a macro of `" shown "` is "
@@ -644,7 +644,7 @@
           (cond ((or (= ns 0) (null? part) (not (syn-symbol? (car part))))
                  (rib-repeats fail name s (cdr es) seen))
                 ((seen-in? (syn-symbol (car part)) ns seen)
-                 (begin (fail (string-append "a use of `" (symbol->string name) "`: its signature "
+                 (begin (fail (string-append "a use of `" (§symbol->string name) "`: its signature "
                                              "says it defines `" (syn-name (car part))
                                              "` twice in one rib")
                               (syn-start s) (syn-end s))
@@ -692,7 +692,7 @@
         (tagcase s
           (atom (d a b x)
             (if (symbol? d)
-                (let ((i (renamed-macro (symbol->string d) internal tag)))
+                (let ((i (renamed-macro (§symbol->string d) internal tag)))
                   (if (null? i) s (atom (car i) a b x)))
                 s))
           (lst (items d a b x)
@@ -711,6 +711,6 @@
   (lambda (n internal tag)
     (cond ((null? internal) nil)
           ((string=? n (string-append "%~" (tag-of tag) ":"
-                                      (symbol->string (extract (car internal) 1))))
+                                      (§symbol->string (extract (car internal) 1))))
            (list (extract (car internal) 2)))
           (else (renamed-macro n (cdr internal) tag)))))

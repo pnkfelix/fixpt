@@ -71,7 +71,7 @@
 (define syn-name (->* (syn) string)
   (lambda (s)
     (tagcase s
-      (atom (d a b xpn) (if (symbol? d) (symbol->string d) ""))
+      (atom (d a b xpn) (if (symbol? d) (§symbol->string d) ""))
       (else x ""))))
 ;; A form's head as a symbol, to compare with the keywords: any that is
 ;; not a name is taken as `()`, which is none of them.
@@ -111,7 +111,7 @@
 ;; §228).
 (define label (->* (syn) symbol)
   (lambda (s)
-    (cond ((syn-symbol? s) (§string->symbol (label-name (symbol->string (syn-head s)))))
+    (cond ((syn-symbol? s) (§string->symbol (label-name (§symbol->string (syn-head s)))))
           ((>= (syn-int s) 0) (§string->symbol (int->string (syn-int s))))
           (else
            (tagcase s
@@ -243,13 +243,13 @@
 ;; shadows or redefines `f` where it is (`TODO.md` §46).
 (define standard-ref (->* (symbol int int) exp)
   (lambda (f a b) (e-with '#%fx (e-var f a b 0 0) a b 0 0 (rl-none))))
-;; A name as an expression, spanning `a`..`b`: its variable; or, `n` being
-;; `#%toplevel:x`, `(with #%toplevel x)`, the top level's `x` (`parse.rs`).
+;; A name as an expression, `a`..`b`: its variable; `#%toplevel:x`, the top level's `x`.
 (define var-ref (->* (symbol int int) exp)
   (lambda (n a b)
-    (let* ((s (symbol->string n)) (k (string-length s)))
+    (let* ((s (§symbol->string n)) (k (string-length s)))
       (if (and (> k 11) (string=? (substring s 0 11) "#%toplevel:"))
-          (e-with '#%toplevel (e-var (string->symbol (substring s 11 k)) a b 0 0) a b 0 0 (rl-none))
+          (e-with '#%toplevel (e-var (§string->symbol (substring s 11 k)) a b 0 0) a b 0 0
+                  (rl-none))
           (e-var n a b 0 0)))))
 ;; Whether `items`' head is a keyword, `(#:t e …)`: a sum constructed.
 (define kw-head? (->* (syns-a) bool)
@@ -304,7 +304,7 @@
 ;; What a region form says when its name is not one, or has an `@`.
 (define region-name-error (->* (symbol) string)
   (lambda (head)
-    (string-append "a `" (symbol->string head) "` binds a region variable's name, without `@`")))
+    (string-append "a `" (§symbol->string head) "` binds a region variable's name, without `@`")))
 
 ;; The names a `tagcase` arm binds, `bind`: a product's fields, `(name
 ;; …)`, if `fields`; else the one value's name.
@@ -424,7 +424,7 @@
   (lambda (prefix ns a b rest)
     (if (null? ns)
         rest
-        (cons (mod-item-of 1 (§string->symbol (string-append prefix (symbol->string (car ns))))
+        (cons (mod-item-of 1 (§string->symbol (string-append prefix (§symbol->string (car ns))))
                            (one-syn (mk-symbol "unit" a b)) nil)
               (hidden-marks-of prefix (cdr ns) a b rest)))))
 ;; `x` in `(with §include …)` at `a`..`b`: a lambda's body, under any
@@ -959,7 +959,7 @@
                            (begin
                              (if (and (not (null? items)) (name-in? (syn-head (car items)) ms))
                                  (pfail (string-append
-                                         "`" (symbol->string (syn-head (car items)))
+                                         "`" (§symbol->string (syn-head (car items)))
                                          "` is a macro of this file used before the file "
                                          "defines it")
                                         (car xs))

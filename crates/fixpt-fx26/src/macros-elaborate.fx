@@ -102,11 +102,11 @@
 ;;; ------------------------------------------------------------ elaborating
 
 (define el-macro? (->* (string) bool)
-  (lambda (h) (or (string=? h (symbol->string (get el-name))) (macro? (§string->symbol h)))))
+  (lambda (h) (or (string=? h (§symbol->string (get el-name))) (macro? (§string->symbol h)))))
 
 ;; Template part `s`, where a `want` is wanted.
 (define elab (->* (syn ty) term) (lambda (s want)
-    (let* ((name (if (syn-symbol? s) (list (symbol->string (syn-symbol s))) nil))
+    (let* ((name (if (syn-symbol? s) (list (§symbol->string (syn-symbol s))) nil))
            (p (if (null? name) nil (param-of (car name) (get el-params)))))
       (cond ((not (el-ok?)) (t-var ""))
             ((and (not (null? name)) (string=? (car name) "...")) (no! "an ellipsis: not yet"))
@@ -238,7 +238,7 @@
 (define desc-items (->* (syn syns-a string) term)
   (lambda (s items w)
     (let ((h (if (and (syn-symbol? (car items)) (not (mentions-param? (car items))))
-                 (list (symbol->string (syn-symbol (car items))))
+                 (list (§symbol->string (syn-symbol (car items))))
                  nil)))
       (cond
         ;; A form of descriptions the kernel says the scopes of (`description-forms`): its parts
@@ -263,7 +263,7 @@
         (set el-in-sum (and (not (null? h)) (or (string=? (car h) "sumof")
                                                  (string=? (car h) "productof"))))
         (set el-label (if (and labelled (= (len items) 2) (label-part? (car items)))
-                          (list (symbol->string (syn-symbol (car items))))
+                          (list (§symbol->string (syn-symbol (car items))))
                           nil))
         ;; Of a world of its own, its parts' (each moved to the first's); or, where it refers to
         ;; a use's description or place binder, of the world it is wanted at, not moved.
@@ -367,7 +367,7 @@
 (define rules-of (->* (syn string) term)
   (lambda (s w)
     (if (syn-symbol? s)
-        (let ((n (symbol->string (syn-symbol s))))
+        (let ((n (§symbol->string (syn-symbol s))))
           (cond
             ((string=? n "...")
              (no! "`...` in a macro a template defines, the template's: not yet"))
@@ -398,7 +398,7 @@
         (let ((r (rules-pairs (cdr items) out w)))
           (t-app "m-rules-pair" (list w) (list (rules-of (car items) w) r))))))
 (define rules-dots? (->* (syn) bool)
-  (lambda (x) (and (syn-symbol? x) (string=? (symbol->string (syn-symbol x)) "..."))))
+  (lambda (x) (and (syn-symbol? x) (string=? (§symbol->string (syn-symbol x)) "..."))))
 (define rules-found? (->* (strs) bool)
   (lambda (xs)
     (and (not (null? xs))

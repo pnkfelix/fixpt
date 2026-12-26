@@ -83,7 +83,7 @@
     (cond ((null? ls) #u)
           ((or (not (extract (car ls) 5)) (k-lambda? (extract (car ls) 3)))
            (k-mod-recs-lambdas (cdr ls)))
-          (else (k-fail-at (k-cat3 "`" (symbol->string (extract (car ls) 1))
+          (else (k-fail-at (k-cat3 "`" (§symbol->string (extract (car ls) 1))
                                    "`, in a `define-rec`, is a `lambda`")
                            (extract (car ls) 3))))))
 
@@ -224,7 +224,7 @@
           (the k-names (cons n out))))))
 ;; `n`, quoted.
 (define k-quote-name (->* (symbol) string)
-  (lambda (n) (k-quote (symbol->string n))))
+  (lambda (n) (k-quote (§symbol->string n))))
 ;; What is said of `x`, whose value reaches `chain`'s last name, not made
 ;; yet, through the lambdas before it: as the Rust checker's `too_soon`.
 (define k-chain-rest (->* (k-names) string)
@@ -268,7 +268,7 @@
   (lambda (x c)
     (let ((when (cond ((symbol=? x '§include) "made after the modules included")
                       ((symbol=? x c) "this one")
-                      (else (k-cat3 "made after `" (symbol->string x) "`")))))
+                      (else (k-cat3 "made after `" (§symbol->string x) "`")))))
       (k-cat4 (k-quote-name c) " here is the module's own item, " when
               (k-cat3 ", not the " (k-quote-name c) " bound outside it")))))
 ;; Names `ns` not reached yet, in order.
@@ -314,7 +314,7 @@
     (let ((f (k-arrow-star-among names ls)))
       (if (null? f)
           #u
-          (let ((x (symbol->string x)) (f (symbol->string (car f))))
+          (let ((x (§symbol->string x)) (f (§symbol->string (car f))))
             (k-fail-at (string-append
                         (k-cat5 "`" x "` names `" f "` as it is made, and `->*` finds `")
                         (k-cat5 f "`'s effect only after the module's values are made: write `" f

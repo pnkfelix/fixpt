@@ -115,7 +115,7 @@
           (if (= (k-length pair) 2)
               (let ((l (k-syn-label (car pair))))
                 (if (k-has-label? done l)
-                    (k-sfail (k-twice (symbol->string l)) (car ps))
+                    (k-sfail (k-twice (§symbol->string l)) (car ps))
                     (let ((t (k-parse-type (k-nth pair 1))))
                       (k-parse-parts (cdr ps) (cons (product (1 l) (2 t)) done)))))
               (k-sfail "`(label type)`" (car ps)))))))

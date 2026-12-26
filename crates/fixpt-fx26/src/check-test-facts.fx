@@ -315,7 +315,7 @@
   (lambda (t)
     (let* ((g (tagcase (k-get (k-resolve t)) (ty-named (g ds) g) (else y -1)))
            (var (lambda ((v int))
-                  (list (product (1 v) (2 (symbol->string (k-dvar-name v))) (3 (>= g 20)))))))
+                  (list (product (1 v) (2 (§symbol->string (k-dvar-name v))) (3 (>= g 20)))))))
       (tagcase (k-get (k-resolve t))
         (ty-named (g ds)
           (if (or (null? ds) (< g 17) (> g 21))
@@ -335,7 +335,7 @@
     (cond ((null? free) #u)
           ((k-given-member? (car free) of) (k-given-all (cdr free) of form given))
           (else
-           (let* ((v (car free)) (n (symbol->string (k-dvar-name v)))
+           (let* ((v (car free)) (n (§symbol->string (k-dvar-name v)))
                   (k (k-dvar-kind v))
                   (rep (cond ((= k 0) "regionrep") ((= k 1) "effectrep") (else "typerep")))
                   (make (cond ((= k 0) "reify-region") ((= k 1) "reify-effect")
@@ -689,7 +689,7 @@
                   (ty-lam (bs body)
                     (k-fail "`#:identity-via-rep`: a generative type of parameters, not yet" a b))
                   (else y (k-via-rep-checked r a b)))
-                (cons (product (1 (§string->symbol (string-append "%keys-" (symbol->string
+                (cons (product (1 (§string->symbol (string-append "%keys-" (§symbol->string
                                                                            (extract (car abs) 1)))))
                                (2 r))
                       rest)))))))
@@ -805,8 +805,8 @@
   (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (k-key-tags (cdr ps))))))
 (define k-key-base (->* (int symbol int k-key-region int int) k-key-part)
   (lambda (t s whole rg a b)
-    (case (if (and (k-key-data?) (>= (k-key-kind (symbol->string s)) 0)) "" (symbol->string s))
-      (("") (k-key-whole (k-key-kind (symbol->string s)) rg a b))
+    (case (if (and (k-key-data?) (>= (k-key-kind (§symbol->string s)) 0)) "" (§symbol->string s))
+      (("") (k-key-whole (k-key-kind (§symbol->string s)) rg a b))
       (("int" "bool" "char" "unit" "symbol" "keyword" "f64" "f32" "i8" "u8" "i32" "u32" "i64"
         "u64")
        (k-key-whole 1 rg a b))

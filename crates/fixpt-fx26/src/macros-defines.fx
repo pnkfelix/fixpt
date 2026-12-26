@@ -289,7 +289,8 @@
 (define names-but-parts (->* (names) names)
   (lambda (ns)
     (cond ((null? ns) nil)
-          ((or (string=? (symbol->string (car ns)) "_") (string=? (symbol->string (car ns)) "..."))
+          ((or (string=? (symbol->string (car ns)) "_")
+               (string=? (symbol->string (car ns)) "..."))
            (names-but-parts (cdr ns)))
           (else (cons (car ns) (names-but-parts (cdr ns)))))))
 ;; Why clauses `cs` of a macro a template defines may not be inferred alone: a part a use gives,

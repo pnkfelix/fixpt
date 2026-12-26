@@ -742,7 +742,7 @@
 ;; unnamed (`§hidden:t` is `t`: `bare_name`).
 (define k-bare-name (->* (symbol) symbol)
   (lambda (n)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (if (and (> (string-length s) 8) (string=? (substring s 0 8) "§hidden:"))
           (§string->symbol (substring s 8 (string-length s)))
           n))))
@@ -772,9 +772,9 @@
 (define k-val-fits-name? (->* (symbol symbol) bool)
   (lambda (a b)
     (or (symbol=? a b)
-        (let ((s (symbol->string b)))
+        (let ((s (§symbol->string b)))
           (and (> (string-length s) 8) (string=? (substring s 0 8) "§hidden:")
-               (string=? (substring s 8 (string-length s)) (symbol->string a)))))))
+               (string=? (substring s 8 (string-length s)) (§symbol->string a)))))))
 ;; The position in `ps` of the value that fits `n` (`k-val-fits-name?`), from
 ;; `i`; or -1.
 (define k-val-position (->* (k-parts symbol int) int)

@@ -257,7 +257,7 @@
         ;; `((proj %reify-effect E) (product (1 g) …))`, as `parse.rs`.
         ((reify-effect reify-region reify-type)
          (begin (at-least items 2 reify-usage a b)
-                (e-app (e-proj (e-var (§string->symbol (string-append "%" (symbol->string head)))
+                (e-app (e-proj (e-var (§string->symbol (string-append "%" (§symbol->string head)))
                                       a b 0 0)
                                (keep (list (nth items 1))) a b 0 0)
                        (list (parse-exp (given-form pfail-at items 2 a b))) a b 0 0)))
@@ -265,7 +265,7 @@
         ;; `w` and `r` made of the type the call tells them (`_`, the parsers' own: §360);
         ;; `(identity-of T)`, `(rep-of T)` made of `T`; as `parse.rs`.
         ((eqv? identity-of rep-of display write)
-         (let* ((h (symbol->string head)) (eqv (string=? h "eqv?"))
+         (let* ((h (§symbol->string head)) (eqv (string=? h "eqv?"))
                 (p? (or (string=? h "display") (string=? h "write")))
                 (use (cond (eqv "`(eqv? a b)`") (p? (string-append "`(" h " expression)`"))
                            (else (string-append "`(" h " type)`"))))
@@ -289,7 +289,8 @@
                 (d (if (= t 1) (car ts)
                        (mk-form "pairof" (list (car ts) (nth items 2) (mk-symbol "const" a b))
                                 a b))))
-           (e-app (e-proj (e-var (string->symbol (string-append "%" (symbol->string head))) a b 0 0)
+           (e-app (e-proj (e-var (§string->symbol (string-append "%" (§symbol->string head)))
+                                 a b 0 0)
                           (keep ts) a b 0 0)
                   (cons (e-materialize head d a b 0 0) (parse-exps (drop items (+ 1 t)))) a b 0 0)))
         ((placing-in)
@@ -454,7 +455,7 @@
   ;; `(letregion name body …)` and the other region forms.
   (parse-region-form (->* (syns-a symbol int int) exp)
     (lambda (items head a b)
-      (begin (at-least items 2 (string-append "`(" (symbol->string head) " name body …)`") a b)
+      (begin (at-least items 2 (string-append "`(" (§symbol->string head) " name body …)`") a b)
              ;; `(letfreeze (r p) body …)` freezes into place `p`;
              ;; `(letfreeze r body …)` into the heap.
              (let* ((given (nth items 1))
@@ -714,7 +715,7 @@
                       (v (parse-exp (nth args 2))))
                  (e-bloblet op i (list x v) nil a b 0 0)))
               ((bloblet-untagged? op n) (e-bloblet op -1 (parse-exps args) nil a b 0 0))
-              (else (pfail-at (string-append "`(" (symbol->string op) " …)`") a b))))))
+              (else (pfail-at (string-append "`(" (§symbol->string op) " …)`") a b))))))
   (parse-fields (->* (syns-a) let-list)
     (lambda (ps)
       (if (null? ps)
@@ -971,12 +972,12 @@
                                            a b))
                         ;; A file of module parameters is loaded as a
                         ;; `load-input` file is, its global's key so.
-                        (shown (symbol->string name))
+                        (shown (§symbol->string name))
                         (input? (or asked
                                     (and (> (string-length shown) 14)
                                          (string=? (substring shown 0 14) "%shared:input:")))))
                    (lst (cons (mk-symbol (if input? "%input-made" "%type-made") a b)
-                              (cons (mk-symbol (symbol->string name) a b) (cdr items)))
+                              (cons (mk-symbol (§symbol->string name) a b) (cdr items)))
                         d a b 0)))
                 ((type-loads? items) (lst (type-loaded-each items) d a b 0))
                 (else s))))
@@ -990,7 +991,7 @@
     (tagcase x
       (e-var (n xa xb k kr) n)
       (e-with (m body xa xb k kr wrl) m)
-      (e-module (items xa xb k kr) (pfail-at (symbol->string (car (extract (car items) 2))) a b))
+      (e-module (items xa xb k kr) (pfail-at (§symbol->string (car (extract (car items) 2))) a b))
       (else y (pfail-at "a load is its hidden global" a b)))))
 ;; A `define-rec`'s bindings, as a `letrec`'s are.
 (define parse-rec-bindings (->* (syns-a) letrec-list)

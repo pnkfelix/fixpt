@@ -380,13 +380,13 @@
   (lambda (x e) (or (k-only-global-reads? e) (and (k-rlambda-under? x) (k-only-alloc? e)))))
 (define k-letrec-not-lambda (->* (symbol) string)
   (lambda (n)
-    (k-cat3 (k-quote (symbol->string n))
+    (k-cat3 (k-quote (§symbol->string n))
             " is bound recursively, so it must be a lambda: "
             "nothing may run before every binding exists")))
 
 ;; Binder `v`'s name, quoted.
 (define k-quote-dvar (->* (int) string)
-  (lambda (v) (k-quote (symbol->string (k-dvar-name v)))))
+  (lambda (v) (k-quote (§symbol->string (k-dvar-name v)))))
 ;; Effect `e`, its `select`s resolved: as a subroutine's latent effect.
 (define k-effect-resolved (->* (k-eff int int) k-eff)
   (lambda (e a b)
@@ -442,8 +442,9 @@
         (let* ((n (extract (car ps) 1)) (t (extract (car ps) 2))
                (ty (cond ((not (null? t)) (car t))
                          ((not (null? hint)) (car hint))
-                         (else (k-fail (k-cat5 "the type of parameter " (k-quote (symbol->string n))
-                                               " cannot be known here: write `(" (symbol->string n)
+                         (else (k-fail (k-cat5 "the type of parameter "
+                                               (k-quote (§symbol->string n))
+                                               " cannot be known here: write `(" (§symbol->string n)
                                                " type)`, or check the `lambda` against a type")
                                        a b))))
                (rest (k-param-types (cdr ps) (if (null? hint) hint (cdr hint)) a b)))

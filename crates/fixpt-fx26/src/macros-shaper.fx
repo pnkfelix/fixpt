@@ -517,7 +517,7 @@
 ;; A top-level name's shape; a file's hidden global's, its file's.
 (define top-shape (->* (symbol bool) shapes)
   (lambda (n d)
-    (let* ((name (symbol->string n))
+    (let* ((name (§symbol->string n))
            (shared (and (not d) (> (string-length name) 8)
                         (string=? (substring name 0 8) "%shared:")))
            (m (if (get shaping-top) (names-find n (get (if d top-descs top-vals))) nil)))
@@ -968,7 +968,7 @@
         ds
         (abs-onto (cdr ns) ps k
                   (cons (tuple (car ns) (the shapes nil)
-                               (if (null? k) nil (abs-kind (symbol->string (car ns)) ps (car k))))
+                               (if (null? k) nil (abs-kind (§symbol->string (car ns)) ps (car k))))
                         ds)))))
 ;; What exports `ex` bind: levels, innermost first.
 (define exported (->* (fails rooted syn) levels)
