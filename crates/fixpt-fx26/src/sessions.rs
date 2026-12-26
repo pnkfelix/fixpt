@@ -379,26 +379,13 @@ pub(crate) fn load_definition(form: &str) -> Option<(String, String)> {
     ok.then(|| Some((name(&items[1])?, init[1].as_str()?.to_string()))).flatten()
 }
 
-/// How many steps that define syntax have been made, each its form's
-/// global's number.
+/// How many steps that import syntax have been made, each its hidden
+/// module's number (`sessions26::imported`).
 static SYNTAX_STEPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// A step that defines syntax, `text`, as the definition its commit makes:
-/// the text, then a global of its own, `%syntax-N`, which the commit
-/// defines as any definition's does; reading the form defines the syntax
-/// (the session's macros, which every step after reads with).
-pub(crate) fn syntax_form(text: &str) -> String {
-    format!("{text}\n(define %syntax-{} #u)", syntax_number())
-}
-
-/// A number no syntax step's global has had (`syntax_form`).
+/// A number no step's hidden module has had (`sessions26::imported`).
 pub(crate) fn syntax_number() -> u64 {
     SYNTAX_STEPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-}
-
-/// The part of a syntax step's form after its syntax (`syntax_form`).
-pub(crate) fn syntax_global(form: &str) -> &str {
-    form.rfind("\n(define %syntax-").map_or(form, |i| &form[i + 1..])
 }
 
 /// Whether `code` is a definition, `(define …)`.
@@ -481,10 +468,11 @@ fn datum(rt: &mut Runtime, code: &Code) -> Value {
 
 /// A step that defines syntax, `text`, defining `name`, pending: its form
 /// read as its commit reads it, so that the syntax is the session's only
-/// once committed (`syntax_form`).
+/// once committed; a step that defines nothing else, its commit running
+/// nothing (`committed`).
 fn syntax_pending(rt: &mut Runtime, base: usize, against: &Parts, name: &str, text: &str, mode: Mode) -> Result<Value, String> {
     let generation = seeded(rt, base, against, mode, |_, state| state.generation)?;
-    let d = pending(rt, base, generation, name, "syntax", &syntax_form(text), None);
+    let d = pending(rt, base, generation, name, "syntax", text, None);
     let d = sum(rt, "definition", d);
     Ok(sum(rt, "ok", d))
 }
@@ -657,9 +645,14 @@ fn committed<T>(
                 _ => state.checker.defer_reruns = true,
             }
         }
+        // Reading it defines what syntax it defines; a step that defines
+        // only syntax leaves no form, and defines nothing else.
         let (_, forms) = read(state, &form).map_err(|e| ("refused", e.message.into()))?;
         let settings = crate::ids::Settings::of(&state.checker);
-        let done = state.checker.top_defining(&forms[0]).map_err(|e| ("refused", String::from(e.message)));
+        let done = match forms.first() {
+            Some(f) => state.checker.top_defining(f).map_err(|e| ("refused", String::from(e.message))),
+            None => Ok(crate::top::Defining { run: Vec::new(), hoisted: Vec::new(), broken: Vec::new() }),
+        };
         state.checker.defer_reruns = true;
         let done = done?;
         state.keep(&settings, &form);

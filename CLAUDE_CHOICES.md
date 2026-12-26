@@ -2400,3 +2400,22 @@ Decided without asking:
     starting with `%` only, where the Rust one's (`path_named`) leaves out
     `§` too: an alias `§~K.N:env2::m-frame` was taken for a path by FX-26's
     alone (`a_bundle_over_a_bundle_gives_its_members_types`); now alike.
+
+312. **A session's syntax step defines nothing else** (`TODO.md` §366; the
+    user's "do all that", 2026-12-26, after asking why the padding was
+    there). The padding, `(define %syntax-N #u)` after a syntax step's text,
+    was mine, in b18bd9b9 (2026-11-26), never recorded here: it let such a
+    step through the commit path built for value definitions, whose Rust
+    side wanted a form left after expansion (`forms[0]`; the FX-26 side's
+    `session-step-of` takes none as it is, tried and run). It took over a program's own
+    global of the name (shown with the build before: "argument 1 is a
+    unit, where a int is expected", `a_sessions_syntax_step_defines_no_global`,
+    every staging machine). Now each commit takes a step that leaves no
+    form: the Rust one checks nothing (`Defining` empty) and keeps the
+    text. An import's hidden module, which does name a
+    module, is `§import-N`; for it to read, a syntax step's text is read as
+    the front end's own on both sides (`sessions26::own_step`: the session
+    compiler's `own` field, 311's, and `heap_syn::own_texts` for
+    `step_loads`). That is sound because the front end wrote the text from
+    the code's datum, in which any name a program made is barred (`|§x|`),
+    and a program makes no name the front end's.

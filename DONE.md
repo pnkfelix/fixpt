@@ -4988,3 +4988,13 @@ and only the expander tags it, so a transformer's `'%~3.2:x` or
 `%~K.N:x` was taken for that expansion's alias and captured
 (`procedural/alias-forged.fx`, `(1 2000)` for `(1000 2000)`). `%sc`,
 `%env:use` and `%env:macro` moved to `§` too. CLAUDE_CHOICES.md 311.
+
+## 2026-12-26: a session's syntax step defines nothing else (§366)
+
+A staged session's step that defines syntax is no longer padded with
+`(define %syntax-N #u)` (the user's "do all that", 2026-12-26): a commit
+takes a step that leaves no form, keeping its state and running nothing
+(the Rust checker's needed it; the FX-26 one's took one already). A program's own `%syntax-0` was taken over before
+(`a_sessions_syntax_step_defines_no_global`). An import's hidden module is
+`§import-N`, its step's text read as the front end's own. CLAUDE_CHOICES.md
+312.

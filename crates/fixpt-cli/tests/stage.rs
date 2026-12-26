@@ -231,6 +231,21 @@ fn a_sessions_steps_define_syntax() {
     }
 }
 
+/// A session's step that defines syntax defines nothing else
+/// (`programs/stage/session-names.fx`, `TODO.md` §366): the program's own
+/// `%syntax-0`, `%syntax-1` and `%import-1` kept, on every staging machine.
+/// Before, each syntax step committed `(define %syntax-N #u)` too, over the
+/// program's: "argument 1 is a unit, where a int is expected".
+#[test]
+fn a_sessions_syntax_step_defines_no_global() {
+    let want = "defined %syntax-0\ndefined %syntax-1\ndefined %import-1\ndefined twice\ndefined kit\ndefined kit\n30\n";
+    let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "session-names.fx")))).collect();
+    for (m, t) in runs {
+        let (status, out, err) = t.join().expect("ran");
+        assert_eq!((status, out.as_str()), (Some(0), want), "{m}: {err}");
+    }
+}
+
 /// Staged code, and a session's step, that load a file using the
 /// scheduler's forms (`programs/stage/attempting.fx`): `attempt` checked as
 /// a program's load checks it, though the scheduler's module loaded under

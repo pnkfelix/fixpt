@@ -12548,12 +12548,13 @@ the front end's, and a program's name starting with it is held behind `¤`,
 so no program makes one; the front end's internal names moved to it), most
 serious first; the two checkers agree on each:
 
-- Found 2026-12-26, by reading, not run: a REPL step's global that
-  defines syntax, `%syntax-N` (`sessions.rs`'s `syntax_form`), in the
-  program's own namespace, found again by `rfind` in the step's text,
-  padding a syntax step to look like a value definition (to be taken out,
-  the user's "do all that", 2026-12-26); and `%import-N`
-  (`sessions26.rs`'s `imported`), a module name the step makes.
+- Found and run 2026-12-26: a `syntax-rules` macro's fresh name for a
+  definition's binder, `%name:K.N` (`macros.fx`'s `fresh-tag` use,
+  `macros-templates.fx`'s `fresh-symbol`; the Rust expander's alike):
+  `(check 1)`, defining `%seen:41807190.1`, took over the program's own
+  global of that spelling, read by a procedure defined before it (`1` for
+  `1000`), both checkers agreeing. To move to `§`, as the aliases did. Not
+  read yet: `macros-templates.fx`'s `%KIND-of-N`.
 
 Not reproduced or out of reach (2026-12-25): `"!! check:"` against a
 user's `(error "check: …")`; the `"!! "` strip (the writer bars or quotes

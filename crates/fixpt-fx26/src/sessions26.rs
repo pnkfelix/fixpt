@@ -44,6 +44,9 @@ const E_TAKE: usize = 8;
 const E_NAMES: usize = 10;
 /// How far another front end has numbered trees, which its numbers go past.
 const E_WALK: usize = 11;
+/// Whether the steps are the front end's own text (`own-reading!`): a
+/// syntax step's is ([`own_step`]).
+const E_OWN: usize = 12;
 /// The program's front end's entries for a session on the evaluator: one
 /// given the session's front end, by number; and one called before each of
 /// its steps (`eval-sessions.fx`).
@@ -433,16 +436,28 @@ pub(crate) fn check(rt: &mut Runtime, base: usize, staged: Value, given: Value) 
 
 /// A step that defines syntax, `text`, defining `name`: its form tried, so
 /// that a macro refused is refused here; pending, the syntax the session's
-/// only once committed (`sessions::syntax_form`).
+/// only once committed. Read as the front end's own text ([`own_step`]).
 fn syntax_pending(rt: &mut Runtime, base: usize, name: &str, text: &str) -> Result<Value, String> {
-    let form = crate::sessions::syntax_form(&imported(rt, base, name, text));
-    let global = crate::sessions::syntax_global(&form).trim_start_matches("(define ").split(' ').next().unwrap_or("").to_string();
-    if let Err(refused) = step(rt, base, &Wrapped::of(String::new(), &form, "\n", &form, 0), TRY, &global, false)? {
+    let form = imported(rt, base, name, text);
+    if let Err(refused) = own_step(rt, base, |rt| step(rt, base, &Wrapped::of(String::new(), &form, "\n", &form, 0), TRY, "", false))? {
         return Ok(refused);
     }
     let d = crate::sessions::pending(rt, base, generation(rt, base), name, "syntax", &form, None);
     let d = sum(rt, "definition", d);
     Ok(sum(rt, "ok", d))
+}
+
+/// `f`, the session at `base`'s steps read as the front end's own text: a
+/// syntax step's, which the front end wrote, from the code's datum (whose
+/// names a program made are barred, `|§x|`) and a hidden module of its own,
+/// `§import-N` (`imported`), a name no program writes (`TODO.md` §366).
+fn own_step<T>(rt: &mut Runtime, base: usize, f: impl FnOnce(&mut Runtime) -> Result<T, String>) -> Result<T, String> {
+    // Both sides: the session's front end, and what Rust reads of the text
+    // (`step_loads`).
+    call(rt, base, E_OWN, &[Value::TRUE])?;
+    let r = crate::heap_syn::own_texts(|| f(rt));
+    call(rt, base, E_OWN, &[Value::FALSE])?;
+    r
 }
 
 /// An `import-with-syntax` of `m`, `text`, a name a committed definition
@@ -456,7 +471,7 @@ fn imported(rt: &Runtime, base: usize, m: &str, text: &str) -> String {
     let path = loads.iter().find(|e| self::text(rt, rt.heap.car(**e)) == m).map(|e| self::text(rt, rt.heap.cdr(*e)));
     match path {
         Some(p) if text.starts_with(&head) => {
-            let hidden = format!("%import-{}", crate::sessions::syntax_number());
+            let hidden = format!("§import-{}", crate::sessions::syntax_number());
             let p = p.replace('\\', "\\\\").replace('"', "\\\"");
             format!("(define {hidden} (load-module \"{p}\"))\n(import-with-syntax {hidden} {}", &text[head.len()..])
         }
@@ -585,13 +600,16 @@ pub(crate) fn ready(rt: &mut Runtime, base: usize, d: Value, decision: &str, eva
         (bytes, text(rt, rt.heap.obj_ref(d, crate::sessions::P_REP_FORM)))
     });
     let load_def = crate::sessions::load_definition(&form);
-    let made = match (evaluated, by_rep) {
+    // A syntax step's text the front end's own, as it was tried (`own_step`).
+    let syntax = text(rt, rt.heap.obj_ref(rt.heap.root_at(mark), crate::sessions::P_TYPE)) == "syntax";
+    let made = |rt: &mut Runtime| match (evaluated, by_rep) {
         // Checked and kept; the evaluator runs what it checked, after.
         (true, Some((bytes, checked))) => step_making(rt, base, &Wrapped::of(String::new(), &checked, "\n", &checked, 0), MORE, "", false, false, &bytes),
         (true, None) => step_checked(rt, base, &w),
         (false, Some((bytes, checked))) => step_by_rep(rt, base, &Wrapped::of(String::new(), &checked, "\n", &checked, 0), MORE, "", true, &bytes),
         (false, None) => step(rt, base, &w, MORE, "", true),
     };
+    let made = if syntax { own_step(rt, base, |rt| Ok(made(rt))).and_then(|m| m) } else { made(rt) };
     if rerun {
         call(rt, base, E_DEFER, &[Value::TRUE])?;
     }
