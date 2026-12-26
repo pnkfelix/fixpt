@@ -268,7 +268,7 @@
           (else #t))))
 ;; `s` as written where it has no character of `cs`, `|` or `\`, else between
 ;; bars, a `\` before each `|` or `\`: one part of a name made of several,
-;; `%syntax:key@instance:name`, so that the name gives its parts back
+;; `§syntax:fkey@instance:name`, so that the name gives its parts back
 ;; (`TODO.md` §366). As the Rust checker's `name_part`.
 (define name-part (->* (string string) string)
   (lambda (s cs)
@@ -290,4 +290,21 @@
 ;; The name the importer has macro `n` of the file or instance `key` by.
 (define syntax-member (->* (string symbol) symbol)
   (lambda (key n)
-    (§string->symbol (string-append "%syntax:" key ":" (name-part (§symbol->string n) ":")))))
+    (§string->symbol (string-append "§syntax:f" key ":" (name-part (§symbol->string n) ":")))))
+;; The key of the file whose macro `n` internal name `i` is (`syntax-member`), its bars
+;; taken off; for an instance's, its key and the instance's name, `key@instance`.
+(define member-key (->* (string string) string)
+  (lambda (i n)
+    (part-read (substring i 9 (- (string-length i) (+ (string-length (name-part n ":")) 1))))))
+;; Part `s` as `name-part` wrote it, its bars and their `\`s taken off.
+(define part-read (->* (string) string)
+  (lambda (s)
+    (if (and (> (string-length s) 1) (string=? (substring s 0 1) "|"))
+        (part-unescaped s 1 (- (string-length s) 1) "")
+        s)))
+(define part-unescaped (->* (string int int string) string)
+  (lambda (s i end acc)
+    (cond ((>= i end) acc)
+          ((string=? (substring s i (+ i 1)) "\\")
+           (part-unescaped s (+ i 2) end (string-append acc (substring s (+ i 1) (+ i 2)))))
+          (else (part-unescaped s (+ i 1) end (string-append acc (substring s i (+ i 1))))))))

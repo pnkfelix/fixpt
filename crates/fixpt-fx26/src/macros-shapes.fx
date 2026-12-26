@@ -383,7 +383,7 @@
         (tagcase (car m) (sh-module (vs ds x) (list (sh-module vs ds ms))) (else y m)))))
 ;; The macros the module of a file of forms `xs`, of key `key`, gives: each
 ;; shown `define-syntax`'s and `define-syntax-rec`'s name, with the name the
-;; expander has it by, `%syntax:key:name` (`TODO.md` §341, 5, C); a shape's,
+;; expander has it by, `§syntax:key:name` (`TODO.md` §341, 5, C); a shape's,
 ;; `(define-syntax s (modnames …))`, none (`Checker::file_macros_shaped`).
 (define file-macro-members (->* (string syns-a) macro-members)
   (lambda (key xs)
@@ -396,7 +396,8 @@
                           (list (syn-symbol (nth items 1))))
                          ((string=? h "define-syntax-rec") (rec-heads (cdr items)))
                          (else nil))))
-          (append (internal-members key ns) (file-macro-members key (cdr xs)))))))
+          (append (internal-members ((with types-module name-part) key "@") ns)
+                  (file-macro-members key (cdr xs)))))))
 (define rec-heads (->* (syns-a) names)
   (lambda (ms)
     (cond ((null? ms) nil)

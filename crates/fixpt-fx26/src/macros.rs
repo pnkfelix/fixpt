@@ -652,7 +652,7 @@ pub enum FileEntry {
 /// A file's macros, as `import-with-syntax` reads them (`FileEntry`): the
 /// hidden global every load of the file is, `§shared:key`, the values
 /// and types its module shows, the key the importer names its macros by
-/// (`%syntax:key:name`), the keys of the forms its uses expand as at an
+/// (`§syntax:key:name`), the keys of the forms its uses expand as at an
 /// import (`m{F}mm`, apart from its own expansion's, `m{F}m`), and its
 /// text, which their places are in.
 pub struct FileMacros {
@@ -844,7 +844,7 @@ pub(crate) struct Withs {
     pub(crate) inner_sigs: HashMap<u64, Result<SyntaxSig, String>>,
     /// The shapes known (`shapes`): the top level's names', files'.
     pub(crate) shapes: shapes::Known,
-    /// The names macros of files are defined by, `%syntax:key:name`
+    /// The names macros of files are defined by, `§syntax:key:name`
     /// (`Macros::define_file`), which no program writes: kept in a module
     /// file's scope too (`in_file_scope`).
     pub(crate) internal: HashSet<Sym>,
@@ -2445,9 +2445,9 @@ impl Macros {
     /// means them (`FileScope`): among themselves first, by their names in
     /// it, as its templates name them, with the macros of the files it
     /// imports and those its top-level uses make (`TODO.md` §287); then
-    /// each by the name the importer has it by (`%syntax:key:name`, an
+    /// each by the name the importer has it by (`§syntax:key:name`, an
     /// imported one's its own file's; of an instance, `instance`,
-    /// `%syntax:key@lib:name`, its uses' keys `m{F}mm{G}m`, `G` a hash of
+    /// `§syntax:key@lib:name`, its uses' keys `m{F}mm{G}m`, `G` a hash of
     /// `lib`, so that two instances' are apart: step 4 (c)), and each the
     /// file gives (not hidden,
     /// nor brought by a hidden import) that `taken` takes by its own name
@@ -2466,13 +2466,13 @@ impl Macros {
         let shared = instance.unwrap_or(file.shared);
         let def_env = hygiene::DefEnv::File { shared, values: Rc::new(file.values.clone()), instance: instance.is_some(), internal: Rc::default(), frame: file.frame.clone() };
         let (key, prefix) = match instance {
-            Some(lib) => (format!("{}@{}", file.key, crate::modules::name_part(interner.name(lib), &[':', '@'])), instance_prefix(&file.prefix, interner.name(lib))),
-            None => (file.key.clone(), file.prefix.clone()),
+            Some(lib) => (format!("{}@{}", crate::modules::name_part(&file.key, &['@']), crate::modules::name_part(interner.name(lib), &[':', '@'])), instance_prefix(&file.prefix, interner.name(lib))),
+            None => (crate::modules::name_part(&file.key, &['@']), file.prefix.clone()),
         };
         let withs = Withs { syntax_sigs: std::mem::take(&mut self.withs.syntax_sigs), form_key: self.withs.form_key.clone(), module_prefix: prefix, def_env, world: self.withs.world.clone(), ..Withs::default() };
         let mut own = Macros { k: self.k.clone(), ordered: false, library: false, defined: HashMap::default(), fresh: self.fresh, reading: Some(file.text.clone()), defined_at: HashMap::default(), checking: false, withs: Box::new(withs) };
         let internal_of = |n: Sym, interner: &mut Interner| {
-            let name = format!("%syntax:{key}:{}", crate::modules::name_part(interner.name(n), &[':']));
+            let name = format!("§syntax:f{key}:{}", crate::modules::name_part(interner.name(n), &[':']));
             interner.intern(&name)
         };
         // Each name the importer has a macro of the file's by: its written
@@ -2558,13 +2558,13 @@ impl Macros {
         // not, which those it gives may expand to.
         self.withs.def_envs.extend(std::mem::take(&mut own.withs.def_envs));
         for (n, m) in &own.defined {
-            if interner.name(*n).starts_with("%syntax:") {
+            if interner.name(*n).starts_with("§syntax:") {
                 self.defined.insert(*n, m.clone());
                 self.withs.internal.insert(*n);
             }
         }
         for (n, m) in &own.withs.marks {
-            if interner.name(*n).starts_with("%syntax:") {
+            if interner.name(*n).starts_with("§syntax:") {
                 self.withs.marks.insert(*n, m.clone());
                 self.withs.internal.insert(*n);
             }
@@ -2617,7 +2617,7 @@ impl Macros {
             if let Some((n, _)) = self.defined.iter().find(|(n, m)| !self.withs.internal.contains(n) && writes(m)) {
                 // A module's macro by its own name (`module_syntax_defined`).
                 let (w, n) = (interner.name(w.name), interner.name(*n));
-                let n = if n.starts_with("%syntax:") { n.rsplit(':').next().unwrap_or(n) } else { n };
+                let n = if n.starts_with("§syntax:") { n.rsplit(':').next().unwrap_or(n) } else { n };
                 return Err(FxError::at(w_at(form), format!("`{w}` is written by `{n}`'s template, where it is the kernel's `{w}`: a macro of that name would change what `{n}` makes")));
             }
         }
@@ -2639,8 +2639,8 @@ impl Macros {
 
     /// A top-level `(define name (module item …))` whose items define
     /// macros (`TODO.md` §341, 5, C): each defined twice, under names no
-    /// program writes, `%syntax:mK.in:x` for its module's items, its names
-    /// as written there (`DefEnv::ModuleInside`), and `%syntax:mK:x` for
+    /// program writes, `§syntax:mK.in:x` for its module's items, its names
+    /// as written there (`DefEnv::ModuleInside`), and `§syntax:mK:x` for
     /// what opens the module, its module's names reached through the
     /// top level's `name` (`DefEnv::Module`): a definition of `name` again
     /// runs again what uses it, so it is always the module's. What the items are expanded with, and what the
@@ -2668,8 +2668,8 @@ impl Macros {
     }
 
     /// The macros of a module of items `items`, the `define-syntax`es
-    /// among them `found`, of a form at `at`, the module at `place`, each defined twice, `%syntax:tag.in:x`
-    /// and `%syntax:tag:x` (`module_syntax_defined`): where the module is
+    /// among them `found`, of a form at `at`, the module at `place`, each defined twice, `§syntax:tag.in:x`
+    /// and `§syntax:tag:x` (`module_syntax_defined`): where the module is
     /// opened, the module's names reached through the path a use came by,
     /// or else the global `name` (`DefEnv::Module`), a name bound around
     /// the module, `around`, there through its frame, a value its macros'
@@ -2697,8 +2697,8 @@ impl Macros {
         for (item, _) in found {
             for w in written(item, interner)? {
                 let x = interner.name(w.name).to_string();
-                ins.insert(w.name, interner.intern(&format!("%syntax:{tag}.in:{x}")));
-                outs.insert(w.name, interner.intern(&format!("%syntax:{tag}:{x}")));
+                ins.insert(w.name, interner.intern(&format!("§syntax:{tag}.in:{x}")));
+                outs.insert(w.name, interner.intern(&format!("§syntax:{tag}:{x}")));
             }
         }
         // In its items, the macros of the modules around it too.
@@ -2819,7 +2819,7 @@ impl Macros {
     /// Program's top-level form `form`, each `module` in it a program wrote
     /// that defines macros, but a top-level `define`'s own, `top`, its
     /// macros defined (`TODO.md` §341, C's rest, step 2), outermost first,
-    /// `%syntax:mK.J.in:x` and `%syntax:mK.J:x`, `J` its place among them
+    /// `§syntax:mK.J.in:x` and `§syntax:mK.J:x`, `J` its place among them
     /// in the form: in force in its items, by their scope
     /// (`Withs::module_scopes`), and where the module is opened, through
     /// the path a use came by (`DefEnv::Module`), a name bound around the

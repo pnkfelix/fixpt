@@ -36,7 +36,7 @@ pub(crate) enum DefEnv {
     #[default]
     Top,
     /// And, `internal`, each of the file's macros, by its name there, as
-    /// its importer has it (`%syntax:key:name`): what a transformer's
+    /// its importer has it (`§syntax:key:name`): what a transformer's
     /// renamed name that is one means (`Macros::procedural_opened`).
     /// And `frame`, the file's frame, whose values a name it does not show
     /// that its macros write reaches, `(with (with shared frame) x)`, before

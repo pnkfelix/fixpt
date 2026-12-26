@@ -29,7 +29,7 @@ use std::rc::Rc;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Shape {
     /// A module's: and the macros it gives, each name with the name the
-    /// expander has that macro by, `%syntax:key:name`, which no program
+    /// expander has that macro by, `§syntax:key:name`, which no program
     /// writes: a macro member is identified by its definition (`TODO.md`
     /// §341, 5, C), so two shapes of one name for different macros differ.
     /// Each description with its kind, where it is known (`DescKind`).

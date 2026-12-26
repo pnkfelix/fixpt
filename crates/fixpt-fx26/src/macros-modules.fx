@@ -63,8 +63,8 @@
 ;;; ------------------------------------------------------------ a top-level module's macros
 
 ;; A top-level `(define name (module item …))` whose items define macros (`TODO.md` §341, 5, C;
-;; `macros.rs`'s `module_syntax_defined`): each defined twice, `%syntax:mK.in:x` for its items, its
-;; names as written there (kind 5), and `%syntax:mK:x` for what opens the module, its values
+;; `macros.rs`'s `module_syntax_defined`): each defined twice, `§syntax:mK.in:x` for its items, its
+;; names as written there (kind 5), and `§syntax:mK:x` for what opens the module, its values
 ;; reached through `name` (kind 4). The form, each `define-syntax` made its names' `(%module-syntax
 ;; name made)`, binding none; the name each has inside; and outside (none of a hidden one's): in a
 ;; list of one, none if the form is no such definition.
@@ -95,7 +95,7 @@
 (define module-macros-defined! (->* (fails syn found-syntax) module-syntax)
   (lambda (fail form found)
     (let* ((items (proper form)) (m (nth items 2)) (mitems (cdr (proper m)))
-           (made (module-defined! fail mitems found (string-append "%syntax:m" (get form-key))
+           (made (module-defined! fail mitems found (string-append "§syntax:m" (get form-key))
                                   (syn-symbol (nth items 1)) (def-more-none) nil
                                   (tuple nil m form (the syns-a nil))))
            (ins (extract made 1)))
@@ -589,7 +589,7 @@
 
 ;; Program's top-level form `form`: each `module` in it that defines macros, but a top-level
 ;; `define`'s own, whose items have its macros by `top`, its macros defined, outermost first,
-;; `%syntax:mK.J.in:x` and `%syntax:mK.J:x`, `J` its place among them (`macros.rs`'s
+;; `§syntax:mK.J.in:x` and `§syntax:mK.J:x`, `J` its place among them (`macros.rs`'s
 ;; `modules_syntax_nested`): in force in its items, by their scope (`module-scopes`), and where the
 ;; module is opened through the path a use came by (kind 4), a name bound around the module refused
 ;; there, which its walk says, a probe put last in its items to ask, `(define %module-probe
@@ -749,7 +749,7 @@
                (defs (if (null? env) nil (around-desc-defs (env-levels (car env)) m tops form nil)))
                (items (cdr (proper m)))
                (r (module-defined! fail items (syntax-items items #f)
-                                   (string-append "%syntax:m" (get form-key) "." (int->string k))
+                                   (string-append "§syntax:m" (get form-key) "." (int->string k))
                                    '- more (append (enclosing-pairs a b made) top)
                                    (tuple macros m form defs))))
           (begin (set module-scopes (cons (tuple a b (extract r 1)) (get module-scopes)))

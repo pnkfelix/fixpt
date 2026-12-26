@@ -551,7 +551,7 @@
                    (string-append "`" w "` is written by `" m "`'s template, where it is the "
                                   "kernel's `" w "`: a macro of that name would change what `" m
                                   "` makes"))))))))
-;; A macro's name as the program has it: a top-level module's, `%syntax:mK:x`, `x`.
+;; A macro's name as the program has it: a top-level module's, `§syntax:mK:x`, `x`.
 (define own-name (->* (string) string)
   (lambda (x) (if (internal-name? x) (after-colon x (- (string-length x) 1)) x)))
 (define after-colon (->* (string int) string)
@@ -560,7 +560,7 @@
           ((char=? (string-ref x k) #\:) (substring x (+ k 1) (string-length x)))
           (else (after-colon x (- k 1))))))
 (define internal-name? (->* (string) bool)
-  (lambda (x) (and (> (string-length x) 8) (string=? (substring x 0 8) "%syntax:"))))
+  (lambda (x) (and (> (string-length x) 8) (string=? (substring x 0 8) "§syntax:"))))
 ;; The names macros of `ms` are by.
 (define env-names (->* (macro-env) names)
   (lambda (ms) (if (null? ms) nil (cons (extract (car ms) 1) (env-names (cdr ms))))))

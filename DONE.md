@@ -4965,3 +4965,16 @@ later load of the file is the file's module
 `a_programs_name_spelled_as_a_hidden_global_is_its_own`). The FX-26
 checker shows names by held text, as the Rust one does (an effect's
 `(globals ¤§shared:f)` was shown decoded). CLAUDE_CHOICES.md 309.
+
+## 2026-12-26: macro names and `.fasl` routes, `§` (§366)
+
+`%syntax:` and `%fasl-dep:` are `§syntax:` and `§fasl-dep:` (the user's
+"Keep going", 2026-12-26). A file's macro is `§syntax:f{key}:name`, a
+module's `§syntax:m…`, so the two spaces never meet; a key with `@` is
+barred, so the file `at-macros.fx@x` and the instance `x` of `at-macros.fx`
+are apart (`g`'s `e` wrote `x`'s `c` before, `modules/at-key-instances.fx`).
+The FX-26 expander reads a key back out of a name by parsing it
+(`member-key`). A `.fasl`'s route is found only as a symbol of its own, so a
+program's type `%fasl-dep:0` or `|§fasl-dep:0|` is its own
+(`a_fasls_routes_are_apart_from_a_programs_type_names`). CLAUDE_CHOICES.md
+310.

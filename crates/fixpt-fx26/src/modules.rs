@@ -2232,7 +2232,7 @@ pub(crate) fn path_step(path: &str, x: &str) -> String {
 
 /// `x` as written where it has no character of `cs`, `|` or `\\`, else
 /// between bars, a `\\` before each `|` or `\\`: one part of a name made of
-/// several (a path's, `m.a.b`; a file's macro's, `%syntax:key@instance:name`),
+/// several (a path's, `m.a.b`; a file's macro's, `§syntax:key@instance:name`),
 /// so that the name gives its parts back (`TODO.md` §366).
 pub(crate) fn name_part(x: &str, cs: &[char]) -> String {
     if !x.contains(|c: char| c == '|' || c == '\\' || cs.contains(&c)) {

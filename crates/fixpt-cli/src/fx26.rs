@@ -32,9 +32,9 @@ fn parse_origin(arg: &str) -> Option<(String, usize, usize)> {
 }
 
 /// A macro's name as the program has it: a module's or a file's, which the
-/// expander has by `%syntax:key:name` (`TODO.md` §341, 5, C), by `name`.
+/// expander has by `§syntax:key:name` (`TODO.md` §341, 5, C), by `name`.
 fn macro_shown(n: &str) -> &str {
-    if n.starts_with("%syntax:") { n.rsplit(':').next().unwrap_or(n) } else { n }
+    if n.starts_with("§syntax:") { n.rsplit(':').next().unwrap_or(n) } else { n }
 }
 
 fn located(name: &str, text: &str, e: &fixpt_fx26::FxError) -> String {

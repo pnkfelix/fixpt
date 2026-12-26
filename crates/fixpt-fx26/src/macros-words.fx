@@ -251,12 +251,12 @@
                            rs)
   (new nil))
 (define module-outside (ref (listof (tupleof symbol symbol) acyclic) rs) (new nil))
-;; A `module`'s macro's name as its items have it, `%syntax:T.in:x`, made the name what opens the
-;; module has it by, `%syntax:T:x`, as the shapes read it (`Withs::module_outside`); else itself.
+;; A `module`'s macro's name as its items have it, `§syntax:T.in:x`, made the name what opens the
+;; module has it by, `§syntax:T:x`, as the shapes read it (`Withs::module_outside`); else itself.
 (define outside-of (->* (symbol) symbol)
   (lambda (i)
     (let* ((n (§symbol->string i))
-           (k (if (and (> (string-length n) 9) (string=? (substring n 0 9) "%syntax:m"))
+           (k (if (and (> (string-length n) 9) (string=? (substring n 0 9) "§syntax:m"))
                   (string-search n ":" 9)
                   -1)))
       (if (and (> k 12) (string=? (substring n (- k 3) k) ".in"))

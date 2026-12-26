@@ -82,7 +82,7 @@ pub struct Header {
     /// The files it loads, in the order it first loads them.
     pub deps: Vec<Dep>,
     /// The type a load of it is checked at, each file it loads that the
-    /// type names `%fasl-dep:i`, `i` its place in `deps`: a module file's.
+    /// type names `§fasl-dep:i`, `i` its place in `deps`: a module file's.
     pub ty: String,
     /// Or, a maker's (a file of a `lambda` of the modules it is given), the
     /// expression its load is checked as (`Checker::fasl_made`), so named.
@@ -206,12 +206,12 @@ pub struct SharedFile {
 }
 
 /// The name a type in a `.fasl` gives the hidden global of a load, by its
-/// route: `%fasl-dep:i`, its `i`th load; `%fasl-dep:i.j…`, the `j`th load
+/// route: `§fasl-dep:i`, its `i`th load; `§fasl-dep:i.j…`, the `j`th load
 /// of that, and so on (`TODO.md` §294), as the loader finds it whatever
 /// read each.
 fn route_name(route: &[usize]) -> String {
     let steps: Vec<String> = route.iter().map(|i| i.to_string()).collect();
-    format!("%fasl-dep:{}", steps.join("."))
+    format!("§fasl-dep:{}", steps.join("."))
 }
 
 /// The `.fasl` beside the file at `source`.
@@ -1002,7 +1002,7 @@ impl crate::check::Checker {
                 return stale(self, &format!("`{}` changed", d.path));
             }
         }
-        // Each load its type names by its route, `%fasl-dep:i.j…`, the
+        // Each load its type names by its route, `§fasl-dep:i.j…`, the
         // global the route reaches from the loads just made (`route_name`):
         // in the type alone, not the members kept to be inlined, which name
         // none (`fasl_inline_type`) and whose text, a string's too, is as
@@ -1065,30 +1065,60 @@ impl crate::check::Checker {
 impl crate::check::Checker {
     /// `text` with each route it names (`route_name`) the hidden global it
     /// reaches from `loads`, a `.fasl`'s loads' globals, through each one's
-    /// own loads; or why one reaches none.
+    /// own loads; or why one reaches none. A route is a symbol of its own,
+    /// the front end's: never a part of another symbol, of a string or of a
+    /// name between bars (a program's `|§fasl-dep:0|`, `TODO.md` §366).
     fn routes_resolved(&self, text: &str, loads: &[fixpt_read::Sym]) -> Result<String, String> {
-        const PREFIX: &str = "%fasl-dep:";
+        const PREFIX: &str = "§fasl-dep:";
         let mut out = String::with_capacity(text.len());
         let mut rest = text;
-        while let Some(i) = rest.find(PREFIX) {
-            out.push_str(&rest[..i]);
-            let after = &rest[i + PREFIX.len()..];
-            let end = after.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(after.len());
-            let route = &after[..end];
-            let mut steps = route.split('.').map(|k| k.parse::<usize>().ok());
-            let first = steps.next().flatten().and_then(|k| loads.get(k).copied());
-            let reached = steps.try_fold(first, |at, k| Some(at.and_then(|at| self.shared_files.get(&at)?.deps.get(k?).map(|d| d.2))));
-            let Some(Some(n)) = reached else { return Err(format!("its type names a load it does not have, `{PREFIX}{route}`")) };
-            let name = self.interner.name(n);
-            if !symbol_reads(name) {
-                return Err(format!("`{name}` does not read as a symbol"));
+        let mut starts = true;
+        while let Some(c) = rest.chars().next() {
+            if starts && rest.starts_with(PREFIX) {
+                let after = &rest[PREFIX.len()..];
+                let end = after.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(after.len());
+                let route = &after[..end];
+                let mut steps = route.split('.').map(|k| k.parse::<usize>().ok());
+                let first = steps.next().flatten().and_then(|k| loads.get(k).copied());
+                let reached = steps.try_fold(first, |at, k| Some(at.and_then(|at| self.shared_files.get(&at)?.deps.get(k?).map(|d| d.2))));
+                let Some(Some(n)) = reached else { return Err(format!("its type names a load it does not have, `{PREFIX}{route}`")) };
+                let name = self.interner.name(n);
+                if !symbol_reads(name) {
+                    return Err(format!("`{name}` does not read as a symbol"));
+                }
+                out.push_str(name);
+                rest = &after[end..];
+                starts = false;
+                continue;
             }
-            out.push_str(name);
-            rest = &after[end..];
+            // A string or a name between bars, copied whole; `#\c` too.
+            let len = match c {
+                '"' | '|' => quoted_len(rest, c),
+                '#' if rest[1..].starts_with('\\') => 2 + rest[2..].chars().next().map_or(0, char::len_utf8),
+                _ => c.len_utf8(),
+            };
+            out.push_str(&rest[..len]);
+            starts = len == c.len_utf8() && (c.is_whitespace() || c == '(');
+            rest = &rest[len..];
         }
-        out.push_str(rest);
         Ok(out)
     }
+}
+
+/// The length of the string or barred name that `s` starts with, its
+/// opening `quote` through the closing one, a `\` taking the character
+/// after it; all of `s` if it does not close.
+fn quoted_len(s: &str, quote: char) -> usize {
+    let mut escaped = false;
+    for (i, c) in s.char_indices().skip(1) {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            _ if c == quote => return i + c.len_utf8(),
+            _ => {}
+        }
+    }
+    s.len()
 }
 
 /// `s` with each `from` that stands as a symbol of its own (after `(` or a
@@ -1203,7 +1233,7 @@ impl crate::check::Checker {
     /// `.fasl` keeps it, to be read where it is loaded: no name in scope
     /// used for a type; each abstract type of a file it loads a `select` of
     /// that load, and that load's hidden global named by its place, each
-    /// `%fasl-dep:i…` ([`route_name`]), which the loader names as it names it.
+    /// `§fasl-dep:i…` ([`route_name`]), which the loader names as it names it.
     pub fn fasl_type(&self, name: fixpt_read::Sym) -> Result<String, String> {
         use crate::ast::Ty;
         let f = self.shared_files.get(&name).ok_or("it was not loaded")?;
@@ -1237,7 +1267,7 @@ impl crate::check::Checker {
     /// shortest route to it (`route_name`): what its `.fasl`'s type and
     /// maker name each by, whatever read each, so that a type of a load's
     /// load reads where the `.fasl` is read (`TODO.md` §294). Its own loads
-    /// first, as `%fasl-dep:i`.
+    /// first, as `§fasl-dep:i`.
     fn fasl_routes(&self, f: &SharedFile) -> Vec<(fixpt_read::Sym, String)> {
         let mut out: Vec<(fixpt_read::Sym, String)> = Vec::new();
         let mut seen: fixpt_hash::HashSet<fixpt_read::Sym> = fixpt_hash::HashSet::default();

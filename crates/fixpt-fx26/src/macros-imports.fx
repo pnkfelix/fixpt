@@ -79,7 +79,7 @@
                                 (string=? (head-name (nth items 2)) "modnames"))))))
              (shown-macro? (cdr ms))))))
 ;; The macros of `ms`, each a name and the name the expander has it by,
-;; `%syntax:key:name`, that a module a form opens gives (`TODO.md` §341, 5, C):
+;; `§syntax:key:name`, that a module a form opens gives (`TODO.md` §341, 5, C):
 ;; each file's defined by those names, none by its own, where not so defined
 ;; already (`Checker::file_macros_shaped`). Of `fs`, the files the driver read.
 ;; A file whose macros are refused gives none here: its load says why.
@@ -89,7 +89,7 @@
     (if (null? ms)
         #u
         (let* ((n (§symbol->string (extract (car ms) 1))) (i (§symbol->string (extract (car ms) 2)))
-               (key (substring i 8 (- (string-length i) (+ (string-length n) 1))))
+               (key ((with (with (with files-module types-module) syntax-module) member-key) i n))
                (f (if (or (macro? (extract (car ms) 2))
                           (> (own-mark (extract (car ms) 2) (get marks)) 0))
                       nil
@@ -422,9 +422,10 @@
                  ;; An instance's macros by names of their own, and its uses'
                  ;; keys (`instance-prefix`), so that two instances' are apart.
                  (ikey (if (null? inst)
-                           key
-                           (string-append key "@" ((with (with files-module types-module) name-part)
-                                                   (§symbol->string (car inst)) ":@"))))
+                           (key-part key)
+                           (string-append (key-part key) "@"
+                                          ((with (with files-module types-module) name-part)
+                                           (§symbol->string (car inst)) ":@"))))
                  (prefix (if (null? inst)
                              (file-prefix key #t)
                              (instance-prefix (file-prefix key #t) (car inst))))
@@ -526,7 +527,7 @@
          (let* ((s (use-begin!))
                 (ns (begin (form-begin! x) (expand-top fail x) (made-syntax-taken!)))
                 (back (use-end! s))
-                (more (internal-names key ns)))
+                (more (internal-names (key-part key) ns)))
            (begin (by-internal-each ns more)
                   (tuple (append more internal) (onto-mades ns h made) ls))))
         (else st)))))
@@ -558,10 +559,14 @@
                   (else #u))
             (by-internal-each (cdr ns) internal))))))
 ;; Of a file's macros, `own`, those by the name the importer has them by.
+;; A file's key as its macros' internal names have it, barred if it has
+;; an `@`, which joins an instance's name to it (`TODO.md` §366).
+(define key-part (->* (string) string)
+  (lambda (key) ((with (with files-module types-module) name-part) key "@")))
 (define internal-name? (->* (symbol) bool)
   (lambda (n)
     (let ((s (§symbol->string n)))
-      (and (> (string-length s) 8) (string=? (substring s 0 8) "%syntax:")))))
+      (and (> (string-length s) 8) (string=? (substring s 0 8) "§syntax:")))))
 (define internal-macros (->* (macro-env) macro-env)
   (lambda (own)
     (cond ((null? own) nil)

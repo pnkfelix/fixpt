@@ -36,7 +36,7 @@
   (sh-fun (listof shapes acyclic) shapes) (sh-cell shapes) (sh-product members))
 (define-type shapes (listof shape acyclic))
 ;; A module's macros: each name with the name the expander has the macro by,
-;; `%syntax:key:name`, which identifies it (`TODO.md` §341, 5, C).
+;; `§syntax:key:name`, which identifies it (`TODO.md` §341, 5, C).
 (define-type macro-members (listof (tupleof symbol symbol) acyclic))
 (define-type members (listof (tupleof symbol shapes syns-a) acyclic))
 

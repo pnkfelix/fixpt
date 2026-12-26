@@ -1,0 +1,4 @@
+;; A module file whose name has `@` in it (`modules/at-key-instances.fx`):
+;; its `e` writes its own `c`, not `c` of `at-macros.fx`'s instance `x`.
+(define-syntax c (macro (_) expr) (syntax-rules ((_) 2)))
+(define-syntax e (macro (_) expr) (syntax-rules ((_) (c))))

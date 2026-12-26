@@ -2357,3 +2357,22 @@ Decided without asking:
     decoded by the FX-26 one; no program loads a checker file. The
     shaper's `shared-name?` reads held text, so a program's
     `|§shared:key|` is not taken for a load.
+
+310. **A file's and a module's macro names, and a `.fasl`'s routes, apart
+    by construction** (`TODO.md` §366's last named items; the user's "Keep
+    going", 2026-12-26). `%syntax:` and `%fasl-dep:` moved to `§`, so no
+    program writes them. A file's macro's name is `§syntax:f{key}…`, a
+    module's `§syntax:m{tag}…`, rather than parsing the key's shape to tell
+    them apart (a relative key may look like a module's tag). The key is
+    barred where it has an `@` (`name_part(key, ['@'])`, `key-part`),
+    which joins an instance's name to it, so `a.fx@x` the file and `a.fx`
+    instance `x` are apart (shown by running: `(1 1)` for `(1 2)` with the
+    bars taken out, `modules/at-key-instances.fx`); the FX-26 expander's
+    one reading of a key out of a name (`given-macros-defined!`) parses it
+    back (`member-key`, `part-read`) rather than cutting at a fixed
+    offset. A `.fasl`'s route is looked for as a symbol of its own only,
+    never inside a string, a barred name or another symbol (`quoted_len`),
+    since the type's text shows a program's names as held (`¤§fasl-dep:0`).
+    The module-against-file meeting was not reproduced (it needs a key
+    equal to a module's hashed tag); argued only. Found while reading and
+    left for the next step: `%~K.N:x` aliases and `%syntax-N` step globals.

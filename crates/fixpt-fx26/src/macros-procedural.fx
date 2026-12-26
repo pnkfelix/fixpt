@@ -793,7 +793,7 @@
   (lambda (ms)
     (cond ((null? ms) nil)
           ((let ((n (§symbol->string (extract (car ms) 1))))
-             (and (> (string-length n) 8) (string=? (substring n 0 8) "%syntax:")))
+             (and (> (string-length n) 8) (string=? (substring n 0 8) "§syntax:")))
            (cons (car ms) (internal-entries (cdr ms))))
           (else (internal-entries (cdr ms))))))
 ;; Where the macro each expansion's aliases are of was defined, by the

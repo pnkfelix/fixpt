@@ -12548,11 +12548,12 @@ the front end's, and a program's name starting with it is held behind `¤`,
 so no program makes one; the front end's internal names moved to it), most
 serious first; the two checkers agree on each:
 
-- Not run, by reading while fixing: a file macro's internal name keeps its
-  file key as written, so a key with `@` in it could meet another file's
-  with an instance; a top-level module's macros' names, `%syntax:{tag}:x`
-  and `%syntax:m{key}.{n}`, are of the same `%syntax:` space as files'.
-  And a `.fasl`'s type naming a user's type spelled `%fasl-dep:0`.
+- Found 2026-12-26, by reading, not run: a procedural macro's alias,
+  `%~K.N:x` (`macros/procedural.rs`'s `alias`, `tagged_name`;
+  `check-syntax.fx`, `macros-contracts.fx`), which a program can write;
+  and a REPL step's global that defines syntax, `%syntax-N`
+  (`sessions.rs`'s `syntax_form`), in the program's own namespace, found
+  again by `rfind` in the step's text.
 
 Not reproduced or out of reach (2026-12-25): `"!! check:"` against a
 user's `(error "check: …")`; the `"!! "` strip (the writer bars or quotes
