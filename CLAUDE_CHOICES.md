@@ -2427,3 +2427,15 @@ Decided without asking:
     run's rows written into the other's and the directory removed under
     it. Chosen: a counter in the name, not the program file's name, so
     that no two calls share one whatever programs the tests run.
+
+314. **`mmap-file`'s bytes mapped shared, read-only** (the user's "sounds
+    fine", 2026-12-26, to the proposal). On macOS a private file mapping
+    keeps the bytes the file held, cut short or written in place after it,
+    so a read past the new end was no `SIGBUS` and the run went on with
+    the old bytes (`a_mapped_file_cut_short_ends_the_run_said` failed on
+    the arm64 Mac since it was written); on Linux an unwritten private page
+    is the file's, as a shared one is. Chosen, without asking, the shape:
+    `Mapped::map_over` takes a `Share` (private or shared), and `Words`
+    gains `map_shared_from` beside `map_from`, read-only, which
+    `Heap::map_bytes` alone uses; an image's splice and the code's view
+    stay private, as they are written or must agree with the heap's view.
