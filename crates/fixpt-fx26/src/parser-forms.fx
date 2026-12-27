@@ -988,6 +988,7 @@
       ((string) 'string?) ((symbol) 'symbol?) ((procedure) 'procedure?) ((bloblet) 'array?)
       ((f64) 'f64?) ((f32) 'f32?) ((box) 'ref?) ((sum) 'sum?) ((product) 'product?)
       ((vector) 'vector?) ((bytevector) 'bytevector?) ((keyword) 'keyword?) ((utf8) 'utf8?)
+      ((unit) 'unit?)
       (else '||))))
 (define typecase-usage string "`(typecase expression (shape name body) … (else name body))`")
 (define typecase-needs-else string "a `typecase` needs at least an `else` clause")

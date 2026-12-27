@@ -140,6 +140,8 @@ pub const SHAPES: &[(&str, &str)] = &[
     ("keyword", "keyword?"),
     // UTF-8 text, `utf8` (`TODO.md` §306): after it, for the same reason.
     ("utf8", "utf8?"),
+    // Unit (`TODO.md` §371), a value of its own at run time: after it.
+    ("unit", "unit?"),
 ];
 /// How a mapping compares keys `k` (Q5, `TODO.md` §317, §324), generative
 /// type 3, which only `(identity-of k)` makes: at run time the keys'
@@ -2006,7 +2008,8 @@ impl Checker {
                 "bool" => bit("bool"),
                 "string" => bit("string"),
                 // `unit` is the symbol `#u` at run time.
-                "symbol" | "unit" => bit("symbol"),
+                "symbol" => bit("symbol"),
+                "unit" => bit("unit"),
                 "vector" => bit("vector"),
                 "bytevector" => bit("bytevector"),
                 "keyword" => bit("keyword"),

@@ -456,16 +456,16 @@ pub enum Unwritable {
     Gensym,
 }
 
-/// FX-26's unit, as the runtime has it: the symbol `#u` (`runtime.scm`'s
-/// `%fx26-unit`), or the immediate some primitives give.
-fn is_unit(unit: Option<Value>, v: Value) -> bool {
-    v == Value::UNIT || Some(v) == unit
+/// FX-26's unit: the heap's own value (no symbol's: the symbol `#u` is a
+/// symbol like any other).
+fn is_unit(v: Value) -> bool {
+    v == Value::UNIT
 }
 
 /// What a part is, by its representation: a part a reference may stand
-/// for, or an atom. Unit, the symbol `#u`, is an atom, never referred to.
-fn is_node(heap: &Heap, unit: Option<Value>, v: Value) -> bool {
-    !is_unit(unit, v) && is_node_shaped(heap, v)
+/// for, or an atom. Unit is an atom, never referred to.
+fn is_node(heap: &Heap, v: Value) -> bool {
+    !is_unit(v) && is_node_shaped(heap, v)
 }
 
 fn is_node_shaped(heap: &Heap, v: Value) -> bool {
@@ -478,8 +478,8 @@ fn is_node_shaped(heap: &Heap, v: Value) -> bool {
 
 /// Atom `v` written onto `out`, by its representation; `None` if it is no
 /// atom the format has.
-fn write_atom(heap: &Heap, unit: Option<Value>, v: Value, out: &mut Vec<u8>) -> Option<()> {
-    if is_unit(unit, v) {
+fn write_atom(heap: &Heap, v: Value, out: &mut Vec<u8>) -> Option<()> {
+    if is_unit(v) {
         out.push(T_UNIT);
     } else if v.is_fixnum() {
         out.push(T_INT);
@@ -568,13 +568,13 @@ fn parts(heap: &Heap, v: Value) -> Vec<Value> {
 /// Each node of `x` numbered by its structure (the first pass): two nodes
 /// equal in structure, one number. Keyed by object, so a shared object is
 /// walked once.
-fn number(heap: &Heap, unit: Option<Value>, x: Value) -> Result<HashMap<u64, u32>, Unwritable> {
+fn number(heap: &Heap, x: Value) -> Result<HashMap<u64, u32>, Unwritable> {
     let mut ids: HashMap<u64, u32> = HashMap::default();
     let mut by_key: HashMap<Vec<u8>, u32> = HashMap::default();
     let mut on_path: fixpt_hash::HashSet<u64> = Default::default();
     let mut stack = vec![(x, false)];
     while let Some((v, expanded)) = stack.pop() {
-        if !is_node(heap, unit, v) || (!expanded && ids.contains_key(&v.raw())) {
+        if !is_node(heap, v) || (!expanded && ids.contains_key(&v.raw())) {
             continue;
         }
         if !expanded {
@@ -583,7 +583,7 @@ fn number(heap: &Heap, unit: Option<Value>, x: Value) -> Result<HashMap<u64, u32
             }
             stack.push((v, true));
             for p in parts(heap, v).into_iter().rev() {
-                if is_node(heap, unit, p) && !ids.contains_key(&p.raw()) {
+                if is_node(heap, p) && !ids.contains_key(&p.raw()) {
                     if on_path.contains(&p.raw()) {
                         return Err(Unwritable::Cyclic);
                     }
@@ -608,10 +608,10 @@ fn number(heap: &Heap, unit: Option<Value>, x: Value) -> Result<HashMap<u64, u32
             leaf_bytes(heap, v, &mut key)?;
         }
         for p in ps {
-            if is_node(heap, unit, p) {
+            if is_node(heap, p) {
                 key.push(0xff);
                 key.extend_from_slice(&ids[&p.raw()].to_le_bytes());
-            } else if write_atom(heap, unit, p, &mut key).is_none() {
+            } else if write_atom(heap, p, &mut key).is_none() {
                 key.push(0xfe);
                 key.extend_from_slice(&p.raw().to_le_bytes());
             }
@@ -634,8 +634,7 @@ pub fn encode(heap: &Heap, plan: &Plan, x: Value) -> Result<Result<Vec<u8>, Unwr
 /// bytes, after the header if `header` (a mapping's file keeps its keys and
 /// values with none, its own header naming their shape: `mapfile`).
 pub fn encode_part(heap: &Heap, plan: &Plan, start: usize, x: Value, header: bool) -> Result<Result<Vec<u8>, Unwritable>, String> {
-    let unit = heap.interned("#u");
-    let ids = match number(heap, unit, x) {
+    let ids = match number(heap, x) {
         Ok(ids) => ids,
         Err(why) => return Ok(Err(why)),
     };
@@ -652,7 +651,7 @@ pub fn encode_part(heap: &Heap, plan: &Plan, start: usize, x: Value, header: boo
     let mut stack = vec![(x, start)];
     while let Some((v, n)) = stack.pop() {
         // A reference, where it is a node written already.
-        if is_node(heap, unit, v) {
+        if is_node(heap, v) {
             let id = ids[&v.raw()];
             if let Some(&k) = written.get(&id) {
                 out.push(T_REF);
@@ -662,14 +661,13 @@ pub fn encode_part(heap: &Heap, plan: &Plan, start: usize, x: Value, header: boo
         }
         match &plan.nodes[n] {
             Node::Atoms(ks) => {
-                if !ks.iter().any(|k| admits(heap, unit, *k, v)) {
+                if !ks.iter().any(|k| admits(heap, *k, v)) {
                     return Err(ill(v));
                 }
-                let as_unit = ks.contains(&Kind::Unit) && is_unit(unit, v);
+                let as_unit = ks.contains(&Kind::Unit) && is_unit(v);
                 if !as_unit && (matches!(heap.obj_type(v), Some(ObjType::Symbol)) || heap.is_keyword(v)) {
-                    // Numbered, as decoding numbers each; the symbol `#u`
-                    // never referred to, being unit's too.
-                    if is_node(heap, unit, v) {
+                    // Numbered, as decoding numbers each.
+                    if is_node(heap, v) {
                         written.insert(ids[&v.raw()], count);
                     }
                     count += 1;
@@ -677,7 +675,7 @@ pub fn encode_part(heap: &Heap, plan: &Plan, start: usize, x: Value, header: boo
                         return Ok(Err(why));
                     }
                 } else {
-                    write_atom(heap, unit, v, &mut out).ok_or_else(|| ill(v))?;
+                    write_atom(heap, v, &mut out).ok_or_else(|| ill(v))?;
                 }
             }
             Node::Str | Node::Utf8 | Node::Bytes => {
@@ -732,9 +730,8 @@ pub fn encode_part(heap: &Heap, plan: &Plan, start: usize, x: Value, header: boo
     Ok(Ok(out))
 }
 
-/// Whether atom `v` is of kind `k`: an integer in its range too; `unit`
-/// the symbol `#u`, if there is one.
-fn admits(heap: &Heap, unit: Option<Value>, k: Kind, v: Value) -> bool {
+/// Whether atom `v` is of kind `k`: an integer in its range too.
+fn admits(heap: &Heap, k: Kind, v: Value) -> bool {
     if k.is_integer() {
         let exact = v.is_fixnum() || heap.obj_type(v) == Some(ObjType::Bignum);
         if !exact {
@@ -755,7 +752,7 @@ fn admits(heap: &Heap, unit: Option<Value>, k: Kind, v: Value) -> bool {
         Kind::Char => v.is_char(),
         Kind::Bool => v.is_boolean(),
         Kind::False => v == Value::FALSE,
-        Kind::Unit => is_unit(unit, v),
+        Kind::Unit => is_unit(v),
         Kind::Nil => v == Value::NULL,
         Kind::Keyword => heap.is_keyword(v),
         Kind::Symbol => heap.obj_type(v) == Some(ObjType::Symbol),
@@ -887,7 +884,6 @@ pub fn decode(heap: &mut Heap, plan: &Plan, b: &[u8]) -> Result<Value, usize> {
 /// found wrong.
 pub fn decode_part(heap: &mut Heap, plan: &Plan, start: usize, b: &[u8], at: usize) -> Result<Value, usize> {
     let mut r = Reader { bytes: b, at };
-    let unit = heap.intern("#u");
     // What each reference stands for: made, or still being made.
     let mut refs: Vec<Option<Value>> = Vec::new();
     let mut stack: Vec<Frame> = Vec::new();
@@ -925,8 +921,8 @@ pub fn decode_part(heap: &mut Heap, plan: &Plan, start: usize, b: &[u8], at: usi
                 // A reference stands for a symbol or keyword where it is an
                 // atom, never for unit.
                 let fits = match node {
-                    Node::Atoms(ks) => ks.iter().any(|k| matches!(k, Kind::Symbol | Kind::Keyword) && admits(heap, Some(unit), *k, v)),
-                    _ => conforms(heap, Some(unit), plan, v, n, &mut checked),
+                    Node::Atoms(ks) => ks.iter().any(|k| matches!(k, Kind::Symbol | Kind::Keyword) && admits(heap, *k, v)),
+                    _ => conforms(heap, plan, v, n, &mut checked),
                 };
                 if !fits {
                     return Err(at);
@@ -947,13 +943,12 @@ pub fn decode_part(heap: &mut Heap, plan: &Plan, start: usize, b: &[u8], at: usi
                     }
                     T_FALSE => Value::FALSE,
                     T_TRUE => Value::TRUE,
-                    T_UNIT => unit,
+                    T_UNIT => Value::UNIT,
                     _ => Value::NULL,
                 };
-                // By the tag, not the value: the symbol `#u` is unit too, and
-                // `#t` a `bool`, never a `false`.
+                // By the tag, not the value: `#t` a `bool`, never a `false`.
                 let fits = match node {
-                    Node::Atoms(ks) => ks.iter().any(|k| tag_fits(tag, *k) && admits(heap, Some(unit), *k, v)),
+                    Node::Atoms(ks) => ks.iter().any(|k| tag_fits(tag, *k) && admits(heap, *k, v)),
                     Node::Pair(..) => v == Value::NULL,
                     _ => false,
                 };
@@ -1038,14 +1033,14 @@ fn finished(r: &Reader, v: Value) -> Result<Value, usize> {
 
 /// Whether `v`, a value decoded already, is of the type at node `n`, read
 /// again where a reference stands for it; each (value, node) once.
-fn conforms(heap: &Heap, unit: Option<Value>, plan: &Plan, v: Value, n: usize, checked: &mut fixpt_hash::HashSet<(u64, usize)>) -> bool {
+fn conforms(heap: &Heap, plan: &Plan, v: Value, n: usize, checked: &mut fixpt_hash::HashSet<(u64, usize)>) -> bool {
     let mut stack = vec![(v, n)];
     while let Some((v, n)) = stack.pop() {
         if !checked.insert((v.raw(), n)) {
             continue;
         }
         let ok = match &plan.nodes[n] {
-            Node::Atoms(ks) => ks.iter().any(|k| admits(heap, unit, *k, v)),
+            Node::Atoms(ks) => ks.iter().any(|k| admits(heap, *k, v)),
             Node::Str => heap.obj_type(v) == Some(ObjType::String),
             Node::Utf8 => heap.is_utf8(v),
             Node::Bytes => heap.obj_type(v) == Some(ObjType::Bytevector),

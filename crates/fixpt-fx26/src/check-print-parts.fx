@@ -384,7 +384,7 @@
 ;; former, as shown). The shapes, by number in `check.rs`'s `SHAPES` order:
 ;; 0 int, 1 f64, 2 f32, 3 char, 4 bool, 5 nil, 6 pair, 7 string, 8 symbol,
 ;; 9 procedure, 10 bloblet, 11 box, 12 sum, 13 product, 14 vector, 15
-;; bytevector, 16 keyword, 17 utf8. A type's shapes are a mask, bit `k` shape `k`'s,
+;; bytevector, 16 keyword, 17 utf8, 18 unit. A type's shapes are a mask, bit `k` shape `k`'s,
 ;; or -1 if they are not known.
 (define k-base-shape (->* (symbol) int)
   (lambda (s)
@@ -392,9 +392,8 @@
       (("int" "i8" "u8" "i32" "u32" "i64" "u64") 0)
       (("f64") 1) (("f32") 2) (("char") 3) (("bool") 4)
       (("string") 7)
-      ;; `unit` is the symbol `#u` at run time.
-      (("symbol" "unit") 8)
-      (("vector") 14) (("bytevector") 15) (("keyword") 16) (("utf8") 17)
+      (("symbol") 8)
+      (("vector") 14) (("bytevector") 15) (("keyword") 16) (("utf8") 17) (("unit") 18)
       (else -1))))
 ;; Shape `k`'s bit, or -1 for none known.
 (define k-shape-bit (->* (int) int)
@@ -682,7 +681,7 @@
       ((0) "int") ((1) "f64") ((2) "f32") ((3) "char") ((4) "bool") ((5) "nil") ((6) "pair")
       ((7) "string") ((8) "symbol") ((9) "procedure") ((10) "bloblet") ((11) "box")
       ((12) "sum") ((13) "product") ((14) "vector") ((15) "bytevector") ((16) "keyword")
-      ((17) "utf8") (else "?"))))
+      ((17) "utf8") ((18) "unit") (else "?"))))
 ;; A proposition, and a size in one, as written.
 (define k-show-term (->* (k-term) string)
   (lambda (t)

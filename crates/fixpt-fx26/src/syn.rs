@@ -680,8 +680,6 @@ pub fn read_to_syns(scheme: &mut Front, file: FileId, text: &str) -> R<Handle> {
     read_to_syns_at(scheme, file, text, 0)
 }
 
-/// [`read_to_syns`], its positions counted from `at`: a loaded file's
-/// base, so that the parser takes its syntax as read, not moved there.
 thread_local! {
     /// What the front end written in FX-26 was last told of its texts
     /// ([`told_own`]).
@@ -712,6 +710,8 @@ pub(crate) fn told_own<T>(scheme: &mut Front, f: impl FnOnce(&mut Front) -> R<T>
     r
 }
 
+/// [`read_to_syns`], its positions counted from `at`: a loaded file's
+/// base, so that the parser takes its syntax as read, not moved there.
 pub fn read_to_syns_at(scheme: &mut Front, file: FileId, text: &str, at: i64) -> R<Handle> {
     let fail = |m: String| FxError::at(Span::new(file, 0, 0), m);
     // The whole text read inside FX-26 (`read-text`), not fed from here a

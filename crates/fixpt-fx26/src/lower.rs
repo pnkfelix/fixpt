@@ -47,7 +47,7 @@ pub(crate) fn total_operation(name: &str) -> bool {
     const TOTAL: &[&str] = &[
         "+", "-", "*", "<", ">", "=", "<=", ">=", "not", "eq?", "bool=?", "cons", "max", "min", "zero?", "null?",
         "pair?", "int?", "f64?", "f32?", "char?", "bool?", "string?", "symbol?", "procedure?", "array?", "ref?",
-        "sum?", "product?", "vector?", "bytevector?", "keyword?", "utf8?", "utf8-length", "utf8-byte-length", "utf8=?", "utf8->string",
+        "sum?", "product?", "vector?", "bytevector?", "keyword?", "utf8?", "unit?", "utf8-length", "utf8-byte-length", "utf8=?", "utf8->string",
         "bytes-length", "bytes=?", "bytes->bytevector", "str-length", "str=?", "str<?", "str->string", "bytes-fingerprint", "utf8-fingerprint", "string-fingerprint", "bitwise-and", "bitwise-ior", "bitwise-xor", "bitwise-not",
         "string-append", "string-length", "string=?", "string<?", "string<=?", "string>?", "string>=?", "char=?",
         "char<?", "char<=?", "char>?", "char>=?", "char->integer", "char-upcase", "char-downcase", "symbol->string",
@@ -83,7 +83,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("car", "car", true),
     ("cdr", "cdr", true),
     ("null?", "null?", true),
-    // The shape predicates (`check::SHAPES`); `unit` is a symbol at run time.
+    // The shape predicates (`check::SHAPES`).
     ("pair?", "pair?", true),
     ("int?", "exact-integer?", true),
     ("char?", "char?", true),
@@ -317,6 +317,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("utf8->string", "%fx26-utf8->string", true),
     // UTF-8 text (`TODO.md` §306).
     ("utf8?", "%fx26-utf8?", false),
+    ("unit?", "%fx26-unit?", false),
     ("utf8-length", "%fx26-utf8-length", true),
     ("utf8-byte-length", "%fx26-utf8-byte-length", true),
     ("utf8-ref", "%fx26-utf8-ref", true),

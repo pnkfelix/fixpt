@@ -2578,3 +2578,22 @@ Decided without asking:
     program's names, each one that text does not write. The macro
     elaborator's group key needs no `_` apart from a user's `%g0` now, its
     own being `§g0`.
+
+321. **Unit is a value of its own at run time, with a shape of its own,
+    `unit?`** (`TODO.md` §371; the user's "Yes give unit it owns runtime
+    value. I honestly thought we had already done so", 2026-12-27). The
+    heap had `Value::UNIT` and most primitives gave it, but the unit
+    literal compiled to the symbol `#u` (both compilers, `%fx26-unit-cell`,
+    `runtime.scm`'s `%fx26-unit`), as did 14 primitives' and the
+    scheduler's results and the engines' aborts: `(symbol? #u)` was `#t`
+    and `(symbol? (set r 1))` `#f`, on every machine and the evaluator,
+    which copied it. Now `Value::UNIT` everywhere; the data encoding's
+    "unit is the symbol `#u` too" gone; the verifier tells unit by its
+    value. Both checkers gave unit the symbol's shape, which narrowing by
+    `symbol?` relied on, so unit has its own, last (18, none before it
+    moved), its predicate named `unit?` as the others are (`int?`,
+    `utf8?`), `typecase`'s `unit`; the primitive `%fx26-unit?` last in
+    `prim.rs`, never collecting; the layouts blessed. `(oneof symbol unit)`
+    is a union now (refused before: one shape). FX-87 and FX-91, whose
+    unit is the symbol `#u` by their definition, are untouched: only
+    FX-26's paths changed.

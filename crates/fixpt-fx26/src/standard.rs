@@ -455,6 +455,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // text as a `utf8`, and back, a copy each; bytes as UTF-8, validated
     // (not UTF-8: the offset they are valid up to), and a `utf8`'s bytes.
     ("utf8?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 utf8)) (else (not (shape 0 utf8))))))"),
+    ("unit?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 unit)) (else (not (shape 0 unit))))))"),
     ("utf8-length", "(subr pure (utf8) nat)"),
     ("utf8-byte-length", "(subr pure (utf8) nat)"),
     ("utf8-ref", "(subr pure (utf8 int) char)"),

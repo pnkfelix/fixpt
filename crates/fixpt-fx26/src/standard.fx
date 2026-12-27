@@ -113,6 +113,7 @@
          (("f32>=") "%fx26-f32>=")
          (("clock") "%fx26-clock")
          (("utf8?") "%fx26-utf8?")
+         (("unit?") "%fx26-unit?")
          (("str=?") "%fx26-str=?")
          (("str<?") "%fx26-str<?")
          (("i8-or") "%fx26-i8-or")

@@ -5478,6 +5478,7 @@ const TYPECASE_SHAPES: &[(&str, &str)] = &[
     ("bytevector", "bytevector?"),
     ("keyword", "keyword?"),
     ("utf8", "utf8?"),
+    ("unit", "unit?"),
 ];
 
 fn typecase_predicate(shape: &str) -> Option<&'static str> {

@@ -1237,7 +1237,7 @@ impl Vm {
         let marks = &self.marks;
         if let Some(tag) = fixpt_runtime::sched::task_failed(rt, &message, |_, tag| marks.find_prompt(tag).is_some()) {
             let pi = self.marks.find_prompt(tag).expect("found");
-            let unit = rt.heap.intern_static("#u");
+            let unit = fixpt_heap::Value::UNIT;
             let vals = rt.heap.list_from(&[unit]);
             return self.abort_to(rt, p, pi, tag, vals, Value::FALSE);
         }

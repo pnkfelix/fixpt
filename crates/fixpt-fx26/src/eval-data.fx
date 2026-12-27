@@ -163,13 +163,10 @@
   (lambda (v) (tagcase (as-other v "data") (o-product (fs) fs) (else y nil))))
 (define ed-field (->* (dfields symbol) val)
   (lambda (fs l) (if (symbol=? (car (car fs)) l) (cdr (car fs)) (ed-field (cdr fs) l))))
-;; Whether a reference may stand for `v`. Not the symbol `#u`, which compiled
-;; code has as unit, never referred to; numbered, as each symbol is.
+;; Whether a reference may stand for `v`: numbered, as each symbol is.
 (define ed-node? (->* (val) bool)
-  (lambda (v) (or (pair? v) (string? v) (and (symbol? v) (not (ed-unit-sym? v))) (keyword? v)
+  (lambda (v) (or (pair? v) (string? v) (symbol? v) (keyword? v)
                   (utf8? v) (ed-product? v) (ed-sum? v) (ed-bv? v))))
-(define ed-unit-sym? (->* (val) bool)
-  (lambda (v) (and (symbol? v) (string=? (§symbol->string (as-sym v)) "#u"))))
 ;; Whether `a` and `b` are equal in structure, as the runtime numbers them.
 (define ed-same? (->* (val val) bool)
   (lambda (a b)
@@ -213,7 +210,7 @@
     (tagcase st
       (ed-st (o s n g)
         (if (not (ed-node? v))
-            (begin (if (ed-unit-sym? v) (set n (+ (get n) 1)) #u) #f)
+            #f
             (let ((k (ed-seen-as (get s) v)))
               (if (>= k 0)
                   (begin (set o (ed-uleb k (cons 0 (get o)))) #t)

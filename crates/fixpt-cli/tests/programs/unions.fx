@@ -22,7 +22,7 @@
 (define ar (subr pure ((oneof (ref int @heap) (arrayof int @heap))) int)
   (lambda (x) (if (array? x) 1 0)))
 (define nums (subr pure ((oneof int f64 f32)) int) (lambda (x) (if (int? x) 1 0)))
-(define unit (subr pure ((oneof int unit)) int) (lambda (x) (if (symbol? x) 1 0)))
+(define unit (subr pure ((oneof int unit)) int) (lambda (x) (if (unit? x) 1 0)))
 (list (ap (product (1 1) (2 2))) (as (sum a 3)) (ar (new 0)) (ap (make-array 1 0))
       (nums 2.5) (nums 100000000000000000000000) (unit #u) (unit 4))
 ;; `false`, `#f` alone (stage 3): an int or none, `bool?` telling them apart.

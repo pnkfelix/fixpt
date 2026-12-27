@@ -935,14 +935,10 @@ impl Verifier<'_> {
             Ty::Base(b) if self.c.interner.name(b) == "utf8" => self.heap.is_utf8(x),
             _ if t == self.c.bool_ => x.is_boolean(),
             _ if t == self.c.char_ => x.is_char(),
-            _ if t == self.c.unit => self.symbol_named(x, "#u"),
+            _ if t == self.c.unit => x.is_unit(),
             _ if t == self.c.symbol => self.heap.is_a(x, ObjType::Symbol),
             _ => false,
         }
-    }
-
-    fn symbol_named(&self, x: Value, name: &str) -> bool {
-        self.heap.is_a(x, ObjType::Symbol) && self.heap.symbol_name(x) == name
     }
 
     /// A literal's type, where one is plain from the value.
@@ -957,7 +953,7 @@ impl Verifier<'_> {
             Some(self.c.arena.ty(Ty::Nil))
         } else if x.is_char() {
             Some(self.c.char_)
-        } else if self.symbol_named(x, "#u") {
+        } else if x.is_unit() {
             Some(self.c.unit)
         } else if self.heap.is_a(x, ObjType::Symbol) {
             Some(self.c.symbol)
@@ -1690,8 +1686,7 @@ impl Verifier<'_> {
         let prim = |p: &'static str, n: i64| {
             move |ins: &Ins| ins.name == Some("prim") && ins.ops[1].as_fixnum() == n && fixpt_runtime::PRIMITIVES.get(ins.ops[0].as_fixnum() as usize).is_some_and(|d| d.name == p)
         };
-        let heap = self.heap;
-        let unit = move |ins: &Ins| ins.name == Some("lit") && heap.is_a(ins.ops[0], ObjType::Symbol) && heap.symbol_name(ins.ops[0]) == "#u";
+        let unit = move |ins: &Ins| ins.name == Some("lit") && ins.ops[0].is_unit();
         type Is<'a> = Box<dyn Fn(&Ins) -> bool + 'a>;
         // Each idiom's cells, and how many values the operation takes off
         // the stack beyond its arguments (`make-array`'s 0, pushed first).

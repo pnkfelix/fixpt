@@ -486,8 +486,9 @@ impl<'a> Compiler<'a> {
     fn field(&self, code: &mut Vec<Item>, k: i64) {
         self.op1(code, "field", Value::fixnum(k));
     }
+    /// FX-26's unit: the heap's own value, no symbol's.
     fn unit(&mut self) -> Value {
-        self.heap.intern("#u")
+        Value::UNIT
     }
     fn prim(&self, code: &mut Vec<Item>, name: &str, n: usize) -> R<()> {
         let p = fixpt_engine::cellular::runtime_primitive(name).ok_or_else(|| format!("no runtime primitive {name}"))?;

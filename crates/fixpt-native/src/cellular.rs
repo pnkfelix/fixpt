@@ -2166,7 +2166,7 @@ pub(crate) fn task_failed(rt: &mut fixpt_runtime::Runtime, st: &mut State) -> bo
         return false;
     };
     (st.status, st.aux, st.start) = (0, 0, 0);
-    let unit = rt.heap.intern_static("#u");
+    let unit = fixpt_heap::Value::UNIT;
     match crate::control::abort_on(st, &mut rt.heap, tag, unit) {
         Ok(()) => true,
         Err(t) => {

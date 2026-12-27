@@ -444,6 +444,7 @@
       ((624) #t)  ; %fx26-bytevector-int-ref-at
       ((625) #t)  ; %fx26-bytevector-int-set-at!
       ((626) #t)  ; %fx26-bytes-int-ref-at
+      ((665) #t)  ; %fx26-unit?
       (else #f))))
 
 ;; The `i`th kind shape test `name` takes a bloblet of (`shape_test`), or -1.

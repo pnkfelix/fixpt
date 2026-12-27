@@ -813,12 +813,7 @@ impl Checker {
     /// `define-generative`s left as they are, a module's own. Its macros,
     /// `define-syntax`es (hidden or not), are no items: what
     /// `import-with-syntax` brings (`import_file_macros`); a use of one
-    /// left, before its definition, is refused.
-    pub(crate) fn read_module_file(&mut self, file: FileId, text: &str) -> R<Vec<Syn>> {
-        self.read_module_file_at(file, text, None)
-    }
-
-    /// [`read_module_file`](Self::read_module_file) of a text the front end
+    /// left, before its definition, is refused. Of a text the front end
     /// wrote (a `.fasl`'s, `TODO.md` §366): read as its own, made a module's
     /// forms as any; what it loads read where it is parsed, as a program's.
     pub(crate) fn read_module_file_own(&mut self, file: FileId, text: &str) -> R<Vec<Syn>> {

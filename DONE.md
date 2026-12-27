@@ -5133,3 +5133,12 @@ Tested, not reproduced: the prelude's trusted types for a forged module
 name (`check-processes.fx`); `x:2` against a second `(define x …)`
 (`lower.rs:713`, outside the REPL); an `%include` not first in a module
 (`modules.rs:148`), its runtime layout.
+
+## 2026-12-27: unit a value of its own at run time (§371, its first half)
+
+Unit is the heap's own value everywhere at run time, written or made by a
+primitive (the user's "Yes", 2026-12-27): `(symbol? #u)` was `#t` on every
+machine, the literal compiled to the symbol `#u`. And a shape of its own,
+`unit?`, `typecase`'s `unit`, in both checkers (unit had the symbol's,
+which `symbol?`'s narrowing relied on). `run/unit-not-symbol.fx`;
+`unions.fx` tells unit by `unit?`. CLAUDE_CHOICES.md 321.

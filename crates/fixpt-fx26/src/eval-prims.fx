@@ -205,8 +205,7 @@
       (prim! 'assume
              (lambda (xs) (if (as-bool (ev-arg xs 0)) the-unit (efail "assumption not met")))))))
 
-(define ev-symbol? (->* (val) bool)
-  (lambda (v) (typecase v (symbol s #t) (sum o (tagcase o (o-unit () #t) (else y #f))) (else #f))))
+(define ev-symbol? (->* (val) bool) (lambda (v) (typecase v (symbol s #t) (else #f))))
 
 (define ev-procedure? (->* (val) bool)
   (lambda (v)
@@ -367,6 +366,8 @@
         (prim! 'string->utf8 (lambda (xs) (string->utf8 (as-str (ev-arg xs 0)))))
         (prim! 'utf8->string (lambda (xs) (utf8->string (u xs 0))))
         (prim! 'utf8? (lambda (xs) (utf8? (ev-arg xs 0))))
+        (prim! 'unit? (lambda (xs) (typecase (ev-arg xs 0)
+                                      (sum o (tagcase o (o-unit () #t) (else y #f))) (else #f))))
         (prim! 'utf8-length (lambda (xs) (utf8-length (u xs 0))))
         (prim! 'utf8-byte-length (lambda (xs) (utf8-byte-length (u xs 0))))
         (prim! 'utf8-ref (lambda (xs) (utf8-ref (u xs 0) (n xs 1))))
@@ -667,8 +668,7 @@
       (prim! 'array-ref (lambda (xs) (array-ref (as-array (ev-arg xs 0)) (as-int (ev-arg xs 1)))))
       (prim! 'array-set! (lambda (xs) (ev-array-set! xs)))
       (prim! 'array-length (lambda (xs) (array-length (as-array (ev-arg xs 0)))))
-      ;; Allocating in a region it is given: the region erased, its place
-      ;; the first argument.
+      ;; Allocating in a region it is given: the region erased, its place the first argument.
       (prim! 'rcons (lambda (xs) (cons (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'rnew (lambda (xs) (the vcell (new (ev-arg xs 1)))))
       (prim! 'rmake-array (lambda (xs) (ev-make-array (ev-arg xs 1) (ev-arg xs 2))))

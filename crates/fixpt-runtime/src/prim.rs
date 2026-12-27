@@ -705,6 +705,8 @@ pub fn never_collects(name: &str) -> bool {
         || name == "%fx26-keyword->symbol"
         // UTF-8 text looked at, never made (`TODO.md` §306): its predicate,
         // its lengths, a character and the offset after it, two compared.
+        // Unit's shape (`TODO.md` §371): its tag looked at.
+        || name == "%fx26-unit?"
         || matches!(name, "%fx26-utf8?" | "%fx26-utf8-length" | "%fx26-utf8-byte-length" | "%fx26-utf8-ref" | "%fx26-utf8-next" | "%fx26-utf8=?")
         // Two data compared (`TODO.md` §321): read, no heap allocated.
         || name == "%fx26-equal?"
@@ -1853,7 +1855,7 @@ prims! {
     // cellular machines' trampoline's (`sched::preempt_done`).
     "%fx26-preempt-done", 0, Some(0), simple!(|rt, _a| {
         crate::sched::preempt_done(rt);
-        Ok(rt.heap.intern_static("#u"))
+        Ok(Value::UNIT)
     });
     "%fx26-sleep-until", 1, Some(1), simple!(|rt, a| {
         let t = fixed_in(rt, a[0], Width::I64)?;
@@ -2557,7 +2559,7 @@ prims! {
     "%fx26-fixnum?", 1, Some(1), simple!(|_rt, a| Ok(Value::boolean(a[0].is_fixnum())));
     // FX-26's `nat?`: an integer no less than 0.
     "%fx26-nat?", 1, Some(1), simple!(|_rt, a| Ok(Value::boolean(a[0].is_fixnum() && a[0].as_fixnum() >= 0)));
-    "%fx26-unit-cell", 0, Some(0), simple!(|rt, _a| Ok(rt.heap.intern("#u")));
+    "%fx26-unit-cell", 0, Some(0), simple!(|_rt, _a| Ok(Value::UNIT));
     // FX-26's shape predicates beyond Scheme's (`fixpt-fx26`, `check::SHAPES`):
     // a procedure of any machine's, and a plain bloblet, as an array is.
     "%fx26-procedure?", 1, Some(1), simple!(|rt, a| Ok(Value::boolean(fx26_procedure(rt, a[0]))));
@@ -2575,7 +2577,7 @@ prims! {
     "%fx26-closure-cell", 0, Some(0), simple!(|rt, _a| Ok(rt.heap.closure_over_nothing()));
     "%fx26-close-over-word!", 2, Some(2), simple!(|rt, a| {
         rt.heap.set_bloblet_slot(a[0], fixpt_heap::layout::cellular::CLOSURE_WORD, a[1]);
-        Ok(rt.heap.intern("#u"))
+        Ok(Value::UNIT)
     });
     // A procedure converted to a convention (`docs/research/native-conventions.md`):
     // `a[1]` is its arity times `convert::ARITY`, plus what it is converted
@@ -3271,8 +3273,8 @@ prims! {
     // §4): `#u` where their argument is true, and otherwise a failure each
     // its own, so that a harness's runner can tell an assertion that does
     // not hold from an input that a harness does not take.
-    "%fx26-assert", 1, Some(1), simple!(|rt, a| if a[0].is_false() { rt.fail("assertion failed", &[]) } else { Ok(rt.heap.intern_static("#u")) });
-    "%fx26-assume", 1, Some(1), simple!(|rt, a| if a[0].is_false() { rt.fail("assumption not met", &[]) } else { Ok(rt.heap.intern_static("#u")) });
+    "%fx26-assert", 1, Some(1), simple!(|rt, a| if a[0].is_false() { rt.fail("assertion failed", &[]) } else { Ok(Value::UNIT) });
+    "%fx26-assume", 1, Some(1), simple!(|rt, a| if a[0].is_false() { rt.fail("assumption not met", &[]) } else { Ok(Value::UNIT) });
     // Syscalls (`docs/research/syscalls.md`): a required one's check as its
     // declaration runs; whether one is there; a call of one. Each given its
     // label for messages, its host name and its type in canonical form.
@@ -4080,13 +4082,13 @@ prims! {
         if let Some(n) = rt.world.sockets.number(&rt.heap, a[0], false) {
             rt.world.sockets.close(n);
         }
-        Ok(rt.heap.intern_static("#u"))
+        Ok(Value::UNIT)
     });
     "%fx26-listener-close", 1, Some(1), simple!(|rt, a| {
         if let Some(n) = rt.world.sockets.number(&rt.heap, a[0], true) {
             rt.world.sockets.close(n);
         }
-        Ok(rt.heap.intern_static("#u"))
+        Ok(Value::UNIT)
     });
     "%fx26-sockets-reclaim!", 0, Some(0), simple!(|rt, _a| {
         let n = rt.world.sockets.reclaim(&mut rt.heap);
@@ -4236,6 +4238,9 @@ prims! {
         if !rt.heap.is_a(a[0], ObjType::Symbol) { return rt.type_error("a symbol", a[0]); }
         Ok(rt.heap.symbol_to_string(a[0]))
     });
+    // FX-26's `unit?`: unit's own shape (`TODO.md` §371), the heap's value,
+    // no symbol's.
+    "%fx26-unit?", 1, Some(1), simple!(|_rt, a| Ok(Value::boolean(a[0].is_unit())));
 }
 
 /// `v` printed as description `d` says, on the standard output: unit, or
@@ -4327,7 +4332,7 @@ fn socket_read_result(rt: &mut Runtime, r: crate::sockets::Read) -> Value {
             fx26_sum(rt, "data", bv)
         }
         crate::sockets::Read::End => {
-            let u = rt.heap.intern_static("#u");
+            let u = Value::UNIT;
             fx26_sum(rt, "eof", u)
         }
         crate::sockets::Read::Failed(e) => fx26_io_result(rt, Err(e)),

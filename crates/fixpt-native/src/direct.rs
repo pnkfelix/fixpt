@@ -6272,7 +6272,7 @@ extern "C" fn callout(st: *mut DState, which: u64) -> u64 {
             let tag = fixpt_runtime::sched::task_failed(rt, &message, |rt, tag| has_prompt(&rt.heap, st_ref, tag));
             match tag {
                 Some(tag) => {
-                    let unit = rt.heap.intern_static("#u");
+                    let unit = fixpt_heap::Value::UNIT;
                     if abort_to(rt, st, tag, unit) {
                         (st.trap, st.aux) = (0, 1);
                     }

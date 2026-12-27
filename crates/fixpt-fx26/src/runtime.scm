@@ -10,8 +10,8 @@
 ;;; with an `fx:` prefix, so the two can never meet.
 
 ;;; ---- unit ----
-;;; Written `#u`, as FX-87 writes it; the symbol `|#u|` prints that way.
-(define %fx26-unit (string->symbol "#u"))
+;;; Written `#u`: the heap's own value, no symbol's (`TODO.md` §371).
+(define %fx26-unit (%fx26-unit-cell))
 
 ;;; ---- references ----
 (define (%fx26-new v) (%make-box v))
