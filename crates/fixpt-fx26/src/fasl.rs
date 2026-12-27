@@ -5,7 +5,7 @@
 //! `TODO.md` §68). A `.fasl` beside the file keeps what a load needs of it:
 //! the type the load is checked at, the files it loads itself, and the
 //! value, a heap graph of its procedures and data. A load whose `.fasl` is
-//! fresh is checked as `(the T %fasl-value)` after the loads of the files
+//! fresh is checked as `(the T §fasl-value)` after the loads of the files
 //! the file loads, and its hidden global is
 //! given the value read, linked to the session it is loaded into: each
 //! global cell its code names found by name, as Larceny's `#^G` is
@@ -909,7 +909,7 @@ impl crate::check::Checker {
     /// digest `source`) read from the `.fasl` beside it, if there is one and
     /// it is fresh: the files it loads loaded first, as it loaded them, and
     /// its load the expression `(begin (load-module "dep") … (the T
-    /// %fasl-value))`, `T` the type the
+    /// §fasl-value))`, `T` the type the
     /// `.fasl` says, read and parsed as the file's module would be. None if
     /// there is none; a note why not if it is stale (`fasl_notes`), as
     /// Larceny's `require` warns ("loading source in favor of stale fasl
@@ -1015,8 +1015,8 @@ impl crate::check::Checker {
         // Its members kept to be inlined, a module bound beside its value
         // (`fasl_inline.rs`): checked as the rest, never made.
         let ty = match (header.made.is_empty(), header.inlines.is_empty()) {
-            (true, true) => format!("(the {resolved} %fasl-value)"),
-            (true, false) => format!("(the {resolved} (let ((%fasl-inlines (module {}))) %fasl-value))", header.inlines.join(" ")),
+            (true, true) => format!("(the {resolved} §fasl-value)"),
+            (true, false) => format!("(the {resolved} (let ((§fasl-inlines (module {}))) §fasl-value))", header.inlines.join(" ")),
             (false, _) => resolved,
         };
         let loads: String = header
@@ -1036,8 +1036,9 @@ impl crate::check::Checker {
         let (depth, standard) = (self.dscope.len(), self.standard_dscope);
         let outer = self.hidden.replace(((0, 0), (standard, depth)));
         let outer_dir = std::mem::replace(&mut self.base_dir, dir);
-        // The text the front end wrote: its own (`heap_syn::own_texts`).
-        let e = crate::heap_syn::own_texts(|| self.syn(|c| c.read_module_file(file, &text).and_then(|forms| c.parse_exp_syn(&forms[0]))));
+        // The text the front end wrote: its own (`read_module_file_own`); the
+        // files it loads, a program's, read as it is parsed.
+        let e = self.syn(|c| c.read_module_file_own(file, &text).and_then(|forms| c.parse_exp_syn(&forms[0])));
         self.base_dir = outer_dir;
         self.dscope.truncate(depth);
         self.hidden = outer;
@@ -1141,7 +1142,7 @@ impl crate::check::Checker {
     /// For a maker's file (`maker`, its one expression: `(plambda (b …)
     /// (lambda ((m T) …) body))`, or the `lambda` alone), the expression
     /// its load `name` is checked as in its `.fasl`: `(module (define input
-    /// (plambda (b …) (lambda ((m T) …) ((the (subr E () R) %fasl-effects))))))`,
+    /// (plambda (b …) (lambda ((m T) …) ((the (subr E () R) §fasl-effects))))))`,
     /// its parameters as the source wrote them, so that their types are
     /// made from the files they name as they would be from the source (and
     /// shared, not written out, which for a file of many such parameters is
@@ -1211,7 +1212,7 @@ impl crate::check::Checker {
         self.print_tys.borrow_mut().clear();
         *self.print_params.borrow_mut() = None;
         *self.print_for_fasl.borrow_mut() = None;
-        let lambda = format!("(lambda {params} ((the {shown} %fasl-effects)))");
+        let lambda = format!("(lambda {params} ((the {shown} §fasl-effects)))");
         let made = match binders {
             Some(bs) => format!("(plambda {bs} {lambda})"),
             None => lambda,
@@ -1219,7 +1220,7 @@ impl crate::check::Checker {
         // Each closed type written out more than once named once, by a
         // hidden abbreviation of the module read, so that it is one node
         // where it is read, as it was where it was made (the user's).
-        let mut text = match factored(&made, "%fasl:", 40) {
+        let mut text = match factored(&made, "§fasl:", 40) {
             Some((defs, made)) => format!("(module (hide {}) (define input {made}))", defs.join(" ")),
             None => format!("(module (define input {made}))"),
         };
@@ -1412,7 +1413,7 @@ impl crate::check::Checker {
     /// Type `text` read here, if it reads.
     pub fn fasl_parse_type(&mut self, text: &str) -> Option<crate::ast::TyId> {
         self.syn(|c| {
-            let forms = c.read_module_file(fixpt_read::FileId(0), text).ok()?;
+            let forms = c.read_module_file_own(fixpt_read::FileId(0), text).ok()?;
             let depth = c.dscope.len();
             let t = c.parse_type_syn(forms.first()?);
             c.dscope.truncate(depth);
@@ -1422,7 +1423,7 @@ impl crate::check::Checker {
 }
 
 /// The `lambda` a `define-rec`'s declaration of a procedure of type `ty`
-/// (printed) has it by: `(lambda (x …) %fasl-value)`, its body given its
+/// (printed) has it by: `(lambda (x …) §fasl-value)`, its body given its
 /// type by the declaration's, its parameters named as `ty` names them where
 /// a type after selects from one (`(%p.1 : T)`), under a `plambda` of each
 /// `poly`'s binders. None if `ty` is no procedure's of a result alone (a
@@ -1442,23 +1443,23 @@ pub fn fasl_lambda_at(ty: crate::heap_syn::Syn, interner: &fixpt_read::Interner)
                     _ => format!("%a{}", i + 1),
                 })
                 .collect();
-            Some(format!("(lambda ({}) %fasl-value)", names.join(" ")))
+            Some(format!("(lambda ({}) §fasl-value)", names.join(" ")))
         }
         _ => None,
     }
 }
 
 /// The expression a declaration of a value of type `ty` (printed) is made
-/// to have it: `%fasl-value`, of the type the declaration says, under a
+/// to have it: `§fasl-value`, of the type the declaration says, under a
 /// `plambda` of each `poly`'s binders (a `poly`'s binder is no `poly`).
-/// Not `(the T %fasl-value)`, which would have both checkers read and
+/// Not `(the T §fasl-value)`, which would have both checkers read and
 /// resolve `T` again.
 pub fn fasl_value_at(ty: crate::heap_syn::Syn, interner: &fixpt_read::Interner) -> String {
     match ty.list().as_deref() {
         Some(&[head, binders, body]) if head.sym().is_some_and(|h| interner.name(h) == "poly") => {
             format!("(plambda {} {})", binders.written(interner), fasl_value_at(body, interner))
         }
-        _ => "%fasl-value".to_string(),
+        _ => "§fasl-value".to_string(),
     }
 }
 
@@ -1746,7 +1747,7 @@ fn place_of(head: Option<&str>, i: usize) -> Place {
 
 /// A subterm with each name it uses that is bound outside it (`open`, and
 /// not bound in it), and each `select` of such a module, made a parameter,
-/// `%fasl-pN`, numbered as first met: the body of the family it is an
+/// `§fasl-pN`, numbered as first met: the body of the family it is an
 /// application of (`factored`), each parameter's kind by its place. None if
 /// such a name stands where its kind is not known.
 struct Skeleton<'a> {
@@ -1767,7 +1768,7 @@ impl Skeleton<'_> {
                 self.leaves.len() - 1
             }
         };
-        Some(Tree::Atom(format!("%fasl-p{}", i + 1)))
+        Some(Tree::Atom(format!("§fasl-p{}", i + 1)))
     }
 
     fn is_open(&self, a: &str, inner: &[String]) -> bool {
@@ -1855,7 +1856,7 @@ impl Skeleton<'_> {
 /// once: the definitions, smallest first, each naming those before it;
 /// and the text naming them. A name bound outside the subterm (a maker's
 /// parameter's `select`, a module's description, a `poly`'s variable) is
-/// a parameter of it, a family, `(dlambda ((%fasl-p1 type) …) T)`, applied
+/// a parameter of it, a family, `(dlambda ((§fasl-p1 type) …) T)`, applied
 /// to it where it stands (the user's), so that the subterms that differ in
 /// those alone are one. So a type written out many times is read once, one
 /// node where it is read, as it was where it was made.
@@ -1910,14 +1911,14 @@ pub fn factored(text: &str, prefix: &str, least: usize) -> Option<(Vec<String>, 
         .map(|(key, body)| {
             let n = &names[key];
             let mut inner = open.clone();
-            inner.extend((1..=key.1.len()).map(|i| format!("%fasl-p{i}")));
+            inner.extend((1..=key.1.len()).map(|i| format!("§fasl-p{i}")));
             let body = named(body, &inner, &names, true).text();
             let effect = body.starts_with("(maxeff");
             let def = match (key.1.is_empty(), effect) {
                 (true, true) => format!("(define-effect {n} {body})"),
                 (true, false) => format!("(define-type {n} {body})"),
                 (false, _) => {
-                    let ps: Vec<String> = key.1.iter().enumerate().map(|(i, k)| format!("(%fasl-p{} {})", i + 1, k.kind().expect("a kind"))).collect();
+                    let ps: Vec<String> = key.1.iter().enumerate().map(|(i, k)| format!("(§fasl-p{} {})", i + 1, k.kind().expect("a kind"))).collect();
                     format!("(define-type {n} (dlambda ({}) {body}))", ps.join(" "))
                 }
             };
@@ -1972,10 +1973,10 @@ mod tests {
     #[test]
     fn open_subterms_are_families_applied() {
         let text = include_str!("fasl-open-subterms.txt").trim();
-        let (defs, made) = factored(text, "%fasl:", 20).expect("factored");
+        let (defs, made) = factored(text, "§fasl:", 20).expect("factored");
         let all = defs.join("\n");
-        assert!(all.contains("(dlambda ((%fasl-p1 type)) (listof %fasl-p1 acyclic))"), "{all}");
-        assert!(all.contains("(ref (%fasl:1 %fasl-p1) @ed)"), "{all}");
+        assert!(all.contains("(dlambda ((§fasl-p1 type)) (listof §fasl-p1 acyclic))"), "{all}");
+        assert!(all.contains("(ref (§fasl:1 §fasl-p1) @ed)"), "{all}");
         assert!(all.contains("(define-effect"), "{all}");
         assert!(made.contains("(select m-a t)") && made.contains("(select m-b t)"), "{made}");
         assert!(!made.contains("(ref (listof"), "{made}");
@@ -1987,7 +1988,7 @@ mod tests {
     fn a_subterm_binding_its_own_names_is_closed() {
         let text = "(productof (a (poly ((v type)) (subr pure (v (listof v acyclic)) v))) \
                                (b (poly ((v type)) (subr pure (v (listof v acyclic)) v))))";
-        let (defs, _) = factored(text, "%fasl:", 20).expect("factored");
-        assert!(defs.iter().any(|d| d.starts_with("(define-type %fasl:") && d.contains("(poly ((v type))") && !d.contains("dlambda")), "{defs:?}");
+        let (defs, _) = factored(text, "§fasl:", 20).expect("factored");
+        assert!(defs.iter().any(|d| d.starts_with("(define-type §fasl:") && d.contains("(poly ((v type))") && !d.contains("dlambda")), "{defs:?}");
     }
 }

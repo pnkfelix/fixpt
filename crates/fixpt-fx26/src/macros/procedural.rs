@@ -198,7 +198,7 @@ pub(crate) fn apply_copied(style: Style, code: &str, forms: &[crate::phase1::For
 }
 
 /// What the expander written in FX-26 asks, through the runtime (only
-/// where no namespace answers it: the evaluator's, `%macros:call-procedural`
+/// where no namespace answers it: the evaluator's, `§macros:call-procedural`
 /// answering `apart` there): `%define STYLE N\n`, N phase-1 forms each as
 /// `LENGTH\n` and its text, and then a transformer's text, to `define`; or
 /// `%apply STYLE MADE LENGTH N\n`, the N forms so, and then the

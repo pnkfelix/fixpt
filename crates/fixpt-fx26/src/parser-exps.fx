@@ -238,7 +238,7 @@
         ((vlambda)
          (begin (at-least items 3 vlambda-usage a b)
                 (let ((param (parse-vparam (nth items 1) a b)))
-                  (e-app (e-var '%vlambda a b 0 0)
+                  (e-app (e-var '§vlambda a b 0 0)
                          (cons (e-lambda (cons param nil) (parse-body (drop items 2) a b) a b 0 0)
                                nil) a b 0 0))))
         ;; Code a running program gives (`docs/research/eval.md`): `(stage m

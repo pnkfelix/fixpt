@@ -519,7 +519,7 @@
           (e-var (f fa fb fafbk fafbkr) (c-alias-inline! n f (c-members-of (get c-modules) m)))
           (else y #u)))
       (else y #u))))
-;; The module a `.fasl`'s load `x` binds as `%fasl-inlines`, its members
+;; The module a `.fasl`'s load `x` binds as `§fasl-inlines`, its members
 ;; kept to be inlined (`fasl_inline.rs`), in a list; none if it binds none.
 (define c-fasl-inlines (->* (exp) (listof exp acyclic))
   (lambda (x)
@@ -530,7 +530,7 @@
               (else (c-fasl-inlines (the exp (e-begin (cdr es) a b abk abkr))))))
       (e-the (d body a b abk abkr) (c-fasl-inlines body))
       (e-let (bs body a b abk abkr)
-        (if (and (not (null? bs)) (symbol=? (extract (car bs) 1) '%fasl-inlines))
+        (if (and (not (null? bs)) (symbol=? (extract (car bs) 1) '§fasl-inlines))
             (the (listof exp acyclic) (cons (extract (car bs) 2) nil))
             nil))
       (else y nil))))

@@ -12549,18 +12549,31 @@ so no program makes one; the front end's internal names moved to it,
 the template checker's and a wrapping's last, 2026-12-26). Left, read
 beside them (2026-12-26):
 
-- The standard environment's `%` bindings, which a program may name: the
-  front end's alone are to be the front end's own, `§`, with the texts
-  that name them. Seen: `%fasl-value`, `(poly ((t type)) t)`, which both
-  checkers accept as a value of any type, `(the int %fasl-value)` (each
-  machine refuses it at run: "not yet compiled as a value", "unbound
-  variable"); the `.fasl` loader's texts name it, and `%fasl-effects`,
-  `%fasl-inlines`. Not read: `%stage`, `%stage-wrap`, `%reify-*`,
-  `%session-*`, `%macros:*`, `%processes:*`, `%vlambda`, `%place-of`,
-  `%keys-plan`, `%written` and the rest (`standard.rs`): which a macro's
-  expansion alone is meant to name, and whether one named directly
-  breaks a check. A design question first: the list of what is a
-  program's.
+- The standard environment's 76 `%` bindings, sorted (2026-12-26; the
+  user's "Yes", the user having guessed them all the front end's, or
+  macros' helpers from before macros were kept hygienically in modules):
+  - A, closed to programs already, a built-in module's alone
+    (`check.rs`'s `built_in_only`, `k-built-in-only?`): `%sched`,
+    `%processes:*` (24), `%prelude:*` (2, CLAUDE_CHOICES.md 309),
+    `%syscall-require`, `%syscall-declare`, `%syscall0`…`6`. Left.
+  - B, a program's, each call checked by a rule (`second_class`, named
+    only as an operator): `%stage`, `%eqv?`, `%data->bytes`,
+    `%bytes->data`, `%mapping->file`, `%mmap-mapping-file`,
+    `%mmap-mapping-store`, `%mapping-store-add!`, `%mapping-store-merge!`,
+    `%mapping-store-commit!` (`datum/data-forged.fx`,
+    `datum/eqv-forged.fx`). Left.
+  - C, each call checked by a rule (`infer.rs`) but not second class, so
+    they may be named apart from a call: `%session-check`,
+    `%reify-effect`, `%reify-region`, `%reify-type`. Both checkers take
+    `(let ((f (proj (proj %reify-type t) int))) …)` in a `plambda`, as
+    they take the call; whether the evidence a call notes is missed so
+    is not run. To be second class, or `§`.
+  - D, the front end's alone, open to programs: done (`DONE.md`,
+    2026-12-27), `§`, and the prelude's five a built-in module's alone.
+  - And `%syscall-available?`, `%syscall-declared?` (left out of A, as
+    they only ask; `syscall-available?` expands to them) and
+    `%mapping-store-publish!` (the evaluator's, and
+    `mapping-store-commit.fx` calls it): not decided.
 - The `%` half of the filters `starts_with(['%', INTERNAL])`, each made
   while the front end's names began with `%`: `check.rs` (a module's
   values), `macros.rs` (four), `modules.rs` (two), `query.rs`,
@@ -12600,6 +12613,23 @@ checked: give it a type where it is bound, `(the (moduleof …) e)` or a
 parameter's". The same at 98c6cde3, before §366's wrapping change. The
 machines disagree; a program (not a session) of the same forms, `fixpt
 check`ed, both checkers agree on.
+
+## 371. Booleans and unit told by datum, not by name (Kayak's request, `docs/requests/fixpt-bar-hash-names.md` in kayak, branch `work/c929`; passed on by the user, 2026-12-27)
+
+`#t` and `#f` read as booleans, but a symbol named `#t`, `#f` or `#u`
+(`|#t|`, which a program may write) is taken for the literal after the
+reader: in `parse.rs` (an expression, a `case` datum, `quoted_in`), the
+list constant (`%datum`), the writer (`(write '(|#t|))` writes `(#t)`),
+and `(define |#t| int 5) (+ |#t| 1)` is refused as a bool. `#u` reads as
+the symbol `#u` (`read_unit`, the FX-87 and FX-91 profiles' heritage), so
+`'|#u|` and `'#u` are one datum. Asked: `#u` a datum of its own in FX-26's
+profile, literals told by datum alone in both front ends and the
+evaluator, and the writer barring such a symbol wherever it is.
+
+Before: the runtime's unit is the symbol `#u` in much of it (`prim.rs`,
+`sched.rs`, `data.rs`, `cellular.rs`; `Value::UNIT`, an immediate, exists
+beside it), so a datum holding the unit needs a value apart from the
+symbol, on every machine: a representation question first.
 
 ## 368. A type name read late, at each use (kayak's request, `docs/requests/fixpt-toplevel-type-late.md` in kayak, branch `work/c929`, `be76769ac1`, a draft; the user's idea, passed on 2026-12-24)
 

@@ -85,7 +85,7 @@
       (char c (sum text (cons (string-append "#\\x" (ev-hex (char->integer c))) acc)))
       ;; As the runtime writes it, barred where it must be: a program's name
       ;; held behind `¤` (`TODO.md` §366) read back the same.
-      (symbol s (sum text (cons (%written s) acc)))
+      (symbol s (sum text (cons (§written s) acc)))
       (keyword k (sum text (cons (string-append "#:" (symbol->string (keyword->symbol k))) acc)))
       (nil z (sum text (cons "()" acc)))
       (f64 x (sum text (cons (f64->string x) acc)))
@@ -480,7 +480,7 @@
       (ev-staged args e
                  (lambda ((m val) (text string) (ns string)
                           (gr (listof (bytevectorof @v) acyclic)) (rp wcell))
-                   (tagcase ((proj %stage-wrap @v @t) text ns rp gr)
+                   (tagcase ((proj §stage-wrap @v @t) text ns rp gr)
                      (failed f (ev-stage-failure f))
                      (wrapped w (ev-stage-run w m)))))))
   ;; A `reify-…`'s call, of the evidence it is given: what the checker
@@ -496,7 +496,7 @@
             ;; (`docs/research/heap-types.md`, step 6): its binary form,
             ;; empty if none.
             (let* ((n (car noted)) (given (eval x e)))
-              (the val (o-bytes (%reify-rep (extract n 1) (extract n 3) (extract n 2)
+              (the val (o-bytes (§reify-rep (extract n 1) (extract n 3) (extract n 2)
                                             (ev-given-reps given)))))))))
   ;; Evidence given, a product of pieces of it, as their reps: each its
   ;; rep's binary form, empty if it has none.
@@ -537,14 +537,14 @@
                     (k m (ev-joined rev "") (extract n 2) (ev-given-reps given)
                        (extract n 3))))))))))
   ;; `session-check`'s call: checked by the session's checker
-  ;; (`%session-eval-check`); an expression's forms run in the session,
+  ;; (`§session-eval-check`); an expression's forms run in the session,
   ;; the last's value its procedure; a definition, pending.
   (ev-session-check (->* ((listof exp acyclic) env) val)
     (lambda (args e)
       (ev-staged args e
                  (lambda ((s val) (text string) (ns string)
                           (gr (listof (bytevectorof @v) acyclic)) (rp wcell))
-                   (tagcase (%session-eval-check (ev-host s) text ns rp gr)
+                   (tagcase (§session-eval-check (ev-host s) text ns rp gr)
                      (run n (ev-session-ran s n (lambda ((go ev-go))
                                                   (ev-sum2 'ok 'expression (go)))))
                      (ok d (tagcase d
@@ -865,17 +865,17 @@
    (begin
     ;; Where a staged `load-module`'s path is from.
     (prim! 'stage-directory!
-           (lambda (xs) (begin (%stage-eval-directory! (as-str (car xs))) the-unit)))
+           (lambda (xs) (begin (§stage-eval-directory! (as-str (car xs))) the-unit)))
     ;; Where a session's loads' paths are from.
     (prim! 'session-directory!
            (lambda (xs)
-             (begin (%session-eval-directory! (ev-host (car xs)) (as-str (car (cdr xs))))
+             (begin (§session-eval-directory! (ev-host (car xs)) (as-str (car (cdr xs))))
                     the-unit)))
     ;; A session of module `m`.
     (prim! 'make-session
            (lambda (xs)
              (let* ((m (car xs))
-                    (s (the val (o-host (%session-eval-make m)))))
+                    (s (the val (o-host (§session-eval-make m)))))
                (begin (set ev-sessions
                            (cons (cons s
                                        (the vglobals (new (list (cons 'stage-module (cell m))))))
@@ -883,7 +883,7 @@
                       s))))
     (prim! 'session-redefines
            (lambda (xs)
-             (tagcase (%session-eval-redefines (ev-host (car xs)) (ev-host (car (cdr xs))))
+             (tagcase (§session-eval-redefines (ev-host (car xs)) (ev-host (car (cdr xs))))
                (fresh u (the val (o-sum 'fresh the-unit)))
                (redefines r
                  (the val
@@ -902,14 +902,14 @@
                     (tag (tagcase (as-other (car (cdr (cdr xs))) "a `session-decision`")
                            (o-sum (t v) (symbol->string t))
                            (else y ""))))
-               (tagcase (%session-eval-ready (ev-host s) (ev-host (car (cdr xs))) tag)
+               (tagcase (§session-eval-ready (ev-host s) (ev-host (car (cdr xs))) tag)
                  (run n (ev-session-ran s n (lambda ((go ev-go))
                                               (the val (o-sum 'go (the val (lambda ((ys vals))
                                                                              (go))))))))
                  (failed f (ev-stage-failure f))))))
     (prim! '%session-committed!
            (lambda (xs)
-             (tagcase (%session-eval-committed! (ev-host (car xs)) (ev-host (car (cdr xs))))
+             (tagcase (§session-eval-committed! (ev-host (car xs)) (ev-host (car (cdr xs))))
                (defined n (the val (o-sum 'defined (the val n))))
                (failed f (ev-stage-failure f))))))))
 

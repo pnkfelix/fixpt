@@ -2506,3 +2506,26 @@ Decided without asking:
     reason is gone. The other filters of `%` and `§` alike are left in
     §366, each to be read for a `%` name of the front end's that still
     reaches it.
+
+319. **The front end's standard bindings are `§`, the prelude's a built-in
+    module's alone** (`TODO.md` §366, group D; the user's "Yes", 2026-12-26,
+    to the sorted list). 19 bindings only the front end names are `§`
+    (`§vlambda`, `§place-of`, `§stage-wrap`, `§session-eval-*`,
+    `§macros:*`, `§reify-rep`, `§keys-plan`, `§written`, `§fasl-value`,
+    `§fasl-effects`, and the `.fasl` texts' `§fasl-inlines`, `§fasl:N`,
+    `§fasl-p`, `§fasl-type-k`). `%fasl-value`, `(poly ((t type)) t)`, was a
+    value of any type to a program's checkers. The five the prelude's
+    `session-commit!` and `mapping-update!` call (`%session-ready`,
+    `%session-committed!`, `%mapping-entry*`) stay `%` and join
+    `built_in_only`, as `%prelude:*` (309): the prelude is a built-in module,
+    which a program loads and which is read as the program's, so it names
+    no `§`. `stage/commit.fx` called `session-commit!`'s two halves apart
+    to show the initializer runs at `go`; now it shows it runs at the
+    commit, not the check, through `session-commit!`, the program's form.
+    Every reader of a `.fasl`'s texts reads them as the front end's own,
+    which they are: the load's type (`read_module_file_own`, the read
+    alone, what it loads parsed outside as a program's; before, its loads
+    were read inside `own_texts` too), a program's declarations, written,
+    read back and loaded (`read_own_in`), checked by the FX-26 checker
+    (`check_only_typed`, `check_only` under `told_own`), a printed type
+    read back (`fasl_parse_type`) and an inlined member's (`reads_back`).

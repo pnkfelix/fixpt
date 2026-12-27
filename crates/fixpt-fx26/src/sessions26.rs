@@ -180,7 +180,7 @@ fn front_end(rt: &mut Runtime, base: usize, evaluated: bool) -> Result<Result<Va
     rt.heap.set_bloblet_slot(cell, fixpt_heap::layout::cellular::GLOBAL_VALUE, m);
     // The module's type named, not written (`StepNamed`).
     let mt = crate::stage::MODULE_TYPE;
-    let seed = format!("(define stage-module (the {mt} %fasl-value))\n");
+    let seed = format!("(define stage-module (the {mt} §fasl-value))\n");
     if let Err(refused) = step(rt, base, &Wrapped::of(String::new(), &seed, "", &seed, 0), FIRST, "", false)? {
         return Ok(Err(refused));
     }

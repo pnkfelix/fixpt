@@ -2245,7 +2245,7 @@ impl Checker {
             "lambda" => self.parse_lambda_form(span, items),
             // A variadic procedure, FX-87's: `(vlambda xs body …)`, or with
             // the arguments' type, `(vlambda (xs T) body …)`, is
-            // `(%vlambda (lambda ((xs (listof T acyclic))) body …))`, the
+            // `(§vlambda (lambda ((xs (listof T acyclic))) body …))`, the
             // procedure of the list of its arguments made a `vsubr`.
             "vlambda" => self.parse_vlambda_form(span, items),
             // Code a running program gives (`docs/research/eval.md`):
@@ -2459,7 +2459,7 @@ impl Checker {
         };
         let mut lambda = vec![sym(self, "lambda"), Syn::lst(span, vec![param])];
         lambda.extend(body.iter().cloned());
-        let call = Syn::lst(span, vec![sym(self, "%vlambda"), Syn::lst(span, lambda)]);
+        let call = Syn::lst(span, vec![sym(self, "§vlambda"), Syn::lst(span, lambda)]);
         self.parse_exp_syn(&call)
     }
 
@@ -2542,7 +2542,7 @@ impl Checker {
 
     /// `(place-of @c)`, region constant `@c`'s place as a value (Kayak's,
     /// 2026-12-08; `docs/fx26.md`, "A region constant's place"):
-    /// `((proj %place-of @c))`. A constant never ends, so its place may go
+    /// `((proj §place-of @c))`. A constant never ends, so its place may go
     /// anywhere; what is allocated at it is the heap's. Only a constant: a
     /// place variable is its place's value already.
     fn parse_place_of(&mut self, span: fixpt_read::Span, r: &Syn) -> R<ExpId> {
@@ -2551,7 +2551,7 @@ impl Checker {
             return Err(FxError::at(r.span(), why));
         }
         let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
-        let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "%place-of"), r.clone()]);
+        let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "§place-of"), r.clone()]);
         self.parse_exp_syn(&Syn::lst(span, vec![proj]))
     }
 

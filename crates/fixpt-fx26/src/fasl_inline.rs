@@ -3,7 +3,7 @@
 //! source, so the compilers would see no body to inline. Each member kept
 //! is a definition, `(define f T (lambda …))`, its type and lambda as
 //! checking left them, written as text; the load binds their module as
-//! `%fasl-inlines` (`fasl::Checker::fasl_load`), which both checkers check
+//! `§fasl-inlines` (`fasl::Checker::fasl_load`), which both checkers check
 //! and the compiler written in FX-26 keeps by the load's hidden global
 //! (`compile-note-loaded!`), as it keeps a module's members it compiled.
 //!
@@ -82,7 +82,7 @@ impl Checker {
         let text = format!("(module {def})");
         let (depth, standard) = (self.dscope.len(), self.standard_dscope);
         let outer = self.hidden.replace(((0, 0), (standard, depth)));
-        let e = self.syn(|c| c.read_module_file(FileId(0), &text).and_then(|forms| c.parse_exp_syn(&forms[0])));
+        let e = self.syn(|c| c.read_module_file_own(FileId(0), &text).and_then(|forms| c.parse_exp_syn(&forms[0])));
         self.dscope.truncate(depth);
         self.hidden = outer;
         let Ok(e) = e else { return false };

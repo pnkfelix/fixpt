@@ -296,7 +296,7 @@
           ((= free 2) nil)
           ;; An alias already: kept (but where `FIXPT_MACRO_TEST_REALIAS=1`, `macros.rs`'s).
           ((and (not (= free 3)) (not (string=? (alias-base (§symbol->string n)) ""))
-                (not (string=? (%macros:limit "TEST_REALIAS") "=1"))) nil)
+                (not (string=? (§macros:limit "TEST_REALIAS") "=1"))) nil)
           ;; A name in a macro the template defines (`s-rules`): its alias.
           ((= free 4) (list (act-alias)))
           ((= free 3)

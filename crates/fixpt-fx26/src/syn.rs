@@ -513,8 +513,14 @@ pub fn import_types(scheme: &mut Front, bytes: &[u8]) -> Result<Vec<i64>, String
 /// call (`check-text-typed`); a `.fasl`'s definitions,
 /// `docs/research/heap-types.md`, step 5. Read in `state` (the checker
 /// written in FX-26 folds its own switches, `check-text-typed`), which it
-/// leaves the state after if the checker keeps `text` ([`State`]).
+/// leaves the state after if the checker keeps `text` ([`State`]). The
+/// front end's own text, as a `.fasl` keeps it (`§fasl-value`, `TODO.md`
+/// §366), told so ([`told_own`]).
 pub fn check_only_typed(scheme: &mut Front, state: &mut State, file: FileId, text: &str, typed: &[(String, i64)]) -> R<Result<(), String>> {
+    crate::heap_syn::own_texts(|| told_own(scheme, |scheme| check_only_typed_own(scheme, state, file, text, typed)))
+}
+
+fn check_only_typed_own(scheme: &mut Front, state: &mut State, file: FileId, text: &str, typed: &[(String, i64)]) -> R<Result<(), String>> {
     let fail = |m: String| FxError::at(Span::new(file, 0, 0), m);
     scheme.scope(|s| {
         let whole = s.make(|m| m.heap().make_string(text));

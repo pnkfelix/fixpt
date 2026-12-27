@@ -599,7 +599,7 @@
 (define confirmed! (->* (fails symbol string def-env def-envs syn) unit)
   (lambda (fail n base h hs s)
     (let ((first (alias-first (§symbol->string n))))
-      (if (and (string=? (%macros:limit "CONFIRM") "=1") (not (string=? first ""))
+      (if (and (string=? (§macros:limit "CONFIRM") "=1") (not (string=? first ""))
                (not (string=? first (alias-made (§symbol->string n))))
                (not (same-place? h (def-env-of first hs))))
           (fail-at fail (string-append "`" base "`, which an expansion wrote into a macro it "
@@ -613,7 +613,7 @@
 ;; `hygiene.rs` reads it.
 (define confirm-read (->* (fails syn) unit)
   (lambda (fail x)
-    (let ((a (%macros:limit "CONFIRM")))
+    (let ((a (§macros:limit "CONFIRM")))
       (if (char=? (string-ref a 0) #\=) #u (fail-at fail (substring a 1 (string-length a)) x)))))
 ;; Where macros are defined, told apart as `hygiene.rs`'s `place_of` tells them: the top level,
 ;; within, a module's inside, each one place; a file by its hidden global, a module by its tag.

@@ -5029,3 +5029,15 @@ shown names (`ev-code-pieces`, now `%written`). A type named `%pt` is
 shown by its name. `a_wrappings_names_are_the_front_ends_own`,
 `a_programs_names_spelled_as_the_front_ends_were_are_its_own`,
 `procedural/contract-forged.fx`. CLAUDE_CHOICES.md 317, 318.
+
+## 2026-12-27: the front end's standard bindings, `§` (§366, group D)
+
+The standard bindings only the front end names are its own, `§` (the
+user's "Yes", 2026-12-26): a program's `(the int %fasl-value)` checked
+before, as a value of any type (each machine refused it at run), and is
+unbound now, as `%written` is
+(`the_front_ends_standard_bindings_are_its_own`). The prelude's five stay
+`%`, a built-in module's alone. A `.fasl`'s texts are read as the front
+end's own everywhere they are read, what they load as a program's.
+`stage/commit.fx` and `stage/session-knot.fx` use `session-commit!`.
+CLAUDE_CHOICES.md 319.

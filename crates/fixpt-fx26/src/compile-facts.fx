@@ -327,7 +327,7 @@
 ;; Each value materialized (`n-shown`, `TODO.md` §360): the first of what is at
 ;; `a` `b` `k` `kr`, if any, its datum, which `c-materialized` runs it as, an
 ;; `eqv?`'s witness (`n-eqv-plan`, at `c-plan-ats`) made its plan, a datum, once
-;; (`%keys-plan`, `TODO.md` §325).
+;; (`§keys-plan`, `TODO.md` §325).
 (define c-shown-texts (ref c-keys-list @k) (new nil))
 (define c-shown-at (->* (int int int int) c-keys-list)
   (lambda (a b k kr) (c-keys-at (get c-shown-texts) a b k kr)))
@@ -339,7 +339,7 @@
 ;; Description `d`, at `a` `b` `k` `kr`: its plan if an `eqv?`'s witness
 ;; is there, else itself.
 (define c-keyed (->* (datum int int int int) datum)
-  (lambda (d a b k kr) (if (c-plan-at? (get c-plan-ats) a b k kr) (%keys-plan d) d)))
+  (lambda (d a b k kr) (if (c-plan-at? (get c-plan-ats) a b k kr) (§keys-plan d) d)))
 (define c-plan-at? (->* ((listof k-at acyclic) int int int int) bool)
   (lambda (l a b k kr)
     (cond ((null? l) #f) ((c-at-is? (car l) a b k kr) #t) (else (c-plan-at? (cdr l) a b k kr)))))

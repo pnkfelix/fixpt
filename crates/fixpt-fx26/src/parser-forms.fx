@@ -177,7 +177,7 @@
                (else y #f))
              (type-loads? (cdr xs))))))
 ;; `(place-of @c)`, of `items` at `a`..`b` (`docs/fx26.md`, "A region constant's place"), as
-;; `parse.rs`'s `parse_place_of`: `((proj %place-of @c))`, refused through `fail` but of a
+;; `parse.rs`'s `parse_place_of`: `((proj §place-of @c))`, refused through `fail` but of a
 ;; region constant.
 (define place-of-form (->* (fails syns-a int int) syn)
   (lambda (fail items a b)
@@ -185,7 +185,7 @@
       (arity fail items 2 "`(place-of @name)`" a b)
       (let ((r (nth items 1)))
         (if (at-name? r)
-            (let ((proj (list (mk-symbol "proj" a b) (mk-symbol "%place-of" a b) r)))
+            (let ((proj (list (mk-symbol "proj" a b) (mk-symbol "§place-of" a b) r)))
               (mk-list (list (mk-list proj a b)) a b))
             (fail-at-syn fail (string-append "`place-of` takes a region constant, `@name`; a place "
                                              "variable is its place's value already")

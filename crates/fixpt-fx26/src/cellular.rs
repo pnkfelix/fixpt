@@ -2245,7 +2245,7 @@ impl<'a> Compiler<'a> {
     /// The standard `vsubr`s, `list`, `append` and `string-append`, each
     /// with the operation of one list that its value applies: a call is
     /// the runtime's primitive of any count (`list` made in line in
-    /// register code), and its value `%vlambda`'s closure over a procedure
+    /// register code), and its value `§vlambda`'s closure over a procedure
     /// of the list of arguments (`standard_value`).
     pub(crate) fn vsubr_list_op(name: &str) -> Option<&'static str> {
         match name {
@@ -2257,7 +2257,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// A standard operation as a value: a closure of its arity whose body
-    /// applies it to its parameters. A `vsubr` is `%vlambda`'s closure over
+    /// applies it to its parameters. A `vsubr` is `§vlambda`'s closure over
     /// a procedure of one list, its operation's on that list
     /// (`vsubr_list_op`), whose register code is that operation's. `list`'s
     /// copies it, as `datum-list` does: a copy, not the list itself, as
@@ -2689,7 +2689,7 @@ impl<'a> Compiler<'a> {
                 self.prim(code, "%bloblet-set!", 3)?;
                 self.unit_after(code);
             }
-            // `(apply f xs)`: `f` is a `vsubr`, a closure of `%vlambda`'s
+            // `(apply f xs)`: `f` is a `vsubr`, a closure of `§vlambda`'s
             // over the procedure of one list, free value 0; that procedure,
             // called with `xs`, by the call that looks at its kind: a
             // `vsubr`'s type says no convention.

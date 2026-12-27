@@ -139,6 +139,9 @@
          '%processes:self
          '%processes:spawn-monitored '%processes:make-local-icell
          '%prelude:mapping-update! '%prelude:session-commit!
+         ;; What the prelude's `session-commit!` and `mapping-update!` call.
+         '%session-ready '%session-committed! '%mapping-entry '%mapping-entry-set!
+         '%mapping-entry-value
          ;; What a syscall's declaration expands into
          ;; (`docs/research/syscalls.md`).
          '%syscall-require '%syscall-declare '%syscall0 '%syscall1 '%syscall2 '%syscall3

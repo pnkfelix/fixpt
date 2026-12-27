@@ -197,7 +197,7 @@ fn seeded<T>(rt: &mut Runtime, base: usize, parts: &Parts, mode: Mode, f: impl F
         let mut state = State { checker, globals: Globals::with_prefix(&format!("fx26-session-{i}:")), generation: 0, seeds: Code::default(), texts: HashMap::default(), kept: crate::ids::standard_state() };
         let module = state.checker.interner.intern("stage-module");
         let depth = bind_step_names(&mut state.checker, reps.as_ref());
-        let seed = define(&mut state, &format!("(define stage-module (the {mt} %fasl-value))"));
+        let seed = define(&mut state, &format!("(define stage-module (the {mt} §fasl-value))"));
         state.checker.dscope.truncate(depth);
         seed?;
         // The module's own global holds `m` itself, given here, not made.

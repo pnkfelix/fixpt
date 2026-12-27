@@ -880,3 +880,15 @@ fn a_programs_names_spelled_as_the_front_ends_were_are_its_own() {
     let (ok, out) = fixpt(&["check", file], "");
     assert!(ok && out.contains("define v : int") && out.ends_with("; both checkers agree\n"), "{out}");
 }
+
+/// The standard bindings the front end alone names are its own, `§`
+/// (`TODO.md` §366): a program's `%fasl-value`, which both checkers took
+/// for a value of any type (each machine refused it only at run), and
+/// `%written`, are unbound, by both checkers.
+#[test]
+fn the_front_ends_standard_bindings_are_its_own() {
+    for (program, name) in [("(+ 1 (the int %fasl-value))", "%fasl-value"), ("(%written 'a)", "%written")] {
+        let (ok, out) = fixpt(&["check", "-"], program);
+        assert!(!ok && out.contains(&format!("unbound variable `{name}`")) && out.contains("; both checkers agree"), "{out}");
+    }
+}

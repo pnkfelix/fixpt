@@ -591,7 +591,7 @@ fn same_whole(heap: &Heap, c: i64, a: Value, b: Value) -> bool {
 /// vector, and the description it was made of, which a table keeps. A
 /// description is a fixnum or a list whose first item is a fixnum, so no
 /// plan is one. Made by the compilers of `eqv?`'s witness, which no program
-/// sees (`%keys-plan`; not `identity-of`'s, a value a program may show), so
+/// sees (`§keys-plan`; not `identity-of`'s, a value a program may show), so
 /// that it is made as the code is and kept as any constant is, in a
 /// `.fasl`, and in a body inlined; `same_key` reads it in place. A table
 /// given one compiles its description, once. A
@@ -1274,7 +1274,7 @@ mod tests {
     /// ints, of strings, and a pair of an int and such a list, on keys equal
     /// and not; a table made of it is as one made of the description; a
     /// plan of a plan, or of a description compared whole, is itself; and
-    /// what is no description is given back as it is (`%keys-plan` is a
+    /// what is no description is given back as it is (`§keys-plan` is a
     /// standard name a program may call).
     #[test]
     fn a_plan_compares_as_its_description_does() {

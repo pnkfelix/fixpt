@@ -356,7 +356,7 @@
            (the loaded-files (list (car fs))))
           (else (file-read-keyed key (cdr fs))))))
 ;; A file read from its `.fasl`, its forms the one expression the Rust
-;; checker read it as (`(the T %fasl-value)`; a file of parameters', a
+;; checker read it as (`(the T §fasl-value)`; a file of parameters', a
 ;; function of them; an input's, a module of the item `input`): its shape
 ;; that expression's (an input's, its `input`'s); its module's, what a
 ;; function makes.

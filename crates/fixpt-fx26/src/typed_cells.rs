@@ -4146,7 +4146,7 @@ impl Verifier<'_> {
                 Ok(Some(fields[k - 2]))
             }
             Ty::Module { vals, .. } if k >= 2 && k - 2 < vals.len() => Ok(Some(vals[k - 2].1)),
-            // A `vsubr`, `%vlambda`'s closure: its free value the procedure
+            // A `vsubr`, `§vlambda`'s closure: its free value the procedure
             // of one list it applies (`apply`'s idiom).
             Ty::Named { which: 0, .. } if k == CLOSURE_FREE0 => Ok(unfolded(self.c, o.ty.expect("known"))),
             _ => {

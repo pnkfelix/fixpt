@@ -818,6 +818,15 @@ impl Checker {
         self.read_module_file_at(file, text, None)
     }
 
+    /// [`read_module_file`](Self::read_module_file) of a text the front end
+    /// wrote (a `.fasl`'s, `TODO.md` §366): read as its own, made a module's
+    /// forms as any; what it loads read where it is parsed, as a program's.
+    pub(crate) fn read_module_file_own(&mut self, file: FileId, text: &str) -> R<Vec<Syn>> {
+        let r = crate::heap_syn::own_texts(|| crate::heap_syn::read_syn(text, file, &mut self.interner));
+        let forms = r.map_err(|e| FxError::at(e.span, e.message))?;
+        self.module_file_forms_of(forms, text, None)
+    }
+
     /// `read_module_file`, of the file at `at` (an `input`'s, or not): its
     /// forms with the shapes of what they open written in, before anything
     /// else is made of them (`Macros::file_forms_shaped`).

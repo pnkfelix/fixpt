@@ -451,14 +451,14 @@ defined b
 32
 ";
 
-/// A commit's initializer runs as the program calls `go`, the procedure
-/// readying it gives, not as it is readied: alike on every machine.
+/// A commit's initializer runs as the program commits the definition, not
+/// as it is checked: alike on every machine.
 #[test]
 fn a_commit_runs_as_the_program_calls_it() {
     let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "commit.fx")))).collect();
     for (m, t) in runs {
         let (status, out, err) = t.join().expect("ran");
-        assert_eq!((status, out.as_str()), (Some(0), "readied\ninitializer\ndefined k\n"), "{m}: {err}");
+        assert_eq!((status, out.as_str()), (Some(0), "checked\ninitializer\ndefined k\n"), "{m}: {err}");
     }
 }
 

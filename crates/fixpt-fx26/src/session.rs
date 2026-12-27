@@ -2479,7 +2479,7 @@ impl Fx26Session {
         let shown = self.checker.interner.name(name).to_string();
         let mut state = self.read_state(&standard);
         // The members it keeps to be inlined, the module its load binds as
-        // `%fasl-inlines`, kept by the compiler (`compile-note-loaded!`).
+        // `§fasl-inlines`, kept by the compiler (`compile-note-loaded!`).
         let checked = crate::syn::check_only_noting(&mut self.scheme, standard, &mut state, FileId(0), given, "compile-note-loaded!")?;
         self.keep_state(state);
         if let Err(why) = checked {
@@ -3102,7 +3102,7 @@ impl Fx26Session {
 
     /// `form`, a program's definition of a procedure, read from its `.fasl`
     /// (`program_fasl`): checked, by both checkers, as `(define name T
-    /// %fasl-value)` (`fasl_value_at`), then made what `form` would have
+    /// §fasl-value)` (`fasl_value_at`), then made what `form` would have
     /// made of it for a redefinition (`Checker::fasl_defined`); its global
     /// given the value kept: spliced and linked already (`splice_program`),
     /// its global the one made ahead for it, if code names it; or copied
@@ -3139,7 +3139,7 @@ impl Fx26Session {
         // By rep where each of the group has a type in the file's rep, which
         // imports here, at its first definition, finding the generative
         // types it names (`docs/research/heap-types.md`, step 5): its type
-        // named `%fasl-type-k`, not read again.
+        // named `§fasl-type-k`, not read again.
         if p.rust_rep.borrow().is_none() {
             let rep = p.reps.as_ref().and_then(|b| fixpt_reps::binary::decode(b, fixpt_reps::heap::validate_all()).ok());
             *p.rust_rep.borrow_mut() = Some(rep);
@@ -3166,7 +3166,7 @@ impl Fx26Session {
         };
         drop(held);
         let named: Vec<String> = match &imported {
-            Some(_) => (0..group.len()).map(|k| format!("%fasl-type-{k}")).collect(),
+            Some(_) => (0..group.len()).map(|k| format!("§fasl-type-{k}")).collect(),
             None => Vec::new(),
         };
         let named_text = match &group[..] {
@@ -3179,7 +3179,8 @@ impl Fx26Session {
             let n = self.checker.interner.intern(n);
             self.checker.dscope.push((n, crate::parse::DScope::Rec(*t)));
         }
-        let decl = checking(&mut self.checker, &mut self.scheme, |c| c.read_in(form.span().file, &named_text));
+        // The front end's own text (`kept_binding`'s, `§fasl-value`).
+        let decl = checking(&mut self.checker, &mut self.scheme, |c| c.read_own_in(form.span().file, &named_text));
         let done = decl.and_then(|mut d| d.pop().ok_or_else(|| fail("a definition".into()))).and_then(|decl| checking(&mut self.checker, &mut self.scheme, |c| c.top_defining(&decl)));
         self.checker.dscope.truncate(depth);
         let done = done?;
@@ -3247,7 +3248,9 @@ impl Fx26Session {
                 Err(_) => {
                     let text = format!("{text}\n");
                     let mut state = s.read_state(&standard);
-                    let checked = crate::syn::check_only(&mut s.scheme, standard, &mut state, FileId(0), crate::syn::Given::Text(&text, 0))?;
+                    // The front end's own text, which loads nothing (`kept_binding`).
+                    let given = crate::syn::Given::Text(&text, 0);
+                    let checked = crate::heap_syn::own_texts(|| crate::syn::told_own(&mut s.scheme, |sc| crate::syn::check_only(sc, standard, &mut state, FileId(0), given)))?;
                     s.keep_state(state);
                     checked
                 }
@@ -3460,7 +3463,8 @@ impl Fx26Session {
             // a variable).
             let mut reps: Vec<Option<Vec<u8>>> = Vec::new();
             let mut digests: Vec<u64> = Vec::new();
-            let checks = match checking(&mut self.checker, &mut self.scheme, |c| c.read_in(FileId(0), &decl)).ok().and_then(|mut v| v.pop()) {
+            // The front end's own text, its initializers `§fasl-value`.
+            let checks = match checking(&mut self.checker, &mut self.scheme, |c| c.read_own_in(FileId(0), &decl)).ok().and_then(|mut v| v.pop()) {
                 Some(d) => checking(&mut self.checker, &mut self.scheme, |c| c.try_defining(&d)).is_ok_and(|done| {
                     let tys: Vec<crate::ast::TyId> = match done.run.first() {
                         Some((Top::Define { ty, .. }, _)) => vec![*ty],

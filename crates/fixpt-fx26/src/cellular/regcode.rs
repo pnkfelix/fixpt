@@ -111,7 +111,7 @@ enum Std {
     Special(&'static str),
     /// `(list x …)`: the pairs made in line (`r_cons_list`).
     List,
-    /// `(apply f xs)`: `f` a `vsubr`, a closure of `%vlambda`'s over the
+    /// `(apply f xs)`: `f` a `vsubr`, a closure of `§vlambda`'s over the
     /// procedure of one list, free value 0; that procedure, called with `xs`.
     Apply,
 }

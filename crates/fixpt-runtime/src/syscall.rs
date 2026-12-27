@@ -84,7 +84,7 @@ thread_local! {
 }
 
 /// One report of a clause's worlds, by either front end (`FIXPT_MACRO_WORLDS`;
-/// `%macros:worlds`): collected, or on standard error. Where only shadow mode
+/// `§macros:worlds`): collected, or on standard error. Where only shadow mode
 /// asked for it (`FIXPT_MACRO_SHADOW`), a clause's elaboration kept for its
 /// check (`shadow_kept`), the rest dropped.
 pub fn worlds_said(line: &str) {

@@ -1,6 +1,8 @@
-;; A commit's initializer runs as the program calls the procedure readying
-;; it gives (`session-commit!`'s `go`, here called apart), not before: its
-;; output follows what the program writes between.
+;; A commit's initializer runs as the program commits the definition
+;; (`session-commit!`), not as it is checked: its output follows what the
+;; program writes between. (Before 2026-12-26 this called `session-commit!`'s
+;; two halves apart, `%session-ready` and `%session-committed!`, now the front
+;; end's own, `TODO.md` §366.)
 (define api (module (define base 10)))
 (define-type api-type (moduleof (val base int)))
 (define s (sessionof api-type @heap) (make-session api))
@@ -14,12 +16,8 @@
       (c (tagcase c
            (expression p 1)
            (definition d
-             (tagcase (%session-ready s d (sum shadow #u))
-               (go run
-                 (begin (line "readied")
-                        (run)
-                        (tagcase (%session-committed! s d)
-                          (defined n (begin (line (string-append "defined " n)) 0))
-                          (failed why 2))))
-               (failed why (begin (line (extract why message)) 3))))))
+             (begin (line "checked")
+                    (tagcase (session-commit! s d (sum #:shadow #u))
+                      (defined n (begin (line (string-append "defined " n)) 0))
+                      (failed why (begin (line (extract why message)) 3)))))))
       (why (begin (line (extract why message)) 4)))))

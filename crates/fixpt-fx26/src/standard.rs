@@ -65,13 +65,13 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("f64?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 f64)) (else (not (shape 0 f64))))))"),
     // A loaded file's value read from its `.fasl` (`docs/research/fasl.md`):
     // what a load of it is checked as, at the type the `.fasl` says,
-    // `(the T %fasl-value)`. Never compiled: the driver gives the load's
+    // `(the T §fasl-value)`. Never compiled: the driver gives the load's
     // hidden global the value itself. Not a procedure, so that a type `T`
     // that is a dependent one's asks nothing of a call.
-    ("%fasl-value", "(poly ((t type)) t)"),
+    ("§fasl-value", "(poly ((t type)) t)"),
     // And a maker's result, made with its effect, in a `lambda` of the
-    // parameters as its source wrote them: `((the (subr E () R) %fasl-effects))`.
-    ("%fasl-effects", "(poly ((e effect) (t type)) (subr e () t))"),
+    // parameters as its source wrote them: `((the (subr E () R) §fasl-effects))`.
+    ("§fasl-effects", "(poly ((e effect) (t type)) (subr e () t))"),
     ("vector?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 vector)) (else (not (shape 0 vector))))))"),
     ("bytevector?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 bytevector)) (else (not (shape 0 bytevector))))))"),
     ("symbol?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 symbol)) (else (not (shape 0 symbol))))))"),
@@ -278,14 +278,14 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // FX-26 (`macros-procedural.fx`; `TODO.md` §228): FX-26 text in, `=` and
     // its last form's value or `!` and why not out. It only computes, and
     // gives the same for the same text.
-    ("%macros:expand-procedural", "(subr spin (string) string)"),
+    ("§macros:expand-procedural", "(subr spin (string) string)"),
     // A transformer called on a use's datum in the expansion's phase-1
     // namespace (`phase1.rs`): its style, text, the datum, the expansion, and
     // the phase-1 forms in force where it was defined.
-    ("%macros:call-procedural", "(subr spin (int string datum string (listof string acyclic)) (sumof (ok datum) (failed string) (apart unit)))"),
-    ("%macros:limit", "(subr spin (string) string)"),
+    ("§macros:call-procedural", "(subr spin (int string datum string (listof string acyclic)) (sumof (ok datum) (failed string) (apart unit)))"),
+    ("§macros:limit", "(subr spin (string) string)"),
     // A report of a clause's worlds (`macros-worlds.fx`).
-    ("%macros:worlds", "(subr spin (string) unit)"),
+    ("§macros:worlds", "(subr spin (string) unit)"),
     ("list-dir", "(poly ((r region)) (subr (maxeff (io fs-read) (alloc r)) (string) (sumof (names (listof string r)) (failed io-error))))"),
     // Heist's (`FIXPT-CHANGES.md` F3): the checker's type of the innermost
     // expression of a program text at a character (`typeat.rs`). Reading the
@@ -316,9 +316,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("type-bound", "(poly ((t type)) (subr pure ((typerep t)) (typebound t)))"),
     // A `reify-…`'s rep, on the evaluator (`fixpt_runtime::evidence::reified_rep`),
     // empty if none.
-    ("%reify-rep", "(poly ((r region)) (subr (maxeff (alloc r) (read r)) (string wcell string (listof (bytevectorof r) acyclic)) (bytevectorof r)))"),
+    ("§reify-rep", "(poly ((r region)) (subr (maxeff (alloc r) (read r)) (string wcell string (listof (bytevectorof r) acyclic)) (bytevectorof r)))"),
     (
-        "%stage-wrap",
+        "§stage-wrap",
         concat!(
             "(poly ((r region) (o region)) (subr (maxeff spin (io fs-read) (read r) (alloc o)) (string string wcell ",
             "(listof (bytevectorof r) acyclic)) (sumof (wrapped (productof (1 string) (2 int) (3 int) (4 (bytevectorof o)) ",
@@ -334,16 +334,16 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // decision's tag; whether one redefines. A session, made, and a
     // pending definition are the runtime's, never looked in.
     (
-        "%session-eval-check",
+        "§session-eval-check",
         concat!(
             "(poly ((r region) (t type) (s region)) (subr (maxeff spin (io fs-read) (read s)) ((arrayof t r) string string ",
             "wcell (listof (bytevectorof s) acyclic)) (sumof (run int) (ok (sumof (definition (arrayof t r)))) (failed stage-failure))))",
         ),
     ),
-    ("%session-eval-ready", "(poly ((r region)) (poly ((t type)) (subr (maxeff spin (io fs-read) (read r) (write r)) ((arrayof t r) (arrayof t r) string) (sumof (run int) (failed stage-failure)))))"),
-    ("%session-eval-make", "(poly ((r region)) (poly ((t type)) (subr (alloc r) (t) (arrayof t r))))"),
-    ("%session-eval-committed!", "(poly ((r region)) (poly ((t type)) (subr (maxeff (read r) (write r)) ((arrayof t r) (arrayof t r)) (sumof (defined string) (failed stage-failure)))))"),
-    ("%session-eval-redefines", "(poly ((r region)) (poly ((t type)) (subr (read r) ((arrayof t r) (arrayof t r)) (sumof (fresh unit) (redefines session-redefinition)))))"),
+    ("§session-eval-ready", "(poly ((r region)) (poly ((t type)) (subr (maxeff spin (io fs-read) (read r) (write r)) ((arrayof t r) (arrayof t r) string) (sumof (run int) (failed stage-failure)))))"),
+    ("§session-eval-make", "(poly ((r region)) (poly ((t type)) (subr (alloc r) (t) (arrayof t r))))"),
+    ("§session-eval-committed!", "(poly ((r region)) (poly ((t type)) (subr (maxeff (read r) (write r)) ((arrayof t r) (arrayof t r)) (sumof (defined string) (failed stage-failure)))))"),
+    ("§session-eval-redefines", "(poly ((r region)) (poly ((t type)) (subr (read r) ((arrayof t r) (arrayof t r)) (sumof (fresh unit) (redefines session-redefinition)))))"),
     // Sessions (`docs/research/eval.md`, "Sessions"): a module's code's
     // definitions, which last. `session-check` is a form over
     // `%session-check`, checked at each call as `stage` is: an expression,
@@ -353,9 +353,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // Where a path a staged `load-module` names is from, if relative; the
     // evaluator's (`fx-ast-eval`), whose own effects have no `stage`.
     ("stage-directory!", "(subr stage (string) unit)"),
-    ("%stage-eval-directory!", "(subr (io fs-read) (string) unit)"),
+    ("§stage-eval-directory!", "(subr (io fs-read) (string) unit)"),
     ("session-directory!", "(poly ((m type) (r region)) (subr (write r) ((sessionof m r) string) unit))"),
-    ("%session-eval-directory!", "(poly ((r region)) (poly ((t type)) (subr (write r) ((arrayof t r) string) unit)))"),
+    ("§session-eval-directory!", "(poly ((r region)) (poly ((t type)) (subr (write r) ((arrayof t r) string) unit)))"),
     ("make-session", "(poly ((r region)) (poly ((m type)) (subr (alloc r) (m) (sessionof m r))))"),
     ("%session-check", "(poly ((e effect) (t type)) (poly ((m type) (r region) (g type)) (subr (maxeff stage spin (read r)) ((sessionof m r) datum g) (sumof (ok (sumof (expression (subr e () t)) (definition (pending e r)))) (failed stage-failure)))))"),
     ("session-redefines", "(poly ((m type) (r region) (e effect)) (subr (read r) ((sessionof m r) (pending e r)) (sumof (fresh unit) (redefines session-redefinition))))"),
@@ -596,7 +596,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // `(list x …)`: a fresh list of its arguments, at any region, as a
     // `cons` chain may be; a `vsubr` as a value.
     ("list", "(poly ((t type) (r region)) (vsubr (alloc r) t (listof t r)))"),
-    ("%vlambda", "(poly ((e effect) (t type) (r type)) (subr pure ((subr e ((listof t acyclic)) r)) (vsubr e t r)))"),
+    ("§vlambda", "(poly ((e effect) (t type) (r type)) (subr pure ((subr e ((listof t acyclic)) r)) (vsubr e t r)))"),
     ("apply", "(poly ((e effect) (t type) (r type) (g region)) (subr (maxeff e (read g)) ((vsubr e t r) (listof t g)) r))"),
     ("string-compare", "(subr pure (string string) int)"),
     ("string-search", "(subr pure (string string int) int)"),
@@ -745,11 +745,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // no witness compares frozen data by identity, whose answers would
     // depend on what the compilers shared: the one place that is guarded,
     // so that a mapping's operations need not be.
-    // `(place-of @c)`, read as `((proj %place-of @c))` (Kayak's,
+    // `(place-of @c)`, read as `((proj §place-of @c))` (Kayak's,
     // 2026-12-08): a place's value, the heap's at run time, which may stand
     // for any place, since what is allocated in the heap never ends. The
     // parser gives it only a constant.
-    ("%place-of", "(poly ((p place)) (subr pure () (place p)))"),
+    ("§place-of", "(poly ((p place)) (subr pure () (place p)))"),
     // A blobref's bloblet and offset: standard procedures, once forms
     // (`TODO.md` §341, 3).
     // What `fx26:prelude.fx`'s members are, as their standard names see
@@ -914,10 +914,10 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("wcell-interned", "(subr pure (wcell) wcell)"),
     // A key description made its plan, a datum (`TODO.md` §325); anything
     // else as it is.
-    ("%keys-plan", "(subr pure (datum) datum)"),
+    ("§keys-plan", "(subr pure (datum) datum)"),
     // A datum as `write` writes it: the machines' writer, for the
     // evaluator's (`eval-values.fx`).
-    ("%written", "(subr pure (datum) string)"),
+    ("§written", "(subr pure (datum) string)"),
     // A datum as a constant's cell, as it is: a quote's (TODO §229).
     ("wcell-datum", "(subr pure (datum) wcell)"),
     // A lambda-lifted procedure's closure, over nothing, its word to come;

@@ -2395,7 +2395,7 @@ prims! {
     "%fx26-u64-not", 1, Some(1), simple!(|rt, a| fixed_op(rt, a, "not", Width::U64));
     "%fx26-int->u64", 1, Some(1), simple!(|rt, a| fixed_op(rt, a, "from", Width::U64));
     "%fx26-u64->int", 1, Some(1), simple!(|rt, a| fixed_op(rt, a, "to", Width::U64));
-    // FX-26's `vlambda` (`%vlambda`): `f`, a procedure of one list, as a
+    // FX-26's `vlambda` (`§vlambda`): `f`, a procedure of one list, as a
     // variadic one, a cellular closure over `f` of the word `rest; free 0;
     // tailcall 1` (`f` of either convention): however many arguments it is
     // called with (the frame's count), their list, given to `f` in its
@@ -3590,7 +3590,7 @@ prims! {
         }
     });
     // A procedural macro's transformer run, for the expander written in
-    // FX-26 (`%macros:expand-procedural`; `TODO.md` §228): the program,
+    // FX-26 (`§macros:expand-procedural`; `TODO.md` §228): the program,
     // FX-26 text; its answer, `=` and the last form's value as `write`
     // prints it, or `!` and why not. Run by the transformers' own session,
     // the one the Rust front end's expander runs them in, so both expand
@@ -3633,7 +3633,7 @@ prims! {
         Ok(Value::UNSPECIFIED)
     });
     // A limit of macro expansion, for the expander written in FX-26
-    // (`%macros:limit`; `crate::syscall::macro_limit`, which the Rust
+    // (`§macros:limit`; `crate::syscall::macro_limit`, which the Rust
     // expander reads too): `=` and the number, or `!` and why the value
     // set is none.
     "%fx26-macro-limit", 1, Some(1), simple!(|rt, a| {
@@ -3645,7 +3645,7 @@ prims! {
         Ok(rt.heap.make_string(&answer))
     });
     // A procedural macro's transformer called, for the expander written in
-    // FX-26 (`%macros:call-procedural`; `TODO.md` §278): its style, its
+    // FX-26 (`§macros:call-procedural`; `TODO.md` §278): its style, its
     // text, the use's datum, the expansion and the phase-1 forms in force
     // where it was defined; in the expansion's phase-1
     // namespace, which the Rust expander calls it in too, so both run the
@@ -3831,7 +3831,7 @@ prims! {
     // `eqv?`'s, the description first.
     "%fx26-eqv-by?", 3, Some(3), simple!(|rt, a| Ok(Value::boolean(crate::eqtable::same_key(&rt.heap, a[0], a[1], a[2]))));
     // A key description made its plan, once, as code is compiled
-    // (`eqtable::plan_of`, `%keys-plan`, `TODO.md` §325). Last, so
+    // (`eqtable::plan_of`, `§keys-plan`, `TODO.md` §325). Last, so
     // that no primitive's number moves.
     "%fx26-keys-plan", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::plan_of(&mut rt.heap, a[0])));
     // A datum as `write` writes it, as a string: for the evaluator written
@@ -4205,7 +4205,7 @@ prims! {
         Ok(rt.heap.cons(Value::fixnum(15), tail))
     });
     // A report of a clause's worlds, by the expander written in FX-26
-    // (`%macros:worlds`; `crate::syscall::worlds_said`, which the Rust
+    // (`§macros:worlds`; `crate::syscall::worlds_said`, which the Rust
     // expander's go to too). After the rest, so that no primitive's number moves.
     "%fx26-macro-worlds", 1, Some(1), simple!(|rt, a| {
         crate::syscall::worlds_said(&get_string(rt, a[0])?);

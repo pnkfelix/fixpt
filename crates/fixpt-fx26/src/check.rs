@@ -319,8 +319,11 @@ pub(crate) fn module_binding(name: &str) -> Option<(&'static str, &'static str)>
 /// do, so a program that could name it could hide an effect.
 pub(crate) fn built_in_only(name: &str) -> bool {
     // What a syscall's declaration expands into, but `%syscall-available?`
-    // and `%syscall-declared?`, which only ask.
-    name == "%sched" || name.starts_with("%processes:") || name.starts_with("%prelude:") || (name.starts_with("%syscall") && name != "%syscall-available?" && name != "%syscall-declared?")
+    // and `%syscall-declared?`, which only ask. And what the prelude's
+    // `session-commit!` and `mapping-update!` call, a built-in module read
+    // as a program's (`TODO.md` §366).
+    const PRELUDE_CALLS: [&str; 5] = ["%session-ready", "%session-committed!", "%mapping-entry", "%mapping-entry-set!", "%mapping-entry-value"];
+    name == "%sched" || name.starts_with("%processes:") || name.starts_with("%prelude:") || PRELUDE_CALLS.contains(&name) || (name.starts_with("%syscall") && name != "%syscall-available?" && name != "%syscall-declared?")
 }
 /// A scalar flat's layout (`fixpt_heap::layout::FLAT_*`), as the runtime
 /// reads and writes its bytes.

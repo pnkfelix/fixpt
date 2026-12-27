@@ -528,11 +528,11 @@
   (lambda (n ps) (if (or (<= n 0) (null? ps)) ps (pendings-dropped (- n 1) (cdr ps)))))
 (define worlds-report! (->* (symbol (tupleof pvars declareds groups) int syms syn sty syn) unit)
   (lambda (name pv defn root template sig pattern)
-    (if (or (string=? (%macros:limit "WORLDS") "=1") (string=? (%macros:limit "SHADOW") "=1"))
+    (if (or (string=? (§macros:limit "WORLDS") "=1") (string=? (§macros:limit "SHADOW") "=1"))
         (let* ((ps (extract pv 1)) (gs (extract pv 3))
                (t (clause-worlds ps gs defn (extract pv 2) root)))
           (begin
-            (%macros:worlds (string-append "worlds: `" (symbol->string name) "`: " t))
+            (§macros:worlds (string-append "worlds: `" (symbol->string name) "`: " t))
             (if (ok?)
                 (set w-pending
                      (append (get w-pending)

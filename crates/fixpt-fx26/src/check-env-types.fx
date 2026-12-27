@@ -79,7 +79,7 @@
   ;; `allof`'s members: where two differ, the compiler runs it as itself.
   (n-equal int)
   ;; Of the `n-shown`, an `eqv?`'s, its witness one no program sees: the
-  ;; compilers make it its plan (`%keys-plan`, `TODO.md` §325); an
+  ;; compilers make it its plan (`§keys-plan`, `TODO.md` §325); an
   ;; `identity-of`'s is a value a program may show, and stays as it is.
   (n-eqv-plan)
   ;; A value materialized, which no program writes (`TODO.md` §357, §358, §360):

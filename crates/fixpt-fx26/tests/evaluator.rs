@@ -59,7 +59,7 @@ fn test_programs() {
 }
 
 /// An atom with text, written by the evaluator as by the machines: one
-/// writer, theirs (`%written`).
+/// writer, theirs (`§written`).
 #[test]
 fn atoms_are_written_as_the_machines_write_them() {
     let shown = both(include_str!("programs/run/written-atoms.fx"));

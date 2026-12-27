@@ -87,11 +87,11 @@
 (define each-said! (->* ((listof pending acyclic)) unit)
   (lambda (ps) (lines-said! (clauses-said ps))))
 (define lines-said! (->* (strs) unit)
-  (lambda (ls) (if (null? ls) #u (begin (%macros:worlds (car ls)) (lines-said! (cdr ls))))))
+  (lambda (ls) (if (null? ls) #u (begin (§macros:worlds (car ls)) (lines-said! (cdr ls))))))
 (define clauses-said (->* ((listof pending acyclic)) strs) (lambda (ps)
     (if (null? ps)
         nil
-        (cons (string-append "elaborated: `" (%written (extract (car ps) 1)) "`: "
+        (cons (string-append "elaborated: `" (§written (extract (car ps) 1)) "`: "
                              (clause-elaborated (car ps)))
               (clauses-said (cdr ps))))))
 ;; The library made, once: its entries and families' names (`kernel-library`).

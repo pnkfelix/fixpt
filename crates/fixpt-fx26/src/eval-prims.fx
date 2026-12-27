@@ -495,12 +495,12 @@
                  (eof u (the val (o-sum 'eof the-unit)))
                  (failed e (ev-io-failed e)))))
       (prim! 'stdin-ready? (lambda (xs) (stdin-ready?)))
-      (prim! '%macros:expand-procedural
-             (lambda (xs) (%macros:expand-procedural (as-str (ev-arg xs 0)))))
+      (prim! '§macros:expand-procedural
+             (lambda (xs) (§macros:expand-procedural (as-str (ev-arg xs 0)))))
       ;; No phase-1 namespace here: its expander's transformers run apart.
-      (prim! '%macros:call-procedural (lambda (xs) (the val (o-sum 'apart the-unit))))
-      (prim! '%macros:limit (lambda (xs) (%macros:limit (as-str (ev-arg xs 0)))))
-      (prim! '%macros:worlds (lambda (xs) (begin (%macros:worlds (as-str (ev-arg xs 0))) the-unit)))
+      (prim! '§macros:call-procedural (lambda (xs) (the val (o-sum 'apart the-unit))))
+      (prim! '§macros:limit (lambda (xs) (§macros:limit (as-str (ev-arg xs 0)))))
+      (prim! '§macros:worlds (lambda (xs) (begin (§macros:worlds (as-str (ev-arg xs 0))) the-unit)))
       (prim! 'terminal-raw (lambda (xs) (ev-terminal-result (terminal-raw))))
       (prim! 'terminal-restore (lambda (xs) (ev-terminal-result (terminal-restore))))
       (prim! 'terminal-size
@@ -674,7 +674,7 @@
       (prim! 'rmake-array (lambda (xs) (ev-make-array (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'rmake-string (lambda (xs) (ev-make-string (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'rmake-icell (lambda (xs) (ev-make-icell)))
-      (prim! '%place-of (lambda (xs) the-unit))
+      (prim! '§place-of (lambda (xs) the-unit))
       ;; Flat arrays: here, arrays of their values; a layout, its number.
       (prim! 'make-flatarray (lambda (xs) (ev-make-array (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'flatarray-ref
@@ -789,7 +789,7 @@
 (define* ev-control-prims! (subr (maxeff stores spin) () unit)
   (lambda ()
     (begin
-      (prim! '%vlambda
+      (prim! '§vlambda
              (lambda (xs) (let ((f (ev-arg xs 0))) (lambda ((ys vals)) (apply1 f (vals->val ys))))))
       (prim! 'apply (lambda (xs) (ev-apply xs)))
       (prim! 'make-continuation-prompt-tag (lambda (xs) (o-tag (make-continuation-prompt-tag))))

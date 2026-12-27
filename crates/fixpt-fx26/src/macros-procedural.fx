@@ -3,7 +3,7 @@
 ;;; renaming, `(er-macro-transformer proc)`, and syntactic closures,
 ;;; `(sc-macro-transformer proc)` and `(rsc-macro-transformer proc)`. The
 ;;; transformer, FX-26 text, is checked and run by the runtime's own session
-;;; for them (`%macros:expand-procedural`), the one the Rust expander uses;
+;;; for them (`§macros:expand-procedural`), the one the Rust expander uses;
 ;;; what is decided of its answer is decided here, as there: its syntactic
 ;;; closures opened, its aliases that name keywords made the keywords, and
 ;;; quoted ones their names. On top of `macros-solve.fx`, which it loads and
@@ -90,7 +90,7 @@
 ;; in a sum.
 (define run (->* (string) (sumof (ok string) (failed string)))
   (lambda (code)
-    (let ((a (%macros:expand-procedural code)))
+    (let ((a (§macros:expand-procedural code)))
       (if (and (> (string-length a) 0) (char=? (string-ref a 0) #\=))
           (sum ok (substring a 1 (string-length a)))
           (sum failed (if (> (string-length a) 0) (substring a 1 (string-length a)) a))))))
@@ -707,7 +707,7 @@
       ;; the Rust expander calls it in (`phase1.rs`): what it gives made
       ;; syntax at the use's place, no text between; apart, by text, where
       ;; the runtime has none.
-      (tagcase (%macros:call-procedural style (extract p 2) (syn->datum s) (tag-of made)
+      (tagcase (§macros:call-procedural style (extract p 2) (syn->datum s) (tag-of made)
                                         (extract p 5))
         (ok d (opened (syn-of-datum d (new-source-key a made) (new-source-key b made) made)))
         (failed why (begin (in-use (string-append "its transformer: " why)) s))
@@ -874,7 +874,7 @@
 ;; value set is none, said at `s`.
 (define limit-of (->* (fails syn string) int)
   (lambda (fail s name)
-    (let* ((a (%macros:limit name)) (rest (substring a 1 (string-length a))))
+    (let* ((a (§macros:limit name)) (rest (substring a 1 (string-length a))))
       (if (char=? (string-ref a 0) #\=)
           (parse-nat rest 10)
           (begin (fail-at fail rest s) -1)))))
