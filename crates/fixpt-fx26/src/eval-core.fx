@@ -90,6 +90,8 @@
       (nil z (sum text (cons "()" acc)))
       (f64 x (sum text (cons (f64->string x) acc)))
       (pair p (ev-code-list p (cons "(" acc)))
+      ;; Unit, `#u`: its own datum (`TODO.md` §371).
+      (sum o (tagcase o (o-unit () (sum text (cons "#u" acc))) (else y (sum not-code #u))))
       (else y (sum not-code #u)))))
 (define ev-code-list (->* ((pairof val val @v) (listof string acyclic)) ev-code)
   (lambda (p acc)
@@ -347,12 +349,12 @@
                          (if (or (= k 2) (= k 3)) (rec-values (extract (car items) 2) e vs) vs))))))
 
 ;; A quote's constant, `e-quote`'s `x`, as values, which `cons`es built
-;; before it was one (TODO §229): `#t` and `#f` the booleans the reader
-;; leaves as symbols in it (`exp-quote-datum`).
+;; before it was one (TODO §229): unit its own datum, the evaluator's unit
+;; (`TODO.md` §371).
 (define ev-atom (->* (datum) val)
   (lambda (d)
     (cond ((int? d) d) ((f64? d) d) ((char? d) d) ((bool? d) d) ((string? d) d)
-          ((symbol? d) d) ((keyword? d) d) ((utf8? d) d)
+          ((symbol? d) d) ((keyword? d) d) ((utf8? d) d) ((unit? d) the-unit)
           ;; A bytevector, the evaluator's own: a copy, interned by its
           ;; bytes (`ev-intern`), so one object each time, as elsewhere.
           ((bytevector? d) (the val (o-bytes (bytevector-copy d 0 (bytevector-length d)))))

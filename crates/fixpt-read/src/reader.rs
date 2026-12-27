@@ -793,8 +793,12 @@ impl<'a, B: Build> Reader<'a, B> {
         };
         match self.profile.unit {
             UnitSyntax::Symbol => self.read_unit(start),
-            UnitSyntax::SymbolOrBytevector if lone_u => self.read_unit(start),
-            UnitSyntax::Bytevector | UnitSyntax::SymbolOrBytevector => self.read_bytevector(start),
+            UnitSyntax::UnitOrBytevector if lone_u => {
+                self.bump(); // 'u'
+                let span = self.span_from(start);
+                Ok(self.atom(span, Datum::Unit))
+            }
+            UnitSyntax::Bytevector | UnitSyntax::UnitOrBytevector => self.read_bytevector(start),
         }
     }
 

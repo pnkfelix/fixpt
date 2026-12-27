@@ -441,7 +441,7 @@
                      (params (mk-list (the syns-a (list (pair-syn (car h) inbox-t a b)
                                                         (pair-syn r place-t a b)))
                                       a b))
-                     (body (snoc (drop items 2) (mk-symbol "#u" a b)))
+                     (body (snoc (drop items 2) (atom #u a b 0)))
                      (lam (mk-list (cons (mk-symbol "lambda" a b) (cons params body)) a b))
                      (binder (mk-list (the syns-a (list (pair-syn r place a b))) a b)))
                 (mk-list (the syns-a (list (mk-symbol "plambda" a b) binder lam)) a b))
@@ -635,7 +635,7 @@
   (lambda (arm)
     (let ((w (arm-wait-items arm)))
       (if (null? (cdr w))
-          (mk-symbol "#u" (syn-start (arm-wait arm)) (syn-end (arm-wait arm)))
+          (atom #u (syn-start (arm-wait arm)) (syn-end (arm-wait arm)) 0)
           (nth w 1)))))
 ;; `§sel-i`, at `a`..`b`.
 (define sel-name (->* (int int int) syn)
@@ -887,7 +887,7 @@
     (if (or (< (len rest) 2) (not (relied-word? (car rest))))
         (tuple (rl-none) rest)
         (let ((s (nth rest 1)))
-          (cond ((and (syn-symbol? s) (string=? (syn-name s) "#f"))
+          (cond ((tagcase s (atom (d a b x) (and (bool? d) (not d))) (else y #f))
                  (tuple (rl-unknown) (drop rest 2)))
                 (else
                  (let ((parts (relied-parts s)))

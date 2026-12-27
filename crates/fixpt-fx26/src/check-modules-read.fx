@@ -237,8 +237,9 @@
     (let ((items (k-items f "an `include`")))
       (if (< (k-length items) 4)
           k-no-record
+          ;; `#f`, the only atom `written-relied` takes there: not known.
           (let ((s (k-nth items 3)))
-            (if (syn-symbol? s)
+            (if (tagcase s (atom (d a b x) #t) (else y #f))
                 (product (1 1) (2 nil) (3 nil))
                 (let ((parts (k-items s "a record")))
                   (product (1 2) (2 (k-syn-names (k-nth parts 0)))

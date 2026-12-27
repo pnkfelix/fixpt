@@ -222,7 +222,7 @@
     (let ((record (if (null? here)
                       (the syns-a nil)
                       (list (atom (symbol->keyword 'relied) a b 0)
-                            (if (null? (car here)) (mk-symbol "#f" a b) (car (car here)))))))
+                            (if (null? (car here)) (atom #f a b 0) (car (car here)))))))
       (cond ((null? items) (if (= k 2) record nil))
             ((and (= k 2) (not (null? here)))
              (append record (written-items items ws nil k a b)))

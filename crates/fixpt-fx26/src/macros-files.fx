@@ -791,7 +791,7 @@
 (define builtin-sty? (->* (string) bool) (lambda (n) (string-in? n builtin-stys)))
 (define builtin-stys (listof string acyclic)
   (list "expr" "lambda" "bvar" "id" "data" "desc" "type" "label" "dvar" "kind" "item" "defn"
-        "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real"))
+        "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real" "unit"))
 (define string-in? (->* (string (listof string acyclic)) bool)
   (lambda (n ns) (and (not (null? ns)) (or (string=? n (car ns)) (string-in? n (cdr ns))))))
 ;; Macros `ns` defined: a trailmark of a name of theirs no longer is one.

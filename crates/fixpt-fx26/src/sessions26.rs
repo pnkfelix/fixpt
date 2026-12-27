@@ -410,7 +410,7 @@ pub(crate) fn check(rt: &mut Runtime, base: usize, staged: Value, given: Value) 
     // step 6).
     let Some(reps) = parts.rep.as_deref().and_then(crate::stage::step_reps) else { return Ok(crate::stage::no_rep(rt)) };
     let _named = StepNamed::set(Some(reps));
-    let code_text = fixpt_runtime::print::write_value(&rt.heap, code);
+    let code_text = fixpt_runtime::write_value_fx26(&rt.heap, code);
     // Rooted while the session's front end is made, which collects.
     let mark = rt.heap.push_root(code);
     let made = front_end(rt, base, false);
@@ -495,7 +495,7 @@ fn check_define(rt: &mut Runtime, base: usize, code: Value, text: &str) -> Resul
         [d, n, t, init] if is(d, "define") && symbol(n) => (n, Some(t), init),
         _ => return Ok(fixpt_runtime::prim::stage_failed(rt, "malformed", usage, 0, len)),
     };
-    let write = |rt: &Runtime, v: Value| fixpt_runtime::print::write_value(&rt.heap, v);
+    let write = |rt: &Runtime, v: Value| fixpt_runtime::write_value_fx26(&rt.heap, v);
     let name = rt.heap.symbol_name(name);
     let shown = fixpt_read::escape_symbol(&name);
     let init_text = write(rt, init);

@@ -239,7 +239,7 @@ fn stage(rt: &mut Runtime, m: Value, staged: Value, given: Value) -> Result<Valu
     let (parts, code) = staged_parts(rt, staged, given).ok_or("this machine cannot stage code")?;
     // The code, a datum, as the checker reads it: written out. A refusal is
     // placed in what is written.
-    let text = fixpt_runtime::print::write_value(&rt.heap, code);
+    let text = fixpt_runtime::write_value_fx26(&rt.heap, code);
     let Some(rep) = parts.rep else { return Ok(no_rep(rt)) };
     let base = rt.heap.push_root(m);
     let out = made(rt, &stage_wrapped(&text), &rep, base, 1);
@@ -257,7 +257,7 @@ fn stage(rt: &mut Runtime, m: Value, staged: Value, given: Value) -> Result<Valu
 /// of one, which the runtime gives `eval`; or the refusal.
 pub fn lower_staged(rt: &mut Runtime, staged: Value, given: Value) -> Result<Value, String> {
     let (parts, code) = staged_parts(rt, staged, given).ok_or("this machine cannot stage code")?;
-    let text = fixpt_runtime::print::write_value(&rt.heap, code);
+    let text = fixpt_runtime::write_value_fx26(&rt.heap, code);
     let Some(rep) = parts.rep else { return Ok(no_rep(rt)) };
     let (c, top) = match checked(rt, &stage_wrapped(&text), &rep) {
         Ok(done) => done,
@@ -400,6 +400,7 @@ pub(crate) fn sx_value(rt: &mut Runtime, x: &crate::sx::Sx) -> Value {
         Sx::Str(s) => rt.heap.make_string(s),
         Sx::Char(c) => Value::char(*c),
         Sx::Bool(b) => Value::boolean(*b),
+        Sx::Unit => Value::UNIT,
         Sx::List(items) => {
             let vs: Vec<Value> = items.iter().map(|i| sx_value(rt, i)).collect();
             rt.heap.list_from(&vs)

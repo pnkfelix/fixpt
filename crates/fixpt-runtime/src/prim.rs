@@ -3840,7 +3840,7 @@ prims! {
     // in FX-26 (`eval-values.fx`'s `show-val`), so that it and the machines
     // write a value with one writer.
     "%fx26-written", 1, Some(1), simple!(|rt, a| {
-        let s = write_value(&rt.heap, a[0]);
+        let s = crate::print::write_value_fx26(&rt.heap, a[0]);
         Ok(rt.heap.make_string(&s))
     });
     // A flat array's element read and written, the element's layout a

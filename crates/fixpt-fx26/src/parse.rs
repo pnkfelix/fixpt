@@ -2208,17 +2208,10 @@ impl Checker {
                 let whole = Syn::lst(span, vec![Syn::symbol(span, with, &self.interner), Syn::symbol(span, top, &self.interner), Syn::symbol(span, n, &self.interner)]);
                 return self.parse_exp_syn(&whole);
             }
-            V::Symbol(sym) => {
-                // `#u` reads as a symbol; `#t` and `#f` did too in FX-87's
-                // profile, which FX-26 used to be read with.
-                let e = match self.name(*sym) {
-                    "#t" => Exp::Bool(true),
-                    "#f" => Exp::Bool(false),
-                    "#u" => Exp::Unit,
-                    _ => Exp::Var(*sym),
-                };
-                return Ok(self.arena.exp(span, e));
-            }
+            // A name, whatever it is: `|#t|` a variable, as `#t` a boolean
+            // and `#u` unit, each its own datum (`TODO.md` §371).
+            V::Symbol(sym) => return Ok(self.arena.exp(span, Exp::Var(*sym))),
+            V::Unit => return Ok(self.arena.exp(span, Exp::Unit)),
             // `()` none, as the FX-26 parser says.
             V::List { items, .. } if !items.is_empty() => {}
             _ => return Err(FxError::at(span, "not an expression in the FX-26 kernel")),
@@ -2231,7 +2224,7 @@ impl Checker {
         if matches!(items[0].view(), V::Keyword(_)) {
             let sym = |p: &mut Self, n: &str| Syn::named(span, n, &mut p.interner);
             let payload = match &items[1..] {
-                [] => sym(self, "#u"),
+                [] => Syn::unit(span, &self.interner),
                 [e] => e.clone(),
                 es => Syn::lst(span, std::iter::once(sym(self, "tuple")).chain(es.iter().cloned()).collect()),
             };
@@ -3131,7 +3124,7 @@ impl Checker {
         if !matches!(&k.view(), V::Keyword(w) if self.name(*w) == "relied") {
             return Ok((None, rest));
         }
-        if s.sym().is_some_and(|f| self.name(f) == "#f") {
+        if matches!(s.view(), V::Bool(false)) {
             return Ok((Some(None), after));
         }
         let shape = self.shape_read(s).ok_or_else(|| FxError::at(s.span(), "a module's shape: `((value …) (description …))`, the names it gives that the program asked of it"))?;
@@ -3309,7 +3302,7 @@ impl Checker {
         // A variable, which nothing assigns, is tested as it is, so that
         // what each test narrows it to holds of it in the arms after; any
         // other expression is bound once.
-        let direct = e.sym().filter(|s| !matches!(self.name(*s), "#t" | "#f" | "#u"));
+        let direct = e.sym();
         let (tmp, e) = match direct {
             Some(s) => (s, None),
             None => (self.fresh_name("§typecase-value", items), Some(self.parse_exp_syn(e)?)),
@@ -3514,7 +3507,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         // A variable, which nothing assigns, is compared as it is; any other
         // key is bound once.
         let key_span = key.span();
-        let direct = key.sym().filter(|s| !matches!(self.name(*s), "#t" | "#f" | "#u")).filter(|_| !init.is_empty());
+        let direct = key.sym().filter(|_| !init.is_empty());
         let (tmp, key) = match direct {
             Some(s) => (s, None),
             None => (self.fresh_name("§case-key", items), Some(self.parse_exp_syn(key)?)),
@@ -3723,16 +3716,11 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             V::Char(c) => (1, "char=?", format!("{c}")),
             V::Str(t) => (2, "string=?", t.clone()),
             V::Bool(b) => (4, "bool=?", format!("{b}")),
-            V::Symbol(sym) => match self.name(*sym) {
-                "#t" => (4, "bool=?", "true".to_string()),
-                "#f" => (4, "bool=?", "false".to_string()),
-                "#u" => return Err(FxError::at(d.span(), bad)),
-                n => {
-                    let text = n.to_string();
-                    let lit = self.arena.exp(d.span(), Exp::Symbol(*sym));
-                    return Ok((3, "symbol=?", lit, text));
-                }
-            },
+            V::Symbol(sym) => {
+                let text = self.name(*sym).to_string();
+                let lit = self.arena.exp(d.span(), Exp::Symbol(*sym));
+                return Ok((3, "symbol=?", lit, text));
+            }
             _ => return Err(FxError::at(d.span(), bad)),
         };
         Ok((kind, eq, self.parse_exp_syn(d)?, text))
@@ -5399,16 +5387,14 @@ impl Checker {
             }
         }
         match &x.view() {
-            V::Symbol(s) => match self.name(*s) {
-                // `#t` and `#f` are literals, as the FX-26 reader gives them.
-                "#t" | "#f" => x.clone(),
-                _ => {
-                    let q = self.named(span, "quote");
-                    Syn::lst(span, vec![q, x.clone()])
-                }
-            },
+            // A symbol whatever its name: `|#t|` a symbol, as `#t` a boolean
+            // (`TODO.md` §371).
+            V::Symbol(_) => {
+                let q = self.named(span, "quote");
+                Syn::lst(span, vec![q, x.clone()])
+            }
             V::Nil => self.named(span, "nil"),
-            V::Bool(_) | V::Number(_) | V::Char(_) | V::Str(_) | V::Keyword(_) | V::Utf8(_) | V::Bytevector(_) => x.clone(),
+            V::Bool(_) | V::Unit | V::Number(_) | V::Char(_) | V::Str(_) | V::Keyword(_) | V::Utf8(_) | V::Bytevector(_) => x.clone(),
             V::List { items, tail } => {
                 let inner = self.quasi_inner(items, depth);
                 // Under a quasiquote, the items after the last that an

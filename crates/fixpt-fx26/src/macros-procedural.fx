@@ -346,6 +346,7 @@
       (list (tuple (atom (cond ((not (null? n)) (car n))
                                ((string=? t "#t") #t)
                                ((string=? t "#f") #f)
+                               ((string=? t "#u") #u)
                                ((and (> (string-length t) 2) (string=? (substring t 0 2) "#\\"))
                                 (char-named (substring t 2 (string-length t))))
                                ((and (> (string-length t) 2) (string=? (substring t 0 2) "#:"))

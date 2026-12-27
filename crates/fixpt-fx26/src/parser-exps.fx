@@ -28,7 +28,7 @@
         e-app e-plambda e-proj e-if e-letrec e-let e-begin e-prompt e-letregion e-rlambda e-the
         kw-sum e-convention e-bloblet e-product e-extract e-sum e-tagcase e-module e-with rl-none
         rl-unknown rl-names t-define e-materialize
-        t-exp p-ok p-err sym-true sym-false sym-unit at-least vlambda-usage stage-usage parse-vparam
+        t-exp p-ok p-err at-least vlambda-usage stage-usage parse-vparam
         region-form? confirm-length-k bloblet-form? syn-string? syn-string parse-params freeze-pair
         region-kind region-name-error one-let call-tmp standard-ref field-index bloblet-untagged?
         arm-else? arm-names identity-at one-syn param-head? param-desc-item mk-symbol mk-list quoted
@@ -55,16 +55,12 @@
               ((char? d) 1)
               ((string? d) 2)
               ((bool? d) 4)
-              ((symbol? d)
-               (let ((n d))
-                 (cond ((or (symbol=? n sym-true) (symbol=? n sym-false)) 4)
-                       ((symbol=? n sym-unit) -1)
-                       (else 3))))
+              ((symbol? d) 3)
               (else -1)))
       (else x -1))))
 ;; A boolean datum's value, read as a literal or as `#t`.
 (define case-bool (->* (datum) bool)
-  (lambda (d) (typecase d (bool b b) (symbol n (symbol=? n sym-true)) (else x #f))))
+  (lambda (d) (typecase d (bool b b) (else x #f))))
 ;; Whether two data of kind `k` are the same.
 (define case-same? (->* (int syn syn) bool)
   (lambda (k s t)
@@ -170,12 +166,9 @@
 (define case-body-at (->* (exp-list int) exp)
   (lambda (es i) (if (= i 0) (car es) (case-body-at (cdr es) (- i 1)))))
 ;; Whether a `case`, `xs` its key and clauses, compares its key as it is:
-;; a variable (not `#t`, `#f` or `#u`), with a clause before the `else`.
+;; a variable, with a clause before the `else`.
 (define case-direct? (->* (syns-a) bool)
-  (lambda (xs)
-    (and (syn-symbol? (car xs)) (not (null? (cdr (cdr xs))))
-         (let ((n (syn-head (car xs))))
-           (not (or (symbol=? n sym-true) (symbol=? n sym-false) (symbol=? n sym-unit)))))))
+  (lambda (xs) (and (syn-symbol? (car xs)) (not (null? (cdr (cdr xs)))))))
 ;; A `case`'s last clause, which must be `else`.
 (define case-else (->* (syn) unit)
   (lambda (c)
@@ -205,6 +198,7 @@
                 ((int? d) (big-literal d a b))
                 ((string? d) (e-str d a b 0 0))
                 ((bool? d) (e-bool d a b 0 0))
+                ((unit? d) (e-unit a b 0 0))
                 ((char? d) (e-char d a b 0 0))
                 ((f64? d) (e-float d a b 0 0))
                 ;; `#utf8"…"` and a bytevector, `#u8(…)` or `#u8"…"`,
@@ -217,12 +211,8 @@
                 ((keyword? d)
                  (e-app (standard-ref 'symbol->keyword a b)
                         (list (e-sym (keyword->symbol d) a b 0 0)) a b 0 0))
-                ((symbol? d)
-                 (let ((n d))
-                   (cond ((symbol=? n sym-true) (e-bool #t a b 0 0))
-                         ((symbol=? n sym-false) (e-bool #f a b 0 0))
-                         ((symbol=? n sym-unit) (e-unit a b 0 0))
-                         (else (var-ref n a b)))))
+                ;; A name whatever it is: `|#t|` a variable (`TODO.md` §371).
+                ((symbol? d) (var-ref d a b))
                 (else (pfail "not an expression in the FX-26 kernel" s))))
         (lst (items d a b xpn)
           (if (null? items)

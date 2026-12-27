@@ -13,6 +13,23 @@ pub fn write_value(heap: &Heap, v: Value) -> String {
     print(heap, v, true)
 }
 
+thread_local! {
+    /// Whether the symbol `#u` is unit, written bare: FX-87's and the Scheme
+    /// machine's, whose unit it is; not FX-26's, whose unit is the heap's
+    /// own value and `|#u|` a symbol like any (`TODO.md` §371).
+    static UNIT_SYMBOL: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// [`write_value`] as FX-26 writes: the symbol `#u` barred, `|#u|`, as
+/// any symbol that would not read back bare (its unit, the heap's value,
+/// written `#u`).
+pub fn write_value_fx26(heap: &Heap, v: Value) -> String {
+    let outer = UNIT_SYMBOL.with(|u| u.replace(false));
+    let s = print(heap, v, true);
+    UNIT_SYMBOL.with(|u| u.set(outer));
+    s
+}
+
 pub fn display_value(heap: &Heap, v: Value) -> String {
     print(heap, v, false)
 }
@@ -205,11 +222,11 @@ fn put(
             }
         }
         // Written, with `|…|` where it would not read back bare; but `#u`,
-        // which is unit where unit is a symbol (FX-87, the Scheme machine,
-        // `sched.rs`), and which the profiles with unit read back as it.
+        // which is unit where unit is a symbol (FX-87, the Scheme machine),
+        // and which the profiles with unit read back as it (`UNIT_SYMBOL`).
         Some(ObjType::Symbol) if write => {
             let name = heap.symbol_name(v);
-            if name == "#u" {
+            if name == "#u" && UNIT_SYMBOL.with(|u| u.get()) {
                 out.push_str(&name);
             } else {
                 out.push_str(&fixpt_read::escape_symbol(&name));

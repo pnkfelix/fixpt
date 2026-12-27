@@ -54,10 +54,11 @@ pub enum UnitSyntax {
     Bytevector,
     /// `#u` reads as the symbol named by [`SyntaxProfile::unit_name`].
     Symbol,
-    /// Both: `#u` on its own is the unit symbol, and `#u8(` opens a
-    /// bytevector. They do not collide, since R7RS spells bytevectors with
-    /// the `8`.
-    SymbolOrBytevector,
+    /// Both, FX-26's: `#u` on its own is unit, a datum of its own
+    /// ([`Datum::Unit`](crate::Datum::Unit), not a symbol: `|#u|` is a
+    /// symbol, `TODO.md` §371), and `#u8(` opens a bytevector. They do not
+    /// collide, since R7RS spells bytevectors with the `8`.
+    UnitOrBytevector,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -198,7 +199,7 @@ impl SyntaxProfile {
         case_fold: false,
         brackets: Brackets::Reserved,
         booleans_are_symbols: false,
-        unit: UnitSyntax::SymbolOrBytevector,
+        unit: UnitSyntax::UnitOrBytevector,
         unit_name: "#u",
         datum_comments: true,
         block_comments: true,

@@ -12539,19 +12539,6 @@ parameter's". The same at 98c6cde3, before §366's wrapping change. The
 machines disagree; a program (not a session) of the same forms, `fixpt
 check`ed, both checkers agree on.
 
-## 371. Booleans and unit told by datum, not by name (Kayak's request, `docs/requests/fixpt-bar-hash-names.md` in kayak, branch `work/c929`; passed on by the user, 2026-12-27)
-
-`#t` and `#f` read as booleans, but a symbol named `#t`, `#f` or `#u`
-(`|#t|`, which a program may write) is taken for the literal after the
-reader: in `parse.rs` (an expression, a `case` datum, `quoted_in`), the
-list constant (`§datum`), the writer (`(write '(|#t|))` writes `(#t)`),
-and `(define |#t| int 5) (+ |#t| 1)` is refused as a bool. `#u` reads as
-the symbol `#u` (`read_unit`, the FX-87 and FX-91 profiles' heritage), so
-`'|#u|` and `'#u` are one datum. Asked: `#u` a datum of its own in FX-26's
-profile, literals told by datum alone in both front ends and the
-evaluator, and the writer barring such a symbol wherever it is. The
-run-time half is done (`DONE.md`, 2026-12-27: unit a value of its own).
-
 ## 368. A type name read late, at each use (kayak's request, `docs/requests/fixpt-toplevel-type-late.md` in kayak, branch `work/c929`, `be76769ac1`, a draft; the user's idea, passed on 2026-12-24)
 
 The first ask, the two checkers disagreeing on `#%toplevel` in a type

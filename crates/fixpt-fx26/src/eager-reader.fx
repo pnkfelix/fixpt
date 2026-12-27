@@ -118,6 +118,10 @@
 (define cur-pending (->* (cursor) cursors) (lambda (cur) (cdr (cdr (cdr cur)))))
 (define hash-pending? (->* (cursor) bool) (lambda (cur) (not (null? (cur-pending cur)))))
 ;; An atom `d` read from `start` to `cur`, and `cur`.
+;; Unit, what `#u` reads as: not written `#u`, so that this file reads as
+;; Scheme too, which has none (`tests/eager.rs` reads it so beside the
+;; Scheme reader's).
+(define unit-datum unit (assert #t))
 (define atom-at (->* (datum int cursor) result)
   (lambda (d start cur) (cons (atom d start (cur-pos cur) 0) cur)))
 ;; A cursor with `c` in hand at `pos`: what a loop that reads characters
@@ -867,8 +871,9 @@
     (lambda (start cur)
       (let* ((w (read-word cur)) (word (car w)) (cur (cdr w)))
         (cond ((and (string-ci=? word "u") (fx26?))
-               ;; FX-26's unit value, beside `#u8(`.
-               (atom-at (string->symbol "#u") start cur))
+               ;; FX-26's unit, its own datum (no symbol's: `|#u|` is one,
+               ;; `TODO.md` §371), beside `#u8(`.
+               (atom-at unit-datum start cur))
               ((and (raw-utf8-word? word) (fx26?))
                ;; UTF-8 text written raw, `#utf8r##"…"##`: the word ends at
                ;; the `"`, its `#`s in it.

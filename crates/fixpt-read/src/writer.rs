@@ -57,6 +57,7 @@ fn put_datum(out: &mut String, s: &Syntax, interner: &Interner, write: bool, map
     match &s.datum {
         Datum::Bool(true) => out.push_str("#t"),
         Datum::Bool(false) => out.push_str("#f"),
+        Datum::Unit => out.push_str("#u"),
         Datum::Nil => out.push_str("()"),
         Datum::Number(n) => put_num(out, n),
         Datum::Char(c) => {

@@ -90,15 +90,15 @@ fn it_agrees_on_whole_files() {
     // default limit's steps.
     s.set_step_limit(Some(4 * fixpt_fx26::session::DEFAULT_STEP_LIMIT));
     let forms = if cfg!(feature = "gc-stress") { 4 } else { usize::MAX };
-    agree(&mut s, leading_forms(fixpt_scheme::eager::SOURCE, forms));
-    agree(&mut s, leading_forms(fixpt_fx26::EAGER_READER, forms));
+    agree(&mut s, leading_forms(fixpt_scheme::eager::SOURCE, forms, fixpt_read::SyntaxProfile::SCHEME));
+    agree(&mut s, leading_forms(fixpt_fx26::EAGER_READER, forms, fixpt_read::SyntaxProfile::FX26_TRUSTED));
 }
 
 /// `text` up to the end of its `n`th top-level form, as the Rust reader
-/// reads it.
-fn leading_forms(text: &str, n: usize) -> &str {
+/// reads it in `profile`, its language's.
+fn leading_forms(text: &str, n: usize, profile: fixpt_read::SyntaxProfile) -> &str {
     let mut interner = fixpt_read::Interner::new();
-    let forms = fixpt_read::Reader::new(text, fixpt_read::FileId(0), fixpt_read::SyntaxProfile::SCHEME, &mut interner)
+    let forms = fixpt_read::Reader::new(text, fixpt_read::FileId(0), profile, &mut interner)
         .read_all()
         .expect("reads");
     match forms.get(n.saturating_sub(1)) {

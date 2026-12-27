@@ -107,6 +107,8 @@ impl At {
 #[derive(Clone, Debug, PartialEq)]
 pub enum V {
     Bool(bool),
+    /// `#u`, unit: its own datum, no symbol's (`TODO.md` §371).
+    Unit,
     Number(Num),
     Char(char),
     Str(String),
@@ -461,6 +463,8 @@ impl<'a> Rd<'a> {
         let h = self.heap;
         if d == Value::TRUE || d == Value::FALSE {
             V::Bool(d == Value::TRUE)
+        } else if d.is_unit() {
+            V::Unit
         } else if d.is_char() {
             V::Char(d.as_char())
         } else if d.is_fixnum() {
@@ -476,7 +480,7 @@ impl<'a> Rd<'a> {
         } else if h.is_a(d, ObjType::Bignum) {
             // As the Rust reader has an integer: a word's if it
             // fits one, a fixnum's or not.
-            let w = fixpt_runtime::write_value(h, d);
+            let w = fixpt_runtime::write_value_fx26(h, d);
             if let Ok(n) = w.parse::<i64>() {
                 return V::Number(Num::Int(n));
             }
@@ -490,7 +494,7 @@ impl<'a> Rd<'a> {
         } else if h.is_utf8(d) {
             V::Utf8(h.utf8_string(d))
         } else {
-            unreachable!("an atom FX-26 does not read: {}", fixpt_runtime::write_value(h, d))
+            unreachable!("an atom FX-26 does not read: {}", fixpt_runtime::write_value_fx26(h, d))
         }
     }
 }
@@ -667,7 +671,7 @@ pub fn copy_datum(from: &Heap, v: Value, to: &mut Heap) -> Result<Value, String>
         return Ok(v);
     }
     if !is_read_atom(from, v) {
-        return Err(format!("`{}` is no datum", fixpt_runtime::write_value(from, v)));
+        return Err(format!("`{}` is no datum", fixpt_runtime::write_value_fx26(from, v)));
     }
     Ok(if from.is_a(v, ObjType::Symbol) {
         to.intern(&from.symbol_name(v))
@@ -684,7 +688,7 @@ pub fn copy_datum(from: &Heap, v: Value, to: &mut Heap) -> Result<Value, String>
         fixpt_runtime::num_in_heap(to, &Num::Real(from.flonum_value(v)))
     } else {
         // A bignum, by its digits, as the reader makes one.
-        let w = fixpt_runtime::write_value(from, v);
+        let w = fixpt_runtime::write_value_fx26(from, v);
         let (negative, digits) = match w.strip_prefix('-') {
             Some(x) => (true, x.to_string()),
             None => (false, w.clone()),
@@ -715,7 +719,7 @@ pub fn syn_of_datum(v: Value, at: At, interner: &mut Interner) -> Result<Syn, St
                 return Ok(());
             }
             if !is_read_atom(heap, v) {
-                return Err(format!("`{}` is no datum", fixpt_runtime::write_value(heap, v)));
+                return Err(format!("`{}` is no datum", fixpt_runtime::write_value_fx26(heap, v)));
             }
             if heap.is_a(v, ObjType::Symbol) {
                 syms.note(heap, v, interner);
@@ -805,6 +809,7 @@ impl<'a> Mk<'a> {
     pub fn atom(&mut self, at: At, v: &V) -> Syn {
         let d = match v {
             V::Bool(b) => Value::boolean(*b),
+            V::Unit => Value::UNIT,
             V::Char(c) => Value::char(*c),
             V::Number(n) => fixpt_runtime::num_in_heap(self.heap, n),
             V::Str(s) => self.heap.make_string(s),
@@ -1047,6 +1052,7 @@ impl Build for HeapSyn<'_> {
         let at = self.at(at);
         let v = match datum {
             Datum::Bool(b) => V::Bool(*b),
+            Datum::Unit => V::Unit,
             Datum::Number(n) => V::Number(n.clone()),
             Datum::Char(c) => V::Char(*c),
             Datum::Str(s) => V::Str(s.clone()),
@@ -1293,6 +1299,16 @@ impl Syn {
         mk(interner, |m| m.sym(at.into(), s))
     }
 
+    /// `#u`, unit, its own datum (`TODO.md` §371), at `at`.
+    pub fn unit(at: impl Into<At>, interner: &Interner) -> Syn {
+        mk(interner, |m| m.atom(at.into(), &V::Unit))
+    }
+
+    /// `#f`, at `at`.
+    pub fn false_(at: impl Into<At>, interner: &Interner) -> Syn {
+        mk(interner, |m| m.atom(at.into(), &V::Bool(false)))
+    }
+
     /// The symbol named `name`, interned, at `at`.
     pub fn named(at: impl Into<At>, name: &str, interner: &mut Interner) -> Syn {
         let s = interner.intern(name);
@@ -1392,6 +1408,7 @@ impl Syn {
                 return out.push(')');
             }
             V::Bool(b) => Datum::Bool(b),
+            V::Unit => Datum::Unit,
             V::Number(n) => Datum::Number(n),
             V::Char(c) => Datum::Char(c),
             V::Str(s) => Datum::Str(s),
@@ -1584,12 +1601,12 @@ pub fn adopted(v: Value, interner: &mut Interner) -> Result<Syn, String> {
                     } else {
                         None
                     };
-                    let read = d.is_fixnum() || d == Value::TRUE || d == Value::FALSE || d.is_char() || heap.is_utf8(d)
+                    let read = d.is_fixnum() || d == Value::TRUE || d == Value::FALSE || d.is_unit() || d.is_char() || heap.is_utf8(d)
                         || [ObjType::String, ObjType::Bytevector, ObjType::Flonum, ObjType::Bignum].iter().any(|t| heap.is_a(d, *t));
                     match sym {
                         Some(v) => syms.note(heap, v, interner),
                         None if read => {}
-                        None => return Err(format!("a datum FX-26 does not read: {}", fixpt_runtime::write_value(heap, d))),
+                        None => return Err(format!("a datum FX-26 does not read: {}", fixpt_runtime::write_value_fx26(heap, d))),
                     }
                 }
             }

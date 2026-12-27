@@ -265,10 +265,7 @@
     (lambda (x)
       (tagcase x
         (atom (d a b xpn)
-          (cond ((not (symbol? d)) d)
-                ((string=? (§symbol->string d) "#t") #t)
-                ((string=? (§symbol->string d) "#f") #f)
-                (else d)))
+          d)
         (lst (items d a b xpn) (datum-list (exp-quote-datums items)))
         (dotted (items tail d a b xpn)
           (datum-dotted (exp-quote-datums items) (exp-quote-datum tail)))

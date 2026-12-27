@@ -409,7 +409,7 @@ fn lower(rt: &mut Runtime, base: usize, staged: Value, given: Value) -> Result<V
     if !has_step_reps(&parts) {
         return Ok(crate::stage::no_rep(rt));
     }
-    let text = fixpt_runtime::print::write_value(&rt.heap, code);
+    let text = fixpt_runtime::write_value_fx26(&rt.heap, code);
     if let Some(name) = syntax_name(rt, code) {
         return syntax_pending(rt, base, &parts, &name, &text, Mode::Lowered);
     }
@@ -442,7 +442,7 @@ fn check(rt: &mut Runtime, base: usize, staged: Value, given: Value) -> Result<V
     if !has_step_reps(&parts) {
         return Ok(crate::stage::no_rep(rt));
     }
-    let text = fixpt_runtime::print::write_value(&rt.heap, code);
+    let text = fixpt_runtime::write_value_fx26(&rt.heap, code);
     if let Some(name) = syntax_name(rt, code) {
         return syntax_pending(rt, base, &parts, &name, &text, Mode::Compiled);
     }
@@ -499,7 +499,7 @@ fn check_define(rt: &mut Runtime, base: usize, against: &Parts, code: Value, tex
         [d, n, t, init] if is(d, "define") && symbol(n) => (n, Some(t), init),
         _ => return Ok(fixpt_runtime::prim::stage_failed(rt, "malformed", usage, 0, len)),
     };
-    let write = |rt: &Runtime, v: Value| fixpt_runtime::print::write_value(&rt.heap, v);
+    let write = |rt: &Runtime, v: Value| fixpt_runtime::write_value_fx26(&rt.heap, v);
     let name = rt.heap.symbol_name(name);
     let shown = fixpt_read::escape_symbol(&name);
     let init_text = write(rt, init);

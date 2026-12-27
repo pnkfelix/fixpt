@@ -1917,7 +1917,7 @@ mod tests {
         let s: String = (0u32..0x80).chain([0xe9, 0x2026, 0x1f600]).filter_map(char::from_u32).collect();
         let mut heap = fixpt_heap::Heap::new();
         let v = heap.make_string(&s);
-        let w = fixpt_runtime::print::write_value(&heap, v);
+        let w = fixpt_runtime::write_value_fx26(&heap, v);
         assert_eq!(super::unwrite_string(&w).as_deref(), Some(s.as_str()), "{w}");
     }
 }
@@ -2509,7 +2509,7 @@ fn native(session: &mut Fx26Session, rest: &str, call: bool) -> bool {
             let r = fixpt_native::direct::with_machine(|m| {
                 let procs = m.compile(&mut rt.heap, closure)?;
                 out.push_str(&listing(m, &rt.heap, &procs, "E"));
-                Ok::<_, String>(m.call(rt, procs[0].1, &[], limit).map(|v| fixpt_runtime::write_value(&rt.heap, v)))
+                Ok::<_, String>(m.call(rt, procs[0].1, &[], limit).map(|v| fixpt_runtime::write_value_fx26(&rt.heap, v)))
             })??;
             match r {
                 Ok(v) => out.push_str(&format!("{v}\n")),
@@ -2568,7 +2568,7 @@ fn native(session: &mut Fx26Session, rest: &str, call: bool) -> bool {
             let r = m.call(rt, p, &vals, limit);
             let ms = 1e3 * start.elapsed().as_secs_f64();
             match r {
-                Ok(v) => out.push_str(&format!("{}\n; ({ms:.3} ms)\n", fixpt_runtime::write_value(&rt.heap, v))),
+                Ok(v) => out.push_str(&format!("{}\n; ({ms:.3} ms)\n", fixpt_runtime::write_value_fx26(&rt.heap, v))),
                 Err(t) => out.push_str(&format!("! {} ({ms:.3} ms)\n", t.what)),
             }
         }

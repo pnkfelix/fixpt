@@ -2597,3 +2597,21 @@ Decided without asking:
     is a union now (refused before: one shape). FX-87 and FX-91, whose
     unit is the symbol `#u` by their definition, are untouched: only
     FX-26's paths changed.
+
+322. **`#t`, `#f` and `#u` are told by datum, not by name** (`TODO.md`
+    §371, Kayak's request; the user's "Yes", 2026-12-27). FX-26's reader
+    gives `#u` a datum of its own (`Datum::Unit`; `UnitSyntax::
+    UnitOrBytevector`, FX-26's profile alone: FX-87 and FX-91 keep their
+    symbol), and both front ends, the evaluator and the compilers take a
+    literal by its datum: a symbol named `#t`, `#f` or `#u` is a name like
+    any (the parsers' expressions, `case` data, `quoted_in` and the list
+    constant, `typecase`'s and `case`'s direct variables, the spec checker,
+    the expander's shapes, the lowering's quoted data). What the front end
+    wrote as such a symbol is the datum now: a sum's empty payload, a
+    process's `#u`, `#:relied #f`. Follows from it: `datum` includes `unit`
+    (both checkers' one text), which unit's own shape (321) allows; unit a
+    literal kind of a macro signature's, `unit`, both expanders; FX-26
+    writes the symbol `#u` between bars (`write_value_fx26`, a writer's
+    flag: FX-87's and the Scheme machine's unit is that symbol, written
+    bare still). The eager reader's source, which a test reads as Scheme,
+    gets unit as `(assert #t)`, not `#u`.

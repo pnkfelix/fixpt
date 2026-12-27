@@ -132,6 +132,7 @@
           ((int? d) (int->string d))
           ((f64? d) (f64->string d))
           ((bool? d) (if d "#t" "#f"))
+          ((unit? d) "#u")
           (else "…"))))
 
 ;;; ------------------------------------------------------------ names
@@ -230,10 +231,10 @@
 
 ;; The kinds of literal a syntax type names (`macros.rs`'s `Leaf`, `TODO.md`
 ;; §319), by number: 0 a symbol, 1 a keyword, 2 a string, 3 a `utf8`, 4 a
-;; bytevector, 5 a character, 6 a boolean, 7 an integer, 8 a real. No two
-;; overlap; none is a list or `()`.
+;; bytevector, 5 a character, 6 a boolean, 7 an integer, 8 a real, 9 unit
+;; (`#u`, `TODO.md` §371). No two overlap; none is a list or `()`.
 (define leaf-names (listof string acyclic)
-  (list "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real"))
+  (list "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real" "unit"))
 ;; The number of the kind named `n`, -1 if none is.
 (define leaf-named (->* (string) int) (lambda (n) (leaf-index n leaf-names 0)))
 (define leaf-index (->* (string (listof string acyclic) int) int)
@@ -253,7 +254,7 @@
       (atom (d a b x)
         (cond ((symbol? d) 0) ((keyword? d) 1) ((string? d) 2) ((utf8? d) 3)
               ((bytevector? d) 4) ((char? d) 5) ((bool? d) 6) ((int? d) 7) ((f64? d) 8)
-              (else -1)))
+              ((unit? d) 9) (else -1)))
       (else y -1))))
 ;; Whether a literal of kind `c` may be of a syntax type of kind `k` too
 ;; (`macros-types.fx`'s `kind-of` numbers; `macros.rs`'s `overlap`): a

@@ -96,10 +96,12 @@ pub(crate) enum Leaf {
     Boolean,
     Integer,
     Real,
+    /// `#u` (`TODO.md` §371): unit's own datum, no symbol's.
+    Unit,
 }
 
 impl Leaf {
-    pub(crate) const ALL: [Leaf; 9] = [Leaf::Symbol, Leaf::Keyword, Leaf::String, Leaf::Utf8, Leaf::Bytevector, Leaf::Char, Leaf::Boolean, Leaf::Integer, Leaf::Real];
+    pub(crate) const ALL: [Leaf; 10] = [Leaf::Symbol, Leaf::Keyword, Leaf::String, Leaf::Utf8, Leaf::Bytevector, Leaf::Char, Leaf::Boolean, Leaf::Integer, Leaf::Real, Leaf::Unit];
 
     /// Its name, as a signature writes it.
     pub(crate) fn name(self) -> &'static str {
@@ -113,6 +115,7 @@ impl Leaf {
             Leaf::Boolean => "boolean",
             Leaf::Integer => "integer",
             Leaf::Real => "real",
+            Leaf::Unit => "unit",
         }
     }
 
@@ -136,6 +139,7 @@ impl Leaf {
             V::Bytevector(_) => Leaf::Bytevector,
             V::Char(_) => Leaf::Char,
             V::Bool(_) => Leaf::Boolean,
+            V::Unit => Leaf::Unit,
             V::Number(Num::Int(_) | Num::Big { .. }) => Leaf::Integer,
             V::Number(Num::Real(_)) => Leaf::Real,
             V::Number(Num::Ratio(..)) | V::Nil | V::List { .. } | V::Vector(_) => return None,
@@ -5891,16 +5895,15 @@ impl Aligner<'_> {
                 _ => Err(fail(format!("`{}` is not a lambda, as this part must be", self.show(s)))),
             },
             STy::Expr => match (shape, self.mode) {
-                (Shape::Symbol(n), Mode::Program) if !matches!(self.name(n), "#t" | "#f" | "#u") => {
+                // A name whatever it is (`TODO.md` §371).
+                (Shape::Symbol(n), Mode::Program) => {
                     self.nodes[at].kids = Kids::Ref(n, Ns::Value, Free::Toplevel);
                     Ok(None)
                 }
                 // A template's may name its own binder (`TODO.md` §341, 2);
                 // a free one is refused once the template is walked.
                 (Shape::Symbol(n), m) if m != Mode::Template && reserved(self.name(n)) && !(m == Mode::Use && self.m.shadowed(s)) => Err(fail(format!("`{}` is a form's name, not an expression", self.name(n)))),
-                // `#u`, unit: a literal, which the parsers read as a name.
-                (Shape::Symbol(n), _) if self.name(n) == "#u" => Ok(None),
-                (Shape::Symbol(n), Mode::Template | Mode::Program) => {
+                (Shape::Symbol(n), Mode::Template) => {
                     self.nodes[at].kids = Kids::Ref(n, Ns::Value, Free::Toplevel);
                     Ok(None)
                 }
@@ -9004,6 +9007,8 @@ fn syn_hash(s: &Syn, interner: &Interner) -> i64 {
         V::Keyword(x) => mix(11, text(interner.name(x))),
         V::Bytevector(bs) => bs.iter().fold(12, |h, b| mix(h, *b as i64)),
         V::Utf8(t) => mix(13, text(&t)),
+        // As FX-26's `syn-hash` hashes an atom of no other kind.
+        V::Unit => 3,
     }
 }
 

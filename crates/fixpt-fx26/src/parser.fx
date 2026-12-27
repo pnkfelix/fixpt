@@ -83,9 +83,6 @@
 (define syn-symbol (->* (syn) symbol)
   (lambda (s) (if (syn-symbol? s) (syn-head s) (pfail "a name" s))))
 ;; `#t`, `#f` and `#u` as the FX-26 reader gives them: symbols.
-(define sym-true symbol (§string->symbol "#t"))
-(define sym-false symbol (§string->symbol "#f"))
-(define sym-unit symbol (§string->symbol "#u"))
 ;; `()`, which reads as an empty list.
 (define syn-nil? (->* (syn) bool)
   (lambda (s) (tagcase s (lst (items d a b xpn) (null? items)) (else x #f))))
@@ -261,7 +258,7 @@
 (define kw-sum (->* (syns-a int int) syn)
   (lambda (items a b)
     (let* ((args (cdr items))
-           (payload (cond ((null? args) (mk-symbol "#u" a b))
+           (payload (cond ((null? args) (atom #u a b 0))
                           ((null? (cdr args)) (car args))
                           (else (mk-list (cons (mk-symbol "tuple" a b) args) a b)))))
       (mk-list (list (mk-symbol "sum" a b) (car items) payload) a b))))
@@ -765,7 +762,6 @@
           (tagcase x
             (atom (d c e xpn)
               (cond ((not (symbol? d)) x)
-                    ((or (symbol=? d sym-true) (symbol=? d sym-false)) x)
                     (else (mk-form "quote" (list x) a b))))
             (lst (items d c e xpn)
               (if (null? items)

@@ -226,8 +226,6 @@
           (cond ((= mode 3) (program-expr fail ps at s))
                 ((and (reserved-syn? s) (not (= mode 1)) (not (and (= mode 2) (shadowed? s))))
                  (said (string-append "`" (syn-name s) "` is a form's name, not an expression")))
-                ;; `#u`, unit: a literal, which the parsers read as a name.
-                ((and (syn-symbol? s) (string=? (syn-name s) "#u")) #u)
                 ((and (syn-symbol? s) (= mode 1)) (with-kids at (k-ref (syn-symbol s) #f 0)))
                 ((and (not (syn-nil? s)) (not (null? (split s))) (= mode 1)) (form fail ps at s #f))
                 ((syn-nil? s) (said "`()` is not an expression"))

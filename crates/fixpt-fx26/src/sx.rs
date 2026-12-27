@@ -15,6 +15,8 @@ pub enum Sx {
     Str(String),
     Char(char),
     Bool(bool),
+    /// `#u`, unit, in a quote's constant (`TODO.md` §371).
+    Unit,
     List(Vec<Sx>),
     /// `(a … . d)`.
     Dotted(Vec<Sx>, Box<Sx>),
@@ -58,6 +60,7 @@ impl Sx {
             Sx::Str(s) => Datum::Str(s.clone()),
             Sx::Char(c) => Datum::Char(*c),
             Sx::Bool(b) => Datum::Bool(*b),
+            Sx::Unit => Datum::Unit,
             Sx::List(items) if items.is_empty() => Datum::Nil,
             Sx::List(items) => Datum::List { items: items.iter().map(|x| x.syntax(interner, span)).collect(), tail: None },
             Sx::Dotted(items, tail) => Datum::List {
@@ -86,11 +89,9 @@ pub fn datum_sx(x: crate::heap_syn::Syn, interner: &Interner) -> Sx {
         V::Number(fixpt_read::Num::Real(f)) => Sx::Float(f),
         V::Str(t) => Sx::Str(t),
         // `#t` and `#f` are literals, as the FX-26 reader gives them.
-        V::Symbol(n) => match interner.name(n) {
-            "#t" => Sx::Bool(true),
-            "#f" => Sx::Bool(false),
-            name => Sx::sym(name),
-        },
+        // A symbol whatever its name (`TODO.md` §371).
+        V::Symbol(n) => Sx::sym(interner.name(n)),
+        V::Unit => Sx::Unit,
         V::Keyword(n) => Sx::Keyword(interner.name(n).to_string()),
         V::Utf8(t) => Sx::Utf8(t),
         V::Bytevector(b) => Sx::Bytes(b),
@@ -132,6 +133,7 @@ impl fmt::Display for Sx {
             Sx::Char(c) if c.is_ascii_alphanumeric() => write!(f, "#\\{c}"),
             Sx::Char(c) => write!(f, "#\\x{:x}", *c as u32),
             Sx::Bool(b) => f.write_str(if *b { "#t" } else { "#f" }),
+            Sx::Unit => f.write_str("#u"),
             // `'x`, as the lowering wrote it.
             Sx::List(items) if items.len() == 2 && items[0] == Sx::sym("quote") => write!(f, "'{}", items[1]),
             // `#Ltag"text"`, the tagged literal `(literal:tag #utf8"text")` reads from.
@@ -256,6 +258,7 @@ impl Sx {
                 out.extend((*c as u32).to_le_bytes());
             }
             Sx::Bool(b) => out.push(if *b { 6 } else { 5 }),
+            Sx::Unit => out.push(13),
             Sx::List(xs) => {
                 out.push(7);
                 items(out, xs);
@@ -307,6 +310,7 @@ impl Sx {
             4 => Sx::Char(char::from_u32(u32::from_le_bytes(take(at, 4)?.try_into().ok()?))?),
             5 => Sx::Bool(false),
             6 => Sx::Bool(true),
+            13 => Sx::Unit,
             7 => Sx::List(items(at)?),
             8 => {
                 let xs = items(at)?;

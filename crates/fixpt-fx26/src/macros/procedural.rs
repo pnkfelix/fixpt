@@ -272,7 +272,7 @@ fn asked(request: &str) -> Result<String, String> {
         let d = rt.heap.root_at(base);
         rt.heap.pop_roots_to(base);
         let out = crate::phase1::call_transformer(rt, p, &g?, style, d)?;
-        Ok(fixpt_runtime::write_value(&rt.heap, out))
+        Ok(fixpt_runtime::write_value_fx26(&rt.heap, out))
     })
 }
 

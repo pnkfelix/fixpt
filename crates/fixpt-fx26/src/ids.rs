@@ -234,11 +234,11 @@ fn fold_tree(h: i64, t: Syn, names: &Interner) -> i64 {
         _ => crate::heap_syn::rd(|r| {
             let (heap, d) = (r.heap, crate::heap_syn::datum_of(r.heap, r.value(t)));
             if d.is_fixnum() || heap.is_a(d, ObjType::Bignum) {
-                fold_run(h, 10, &fixpt_runtime::write_value(heap, d))
+                fold_run(h, 10, &fixpt_runtime::write_value_fx26(heap, d))
             } else if heap.is_a(d, ObjType::Flonum) {
                 fold_run(h, 11, &heap.flonum_value(d).to_bits().to_string())
             } else if heap.is_a(d, ObjType::Ratnum) {
-                let w = fixpt_runtime::write_value(heap, d);
+                let w = fixpt_runtime::write_value_fx26(heap, d);
                 let (a, b) = w.split_once('/').expect("a ratio written `a/b`");
                 fold_run(fold_run(h, 15, a), 15, b)
             } else if heap.is_a(d, ObjType::String) {

@@ -3254,6 +3254,7 @@ impl<'a> Compiler<'a> {
         use crate::sx::Sx;
         match x {
             Sx::Bool(b) => Value::boolean(*b),
+            Sx::Unit => Value::UNIT,
             Sx::Char(c) => Value::char(*c),
             Sx::Int(n) => Value::fixnum(i64::try_from(*n).expect("a reader's integer")),
             Sx::Float(f) => self.heap.make_flonum(*f),

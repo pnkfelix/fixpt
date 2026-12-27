@@ -141,7 +141,7 @@
 (define-type typed-marks (listof (tupleof int sty) acyclic))
 (define syntax-types (ref typed-marks rs)
   (new (list (tuple 3 (s-union (list (s-leaf 0) (s-leaf 1) (s-leaf 2) (s-leaf 3) (s-leaf 4)
-                                     (s-leaf 5) (s-leaf 6) (s-leaf 7) (s-leaf 8)))))))
+                                     (s-leaf 5) (s-leaf 6) (s-leaf 7) (s-leaf 8) (s-leaf 9)))))))
 (define type-of-id (->* (int typed-marks) stys) (lambda (k ts)
     (cond ((null? ts) nil)
           ((= k (extract (car ts) 1)) (list (extract (car ts) 2)))

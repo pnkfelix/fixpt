@@ -581,8 +581,7 @@
 (define makes-of (->* (syn names unsigneds makes-known) ints)
   (lambda (t pv us known)
     (cond
-      ((syn-symbol? t)
-       (if (or (string=? (syn-name t) "#t") (string=? (syn-name t) "#f")) (list 0) nil))
+      ((syn-symbol? t) nil)
       ((syn-nil? t) nil)
       ((null? (split t)) (list 0))
       (else

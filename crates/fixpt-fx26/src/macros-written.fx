@@ -40,6 +40,7 @@
           ((int? d) (int->string d))
           ((f64? d) (f64->string d))
           ((bool? d) (if d "#t" "#f"))
+          ((unit? d) "#u")
           (else (error "datum-text: an atom of no kind the reader reads")))))
 
 ;;; ------------------------------------------------------------ phase 1

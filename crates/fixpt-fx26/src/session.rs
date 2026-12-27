@@ -1575,7 +1575,7 @@ impl Fx26Session {
         if let (Some(run), Strategy::Cellular) = (self.native_runner, self.strategy) {
             let fuel = self.step_limit.unwrap_or(u64::MAX >> 1);
             let written = |rt: &mut fixpt_runtime::Runtime, clo| match run(rt, clo, fuel) {
-                NativeRun::Ran(v) => Ok(v.map(|v| fixpt_runtime::write_value(&rt.heap, v))),
+                NativeRun::Ran(v) => Ok(v.map(|v| fixpt_runtime::write_value_fx26(&rt.heap, v))),
                 NativeRun::Declined(why) => Err(why),
             };
             if let Ok(Ok(value)) = self.with_native_thunk(&Exp::Form(form.clone()), written)? {
@@ -2318,7 +2318,7 @@ impl Fx26Session {
                     let ran = run(rt, clo, fuel);
                     rt.run_nanos += (start.elapsed().as_nanos() as u64).saturating_sub(rt.compile_nanos - compiled);
                     match ran {
-                        NativeRun::Ran(v) => Ok(v.map(|v| fixpt_runtime::write_value(&rt.heap, v))),
+                        NativeRun::Ran(v) => Ok(v.map(|v| fixpt_runtime::write_value_fx26(&rt.heap, v))),
                         NativeRun::Declined(why) => Err(why),
                     }
                 };
@@ -4245,7 +4245,7 @@ impl Fx26Session {
         }
         let rt = self.scheme.runtime_unrooted();
         let v = fixpt_runtime::prim::call_closure(rt, start, &[])?;
-        Ok(fixpt_runtime::print::write_value(&rt.heap, v))
+        Ok(fixpt_runtime::write_value_fx26(&rt.heap, v))
     }
 
     /// The pieces written in FX-26, loaded if they are not yet, and told the

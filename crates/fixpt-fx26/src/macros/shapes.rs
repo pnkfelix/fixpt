@@ -1739,7 +1739,6 @@ impl Macros {
     /// kernel read, and the names it writes interned.
     pub(crate) fn shapes_prepared(&mut self, interner: &mut Interner) -> R<()> {
         interner.intern("relied");
-        interner.intern("#f");
         self.ensure_kernel(interner)
     }
 
@@ -1848,12 +1847,12 @@ impl Known {
 /// `s`, at `path`, with each shape of `written` written into the form at
 /// its path, after its first operand.
 fn with_written(s: &Syn, path: Path, written: &Written, interner: &Interner) -> Syn {
-    let words = (interner.get("relied").expect("interned"), interner.get("#f").expect("interned"));
+    let words = interner.get("relied").expect("interned");
     with_written_in(s, path, written, interner, words)
 }
 
-fn with_written_in(s: &Syn, path: Path, written: &Written, interner: &Interner, words: (Sym, Sym)) -> Syn {
-    let (shape, no) = words;
+fn with_written_in(s: &Syn, path: Path, written: &Written, interner: &Interner, words: Sym) -> Syn {
+    let shape = words;
     let V::List { items, tail } = &s.view() else { return s.clone() };
     let mut out = Vec::with_capacity(items.len() + 2);
     let opening = items.first().and_then(|h| h.sym()).is_some_and(|h| opens(interner.name(h)));
@@ -1865,7 +1864,7 @@ fn with_written_in(s: &Syn, path: Path, written: &Written, interner: &Interner, 
             && let Some(w) = &written_here
         {
             out.push(Syn::new(s.at(), V::Keyword(shape), interner));
-            out.push(w.clone().unwrap_or_else(|| Syn::symbol(s.at(), no, interner)));
+            out.push(w.clone().unwrap_or_else(|| Syn::false_(s.at(), interner)));
         }
         out.push(with_written_in(i, rest.push(true), written, interner, words));
         rest = rest.push(false);
@@ -1874,7 +1873,7 @@ fn with_written_in(s: &Syn, path: Path, written: &Written, interner: &Interner, 
         && let Some(w) = &written_here
     {
         out.push(Syn::new(s.at(), V::Keyword(shape), interner));
-        out.push(w.clone().unwrap_or_else(|| Syn::symbol(s.at(), no, interner)));
+        out.push(w.clone().unwrap_or_else(|| Syn::false_(s.at(), interner)));
     }
     let new_tail = tail.as_ref().map(|t| with_written_in(t, rest, written, interner, words));
     s.with_parts((items, *tail), &out, new_tail)
@@ -1963,7 +1962,7 @@ mod tests {
             c.written(&s)
         }).collect();
         assert!(shown[1].contains("(with m #:relied ((x) ()) x)"), "{}", shown[1]);
-        assert!(shown[2].contains("(with m #:relied |#f| x)"), "{}", shown[2]);
+        assert!(shown[2].contains("(with m #:relied #f x)"), "{}", shown[2]);
         c.top(&forms[0]).expect("checks");
         c.top(&forms[1]).expect("checks");
         let e = c.top(&forms[2]).expect_err("refused");

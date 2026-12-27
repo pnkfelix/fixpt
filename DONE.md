@@ -5142,3 +5142,13 @@ machine, the literal compiled to the symbol `#u`. And a shape of its own,
 `unit?`, `typecase`'s `unit`, in both checkers (unit had the symbol's,
 which `symbol?`'s narrowing relied on). `run/unit-not-symbol.fx`;
 `unions.fx` tells unit by `unit?`. CLAUDE_CHOICES.md 321.
+
+## 2026-12-27: booleans and unit told by datum (§371, the rest)
+
+`#t`, `#f` and `#u` are told by datum, not by name (Kayak's request, the
+user's "Yes", 2026-12-27): `#u` reads as unit's own datum, and `|#t|`,
+`|#f|` and `|#u|` are names like any, a variable in code and a symbol
+quoted, alone or in a list, written between bars, on every machine
+(`run/literals-by-datum.fx`; before, a quoted list's `|#t|` was the boolean
+and `(define |#t| int 5) (+ |#t| 1)` refused). `datum` includes `unit`.
+CLAUDE_CHOICES.md 322.

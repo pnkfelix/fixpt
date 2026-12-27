@@ -485,6 +485,7 @@ impl<'a> Expander<'a> {
     pub(crate) fn named_expr(&mut self, s: &Syntax, name: Option<Sym>) -> R<NodeId> {
         match &s.datum {
             Datum::Bool(b) => self.constant(s.span, Value::boolean(*b)),
+            Datum::Unit => self.constant(s.span, Value::UNIT),
             Datum::Char(c) => self.constant(s.span, Value::char(*c)),
             Datum::Nil => self.constant(s.span, Value::NULL),
             Datum::Number(n) => {
@@ -738,6 +739,7 @@ impl<'a> Expander<'a> {
     pub(crate) fn datum_to_value(&mut self, s: &Syntax) -> Value {
         match &s.datum {
             Datum::Bool(b) => Value::boolean(*b),
+            Datum::Unit => Value::UNIT,
             Datum::Char(c) => Value::char(*c),
             Datum::Nil => Value::NULL,
             Datum::Number(n) => fixpt_runtime::num_from_literal(self.rt, n),

@@ -124,7 +124,7 @@ impl Checker {
         let params = Syn::lst(span, vec![Syn::lst(span, vec![b.clone(), inbox_t]), Syn::lst(span, vec![r.clone(), place_t])]);
         let mut lam = vec![lambda, params];
         lam.extend(body.iter().cloned());
-        lam.push(sym(self, "#u"));
+        lam.push(Syn::unit(span, &self.interner));
         let binder = Syn::lst(span, vec![Syn::lst(span, vec![r.clone(), place])]);
         let lam = Syn::lst(span, lam);
         Ok(Syn::lst(span, vec![plambda, binder, lam]))
@@ -239,7 +239,7 @@ impl Checker {
             };
             let operand = match ws.get(1) {
                 Some(c) => c.clone(),
-                None => sym(self, w.span(), "#u"),
+                None => Syn::unit(w.span(), &self.interner),
             };
             parts.push((arm.span(), w.clone(), x.clone(), body.to_vec(), event, operand));
         }
