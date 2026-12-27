@@ -424,7 +424,7 @@
           ((k-has-name? seen (car names)) (k-sfail (k-twice (§symbol->string (car names))) c))
           (else (k-names-once (cdr names) (cons (car names) seen) c)))))
 ;; Abstract types `names`, each a variable of kind `k`, in scope from here
-;; by its name, or by `binder` if it is one (not `%none`), onto `abs`; a type
+;; by its name, or by `binder` if it is one (not `§none`), onto `abs`; a type
 ;; constructor among `k-abstract-funs`.
 ;; A component `c`'s items, an `abs`'s `#:show "text"` stripped (`TODO.md` §359);
 ;; and, as `k-abs-bound`, its names bound, the one type's variable showing that.
@@ -450,18 +450,18 @@
         abs
         (let* ((n (car names)) (v (k-new-dvar-of n k)))
           (begin (if (= k 2) #u (set k-abstract-funs (cons v (get k-abstract-funs))))
-                 (k-push-desc (if (symbol=? binder '%none) n binder) (ds-var v k))
+                 (k-push-desc (if (symbol=? binder '§none) n binder) (ds-var v k))
                  (k-abs-bound (cdr names) k (cons (product (1 n) (2 v)) abs) binder))))))
 ;; A component's binder written apart from its label, `(abs #:t u type)`,
 ;; `(desc #:d u D)` (`docs/research/typed-macros.md`, "a `moduleof`'s label
-;; and binder written apart"): `u`; else `%none`, its name both.
+;; and binder written apart"): `u`; else `§none`, its name both.
 (define k-comp-binder (->* (k-syns) symbol)
   (lambda (parts)
     (if (and (= (k-length parts) 4) (not (string=? (k-symbol-head parts) "val"))
              (tagcase (k-nth parts 1) (atom (d a b xpn) (keyword? d)) (else x #f))
              (syn-symbol? (k-nth parts 2)))
         (syn-head (k-nth parts 2))
-        '%none)))
+        '§none)))
 ;; `(name type)` onto `ps`.
 (define k-part-onto (->* (symbol int k-parts) k-parts)
   (lambda (n t ps) (cons (product (1 n) (2 t)) ps)))

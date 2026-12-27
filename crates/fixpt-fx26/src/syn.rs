@@ -1051,18 +1051,22 @@ pub(crate) struct LoadGiven {
 /// they load, each from its own directory: in the order a parse meets them,
 /// depth first, as [`supply_loaded_in`] gives a program's, each file read
 /// once, by its key, and read from its source (no `.fasl`: phase 1's own
-/// instance, `TODO.md` §283).
-pub(crate) fn loads_given(text: &str, dir: Option<std::path::PathBuf>) -> Vec<LoadGiven> {
+/// instance, `TODO.md` §283). `text` read as the front end's own if
+/// `own` (a stage's or a session's wrapping, `stage.rs`), else as a
+/// program's; the files, always as a program's (`TODO.md` §366).
+pub(crate) fn loads_given(text: &str, dir: Option<std::path::PathBuf>, own: bool) -> Vec<LoadGiven> {
     let mut out = Vec::new();
     let mut read = 0;
     let mut seen: HashMap<String, (i64, String, String)> = HashMap::default();
-    loads_given_in(text, 0, dir, &mut read, &mut seen, &mut out);
+    loads_given_in(text, 0, dir, own, &mut read, &mut seen, &mut out);
     out
 }
 
-fn loads_given_in(text: &str, base: i64, dir: Option<std::path::PathBuf>, read: &mut i64, seen: &mut HashMap<String, (i64, String, String)>, out: &mut Vec<LoadGiven>) {
+#[allow(clippy::too_many_arguments)]
+fn loads_given_in(text: &str, base: i64, dir: Option<std::path::PathBuf>, own: bool, read: &mut i64, seen: &mut HashMap<String, (i64, String, String)>, out: &mut Vec<LoadGiven>) {
     let mut loads = Vec::new();
-    let found = crate::heap_syn::aside(|names| crate::heap_syn::read_syn_passing(text, names, |forms, interner| load_modules_in(forms, interner, &mut loads)));
+    let reading = || crate::heap_syn::aside(|names| crate::heap_syn::read_syn_passing(text, names, |forms, interner| load_modules_in(forms, interner, &mut loads)));
+    let found = if own { crate::heap_syn::own_texts(reading) } else { crate::heap_syn::program_texts(reading) };
     if found.is_err() {
         return;
     }
@@ -1096,7 +1100,7 @@ fn loads_given_in(text: &str, base: i64, dir: Option<std::path::PathBuf>, read: 
         seen.insert(shared, (file_base, why.clone(), ftext.clone()));
         out.push(LoadGiven { here, base: file_base, why, path, text: ftext.clone(), key });
         if file_base > 0 {
-            loads_given_in(&ftext, file_base, at.parent().map(|d| d.to_path_buf()), read, seen, out);
+            loads_given_in(&ftext, file_base, at.parent().map(|d| d.to_path_buf()), false, read, seen, out);
         }
     }
 }

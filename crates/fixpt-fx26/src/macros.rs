@@ -2337,11 +2337,11 @@ impl Macros {
                 }
             }
             // A part left out, a binder of the procedure's, named for the
-            // hole (`%type-of-e`), what a message about it says.
+            // hole (`§type-of-e`), what a message about it says.
             let mut part = |given: &Option<Syn>, kind: &str, i: &mut Interner| match given {
                 Some(s) => s.clone(),
                 None => {
-                    let v = Syn::named(at, &format!("%{kind}-of-{}", shown(*n, i)), i);
+                    let v = Syn::named(at, &format!("§{kind}-of-{}", shown(*n, i)), i);
                     binders.push(Syn::lst(at, vec![v.clone(), Syn::named(at, kind, i)]));
                     v
                 }
@@ -2364,7 +2364,7 @@ impl Macros {
             };
             let ty = part(&h.ty.map(Kept::get), "type", interner);
             let effect = if lambda { sym("pure", interner) } else { part(&h.effect.map(Kept::get), "effect", interner) };
-            let hole = sym(&format!("%h:{}:{}", shown(*n, interner), self.fresh_tag()), interner);
+            let hole = sym(&format!("§h:{}:{}", shown(*n, interner), self.fresh_tag()), interner);
             let args: Vec<Syn> = scope.iter().map(|(_, t)| t.clone()).collect();
             let subr = Syn::lst(at, vec![sym("subr", interner), effect, list_of(at, args, None), ty]);
             params.push(Syn::lst(at, vec![hole.clone(), subr]));
@@ -2377,7 +2377,7 @@ impl Macros {
                     let mut params = Vec::new();
                     let mut names = vec![call];
                     for a in arg_types {
-                        let v = sym(&format!("%a:{}", self.fresh_tag()), interner);
+                        let v = sym(&format!("§a:{}", self.fresh_tag()), interner);
                         params.push(Syn::lst(at, vec![v.clone(), a]));
                         names.push(v);
                     }
@@ -2392,7 +2392,7 @@ impl Macros {
         self.checking = false;
         let lambda = Syn::lst(at, vec![sym("lambda", interner), list_of(at, params, None), body]);
         let made = if binders.is_empty() { lambda } else { Syn::lst(at, vec![sym("plambda", interner), Syn::lst(at, binders), lambda]) };
-        let hidden = sym(&format!("%template:{}:{}", shown(name, interner), self.fresh_tag()), interner);
+        let hidden = sym(&format!("§template:{}:{}", shown(name, interner), self.fresh_tag()), interner);
         Ok(Syn::lst(at, vec![sym("define", interner), hidden, made]))
     }
 
@@ -5034,7 +5034,7 @@ impl Macros {
         let mut fresh_of: HashMap<Sym, Sym> = HashMap::default();
         for (b, x) in &binders {
             let k = part_of(*b, interner).expect("a part");
-            let to = interner.intern(&format!("%contract:{k}:{}", interner.name(*x)));
+            let to = interner.intern(&format!("§contract:{k}:{}", interner.name(*x)));
             fresh_of.insert(*b, to);
             fresh.insert(to, *x);
         }
@@ -8813,7 +8813,7 @@ fn pattern_names(p: &Syn, interner: &Interner) -> Vec<Sym> {
 /// Whether `name` is a macro's template's check (`template_checks`), which
 /// no program names, so that nothing shows it.
 pub fn template_check(name: &str) -> bool {
-    name.starts_with("%template:")
+    name.starts_with("§template:")
 }
 
 /// Name `n` where `s` writes it, the first.

@@ -206,6 +206,16 @@ pub fn own_texts<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
+/// `f`, every text it reads a program's, inside [`own_texts`] too: the
+/// files a text of the front end's loads (`syn::loads_given`), which are
+/// the program's whoever names them.
+pub fn program_texts<R>(f: impl FnOnce() -> R) -> R {
+    let outer = OWN.with(|o| o.replace(false));
+    let r = f();
+    OWN.with(|o| o.set(outer));
+    r
+}
+
 /// [`own_texts`] until it is dropped: for a test of the front end's parts,
 /// which reads them as the front end does.
 pub struct OwnTexts(bool);

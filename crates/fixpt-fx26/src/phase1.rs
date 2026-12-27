@@ -244,7 +244,7 @@ impl Phase1 {
     /// (`syn::loads_given`); or why one was refused, and where in it.
     fn define_forms(&self, rt: &mut Runtime, forms: &[Form]) -> Result<(), Refused> {
         for (i, f) in forms.iter().enumerate() {
-            let loads = crate::syn::loads_given(&f.text, f.dir_path());
+            let loads = crate::syn::loads_given(&f.text, f.dir_path(), false);
             self.run_loading(rt, &format!("{}\n", f.text), MORE, &loads).map_err(|(why, at)| Refused { why, at: at.map(|(a, b)| (i, a, b)) })?;
         }
         Ok(())
@@ -426,7 +426,7 @@ impl Phase1 {
         let mark = rt.heap.push_root(standard);
         let whole = rt.heap.make_string(&w.whole);
         rt.heap.push_root(whole);
-        let none = rt.heap.intern("%none");
+        let none = rt.heap.intern("§none");
         rt.heap.push_root(none);
         let rep = rt.heap.make_bytevector(&[]);
         rt.heap.push_root(rep);

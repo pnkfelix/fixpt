@@ -163,7 +163,7 @@
   (lambda (xs d a b)
     (cond ((null? xs) nil)
           ((and (eq? d (extract (car xs) 2)) (extract (car xs) 3))
-           (cons (mk-symbol (symbol->string (extract (car xs) 1)) a b)
+           (cons (atom (extract (car xs) 1) a b 0)
                  (given-names (cdr xs) d a b)))
           (else (given-names (cdr xs) d a b)))))
 ;; `s` with each of `ws` written into the form at its path, after its

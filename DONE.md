@@ -5006,3 +5006,26 @@ A `syntax-rules` template's own binder is renamed `§x:K.N`, not `%x:K.N`
 `%seen:41807190.1` was taken over by a macro's `define` before, and a raw
 `'%tmp:1669246730.1` captured by a macro's `let` (`macros/fresh-forged.fx`,
 `procedural/fresh-forged-local.fx`). CLAUDE_CHOICES.md 316.
+
+## 2026-12-26: a wrapping's names and the template checker's, `§` (§366)
+
+The names a stage's and a session's wrapping give the code's types are
+`§stage-type` and its kin (the user's "Lets finish §366", 2026-12-26):
+staged code's `%stage-type` was the stage's type, and a session step's
+`%stage-result-type` the session's, on every staging machine. A wrapping
+is read as the front end's own text, the code in it written out from its
+datum; what it loads, as a program's (`Checker::read_own_in`, `read-as`,
+`step-loaded`, `loads_given`'s `own`); `own_step` gone. `stage-module`
+kept, the code's to name. The template checker's names, `§template:`,
+`§h:`, `§a:`, `§KIND-of-n`, a contract's renamed binders, `§contract:K:x`,
+and the FX-26 checker's "none", `§none`, moved too: a program's
+`%template:x` had no line, a body's `%contract:0:x` was refused as
+spelling-dependent, and `#:seal %none` refused by the FX-26 checker alone.
+Found on the way, each a program's held name `¤¤k` read wrong: a type
+text a session's trial wrote, read back as `¤¤¤k` (now the front end's
+own text); the FX-26 expander's names a module gives, held again
+(`macros-shapes.fx`'s `given-names`); the evaluator's code written with
+shown names (`ev-code-pieces`, now `%written`). A type named `%pt` is
+shown by its name. `a_wrappings_names_are_the_front_ends_own`,
+`a_programs_names_spelled_as_the_front_ends_were_are_its_own`,
+`procedural/contract-forged.fx`. CLAUDE_CHOICES.md 317, 318.

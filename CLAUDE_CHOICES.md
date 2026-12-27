@@ -2465,3 +2465,44 @@ Decided without asking:
     `§cell:K.N`, where the Rust one's shows what it stands for: its
     `k-own-name?` left out `%` names only, the Rust one's (`check.rs`)
     `§` too; now alike.
+
+317. **A stage's and a session's wrapping is the front end's own text**
+    (`TODO.md` §366; the user's "Lets finish §366", 2026-12-26). The
+    names a wrapping gives the code's types, `%stage-type`,
+    `%stage-module-type`, `%stage-result-type` and `%stage-effect`, were
+    a program's to write: staged code's `(the %stage-type 5)` was checked
+    against the stage's own type, and a session step's
+    `%stage-result-type` was the session's (on every staging machine,
+    shown with the build before). Now `§stage-type` and its kin, which
+    needs the wrapping read as the front end's own text. That is sound
+    because the code in it is the front end's writing too: a datum
+    written out (`write_value`, `ev-code-pieces`), a program's `§` and `¤`
+    names barred, `|§x|`, so read back the same. What the code loads, the
+    files and the macro files an `import-with-syntax` reads as it is
+    expanded, stays a program's: the Rust checker's `read_own_in` reads
+    the text alone as its own, not its expansion; the FX-26 front end's
+    `staged` reads its `whole` as its own (`read-as`), its `step-loaded`
+    the files as a program's always; `loads_given` takes whether the text
+    is its own, its files a program's. A session's every step is read so
+    (`sessions26::step_making`, the Rust one's `read`, `keep` and
+    `compile_run`), which retires `own_step`. Kept: `stage-module`, the
+    module's name in the wrapping, which `programs/stage/kept.fx` says
+    every stage sees, the code's to name. Also respelled with `§`, each a
+    name a program wrote and the front end took for its own (shown with
+    the build before): a template check's global and its holes,
+    `§template:m:K`, `§h:`, `§a:`, `§type-of-e`, `§effect-of-e` (a
+    program's `(define %template:x …)` had no line in `fixpt check`); a
+    procedural macro's contract's renamed binders, `§contract:K:x` (a
+    body's `%contract:0:x` was taken for the binder: "its expansion
+    depends on how its use's bound names are spelled"); and the FX-26
+    checker's "none", `§none` (`#:seal %none`, a `moduleof`'s binder
+    `%none`, refused there, the checkers disagreeing).
+
+318. **Type names starting with `%` are shown** (`TODO.md` §366). Both
+    checkers' printers left a type name starting with `%` unshown, for the
+    names the wrapping gave the step's types; those are `§` now (317), so
+    a program's `(define-type %pt …)` is shown by its name, as any of its
+    names (`Checker::type_names`, `k-own-name?`), as the restriction's
+    reason is gone. The other filters of `%` and `§` alike are left in
+    §366, each to be read for a `%` name of the front end's that still
+    reaches it.

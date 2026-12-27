@@ -34,8 +34,9 @@
          ;; Whether the texts read now are the front end's own (`own-reading!`;
          ;; `heap_syn::own_texts`, `TODO.md` §366): names with `§` read in them.
          (own-reading (the (ref bool @s) (new #f)))
-         (read-text-at (lambda ((text string) (at int))
-                         ((with eager-reader read-text-at) text at (get own-reading))))
+         (read-as (lambda ((own bool) (text string) (at int))
+                    ((with eager-reader read-text-at) text at own)))
+         (read-text-at (lambda ((text string) (at int)) (read-as (get own-reading) text at)))
          (parser-top ((proj make-reader @s @e @m @c @p)))
          (parse-program (with parser-top parse-program))
          (parser-exps (with parser-top parser-exps-module))
@@ -249,8 +250,7 @@
           ((load-input "fx26:check-facts.fx")
            check-env check-test-facts check-infer check-calls
            check-binders))
-         ;; The checker, blobrefs: their forms' types, and what the compilers
-         ;; are told.
+         ;; The checker, blobrefs: their forms' types, and what the compilers are told.
          (check-blobrefs
           ((load-input "fx26:check-blobrefs.fx")
            check-types check-env check-print check-read-helpers))
@@ -394,7 +394,7 @@
          ;; The expander told the shapes of the globals `forms` name, as the
          ;; checker has their types (`k-global-shapes`); if `fresh`, the parse
          ;; beginning the standard environment's again, none but the types
-         ;; named by reps, `named` (a stage's `%stage-type`).
+         ;; named by reps, `named` (a stage's `§stage-type`).
          (global-shapes
           (lambda ((forms (listof syn acyclic)) (fresh bool)
                    (named (listof (productof (1 symbol) (2 (bytevectorof @t))) acyclic)))
@@ -441,7 +441,7 @@
             (let ((p (begin (global-shapes forms (not globals) named) (parse-program keys forms))))
               (begin ((with check-synth k-macro-uses!) (with-macro-uses)) (keys-mirrored!) p))))
          ;; The files a phase-1 step's or staged code's text loads (`loads-given`),
-         ;; each read by this front end's reader at its base: as
+         ;; each read by this front end's reader at its base, as a program's: as
          ;; `loaded-files!` takes a program's, the last read first.
          (step-loaded
           (lambda ((given loads-given))
@@ -453,7 +453,7 @@
                          (if (null? gs)
                              nil
                              (let* ((g (car gs)) (base (extract g 2)) (path (extract g 4))
-                                    (read (if (> base 0) (read-text-at (extract g 5) base) nil))
+                                    (read (if (> base 0) (read-as #f (extract g 5) base) nil))
                                     (ok (not (null? read))) (kept (or ok (< base 0))) ; -1: made
                                     (why (cond (kept "") ((= base 0) (extract g 3))
                                                (else (string-append "`" path "` does not read")))))
@@ -638,14 +638,14 @@
                         (begin ((with check-program check-staged-undo!)) out))))))
             ;; The code wrapped (`stage.rs`'s `wrapped`), `whole`, the code
             ;; `len` characters at `k` of it; and the type it is checked as,
-            ;; as a rep, which `whole` names `%stage-type`, if not empty
+            ;; as a rep, which `whole` names `§stage-type`, if not empty
             ;; (`check-staged-program`). Read in no session's state but the
             ;; standard environment's (`begun`), with `rep` (`with-reps`),
-            ;; under its convention, by `mode` (`keys-in`), at `at`.
+            ;; under its convention, by `mode` (`keys-in`), at `at`; as its own text.
             (lambda ((standard (listof syn acyclic)) (whole string) (k0 int) (len int)
                      (native bool) (registers bool) (rep (bytevectorof @t)) (mode int)
                      (given loads-given) (at int) (run bool))
-              (let ((read (read-text-at whole at)) (k (+ at k0)))
+              (let ((read (read-as #t whole at)) (k (+ at k0)))
                 (if (null? read)
                     (fail (sum unread #u) "the code is not one whole expression" 0 len)
                     (begin
@@ -657,7 +657,7 @@
                                  (extract (parse-checked (keys-in mode s) (car read) #f
                                                 (if (= (bytevector-length rep) 0)
                                                     nil
-                                                    (list (product (1 '%stage-type) (2 rep)))))
+                                                    (list (product (1 '§stage-type) (2 rep)))))
                                  1))
                         (p-err (m a b)
                           (fail (sum malformed #u) m (clamp a k len) (clamp b k len)))
@@ -763,7 +763,7 @@
          ;; more, kept, and compiled (if `make`), into the procedure that
          ;; runs it (if `deferred`, a commit's) or the word; 2, tried, not
          ;; kept, the type `name` then has given, as text and as a rep. And
-         ;; `rep`, if not empty, the type the code names `%stage-type`
+         ;; `rep`, if not empty, the type the code names `§stage-type`
          ;; (`check-more-with`); and `named`, the names its text gives its
          ;; types, each a rep (`set-step-named!`). What each gives, or why
          ;; not, placed in the code.

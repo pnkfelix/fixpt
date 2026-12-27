@@ -782,13 +782,24 @@ impl Checker {
     /// `text`: a REPL's entry, in the session's text
     /// (`Fx26Session::read_entry`).
     pub(crate) fn read_in_from_syn(&mut self, file: FileId, text: &str, start: usize) -> R<Vec<Syn>> {
+        self.read_in_as_syn(file, text, start, false)
+    }
+
+    /// [`read_in_from_syn`](Self::read_in_from_syn), `text` read as the
+    /// front end's own if `own` (`heap_syn::own_texts`, `TODO.md` §366): a
+    /// stage's or a session's wrapping, the code in it written out from its
+    /// datum (`stage::stage_wrapped`). Its expansion not: what it loads, and
+    /// the files whose macros it imports, read as it reads them, a
+    /// program's.
+    fn read_in_as_syn(&mut self, file: FileId, text: &str, start: usize, own: bool) -> R<Vec<Syn>> {
         // Its phase (`TODO.md` §252).
         let _phase = fixpt_memmgmt::phases::enter("rust-front");
         // Where its spans are, for what is said of the checks when the stack
         // runs low (`debug_stack`).
         #[cfg(debug_assertions)]
         fixpt_read::note_source(file, if file.0 == 0 { "<program>" } else { "<text>" }, text.into());
-        let r = crate::heap_syn::read_syn_from(text, file, start, &mut self.interner);
+        let mut read = || crate::heap_syn::read_syn_from(text, file, start, &mut self.interner);
+        let r = if own { crate::heap_syn::own_texts(read) } else { read() };
         let forms = r.map_err(|e| FxError::at(e.span, e.message))?;
         // The text, for the macros defined in it (their templates' places).
         self.macros.reading = Some(std::sync::Arc::from(text));
@@ -3147,12 +3158,14 @@ impl Checker {
     }
 
     /// Every type abbreviation in scope.
-    /// Not a name the machinery gives a type for a step (`%stage-type` and its
-    /// kin, `stage.rs`), which no type is shown by.
+    /// Not a name the machinery gives a type for a step (`§stage-type` and its
+    /// kin, `stage.rs`), nor any of the front end's own, which no type is
+    /// shown by; a program's `%t` is one (it was not, while the step's were
+    /// `%stage-type`'s kin, `TODO.md` §366).
     pub fn type_names(&self) -> Vec<Sym> {
         self.dscope
             .iter()
-            .filter(|(n, d)| matches!(d, crate::parse::DScope::Rec(_)) && !self.interner.name(*n).starts_with(['%', fixpt_read::INTERNAL]))
+            .filter(|(n, d)| matches!(d, crate::parse::DScope::Rec(_)) && !fixpt_read::internal_text(self.interner.name(*n)))
             .map(|(n, _)| *n)
             .collect()
     }
@@ -3664,6 +3677,11 @@ impl Checker {
     /// [`Checker::read_in_syn`], held.
     pub fn read_in(&mut self, file: FileId, text: &str) -> R<Vec<Form>> {
         self.syn(|c| Ok(c.read_in_syn(file, text)?.into_iter().map(Form::new).collect()))
+    }
+
+    /// [`Checker::read_in_as_syn`], the front end's own text, held.
+    pub(crate) fn read_own_in(&mut self, file: FileId, text: &str) -> R<Vec<Form>> {
+        self.syn(|c| Ok(c.read_in_as_syn(file, text, 0, true)?.into_iter().map(Form::new).collect()))
     }
 
     /// [`Checker::read_in_from_syn`], held.

@@ -1382,7 +1382,7 @@ impl Aligner<'_> {
             return out;
         }
         // A parameter's of a procedure type the checker has by name (a
-        // stage's wrapping's `%stage-type`): its shape's, as the FX-26
+        // stage's wrapping's `§stage-type`): its shape's, as the FX-26
         // shaper's `param-of`.
         let global = |n: Sym, ns: Ns, k: Option<usize>| match k {
             None => globals.get(&(n, ns)).cloned(),

@@ -72,7 +72,7 @@
            (proc (if (null? poly)
                      lam
                      (mk-list (list (mk-symbol "plambda" a b) (mk-list poly a b) lam) a b)))
-           (hidden (fresh-symbol (string-append "%template:" (§symbol->string n) ":"))))
+           (hidden (fresh-symbol (string-append "§template:" (§symbol->string n) ":"))))
       (mk-list (list (mk-symbol "define" a b) (atom hidden a b 0) proc) a b))))
 ;; A name made fresh: `prefix` and the count.
 (define fresh-symbol (->* (string) symbol)
@@ -138,7 +138,7 @@
                              (list (mk-symbol "pure" a b))
                              (hole-part (extract (car h) 2) "effect" shown a b)))
                     (hole (mk-symbol
-                           (§symbol->string (fresh-symbol (string-append "%h:" shown ":"))) a b))
+                           (§symbol->string (fresh-symbol (string-append "§h:" shown ":"))) a b))
                     (subr (mk-list (list (mk-symbol "subr" a b) (car eff)
                                          (list-at a b 0 (scope-types scope) nil) (car ty))
                                    a b))
@@ -177,7 +177,7 @@
                      (list-at a b 0 (cons call (arg-refs names a b)) nil))
                a b))))
 (define arg-names (->* (syns-a) (listof symbol acyclic))
-  (lambda (ts) (if (null? ts) nil (let ((v (fresh-symbol "%a:"))) (cons v (arg-names (cdr ts)))))))
+  (lambda (ts) (if (null? ts) nil (let ((v (fresh-symbol "§a:"))) (cons v (arg-names (cdr ts)))))))
 (define arg-params (->* ((listof symbol acyclic) syns-a int int) syns-a)
   (lambda (ns ts a b)
     (if (null? ns)
@@ -188,13 +188,13 @@
   (lambda (ns a b)
     (if (null? ns) nil (cons (mk-symbol (§symbol->string (car ns)) a b) (arg-refs (cdr ns) a b)))))
 ;; A hole's type or effect: as written, or a binder of `kind` named for the
-;; hole `n` (`%type-of-e`), what a message about it says, in a list with
+;; hole `n` (`§type-of-e`), what a message about it says, in a list with
 ;; that binder.
 (define hole-part (->* (syns-a string string int int) syns-a)
   (lambda (given kind n a b)
     (if (not (null? given))
         (list (car given))
-        (let ((v (mk-symbol (string-append "%" kind "-of-" n) a b)))
+        (let ((v (mk-symbol (string-append "§" kind "-of-" n) a b)))
           (list v (mk-list (list v (mk-symbol kind a b)) a b))))))
 ;; The binders in the scope of hole `n`, outermost first (`levels`), each a
 ;; typed `bvar`: its name and type.

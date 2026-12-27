@@ -361,13 +361,13 @@
 (define k-template-check? (->* (symbol) bool)
   (lambda (name)
     (let ((s (§symbol->string name)))
-      (and (> (string-length s) 10) (string=? (substring s 0 10) "%template:")))))
+      (and (> (string-length s) 10) (string=? (substring s 0 10) "§template:")))))
 ;; The line for a form of type `t` and effect `e`; empty, if none are made.
 (define k-line (->* (int k-eff) string)
   (lambda (t e)
     (if (get k-show-lines) (k-cat3 (k-show-ty t) " ! " (k-show-effect e)) "")))
 ;; The line for a definition of `name`, of type `t` and effect `e`; none for
-;; a macro's template's check (`%template:`), which the program does not
+;; a macro's template's check (`§template:`), which the program does not
 ;; name.
 (define k-define-line (->* (symbol int k-eff) string)
   (lambda (name t e)

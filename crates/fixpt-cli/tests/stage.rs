@@ -246,6 +246,23 @@ fn a_sessions_syntax_step_defines_no_global() {
     }
 }
 
+/// The names a stage's and a session's wrapping give the code's types are
+/// the front end's own (`programs/stage/held-names.fx`, `TODO.md` §366):
+/// the code's `%stage-type` and `%stage-result-type` unbound, the module's
+/// `stage-module` the code's still; and a file's `¤k`, which the code
+/// loads, read as the program's, on every staging machine. Before, the
+/// first two were the stage's type and the session's, and the file's name
+/// read as `¤¤¤k` in the type a trial wrote.
+#[test]
+fn a_wrappings_names_are_the_front_ends_own() {
+    let want = "refused: `%stage-type` is not a type\n1\nrefused: `%stage-result-type` is not a type\ndefined kit\n5\n";
+    let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "held-names.fx")))).collect();
+    for (m, t) in runs {
+        let (status, out, err) = t.join().expect("ran");
+        assert_eq!((status, out.as_str()), (Some(0), want), "{m}: {err}");
+    }
+}
+
 /// Staged code, and a session's step, that load a file using the
 /// scheduler's forms (`programs/stage/attempting.fx`): `attempt` checked as
 /// a program's load checks it, though the scheduler's module loaded under

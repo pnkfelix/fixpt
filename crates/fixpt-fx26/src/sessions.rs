@@ -75,7 +75,8 @@ impl State {
 
     /// `text` kept by the checker, as it was set when it checked it.
     fn keep(&mut self, settings: &crate::ids::Settings, text: &str) {
-        self.kept = crate::ids::forms_state(self.kept, settings, text, &[]).unwrap_or(self.kept);
+        let state = crate::heap_syn::own_texts(|| crate::ids::forms_state(self.kept, settings, text, &[]));
+        self.kept = state.unwrap_or(self.kept);
     }
 }
 
@@ -102,7 +103,7 @@ pub(crate) const P_TYPE: usize = 3;
 pub(crate) const P_FORM: usize = 4;
 pub(crate) const P_USED: usize = 5;
 /// The type's rep (a bytevector of its binary form), where the session's
-/// checker made one, and the form naming it `%stage-type`, which its
+/// checker made one, and the form naming it `§stage-type`, which its
 /// commit checks (`sessions26.rs`; `docs/research/heap-types.md`, step 4);
 /// `#f` and `#f` if not.
 pub(crate) const P_REP: usize = 6;
@@ -110,6 +111,8 @@ pub(crate) const P_REP_FORM: usize = 7;
 
 /// The conductor's entry that makes a session's compiler.
 const MAKE_COMPILER: &str = "fx26-native:make-session-compiler";
+/// The compiler's `own-reading!` (`make-session-compiler`'s field 12).
+const OWN: usize = 12;
 
 /// Session operation `op` on `a` (the runtime's `sessions`). The session
 /// rooted at `base` meanwhile: compiling collects.
@@ -280,7 +283,7 @@ fn has_step_reps(parts: &Parts) -> bool {
     parts.rep.as_deref().and_then(crate::stage::step_reps).is_some()
 }
 
-/// An expression step's code wrapped, its type named (`%stage-result-type`,
+/// An expression step's code wrapped, its type named (`§stage-result-type`,
 /// `(subr E () R)`).
 pub(crate) fn step_expression(text: &str) -> Wrapped {
     let r = crate::stage::RESULT_TYPE;
@@ -288,12 +291,14 @@ pub(crate) fn step_expression(text: &str) -> Wrapped {
 }
 
 
-/// `text`, read in a file of the session's own, kept: its forms.
+/// `text`, read in a file of the session's own, kept: its forms. Read as
+/// the front end's own text, which it is: a step's code written out from
+/// its datum, wrapped (`stage::stage_wrapped`; `TODO.md` §366).
 fn read(state: &mut State, text: &str) -> Result<(FileId, Vec<crate::heap_syn::Form>), crate::FxError> {
     use crate::heap_syn::{numbered, SESSION_TEXTS, SOURCES};
     let file = numbered(SESSION_TEXTS, state.texts.len() + 1, SOURCES).map_err(|why| crate::FxError::at(fixpt_read::Span::new(FileId(0), 0, 0), why))?;
     state.texts.insert(file.0, text.to_string());
-    Ok((file, state.checker.read_in(file, text)?))
+    Ok((file, state.checker.read_own_in(file, text)?))
 }
 
 /// `text`, one top-level form, checked and kept.
@@ -329,7 +334,7 @@ fn tried<T>(rt: &mut Runtime, state: &mut State, w: &Wrapped, then: impl FnOnce(
 /// (`sessions26.rs`'s `make_loads`). Or the refusal.
 fn make_loads(rt: &mut Runtime, state: &mut State, text: &str) -> Result<(), Value> {
     let mut loads: Vec<String> = Vec::new();
-    for l in crate::syn::loads_given(text, state.checker.base_dir.clone()) {
+    for l in crate::syn::loads_given(text, state.checker.base_dir.clone(), true) {
         if l.here >= crate::syn::LOAD_BASE_STEP || state.checker.shared_loads.contains_key(&l.key) {
             continue;
         }
@@ -789,7 +794,10 @@ fn compile_run(rt: &mut Runtime, base: usize, made: Option<&mut State>, rep: Opt
         Some(r) => crate::ids::with_reps(at, r, &crate::stage::step_reps(r).map(|s| s.named).unwrap_or_default()),
         None => at,
     };
+    // Read as the front end's own text, as the checker read it (`read`).
     let compiler = compiler(rt, base)?;
+    call(rt, compiler, OWN, &[Value::TRUE])?;
+    let compiler = self::compiler(rt, base)?;
     let mark = rt.heap.push_root(compiler);
     let t = rt.heap.make_string(text);
     rt.heap.push_root(t);
@@ -803,7 +811,13 @@ fn compile_run(rt: &mut Runtime, base: usize, made: Option<&mut State>, rep: Opt
     let [compiler, t, f, w, r] = [0, 1, 2, 3, 4].map(|i| rt.heap.root_at(mark + i));
     rt.heap.pop_roots_to(mark);
     let mode = Value::fixnum(crate::ids::mode() as i64);
-    let made = call(rt, compiler, 1, &[mode, Value::fixnum(at), s, t, f, w, r, Value::boolean(native), Value::boolean(registers), Value::boolean(deferred)])?;
+    let made = call(rt, compiler, 1, &[mode, Value::fixnum(at), s, t, f, w, r, Value::boolean(native), Value::boolean(registers), Value::boolean(deferred)]);
+    let mark = rt.heap.push_root(made.as_ref().copied().unwrap_or(Value::FALSE));
+    let own = self::compiler(rt, base).and_then(|c| call(rt, c, OWN, &[Value::FALSE]));
+    let made = made.map(|_| rt.heap.root_at(mark));
+    rt.heap.pop_roots_to(mark);
+    own?;
+    let made = made?;
     let tag = rt.heap.sum_tag(made);
     let payload = rt.heap.sum_payload(made);
     if tag != rt.heap.intern("made") {

@@ -206,7 +206,7 @@
 ;; messages too.
 (define generative-conversions (->* (fails syns-a symbol syn) names)
   (lambda (fail rest n s)
-    (let ((given (gen-named fail rest '%none '%none #f #f s)) (t (§symbol->string n)))
+    (let ((given (gen-named fail rest '§none '§none #f #f s)) (t (§symbol->string n)))
       (if (null? given)
           (begin (fail-at-syn fail (string-append "a generative type names its conversions, "
                                                   "`#:seal` and `#:unseal`: as they were, "
@@ -220,17 +220,17 @@
                  "`(define-generative (name (param kind) …) type …)`, "
                  "`#:identity-via-rep` or `#:show \"text\"` after"))
 (define gen-both? (->* (symbol symbol) bool)
-  (lambda (seal unseal) (not (or (symbol=? seal '%none) (symbol=? unseal '%none)))))
+  (lambda (seal unseal) (not (or (symbol=? seal '§none) (symbol=? unseal '§none)))))
 (define keyword-named? (->* (syn symbol) bool)
   (lambda (s k)
     (tagcase s (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) k))) (else y #f))))
-;; The names `rest`'s pairs give, `seal` and `unseal` so far (`%none` if not): both, or none;
+;; The names `rest`'s pairs give, `seal` and `unseal` so far (`§none` if not): both, or none;
 ;; after them `#:identity-via-rep` once, if at all (`via`), and `#:show "text"` (`shown`).
 (define gen-named (->* (fails syns-a symbol symbol bool bool syn) names)
   (lambda (fail rest seal unseal via shown s)
     (cond ((null? rest)
-           (cond ((and (symbol=? seal '%none) (symbol=? unseal '%none)) (the names nil))
-                 ((or (symbol=? seal '%none) (symbol=? unseal '%none))
+           (cond ((and (symbol=? seal '§none) (symbol=? unseal '§none)) (the names nil))
+                 ((or (symbol=? seal '§none) (symbol=? unseal '§none))
                   (fail-at-syn fail (string-append "a generative type's conversions are named "
                                                    "both, `#:seal` and `#:unseal`: one alone, "
                                                    "not yet")
@@ -243,9 +243,9 @@
            (gen-named fail (cdr (cdr rest)) seal unseal via #t s))
           ((or (null? (cdr rest)) (not (syn-symbol? (car (cdr rest)))))
            (fail-at-syn fail gen-usage (car rest)))
-          ((and (keyword-named? (car rest) 'seal) (symbol=? seal '%none))
+          ((and (keyword-named? (car rest) 'seal) (symbol=? seal '§none))
            (gen-named fail (cdr (cdr rest)) (syn-symbol (car (cdr rest))) unseal via shown s))
-          ((and (keyword-named? (car rest) 'unseal) (symbol=? unseal '%none))
+          ((and (keyword-named? (car rest) 'unseal) (symbol=? unseal '§none))
            (gen-named fail (cdr (cdr rest)) seal (syn-symbol (car (cdr rest))) via shown s))
           (else (fail-at-syn fail gen-usage (car rest))))))
 ;; A generative type's representation `rep`, `(%identity-via-rep rep)` if its parts after
@@ -381,13 +381,13 @@
 ;; the file's hidden global.
 (define module-member (->* (syn exp int int) syn)
   (lambda (n load a b)
-    (let ((lib (tagcase load (e-var (x c d k kr) x) (else y '%none))))
+    (let ((lib (tagcase load (e-var (x c d k kr) x) (else y '§none))))
       (mk-list (the syns-a (list (mk-symbol "with" a b) (atom lib a b 0) n)) a b))))
 ;; Form `items`, as a call through the scheduler's load,
 ;; `load` (its hidden global), at `a`..`b`.
 (define process-form (->* (fails syns-a exp int int) syn)
   (lambda (fail items load a b)
-    (let* ((lib (tagcase load (e-var (n c d cdk cdkr) n) (else y '%none)))
+    (let* ((lib (tagcase load (e-var (n c d cdk cdkr) n) (else y '§none)))
            (call (lambda ((name string) (args syns-a))
                   (mk-list (cons (mk-list (the syns-a (list (mk-symbol "with" a b) (atom lib a b 0)
                                                             (mk-symbol name a b)))

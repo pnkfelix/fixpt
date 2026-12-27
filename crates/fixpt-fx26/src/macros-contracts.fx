@@ -174,7 +174,7 @@
     (if (null? bs)
         nil
         (cons (tuple (extract (car bs) 1)
-                     (§string->symbol (string-append "%contract:" (int->string (extract (car bs) 1))
+                     (§string->symbol (string-append "§contract:" (int->string (extract (car bs) 1))
                                                     ":" (§symbol->string (extract (car bs) 2)))))
               (fresh-names (cdr bs))))))
 (define fresh-originals (->* (numbered numbered) renames)

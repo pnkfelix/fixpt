@@ -12545,13 +12545,35 @@ macro instances, `.fasl` routes, basename keys, file numbers, shadow
 lines, `fixpt dump`'s `!!`; `DONE.md`). Left, for the reserved character
 agreed that day, `§` (done, `DONE.md`: a name whose text starts with it is
 the front end's, and a program's name starting with it is held behind `¤`,
-so no program makes one; the front end's internal names moved to it), most
-serious first; the two checkers agree on each:
+so no program makes one; the front end's internal names moved to it,
+the template checker's and a wrapping's last, 2026-12-26). Left, read
+beside them (2026-12-26):
 
-- Not read yet (found 2026-12-26 beside the fresh names): names the
-  expander makes while checking a template, `%template:m:K`,
-  `%KIND-of-n` (`macros-templates.fx`, `macros.rs`'s `template_check`) and
-  `%contract:N:x` (`macros-contracts.fx`, `contract_renames`).
+- The standard environment's `%` bindings, which a program may name: the
+  front end's alone are to be the front end's own, `§`, with the texts
+  that name them. Seen: `%fasl-value`, `(poly ((t type)) t)`, which both
+  checkers accept as a value of any type, `(the int %fasl-value)` (each
+  machine refuses it at run: "not yet compiled as a value", "unbound
+  variable"); the `.fasl` loader's texts name it, and `%fasl-effects`,
+  `%fasl-inlines`. Not read: `%stage`, `%stage-wrap`, `%reify-*`,
+  `%session-*`, `%macros:*`, `%processes:*`, `%vlambda`, `%place-of`,
+  `%keys-plan`, `%written` and the rest (`standard.rs`): which a macro's
+  expansion alone is meant to name, and whether one named directly
+  breaks a check. A design question first: the list of what is a
+  program's.
+- The `%` half of the filters `starts_with(['%', INTERNAL])`, each made
+  while the front end's names began with `%`: `check.rs` (a module's
+  values), `macros.rs` (four), `modules.rs` (two), `query.rs`,
+  `session.rs` (the REPL's lines), `top.rs:322`. Each to be lifted where
+  no `%` name of the front end's still reaches it, as the type names'
+  was (CLAUDE_CHOICES.md 318).
+- `%p0`, `%p1`, …: a constructor's parameters in a shape the checker
+  makes from a type (`top.rs`, `check.rs`): not read.
+- Names keyed by their shown text (`macros-inner.fx`'s and
+  `macros-elaborate-lib.fx`'s `param-of`, `readings.fx`'s folds): the
+  front end's `§x` and a program's `|§x|` show alike. Not run.
+- A type naming a program's held name shows its held text, `(val ¤¤k
+  int)`, not `|¤k|`, in both checkers.
 
 Not reproduced or out of reach (2026-12-25): `"!! check:"` against a
 user's `(error "check: …")`; the `"!! "` strip (the writer bars or quotes
@@ -12566,6 +12588,18 @@ Tested, not reproduced: the prelude's trusted types for a forged module
 name (`check-processes.fx`); `x:2` against a second `(define x …)`
 (`lower.rs:713`, outside the REPL); an `%include` not first in a module
 (`modules.rs:148`), its runtime layout.
+
+## 370. A session's imported macro naming its module's value, refused on the FX-26 front end (found 2026-12-26, beside §366)
+
+A staged session that defines `kit` as `(load-module "loads/plain.fx")`,
+a file defining `k` and `(define-syntax getk (syntax-rules ((_) k)))`,
+then imports `getk` (`(import-with-syntax kit (only getk))`): `(getk)`
+gives 5 on `rs-scheme-vm`, and on `fx-cells-rsinterp` and `fx-ast-eval`
+is refused, "the names this module gives are not known before it is
+checked: give it a type where it is bound, `(the (moduleof …) e)` or a
+parameter's". The same at 98c6cde3, before §366's wrapping change. The
+machines disagree; a program (not a session) of the same forms, `fixpt
+check`ed, both checkers agree on.
 
 ## 368. A type name read late, at each use (kayak's request, `docs/requests/fixpt-toplevel-type-late.md` in kayak, branch `work/c929`, `be76769ac1`, a draft; the user's idea, passed on 2026-12-24)
 

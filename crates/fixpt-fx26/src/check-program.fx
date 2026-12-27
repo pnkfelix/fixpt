@@ -739,7 +739,7 @@
                            (else (cons (car ds) (drop (cdr ds))))))))
       (if (null? ns) #u (set k-dscope (drop (get k-dscope)))))))
 ;; For `stage` (`stage.rs`, `docs/research/heap-types.md`, step 3): `forms`
-;; checked as `check-program` checks them, the name `%stage-type` the type of
+;; checked as `check-program` checks them, the name `§stage-type` the type of
 ;; `rep` imported (`k-rep-ty`), what the code is checked as, which the text
 ;; then names, not spells out; nothing bound if `rep` is empty.
 (define check-staged-program (->* (syns-a k-tops (bytevectorof @t)) k-result)
@@ -764,7 +764,7 @@
 ;; forms', whose positions are in their own text.
 (define check-more (->* (k-tops) k-result)
   (lambda (forms) (check-more-with forms (the (bytevectorof @t) (make-bytevector 0 0)))))
-;; The same, the name `%stage-type` first the type of rep `rep` imported
+;; The same, the name `§stage-type` first the type of rep `rep` imported
 ;; (`k-rep-ty`), if not empty: as `check-staged-program` binds it.
 (define check-more-with (->* (k-tops (bytevectorof @t)) k-result)
   (lambda (forms rep)
@@ -827,13 +827,13 @@
                            (else (cons (car ds) (gone (cdr ds))))))))
       (let ((r (begin (bind named) (check-more forms))))
         (begin (set k-dscope (gone (get k-dscope))) r)))))
-;; `%stage-type` bound to rep `rep` imported, if it is not empty.
+;; `§stage-type` bound to rep `rep` imported, if it is not empty.
 (define k-stage-type! (->* ((bytevectorof @t)) unit)
   (lambda (rep)
     (begin
       (if (= (bytevector-length rep) 0)
           #u
-          (k-push-desc '%stage-type (ds-rec ((with check-reps k-rep-ty) rep nil))))
+          (k-push-desc '§stage-type (ds-rec ((with check-reps k-rep-ty) rep nil))))
       (k-bind-step-named! (get k-step-named)))))
 ;; And unbound again, its innermost binding taken out of the description
 ;; scope (what a session's definition bound after it stays); and the
@@ -843,7 +843,7 @@
     (letrec ((drop (->* (k-scope) k-scope)
                    (lambda (ds)
                      (cond ((null? ds) nil)
-                           ((symbol=? (car (car ds)) '%stage-type) (cdr ds))
+                           ((symbol=? (car (car ds)) '§stage-type) (cdr ds))
                            (else (cons (car ds) (drop (cdr ds))))))))
       (begin (if (= (bytevector-length rep) 0) #u (set k-dscope (drop (get k-dscope))))
              (k-unbind-step-named! (get k-step-named))))))

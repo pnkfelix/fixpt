@@ -83,7 +83,9 @@
       (bool b (sum text (cons (if b "#t" "#f") acc)))
       (string s (sum text (cons (ev-string-text s) acc)))
       (char c (sum text (cons (string-append "#\\x" (ev-hex (char->integer c))) acc)))
-      (symbol s (sum text (cons (symbol->string s) acc)))
+      ;; As the runtime writes it, barred where it must be: a program's name
+      ;; held behind `¤` (`TODO.md` §366) read back the same.
+      (symbol s (sum text (cons (%written s) acc)))
       (keyword k (sum text (cons (string-append "#:" (symbol->string (keyword->symbol k))) acc)))
       (nil z (sum text (cons "()" acc)))
       (f64 x (sum text (cons (f64->string x) acc)))
