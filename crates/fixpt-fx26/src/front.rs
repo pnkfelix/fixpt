@@ -117,7 +117,7 @@ impl Front {
     }
 
     /// `word`, a cellular word or closure, run with `args` on the runtime's
-    /// machine, as `%run-word` runs it, with no engine between.
+    /// machine, as `§run-word` runs it, with no engine between.
     pub fn run_word(&mut self, word: Handle, args: &[Handle]) -> Result<Handle, SessionError> {
         self.call_handle_with(word, args, fixpt_runtime::prim::enter_word).map_err(SessionError::Raised)
     }
@@ -140,7 +140,7 @@ impl Front {
         }))
     }
 
-    /// `word` run as the front end's code is (`%run-front-end`), with
+    /// `word` run as the front end's code is (`§run-front-end`), with
     /// `args`.
     pub fn run_front_end(&mut self, word: Handle, args: &[Handle]) -> Result<Handle, SessionError> {
         self.call_handle_with(word, args, fixpt_runtime::prim::enter_front_end).map_err(SessionError::Raised)

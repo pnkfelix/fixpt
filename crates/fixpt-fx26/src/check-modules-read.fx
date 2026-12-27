@@ -107,7 +107,7 @@
 ;; a base (> 3); not, and why (-1); or not from a file (0 to 3).
 (define k-items-kind (->* (mod-items) int)
   (lambda (items) (if (null? items) 0 (extract (car items) 1))))
-;; Whether representation `s` is `(%identity-via-rep T)`, and `T`: a
+;; Whether representation `s` is `(§identity-via-rep T)`, and `T`: a
 ;; generative type said `#:identity-via-rep` (`TODO.md` §324, the parser's
 ;; `via-rep-wrapped`).
 (define k-via-rep? (->* (syn) bool)
@@ -115,18 +115,18 @@
     (tagcase s
       (lst (xs d a b xpn)
         (and (not (null? xs)) (not (null? (cdr xs))) (null? (cdr (cdr xs)))
-             (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '%identity-via-rep)))
+             (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '§identity-via-rep)))
       (else y #f))))
 (define k-via-rep-inner (->* (syn) syn)
   (lambda (s) (tagcase s (lst (xs d a b xpn) (car (cdr xs))) (else y s))))
-;; Of representation `s`, `(%show "text" T)` (a generative type said `#:show
+;; Of representation `s`, `(§show "text" T)` (a generative type said `#:show
 ;; "text"`, `TODO.md` §359, the parser's `via-rep-wrapped`): the text, in a list,
 ;; else none; and `T`.
 (define k-show-wrapped (->* (syn) (listof string acyclic))
   (lambda (s)
     (tagcase s
       (lst (xs d a b xpn)
-        (if (and (= (k-length xs) 3) (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '%show))
+        (if (and (= (k-length xs) 3) (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '§show))
             (tagcase (car (cdr xs))
               (atom (t c e x) (typecase t (string u (list u)) (else nil)))
               (else y nil))

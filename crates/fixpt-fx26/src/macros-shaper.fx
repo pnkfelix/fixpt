@@ -706,14 +706,14 @@
       (if (or (null? s) (null? ms))
           s
           (tagcase (car s) (sh-module (vs ds n) (one (sh-module vs ds ms))) (else y s))))))
-;; A module's macros, its items `items`' `(%module-syntax name made)`s, by the names what opens it
+;; A module's macros, its items `items`' `(§module-syntax name made)`s, by the names what opens it
 ;; has them by (`macros.rs`'s `module_syntax_written`, `outside-of`).
 (define syntax-members (->* ((listof int acyclic)) macro-members)
   (lambda (items)
     (if (null? items)
         nil
         (let ((x (car items)) (rest (syntax-members (cdr items))))
-          (if (and (>= x 0) (string=? (head-of (node-syn x)) "%module-syntax"))
+          (if (and (>= x 0) (string=? (head-of (node-syn x)) "§module-syntax"))
               (let ((l (proper-items (node-syn x))))
                 (if (and (= (len l) 3) (syn-symbol? (nth l 1)) (syn-symbol? (nth l 2)))
                     (cons (tuple (syn-symbol (nth l 1)) (outside-of (syn-symbol (nth l 2)))) rest)

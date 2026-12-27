@@ -61,7 +61,7 @@
 (import check-specs k-spec-clause? k-specified k-spec-pnames)
 
 ;; Whether top-level `form` is a `define-type` that names a file, its type
-;; `(%type-made …)` or `(%input-made …)` (`load-moduleof`): read in order,
+;; `(§type-made …)` or `(§input-made …)` (`load-moduleof`): read in order,
 ;; not ahead, as its file's hidden global is defined before it
 ;; (`declare_each`).
 (define k-read-in-order? (->* (top) bool)
@@ -74,7 +74,7 @@
         (let ((h (if (and (not (null? items)) (syn-symbol? (car items)))
                      (syn-name (car items))
                      "")))
-          (or (string=? h "%type-made") (string=? h "%input-made") (string=? h "restrict")
+          (or (string=? h "§type-made") (string=? h "§input-made") (string=? h "restrict")
               (k-any-names-a-file? items))))
       (else y #f))))
 (define k-any-names-a-file? (->* (k-syns) bool)

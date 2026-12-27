@@ -298,7 +298,7 @@
     (if (null? ns)
         out
         (let ((t (k-bs-type bs (car ns)))) (k-bs-parts (cdr ns) bs (k-part-onto (car ns) t out))))))
-;; An expression among a module's items (`%run-N`, the parsers' `run-item`)
+;; An expression among a module's items (`§run-N`, the parsers' `run-item`)
 ;; is run for what it does as the module is made: refused, at `init`, if
 ;; effect `e` only reads, so that it does nothing (`Checker::run_item_does`).
 ;; `e` again.
@@ -306,7 +306,7 @@
   (lambda (n e init)
     (let ((s (§symbol->string n)))
       (begin
-        (if (and (> (string-length s) 5) (string=? (substring s 0 5) "%run-") (k-only-reads? e))
+        (if (and (> (string-length s) 5) (string=? (substring s 0 5) "§run-") (k-only-reads? e))
             (k-fail-at k-run-pure init)
             #u)
         e))))

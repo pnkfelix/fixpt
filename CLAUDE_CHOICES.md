@@ -2529,3 +2529,52 @@ Decided without asking:
     read back and loaded (`read_own_in`), checked by the FX-26 checker
     (`check_only_typed`, `check_only` under `told_own`), a printed type
     read back (`fasl_parse_type`) and an inlined member's (`reads_back`).
+
+320. **Every name the front end makes for itself starts with `§`; no
+    filter tells the front end's names by `%`** (`TODO.md` §366, its last;
+    the user's "Let's finish §366, I want to stop having to come back to
+    it", 2026-12-27). Rather than probe each `%` name left for a hole, the
+    rule that closes the class: what the front end names for itself, in
+    FX-26's namespace or in a table beside a program's names, is `§`. Moved:
+    group C (`§session-check`, `§reify-*`); the kernel's forms the expander
+    writes (`§app`, `§datum`, `§construct`) and the parser's
+    (`§identity-via-rep`, `§show`, `§type-made`, `§input-made`,
+    `§placing-in`); its fresh binders (`§case-key`, `§typecase-value`, …,
+    fresh against their form already); the expander's (`§part:`, `§ft:`,
+    `§fr:`, `§module-syntax`, `§module-probe`, `§module-around`, `§run-`,
+    `§sel`, `§x1…`, `§p1…`, `§p.`, `§a1…`); phase 1's (`§transformer:`,
+    `§er-rename`, `§er-compare`, `§make-syntactic-closure`, `§identifier?`,
+    `§identifier=?`, `§phase1:…`, `§syntax-kept`); the macro elaborator's
+    term variables and the witness's user names (`§e…`, `§g…`, `§c`,
+    `§r…`, `§cl…`, `§refs…`, `§loop…`, `§rest…`, `§lift`, `§:x`, which was
+    `%:x`); the compiler environment's `§if`, the worlds graph's `§start`,
+    a hole's `§hole`. Every phase-1 step is read as the front end's own
+    text, as its texts are written out from syntax (`Syn::written`,
+    `syn-text`), the files they load a program's. Kept `%`, each a
+    program's to write on purpose: group A (a built-in module's alone),
+    group B and `%syscall-available?`, `%syscall-declared?`,
+    `%mapping-store-publish!` (documented, each call checked or harmless),
+    `%loaded` (309), `%keys-t` (a description a program names in its
+    `moduleof`, `run/identity-via-rep.fx`; its forging refused by
+    structure). Not FX-26's namespace, so left: the lowered code's names
+    (`%make-frozen`, `%fx26-*`, compiled ops `%call` …), the reader's
+    `#%fx`, the transformer protocol's request words. Then every filter's
+    `%` half lifted (`check.rs`, `macros.rs`, `modules.rs`, `query.rs`,
+    `session.rs`, `top.rs`, `unparse.rs`, `macros/shapes.rs`,
+    `fasl_inline.rs`, and the FX-26 `path-sep`, `path-named?`, path test).
+    And the FX-26 front end, compilers and evaluator's own work by a name's
+    text as held (`§symbol->string`, `§string->symbol`), as the Rust side
+    does (the shown text made a program's `|§x|` the front end's `§x` and
+    a held `|¤...|` an ellipsis); the evaluator's printing and its
+    program's `symbol->string` keep the shown text. A message names the
+    form a program wrote from a table, not by stripping the operation's
+    first character (`form_of`, `k-form-of`; the user's "why is infer.rs
+    doing trim_start_matches('%')?"). Messages name a program's held name
+    as held (`¤§x`), as docs/fx26.md says: no change. Two exceptions
+    found by running: a front-end module a program loads (`readings.fx`,
+    under `fx26:parser-ids.fx`) is read as the program's, so it keeps the
+    shown text and names no `§`; and the REPL's `,disassemble` writes its
+    stand-in places (`p1`, …) around the program's text, so they are a
+    program's names, each one that text does not write. The macro
+    elaborator's group key needs no `_` apart from a user's `%g0` now, its
+    own being `§g0`.

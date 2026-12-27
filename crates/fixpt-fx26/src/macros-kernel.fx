@@ -79,10 +79,10 @@
     (form letrena (dvar . (import exprs (rho (A place)))))
     (form letreap (dvar . (import exprs (rho (A place)))))
     (form rlambda (expr formals . (import exprs (rho (AD rib)))))
-    (form %app (expr . exprs))
+    (form §app (expr . exprs))
     ;; A keyword's construction, `(#:tag e …)`, its tag written or a
     ;; pattern variable's (a `label`).
-    (form %construct (label . exprs))
+    (form §construct (label . exprs))
     ;; The definitions a template may make, a macro's whose signature says
     ;; `(macro σ defn)`, each exporting what it defines: a value, seeing those
     ;; before it, `(define x T lambda)` and `define*` itself, a `define-rec`
@@ -223,7 +223,7 @@
     (form load-input (data))
     (form %loaded (data data))
     (form with (expr . (import exprs (shape A))))
-    (form %datum (data))
+    (form §datum (data))
     (form prompt (expr expr expr))
     (definition define-datatype
       (union (export (dvar . (import variants (rho (A dvar)))) (rho (A dvar) (D rib)))
@@ -239,7 +239,7 @@
     (definition import-with-syntax (union (export (expr) (shape A)) (export (expr data) (shape A))))
     (definition define-syntax data)
     (definition define-syntax-rec data)
-    (definition %module-syntax data))))
+    (definition §module-syntax data))))
 
 ;; The forms a template writes otherwise than a program, for the elaborator's library alone
 ;; (`macros-one-checker.md`, step 3): a template's `(with module name)`, the value `name` of the

@@ -2253,14 +2253,14 @@ impl Checker {
             // ((proj %stage E R) m code) (ok p body …) (failed why else
             // …))`, `%stage` checked at its call as `m`'s type says; so is a
             // session's, `(session-check s E R code (c …) (why …))` over
-            // `%session-check`, `c` an expression's procedure or a pending
+            // `§session-check`, `c` an expression's procedure or a pending
             // definition.
             head @ ("stage" | "session-check") => {
                 let head = head.to_string();
                 self.parse_stage_form(span, items, &head)
             }
             // Evidence (`docs/research/eval.md`, "Evidence"): `(reify-effect
-            // E (given g …))` is `((proj %reify-effect E) (product (1 g)
+            // E (given g …))` is `((proj §reify-effect E) (product (1 g)
             // …))`, the operand where what it is of is noted; `reify-region`
             // and `reify-type` alike.
             // `(identity-of T)`, how a table compares keys of type `T`
@@ -2372,16 +2372,16 @@ impl Checker {
             "cond" => self.parse_cond(span, &items[1..]),
             "case" => self.parse_case(span, &items[1..]),
             "typecase" => self.parse_typecase(span, &items),
-            // `(acyclic e (x body) else)`: `(let ((%acyclic-value e)) (if
-            // (acyclic? %acyclic-value) (let ((x (certify-acyclic
-            // %acyclic-value))) body) else))`.
-            // `(confirm-length e k (x body) else)`: `(let ((%confirm-value
-            // e)) (if (length-is? %confirm-value k) (let ((x (certify-length
-            // %confirm-value k))) body) else))`.
+            // `(acyclic e (x body) else)`: `(let ((§acyclic-value e)) (if
+            // (acyclic? §acyclic-value) (let ((x (certify-acyclic
+            // §acyclic-value))) body) else))`.
+            // `(confirm-length e k (x body) else)`: `(let ((§confirm-value
+            // e)) (if (length-is? §confirm-value k) (let ((x (certify-length
+            // §confirm-value k))) body) else))`.
             "confirm-length" => self.parse_confirm_length_form(span, items),
             "acyclic" => self.parse_acyclic_form(span, items),
-            // `(confirm-nat e (n body) else)`: `(let ((%nat-value e)) (if
-            // (nat? %nat-value) (let ((n (certify-nat %nat-value))) body)
+            // `(confirm-nat e (n body) else)`: `(let ((§nat-value e)) (if
+            // (nat? §nat-value) (let ((n (certify-nat §nat-value))) body)
             // else))`.
             "confirm-nat" => self.parse_confirm_nat_form(span, items),
             "and" => self.parse_and_form(span, items),
@@ -2420,16 +2420,16 @@ impl Checker {
             "sum" => self.parse_sum_form(span, items),
             "tagcase" => self.parse_tagcase(span, &items[1..]),
             "quote" => self.parse_quote_form(span, items, None),
-            "%datum" => self.parse_datum_form(span, items),
+            "§datum" => self.parse_datum_form(span, items),
             "quasiquote" => self.parse_quote_form(span, items, Some(1)),
             form @ ("letregion" | "letfreeze" | "letrena" | "letreap") => {
                 let form = form.to_string();
                 self.parse_letregion_form(span, items, &form)
             }
             "prompt" => self.parse_prompt_form(span, items),
-            // `(%app f e …)`: an application, where a binder around it binds
+            // `(§app f e …)`: an application, where a binder around it binds
             // the kernel's word `f` (`Macros::kernel_heads_written`).
-            "%app" if items.len() >= 2 => self.parse_application_form(span, &items[1..]),
+            "§app" if items.len() >= 2 => self.parse_application_form(span, &items[1..]),
             _ => self.parse_application_form(span, items),
         }
     }
@@ -2467,7 +2467,7 @@ impl Checker {
     fn parse_stage_form(&mut self, span: fixpt_read::Span, items: &[Syn], head: &str) -> R<ExpId> {
         let (op, usage) = match head {
             "stage" => ("%stage", "`(stage module effect type code (procedure body …) (failure else …) (given evidence …))`, the last if any"),
-            _ => ("%session-check", "`(session-check session effect type code (checked body …) (failure else …) (given evidence …))`, the last if any"),
+            _ => ("§session-check", "`(session-check session effect type code (checked body …) (failure else …) (given evidence …))`, the last if any"),
         };
         let (rest, given) = match &items[..] {
             [rest @ .., last] if items.len() == 8 => (rest, Some(last)),
@@ -2503,8 +2503,8 @@ impl Checker {
 
     /// `(reify-effect …)` / `(reify-region …)` / `(reify-type …)`, of `parse_exp`.
     fn parse_reify_form(&mut self, span: fixpt_read::Span, items: &[Syn], head: &str) -> R<ExpId> {
-        let op = format!("%{head}");
-        let usage = format!("`({} description (given evidence …))`, the last if any", &op[1..]);
+        let op = format!("§{head}");
+        let usage = format!("`({head} description (given evidence …))`, the last if any");
         let (d, given) = match &items[..] {
             [_, d] => (d, None),
             [_, d, g] => (d, Some(g)),
@@ -2518,7 +2518,7 @@ impl Checker {
     }
 
     /// `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"):
-    /// `(let ((%placing-in p)) e')`, `e'` being `e` with each sum, product
+    /// `(let ((§placing-in p)) e')`, `e'` being `e` with each sum, product
     /// or `cons` it builds made in the place (`BlobletOp::Placed`; a pair
     /// only where its type is the place's, `Checker::synth_placed_pair`): each that is its
     /// value, through `if`, `let`, `letrec`, `begin`, `tagcase` and `the`; and
@@ -2535,7 +2535,7 @@ impl Checker {
             false => self.parse_exp_syn(place)?,
         };
         let body = self.parse_exp_syn(body)?;
-        let name = self.interner.intern("%placing-in");
+        let name = self.interner.intern("§placing-in");
         let body = self.placed(name, body, true)?;
         Ok(self.arena.exp(span, Exp::Let { bindings: vec![(name, place)], body }))
     }
@@ -2727,7 +2727,7 @@ impl Checker {
         let x = x.sym().ok_or_else(|| FxError::at(x.span(), "a name"))?;
         let (e, body, els) = (self.parse_exp_syn(e)?, self.parse_exp_syn(body)?, self.parse_exp_syn(els)?);
         let var = |c: &mut Checker, n: &str| c.standard_ref_at(span, n);
-        let tmp = self.fresh_name("%confirm-value", &items);
+        let tmp = self.fresh_name("§confirm-value", &items);
         let a = self.arena.exp(span, Exp::Var(tmp));
         let (f, l) = (var(self, "length-is?"), self.arena.exp(span, k.clone()));
         let test = self.arena.exp(span, Exp::App { fun: f, args: vec![a, l] });
@@ -2752,7 +2752,7 @@ impl Checker {
         let x = x.sym().ok_or_else(|| FxError::at(x.span(), "a name"))?;
         let (e, body, els) = (self.parse_exp_syn(e)?, self.parse_exp_syn(body)?, self.parse_exp_syn(els)?);
         let var = |c: &mut Checker, n: &str| c.standard_ref_at(span, n);
-        let tmp = self.fresh_name("%acyclic-value", &items);
+        let tmp = self.fresh_name("§acyclic-value", &items);
         let (test_f, test_a) = (var(self, "acyclic?"), self.arena.exp(span, Exp::Var(tmp)));
         let test = self.arena.exp(span, Exp::App { fun: test_f, args: vec![test_a] });
         let (cert_f, cert_a) = (var(self, "certify-acyclic"), self.arena.exp(span, Exp::Var(tmp)));
@@ -2775,7 +2775,7 @@ impl Checker {
         let x = x.sym().ok_or_else(|| FxError::at(x.span(), "a name"))?;
         let (e, body, els) = (self.parse_exp_syn(e)?, self.parse_exp_syn(body)?, self.parse_exp_syn(els)?);
         let var = |c: &mut Checker, n: &str| c.standard_ref_at(span, n);
-        let tmp = self.fresh_name("%nat-value", &items);
+        let tmp = self.fresh_name("§nat-value", &items);
         let (test_f, test_a) = (var(self, "nat?"), self.arena.exp(span, Exp::Var(tmp)));
         let test = self.arena.exp(span, Exp::App { fun: test_f, args: vec![test_a] });
         let (cert_f, cert_a) = (var(self, "certify-nat"), self.arena.exp(span, Exp::Var(tmp)));
@@ -3293,8 +3293,8 @@ impl Checker {
     }
 
     /// `(typecase e (shape name body) … (else name body))` on a union's members
-    /// (`docs/research/logical-types.md`, L1): `(let ((%typecase-value e))
-    /// (if (int? %typecase-value) (let ((name %typecase-value)) body) …
+    /// (`docs/research/logical-types.md`, L1): `(let ((§typecase-value e))
+    /// (if (int? §typecase-value) (let ((name §typecase-value)) body) …
     /// else))`, each arm's test its shape's standard predicate, which narrows
     /// the value for the arm and for those after it (a variable tested as it
     /// is). The `else` is required, as `case`'s is.
@@ -3312,7 +3312,7 @@ impl Checker {
         let direct = e.sym().filter(|s| !matches!(self.name(*s), "#t" | "#f" | "#u"));
         let (tmp, e) = match direct {
             Some(s) => (s, None),
-            None => (self.fresh_name("%typecase-value", items), Some(self.parse_exp_syn(e)?)),
+            None => (self.fresh_name("§typecase-value", items), Some(self.parse_exp_syn(e)?)),
         };
         let mut tests = Vec::new();
         for arm in init {
@@ -3495,7 +3495,7 @@ const CASE_TREE_INTS_INDEXED: usize = 32;
 const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
 
     /// `(case key ((datum …) e …) … (else e …))` on atoms (`TODO.md` §46):
-    /// `(let ((%case-key key)) …)` and a chain of `if`s, each datum compared
+    /// `(let ((§case-key key)) …)` and a chain of `if`s, each datum compared
     /// by its kind's equality: `=` on integers, `char=?`, `string=?`,
     /// `symbol=?`, `bool=?`. The data are of one kind and distinct, and the
     /// `else` is required, as `cond`'s is.
@@ -3517,7 +3517,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         let direct = key.sym().filter(|s| !matches!(self.name(*s), "#t" | "#f" | "#u")).filter(|_| !init.is_empty());
         let (tmp, key) = match direct {
             Some(s) => (s, None),
-            None => (self.fresh_name("%case-key", items), Some(self.parse_exp_syn(key)?)),
+            None => (self.fresh_name("§case-key", items), Some(self.parse_exp_syn(key)?)),
         };
         let (mut kind, mut seen) = (None, fixpt_hash::HashSet::default());
         let mut arms = Vec::new();
@@ -3628,7 +3628,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     ) -> R<ExpId> {
         entries.sort_by_key(|e| e.1);
         let m = bodies.len() - 1;
-        let (hash, index) = (self.fresh_name("%case-hash", items), self.fresh_name("%case-index", items));
+        let (hash, index) = (self.fresh_name("§case-hash", items), self.fresh_name("§case-index", items));
         let (by, by_span) = if hash_op.is_some() { (hash, span) } else { (key, key_span) };
         let tree = match &direct {
             Some(els) => {
@@ -4771,7 +4771,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             // A macro's name and the name what opens the module has it by,
             // which its shape reads (`Macros::module_syntax_written`).
             match self.head(&f.list().unwrap_or_default()) {
-                Some("%module-syntax") => continue,
+                Some("§module-syntax") => continue,
                 Some("define-syntax" | "define-syntax-rec") => {
                     return Err(FxError::at(f.span(), "a `module`'s `define-syntax` that a macro's expansion makes: not yet, only in a `module` the program writes"));
                 }
@@ -4784,7 +4784,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                 let n = self.run_items;
                 self.run_items += 1;
                 let sym = |c: &mut Self, s: &str| Syn::named(f.span(), s, &mut c.interner);
-                let define = Syn::lst(f.span(), vec![sym(self, "define"), sym(self, &format!("%run-{n}")), f.clone()]);
+                let define = Syn::lst(f.span(), vec![sym(self, "define"), sym(self, &format!("§run-{n}")), f.clone()]);
                 work.push((std::borrow::Cow::Owned(Syn::lst(f.span(), vec![sym(self, "hide"), define])), hidden));
                 continue;
             }
@@ -5265,20 +5265,20 @@ impl Checker {
         }
     }
 
-    /// `(%datum x)`: list or vector `x` as a constant (`parse_datum_form`).
+    /// `(§datum x)`: list or vector `x` as a constant (`parse_datum_form`).
     fn datum_node(&mut self, x: &Syn) -> Syn {
-        let d = self.named(x.span(), "%datum");
+        let d = self.named(x.span(), "§datum");
         Syn::lst(x.span(), vec![d, x.clone()])
     }
 
-    /// `(%datum x)`, which the quote rewrites make of a list or vector
+    /// `(§datum x)`, which the quote rewrites make of a list or vector
     /// (`quoted_in`): one constant, made once and interned, not a `cons`
     /// at each pair, so that no phase recurses as deep as the list is long
     /// (TODO §229). Of the standard `(listof datum acyclic)` if `x` is a
     /// proper list, else of the standard `datum`, whatever the program
     /// binds those names to. As `datum-form` in `parser-forms.fx`.
     fn parse_datum_form(&mut self, span: fixpt_read::Span, items: &[Syn]) -> R<ExpId> {
-        let usage = "`(%datum list-or-vector)`";
+        let usage = "`(§datum list-or-vector)`";
         let [_, x] = items else {
             return Err(FxError::at(span, usage));
         };
@@ -5392,7 +5392,7 @@ impl Checker {
             return e.clone();
         }
         // A list or vector a quote makes, or no unquote of a quasiquote
-        // reaches, is a constant (`%datum`).
+        // reaches, is a constant (`§datum`).
         if matches!(&x.view(), V::List { items, .. } if !items.is_empty()) || matches!(x.view(), V::Vector(_)) {
             if depth.is_none() || self.unquote_free(x, depth) {
                 return self.datum_node(x);
@@ -5421,7 +5421,7 @@ impl Checker {
                     }
                 }
                 // `nil` at the list, each `cons` from its item, a constant
-                // suffix one `%datum` from its first item to the end.
+                // suffix one `§datum` from its first item to the end.
                 let mut acc = if k < items.len() {
                     let rest = Syn::of_list(fixpt_read::Span { start: items[k].span().start, ..span }, &items[k..], *tail);
                     self.datum_node(&rest)

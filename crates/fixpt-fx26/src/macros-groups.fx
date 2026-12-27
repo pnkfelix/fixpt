@@ -102,7 +102,7 @@
   (lambda (fail ws i n)
     (cond ((>= i n) #u)
           ((null? (word-read-at i ws)) (words-read-said fail ws (+ i 1) n))
-          (else (let ((w (symbol->string (car (word-read-at i ws)))))
+          (else (let ((w (§symbol->string (car (word-read-at i ws)))))
                   (fail-at fail (string-append "this template binds `" w "` and writes it where a "
                                                "form or a macro reads it by its name, which a "
                                                "template reads by its spelling, not as its "

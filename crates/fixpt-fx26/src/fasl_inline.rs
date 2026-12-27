@@ -72,7 +72,7 @@ impl Checker {
         *self.print_for_fasl.borrow_mut() = Some(Default::default());
         let shown = self.show_ty(t);
         *self.print_for_fasl.borrow_mut() = None;
-        (!shown.contains('\n') && !shown.contains('%')).then_some(shown)
+        (!shown.contains('\n') && !shown.contains(fixpt_read::INTERNAL)).then_some(shown)
     }
 
     /// Whether definition text `def`, read in the standard scope as a

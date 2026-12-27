@@ -177,7 +177,7 @@
 (define ev-label-is? (->* (val symbol int) bool)
   (lambda (t l k)
     (typecase t
-      (int n (and (= (modulo (quotient k 8) 2) 1) (string=? (int->string n) (symbol->string l))))
+      (int n (and (= (modulo (quotient k 8) 2) 1) (string=? (int->string n) (§symbol->string l))))
       (symbol s (and (= (modulo (quotient k 8) 2) 0) (symbol=? s l)))
       (else #f))))
 ;; `blobref-variant!` (`%fx26-flat-variant!`): the tag made `label`'s, a
@@ -243,7 +243,7 @@
 ;; symbol `little` or `big`.
 (define ev-big? (->* (val) bool)
   (lambda (e)
-    (let ((n (symbol->string (as-sym e))))
+    (let ((n (§symbol->string (as-sym e))))
       (cond ((string=? n "big") #t)
             ((string=? n "little") #f)
             (else (efail "an endianness is `little` or `big`"))))))
@@ -300,7 +300,7 @@
   (lambda (prim!)
     (let ((one (lambda ((w string) (n int) (signed bool))
                  (let ((name (lambda ((pre string) (post string))
-                               (string->symbol (string-append pre (string-append w post))))))
+                               (§string->symbol (string-append pre (string-append w post))))))
                    (begin
                      (prim! (name "bytevector-" "-ref")
                             (lambda (xs) (ev-byte-int-ref (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2)

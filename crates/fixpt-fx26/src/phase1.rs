@@ -15,13 +15,13 @@
 //! (`Fx26Session::with_backend_preloaded_in`): as the transformers' session
 //! runs them, so that both agree.
 //!
-//! The front end is held by a global of the namespace's own (`%phase1:N`),
+//! The front end is held by a global of the namespace's own (`§phase1:N`),
 //! which a collection updates; [`Phase1::end`] lets it go. An expansion's
-//! is the runtime's current one, `%phase1:current` ([`Phase1::current`]),
+//! is the runtime's current one, `§phase1:current` ([`Phase1::current`]),
 //! which both front ends' expanders call their transformers in
 //! ([`run_transformer`]: the Rust expander's from inside its lending, the
 //! one written in FX-26's by `%fx26-call-procedural`), each transformer
-//! defined there once, by its style and text (`%phase1:current:defined`):
+//! defined there once, by its style and text (`§phase1:current:defined`):
 //! so that both run the one compiled closure, and agree by construction.
 
 use crate::stage::Wrapped;
@@ -48,18 +48,18 @@ const MORE: i64 = 1;
 
 /// The global that holds the runtime's current namespace, an expansion's
 /// (and, after it, `:DIGEST`, each of its namespaces of phase-1 forms).
-const CURRENT: &str = "%phase1:current";
+const CURRENT: &str = "§phase1:current";
 /// The global listing the expansion's namespaces of phase-1 forms.
-const ALL: &str = "%phase1:current:all";
+const ALL: &str = "§phase1:current:all";
 /// A namespace made ahead (`TODO.md` §326, 5): made where the native front
 /// end's image is saved and kept in it, `(front-end . mode)`, the mode of
 /// the facts' keys it was made under (`ids::mode`); loaded with the image
 /// into this global, and the first namespace a session makes, if made under
 /// this process's mode, is it ([`Phase1::made_at`]): once, a namespace
 /// being written as it is used. `#f` once taken, or if there is none.
-const READY: &str = "%phase1:ready";
+const READY: &str = "§phase1:ready";
 /// Where the namespace to be saved is made ([`made_to_save`]).
-const SAVING: &str = "%phase1:saving";
+const SAVING: &str = "§phase1:saving";
 
 /// A phase-1 form, `begin-for-syntax`'s: its text, and the directory of
 /// the file it is written in, a relative path a load of it names is from:
@@ -193,7 +193,7 @@ impl Phase1 {
     /// front end is not compiled, which `stage` cannot use either).
     pub fn new(rt: &mut Runtime) -> Result<Phase1, String> {
         let n = MADE.with(|m| m.get());
-        Phase1::made_at(rt, format!("%phase1:{n}"))
+        Phase1::made_at(rt, format!("§phase1:{n}"))
     }
 
     /// The runtime's current namespace, an expansion's: made if it has none.
@@ -244,7 +244,7 @@ impl Phase1 {
     /// (`syn::loads_given`); or why one was refused, and where in it.
     fn define_forms(&self, rt: &mut Runtime, forms: &[Form]) -> Result<(), Refused> {
         for (i, f) in forms.iter().enumerate() {
-            let loads = crate::syn::loads_given(&f.text, f.dir_path(), false);
+            let loads = crate::syn::loads_given(&f.text, f.dir_path(), true);
             self.run_loading(rt, &format!("{}\n", f.text), MORE, &loads).map_err(|(why, at)| Refused { why, at: at.map(|(a, b)| (i, a, b)) })?;
         }
         Ok(())
@@ -296,7 +296,7 @@ impl Phase1 {
         if let Some(n) = n {
             return Ok(n);
         }
-        let name = format!("%transformer:{count}");
+        let name = format!("§transformer:{count}");
         self.define(rt, &name, ty, code)?;
         let k = rt.heap.make_string(key);
         let base = rt.heap.push_root(k);
@@ -347,11 +347,8 @@ impl Phase1 {
         p.call_entry(rt, E_NAMES, &[names]).map_err(|e| format!("phase 1's start: {e}"))?;
         // The first step begins the checker in the standard environment, and
         // only checks; the prelude is the next, compiled.
-        p.run(rt, "(define %phase1 unit #u)\n", FIRST).map_err(|e| format!("phase 1's start: {e}"))?;
-        p.call_entry(rt, E_OWN, &[Value::TRUE]).map_err(|e| format!("phase 1's prelude: {e}"))?;
-        let prelude = p.run(rt, PRELUDE, MORE);
-        p.call_entry(rt, E_OWN, &[Value::FALSE]).map_err(|e| format!("phase 1's prelude: {e}"))?;
-        prelude.map_err(|e| format!("phase 1's prelude: {e}"))?;
+        p.run(rt, "(define §phase1 unit #u)\n", FIRST).map_err(|e| format!("phase 1's start: {e}"))?;
+        p.run(rt, PRELUDE, MORE).map_err(|e| format!("phase 1's prelude: {e}"))?;
         Ok(p)
     }
 
@@ -439,7 +436,25 @@ impl Phase1 {
         let (made, deferred, native, registers) = (Value::TRUE, Value::FALSE, Value::FALSE, Value::FALSE);
         let mode = Value::fixnum(crate::ids::mode() as i64);
         let args = [standard, whole, Value::fixnum(w.skip), Value::fixnum(w.len), Value::fixnum(how), none, made, deferred, native, registers, rep, Value::NULL, mode, given];
-        let out = self.call_entry(rt, E_STEP, &args).map_err(|e| (e, None))?;
+        // The front end's own text, every phase-1 step's (`TODO.md` §366):
+        // its prelude, and the program's forms and transformers written out
+        // from their syntax (`Syn::written`, `syn-text`), a program's names
+        // barred; what they load, a program's (`step-loaded`).
+        let mark = rt.heap.push_root(Value::NULL);
+        for a in args {
+            rt.heap.push_root(a);
+        }
+        let own = self.call_entry(rt, E_OWN, &[Value::TRUE]);
+        let args: Vec<Value> = (0..args.len()).map(|i| rt.heap.root_at(mark + 1 + i)).collect();
+        rt.heap.pop_roots_to(mark);
+        own.map_err(|e| (e, None))?;
+        let out = self.call_entry(rt, E_STEP, &args);
+        let at = rt.heap.push_root(out.as_ref().copied().unwrap_or(Value::FALSE));
+        let own = self.call_entry(rt, E_OWN, &[Value::FALSE]);
+        let out = out.map(|_| rt.heap.root_at(at));
+        rt.heap.pop_roots_to(at);
+        own.map_err(|e| (e, None))?;
+        let out = out.map_err(|e| (e, None))?;
         let tag = rt.heap.symbol_name(rt.heap.sum_tag(out));
         let payload = rt.heap.sum_payload(out);
         if tag == "checked" && how == FIRST {
@@ -594,13 +609,13 @@ pub(crate) fn call_transformer(rt: &mut Runtime, ph: &Phase1, global: &str, styl
     let base = rt.heap.push_root(datum);
     let out = (|| {
         let second = match style {
-            Style::Er => ph.value(rt, "%er-rename").ok_or("no `%er-rename` in phase 1")?,
+            Style::Er => ph.value(rt, "§er-rename").ok_or("no `§er-rename` in phase 1")?,
             Style::Sc => rt.heap.intern(procedural::USE_ENV),
             Style::Rsc => rt.heap.intern(procedural::MACRO_ENV),
         };
         rt.heap.push_root(second);
         if let Style::Er = style {
-            let compare = ph.value(rt, "%er-compare").unwrap_or(Value::FALSE);
+            let compare = ph.value(rt, "§er-compare").unwrap_or(Value::FALSE);
             rt.heap.push_root(compare);
         }
         // Where a transformer's call collects (`TODO.md` §278): a test's, on

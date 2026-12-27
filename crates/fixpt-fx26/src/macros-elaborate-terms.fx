@@ -109,7 +109,7 @@
 ;; Apart from every name the witness makes and the library defines, none of which begins `%:`,
 ;; and one name the user's alone, whatever it is (`elaborate.rs`'s `user_var`).
 (define user-var (->* (string) string)
-  (lambda (n) (§written (§string->symbol (string-append "%:" n)))))
+  (lambda (n) (§written (§string->symbol (string-append "§:" n)))))
 (define user (->* (string) term) (lambda (n) (t-var (user-var n))))
 (define-datatype term
   (t-var string) (t-quote string) (t-app string strs (listof term acyclic))
@@ -190,9 +190,9 @@
                                    (lib-ty-open built) ")"))
                (b (rendered body)) (g (rendered group)))
           (if (string=? at "")
-              (string-append "(letrec ((" name " " sig " (lambda (%g) " b "))) (" name " " g "))")
+              (string-append "(letrec ((" name " " sig " (lambda (§g) " b "))) (" name " " g "))")
               (string-append "(letrec ((" name " (poly ((" at " type)) " sig ") (plambda ((" at
-                             " type)) (lambda (%g) " b ")))) ((proj " name " " (type-world start)
+                             " type)) (lambda (§g) " b ")))) ((proj " name " " (type-world start)
                              ") " g "))"))))
       (t-case (t built scrut arms)
         (let* ((ws (type-worlds (extract t 3))) (b (lib-ty-open built)) (as (arms-rendered arms)))
@@ -226,11 +226,11 @@
            (k-ty (string-append "(poly ((" en " type)) (subr " eff " (" built " "
                                 (lift-ty eff from en) ") " a "))"))
            (gws (type-worlds (extract sc 3)))
-           (end-arm (string-append "(lambda (q" n ") ((proj %k" n " " start ") " (rendered et)
-                                   " (lambda (%c) " (rendered le) ")))"))
+           (end-arm (string-append "(lambda (q" n ") ((proj §k" n " " start ") " (rendered et)
+                                   " (lambda (§c) " (rendered le) ")))"))
            (r (rendered re)) (f1 (rendered fi))
-           (one (string-append "(lambda (" (spaced ps) ") ((proj %k" n " " from ") (let ((%rest" n
-                               " " r ")) " f1 ") (lambda (%c) %c)))"))
+           (one (string-append "(lambda (" (spaced ps) ") ((proj §k" n " " from ") (let ((§rest" n
+                               " " r ")) " f1 ") (lambda (§c) §c)))"))
            (one (if (string=? po "") one (string-append "(plambda ((" po " type)) " one ")")))
            (g (rendered group))
            (case (string-append "((proj " (fam-name (extract sc 2)) "-case " (spaced gws) " " a " "
@@ -238,8 +238,8 @@
                                                    (string-append one " " end-arm))
                                 ")"))
            (f (rendered form)))
-      (string-append "((lambda ((%k" n " " k-ty ")) " case ") (plambda ((" en " type)) (lambda (%cl"
-                     n " %lifte" n ") " f ")))"))))
+      (string-append "((lambda ((§k" n " " k-ty ")) " case ") (plambda ((" en " type)) (lambda (§cl"
+                     n " §lifte" n ") " f ")))"))))
 ;; A `t-own-loop` written (`elaborate.rs`'s `render_own_loop`).
 (define own-loop-rendered
   (->* (string string string string ty ty ty term bool strs term term string string string string
@@ -250,13 +250,13 @@
            (scrut (lib-ty-open sc)) (built (lib-ty-open bu))
            (pa (string-append "pa" n)) (pf (string-append "pf" n)) (pp (string-append pa " " pf))
            (push-end (string-append "(lambda () ((proj " r1 " " pf ") ((proj m-ref " pp ") ((proj "
-                                    "m-own-binder " pp ") %t)) ((proj " r0 " " pf "))))"))
-           (push-one (string-append "(lambda (%c %rest) ((proj " r1 " " pf ") ((proj m-weaken " pp
-                                    ") %t %c) ((proj %push" n " " pp ") %t %rest)))"))
-           (push (string-append "(%push" n " (poly ((" pa " type) (" pf " type)) (subr " eff
+                                    "m-own-binder " pp ") §t)) ((proj " r0 " " pf "))))"))
+           (push-one (string-append "(lambda (§c §rest) ((proj " r1 " " pf ") ((proj m-weaken " pp
+                                    ") §t §c) ((proj §push" n " " pp ") §t §rest)))"))
+           (push (string-append "(§push" n " (poly ((" pa " type) (" pf " type)) (subr " eff
                                 " ((m-own " pp ") (" rf " " pa ")) (" rf " " pf "))) (plambda (("
-                                pa " type) (" pf " type)) (lambda (%t %rs) ((proj " rf "-case " pa
-                                " (" rf " " pf ") " eff ") %rs "
+                                pa " type) (" pf " type)) (lambda (§t §rs) ((proj " rf "-case " pa
+                                " (" rf " " pf ") " eff ") §rs "
                                 (if rfe (string-append push-end " " push-one)
                                     (string-append push-one " " push-end))
                                 "))))"))
@@ -265,27 +265,27 @@
            (go-ty (string-append "(poly ((" at " type)) (subr " eff " (" scrut " "
                                  (lift-ty eff s at) " (" rf " " at ") " k-ty ") " a "))"))
            (gws (type-worlds (extract sc 3)))
-           (end-arm (string-append "(lambda () ((proj %k" n " " at ") " (rendered et) " %refs" n
-                                   " %lift" n "))"))
-           (then (string-append "(plambda ((" en " type)) (lambda (%cl" n " %refs" n " %lifte" n
-                                ") ((proj %k" n " " en ") " (rendered arm) " %refs" n " %lifte" n
+           (end-arm (string-append "(lambda () ((proj §k" n " " at ") " (rendered et) " §refs" n
+                                   " §lift" n "))"))
+           (then (string-append "(plambda ((" en " type)) (lambda (§cl" n " §refs" n " §lifte" n
+                                ") ((proj §k" n " " en ") " (rendered arm) " §refs" n " §lifte" n
                                 ")))"))
-           (next (string-append "((proj %go" n " " fk ") %r" n " (lambda (%c) ((proj m-weaken " at
-                                " " fk ") " v " (%lift" n " %c))) ((proj %push" n " " at " " fk ") "
-                                v " %refs" n ") " then ")"))
+           (next (string-append "((proj §go" n " " fk ") §r" n " (lambda (§c) ((proj m-weaken " at
+                                " " fk ") " v " (§lift" n " §c))) ((proj §push" n " " at " " fk ") "
+                                v " §refs" n ") " then ")"))
            (one-arm (string-append "(lambda (" (spaced ps) ") ((proj m-fresh " at " " a
                                    ") (plambda ((" fk " type)) (lambda ((" v " (m-own " at " " fk
                                    "))) " next "))))"))
            (case (string-append "((proj " (fam-name (extract sc 2)) "-case " (spaced gws) " " a " "
-                                eff ") %g " (if ef (string-append end-arm " " one-arm)
+                                eff ") §g " (if ef (string-append end-arm " " one-arm)
                                                 (string-append one-arm " " end-arm))
                                 ")"))
-           (go (string-append "(%go" n " " go-ty " (plambda ((" at " type)) (lambda (%g %lift" n
-                              " %refs" n " %k" n ") " case ")))"))
+           (go (string-append "(§go" n " " go-ty " (plambda ((" at " type)) (lambda (§g §lift" n
+                              " §refs" n " §k" n ") " case ")))"))
            (f (rendered form)) (g (rendered group)))
-      (string-append "(letrec (" push " " go ") ((proj %go" n " " s ") " g " (lambda (%c) %c) "
-                     "((proj " r0 " " s ")) (plambda ((" en " type)) (lambda (%cl" n " %refs" n
-                     " %lifte" n ") " f "))))"))))
+      (string-append "(letrec (" push " " go ") ((proj §go" n " " s ") " g " (lambda (§c) §c) "
+                     "((proj " r0 " " s ")) (plambda ((" en " type)) (lambda (§cl" n " §refs" n
+                     " §lifte" n ") " f "))))"))))
 (define lift-ty (->* (string string string) string)
   (lambda (eff s w) (string-append "(subr " eff " ((m-code " s ")) (m-code " w "))")))
 (define arms-rendered (->* ((listof (tupleof string strs term) acyclic)) strs)

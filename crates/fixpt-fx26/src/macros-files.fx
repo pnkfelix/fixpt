@@ -275,7 +275,7 @@
     (if (null? ns)
         nil
         (let ((s (§symbol->string (car ns))))
-          (if (and (> (string-length s) 4) (string=? (substring s 0 4) "%ft:"))
+          (if (and (> (string-length s) 4) (string=? (substring s 0 4) "§ft:"))
               (cons (§string->symbol (substring s 4 (string-length s))) (unaliased (cdr ns)))
               (unaliased (cdr ns)))))))
 (define rec-names (->* (syns-a) names)

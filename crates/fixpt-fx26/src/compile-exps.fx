@@ -39,7 +39,7 @@
 (define c-flat-label (->* (symbol int) wcell)
   (lambda (l k)
     (if (= (modulo (quotient k 8) 2) 1)
-        (wcell-int (c-digits-value (symbol->string l) 0 0))
+        (wcell-int (c-digits-value (§symbol->string l) 0 0))
         (wcell-symbol l))))
 ;; Of `s`, a call of the standard `mapping-lookup` (`name` its operator's
 ;; standard name, as the compiler finds it), its arguments, in a list of one,
@@ -119,9 +119,9 @@
           (let ((l (c-where e n)))
             (begin
               (if (null? l)
-                  (if (std-nil-name? (symbol->string n))
+                  (if (std-nil-name? (§symbol->string n))
                       (c-lit c (wcell-nil))
-                      (c-standard-value (symbol->string n) c))
+                      (c-standard-value (§symbol->string n) c))
                   (c-load c (car l)))
               (c-done c tail))))
         (e-int (n a b abk abkr) (begin (c-int c n) (c-done c tail)))
@@ -194,7 +194,7 @@
           ;; A `blobref-get` or `-set!`'s index is its scalar's layout, as
           ;; the checker found it.
           (let ((i (if (< i 0) (k-datum-operand (c-datum-of got a b abk abkr)) i)))
-            (begin (c-bloblet (symbol->string op) i args e depth c) (c-done c tail))))
+            (begin (c-bloblet (§symbol->string op) i args e depth c) (c-done c tail))))
         (e-product (fs a b abk abkr)
           (begin (c-int c 37)
                  (c-prim c "%make-frozen" (+ 1 (c-exps (c-bound-exps fs) e (+ depth 1) c)))
@@ -290,7 +290,7 @@
               ;; `(with #%toplevel n)` where `n` is shadowed: the program's
               ;; global `n`, whatever binds `n` here (`typed-macros.md`,
               ;; item 5).
-              ((string=? (symbol->string m) "#%toplevel")
+              ((string=? (§symbol->string m) "#%toplevel")
                (tagcase body
                  (e-var (n va vb vk vkr)
                    (let ((g (c-toplevel-global n)))

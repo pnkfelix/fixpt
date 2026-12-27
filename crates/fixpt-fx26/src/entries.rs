@@ -1,6 +1,6 @@
 //! The entries of the front end written in FX-26, called from Rust
 //! (`TODO.md` §252): `fx26-native:NAME`, the FX-26 procedure, entered as
-//! `%run-front-end` enters it (`fixpt_runtime::prim::enter_front_end`), with
+//! `§run-front-end` enters it (`fixpt_runtime::prim::enter_front_end`), with
 //! no Scheme between. Before, each was called through a Scheme wrapper,
 //! `fx26-reader:NAME`, which each session defined by evaluating its text, a
 //! quarter of a debug build's start. Where the front end is lowered (no

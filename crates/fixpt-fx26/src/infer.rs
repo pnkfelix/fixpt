@@ -1018,7 +1018,7 @@ impl Checker {
         // by its name, `M` from the session's type.
         if let Exp::Proj { body, .. } = self.arena.exp_at(fun).clone()
             && let Some(op) = self.standard_ref(body).map(|op| self.interner.name(op).to_string())
-            && matches!(op.as_str(), "%stage" | "%session-check")
+            && matches!(op.as_str(), "%stage" | "§session-check")
             && let Some(&target) = args.first()
         {
             self.note_staged(&op, target, args.get(1).copied(), args.get(2).copied(), t)?;
@@ -1028,7 +1028,7 @@ impl Checker {
         // that names.
         if let Exp::Proj { body, .. } = self.arena.exp_at(fun).clone()
             && let Some(op) = self.standard_ref(body).map(|op| self.interner.name(op).to_string())
-            && matches!(op.as_str(), "%reify-effect" | "%reify-region" | "%reify-type")
+            && matches!(op.as_str(), "§reify-effect" | "§reify-region" | "§reify-type")
             && let Some(&arg) = args.first()
         {
             self.note_reified(&op, arg, t)?;
@@ -1200,7 +1200,7 @@ impl Checker {
         let span = self.arena.span_of(target);
         let what = if op == "%stage" { "a module" } else { "a session" };
         let Exp::Var(_) = self.arena.exp_at(target) else {
-            return Err(FxError::at(span, format!("`{}` takes {what} by its name", op.trim_start_matches('%'))));
+            return Err(FxError::at(span, format!("`{}` takes {what} by its name", form_of(op))));
         };
         let (tt, _) = self.synth(target)?;
         let tt = self.arena.resolve(tt);
@@ -1210,7 +1210,7 @@ impl Checker {
                 Some(D::Type(m)) => *m,
                 _ => return Err(FxError::at(span, "a session's module type")),
             },
-            _ => return Err(FxError::at(span, format!("`{}` takes {what}, not a {}", op.trim_start_matches('%'), self.show_ty(tt)))),
+            _ => return Err(FxError::at(span, format!("`{}` takes {what}, not a {}", form_of(op), self.show_ty(tt)))),
         };
         // `(sumof (ok X) …)`: `X` `(subr E () R)`; a session's, `(sumof
         // (expression (subr E () R)) (definition …))`.
@@ -1219,7 +1219,7 @@ impl Checker {
             _ => None,
         };
         let Some(ok) = part(self, t, "ok") else { return Ok(()) };
-        let ok = if op == "%session-check" { part(self, ok, "expression") } else { Some(ok) };
+        let ok = if op == "§session-check" { part(self, ok, "expression") } else { Some(ok) };
         let Some(Ty::Subr { conv, effect, result, .. }) = ok.map(|ok| self.arena.get(self.arena.resolve(ok)).clone()) else { return Ok(()) };
         if let Some(code) = code {
             // What the code is checked as, `(subr pure (M) (subr E () R))`.
@@ -1232,7 +1232,7 @@ impl Checker {
                 Some(ex) => ex.holes.clone(),
                 None => self.free_in_shown(|c| vec![c.show_ty(mt), c.show_effect(&effect), c.show_ty(result)]),
             };
-            let evidence = self.evidence(&free, Some(checked), given, true, op.trim_start_matches('%'), span)?;
+            let evidence = self.evidence(&free, Some(checked), given, true, form_of(op), span)?;
             let rep = exported.map(|ex| fixpt_reps::binary::encode(&ex.rep));
             let staged = crate::check::Staged { fresh: false, evidence, rep };
             self.facts.staged.insert(code, staged);
@@ -1250,17 +1250,17 @@ impl Checker {
         let Ty::Named { args, .. } = self.arena.get(self.arena.resolve(t)).clone() else { return Ok(()) };
         let mut staged = crate::check::Staged::default();
         let shown = match (op, args.first()) {
-            ("%reify-effect", Some(D::Effect(e))) => self.free_in_shown(|c| vec![c.show_effect(e)]),
-            ("%reify-type", Some(D::Type(x))) => self.free_in_shown(|c| vec![c.show_ty(*x)]),
-            ("%reify-region", Some(D::Region(r))) => self.free_in_shown(|c| vec![c.show_region(*r)]),
+            ("§reify-effect", Some(D::Effect(e))) => self.free_in_shown(|c| vec![c.show_effect(e)]),
+            ("§reify-type", Some(D::Type(x))) => self.free_in_shown(|c| vec![c.show_ty(*x)]),
+            ("§reify-region", Some(D::Region(r))) => self.free_in_shown(|c| vec![c.show_region(*r)]),
             _ => return Ok(()),
         };
         let exported = args.first().and_then(|d| self.export_evidence(d).ok());
         // The variables it names, its rep's holes (as with `note_staged`).
         let free = exported.as_ref().map_or(shown, |ex| ex.holes.clone());
-        staged.evidence = self.evidence(&free, None, Some(arg), op != "%reify-region", op.trim_start_matches('%'), span)?;
+        staged.evidence = self.evidence(&free, None, Some(arg), op != "§reify-region", form_of(op), span)?;
         // A region a variable names, of no evidence: one of its own.
-        if op == "%reify-region" && !free.is_empty() && staged.evidence.is_empty() {
+        if op == "§reify-region" && !free.is_empty() && staged.evidence.is_empty() {
             staged.fresh = true;
         } else {
             staged.rep = exported.map(|ex| fixpt_reps::binary::encode(&ex.rep));
@@ -3201,5 +3201,19 @@ impl Checker {
                 }
             }
         }
+    }
+}
+
+/// The form a program wrote whose call to the standard operation `op` a
+/// rule checks (`note_staged`, `note_reified`): what a message names. Said,
+/// not made of `op`'s spelling (`TODO.md` §366).
+fn form_of(op: &str) -> &'static str {
+    match op {
+        "%stage" => "stage",
+        "§session-check" => "session-check",
+        "§reify-effect" => "reify-effect",
+        "§reify-region" => "reify-region",
+        "§reify-type" => "reify-type",
+        _ => unreachable!("not a staging or evidence operation: {op}"),
     }
 }

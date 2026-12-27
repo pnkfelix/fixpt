@@ -843,7 +843,7 @@
                    (at (lambda ((s symbol)) (atom s a b made)))
                    (lib (at (if i (§string->symbol (alias (§symbol->string m) made)) m)))
                    (w (list-at a b made (list (at 'with) lib (at f)) nil))
-                   (ft (at (§string->symbol (string-append "%ft:" (syn-name t))))))
+                   (ft (at (§string->symbol (string-append "§ft:" (syn-name t))))))
               (list (list-at a b made (list (at 'select) w ft) nil))))
           (else y nil)))))
 (define each-in (->* (syns-a int) syns-a)

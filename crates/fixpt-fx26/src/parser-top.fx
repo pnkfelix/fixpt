@@ -871,7 +871,7 @@
         (and (syn-symbol? s)
              (let ((n (§symbol->string (syn-symbol s))))
                (and (> (string-length n) 0)
-                    (not (or (char=? (string-ref n 0) #\%) (char=? (string-ref n 0) #\§)))
+                    (not (char=? (string-ref n 0) #\§))
                     (>= (string-search n "::" 0) 0))))))))
 ;; Whether forms `xs` define a macro, hidden or not.
 (define own-macros? (->* (syns-a) bool)

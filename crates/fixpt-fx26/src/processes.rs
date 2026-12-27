@@ -130,9 +130,9 @@ impl Checker {
         Ok(Syn::lst(span, vec![plambda, binder, lam]))
     }
 
-    /// `(par ((x1 e1) … (xn en)) body …)`: `(let ((%par tree)) (let ((x1
-    /// (extract %par 1)) (%par (extract %par 2))) … (let ((xn-1 (extract
-    /// %par 1)) (xn (extract %par 2))) body …)))`, `tree` the branches as
+    /// `(par ((x1 e1) … (xn en)) body …)`: `(let ((§par tree)) (let ((x1
+    /// (extract §par 1)) (§par (extract §par 2))) … (let ((xn-1 (extract
+    /// §par 1)) (xn (extract §par 2))) body …)))`, `tree` the branches as
     /// nested `par2`s, `(par2 (lambda () e1) (lambda () rest))`, so that
     /// each branch is checked against all the others. What is made for a
     /// binding (its thunk, its `extract`s) is at the binding; the rest at
@@ -156,7 +156,7 @@ impl Checker {
                 tree = thunk(self, span, tree);
             }
         }
-        let p = Syn::named(span, "%par", &mut self.interner);
+        let p = Syn::named(span, "§par", &mut self.interner);
         let extract = |c: &mut Self, sp: fixpt_read::Span, k: i64| {
             let e = sym(c, sp, "extract");
             Syn::lst(sp, vec![e, p.clone(), Syn::datum(sp, V::Number(fixpt_read::Num::Int(k)))])
@@ -204,8 +204,8 @@ impl Checker {
     /// `(pselect (W0 x0 body0 …) … (Wn xn bodyn …))`, each `W` `(icell-get
     /// c)`, `(receive box)`, `(sleep-until t)` or `(read-byte)` (whose `c`
     /// is `#u`, at `W`, and which is called with none): `(let ((%sel-0 c0) …
-    /// (%sel-n cn)) (let ((%sel (sync (or-event E0 (or-event E1 … En)))))
-    /// (if (= %sel 0) (let ((x0 (icell-get %sel-0))) body0 …) … (let ((xn
+    /// (%sel-n cn)) (let ((§sel (sync (or-event E0 (or-event E1 … En)))))
+    /// (if (= §sel 0) (let ((x0 (icell-get %sel-0))) body0 …) … (let ((xn
     /// …)) bodyn …))))`, each `E` `(cell-event %sel-i)`, `(mailbox-event
     /// %sel-i)`, `(clock-event %sel-i)` or `(stdin-event %sel-i)`, through
     /// `lib`. An arm's event, test and `let` at the arm, its `W` at the
@@ -249,7 +249,7 @@ impl Checker {
             Syn::lst(sp, vec![with, Syn::symbol(sp, lib, &c.interner), name])
         };
         let n = parts.len();
-        let names: Vec<Syn> = (0..n).map(|i| sym(self, span, &format!("%sel-{i}"))).collect();
+        let names: Vec<Syn> = (0..n).map(|i| sym(self, span, &format!("§sel-{i}"))).collect();
         // The events, joined from the last.
         let mut events = None;
         for (i, (arm, ..)) in parts.iter().enumerate().rev() {
@@ -260,7 +260,7 @@ impl Checker {
             });
         }
         let sync = Syn::lst(span, vec![lib_op(self, span, "sync"), events.expect("an arm")]);
-        let sel = sym(self, span, "%sel");
+        let sel = sym(self, span, "§sel");
         // The arms, the last first.
         let mut out = None;
         for (i, (arm, w, x, body, ..)) in parts.iter().enumerate().rev() {

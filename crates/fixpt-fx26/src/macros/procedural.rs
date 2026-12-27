@@ -285,13 +285,13 @@ pub fn install() {
 /// `code` with the prelude's procedures bound around it, as locals.
 pub(crate) fn helpers(code: &str) -> String {
     format!(
-        "(let ((make-syntactic-closure %make-syntactic-closure) (identifier? %identifier?) (identifier=? %identifier=?)) {code})"
+        "(let ((make-syntactic-closure §make-syntactic-closure) (identifier? §identifier?) (identifier=? §identifier=?)) {code})"
     )
 }
 
 
 /// What an explicit-renaming transformer gave, `s`, each name its `rename`
-/// made (`§~:x`, the prelude's `%er-rename`) an alias of the expansion of
+/// made (`§~:x`, the prelude's `§er-rename`) an alias of the expansion of
 /// tag `tag`, `§~K.N:x` (`tagged_name`): the transformer is given nothing
 /// of the expansion that calls it, so what it gives is the same whatever
 /// expansion calls it, and the expander, which knows the expansion, makes

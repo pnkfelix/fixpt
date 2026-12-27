@@ -254,7 +254,7 @@
                             (string=? head "define-syntax")
                             (and (>= d 100) (delta=? (car p) d))))
                     #u
-                    (fail-at fail (string-append "`" (symbol->string m) "`, which its signature "
+                    (fail-at fail (string-append "`" (§symbol->string m) "`, which its signature "
                                                  "says a use defines as a macro of `"
                                                  (show-syn (syntax-sig-of (car p))) "`, bound by `"
                                                  head "` as no such macro")
@@ -289,8 +289,8 @@
 (define names-but-parts (->* (names) names)
   (lambda (ns)
     (cond ((null? ns) nil)
-          ((or (string=? (symbol->string (car ns)) "_")
-               (string=? (symbol->string (car ns)) "..."))
+          ((or (string=? (§symbol->string (car ns)) "_")
+               (string=? (§symbol->string (car ns)) "..."))
            (names-but-parts (cdr ns)))
           (else (cons (car ns) (names-but-parts (cdr ns)))))))
 ;; Why clauses `cs` of a macro a template defines may not be inferred alone: a part a use gives,
@@ -305,11 +305,11 @@
                (at-head (if (< (len parts) 2) nil (head-given (nth parts 1) outer))))
           (cond ((not (null? in-pattern))
                  (string-append "a macro a template defines, of no signature written, a part `"
-                                (symbol->string (car in-pattern)) "` a use gives in its pattern: "
+                                (§symbol->string (car in-pattern)) "` a use gives in its pattern: "
                                 "not yet"))
                 ((not (null? at-head))
                  (string-append "a macro a template defines, of no signature written, a part `"
-                                (symbol->string (car at-head)) "` a use gives at a list's head: "
+                                (§symbol->string (car at-head)) "` a use gives at a list's head: "
                                 "not yet"))
                 (else (inner-given (cdr cs) outer)))))))
 ;; The first of `ns` that `outer` has, in a list of one.

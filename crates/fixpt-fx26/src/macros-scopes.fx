@@ -259,7 +259,7 @@
           (k-pair (x y) (nav fail (if (car a) x y) (cdr a) s))
           (k-pvar (n)
             (begin (fail-at fail (string-append "an address into pattern variable `"
-                                                (symbol->string n) "`: the prototype names a part "
+                                                (§symbol->string n) "`: the prototype names a part "
                                                 "only where the pattern names it")
                             s)
                    root))
@@ -269,7 +269,7 @@
 ;; `want` is, in environment `env`: Herman's rules. `ps`, the pattern's.
 (define placed (->* (fails symbol pinfo sty levels syn pvars) unit)
   (lambda (fail n info want env s ps)
-    (let* ((name (symbol->string n)) (have (extract info 1)) (kh (kind-of have))
+    (let* ((name (§symbol->string n)) (have (extract info 1)) (kh (kind-of have))
            (kw (kind-of (unfold want)))
            (said (lambda ((why string)) (fail-at fail (string-append "`" name "` " why) s)))
            (simple? (lambda ((k int)) (simple-kind? k))))
@@ -342,7 +342,7 @@
             (lv-rib (as) (cons (atms-said as) rest))
             (lv-earlier (as)
               (cons (string-append "the earlier repetitions' " (atms-said as)) rest))
-            (lv-cage (n) (cons (string-append "what `" (symbol->string n) "` gives") rest))
+            (lv-cage (n) (cons (string-append "what `" (§symbol->string n) "` gives") rest))
             (lv-shape (m) rest))))))
 (define atms-said (->* (atms) string)
   (lambda (as) (and-joined (sorted-strings (atm-names as) nil))))
@@ -355,9 +355,9 @@
             ;; Gathered by `k` lists, `((x ...) ...)`; a description's binder
             ;; said so.
             (atm-var (n d k)
-              (let ((s (string-append "`" (with-lists (symbol->string n) k) "`")))
+              (let ((s (string-append "`" (with-lists (§symbol->string n) k) "`")))
                 (cons (if d (string-append s ", a description") s) rest)))
-            (atm-rib-of (n) (cons (string-append "`(" (symbol->string n) " ...)`") rest))
+            (atm-rib-of (n) (cons (string-append "`(" (§symbol->string n) " ...)`") rest))
             (atm-lit (t d) rest))))))
 (define with-lists (->* (string int) string)
   (lambda (s k) (if (<= k 0) s (with-lists (string-append "(" s " ...)") (- k 1)))))
@@ -404,7 +404,7 @@
           (lv-earlier (as)
             (if (null? (lit-binding n d as))
                 (binder-of fail n d (cdr env) s)
-                (begin (fail-at fail (string-append "`" (symbol->string n) "` " repeats-said) s)
+                (begin (fail-at fail (string-append "`" (§symbol->string n) "` " repeats-said) s)
                        nil)))
           (else y (binder-of fail n d (cdr env) s))))))
 (define lit-binding (->* (symbol bool atms) (listof int acyclic))
@@ -524,7 +524,7 @@
                 (else
                  (begin (fail-at fail (string-append "this template's scopes have no reading in "
                                                      "order: `" (show-syn s) "`, headed by `"
-                                                     (symbol->string (syn-symbol (car (split s))))
+                                                     (§symbol->string (syn-symbol (car (split s))))
                                                      "`, is read as " (said (car was))
                                                      " and then, by a binder a use after it "
                                                      "makes, as " (said now))
@@ -866,13 +866,13 @@
         (path-parts fail (+ i 1) n
                     (tagcase (node-kids i)
                       (k-ref (x d free)
-                        (if (path-named? (symbol->string x))
+                        (if (path-named? (§symbol->string x))
                             (cons (tuple (index-path (node-path i)) (pt-path d)) out)
                             out))
                       (k-binder (x d)
-                        (if (path-named? (symbol->string x))
+                        (if (path-named? (§symbol->string x))
                             (begin
-                              (fail-at fail (string-append "`" (symbol->string x) "` is a path, "
+                              (fail-at fail (string-append "`" (§symbol->string x) "` is a path, "
                                                            "`module::name`, not a name that may "
                                                            "be bound")
                                        (node-syn i))
@@ -900,7 +900,7 @@
                                                by g ops))
                                 out))
                          ((word-list? at) out)
-                         ;; Read as an application: `(%app name …)` (`Part::App`).
+                         ;; Read as an application: `(§app name …)` (`Part::App`).
                          ((extract (car rs) 2)
                           (if (program-wrote? (node-head at))
                               (cons (tuple (index-path (node-path at)) (pt-app)) out)
@@ -971,6 +971,6 @@
         (and (syn-symbol? s)
              (or (macro? (syn-symbol s)) (std-alias? (syn-symbol s))
                  (given-macro-name? (syn-symbol s))
-                 (path-named? (symbol->string (syn-symbol s)))))))))
+                 (path-named? (§symbol->string (syn-symbol s)))))))))
 (define any-names-macro? (->* (syns-a) bool)
   (lambda (xs) (and (not (null? xs)) (or (names-macro? (car xs)) (any-names-macro? (cdr xs))))))

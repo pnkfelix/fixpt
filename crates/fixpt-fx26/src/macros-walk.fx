@@ -113,7 +113,7 @@
 ;; writes of the modules it opens (`#:relied …`) written back, each at its
 ;; form's: found by walking the two alike, not by place, as the forms of one
 ;; expansion may share one (`shapes.rs`'s `relied_back`). The walk only puts
-;; `%app` before a list's items, renames a head and writes a name as a list.
+;; `§app` before a list's items, renames a head and writes a name as a list.
 (define relied-back (->* (syn syn) syn)
   (lambda (s new)
     (tagcase s
@@ -126,7 +126,7 @@
            (bare (if record (cut-record old) old))
            (items (items-of new)) (t (tail-of new))
            (app (and (= (len items) (+ (len bare) 1)) (syn-symbol? (car items))
-                     (string=? (syn-name (car items)) "%app")))
+                     (string=? (syn-name (car items)) "§app")))
            (rest (if app (cdr items) items)))
       (if (or (not (= (len rest) (len bare))) (null? items))
           new
@@ -148,7 +148,7 @@
     (if (null? os) nil (cons (relied-back (car os) (car ns)) (relied-zip (cdr os) (cdr ns))))))
 ;; Top-level form `s`, after expansion, each list a kernel's word heads that
 ;; a binder around it binds, or its top level defines (`top-words`), written
-;; `(%app word e …)`: an application of the word's value, as the walk reads
+;; `(§app word e …)`: an application of the word's value, as the walk reads
 ;; it by its scope, which the parsers then read so
 ;; (`Macros::kernel_heads_written`, `TODO.md` §341, 1 and 2). A form that
 ;; writes no kernel's word twice, and none its top level defines, binds none
@@ -299,7 +299,7 @@
            (cons (node-path (extract (car rs) 1)) (app-paths (cdr rs))))
           (else (app-paths (cdr rs))))))
 ;; `s`, at path `p` (a program walk's, innermost step first), with each list
-;; at `ps` written `(%app . list)`.
+;; at `ps` written `(§app . list)`.
 (define apps-written (->* (syn (listof addr acyclic) addr) syn)
   (lambda (s ps p)
     (tagcase s
@@ -321,7 +321,7 @@
                    (cons (kernel-plain (car ys)) (cdr ys))
                    ys)))
       (if (and (not (null? items)) (addr-in? p ps) (not (addr-in? p (get clauses-out))))
-          (cons (mk-symbol "%app" (syn-start (car items)) (syn-end (car items))) xs)
+          (cons (mk-symbol "§app" (syn-start (car items)) (syn-end (car items))) xs)
           xs))))
 (define apps-each (->* (syns-a (listof addr acyclic) addr) syns-a)
   (lambda (xs ps p)

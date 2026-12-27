@@ -198,7 +198,7 @@ pub(crate) struct Said {
     /// Its binders bound nowhere a part is, whose worlds the signature does
     /// not say: a world of its own after the part's, here.
     pub(crate) loose: Vec<String>,
-    /// Its groups, each a parameter, `%gN`, and its elements' pattern.
+    /// Its groups, each a parameter, `§gN`, and its elements' pattern.
     pub(crate) groups: Vec<(String, String)>,
     /// Its pattern variables placed once at most (no `many`, and an
     /// expression may be in them), each with how many ellipses its
@@ -381,9 +381,9 @@ pub(crate) fn worlds_with(order: &[Sym], pvars: &HashMap<Sym, PInfo>, groups: &[
     // in scope of a part, a world of its own after it).
     let mut shown = Vec::new();
     for (i, g) in groups.iter().enumerate() {
-        // `%gN`, and `_` after it till no part has the name: a pattern's
-        // variable may be named `%g0`.
-        let mut name = format!("%g{i}");
+        // `§gN`, and `_` after it till no part has the name: a pattern's
+        // variable may be named `§g0`.
+        let mut name = format!("§g{i}");
         while params.iter().any(|(p, _)| *p == name) {
             name.push('_');
         }

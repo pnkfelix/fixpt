@@ -245,19 +245,19 @@
         ;; E R text (p body …) (why else …))` is `(tagcase ((proj %stage E R)
         ;; m text) (ok p body …) (failed why else …))`, as `parse.rs`.
         ;; So is a session's: `(session-check s E R code (c …) (why …))` over
-        ;; `%session-check`. Each given `(given g …)`, the evidence, last. `E`
+        ;; `§session-check`. Each given `(given g …)`, the evidence, last. `E`
         ;; as `(maxeff E)`, read as an effect, so that a name a `with` or a
         ;; module's parameter gives, or a `select`, is its effect, not a type.
         ((stage session-check)
          (begin (if (= (len items) 8) #u (arity items 7 stage-usage a b))
                 (let ((e (mk-list (list (mk-symbol "maxeff" a b) (nth items 2)) a b)))
-                  (stage-form (if (symbol=? head 'stage) '%stage '%session-check)
+                  (stage-form (if (symbol=? head 'stage) '%stage '§session-check)
                               (keep (list e (nth items 3))) items 4 a b))))
         ;; Evidence (`docs/research/eval.md`): `(reify-effect E (given g …))` is
-        ;; `((proj %reify-effect E) (product (1 g) …))`, as `parse.rs`.
+        ;; `((proj §reify-effect E) (product (1 g) …))`, as `parse.rs`.
         ((reify-effect reify-region reify-type)
          (begin (at-least items 2 reify-usage a b)
-                (e-app (e-proj (e-var (§string->symbol (string-append "%" (§symbol->string head)))
+                (e-app (e-proj (e-var (§string->symbol (string-append "§" (§symbol->string head)))
                                       a b 0 0)
                                (keep (list (nth items 1))) a b 0 0)
                        (list (parse-exp (given-form pfail-at items 2 a b))) a b 0 0)))
@@ -346,18 +346,18 @@
              (let* ((n (nth items 2))
                     (k (confirm-length-k n))
                     (length (if (< k 0) (e-var (syn-symbol n) a b 0 0) (e-int k a b 0 0))))
-               (parse-confirm items 3 usage "%confirm-value" 'length-is? 'certify-length
+               (parse-confirm items 3 usage "§confirm-value" 'length-is? 'certify-length
                               (the exp-list (cons length nil)) a b)))))
         ((acyclic)
          (let ((usage "`(acyclic expression (name body) else)`"))
            (begin
              (arity items 4 usage a b)
-             (parse-confirm items 2 usage "%acyclic-value" 'acyclic? 'certify-acyclic nil a b))))
+             (parse-confirm items 2 usage "§acyclic-value" 'acyclic? 'certify-acyclic nil a b))))
         ((confirm-nat)
          (let ((usage "`(confirm-nat expression (name body) else)`"))
            (begin
              (arity items 4 usage a b)
-             (parse-confirm items 2 usage "%nat-value" 'nat? 'certify-nat nil a b))))
+             (parse-confirm items 2 usage "§nat-value" 'nat? 'certify-nat nil a b))))
         ((and) (parse-and (cdr items) a b))
         ((or) (parse-or (cdr items) a b))
         ((let*)
@@ -384,7 +384,7 @@
         ((quote)
          (let ((x (begin (arity items 2 "`(quote datum)`" a b) (nth items 1))))
            (if (syn-symbol? x) (e-sym (syn-symbol x) a b 0 0) (parse-exp (quoted x -1)))))
-        ((%datum) (e-quote (datum-form pfail-at items a b) a b 0 0))
+        ((§datum) (e-quote (datum-form pfail-at items a b) a b 0 0))
         ((quasiquote)
          (begin (arity items 2 "`(quasiquote datum)`" a b) (parse-exp (quoted (nth items 1) 1))))
         ((prompt)
@@ -413,9 +413,9 @@
                       (parse-loaded (syn-string (nth items 1)) input? #f a b)
                       (pfail (string-append usage ": the file's name, as a string")
                              (nth items 1))))))
-        ;; `(%app f e …)`: an application, where a binder around it binds the
+        ;; `(§app f e …)`: an application, where a binder around it binds the
         ;; kernel's word `f` (`macros-walk.fx`'s `kernel-heads-written`).
-        ((%app) (if (null? (cdr items))
+        ((§app) (if (null? (cdr items))
                     (e-app (parse-exp (car items)) nil a b 0 0)
                     (e-app (parse-nth items 1) (parse-exps (cdr (cdr items))) a b 0 0)))
         ;; `(%loaded "key" "path")`: the module of the file `key` names, as a
@@ -554,8 +554,8 @@
             (else (let* ((x (parse-exp (car xs))) (rest (parse-or (cdr xs) a b)))
                     (e-if x (e-bool #t a b 0 0) rest a b 0 0))))))
   ;; `(typecase e (shape name body) … (else name body))` on a union's members
-  ;; (`docs/research/logical-types.md`, L1): `(let ((%typecase-value e)) (if
-  ;; (int? %typecase-value) (let ((name %typecase-value)) body) … else))`,
+  ;; (`docs/research/logical-types.md`, L1): `(let ((§typecase-value e)) (if
+  ;; (int? §typecase-value) (let ((name §typecase-value)) body) … else))`,
   ;; each arm's test its shape's standard predicate, which narrows the value
   ;; for the arm and those after it. The `else` is required, as `case`'s is.
   (parse-typecase (->* (syns-a int int) exp)
@@ -567,7 +567,7 @@
             ((case-direct? (cdr items))
              (parse-typecase-arms (drop items 2) (syn-head (nth items 1)) a b))
             (else
-             (let* ((e (parse-exp (nth items 1))) (tmp (fresh-name "%typecase-value" items)))
+             (let* ((e (parse-exp (nth items 1))) (tmp (fresh-name "§typecase-value" items)))
                (e-let (one-let tmp e) (parse-typecase-arms (drop items 2) tmp a b) a b 0 0))))))
   (parse-typecase-arms (->* (syns-a symbol int int) exp)
     (lambda (arms tmp a b)                  ; each arm's parts at the arm, as a `cond`'s clause's
@@ -603,7 +603,7 @@
                   (e-let (one-let x (e-var tmp aa ab 0 0)) body aa ab 0 0)
                   rest aa ab 0 0))))))
   ;; `(case key ((datum …) e …) … (else e …))` on atoms (`TODO.md` §46):
-  ;; `(let ((%case-key key)) …)` and nested `if`s, each datum compared by
+  ;; `(let ((§case-key key)) …)` and nested `if`s, each datum compared by
   ;; its kind's equality. The data are of one kind and distinct, and the
   ;; `else` is required, as `cond`'s is.
   (parse-case (->* (syns-a int int) exp)
@@ -618,7 +618,7 @@
                           ;; A variable, which nothing assigns: compared as it is.
                           (begin (case-clauses (cdr xs) nil)
                                  (parse-case-body (e-var (syn-head kx) ka kb 0 0) xs a b))
-                          (let ((key (parse-exp kx)) (k (fresh-name "%case-key" xs)))
+                          (let ((key (parse-exp kx)) (k (fresh-name "§case-key" xs)))
                             (case-clauses (cdr xs) nil)
                             (e-let (one-let k key) (parse-case-body (e-var k ka kb 0 0) xs a b)
                                    a b 0 0)))))))))
@@ -654,8 +654,8 @@
       (let* ((sorted (case-sort es nil))
              (bodies (case-bodies (cdr xs)))
              (m (- (case-exps-length bodies) 1))
-             (hash (fresh-name "%case-hash" xs))
-             (index (fresh-name "%case-index" xs))
+             (hash (fresh-name "§case-hash" xs))
+             (index (fresh-name "§case-index" xs))
              (by (if (= k 0) kv (e-var hash a b 0 0)))
              (n (case-entries-length sorted))
              (els (case-atom-else (case-last (cdr xs))))
@@ -953,7 +953,7 @@
 ;; Form `s` with each `(load-moduleof "file" arg …)` and
 ;; `(load-input-moduleof "file" arg …)` in it, outside quotations, loaded in
 ;; order as a load of the file is, before the loads of its expressions: each
-;; made `(%type-made §shared:key "file" arg …)` (`%input-made`, a
+;; made `(§type-made §shared:key "file" arg …)` (`§input-made`, a
 ;; `load-input` file's), which the checker reads (`type_loads`,
 ;; `load_modules_in`).
 ;; Unchanged if it has none.
@@ -976,7 +976,7 @@
                         (input? (or asked
                                     (and (> (string-length shown) 14)
                                          (string=? (substring shown 0 14) "§shared:input:")))))
-                   (lst (cons (mk-symbol (if input? "%input-made" "%type-made") a b)
+                   (lst (cons (mk-symbol (if input? "§input-made" "§type-made") a b)
                               (cons (mk-symbol (§symbol->string name) a b) (cdr items)))
                         d a b 0)))
                 ((type-loads? items) (lst (type-loaded-each items) d a b 0))

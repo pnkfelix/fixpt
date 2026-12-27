@@ -59,8 +59,8 @@
           out
           (heads-in s (let ((h (car p)))
                         (if (and (syn-symbol? h) (defined-macro? (syn-symbol h))
-                                 (not (text-in? (symbol->string (syn-symbol h)) out)))
-                            (cons (symbol->string (syn-symbol h)) out)
+                                 (not (text-in? (§symbol->string (syn-symbol h)) out)))
+                            (cons (§symbol->string (syn-symbol h)) out)
                             out)))))))
 (define heads-in (->* (syn strings) strings)
   (lambda (s out)
@@ -73,7 +73,7 @@
   (lambda (ns) (if (null? ns) #u (begin (use-added! (car ns)) (uses-each! (cdr ns))))))
 (define use-added! (->* (string) unit)
   (lambda (n)
-    (let ((m (car (macro-of (string->symbol n) (get defined)))))
+    (let ((m (car (macro-of (§string->symbol n) (get defined)))))
       ;; An alias of a kernel's form: the form's constructors (`Lib::with_aliases`).
       (if (aliased? m)
           (set use-aliases
@@ -198,7 +198,7 @@
         (let ((d (extract (car es) 2)) (at (syn-at pattern (extract (car es) 1)))
               (rest (rib-binders (cdr es) pattern)))
           (if (and (>= d 100) (not (null? at)) (syn-symbol? (car at)))
-              (cons (tuple (symbol->string (syn-symbol (car at))) d) rest)
+              (cons (tuple (§symbol->string (syn-symbol (car at))) d) rest)
               rest)))))
 ;; The pattern made from signature `t` (`kernel-world`'s).
 (define sig-pattern (->* (sty) syn)

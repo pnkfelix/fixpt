@@ -304,9 +304,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // "Evidence"): the forms `reify-effect`, `reify-region` and
     // `reify-type`, each called with the evidence `given` it, a product,
     // where what it is of is noted.
-    ("%reify-effect", "(poly ((e effect)) (poly ((g type)) (subr pure (g) (effectrep e))))"),
-    ("%reify-region", "(poly ((r region)) (poly ((g type)) (subr pure (g) (regionrep r))))"),
-    ("%reify-type", "(poly ((t type)) (poly ((g type)) (subr pure (g) (typerep t))))"),
+    ("§reify-effect", "(poly ((e effect)) (poly ((g type)) (subr pure (g) (effectrep e))))"),
+    ("§reify-region", "(poly ((r region)) (poly ((g type)) (subr pure (g) (regionrep r))))"),
+    ("§reify-type", "(poly ((t type)) (poly ((g type)) (subr pure (g) (typerep t))))"),
     // The same on the evaluator written in FX-26, which keeps evidence as
     // the text it is: what is noted (`fresh` or not, and what it is of),
     // given the names and their evidence.
@@ -346,7 +346,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("§session-eval-redefines", "(poly ((r region)) (poly ((t type)) (subr (read r) ((arrayof t r) (arrayof t r)) (sumof (fresh unit) (redefines session-redefinition)))))"),
     // Sessions (`docs/research/eval.md`, "Sessions"): a module's code's
     // definitions, which last. `session-check` is a form over
-    // `%session-check`, checked at each call as `stage` is: an expression,
+    // `§session-check`, checked at each call as `stage` is: an expression,
     // the procedure that evaluates it, or a definition, pending;
     // `session-commit!` one over `%session-ready`, the initializer the
     // program runs, then `%session-committed!`.
@@ -357,7 +357,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("session-directory!", "(poly ((m type) (r region)) (subr (write r) ((sessionof m r) string) unit))"),
     ("§session-eval-directory!", "(poly ((r region)) (poly ((t type)) (subr (write r) ((arrayof t r) string) unit)))"),
     ("make-session", "(poly ((r region)) (poly ((m type)) (subr (alloc r) (m) (sessionof m r))))"),
-    ("%session-check", "(poly ((e effect) (t type)) (poly ((m type) (r region) (g type)) (subr (maxeff stage spin (read r)) ((sessionof m r) datum g) (sumof (ok (sumof (expression (subr e () t)) (definition (pending e r)))) (failed stage-failure)))))"),
+    ("§session-check", "(poly ((e effect) (t type)) (poly ((m type) (r region) (g type)) (subr (maxeff stage spin (read r)) ((sessionof m r) datum g) (sumof (ok (sumof (expression (subr e () t)) (definition (pending e r)))) (failed stage-failure)))))"),
     ("session-redefines", "(poly ((m type) (r region) (e effect)) (subr (read r) ((sessionof m r) (pending e r)) (sumof (fresh unit) (redefines session-redefinition))))"),
     ("%session-ready", "(poly ((m type) (r region) (e effect)) (subr (read r) ((sessionof m r) (pending e r) session-decision) (sumof (go (subr (maxeff e (write r)) () unit)) (failed stage-failure))))"),
     ("%session-committed!", "(poly ((m type) (r region) (e effect)) (subr (maxeff (read r) (write r)) ((sessionof m r) (pending e r)) (sumof (defined string) (failed stage-failure))))"),

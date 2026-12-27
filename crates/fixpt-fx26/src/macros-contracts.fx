@@ -80,14 +80,14 @@
       (s-type () #t) (s-label () #t) (s-kind () #t) (s-defn () #t) (s-item () #t) (s-leaf (c) #t)
       (else y #f))))
 (define pseudo-parts (ref syns-a rs) (new nil))
-;; `s`, each part at a place in `leaves` the pattern variable `%part:k`,
+;; `s`, each part at a place in `leaves` the pattern variable `§part:k`,
 ;; that part `pseudo-parts`' `k`th.
 (define pseudo-pattern (->* (syn places) syn)
   (lambda (s leaves)
     (if (place-in? (syn-start s) (syn-end s) leaves)
         (let ((k (len (get pseudo-parts))))
           (begin (set pseudo-parts (cons s (get pseudo-parts)))
-                 (atom (§string->symbol (string-append "%part:" (int->string k)))
+                 (atom (§string->symbol (string-append "§part:" (int->string k)))
                        (syn-start s) (syn-end s) (syn-expansion s))))
         (tagcase s
           (lst (items d a b x)
@@ -106,11 +106,11 @@
     (and (not (null? ps))
          (or (and (= a (extract (car ps) 1)) (= b (extract (car ps) 2)))
              (place-in? a b (cdr ps))))))
-;; Part `k` of a pattern variable `%part:k`; -1 for another name.
+;; Part `k` of a pattern variable `§part:k`; -1 for another name.
 (define part-number (->* (symbol) int)
   (lambda (n)
     (let ((s (§symbol->string n)))
-      (if (and (> (string-length s) 6) (string=? (substring s 0 6) "%part:"))
+      (if (and (> (string-length s) 6) (string=? (substring s 0 6) "§part:"))
           (parse-nat (substring s 6 (string-length s)) 10)
           -1))))
 ;; Each pattern variable the walk found: its part, whether a binder, and the

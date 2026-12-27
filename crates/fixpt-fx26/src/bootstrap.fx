@@ -30,7 +30,7 @@
 (define b-read (->* (string) (listof syns acyclic))
   (lambda (text)
     (let ((st (b-feed (eager-start-fx26-own) text 0)))
-      (if (string=? (symbol->string (eager-status st)) "complete")
+      (if (string=? (§symbol->string (eager-status st)) "complete")
           (cons (eager-state-syntax st) nil)
           nil))))
 

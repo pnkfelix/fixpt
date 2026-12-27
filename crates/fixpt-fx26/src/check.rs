@@ -739,7 +739,7 @@ pub struct Checker {
     /// `(select §include t)`, found when they are typed.
     pub(crate) include_scope: usize,
     /// How many expressions among the items of the module being read have
-    /// been made hidden definitions (`%run-N`, `parse_module_items`).
+    /// been made hidden definitions (`§run-N`, `parse_module_items`).
     pub(crate) run_items: usize,
     /// How many `with` bodies are being read (`Parser::with_types_of`):
     /// where none is, no type name is looked for among `with`s' modules.
@@ -1591,7 +1591,7 @@ impl Checker {
         // Where the opaque `datum` was until `datum` became a union
         // (`DATUM`): kept, unnamed, so that type ids agree with
         // `check-types.fx`'s.
-        basic("%datum");
+        basic("§datum");
         // A symbol: interned, so compared by identity, and immutable.
         let symbol = basic("symbol");
         // Cellular code, for the compiler written in FX-26: a word (`tword`,
@@ -1879,7 +1879,7 @@ impl Checker {
     /// in, the code is the same: for a type `unit`, an effect `pure`, a
     /// region `@heap` (one bounded by a binder before it, that one's), a
     /// place one of the places named second, to be made around the
-    /// expression (`%p1`, …, by `letrena`), a size `0`, a convention the
+    /// expression (`p1`, …, by `letrena`, none the expression writes), a size `0`, a convention the
     /// program's, a description function one giving its result's. Checked
     /// in scratch: nothing is kept.
     pub fn stand_ins(&mut self, text: &str) -> R<(Vec<Vec<String>>, Vec<String>)> {
@@ -1895,8 +1895,12 @@ impl Checker {
                             given.iter().find(|(x, _)| *x == w).map_or_else(|| "@heap".to_string(), |(_, s)| s.clone())
                         }
                         (Kind::Region | Kind::Place, Some(r)) => c.show_region(r),
+                        // Written around `text`, a program's (the REPL's
+                        // `,disassemble`), so a name of the program's that
+                        // `text` does not write: none it names is bound.
                         (Kind::Place, None) => {
-                            places.push(format!("%p{}", places.len() + 1));
+                            let fresh = (places.len() + 1..).map(|n| format!("p{n}")).find(|p| !text.contains(p.as_str()) && !places.contains(p)).expect("one");
+                            places.push(fresh);
                             places.last().expect("pushed").clone()
                         }
                         _ => c.stand_in(k),
@@ -4251,7 +4255,7 @@ impl Checker {
                 if shown.starts_with("§include") {
                     return None;
                 }
-                if !shown.starts_with(['%', fixpt_read::INTERNAL]) && !hidden.contains(&shown) {
+                if !shown.starts_with(fixpt_read::INTERNAL) && !hidden.contains(&shown) {
                     vals.push(n);
                 }
             }

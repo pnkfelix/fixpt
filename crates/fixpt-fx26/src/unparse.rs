@@ -487,7 +487,7 @@ impl Checker {
     /// the order they were bound, each's descriptions in order: so that a
     /// type of the structure of one is printed by it, not written out
     /// wherever each later module has it (`TODO.md` §138). The innermost
-    /// binding of each name, not a standard one nor a hidden one (`%…`),
+    /// binding of each name, not a standard one nor a hidden one (`§…`),
     /// nor the global whose line is printed (`print_self`); a description
     /// function, applied where it is used, not.
     fn module_selects(&self) -> HashMap<u64, Vec<(String, TyId)>> {
@@ -502,7 +502,7 @@ impl Checker {
         let mut out: HashMap<u64, Vec<(String, TyId)>> = HashMap::default();
         for (n, t) in bound.into_iter().rev() {
             let name = self.interner.name(n);
-            if name.starts_with(['%', fixpt_read::INTERNAL]) || Some(n) == self.print_self.get() {
+            if name.starts_with(fixpt_read::INTERNAL) || Some(n) == self.print_self.get() {
                 continue;
             }
             let Ty::Module { descs, .. } = self.arena.get(self.arena.resolve(t)) else { continue };
@@ -772,7 +772,7 @@ impl Checker {
             // A member path's, `(select (with $k m …) t)`.
             Ty::ParamSel(k, p, n) if self.print_for_fasl.borrow().is_some() => match self.print_params.borrow().as_ref().and_then(|ps| ps.get(k).cloned()) {
                 Some(m) => format!("(select {} {})", self.with_path(&m, &p), self.interner.name(n)),
-                None => format!("(select {} {})", self.with_path(&format!("%p.{}", k + 1), &p), self.interner.name(n)),
+                None => format!("(select {} {})", self.with_path(&format!("§p.{}", k + 1), &p), self.interner.name(n)),
             },
             Ty::ParamSel(k, p, n) => format!("(select {} {})", self.with_path(&format!("${}", k + 1), &p), self.interner.name(n)),
             // An earlier member of the `moduleof` it is in, by its name, as
@@ -891,7 +891,7 @@ impl Checker {
         self.print_subrs.set(depth - 1);
         // For a `.fasl`: the outermost one's parameters named, where
         // a type in it selects from one (`Ty::ParamSel`).
-        let mark = "%p.";
+        let mark = "§p.";
         if fasl && depth == 1 && clauses.is_empty() && (ps.iter().any(|p| p.contains(mark)) || shown.contains(mark)) {
             for (i, p) in ps.iter_mut().enumerate() {
                 *p = format!("({mark}{} : {p})", i + 1);

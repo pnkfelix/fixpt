@@ -925,7 +925,7 @@ pub enum Exp {
     Float(f64),
     /// `'name`: a symbol.
     Symbol(Sym),
-    /// A quoted list or vector (`%datum`, which the quote rewrites make):
+    /// A quoted list or vector (`§datum`, which the quote rewrites make):
     /// a constant, made once and interned, of type `ty`, `(listof datum
     /// acyclic)` for a proper list and `datum` else (TODO §229). Its atoms
     /// are literals, symbols and keywords, its integers fixnums.

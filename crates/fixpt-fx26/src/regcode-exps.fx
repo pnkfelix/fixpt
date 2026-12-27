@@ -464,7 +464,7 @@
 ;; Whether `n`, not bound in `e`, is a standard operation as a value: a
 ;; closure made.
 (define r-standard-value? (->* (cenv symbol) bool)
-  (lambda (e n) (and (null? (c-where e n)) (c-has-standard-value? (symbol->string n)))))
+  (lambda (e n) (and (null? (c-where e n)) (c-has-standard-value? (§symbol->string n)))))
 ;; Which of `c-inlines`, and its global, when `f` names one of them, taking
 ;; `k` arguments, whose body is not being inlined already.
 (define r-inlined (->* (renv exp int) (listof rinline @k))
@@ -545,7 +545,7 @@
     (tagcase (r-operator f)
       (e-var (n a b abk abkr)
         (and (null? (c-where e n))
-             (tagcase (r-standard (symbol->string n) (c-count-exps args))
+             (tagcase (r-standard (§symbol->string n) (c-count-exps args))
                (s-op1 (r) #t) (s-op2 (r w z) #t) (s-op2imm (r v) #t) (s-field (k) #t)
                (s-identity () #t) (s-set () #t) (s-pure (p) #t) (else y #f))))
       (else y #f))))
@@ -597,7 +597,7 @@
     (lambda (x e this tail)
       (tagcase x
         (e-var (n a b abk abkr)
-          (and (r-standard-value? e n) (or (not tail) (c-vsubr? (symbol->string n)))))
+          (and (r-standard-value? e n) (or (not tail) (c-vsubr? (§symbol->string n)))))
         (e-int (n a b abk abkr) #f) (e-bool (v a b abk abkr) #f) (e-str (v a b abk abkr) #f)
         (e-char (v a b abk abkr) #f) (e-float (v a b abk abkr) #f)
         ;; Join points only: no closure made, and their calls are jumps.
@@ -627,7 +627,7 @@
         (e-convention (cnv body a b abk abkr) (r-collects body e this tail))
         (e-extract (p l got a b abk abkr) (r-collects p e this #f))
         (e-bloblet (op i args got a b abk abkr)
-          (if (r-bloblet-quiet? (symbol->string op)) (r-collects-all args e this) #t))
+          (if (r-bloblet-quiet? (§symbol->string op)) (r-collects-all args e this) #t))
         (e-tagcase (s arms els got a b abk abkr)
           (or (r-collects s e this #f)
               (or (r-collects-arms arms e this tail) (r-collects-else els e this tail))))

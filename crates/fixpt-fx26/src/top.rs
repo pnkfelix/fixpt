@@ -319,7 +319,7 @@ impl Checker {
         let crate::ast::Ty::Module { abs, descs, vals } = self.arena.get(self.arena.resolve(t)).clone() else {
             return Err(FxError::at(m.span(), format!("`include` includes a module, and `{}` is a {}", self.interner.name(name), self.show_ty(t))));
         };
-        let shown = |c: &Self, n: &Sym| !c.interner.name(*n).starts_with(['%', fixpt_read::INTERNAL]);
+        let shown = |c: &Self, n: &Sym| !c.interner.name(*n).starts_with(fixpt_read::INTERNAL);
         let mut types: Vec<Sym> = abs.iter().map(|(n, _)| *n).filter(|n| shown(self, n)).collect();
         let mut effects = Vec::new();
         for (n, d) in &descs {
@@ -996,14 +996,14 @@ impl Checker {
         }
         let mut kept: Vec<String> = Vec::new();
         for n in bound {
-            if !n.starts_with(['%', fixpt_read::INTERNAL]) && (procedural || written.contains(&n)) && !kept.contains(&n) {
+            if !n.starts_with(fixpt_read::INTERNAL) && (procedural || written.contains(&n)) && !kept.contains(&n) {
                 kept.push(n);
             }
         }
         let mut aliases: Vec<String> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
         for (n, alias) in descs {
-            if !n.starts_with(['%', fixpt_read::INTERNAL]) && (procedural || written.contains(&n)) && !seen.contains(&n) {
+            if !n.starts_with(fixpt_read::INTERNAL) && (procedural || written.contains(&n)) && !seen.contains(&n) {
                 seen.push(n);
                 aliases.push(alias);
             }
@@ -1031,7 +1031,7 @@ impl Checker {
     }
 
     /// The description definition `x` defines, if it is one, with the item
-    /// that aliases it in a frame (`TODO.md` §300), named `%ft:name` (a
+    /// that aliases it in a frame (`TODO.md` §300), named `§ft:name` (a
     /// module's `define-type` names itself): `(define-type %ft:t t)`, of a
     /// type; `(define-effect %ft:e e)`, of an effect; and of a function of
     /// descriptions, `(define-type (%ft:f (p k) …) (f p …))`. An
@@ -1055,14 +1055,14 @@ impl Checker {
         };
         let n = self.interner.name(n).to_string();
         if params.is_empty() {
-            return Some((n.clone(), format!("({define} %ft:{n} {n})")));
+            return Some((n.clone(), format!("({define} §ft:{n} {n})")));
         }
         let mut names = Vec::new();
         for p in &params {
             names.push(self.interner.name(p.list()?.first()?.sym()?).to_string());
         }
         let ps: Vec<String> = params.iter().map(|p| p.written(&self.interner)).collect();
-        Some((n.clone(), format!("({define} (%ft:{n} {}) ({n} {}))", ps.join(" "), names.join(" "))))
+        Some((n.clone(), format!("({define} (§ft:{n} {}) ({n} {}))", ps.join(" "), names.join(" "))))
     }
 
     /// Module file `at`'s forms, `forms`, of text `text`, with its frame
@@ -1236,7 +1236,7 @@ impl Checker {
             self.interner.intern(w);
         }
         for k in 0..self.arena.arrow_arity() {
-            self.interner.intern(&format!("%p{k}"));
+            self.interner.intern(&format!("§p{k}"));
         }
     }
 
@@ -1267,7 +1267,7 @@ impl Checker {
             Kind::Type | Kind::Data | Kind::Sendable | Kind::Flat => false,
             _ => return None,
         };
-        let named = params.iter().enumerate().map(|(i, p)| Some((self.interner.get(&format!("%p{i}"))?, self.kind_form(*p)?)));
+        let named = params.iter().enumerate().map(|(i, p)| Some((self.interner.get(&format!("§p{i}"))?, self.kind_form(*p)?)));
         Some(crate::macros::shapes::DescKind { effect, params: named.collect::<Option<_>>()? })
     }
 
@@ -2381,7 +2381,7 @@ impl Checker {
             let mut fields = vec![product.clone()];
             for (i, m) in members.iter().enumerate() {
                 prod.push(list(vec![int(i + 1), m.clone()]));
-                let x = Syn::named(span, &format!("%x{}", i + 1), &mut self.interner);
+                let x = Syn::named(span, &format!("§x{}", i + 1), &mut self.interner);
                 params.push(x.clone());
                 fields.push(list(vec![int(i + 1), x]));
             }
@@ -3451,10 +3451,10 @@ impl Checker {
     /// else the narrowest refusal around the hole, of all of them.
     pub(crate) fn describe_hole_syn(&mut self, forms: &[Syn]) -> Option<String> {
         let holes = Holes {
-            exp: self.interner.intern("%hole"),
-            arm: self.interner.intern("%hole-arm"),
-            arm_var: self.interner.intern("%arm"),
-            tag: self.interner.intern("%hole-tag"),
+            exp: self.interner.intern("§hole"),
+            arm: self.interner.intern("§hole-arm"),
+            arm_var: self.interner.intern("§arm"),
+            tag: self.interner.intern("§hole-tag"),
         };
         let mut around: Option<FxError> = None;
         for form in forms {

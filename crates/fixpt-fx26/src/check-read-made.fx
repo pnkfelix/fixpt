@@ -1,6 +1,6 @@
 ;;; The checker, in FX-26: the types of the modules files make,
 ;;; `(load-moduleof "file" arg …)` and `(load-input-moduleof "file" arg …)`,
-;;; as the parser leaves them (`type-loaded`): `(%type-made g "file" arg …)`,
+;;; as the parser leaves them (`type-loaded`): `(§type-made g "file" arg …)`,
 ;;; `g` the file's hidden global. As `parse.rs`'s `type_made`. Before the
 ;;; types' reader, which reads with it (`docs/research/derived-signatures.md`).
 
@@ -45,9 +45,9 @@
 ;; `xs` but the first `n`.
 (define k-made-drop (->* (k-syns int) k-syns)
   (lambda (xs n) (if (= n 0) xs (k-made-drop (cdr xs) (- n 1)))))
-;; `(%type-made g "file" arg …)`: the type of the module a `load-module`
+;; `(§type-made g "file" arg …)`: the type of the module a `load-module`
 ;; of the file makes given `arg …`, the hidden global `g` the load of it;
-;; `(%input-made …)`, of the module a `load-input` file's value makes
+;; `(§input-made …)`, of the module a `load-input` file's value makes
 ;; (`load-moduleof`, `load-input-moduleof`: `type-loaded`, `type_made`).
 ;; `parse-d` reads a description (`check-read-descs.fx`'s `k-parse-d`).
 (define k-type-made-by (->* (syn k-syns bool k-desc-reader) int)

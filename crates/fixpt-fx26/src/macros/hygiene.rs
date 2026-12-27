@@ -309,7 +309,7 @@ impl Macros {
                             })
                             .map(|f| f.name);
                         let reached = framed.is_some() || if desc { of(shown_descs) } else { ns == Ns::Value && of(shown) };
-                        let member = if desc && framed.is_some() { format!("%ft:{base}") } else { base.to_string() };
+                        let member = if desc && framed.is_some() { format!("§ft:{base}") } else { base.to_string() };
                         let selected = |m: Made| if desc { Made::Select(Box::new(m)) } else { m };
                         let at = a.nodes[*at].syn.at();
                         match (free, ns) {
@@ -546,7 +546,7 @@ fn has_alias(s: &Syn, interner: &Interner) -> bool {
     match &s.view() {
         V::Symbol(x) => alias_base(interner.name(*x)).is_some(),
         V::List { items, tail } => {
-            let quoted = items.first().and_then(|h| h.sym()).is_some_and(|h| matches!(interner.name(h), "quote" | "quasiquote" | "%datum"));
+            let quoted = items.first().and_then(|h| h.sym()).is_some_and(|h| matches!(interner.name(h), "quote" | "quasiquote" | "§datum"));
             !quoted && (items.iter().any(|i| has_alias(i, interner)) || tail.as_ref().is_some_and(|t| has_alias(t, interner)))
         }
         _ => false,

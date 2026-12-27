@@ -48,7 +48,7 @@
           ((let ((info (extract (car ps) 2)))
              (and (not (extract info 3)) (not (pure-hole? (extract info 4)))
                   (affine-kind? (extract info 1))))
-           (cons (tuple (symbol->string (extract (car ps) 1)) (extract (extract (car ps) 2) 5))
+           (cons (tuple (§symbol->string (extract (car ps) 1)) (extract (extract (car ps) 2) 5))
                  (affines-of (cdr ps))))
           (else (affines-of (cdr ps))))))
 ;; The places among the binders (`letrena`'s; `worlds.rs`'s `places_in`): each a name a rib of a
@@ -120,7 +120,7 @@
       (cond ((>= w 0) w)
             ((not (null? (bound-of s (get w-bound))))
              (begin (if (ok?) (set w-twice #t) #u)
-                    (why! (string-append "`" (symbol->string s) "` is bound at two places of "
+                    (why! (string-append "`" (§symbol->string s) "` is bound at two places of "
                                          "the declared environments"))
                     0))
             (else (let ((n (get w-count)))
@@ -253,7 +253,7 @@
 (define pvar-type (->* (symbol pinfo int) string)
   (lambda (n info w)
     (let* ((core (unmany (extract info 1))) (depth (extract info 5)) (here (world-name w))
-           (shown (string-append "`" (symbol->string n) "`"))
+           (shown (string-append "`" (§symbol->string n) "`"))
            (t (tagcase core
                 (s-bvar () (binder-type n "binder" depth w))
                 (s-dvar () (binder-type n (if (place-in? n (get w-places)) "pbinder" "dbinder")
@@ -292,7 +292,7 @@
     (let ((b (bound-of n (get w-bound))))
       (if (null? b)
           (let ((after (step! w n)))
-            (begin (set w-loose (append (get w-loose) (list (symbol->string n))))
+            (begin (set w-loose (append (get w-loose) (list (§symbol->string n))))
                    (string-append "(" sort " " (world-name w) " " (world-name after) ")")))
           (string-append "(" sort (if (= depth 0) " " "s ") (world-name (extract (car b) 1)) " "
                          (world-name (extract (car b) 2)) ")")))))
@@ -317,12 +317,12 @@
         (let* ((n (extract (car ps) 1)) (info (extract (car ps) 2))
                (t (cond ((> (extract info 5) 0) "")
                         ((null? (extract info 4)) (pvar-type n info (car ws)))
-                        (else (begin (why! (string-append "`" (symbol->string n) "` is a typed "
+                        (else (begin (why! (string-append "`" (§symbol->string n) "` is a typed "
                                                           "hole: not yet"))
                                      "")))))
           (cond ((not (ok?)) nil)
                 ((> (extract info 5) 0) (params-of (cdr ps) (cdr ws)))
-                (else (cons (tuple (symbol->string n) t) (params-of (cdr ps) (cdr ws)))))))))
+                (else (cons (tuple (§symbol->string n) t) (params-of (cdr ps) (cdr ws)))))))))
 ;; Each variable's world; one under an ellipsis its group's family's, not the clause's.
 (define worlds-of (->* (pvars) (listof int acyclic))
   (lambda (ps)
@@ -335,7 +335,7 @@
 
 ;; A list by ellipsis in a clause's pattern under no other (step 2b, the user's "Okay",
 ;; 2026-12-18; `worlds.rs`'s `Group`): one value of the signature's family there, a parameter of
-;; its own, `%gN`, whose elements' parts are the variables under it. Its type, the environment it
+;; its own, `§gN`, whose elements' parts are the variables under it. Its type, the environment it
 ;; is in, those variables, and its element's pattern.
 (define-type group (tupleof sty levels syms syn))
 (define-type groups (listof group acyclic))
@@ -346,11 +346,11 @@
   (lambda (gs i ps)
     (if (or (null? gs) (not (ok?)))
         nil
-        (let* ((name (group-key (string-append "%g" (int->string i)) ps))
+        (let* ((name (group-key (string-append "§g" (int->string i)) ps))
                (t (group-type (car gs) name)))
           (if (ok?) (cons (tuple name t) (groups-params (cdr gs) (+ i 1) ps)) nil)))))
-;; `%gN`, and `_` after it till no part of `ps` has the name: a pattern's variable may be named
-;; `%g0` (`worlds.rs`).
+;; `§gN`, and `_` after it till no part of `ps` has the name: a pattern's variable may be named
+;; `§g0` (`worlds.rs`).
 (define group-key (->* (string said-params) string)
   (lambda (n ps) (if (part-named? n ps) (group-key (string-append n "_") ps) n)))
 (define part-named? (->* (string said-params) bool)
@@ -412,12 +412,12 @@
     (cond ((null? es) -1)
           ((= (extract (car es) 1) at) (extract (car es) 2))
           (else (edge-from at (cdr es))))))
-;; Groups `gs` as reported, from the `i`th, beside parts `ps`: ` %gN = pattern ...`.
+;; Groups `gs` as reported, from the `i`th, beside parts `ps`: ` §gN = pattern ...`.
 (define groups-said (->* (groups int said-params) string)
   (lambda (gs i ps)
     (if (null? gs)
         ""
-        (string-append " " (group-key (string-append "%g" (int->string i)) ps) " = "
+        (string-append " " (group-key (string-append "§g" (int->string i)) ps) " = "
                        (show-syn (extract (car gs) 4)) " ..." (groups-said (cdr gs) (+ i 1) ps)))))
 ;; What a use of a macro of definitions (`defn` 1) defines, `declared` (`pattern-vars`'s, a list
 ;; of one if its signature says), its binders; or, where the pattern is one part, `root`, whose
@@ -476,7 +476,7 @@
         (set w-affine (affines-of ps))
         (set w-rank (ranks-of ps exported 0 nil)) (set w-families fs) (set w-why "")
         (let* ((start (if (and separate (= defn 4))
-                          (begin (set w-edges (list (tuple -1 '%start))) (set w-count 2) 1)
+                          (begin (set w-edges (list (tuple -1 '§start))) (set w-count 2) 1)
                           0))
                (after (steps! start exported))
                (u (set w-places (places-of ps gs declared)))
@@ -532,7 +532,7 @@
         (let* ((ps (extract pv 1)) (gs (extract pv 3))
                (t (clause-worlds ps gs defn (extract pv 2) root)))
           (begin
-            (§macros:worlds (string-append "worlds: `" (symbol->string name) "`: " t))
+            (§macros:worlds (string-append "worlds: `" (§symbol->string name) "`: " t))
             (if (ok?)
                 (set w-pending
                      (append (get w-pending)

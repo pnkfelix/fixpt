@@ -35,7 +35,7 @@ fn a_transformer_defined_in_phase_1_is_called_on_a_datum_of_the_heap() {
     // The prelude's procedures are there for a transformer to use: bound
     // around its `lambda`, as `procedural::helpers` binds them, read where it
     // is defined, so that its type reads no global.
-    let closes = "(let ((make-syntactic-closure %make-syntactic-closure))\n\
+    let closes = "(let ((make-syntactic-closure §make-syntactic-closure))\n\
                   (lambda (form env) (make-syntactic-closure env '() (car (cdr form)))))";
     p.define(rt, "closes", SC, closes).unwrap_or_else(|e| panic!("defined: {e}"));
     let form = use_of(rt, "closes");
@@ -54,10 +54,10 @@ fn a_definition_phase_1_refuses_says_why() {
     assert!(!e.is_empty(), "a message");
     // Naming a global reads it, as in a program: not of a `spin` type, but
     // of a transformer's, which may read phase 1's globals.
-    let e = p.define(rt, "reads", SC, "(lambda (form env) (%make-syntactic-closure env '() form))").expect_err("reads a global");
-    assert!(e.contains("(read (globals %make-syntactic-closure))"), "{e}");
+    let e = p.define(rt, "reads", SC, "(lambda (form env) (§make-syntactic-closure env '() form))").expect_err("reads a global");
+    assert!(e.contains("(read (globals §make-syntactic-closure))"), "{e}");
     let style = "(subr (maxeff (read @globals) spin) (datum symbol) datum)";
-    p.define(rt, "reads", style, "(lambda (form env) (%make-syntactic-closure env '() form))").unwrap_or_else(|e| panic!("defined: {e}"));
+    p.define(rt, "reads", style, "(lambda (form env) (§make-syntactic-closure env '() form))").unwrap_or_else(|e| panic!("defined: {e}"));
     p.end(rt);
 }
 

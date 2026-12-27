@@ -440,9 +440,9 @@
     (let ((label (or (syn-keyword? (car (split s)))
                      (and (not (null? h)) (let ((p (param-of (car h) (get el-params))))
                                             (and (not (null? p)) (= (extract (car p) 1) 2)))))))
-      (if (and label (not (null? (candidates 0 "%construct"))))
-          (apply-first (candidates 0 "%construct") s want "a construction")
-          (apply-first (candidates 0 "%app") s want "an application")))))
+      (if (and label (not (null? (candidates 0 "§construct"))))
+          (apply-first (candidates 0 "§construct") s want "a construction")
+          (apply-first (candidates 0 "§app") s want "an application")))))
 ;; Definitions the template writes, a form from `ws`'s first world to its second.
 (define form (->* (syn strs) term)
   (lambda (s ws)
@@ -557,11 +557,11 @@
           (let ((x (car ta)))
             (one-arm cs s d rest f ws gws g n chain at next tws built (extract x 5) (extract x 1)
                      (extract x 2) (extract x 3)
-                     (append (extract x 4) (list (string-append "%r" (int->string n))))
+                     (append (extract x 4) (list (string-append "§r" (int->string n))))
                      saved-ps saved-gs))))))
 ;; `(t ... . rest)`, `s`, as family `f` of worlds `ws`, each `t` binding the template's own binder
 ;; `name` (`elaborate.rs`'s `own_loop`, which says how), over group `g`, the `gk`th: the loop,
-;; pending till the form whose part it is is made (`apply-first`); this part, that list, `%clN`.
+;; pending till the form whose part it is is made (`apply-first`); this part, that list, `§clN`.
 (define own-loop (->* ((listof entry acyclic) syn syn syn string strs int scope string) term)
   (lambda (cs s d rest f ws gk g name)
     (let ((gws (extract (extract g 2) 3)) (one (hole-fit cs s d)))
@@ -587,7 +587,7 @@
                 (own-loop-at cs s d rest f ws gk g name (extract (car b) 1) cur (car ends))))))))))
 ;; `(t ... . rest)`, `s`, as family `f` of worlds `ws`, over group `g`, the `gk`th, of a use's
 ;; binders, the list placed under the template's own binders (`elaborate.rs`'s `use_loop`, which
-;; says how): pending till the form whose part it is is made; this part, that list, `%clN`.
+;; says how): pending till the form whose part it is is made; this part, that list, `§clN`.
 (define use-loop (->* ((listof entry acyclic) syn syn syn syn string strs int scope) term)
   (lambda (cs s t d rest f ws gk g)
     (let ((one (hole-fit cs s d)))
@@ -640,16 +640,16 @@
   (lambda (cs s t d rest f ws gk g es k en start x saved)
     (let* ((gws (extract (extract g 2) 3)) (b (car (cdr (cdr gws))))
            (rest-ty (last-ty (extract (arm-types (extract x 2) gws (string-append "j" k)) 3)))
-           (ps (append (extract x 4) (list (string-append "%r" k))))
+           (ps (append (extract x 4) (list (string-append "§r" k))))
            (u (set el-depth (+ (get el-depth) 1)))
            (made (apply-hole cs s d (tuple 1 f (at-each ws es b 0))
-                             (t-var (string-append "%rest" k))))
+                             (t-var (string-append "§rest" k))))
            (u (set el-depth (- (get el-depth) 1))))
       (if (not (el-ok?))
           (t-var "")
           (let* ((u (begin (set el-params (extract saved 1)) (set el-lifted (extract saved 3))
                            (set el-groups (scope-replaced (extract saved 2) gk
-                                                          (tuple (string-append "%r" k) rest-ty
+                                                          (tuple (string-append "§r" k) rest-ty
                                                                  (extract g 3) (extract g 4))))))
                  (rest-term (ellipsis cs s t d f (extract made 1)))
                  (u (begin (set el-params (extract saved 1)) (set el-groups (extract saved 2))
@@ -659,7 +659,7 @@
                 ;; No element: where the list ends, where it starts.
                 (let* ((end-term (elab rest (tuple 1 f (at-each ws es start 0))))
                        (cast (t-app "m-code-cast" (list b (car (cdr gws)))
-                                    (list (t-var (string-append "q" k)) (t-var "%c"))))
+                                    (list (t-var (string-append "q" k)) (t-var "§c"))))
                        (le (weakened cast (car (cdr gws)) start))
                        (lp (t-use-loop k en start b (extract g 2) (tuple 1 f ws) (tuple 2 "" nil)
                                        (t-var (extract g 1)) (eq? (car (extract x 5)) (extract x 1))
@@ -669,7 +669,7 @@
                     (set el-loops-at (cons (tuple k "" "" en b (get el-depth) #f "")
                                            (get el-loops-at)))
                     (set el-pending (cons lp (get el-pending)))
-                    (t-var (string-append "%cl" k))))))))))
+                    (t-var (string-append "§cl" k))))))))))
 (define own-loop-at
   (->* ((listof entry acyclic) syn syn syn string strs int scope string syn (listof int acyclic)
         entry)
@@ -697,18 +697,18 @@
                     (else
                       (own-loop-arm cs s d rest f g name binder cur k at en start tws built
                                     (car ta) saved-ps saved-gs))))))))))
-;; The repetition of an own binder's loop, the `k`th, elaborated, the rest of the list `%clK`; the
+;; The repetition of an own binder's loop, the `k`th, elaborated, the rest of the list `§clK`; the
 ;; loop pending, the references to its binders the group of `name` where the list ends.
 (define own-loop-arm
   (->* ((listof entry acyclic) syn syn syn string scope string syn (listof int acyclic) string
         string string string strs ty taken (listof (tupleof string ty) acyclic) scopes)
        term)
   (lambda (cs s d rest f g name binder cur k at en start tws built x saved-ps saved-gs)
-    (let* ((ps (append (extract x 4) (list (string-append "%r" k))))
+    (let* ((ps (append (extract x 4) (list (string-append "§r" k))))
            (u (set el-loops-at (cons (tuple k name at en start (+ (get el-depth) 1) #t "")
                                      (get el-loops-at))))
            (u (set el-depth (+ (get el-depth) 1)))
-           (made (apply-hole cs s d built (t-var (string-append "%cl" k))))
+           (made (apply-hole cs s d built (t-var (string-append "§cl" k))))
            (u (set el-depth (- (get el-depth) 1))))
       (if (not (el-ok?))
           (t-var "")
@@ -726,7 +726,7 @@
                        (r-end (first-with rms #t)) (r-one (first-with rms #f)))
                   (if (or (null? r-end) (null? r-one))
                       (loop-no! name "no list of code known")
-                      (let ((refs (tuple (string-append "%refs" k) (tuple 1 (car rf) (list en))
+                      (let ((refs (tuple (string-append "§refs" k) (tuple 1 (car rf) (list en))
                                          binder (list name)))
                             (lp (t-own-loop k at en start (extract g 2) built (tuple 2 "" nil)
                                             (t-var (extract g 1))
@@ -736,14 +736,14 @@
                                             (null? (extract (car rms) 5)) (t-var ""))))
                         (begin (set el-groups (append (get el-groups) (list refs)))
                                (set el-pending (cons lp (get el-pending)))
-                               (t-var (string-append "%cl" k))))))))))))
+                               (t-var (string-append "§cl" k))))))))))))
 (define one-arm
   (->* ((listof entry acyclic) syn syn syn string strs strs scope int bool string string strs ty
         (listof entry acyclic) entry entry string strs (listof (tupleof string ty) acyclic) scopes)
        term)
   (lambda (cs s d rest f ws gws g n chain at next tws built gms end one poly ps saved-ps saved-gs)
-    (let* ((name (string-append "%loop" (int->string n)))
-           (r (t-var (string-append "%r" (int->string n))))
+    (let* ((name (string-append "§loop" (int->string n)))
+           (r (t-var (string-append "§r" (int->string n))))
            (u (set el-depth (+ (get el-depth) 1)))
            (made (apply-hole cs s d built (t-app name (if chain (list next) nil) (list r))))
            (u (set el-depth (- (get el-depth) 1)))
@@ -782,7 +782,7 @@
                   (rest-unified! ws tws chain at (if chain (car (cdr gws)) ""))))
            (scrut (tuple 1 (extract (extract g 2) 2) (if chain (list (car gws) at end-w) gws))))
       (t-loop name (if chain at "") scrut built (if chain (car (cdr gws)) "") (t-var (extract g 1))
-              (t-case scrut built "%g" arms)))))
+              (t-case scrut built "§g" arms)))))
 ;; `apply-first`, the part `d` the rest's, `hole`: the worlds of what the rest makes, and the term.
 (define apply-hole (->* ((listof entry acyclic) syn syn ty term) (tupleof strs term))
   (lambda (es s d want hole)

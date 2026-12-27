@@ -150,7 +150,7 @@
   (lambda (h d)
     (typecase d
       (int n (c-fold (c-fold h 1) n))
-      (symbol s ((with c-readings fold-text) (c-fold h 2) (symbol->string s)))
+      (symbol s ((with c-readings fold-text) (c-fold h 2) (§symbol->string s)))
       (pair p (c-datum-digest (c-datum-digest (c-fold h 3) (car p)) (cdr p)))
       (else (c-fold h 4)))))
 ;; One handoff's keys, each its facts' digests summed, as they come in no
@@ -179,7 +179,7 @@
   (lambda (h ns)
     (if (null? ns)
         h
-        (c-names-digest ((with c-readings fold-run) h 6 (symbol->string (car ns))) (cdr ns)))))
+        (c-names-digest ((with c-readings fold-run) h 6 (§symbol->string (car ns))) (cdr ns)))))
 (define c-ints-digest (->* (int (listof int acyclic)) int)
   (lambda (h is) (if (null? is) h (c-ints-digest (c-fold h (car is)) (cdr is)))))
 (define c-picks-digest (->* (int k-picks) int)

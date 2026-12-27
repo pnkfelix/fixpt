@@ -547,7 +547,7 @@
   (lambda (ms i a b)
     (if (null? ms)
         nil
-        (let ((x (mk-symbol (string-append "%x" (int->string i)) a b)))
+        (let ((x (mk-symbol (string-append "§x" (int->string i)) a b)))
           (cons x (dt-vars (cdr ms) (+ i 1) a b))))))
 ;; `(1 m1) (2 m2) …`, from `i`.
 (define dt-labelled (->* (syns-a int int int) syns-a)
@@ -701,10 +701,10 @@
                (null? (unquoted x depth)))
           (mk-form "the" (list (mk-symbol "datum" a b) built) a b)
           built))))
-;; `(%datum x)`: list or vector `x` as a constant (`parse-exp`'s, as
+;; `(§datum x)`: list or vector `x` as a constant (`parse-exp`'s, as
 ;; `Checker::datum_node`).
 (define datum-node (->* (syn) syn)
-  (lambda (x) (mk-form "%datum" (list x) (syn-start x) (syn-end x))))
+  (lambda (x) (mk-form "§datum" (list x) (syn-start x) (syn-end x))))
 ;; `(with #%fx name)`: the standard `name`, whatever a program binds it to.
 (define fx-named (->* (string int int) syn)
   (lambda (n a b) (mk-form "with" (list (mk-symbol "#%fx" a b) (mk-symbol n a b)) a b)))
@@ -751,7 +751,7 @@
              (unquote-free? (car items) depth)
              (items-free? (cdr items) inner inner)))))
 ;; What builds `x`: a list or vector a quote makes, or no unquote of a
-;; quasiquote reaches, a constant (`%datum`), as `Checker::quoted_in`.
+;; quasiquote reaches, a constant (`§datum`), as `Checker::quoted_in`.
 (define quoted-in (->* (syn int) syn)
   (lambda (x depth)
     (let ((u (unquoted x depth)) (a (syn-start x)) (b (syn-end x)))

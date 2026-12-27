@@ -140,15 +140,27 @@
                 (else (k-array-sized op args te)))))
       (else y te))))
 ;; Which of `stage`'s operators `f` is, `(proj %stage E R)` or a session's:
-;; `%stage` or `%session-check`; or evidence's, `%reify-effect`,
-;; `%reify-region` or `%reify-type`; or "".
+;; `%stage` or `§session-check`; or evidence's, `§reify-effect`,
+;; `§reify-region` or `§reify-type`; or "".
 (define k-stage-op (->* (kx) string)
   (lambda (f)
     (let ((op (tagcase f (x-proj (body ds a b abk abkr) (k-std-op body)) (else y (k-std-op f)))))
-      (if (or (string=? op "%stage") (string=? op "%session-check") (string=? op "%reify-effect")
-              (string=? op "%reify-region") (string=? op "%reify-type"))
+      (if (or (string=? op "%stage") (string=? op "§session-check") (string=? op "§reify-effect")
+              (string=? op "§reify-region") (string=? op "§reify-type"))
           op
           ""))))
+;; The form a program wrote whose call is to `op`, a `k-stage-op`'s: what a
+;; message names, said, not made of `op`'s spelling (`TODO.md` §366).
+(define k-form-of (->* (string) string)
+  (lambda (op)
+    (cond ((string=? op "%stage") "stage") ((string=? op "§session-check") "session-check")
+          ((string=? op "§reify-effect") "reify-effect")
+          ((string=? op "§reify-region") "reify-region")
+          (else "reify-type"))))
+;; Whether `op`, a `k-stage-op`'s, is evidence's.
+(define k-reify-op? (->* (string) bool)
+  (lambda (op)
+    (or (string=? op "§reify-effect") (string=? op "§reify-region") (string=? op "§reify-type"))))
 ;; `stage` (`docs/research/eval.md`): `((proj %stage E R) m code)`, `m` a
 ;; module's name, its call's type `te`, `(sumof (ok (subr E () R)) …)`; or
 ;; a session's, `s` a session's name, `M` its type's, and a definition's
@@ -157,13 +169,13 @@
 ;; compilers to give the checker that runs then (`n-staged`).
 (define k-staged (->* (string kxs k-te) k-te)
   (lambda (op args te)
-    (if (string=? (substring op 0 2) "%r")
+    (if (k-reify-op? op)
         (k-reified op (car args) te)
         (k-staged-code op args te))))
 (define k-staged-code (->* (string kxs k-te) k-te)
   (lambda (op args te)
     (let* ((m (car args)) (code (car (cdr args))) (given (car (cdr (cdr args))))
-           (form (substring op 1 (string-length op)))
+           (form (k-form-of op))
            (what (if (string=? op "%stage") "a module" "a session")))
       (tagcase m
         (x-var (n a b abk abkr)
@@ -236,8 +248,8 @@
                    (bytes ((with check-reps k-evidence-rep) d))
                    (declined ((with check-reps k-rep-declined?)))
                    (free ((with check-reps k-rep-holes)))
-                   (region (string=? op "%reify-region"))
-                   (form (substring op 1 (string-length op)))
+                   (region (string=? op "§reify-region"))
+                   (form (k-form-of op))
                    (names (k-given-names given free -1 (not region) form))
                    (fresh (if (and region (string=? names "")
                                    (not (null? free)))

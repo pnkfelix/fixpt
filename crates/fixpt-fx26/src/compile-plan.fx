@@ -133,7 +133,7 @@
               (e-app (f args a b abk abkr)
                 (c-room-all args
                             (tagcase f (e-var (v c d cdk cdkr) (- n 1)) (else y (c-room f n w))) w))
-              (e-var (v c d cdk cdkr) (if (c-has-standard-value? (symbol->string v)) -1 n))
+              (e-var (v c d cdk cdkr) (if (c-has-standard-value? (§symbol->string v)) -1 n))
               (e-plambda (d body a b abk abkr) (c-room body n w))
               (e-proj (body ds a b abk abkr) (c-room body n w))
               (e-the (d body a b abk abkr) (c-room body n w))
@@ -390,8 +390,8 @@
                 (p-mcalls (extract (car els) 2) (cons (extract (car els) 1) bound) found))))
         (e-module (items a b abk abkr) (p-mcalls-items items (c-module-bound items bound) found))
         (e-with (m body a b abk abkr wrl)
-          (cond ((or (string=? (symbol->string m) "#%fx")
-                     (string=? (symbol->string m) "#%toplevel"))
+          (cond ((or (string=? (§symbol->string m) "#%fx")
+                     (string=? (§symbol->string m) "#%toplevel"))
                  #u)
                 ((and (c-included? a b abk abkr) (not (c-member? bound m)))
                  (p-mcalls body bound found))
@@ -857,7 +857,7 @@
         (set c-twins nil)
         (set c-word-name
              (the (listof string @k)
-               (cons (string-append (symbol->string (extract sp 1))
+               (cons (string-append (§symbol->string (extract sp 1))
                                     "@lambda@" (c-place-name (exp-start lbody)))
                      nil)))
         (let ((made (c-lambda-word (extract sp 3) (extract sp 4) (the cenv nil) (the syms nil))))

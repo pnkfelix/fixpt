@@ -350,12 +350,12 @@ fn limits(at: &Syn) -> R<(usize, usize, bool, bool)> {
 }
 
 /// Use operands `s`, each of its parts in `leaves` (by its value) a
-/// pattern variable of its own, `%part:k`, the part `parts[k]`.
+/// pattern variable of its own, `§part:k`, the part `parts[k]`.
 fn pseudo_pattern(s: &Syn, leaves: &HashSet<u64>, parts: &mut Vec<Syn>, interner: &mut Interner) -> Syn {
     if leaves.contains(&s.0.raw()) {
         let k = parts.len();
         parts.push(*s);
-        return Syn::symbol(s.at(), interner.intern(&format!("%part:{k}")), interner);
+        return Syn::symbol(s.at(), interner.intern(&format!("§part:{k}")), interner);
     }
     match s.view() {
         V::List { items, tail } => {
@@ -614,7 +614,7 @@ pub struct FileScope<'a> {
 /// A module file's frame (`TODO.md` §300; `Checker::frame_text`), if it
 /// has one: its member's name, and the values and the descriptions it
 /// holds, which the file does not show and its macros' expansions may
-/// reach, through it (a description by its alias there, `%ft:name`).
+/// reach, through it (a description by its alias there, `§ft:name`).
 pub type Frame = Option<Rc<FrameOf>>;
 
 #[derive(Debug)]
@@ -768,7 +768,7 @@ pub(crate) struct Withs {
     pub(crate) module_scopes: HashMap<At, Rc<HashMap<Sym, Sym>>>,
     /// Each `module`'s macro's name as its items have it, with the name
     /// what opens the module has it by, none of a hidden one's: what the
-    /// shapes read a module's `(%module-syntax x inside)` as, and what a
+    /// shapes read a module's `(§module-syntax x inside)` as, and what a
     /// form's expansion is made into (`modules_syntax_remarked`).
     pub(crate) module_outside: HashMap<Sym, Option<Sym>>,
     /// The kernel's words the form read now writes that its top level
@@ -1484,7 +1484,8 @@ impl Macros {
         if !self.k.forms.is_empty() {
             return Ok(());
         }
-        let forms = crate::heap_syn::read_syn_unplaced(KERNEL, interner).map_err(|e| FxError::at(e.span, format!("the kernel's syntax types: {}", e.message)))?;
+        // The front end's own text (`TODO.md` §366): its forms named `§app`, …
+        let forms = crate::heap_syn::own_texts(|| crate::heap_syn::read_syn_unplaced(KERNEL, interner)).map_err(|e| FxError::at(e.span, format!("the kernel's syntax types: {}", e.message)))?;
         let mut k = Kernel::default();
         // `defn`, which the kernel's signatures name, and no macro's.
         let mut named: HashMap<Sym, Rc<STy>> = HashMap::from_iter([(interner.intern("defn"), Rc::new(STy::Defn))]);
@@ -2808,7 +2809,7 @@ impl Macros {
         }
         r?;
         self.withs.shapes.macro_names.extend(inside.keys().copied());
-        // What the shapes read each of its `(%module-syntax x inside)` as.
+        // What the shapes read each of its `(§module-syntax x inside)` as.
         let made: HashMap<Sym, Sym> = outside.iter().copied().collect();
         for (n, i) in &inside {
             self.withs.module_outside.insert(*i, made.get(n).copied());
@@ -2824,7 +2825,7 @@ impl Macros {
     /// (`Withs::module_scopes`), and where the module is opened, through
     /// the path a use came by (`DefEnv::Module`), a name bound around the
     /// module refused there, which its walk says, a probe put last in its
-    /// items to ask, `(define %module-probe %module-around)`. Its `define-syntax`es made `(%module-syntax
+    /// items to ask, `(define §module-probe §module-around)`. Its `define-syntax`es made `(§module-syntax
     /// x inside)` (`module_syntax_marked`). The form so made.
     pub(crate) fn modules_syntax_nested(&mut self, form: &Syn, top: Option<&ModuleSyntax>, interner: &mut Interner) -> R<Syn> {
         let skip = top.map(|_| Path::ROOT.push(false).push(false).push(true));
@@ -2837,7 +2838,7 @@ impl Macros {
             return Err(FxError::at(cands[0].1.at(), "a `module`'s `define-syntax` in a module file's item: not yet, only in a program"));
         }
         self.ensure_kernel(interner)?;
-        let probe = interner.intern("%module-around");
+        let probe = interner.intern("§module-around");
         // The macros' names of each module around each, which its items
         // have by their scope.
         let syntax_names = |s: &Syn, interner: &Interner| -> Vec<Sym> {
@@ -2845,7 +2846,7 @@ impl Macros {
             module_syntax_items(&s.list().unwrap_or_default()[1..], false, interner, &mut f);
             f.iter().flat_map(|(i, _)| written(i, interner).unwrap_or_default()).map(|w| w.name).collect()
         };
-        // Each module's `define-syntax`es made `(%module-syntax x x)`, which
+        // Each module's `define-syntax`es made `(§module-syntax x x)`, which
         // bind no name, and the probe put last in its items.
         let probed = rebuilt(form, Path::ROOT, interner, &mut |p, items, interner| {
             if !cands.iter().any(|(q, _)| *q == p) {
@@ -2855,7 +2856,7 @@ impl Macros {
             let own: HashMap<Sym, Sym> = syntax_names(&module, interner).into_iter().map(|n| (n, n)).collect();
             let marked = module_items_marked(&items[1..], &own, interner);
             let at = items[0].at();
-            let item = Syn::lst(at, vec![Syn::named(at, "define", interner), Syn::named(at, "%module-probe", interner), Syn::symbol(at, probe, interner)]);
+            let item = Syn::lst(at, vec![Syn::named(at, "define", interner), Syn::named(at, "§module-probe", interner), Syn::symbol(at, probe, interner)]);
             Some(std::iter::once(items[0]).chain(marked).chain(std::iter::once(item)).collect())
         });
         let top_names: Vec<Sym> = top.map(|t| t.inside.keys().copied().collect()).unwrap_or_default();
@@ -2978,7 +2979,7 @@ impl Macros {
     }
 
     /// `out`, a form `modules_syntax_nested` read, expanded: each of its
-    /// `module`s' `(%module-syntax x inside)` made `(%module-syntax x
+    /// `module`s' `(§module-syntax x inside)` made `(§module-syntax x
     /// made)`, `made` the name what opens the module has the macro by, none
     /// of a hidden one (`Withs::module_outside`).
     pub(crate) fn modules_syntax_remarked(&self, out: &Syn, interner: &mut Interner) -> Syn {
@@ -2989,7 +2990,7 @@ impl Macros {
     }
 
     /// `out`, a form `module_syntax_defined` read, expanded: its module's
-    /// macros each `(%module-syntax name made)`, `made` the name what opens
+    /// macros each `(§module-syntax name made)`, `made` the name what opens
     /// the module has it by, which the shapes read and the parsers pass
     /// over; none for a hidden one.
     pub(crate) fn module_syntax_written(&self, out: &Syn, ms: &ModuleSyntax, interner: &mut Interner) -> Vec<Syn> {
@@ -4605,14 +4606,14 @@ impl Macros {
             None => None,
         };
         if let Some(Part::App) = uses.get(&path) {
-            out.insert(0, Syn::named(items[0].at(), "%app", interner));
+            out.insert(0, Syn::named(items[0].at(), "§app", interner));
         }
         Ok(Syn::of_list(s.at(), &out, tail))
     }
 
     /// Top-level form `form`, after expansion, each list a kernel's word
     /// heads that a binder around it binds, or its top level defines
-    /// (`Withs::top_words`), written `(%app word e …)`: an application of
+    /// (`Withs::top_words`), written `(§app word e …)`: an application of
     /// the word's value, as the walk reads it by its scope, which the
     /// parsers then read so (`TODO.md` §341, 1 and 2); and each a path into
     /// `#%fx` heads, `(#%fx::if …)`, written `(if …)`, the form. A form that
@@ -5003,7 +5004,7 @@ impl Macros {
         let root = p.align(sig, &pattern, None, Path::ROOT)?;
         let mut found = Vec::new();
         p.walk(root, &Env::default(), false, 0, &mut found, &mut Vec::new())?;
-        let part_of = |n: Sym, i: &Interner| i.name(n).strip_prefix("%part:").and_then(|k| k.parse::<usize>().ok());
+        let part_of = |n: Sym, i: &Interner| i.name(n).strip_prefix("§part:").and_then(|k| k.parse::<usize>().ok());
         let mut binders: HashMap<Sym, Sym> = HashMap::default();
         let mut fresh: HashMap<Sym, Sym> = HashMap::default();
         let mut scoped: Vec<(usize, Vec<Sym>, Rc<STy>)> = Vec::new();
@@ -5080,7 +5081,7 @@ impl Macros {
                 for a in atoms {
                     match a {
                         Atom::Var(n, ns, _) => {
-                            let k = p.interner.name(n).strip_prefix("%part:").and_then(|k| k.parse::<usize>().ok()).expect("a part");
+                            let k = p.interner.name(n).strip_prefix("§part:").and_then(|k| k.parse::<usize>().ok()).expect("a part");
                             said.push((parts[k].sym().ok_or_else(|| FxError::at(parts[k].at(), "a binder that is not a name"))?, ns));
                         }
                         Atom::RibOf(_) => return Err(not_yet(operands)),
@@ -5122,7 +5123,7 @@ impl Macros {
 
     /// Use operands `operands` as a pattern of contract `sig`: each of the
     /// use's parts at a leaf of the signature a pattern variable of its own,
-    /// `%part:k`, the part `parts[k]`.
+    /// `§part:k`, the part `parts[k]`.
     fn contract_pattern(&self, sig: &Rc<STy>, operands: &Syn, interner: &mut Interner) -> R<(Syn, Vec<Syn>)> {
         let none = HashMap::default();
         let mut u = Aligner { m: self, interner, mode: Mode::Use, pvars: &none, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
@@ -5295,7 +5296,7 @@ impl Macros {
         if let (Some(Action::FrameType(m, frame, instance)), Some(n)) = (c.actions.get(&path), t.sym()) {
             let m = if *instance { interner.intern(&procedural::alias(interner.name(*m), &self.tag_of(made))) } else { *m };
             let (select, with) = (interner.intern("select"), interner.intern("with"));
-            let alias = interner.intern(&format!("%ft:{}", interner.name(n)));
+            let alias = interner.intern(&format!("§ft:{}", interner.name(n)));
             let module = Syn::lst(at, vec![Syn::symbol(at, with, interner), Syn::symbol(at, m, interner), Syn::symbol(at, *frame, interner)]);
             return Ok(Syn::lst(at, vec![Syn::symbol(at, select, interner), module, Syn::symbol(at, alias, interner)]));
         }
@@ -6213,10 +6214,10 @@ impl Aligner<'_> {
             {
                 Some(self.m.k.scope_forms[n].clone())
             }
-            Some((_, n)) if self.m.k.forms.contains_key(n) && !n.starts_with(['%', fixpt_read::INTERNAL]) => Some(self.m.k.forms[n].clone()),
-            // `(%app f e …)`, an application written so where a kernel's
+            Some((_, n)) if self.m.k.forms.contains_key(n) && !n.starts_with(fixpt_read::INTERNAL) => Some(self.m.k.forms[n].clone()),
+            // `(§app f e …)`, an application written so where a kernel's
             // word heads it, bound there (`Macros::kernel_heads_written`).
-            Some((_, "%app")) if self.mode == Mode::Program => Some(self.m.k.forms["%app"].clone()),
+            Some((_, "§app")) if self.mode == Mode::Program => Some(self.m.k.forms["§app"].clone()),
             // A program's reserved word at a list's head with no binding
             // structure of its own: a variable's name there (`else`, `read`),
             // so an application, as the checkers take it; every form they
@@ -6233,9 +6234,9 @@ impl Aligner<'_> {
         // Aligned next, by `run`, not here: a form nested in a form takes
         // no stack.
         Ok(Some(match sig {
-            _ if construct && !defn => (self.m.k.forms["%construct"].clone(), path, false),
+            _ if construct && !defn => (self.m.k.forms["§construct"].clone(), path, false),
             Some(sig) => (sig, path.push(false), true),
-            None => (self.m.k.forms["%app"].clone(), path, false),
+            None => (self.m.k.forms["§app"].clone(), path, false),
         }))
     }
 
@@ -6245,7 +6246,7 @@ impl Aligner<'_> {
     /// lists of their own.
     fn misfits(&self, h: Sym, s: &Syn) -> bool {
         let n = self.name(h);
-        let sig = self.m.k.scope_forms.get(n).or_else(|| self.m.k.forms.get(n).filter(|_| !n.starts_with(['%', fixpt_read::INTERNAL])));
+        let sig = self.m.k.scope_forms.get(n).or_else(|| self.m.k.forms.get(n).filter(|_| !n.starts_with(fixpt_read::INTERNAL)));
         match (sig, split(s)) {
             (Some(sig), Some((_, operands))) => !self.m.fits(sig, &operands, Mode::Program, self.interner, self.pvars),
             _ => false,
@@ -7382,7 +7383,7 @@ fn module_frame(at: At, found: &[(Syn, bool)], tag: &str, names: &ItemNames, (ar
     let w = |n: &str, interner: &mut Interner| Syn::named(at, n, interner);
     let (mut binds, mut defs) = (Vec::new(), vec![w("#%fx::module", interner)]);
     for x in &held {
-        let fr = format!("%fr:{}", interner.name(*x));
+        let fr = format!("§fr:{}", interner.name(*x));
         binds.push(Syn::lst(at, vec![w(&fr, interner), Syn::symbol(at, *x, interner)]));
         defs.push(Syn::lst(at, vec![w("#%fx::define", interner), Syn::symbol(at, *x, interner), w(&fr, interner)]));
     }
@@ -7512,7 +7513,7 @@ fn module_item_names(items: &[Syn], hidden: bool, interner: &Interner, out: &mut
 }
 
 /// Form `form`, `(define name (module item …))`, its module's each
-/// `define-syntax` and `define-syntax-rec` made its names' `(%module-syntax
+/// `define-syntax` and `define-syntax-rec` made its names' `(§module-syntax
 /// name made)`, `made` the name its items have its macro by: binding no
 /// name, which a walk would read as a value's; its frame's item, `frame`,
 /// put last.
@@ -7533,7 +7534,7 @@ fn module_items_marked(items: &[Syn], made: &HashMap<Sym, Sym>, interner: &mut I
                 let names: Vec<Sym> = written(i, interner).map(|ws| ws.iter().map(|w| w.name).collect()).unwrap_or_default();
                 for n in names {
                     let at = i.at();
-                    let mark = Syn::named(at, "%module-syntax", interner);
+                    let mark = Syn::named(at, "§module-syntax", interner);
                     out.push(Syn::lst(at, vec![mark, Syn::symbol(at, n, interner), Syn::symbol(at, made[&n], interner)]));
                 }
             }
@@ -7554,7 +7555,7 @@ fn module_items_marked(items: &[Syn], made: &HashMap<Sym, Sym>, interner: &mut I
 fn nested_modules(s: &Syn, path: Path, skip: Option<Path>, interner: &Interner, out: &mut Vec<(Path, Syn)>) {
     let V::List { items, tail } = &s.view() else { return };
     let head = items[0].sym().map(|h| interner.name(h));
-    if matches!(head, Some("quote" | "quasiquote" | "%datum" | "define-syntax" | "define-syntax-rec" | "begin-for-syntax")) {
+    if matches!(head, Some("quote" | "quasiquote" | "§datum" | "define-syntax" | "define-syntax-rec" | "begin-for-syntax")) {
         return;
     }
     if head == Some("module") && Some(path) != skip {
@@ -7578,7 +7579,7 @@ fn nested_modules(s: &Syn, path: Path, skip: Option<Path>, interner: &Interner, 
 /// what `f` makes of them, after its own lists, where `f` makes any.
 fn rebuilt(s: &Syn, path: Path, interner: &mut Interner, f: &mut dyn FnMut(Path, &[Syn], &mut Interner) -> Option<Vec<Syn>>) -> Syn {
     let V::List { items, tail } = &s.view() else { return *s };
-    if items[0].sym().is_some_and(|h| matches!(interner.name(h), "quote" | "quasiquote" | "%datum")) {
+    if items[0].sym().is_some_and(|h| matches!(interner.name(h), "quote" | "quasiquote" | "§datum")) {
         return *s;
     }
     let mut rest = path;
@@ -7594,14 +7595,14 @@ fn rebuilt(s: &Syn, path: Path, interner: &mut Interner, f: &mut dyn FnMut(Path,
     }
 }
 
-/// Module items `items`, each `(%module-syntax name inside)` made as
+/// Module items `items`, each `(§module-syntax name inside)` made as
 /// `outside` says (`Macros::modules_syntax_remarked`).
 fn outside_remarked(items: &[Syn], outside: &HashMap<Sym, Option<Sym>>, interner: &mut Interner) -> Vec<Syn> {
     let mut out = Vec::new();
     for i in items {
         let listed = i.list().unwrap_or_default();
         match head_named(i, interner) {
-            Some("%module-syntax") => match listed.get(2).and_then(|n| n.sym()).and_then(|n| outside.get(&n)) {
+            Some("§module-syntax") => match listed.get(2).and_then(|n| n.sym()).and_then(|n| outside.get(&n)) {
                 Some(Some(o)) => out.push(Syn::lst(i.at(), vec![listed[0], listed[1], Syn::symbol(i.at(), *o, interner)])),
                 Some(None) => {}
                 None => out.push(*i),
@@ -7618,8 +7619,8 @@ fn outside_remarked(items: &[Syn], outside: &HashMap<Sym, Option<Sym>>, interner
     out
 }
 
-/// Module items `items`, expanded, each `(%module-syntax name inside)` made
-/// `(%module-syntax name made)`, `made` the name what opens the module has
+/// Module items `items`, expanded, each `(§module-syntax name inside)` made
+/// `(§module-syntax name made)`, `made` the name what opens the module has
 /// its macro by, which its shape reads; none of a hidden one, nor a `hide`
 /// left empty.
 fn module_syntax_remarked(items: &[Syn], made: &HashMap<Sym, Sym>, interner: &mut Interner) -> Vec<Syn> {
@@ -7627,7 +7628,7 @@ fn module_syntax_remarked(items: &[Syn], made: &HashMap<Sym, Sym>, interner: &mu
     for i in items {
         let listed = i.list().unwrap_or_default();
         match head_named(i, interner) {
-            Some("%module-syntax") => {
+            Some("§module-syntax") => {
                 if let Some(o) = listed.get(1).and_then(|n| n.sym()).and_then(|n| made.get(&n)) {
                     let at = i.at();
                     out.push(Syn::lst(at, vec![listed[0].clone(), listed[1].clone(), Syn::symbol(at, *o, interner)]));
@@ -7940,7 +7941,7 @@ enum Part {
     Use(Rc<HashSet<Sym>>, Rc<HashMap<Sym, Sym>>, Option<Sym>, Rc<HashMap<Sym, hygiene::Opened>>),
     Path(Ns),
     /// A list a macro's name heads, the program's, read as an application
-    /// by its scope: written `(%app name …)`, which the parsers read so, and
+    /// by its scope: written `(§app name …)`, which the parsers read so, and
     /// no use is left of the macro (`Checker::without_own_macros`).
     App,
     /// An alias of a word a kernel's form reads where it reads it,
@@ -7949,9 +7950,9 @@ enum Part {
 }
 
 /// Whether `name` is a path, `a::b::c` (`TODO.md` §296): a program's, not
-/// a name of the expander's own (`%…`).
+/// a name of the expander's own (`§…`).
 fn path_named(name: &str) -> bool {
-    !name.starts_with(['%', fixpt_read::INTERNAL]) && name.contains("::")
+    !name.starts_with(fixpt_read::INTERNAL) && name.contains("::")
 }
 
 /// Module `m`, the name of an instance its macros are imported of, which
@@ -8519,7 +8520,7 @@ fn word_begun(s: Syn, interner: &mut Interner) -> Syn {
 
 /// What `kernel_heads_written` writes, by the paths of what it writes it
 /// of: `apps`, lists a kernel's word heads that a binder around binds,
-/// `(%app . list)`; `kernel`, `(#%fx::w …)`, `(w …)`, the form; `words_at`,
+/// `(§app . list)`; `kernel`, `(#%fx::w …)`, `(w …)`, the form; `words_at`,
 /// `#%fx::else` where a form reads `else`, `else`; `clauses`, `(else e …)`
 /// where `else` is bound, `((begin else) e …)`.
 struct Rewrites<'a> {
@@ -8559,7 +8560,7 @@ fn apps_written(s: &Syn, path: Path, w: &Rewrites, interner: &mut Interner) -> S
         out[0] = Syn::named(items[0].at(), &word, interner);
     }
     if w.apps.contains(&path) {
-        out.insert(0, Syn::named(items[0].at(), "%app", interner));
+        out.insert(0, Syn::named(items[0].at(), "§app", interner));
     }
     Syn::of_list(s.at(), &out, tail)
 }
@@ -8567,7 +8568,7 @@ fn apps_written(s: &Syn, path: Path, w: &Rewrites, interner: &mut Interner) -> S
 /// Forms `forms`, a file's or a program's text, as the checkers read them
 /// past expansion (none here: a text's loads are found before it): each
 /// list a kernel's word heads, where a binder around it binds the word or a
-/// form before it defines it, `(%app …)`; each `(#%fx::w …)` `(w …)`
+/// form before it defines it, `(§app …)`; each `(#%fx::w …)` `(w …)`
 /// (`Macros::kernel_heads_written`). A module file's `hide`'s items each.
 pub(crate) fn kernel_heads_aside(forms: &[Syn], interner: &mut Interner) -> Vec<Syn> {
     let mut m = Macros::default();
@@ -8895,7 +8896,7 @@ mod tests {
         let (mut heap, mut syms) = (fixpt_heap::Heap::unfixed(), crate::heap_syn::SymTable::default());
         let mut interner = fixpt_read::Interner::of_names(heap.names());
         crate::heap_syn::with_syntax(&mut heap, &mut syms, || {
-            let forms = crate::heap_syn::read_syn_unplaced(super::KERNEL, &mut interner).expect("reads");
+            let forms = crate::heap_syn::own_texts(|| crate::heap_syn::read_syn_unplaced(super::KERNEL, &mut interner)).expect("reads");
             super::kernel_list(&forms, &interner, list).iter().map(|w| interner.name(w.sym().expect("a name")).to_string()).collect()
         })
     }
@@ -8962,7 +8963,7 @@ mod tests {
         for line in body.lines().filter(|l| l.starts_with("            \"") || l.starts_with("            head @ (") || l.starts_with("            loader @ (")) {
             let pattern = line.split("=>").next().unwrap_or("");
             for name in pattern.split('"').skip(1).step_by(2) {
-                if !name.starts_with(['%', fixpt_read::INTERNAL]) && !crate::top::KEYWORDS.contains(&name) {
+                if !name.starts_with(fixpt_read::INTERNAL) && !crate::top::KEYWORDS.contains(&name) {
                     missing.push(name.to_string());
                 }
             }

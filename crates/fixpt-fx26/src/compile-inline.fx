@@ -230,7 +230,7 @@
 (define c-shown-op (->* (exp) string)
   (lambda (f)
     (tagcase f
-      (e-var (n a b k kr) (symbol->string n))
+      (e-var (n a b k kr) (§symbol->string n))
       (e-proj (body ds a b k kr) (c-shown-op body))
       (e-the (d body a b k kr) (c-shown-op body))
       (e-plambda (d body a b k kr) (c-shown-op body))
@@ -252,7 +252,8 @@
         (e-app (f args a b abk abkr)
           (let ((n (c-shown-op f)) (xs (c-resolve-all args)))
             (if (c-eqv-ran? n args)
-                (e-app (e-with '#%fx (e-var (string->symbol (c-run-as n args a b abk abkr)) a b 0 0)
+                (e-app (e-with '#%fx
+                               (e-var (§string->symbol (c-run-as n args a b abk abkr)) a b 0 0)
                                a b 0 0 (rl-none))
                        (c-run-args n xs a b abk abkr) a b abk abkr)
                 (e-app (c-resolve-extracts f) xs a b abk abkr))))

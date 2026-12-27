@@ -31,15 +31,15 @@
 ;; is the same whatever expansion calls it. Only this makes one: a name a
 ;; transformer writes, `'%~3.2:x` or `(string->symbol "§~3.2:x")`, is its
 ;; own, never another expansion's alias.
-(define %er-rename (subr pure (symbol) symbol)
+(define §er-rename (subr pure (symbol) symbol)
   (lambda (x) (§string->symbol (string-append "§~:" (§symbol->string x)))))
 ;; ER's `compare`: two names the same, aliases as their names.
-(define %er-compare (subr spin (symbol symbol) bool)
+(define §er-compare (subr spin (symbol symbol) bool)
   (let ((base %alias-base)) (lambda (a b) (symbol=? (base a) (base b)))))
 ;; Hanson's syntactic closures: `form` closed in `env`, but for its `free`
 ;; names, which are as where the closure is placed.
-(define %make-syntactic-closure (subr pure (symbol datum datum) datum)
+(define §make-syntactic-closure (subr pure (symbol datum datum) datum)
   (lambda (env free form) (list '§sc env free form)))
-(define %identifier? (subr pure (datum) bool) (lambda (d) (symbol? d)))
-(define %identifier=? (subr spin (symbol symbol symbol symbol) bool)
+(define §identifier? (subr pure (datum) bool) (lambda (d) (symbol? d)))
+(define §identifier=? (subr spin (symbol symbol symbol symbol) bool)
   (let ((base %alias-base)) (lambda (e1 a e2 b) (symbol=? (base a) (base b)))))

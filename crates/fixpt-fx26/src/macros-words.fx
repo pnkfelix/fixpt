@@ -570,7 +570,7 @@
 (define path-named? (->* (string) bool)
   (lambda (n)
     (and (> (string-length n) 0)
-         (not (or (char=? (string-ref n 0) #\%) (char=? (string-ref n 0) #\§)))
+         (not (char=? (string-ref n 0) #\§))
          (>= (string-search n "::" 0) 0))))
 ;; The part found here, of uses `us` from here: in a list of one.
 (define part-here (->* (uses) (listof part acyclic))
@@ -718,7 +718,7 @@
                     (else "")))
            (w (lambda ((x string)) (mk-symbol x a b)))
            (define (w (if (string=? kind "effect") "#%fx::define-effect" "#%fx::define-type")))
-           (alias (w (string-append "%ft:" n))))
+           (alias (w (string-append "§ft:" n))))
       (cond ((or (string=? n "") (not (or (string=? kind "type") (string=? kind "effect")))) nil)
             ((null? params) (list (mk-list (list define alias (w n)) a b)))
             ((not (params-named? params)) nil)

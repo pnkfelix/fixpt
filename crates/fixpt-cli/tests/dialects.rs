@@ -244,7 +244,7 @@ fn the_fx26_repl_disassembles_a_polymorphic_value_projected() {
     for line in [
         "; as (proj (proj cons @heap) unit unit)",
         "word cons",
-        "; as (proj app %p1 %p1 pure (dlambda ((a1 type)) unit))",
+        "; as (proj app p1 p1 pure (dlambda ((a1 type)) unit))",
         "word app",
     ] {
         assert!(out.contains(line), "no `{line}` in:\n{out}\n{err}");

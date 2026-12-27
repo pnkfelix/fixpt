@@ -79,7 +79,7 @@
       (atom (d a b x) (and (syn-symbol? s) (not (string=? (alias-base (syn-name s)) ""))))
       (lst (items d a b x)
         (let ((h (head-sym s)))
-          (and (not (or (symbol=? h 'quote) (symbol=? h 'quasiquote) (symbol=? h '%datum)))
+          (and (not (or (symbol=? h 'quote) (symbol=? h 'quasiquote) (symbol=? h '§datum)))
                (aliases-in? items))))
       (dotted (items t d a b x) (or (aliases-in? items) (alias-in? t)))
       (else y #f))))
@@ -521,7 +521,7 @@
                  (made (lambda ((p syn))
                          (mk-list (list (mk-symbol (if dm "select" "with") a b) p
                                         (mk-symbol (if (and dm (not (null? fr)))
-                                                       (string-append "%ft:" base)
+                                                       (string-append "§ft:" base)
                                                        base)
                                                    a b))
                                   a b)))

@@ -1440,7 +1440,7 @@ pub fn fasl_lambda_at(ty: crate::heap_syn::Syn, interner: &fixpt_read::Interner)
                 .enumerate()
                 .map(|(i, p)| match p.list().as_deref() {
                     Some(&[n, colon, _]) if colon.sym().is_some_and(|c| interner.name(c) == ":") => n.written(interner),
-                    _ => format!("%a{}", i + 1),
+                    _ => format!("§a{}", i + 1),
                 })
                 .collect();
             Some(format!("(lambda ({}) §fasl-value)", names.join(" ")))
@@ -1777,7 +1777,7 @@ impl Skeleton<'_> {
 
     fn walk(&mut self, t: &Tree, at: Place, inner: &mut Vec<String>) -> Option<Tree> {
         let l = match t {
-            Tree::Atom(a) if a.starts_with('$') || a.starts_with("%p.") => return None,
+            Tree::Atom(a) if a.starts_with('$') || a.starts_with("§p.") => return None,
             Tree::Atom(a) if self.is_open(a, inner) => return self.leaf(t, at),
             Tree::Atom(_) => return Some(t.clone()),
             Tree::List(l) => l,

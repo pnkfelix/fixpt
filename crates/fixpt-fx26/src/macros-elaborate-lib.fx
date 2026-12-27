@@ -221,7 +221,7 @@
       (and (not (null? p))
            (let ((q (split (car (cdr p)))))
              (and (not (null? q)) (syn-symbol? (car q))
-                  (string=? (symbol->string (syn-symbol (car q))) "...")))))))
+                  (string=? (§symbol->string (syn-symbol (car q))) "...")))))))
 ;; Group `g` taken apart in the `n`th loop's arms, its value of worlds `ws`, the repeated member's
 ;; own world named `next` (`elaborate.rs`'s `take_apart`): its end, its repeated member, that
 ;; one's own world and parameters (the group's elements' pattern variables put in scope), and the
@@ -269,13 +269,13 @@
     (cond
       ((or (null? parts) (not (el-ok?))) ps)
       ((syn-symbol? (car parts))
-       (let ((v (symbol->string (syn-symbol (car parts)))))
+       (let ((v (§symbol->string (syn-symbol (car parts)))))
          (begin (set el-params (cons (tuple v (car ts)) (get el-params)))
                 (arm-bound (cdr parts) (cdr ts) g n (append ps (list (user-var v)))))))
       ((and (= (extract (car ts) 1) 1) (dotted-tail? (car parts))
             (syn-nil? (car (cdr (split (car (cdr (split (car parts)))))))))
        (let* ((x (car (split (car parts))))
-              (name (string-append "%e" (int->string n) "_" (int->string (length ps)))))
+              (name (string-append "§e" (int->string n) "_" (int->string (length ps)))))
          (begin
            (set el-groups (append (get el-groups)
                                   (list (tuple name (car ts) x (only-in (names-in x nil)
@@ -296,7 +296,7 @@
 (define names-unrepeated (->* (syn strs) strs)
   (lambda (s out)
     (if (syn-symbol? s)
-        (append out (list (symbol->string (syn-symbol s))))
+        (append out (list (§symbol->string (syn-symbol s))))
         (let ((p (split s)))
           (if (null? p)
               out
@@ -306,7 +306,7 @@
   (lambda (d)
     (let ((q (split d)))
       (and (not (null? q)) (syn-symbol? (car q))
-           (string=? (symbol->string (syn-symbol (car q))) "...")))))
+           (string=? (§symbol->string (syn-symbol (car q))) "...")))))
 ;; Of `names`, each an own binder's bound under an ellipsis, not of a group's `vars`; whether all of
 ;; `xs` are `x`.
 (define loop-named (->* (strs strs) strs)
@@ -317,7 +317,7 @@
           (else (loop-named (cdr names) vars)))))
 (define all-same? (->* (strs string) bool)
   (lambda (xs x) (or (null? xs) (and (string=? (car xs) x) (all-same? (cdr xs) x)))))
-;; Whether `n` is a part of a list of references to an own binder's (`%refsN`) of `gs`.
+;; Whether `n` is a part of a list of references to an own binder's (`§refsN`) of `gs`.
 (define refs-var? (->* (string scopes) bool)
   (lambda (n gs)
     (and (not (null? gs))
@@ -326,7 +326,7 @@
 (define refs-scope? (->* (scope) bool)
   (lambda (g)
     (let ((x (extract g 1)))
-      (and (>= (string-length x) 5) (string=? (substring x 0 5) "%refs")))))
+      (and (>= (string-length x) 5) (string=? (substring x 0 5) "§refs")))))
 ;; Whether `n` is the own binder of a loop of `ls` whose repetition, being elaborated, is at `w`.
 (define loop-at-named? (->* (string string (listof loop-at acyclic)) bool)
   (lambda (n w ls)
@@ -356,7 +356,7 @@
   (lambda (ps ts n)
     (cond ((or (null? ps) (null? ts)) nil)
           ((and (sort-ty? (car ts) "binder") (syn-symbol? (car ps))
-                (string=? (symbol->string (syn-symbol (car ps))) n))
+                (string=? (§symbol->string (syn-symbol (car ps))) n))
            (list (tuple (car ps) (car (extract (car ts) 3)))))
           (else (binder-part (cdr ps) (cdr ts) n)))))
 ;; The positions of `ws`, from `k`, whose world is `w` as found.
@@ -416,10 +416,10 @@
         #u
         (begin (unify! (car hs) (if (int-in? j cur) fk (car tws)))
                (holes-unified! (cdr hs) (cdr tws) cur fk (+ j 1))))))
-;; The family of a list of code, `%app`'s operands'; in a list of one.
+;; The family of a list of code, `§app`'s operands'; in a list of one.
 (define refs-family (->* () strs)
   (lambda ()
-    (let ((as (candidates 0 "%app")))
+    (let ((as (candidates 0 "§app")))
       (if (or (null? as) (null? (extract (car as) 5)))
           nil
           (let ((t (ty-of (extract (last-param (extract (car as) 5)) 2) (extract (car as) 8))))
@@ -443,7 +443,7 @@
         (tagcase (car ls)
           (t-own-loop (n at en st sc bu an group ef ps et arm v fk rf r0 r1 rfe form)
             (begin
-              (set el-groups (scopes-not (string-append "%refs" n) (get el-groups)))
+              (set el-groups (scopes-not (string-append "§refs" n) (get el-groups)))
               (set el-loops-at (loops-not n (get el-loops-at)))
               (loops-around
                 (t-own-loop n at en st sc bu result group ef ps et arm v fk rf r0 r1 rfe t)
@@ -639,7 +639,7 @@
         (let* ((x (extract (car qs) 1)) (ws (q-worlds (extract (car qs) 2) nil))
                (ty (spaced-words (typed ws))) (ws (spaced-words ws)))
           (string-append "(define* " x "-datum (poly (" ty ") (subr pure ((" x " " ws ")) datum))\n"
-                         "  (plambda (" ty ") (lambda (%x) ((proj down-" x " " ws ") %x))))\n"
+                         "  (plambda (" ty ") (lambda (§x) ((proj down-" x " " ws ") §x))))\n"
                          (datum-maps (cdr qs)))))))
 ;; Whether family `f` of `fs` is of data alone: literals, `()`, trailmarks, labels and data, and
 ;; pairs and choices of them (`worlds.rs`'s `data_only`).
@@ -863,7 +863,7 @@
   (lambda (ps ts ns)
     (cond ((or (null? ps) (null? ts)) nil)
           ((and (sort-ty? (car ts) "binder") (syn-symbol? (car ps))
-                (str-in? (symbol->string (syn-symbol (car ps))) ns))
+                (str-in? (§symbol->string (syn-symbol (car ps))) ns))
            (list (car (extract (car ts) 3))))
           (else (binder-part-of (cdr ps) (cdr ts) ns)))))
 (define use-no! (->* (scope string) term)
@@ -874,7 +874,7 @@
   (lambda (gs k g)
     (if (= k 0) (cons g (cdr gs)) (cons (car gs) (scope-replaced (cdr gs) (- k 1) g)))))
 ;; The witness's parameters: each name from outside `os`, then each of the clause's `ps`; each the
-;; user's (`user-var`) but a group's, the witness's own (`%gN`), those of `ps` past its parts `us`.
+;; user's (`user-var`) but a group's, the witness's own (`§gN`), those of `ps` past its parts `us`.
 (define witness-names (->* (strs (listof (tupleof string ty) acyclic)
                                  (listof (tupleof string ty) acyclic)) strs)
   (lambda (os ps us)
@@ -895,7 +895,7 @@
 ;; world, as `m-free`'s code; an own binder there not yet.
 (define ident-written (->* (syn string) term)
   (lambda (s w)
-    (let ((n (symbol->string (syn-symbol s))))
+    (let ((n (§symbol->string (syn-symbol s))))
       (if (str-in? n (get el-own-names))
           (no! (string-append "`" n "`, a template's own binder, where an identifier is wanted: "
                               "not yet"))
@@ -917,7 +917,7 @@
 (define only-desc-parts? (->* (syn) bool)
   (lambda (s)
     (if (syn-symbol? s)
-        (let* ((n (symbol->string (syn-symbol s))) (p (param-of n (get el-params))))
+        (let* ((n (§symbol->string (syn-symbol s))) (p (param-of n (get el-params))))
           (and (not (str-in? n (get el-own-dnames))) (not (group-var? n (get el-groups)))
                (or (null? p) (sort-ty? (car p) "desc"))))
         (let ((p (split s)))

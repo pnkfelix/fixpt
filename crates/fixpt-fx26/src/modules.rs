@@ -84,12 +84,12 @@ impl Checker {
     /// Each value of `vals` of a module being made bound in it, at `depth`
     /// or after, to a module of abstract types (`name_module`): each type's
     /// variable, `base..t`, the item and the type's name; a name of the
-    /// checkers' own (`%…`) none. What a later item's type may name as that
+    /// checkers' own (`§…`) none. What a later item's type may name as that
     /// member's (`members_named`).
     fn items_own_types(&self, vals: &[(Sym, TyId)], depth: usize) -> Vec<(DVar, Sym, Sym)> {
         let mut out = Vec::new();
         for (x, _) in vals {
-            if self.interner.name(*x).starts_with(['%', fixpt_read::INTERNAL]) {
+            if self.interner.name(*x).starts_with(fixpt_read::INTERNAL) {
                 continue;
             }
             let Some(i) = self.env.positions(*x).find(|i| *i >= depth) else { continue };
@@ -919,11 +919,11 @@ impl Checker {
     /// (`binding-shapes.md`): what it gives, by namespace, exactly the
     /// shape's names, so that what the expander took a `with` or an
     /// `include` to bind is what it binds. A name of the checkers' own
-    /// (`%…`) is no name a program reads.
+    /// (`§…`) is no name a program reads.
     pub(crate) fn shape_held(&self, span: Span, m: Option<Sym>, mt: TyId, shape: &Option<crate::ast::Relied>, used: &[Sym], past: &[Sym]) -> R<()> {
         let Ty::Module { vals, abs, descs } = self.arena.get(self.arena.resolve(mt)) else { return Ok(()) };
         let shown = match m.map(|m| self.interner.name(m)) {
-            Some(m) if !m.starts_with(['%', fixpt_read::INTERNAL]) => format!("`{m}`"),
+            Some(m) if !m.starts_with(fixpt_read::INTERNAL) => format!("`{m}`"),
             _ => "this module".to_string(),
         };
         // A module whose names the program does not say before it is
@@ -2180,11 +2180,11 @@ impl Checker {
 }
 
 impl Checker {
-    /// An expression among a module's items (`%run-N`, `parse_module_items`)
+    /// An expression among a module's items (`§run-N`, `parse_module_items`)
     /// is run for what it does as the module is made: refused if its effect
     /// `e` only reads, so that it does nothing (`k-run-does`).
     fn run_item_does(&self, name: Sym, e: &Effect, init: ExpId) -> R<()> {
-        if self.interner.name(name).starts_with("%run-") && e.0.iter().all(|a| matches!(a, Atom::Read(_))) {
+        if self.interner.name(name).starts_with("§run-") && e.0.iter().all(|a| matches!(a, Atom::Read(_))) {
             return Err(FxError::at(
                 self.arena.span_of(init),
                 "an expression among a module's items is run for what it does as the module is made, and this one only reads: name its value with `define`",

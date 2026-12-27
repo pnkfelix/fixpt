@@ -65,7 +65,7 @@
 ;; A top-level `(define name (module item …))` whose items define macros (`TODO.md` §341, 5, C;
 ;; `macros.rs`'s `module_syntax_defined`): each defined twice, `§syntax:mK.in:x` for its items, its
 ;; names as written there (kind 5), and `§syntax:mK:x` for what opens the module, its values
-;; reached through `name` (kind 4). The form, each `define-syntax` made its names' `(%module-syntax
+;; reached through `name` (kind 4). The form, each `define-syntax` made its names' `(§module-syntax
 ;; name made)`, binding none; the name each has inside; and outside (none of a hidden one's): in a
 ;; list of one, none if the form is no such definition.
 (define-type module-syntax (tupleof syn pairs pairs))
@@ -243,7 +243,7 @@
     (if (null? xs)
         nil
         (let ((x (§symbol->string (car xs))))
-          (cons (mk-list (list (mk-symbol (string-append "%fr:" x) a b) (mk-symbol x a b)) a b)
+          (cons (mk-list (list (mk-symbol (string-append "§fr:" x) a b) (mk-symbol x a b)) a b)
                 (frame-binds (cdr xs) a b))))))
 (define frame-defs (->* (names int int) syns-a)
   (lambda (xs a b)
@@ -251,7 +251,7 @@
         nil
         (let ((x (§symbol->string (car xs))))
           (cons (mk-list (list (mk-symbol "#%fx::define" a b) (mk-symbol x a b)
-                               (mk-symbol (string-append "%fr:" x) a b))
+                               (mk-symbol (string-append "§fr:" x) a b))
                          a b)
                 (frame-defs (cdr xs) a b))))))
 ;; Of `ps`, those whose name `qs` has not.
@@ -440,7 +440,7 @@
     (cond ((null? ns) nil)
           ((name-in? (car ns) xs) (names-but (cdr ns) xs))
           (else (cons (car ns) (names-but (cdr ns) xs))))))
-;; Module items `xs`, each `define-syntax` made its names' `(%module-syntax
+;; Module items `xs`, each `define-syntax` made its names' `(§module-syntax
 ;; name made)`, `ps` the names they are made, a `hide`'s within.
 (define items-marked (->* (syns-a pairs) syns-a)
   (lambda (xs ps)
@@ -458,13 +458,13 @@
   (lambda (ns ps a b)
     (if (null? ns)
         nil
-        (cons (mk-list (list (mk-symbol "%module-syntax" a b)
+        (cons (mk-list (list (mk-symbol "§module-syntax" a b)
                              (mk-symbol (§symbol->string (car ns)) a b)
                              (mk-symbol (§symbol->string (car (internal-of (car ns) ps))) a b))
                        a b)
               (marks-made (cdr ns) ps a b)))))
-;; `out`, a form `module-syntax-defined!` made, expanded: each `(%module-syntax name inside)` made
-;; `(%module-syntax name made)`, `outs` the names what opens the module has them by, which its
+;; `out`, a form `module-syntax-defined!` made, expanded: each `(§module-syntax name inside)` made
+;; `(§module-syntax name made)`, `outs` the names what opens the module has them by, which its
 ;; shape reads; none of a hidden one, nor a `hide` left empty (`module_syntax_written`).
 (define module-syntax-written (->* (syn pairs) syn)
   (lambda (out outs)
@@ -481,7 +481,7 @@
     (if (null? xs)
         nil
         (let* ((x (car xs)) (h (head-name x)) (rest (items-remarked (cdr xs) outs)))
-          (cond ((string=? h "%module-syntax")
+          (cond ((string=? h "§module-syntax")
                  (let* ((l (proper x)) (o (internal-of (syn-symbol (nth l 1)) outs)))
                    (if (null? o)
                        rest
@@ -592,8 +592,8 @@
 ;; `§syntax:mK.J.in:x` and `§syntax:mK.J:x`, `J` its place among them (`macros.rs`'s
 ;; `modules_syntax_nested`): in force in its items, by their scope (`module-scopes`), and where the
 ;; module is opened through the path a use came by (kind 4), a name bound around the module refused
-;; there, which its walk says, a probe put last in its items to ask, `(define %module-probe
-;; %module-around)`. The form so made, its `define-syntax`es `(%module-syntax x inside)`, in a list
+;; there, which its walk says, a probe put last in its items to ask, `(define §module-probe
+;; §module-around)`. The form so made, its `define-syntax`es `(§module-syntax x inside)`, in a list
 ;; of one; none if it has no such `module`.
 (define nested-syntax-defined! (->* (fails syn pairs) syns-a)
   (lambda (fail form top)
@@ -647,7 +647,7 @@
                                out))))))
 (define unread-head? (->* (string) bool)
   (lambda (h)
-    (or (string=? h "quote") (string=? h "quasiquote") (string=? h "%datum")
+    (or (string=? h "quote") (string=? h "quasiquote") (string=? h "§datum")
         (string=? h "define-syntax") (string=? h "define-syntax-rec")
         (string=? h "begin-for-syntax"))))
 (define nested-each-syn (->* (syns-a (tupleof int int) syns-a) syns-a)
@@ -660,7 +660,7 @@
         (cons (tuple (syn-start (car ms)) (syn-end (car ms)) (the pairs nil) (the syns-a nil))
               (placed-none (cdr ms))))))
 ;; `s`, each `module` `made` places in it its items made: if `probe`, its `define-syntax`es
-;; `(%module-syntax x x)`, which bind no name, and the probe last; else its macros by the names its
+;; `(§module-syntax x x)`, which bind no name, and the probe last; else its macros by the names its
 ;; items have them by, `made`'s, and its frame's item last, if any.
 (define modules-made (->* (syn placed-pairs bool) syn)
   (lambda (s made probe)
@@ -703,8 +703,8 @@
 (define probe-item (->* (syn) syn)
   (lambda (h)
     (let ((a (syn-start h)) (b (syn-end h)))
-      (mk-list (list (mk-symbol "define" a b) (mk-symbol "%module-probe" a b)
-                     (mk-symbol "%module-around" a b))
+      (mk-list (list (mk-symbol "define" a b) (mk-symbol "§module-probe" a b)
+                     (mk-symbol "§module-around" a b))
                a b))))
 ;; The binders form `x`'s definitions bind, its root `root`'s export (`hygiene.rs`'s `top`).
 (define form-binders (->* (fails int syn) (listof int acyclic))
@@ -762,7 +762,7 @@
           ((let ((at (extract (car fs) 1)))
              (and (= (syn-start (node-syn at)) a)
                   (tagcase (node-kids at)
-                    (k-ref (n d free) (symbol=? n '%module-around))
+                    (k-ref (n d free) (symbol=? n '§module-around))
                     (else y #f))))
            (list (extract (car fs) 2)))
           (else (probe-env a (cdr fs))))))
@@ -889,7 +889,7 @@
           ((and (<= (extract (car made) 1) a) (<= b (extract (car made) 2)))
            (append (extract (car made) 3) (enclosing-pairs a b (cdr made))))
           (else (enclosing-pairs a b (cdr made))))))
-;; Forms `xs`, a form's expansion: each `module`'s `(%module-syntax x inside)` made `(%module-syntax
+;; Forms `xs`, a form's expansion: each `module`'s `(§module-syntax x inside)` made `(§module-syntax
 ;; x made)`, `made` the name what opens it has the macro by, none of a hidden one
 ;; (`modules_syntax_remarked`), where the form has such a `module`.
 (define nested-remarked-each (->* (syns-a) syns-a)
@@ -918,7 +918,7 @@
     (if (null? xs)
         nil
         (let* ((x (car xs)) (h (head-name x)) (rest (outside-remarked (cdr xs))))
-          (cond ((string=? h "%module-syntax")
+          (cond ((string=? h "§module-syntax")
                  (let* ((l (proper x))
                         (o (if (and (= (len l) 3) (syn-symbol? (nth l 2)))
                                (internal-of (syn-symbol (nth l 2)) (get module-outside))

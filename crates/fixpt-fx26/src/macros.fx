@@ -644,7 +644,7 @@
            (pt-path (d) (path-written fail s d))
            ;; A macro's name read as an application (`macros.rs`'s `Part::App`).
            (pt-app ()
-             (rebuilt s (cons (mk-symbol "%app" (syn-start hd) (syn-end hd))
+             (rebuilt s (cons (mk-symbol "§app" (syn-start hd) (syn-end hd))
                               (expand-items fail items 0 us #f s withs))
                       (expand-tail fail s (len items) us withs)))))
         ((null? items) s)

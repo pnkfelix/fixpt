@@ -135,7 +135,7 @@ pub struct SymTable {
     /// last copy dropped, let go at the next lending, and those let go.
     forms: std::rc::Rc<FormSlots>,
     /// Which vector its held syntax is in ([`Kept`], [`Form`]): 0 the
-    /// heap's own, `%syntax-kept`; else one of its own, `%syntax-kept:N`,
+    /// heap's own, `§syntax-kept`; else one of its own, `%syntax-kept:N`,
     /// which [`kept_release`] lets go whole (a fresh checker's in its
     /// session's heap, `Fx26Session::fresh`).
     kept: u32,
@@ -1413,12 +1413,12 @@ pub fn at_of(s: Span) -> At {
 }
 
 /// A piece of syntax held past code that runs: its place in a vector the
-/// heap holds as a global, `%syntax-kept` (or its table's own, `SymTable`'s
+/// heap holds as a global, `§syntax-kept` (or its table's own, `SymTable`'s
 /// `kept`, which it says), which a collection updates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Kept(usize, u32);
 
-const KEPT: &str = "%syntax-kept";
+const KEPT: &str = "§syntax-kept";
 
 impl Kept {
     /// `s`, held.
@@ -1494,7 +1494,7 @@ fn kept_push(heap: &mut Heap, id: u32, x: Value) -> usize {
 }
 
 /// A form held past code that runs, as long as a copy of it is: a slot
-/// of `%syntax-kept` ([`Kept`]), which a collection updates, let go when
+/// of `§syntax-kept` ([`Kept`]), which a collection updates, let go when
 /// the last copy drops, at its heap's next lending ([`with_syntax`]); and
 /// where it is, which needs no heap to say (`docs/research/heap-syntax.md`).
 #[derive(Clone)]

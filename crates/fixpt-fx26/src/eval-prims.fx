@@ -135,7 +135,7 @@
 
 ;; The operation `op` of width `w`: `w` and `op` run together.
 (define fw-name (->* (string string) symbol)
-  (lambda (w op) (string->symbol (string-append w op))))
+  (lambda (w op) (§string->symbol (string-append w op))))
 
 (define* ev-width-prims! (subr (maxeff stores spin) (string int bool) unit)
   (lambda (w bits signed)
@@ -536,12 +536,12 @@
       ;; A bound made of exact evidence (`docs/fx26.md`, "Evidence"): the same text.
       (prim! 'effect-bound (lambda (xs) (ev-arg xs 0)))
       (prim! 'type-bound (lambda (xs) (ev-arg xs 0)))
-      ;; Sessions: `eval-core.fx`'s, but `%session-check`, named only as
+      ;; Sessions: `eval-core.fx`'s, but `§session-check`, named only as
       ;; `session-check`'s operator (`ev-session-check`).
-      (prim! '%session-check
+      (prim! '§session-check
              (lambda (xs)
                (the val (o-sum 'failed (ev-stage-refused
-                                        "`%session-check` is called only as `session-check`")))))
+                                        "`§session-check` is called only as `session-check`")))))
       (prim! 'clock (lambda (xs) (clock)))
       (prim! 'sleep-until
              (lambda (xs) (begin (sleep-until (int->i64 (as-int (ev-arg xs 0)))) the-unit)))
@@ -990,9 +990,9 @@
 ;; A standard name's value: `nil`, or a primitive.
 (define standard (->* (symbol) val)
   (lambda (name)
-    (if (std-nil-name? (symbol->string name))
+    (if (std-nil-name? (§symbol->string name))
         nil
-        (let ((p (table-ref ev-prims name nil)) (n (symbol->string name)))
+        (let ((p (table-ref ev-prims name nil)) (n (§symbol->string name)))
           (cond ((not (null? p)) p)
                 ((ev-compilers-own? n)
                  (efail (k-cat3 "`" n (string-append "` is the compilers', of machine code and "

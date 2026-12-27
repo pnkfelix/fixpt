@@ -209,7 +209,7 @@ fn both_expanders_write_the_library_alike() {
     assert_eq!(rust, fx26);
     assert!(rust.1.is_empty(), "{:?}", rust.1);
     assert!(rust.0.matches("(define* ").count() > 60, "{}", rust.0);
-    match compare::both_checkers(&mut s, &format!("{}{}", rust.0, fixpt_fx26::MACROS_LIBRARY_PRELUDE)) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &format!("{}{}", rust.0, fixpt_fx26::MACROS_LIBRARY_PRELUDE))) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("the library does not check: {other:?}"),
     }
@@ -244,14 +244,14 @@ fn an_ellipsis_elaborated_checks_and_runs() {
     let at = good.find("(m-fam").expect("a family");
     let fam: String = good[at + 1..].chars().take_while(|c| *c != ' ').collect();
     let program = format!("{lib}{good}");
-    match compare::both_checkers(&mut s, &program) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("does not check: {other:?}\n{good}"),
     }
     let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit bool) ((proj up-m-code bool) '(+ a b)) ((proj up-{fam} unit unit bool) '((a 1) (b 2)))))\n");
-    assert_eq!(s.run_program(&used).expect("runs"), Ok("(%app (lambda (a b) (+ a b)) 1 2)".to_string()));
+    assert_eq!(fixpt_fx26::heap_syn::own_texts(|| s.run_program(&used)).expect("runs"), Ok("(§app (lambda (a b) (+ a b)) 1 2)".to_string()));
     let bad = elaborated(&mut s, "(let* ((x e) ...) body)");
-    match compare::both_checkers(&mut s, &format!("{lib}{bad}")) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &format!("{lib}{bad}"))) {
         Ok((Err(_), Err(_))) => {}
         other => panic!("not refused: {other:?}\n{bad}"),
     }
@@ -284,7 +284,7 @@ fn own_binders_under_an_ellipsis_elaborated_check_and_run() {
         let good = elaborated(&mut s, &format!("({form} ((t e) ...) (list t ...))"));
         assert!(good.contains("(proj m-fresh i0 "), "{good}");
         let program = format!("{lib}{good}");
-        match compare::both_checkers(&mut s, &program) {
+        match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
             Ok((Ok(_), Ok(_))) => {}
             other => panic!("does not check: {other:?}\n{good}"),
         }
@@ -294,7 +294,7 @@ fn own_binders_under_an_ellipsis_elaborated_check_and_run() {
         let made = format!("(define made datum ((proj down-m-code unit) ((proj m-clause unit) ((proj up-{fam} unit) '(1 2)))))");
         let used = format!("{program}{made}\n(if (eq? (car (car (car (cdr made)))) (car (car (cdr (car (cdr made)))))) 'same made)\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
-        assert_eq!(run.run_program(&used).expect("runs"), Ok(format!("({form} ((tt 1) (tt 2)) (%app list tt tt))")), "{good}");
+        assert_eq!(fixpt_fx26::heap_syn::own_texts(|| run.run_program(&used)).expect("runs"), Ok(format!("({form} ((tt 1) (tt 2)) (§app list tt tt))")), "{good}");
     }
     let bad = elaborated(&mut s, "(let ((t e) ...) t)");
     assert!(bad.starts_with("refused: `t` is bound in each repetition"), "{bad}");
@@ -318,7 +318,7 @@ fn parts_under_an_own_binder_elaborated_check_and_run() {
     let cases = [
         ("whole", "(macro (_ expr expr ...) expr)", "((_ e r ...) (let ((t e)) (begin r ...)))", "-weaken", "((proj up-m-code unit) '1) ((proj up-m-fam4 unit) '(2 3))", "(let ((tt 1)) (begin 2 3))"),
         ("rest", "(macro (_ expr . (mu es (union () (expr . es)))) expr)", "((_ e . r) (let ((t e)) (begin . r)))", "-weaken", "((proj up-m-code unit) '1) ((proj up-m-fam4 unit) '(2 3))", "(let ((tt 1)) (begin 2 3))"),
-        ("looped", "(macro (_ expr expr ...) expr)", "((_ e r ...) (let ((t e)) (list t r ...)))", "m-weaken", "((proj up-m-code unit) '1) ((proj up-m-fam4 unit) '(2 3))", "(let ((tt 1)) (%app list tt 2 3))"),
+        ("looped", "(macro (_ expr expr ...) expr)", "((_ e r ...) (let ((t e)) (list t r ...)))", "m-weaken", "((proj up-m-code unit) '1) ((proj up-m-fam4 unit) '(2 3))", "(let ((tt 1)) (§app list tt 2 3))"),
         ("defined", "(macro (_ bvar) defn)", "((_ n) (begin (define c 1) (define n c)))", "m-weaken-binder", "((proj up-m-binder unit unit) 'x)", "(begin (define tt 1) (define x tt))"),
     ];
     for (name, sig, clause, has, args, out) in cases {
@@ -331,7 +331,7 @@ fn parts_under_an_own_binder_elaborated_check_and_run() {
         let good = said.into_iter().find_map(|x| x.strip_prefix(&format!("elaborated: `{name}`: ")).map(str::to_string)).expect("said");
         assert!(good.contains(has), "{name}: {good}");
         let program = format!("{lib}{good}");
-        match compare::both_checkers(&mut s, &program) {
+        match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
             Ok((Ok(_), Ok(_))) => {}
             other => panic!("{name}: does not check: {other:?}\n{good}"),
         }
@@ -340,7 +340,7 @@ fn parts_under_an_own_binder_elaborated_check_and_run() {
         let args = if args.contains("m-fam4") { args.replace("m-fam4", &first_family(&good)) } else { args.to_string() };
         let used = format!("{program}(define made datum ((proj down-{result}) ((proj m-clause {ws}) {args})))\nmade\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
-        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
+        assert_eq!(fixpt_fx26::heap_syn::own_texts(|| run.run_program(&used)).expect("runs"), Ok(out.to_string()), "{name}: {good}");
     }
     // A use's binders by ellipsis under the template's own binder, with
     // elements and without.
@@ -353,14 +353,14 @@ fn parts_under_an_own_binder_elaborated_check_and_run() {
     let good = said.into_iter().find_map(|x| x.strip_prefix("elaborated: `let-fields`: ").map(str::to_string)).expect("said");
     assert!(good.contains("(proj m-code-cast ") && good.contains("(proj m-weaken-binder "), "{good}");
     let program = format!("{lib}{good}");
-    match compare::both_checkers(&mut s, &program) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("let-fields: does not check: {other:?}\n{good}"),
     }
     for (fields, out) in [("((u #:a) (v #:b))", "(let ((tt s)) (let ((u (extract tt #:a)) (v (extract tt #:b))) (+ u v)))"), ("()", "(let ((tt s)) (let () (+ u v)))")] {
         let used = format!("{program}(define made datum ((proj down-m-code unit) ((proj m-clause unit unit) ((proj up-m-code unit) 's) ((proj up-m-code unit) '(+ u v)) ((proj up-m-own0 unit unit unit) '{fields}))))\nmade\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
-        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{good}");
+        assert_eq!(fixpt_fx26::heap_syn::own_texts(|| run.run_program(&used)).expect("runs"), Ok(out.to_string()), "{good}");
     }
 }
 
@@ -377,8 +377,8 @@ fn own_description_binders_elaborated_check_and_run() {
     let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
     let cases = [
         ("ident", "(macro (_) expr)", "((_) (plambda ((a type)) (lambda ((x a)) x)))", "m-own-dbinder", "", "(plambda ((tt type)) (lambda ((tt tt)) tt))"),
-        ("arena", "(macro (_ expr) expr)", "((_ e) (letrena r (car (the (listof int r) (rcons r e nil)))))", "m-own-pbinder", "((proj up-m-code unit) '7)", "(letrena tt (%app car (the (listof int tt) (%app rcons tt 7 nil))))"),
-        ("cell", "(macro (_ bvar) defn)", "((_ n) (begin (define-type cell (ref int @heap)) (define n cell (new 3))))", "m-own-dref", "((proj up-m-binder unit unit) 'c)", "(begin (define-type tt (ref int @heap)) (define c tt (%app new 3)))"),
+        ("arena", "(macro (_ expr) expr)", "((_ e) (letrena r (car (the (listof int r) (rcons r e nil)))))", "m-own-pbinder", "((proj up-m-code unit) '7)", "(letrena tt (§app car (the (listof int tt) (§app rcons tt 7 nil))))"),
+        ("cell", "(macro (_ bvar) defn)", "((_ n) (begin (define-type cell (ref int @heap)) (define n cell (new 3))))", "m-own-dref", "((proj up-m-binder unit unit) 'c)", "(begin (define-type tt (ref int @heap)) (define c tt (§app new 3)))"),
         ("escape", "(macro (_ expr) expr)", "((_ e) (begin (letregion r e) (the (listof int r) nil)))", "m-own-dref", "", ""),
     ];
     for (name, sig, clause, has, args, out) in cases {
@@ -391,7 +391,7 @@ fn own_description_binders_elaborated_check_and_run() {
         let good = said.into_iter().find_map(|x| x.strip_prefix(&format!("elaborated: `{name}`: ")).map(str::to_string)).expect("said");
         assert!(good.contains(has), "{name}: {good}");
         let program = format!("{lib}{good}");
-        match (name, compare::both_checkers(&mut s, &program)) {
+        match (name, fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program))) {
             ("escape", Ok((Err(_), Err(_)))) => continue,
             ("escape", other) => panic!("escape: not refused by both: {other:?}\n{good}"),
             (_, Ok((Ok(_), Ok(_)))) => {}
@@ -400,7 +400,7 @@ fn own_description_binders_elaborated_check_and_run() {
         let (result, ws) = if name == "cell" { ("m-form unit unit", "unit unit") } else { ("m-code unit", "unit") };
         let used = format!("{program}(define made datum ((proj down-{result}) ((proj m-clause {ws}) {args})))\nmade\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
-        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
+        assert_eq!(fixpt_fx26::heap_syn::own_texts(|| run.run_program(&used)).expect("runs"), Ok(out.to_string()), "{name}: {good}");
     }
 }
 
@@ -416,7 +416,7 @@ fn kernel_parts_elaborated_check_and_run() {
     let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
     let lib = s.fresh(|mut c| compare::rust_kernel_library(&mut c)).0 + fixpt_fx26::MACROS_LIBRARY_PRELUDE;
     let cases = [
-        ("lits", "", "(macro (_ symbol integer) expr)", "((_ s i) (list 's 'i))", "(subr pure (datum datum)", "'a '3", "m-code unit", "unit", "(%app list (quote a) (quote 3))"),
+        ("lits", "", "(macro (_ symbol integer) expr)", "((_ s i) (list 's 'i))", "(subr pure (datum datum)", "'a '3", "m-code unit", "unit", "(§app list (quote a) (quote 3))"),
         ("pairs", "", "(macro (_ (oneof symbol (symbol . symbol))) expr)", "((_ p) 'p)", "(define* m-own0-datum", "((proj up-m-own0 unit) '(a . b))", "m-code unit", "unit", "(quote (a . b))"),
         ("ident", "", "(macro (_ desc) desc)", "((_ t) (poly ((a type)) (subr pure (a t) t)))", "(proj k-poly w0 f0)", "((proj up-m-desc unit) 'int)", "m-desc unit", "unit", "(poly ((tt type)) (subr pure (tt int) int))"),
         ("pick", "(define-syntax also-if if)\n", "(macro (_ expr expr) expr)", "((_ a b) (also-if a b 0))", "(proj k-if ", "((proj up-m-code unit) '#t) ((proj up-m-code unit) '1)", "m-code unit", "unit", "(if #t 1 0)"),
@@ -432,7 +432,7 @@ fn kernel_parts_elaborated_check_and_run() {
         let good = said.into_iter().find_map(|x| x.strip_prefix(&format!("elaborated: `{name}`: ")).map(str::to_string)).expect("said");
         assert!(good.contains(has), "{name}: {good}");
         let program = format!("{lib}{good}");
-        match (name, compare::both_checkers(&mut s, &program)) {
+        match (name, fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program))) {
             ("one", Ok((Err(_), Err(_)))) => continue,
             ("one", other) => panic!("one: not refused by both: {other:?}\n{good}"),
             (_, Ok((Ok(_), Ok(_)))) => {}
@@ -440,7 +440,7 @@ fn kernel_parts_elaborated_check_and_run() {
         }
         let used = format!("{program}(define made datum ((proj down-{result}) ((proj m-clause {ws}) {args})))\nmade\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
-        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
+        assert_eq!(fixpt_fx26::heap_syn::own_texts(|| run.run_program(&used)).expect("runs"), Ok(out.to_string()), "{name}: {good}");
     }
 }
 
@@ -472,7 +472,7 @@ fn description_forms_elaborated_check_and_run() {
     let cases = [
         ("box", "(macro (_ dvar desc) desc)", "((_ n e) (moduleof (abs n type) (val #:get (subr pure (n) e))))", "(proj k-moduleof ", dbinder, "((proj up-m-desc unit) 'int)", "(moduleof (abs b type) (val #:get (subr pure (b) int)))"),
         ("ident", "(macro (_ dvar) desc)", "((_ d) (poly ((d type)) (subr pure (d) d)))", "(proj k-poly ", dbinder, "", "(poly ((b type)) (subr pure (b) b))"),
-        ("pos", "(macro (_ bvar) desc)", "((_ x) (-> ((x : int)) int (requires (< 0 x))))", "(proj k--> ", binder, "", "(-> ((b : int)) int (requires (%app < 0 b)))"),
+        ("pos", "(macro (_ bvar) desc)", "((_ x) (-> ((x : int)) int (requires (< 0 x))))", "(proj k--> ", binder, "", "(-> ((b : int)) int (requires (§app < 0 b)))"),
         ("path", "(macro (_ id) desc)", "((_ m) (select (with (with m mid) a) t))", "(proj k-select ", module, "", "(select (with (with outer mid) a) t)"),
         ("named", "(macro (_ id) desc)", "((_ m) (subr (read (globals m top)) () int))", "(proj m-free-ident ", module, "", "(subr (read (globals outer top)) () int)"),
         ("cut", "(macro (_ desc) desc)", "((_ s) (restrict s t inc))", "(proj k-restrict ", desc, "", "(restrict sig t inc)"),
@@ -487,14 +487,14 @@ fn description_forms_elaborated_check_and_run() {
         let good = said.into_iter().find_map(|x| x.strip_prefix(&format!("elaborated: `{name}`: ")).map(str::to_string)).expect("said");
         assert!(good.contains(has), "{name}: {good}");
         let program = format!("{lib}{good}");
-        match compare::both_checkers(&mut s, &program) {
+        match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
             Ok((Ok(_), Ok(_))) => {}
             other => panic!("{name}: does not check: {other:?}\n{good}"),
         }
         let ws = if matches!(name, "path" | "named" | "cut") { "unit" } else { "unit unit" };
         let used = format!("{program}(define made datum ((proj down-m-desc unit) ((proj m-clause {ws}) {first} {more})))\nmade\n");
         let mut run = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
-        assert_eq!(run.run_program(&used).expect("runs"), Ok(out.to_string()), "{name}: {good}");
+        assert_eq!(fixpt_fx26::heap_syn::own_texts(|| run.run_program(&used)).expect("runs"), Ok(out.to_string()), "{name}: {good}");
     }
 }
 
@@ -518,12 +518,12 @@ fn a_macros_own_family_elaborated_checks_and_runs() {
     let good = said.into_iter().find_map(|x| x.strip_prefix("elaborated: `fun`: ").map(str::to_string)).expect("said");
     assert!(good.contains("(define-generative (m-own0 ") && good.contains("((proj m-own0-as-m-fam"), "{good}");
     let program = format!("{lib}{good}");
-    match compare::both_checkers(&mut s, &program) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("does not check: {other:?}\n{good}"),
     }
     let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit bool) ((proj up-m-own0 unit unit bool) '((a int) (b int))) ((proj up-m-code bool) '(* a b))))\n");
-    assert_eq!(s.run_program(&used).expect("runs"), Ok("(lambda ((a int) (b int)) (* a b))".to_string()));
+    assert_eq!(fixpt_fx26::heap_syn::own_texts(|| s.run_program(&used)).expect("runs"), Ok("(lambda ((a int) (b int)) (* a b))".to_string()));
 }
 
 /// A template's use of a macro, here its own recursive use (step 2b): the
@@ -557,14 +557,14 @@ fn a_macro_use_elaborated_checks_and_runs() {
     let at = clause.find("(m-fam").expect("a family");
     let fam: String = clause[at + 1..].chars().take_while(|c| *c != ' ').collect();
     let program = format!("{lib}{good}");
-    match compare::both_checkers(&mut s, &program) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("does not check: {other:?}\n{good}"),
     }
     let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit bool int) ((proj up-m-binder unit bool) 'a) ((proj up-m-code unit) '1) ((proj up-{fam} bool bool int) '((b (+ a 1)))) ((proj up-m-code int) '(+ a b))))\n");
-    assert_eq!(s.run_program(&used).expect("runs"), Ok("(let ((a 1)) (my-let* ((b (+ a 1))) (+ a b)))".to_string()));
+    assert_eq!(fixpt_fx26::heap_syn::own_texts(|| s.run_program(&used)).expect("runs"), Ok("(let ((a 1)) (my-let* ((b (+ a 1))) (+ a b)))".to_string()));
     let bad = elaborated(&mut s, "(let ((x e)) (my-let* rest e))");
-    match compare::both_checkers(&mut s, &format!("{lib}{bad}")) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &format!("{lib}{bad}"))) {
         Ok((Err(_), Err(_))) => {}
         other => panic!("not refused: {other:?}\n{bad}"),
     }
@@ -574,7 +574,7 @@ fn a_macro_use_elaborated_checks_and_runs() {
 /// A template's `(with module name)` (step 3, `template-forms`): the name a
 /// label, in no scope of the template's, the module code. `less-of`'s
 /// checks with both checkers and runs to what the transcriber makes (its
-/// application `%app`); an expression part where the name is, refused.
+/// application `§app`); an expression part where the name is, refused.
 #[test]
 fn a_template_with_elaborated_checks_and_runs() {
     use fixpt_runtime::syscall::worlds_collect;
@@ -592,14 +592,14 @@ fn a_template_with_elaborated_checks_and_runs() {
     let good = elaborated(&mut s, "((with m less) x y)");
     assert!(good.contains("(proj k-with w0)"), "{good}");
     let program = format!("{lib}{good}");
-    match compare::both_checkers(&mut s, &program) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("does not check: {other:?}\n{good}"),
     }
     let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit) ((proj up-m-ident unit) 'o) ((proj up-m-code unit) '1) ((proj up-m-code unit) '2)))\n");
-    assert_eq!(s.run_program(&used).expect("runs"), Ok("(%app (with o less) 1 2)".to_string()));
+    assert_eq!(fixpt_fx26::heap_syn::own_texts(|| s.run_program(&used)).expect("runs"), Ok("(§app (with o less) 1 2)".to_string()));
     let bad = elaborated(&mut s, "((with m y) x)");
-    match compare::both_checkers(&mut s, &format!("{lib}{bad}")) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &format!("{lib}{bad}"))) {
         Ok((Err(_), Err(_))) => {}
         other => panic!("not refused: {other:?}\n{bad}"),
     }
@@ -629,7 +629,7 @@ fn an_inner_macros_inferred_signature_elaborated_checks() {
     };
     let good = elaborated(&mut s, "defn-defines-macro.fx", "def-adder");
     assert!(good.contains("(define* m-clause-0-0 (poly ((o0 type) (w0 type)) (subr pure ((m-code o0) (m-code w0)) (m-code w0)))"), "{good}");
-    match compare::both_checkers(&mut s, &format!("{lib}{good}")) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &format!("{lib}{good}"))) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("does not check: {other:?}\n{good}"),
     }
@@ -642,9 +642,10 @@ fn an_inner_macros_inferred_signature_elaborated_checks() {
 /// name (`worlds::Place`), its constructors `u0-pick` and `u1-pick` beside
 /// `u-pick/1`; and an own binder bound again is renamed to a parameter no
 /// other has (`x/f2/f2`, where `x/f2` is a binder's own name). A name the
-/// user writes is the user's alone in the witness, `%:` before it, as the
-/// writer writes it (`|%:a b|`): a part named `m-ref`, an own binder named
-/// `%g`, a part named `%g0` beside a group (`%g0_`, then). Each witness
+/// user writes is the user's alone in the witness, `§:` before it, as the
+/// writer writes it (`§|:a b|`): a part named `m-ref`, an own binder named
+/// `%g`, a part named `%g0` beside a group (`§g0`, no longer kept apart by
+/// a `_`: the group's is the front end's own). Each witness
 /// checks with both checkers.
 #[test]
 fn names_with_slashes_are_names() {
@@ -661,12 +662,12 @@ fn names_with_slashes_are_names() {
         let at = format!("elaborated: `{m}`: ");
         said.into_iter().find_map(|x| x.strip_prefix(at.as_str()).map(str::to_string)).expect("said")
     };
-    for (file, m, wanted) in [("names-with-slashes.fx", "all-three", &["(proj u0-pick ", "(proj u1-pick ", "(proj u-pick/1 "][..]), ("own-binder-renamed.fx", "nest", &["(lambda ((%:x/f2/f2 ", "%:x/f2/f2 ((proj m-ref f0 f1) ((proj m-own-binder f0 f1) %:x/f2))"][..]), ("names-user-apart.fx", "twice", &["(lambda (%:m-ref) "][..]), ("names-user-apart.fx", "twice-own", &["%:q0", "(%:%g ", "(%:m-ref "][..]), ("names-user-apart.fx", "plus-all", &["%:%g0 %g0_)"][..]), ("names-user-apart.fx", "spaced", &["|%:a b|"][..])] {
+    for (file, m, wanted) in [("names-with-slashes.fx", "all-three", &["(proj u0-pick ", "(proj u1-pick ", "(proj u-pick/1 "][..]), ("own-binder-renamed.fx", "nest", &["(lambda ((§:x/f2/f2 ", "§:x/f2/f2 ((proj m-ref f0 f1) ((proj m-own-binder f0 f1) §:x/f2))"][..]), ("names-user-apart.fx", "twice", &["(lambda (§:m-ref) "][..]), ("names-user-apart.fx", "twice-own", &["§:q0", "(§:%g ", "(§:m-ref "][..]), ("names-user-apart.fx", "plus-all", &["§:%g0 §g0)"][..]), ("names-user-apart.fx", "spaced", &["§|:a b|"][..])] {
         let w = elaborated(&mut s, file, m);
         for x in wanted {
             assert!(w.contains(x), "{file}: no `{x}`:\n{w}");
         }
-        match compare::both_checkers(&mut s, &format!("{lib}{w}")) {
+        match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &format!("{lib}{w}"))) {
             Ok((Ok(_), Ok(_))) => {}
             other => panic!("{file}: does not check: {other:?}\n{w}"),
         }
@@ -701,23 +702,23 @@ fn a_description_with_parts_elaborated_checks_and_runs() {
     let fam: String = clause[at + 1..].chars().take_while(|c| *c != ' ').collect();
     assert!(tuple.contains(&format!("(proj {fam}-desc w0)")), "{tuple}");
     let program = format!("{lib}{tuple}");
-    match compare::both_checkers(&mut s, &program) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("does not check: {other:?}\n{tuple}"),
     }
     let used = format!("{program}((proj down-m-code unit) ((proj m-clause unit) ((proj up-m-code unit) '(tuple 1 #t)) ((proj up-{fam} unit) '(int bool))))\n");
-    assert_eq!(s.run_program(&used).expect("runs"), Ok("(the (tupleof int bool) (tuple 1 #t))".to_string()));
+    assert_eq!(fixpt_fx26::heap_syn::own_texts(|| s.run_program(&used)).expect("runs"), Ok("(the (tupleof int bool) (tuple 1 #t))".to_string()));
     let data = elaborated(&mut s, "define-data.fx", "define-data");
     assert!(data.contains("(proj m-desc-moved w0 w1)") && data.contains("((proj k-sumof w0)"), "{data}");
     let program = format!("{lib}{data}");
-    match compare::both_checkers(&mut s, &program) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("does not check: {other:?}\n{data}"),
     }
     // A session of its own: the library's generatives are defined anew.
     let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
     let used = format!("{program}((proj down-m-form unit bool) ((proj m-clause unit bool) ((proj up-m-dbinder unit bool) 'shape) ((proj up-m-own0 unit) '((#:circle int) (#:none)))))\n");
-    assert_eq!(s.run_program(&used).expect("runs"), Ok("(define-type shape (sumof (#:circle (payload int)) (#:none (payload))))".to_string()));
+    assert_eq!(fixpt_fx26::heap_syn::own_texts(|| s.run_program(&used)).expect("runs"), Ok("(define-type shape (sumof (#:circle (payload int)) (#:none (payload))))".to_string()));
 }
 
 /// A macro a template defines (step 2f): the `define-syntax` the expansion
@@ -740,17 +741,17 @@ fn a_macro_a_template_defines_elaborated_checks_and_runs() {
     });
     let said = worlds_collect(true);
     let good = said.into_iter().find_map(|x| x.strip_prefix("elaborated: `def-adder`: ").map(str::to_string)).expect("said");
-    assert!(good.contains("(define* m-clause-0-0 ") && good.contains("((proj m-from-def o0 w0) %:k)") && good.contains("(proj m-mac0-define w0 w1)"), "{good}");
+    assert!(good.contains("(define* m-clause-0-0 ") && good.contains("((proj m-from-def o0 w0) §:k)") && good.contains("(proj m-mac0-define w0 w1)"), "{good}");
     let program = format!("{lib}{good}");
-    match compare::both_checkers(&mut s, &program) {
+    match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &program)) {
         Ok((Ok(_), Ok(_))) => {}
         other => panic!("does not check: {other:?}\n{good}"),
     }
     let defined = format!("{program}((proj down-m-form unit bool) ((proj m-clause unit bool) ((proj up-m-mac0 unit bool) 'add5) ((proj up-m-code unit) '5)))\n");
-    assert_eq!(s.run_program(&defined).expect("runs"), Ok("(define-syntax add5 (syntax-rules ((_ e) (+ e 5))))".to_string()));
+    assert_eq!(fixpt_fx26::heap_syn::own_texts(|| s.run_program(&defined)).expect("runs"), Ok("(define-syntax add5 (syntax-rules ((_ e) (+ e 5))))".to_string()));
     let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
     let used = format!("{program}((proj down-m-code unit) ((proj m-clause-0-0 unit unit) ((proj up-m-code unit) '5) ((proj up-m-code unit) '10)))\n");
-    assert_eq!(s.run_program(&used).expect("runs"), Ok("(%app + 10 5)".to_string()));
+    assert_eq!(fixpt_fx26::heap_syn::own_texts(|| s.run_program(&used)).expect("runs"), Ok("(§app + 10 5)".to_string()));
 }
 
 /// Uses of macros a use defines (step 2g): a binder of a macro of a
@@ -786,7 +787,7 @@ fn uses_of_macros_a_use_defines_elaborated_check() {
         for w in wanted {
             assert!(text.contains(w), "`{m}` has no `{w}`:\n{text}");
         }
-        match compare::both_checkers(&mut s, &format!("{lib}{text}")) {
+        match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &format!("{lib}{text}"))) {
             Ok((Ok(_), Ok(_))) => {}
             other => panic!("`{m}` does not check: {other:?}\n{text}"),
         }
@@ -813,7 +814,7 @@ fn references_to_places_and_description_binders_elaborated_check() {
         for w in wanted {
             assert!(text.contains(w), "`{m}` has no `{w}`:\n{text}");
         }
-        match compare::both_checkers(&mut s, &format!("{lib}{text}")) {
+        match fixpt_fx26::heap_syn::own_texts(|| compare::both_checkers(&mut s, &format!("{lib}{text}"))) {
             Ok((Ok(_), Ok(_))) => {}
             other => panic!("`{m}` does not check: {other:?}\n{text}"),
         }

@@ -188,7 +188,7 @@
 (define r-knowing (->* (renv exp bool) renv)
   (lambda (env t v)
     (let ((d (r-test-desc env t)))
-      (if (null? d) env (r-bind '%if (rl-test (car (car d)) (cdr (car d)) v) env)))))
+      (if (null? d) env (r-bind '§if (rl-test (car (car d)) (cdr (car d)) v) env)))))
 (define-rec
   ;; `x` as `core + k`: `core` the one operand of a chain of `+`, and of `-`
   ;; of constants, that is not a constant (none if all are), and `k` the

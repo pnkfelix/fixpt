@@ -2271,7 +2271,7 @@ impl Fx26Session {
                     // One that only reads globals whose definitions ran runs
                     // too: making it does nothing else (a module of
                     // procedures, say).
-                    Top::Define { name, exp, effect, .. } if !Self::names_its_word(&self.checker, *exp) && !self.checker.interner.name(*name).starts_with(['%', fixpt_read::INTERNAL]) => {
+                    Top::Define { name, exp, effect, .. } if !Self::names_its_word(&self.checker, *exp) && !self.checker.interner.name(*name).starts_with(fixpt_read::INTERNAL) => {
                         if !self.only_reads_ran(effect) {
                             self.declare_only(form)?;
                             return Ok(Outcome { top, code: Made::Nothing, printed: String::new(), value: Ok(None) });
@@ -3934,7 +3934,7 @@ impl Fx26Session {
     /// lowered Scheme on the engine (about 28 times as fast): the front
     /// end compiled by the Rust compiler, with register code, and run once
     /// to give its entry points; each `READER_PREFIX` global the Rust side
-    /// calls then calls its entry point by `%run-front-end` (the runtime's
+    /// calls then calls its entry point by `§run-front-end` (the runtime's
     /// `front_end_run_word`, which the caller installs: a machine that
     /// runs register code). The reader lowered is loaded only for an eager
     /// reader (`load_own_reader`).

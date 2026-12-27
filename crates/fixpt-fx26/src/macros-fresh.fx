@@ -111,7 +111,7 @@
   (lambda (c) (or (char-numeric? c) (char=? c #\.) (char=? c #\-) (char=? c #\m))))
 
 ;; What an explicit-renaming transformer gave, `s`, each name its `rename`
-;; made (`§~:x`, the prelude's `%er-rename`) an alias of expansion `made`,
+;; made (`§~:x`, the prelude's `§er-rename`) an alias of expansion `made`,
 ;; `§~K.N:x`: the transformer is given nothing of the expansion that calls
 ;; it, so what it gives is the same whatever expansion calls it, and the
 ;; expander makes its aliases, as a syntactic closure's are made where it is
@@ -224,7 +224,7 @@
 (define path-sep (->* (string) int)
   (lambda (m)
     (if (and (> (string-length m) 0)
-             (or (char=? (string-ref m 0) #\%) (char=? (string-ref m 0) #\§)))
+             (char=? (string-ref m 0) #\§))
         -1
         (string-search m "::" 0))))
 ;; The name a binder at a use would capture module `m` by (`module-named`):

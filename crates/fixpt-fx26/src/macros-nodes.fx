@@ -506,10 +506,10 @@
 (define whole-use? (->* (syn) bool)
   (lambda (s) (and (get scoped-whole) (macro? (syn-symbol (car (split s)))))))
 ;; Whether a program's walk aligns the list `n` heads by the kernel's
-;; signature `k` has of it: not one the expander writes, but `%app`, written
+;; signature `k` has of it: not one the expander writes, but `§app`, written
 ;; where a kernel's word heads a list bound there (`kernel-heads-written`).
 (define program-sig? (->* (symbol named) bool)
-  (lambda (n k) (or (symbol=? n '%app) (not (name-in? n (percent-named k))))))
+  (lambda (n k) (or (symbol=? n '§app) (not (name-in? n (percent-named k))))))
 ;; Whether list `s`, a kernel's word's or a macro's use where an expression
 ;; is, fits not the signature a program's walk aligns it with, as far as
 ;; `fits?` looks: an application till its scope says (`Aligner::misfits`).

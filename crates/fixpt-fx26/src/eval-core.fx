@@ -160,7 +160,7 @@
 (define ev-bound? (->* (env symbol) bool)
   (lambda (e n) (and (not (null? e)) (or (symbol=? (car (car e)) n) (ev-bound? (cdr e) n)))))
 ;; Whether `f`, in `e`, is `stage`'s operator, `(proj %stage E R)`, the
-;; standard `%stage`; or `session-check`'s, of `%session-check`: `op`.
+;; standard `%stage`; or `session-check`'s, of `§session-check`: `op`.
 (define ev-stage-op? (->* (exp env symbol) bool)
   (lambda (f e op)
     (tagcase f
@@ -421,10 +421,10 @@
         (e-lambda (ps body a b abk abkr) (lambda ((xs vals)) (eval body (bind ps xs e))))
         (e-app (f args a b abk abkr)
           (cond ((ev-stage-op? f e '%stage) (ev-stage args e))
-                ((ev-stage-op? f e '%session-check) (ev-session-check args e))
-                ((ev-stage-op? f e '%reify-effect) (ev-reify #t args e))
-                ((ev-stage-op? f e '%reify-region) (ev-reify #t args e))
-                ((ev-stage-op? f e '%reify-type) (ev-reify #f args e))
+                ((ev-stage-op? f e '§session-check) (ev-session-check args e))
+                ((ev-stage-op? f e '§reify-effect) (ev-reify #t args e))
+                ((ev-stage-op? f e '§reify-region) (ev-reify #t args e))
+                ((ev-stage-op? f e '§reify-type) (ev-reify #f args e))
                 (else (let* ((fv (eval f e)) (xs (eval-all args e)))
                         (begin (ev-poll) (apply-val fv xs))))))
         (e-plambda (d body a b abk abkr) (eval body e))

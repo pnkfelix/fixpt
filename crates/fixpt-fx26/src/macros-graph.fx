@@ -265,8 +265,8 @@
       (s-data () "data") (s-type () "type") (s-label () "label") (s-dvar () "dvar")
       (s-kind () "kind") (s-defn () "defn") (s-rules () "rules") (s-item () "item")
       (s-nil () "()") (s-leaf (c) (leaf-name c))
-      (s-literal (s) (string-append "(literal " (symbol->string s) ")"))
-      (s-mark (s k) (string-append "(trailmark " (symbol->string s) ")"))
+      (s-literal (s) (string-append "(literal " (§symbol->string s) ")"))
+      (s-mark (s k) (string-append "(trailmark " (§symbol->string s) ")"))
       (s-var (n) (string-append "#" (int->string n)))
       (else y "?"))))
 ;; A canonical shape's text, the key: as `sty_text` writes it, with what each annotation binds.

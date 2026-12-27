@@ -558,9 +558,9 @@
       (lst (items d a b x)
         (let ((h (head-sym s)))
           (cond
-            ((or (symbol=? h 'quote) (symbol=? h 'quasiquote) (symbol=? h '%datum)) s)
+            ((or (symbol=? h 'quote) (symbol=? h 'quasiquote) (symbol=? h '§datum)) s)
             ((and (not (symbol=? h no-head)) (not (null? (shape-named h))))
-             (begin (fail (string-append "`" (symbol->string h) "` is a shape, not a macro: it is "
+             (begin (fail (string-append "`" (§symbol->string h) "` is a shape, not a macro: it is "
                                          "written as a `define`'s or `the`'s type")
                           a b)
                     s))

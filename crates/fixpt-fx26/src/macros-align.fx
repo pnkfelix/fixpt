@@ -307,7 +307,7 @@
         (defn (defn-form fail ps at s 1))
         ;; A keyword at a list's head constructs, a tag written or placed.
         ((constructs? hd ps)
-         (with-kids at (k-form (align fail 1 ps (car (sig-of '%construct kernel)) s -1
+         (with-kids at (k-form (align fail 1 ps (car (sig-of '§construct kernel)) s -1
                                       (node-path at)))))
         ((and macro (makes-defns? (syn-symbol hd)))
          (fail-at fail (string-append "`" head "` makes definitions, which are made at the top "
@@ -361,7 +361,7 @@
                                       "structure: not yet in a template")
                   s))
         (else
-         (with-kids at (k-form (align fail 1 ps (car (sig-of '%app kernel)) s -1
+         (with-kids at (k-form (align fail 1 ps (car (sig-of '§app kernel)) s -1
                                       (node-path at)))))))))
 ;; A list whose head a `(macro σ made)` entry may bind, at `at`: pending, read by
 ;; its scope (`macros-groups.fx`'s `aligned-heads`), a use of that macro by
@@ -391,7 +391,7 @@
                                                               "definitions, not an expression's")))
                        (else (operands fail ps at (extract t 1) (nth (split s) 1))))))
               (defn (with-export at (bind-rib nil) at))
-              (else (with-kids at (k-form (align fail 1 ps (car (sig-of '%app (kernel-sigs fail))) s
+              (else (with-kids at (k-form (align fail 1 ps (car (sig-of '§app (kernel-sigs fail))) s
                                                  -1 (node-path at))))))))))
 ;; Whether nodes of `mode` are written, their binders and references found:
 ;; a template's, a program's.
@@ -428,7 +428,7 @@
                   s))
         (defn (defn-form fail ps at s 3))
         ((syn-keyword? hd)
-         (with-kids at (k-form (align fail 3 ps (car (sig-of '%construct kernel)) s -1
+         (with-kids at (k-form (align fail 3 ps (car (sig-of '§construct kernel)) s -1
                                       (node-path at)))))
         ((and (symbol=? n 'quasiquote) (= (len (proper-items s)) 2))
          (with-kids at (k-desc (unquoted fail ps (nth (proper-items s) 1)
@@ -446,11 +446,11 @@
                                  (nth parts 1)))
         ((not (null? (sig-of n sforms)))
          (operands-as fail 3 ps at (car (sig-of n sforms)) (nth parts 1)))
-        ;; Of the kernel's, not one the expander writes, `%construct`; `%app`
+        ;; Of the kernel's, not one the expander writes, `§construct`; `§app`
         ;; where a kernel's word heads a list bound there.
         ((and (not (null? (sig-of n kernel))) (program-sig? n kernel))
          (operands-as fail 3 ps at (car (sig-of n kernel)) (nth parts 1)))
-        (else (with-kids at (k-form (align fail 3 ps (car (sig-of '%app kernel)) s -1
+        (else (with-kids at (k-form (align fail 3 ps (car (sig-of '§app kernel)) s -1
                                             (node-path at)))))))))
 ;; A list a macro's name heads at `at`, where a program's form is read by
 ;; its scopes (`scoped-on`; `Aligner::form`): pending; an application if
@@ -463,7 +463,7 @@
              (begin (use-whole! at defn) #t))
             ((not (scoped-head? (syn-symbol (car (split s))))) #f)
             ((and app defn) (begin (not-definition fail s definitions-said) #t))
-            ((or app (misfit? fail s defn)) (let ((app-sig (car (sig-of '%app (kernel-sigs fail)))))
+            ((or app (misfit? fail s defn)) (let ((app-sig (car (sig-of '§app (kernel-sigs fail)))))
                    (begin (with-kids at (k-form (align fail 3 ps app-sig s -1 (node-path at))))
                           #t)))
             ((whole-use? s) (begin (use-whole! at defn) #t))
