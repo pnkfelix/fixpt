@@ -559,11 +559,22 @@
 ;; `Global`): the shapes of the top level's names that `forms` name, values'
 ;; and descriptions', as this checker has their types, a step's named too
 ;; (`set-step-named!`): what no form the expander reads defines (a
-;; definition read from a `.fasl`, a stage's module).
+;; definition read from a `.fasl`, a stage's module). And of each global of the front end's
+;; own (`§…`), which no form's text names but an expansion may: a file's hidden global,
+;; `§shared:key`, which its macros open (`TODO.md` §370).
 (define k-global-shapes (->* (syns-a) (productof (1 members) (2 members)))
   (lambda (forms)
-    (let ((ns (k-syn-names-in forms nil)))
+    (let ((ns (k-syn-names-in forms (k-own-bound (get k-trail) nil))))
       (product (1 (k-shapes-of ns #f)) (2 (k-shapes-of ns #t))))))
+;; Of names `ns`, the front end's own (`§…`), each once, onto `out`.
+(define k-own-bound (->* (k-names k-names) k-names)
+  (lambda (ns out)
+    (cond ((null? ns) out)
+          ((and (let ((s (§symbol->string (car ns))))
+                  (and (> (string-length s) 0) (char=? (string-ref s 0) #\§)))
+                (not (k-has-name? out (car ns))))
+           (k-own-bound (cdr ns) (cons (car ns) out)))
+          (else (k-own-bound (cdr ns) out)))))
 (define k-shapes-of (->* (k-names bool) members)
   (lambda (ns d)
     (if (null? ns)
@@ -633,7 +644,7 @@
 (define k-kinded (->* (k-parts bool) members)
   (lambda (ps abs)
     (cond ((null? ps) nil)
-          ((k-own-name? (extract (car ps) 1))
+          ((k-programs-name? (extract (car ps) 1))
            (let ((n (extract (car ps) 1)) (x (extract (car ps) 2)))
              (cons (tuple n (the shapes nil)
                           (if abs (k-abs-kind n (k-dvar-kind x)) (k-desc-kind n x)))
@@ -700,12 +711,12 @@
         (let ((s (k-type-shape (extract (car ps) 2) depth))
               (rest (k-fields-shapes (cdr ps) depth)))
           (if (null? s) rest (cons (tuple (extract (car ps) 1) s (the syns-a nil)) rest))))))
-(define k-own-name? (->* (symbol) bool)
-  (lambda (n) (not (>= (string-search "%§" (substring (§symbol->string n) 0 1) 0) 0))))
+(define k-programs-name? (->* (symbol) bool)
+  (lambda (n) (not (>= (string-search "§" (substring (§symbol->string n) 0 1) 0) 0))))
 (define k-parts-shapes (->* (k-parts int) members)
   (lambda (ps depth)
     (cond ((null? ps) nil)
-          ((k-own-name? (extract (car ps) 1))
+          ((k-programs-name? (extract (car ps) 1))
            (cons (tuple (extract (car ps) 1) (k-type-shape (extract (car ps) 2) depth)
                         (the syns-a nil))
                  (k-parts-shapes (cdr ps) depth)))

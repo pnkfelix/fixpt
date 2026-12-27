@@ -829,7 +829,7 @@
     (cond ((null? named) nil)
           ((symbol=? n (extract (car named) 1)) (list (extract (car named) 2)))
           (else (sig-of n (cdr named))))))
-;; The names of `kernel`'s forms that start with `%`, found once.
+;; The names of `kernel`'s forms that are the front end's own (`§…`), found once.
 (define percent-named (->* (named) names)
   (lambda (kernel)
     (begin
@@ -842,7 +842,7 @@
   (lambda (ns)
     (cond ((null? ns) nil)
           ((let ((h (§symbol->string (extract (car ns) 1))))
-             (and (> (string-length h) 0) (>= (string-search "%§" (substring h 0 1) 0) 0)))
+             (and (> (string-length h) 0) (>= (string-search "§" (substring h 0 1) 0) 0)))
            (cons (extract (car ns) 1) (percent-of (cdr ns))))
           (else (percent-of (cdr ns))))))
 ;; Whether one of `xs` has an `unquote` or `unquote-splicing` in it.

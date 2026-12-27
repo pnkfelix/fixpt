@@ -5152,3 +5152,23 @@ quoted, alone or in a list, written between bars, on every machine
 (`run/literals-by-datum.fx`; before, a quoted list's `|#t|` was the boolean
 and `(define |#t| int 5) (+ |#t| 1)` refused). `datum` includes `unit`.
 CLAUDE_CHOICES.md 322.
+
+## 2026-12-27: a session's imported macro naming its file's value (§370)
+
+A macro a session's step imports from a module file, naming the file's
+value (`(define k 5) (define-syntax getk (syntax-rules ((_) k)))`), was
+refused where it was used on `fx-cells-rsinterp` and `fx-ast-eval`, "the
+names this module gives are not known before it is checked": the FX-26
+front end told the expander the shapes of the globals a step's text names,
+and the expansion opens the file's hidden global, `§shared:key`, which no
+text names. Now the shapes of the front end's own globals too, as the Rust
+expander asks the checker for any name's. And seven `%` filters §366 left
+in the FX-26 front end (a name's first character tested against `%§`)
+test `§` alone. `stage/session-macros.fx`. CLAUDE_CHOICES.md 323.
+
+Found by it, the heap's count of words allocated lost, at each minor
+collection, what went straight to the old space since the last collection
+(a large object's): the kept run of `mapping_lookup`'s allocation test,
+given a minor collection by the front end's few more words, said 0.9 M
+words where 1.1 were. Counted now (`collect_minor`);
+`a_minor_collection_keeps_the_old_spaces_allocation_counted`.

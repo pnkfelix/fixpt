@@ -136,7 +136,7 @@
               (let ((shown (§symbol->string n)))
                 (if (or (symbol=? n (get k-print-self)) (k-std-binding? n t)
                         (and (> (string-length shown) 0)
-                             (>= (string-search "%§" (substring shown 0 1) 0) 0)))
+                             (>= (string-search "§" (substring shown 0 1) 0) 0)))
                     #u
                     (k-selects-descs shown ds tbl))))
             (else y #u))))))

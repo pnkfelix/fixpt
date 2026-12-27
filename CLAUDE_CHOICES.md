@@ -2615,3 +2615,24 @@ Decided without asking:
     flag: FX-87's and the Scheme machine's unit is that symbol, written
     bare still). The eager reader's source, which a test reads as Scheme,
     gets unit as `(assert #t)`, not `#u`.
+
+323. **A session step's expander is told the shapes of every global of the
+    front end's own** (`TODO.md` §370, the user's "Look at that",
+    2026-12-27). The FX-26 front end gave the expander the shapes of the
+    globals a step's forms name (`k-global-shapes`), where the Rust one
+    asks the checker lazily for any name's; a macro imported from a file
+    opens the file's hidden global, `§shared:key`, which only its
+    expansion names. Rather than guess which names an expansion may write,
+    the rule is exact by the namespace: a program's text names its own
+    globals, and only an expansion names the front end's (`§…`), so the
+    shapes given are those of the forms' names and of each `§` global on
+    the checker's trail. Its cost is a walk of the trail per step. Found on
+    the way, seven `%§` first-character tests §366 left in the FX-26 front
+    end, now `§` alone, as the Rust side's; and `check-program.fx`'s
+    `k-own-name?`, which meant a program's name, renamed `k-programs-name?`
+    (the print parts' `k-own-name?` means the opposite). And the heap's
+    minor collection now counts as allocated the old space's words bumped
+    since the last collection, which it dropped (a summary's words fell
+    when a minor collection came, failing `mapping_lookup`'s test once the
+    front end allocated a little more): fixed at the count, not by
+    loosening the test.

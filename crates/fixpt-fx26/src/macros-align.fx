@@ -344,7 +344,7 @@
                          s))))
         (macro (operands-as fail 1 ps at (extract (car (macro-of (syn-symbol hd) (get defined))) 1)
                             (nth parts 1)))
-        ((and (not (string=? head "")) (not (>= (string-search "%§" (substring head 0 1) 0) 0))
+        ((and (not (string=? head "")) (not (>= (string-search "§" (substring head 0 1) 0) 0))
               (not (null? (sig-of (§string->symbol head) kernel))))
          (operands fail ps at (car (sig-of (§string->symbol head) kernel)) (nth parts 1)))
         ;; A form the kernel has not, but `scope-forms`, that binds

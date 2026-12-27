@@ -340,7 +340,7 @@
     (if (null? vs)
         out
         (let* ((x (extract (car vs) 1))
-               (own (and (not (>= (string-search "%§" (substring (§symbol->string x) 0 1) 0) 0))
+               (own (and (not (>= (string-search "§" (substring (§symbol->string x) 0 1) 0) 0))
                          (k-bound-since? x mark)))
                (bt (if own (k-lookup-raw x) -1))
                (more (if (< bt 0)

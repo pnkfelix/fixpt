@@ -12527,17 +12527,16 @@ Not done: the finer split kayak raised, the argument and closure registers
 in the core. It would split the `registers` clause, a change to the
 convention's text; a later decision of its own.
 
-## 370. A session's imported macro naming its module's value, refused on the FX-26 front end (found 2026-12-26, beside §366)
+## 372. A session's refused `define-syntax` step: "not defined" on one machine, "refused" on the others (found 2026-12-27, beside §370)
 
-A staged session that defines `kit` as `(load-module "loads/plain.fx")`,
-a file defining `k` and `(define-syntax getk (syntax-rules ((_) k)))`,
-then imports `getk` (`(import-with-syntax kit (only getk))`): `(getk)`
-gives 5 on `rs-scheme-vm`, and on `fx-cells-rsinterp` and `fx-ast-eval`
-is refused, "the names this module gives are not known before it is
-checked: give it a type where it is bound, `(the (moduleof …) e)` or a
-parameter's". The same at 98c6cde3, before §366's wrapping change. The
-machines disagree; a program (not a session) of the same forms, `fixpt
-check`ed, both checkers agree on.
+A session step `(define-syntax get2 (syntax-rules ((_) (with kit k))))`,
+`kit` a session's global (a template's `with` of a top level's module,
+which neither expander takes yet): on `rs-scheme-vm` the step checks as a
+definition and its commit fails, "not defined: `get2` is refused: …"; on
+`fx-cells-rsinterp` and `fx-ast-eval` the check refuses it, "refused:
+`get2` is refused: …". The same reason; the machines disagree on where it
+is found. Which is right: a syntax step's signature is checked before it
+is a definition, so the check's refusal (the FX-26 front end's), likely.
 
 ## 368. A type name read late, at each use (kayak's request, `docs/requests/fixpt-toplevel-type-late.md` in kayak, branch `work/c929`, `be76769ac1`, a draft; the user's idea, passed on 2026-12-24)
 

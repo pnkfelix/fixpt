@@ -827,7 +827,7 @@
         out
         (k-shown-onto (cdr ns) hidden
                       (if (or (k-has-name? hidden (car ns))
-                              (>= (string-search "%§" (substring (§symbol->string (car ns)) 0 1) 0)
+                              (>= (string-search "§" (substring (§symbol->string (car ns)) 0 1) 0)
                                   0))
                           out
                           (cons (car ns) out))))))

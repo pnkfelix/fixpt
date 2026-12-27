@@ -234,8 +234,12 @@ impl Heap {
         // The uninterned symbols no ref holds now, as roots no longer.
         self.release_unheld();
         let young = self.nursery_top - NURSERY_BASE;
-        self.words_allocated += young as u64;
         let (lo, old_top) = (self.active, self.top);
+        // What was allocated since the last collection: the nursery's, and
+        // what went straight to the old space (`bump_old`, a large object),
+        // which `allocated` counts above `top_after_gc` until it is moved
+        // up to the top below. Before, a minor collection lost the latter.
+        self.words_allocated += young as u64 + old_top.saturating_sub(self.top_after_gc) as u64;
         let regions: Vec<(usize, usize, usize)> = self.regions.ranges_scanned().collect();
         // The first object promoted starts the card of the old top's last
         // word only if none starts there already.

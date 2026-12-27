@@ -670,7 +670,7 @@
     (tagcase (k-get (k-resolve mt))
       (ty-module (abs ds vs)
         (let ((shown (if (or (symbol=? m '||)
-                             (>= (string-search "%§" (substring (§symbol->string m) 0 1) 0) 0))
+                             (>= (string-search "§" (substring (§symbol->string m) 0 1) 0) 0))
                          "this module"
                          (string-append "`" (§symbol->string m) "`"))))
           (if (= (extract rec 1) 1)
