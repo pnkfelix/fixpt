@@ -2636,3 +2636,13 @@ Decided without asking:
     when a minor collection came, failing `mapping_lookup`'s test once the
     front end allocated a little more): fixed at the count, not by
     loosening the test.
+
+324. **A session's syntax step is tried when it is checked, on both front
+    ends** (`TODO.md` §372, the user's "Okay keep fixing that stuff",
+    2026-12-27). The FX-26 front end's session tried a `define-syntax` or
+    `import-with-syntax` step's form when checking it, so that a macro
+    refused is refused there; the Rust one only read it at commit. The
+    check is where a step is refused (an expression's, a definition's),
+    so the Rust one follows: the form read and what it leaves checked
+    under `scratch`, and the macros put back (`macros_kept`), which
+    `scratch` does not restore.

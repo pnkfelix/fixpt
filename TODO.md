@@ -12527,17 +12527,6 @@ Not done: the finer split kayak raised, the argument and closure registers
 in the core. It would split the `registers` clause, a change to the
 convention's text; a later decision of its own.
 
-## 372. A session's refused `define-syntax` step: "not defined" on one machine, "refused" on the others (found 2026-12-27, beside §370)
-
-A session step `(define-syntax get2 (syntax-rules ((_) (with kit k))))`,
-`kit` a session's global (a template's `with` of a top level's module,
-which neither expander takes yet): on `rs-scheme-vm` the step checks as a
-definition and its commit fails, "not defined: `get2` is refused: …"; on
-`fx-cells-rsinterp` and `fx-ast-eval` the check refuses it, "refused:
-`get2` is refused: …". The same reason; the machines disagree on where it
-is found. Which is right: a syntax step's signature is checked before it
-is a definition, so the check's refusal (the FX-26 front end's), likely.
-
 ## 368. A type name read late, at each use (kayak's request, `docs/requests/fixpt-toplevel-type-late.md` in kayak, branch `work/c929`, `be76769ac1`, a draft; the user's idea, passed on 2026-12-24)
 
 The first ask, the two checkers disagreeing on `#%toplevel` in a type

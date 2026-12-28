@@ -223,10 +223,12 @@ fn a_session_of_many_steps_places_a_loads_refusal() {
 /// imported from a module a step loaded, only those named; one naming its
 /// file's value, which the FX-26 front end refused before (`TODO.md` §370):
 /// the expander had the shapes of the globals a step's text names, not of
-/// the file's hidden global its expansion opens.
+/// the file's hidden global its expansion opens. A malformed syntax step
+/// refused when checked, on every machine (`TODO.md` §372): before, the
+/// Rust front end's session read it only when it was committed.
 #[test]
 fn a_sessions_steps_define_syntax() {
-    let want = "defined twice\n42\ndefined four\n6\ndefined twice\n20\ndefined kit\ndefined kit\n15\nrefused: unbound variable `unless-zero`\ndefined kv\ndefined kv\n5\n";
+    let want = "defined twice\n42\ndefined four\n6\ndefined twice\n20\ndefined kit\ndefined kit\n15\nrefused: unbound variable `unless-zero`\ndefined kv\ndefined kv\n5\nrefused: `(define-syntax name [signature] (syntax-rules [#:trailmarks (name …)] ((_ . pattern) template) …))`\nrefused: unbound variable `bad`\n";
     let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "session-macros.fx")))).collect();
     for (m, t) in runs {
         let (status, out, err) = t.join().expect("ran");

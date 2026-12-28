@@ -5172,3 +5172,12 @@ collection, what went straight to the old space since the last collection
 given a minor collection by the front end's few more words, said 0.9 M
 words where 1.1 were. Counted now (`collect_minor`);
 `a_minor_collection_keeps_the_old_spaces_allocation_counted`.
+
+## 2026-12-27: a session's syntax step refused when checked, on every machine (§372)
+
+A session's step defining syntax that its macro's checks refuse was
+refused when committed on `rs-scheme-vm` ("not defined: …") and when
+checked on the machines of the FX-26 front end ("refused: …"). The Rust
+front end's session tries the form when it is checked now, as the FX-26
+one does, its checker and macros left as they were (`syntax_pending`).
+`stage/session-macros.fx`. CLAUDE_CHOICES.md 324.

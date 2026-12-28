@@ -2,7 +2,8 @@
 ;; 2026-11-26)"): a `define-syntax` step, committed, seen by the steps
 ;; after it; redefined, the steps after see the new one. And a file's
 ;; macros, imported from a module a step loaded (`import-with-syntax`), one
-;; naming its file's value (`TODO.md` §370).
+;; naming its file's value (`TODO.md` §370). A malformed one refused when
+;; it is checked, on every machine (§372), and so defining nothing.
 (define api (module (define one int 1)))
 (define-type api-type (moduleof (val one int)))
 (define s (sessionof api-type @heap) (make-session api))
@@ -37,4 +38,6 @@
       (line (form '(define kv (load-module "loads/valued.fx"))))
       (line (form '(import-with-syntax kv (only getk))))
       (line (form '(getk)))
+      (line (form '(define-syntax bad 5)))
+      (line (form '(bad)))
       0)))

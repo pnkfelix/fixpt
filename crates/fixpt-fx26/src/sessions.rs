@@ -474,9 +474,31 @@ fn datum(rt: &mut Runtime, code: &Code) -> Value {
 /// A step that defines syntax, `text`, defining `name`, pending: its form
 /// read as its commit reads it, so that the syntax is the session's only
 /// once committed; a step that defines nothing else, its commit running
-/// nothing (`committed`).
+/// nothing (`committed`). Tried first, the checker and its macros left as
+/// they were, so that a macro refused is refused here, as the FX-26 front
+/// end's session refuses it (`sessions26.rs`'s `syntax_pending`), not when
+/// it is committed (`TODO.md` §372).
 fn syntax_pending(rt: &mut Runtime, base: usize, against: &Parts, name: &str, text: &str, mode: Mode) -> Result<Value, String> {
-    let generation = seeded(rt, base, against, mode, |_, state| state.generation)?;
+    let tried = seeded(rt, base, against, mode, |_, state| {
+        use crate::heap_syn::{numbered, SESSION_TEXTS, SOURCES};
+        let file = numbered(SESSION_TEXTS, state.texts.len() + 1, SOURCES).map_err(|why| (why, 0, 0))?;
+        state.texts.insert(file.0, text.to_string());
+        let kept = state.checker.macros_kept();
+        let r = state.checker.scratch(|c| {
+            let forms = c.read_own_in(file, text)?;
+            forms.first().map_or(Ok(()), |f| c.top_defining(f).map(|_| ()))
+        });
+        state.checker.macros_put_back(kept);
+        r.map_err(|e| (e.message.to_string(), e.span.start, e.span.end))?;
+        Ok(state.generation)
+    })?;
+    let generation = match tried {
+        Ok(g) => g,
+        Err((why, start, end)) => {
+            let len = text.chars().count() as u32;
+            return Ok(fixpt_runtime::prim::stage_failed(rt, "refused", &why, start.min(len) as i64, end.min(len) as i64));
+        }
+    };
     let d = pending(rt, base, generation, name, "syntax", text, None);
     let d = sum(rt, "definition", d);
     Ok(sum(rt, "ok", d))
