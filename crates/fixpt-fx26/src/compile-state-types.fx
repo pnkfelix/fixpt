@@ -38,6 +38,7 @@
                        (listof string @k)))
             (val c-last-word (ref (listof tword @k) @k))
             (val c-prev-word (ref (listof tword @k) @k))
+            (val c-twinless (ref (listof tword @k) @k))
             (val c-module-values
                  (subr (maxeff (alloc @k) (read @globals) spin) (mod-items) c-mvals))
             (val c-module-slots

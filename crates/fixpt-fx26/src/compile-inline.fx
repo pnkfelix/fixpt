@@ -32,6 +32,10 @@
 (define c-arity-merge (->* (int int) int)
   (lambda (a b) (cond ((or (= a -2) (= b -2)) -2) ((= a -1) b) ((= b -1) a) ((= a b) a) (else -2))))
 
+;; Whether `ws` has word `w`.
+(define c-twinless? (->* (tword (listof tword @k)) bool)
+  (lambda (w ws) (and (not (null? ws)) (or (eq? (car ws) w) (c-twinless? w (cdr ws))))))
+
 ;; Whether `ns` has `n`.
 (define c-names-have? (->* (names symbol) bool)
   (lambda (ns n) (and (not (null? ns)) (or (symbol=? (car ns) n) (c-names-have? (cdr ns) n)))))
@@ -336,7 +340,8 @@
 ;; A definition of `n` as a lambda just compiled: inlined where it is
 ;; called, if small enough and not calling itself; else, with a parameter it
 ;; only calls, specialized where it is called with a lambda there. Neither
-;; if it calls `stay-cellular`.
+;; if it calls `stay-cellular`, nor if the register compiler made no register
+;; code of it (`c-twinless`), either of which would make its callers so.
 (define c-record-inline
   (->* (symbol c-params exp) unit)
   (lambda (n ps unresolved)
@@ -344,6 +349,7 @@
       (cond ((null? (get c-last-word)) #u)
             ;; Not one that stays cellular, which would make its callers so.
             ((c-mentions? body 'stay-cellular) #u)
+            ((c-twinless? (car (get c-last-word)) (get c-twinless)) #u)
             ((and (>= (c-inline-room body c-inline-limit) 0) (not (c-mentions? body n)))
              (c-note-inline! (c-inline-of n ps body)))
             ((>= (c-inline-room body c-special-limit) 0)
@@ -360,6 +366,7 @@
 (define c-note-unroll! (->* (symbol c-params exp) unit)
   (lambda (n ps body)
     (if (and (not (null? (get c-last-word)))
+             (not (c-twinless? (car (get c-last-word)) (get c-twinless)))
              (and (c-mentions? body n)
                   (and (>= (c-inline-room body c-inline-limit) 0)
                        (not (c-mentions? body 'stay-cellular)))))

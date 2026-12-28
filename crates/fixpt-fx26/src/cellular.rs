@@ -3473,8 +3473,13 @@ impl<'a> Compiler<'a> {
                         self.defining = None;
                         // Small enough, and not calling itself: inlined
                         // where it is called. Not one that stays cellular
-                        // (`stay-cellular`), which would make its callers so.
-                        let stays = |c: &Self, body| c.c.interner.get("stay-cellular").is_some_and(|s| c.mentions(body, s));
+                        // (`stay-cellular`), which would make its callers so;
+                        // nor, for the same reason, one the register
+                        // compiler made no register code of (`TODO.md` §369).
+                        let stays = |c: &Self, body| {
+                            c.c.interner.get("stay-cellular").is_some_and(|s| c.mentions(body, s))
+                                || (c.registers && c.last_word.is_bloblet() && !c.heap.is_register_word(c.heap.bloblet_slot(c.last_word, WORD_TWIN)))
+                        };
                         if let Some((params, body, None)) = self.lambda_of(*exp)
                             && self.inline_room(body, INLINE_LIMIT) >= 0
                             && !self.mentions(body, *name)

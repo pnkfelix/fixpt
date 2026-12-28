@@ -117,6 +117,10 @@
 (define c-last-word (ref (listof tword @k) @k) (new nil))
 
 (define c-prev-word (ref (listof tword @k) @k) (new nil))
+;; The words of the form compiled last that the register compiler made no
+;; register code of (`c-twin!`): not inlined, which would make their callers
+;; so (`c-record-inline`, `TODO.md` §369).
+(define c-twinless (ref (listof tword @k) @k) (new nil))
 
 ;;; ---------------------------------------------------------- modules
 ;;; A module's items are made in slots in order, as a `letrec*`'s
