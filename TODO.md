@@ -12564,3 +12564,14 @@ missing. The callee's own line is in both. Seen with:
 Not run against the build before §367's second phase, which touched no
 compiler or note; no test program had the shape before
 (`bloblet/frozen-region.fx` was written around it).
+
+## 373. Formica: a contract language for FX27, ported from AnTT (the user's, 2026-12-29)
+
+`docs/research/formica.md`: a small cubical type theory in S-expressions,
+its kernel written twice, in Rust and in FX-26, and held to AnTT's fixtures.
+Only the note is written; its questions (§13) are the user's. In order:
+1. The numbered rules, all stages, `docs/formica-rules.md`.
+2. The importer of AnTT's core fixtures, sorted by the stage each needs.
+3. The kernel, in both: K1 (paths), K2a (plain data), K2b (path
+   constructors, indices), K3 (the universe's compositions, univalence).
+4. Contracts (the note's §10), from K2a on: the two-list queue first.

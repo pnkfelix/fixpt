@@ -2646,3 +2646,16 @@ Decided without asking:
     so the Rust one follows: the form read and what it leaves checked
     under `scratch`, and the macros put back (`macros_kept`), which
     `scratch` does not restore.
+
+326. **Formica's note settles what the user was not asked** (`TODO.md` §373,
+    `docs/research/formica.md`, 2026-12-29). The user decided the port, its
+    S-expressions, the bootstrap from FX-26, the Rust twin, the cubical
+    theory in three stages, and the name. Chosen without asking, and open
+    to change while nothing is built: the second stage in two parts, since
+    the queue needs only the first; a third verdict, *unsupported*, so that
+    a stage not built is never taken for a pass or a refusal; each twin
+    written from numbered rules and not from the other, so that agreeing
+    means something; AnTT's names for refusals, so that its fixtures'
+    reasons can be compared; a solver's yes reported as trusted, not
+    proved; proposition symbols and sealing left for later. (325 is named
+    in `ea03b377`'s message but is not in this file there; left free.)
