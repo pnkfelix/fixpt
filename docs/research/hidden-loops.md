@@ -227,8 +227,10 @@ fault, so says little of others.
   `docs/requests/bench/should-work/17-module-from-field/module-from-ref.fx`.
   Each keeps at `@heap` something with a procedure that reads `@heap`. To
   mend: say `spin`, or keep the cell in a region of its own.
-- Not counted: programs within Rust's tests, and §3's fourth rule, built
-  after the count.
+- The count was of the rules as first written in Rust, without §3's fourth.
+  Once built, all of them, in both checkers: the full test suite passes with
+  those two programs changed, and of the 981, 761 check and only Heist's one
+  is newly refused.
 
 An earlier count, "none of 3471", was right about the rules it counted (§5's)
 and wrong to speak of 3471 programs: it is of the 2280.

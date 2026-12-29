@@ -12605,3 +12605,13 @@ type inside `t` says `mt` in the Rust checker and spells it out in FX-26's;
 of a product in its place, both say `mt`. Only what is shown: both refuse, at
 the same place. Older than the rules that found it (DONE.md, "a type behind a
 name hides no loop").
+
+## 377. Two older faults met while checking Kayak's and Heist's programs (2026-12-29)
+
+Neither is of the rules being checked: a build from before them does the same.
+
+- Kayak's `tests/kc/step15/procedural-unread.fx`: a procedural macro that
+  gives `#u` is refused by the Rust front end ("`#u` is no datum") and
+  accepted by FX-26's.
+- Heist's `docs/survey-fx26-features/ratfink/e2.fx`: the prototype expander
+  panics ("a list a name heads", `macros.rs`) where it should give an error.
