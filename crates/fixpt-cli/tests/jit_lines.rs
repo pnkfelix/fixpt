@@ -165,7 +165,9 @@ fn gdb_shows_the_frames_values() {
     let _ = std::fs::remove_dir_all(&dir);
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(first, "ready\n");
-    assert!(text.contains("in spin () at ") && text.contains("values.fx:4"), "no line for `spin`:\n{text}");
+    // (gdb says no address, `0x… in`, of a frame stopped at the first
+    // instruction of a line.)
+    assert!(text.contains(" spin () at ") && text.contains("values.fx:4"), "no line for `spin`:\n{text}");
     assert!(text.contains("in keep () at ") && text.contains("values.fx:9"), "no line for `keep`:\n{text}");
     // `keep` 1's frame keeps 2, the head of its list; `spin`, a leaf, none.
     assert!(text.contains("slot 2: 2") && text.contains("its code: #<bloblet"), "no values for `keep`:\n{text}");
