@@ -1,12 +1,12 @@
 # Models, invariants and ghost state: what FX27 could take from Rattle
 
-Status: research and proposals, 2026-12-29; nothing here is built. The
-user's question: Rattle has "features … oriented around writing specs and
-proving implementations meet those specs", abstraction functions, ghost
-variables for representation invariants, history variables, "maybe prophecy
-variables"; "what are analogues we could adopt in a hypothetical FX27".
-Rattle was read at `3237c1496`, its documents and examples, without building
-it. The FX-26 programs below were run on this branch, with z3 5.5.
+Status: research and proposals, 2026-12-29; of §9, step 1 is built, outside a
+`module`. The user's question: Rattle has "features … oriented around writing
+specs and proving implementations meet those specs", abstraction functions,
+ghost variables for representation invariants, history variables, "maybe
+prophecy variables"; "what are analogues we could adopt in a hypothetical
+FX27". Rattle was read at `3237c1496`, its documents and examples, without
+building it. The FX-26 programs below were run on this branch, with z3 5.5.
 Building this is `TODO.md` §362, put off on 2026-12-17 until Kayak and fixpt
 were one; the user took that wait away on 2026-12-29.
 
@@ -95,10 +95,12 @@ higher inductive types, and what is proved of one then holds of the other.
 In Formica that is K3 and path constructors, so late. It is about the models:
 running code is never transported.
 
-**Today** the client's half works and the module's own does not. With
-`count` an unseal and `inc` promising `(= (count r) (+ (count c) 1))`,
-`twice` verifies from `inc`'s contract. But `inc` itself, and a wrong `inc`
-that adds 2, get the same report: "not proved … when v2 = 2, (slot 0) = 4".
+**Today**, at top level, both halves work, the second since this note was
+begun (`DONE.md`, 2026-12-29). With `count` an unseal and `inc` promising
+`(= (count r) (+ (count c) 1))`, a client's `twice` verifies from `inc`'s
+contract, `inc` verifies too, and one that adds 2 is "false: with c = (up 0),
+the result is 2". Inside a `module` a contract cannot call `count` at all:
+that needs the members above.
 
 ## 3. Representation invariants
 
@@ -287,7 +289,7 @@ report that they proved hard to use in practice.
 
 | | Step | Needs |
 | --- | --- | --- |
-| 1 | The prover sees through a seal; the three small faults in §362 | nothing |
+| 1 | The prover sees through a seal (built, outside a `module`) | nothing |
 | 2 | `#:invariant`, on frozen data | 1 |
 | 3 | `define-logic`, and `logic` members of a module's type | Formica K2a, §375 |
 | 4 | `old`, with frames from effects | §375 |

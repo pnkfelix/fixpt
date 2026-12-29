@@ -6,7 +6,7 @@
 //! What a body or a call owes them, the cells' verifier proves
 //! (`crate::typed_cells`).
 
-use crate::ast::{Named, Prop, Rel, Spec, Term, Ty, TyId};
+use crate::ast::{Atom, Effect, Named, Prop, Region, Rel, Spec, Term, Ty, TyId};
 use crate::check::Checker;
 use crate::error::{FxError, R};
 use crate::logic::{Expr, Formula};
@@ -148,9 +148,16 @@ impl Checker {
         self.env.rpos(f).is_some_and(|i| self.global_slots.contains(&i)).then_some(f)
     }
 
+    /// Whether what a procedure of effect `e` gives is a function of its
+    /// arguments alone, and it ends: `pure`, or reading only the globals of
+    /// generative types' conversions, each the identity.
+    pub(crate) fn logic_effect(&self, e: &Effect) -> bool {
+        e.0.iter().all(|a| matches!(a, Atom::Read(Region::Global(n)) if self.is_conversion(*n)))
+    }
+
     /// `(f a …)`, a logic function's value at its arguments
     /// (`docs/research/specs-and-counterexamples.md`, §5): `f` a global
-    /// procedure, `pure` (so ending, and of nothing but its arguments), of
+    /// procedure, `pure` (`logic_effect`: so ending, and of nothing but its arguments), of
     /// a `bool` result (`bool`) or an `int`'s or `nat`'s; each argument an
     /// integer, where `f` takes one, or else a parameter or the result,
     /// named. (Whether that is of the type `f` takes is not asked here, as
@@ -164,7 +171,7 @@ impl Checker {
         let Ty::Subr { effect, params, result, .. } = self.arena.get(self.arena.resolve(t)).clone() else {
             return Err(FxError::at(s.span(), format!("`{fname}` is called in a specification, and is no procedure")));
         };
-        if !effect.is_pure() {
+        if !self.logic_effect(&effect) {
             return Err(FxError::at(s.span(), format!("`{fname}` is called in a specification, so must be `pure`")));
         }
         if bool && !self.is_bool(result) {

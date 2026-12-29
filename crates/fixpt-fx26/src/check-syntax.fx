@@ -432,6 +432,13 @@
       (begin
         (if (>= found 0) (set k-ahead-names (k-ahead-drop (get k-ahead-names) name)) #u)
         found))))
+;; Whether `cs` have a `n`, at any type.
+(define k-has-named? (->* (symbol k-named) bool)
+  (lambda (n cs)
+    (and (not (null? cs)) (or (symbol=? (car (car cs)) n) (k-has-named? n (cdr cs))))))
+;; Whether global `n` is, now, a generative type's conversion, the identity.
+(define k-conversion-name? (->* (symbol) bool)
+  (lambda (n) (k-has-named? n (get k-conversions))))
 ;; How many times `n` is among `ns`.
 (define k-name-count (->* (k-names symbol) int)
   (lambda (ns n)

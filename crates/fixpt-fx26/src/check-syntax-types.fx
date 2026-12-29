@@ -214,4 +214,6 @@
             (val k-ahead-take
                  (subr (maxeff (alloc @t) (read @globals) spin (read @t) (write @t))
                        (symbol)
-                       int))))
+                       int))
+            (val k-conversion-name?
+                 (subr (maxeff (read @globals) (read @t) spin) (symbol) bool))))

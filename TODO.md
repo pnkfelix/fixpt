@@ -12389,15 +12389,14 @@ reference platform"). What Rattle has of each step, what FX27 could take,
 and an order: `docs/research/verified-specs.md`, with two questions for the
 user (§10 there), to be settled before steps (2) to (5) are built.
 
-What the request found that is smaller, a fault each, not the challenge,
-and may be taken apart from it, when the user says:
+Step (1) is built outside a `module` (`DONE.md`, 2026-12-29): `inc` is
+proved and a wrong one shown false, with its input. Left of it:
 
-- `(lambda (c) (down c))` refused as a logic function's body for reading
-  the global `down`, where `(let ((down down)) …)` is taken: a
-  conversion's global read as an effect a contract cannot have.
-- In a `module`, `(ensures r (= (value r) …))` gives "`r` is not an
-  `int`": a member's result of the module's abstract type in a
-  proposition.
+- **In a `module`**, `(ensures r (= (value r) …))` gives "`r` is not an
+  `int`": a specification calls globals only. Not small, as it looked: such a
+  type leaves the module, so a module's type must say which of its members a
+  specification names, which is `verified-specs.md`'s step 3 (`logic`
+  members), to be settled with it.
 
 ## 363. A nursery of 4096 words: a forwarding pointer outside a collection on rs-scheme-vm (found 2026-12-17, by an agent updating tests)
 
@@ -12616,4 +12615,14 @@ that check today, or changes what a module's type says:
    comparison.
 
 First step either way: count what each refuses, over this repository's
-programs and the clients', read only.
+programs and the clients', read only. **This repository's counted
+(2026-12-29): none.** Of the 818 `.fx` files that define a generative type or
+a datatype or load a module, checked with a counter where a module's abstract
+type gets its representation (`Checker::abstract_item`), 151 distinct
+abstract types were met, and none holds a procedure at all, so (1) refuses
+nothing, nor (2), which asks only of types that (1) would. The counter does
+note both of A5's programs. Nor does it say that (1) is cheap in use: at top
+level some 15 types here do hold procedures (streams, an evaluator's values),
+and one that reads the store, moved into a module, would have to say `spin`.
+Not counted: programs within Rust tests, and the clients', which this
+machine does not have.

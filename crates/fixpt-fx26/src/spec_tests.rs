@@ -60,6 +60,26 @@ enum Draw {
     Exactly(i64),
     Bool,
     List(Box<Draw>, String),
+    /// A generative type's, by its conversion from its representation's.
+    /// (At top level nothing hides the conversion, so any such value is one
+    /// a program can make.)
+    Sealed(String, Box<Draw>),
+}
+
+/// How many generative types deep a value is drawn: one that stands for
+/// lists of itself is not.
+const SEALS: usize = 8;
+
+impl Draw {
+    /// What is sealed, and the conversions that seal it, the outer first.
+    fn unsealed(&self) -> (Vec<&str>, &Draw) {
+        let (mut seals, mut d) = (Vec::new(), self);
+        while let Draw::Sealed(n, inner) = d {
+            seals.push(n.as_str());
+            d = inner;
+        }
+        (seals, d)
+    }
 }
 
 /// The edge values an integer is drawn from first.
@@ -302,6 +322,10 @@ fn testable(session: &Fx26Session, t: TyId) -> Option<(Vec<Draw>, Option<Spec>)>
 }
 
 fn draw_of(session: &Fx26Session, t: TyId) -> Option<Draw> {
+    draw_within(session, t, SEALS)
+}
+
+fn draw_within(session: &Fx26Session, t: TyId, seals: usize) -> Option<Draw> {
     let c = &session.checker;
     let t = c.arena.resolve(t);
     match c.arena.get(t).clone() {
@@ -309,7 +333,11 @@ fn draw_of(session: &Fx26Session, t: TyId) -> Option<Draw> {
         _ if t == c.bool_ => Some(Draw::Bool),
         Ty::Nat(crate::ast::Size::Finite) => Some(Draw::Nat),
         Ty::Nat(n) => n.as_lit().map(Draw::Exactly),
-        Ty::Pair(e, tail, _, true) if c.arena.resolve(tail) == t => Some(Draw::List(Box::new(draw_of(session, e)?), c.show_ty(t))),
+        Ty::Pair(e, tail, _, true) if c.arena.resolve(tail) == t => Some(Draw::List(Box::new(draw_within(session, e, seals)?), c.show_ty(t))),
+        Ty::Named { which, args } if args.is_empty() && seals > 0 => {
+            let (n, rep) = c.seal_of(which)?;
+            Some(Draw::Sealed(c.name(n).to_string(), Box::new(draw_within(session, rep, seals - 1)?)))
+        }
         _ => None,
     }
 }
@@ -332,6 +360,7 @@ fn value(d: &Draw, k: usize, j: usize, seq: &mut Seq) -> String {
         Draw::Int => int(seq).to_string(),
         Draw::Nat => int(seq).abs().to_string(),
         Draw::Exactly(k) => k.to_string(),
+        Draw::Sealed(n, d) => format!("({n} {})", value(d, k, j, seq)),
         Draw::Bool => if (k + j) % 2 == 0 { "#t" } else { "#f" }.to_string(),
         Draw::List(e, t) => {
             let n = if k < 5 { k } else { seq.next(6) as usize };
@@ -505,12 +534,14 @@ pub fn replay(session: &mut Fx26Session, defined: &[(String, Vec<String>)], name
     let given_for = |j: usize, d: &Draw| {
         let (_, v) = given.iter().find(|(i, _)| *i == j)?;
         let list = v == "nil" || v.starts_with("(list");
-        match d {
+        let (seals, d) = d.unsealed();
+        let v = match d {
             Draw::List(_, t) if list => Some(format!("(the {t} {v})")),
             Draw::List(..) => None,
             _ if list => None,
             _ => Some(v.clone()),
-        }
+        };
+        v.map(|v| seals.iter().rev().fold(v, |v, n| format!("({n} {v})")))
     };
     let args: Vec<String> = draws.iter().enumerate().map(|(j, d)| given_for(j, d).unwrap_or_else(|| value(d, 0, j, &mut seq))).collect();
     // Not an input of its own `requires`: passed over.

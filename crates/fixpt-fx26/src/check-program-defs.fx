@@ -519,15 +519,11 @@
     (cond ((null? ns) nil)
           ((k-defined? (car ns))
            (the k-olds (cons (cons (car ns)
-                                   (if (k-has-named? (car ns) (get k-conversions))
+                                   (if (k-conversion-name? (car ns))
                                        -1
                                        (k-lookup-raw (car ns))))
                              (k-old-types (cdr ns)))))
           (else (k-old-types (cdr ns))))))
-;; Whether `cs` have a `n`, at any type.
-(define k-has-named? (->* (symbol k-named) bool)
-  (lambda (n cs)
-    (and (not (null? cs)) (or (symbol=? (car (car cs)) n) (k-has-named? n (cdr cs))))))
 ;; `cs` without `n`'s.
 (define k-named-without (->* (symbol k-named) k-named)
   (lambda (n cs)

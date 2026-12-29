@@ -71,7 +71,7 @@ pub struct Theory {
 
 impl Theory {
     /// The logic functions of a program the checker `c` checked to `tops`.
-    pub fn of(c: &Checker, tops: &[Top]) -> Theory {
+    pub fn of(c: &mut Checker, tops: &[Top]) -> Theory {
         let mut th = Theory::default();
         // One defined again is no one function, and is left undefined, as
         // the verifier names its calls (`Verifier::called`).
@@ -109,10 +109,28 @@ impl Theory {
     }
 
     /// The definition of `name`, of type `ty`, bound to `exp`, if it is a
-    /// logic function whose body is translated; it noted defined.
-    fn define(&mut self, c: &Checker, name: Sym, ty: TyId, exp: ExpId) -> Option<String> {
+    /// logic function whose body is translated, the procedures its body's
+    /// `letrec`s bind before it; it noted defined.
+    fn define(&mut self, c: &mut Checker, name: Sym, ty: TyId, exp: ExpId) -> Option<String> {
+        let (defined, mut out) = (self.defined.len(), Vec::new());
+        let fname: Rc<str> = c.name(name).into();
+        match self.define_as(c, name, fname, ty, exp, &mut Vec::new(), &mut out) {
+            Some(()) => Some(out.join("\n")),
+            None => {
+                self.defined.truncate(defined);
+                None
+            }
+        }
+    }
+
+    /// `define`, the solver's name for it `fname`: `locals`, the procedures
+    /// its `letrec`s bound, each with the solver's name for it. A `letrec`
+    /// around the `lambda` closes over nothing but what is defined at top
+    /// level, so each is a function of its own.
+    #[allow(clippy::too_many_arguments)]
+    fn define_as(&mut self, c: &mut Checker, name: Sym, fname: Rc<str>, ty: TyId, exp: ExpId, locals: &mut Vec<(Sym, Rc<str>)>, out: &mut Vec<String>) -> Option<()> {
         let Ty::Subr { effect, params, result, .. } = c.arena.get(c.arena.resolve(ty)).clone() else { return None };
-        if !effect.is_pure() {
+        if !c.logic_effect(&effect) {
             return None;
         }
         let sorts = params.iter().map(|p| sort_of(c, *p)).collect::<Option<Vec<_>>>()?;
@@ -120,31 +138,55 @@ impl Theory {
             Sort::List(_) => return None,
             s => s,
         };
-        let (ps, body, selves) = lambda_of(c, exp)?;
+        // Innermost last: a name bound again within is the inner one's.
+        let outside = locals.len();
+        locals.push((name, fname.clone()));
+        let (ps, body) = lambda_of(c, exp, |c, (s, t, e), itself| {
+            if itself {
+                locals.push((s, fname.clone()));
+                return Some(());
+            }
+            // A name no program's has, for its spaces, nor another helper's.
+            let inner: Rc<str> = format!("{} {} in {fname}", c.name(s), self.defined.len()).into();
+            self.define_as(c, s, inner.clone(), t, e, locals, out)?;
+            locals.push((s, inner));
+            Some(())
+        })?;
+        let known = locals.clone();
+        locals.truncate(outside);
         if ps.len() != sorts.len() {
             return None;
         }
-        let fname: Rc<str> = c.name(name).into();
         // Defined while its body is read, for its calls of itself.
         self.defined.push((fname.clone(), sorts.clone(), result.clone()));
-        let tr = Translator { c, th: self, params: ps.iter().zip(&sorts).enumerate().map(|(i, (p, s))| (*p, format!("p{i}"), s.clone())).collect(), selves, name, fname: fname.clone() };
-        match tr.exp(body, Some(&result), &[]) {
-            Some((b, s)) if s == result => {
-                let ps: Vec<String> = sorts.iter().enumerate().map(|(i, s)| format!("(p{i} {})", s.name())).collect();
-                Some(format!("(define-fun-rec {} ({}) {} {b})", symbol(&fname), ps.join(" "), result.name()))
-            }
-            _ => {
-                self.defined.pop();
-                None
-            }
+        let params: Vec<(Sym, String, Sort)> = ps.iter().zip(&sorts).enumerate().map(|(i, (p, s))| (*p, format!("p{i}"), s.clone())).collect();
+        let tr = Translator { c, th: self, params, known };
+        let (b, s) = tr.exp(body, Some(&result), &[])?;
+        if s != result {
+            return None;
         }
+        let ps: Vec<String> = sorts.iter().enumerate().map(|(i, s)| format!("(p{i} {})", s.name())).collect();
+        out.push(format!("(define-fun-rec {} ({}) {} {b})", symbol(&fname), ps.join(" "), result.name()));
+        Some(())
     }
 }
 
 /// `t`'s sort, if it has one: an `int` or `nat`, a `bool`, a finite list
 /// that nothing writes (`(listof T acyclic)`, a `nlist`) of elements each
-/// an `int`, a `bool` or a list so (`exact`).
-pub fn sort_of(c: &Checker, t: TyId) -> Option<Sort> {
+/// an `int`, a `bool` or a list so (`exact`); or a generative type's, its
+/// representation's, whose values its are (elsewhere than in a list).
+pub fn sort_of(c: &mut Checker, t: TyId) -> Option<Sort> {
+    let mut t = c.arena.resolve(t);
+    // Each unfolded once: one that stands for itself has no sort.
+    let mut seen = Vec::new();
+    while let Ty::Named { which, args } = c.arena.get(t).clone() {
+        if seen.contains(&which) {
+            return None;
+        }
+        seen.push(which);
+        t = c.unfold(which, &args);
+        t = c.arena.resolve(t);
+    }
     if c.is_int(t) { Some(Sort::Int) } else { exact(c, t) }
 }
 
@@ -172,18 +214,27 @@ fn exact(c: &Checker, t: TyId) -> Option<Sort> {
     }
 }
 
-/// `exp`'s `lambda`: its parameters, its body, and the names it calls
-/// itself by (a `letrec`'s, of `(letrec ((s T (lambda …))) s)`).
-fn lambda_of(c: &Checker, exp: ExpId) -> Option<(Vec<Sym>, ExpId, Vec<Sym>)> {
-    match c.arena.exp_at(exp) {
-        Exp::Lambda { params, body } => Some((params.iter().map(|(p, _)| *p).collect(), *body, Vec::new())),
-        Exp::The { exp, .. } => lambda_of(c, *exp),
-        Exp::Letrec { bindings, body } if bindings.len() == 1 && matches!(c.arena.exp_at(*body), Exp::Var(s) if *s == bindings[0].0) => {
-            let (ps, b, mut selves) = lambda_of(c, bindings[0].2)?;
-            selves.push(bindings[0].0);
-            Some((ps, b, selves))
+/// `exp`'s `lambda`: its parameters and its body; each procedure a
+/// `letrec` binds around it given to `bound`, the outer first, with whether
+/// it is the `lambda` itself (`(letrec ((s T (lambda …))) s)`).
+fn lambda_of(c: &mut Checker, exp: ExpId, mut bound: impl FnMut(&mut Checker, (Sym, TyId, ExpId), bool) -> Option<()>) -> Option<(Vec<Sym>, ExpId)> {
+    let mut exp = exp;
+    loop {
+        match c.arena.exp_at(exp).clone() {
+            Exp::Lambda { params, body } => return Some((params.iter().map(|(p, _)| *p).collect(), body)),
+            Exp::The { exp: e, .. } => exp = e,
+            Exp::Letrec { bindings, body } if let [b] = bindings[..] => match c.arena.exp_at(body) {
+                Exp::Var(s) if *s == b.0 => {
+                    bound(c, b, true)?;
+                    exp = b.2;
+                }
+                _ => {
+                    bound(c, b, false)?;
+                    exp = body;
+                }
+            },
+            _ => return None,
         }
-        _ => None,
     }
 }
 
@@ -191,9 +242,9 @@ struct Translator<'a> {
     c: &'a Checker,
     th: &'a Theory,
     params: Vec<(Sym, String, Sort)>,
-    selves: Vec<Sym>,
-    name: Sym,
-    fname: Rc<str>,
+    /// The names its `letrec`s bound, itself the last, each with the
+    /// solver's name for it: the innermost last.
+    known: Vec<(Sym, Rc<str>)>,
 }
 
 impl Translator<'_> {
@@ -228,14 +279,18 @@ impl Translator<'_> {
                 (a.1 == b.1).then(|| (format!("(ite {t} {} {})", a.0, b.0), a.1))
             }
             Exp::App { fun, args } => {
+                // A generative type's conversion is the identity.
+                if let (true, [a]) = (self.c.names_conversion(*fun), &args[..]) {
+                    return self.exp(*a, want, pairs);
+                }
                 let Exp::Var(f) = self.c.arena.exp_at(*fun) else { return None };
                 // A parameter is no function.
                 if self.params.iter().any(|(p, ..)| p == f) {
                     return None;
                 }
-                let itself = *f == self.name || self.selves.contains(f);
-                let g: Rc<str> = if itself { self.fname.clone() } else { Rc::from(self.c.name(*f)) };
-                if (itself || self.c.global_type(*f).is_some())
+                let local = self.known.iter().rev().find(|(s, _)| s == f).map(|(_, g)| g.clone());
+                let g: Rc<str> = local.clone().unwrap_or_else(|| Rc::from(self.c.name(*f)));
+                if (local.is_some() || self.c.global_type(*f).is_some())
                     && let Some((ps, r)) = self.th.signature(&g)
                 {
                     if ps.len() != args.len() {
@@ -250,6 +305,10 @@ impl Translator<'_> {
                         xs.push(x);
                     }
                     return Some((format!("({} {})", symbol(&g), xs.join(" ")), r));
+                }
+                // One of the program's own of a standard name is not that.
+                if local.is_some() || self.c.global_type(*f).is_some() {
+                    return None;
                 }
                 // `cons`'s tail, a list of its head's sort.
                 let mut xs: Vec<(String, Sort)> = Vec::new();

@@ -2858,7 +2858,7 @@ impl Verifier<'_> {
                 self.effect = self.effect.union(&effect);
                 let terms: Vec<Term> = args.iter().map(|a| a.term.clone()).collect();
                 // A global's call, by its name (its cell's). Of a logic
-                // function (`pure`, of an `int`, `nat` or `bool`: what a
+                // function (`Checker::logic_effect`, of an `int`, `nat` or `bool`: what a
                 // specification may call, `specs::spec_call`), its value is
                 // the term a specification names it by, so that what is
                 // known of one is known of the other.
@@ -2869,8 +2869,11 @@ impl Verifier<'_> {
                     },
                     _ => None,
                 };
-                let logical = effect.is_pure() && (self.c.is_bool(result) || self.c.is_int(result));
+                let logical = self.c.logic_effect(&effect) && (self.c.is_bool(result) || self.c.is_int(result));
+                // A generative type's conversion, by its global: the value it
+                // is given, at another type.
                 let made = match &global {
+                    Some(g) if terms.len() == 1 && self.c.is_conversion(*g) && !self.certs.redefined.contains(g) => terms[0].clone(),
                     Some(g) if logical => Term::Call(self.called(*g), terms.clone()),
                     _ => self.fresh(),
                 };

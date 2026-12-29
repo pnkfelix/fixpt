@@ -137,7 +137,7 @@ pub fn report(scheme: &mut crate::front::Front, text: &str, file: Option<&str>, 
         lines.push(format!("`{want}`: no word of that name"));
     }
     let solver = crate::smt::solver();
-    let theory = crate::smt_theory::Theory::of(&c, &tops);
+    let theory = crate::smt_theory::Theory::of(&mut c, &tops);
     let mut replayer = Replayer { text, base, session: None };
     let (mut verified, mut unsorted) = (0, false);
     for (n, o, sources) in &words {

@@ -5216,6 +5216,20 @@ abstract types is (`docs/fx26.md`, "Redefinition"). CLAUDE_CHOICES.md 329.
 `fixpt test` runs a program that defines a name twice in the order written,
 not its definitions first.
 
-And of §362's small faults, the first: `fixpt test` takes a program with a
-`define-generative` or a datatype, whose form it ran once for each
-definition read of it (`specs/sealed-client.fx`).
+## 2026-12-29: the prover sees through a seal (§362, step 1, outside a module)
+
+- `fixpt test` takes a program with a `define-generative` or a datatype,
+  whose form it ran once for each definition read of it, and draws values of
+  a generative type by its seal.
+- A specification may call a procedure that reads only the globals of
+  generative types' conversions, in both checkers (`logic_effect`,
+  `k-logic-effect?`): `(lambda (c) (down c))` was refused.
+- To the verifier a conversion's call gives the value it is given; to the
+  solver a generative type's values are its representation's, and a
+  procedure a `letrec` binds around a logic function's `lambda` is defined
+  too, by a name no program can write. A program's own procedure of a
+  standard name (`car`) was taken for the standard one in a logic function's
+  definition: no longer.
+
+`docs/fx26.md`, "Specifications"; `programs/specs/sealed-*.fx`.
+CLAUDE_CHOICES.md 330.

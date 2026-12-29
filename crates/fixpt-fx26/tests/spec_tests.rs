@@ -8,13 +8,15 @@ use fixpt_engine::Backend;
 use fixpt_fx26::session::Fx26Session;
 
 /// The programs a counterexample shows false.
-const FALSE: [&str; 8] = [
+const FALSE: [&str; 10] = [
     "harness-insert-wrong.fx",
     "logic-bools-wrong.fx",
     "logic-harness-wrong.fx",
     "logic-nested-wrong.fx",
     "redefined-logic.fx",
     "redefined-value.fx",
+    "sealed-inc-wrong.fx",
+    "logic-helper-names.fx",
     "wrong-ensures.fx",
     "wrong-requires.fx",
 ];
@@ -72,6 +74,17 @@ fn open_obligations_sorted_by_a_solver() {
         assert!(!lines.contains(": false: ") || FALSE.contains(&name.as_str()), "{name} said false:\n{lines}");
     }
     let has = |name: &str, what: &str| said[name].contains(what);
+    // Through a generative type's seal, by an abstraction function; a wrong
+    // one's counterexample, a sealed value.
+    assert!(has("sealed-inc.fx", "5 of 5 words verified"), "{}", said["sealed-inc.fx"]);
+    assert!(has("sealed-purse.fx", "6 of 6 words verified"), "{}", said["sealed-purse.fx"]);
+    assert!(has("sealed-inc-wrong.fx", "false: with c = (up 0), the result is 2"), "{}", said["sealed-inc-wrong.fx"]);
+    // A logic function's helpers, each its own.
+    let helpers = "logic-helper-names.fx";
+    assert!(has(helpers, "`three`: verified") && has(helpers, "`one`: verified") && !has(helpers, "`wrong`: verified"), "{}", said[helpers]);
+    // Between a global's definitions, and not across one.
+    assert!(has("redefined-within.fx", "4 of 4 words verified"), "{}", said["redefined-within.fx"]);
+    assert!(!has("redefined-value.fx", "1 of 1 words verified") && !has("redefined-logic.fx", "3 of 3 words verified"), "{said:?}");
     assert!(has("square.fx", "`square`: verified") && has("square.fx", "by the SMT solver"), "{}", said["square.fx"]);
     assert!(has("wrong-ensures.fx", "at wrong-ensures.fx:5:27, `x`: the ensures: false: with x = -1, the result is -1"), "{}", said["wrong-ensures.fx"]);
     assert!(has("wrong-requires.fx", "`(clamp x 0 5)`: the callee's requires: false: with x = 1, the requires of clamp does not hold"), "{}", said["wrong-requires.fx"]);

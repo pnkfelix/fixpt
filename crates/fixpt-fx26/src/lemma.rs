@@ -79,7 +79,23 @@ impl Checker {
         }
     }
 
-    fn names_conversion(&self, f: ExpId) -> bool {
+    /// Whether global `n` is, now, a generative type's conversion.
+    pub(crate) fn is_conversion(&self, n: Sym) -> bool {
+        self.global_type(n).is_some_and(|t| self.conversions.contains(&(n, t)))
+    }
+
+    /// The conversion that makes the `which`th generative type's values, of
+    /// no parameters, and what it makes them of.
+    pub(crate) fn seal_of(&self, which: u32) -> Option<(Sym, TyId)> {
+        self.conversions.iter().rev().filter(|(n, _)| self.is_conversion(*n)).find_map(|(n, t)| {
+            let (_, ps, r) = self.arena.get(self.arena.resolve(*t)).as_subr()?;
+            let made = matches!(self.arena.get(self.arena.resolve(r)), Ty::Named { which: w, .. } if *w == which);
+            (made && ps.len() == 1).then(|| (*n, ps[0]))
+        })
+    }
+
+    /// Whether `f` names one, under projections and ascriptions.
+    pub(crate) fn names_conversion(&self, f: ExpId) -> bool {
         let mut f = f;
         while let Exp::Proj { body, .. } | Exp::The { exp: body, .. } = self.arena.exp_at(f) {
             f = *body;

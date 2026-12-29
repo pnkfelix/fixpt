@@ -178,8 +178,18 @@
   (lambda (items)
     (and (not (null? items)) (syn-symbol? (car items))
          (>= (k-lookup-raw (syn-head (car items))) 0) (k-global? (syn-head (car items))))))
+;; Whether what a procedure of effect `e` gives is a function of its
+;; arguments alone: `pure`, or reading only the globals of generative types'
+;; conversions, each the identity (`Checker::logic_effect`).
+(define k-logic-effect? (->* (k-eff) bool)
+  (lambda (e)
+    (or (null? e)
+        (and (tagcase (car e)
+               (a-read (r) (tagcase r (r-global (g) (k-conversion-name? g)) (else y #f)))
+               (else y #f))
+             (k-logic-effect? (cdr e))))))
 ;; `(f a …)`, a logic function's value at its arguments (`Checker::spec_call`):
-;; `f` a global procedure, `pure`, of a `bool` result (`want-bool`) or an
+;; `f` a global procedure, `pure` (`k-logic-effect?`), of a `bool` result (`want-bool`) or an
 ;; `int`'s or `nat`'s; each argument an integer, where `f` takes one, or else
 ;; a parameter or the result, named.
 (define k-spec-call (->* (syn k-syns k-snames bool) k-sx)
@@ -188,7 +198,7 @@
       (tagcase (k-get (k-resolve (k-lookup-raw f)))
         (ty-subr (e ps r cv sp)
           (begin
-            (k-shape (null? e)
+            (k-shape (k-logic-effect? e)
                      (k-cat3 "`" fname "` is called in a specification, so must be `pure`") s)
             (if want-bool
                 (k-shape (k-spec-bool? r)

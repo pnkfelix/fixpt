@@ -2697,3 +2697,15 @@ Decided without asking:
     global makes its redefinition a new one. For the verifier, a fact is
     kept until the next write it may not survive, rather than none being
     known of a global written twice.
+
+330. **`TODO.md` §362's step 1 begun** (2026-12-29). The user took away its
+    wait for Kayak ("Don't worry about fx26 work being delayed for after
+    Kayak"), and had asked for autonomous work; the step's faults were
+    "each worth having alone". Chosen without asking: that a specification
+    may read a conversion's global and no other's, the least that lets an
+    abstraction function be written as one would, since a conversion is the
+    identity until it is defined again, and then what used it is checked
+    again; and that at top level the solver sees every seal, a client's
+    proof too, as there a client can unseal. What hides a representation
+    from a proof is a module's type, left with the design of steps 2 to 5,
+    which are the user's to settle.
