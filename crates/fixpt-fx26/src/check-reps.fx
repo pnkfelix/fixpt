@@ -13,7 +13,7 @@
     (module
 (hide (include check-types-types))
 (hide (include check-types))
-(import check-effects k-insert)
+(import check-effects k-constant k-insert)
 
 ;; A node as the runtime takes it (`rep-of-nodes`): its slot, its head, whether
 ;; it is a set, its binders' names, its operands.
@@ -541,7 +541,7 @@
     (if (ri-variable? a)
         (r-var (ri-var a))
         (let* ((k (ri-child a)) (h (ri-head k)) (args (ri-args k)))
-          (cond ((string=? h "rconst") (r-const (ri-sym (ri-nth args 0))))
+          (cond ((string=? h "rconst") (k-constant (ri-sym (ri-nth args 0))))
                 ((string=? h "frozen")
                  (r-frozen (if (null? (cdr args)) -1 (ri-var (ri-nth args 1)))
                            (ri-flag (ri-nth args 0))))

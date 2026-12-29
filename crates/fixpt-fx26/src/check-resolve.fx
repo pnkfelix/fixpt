@@ -44,7 +44,7 @@
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include check-types) (include check-subst) (include check-env) (include check-syntax)
       (include check-print-parts) (include check-read-descs) (include tables))
-(import check-effects k-atom-region k-has-region? k-insert k-region=?)
+(import check-effects k-atom-region k-has-region? k-insert k-region=? k-constant)
 (import check-read k-effect-selects k-with-effect-falls k-items)
 
 (define k-start (->* (kx) int)
@@ -323,7 +323,7 @@
     (let ((s (§symbol->string n)))
       (cond
         ((symbol=? n 'heap) (r-heap))
-        ((and (> (string-length s) 0) (char=? (string-ref s 0) #\@)) (r-const n))
+        ((and (> (string-length s) 0) (char=? (string-ref s 0) #\@)) (k-constant n))
         (else
          (let ((d (k-lookup-desc n)))
            (if (null? d)

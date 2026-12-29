@@ -88,7 +88,17 @@ const EDGES: [i64; 13] = [0, 1, -1, 2, -2, 3, -3, 5, -5, 10, -10, 100, -100];
 /// Run program `text` in `session`, its specifications checked as it runs
 /// (`instrumented`), then test each of its procedures that can be, `runs`
 /// inputs each. An error if the program does not check, or fails.
+///
+/// Its `(tempest …)`s' code runs, here alone.
 pub fn test_program(session: &mut Fx26Session, text: &str, runs: usize) -> Result<Vec<Tested>, String> {
+    session.checker.tempest_runs = true;
+    let out = tested(session, text, runs);
+    session.checker.tempest_runs = false;
+    out
+}
+
+/// [`test_program`], `tempest` code running.
+fn tested(session: &mut Fx26Session, text: &str, runs: usize) -> Result<Vec<Tested>, String> {
     let (checked, defined, redefines) = instrumented(session, text)?;
     // Its definitions, then each expression of its own, apart: one in which
     // a specification does not hold is a counterexample, the program's.

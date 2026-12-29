@@ -36,7 +36,7 @@
         (effect checks kbuilds kreads kstate))
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include check-types) (include check-env) (include check-print-parts) (include parser))
-(import check-effects k-insert k-one k-union)
+(import check-effects k-constant k-insert k-one k-union)
 
 (define k-sfail (->* (string syn) void)
   (lambda (m s) (k-fail m (syn-start s) (syn-end s))))
@@ -206,7 +206,7 @@
         (k-insert (if read (a-read (car rs)) (a-write (car rs))) (k-atoms-on read (cdr rs))))))
 ;; The region `@name` stands for: the constant of that name.
 (define k-region-constant (->* (symbol) k-region)
-  (lambda (sym) (r-const sym)))
+  (lambda (sym) (k-constant sym)))
 ;; The region a name stands for.
 (define k-region-named (->* (syn) k-region)
   (lambda (s)

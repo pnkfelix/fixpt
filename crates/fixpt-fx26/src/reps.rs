@@ -851,7 +851,10 @@ impl Im<'_, '_> {
         let k = Self::child(a)?;
         let args = self.node(k).args.clone();
         Ok(match self.head(k) {
-            "rconst" => Region::Const(self.sym(args[0])?),
+            "rconst" => {
+                let name = self.sym(args[0])?;
+                self.c.region_constant(name)
+            }
             "frozen" => Region::Frozen(args.get(1).map(|p| self.var(*p)).transpose()?, Self::flag(args[0])?),
             "heap" => Region::Heap,
             "global" => Region::Global(self.sym(args[0])?),

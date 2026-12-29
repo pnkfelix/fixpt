@@ -171,10 +171,64 @@
           ;; data frozen into a place stays, until masking removes it.
           ((k-pure-on-const? (car e)) (k-drop-frozen (cdr e)))
           (else (cons (car e) (k-drop-frozen (cdr e)))))))
-;; `x`'s effect `e`, noted.
+;; `(tempest e …)`, code run only in tests (the Rust checker's `tempest.rs`):
+;; it may read and allocate, and write regions `@tempest` and `@tempest/…`,
+;; a test's own; and no other code names a variable whose type has storage at
+;; one. The parser binds `§tempest`, which no program can write, around it.
+(define k-tempest-may? (->* (k-atom) bool)
+  (lambda (a)
+    (tagcase a
+      (a-read (r) #t) (a-alloc (r) #t) (a-gensym () #t)
+      (a-write (r) (k-tempest-region? r)) (a-init (r) (k-tempest-region? r))
+      (else y #f))))
+(define k-tempest-effect (->* (k-eff int int) unit)
+  (lambda (e a b)
+    (cond ((null? e) #u)
+          ((k-tempest-may? (car e)) (k-tempest-effect (cdr e) a b))
+          (else (k-fail (string-append
+                          "`tempest` code runs only in tests, so it may read, allocate, and write "
+                          "regions `@tempest` and `@tempest/…` alone; this has the effect "
+                          (k-show-effect (k-one (car e))))
+                        a b)))))
+(define k-tempest-in (->* (k-regions) k-regions)
+  (lambda (rs)
+    (if (or (null? rs) (k-tempest-region? (car rs))) rs (k-tempest-in (cdr rs)))))
+(define k-tempest-name (->* (symbol int int) unit)
+  (lambda (s a b)
+    (let ((t (k-lookup s)))
+      (if (< t 0)
+          #u
+          (let ((rs (k-tempest-in (k-storage-regions t nil))))
+            (if (or (null? rs) (>= (k-lookup '§tempest) 0))
+                #u
+                (k-fail (k-cat5 "`" (§symbol->string s) "` holds a test's own state, at `"
+                                (k-region-show (car rs)) "`, which only `tempest` code may name")
+                        a b)))))))
+;; Whether `x` is a `tempest`'s body, `§tempest` bound around it.
+(define k-tempest-body? (->* (kx) bool)
+  (lambda (x)
+    (tagcase x
+      (x-let (bs body a b abk abkr)
+        (and (pair? bs) (symbol=? (extract (car bs) 1) '§tempest)))
+      (else y #f))))
+(define k-tempest-kept (->* (kx k-eff) unit)
+  (lambda (x e)
+    (tagcase x
+      (x-let (bs body a b abk abkr) (if (k-tempest-body? x) (k-tempest-effect e a b) #u))
+      ;; One that does not run is compiled as the `#u` beside it (`n-plain-fx`).
+      (x-if (p c d a b abk abkr)
+        (if (and (k-tempest-body? c)
+                 (tagcase p (x-const (t v pa pb pk pr) (= v 0)) (else y #f)))
+            (set k-extracts
+                 (the k-facts (cons (product (1 (k-at-of x)) (2 (n-plain-fx))) (get k-extracts))))
+            #u))
+      (x-var (s a b abk abkr) (if (get k-tempests) (k-tempest-name s a b) #u))
+      (else y #u))))
+;; `x`'s effect `e`, noted, if it is one `x` may have.
 (define k-note-effect (->* (kx k-eff) unit)
   (lambda (x e)
-    (let ((fact (product (1 (k-at-of x)) (2 (n-summary (k-summary e))))))
+    (let ((kept (k-tempest-kept x e))
+          (fact (product (1 (k-at-of x)) (2 (n-summary (k-summary e))))))
       (set k-effect-notes (the k-facts (cons fact (get k-effect-notes)))))))
 ;; `e`, the effect of `x`, with what it does to frozen data taken out; or an
 ;; error, if it writes it.

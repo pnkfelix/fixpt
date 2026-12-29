@@ -96,6 +96,7 @@
 (define check-globals-effects! (extract front-end-entries check-globals-effects!))
 (define check-built-in! (extract front-end-entries check-built-in!))
 (define check-syscalls! (extract front-end-entries check-syscalls!))
+(define tempest-runs! (extract front-end-entries tempest-runs!))
 (define checked-effects (extract front-end-entries checked-effects))
 (define checked-extracts (extract front-end-entries checked-extracts))
 (define checked-reshapes! (extract front-end-entries checked-reshapes!))

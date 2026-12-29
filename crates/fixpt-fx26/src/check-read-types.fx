@@ -163,7 +163,9 @@
             (val k-ctor-params (subr (maxeff (read @globals) spin)
                                      (string) (listof k-params acyclic)))
             (val k-region-constant
-                 (subr (maxeff (alloc @t) (read @globals) spin (read @t)) (symbol) k-region))
+                 (subr (maxeff (alloc @t) (read @globals) spin (read @t) (write @t))
+                       (symbol)
+                       k-region))
             (val k-frozen-into (subr (maxeff (read @globals) spin) (k-region bool) k-region))
             (val k-parse-region
                  (subr (maxeff (alloc @t)

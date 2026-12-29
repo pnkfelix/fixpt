@@ -1268,6 +1268,7 @@ mod convention;
 pub(crate) mod syscall;
 pub mod ids;
 mod hidden;
+mod tempest;
 mod infer;
 pub mod keys;
 mod materialize;

@@ -10,7 +10,11 @@
 ;; The types it names, from the files that define them.
 (define-type k-conv (select check-types-types k-conv))
 (define-type check-effects-sig
-  (moduleof (val k-atom-region (subr (maxeff (read @globals) spin) (k-atom) k-region))
+  (moduleof (val k-tempests (ref bool @t))
+            (val k-tempest-region? (subr (maxeff (read @globals) spin) (k-region) bool))
+            (val k-constant
+                 (subr (maxeff (read @globals) (read @t) (write @t) spin) (symbol) k-region))
+            (val k-atom-region (subr (maxeff (read @globals) spin) (k-atom) k-region))
             (val k-one (subr (alloc @t) (k-atom) k-eff))
             (val k-insert
                  (subr (maxeff (alloc @t) (read @globals) (read @t) spin)

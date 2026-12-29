@@ -15,6 +15,24 @@
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include check-types))
 
+;; Whether any region read was named as a test's own (`k-tempest-region?`):
+;; till one is, no variable's type is looked in for one (`k-tempest-kept`).
+(define k-tempests (ref bool @t) (new #f))
+;; Whether `r` is a test's own (`tempest.rs`): named `@tempest` or `@tempest/…`.
+(define k-tempest-region? (->* (k-region) bool)
+  (lambda (r)
+    (tagcase r
+      (r-const (n)
+        (let ((s (§symbol->string n)))
+          (or (string=? s "@tempest")
+              (and (> (string-length s) 9) (string=? (substring s 0 9) "@tempest/")))))
+      (else y #f))))
+;; The region `@name` stands for: the constant of that name, noted if a
+;; test's own.
+(define k-constant (->* (symbol) k-region)
+  (lambda (n)
+    (let ((r (r-const n)))
+      (begin (if (k-tempest-region? r) (set k-tempests #t) #u) r))))
 ;; Booleans in order, false first.
 (define k-bool-cmp (->* (bool bool) int)
   (lambda (f g) (k-int-cmp (if f 1 0) (if g 1 0))))

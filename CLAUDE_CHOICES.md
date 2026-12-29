@@ -2744,3 +2744,25 @@ Decided without asking:
 
 335. **`cwcc` with a receiver whose effect has a variable says `spin`**
     (2026-12-29): the variable may be given a `comefrom`, F9's case.
+
+336. **`tempest` built in FX-26 now** (2026-12-29), on the user's "Go
+    ahead" to a message that said it was design only: read as "build it".
+    The form, its name and that tests alone run it are the user's; the rest
+    of 337 to 339 is not.
+
+337. **A test's region is known by its name**, `@tempest` or `@tempest/…`
+    (2026-12-29), where the note had proposed a declaration,
+    `(tempest-region @history)`. A region constant is not declared in FX-26,
+    so a declaration would be the first; and a type is then readable without
+    looking for one.
+
+338. **Code outside a `tempest` may not name a variable whose type has
+    storage at a test's region** (2026-12-29), and no more is asked of it:
+    it may make such a cell and declare such a type. Refusing every
+    expression of such a type was the other way: it needs an exception for
+    each definition, and says no more. It refuses a type of a program's own
+    whose representation names `@tempest`, since its conversions name one.
+
+339. **An `assert` in a `tempest` is not proved by `fixpt verify`**
+    (2026-12-29), which proves what a build runs. The word is still said to
+    be verified; `docs/fx26.md` says what that leaves out.

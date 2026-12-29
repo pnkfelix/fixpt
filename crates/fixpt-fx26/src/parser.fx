@@ -268,6 +268,17 @@
 (define one-let (->* (symbol exp) let-list)
   (lambda (name e) (the let-list (cons (product (1 name) (2 e)) nil))))
 
+;; Whether `(tempest …)`'s code runs: under `fixpt test` alone.
+(define tempest-runs (ref bool rs) (new #f))
+(define tempest-runs! (->* (bool) unit) (lambda (on) (set tempest-runs on)))
+;; `(tempest …)`'s, of body `x` (the Rust parser's `parse_tempest_form`).
+(define tempest-exp (->* (exp int int) exp)
+  (lambda (x a b)
+    (let* ((none (e-unit a b 0 0))
+           (body (e-begin (the exp-list (list x none)) a b 0 0)))
+      (e-if (e-bool (get tempest-runs) a b 0 0) (e-let (one-let '§tempest none) body a b 0 0) none
+            a b 0 0))))
+
 ;; Whether `head` is a bloblet form's; and whether `op` with `n` arguments
 ;; is one that takes no field index, with the right number.
 (define bloblet-form? (->* (symbol) bool)

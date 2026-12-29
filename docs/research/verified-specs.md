@@ -214,8 +214,16 @@ Its rules are the five above, and *(proposed)*:
   what is `ghost`;
 - `ghost` code and contracts may read what is tempest, and real code may
   not, so erasing it changes nothing;
-- a region is of one kind: `(tempest-region @history)`, and then the
-  `deposits` above can be tested against `stash`.
+- a region is of one kind, said by its name: `@tempest`, or `@tempest/…`
+  (this note first had a declaration, `(tempest-region @history)`).
+
+**`tempest` is built in FX-26** (2026-12-29; `docs/fx26.md`, "Code only
+tests run"), where `deposits` above is tested against `stash`. Real code is
+kept from it by one rule: outside a `tempest`, no variable is named whose
+type has storage at such a region. An effect would not do, as `letregion`
+masks a read; and every way real code has to a cell that tempest code can
+write starts from a variable. `ghost` is not built: FX-26's contracts cannot
+mention a cell, so nothing could read it.
 
 **With processes**, a ghost write must happen in one step with the real one
 it records. Rattle's `Half` shows the shape: one half under the lock, one
@@ -314,7 +322,7 @@ report that they proved hard to use in practice.
 | 2 | `#:invariant`, on frozen data | 1 |
 | 3 | `define-logic`, and `logic` members of a module's type | Formica K2a |
 | 4 | `old`, with frames from effects | nothing |
-| 5 | `ghost` and `tempest`, their regions, snapshots, histories | 4 |
+| 5 | `ghost`, its regions, snapshots, histories (`tempest` is built) | 4 |
 | 6 | invariants of regions that are written | 4 |
 | 7 | regions that grow; ports' histories | 5 |
 | 8 | parts and processes; representation independence; prophecy, if ever | 5, and K3 |

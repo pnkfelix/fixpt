@@ -354,7 +354,8 @@
 ;; Each definition's value that is a list nothing writes (`n-frozen-define`,
 ;; `k-note-frozen-define`).
 (define c-frozen-table (ref c-by-at @k) (new (c-new-by-at)))
-;; Each `(with #%fx n)` that is the plain `n` (`n-plain-fx`, `k-synth-fx`).
+;; Each `(with #%fx n)` that is the plain `n` (`n-plain-fx`, `k-synth-fx`); and
+;; each `tempest` that does not run (`k-tempest-kept`).
 (define c-plain-table (ref c-by-at @k) (new (c-new-by-at)))
 (define c-plain-fx-at (->* (int int int int) bool)
   (lambda (a b k kr) (>= (c-noted-at (get c-plain-table) a b k kr -1) 0)))

@@ -961,9 +961,8 @@
              (check-text-typed check-text-typed)
              (import-types (with check-program import-types))
              (check-program (with check-program check-program))
-             ;; What the checker is told of the last parse: the macros each
-             ;; `with`'s body used (`k-macro-uses!`), for a driver that
-             ;; parses, then checks.
+             ;; The checker told the macros each `with`'s body used, by the
+             ;; last parse, for a driver that parses, then checks.
              (check-macro-uses!
               (lambda () ((with check-synth k-macro-uses!) (with-macro-uses))))
              ;; What the register compiler is told after a parse: the keys
@@ -980,6 +979,7 @@
              (check-globals-effects! (with check-env check-globals-effects!))
              (check-built-in! (with check-env check-built-in!))
              (check-syscalls! (with check-env check-syscalls!))
+             (tempest-runs! (with parser-module tempest-runs!))
              (checked-effects (with check-env checked-effects))
              (checked-extracts (with check-env checked-extracts))
              (checked-reshapes! (with check-env checked-reshapes!))

@@ -12578,7 +12578,7 @@ Only the note is written; its questions (§13) are the user's. In order:
    constructors, indices), K3 (the universe's compositions, univalence).
 4. Contracts (the note's §10), from K2a on: the two-list queue first.
    Models, invariants, ghost state and histories, and which need what:
-   `docs/research/verified-specs.md` (§362).
+   `docs/research/verified-specs.md` (§362; `tempest` is built, DONE.md).
 
 ## 374. Generative datatypes: what is left (the user's, 2026-12-29)
 

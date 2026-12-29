@@ -71,6 +71,10 @@
                        string))
             (val k-within-itself?
                  (subr (maxeff (alloc @t) (read @globals) spin (read @t) (write @t)) (int) bool))
+            (val k-storage-regions
+                 (subr (maxeff (alloc @t) (read @globals) spin (read @t) (write @t))
+                       (int k-descs)
+                       k-regions))
             (val k-id-hash (subr pure (int) int))
             (val k-id=? (subr pure (int int) bool))
             (val k-ds-types

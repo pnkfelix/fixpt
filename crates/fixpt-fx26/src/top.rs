@@ -212,7 +212,9 @@ fn every_field_placed(c: &Checker) {
         // changes them.
         base: _, void: _, int: _, bool_: _, string: _, unit: _, char_: _, f64_: _, symbol: _, conv_default: _,
         standard_len: _, standard_dscope: _, base_dir: _, masking: _, defer_reruns: _, syscalls: _,
-        globals_effects: _, record_operands: _, record_types: _, fasls: _, suspicious_fasl: _,
+        globals_effects: _, record_operands: _, record_types: _, fasls: _, suspicious_fasl: _, tempest_runs: _,
+        // Only ever set: what it saves is looking.
+        tempest_regions: _,
         // Said by the driver, which takes them.
         fasl_notes: _,
     } = c;
@@ -3459,6 +3461,7 @@ pub const KEYWORDS: &[&str] = &[
     "spawn", "spawn-monitored", "par", "race", "attempt", "attempt-within", "pselect", "acyclic",
     "identity-of", "rep-of", "eqv?", "display", "data->bytes", "bytes->data", "mapping->file", "mmap-mapping-file",
     "mmap-mapping-store", "mapping-store-add!", "mapping-store-merge!", "mapping-store-commit!",
+    "tempest",
 ];
 
 /// What a use of `name`, bound to nothing, says (both checkers': `k-unbound`):

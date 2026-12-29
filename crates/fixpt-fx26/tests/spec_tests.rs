@@ -105,3 +105,26 @@ fn open_obligations_sorted_by_a_solver() {
     assert!(has("logic-bools-wrong.fx", "the ensures: false: with xs = (the bools (list #t))"), "{}", said["logic-bools-wrong.fx"]);
     assert!(has("logic-nested-wrong.fx", "the ensures: false: with xss = (the intss (list nil))"), "{}", said["logic-nested-wrong.fx"]);
 }
+
+/// `(tempest …)`'s code runs under `fixpt test`, where a history shows a
+/// deposit of 4 kept as 5; and not in a build, which gives what it would
+/// with none, wrong or not, in the same session after a test or another.
+#[test]
+fn tempest_code_runs_in_tests_alone() {
+    let right = include_str!("programs/tempest/history.fx");
+    let wrong = right.replace("(+ (get stash) n)", "(+ (get stash) (if (> n 3) 5 n))");
+    assert_ne!(right, wrong);
+    let found = |s: &mut Fx26Session, text: &str| -> Vec<String> {
+        let tested = fixpt_fx26::spec_tests::test_program(s, text, 20).unwrap_or_else(|e| panic!("{e}"));
+        tested.into_iter().filter_map(|t| t.counterexample).collect()
+    };
+    for (text, total, says) in [(right, "7", vec![]), (&wrong[..], "8", vec!["an `assert` does not hold".to_string()])] {
+        let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+        assert_eq!(found(&mut s, text), says);
+        // A build, after a test in one session, and before one in another.
+        assert_eq!(s.run_program(text).expect("checks").as_deref(), Ok(total));
+        let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+        assert_eq!(s.run_program(text).expect("checks").as_deref(), Ok(total));
+        assert_eq!(found(&mut s, text), says);
+    }
+}

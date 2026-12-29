@@ -5282,3 +5282,27 @@ Two test programs had to change, `modules/define-star-as-value.fx` and
 `modules/module-from-field.fx`: each kept at `@heap` what reads `@heap`. Tests:
 `terminate/knot-*.fx`, `terminate/cycle-module.fx`, `terminate/cwcc-hidden.fx`,
 `modules/hidden-*.fx`. CLAUDE_CHOICES.md 332 to 335.
+
+## 2026-12-29: `tempest`, code only tests run (§362, step 5's half)
+
+The user's idea and name: a form for ghost code that is kept, to be run in
+tests ("let's invent a new form for ghost code that *is* preserved"), and
+their "Go ahead". `(tempest e …)` runs under `fixpt test` and is not in a
+build: `docs/fx26.md`, "Code only tests run". A history of deposits is kept
+and checked against the stash (`tempest/history.fx`); with a deposit kept
+wrongly, `fixpt test` gives a counterexample, and a build runs as it would
+with no `tempest`.
+
+- The parsers write `(if #f (let ((§tempest #u)) (begin e …) #u) #u)`, `#t`
+  under `fixpt test` (`Checker::tempest_runs`, `tempest-runs!`), so no walk
+  over expressions has a case more; `§tempest` bound is how the checkers
+  know such code.
+- The two rules are `tempest.rs`'s and `check-close.fx`'s (`k-tempest-kept`),
+  asked where each expression's effect is noted.
+- A build's compilers read the whole form as its `#u`, by the fact
+  `n-plain-fx`: the same instructions as with none (`disassemble.rs`).
+
+Not built: `ghost`, which only contracts that mention cells could read, and
+those wait for `old` (`verified-specs.md`, step 4). Tests: `tempest/*.fx`,
+`tempest_code_runs_in_tests_alone`, `a_tempest_is_not_in_a_build`.
+CLAUDE_CHOICES.md 336 to 339.

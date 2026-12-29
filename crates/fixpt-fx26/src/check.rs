@@ -854,6 +854,11 @@ pub struct Checker {
     /// each lambda's free variables' (`NodeFacts::frees`), for typed
     /// cellular code's certificates; off, as it costs every check.
     pub record_types: bool,
+    /// Whether `(tempest …)`'s code runs: under `fixpt test` alone.
+    pub(crate) tempest_runs: bool,
+    /// Whether any region read was named as a test's own (`tempest.rs`):
+    /// till one is, no variable's type is looked in for one.
+    pub(crate) tempest_regions: std::cell::Cell<bool>,
     /// While a chain of `plambda`s (or `poly`s) is checked, with
     /// `record_types`: the binder levels the next in it is under.
     pub(crate) poly_chain: HashMap<ExpId, Vec<Vec<(DVar, Kind)>>>,
@@ -1031,7 +1036,8 @@ pub struct NodeFacts {
     /// Each `(with #%fx n)` where `n` is the standard binding anyway, with
     /// its body, the variable `n`: the compilers read it as that `n`
     /// (`Compiler::exp_at`), as the FX-26 compiler, given the fact -502,
-    /// does (`c-plain-fx`; `TODO.md` §46).
+    /// does (`c-plain-fx`; `TODO.md` §46). And each `tempest` that does not
+    /// run, with the `#u` it is read as (`tempest.rs`).
     pub fx_plain: HashMap<ExpId, ExpId>,
     /// Each `equal?` whose operands' types say how their values compare
     /// (`TODO.md` §326, 3): the comparison it runs as (`EqualAs`). Where
@@ -1788,6 +1794,8 @@ impl Checker {
             globals_effects: true,
             record_operands: false,
             record_types: false,
+            tempest_runs: false,
+            tempest_regions: std::cell::Cell::new(false),
             poly_chain: HashMap::default(),
             inst_for: None,
             global_slots: HashSet::default(),
@@ -2831,6 +2839,9 @@ impl Checker {
             Ok(eff) => eff,
             Err(err) => return Err(err.found_in(e)),
         };
+        if let Err(err) = self.tempest_kept(e, &eff) {
+            return Err(err.found_in(e));
+        }
         if !self.arena.withs.shaped.is_empty()
             && let Err(err) = self.shape_kept(e, t)
         {
@@ -4425,7 +4436,7 @@ impl Checker {
 
     /// The regions of everything in `t` that can be written: storage a
     /// generative type's representation may keep what it was given in.
-    fn storage_regions(&self, t: TyId, seen: &mut crate::ast::TySet, out: &mut Vec<Region>) {
+    pub(crate) fn storage_regions(&self, t: TyId, seen: &mut crate::ast::TySet, out: &mut Vec<Region>) {
         let t = self.arena.resolve(t);
         if !seen.insert(t) {
             return;
