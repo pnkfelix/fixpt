@@ -120,6 +120,11 @@ Items, in order, each naming only earlier ones:
 
 A program must accept each axiom by name, and what rests on one says so.
 
+Types that refer to each other are one `data` item, several names sharing the
+parameters and the level, as AnTT's are; its eliminators take a motive for
+each. An FX `define-datatypes` group (`TODO.md` §374, not built) is one such
+item. The grammar above shows a group of one.
+
 ## 4. Judgments and the context
 
 A context holds variables, dimensions, cofibration variables and assumed

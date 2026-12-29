@@ -12576,41 +12576,71 @@ Only the note is written; its questions (§13) are the user's. In order:
    constructors, indices), K3 (the universe's compositions, univalence).
 4. Contracts (the note's §10), from K2a on: the two-list queue first.
 
-## 374. `define-datatype` with `#:generative` (the user's, 2026-12-29)
+## 374. Generative datatypes, in groups (the user's, 2026-12-29)
 
 `generative-types.md`'s G3, never built, asked for again for Formica
-(§373), whose data types are generative types. A keyword, so that no
-existing datatype changes. Proposed, for the user to approve:
+(§373), whose data types are generative types. The user's: a keyword, so
+that no existing datatype changes; and a `define-datatypes` for mutual
+recursion, "the core primitive the others desugar into". Proposed, for the
+user to approve:
 
 ```
-(define-datatype (tree (a type +)) #:generative #:unseal tree-view
-  (leaf a)
-  (node (tree a) (tree a)))
-(tagcase (tree-view t) (leaf (x) …) (node (l r) …))
+(define-datatypes #:generative
+  ((tree (a type +)) #:unseal tree-view
+    (leaf a)
+    (node (forest a)))
+  ((forest (a type +)) #:unseal forest-view
+    (fnil)
+    (fcons (tree a) (forest a))))
 ```
 
-- **It stands for** a `define-generative` of the same sum of products, and
-  the constructors as now. Each constructor is let see inside the type, as
-  the two conversions are (`Checker::inside`), so it stays `pure`, reads no
-  global, and no seal need be named.
-- **`#:unseal` is required**: `tagcase` of the value itself is refused, as
-  of any generative type, and no name is made from the type's.
-- **Parameters may take `+` or `-`**, as `define-generative`'s do. Without
-  `#:generative` they are refused, as now.
-- **`#:structural`** says today's meaning aloud, for FX27's sake, where the
-  default may be the other.
+**Why a group is wanted.** Generative types may not refer to each other
+today: `tree` over `forest` and back is refused, "`forest` is not a type",
+at the top level and in a module (run at `ea03b377`). Structural ones may,
+in any order, as they are declared ahead. A group says which types are made
+together, as `define-rec` does for procedures, so nothing need be declared
+ahead of its form, and at the REPL the group is one entry.
 
-**First, mutual recursion.** Datatypes may refer to each other in any order,
-as `define-type`s are declared ahead; generative types may not. Two
-top-level `define-generative`s, `tree` over `forest` and back, are refused,
-"`forest` is not a type", and so are two in a module (run at `ea03b377`).
-So generative types need declaring ahead too, which `define-generative`
-gains by: the variance of a group checked together, and the safety analyses
-(regions, knots, size change) shown to follow a cycle through two names.
+**The layers**, each expanded as it is read:
 
-Then both front ends' expansions (`expand_datatype`, `top.rs`;
-`expand-datatype`, `parser.fx`), the form's macro signature
-(`macros-kernel.fx`) and what a module gives of one (`module_item_names`,
-`item-names-one`: the unseal is no variant's constructor); the evaluator
-and compilers by the expansion alone. Tests: `programs/generative/`, both
-front ends, with a walk through the unseal that is `pure`.
+| form | stands for |
+| --- | --- |
+| `(define-generatives (head rep #:seal s #:unseal u) …)` | the primitive: new types, each in scope in every `rep` |
+| `(define-generative head rep …)` | a group of one |
+| `(define-datatypes #:generative member …)` | a `define-generatives` of the sums of products, and the constructors |
+| `(define-datatype head #:generative #:unseal u variant …)` | a `define-datatypes` of one |
+| either without `#:generative`, or with `#:structural` | `define-type`s and constructors, as now |
+
+So the checkers learn one new thing, `define-generatives`. The structural
+forms do not go through it: they make no new type, and must go on referring
+to each other across forms.
+
+- **`define_generative` made plural** (`parse.rs`): it reserves the name and
+  its slot, reads `rep` with the name in scope, fills the slot, and checks
+  variance. A group reserves every name, reads every `rep`, fills every
+  slot, and only then checks each variance, which reads the others' declared
+  ones.
+- **To be shown before it is built**: that the analyses which look through a
+  name (regions, `letfreeze`, knots, size change) follow a cycle through two
+  names and end. Each with a test it must refuse. A mistake here is unsound.
+- **Constructors** are let see inside their type, as the conversions are
+  (`Checker::inside`): `pure`, reading no global, and no seal to name.
+- **`#:unseal` is required** of each generative member: `tagcase` of the
+  value itself is refused, and no name is made from the type's.
+- **Parameters may take `+` or `-`** in a generative member only.
+- **The keyword is the group's**, not a member's: a group is all of one kind.
+- **`#:structural`** says today's meaning aloud, for FX27, where the default
+  may be the other (`formica.md`, §13, question 6).
+- A generative type naming one defined later is refused as now, the message
+  to say that a group is what is wanted.
+
+**To Formica**, a group is one `data` declaration of several types. AnTT's
+share their parameters and their level, so a group whose members differ in
+parameters cannot stand in a contract as it is.
+
+Order: `define-generatives` in both checkers, with its soundness tests; then
+the datatype forms' expansions (`expand_datatype`, `top.rs`;
+`expand-datatype`, `parser.fx`), macro signatures (`macros-kernel.fx`) and
+what a module gives (`module_item_names`, `item-names-one`). Tests:
+`programs/generative/`, both front ends, with a walk of `tree` and `forest`
+together that is `pure`.
