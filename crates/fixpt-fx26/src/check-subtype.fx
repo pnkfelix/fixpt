@@ -20,7 +20,8 @@
        (check-modules-types (load-module "fx26:check-modules-types.fx"))
        (check-read-helpers-types (load-module "fx26:check-read-helpers-types.fx"))
        (check-logic-types (load-module "fx26:check-logic-types.fx"))
-       (check-unions-types (load-module "fx26:check-unions-types.fx")))
+       (check-unions-types (load-module "fx26:check-unions-types.fx"))
+       (check-holds-types (load-module "fx26:check-holds-types.fx")))
   ;; What it is given: the modules of the files before it that it uses.
   (lambda ((check-types (select check-types-types check-types-sig))
            (check-resolve (select check-resolve-types check-resolve-sig))
@@ -34,7 +35,8 @@
            (check-print-parts (select check-print-parts-types check-print-parts-sig))
            (check-read-helpers (select check-read-helpers-types check-read-helpers-sig))
            (check-logic (select check-logic-types check-logic-sig))
-           (check-unions (select check-unions-types check-unions-sig)))
+           (check-unions (select check-unions-types check-unions-sig))
+           (check-holds (select check-holds-types check-holds-sig)))
     (module
 (hide (include check-subtype-types) (include check-types-types) (include check-subst-types)
       (include check-env-types))
@@ -45,6 +47,7 @@
       (include check-subst) (include check-modules))
 (import check-read-helpers k-unsized-length k-with-unsized-length)
 (import check-logic k-specs=? k-spec-within?)
+(import check-holds k-hides-loop?)
 (import check-unions k-sums-joined-raw k-shaped-like k-split-fields k-kin-fields k-union-ty?
                     k-members-of k-kin-agree? k-with-field)
 (import check-unions-types (type k-idss))
@@ -800,7 +803,9 @@
                     (ea (k-benv-set (car es) x l))
                     (eb (k-benv-set (cdr es) (extract (car ab) 2) l)))
                (k-pair-abs (cdr ab) aa da a b (+ i 1) (the k-benvs (cons ea eb)) labels)))
-            ((>= (k-part-find da n) 0) (k-pair-abs (cdr ab) aa da a b (+ i 1) es labels))
+            ;; Hidden here: it may hide no loop (`docs/research/hidden-loops.md`).
+            ((and (>= (k-part-find da n) 0) (not (k-hides-loop? (k-part-find da n))))
+             (k-pair-abs (cdr ab) aa da a b (+ i 1) es labels))
             (else nil))))))
 ;; Type `t` as the description that stands for variable `v`: a function, if
 ;; `v` is of an arrow kind.

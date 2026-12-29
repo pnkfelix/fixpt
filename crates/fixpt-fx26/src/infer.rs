@@ -1730,10 +1730,11 @@ impl Checker {
             // And the receiver must capture no continuation: one captured
             // inside it could hold a call of `k`, and be run after `cwcc`
             // has returned (F9). A capture shows as a `comefrom` in the
-            // receiver's latent effect, what `cwcc`'s `e` was solved to.
+            // receiver's latent effect, what `cwcc`'s `e` was solved to,
+            // or may be in an effect not known here.
             let captures = self.arena.get(ft).as_subr().and_then(|(_, ps, _)| {
                 let p = *ps.first()?;
-                self.arena.get(self.arena.resolve(p)).as_subr().map(|(e, _, _)| e.0.iter().any(|a| matches!(a, Atom::Comefrom(_))))
+                self.arena.get(self.arena.resolve(p)).as_subr().map(|(e, _, _)| e.0.iter().any(|a| matches!(a, Atom::Comefrom(_) | Atom::Var(_) | Atom::App(_))))
             });
             return captures != Some(false) || !matches!(args, [r] if self.escape_only(*r));
         }
@@ -1854,6 +1855,10 @@ impl Checker {
                 Ty::Bloblet { fields, .. } => fields.iter().for_each(|f| go(*f, false)),
                 Ty::Product(ps, _) | Ty::Sum(ps, _) => ps.iter().for_each(|(_, t)| go(*t, false)),
                 Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().for_each(|t| go(*t, false)),
+                // Only where a value of the module's has a part of the
+                // module's own type: a call through a member's cycle says
+                // `spin` where it is made.
+                Ty::Module { vals, .. } if c.within_itself(t) => vals.iter().for_each(|(_, t)| go(*t, false)),
                 Ty::NList { elem, .. } => go(*elem, false),
                 // Through its representation; what it was given, cautiously,
                 // as if taken as a parameter.
@@ -2105,6 +2110,7 @@ impl Checker {
             self.facts.insts.insert(e, ds);
         }
         let inst = self.subst(inner, &map);
+        self.no_hidden_knot(inner, &map, span)?;
         let inst = self.spin_for_cyclic(inner, inst, &map);
         Ok((inst, done))
     }
@@ -2173,6 +2179,7 @@ impl Checker {
             self.facts.value_insts.insert(at, ds);
         }
         let inst = self.subst(inner, &map);
+        self.no_hidden_knot(inner, &map, span)?;
         let inst = self.spin_for_cyclic(inner, inst, &map);
         self.no_knot(inst, span)?;
         Ok(inst)

@@ -256,6 +256,34 @@
     (and (not (null? xs))
          (or (and (= (car (car xs)) t) (k-kept-same? (cdr (car xs)) kept))
              (k-kseen-has? (cdr xs) t kept)))))
+;; Of generative type `g` given `ds`, a region of `kept` that a procedure of
+;; its representation reads: of an effect it is given, or a region.
+(define k-given-kept (->* (int k-descs k-kept) k-regions)
+  (lambda (g ds kept)
+    (letrec ((effects (->* ((listof k-eff acyclic)) k-regions)
+               (lambda (es)
+                 (if (null? es)
+                     nil
+                     (let ((x (k-reads-kept (car es) kept)))
+                       (if (null? x) (effects (cdr es)) x)))))
+             (given (->* (k-descs) k-regions)
+               (lambda (ds)
+                 (if (null? ds)
+                     nil
+                     (let ((x (effects (k-d-effects (car ds)))))
+                       (if (null? x) (given (cdr ds)) x)))))
+             (regions (->* (k-descs) k-regions)
+               (lambda (ds)
+                 (if (null? ds)
+                     nil
+                     (let ((x (tagcase (car ds)
+                                (dr (r) (k-reads-kept (k-one (a-read r)) kept))
+                                (else y nil))))
+                       (if (null? x) (regions (cdr ds)) x))))))
+      (let ((x (given ds)))
+        (if (null? x)
+            (let ((y (regions ds))) (if (or (null? y) (k-reads-given? g)) y nil))
+            x)))))
 (define-rec
   (k-knot-in (->* (int k-kept k-kseen) k-knot)
     (lambda (t kept seen)
@@ -281,28 +309,36 @@
                 (ty-allof (ms) (k-knot-list ms kept seen))
                 (ty-poly (bs body) (k-knot-in body kept seen))
                 ;; A procedure: kept where it is, it may not read there
-                ;; unsaid; what it takes and gives is kept nowhere yet.
+                ;; unsaid; nor may what it gives, which whoever fetches it
+                ;; can have from it, or, cautiously, what it takes. One that
+                ;; says `spin` has whatever calls it say so.
                 (ty-subr (e ps r cv spc)
-                  (let ((found (k-reads-kept e kept)))
+                  (let ((found (k-reads-kept e kept)) (k (if (k-says-spin? e) nil kept)))
                     (if (null? found)
-                        (k-knot-then (k-knot-list ps nil seen) r nil seen)
+                        (k-knot-then (k-knot-list ps k seen) r k seen)
                         (the k-knot (cons (cons (car found) t) nil)))))
                 (ty-comp (x a e r once)
-                  (let ((found (k-reads-kept e kept)))
+                  (let ((found (k-reads-kept e kept)) (k (if (k-says-spin? e) nil kept)))
                     (if (null? found)
-                        (k-knot-then (k-knot-in x nil seen) a nil seen)
+                        (k-knot-then (k-knot-in x k seen) a k seen)
                         (the k-knot (cons (cons (car found) t) nil)))))
                 (ty-tag (a h e r) (k-knot-then (k-knot-in a nil seen) h nil seen))
+                ;; A module, as a product of its values.
+                (ty-module (abs ds vs) (k-knot-parts vs kept seen))
                 (ty-nlist (e z r) (k-knot-in e kept seen))
                 ;; Transparent to safety: its representation, and what it
                 ;; was given, kept, cautiously, wherever its representation
                 ;; keeps anything and in every region it was given.
                 (ty-named (g ds)
-                  (let* ((rep (extract (k-gen-of g) 4))
-                         (held (k-storage-regions rep ds))
-                         (k (k-kept-extend kept (k-append-regions held (k-desc-regions ds))))
-                         (x (k-knot-in rep kept seen)))
-                    (if (null? x) (k-knot-list (k-ds-types ds) k seen) x)))
+                  (let ((read (k-given-kept g ds kept)))
+                    (if (not (null? read))
+                        (the k-knot (cons (cons (car read) t) nil))
+                        (let* ((rep (extract (k-gen-of g) 4))
+                               (held (k-storage-regions rep ds))
+                               (k (k-kept-extend kept
+                                                 (k-append-regions held (k-desc-regions ds))))
+                               (x (k-knot-in rep kept seen)))
+                          (if (null? x) (k-knot-list (k-ds-types ds) k seen) x)))))
                 ;; A module's abstract type constructor applied: its
                 ;; representation, unseen, may keep what it was given
                 ;; anywhere. A `poly`'s variable applied is checked as it is
@@ -425,4 +461,499 @@
         (dt (t) 2)
         (dz (z) 5)
         (dc (c) 6)
-        (df (f) (k-fun-kind f)))))))))
+        (df (f) (k-fun-kind f))))))
+
+;;; ------------------------------------------------------------ hidden loops
+
+;; What a type hidden behind a name could hide: a loop that says no `spin`
+;; (`docs/research/hidden-loops.md`, `TODO.md` §375). As `hidden.rs`, each
+;; walk in its order, as what is found first is what is said.
+
+;; The region `a` reads or awaits, if not frozen.
+(define k-read-of (->* (k-atom) k-regions)
+  (lambda (a)
+    (letrec ((of (->* (k-region) k-regions) (lambda (r) (if (k-frozen? r) nil (cons r nil)))))
+      (tagcase a (a-read (r) (of r)) (a-await (r) (of r)) (else y nil)))))
+(define k-says-spin? (->* (k-eff) bool) (lambda (e) (k-contains? e (a-spin))))
+;; The first atom of `e` that is `bad`, with `t`, if it says no `spin`.
+(define k-bad-in (->* (k-eff k-bad int) k-bads)
+  (lambda (e bad t)
+    (letrec ((find (->* (k-eff) k-bads)
+               (lambda (xs)
+                 (cond ((null? xs) nil)
+                       ((bad (car xs)) (the k-bads (cons (tuple (car xs) t) nil)))
+                       (else (find (cdr xs)))))))
+      (if (k-says-spin? e) nil (find e)))))
+(define k-bad-given (->* (k-descs k-bad int) k-bads)
+  (lambda (ds bad t)
+    (letrec ((find (->* ((listof k-eff acyclic)) k-bads)
+               (lambda (es)
+                 (if (null? es)
+                     nil
+                     (let ((x (k-bad-in (car es) bad t))) (if (null? x) (find (cdr es)) x))))))
+      (if (null? ds)
+          nil
+          (let ((x (find (k-d-effects (car ds)))))
+            (if (null? x) (k-bad-given (cdr ds) bad t) x))))))
+;; The first region of `ds` that is `bad` to read, with `t`.
+(define k-bad-region (->* (k-descs k-bad int) k-bads)
+  (lambda (ds bad t)
+    (if (null? ds)
+        nil
+        (let ((x (tagcase (car ds)
+                   (dr (r) (if (k-frozen? r) nil (k-bad-in (k-one (a-read r)) bad t)))
+                   (else y nil))))
+          (if (null? x) (k-bad-region (cdr ds) bad t) x)))))
+;; The parts of node `n` a value of it may have, take or give: a module's
+;; values, not its types.
+(define k-value-kids (->* (k-ty) k-ids)
+  (lambda (n)
+    (letrec ((parts (->* (k-parts) k-ids)
+               (lambda (ps)
+                 (if (null? ps) nil (cons (extract (car ps) 2) (parts (cdr ps))))))
+             (given (->* (k-descs) k-ids)
+               (lambda (ds)
+                 (if (null? ds)
+                     nil
+                     (tagcase (car ds)
+                       (dt (x) (cons x (given (cdr ds))))
+                       (df (x) (cons x (given (cdr ds))))
+                       (else y (given (cdr ds))))))))
+      (tagcase n
+        (ty-subr (e ps r cv spc) (k-ids-onto ps (cons r nil)))
+        (ty-comp (x a e r once) (list x a))
+        (ty-tag (a h e r) (list a h))
+        (ty-poly (bs x) (cons x nil))
+        (ty-ref (x r) (cons x nil))
+        (ty-array (x z r) (cons x nil))
+        (ty-icell (x r) (cons x nil))
+        (ty-markkey (x r) (cons x nil))
+        (ty-nlist (x z r) (cons x nil))
+        (ty-pair (x y r nl) (list x y))
+        (ty-bloblet (fs r) fs)
+        (ty-product (ps r) (parts ps))
+        (ty-sum (ps r) (parts ps))
+        (ty-union (ms) ms)
+        (ty-allof (ms) ms)
+        (ty-named (g ds) (given ds))
+        (ty-app (f ds) (cons f (given ds)))
+        (ty-lam (bs x) (given (cons x nil)))
+        (ty-module (abs ds vs) (parts vs))
+        (else y nil)))))
+;; The representation of generative type `g`.
+(define k-rep-of (->* (int) int) (lambda (g) (extract (k-gen-of g) 4)))
+(define-rec
+  ;; The first procedure in `t`, looking in none that says `spin`, with an
+  ;; atom of its latent effect that is `bad`, and the atom. A generative
+  ;; type given an effect counts as a procedure of it; and one given a
+  ;; region, if its representation reads a region it is given (not asked,
+  ;; unless `deep`: then any).
+  (k-reader (->* (int k-bad bool k-seen) k-bads)
+    (lambda (t bad deep seen)
+      (let ((t (k-resolve t)))
+        (if (k-seen? seen t)
+            nil
+            (let* ((n (k-get t))
+                   (own (tagcase n
+                          (ty-subr (e ps r cv spc) (k-bad-in e bad t))
+                          (ty-comp (x a e r once) (k-bad-in e bad t))
+                          (ty-named (g ds)
+                            (let ((x (k-bad-given ds bad t)))
+                              (if (null? x)
+                                  (let ((y (k-bad-region ds bad t)))
+                                    (if (or (null? y) (not deep) (k-reads-given? g)) y nil))
+                                  x)))
+                          (ty-app (f ds) (k-bad-given ds bad t))
+                          (else y nil))))
+              (cond ((not (null? own)) own)
+                    ((k-node-spins? n) nil)
+                    (else (k-reader-in (tagcase n
+                                         (ty-named (g ds) (cons (k-rep-of g) (k-value-kids n)))
+                                         (else y (k-value-kids n)))
+                                       bad deep seen))))))))
+  (k-reader-in (->* (k-ids k-bad bool k-seen) k-bads)
+    (lambda (ts bad deep seen)
+      (if (null? ts)
+          nil
+          (let ((x (k-reader (car ts) bad deep seen)))
+            (if (null? x) (k-reader-in (cdr ts) bad deep seen) x)))))
+  ;; Whether a procedure in generative type `g`'s representation that says
+  ;; no `spin` reads a region the type is given.
+  (k-reads-given? (->* (int) bool)
+    (lambda (g)
+      (not (null? (k-reader-of (k-rep-of g)
+                               (lambda (a)
+                                 (let ((r (k-read-of a)))
+                                   (and (not (null? r)) (k-gen-region? (car r)))))
+                               #f)))))
+  ;; `k-reader`, a walk of its own.
+  (k-reader-of (->* (int k-bad bool) k-bads)
+    (lambda (t bad deep)
+      (let* ((seen (k-new-seen)) (x (k-reader t bad deep seen)))
+        (begin (k-seen-done! seen) x))))
+  (k-node-spins? (->* (k-ty) bool)
+    (lambda (n)
+      (tagcase n
+        (ty-subr (e ps r cv spc) (k-says-spin? e))
+        (ty-comp (x a e r once) (k-says-spin? e))
+        (else y #f)))))
+;; What each abstract type item of `items` is.
+(define k-owns-of (->* (k-items) k-owns)
+  (lambda (items)
+    (cond ((null? items) nil)
+          ((= (extract (car items) 1) 0)
+           (cons (tuple (extract (car items) 3) (car (extract (car items) 4)))
+                 (k-owns-of (cdr items))))
+          (else (k-owns-of (cdr items))))))
+;; What of node `n` a procedure, or an application, is given.
+(define k-taken (->* (k-ty) k-ids)
+  (lambda (n)
+    (if (k-node-spins? n)
+        nil
+        (tagcase n
+          (ty-subr (e ps r cv spc) ps)
+          (ty-comp (x a e r once) (cons x nil))
+          (ty-named (g ds) (k-ds-types ds))
+          (ty-app (f ds) (k-ds-types ds))
+          (else y nil)))))
+;; Node `n`'s parts, `own` saying what the abstract types defined with it
+;; are. None of a procedure that says `spin`: what may loop by calling it
+;; says so too.
+(define k-loop-kids (->* (k-ty k-owns) k-ids)
+  (lambda (n own)
+    (letrec ((of (->* (int k-owns) k-ids)
+               (lambda (v xs)
+                 (cond ((null? xs) nil)
+                       ((= (extract (car xs) 1) v) (cons (extract (car xs) 2) nil))
+                       (else (of v (cdr xs)))))))
+      (if (k-node-spins? n)
+          nil
+          (tagcase n
+            (ty-named (g ds) (cons (k-rep-of g) (k-value-kids n)))
+            (ty-var (v) (of v own))
+            (else y (k-value-kids n)))))))
+(define-rec
+  ;; Whether `p`, or a `select` of a module not yet bound, which could be
+  ;; anything, is part of `t`.
+  (k-reaches? (->* (int int k-owns k-seen) bool)
+    (lambda (t p own seen)
+      (let ((t (k-resolve t)))
+        (or (= t p) (tagcase (k-get t) (ty-select (m n) #t) (else y #f))
+            (and (not (k-seen? seen t))
+                 (k-any-reaches? (k-loop-kids (k-get t) own) p own seen))))))
+  (k-any-reaches? (->* (k-ids int k-owns k-seen) bool)
+    (lambda (ts p own seen)
+      (and (not (null? ts))
+           (or (k-reaches? (car ts) p own seen) (k-any-reaches? (cdr ts) p own seen))))))
+(define-rec
+  ;; A procedure in `t` that says no `spin` and could be given itself: a
+  ;; cycle through what it is given (`k-cyclic?`). -1 if none.
+  (k-given-itself (->* (int k-owns k-seen) int)
+    (lambda (t own seen)
+      (let ((t (k-resolve t)))
+        (if (k-seen? seen t)
+            -1
+            (let* ((inner (k-new-seen))
+                   (hit (k-any-reaches? (k-taken (k-get t)) t own inner))
+                   (done (k-seen-done! inner)))
+              (if hit t (k-given-itself-in (k-loop-kids (k-get t) own) own seen)))))))
+  (k-given-itself-in (->* (k-ids k-owns k-seen) int)
+    (lambda (ts own seen)
+      (if (null? ts)
+          -1
+          (let ((x (k-given-itself (car ts) own seen)))
+            (if (< x 0) (k-given-itself-in (cdr ts) own seen) x))))))
+;; What `rep`, hidden behind an abstract type, hides, of procedures that say
+;; no `spin`: one that reads (or awaits) what is not frozen, or has an
+;; effect not known here, so that kept where it reads it could reach
+;; itself; or one that could be given itself (with no atom).
+(define k-hides (->* (int k-owns) k-hidden)
+  (lambda (rep own)
+    (let ((x (k-reader-of rep
+                          (lambda (a)
+                            (tagcase a
+                              (a-var (v) (not (k-gen-param? v)))
+                              (a-app (f ds) #t)
+                              (else y (let ((r (k-read-of a)))
+                                        (and (not (null? r)) (not (k-gen-region? (car r))))))))
+                          #t)))
+      (if (null? x)
+          (let* ((seen (k-new-seen)) (p (k-given-itself rep own seen)) (done (k-seen-done! seen)))
+            (if (< p 0) nil (the k-hidden (cons (tuple (the k-eff nil) p) nil))))
+          (the k-hidden (cons (tuple (k-one (extract (car x) 1)) (extract (car x) 2)) nil))))))
+;; Why hiding `rep` as `n` is refused, or "".
+(define k-hidden-message (->* (symbol int k-owns) string)
+  (lambda (n rep own)
+    (let ((x (k-hides rep own)) (name (string-append "`" (§symbol->string n))))
+      (cond ((null? x) "")
+            ((null? (extract (car x) 1))
+             (k-cat3 name (string-append "` would hide a procedure that could be given itself, "
+                                         "unseen: it must say `spin`, and it is a ")
+                     (k-show-ty (extract (car x) 2))))
+            (else
+             (k-cat5 name "` would hide a procedure whose effect has `"
+                     (k-show-effect (extract (car x) 1))
+                     (string-append "`: kept where it reads, it could reach itself, unseen, so it "
+                                    "must say `spin`, and it is a ")
+                     (k-show-ty (extract (car x) 2))))))))
+;; `rep`, which may be hidden as `n`, defined with `items`; or an error.
+(define k-hideable (->* (symbol int k-items int int) int)
+  (lambda (n rep items a b)
+    (let ((m (k-hidden-message n rep (k-owns-of items))))
+      (if (string=? m "") rep (k-fail m a b)))))
+;; Whether `t`, given as a module's description, would hide a loop.
+(define k-hides-loop? (->* (int) bool) (lambda (t) (not (null? (k-hides t nil)))))
+;; Where a module of type `got` is not one of type `want`, what it would
+;; hide, if that is why: a line for the message, or "".
+(define k-hidden-delta (->* (int int) string)
+  (lambda (got want)
+    (letrec ((find (->* (k-parts symbol) int)
+               (lambda (ds n)
+                 (cond ((null? ds) -1)
+                       ((symbol=? (extract (car ds) 1) n) (extract (car ds) 2))
+                       (else (find (cdr ds) n)))))
+             (each (->* (k-parts k-parts) string)
+               (lambda (abs ds)
+                 (if (null? abs)
+                     ""
+                     (let* ((n (extract (car abs) 1)) (d (find ds n))
+                            (m (if (< d 0) "" (k-hidden-message n d nil))))
+                       (if (string=? m "")
+                           (each (cdr abs) ds)
+                           (k-cat3 (char->string (integer->char 10)) "  " m)))))))
+      (tagcase (k-get (k-resolve got))
+        (ty-module (ga gd gv)
+          (tagcase (k-get (k-resolve want)) (ty-module (wa wd wv) (each wa gd)) (else y "")))
+        (else y "")))))
+;; Whether module type `t` is part of its own values' types.
+(define k-within-itself? (->* (int) bool)
+  (lambda (t)
+    (letrec ((any? (->* (k-ids k-seen) bool)
+               (lambda (ts seen)
+                 (and (not (null? ts))
+                      (let* ((x (k-resolve (car ts))) (n (k-get x)))
+                        (or (= x t)
+                            (and (not (k-seen? seen x))
+                                 (any? (tagcase n
+                                         (ty-named (g ds) (cons (k-rep-of g) (k-value-kids n)))
+                                         (else y (k-value-kids n)))
+                                       seen))
+                            (any? (cdr ts) seen)))))))
+      (let* ((seen (k-new-seen)) (r (any? (k-value-kids (k-get t)) seen)))
+        (begin (k-seen-done! seen) r)))))
+
+;; What of a `poly`'s type says how its body could tie a knot, `out`: the
+;; regions its procedures allocate in; those read by a procedure it takes
+;; or gives that says no `spin`; the effect variables of such procedures;
+;; and whether it has a module type with an abstract type. Newest first.
+(define k-face-effect (->* (k-eff bool k-face) unit)
+  (lambda (e top out)
+    (let ((told (or top (k-says-spin? e))))
+      (letrec ((each (->* (k-eff) unit)
+                 (lambda (xs)
+                   (if (null? xs)
+                       #u
+                       (begin
+                         (tagcase (car xs)
+                           (a-alloc (r) (k-push-region (extract out 1) r))
+                           (a-var (v) (if told #u (k-push-id (extract out 3) v)))
+                           (a-app (f ds) (if told #u (k-push-id (extract out 3) f)))
+                           (else y
+                             (let ((r (k-read-of (car xs))))
+                               (if (or told (null? r))
+                                   #u
+                                   (k-push-region (extract out 2) (car r))))))
+                         (each (cdr xs)))))))
+        (each e)))))
+(define k-push-region (->* ((ref k-regions @t) k-region) unit)
+  (lambda (c r) (set c (cons r (get c)))))
+(define k-push-id (->* ((ref k-ids @t) int) unit) (lambda (c x) (set c (cons x (get c)))))
+(define k-face-given (->* (k-descs k-face) unit)
+  (lambda (ds out)
+    (letrec ((each (->* ((listof k-eff acyclic)) unit)
+               (lambda (es)
+                 (if (null? es) #u (begin (k-face-effect (car es) #f out) (each (cdr es)))))))
+      (if (null? ds) #u (begin (each (k-d-effects (car ds))) (k-face-given (cdr ds) out))))))
+;; Of a generative type, the regions `ds` it is given: any may be allocated
+;; in; and read, if `reads`.
+(define k-face-regions (->* (k-descs bool k-face) unit)
+  (lambda (ds reads out)
+    (if (null? ds)
+        #u
+        (begin (tagcase (car ds)
+                 (dr (r) (begin (k-push-region (extract out 1) r)
+                                (if (and reads (not (k-frozen? r)))
+                                    (k-push-region (extract out 2) r)
+                                    #u)))
+                 (else y #u))
+               (k-face-regions (cdr ds) reads out)))))
+(define-rec
+  (k-face-of (->* (int bool k-face k-seen) unit)
+    (lambda (t top out seen)
+      (let ((t (k-resolve t)))
+        (if (k-seen? seen t)
+            #u
+            (let ((n (k-get t)))
+              (begin
+                (tagcase n
+                  (ty-subr (e ps r cv spc) (k-face-effect e top out))
+                  (ty-comp (x a e r once) (k-face-effect e #f out))
+                  (ty-named (g ds)
+                    (begin (k-face-given ds out)
+                           (k-face-regions ds (and (k-any-region? ds) (k-reads-given? g)) out)))
+                  (ty-app (f ds) (k-face-given ds out))
+                  (ty-module (abs ds vs) (if (null? abs) #u (set (extract out 4) #t)))
+                  (else y #u))
+                (k-face-each (tagcase n
+                               (ty-named (g ds) (cons (k-rep-of g) (k-value-kids n)))
+                               (else y (k-value-kids n)))
+                             (and top (tagcase n (ty-poly (bs x) #t) (else y #f)))
+                             out seen)))))))
+  (k-face-each (->* (k-ids bool k-face k-seen) unit)
+    (lambda (ts top out seen)
+      (if (null? ts)
+          #u
+          (begin (k-face-of (car ts) top out seen) (k-face-each (cdr ts) top out seen))))))
+(define k-any-region? (->* (k-descs) bool)
+  (lambda (ds)
+    (and (not (null? ds))
+         (or (tagcase (car ds) (dr (r) #t) (else y #f)) (k-any-region? (cdr ds))))))
+;; `rs` the other way round, those `in` has if `only`.
+(define k-regions-turned (->* (k-regions k-regions bool k-regions) k-regions)
+  (lambda (rs in only acc)
+    (cond ((null? rs) acc)
+          ((and only (not (k-kept-has? in (car rs)))) (k-regions-turned (cdr rs) in only acc))
+          (else (k-regions-turned (cdr rs) in only (cons (car rs) acc))))))
+;; `m`, each binder in the order they were made.
+(define k-map-ordered (->* (k-map) k-map)
+  (lambda (m)
+    (letrec ((into (->* (int k-desc k-map) k-map)
+               (lambda (v d m)
+                 (if (or (null? m) (< v (car (car m))))
+                     (the k-map (cons (cons v d) m))
+                     (the k-map (cons (car m) (into v d (cdr m))))))))
+      (if (null? m) nil (into (car (car m)) (cdr (car m)) (k-map-ordered (cdr m)))))))
+;; The parameters of a description function, and of any it gives.
+(define k-fun-params (->* (k-desc) k-ids)
+  (lambda (d)
+    (letrec ((vars (->* (k-binders k-ids) k-ids)
+               (lambda (bs acc)
+                 (if (null? bs) acc (cons (extract (car bs) 1) (vars (cdr bs) acc))))))
+      (tagcase d
+        (df (f) (tagcase (k-get (k-resolve f))
+                  (ty-lam (bs body) (vars bs (k-fun-params body)))
+                  (else y nil)))
+        (else y nil)))))
+;; Whether what `d`, given for binder `v`, holds has a procedure with a `bad`
+;; atom, `vars` the effect variables of the procedures of the type it is
+;; given to.
+(define k-given-has? (->* (int k-desc k-ids k-bad) bool)
+  (lambda (v d vars bad)
+    (letrec ((types (->* (k-ids) bool)
+               (lambda (ts)
+                 (and (not (null? ts))
+                      (or (not (null? (k-reader-of (car ts) bad #t))) (types (cdr ts)))))))
+      (or (types (k-d-types d))
+          (and (k-has-id? vars v) (not (null? (k-bad-given (cons d nil) bad 0))))))))
+(define k-any-hides? (->* (k-ids) bool)
+  (lambda (ts) (and (not (null? ts)) (or (k-hides-loop? (car ts)) (k-any-hides? (cdr ts))))))
+;; Region `r`, as `m` gives it.
+(define k-region-given (->* (k-region k-map) k-region)
+  (lambda (r m)
+    (letrec ((of (->* (int k-map) k-region)
+               (lambda (v m)
+                 (cond ((null? m) r)
+                       ((= (car (car m)) v) (tagcase (cdr (car m)) (dr (s) s) (else y r)))
+                       (else (of v (cdr m)))))))
+      (tagcase r (r-var (v) (of v m)) (else y r)))))
+;; The binder of `m` that region `r` is, or -1.
+(define k-region-binder (->* (k-region k-map) int)
+  (lambda (r m)
+    (cond ((null? m) -1)
+          ((k-region=? r (r-var (car (car m)))) (car (car m)))
+          (else (k-region-binder r (cdr m))))))
+;; The binder of `m` (all of it `whole`) given what hides a loop, where the
+;; type instantiated has an abstract type of a module's; or -1.
+(define k-hidden-by (->* (k-map k-ids) int)
+  (lambda (m vars)
+    (cond ((null? m) -1)
+          ((or (k-given-has? (car (car m)) (cdr (car m)) vars
+                             (lambda (a) (not (null? (k-read-of a)))))
+               (k-any-hides? (k-d-types (cdr (car m)))))
+           (car (car m)))
+          (else (k-hidden-by (cdr m) vars)))))
+;; The binder of `m` given a procedure that reads `r`, or a parameter of
+;; its own that it may be given `r` for; or -1.
+(define k-reads-by (->* (k-map k-ids k-region) int)
+  (lambda (m vars r)
+    (if (null? m)
+        -1
+        (let ((own (k-fun-params (cdr (car m)))))
+          (if (k-given-has? (car (car m)) (cdr (car m)) vars
+                            (lambda (a)
+                              (tagcase a
+                                (a-var (v) (k-has-id? own v))
+                                (else y
+                                  (let ((s (k-read-of a)))
+                                    (and (not (null? s))
+                                         (or (k-region=? (car s) r)
+                                             (tagcase (car s) (r-var (p) (k-has-id? own p))
+                                                      (else z #f)))))))))
+              (car (car m))
+              (k-reads-by (cdr m) vars r))))))
+;; The first of `reads` but `x` itself that `m` makes `r`, alone; or none.
+(define k-same-as (->* (k-regions k-region k-region k-map) k-regions)
+  (lambda (reads x r m)
+    (cond ((null? reads) nil)
+          ((and (not (k-region=? (car reads) x)) (k-region=? (k-region-given (car reads) m) r))
+           (the k-regions (cons (car reads) nil)))
+          (else (k-same-as (cdr reads) x r m)))))
+;; An error at `a`..`b` where `inner`, instantiated by `m0`, could tie a
+;; knot its body, checked with its binders unknown, does not show. As
+;; `Checker::no_hidden_knot`.
+(define k-no-hidden-knot (->* (int k-map int int) unit)
+  (lambda (inner m0 a b)
+    (let* ((out (the k-face (tuple (new nil) (new nil) (new nil) (new #f))))
+           (seen (k-new-seen))
+           (walked (k-face-of inner #t out seen))
+           (done (k-seen-done! seen))
+           (reads (k-regions-turned (get (extract out 2)) nil #f nil))
+           (kept (k-regions-turned (get (extract out 2)) (get (extract out 1)) #t nil))
+           (vars (get (extract out 3))) (hides (get (extract out 4))))
+      (if (and (not hides) (null? kept))
+          #u
+          (let* ((m (k-map-ordered m0)) (h (if hides (k-hidden-by m vars) -1)))
+            (letrec ((name (->* (int) string)
+                       (lambda (v) (string-append "`" (§symbol->string (k-dvar-name v)))))
+                     (each (->* (k-regions) unit)
+                       (lambda (xs)
+                         (if (null? xs)
+                             #u
+                             (let ((r (k-region-given (car xs) m)))
+                               (if (k-frozen? r) (each (cdr xs)) (at (car xs) r (cdr xs)))))))
+                     (at (->* (k-region k-region k-regions) unit)
+                       (lambda (x r rest)
+                         (let* ((v (k-reads-by m vars r)) (y (k-same-as reads x r m))
+                                (w (cond ((null? y) -1)
+                                         ((>= (k-region-binder x m) 0) (k-region-binder x m))
+                                         (else (k-region-binder (car y) m)))))
+                           (cond ((>= v 0) (k-fail (k-knot-given (name v) (k-region-show r)) a b))
+                                 ((>= w 0) (k-fail (k-knot-same (name w) (k-region-show r)) a b))
+                                 (else (each rest)))))))
+              (if (>= h 0)
+                  (k-fail (k-cat3 "a procedure in what " (name h)
+                                  (string-append "` is given here may loop, which a type this "
+                                                 "hides would not show: it must say `spin`"))
+                          a b)
+                  (each kept))))))))
+(define k-knot-given (->* (string string) string)
+  (lambda (v r)
+    (k-cat5 "a procedure in what " v "` is given here reads `" r
+            (string-append "`, where this may keep it, so it could reach itself, unseen: it must "
+                           "say `spin`"))))
+(define k-knot-same (->* (string string) string)
+  (lambda (v r)
+    (k-cat4 v "` is `" r
+            (string-append "` here, and so is another region: this may keep in it a procedure "
+                           "that reads it, which could reach itself, unseen, so it must say "
+                           "`spin`")))))))

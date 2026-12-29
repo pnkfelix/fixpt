@@ -12597,49 +12597,11 @@ Built (`DONE.md`, 2026-12-29; `docs/fx26.md`, "Generative datatypes"). Left:
   expander knows its shape there ("the prototype does not know
   `define-datatype`'s binding structure"), as before.
 
-## 375. Putting a type behind a name can hide a loop (found 2026-12-29)
+## 376. Two equal recursive module types, shown by different names (found 2026-12-29)
 
-`docs/research/soundness-findings.md`, A5, with programs that run without
-end and say no `spin`, in both checkers. Older than §374, which found it,
-and wider than first written here: not only a module's `define-generative`.
-A type gets hidden behind a name in three places, and each hides a loop:
-
-- a module's `define-generative` (`Checker::abstract_item`);
-- a module given a type with `(abs t type)` where it says `(define-type t
-  T)` (`Checker::module_sub`);
-- a `poly` instantiated, whose body knows only its variable. Of a type that
-  takes itself this is caught already (`Checker::spin_for_cyclic`); of a
-  knot through the store it is not.
-
-To be settled with the user. The rules there are:
-
-1. **What is hidden says it** (recommended). At the first two places: in the
-   type hidden, a procedure that reads or awaits a region not frozen, or
-   that takes the hidden type, says `spin`. At the third, as
-   `spin_for_cyclic` does: instantiated at a type holding a procedure that
-   reads region `r` and says no `spin`, a value given a procedure over its
-   variable has its own procedures say `spin`; only if one of them allocates
-   or writes at `r`, likely, since the knot needs a place for it. No type
-   says more than today. To be argued before it is built: that these are all
-   the places, and that last condition.
-2. **The name says it**: an abstract type, and a `poly`'s binder, carry what
-   regions the procedures behind them may read, and the checks ask that.
-   Refuses least; puts more into every module type and `poly`, and their
-   comparison.
-3. **The signature is read for it**: take a hidden type kept at `r` to loop
-   if the module's own procedures that take it read `r`. Says nothing new
-   either, but refuses the common innocent one: an abstract type over a
-   `(ref int r)`, with its getter, kept in a list at `r`.
-
-**What (1) would refuse, counted 2026-12-29: nothing.** Over 3471 programs,
-the 2490 `.fx` files here and the 981 of Kayak (`636317d`) and Heist
-(`737ddc0`) that are their own and not copies of this repository's, with a
-counter at each of the three places, that does note all of A5's programs:
-217 types hidden by the first two, one of them holding a procedure, which
-reads nothing; and no `poly` instantiated so (without the last condition).
-Not counted: programs within Rust tests. It costs something in use all the
-same: some 15 types at top level here hold procedures (streams, an
-evaluator's values), and one that reads the store, moved into a module,
-would have to say `spin`. A first count, of the first place alone, was
-committed the same day as though it were the whole.
-
+With `(define-type t (subr pure ((moduleof (val f t))) int))` and
+`(define-type mt (moduleof (val f t)))`, a message that shows the module's
+type inside `t` says `mt` in the Rust checker and spells it out in FX-26's;
+of a product in its place, both say `mt`. Only what is shown: both refuse, at
+the same place. Older than the rules that found it (DONE.md, "a type behind a
+name hides no loop").

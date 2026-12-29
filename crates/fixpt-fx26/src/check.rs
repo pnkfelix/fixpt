@@ -3120,7 +3120,7 @@ impl Checker {
     /// `want` are procedures: the atoms of `got`'s latent effect that
     /// `want`'s does not cover, which the two whole types can bury.
     pub(crate) fn effect_delta(&self, got: TyId, want: TyId) -> String {
-        let (Some(g), Some(w)) = (self.latent_of(got), self.latent_of(want)) else { return String::new() };
+        let (Some(g), Some(w)) = (self.latent_of(got), self.latent_of(want)) else { return self.hidden_delta(got, want) };
         let beyond = Effect(g.0.into_iter().filter(|a| !self.effect_le(&Effect::atom(*a), &w)).collect());
         if beyond.is_pure() {
             return self.spec_delta(got, want).to_string();
@@ -3557,6 +3557,7 @@ impl Checker {
         self.check_distinct(&binders, &map, inner, span)?;
         self.check_finite_sizes(&binders, &map, inner, span)?;
         let result = self.subst(inner, &map);
+        self.no_hidden_knot(inner, &map, span)?;
         let result = self.spin_for_cyclic(inner, result, &map);
         self.no_knot(result, span)?;
         let eff = self.mask(e, &eff, result);
@@ -4699,7 +4700,7 @@ impl Checker {
     }
 
     /// Whether `r` is, or is frozen into, a generative type's parameter.
-    fn is_generative_param(&self, r: Region) -> bool {
+    pub(crate) fn is_generative_param(&self, r: Region) -> bool {
         let v = match r {
             Region::Var(v) | Region::Frozen(Some(v), _) => v,
             _ => return false,
@@ -5012,18 +5013,35 @@ impl Checker {
             Ty::NList { elem, .. } => self.knot_in(elem, kept, seen),
             Ty::Poly { body, .. } => self.knot_in(body, kept, seen),
             // A procedure: kept where it is, it may not read there unsaid;
-            // what it takes and gives is kept nowhere yet.
-            Ty::Subr { effect, params, result, .. } => reads_kept(&effect)
-                .map(|r| (r, t))
-                .or_else(|| params.iter().chain([&result]).find_map(|x| self.knot_in(*x, &[], seen))),
-            Ty::Composable { arg, answer, effect, .. } => reads_kept(&effect)
-                .map(|r| (r, t))
-                .or_else(|| [arg, answer].iter().find_map(|x| self.knot_in(*x, &[], seen))),
+            // nor may what it gives, which whoever fetches it can have from
+            // it, or, cautiously, what it takes. One that says `spin` has
+            // whatever calls it say so.
+            Ty::Subr { effect, params, result, .. } => {
+                let kept: &[Region] = if effect.0.contains(&Atom::Spin) { &[] } else { kept };
+                reads_kept(&effect).map(|r| (r, t)).or_else(|| params.iter().chain([&result]).find_map(|x| self.knot_in(*x, kept, seen)))
+            }
+            Ty::Composable { arg, answer, effect, .. } => {
+                let kept: &[Region] = if effect.0.contains(&Atom::Spin) { &[] } else { kept };
+                reads_kept(&effect).map(|r| (r, t)).or_else(|| [arg, answer].iter().find_map(|x| self.knot_in(*x, kept, seen)))
+            }
+            // A module, as a product of its values.
+            Ty::Module { vals, .. } => vals.iter().find_map(|(_, x)| self.knot_in(*x, kept, seen)),
             Ty::PromptTag { answer, payload, .. } => [answer, payload].iter().find_map(|x| self.knot_in(*x, &[], seen)),
             // Transparent to safety: its representation, and what it was
             // given, kept, cautiously, wherever its representation keeps
             // anything and in every region it was given.
             Ty::Named { which, args } => {
+                // A procedure of its representation reads what the type is
+                // given: an effect, or a region.
+                if let Some(r) = args.iter().flat_map(|d| self.d_effects(d)).find_map(|e| reads_kept(&e)) {
+                    return Some((r, t));
+                }
+                let given = args.iter().find_map(|d| if let D::Region(r) = d { reads_kept(&Effect::atom(Atom::Read(*r))) } else { None });
+                if let Some(r) = given
+                    && self.reads_given(which)
+                {
+                    return Some((r, t));
+                }
                 let rep = self.generatives[which as usize].rep;
                 let mut k = kept.to_vec();
                 let mut storage = Vec::new();
@@ -5876,6 +5894,8 @@ impl Checker {
                     inner.a.insert(*x, l);
                     inner.b.insert(*y, l);
                 }
+                // Hidden here: it may hide no loop (`docs/research/hidden-loops.md`).
+                None if self.hides_in(da, *n) => return false,
                 None if da.iter().any(|(m, _)| m == n) => {}
                 None => return false,
             }

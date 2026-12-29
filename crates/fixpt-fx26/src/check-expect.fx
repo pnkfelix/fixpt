@@ -19,7 +19,8 @@
        (check-effects-types (load-module "fx26:check-effects-types.fx"))
        (check-modules-types (load-module "fx26:check-modules-types.fx"))
        (check-read-helpers-types (load-module "fx26:check-read-helpers-types.fx"))
-       (check-logic-types (load-module "fx26:check-logic-types.fx")))
+       (check-logic-types (load-module "fx26:check-logic-types.fx"))
+       (check-holds-types (load-module "fx26:check-holds-types.fx")))
   ;; What it is given: the modules of the files before it that it uses.
   (lambda ((check-types (select check-types-types check-types-sig))
            (check-env (select check-env-types check-env-sig))
@@ -31,7 +32,8 @@
            (check-modules (select check-modules-types check-modules-sig))
            (check-print-parts (select check-print-parts-types check-print-parts-sig))
            (check-read-helpers (select check-read-helpers-types check-read-helpers-sig))
-           (check-logic (select check-logic-types check-logic-sig)))
+           (check-logic (select check-logic-types check-logic-sig))
+           (check-holds (select check-holds-types check-holds-sig)))
     (module
 
 ;; The types it uses of the files before it.
@@ -42,6 +44,7 @@
       (include check-print-parts) (include check-print) (include check-kinds)
       (include check-resolve) (include check-effects) (include check-modules))
 (import check-logic k-spec-delta)
+(import check-holds k-hidden-delta)
 
 (define k-newline string (char->string (integer->char 10)))
 ;; Run `f`, and if it fails at `a`..`b` with "a W is expected here, and
@@ -163,7 +166,7 @@
   (lambda (got want)
     (let ((g (k-latent-of got)) (w (k-latent-of want)))
       (if (or (null? g) (null? w))
-          ""
+          (k-hidden-delta got want)
           (let ((beyond (k-uncovered (car g) (car w))))
             (if (null? beyond)
                 (k-spec-delta got want)

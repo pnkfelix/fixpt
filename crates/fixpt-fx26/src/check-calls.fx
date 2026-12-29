@@ -71,6 +71,10 @@
                    (ty-sum (ps prg) (k-cyclic-parts? ps p d))
                    (ty-union (ms) (k-cyclic-list? ms #f p d))
                    (ty-allof (ms) (k-cyclic-list? ms #f p d))
+                   ;; Only where a value of the module's has a part of the
+                   ;; module's own type: a call through a member's cycle says
+                   ;; `spin` where it is made.
+                   (ty-module (abs ds vs) (and (k-within-itself? t) (k-cyclic-parts? vs p d)))
                    ;; Through its representation; what it was given,
                    ;; cautiously, as if taken as a parameter.
                    (ty-named (g ds)
@@ -303,14 +307,22 @@
   (lambda (e)
     (and (not (null? e))
          (or (tagcase (car e) (a-comefrom (r) #t) (else y #f)) (k-has-comefrom? (cdr e))))))
+;; Whether `e` has an effect not known here, which may be anything.
+(define k-has-unknown? (->* (k-eff) bool)
+  (lambda (e)
+    (and (not (null? e))
+         (or (tagcase (car e) (a-var (v) #t) (a-app (f ds) #t) (else y #f))
+             (k-has-unknown? (cdr e))))))
 ;; Whether the receiver of `cwcc` at type `ft` may capture a continuation:
-;; its latent effect has a `comefrom`. Unknown counts as may.
+;; its latent effect has a `comefrom`, or an effect not known here, which
+;; may. Unknown counts as may.
 (define k-receiver-captures? (->* (int) bool)
   (lambda (ft)
     (let ((c (k-as-subr ft)))
       (or (null? c) (null? (extract (car c) 2))
           (let ((r (k-as-subr (k-resolve (car (extract (car c) 2))))))
-            (or (null? r) (k-has-comefrom? (extract (car r) 1))))))))
+            (or (null? r) (k-has-comefrom? (extract (car r) 1))
+                (k-has-unknown? (extract (car r) 1))))))))
 ;; Whether `r`, given to `cwcc`, is a `lambda` whose continuation can only
 ;; be called while `cwcc` runs, so can only leave it
 ;; (`docs/research/soundness-findings.md`, F3).

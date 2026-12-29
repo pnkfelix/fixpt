@@ -595,6 +595,11 @@ impl Checker {
                         _ => (Vec::new(), rep),
                     };
                     let rep = self.resolve_selects(rep, span)?;
+                    // Hidden from here on: it may hide no loop.
+                    let own: Vec<(DVar, TyId)> = items.iter().filter_map(|it| if let ModItem::Abs { var, rep, .. } = it { Some((*var, *rep)) } else { None }).collect();
+                    if let Some(m) = self.hidden_message(name, rep, &own) {
+                        return Err(FxError::at(span, m));
+                    }
                     let t = if binders.is_empty() {
                         self.arena.ty(Ty::Var(var))
                     } else {

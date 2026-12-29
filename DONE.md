@@ -5254,3 +5254,31 @@ from there, which the checker written in FX-26 then took for procedures like
 any other: a lemma whose proof sees through them (`lemmas/datatype-up.fx`)
 was refused, the two checkers disagreeing. No conversion is kept in a
 program's `.fasl` now (`run_forms_expanded`).
+
+## 2026-12-29: a type behind a name hides no loop (was TODO §375)
+
+Asked for by the user: "write the soundness argument, then build the §375
+rule". The argument is `docs/research/hidden-loops.md`. Making its list of
+places turned up four loops with every type in sight, in both checkers, and
+those rules are mended too (`docs/research/soundness-findings.md`, F19):
+
+- what a procedure kept at `r` takes or gives counts as kept there; a
+  module's type is looked into; and a generative type given an effect or a
+  region counts as reading it (`Checker::knot_in`, `k-knot-in`);
+- a module type that is part of its own values' types is a cycle
+  (`Checker::cyclic`, `k-cyclic-at?`).
+
+And, for what is hidden (A5; `hidden.rs`, the end of `check-holds.fx`):
+
+- a type a module hides, by `define-generative` or by a type it is given,
+  may have no procedure that reads what is not frozen, or could be given
+  itself, unless it says `spin`;
+- a `poly` is not instantiated so that what it is given could be kept where
+  it reads (refused, not made to say `spin`, as TODO §375 had proposed: that
+  cannot reach a procedure inside a reference);
+- a `cwcc` call says `spin` if its receiver's effect has a variable.
+
+Two test programs had to change, `modules/define-star-as-value.fx` and
+`modules/module-from-field.fx`: each kept at `@heap` what reads `@heap`. Tests:
+`terminate/knot-*.fx`, `terminate/cycle-module.fx`, `terminate/cwcc-hidden.fx`,
+`modules/hidden-*.fx`. CLAUDE_CHOICES.md 332 to 335.

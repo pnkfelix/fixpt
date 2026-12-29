@@ -28,9 +28,10 @@ were one; the user took that wait away on 2026-12-29.
   continuations, so a procedure can return twice, which breaks a naive `old`
   (§5). And FX's contracts can also be *run*, by `fixpt test`, so models and
   ghost state can be tested before anyone proves anything.
-- **Settle `TODO.md` §375 first.** Every device here takes "no `spin`" to
-  mean "ends", and a type put behind a name, by a module or a `poly`, can
-  still hide a loop.
+- **"No `spin`" has to mean "ends".** Every device here takes it so. A type
+  put behind a name, by a module or a `poly`, could hide a loop until
+  2026-12-29 (`hidden-loops.md`); that no other loop is missed is argued, and
+  not proved.
 
 ## 1. What Rattle has
 
@@ -279,9 +280,10 @@ report that they proved hard to use in practice.
 
 ## 8. What is trusted, and what must come first
 
-- **§375.** A `pure` procedure that loops makes a contract that mentions it
+- **`spin`.** A `pure` procedure that loops makes a contract that mentions it
   inconsistent (`f(x) = 1 + f(x)`), and makes erasing it change a run. So
-  "no `spin`" has to mean "ends", through modules too.
+  "no `spin`" has to mean "ends", through modules too: the rules are built
+  (`hidden-loops.md`), the theorem behind them (T5) still conjectured.
 - **Failure.** A logic function or ghost code must not fail. Proof debt (§86)
   knows, and the checkers do not ask yet (§120).
 - **Effects** become part of what is trusted: every frame rests on them.
@@ -292,8 +294,8 @@ report that they proved hard to use in practice.
 | --- | --- | --- |
 | 1 | The prover sees through a seal (built, outside a `module`) | nothing |
 | 2 | `#:invariant`, on frozen data | 1 |
-| 3 | `define-logic`, and `logic` members of a module's type | Formica K2a, §375 |
-| 4 | `old`, with frames from effects | §375 |
+| 3 | `define-logic`, and `logic` members of a module's type | Formica K2a |
+| 4 | `old`, with frames from effects | nothing |
 | 5 | `ghost`, ghost regions, snapshots, histories | 4 |
 | 6 | invariants of regions that are written | 4 |
 | 7 | regions that grow; ports' histories | 5 |

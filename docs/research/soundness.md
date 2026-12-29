@@ -36,7 +36,7 @@ to any result below is known.
 | C3 sizes and `nat` values are exact                       | proved: `proj` and scope paths (F8, F10 fixed)         |
 | T3 effect soundness (masking hides only fresh state)      | sketched; frozen part proved (F2, F13); §4.6 caveat    |
 | T4 lemmas are erasable                                    | sketched                                               |
-| T5 termination of `spin`-free code                        | conjectured; F1/F3/F4/F5/F8/F9 fixed, none known open  |
+| T5 termination of `spin`-free code                        | conjectured; F19 and A5 fixed, none known open         |
 | T6 space safety of places (in `soundness-regions.md`)     | conjectured; F7 fixed, so its counterexample is closed |
 
 ## 1. The core calculus K26
@@ -1025,6 +1025,13 @@ with F8 and F9 open, T5 was not merely unproved but false as the checker
 stood; both are fixed and re-verified (2026-09-30), so T5 is conjectured
 with no known counterexample. Neither touched type or memory safety (T1–T2
 hold regardless).
+
+**2026-12-29: false again, and mended.** The rules missed four loops with
+every type in sight (F19), and any loop through a type behind a name (A5).
+Both are fixed. `hidden-loops.md` argues that hiding a type now hides no
+loop, given that T5 holds of programs that hide none; T5 itself is still a
+conjecture, and that four plain counterexamples were found in a day, by
+looking, is a reason to want the proof.
 
 ## 6. Where the proof and the checkers part
 

@@ -43,6 +43,8 @@ T5 fails here, and here is why", with F2 flagged for a closer look.
 | F16  | fixed (2026-10-07): the same for `certify-nat`: `(let ((cn certify-nat)) (cn -3))` was a `nat`. The same fix. Test `sizes/certify-nat-alias.fx`                                                                                                                                                                                                                                                                                                               |
 | F17  | fixed (2026-10-11, kayak's report): a polymorphic procedure calling a procedure it is given on a value it is given, instantiated at a type whose cycle runs through a parameter, gave it itself with no `spin`. Each procedure such an instantiation gives now says `spin`. Both checkers. Tests `terminate/poly-self-application*.fx`                                                                                                                        |
 | F18  | fixed (2026-11-05, the user's question): an `allof` call fitting two members whose results were procedures met them as their `allof`, though the call made a cell typed by each member's parameter as another type, which a closure in the result kept: written as an `ab`, read as an `ac`. Such a meet is refused where the procedures name a region the call allocates in. Both checkers. Tests `allof/fresh-*.fx`, `allof/cell-*.fx`                      |
+| F19  | fixed (2026-12-29): the knot rule forgot where a procedure is kept once in what it takes or gives, had no case for a module's type, and did not relate a generative type's region or effect to where it is kept; and the cycle rule had no case for a module's type. Each let a loop say no `spin`. Both checkers. Tests `terminate/knot-*.fx`, `terminate/cycle-module.fx`                                                                                   |
+| A5   | fixed (2026-12-29): a type behind a name (a module's, or a `poly`'s binder) hid a loop; also F9's rule missed a `comefrom` behind an effect variable. `hidden-loops.md`. Both checkers. Tests `modules/hidden-*.fx`, `terminate/knot-poly*.fx`, `terminate/cwcc-hidden.fx`                                                                                                                                                                                    |
 
 **Re-verification of F1–F7, A2, A3 against d83face** (fresh offline build,
 2026-09-27). F1: the name-shadowing probe (`known.fx`) is now rejected
@@ -648,6 +650,25 @@ with no `alloc` where it is seen, and still meets. Tests `allof/fresh-*.fx`
 (refused, and allowed), `allof/frozen-*.fx`, `allof/cell-*.fx`,
 `allof/poly-cell.fx`, `every_maker_of_mutable_storage_allocates`.
 
+## F19 — four loops the termination checks missed with every type in sight
+
+Found 2026-12-29, while arguing that hiding a type hides no loop (A5). Each
+checked in both checkers with no `spin`, and ran without end. The shortest,
+a procedure kept at `@c` that reads nothing and gives one that does:
+
+```
+(define-type inner (subr (read @c) () int))
+(define-type th (subr pure () inner))
+(let ((c (the (ref th @c) (new (lambda () (lambda () 1))))))
+  (begin (set c (lambda () (lambda () (((get c)))))) (((get c)))))
+```
+
+The others: a module kept at `@c` with a value that reads `@c`; a generative
+type given region `@c`, or an effect that reads it, whose representation is
+a procedure that then does; and, with no store, a module with a value that
+takes the module's own type. The rules now, and why they are enough of these:
+`hidden-loops.md`, §3.
+
 ## Assumptions the proof makes
 
 **A1 — masking side conditions read over derivation types, not syntax.**
@@ -723,11 +744,11 @@ count (`storage_regions`, `check.rs`; `k-storage-regions`,
 a function's body. Tests: `programs/generative/knot-*.fx`. Found while
 asking whether groups of generative types would be sound (`TODO.md` §374).
 
-**A5 — a type behind a name hides a loop (found 2026-12-29; open,
-`TODO.md` §375).** The checks that a procedure which could reach itself says
+**A5 — a type behind a name hid a loop (found and fixed 2026-12-29;
+`hidden-loops.md`).** The checks that a procedure which could reach itself says
 `spin` look at types. A module's abstract type shows nothing of its
-representation, so what it hides is not looked at, in the module or outside.
-Both programs check in both checkers with no `spin`, and run without end:
+representation, so what it hid was not looked at, in the module or outside.
+Both programs checked in both checkers with no `spin`, and ran without end:
 
 ```
 (define m (module                      ; self-application, no store
@@ -766,8 +787,11 @@ The first program's loop, by a type that takes itself, is caught through a
 constructor a type puts itself in for.
 
 At the top level, where a generative type is seen through, each is refused.
-A module's generative datatype (§374) is an abstract type, and has the same
-hole. Not a memory fault: what is wrong is a type that promises an end.
+A module's generative datatype (§374) is an abstract type, and had the same
+hole. Not a memory fault: what was wrong is a type that promises an end. An
+effect, a region or a constructor behind a `poly`'s binder did it too, and a
+module made inside a `poly`; the rules, and the argument that these are all
+the places, are in `hidden-loops.md`.
 
 **A6 — a conversion defined again was still taken for the identity (found
 and fixed 2026-12-29).** The checkers see through a generative type's

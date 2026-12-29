@@ -675,6 +675,7 @@
           (begin (k-check-bounds kinds m a b)
                  (k-check-distinct kinds m inner a b)
                  (k-check-finite-sizes kinds m inner a b)
+                 (k-no-hidden-knot inner m a b)
                  (let ((inst (k-spin-for-cyclic inner (k-subst inner m) m)))
                    (begin (k-no-knot inst a b) (k-drop-bounds solved inst)))))))))
 ;; Instantiate a polymorphic value used, unapplied, where `expected` is

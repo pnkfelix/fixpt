@@ -2718,3 +2718,29 @@ Decided without asking:
     head of the front end's own, `§define-generative`, which makes the type
     alone. §375 itself is left for the user: its count refuses nothing, but
     it is a rule of the language.
+
+332. **The knot and cycle rules mended with nothing hidden** (2026-12-29).
+    The user asked for the argument and §375's rule; the argument found four
+    loops no name hides, and is worth nothing over rules that miss them, so
+    they were mended in the same work without asking. It refuses programs
+    that checked: two of this repository's, changed, and one of Heist's,
+    left alone, its copy of the second. A procedure's parameters count as
+    kept with it as its result does, though only the result was seen to loop:
+    cautious, and it refuses nothing more of the programs counted.
+
+333. **A `poly`'s instantiation that could tie a knot is refused**
+    (2026-12-29), where TODO §375, as the user read it, recommended making
+    what it gives say `spin`. That fails of a procedure given inside a
+    reference, whose type may not change (`terminate/knot-poly-kept.fx`).
+    Refusing one way in all cases was chosen over marking in some: the
+    message says which procedure must say `spin`, and then the types carry
+    it.
+
+334. **A hidden type whose procedure has an effect not known is refused**
+    (2026-12-29): `(subr e () int)`, `e` a variable, inside a module's
+    abstract type, says `spin` or is not hidden. The other way, an abstract
+    type that carries what it may read, was TODO §375's second, and puts
+    more into every module's type. No program counted has one.
+
+335. **`cwcc` with a receiver whose effect has a variable says `spin`**
+    (2026-12-29): the variable may be given a `comefrom`, F9's case.

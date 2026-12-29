@@ -819,15 +819,14 @@
   ;; closure is, checked on its representation and bound at `t`. A type
   ;; constructor's representation is a `dlambda` of its parameters: its
   ;; conversions are polymorphic in them, as FX-91's at a higher kind.
-  (k-module-abs (->* (k-item int int k-made) k-made)
-    (lambda (it a b made)
+  (k-module-abs (->* (k-item int int k-made k-items) k-made)
+    (lambda (it a b made all)
       (let* ((n (car (extract it 2))) (v (extract it 3)) (whole (car (extract it 4)))
              (bs (tagcase (k-get whole) (ty-lam (bs body) bs) (else x (the k-binders nil))))
              (inner (tagcase (k-get whole)
                       (ty-lam (bs body) (tagcase body (dt (t) t) (else x whole)))
                       (else x whole)))
-             (rep (k-resolve-selects inner a b))
-             (var (k-ty-new (ty-var v)))
+             (rep (k-hideable n (k-resolve-selects inner a b) all a b)) (var (k-ty-new (ty-var v)))
              (t (if (null? bs) var (k-ty-new (ty-app var (k-binders-as-descs bs)))))
              (identity (k-new-subr nil (the k-ids (cons rep nil)) rep))
              (fns (extract it 5))
@@ -908,13 +907,13 @@
                                                (extract rest 2)))))))))
   ;; Items `items` but typed lambdas, each in the scope of those before it
   ;; and of the typed lambdas.
-  (k-module-items (->* (k-items int int k-made) k-made)
-    (lambda (items a b made)
+  (k-module-items (->* (k-items int int k-made k-items) k-made)
+    (lambda (items a b made all)
       (if (null? items)
           made
           (let* ((it (car items)) (k (extract it 1))
                  (next (cond
-                         ((= k 0) (k-module-abs it a b made))
+                         ((= k 0) (k-module-abs it a b made all))
                          ((or (< k 0) (> k 3)) made)
                          ((= k 1)
                           (let ((t (k-resolve-selects (car (extract it 4)) a b)))
@@ -926,7 +925,7 @@
                          ((>= (k-part-find (extract made 3) (car (extract it 2))) 0) made)
                          ((= k 2) (k-module-val it a b made))
                          (else made))))
-            (k-module-items (cdr items) a b next)))))
+            (k-module-items (cdr items) a b next all)))))
   ;; `(module item …)`, as a `letrec*` (`check-modorder.fx`): its typed
   ;; lambdas bound first, at their written types; every other item checked in
   ;; order, in the scope of those and the items before it; then the lambdas,
@@ -946,7 +945,8 @@
              (bound-ds (k-mod-bindings ls a b))
              (bs (extract bound-ds 1))
              (bound (k-mod-bind bs ls))
-             (made (k-stars-written items ls bound-ds (lambda () (k-module-items items a b early))))
+             (made (k-stars-written items ls bound-ds
+                                    (lambda () (k-module-items items a b early items))))
              (es (k-mod-edges ls ls))
              (g (k-mod-star-groups es bs k-synth-lambda-as))
              (checked (k-mod-check-lambdas (extract g 1) ls (extract g 2) nil (extract bound-ds 2)))
