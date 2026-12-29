@@ -99,7 +99,7 @@
       (include check-modules) (include check-mask) (include check-calls) (include check-bounds)
       (include check-holds) (include check-subtype) (include check-subst) (include check-processes))
 (import check-resolve k-as-subr k-callee-of k-end k-free-vars k-rename k-start
-        k-at-of k-vsubr-parts k-entered k-left) (import check-logic k-spec-of k-spec-delta)
+        k-at-of k-vsubr-parts k-entered k-left k-unfold) (import check-logic k-spec-of k-spec-delta)
 (import check-allof k-allof-type? k-allof-lambda k-allof-call k-arm-dead? k-as-argument k-split-app
         k-branch-synth k-branch-check)
 (import check-modorder k-early-modules k-lambda-item? k-mod-edges k-mod-groups k-mod-hazards
@@ -590,14 +590,16 @@
             (tagcase et
               (ty-product (want prg)
                 (if (k-same-labels? fs want)
-                    (k-mask x (k-check-fields fs want) expected)
-                    (otherwise)))
+                    (k-mask x (k-check-fields fs want) expected) (otherwise)))
               (else y (otherwise))))
           (x-sum (l e xa xb xaxbk xaxbkr)
             (tagcase et
               (ty-sum (vs prg)
                 (let ((t (k-part-find vs l)))
                   (if (>= t 0) (k-mask x (k-check e t) expected) (otherwise))))
+              ;; A constructor's, inside its datatype: the sum it is.
+              (ty-named (g ds)
+                (if (k-has-id? (get k-transparent) g) (k-check x (k-unfold g ds)) (otherwise)))
               (else y (otherwise))))
           ;; A natural literal is a `nat`, and a `(nat k)`.
           ;; `#f` where `false` is expected, or a union with it.
@@ -670,26 +672,29 @@
       (if (>= expected 0) (k-te expected (k-check body expected)) (k-synth body))))
   (k-synth-tagcase (->* (kx kx k-arms k-let-bs int) k-te)
     (lambda (x s arms els expected)
-      (let* ((r0 (k-synth s)) (rs (k-flat-view (k-at-of x) r0)) (st (k-sum-head (extract rs 1))))
-        (tagcase (k-get st)
+      (let* ((r0 (k-synth s)) (rs (k-flat-view (k-at-of x) r0)) (st (k-sum-head (extract rs 1)))
+             ;; A generative datatype: its variants, an `else` given the datatype.
+             (view (k-datatype-view st)) (made (>= view 0)))
+        (tagcase (k-get (if made view st))
           (ty-sum (variants prg)
             (let* ((arm-results (k-tagcase-arms arms variants st expected))
                    (rest (k-variants-not-named variants arms))
                    (e (k-union (k-read-data-at prg (extract rs 2)) (extract arm-results 2)))
                    (armed (product (1 (extract arm-results 1)) (2 e)))
-                   (both (k-tagcase-else x armed rest els expected (extract r0 1) prg))
+                   (whole (the k-ids (if made (cons st nil) nil)))
+                   (both (k-tagcase-else x armed rest els expected (extract r0 1) prg whole))
                    (t (k-arms-type x (extract both 1) expected)))
               (k-te-masked x t (extract both 2))))
           (else y (k-fail-ty-at "a sum is expected here, and this is a " st s))))))
   ;; A `tagcase`'s arms' types and effect, `armed`, with its `else`, `els`, if any, for the
   ;; variants `rest` not named; an error at `x` if it has none, and some are not named.
   (k-tagcase-else
-    (->* (kx k-types-eff k-parts k-let-bs int int k-region) k-types-eff)
-    (lambda (x armed rest els expected st at)
+    (->* (kx k-types-eff k-parts k-let-bs int int k-region k-ids) k-types-eff)
+    (lambda (x armed rest els expected st at whole)
       (if (null? els)
           (if (null? rest) armed (k-fail-no-arm rest x))
           (let* ((y (extract (car els) 1)) (body (extract (car els) 2))
-                 (rest-ty (k-else-type st rest at))
+                 (rest-ty (if (null? whole) (k-else-type st rest at) (car whole)))
                  (r (k-in-scope-check y rest-ty body expected k-synth-as)))
             (product (1 (k-push-ids (extract armed 1) (cons (extract r 1) nil)))
                      (2 (k-union (extract armed 2) (extract r 2))))))))
@@ -711,9 +716,7 @@
                                     (else y (k-cannot-take-apart tag t (extract arm 3) body)))
                                   (the k-bindings (cons (cons (car (extract arm 3)) t) nil))))
                        (saved (k-mark))
-                       (r (begin
-                            (k-bind-all bound)
-                            (k-synth-as body expected)))
+                       (r (begin (k-bind-all bound) (k-synth-as body expected)))
                        (restored (k-unbind-to saved))
                        (rest (k-tagcase-arms (cdr arms) variants st expected)))
                   (k-te-onto r rest)))))))
@@ -818,9 +821,7 @@
   ;; conversions are polymorphic in them, as FX-91's at a higher kind.
   (k-module-abs (->* (k-item int int k-made) k-made)
     (lambda (it a b made)
-      (let* ((n (car (extract it 2)))
-             (v (extract it 3))
-             (whole (car (extract it 4)))
+      (let* ((n (car (extract it 2))) (v (extract it 3)) (whole (car (extract it 4)))
              (bs (tagcase (k-get whole) (ty-lam (bs body) bs) (else x (the k-binders nil))))
              (inner (tagcase (k-get whole)
                       (ty-lam (bs body) (tagcase body (dt (t) t) (else x whole)))
@@ -844,9 +845,7 @@
   ;; sizes and abstract types named for it, for the items after it.
   (k-module-val (->* (k-item int int k-made) k-made)
     (lambda (it a b made)
-      (let* ((n (car (extract it 2)))
-             (ts (extract it 4))
-             (init (car (extract it 5)))
+      (let* ((n (car (extract it 2))) (ts (extract it 4)) (init (car (extract it 5)))
              (r (if (null? ts)
                     (k-synth init)
                     (let ((t (k-resolve-selects (car ts) a b))) (k-te t (k-check init t)))))
@@ -913,8 +912,7 @@
     (lambda (items a b made)
       (if (null? items)
           made
-          (let* ((it (car items))
-                 (k (extract it 1))
+          (let* ((it (car items)) (k (extract it 1))
                  (next (cond
                          ((= k 0) (k-module-abs it a b made))
                          ((or (< k 0) (> k 3)) made)
@@ -936,7 +934,7 @@
   (k-synth-module-here (->* (kx k-items int int) k-te)
     (lambda (x items a b)
       (let* ((saved (k-mark))
-             (named (get k-skolems))
+             (named (get k-skolems)) (datas (k-note-datatypes! items))
              (ls (k-mod-lambdas items))
              (stars (k-mod-star-lambdas items))
              (recs (k-mod-recs-lambdas ls))
@@ -958,7 +956,7 @@
              (vs (k-parts-reversed (k-mod-vals items (extract made 3) (extract checked 2) nil) nil))
              ;; A component's module, bound inside, has abstract types no one outside can name.
              (known (k-vals-known vs (k-unowned (k-named-since named (get k-skolems) nil) ow) a b))
-             (popped (set k-skolems named))
+             (popped (begin (set k-skolems named) (set k-datatypes datas)))
              (abs (k-parts-reversed (extract made 1) nil))
              (ds (k-with-keys abs (k-parts-reversed (extract made 2) nil) a b))
              (t (k-module-type items abs ds vs (k-at-of x))))

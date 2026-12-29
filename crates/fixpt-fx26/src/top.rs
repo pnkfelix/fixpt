@@ -48,6 +48,9 @@ pub enum Top {
     /// `(define-generative name rep)`: a new type.
     /// Its conversions too, as its form names them (`generative_parts`).
     DefineGenerative { name: Sym, seal: Sym, unseal: Sym },
+    /// `(define-datatypes #:generative …)`: new types, made together
+    /// (`crate::datatypes`).
+    DefineDatatypes { names: Vec<Sym> },
     /// `(define-effect name …)`: an abbreviation for an effect.
     DefineEffect { name: Sym, effect: Effect },
     /// `(define-convention name clause …)`: a name for the native
@@ -154,7 +157,10 @@ struct Kept {
     hoisted: usize,
     files_read: u32,
     mark: crate::ast::ArenaMark,
-    lens: [usize; 26],
+    lens: [usize; 25],
+    /// Whole, not a length: a definition that sees inside its type takes its
+    /// name from here, so that a check thrown away must put it back.
+    inside: Vec<(Sym, u32, bool)>,
     scoped: (u32, usize, usize, usize, usize),
     hidden: Option<((usize, usize), (usize, usize))>,
 }
@@ -171,7 +177,7 @@ fn every_field_placed(c: &Checker) {
         // Each read only for an error inside its span: one a check thrown
         // away left is what the same text did. Cleared by `scratch`.
         waits_spun: _,
-        generatives: _, keyed: _, shown_quotes: _, told_materialize: _, transparent: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
+        generatives: _, keyed: _, shown_quotes: _, told_materialize: _, transparent: _, saw_inside: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
         certified_nats: _, certified_lengths: _, narrowed: _, path_narrowed: _, closure_depth: _, pending_unions: _,
         checked_call: _, skolems: _, to_end_sizes: _, module_vars: _, module_anchors: _, module_paths: _, anchored_vars: _, path_steps: _, path_members: _, abstract_funs: _, effect_selects: _,
         with_effect_fallback: _, subst_keep: _, select_map: _, param_map: _, member_map: _, size_facts: _, operator_at: _,
@@ -191,6 +197,8 @@ fn every_field_placed(c: &Checker) {
         arena: _, interner: _, facts: _, regions_memo: _, fv_memo: _, fun_apps: _, regions_open: _, arrow_star_tys: _,
         // Printing's, set and cleared around each print.
         print_names: _, print_expanded: _, print_cycles: _, print_for_fasl: _, fasl_selects: _, print_abs: _, fasl_selects_key: _, fasl_digests: _, print_canon: _, print_shallow: _, print_subrs: _, print_params: _, print_tys: _, print_aliases: _, print_selects: _, print_self: _, show_marks: _,
+        // A module's, put back as its check ends, refused or not.
+        datatypes: _,
         // Set around a single unification or check, and put back there.
         unify_exact: _, unify_upper: _, arrow_star: _, holes: _, hole_hint: _, dead_arms: _, splits_left: _, pinned: _,
         // The regions a form makes up, named by it and counted from one
@@ -430,12 +438,10 @@ impl Checker {
     /// a driver to decide whether a redefinition that would break
     /// definitions goes ahead.
     pub(crate) fn try_defining_syn(&mut self, form: &Syn) -> R<Defining> {
-        let (mark, broken, defs, outdated) = (self.mark(), self.broken.clone(), self.defs.clone(), self.outdated.clone());
-        let shared = (self.shared_loads.clone(), self.shared_globals.clone());
+        let (kept, broken) = (self.keep(true), self.broken.clone());
         let r = self.top_defining_syn(form);
-        self.rollback(mark);
-        (self.broken, self.defs, self.outdated) = (broken, defs, outdated);
-        (self.shared_loads, self.shared_globals) = shared;
+        self.put_back(kept);
+        self.broken = broken;
         r
     }
 
@@ -618,8 +624,13 @@ impl Checker {
         }
         let listed = form.list();
         let Some(items) = listed.as_deref() else { return Ok(()) };
-        let head = items.first().and_then(|h| h.sym()).map(|h| self.interner.name(h));
-        if let Some("define-type" | "define-generative" | "define-effect" | "define-convention" | "define-datatype") = head.map(|n| crate::macros::kernel_path(n).unwrap_or(n))
+        let head = items.first().and_then(|h| h.sym()).map(|h| self.interner.name(h)).map(|n| crate::macros::kernel_path(n).unwrap_or(n));
+        for h in self.group_heads(form) {
+            if let Some(n) = h.sym().or_else(|| h.list().as_deref()?.first()?.sym()) {
+                self.bindable(n, h.span())?;
+            }
+        }
+        if let Some("define-type" | "define-generative" | "define-effect" | "define-convention" | "define-datatype") = head
             && let Some(named) = items.get(1)
         {
             let name = named.sym().or_else(|| named.list().as_deref()?.first()?.sym());
@@ -847,7 +858,7 @@ impl Checker {
         let kept = self.without_own_macros(forms)?;
         let mut out = Vec::new();
         for f in kept {
-            self.expand_datatype(f, &mut out)?;
+            self.expand_datatype(f, true, &mut out)?;
         }
         Ok(out)
     }
@@ -893,7 +904,7 @@ impl Checker {
                     procedural |= parts.last().and_then(|t| head(self, t)).is_none_or(|h| h != "syntax-rules");
                     symbols(&x, &self.interner, &mut written);
                 } else if is_hide {
-                    if self.expand_datatype(x, &mut hidden).is_err() {
+                    if self.expand_datatype(x, true, &mut hidden).is_err() {
                         return None;
                     }
                 }
@@ -904,13 +915,18 @@ impl Checker {
         }
         // Each description it hides, and what its parameters bring, with
         // the item that aliases it in the frame (`desc_alias`).
-        let mut descs: Vec<(String, String)> = hidden.iter().flat_map(|x| self.desc_alias(x)).collect();
+        let mut descs: Vec<(String, String)> = hidden.iter().flat_map(|x| self.desc_aliases_of(x)).collect();
         let mut bound: Vec<String> = Vec::new();
         for x in &hidden {
             let parts = x.list().unwrap_or_default();
             match head(self, x).as_deref() {
                 Some("define" | "define*") => bound.extend(parts.get(1).and_then(|n| name(self, n))),
                 Some("define-rec") => bound.extend(parts[1..].iter().filter_map(|b| b.list().and_then(|l| l.first().and_then(|n| name(self, n))))),
+                Some(crate::datatypes::GROUP) => {
+                    let made = self.group_members(&parts, x.span()).unwrap_or_default();
+                    let convs = made.iter().flat_map(|m| m.seal.iter().chain(&m.unseal));
+                    bound.extend(convs.map(|n| self.interner.name(*n).to_string()));
+                }
                 Some("define-generative") => {
                     for w in parts.windows(2) {
                         if matches!(w[0].view(), crate::heap_syn::V::Keyword(k) if matches!(self.interner.name(k), "seal" | "unseal")) {
@@ -1019,10 +1035,10 @@ impl Checker {
         for f in forms {
             let h = f.head_sym().map(|h| self.interner.name(h).to_string());
             if !matches!(h.as_deref(), Some("hide" | "module-parameters")) && syntax_names(f, &self.interner).is_none() {
-                let _ = self.expand_datatype(*f, &mut shown);
+                let _ = self.expand_datatype(*f, true, &mut shown);
             }
         }
-        shown.iter().flat_map(|x| self.desc_alias(x)).collect()
+        shown.iter().flat_map(|x| self.desc_aliases_of(x)).collect()
     }
 
     /// The description definition `x` defines, if it is one, with the item
@@ -1039,6 +1055,19 @@ impl Checker {
             "define-effect" => ("define-effect", parts.get(1)?),
             _ => return None,
         };
+        self.desc_alias_at(define, target, &parts)
+    }
+
+    /// Those of description definition `x`: a group of datatypes' each.
+    fn desc_aliases_of(&self, x: &Syn) -> Vec<(String, String)> {
+        let heads = self.group_heads(x);
+        if heads.is_empty() {
+            return self.desc_alias(x).into_iter().collect();
+        }
+        heads.iter().filter_map(|h| self.desc_alias_at("define-type", h, &[])).collect()
+    }
+
+    fn desc_alias_at(&self, define: &str, target: &Syn, parts: &[Syn]) -> Option<(String, String)> {
         // Its parameters: `(name (p k) …)`'s, or a `dlambda`'s.
         let (n, params): (Sym, Vec<Syn>) = match (target.sym(), target.list()) {
             (Some(n), _) => {
@@ -1053,10 +1082,16 @@ impl Checker {
             return Some((n.clone(), format!("({define} §ft:{n} {n})")));
         }
         let mut names = Vec::new();
+        let mut ps: Vec<String> = Vec::new();
         for p in &params {
-            names.push(self.interner.name(p.list()?.first()?.sym()?).to_string());
+            let listed = p.list()?;
+            names.push(self.interner.name(listed.first()?.sym()?).to_string());
+            // A generative type's parameter's variance left out.
+            ps.push(match &listed[..] {
+                [n, k, v] if v.sym().is_some_and(|v| matches!(self.interner.name(v), "+" | "-")) => format!("({} {})", n.written(&self.interner), k.written(&self.interner)),
+                _ => p.written(&self.interner),
+            });
         }
-        let ps: Vec<String> = params.iter().map(|p| p.written(&self.interner)).collect();
         Some((n.clone(), format!("({define} (§ft:{n} {}) ({n} {}))", ps.join(" "), names.join(" "))))
     }
 
@@ -1777,7 +1812,7 @@ impl Checker {
                 if self.expand_generative(&f, &mut out)? {
                     continue;
                 }
-                self.expand_datatype(f, &mut out)?;
+                self.expand_datatype(f, false, &mut out)?;
             }
         }
         Ok(out)
@@ -2016,7 +2051,7 @@ impl Checker {
                         if self.expand_generative(&x, &mut shown)? {
                             continue;
                         }
-                        self.expand_datatype(x, &mut shown)?;
+                        self.expand_datatype(x, true, &mut shown)?;
                     }
                 }
             }
@@ -2050,6 +2085,7 @@ impl Checker {
                 Some("define" | "define*") => values.extend(items.get(1).and_then(named)),
                 Some("define-rec") => values.extend(items.iter().skip(1).filter_map(|b| b.list().as_deref().and_then(|l| l.first()).and_then(|n| n.sym()))),
                 Some("define-type" | "define-effect" | "define-generative") => types.extend(items.get(1).and_then(named)),
+                Some(crate::datatypes::GROUP) => types.extend(self.group_heads(f).iter().filter_map(named)),
                 _ => {}
             }
         }
@@ -2192,7 +2228,7 @@ impl Checker {
     /// e))`. Types and effects marked, as it is expanded as it is read,
     /// as `define-datatype` is, before any type is known; each form at its
     /// name. As `parser.fx`'s `expand-import`.
-    fn expand_import(&mut self, form: &Syn, out: &mut Vec<Syn>) -> R<()> {
+    pub(crate) fn expand_import(&mut self, form: &Syn, out: &mut Vec<Syn>) -> R<()> {
         let usage = "`(import module name … (type name …) (effect name …))`";
         let listed = form.list();
         let items = listed.as_deref().unwrap_or_default();
@@ -2286,127 +2322,11 @@ impl Checker {
         Ok(true)
     }
 
-    /// FX-91's `(define-datatype name (tag type …) …)`: a sum of products,
-    /// each variant's members labelled from 1, and a constructor per tag,
-    /// `(tag e …)`. Taken apart with `tagcase`, whose arm `(tag (x …) body)`
-    /// names the members. Expanded as it is read, into the forms it stands
-    /// for, so every way of running a program sees them.
-    ///
-    /// `(define-datatype (name (param kind) …) …)` has parameters: a type
-    /// family, which its variants may mention with the same parameters, and
-    /// constructors polymorphic in them.
-    pub(crate) fn expand_datatype(&mut self, form: Syn, out: &mut Vec<Syn>) -> R<()> {
-        let listed = form.list();
-        let head = listed.as_deref().and_then(|items| items.first()?.sym());
-        match head.map(|h| self.interner.name(h)) {
-            Some("import") => return self.expand_import(&form, out),
-            Some("define-datatype") => {}
-            _ => {
-                out.push(form);
-                return Ok(());
-            }
-        }
-        let listed = form.list();
-        let items = listed.as_deref().unwrap_or_default().to_vec();
-        let span = form.span();
-        let [_, name, variants @ ..] = &items[..] else {
-            return Err(FxError::at(span, "`(define-datatype name (tag type …) …)`"));
-        };
-        // The name, and the parameters, if it has any: `(name (param kind) …)`.
-        let listed = name.list();
-        let (name, family) = match listed.as_deref() {
-            Some([n, ps @ ..]) if n.sym().is_some() => (n.clone(), Some(ps.to_vec())),
-            _ => (name.clone(), None),
-        };
-        let name = &name;
-        if name.sym().is_none() || variants.is_empty() {
-            return Err(FxError::at(span, "`(define-datatype name (tag type …) …)`"));
-        }
-        // What the type is called where it is used: `name`, or `(name param …)`.
-        let mut used = name.clone();
-        if let Some(ps) = &family {
-            let mut u = vec![name.clone()];
-            for p in ps {
-                match p.list().as_deref() {
-                    Some([n, _]) if n.sym().is_some() => u.push(n.clone()),
-                    _ => return Err(FxError::at(p.span(), "a parameter is `(name kind)`")),
-                }
-            }
-            used = Syn::lst(span, u);
-        }
-        let mut sym = |s: &str| Syn::named(span, s, &mut self.interner);
-        let (define_type, define, sumof, productof, subr, pure, lambda, sum, product, poly) = (
-            sym("define-type"),
-            sym("define"),
-            sym("sumof"),
-            sym("productof"),
-            sym("subr"),
-            sym("pure"),
-            sym("lambda"),
-            sym("sum"),
-            sym("product"),
-            sym("poly"),
-        );
-        let int = |n: usize| Syn::datum(span, V::Number(fixpt_read::Num::Int(n as i64)));
-        let list = |items: Vec<Syn>| {
-            if items.is_empty() { Syn::nil(span) } else { Syn::lst(span, items) }
-        };
-        let mut arms = vec![sumof];
-        let mut ctors = Vec::new();
-        for v in variants {
-            let listed = v.list();
-            let mut parts = listed.as_deref().unwrap_or_default().to_vec();
-            // A tag written as a keyword, `(#:circle int)`, is its name: the
-            // same label, and the constructor `circle`.
-            if let Some(V::Keyword(k)) = parts.first().map(|t| t.view()) {
-                parts[0] = Syn::symbol(parts[0].at(), k, &self.interner);
-            }
-            let Some((tag, members)) = parts.split_first().filter(|(t, _)| t.sym().is_some()) else {
-                return Err(FxError::at(v.span(), "a variant is `(tag type …)` or `(#:tag type …)`"));
-            };
-            // `(define-datatype var (oneof symbol pat))` is one variant,
-            // `oneof`, not the type `(oneof symbol pat)` (`TODO.md` §190).
-            let t = self.interner.name(tag.sym().unwrap()).to_string();
-            if crate::parse::TYPE_FORMS.contains(&t.as_str()) {
-                let n = self.interner.name(name.sym().unwrap());
-                return Err(FxError::at(v.span(), crate::parse::variant_type_form(&t, n)));
-            }
-            let mut prod = vec![productof.clone()];
-            let mut params = Vec::new();
-            let mut fields = vec![product.clone()];
-            for (i, m) in members.iter().enumerate() {
-                prod.push(list(vec![int(i + 1), m.clone()]));
-                let x = Syn::named(span, &format!("§x{}", i + 1), &mut self.interner);
-                params.push(x.clone());
-                fields.push(list(vec![int(i + 1), x]));
-            }
-            arms.push(list(vec![tag.clone(), list(prod)]));
-            let mut ty = list(vec![subr.clone(), pure.clone(), list(members.to_vec()), used.clone()]);
-            if let Some(ps) = &family {
-                ty = list(vec![poly.clone(), list(ps.clone()), ty]);
-            }
-            // At its variant: no two constructors' bodies at one place, as
-            // the compilers tell lambdas apart by where their bodies are.
-            let body = Syn::lst(v.span(), vec![sum.clone(), tag.clone(), list(fields)]);
-            ctors.push(list(vec![define.clone(), tag.clone(), ty, list(vec![lambda.clone(), list(params), body])]));
-        }
-        let head = match &family {
-            Some(ps) => {
-                let mut h = vec![name.clone()];
-                h.extend(ps.iter().cloned());
-                list(h)
-            }
-            None => name.clone(),
-        };
-        out.push(list(vec![define_type, head, list(arms)]));
-        out.extend(ctors);
-        Ok(())
-    }
-
     /// Check one top-level form, keeping what it defines.
     pub(crate) fn top_syn(&mut self, form: &Syn) -> R<Top> {
         // Its phase (`TODO.md` §252).
         let _phase = fixpt_memmgmt::phases::enter("rust-front");
+        self.saw_inside = None;
         self.top_names_bindable(form)?;
         // Where the top level ends as it begins: past it, what the form
         // binds (`toplevel_hidden`).
@@ -2574,9 +2494,24 @@ impl Checker {
                 // Only its own conversions, which follow, see inside it.
                 let which = crate::ast::last_id(self.generatives.len(), "generative types");
                 let (seal, unseal) = (seal.sym().expect("a name"), unseal.sym().expect("a name"));
-                self.inside.push((seal, which));
-                self.inside.push((unseal, which));
+                self.inside.push((seal, which, true));
+                self.inside.push((unseal, which, true));
                 Ok(Top::DefineGenerative { name, seal, unseal })
+            }
+            Some(crate::datatypes::GROUP) => {
+                let members = self.group_members(items, form.span())?;
+                let first = self.generatives.len();
+                let given: Vec<(Syn, Syn)> = members.iter().map(|m| (m.head, m.rep)).collect();
+                let names = self.define_generatives(&given)?;
+                for (i, m) in members.iter().enumerate() {
+                    self.generatives[first + i].datatype = true;
+                    // Its conversions and its constructors, which follow,
+                    // see inside it; only the former are the identity.
+                    let which = crate::ast::last_id(first + i + 1, "generative types");
+                    self.inside.extend(m.seal.iter().chain(&m.unseal).map(|n| (*n, which, true)));
+                    self.inside.extend(m.makes.iter().map(|n| (*n, which, false)));
+                }
+                Ok(Top::DefineDatatypes { names })
             }
             Some("define-type") => {
                 let [_, name, def] = items else {
@@ -2698,9 +2633,10 @@ impl Checker {
                 let rdepth = self.recursive.len();
                 let ends = if recursive { self.note_termination(&[(name, ty, e)]) } else { Ok(()) };
                 // A generative type's own `up-` and `down-` see inside it.
-                let inside = self.inside.iter().position(|(n, _)| *n == name).map(|i| self.inside.remove(i).1);
-                if let Some(g) = inside {
+                let inside = self.inside.iter().position(|(n, ..)| *n == name).map(|i| self.inside.remove(i));
+                if let Some((_, g, _)) = inside {
                     self.transparent.push(g);
+                    self.saw_inside = Some(name);
                 }
                 // With `->*`, the `lambda` is told its parameters and result
                 // and its effect found, with a call of itself standing for
@@ -2743,9 +2679,11 @@ impl Checker {
                     }
                     (_, c) => (c, ty),
                 };
-                if inside.is_some() {
+                if let Some((_, _, conversion)) = inside {
                     self.transparent.pop();
-                    self.conversions.push((name, ty));
+                    if conversion {
+                        self.conversions.push((name, ty));
+                    }
                 }
                 self.recursive.truncate(rdepth);
                 let checked = checked.and_then(|effect| match lemma {
@@ -3132,7 +3070,7 @@ impl Checker {
                 // A type that names a file (`load-moduleof`) is read in
                 // order, as a definition is, its file loaded first.
                 (Some("define-type"), [_, _, d]) if self.names_a_file(d) => done.push(false),
-                (Some("define-type" | "define-generative" | "define-effect" | "define-convention"), _) => {
+                (Some("define-type" | "define-generative" | crate::datatypes::GROUP | "define-effect" | "define-convention"), _) => {
                     self.top_syn(f)?;
                     done.push(true);
                 }
@@ -3287,7 +3225,6 @@ impl Checker {
                 self.spin_why.len(),
                 self.generatives.len(),
                 self.transparent.len(),
-                self.inside.len(),
                 self.conversions.len(),
                 self.lemmas.len(),
                 self.certified.len(),
@@ -3307,6 +3244,7 @@ impl Checker {
                 self.reading_deps.len(),
                 self.relied.borrow().len(),
             ],
+            inside: self.inside.clone(),
             scoped: (self.expanding, self.closure_depth, self.include_scope, self.with_depth, self.in_built_in),
             hidden: self.hidden,
         }
@@ -3331,7 +3269,7 @@ impl Checker {
         self.load_sites.retain(|f, _| f.0 <= k.files_read + 1000);
         let m = k.mark;
         self.loaded.retain(|e, _| m.has_exp(*e));
-        let [lifetimes, freezing, recursive, knots, spin_why, generatives, transparent, inside, conversions, lemmas, certified, certified_nats, certified_lengths, narrowed, path_narrowed, pending_unions, skolems, effect_selects, size_facts, ahead, ahead_filled, hazard_modules, hazard_items, loading, reading_deps, relied] = k.lens;
+        let [lifetimes, freezing, recursive, knots, spin_why, generatives, transparent, conversions, lemmas, certified, certified_nats, certified_lengths, narrowed, path_narrowed, pending_unions, skolems, effect_selects, size_facts, ahead, ahead_filled, hazard_modules, hazard_items, loading, reading_deps, relied] = k.lens;
         self.relied.borrow_mut().truncate(relied);
         self.lifetimes.truncate(lifetimes);
         self.freezing.truncate(freezing);
@@ -3340,7 +3278,7 @@ impl Checker {
         self.spin_why.truncate(spin_why);
         self.generatives.truncate(generatives);
         self.transparent.truncate(transparent);
-        self.inside.truncate(inside);
+        self.inside = k.inside;
         self.conversions.truncate(conversions);
         self.lemmas.truncate(lemmas);
         self.certified.truncate(certified);
@@ -3508,7 +3446,7 @@ pub const KEYWORDS: &[&str] = &[
     "alloc", "goto", "comefrom", "region", "effect", "type", "prompt", "prompt-tag",
     "composable", "oneshot", "mark-key", "listof", "cond", "case", "else", "and", "or", "let*", "define-effect", "define-convention", "define-syscall", "define-optional-syscall", "syscall-available?", "module-parameters", "the",
     "bloblet", "fields", "frozen", "arrayof", "icell", "await", "define-rec", "letrena", "letreap", "rlambda", "quote", "productof", "sumof", "product", "tupleof", "tuple", "extract", "sum", "tagcase", "module", "moduleof", "with", "select", "load-module", "import",
-    "define-datatype", "make-bloblet", "bloblet-ref", "bloblet-set!", "bloblet-freeze", "bloblet-byte",
+    "define-datatype", "define-datatypes", "make-bloblet", "bloblet-ref", "bloblet-set!", "bloblet-freeze", "bloblet-byte",
     "bloblet-set-byte!", "bloblet-bytes", "rmake-bloblet", "dlambda", "=>",
     "blobref-at", "blobref+", "blobref-get", "blobref-set!", "blobref-index", "blobref-length", "blobref-variant!", "placing-in", "place-of",
     "vlambda", "stage", "session-check", "typecase", "reify-type", "reify-effect", "reify-region",

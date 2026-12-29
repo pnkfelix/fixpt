@@ -88,6 +88,7 @@ pub fn show_top(c: &Checker, top: &Top, span: fixpt_read::Span, kth: &Kth) -> St
         Top::DefineGenerative { seal, unseal, .. } => {
             format!("(t-define-generative _ _ ({} {}) {a} {b})", c.interner.name(*seal), c.interner.name(*unseal))
         }
+        Top::DefineDatatypes { names } => format!("(t-define-datatypes ({}) {a} {b})", vec!["_"; names.len()].join(" ")),
         Top::DefineEffect { .. } => format!("(t-define-effect _ _ {a} {b})"),
         Top::DefineConvention { .. } => format!("(t-define-convention _ _ {a} {b})"),
         Top::Exp(k) => format!("(t-exp {})", show_exp(c, k.exp, kth)),
@@ -177,9 +178,12 @@ fn show_exp(c: &Checker, e: ExpId, kth: &Kth) -> String {
             let shown = items
                 .iter()
                 .map(|item| match item {
-                    // Its names: the type's, then its conversions'.
-                    ModItem::Abs { name: n, up, down, up_fn, down_fn, .. } => {
-                        format!("[0 ({} {} {}) (_) ({} {})]", name(*n), name(*up), name(*down), go(*up_fn), go(*down_fn))
+                    // Its names: the type's, then its conversions'. Its
+                    // types: its representation, and one more, which holds
+                    // its parameters, if it has any.
+                    ModItem::Abs { name: n, rep, up, down, up_fn, down_fn, .. } => {
+                        let ts = if matches!(c.arena.get(c.arena.resolve(*rep)), crate::ast::Ty::Lam { .. }) { "(_ _)" } else { "(_)" };
+                        format!("[0 ({} {} {}) {ts} ({} {})]", name(*n), name(*up), name(*down), go(*up_fn), go(*down_fn))
                     }
                     // A `define-effect`'s types the effect and a mark.
                     ModItem::Desc { name: n, ty } => {

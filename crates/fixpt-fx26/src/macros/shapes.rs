@@ -97,7 +97,7 @@ impl DescKind {
         let parts = def.list()?;
         let head = interner.name(parts.get(usize::from(param))?.sym()?);
         let effect = match (param, super::kernel_path(head).unwrap_or(head)) {
-            (false, "define-type" | "define-generative" | "define-datatype") | (true, "type") => false,
+            (false, "define-type" | "define-generative" | "define-datatype" | "define-datatypes") | (true, "type") => false,
             (false, "define-effect") | (true, "effect") => true,
             _ => return None,
         };
@@ -938,6 +938,20 @@ impl<'a, 'm> Shaper<'a, 'm> {
     /// (`DescKind::of`; as `around_desc_def`): none of another.
     fn binder_kind(&self, b: usize) -> Option<DescKind> {
         let a = self.a;
+        // A group's member's: as that datatype's own definition.
+        let group = |d: usize| a.nodes[d].syn.list().filter(|_| self.head(&a.nodes[d].syn).is_some_and(|h| super::kernel_path(h).unwrap_or(h) == "define-datatypes")).map(|l| l[0]);
+        if let Some((q, 0)) = self.position(b) {
+            let member = match self.position(q) {
+                Some((d, 1..)) if group(d).is_some() => Some((d, q)),
+                Some((m, 0)) => self.position(m).filter(|(d, j)| *j >= 1 && group(*d).is_some()).map(|(d, _)| (d, m)),
+                _ => None,
+            };
+            if let Some((d, m)) = member {
+                let member = &a.nodes[m].syn;
+                let alone = Syn::lst(member.at(), std::iter::once(group(d)?).chain(member.list()?).collect());
+                return DescKind::of(&alone, false, a.interner).map(|(_, k)| k);
+            }
+        }
         let defining = |d: usize| self.head(&a.nodes[d].syn).is_some_and(|h| matches!(super::kernel_path(h).unwrap_or(h), "define-type" | "define-effect" | "define-generative" | "define-datatype"));
         let (q, i) = self.position(b)?;
         let (d, param) = match (i, self.position(q)) {

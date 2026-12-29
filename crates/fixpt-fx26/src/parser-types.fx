@@ -156,6 +156,9 @@
   ;; conversions, named `names` (`seal`, `unseal`: `generative-conversions`),
   ;; follow it as definitions.
   (t-define-generative syn syn names int int)
+  ;; A group of generative datatypes, each `(head rep word …)` (`parser-datatypes.fx`): read by
+  ;; the checker alone; its conversions and constructors follow it as definitions.
+  (t-define-datatypes syns-a int int)
   (t-exp exp))
 
 ;; The trees' lists: of expressions, a `lambda`'s parameters, a `letrec`'s

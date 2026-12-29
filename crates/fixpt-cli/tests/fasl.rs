@@ -264,6 +264,31 @@ fn a_program_fasl_tells_apart_abstract_types_of_the_same_name() {
     assert!(err.contains("`prog.fasl` is stale"), "{out}{err}");
 }
 
+/// A program's and a module's generative datatypes (`TODO.md` §374) read
+/// from their `.fasl`s: still datatypes, whose variants a `tagcase` takes.
+#[test]
+fn a_fasl_keeps_generative_datatypes() {
+    let dir = scratch("datatypes");
+    let group = "(define-datatypes #:generative (tree (leaf int) (node forest)) (forest (fnil) (fcons tree forest)))\n";
+    let first = "(define first (subr pure (tree) int) (lambda (t) (tagcase t (leaf (n) n) (node (f) (tagcase f (fnil () 0) (fcons (t more) (tagcase t (leaf (n) n) (node (g) 9))))))))\n";
+    let said = "(if (= (first (node (fcons (leaf 42) (fnil)))) 42) (write-out \"ran\\n\") (write-out \"wrong\\n\"))\n";
+    std::fs::write(dir.join("types.fx"), group).expect("written");
+    std::fs::write(dir.join("prog.fx"), format!("{first}{said}")).expect("written");
+    std::fs::write(dir.join("whole.fx"), format!("{group}{first}{said}")).expect("written");
+    std::fs::write(dir.join("m.fx"), format!("{group}{first}")).expect("written");
+    std::fs::write(dir.join("uses.fx"), format!("(define m (load-module \"m.fx\"))\n(with m {})\n", said.trim())).expect("written");
+    std::fs::write(dir.join("make.fx"), "(compile-file \"prog.fx\" program)\n(compile-file \"m.fx\")\n").expect("written");
+    std::fs::write(dir.join("make-whole.fx"), "(compile-file \"whole.fx\" program)\n").expect("written");
+    let (ok, out, err) = fixpt(&dir, &["run", "types.fx", "make.fx"], &[]);
+    assert!(ok && err.contains("; compiled `prog.fx` to `"), "{out}{err}");
+    let (ok, out, err) = fixpt(&dir, &["run", "make-whole.fx"], &[]);
+    assert!(ok && err.contains("; compiled `whole.fx` to `"), "{out}{err}");
+    for run in [&["run", "types.fx", "prog.fx"][..], &["run", "whole.fx"], &["run", "uses.fx"]] {
+        let (ok, out, err) = fixpt(&dir, run, &[("FIXPT_FASL_SAY", "1")]);
+        assert!(ok && out == "ran\n" && err.contains(".fasl`") && !err.contains("stale"), "{run:?}: {out}{err}");
+    }
+}
+
 /// A region made up has one name whether its file is checked from source
 /// or a `.fasl` kept its type (TODO §305): `dep.fx`'s `g` allocates at one,
 /// and `user.fx`'s `peek`, which calls `g`, says so. `user.fx` read from

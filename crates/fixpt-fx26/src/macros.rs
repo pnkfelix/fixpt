@@ -7438,6 +7438,16 @@ fn around_desc_def(form: &Syn, path: Path, interner: &Interner) -> Option<(Syn, 
     // A `plambda`'s parameter: `(t kind)` in the list its second is.
     let (h, i) = list_of(g)?;
     let lambda = at_path(h)?;
+    // A group's member's, `(name variant …)` or `((name (p k) …) …)`: as
+    // that datatype's own definition, its member's after the group's head.
+    let group = |s: &Syn| s.list().filter(|_| head_named(s, interner).is_some_and(|h| kernel_path(h).unwrap_or(h) == "define-datatypes")).map(|l| l[0]);
+    let alone = |head: Syn, member: &Syn| Some((Syn::lst(member.at(), std::iter::once(head).chain(member.list()?).collect()), false));
+    if let Some(head) = group(&outer).filter(|_| j >= 1) {
+        return alone(head, &list);
+    }
+    if let Some(head) = group(&lambda).filter(|_| j == 0 && i >= 1) {
+        return alone(head, &outer);
+    }
     let parts = list.list()?;
     let [_, kind] = &parts[..] else { return None };
     if i != 1 || !head_named(&lambda, interner).is_some_and(|h| kernel_path(h).unwrap_or(h) == "plambda") || !kind.sym().is_some_and(|k| matches!(interner.name(k), "type" | "effect")) {
@@ -7501,7 +7511,20 @@ fn module_item_names(items: &[Syn], hidden: bool, interner: &Interner, out: &mut
             }
             "define-datatype" => {
                 desc = rest.first().and_then(named);
-                vals.extend(rest.iter().skip(1).filter_map(named));
+                datatype_names(&rest[1.min(rest.len())..], &mut vals, &mut out.values);
+            }
+            // Each member's, as one datatype's; its words, `#:generative`,
+            // no member.
+            "define-datatypes" => {
+                for m in rest {
+                    let Some(m) = m.list().filter(|m| !m.is_empty()) else { continue };
+                    if let Some(d) = named(&m[0]) {
+                        // As that datatype's own definition (`around_desc_def`).
+                        let alone = Syn::lst(i.at(), std::iter::once(listed.as_deref().expect("a list")[0]).chain(m.iter().copied()).collect());
+                        out.descs.insert(d, (alone, !hidden));
+                    }
+                    datatype_names(&m[1..], &mut vals, &mut out.values);
+                }
             }
             _ => {}
         }
@@ -7512,6 +7535,21 @@ fn module_item_names(items: &[Syn], hidden: bool, interner: &Interner, out: &mut
             out.shown.extend(vals.iter().copied());
         }
         out.values.extend(vals);
+    }
+}
+
+/// The names a datatype's variants, `parts`, after its words, define: its
+/// constructors, onto `vals`, and its conversions, which its module never
+/// gives, onto `values`.
+fn datatype_names(parts: &[Syn], vals: &mut Vec<Sym>, values: &mut HashSet<Sym>) {
+    for p in parts {
+        match (p.sym(), p.list()) {
+            (Some(n), _) => {
+                values.insert(n);
+            }
+            (None, Some(l)) => vals.extend(l.first().and_then(|n| n.sym())),
+            _ => {}
+        }
     }
 }
 

@@ -29,7 +29,7 @@
         e-convention e-bloblet e-product e-extract e-sum e-tagcase e-module e-with rl-none
         rl-unknown rl-names sh-module sh-fun sh-cell sh-product t-define
         t-define-rec t-define-type t-define-effect t-define-convention t-define-syscall
-        t-define-generative t-exp p-ok p-err e-materialize
+        t-define-generative t-define-datatypes t-exp p-ok p-err e-materialize
         (type syns-a names relied shape shapes members macro-members exp top exp-list param-list
               letrec-list
               let-list arm-list top-list
@@ -516,17 +516,6 @@
 
 ;;; ------------------------------------------------------------ expressions
 
-;;; FX-91's `(define-datatype name (tag type …) …)`, expanded as the Rust
-;;; reader expands it (`top.rs`'s `expand_datatype`), as syntax, into the
-;;; forms it stands for: a sum of products, each variant's members labelled
-;;; from 1, `(define-type name (sumof (tag (productof (1 T) …)) …))`, and a
-;;; constructor per tag, `(define tag (subr pure (T …) name) (lambda (%x1 …)
-;;; (sum tag (product (1 %x1) …))))`. Where the form is: a program's, a
-;;; module's, or a module file's, each parsing what it is made into.
-
-(define datatype? (->* (syn) bool)
-  (lambda (s) (form-of? s 'define-datatype)))
-
 (define mk-int (->* (int int int) syn) (lambda (i a b) (atom i a b 0)))
 ;; `(keyword item …)`; `(subr pure (member …) result)`; and `(poly (binder
 ;; …) body)`: each spanning `a`..`b`.
@@ -539,13 +528,6 @@
 (define mk-poly (->* (syns-a syn int int) syn)
   (lambda (binders body a b)
     (mk-form "poly" (list (mk-list binders a b) body) a b)))
-;; A constructor's parameters, `%x1 …`, from `i`.
-(define dt-vars (->* (syns-a int int int) syns-a)
-  (lambda (ms i a b)
-    (if (null? ms)
-        nil
-        (let ((x (mk-symbol (string-append "§x" (int->string i)) a b)))
-          (cons x (dt-vars (cdr ms) (+ i 1) a b))))))
 ;; `(1 m1) (2 m2) …`, from `i`.
 (define dt-labelled (->* (syns-a int int int) syns-a)
   (lambda (ms i a b)
@@ -554,99 +536,6 @@
         (let* ((pair (mk-list (list (mk-int i a b) (car ms)) a b))
                (rest (dt-labelled (cdr ms) (+ i 1) a b)))
           (cons pair rest)))))
-;; A variant's tag: a name, or a keyword, `#:circle`, which is its name (the
-;; same label, and the constructor `circle`, as `top.rs` reads it).
-(define dt-tag (->* (syn) syn)
-  (lambda (t)
-    (tagcase t
-      (atom (d a b xpn) (if (keyword? d) (atom (keyword->symbol d) a b 0) t))
-      (else x t))))
-;; Each variant's arm of the sum, `(tag (productof (1 T) …))`.
-(define dt-arms (->* (syns-a int int) syns-a)
-  (lambda (vs a b)
-    (if (null? vs)
-        nil
-        (let* ((v (car vs)) (parts (syn-items v "a variant")))
-          (if (or (null? parts) (not (syn-symbol? (dt-tag (car parts)))))
-              (pfail "a variant is `(tag type …)` or `(#:tag type …)`" v)
-              (let* ((prod (mk-form "productof" (dt-labelled (cdr parts) 1 a b) a b))
-                     (arm (mk-list (list (dt-tag (car parts)) prod) a b))
-                     (rest (dt-arms (cdr vs) a b)))
-                (cons arm rest)))))))
-;; Each constructor: of type `(subr pure (member …) used)`, where `used` is
-;; the type as it is used, `name` or `(name param …)`; polymorphic in the
-;; parameters if there are any (`family?`).
-(define dt-constructors (->* (syn bool syns-a syns-a int int) syns-a)
-  (lambda (used family? params vs a b)
-    (if (null? vs)
-        nil
-        (let* ((parts (syn-items (car vs) "a variant"))
-               (tag (dt-tag (car parts)))
-               (members (cdr parts))
-               (mono (mk-pure-subr members used a b))
-               (ty (if family? (mk-poly params mono a b) mono))
-               (xs (dt-vars members 1 a b))
-               (fields (mk-form "product" (dt-labelled xs 1 a b) a b))
-               ;; At its variant: no two constructors' bodies at one place.
-               (body (mk-form "sum" (list tag fields) (syn-start (car vs)) (syn-end (car vs))))
-               (make (mk-form "lambda" (list (mk-list xs a b) body) a b))
-               (ctor (mk-form "define" (list tag ty make) a b))
-               (rest (dt-constructors used family? params (cdr vs) a b)))
-          (cons ctor rest)))))
-;; The parameters' names, from `(name kind) …`.
-(define dt-param-names (->* (syns-a) syns-a)
-  (lambda (ps)
-    (if (null? ps)
-        nil
-        (let ((p (syn-items (car ps) "a parameter")))
-          (if (and (= (len p) 2) (syn-symbol? (car p)))
-              (cons (car p) (dt-param-names (cdr ps)))
-              (pfail "a parameter is `(name kind)`" (car ps)))))))
-;; The type forms, as `parse.rs`'s `TYPE_FORMS`: no variant's tag (`TODO.md`
-;; §190), as `(define-datatype var (oneof symbol pat))` would be one variant
-;; `oneof`, not the type.
-(define dt-type-forms (listof symbol acyclic)
-  (list 'arrayof 'narrayof 'bloblet 'composable 'dletrec 'icell 'listof 'mark-key 'moduleof 'mu
-        'nat 'nlist 'oneshot 'pairof 'place 'poly 'productof 'prompt-tag 'proves 'ref 'select 'subr
-        'sumof 'tupleof 'bool 'oneof 'union 'anyof 'allof '-> '->* 'restrict 'modnames))
-(define dt-in? (->* (symbol (listof symbol acyclic)) bool)
-  (lambda (x xs) (and (not (null? xs)) (or (symbol=? x (car xs)) (dt-in? x (cdr xs))))))
-;; #t, once no variant of `vs` has a type form's name for its tag.
-(define dt-no-type-forms (->* (syns-a syn) bool)
-  (lambda (vs name)
-    (if (null? vs)
-        #t
-        (let* ((parts (syn-items (car vs) "a variant"))
-               (tag (if (null? parts) (car vs) (dt-tag (car parts)))))
-          (if (and (syn-symbol? tag) (dt-in? (syn-symbol tag) dt-type-forms))
-              (let ((t (syn-name tag)))
-                (pfail (string-append "`" t "` is a type form: this would be a variant named `" t
-                                      "`, not the type; to name a type, write `(define-type "
-                                      (syn-name name) " (" t " …))`")
-                       (car vs)))
-              (dt-no-type-forms (cdr vs) name))))))
-;; `(define-datatype name (tag type …) …)`, or with parameters,
-;; `(define-datatype (name (param kind) …) …)`, a type family, which its
-;; variants may mention with the same parameters: the forms it stands for.
-(define expand-datatype (->* (syn) syns-a)
-  (lambda (s)
-    (let* ((items (syn-items s "a datatype")) (a (syn-start s)) (b (syn-end s))
-           (usage "`(define-datatype name (tag type …) …)`"))
-      (if (< (len items) 3)
-          (pfail usage s)
-          (let* ((head (nth items 1))
-                 (family? (not (syn-symbol? head)))
-                 (hs (if family? (syn-items head "a datatype's name") (the syns-a nil)))
-                 (name (cond ((not family?) head)
-                             ((and (not (null? hs)) (syn-symbol? (car hs))) (car hs))
-                             (else (pfail usage s))))
-                 (params (if family? (cdr hs) (the syns-a nil)))
-                 (used (if family? (mk-list (cons name (dt-param-names params)) a b) name))
-                 (named (dt-no-type-forms (drop items 2) name))
-                 (sum (mk-form "sumof" (dt-arms (drop items 2) a b) a b))
-                 (ctors (dt-constructors used family? params (drop items 2) a b)))
-            (cons (mk-form "define-type" (list head sum) a b) ctors))))))
-
 ;; `(import m item …)`: what module `m` gives, by name, defined here, each
 ;; as it is there, as the Rust reader expands it (`top.rs`'s
 ;; `expand_import`): a value `x`, `(define x (with m x))`; each of `(type t

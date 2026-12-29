@@ -294,8 +294,12 @@
               (begin (set rp-scope saved)
                      ;; Its `#:show` (§359), a name, last.
                      (rp-fill slot 'gendef #f (rp-binder-names bs)
-                              (append nodes (cons vs (cons r shows))))
+                              (append nodes (cons vs (cons r (rp-datatype g shows)))))
                      (sum node slot)))))))
+  ;; A datatype's flag (`TODO.md` §374), before `shows`.
+  (rp-datatype (->* (int k-rargs) k-rargs)
+    (lambda (g shows)
+      (if (k-has-id? (get k-gen-datatypes) g) (cons (sum flag #t) shows) shows)))
   (rp-parts (->* (k-parts) k-rargs)
     (lambda (ps)
       (if (null? ps)
@@ -473,6 +477,18 @@
   (lambda (a) (tagcase a (flag b b) (else y (begin (ri-fail "a flag expected") #f)))))
 (define ri-sym (->* (k-rarg) symbol)
   (lambda (a) (tagcase a (sym s s) (else y (begin (ri-fail "a name expected") 'none)))))
+;; What follows generative type `g`'s representation, `xs`: that it is a datatype, a flag; its
+;; `#:show`, a name.
+(define ri-gen-words (->* (k-rargs int) unit)
+  (lambda (xs g)
+    (if (null? xs)
+        #u
+        (begin
+          (tagcase (car xs)
+            (flag b (set k-gen-datatypes (cons g (get k-gen-datatypes))))
+            (else y (set k-gen-shows (cons (cons g (§symbol->string (ri-sym (car xs))))
+                                           (get k-gen-shows)))))
+          (ri-gen-words (cdr xs) g)))))
 (define ri-syms (->* (k-rargs) k-names)
   (lambda (xs) (if (null? xs) nil (cons (ri-sym (car xs)) (ri-syms (cdr xs))))))
 ;; Variances as `rp-variances` writes them, back: 0, 1, 2.
@@ -693,10 +709,7 @@
                 (set k-ngens (+ g 1))
                 (set ri-gendefs (cons (cons def g) (get ri-gendefs)))
                 (k-set-link slot (ri-ty (ri-child (ri-nth args (+ n 1)))))
-                (if (> (k-length args) (+ n 2))
-                    (set k-gen-shows (cons (cons g (§symbol->string (ri-sym (ri-nth args (+ n 2)))))
-                                           (get k-gen-shows)))
-                    #u)
+                (ri-gen-words (ri-drop args (+ n 2)) g)
                 g)))))))
   (ri-ty (->* (int) int)
     (lambda (k)

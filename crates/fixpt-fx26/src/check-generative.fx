@@ -212,26 +212,109 @@
                (rest (k-gen-params (cdr ps) depth)))
           (product (1 (the k-binders (cons (product (1 dv) (2 kind)) (extract rest 1))))
                    (2 (the k-ids (cons v (extract rest 2)))))))))
+;; A generative type's name's syntax, of its head: the head, or its first.
+(define k-gen-name-syn (->* (syn) syn)
+  (lambda (head)
+    (tagcase head (lst (items d a b xpn) (if (null? items) head (car items))) (else x head))))
+;; New types made together, each a head and a representation, any naming any (`TODO.md` §374).
+;; Every name is made before any representation is read, and what is asked of a representation,
+;; that it bears out its parameters' variances and ties no knot, is asked once all are known: asked
+;; sooner, it would be of a type not made yet, which says nothing.
+(define k-define-generatives (->* (k-syns k-syns) k-names)
+  (lambda (heads reps)
+    (let ((saved (get k-dscope)) (first (get k-ngens)))
+      (letrec
+          ((make (subr (maxeff checks spin) (k-syns) k-names)
+             (lambda (hs)
+               (if (null? hs)
+                   nil
+                   (let* ((name-syn (k-gen-name-syn (car hs)))
+                          (name (k-name-of name-syn "a generative type's name"))
+                          (ps (if (syn-symbol? (car hs))
+                                  (the k-syns nil)
+                                  (cdr (k-items (car hs) "a generative type's name"))))
+                          (params (k-gen-params ps 0))
+                          (restored (set k-dscope saved))
+                          (gen (product (1 name) (2 (extract params 1)) (3 (extract params 2))
+                                        (4 (k-slot)))))
+                     (begin
+                       (set k-gens (cons gen (get k-gens)))
+                       (set k-ngens (+ (get k-ngens) 1))
+                       (cons name (make (cdr hs))))))))
+           ;; Each name in scope, in every representation and after.
+           (name-each (subr checks (k-names int) unit)
+             (lambda (ns g)
+               (if (null? ns)
+                   #u
+                   (begin (k-push-desc (car ns) (ds-gen g)) (name-each (cdr ns) (+ g 1))))))
+           ;; Its parameters, but one of its own name, which is the type.
+           (bind (subr checks (k-binders symbol) unit)
+             (lambda (bs name)
+               (if (null? bs)
+                   #u
+                   (let* ((v (extract (car bs) 1)) (n (k-dvar-name v)))
+                     (begin
+                       (if (symbol=? n name) #u (k-push-desc n (ds-var v (extract (car bs) 2))))
+                       (bind (cdr bs) name))))))
+           (read (subr (maxeff checks spin) (k-syns int) k-ids)
+             (lambda (rs g)
+               (if (null? rs)
+                   nil
+                   (let* ((inner (get k-dscope)) (gen (k-gen-of g))
+                          (bound (bind (extract gen 2) (extract gen 1)))
+                          (t (k-parse-type (car rs)))
+                          (restored (set k-dscope inner)))
+                     (cons t (read (cdr rs) (+ g 1)))))))
+           (fill (subr checks (k-ids int) unit)
+             (lambda (ts g)
+               (if (null? ts)
+                   #u
+                   (begin (k-set-link (extract (k-gen-of g) 4) (car ts))
+                          (fill (cdr ts) (+ g 1))))))
+           (ask (subr (maxeff checks spin) (k-ids k-syns int) unit)
+             (lambda (ts rs g)
+               (if (null? ts)
+                   #u
+                   (begin
+                     (k-check-variance g (car rs))
+                     (k-no-knot (car ts) (syn-start (car rs)) (syn-end (car rs)))
+                     (ask (cdr ts) (cdr rs) (+ g 1)))))))
+        (let* ((names (make heads)) (named (name-each names first)) (ts (read reps first)))
+          (begin (fill ts first) (ask ts reps first) names))))))
 (define k-define-generative (->* (syn syn) symbol)
   (lambda (head rep)
-    (let* ((hs (tagcase head (lst (items d a b xpn) items) (else x (the k-syns nil))))
-           (name-syn (if (null? hs) head (car hs)))
-           (ps (if (null? hs) (the k-syns nil) (cdr hs)))
-           (name (k-name-of name-syn "a generative type's name"))
-           (saved (get k-dscope))
-           (params (k-gen-params ps 0))
-           (g (get k-ngens))
-           (slot (k-slot))
-           (gen (product (1 name) (2 (extract params 1)) (3 (extract params 2)) (4 slot))))
-      (begin
-        (set k-gens (cons gen (get k-gens)))
-        (set k-ngens (+ g 1))
-        ;; In scope in its own representation: recursion through the name.
-        (k-push-desc name (ds-gen g))
-        (let ((r (k-parse-type rep)))
-          (begin
-            (set k-dscope saved)
-            (k-set-link slot r)
-            (k-check-variance g rep)
-            (k-push-desc name (ds-gen g))
-            name)))))))))
+    (car (k-define-generatives (the k-syns (cons head nil)) (the k-syns (cons rep nil))))))
+;; `(define-datatypes #:generative …)`'s types, its members `ms`, `(head rep word …)` each
+;; (`parser-datatypes.fx`): each noted a datatype; the conversions and constructors its words
+;; name, which follow, see inside it.
+(define k-define-datatypes (->* (k-syns) unit)
+  (lambda (ms)
+    (let ((first (get k-ngens)))
+      (letrec
+          ((part (subr (maxeff checks spin) (k-syns int) k-syns)
+             (lambda (ms i)
+               (if (null? ms)
+                   nil
+                   (cons (k-nth (k-items (car ms) "a datatype") i) (part (cdr ms) i)))))
+           ;; The names after a word, noted: a conversion's, or, if `makes`, the constructors'.
+           (words (subr (maxeff checks spin) (k-syns bool int) unit)
+             (lambda (xs makes g)
+               (cond ((null? xs) #u)
+                     ((not (syn-symbol? (car xs))) (words (cdr xs) (k-makes-word? (car xs)) g))
+                     (else
+                      (let ((into (if makes k-makers k-inside))
+                            (n (§string->symbol (syn-name (car xs)))))
+                        (begin (set into (cons (cons n g) (get into)))
+                               (words (cdr xs) makes g)))))))
+           (note (subr (maxeff checks spin) (k-syns int) unit)
+             (lambda (ms g)
+               (if (null? ms)
+                   #u
+                   (begin (set k-gen-datatypes (cons g (get k-gen-datatypes)))
+                          (words (cdr (cdr (k-items (car ms) "a datatype"))) #f g)
+                          (note (cdr ms) (+ g 1)))))))
+        (let ((names (k-define-generatives (part ms 0) (part ms 1)))) (note ms first))))))
+(define k-makes-word? (->* (syn) bool)
+  (lambda (s)
+    (tagcase s (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) 'makes)))
+             (else y #f)))))))

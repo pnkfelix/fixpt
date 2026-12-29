@@ -245,6 +245,12 @@ impl Checker {
             {
                 self.check_node_product(e, expected)
             }
+            // A constructor's, inside its datatype: the sum it is.
+            Exp::Sum(..) if matches!(&expected_ty, Ty::Named { which, .. } if self.transparent.contains(which)) => {
+                let Ty::Named { which, args } = expected_ty else { unreachable!("matched") };
+                let rep = self.unfold(which, &args);
+                self.check(e, rep)
+            }
             Exp::Sum(tag, _) if matches!(&expected_ty, Ty::Sum(vs, _) if vs.iter().any(|(l, _)| *l == tag)) => self.check_node_sum(e, expected),
             // A natural literal is a `nat`, and a `(nat k)`.
             Exp::Int(k) if k >= 0 && matches!(&expected_ty, Ty::Nat(s) if self.size_le(&Size::lit(k), s)) => Ok(Effect::pure()),

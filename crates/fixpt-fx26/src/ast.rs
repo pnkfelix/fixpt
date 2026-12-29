@@ -1003,8 +1003,9 @@ pub enum ModItem {
     /// form), checked as the identity on `rep` and bound at `t`.
     /// With `#:identity-via-rep`, `via_rep` (`TODO.md` §324): its values
     /// compare as its representation's do, a component of the module's type
-    /// saying how (`keys.rs`'s `KEYS_PREFIX`).
-    Abs { name: Sym, var: DVar, rep: TyId, up: Sym, down: Sym, up_fn: ExpId, down_fn: ExpId, via_rep: bool },
+    /// saying how (`keys.rs`'s `KEYS_PREFIX`). A `datatype`'s variants, its
+    /// representation, a `tagcase` in the module takes apart.
+    Abs { name: Sym, var: DVar, rep: TyId, up: Sym, down: Sym, up_fn: ExpId, down_fn: ExpId, via_rep: bool, datatype: bool },
     /// `(define-type d T)`: a transparent description.
     Desc { name: Sym, ty: TyId },
     /// `(define x e)` or `(define x T e)`: a value; with `infer`, `(define*

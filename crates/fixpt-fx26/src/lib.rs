@@ -17,6 +17,7 @@
 //! does says where from.
 
 pub mod typed_cells;
+mod datatypes;
 pub mod logic;
 pub mod ast;
 pub mod chars;
@@ -482,6 +483,9 @@ pub const PARSER: &str = include_str!("parser.fx");
 /// The forms of processes and `par`, as syntax for the parser to parse.
 pub const PARSER_FORMS: &str = include_str!("parser-forms.fx");
 
+/// Datatypes, expanded as syntax, before the parser's expressions.
+pub const PARSER_DATATYPES: &str = include_str!("parser-datatypes.fx");
+
 /// The parser's top-level forms, and a program of them.
 pub const PARSER_TOP: &str = include_str!("parser-top.fx");
 
@@ -904,7 +908,7 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 250] = [
+pub const FRONT_END_MODULES: [(&str, &str); 251] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
     ("eager-reader-chars.fx", EAGER_READER_CHARS),
@@ -960,6 +964,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 250] = [
     ("parser.fx", PARSER),
     ("parser-loads.fx", PARSER_LOADS),
     ("parser-forms.fx", PARSER_FORMS),
+    ("parser-datatypes.fx", PARSER_DATATYPES),
     ("parser-exps.fx", PARSER_EXPS),
     ("parser-ids.fx", PARSER_IDS),
     ("parser-top.fx", PARSER_TOP),

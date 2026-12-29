@@ -42,6 +42,19 @@
 ;; A module item as `x-module` has it.
 (define k-item-of (->* (int names int k-ids kxs) k-item)
   (lambda (k ns v ts xs) (product (1 k) (2 (k-copy-names ns)) (3 v) (4 ts) (5 xs))))
+;; An abstract type made: its variable, and its parameters.
+(define-type k-abstract (productof (1 int) (2 k-binders)))
+(define-type k-abstracts (listof k-abstract acyclic))
+;; How many datatypes the group item `it` starts has, `(§datatype n rep)`; 0 if it starts none.
+(define k-group-size (->* (mod-item) int)
+  (lambda (it)
+    (let ((ts (extract it 3)))
+      (if (or (not (= (extract it 1) 0)) (null? ts)
+              (not (string=? (k-list-head (car ts)) "§datatype")))
+          0
+          (tagcase (k-nth (k-items (car ts) "a datatype") 1)
+            (atom (d a b x) (if (datum-int? d) d 0))
+            (else y 0))))))
 (define k-push-binders (->* (k-binders) unit)
   (lambda (bs)
     (if (null? bs)
@@ -561,12 +574,13 @@
                    it))
           (k-resolve-abstract1 ns ts xs))))
   (k-resolve-abstract1 (->* (k-names syns-a exp-list) k-item)
-    (lambda (ns ts xs)
+    (lambda (ns ts xs) (k-resolve-made ns (car ts) xs (k-abstract-made ns ts))))
+  ;; The abstract type of names `ns`, put in scope: its variable, and its parameters.
+  (k-abstract-made (->* (k-names syns-a) k-abstract)
+    (lambda (ns ts)
       (if (null? (cdr ts))
-          (let* ((v (k-new-dvar-of (car ns) 2))
-                 (pushed (k-push-desc (car ns) (ds-var v 2)))
-                 (rep (k-parse-type (car ts))))
-            (k-item-of 0 ns v (the k-ids (cons rep nil)) (k-resolve-all xs)))
+          (let* ((v (k-new-dvar-of (car ns) 2)) (pushed (k-push-desc (car ns) (ds-var v 2))))
+            (product (1 v) (2 (the k-binders nil))))
           (let* ((ps (cdr (k-items (car (cdr ts)) "a module's definition")))
                  (saved (get k-dscope))
                  (bs (k-binders-each ps))
@@ -574,13 +588,36 @@
                  (kind (k-arrow (k-binder-kinds bs) 2))
                  (v (k-new-dvar-of (car ns) kind))
                  (noted (set k-abstract-funs (cons v (get k-abstract-funs))))
-                 (pushed (k-push-desc (car ns) (ds-var v kind)))
-                 (inner (get k-dscope))
-                 (bound (k-push-binders bs))
-                 (rep (k-parse-type (car ts)))
-                 (back (set k-dscope inner))
-                 (lam (k-ty-new (ty-lam bs (dt rep)))))
-            (k-item-of 0 ns v (the k-ids (cons lam nil)) (k-resolve-all xs))))))
+                 (pushed (k-push-desc (car ns) (ds-var v kind))))
+            (product (1 v) (2 bs))))))
+  ;; Its item, its representation, `rep0`, read with its parameters in scope.
+  (k-resolve-made (->* (k-names syn exp-list k-abstract) k-item)
+    (lambda (ns rep0 xs made)
+      (let* ((v (extract made 1)) (bs (extract made 2))
+             (inner (get k-dscope))
+             (bound (k-push-binders bs))
+             (rep (k-parse-type rep0))
+             (back (set k-dscope inner))
+             (whole (if (null? bs) rep (k-ty-new (ty-lam bs (dt rep))))))
+        (k-item-of 0 ns v (the k-ids (cons whole nil)) (k-resolve-all xs)))))
+  ;; The first `n` of `items`, a group of datatypes, each an abstract type, its representation in
+  ;; `(§datatype n rep)`: all in scope before any representation is read.
+  (k-group-made (->* (mod-items int) k-abstracts)
+    (lambda (items n)
+      (if (= n 0)
+          nil
+          (let ((made (k-abstract-made (extract (car items) 2) (extract (car items) 3))))
+            (begin (set k-abs-datatypes (cons (extract made 1) (get k-abs-datatypes)))
+                   (cons made (k-group-made (cdr items) (- n 1))))))))
+  ;; Those of `items` made `mades`, read; and the rest of `items`.
+  (k-resolve-group (->* (mod-items k-abstracts) k-items)
+    (lambda (items mades)
+      (if (null? mades)
+          (k-resolve-items items)
+          (let* ((it (car items)) (parts (k-items (car (extract it 3)) "a datatype"))
+                 (x (k-resolve-made (extract it 2) (k-nth parts 2) (extract it 4) (car mades)))
+                 (rest (k-resolve-group (cdr items) (cdr mades))))
+            (cons x rest)))))
   ;; One item: an abstract type a type variable in scope from here (with
   ;; its representation read in that scope), and a transparent one an alias.
   (k-resolve-item (->* (mod-item) k-item)
@@ -636,10 +673,11 @@
                  (k-item-of k ns -1 (extract r 1) (extract r 2))))))))
   (k-resolve-items (->* (mod-items) k-items)
     (lambda (items)
-      (if (null? items)
-          nil
-          (let* ((x (k-resolve-item (car items))) (rest (k-resolve-items (cdr items))))
-            (cons x rest)))))
+      (cond ((null? items) nil)
+            ((> (k-group-size (car items)) 0)
+             (k-resolve-group items (k-group-made items (k-group-size (car items)))))
+            (else (let* ((x (k-resolve-item (car items))) (rest (k-resolve-items (cdr items))))
+                    (cons x rest))))))
   ;; A module's items, its type abbreviations declared ahead, as a program's
   ;; are (`k-ahead`): each defined once, by name, in scope before any is
   ;; read, so that they may name each other, and themselves, in any order;

@@ -696,7 +696,8 @@
   (lambda (d)
     (let ((h (fx-word (head-word d))))
       (or (string=? h "define-type") (string=? h "define-generative")
-          (string=? h "define-datatype") (string=? h "define-effect")))))
+          (string=? h "define-datatype") (string=? h "define-datatypes")
+          (string=? h "define-effect")))))
 ;; The item that aliases in a frame what `d` defines, at `a`..`b`, in a list of one if its kind is
 ;; one a module holds (`macros.rs`'s `desc_alias_item`): `(define-type %ft:t t)`, of a type;
 ;; `(define-effect %ft:e e)`, of an effect; `(define-type (%ft:f (p k) …) (f p …))`, of a
@@ -754,11 +755,23 @@
 (define desc-def-in (->* (syn syns-a int symbol) syns-a)
   (lambda (s items a n)
     (cond ((quoting? items) nil)
+          ;; A group's member's: as that datatype's own definition.
+          ((string=? (fx-word (head-word s)) "define-datatypes")
+           (group-def-at s (cdr items) a n))
           ((and (desc-def? s) (>= (len items) 2) (binder-at? (nth items 1) a n)) (list s))
           ((and (string=? (fx-word (head-word s)) "plambda") (>= (len items) 2)
                 (not (null? (param-at (listed (nth items 1)) a n))))
            (param-at (listed (nth items 1)) a n))
           (else (desc-def-each items a n)))))
+(define group-def-at (->* (syn syns-a int symbol) syns-a)
+  (lambda (s ms a n)
+    (cond ((null? ms) nil)
+          ((and (not (null? (listed (car ms)))) (binder-at? (car (listed (car ms))) a n))
+           (list (member-alone s (car ms))))
+          (else (group-def-at s (cdr ms) a n)))))
+(define member-alone (->* (syn syn) syn)
+  (lambda (group m)
+    (mk-list (cons (car (listed group)) (listed m)) (syn-start group) (syn-end group))))
 (define desc-def-each (->* (syns-a int symbol) syns-a)
   (lambda (xs a n)
     (if (null? xs)

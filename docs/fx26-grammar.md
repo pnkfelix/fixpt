@@ -68,7 +68,10 @@ top-form   ::= definition
              | "(" "define-type" name dlambda ")"                    ; a description function
              | "(" "define-generative" name type ")"
              | "(" "define-generative" "(" name gen-param+ ")" type ")"
-             | "(" "define-datatype" dt-head variant+ ")"
+             | "(" "define-datatype" dt-head "#:structural"? variant+ ")"
+             | "(" "define-datatype" gen-head "#:generative" conversion* variant+ ")"
+             | "(" "define-datatypes" "#:structural"? "(" dt-head variant+ ")"+ ")"
+             | "(" "define-datatypes" "#:generative" "(" gen-head conversion* variant+ ")"+ ")"
              | "(" "define-effect" name effect ")"
              | "(" "define-syscall" name string type ")"            ; a runtime's own code only
              | "(" "define-optional-syscall" name string type ")"   ; (`docs/fx26.md`, "Syscalls")
@@ -89,6 +92,8 @@ gen-param  ::= "(" name kind ")" | "(" name kind "+" ")" | "(" name kind "-" ")"
                { a region or place parameter takes no variance }
 
 dt-head    ::= name | "(" name param+ ")"
+gen-head   ::= name | "(" name gen-param+ ")"
+conversion ::= "#:seal" name | "#:unseal" name        { each at most once }
 variant    ::= "(" name type* ")"
 ```
 
@@ -97,6 +102,9 @@ variant    ::= "(" name type* ")"
 - `define-datatype` is sugar, expanded as it is read: a `define-type` of a
   `sumof` of `productof`s, whose members are labelled `1`, `2`, …, and one
   constructor `define` per variant, `(tag e …)`.
+- A `#:generative` one makes new types instead, all of a group together,
+  each in scope in every member's variants; `tagcase` takes their values
+  apart, and only the constructors make them.
 - In `define name type expression`, the `poly` binders at the top of
   `type` are in scope in `expression`.
 - A `define`d `lambda` is in scope in its own body.
@@ -374,8 +382,9 @@ bloblet-form ::= "(" "make-bloblet" expression expression* ")"           ; bytes
   grounded once all are.
 - A `module` holds `define-effect` too: `(desc e E)` in its type, and
   `(select m e)` an effect outside it, resolved where types' `select`s
-  are; and `define-datatype`, expanded as a program's is, into its type
-  and constructors. It holds only the five items above, `define-effect`,
+  are; and `define-datatype` and `define-datatypes`, expanded as a
+  program's are, into their types and constructors (a `#:generative` one an
+  abstract type). It holds only the five items above, `define-effect`,
   `define-datatype`, and `define*`, as at the
   top level: the globals the procedure reads found, a module's own names
   not among them (it may not be in a recursive group with others, as at

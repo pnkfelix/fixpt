@@ -33,7 +33,7 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-name syn-symbol syn-datums syn-expansion
-        syn->datum len nth mk-list mk-symbol datatype? expand-datatype in-loaded-as load-base
+        syn->datum len nth mk-list mk-symbol in-loaded-as load-base
         parse-tag p-ok p-err pfail-at (type syns-a names loaded-file) (effect parses))
 ;; The module files' forms (`parser-forms.fx`): whether a file takes modules.
 (define forms-module ((proj (load-module "fx26:parser-forms.fx") rs re rm rc rp)))

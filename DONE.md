@@ -5181,3 +5181,26 @@ checked on the machines of the FX-26 front end ("refused: …"). The Rust
 front end's session tries the form when it is checked now, as the FX-26
 one does, its checker and macros left as they were (`syntax_pending`).
 `stage/session-macros.fx`. CLAUDE_CHOICES.md 324.
+
+## 2026-12-29: generative datatypes, in groups (§374; GADTs under §83)
+
+`(define-datatypes #:generative (head variant …) …)` makes new types
+together, each naming any, and `(define-datatype head #:generative variant
+…)` one, with `#:seal` and `#:unseal` optional and parameters marked `+` or
+`-`; without the word, or with `#:structural`, a datatype is what it was
+(the user's design: "yeah, revise §374 to the combined design"; "Go ahead",
+2026-12-29). A type's variants are recorded with it, so `tagcase` takes its
+values apart with no unseal, at the top level and in the module that defines
+it, on every machine. One place makes new types, `define_generatives`
+(`parse.rs`) and `k-define-generatives` (`check-generative.fx`), of which
+`define-generative` is a group of one. The two readers' expansions are
+`datatypes.rs` and `parser-datatypes.fx`. `docs/fx26.md`, "Generative
+datatypes"; `programs/datatypes/`; `generative_forms.rs`; `fasl.rs`.
+CLAUDE_CHOICES.md 328.
+
+Found by it: a name defined already could not be made a conversion at the
+REPL (nor a constructor): the check that asks first what a redefinition
+breaks used up the name's leave to see inside its type. Put back now whole
+(`Checker::put_back`). And §375. The verifier of cells (`typed_cells.rs`)
+knows a module's datatypes too: a value made by a constructor is of the
+datatype, and a `tagcase`'s reads are at its variants.

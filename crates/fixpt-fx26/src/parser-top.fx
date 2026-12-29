@@ -4,12 +4,13 @@
 ;;; ------------------------------------------------------------- top level
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
-;; The parser's other parts at these regions, the reader's types in them,
-;; and what this file uses of them.
+;; The parser's other parts at these regions, and what this file uses of them.
 (define parser-exps-module ((proj (load-module "fx26:parser-exps.fx") rs re rm rc rp)))
 (define parser-module (with parser-exps-module parser-module))
 (define forms-module (with parser-exps-module forms-module))
 (import forms-module generative-conversions via-rep-wrapped tops-bindable!)
+(define datatypes-module (with parser-exps-module datatypes-module))
+(import datatypes-module datatype? expand-datatype group-members)
 (define parser-ids-module (with parser-module parser-ids-module))
 (import parser-ids-module walk-of number-form walk-state walk-count walk-given walk-wrong
         walk-done! (type seen))
@@ -20,17 +21,14 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types lst atom (type syn))
 (import parser-module parse-tag syn-start syn-end pfail syn-symbol? syn-symbol syn-items len nth
-        keep mk-list form-head form-of? datatype? mk-pure-subr mk-poly expand-datatype import?
-        expand-import e-var e-lambda t-define t-define-rec t-define-type t-define-effect drop
-        includes-given include-given-at mk-symbol syn-name loaded-error e-module pfail-at
-        (type include-given)
-        t-define-convention t-define-syscall t-define-generative t-exp p-ok p-err shared-taken
+        keep mk-list form-head form-of? mk-pure-subr mk-poly import? expand-import e-var e-lambda
+        t-define t-define-rec t-define-type t-define-effect drop includes-given include-given-at
+        mk-symbol syn-name loaded-error e-module pfail-at (type include-given) t-define-convention
+        t-define-syscall t-define-generative t-define-datatypes t-exp p-ok p-err shared-taken
         shared-reset! loaded loaded-next input-key? label-name e-app e-plambda e-proj e-if
-        loaded-based in-loaded-as load-base
-        e-letrec e-let e-begin e-prompt e-letregion e-rlambda e-the e-convention e-bloblet
-        e-product e-extract e-sum e-tagcase e-with rl-none
-        (type syns-a exp top param-list top-list presult names)
-        (effect parses))
+        loaded-based in-loaded-as load-base e-letrec e-let e-begin e-prompt e-letregion e-rlambda
+        e-the e-convention e-bloblet e-product e-extract e-sum e-tagcase e-with rl-none
+        (type syns-a exp top param-list top-list presult names) (effect parses))
 (import parser-exps-module parse-exp parse-rec-bindings type-loaded)
 ;; The expander (`macros.fx`), which each form goes through first. A program's binding structure,
 ;; walked, and the shapes of the modules its forms open written in (`macros-shapes.fx`).
@@ -129,6 +127,7 @@
                  ;; `(define* name type lambda)`: its type is a list of it and the
                  ;; head, which says the checker finds what the lambda reads.
                  ((define*) (parse-define s #t))
+                 ((§datatypes) (t-define-datatypes (group-members s) (syn-start s) (syn-end s)))
                  ((define-rec)
                   (let ((items (syn-items s "a group of definitions")))
                     (if (null? (cdr items))
@@ -219,7 +218,7 @@
   (lambda (x)
     (tops-bindable! pfail-at x
      (cond ((generative? x) (parse-generative x))
-           ((datatype? x) (parse-each-top (written-each (expand-datatype x))))
+           ((datatype? x) (parse-each-top (written-each (expand-datatype pfail-at x #f))))
            ((import? x) (parse-each-top (written-each (expand-import x))))
            ((form-of? x 'include) (cons (included-mark x) (include-made x)))
            (else (the top-list (cons (parse-top x) nil)))))))

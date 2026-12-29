@@ -105,4 +105,5 @@
             (val k-unit-terms (subr (maxeff (read @globals) spin) (k-terms) k-terms))
             (val k-lins-vars (subr (maxeff (alloc @t) (read @globals) spin) (k-lins k-ids) k-ids))
             (val k-fm-eliminate (subr (maxeff (alloc @t) (read @globals) spin) (k-lins k-ids) bool))
+            (val k-datatype-rep (subr (maxeff (read @globals) (read @t) spin) (int) int))
             (val k-terms-gcd (subr (maxeff (read @globals) spin) (k-terms int) int))))

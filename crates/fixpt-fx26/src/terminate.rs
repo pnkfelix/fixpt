@@ -594,6 +594,7 @@ impl Walk<'_> {
                 // A `tagcase` proves a sum, and so a part, whether or not
                 // the type is known here.
                 let t = ty.and_then(|ty| {
+                    let ty = self.c.datatype_rep(ty).unwrap_or(ty);
                     let Ty::Sum(vs, _) = arena.get(arena.resolve(ty)) else { return None };
                     let mut t = vs.iter().find(|(l, _)| *l == tag)?.1;
                     if let Some(i) = field {

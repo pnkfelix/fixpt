@@ -18,12 +18,15 @@
         datum-form fresh-name written-relied relied-word? generative-conversions with-module
         via-rep-wrapped placing-in-exp type-loads? exp-bindable!
         place-of-form placing-place opened-stack opened-binder?)
+;; Datatypes, expanded (`parser-datatypes.fx`).
+(define datatypes-module ((proj (load-module "fx26:parser-datatypes.fx") rs re rm rc rp)))
+(import datatypes-module datatype? expand-datatype datatypes-form? group-items)
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type data syn))
 (define syn->datum (with parser-module syn->datum))
 (import parser-module parse-tag syn-start syn-end pfail pfail-at syn-symbol? syn-name syn-head
         syn-symbol syn-items len nth drop label keep arity big-literal mod-item-of with-includes
-        any-include? hide-forms hide-form? hidden-marks item-in-includes datatype? expand-datatype
+        any-include? hide-forms hide-form? hidden-marks item-in-includes
         import? expand-import e-var e-int e-bool e-str e-char e-float e-sym e-quote e-unit e-lambda
         e-app e-plambda e-proj e-if e-letrec e-let e-begin e-prompt e-letregion e-rlambda e-the
         kw-sum e-convention e-bloblet e-product e-extract e-sum e-tagcase e-module e-with rl-none
@@ -784,7 +787,8 @@
              (append (parse-module-items-in (hide-forms (car fs)) inc? #t)
                      (parse-module-items-in (cdr fs) inc? hid?)))
             ((datatype? (car fs))
-             (parse-module-items-in (append (expand-datatype (car fs)) (cdr fs)) inc? hid?))
+             (parse-module-items-in (append (expand-datatype pfail-at (car fs) #t) (cdr fs))
+                                    inc? hid?))
             ((import? (car fs))
              (parse-module-items-in (append (expand-import (car fs)) (cdr fs)) inc? hid?))
             ;; A top-level module's macro, which its shape reads.
@@ -796,6 +800,9 @@
             ;; An expression: run as the module is made (`run-item`).
             ((not (item-form? (car fs)))
              (parse-module-items-in (cons (run-item (car fs)) (cdr fs)) inc? hid?))
+            ((datatypes-form? (car fs))
+             (let ((f (type-loaded (car fs))))
+               (group-items f hid? (parse-module-items-in (cdr fs) inc? hid?))))
             ;; Its files named in types loaded first (`type-loaded`).
             (else (let* ((item (parse-module-item (type-loaded (car fs))))
                          (item (if inc? (item-in-includes item (car fs)) item))

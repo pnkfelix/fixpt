@@ -88,7 +88,12 @@
 ;; The generative type `name` may see inside, as one of its conversions, or
 ;; -1; no longer, once asked.
 (define k-take-inside (->* (symbol) int)
-  (lambda (name)
+  (lambda (name) (k-take-from k-inside name)))
+;; As one of its datatype's constructors.
+(define k-take-maker (->* (symbol) int)
+  (lambda (name) (k-take-from k-makers name)))
+(define k-take-from (->* ((ref k-named @t) symbol) int)
+  (lambda (inside name)
     (letrec ((find (subr kreads (k-named) int)
                    (lambda (xs)
                      (cond ((null? xs) -1)
@@ -99,8 +104,8 @@
                      (cond ((null? xs) xs)
                            ((symbol=? (car (car xs)) name) (cdr xs))
                            (else (the k-named (cons (car xs) (drop (cdr xs)))))))))
-      (let ((g (find (get k-inside))))
-        (begin (if (>= g 0) (set k-inside (drop (get k-inside))) #u) g)))))
+      (let ((g (find (get inside))))
+        (begin (if (>= g 0) (set inside (drop (get inside))) #u) g)))))
 ;;; `(define-convention name clause …)` (`TODO.md` §97, `docs/research/
 ;;; declared-conventions.md`): the clauses, each printed canonically and
 ;;; sorted by role, are those of the convention this implementation
@@ -321,6 +326,7 @@
             ;; as the form names them (`generative-conversions`).
             (set k-inside (cons (cons (car (cdr ns)) g)
                                 (cons (cons (car ns) g) (get k-inside)))))))
+      (t-define-datatypes (ms a b) (k-define-datatypes ms))
       (else y #u)))))
 
 (define k-declare-each (->* (k-tops) unit)
@@ -675,7 +681,9 @@
            ;; A generative type's own `up-` and `down-` see
            ;; inside it.
            (inside (k-take-inside name))
-           (opened (if (>= inside 0) (set k-transparent (cons inside (get k-transparent))) #u))
+           ;; A datatype's constructor too; it is not the identity.
+           (maker (k-take-maker name)) (seen (if (>= inside 0) inside maker))
+           (opened (if (>= seen 0) (set k-transparent (cons seen (get k-transparent))) #u))
            ;; With `->*`, the `lambda` told its parameters and result and
            ;; its effect found, a call of itself standing for nothing more:
            ;; that effect already holds what such a call does, so it is the
@@ -699,10 +707,10 @@
                         #u))
            (e (if (or star arrow) (k-star-checked (if star "`define*`" "`->*`") name tf x) e0))
            (frozen (k-note-frozen-define tf x))
-           (closed (if (>= inside 0)
-                       (begin (set k-transparent (cdr (get k-transparent)))
-                              (set k-conversions (cons (cons name t) (get k-conversions))))
-                       #u))
+           (closed (if (>= seen 0) (set k-transparent (cdr (get k-transparent))) #u))
+           (noted (if (>= inside 0)
+                      (set k-conversions (cons (cons name t) (get k-conversions)))
+                      #u))
            (popped (set k-recursive rsaved))
            (proved (if (null? lemma) #u (k-note-lemma (car lemma) name t x)))
            (after (if (k-lambda? x) #u (k-bind-named-global name tf))))

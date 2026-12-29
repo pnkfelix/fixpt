@@ -17,13 +17,12 @@
 (define parser-module (with types-module parser-module))
 (define reader-types (with parser-module reader-types))
 (import reader-types lst dotted vec atom (type syn))
-(import parser-module syn-start syn-end syn-symbol? syn-name syn-symbol len nth datatype?
-        mk-list mk-symbol expand-datatype syn-string? (type syns-a names loaded-file)
+(import parser-module syn-start syn-end syn-symbol? syn-name syn-symbol len nth pfail-at
+        mk-list mk-symbol syn-string? (type syns-a names loaded-file)
         (effect parses))
 (import types-module fail-at split syn-nil? reserved? reserved-syn? read-sty kind-of syn-keyword?
         keyword-name show-syn marks mark-count no-trailmark proper-items s-export bind-rib
-        syntax-types
-        path-usage syntax-sig-of (type fails sty entries))
+        syntax-types path-usage syntax-sig-of (type fails sty entries))
 (import align-module nnodes node-syn node-core node-kids k-pvar defined mark-now syntax-read!
         syntax-sig-read (type clauses macro-env macro))
 (define nodes-module (with align-module nodes-module))
@@ -34,6 +33,8 @@
 (define scopes-module (with exports-module scopes-module))
 (import scopes-module rebuilt)
 
+(define datatypes-module ((proj (load-module "fx26:parser-datatypes.fx") rs re rm rc rp)))
+(import datatypes-module datatype? expand-datatype group-names)
 ;; The name the importer has macro `n` by, of `m`'s, in a list of one.
 (define internal-of
   (->* (symbol (listof (tupleof symbol symbol) acyclic)) (listof symbol acyclic))
@@ -206,7 +207,7 @@
           ((or (defines-syntax? (car forms)) (for-syntax? (car forms)) (hide-form? (car forms)))
            (file-items (cdr forms)))
           ((datatype? (car forms))
-           (append (expand-datatype (car forms)) (file-items (cdr forms))))
+           (append (expand-datatype pfail-at (car forms) #t) (file-items (cdr forms))))
           (else (cons (car forms) (file-items (cdr forms)))))))
 ;; The values and the types and effects `forms` define, onto `vs` and `ts`:
 ;; what the module shows. An `include`'s are known only once it is
@@ -228,7 +229,7 @@
                           (append named ts)))
             ((or (string=? head "define-type") (string=? head "define-effect"))
              (names-shown (cdr forms) vs (append named ts)))
-            (else (names-shown (cdr forms) vs ts)))))))
+            (else (names-shown (cdr forms) vs (append (group-names (car forms)) ts))))))))
 ;; A definition's name: `name`, or `(name …)`'s.
 (define defined-name (->* (syn) names)
   (lambda (s)

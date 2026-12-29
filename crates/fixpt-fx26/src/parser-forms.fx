@@ -17,7 +17,7 @@
 (import parser-module syn-symbol? syn-symbol syn-name syn-head syn-start syn-end len nth drop
         rl-none rl-unknown rl-names e-var e-with e-app e-let e-tagcase e-begin e-sum e-if
         e-letrec e-the e-product e-bloblet e-lambda e-module t-define t-define-rec t-define-type
-        t-define-effect t-define-convention t-define-generative
+        t-define-effect t-define-convention t-define-generative t-define-datatypes
         (type syns-a exp names relied exp-list let-list arm-list top top-list letrec-list)
         (effect parses))
 
@@ -68,23 +68,23 @@
       (atom (d da db x) (if (symbol? d) (the names (list d)) nil))
       (lst (xs d la lb x) (if (null? xs) nil (head-name (car xs))))
       (else y nil))))
+(define datatype-names (->* (syns-a) names)
+  (lambda (ms) (if (null? ms) nil (append (head-name (car ms)) (datatype-names (cdr ms))))))
 ;; `ts`, the top-level forms parsed from `s`, each name they define one that may be.
 (define tops-bindable! (->* (fails syn top-list) top-list)
   (lambda (fail s ts)
     (if (null? ts) ts
         (begin
-          (bindable! fail
-                     (tagcase (car ts)
+          (bindable! fail (tagcase (car ts)
                        (t-define (n ty x la lb) (the names (list n)))
                        (t-define-rec (bs la lb) (rec-names bs))
                        (t-define-type (n ty la lb) (head-name n))
                        (t-define-effect (n e la lb) (head-name n))
                        (t-define-convention (n f la lb) (head-name n))
                        (t-define-generative (h r cs la lb) (head-name h))
-                       (else y nil))
+                       (t-define-datatypes (ms la lb) (datatype-names ms)) (else y nil))
                      (syn-start s) (syn-end s))
-          (tops-bindable! fail s (cdr ts))
-          ts))))
+          (tops-bindable! fail s (cdr ts)) ts))))
 ;; `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"), its parts parsed, at
 ;; `a`…`b`, as `parse.rs`'s `parse_placing_in_form`: `(let ((§placing-in p)) e')`, `e'` being `e`
 ;; with each sum, product or `cons` it builds made in the place (`placed`; a pair only where its
@@ -790,7 +790,7 @@
         (or (null? xs)
             (case (syn-head (car xs))
               ((define-generative define-type define-effect define define* include define-rec hide
-                define-datatype import)
+                define-datatype define-datatypes §datatypes import)
                #t)
               (else #f))))
       (else y #t))))

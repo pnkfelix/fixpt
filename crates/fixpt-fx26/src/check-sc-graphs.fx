@@ -149,7 +149,7 @@
 ;; The type of variant `tag` of a part of type `t`, or of its field `i` (≥ 0); -1 if not known.
 (define k-sc-variant-ty (->* (int symbol int) int)
   (lambda (t tag i)
-    (tagcase (k-ty-known t)
+    (tagcase (k-ty-known (let ((r (if (< t 0) t (k-datatype-rep t)))) (if (< r 0) t r)))
       (ty-sum (vs prg)
         (let ((v (k-part-find vs tag)))
           (cond ((< v 0) -1)

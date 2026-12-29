@@ -2669,3 +2669,20 @@ Decided without asking:
     programs it accepted before, only those that keep a procedure where it
     reads and do not say `spin`, as the rule always asked; none of the
     repository's own programs did.
+
+328. **How generative datatypes are built** (`TODO.md` §374, 2026-12-29).
+    The user chose the forms and what they mean, and said to go ahead.
+    Chosen without asking: the group is read as one form no program can
+    write, `§datatypes`, followed by ordinary definitions, so that nothing
+    after the checkers changes; a constructor sees inside its type as a
+    conversion does, by its name, once, but is not recorded as the identity,
+    which it is not; variance and knots are asked of every member only once
+    all are read, since of a type not made yet either says nothing; the
+    words come before the variants, and in the group form `#:generative`
+    comes first; an `else` is given the datatype whole, as a sum of the
+    variants left is no value of it; a definition that sees inside its type
+    is compiled as a definition and then made native, not as an expression,
+    which has no name to see by. A module's datatypes are abstract outside
+    it, the narrower choice, which can be widened. The hole found in
+    modules' abstract types (§375) is written up and not patched, since
+    every sound rule refuses programs that check today.

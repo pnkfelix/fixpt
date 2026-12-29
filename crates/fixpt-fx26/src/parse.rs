@@ -1895,13 +1895,73 @@ impl Checker {
     /// form names ([`generative_parts`](Self::generative_parts)). A parameter is invariant unless marked `+` (covariant)
     /// or `-` (contravariant), which `rep` must bear out.
     pub(crate) fn define_generative(&mut self, head: &Syn, rep: &Syn) -> R<Sym> {
+        Ok(self.define_generatives(&[(*head, *rep)])?[0])
+    }
+
+    /// New types made together, each a head and a representation, as
+    /// [`define_generative`](Self::define_generative)'s, any naming any
+    /// (`TODO.md` §374). The one place the top level's are made. Every name
+    /// is made before any representation is read, and what is asked of a
+    /// representation, that it bears out its parameters' variances and ties
+    /// no knot, is asked once all are known: asked sooner, it would be of a
+    /// type not made yet, which says nothing.
+    pub(crate) fn define_generatives(&mut self, members: &[(Syn, Syn)]) -> R<Vec<Sym>> {
+        let depth = self.dscope.len();
+        let mut made = Vec::new();
+        for (head, _) in members {
+            let r = self.generative_head(head);
+            self.dscope.truncate(depth);
+            let (name, params, variance) = r?;
+            made.push((name, self.generatives.len() as u32));
+            let rep = self.arena.ty(Ty::Link(None));
+            self.generatives.push(crate::check::Generative { name, params, variance, rep, via_rep: false, show: None, datatype: false });
+        }
+        let names: Vec<_> = made.iter().map(|(n, g)| (*n, DScope::Generative(*g))).collect();
+        self.dscope.extend(names.iter().cloned());
+        let inner = self.dscope.len();
+        let mut reps = Vec::new();
+        for ((_, rep), (_, g)) in members.iter().zip(&made) {
+            // Its own name after its parameters, as it was read alone.
+            for (v, k) in self.generatives[*g as usize].params.clone() {
+                let n = self.arena.dvar_name(v);
+                if n != self.generatives[*g as usize].name {
+                    self.dscope.push((n, DScope::Var(v, k)));
+                }
+            }
+            let r = self.parse_type_syn(rep);
+            self.dscope.truncate(inner);
+            match r {
+                Ok(t) => reps.push(t),
+                Err(e) => {
+                    self.dscope.truncate(depth);
+                    return Err(e);
+                }
+            }
+        }
+        for ((_, g), t) in made.iter().zip(&reps) {
+            let slot = self.generatives[*g as usize].rep;
+            self.arena.set_link(slot, *t);
+        }
+        let asked = members.iter().zip(&made).zip(&reps).try_for_each(|(((_, rep), (_, g)), t)| {
+            self.check_variance(*g, rep.span())?;
+            self.no_knot(*t, rep.span())
+        });
+        if asked.is_err() {
+            self.dscope.truncate(depth);
+        }
+        asked.map(|()| made.iter().map(|(n, _)| *n).collect())
+    }
+
+    /// A generative type's head, `name` or `(name (param kind [+|-]) …)`:
+    /// its name, its parameters, left in scope, and their variances.
+    #[allow(clippy::type_complexity)]
+    fn generative_head(&mut self, head: &Syn) -> R<(Sym, Vec<(DVar, Kind)>, Vec<Variance>)> {
         let listed = head.list();
         let (name, params) = match listed.as_deref() {
             Some([n, ps @ ..]) => (n, ps.to_vec()),
             _ => (head, Vec::new()),
         };
         let name = name.sym().ok_or_else(|| FxError::at(name.span(), "a generative type's name"))?;
-        let depth = self.dscope.len();
         let mut binders = Vec::new();
         let mut declared = Vec::new();
         for p in &params {
@@ -1920,11 +1980,9 @@ impl Checker {
             let n = n.sym().ok_or_else(|| FxError::at(n.span(), "a parameter's name"))?;
             let kind = self.parse_kind(&k)?;
             if v != Variance::Inv && matches!(kind, Kind::Region | Kind::Place) {
-                self.dscope.truncate(depth);
                 return Err(FxError::at(p.span(), "a region or place parameter is invariant: it names where data is"));
             }
             if v != Variance::Inv && matches!(kind, Kind::Arrow(_)) {
-                self.dscope.truncate(depth);
                 return Err(FxError::at(p.span(), "a description function parameter is invariant"));
             }
             let dv = self.arena.dvar_of(n, kind);
@@ -1932,18 +1990,7 @@ impl Checker {
             binders.push((dv, kind));
             declared.push(v);
         }
-        let g = self.generatives.len() as u32;
-        let slot = self.arena.ty(Ty::Link(None));
-        self.generatives.push(crate::check::Generative { name, params: binders, variance: declared, rep: slot, via_rep: false, show: None });
-        // In scope in its own representation: recursion through the name.
-        self.dscope.push((name, DScope::Generative(g)));
-        let r = self.parse_type_syn(rep);
-        self.dscope.truncate(depth);
-        let r = r?;
-        self.arena.set_link(slot, r);
-        self.check_variance(g, rep.span())?;
-        self.dscope.push((name, DScope::Generative(g)));
-        Ok(name)
+        Ok((name, binders, declared))
     }
 
     /// `(define-type name type)`: `name` stands for the type from here on,
@@ -1982,6 +2029,54 @@ impl Checker {
         if self.closed_data(slot, &mut Default::default()) {
             self.closed_named.insert(self.arena.resolve(slot));
         }
+    }
+
+    /// The abstract type of a module's generative type of head `head`, at
+    /// `span`: its name, put in scope, its variable, of an arrow kind if it
+    /// has parameters (a type constructor, `crate::kinds`), that kind, and
+    /// its parameters.
+    fn abstract_head(&mut self, span: fixpt_read::Span, head: &Syn) -> R<(Sym, DVar, Kind, Vec<(DVar, Kind)>)> {
+        let listed = head.list();
+        let (n, params) = match listed.as_deref() {
+            Some([n, ps @ ..]) if !ps.is_empty() => (*n, Some(Syn::lst(span, ps.to_vec()))),
+            _ => (*head, None),
+        };
+        let name = n.sym().ok_or_else(|| FxError::at(n.span(), "a name"))?;
+        let depth = self.dscope.len();
+        let binders = match &params {
+            Some(ps) => self.parse_binders(ps)?,
+            None => Vec::new(),
+        };
+        self.dscope.truncate(depth);
+        let kind = if binders.is_empty() { Kind::Type } else { self.arena.arrow(binders.iter().map(|(_, k)| *k).collect(), Kind::Type) };
+        let var = self.arena.dvar_of(name, kind);
+        if kind != Kind::Type {
+            self.abstract_funs.insert(var);
+        }
+        self.dscope.push((name, DScope::Var(var, kind)));
+        Ok((name, var, kind, binders))
+    }
+
+    /// The module item of abstract type `made`, its representation `rep`, a
+    /// function of its parameters if it has any, and its conversions `up`
+    /// and `down`, each the identity, made as a closure is.
+    fn abstract_item(&mut self, span: fixpt_read::Span, made: (Sym, DVar, Kind, Vec<(DVar, Kind)>), rep: &Syn, (up, down): (Sym, Sym), via_rep: bool, datatype: bool) -> R<ModItem> {
+        let (name, var, _, binders) = made;
+        let inner = self.dscope.len();
+        for (v, k) in &binders {
+            self.dscope.push((self.arena.dvar_name(*v), DScope::Var(*v, *k)));
+        }
+        let rep = self.parse_type_syn(rep);
+        self.dscope.truncate(inner);
+        let rep = rep?;
+        let rep = if binders.is_empty() { rep } else { self.arena.ty(Ty::Lam { params: binders, body: D::Type(rep) }) };
+        let x = self.interner.intern("x");
+        let identity = |p: &mut Self| {
+            let body = p.arena.exp(span, Exp::Var(x));
+            p.arena.exp(span, Exp::Lambda { params: vec![(x, None)], body })
+        };
+        let (up_fn, down_fn) = (identity(self), identity(self));
+        Ok(ModItem::Abs { name, var, rep, up, down, up_fn, down_fn, via_rep, datatype })
     }
 
     /// Whether `s` is written as an effect: `pure`, `spin`, a name bound
@@ -4525,7 +4620,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         // file's are (`expand_datatype`).
         let mut expanded = Vec::new();
         for f in forms {
-            self.expand_datatype(f.clone(), &mut expanded)?;
+            self.expand_datatype(f.clone(), true, &mut expanded)?;
         }
         let forms = &expanded[..];
         let depth = self.dscope.len();
@@ -4782,7 +4877,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             if self.head(&parts) == Some("hide") {
                 let mut inner = Vec::new();
                 for item in &parts[1..] {
-                    self.expand_datatype(item.clone(), &mut inner)?;
+                    self.expand_datatype(item.clone(), true, &mut inner)?;
                 }
                 work.extend(inner.into_iter().rev().map(|item| (std::borrow::Cow::Owned(item), true)));
                 continue;
@@ -4803,52 +4898,28 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             }
             match (self.head(&parts), &parts[..]) {
                 (Some("define-generative"), [_, _, _, ..]) => {
-                    let (n, rep, seal, unseal, via_rep, show) = self.generative_parts_via(&parts, f.span())?;
-                    let (n, rep) = (&n, &rep);
-                    // `(define-generative (t (p k) …) rep)`: a type
-                    // constructor, its representation a function of the
-                    // parameters (`crate::kinds`).
-                    let listed = n.list();
-                    let (n, params) = match listed.as_deref() {
-                        Some([n, ps @ ..]) if !ps.is_empty() => (n, Some(Syn::lst(f.span(), ps.to_vec()))),
-                        _ => (n, None),
-                    };
-                    let (name, _) = name_of(self, n)?;
-                    let depth = self.dscope.len();
-                    let binders = match &params {
-                        Some(ps) => self.parse_binders(ps)?,
-                        None => Vec::new(),
-                    };
-                    self.dscope.truncate(depth);
-                    let kind = if binders.is_empty() { Kind::Type } else { self.arena.arrow(binders.iter().map(|(_, k)| *k).collect(), Kind::Type) };
-                    let var = self.arena.dvar_of(name, kind);
-                    if kind != Kind::Type {
-                        self.abstract_funs.insert(var);
-                    }
+                    let (head, rep, seal, unseal, via_rep, show) = self.generative_parts_via(&parts, f.span())?;
+                    let (up, down) = (seal.sym().expect("a name"), unseal.sym().expect("a name"));
+                    let made = self.abstract_head(f.span(), &head)?;
                     if let Some(s) = show {
-                        if kind != Kind::Type {
+                        if made.2 != Kind::Type {
                             return Err(FxError::at(rep.span(), SHOW_TYPE_ONLY));
                         }
-                        self.arena.set_show(var, s);
+                        self.arena.set_show(made.1, s);
                     }
-                    self.dscope.push((name, DScope::Var(var, kind)));
-                    let inner = self.dscope.len();
-                    for (v, k) in &binders {
-                        self.dscope.push((self.arena.dvar_name(*v), DScope::Var(*v, *k)));
+                    let item = self.abstract_item(f.span(), made, &rep, (up, down), via_rep, false)?;
+                    out.push(item);
+                }
+                // A group of datatypes (`crate::datatypes`): each an
+                // abstract type, all in scope in every representation.
+                (Some(crate::datatypes::GROUP), _) => {
+                    let members = self.group_members(parts, f.span())?;
+                    let made = members.iter().map(|m| self.abstract_head(f.span(), &m.head)).collect::<R<Vec<_>>>()?;
+                    for (m, made) in members.iter().zip(made) {
+                        let convs = (m.seal.expect("a module's is named"), m.unseal.expect("a module's is named"));
+                        let item = self.abstract_item(f.span(), made, &m.rep, convs, false, true)?;
+                        out.push(item);
                     }
-                    let rep = self.parse_type_syn(rep);
-                    self.dscope.truncate(inner);
-                    let rep = rep?;
-                    let rep = if binders.is_empty() { rep } else { self.arena.ty(Ty::Lam { params: binders, body: D::Type(rep) }) };
-                    let (up, down) = (seal.sym().expect("a name"), unseal.sym().expect("a name"));
-                    // Each conversion the identity, made as a closure is.
-                    let x = self.interner.intern("x");
-                    let identity = |p: &mut Self| {
-                        let body = p.arena.exp(f.span(), Exp::Var(x));
-                        p.arena.exp(f.span(), Exp::Lambda { params: vec![(x, None)], body })
-                    };
-                    let (up_fn, down_fn) = (identity(self), identity(self));
-                    out.push(ModItem::Abs { name, var, rep, up, down, up_fn, down_fn, via_rep });
                 }
                 // `(define-type (d (p k) …) T)`, a parameterised
                 // description, is `(define-type d (dlambda ((p k) …) T))`:
@@ -5637,7 +5708,7 @@ pub(crate) fn is_item_form(f: &Syn, interner: &fixpt_read::Interner) -> bool {
         Some([h, ..]) => h.sym().is_some_and(|h| {
             matches!(
                 interner.name(h),
-                "define-generative" | "define-type" | "define-effect" | "define" | "define*" | "include" | "define-rec" | "hide" | "define-datatype" | "import"
+                "define-generative" | "define-type" | "define-effect" | "define" | "define*" | "include" | "define-rec" | "hide" | "define-datatype" | "define-datatypes" | crate::datatypes::GROUP | "import"
             )
         }),
     }

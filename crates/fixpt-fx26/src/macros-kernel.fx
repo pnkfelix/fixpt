@@ -143,8 +143,24 @@
                    (export (bvar . n) (rho (A var) (D rib)))
                    (export (((literal type) . dvars) . n) (rho (DA rib) (D rib)))
                    (export (((literal effect) . dvars) . n) (rho (DA rib) (D rib))))))
+    ;; A datatype's variants, after its words, if any: `#:generative`, then
+    ;; `#:seal mk` and `#:unseal get`, each a value (`TODO.md` §374). By twos,
+    ;; as a `label` is a name too.
     (define variants (mu v (union (export () (rho))
+                                  (export (label . (mu w (union
+                                                          (export () (rho))
+                                                          (export (label bvar . w)
+                                                                  (rho (AD var) (DD rib)))
+                                                          (export ((bvar . descs) . v)
+                                                                  (rho (AA var) (D rib))))))
+                                          (rho (D rib)))
                                   (export ((bvar . descs) . v) (rho (AA var) (D rib))))))
+    ;; A group's members, every type in scope in each.
+    (define datatypes
+      (mu d (union (export () (rho))
+                   (export ((dvar . variants) . d) (rho (AA dvar) (DA rib) (D rib)))
+                   (export (((dvar . dbinders) . (import variants (rho (DAA rib)))) . d)
+                           (rho (AAA dvar) (DA rib) (D rib))))))
     (define case-clauses (mu c (union ()
                                       (((data . data) . exprs) . c)
                                       (((literal else) . exprs) . c))))
@@ -229,6 +245,9 @@
       (union (export (dvar . (import variants (rho (A dvar)))) (rho (A dvar) (D rib)))
              (export ((dvar . dbinders) . (import variants (rho (AA dvar) (DA rib))))
                      (rho (AA dvar) (D rib)))))
+    (definition define-datatypes
+      (union (export (label . (import datatypes (rho (() rib)))) (rho (D rib)))
+             (import datatypes (rho (() rib)))))
     (definition define-convention (export (dvar . data) (rho (A dvar))))
     (definition define-syscall (export (bvar data desc) (rho (A var))))
     (definition define-optional-syscall (export (bvar data desc) (rho (A var))))
@@ -336,9 +355,9 @@
     define-convention define-syscall define-optional-syscall syscall-available? module-parameters
     the bloblet fields frozen arrayof icell await define-rec letrena letreap rlambda quote
     productof sumof product tupleof tuple extract sum tagcase module moduleof with select
-    load-module import define-datatype make-bloblet bloblet-ref bloblet-set! bloblet-freeze
-    bloblet-byte bloblet-set-byte! bloblet-bytes rmake-bloblet dlambda => blobref-at blobref+
-    blobref-get blobref-set! blobref-index blobref-length
+    load-module import define-datatype define-datatypes make-bloblet bloblet-ref bloblet-set!
+    bloblet-freeze bloblet-byte bloblet-set-byte! bloblet-bytes rmake-bloblet dlambda =>
+    blobref-at blobref+ blobref-get blobref-set! blobref-index blobref-length
     blobref-variant! placing-in place-of vlambda stage session-check typecase
     reify-type reify-effect reify-region confirm-length confirm-nat convention extend load-input
     quasiquote letregion letfreeze spawn spawn-monitored par race attempt

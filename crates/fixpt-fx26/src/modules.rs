@@ -45,7 +45,9 @@ impl Checker {
     fn synth_module_made(&mut self, e: ExpId, items: &[ModItem]) -> R<(TyId, Effect)> {
         let span = self.arena.span_of(e);
         let (depth, named) = (self.env.len(), self.skolems.len());
+        let known = self.datatypes.len();
         let r = self.synth_module_items(items, span);
+        self.datatypes.truncate(known);
         // The items' own types, which a later item's may name as that
         // member's (`members_named`).
         let r = r.map(|(abs, descs, vals, eff)| {
@@ -491,6 +493,17 @@ impl Checker {
         if let Some((n, _, init, _)) = lambdas.iter().find(|(_, _, init, i)| matches!(items[*i], ModItem::Rec(_)) && !self.is_lambda(*init)) {
             return Err(FxError::at(self.arena.span_of(*init), format!("`{}`, in a `define-rec`, is a `lambda`", self.interner.name(*n))));
         }
+        // Its datatypes, whose variants every item may take apart, a module
+        // among them too.
+        for item in items {
+            if let ModItem::Abs { var, rep, datatype: true, .. } = item {
+                let known = (*var, self.arena.resolve(*rep));
+                self.datatypes.push(known);
+                if self.record_types {
+                    self.facts.datatypes.push(known);
+                }
+            }
+        }
         // An item whose value is a module as written, naming no item but such
         // earlier ones (`early_modules`), checked first, so that the typed
         // lambdas' types may select from it, and the order check knows its
@@ -573,7 +586,7 @@ impl Checker {
             match item.clone() {
                 // Its representation seen only through its own conversions,
                 // which stay inside the module.
-                ModItem::Abs { name, var, rep, up, down, up_fn, down_fn, via_rep } => {
+                ModItem::Abs { name, var, rep, up, down, up_fn, down_fn, via_rep, datatype: _ } => {
                     // A type constructor's representation is a `dlambda` of
                     // its parameters: its conversions are polymorphic in
                     // them, as FX-91's at a higher kind (`crate::kinds`).

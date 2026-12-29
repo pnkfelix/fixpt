@@ -4,6 +4,7 @@
 
 ;; The types these use, from the files that define them.
 (hide (define check-types-types (load-module "fx26:check-types-types.fx")))
+(define-type k-items (select check-types-types k-items))
 (define-effect kreads (select check-types-types kreads))
 (define-effect kstate (select check-types-types kstate))
 (hide (define check-env-types (load-module "fx26:check-env-types.fx")))
@@ -94,4 +95,7 @@
             (val k-dependent-vals? (subr kstate (k-parts) bool))
             (val k-members-closed-by (subr kstate (k-parts k-member-opener) k-parts))
             (val k-members-closed (subr kstate (k-parts) k-parts))
-            (val k-members-closed-as (subr kstate (k-parts k-parts) k-parts))))
+            (val k-members-closed-as (subr kstate (k-parts k-parts) k-parts))
+            (val k-datatype-view (subr kstate (int) int))
+            (val k-note-datatypes!
+                 (subr kstate (k-items) (listof (pairof int int @t) acyclic)))))

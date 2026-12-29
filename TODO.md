@@ -12367,7 +12367,7 @@ or a `list` typed with a lower bound (`(p type)` holding `nil` and its own
 pairs), either of which would let `list` make a `val`; offered, not
 asked for.
 
-## 362. Abstraction functions, pure math types, ghost state (The Effectful Fixer's challenge, `docs/requests/abstraction-functions-and-math-types.md`; the user's, 2026-12-17: "more of a moonshot that might better off waiting until we have totally unified with Kayak, since it might be a HUGE job") — Deferred
+## 362. Abstraction functions, pure math types, ghost state (The Effectful Fixer's challenge, `docs/requests/abstraction-functions-and-math-types.md`; the user's, 2026-12-17: "more of a moonshot that might better off waiting until we have totally unified with Kayak, since it might be a HUGE job"; the wait taken away, 2026-12-29)
 
 Five steps, each worth having alone: (1) a sealed type's own
 implementation proved, the prover seeing through `#:seal`/`#:unseal`
@@ -12380,8 +12380,14 @@ lists proved first-in-first-out through `(abs q)`; (4) `old` and cells in
 code whose effect writes only ghost regions and has no `spin`, then
 prophecy. What makes it Fixpt's: effects are already the frame, `pure`
 already what a logic function must be, seal and unseal already where an
-invariant is owed and assumed. Not started until the unification with
-Kayak, unless the user says otherwise.
+invariant is owed and assumed.
+
+No longer waiting for Kayak (the user's, 2026-12-29: "Don't worry about
+fx26 work being delayed for after Kayak. I still think Kayak is a useful
+project to learn from, but I'm less confident about it being a successor
+reference platform"). What Rattle has of each step, what FX27 could take,
+and an order: `docs/research/verified-specs.md`, with two questions for the
+user (§10 there), to be settled before steps (2) to (5) are built.
 
 What the request found that is smaller, a fault each, not the challenge,
 and may be taken apart from it, when the user says:
@@ -12575,131 +12581,42 @@ Only the note is written; its questions (§13) are the user's. In order:
 3. The kernel, in both: K1 (paths), K2a (plain data), K2b (path
    constructors, indices), K3 (the universe's compositions, univalence).
 4. Contracts (the note's §10), from K2a on: the two-list queue first.
+   Models, invariants, ghost state and histories, and which need what:
+   `docs/research/verified-specs.md` (§362).
 
-## 374. Generative datatypes, in groups (the user's, 2026-12-29)
+## 374. Generative datatypes: what is left (the user's, 2026-12-29)
 
-`generative-types.md`'s G3, never built, asked for again for Formica
-(§373), whose data types are generative types. The user's: a keyword, so
-that no existing datatype changes; a `define-datatypes` for mutual
-recursion; GADTs (§83) kept in view; and, of the two designs weighed below,
-the combined one ("yeah, revise §374 to the combined design"). Nothing is
-built.
+Built (`DONE.md`, 2026-12-29; `docs/fx26.md`, "Generative datatypes"). Left:
 
-```
-(define-datatypes #:generative
-  ((tree (a type +))
-    (leaf a)
-    (node (forest a)))
-  ((forest (a type +))
-    (fnil)
-    (fcons (tree a) (forest a))))
-(tagcase t (leaf (x) …) (node (f) …))
-```
+- **To decide with the user**: whether a module may show its variants, so
+  that outside code matches them while the type stays new. Left out: it puts
+  variants into module types, and so into their comparison.
+- **GADTs**, under §83, for which the macro checker (§364) would be a first
+  use. The syntax is kept for them, refused with "not in the language yet":
+  `=>` in a variant, and a list of binders before its members. A variant's
+  equations and hidden types belong to the variants recorded with the type,
+  so `sumof` never carries one; a datatype with a hidden type is to take
+  neither conversion; a parameter a variant refines is to be invariant.
+- **A datatype from a macro's template**, structural or generative: neither
+  expander knows its shape there ("the prototype does not know
+  `define-datatype`'s binding structure"), as before.
 
-**Why a group is wanted.** Generative types may not refer to each other
-today: `tree` over `forest` and back is refused, "`forest` is not a type",
-at the top level and in a module (run at `ea03b377`). Structural ones may,
-in any order, as they are declared ahead. A group says which types are made
-together, as `define-rec` does for procedures, so nothing need be declared
-ahead of its form, and at the REPL the group is one entry.
+## 375. A module's abstract type can hide a loop (found 2026-12-29)
 
-**Two designs, combined.** With groups of plain generative types as the
-core, there is one place new types are made, over any representation, and
-one soundness argument; but a datatype is then only a sum behind a
-conversion, matched through an unseal, with nowhere to put a GADT's
-equations but in `sumof` itself. With datatypes as the core, the checkers
-know the variants, but `define-generative` stays a second way to make a
-type. So:
+`docs/research/soundness-findings.md`, A5, with two programs that run
+without end and say no `spin`, in both checkers. Older than §374, which
+found it. To be settled with the user, since a sound rule refuses modules
+that check today, or changes what a module's type says:
 
-1. **One place makes new types**: a group of generative types, written
-   `define-generatives` here. It is internal: the reader's expansions make
-   it, and a program may not write it. `define-generative` is a group of one.
-2. **A datatype's variants are recorded with its type**: the tags, each
-   one's members, its constructor. The type's representation is still the
-   sum of products, and what looks through a name for safety looks at that.
+1. **The module says it** (recommended to try first, as no module type
+   changes): in what an abstract type stands for, a procedure that reads or
+   awaits a region not frozen, or that takes the type itself, says `spin`.
+   Not argued sound yet: a type constructor's parameters need a rule of
+   their own, since a type outside may put itself in for one.
+2. **The module's type says it**: an abstract type carries which regions its
+   hidden procedures read and whether it takes itself, and the checks outside
+   ask that. Refuses less, and puts more into module types and their
+   comparison.
 
-| form | stands for |
-| --- | --- |
-| `(define-generative head rep …)` | a group of one, no variants recorded |
-| `(define-datatypes #:generative member …)` | a group, each member's variants recorded, and the constructors |
-| `(define-datatype head #:generative variant …)` | a `define-datatypes` of one |
-| either without `#:generative`, or with `#:structural` | `define-type`s and constructors, as now |
-
-The structural forms do not go through the group: they make no new type,
-and must go on referring to each other across forms.
-
-**The group** (`define_generative`, `parse.rs`, made plural). Today it
-reserves the name and its slot, reads `rep` with the name in scope, fills
-the slot, and checks variance. A group reserves every name, reads every
-`rep`, fills every slot, and only then checks each variance, which reads
-the others' declared ones. A generative type that names one defined later
-is refused as now, the message to say that a group is what is wanted.
-
-**What the record is for.**
-
-- **`tagcase` of the value itself**: where the scrutinee's type is a
-  generative type with variants recorded, it is matched as its
-  representation is. At run time nothing happens, the conversions being the
-  identity. To size change it is the unseal and then the match, so a walk
-  that is `pure` through an unseal is `pure` without one.
-- **`#:seal` and `#:unseal` may be left out**, as nothing then needs them,
-  and no name is made from the type's. Given, each names its conversion as
-  `define-generative`'s does. One alone is allowed.
-- **Constructors** are let see inside their type (`Checker::inside`):
-  `pure`, reading no global. They are otherwise ordinary definitions,
-  checked by the ordinary rules.
-- **Messages** name the datatype and its variants, not a sum.
-- **GADTs** (§83, N4): a variant's equations and hidden types belong to the
-  record, so `sumof` never carries one. Not part of this section, but its
-  syntax is kept for it: `=>` in a variant, and a list of binders before
-  its members, are refused with "not yet".
-- **Formica's `data`** is read off the record, one to one.
-
-A `sum` expression at a generative type is refused, as now: only a
-constructor makes one.
-
-**Parameters** may take `+` or `-`, in a generative datatype only. Under
-N4, one that a variant refines is to be invariant, and a mark on it an
-error.
-
-**The keyword is the group's**, not a member's: a group is all of one kind.
-`#:structural` says today's meaning aloud, for FX27, where the default may
-be the other (`formica.md`, §13, question 6).
-
-**In a module** a generative type is an abstract item, a type variable with
-its conversions kept inside (`k-module-abs`, and Rust's), and not one of
-the checkers' generative types, so this is a second place to build. Inside
-the module the variants are known, and `tagcase` works. Outside, the type is
-abstract as now, and is matched only by what the module gives.
-
-- *To decide with the user*: whether a module may show its variants, so that
-  outside code matches them while the type stays new. Left out at first: it
-  puts variants into module types, and so into their comparison.
-
-**To be shown before it is built**: that the analyses which look through a
-name (regions, `letfreeze`, knots, size change) follow a cycle through two
-names and end. Each with a test it must refuse. A mistake here is unsound.
-So is one in the record: the variants are to be read from the same types as
-the representation, once, so that the two cannot differ.
-
-**N4 later, and the unseal.** An unseal gives the plain sum, which forgets
-a variant's equations; that is safe, though weaker than matching. A
-variant's hidden type has no plain sum to be given in, so a datatype with
-one is to take neither conversion.
-
-**To Formica**, a group is one `data` declaration of several types. AnTT's
-share their parameters and their level, so a group whose members differ in
-parameters cannot stand in a contract as it is.
-
-**Order**, each step in both checkers and both front ends:
-
-1. The tests that must be refused, then the group, at the top level.
-2. The group in a module.
-3. The record, `tagcase` on it, and the datatype forms (`expand_datatype`,
-   `top.rs`; `expand-datatype`, `parser.fx`), with their macro signatures
-   (`macros-kernel.fx`) and what a module gives (`module_item_names`,
-   `item-names-one`).
-4. GADTs, under §83, for which the macro checker (§364) would be a first use.
-
-Tests: `programs/generative/`, with a walk of `tree` and `forest` together
-that is `pure`.
+First step either way: count what each refuses, over this repository's
+programs and the clients', read only.

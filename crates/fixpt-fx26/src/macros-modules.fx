@@ -516,24 +516,52 @@
                        ((string=? h "define-rec") (named-each rest))
                        ;; Its conversions, values of its items the module never gives.
                        ((string=? h "define-generative") (conversions rest))
-                       ((string=? h "define-datatype")
-                        (if (null? rest) nil (named-each (cdr rest))))
                        (else nil)))
            (descs (if (and (not (null? rest))
                            (or (string=? h "define-type") (string=? h "define-effect")
-                               (string=? h "define-generative") (string=? h "define-convention")
-                               (string=? h "define-datatype")))
+                               (string=? h "define-generative") (string=? h "define-convention")))
                       (named-each (list (car rest)))
                       nil)))
-      (if (string=? h "hide")
-          (item-names-of rest #t out)
+      (cond
+        ((string=? h "hide") (item-names-of rest #t out))
+        ((string=? h "define-datatypes") (group-names-of x rest hidden out))
+        ((and (string=? h "define-datatype") (not (null? rest)))
+         (datatype-names-of x rest hidden out))
+        (else
           (tuple (append vals (extract out 1))
                  (if (or hidden (string=? h "define-generative"))
                      (extract out 2)
                      (append vals (extract out 2)))
                  (append descs (extract out 3))
                  (if hidden (extract out 4) (append descs (extract out 4)))
-                 (if (null? descs) (extract out 5) (cons x (extract out 5))))))))
+                 (if (null? descs) (extract out 5) (cons x (extract out 5)))))))))
+;; A group's members `ms`, each as its datatype's own definition.
+(define group-names-of (->* (syn syns-a bool item-names) item-names)
+  (lambda (x ms hidden out)
+    (if (null? ms)
+        out
+        (let ((l (proper (car ms))))
+          (group-names-of
+           x (cdr ms) hidden
+           (if (null? l)
+               out
+               (datatype-names-of (mk-list (cons (car (proper x)) l) (syn-start x) (syn-end x))
+                                  l hidden out)))))))
+;; The names a datatype's definition `x`, of head and variants `rest`, defines: its constructors,
+;; its type; its conversions, which its module never gives, as a generative type's.
+(define datatype-names-of (->* (syn syns-a bool item-names) item-names)
+  (lambda (x rest hidden out)
+    (let* ((parts (if (null? rest) rest (cdr rest)))
+           (vals (named-each (lists-in parts))) (descs (named-each (list (car rest)))))
+      (tuple (append vals (append (conversions parts) (extract out 1)))
+             (if hidden (extract out 2) (append vals (extract out 2)))
+             (append descs (extract out 3))
+             (if hidden (extract out 4) (append descs (extract out 4)))
+             (if (null? descs) (extract out 5) (cons x (extract out 5)))))))
+(define lists-in (->* (syns-a) syns-a)
+  (lambda (xs)
+    (cond ((null? xs) nil) ((null? (proper (car xs))) (lists-in (cdr xs)))
+          (else (cons (car xs) (lists-in (cdr xs)))))))
 ;; A `define-generative`'s conversions, of its parts `xs`: `#:seal up #:unseal down`'s.
 (define conversions (->* (syns-a) names)
   (lambda (xs)

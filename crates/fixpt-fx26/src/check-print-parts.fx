@@ -822,4 +822,25 @@
     (let* ((ms (k-marks-all ss)) (free (k-free-marks ms ms nil))
            (named (k-prime-all free free nil "")))
       (append (k-named-each ss (car named)) (list (cdr named))))))
+;; The representation of `t`, if it is a generative datatype known here (its variants, which a
+;; `tagcase` takes apart): of the type's own parameters, not of what `t` gives them; else -1
+;; (`Checker::datatype_rep`).
+(define k-datatype-rep (->* (int) int)
+  (lambda (t)
+    (letrec ((whole (subr (maxeff (read @globals) (read @t) spin)
+                          ((listof (pairof int int @t) acyclic) int) int)
+               (lambda (xs v)
+                 (cond ((null? xs) -1) ((= (car (car xs)) v) (cdr (car xs)))
+                       (else (whole (cdr xs) v))))))
+      (tagcase (k-get t)
+        (ty-named (g ds) (if (k-has-id? (get k-gen-datatypes) g) (extract (k-gen-of g) 4) -1))
+        (ty-var (v) (whole (get k-datatypes) v))
+        (ty-app (f ds)
+          (let ((w (tagcase (k-get f) (ty-var (v) (whole (get k-datatypes) v)) (else y -1))))
+            (if (< w 0)
+                -1
+                (tagcase (k-get w)
+                  (ty-lam (bs body) (tagcase body (dt (r) r) (else y -1)))
+                  (else y -1)))))
+        (else y -1)))))
 ))))

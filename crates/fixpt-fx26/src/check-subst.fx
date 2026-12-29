@@ -854,4 +854,42 @@
   (lambda (ds)
     (cond ((null? ds) nil)
           ((tagcase (car ds) (dt (t) #t) (df (f) #t) (else y #f)) (k-eargs (cdr ds)))
-          (else (the k-descs (cons (car ds) (k-eargs (cdr ds)))))))))))
+          (else (the k-descs (cons (car ds) (k-eargs (cdr ds))))))))
+;; `t`, a generative datatype known here, as its representation, of what `t` gives its
+;; parameters; else -1 (`Checker::datatype_view`).
+(define k-datatype-view (->* (int) int)
+  (lambda (t)
+    (let ((r (k-datatype-rep t)))
+      (if (< r 0)
+          r
+          (tagcase (k-get t)
+            (ty-named (g ds) (k-subst r (k-gen-map (extract (k-gen-of g) 2) ds)))
+            (ty-app (f ds)
+              (tagcase (k-get f)
+                (ty-var (v)
+                  (tagcase (k-get (cdr (car (k-datatype-from (get k-datatypes) v))))
+                    (ty-lam (bs body) (k-subst r (k-gen-map bs ds)))
+                    (else y -1)))
+                (else y -1)))
+            (else y r))))))
+(define k-datatype-from
+  (->* ((listof (pairof int int @t) acyclic) int) (listof (pairof int int @t) acyclic))
+  (lambda (xs v)
+    (if (or (null? xs) (= (car (car xs)) v)) xs (k-datatype-from (cdr xs) v))))
+;; The datatypes among a module's items `items`, about to be checked, noted, whose variants every
+;; item may take apart, a module among them too; those noted before.
+(define k-note-datatypes! (->* (k-items) (listof (pairof int int @t) acyclic))
+  (lambda (items)
+    (let ((before (get k-datatypes)))
+      (letrec ((note (subr kstate (k-items) unit)
+                 (lambda (items)
+                   (cond ((null? items) #u)
+                         ((and (= (extract (car items) 1) 0)
+                               (k-has-id? (get k-abs-datatypes) (extract (car items) 3)))
+                          (begin (set k-datatypes
+                                      (cons (cons (extract (car items) 3)
+                                                  (car (extract (car items) 4)))
+                                            (get k-datatypes)))
+                                 (note (cdr items))))
+                         (else (note (cdr items)))))))
+        (begin (note items) before))))))))

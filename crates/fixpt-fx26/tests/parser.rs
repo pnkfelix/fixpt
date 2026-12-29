@@ -162,6 +162,9 @@ fn the_parsers_agree_on_small_programs() {
         "(proj (plambda ((r region)) (lambda () 1)) @q)",
         "(define-generative (box (t type +)) (productof (v t)) #:seal up-box #:unseal down-box) (down-box (up-box (product (v 1))))",
         "(define f (subr pure ((listof int const)) int) (lambda (xs) (acyclic xs (ok 1) 0)))",
+        "(define-datatypes (t (a int) (#:b)) ((u (x type)) (c x)))",
+        "(define-datatypes #:generative (t #:seal up (a (u int))) ((u (x type +)) #:unseal down (b x) (c)))",
+        "(module (define-datatypes #:generative (t (a (u int))) ((u (x type)) (b x))) (hide (define-datatype v #:generative #:seal s (d))))",
         concat!(
             "(letrena r (begin (placing-in r (if #t (sum #:a (product (#:x (sum #:b 1)))) (let ((y 2))",
             " (begin y (tagcase (sum #:c y) (#:c z (sum #:a (product (#:x (sum #:b z)))))))))) 0))"
@@ -235,6 +238,41 @@ fn module_parse_errors_agree() {
         let mut c = Checker::new();
         let forms = c.read_in(FileId(0), text).expect("reads");
         let rust = forms.iter().find_map(|f| c.top(f).err()).expect("refused");
+        assert_eq!((ours.message, ours.span.start, ours.span.end), (rust.message, rust.span.start, rust.span.end), "{text}");
+    }
+}
+
+/// A datatype written wrong (`TODO.md` §374), which each parser refuses
+/// alike, at the same place: the programs of `programs/datatypes` refused
+/// before they are checked, and more.
+#[test]
+fn datatype_parse_errors_agree() {
+    let mut s = common::front_end_session();
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/datatypes");
+    let files = [
+        "binders", "internal", "keyword-later", "keyword-on-member", "no-members", "no-variants", "result-type", "seal-structural", "seal-twice", "twice-tag",
+        "twice-type", "variance-structural",
+    ];
+    let programs = files.map(|f| std::fs::read_to_string(format!("{dir}/{f}.fx")).unwrap());
+    let written = [
+        "(define-datatypes)",
+        "(define-datatypes #:generative 5)",
+        "(define-datatype t #:generative #:seal)",
+        "(define-datatype t #:generative #:seal 5 (a))",
+        "(define-datatype t #:other (a))",
+        "(define-datatype (t x) #:generative (a))",
+        "(define-datatype t #:generative (5 int))",
+        "(define-datatype t #:generative (sumof int))",
+        "(module (define-datatype t #:generative (a) (a int)))",
+        "(module (hide (define-datatypes #:generative (t))))",
+    ];
+    for text in programs.iter().map(String::as_str).chain(written) {
+        let ours = s.parse_with_own_parser(text).err().unwrap_or_else(|| panic!("the FX-26 parser takes {text}"));
+        let mut c = Checker::new();
+        let rust = match c.read_in(FileId(0), text) {
+            Ok(forms) => forms.iter().find_map(|f| c.top(f).err()).expect("refused"),
+            Err(e) => e,
+        };
         assert_eq!((ours.message, ours.span.start, ours.span.end), (rust.message, rust.span.start, rust.span.end), "{text}");
     }
 }

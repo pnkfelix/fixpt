@@ -122,8 +122,8 @@ A program must accept each axiom by name, and what rests on one says so.
 
 Types that refer to each other are one `data` item, several names sharing the
 parameters and the level, as AnTT's are; its eliminators take a motive for
-each. An FX `define-datatypes` group (`TODO.md` §374, not built) is one such
-item. The grammar above shows a group of one.
+each. An FX `define-datatypes #:generative` group is one such item, if its
+members share their parameters. The grammar above shows a group of one.
 
 ## 4. Judgments and the context
 
@@ -425,12 +425,13 @@ each other; a `(tree nat)` is a `(tree int)` under `+`. What follows:
   such a type cannot stand in a contract. A non-regular one has to become an
   index of the `data`, at a higher level.
 - **`mu` and `define-datatype`** are structural, so a program wraps one to
-  use it in a contract, or says `#:generative` (`TODO.md` §374; not built;
-  §13, question 6). What is lost is subtyping between sums that no one declared,
-  as the README's `closed` below `open`; a lemma then says it.
+  use it in a contract, or says `#:generative` (`docs/fx26.md`, "Generative
+  datatypes"; §13, question 6). What is lost is subtyping between sums that
+  no one declared, as the README's `closed` below `open`; a lemma then says
+  it.
 - **The seal is where an invariant is owed**, and the unseal where it is
   known: step 2 of `docs/requests/abstraction-functions-and-math-types.md`
-  falls in the same place.
+  falls in the same place (`verified-specs.md`, §3).
 
 A program's procedure may stand in a contract when it is `pure`, ends, and
 never fails: the condition of `specs-and-counterexamples.md`, §5.

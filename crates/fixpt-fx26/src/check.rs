@@ -377,6 +377,9 @@ pub struct Generative {
     /// `#:show "…"` (`TODO.md` §359): how a value of it prints, `#<…>`,
     /// in place of its name.
     pub show: Option<String>,
+    /// A datatype's (`crate::datatypes`): its representation is its
+    /// variants, a sum, which a `tagcase` takes apart.
+    pub datatype: bool,
 }
 
 /// A binding's anchor (`Checker::name_module`), as a module type of it
@@ -504,8 +507,17 @@ pub struct Checker {
     /// The generative types whose insides the definition being checked may
     /// see: its own `up-name` and `down-name`.
     pub(crate) transparent: Vec<u32>,
+    /// The definition checked last, if it saw inside a generative type, as
+    /// its conversion or its constructor: what it defines is no more than
+    /// its body and its type say (`Session::run_checked_in`).
+    pub(crate) saw_inside: Option<Sym>,
     /// The definitions still to come that may see inside a generative type.
-    pub(crate) inside: Vec<(Sym, u32)>,
+    /// Each whether it is a conversion, the identity (`conversions`), or a
+    /// datatype's constructor.
+    pub(crate) inside: Vec<(Sym, u32, bool)>,
+    /// The generative datatypes of the modules being checked, each an
+    /// abstract type's variable, and its representation (`datatype_rep`).
+    pub(crate) datatypes: Vec<(DVar, TyId)>,
     /// The bindings of generative types' conversions, which are the
     /// identity: size-change looks through them.
     pub(crate) conversions: Vec<(Sym, TyId)>,
@@ -938,6 +950,11 @@ pub struct NodeFacts {
     /// abstract types, before it is taken as any other. With
     /// `record_types`.
     pub module_own: HashMap<ExpId, TyId>,
+    /// Each generative datatype a module defines: its abstract type's
+    /// variable, and its representation (`Checker::datatypes`, which holds
+    /// them only as the module is checked). With `record_types`, for the
+    /// verifier.
+    pub datatypes: Vec<(DVar, TyId)>,
     /// Each module made: the type of the product its items make, a value
     /// each (an `include`'s, the module included), which its own type's
     /// values are picked from (`reshaped`'s paths). With `record_types`.
@@ -1674,8 +1691,10 @@ impl Checker {
             shown_quotes: HashMap::default(),
             told_materialize: HashMap::default(),
             transparent: Vec::new(),
+            saw_inside: None,
             inside: Vec::new(),
             conversions: Vec::new(),
+            datatypes: Vec::new(),
             lemmas: Vec::new(),
             pending_lemma: None,
             arrow_star: false,
@@ -6401,6 +6420,10 @@ impl Checker {
         let (st, mut eff) = self.synth(scrutinee)?;
         // A union of sums: its head form, the one sum they are together.
         let st = self.sum_head(st).unwrap_or(st);
+        // A generative datatype: its variants, an `else` given the datatype.
+        let whole = st;
+        let datatype = self.datatype_view(st);
+        let st = datatype.unwrap_or(st);
         // A blobref to a flat sum (`TODO.md` §77): each arm given a blobref
         // to its variant, the `else` the blobref as it is; the tag read from
         // the owner's region, by the layout's code told the compilers.
@@ -6425,7 +6448,7 @@ impl Checker {
             _ => Region::DATA,
         };
         // A flat sum's shown as the sum of blobrefs its arms see.
-        let shown = if flat.is_some() { self.arena.ty(Ty::Sum(variants.clone(), Region::DATA)) } else { st };
+        let shown = if flat.is_some() { self.arena.ty(Ty::Sum(variants.clone(), Region::DATA)) } else { whole };
         let mut types = Vec::new();
         for (i, arm) in arms.iter().enumerate() {
             let Some((_, t)) = variants.iter().find(|(l, _)| *l == arm.tag) else {
@@ -6466,7 +6489,7 @@ impl Checker {
         let rest: Vec<(Sym, TyId)> = variants.iter().filter(|(l, _)| !arms.iter().any(|a| a.tag == *l)).cloned().collect();
         match els {
             Some((y, body)) => {
-                let rest_ty = if flat.is_some() { st } else { self.arena.ty(Ty::Sum(rest, st_region)) };
+                let rest_ty = if flat.is_some() || datatype.is_some() { whole } else { self.arena.ty(Ty::Sum(rest, st_region)) };
                 let (t, be) = self.in_scope(&[(*y, rest_ty)], |c| match expected {
                     Some(x) => Ok((x, c.check(*body, x)?)),
                     None => c.synth(*body),

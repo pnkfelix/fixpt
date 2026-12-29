@@ -723,6 +723,33 @@ count (`storage_regions`, `check.rs`; `k-storage-regions`,
 a function's body. Tests: `programs/generative/knot-*.fx`. Found while
 asking whether groups of generative types would be sound (`TODO.md` §374).
 
+**A5 — a module's abstract type hides a loop (found 2026-12-29; open,
+`TODO.md` §375).** The checks that a procedure which could reach itself says
+`spin` look at types. A module's abstract type shows nothing of its
+representation, so what it hides is not looked at, in the module or outside.
+Both programs check in both checkers with no `spin`, and run without end:
+
+```
+(define m (module                      ; self-application, no store
+  (define-generative d (subr pure (d) d) #:seal mk #:unseal get)
+  (define om (subr pure () d)
+    (lambda () (let ((w (the (subr pure (d) d) (lambda (x) ((get x) x))))) (w (mk w)))))))
+(with m (begin (om) 1))
+```
+
+```
+(define m (module                      ; a knot through the store (R6)
+  (define-generative k (subr (read @c) () int) #:seal up #:unseal down)
+  (define mk (subr pure ((subr (read @c) () int)) k) (lambda (f) (up f)))
+  (define run (subr (read @c) (k) int) (lambda (x) ((down x))))))
+(with m (let* ((run1 run) (r (the (ref k @c) (new (mk (lambda () 1))))))
+  (begin (set r (mk (lambda () (run1 (get r))))) (run1 (get r)))))
+```
+
+At the top level, where a generative type is seen through, each is refused.
+A module's generative datatype (§374) is an abstract type, and has the same
+hole. Not a memory fault: what is wrong is a type that promises an end.
+
 [^cellular]: "Cellular" would be called "threaded" in the Forth community: code as
 a sequence of cells (references to routines, and their operands), run by an inner
 interpreter. This repository says "cellular" throughout (the user's decision,

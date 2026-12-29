@@ -17,6 +17,7 @@
 ;; The types it names, from the files that define them.
 (hide (define parser-types ((proj (load-module "fx26:parser-types.fx") @s @e @m @c @p))))
 (define-type syn (select parser-types syn))
+(define-type k-syns (listof syn acyclic))
 (define-type check-generative-sig
   (moduleof (val k-define-generative
                  (subr (maxeff (alloc @t)
@@ -27,4 +28,14 @@
                                (write @t)
                                spin)
                        (syn syn)
-                       symbol))))
+                       symbol))
+            (val k-define-datatypes
+                 (subr (maxeff (alloc @t)
+                               (goto @z)
+                               (read @globals)
+                               (read @s)
+                               (read @t)
+                               (write @t)
+                               spin)
+                       (k-syns)
+                       unit))))

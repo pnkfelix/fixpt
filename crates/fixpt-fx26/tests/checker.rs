@@ -148,7 +148,7 @@ fn probe_helpers() {
 fn every_test_program() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs");
     let (mut report, mut unparsed, mut agreed) = (Vec::new(), Vec::new(), 0);
-    for sub in ["bidirectional", "bloblet", "control", "run", "pldi89", "regions", "datum", "recursive", "terminate", "generative", "lemmas", "sizes", "conventions", "redefine", "modules", "higher-kinds", "unions", "io", "processes", "arrows", "specs", "allof", "anyof", "tuples", "listof"] {
+    for sub in ["bidirectional", "bloblet", "control", "run", "pldi89", "regions", "datum", "recursive", "terminate", "generative", "datatypes", "lemmas", "sizes", "conventions", "redefine", "modules", "higher-kinds", "unions", "io", "processes", "arrows", "specs", "allof", "anyof", "tuples", "listof"] {
         let mut names: Vec<_> = std::fs::read_dir(format!("{dir}/{sub}")).unwrap().map(|e| e.unwrap().path()).collect();
         names.sort();
         for path in names {
@@ -185,8 +185,9 @@ fn every_test_program() {
     // parts, `datum/mapping-update-arity.fx`, or a `placing-in` of what it
     // does not build, `regions/placing-in-*.fx`, or a `place-of` of no
     // constant, `regions/place-of-variable.fx`, are not parsed either;
-    // the parsers' refusals are compared in `tests/parser.rs`.)
-    assert!(unparsed.len() <= 16 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
+    // the parsers' refusals are compared in `tests/parser.rs`. Twelve are
+    // datatypes written wrong, `datatype_parse_errors_agree`.)
+    assert!(unparsed.len() <= 28 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
 }
 
 /// What is wrong with a message's shape, if anything (`docs/fx26.md`,
@@ -348,7 +349,7 @@ fn the_standard_module_is_used_only_so() {
 fn size_programs_as_they_say() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs");
     let mut wrong = Vec::new();
-    let paths = ["sizes", "unions", "generative"].iter().flat_map(|d| std::fs::read_dir(format!("{dir}/{d}")).unwrap().map(|e| e.unwrap().path()));
+    let paths = ["sizes", "unions", "generative", "datatypes"].iter().flat_map(|d| std::fs::read_dir(format!("{dir}/{d}")).unwrap().map(|e| e.unwrap().path()));
     for path in paths {
         let program = std::fs::read_to_string(&path).unwrap();
         let refused = rust_check(&program).is_err();

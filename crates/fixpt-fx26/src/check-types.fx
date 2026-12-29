@@ -770,6 +770,14 @@
 ;; prints as, `#<…>`; part of the type.
 (define k-shows (ref (listof (pairof int string @t) acyclic) @t) (new nil))
 (define k-gen-shows (ref (listof (pairof int string @t) acyclic) @t) (new nil))
+;; Datatypes (`TODO.md` §374): the generative types that are one, by number, each one's variants
+;; its representation; the abstract types of the modules read that are one, by variable, and those
+;; of the modules being checked, each with its representation; and the constructors still to come,
+;; which see inside theirs, but are no conversions (`k-inside`).
+(define k-gen-datatypes (ref k-ids @t) (new nil))
+(define k-abs-datatypes (ref k-ids @t) (new nil))
+(define k-datatypes (ref (listof (pairof int int @t) acyclic) @t) (new nil))
+(define k-makers (ref (listof (pairof symbol int @t) acyclic) @t) (new nil))
 (define-type k-show-list (listof (pairof int string @t) acyclic))
 (define k-show-in (subr kbuilds (k-show-list int) (listof string acyclic))
   (lambda (l v)

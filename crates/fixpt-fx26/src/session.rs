@@ -357,7 +357,7 @@ pub fn lower_top(checker: &Checker, globals: &mut Globals, top: &Top) -> Code {
         _ => {}
     }
     match top {
-        Top::DefineType { .. } | Top::DefineTypeFamily { .. } | Top::DefineGenerative { .. } | Top::DefineEffect { .. } | Top::DefineConvention { .. } => {
+        Top::DefineType { .. } | Top::DefineTypeFamily { .. } | Top::DefineGenerative { .. } | Top::DefineDatatypes { .. } | Top::DefineEffect { .. } | Top::DefineConvention { .. } => {
             Code::default()
         }
         Top::Define { name, exp, recursive, .. } => {
@@ -2331,8 +2331,12 @@ impl Fx26Session {
                 }
             }
             // A definition, in the native convention: its global made, and
-            // filled with its value, computed as an expression is.
+            // filled with its value, computed as an expression is. Not a
+            // datatype's constructor, which sees inside its type by its
+            // name (`Checker::inside`), as an expression has none: it runs
+            // as a definition, below, compiled after.
             if let (Some(run), Top::Define { name, assigns, exp, .. }, Strategy::Cellular) = (self.native_runner, &top, self.strategy)
+                && self.checker.saw_inside != Some(*name)
                 && let Some((ty, init)) = checking(&mut self.checker, &mut self.scheme, |c| definition_init(form, c, *name))
             {
                 if *assigns {

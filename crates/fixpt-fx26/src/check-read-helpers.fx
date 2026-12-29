@@ -98,6 +98,7 @@
         'module-parameters 'the 'bloblet 'fields 'frozen 'arrayof 'icell 'await 'define-rec
         'letrena 'letreap 'rlambda 'quote 'productof 'sumof 'product 'tupleof 'tuple 'extract 'sum
         'tagcase 'module 'moduleof 'with 'select 'load-module 'import 'define-datatype
+        'define-datatypes
         'make-bloblet 'bloblet-ref 'bloblet-set! 'bloblet-freeze 'bloblet-byte 'bloblet-set-byte!
         'bloblet-bytes 'rmake-bloblet 'dlambda '=> 'blobref-at 'blobref+ 'blobref-get 'blobref-set!
         'blobref-index 'blobref-length 'blobref-variant!

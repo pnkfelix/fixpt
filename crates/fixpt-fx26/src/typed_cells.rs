@@ -144,6 +144,11 @@ pub struct Certs {
     /// conversions are certified at. Made by `Certs::settle`, which refuses
     /// two that differ.
     pub reps: HashMap<crate::ast::DVar, TyId>,
+    /// The generative datatypes modules define (`TODO.md` §374), each
+    /// abstract type's variable and its representation, whose variants the
+    /// cells of a constructor and of a `tagcase` make and read. Made by
+    /// `Certs::settle`, from the checker's.
+    pub datatypes: Vec<(crate::ast::DVar, TyId)>,
     /// The globals a path of a module's abstract types is read from
     /// (`TODO.md` §307): each cell whose binding names its module's paths'
     /// types, `mid.a..t` (`Checker::module_anchors`), by the binding's
@@ -200,6 +205,10 @@ impl Certs {
                 }
             }
         }
+        // Each at its conversions' representation, if they are certified:
+        // there the types it names of a module among its own's items are
+        // that module's, which was not checked yet as it was noted.
+        self.datatypes = c.facts.datatypes.iter().map(|(v, rep)| (*v, self.reps.get(v).copied().unwrap_or(*rep))).collect();
         Ok(())
     }
 }
@@ -546,8 +555,16 @@ fn verify_as(c: &mut Checker, heap: &Heap, certs: &Certs, word: Value, cert: &Ce
     v.finish()
 }
 
-/// Verify `word` against its certificate in `certs`.
+/// Verify `word` against its certificate in `certs`, the modules'
+/// datatypes known as they are to the module that defines each.
 pub fn verify(c: &mut Checker, heap: &Heap, certs: &Certs, word: Value) -> Outcome {
+    let outer = std::mem::replace(&mut c.datatypes, certs.datatypes.clone());
+    let out = verify_known(c, heap, certs, word);
+    c.datatypes = outer;
+    out
+}
+
+fn verify_known(c: &mut Checker, heap: &Heap, certs: &Certs, word: Value) -> Outcome {
     let mut v = Verifier { c, heap, certs, out: Outcome::default(), made: 0, effect: Effect::pure(), proving: Vec::new(), latent_sizes: Vec::new(), joined: Vec::new(), path_reads: Vec::new(), masking: Vec::new(), contributed: Vec::new(), gen_effects: Vec::new(), frames: Vec::new(), region_closures: Vec::new(), relations: Vec::new(), nats: Vec::new(), paths_from: Vec::new(), claimed: Vec::new(), unpacked: Vec::new(), stable: Vec::new(), witnesses: Vec::new(), made_of: Vec::new(), closures_made: Vec::new(), cell: None };
     match certs.words.get(&word.raw()) {
         // At each signature: the first that does not verify, else the
@@ -717,6 +734,14 @@ impl Verifier<'_> {
     /// Whether `v` is of type `t`: a literal looked at, anything else by
     /// subtyping; none if `v`'s type is not known.
     fn fits(&mut self, v: &V, t: TyId) -> Option<bool> {
+        // A generative datatype's value, narrowed to some of its variants by
+        // a test of its tag, is of the datatype still.
+        if let (Some(made), true) = (v.made, v.made != v.ty)
+            && self.c.datatype_view(made).is_some()
+            && self.fits(&V::new(v.term.clone(), Some(made)), t) == Some(true)
+        {
+            return Some(true);
+        }
         if let Term::Lit(x) = v.term
             && self.inhabits(x, t)
         {
@@ -3037,7 +3062,10 @@ impl Verifier<'_> {
                     }
                     _ => own,
                 };
-                let fields: Option<Vec<TyId>> = match (&kind.term, self.c.arena.get(self.c.arena.resolve(own)).clone()) {
+                // A generative datatype's value, made by its constructor: one
+                // of its variants.
+                let view = self.c.datatype_view(own).unwrap_or(own);
+                let fields: Option<Vec<TyId>> = match (&kind.term, self.c.arena.get(self.c.arena.resolve(view)).clone()) {
                     (Term::Lit(k), Ty::Product(labels, _)) if *k == Value::fixnum(37) => Some(labels.iter().map(|(_, t)| *t).collect()),
                     // A module's values, as the type made lists them: its
                     // items' product (an `include`'s value the module
@@ -3837,8 +3865,8 @@ impl Verifier<'_> {
     /// modules of, each with the free value's number: of a free value's
     /// module type, each it binds that no other parameter's or free
     /// value's type binds, nor a global's (`Certs::binder_owners`), and
-    /// that another type of the signature names (a value of it, or a
-    /// procedure on it, given too). Of one that none names, each read is
+    /// that another type of the signature names (a value of it, a
+    /// datatype that holds one, or a procedure on it, given too). Of one that none names, each read is
     /// as good opened (`unpack`), and nothing need be shown. Whoever makes
     /// a closure of the word shows each (`"closure"`).
     fn free_claims(&self, cert: &Cert) -> Vec<(usize, crate::ast::DVar)> {
@@ -3851,13 +3879,31 @@ impl Verifier<'_> {
             let me = params.len() + j;
             for (_, w) in abs {
                 let alone = sig.iter().enumerate().all(|(k, t)| k == me || !binds(*t, w));
-                let named = sig.iter().enumerate().any(|(k, t)| k != me && self.c.mentions_free_var(*t, w));
+                let named = sig.iter().enumerate().any(|(k, t)| k != me && self.names_type(*t, w));
                 if alone && named && !self.certs.binder_owners.contains_key(&w) {
                     out.push((j, w));
                 }
             }
         }
         out
+    }
+
+    /// Whether `t` names abstract type `w`, itself or in the variants of a
+    /// module's datatype it names, which a word given a `t` takes apart.
+    fn names_type(&self, t: TyId, w: crate::ast::DVar) -> bool {
+        let (mut seen, mut left) = (Vec::new(), vec![t]);
+        while let Some(t) = left.pop() {
+            if self.c.mentions_free_var(t, w) {
+                return true;
+            }
+            for (v, rep) in &self.certs.datatypes {
+                if !seen.contains(v) && self.c.mentions_free_var(t, *v) {
+                    seen.push(*v);
+                    left.push(*rep);
+                }
+            }
+        }
+        false
     }
 
     /// Whether value `v` is the module whose abstract type `w` is, as a
@@ -4116,9 +4162,10 @@ impl Verifier<'_> {
             let msg = format!("{at}: field {k} of {}", me.show(o.ty.expect("known")));
             me.out.failed.push(msg);
         };
-        // A union of sums: their one sum (`Checker::sum_head`).
-        let t = match o.ty.and_then(|x| self.c.sum_head(x)) {
-            Some(h) => self.c.arena.get(h).clone(),
+        // A union of sums: their one sum (`Checker::sum_head`). A generative
+        // datatype: its variants.
+        let t = match o.ty.and_then(|x| self.c.sum_head(x).or_else(|| self.c.datatype_view(x))) {
+            Some(h) => self.c.arena.get(self.c.arena.resolve(h)).clone(),
             None => t,
         };
         match t {
@@ -4388,7 +4435,7 @@ impl Verifier<'_> {
                 let name = self.heap.symbol_name(*tag);
                 for v in s.stack.iter_mut().filter(|v| v.term == *scrutinee) {
                     let Some(ty) = v.ty else { continue };
-                    let ty = self.c.sum_head(ty).unwrap_or(ty);
+                    let ty = self.c.sum_head(ty).or_else(|| self.c.datatype_view(ty)).unwrap_or(ty);
                     if let Ty::Sum(arms, r) = self.c.arena.get(self.c.arena.resolve(ty)).clone() {
                         let arm: Vec<_> = arms.into_iter().filter(|(l, _)| (self.c.interner.name(*l) == name) == yes).collect();
                         v.ty = Some(self.c.arena.ty(Ty::Sum(arm, r)));

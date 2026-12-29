@@ -47,6 +47,19 @@ fn an_incompatible_redefinition_runs_its_users_again_or_breaks_them() {
     assert_eq!(out[7], "4", "defined again, `m` works: {out:?}");
 }
 
+/// A name defined already becomes a new type's conversion or constructor:
+/// the check that asks first what the redefinition breaks leaves the name
+/// its sight of the inside of its type (`Checker::put_back`).
+#[test]
+fn a_name_defined_already_becomes_a_conversion_or_a_constructor() {
+    let mut s = session();
+    let out = run(&mut s, "(define up int 1)\n(define-generative m int #:seal up #:unseal down)\n(down (up 5))");
+    assert_eq!(out.last().expect("run"), "5", "{out:?}");
+    let mut s = session();
+    let out = run(&mut s, "(define leaf int 1)\n(define-datatype t #:generative (leaf int))\n(tagcase (leaf 7) (leaf (n) n))");
+    assert_eq!(out.last().expect("run"), "7", "{out:?}");
+}
+
 /// A value kept as it was is bound: `(let ((n n)) …)` reads `n` once,
 /// when the definition runs. Told to refuse, nothing changes.
 #[test]

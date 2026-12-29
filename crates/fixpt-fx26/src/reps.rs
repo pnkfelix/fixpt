@@ -312,6 +312,10 @@ impl Ex<'_> {
             .collect();
         args.push(self.node("variances", vs));
         args.push(Arg::Node(self.ty(rep)?));
+        // A datatype's flag (§374).
+        if self.c.generatives[which as usize].datatype {
+            args.push(Arg::Flag(true));
+        }
         // Its `#:show` (§359), a name, last.
         if let Some(s) = self.c.generatives[which as usize].show.clone() {
             args.push(Arg::Sym(self.b.name(&s)));
@@ -785,12 +789,16 @@ impl Im<'_, '_> {
         let (key, name) = (k.key, self.c.interner.intern(&k.name));
         let which = self.c.generatives.len() as u32;
         let slot = self.c.arena.ty(Ty::Link(None));
-        self.c.generatives.push(crate::check::Generative { name, params, variance, rep: slot, via_rep: false, show: None });
+        self.c.generatives.push(crate::check::Generative { name, params, variance, rep: slot, via_rep: false, show: None, datatype: false });
         self.gens.insert(key, which);
         let rep = self.ty(Self::child(*node.args.get(n + 1).ok_or("a generative type of no representation")?)?)?;
         self.c.arena.set_link(slot, rep);
-        if let Some(&Arg::Sym(s)) = node.args.get(n + 2) {
-            self.c.generatives[which as usize].show = Some(self.rep.name(s).to_string());
+        for word in &node.args[n + 2..] {
+            match *word {
+                Arg::Sym(s) => self.c.generatives[which as usize].show = Some(self.rep.name(s).to_string()),
+                Arg::Flag(_) => self.c.generatives[which as usize].datatype = true,
+                other => return Err(format!("a generative type's word expected, {other:?}")),
+            }
         }
         Ok(which)
     }

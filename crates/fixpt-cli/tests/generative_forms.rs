@@ -33,15 +33,37 @@ fn machines() -> Vec<&'static str> {
 
 #[test]
 fn a_generative_type_run_form_by_form() {
-    let text = "(define-generative meters int #:seal up-meters #:unseal down-meters) (define d meters (up-meters 5)) (down-meters d)";
+    each_machine("(define-generative meters int #:seal up-meters #:unseal down-meters) (define d meters (up-meters 5)) (down-meters d)", "int", "5");
+}
+
+/// Generative datatypes that name each other (`TODO.md` §374), whose
+/// constructors see inside their types by their names, which the native
+/// convention's expressions have not: at the top level, in a module, and
+/// one that names its conversions.
+#[test]
+fn generative_datatypes_run_form_by_form() {
+    let group = include_str!("programs/datatypes/tree.fx");
+    let tree = "(node (fcons (leaf 1) (fcons (node (fcons (leaf 20) (fnil))) (fcons (leaf 300) (fnil)))))";
+    each_machine(&format!("{group} (sum-tree {tree})"), "int", "321");
+    each_machine(&format!("(define m (module {group})) (with m (sum-tree {tree}))"), "int", "321");
+    each_machine("(define-datatype t #:generative #:seal up #:unseal down (a int) (b)) (tagcase (down (up (sum #:a (product (1 7))))) (a (n) n) (b () 0))", "int", "7");
+    each_machine("(define-datatype t #:generative (a int) (b)) (define f (subr pure (t) int) (lambda (x) (tagcase x (b () 0) (else y (tagcase y (a (n) n) (b () 1)))))) (f (a 9))", "int", "9");
+}
+
+/// Program `text`'s value on each machine: of a type shown starting `ty`,
+/// and `value`.
+fn each_machine(text: &str, ty: &str, value: &str) {
     let runs: Vec<_> = machines()
         .into_iter()
-        .map(|m| (m, std::thread::spawn(move || Command::new(FIXPT).args(["--fx26-machine", m, "eval", text]).output().expect("fixpt runs"))))
+        .map(|m| {
+            let text = text.to_string();
+            (m, std::thread::spawn(move || Command::new(FIXPT).args(["--fx26-machine", m, "eval", &text]).output().expect("fixpt runs")))
+        })
         .collect();
     for (m, t) in runs {
         let out = t.join().expect("ran");
         let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         let lines: Vec<_> = said.lines().collect();
-        assert!(out.status.success() && matches!(lines[..], [.., typed, "5"] if typed.starts_with(": int")), "{m}: {said}");
+        assert!(out.status.success() && matches!(lines[..], [.., typed, v] if typed.starts_with(&format!(": {ty}")) && v == value), "{m}: {text}\n{said}");
     }
 }

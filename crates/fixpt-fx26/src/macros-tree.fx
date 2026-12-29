@@ -229,6 +229,12 @@
             ((and (= i 1) (defining? (node-syn q))) (def-kind (node-syn q)))
             ((and (= i 0) (>= d 0) (= (extract fq 2) 1) (defining? (node-syn d)))
              (def-kind (node-syn d)))
+            ;; A group's member's, `(name variant …)` or `((name (p k) …) variant …)`.
+            ((and (= i 0) (>= d 0) (>= (extract fq 2) 1) (datatypes? (node-syn d)))
+             (def-kind (member-alone (node-syn d) (node-syn q))))
+            ((and (= i 0) (>= d 0) (= (extract fq 2) 0) (>= (extract l 1) 0) (>= (extract l 2) 1)
+                  (datatypes? (node-syn (extract l 1))))
+             (def-kind (member-alone (node-syn (extract l 1)) (node-syn d))))
             ((and (= i 0) (>= d 0) (>= (extract l 1) 0) (= (extract l 2) 1)
                   (string=? (word-of (node-syn (extract l 1))) "plambda"))
              (param-kind (node-syn q)))
@@ -243,6 +249,10 @@
                (reserved-sym? (§string->symbol (substring n 6 k))))
           (substring n 6 k)
           n))))
+;; A group of datatypes, and its member `m` as that datatype's own definition.
+(define datatypes? (->* (syn) bool) (lambda (s) (string=? (word-of s) "define-datatypes")))
+(define member-alone (->* (syn syn) syn)
+  (lambda (group m) (mk-list (cons (car (proper-items group)) (proper-items m)) 0 0)))
 (define defining? (->* (syn) bool)
   (lambda (s)
     (let ((w (word-of s)))
