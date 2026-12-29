@@ -708,6 +708,21 @@ labels is still to come") would break the termination of a walk that the
 checker certified. The proof (T5) assumes host data acyclic; the language
 does not yet enforce it.
 
+**A4 — a region given to a generative type inside another (found and fixed
+2026-12-29).** A procedure kept in storage at `@c` that reads `@c` must say
+`spin`, since it could be put where it reads itself (R6). The check looked
+through a generative name for the regions its representation keeps things at,
+but not at those it hands to another generative type. So with `(cell t r)`
+for `(ref t r)`, and `(keeper t)` for `(cell t @c)`, a `(keeper (subr (read
+@c) () int))` was accepted; through helpers polymorphic in `t`, whose types
+name only `keeper`, a program tied the knot and ran without end, and no type
+or effect said `spin`. Both checkers had it. Likewise what a description
+function given to a generative type keeps what it is applied to at. Both now
+count (`storage_regions`, `check.rs`; `k-storage-regions`,
+`check-holds.fx`): the regions a representation gives by name, and those in
+a function's body. Tests: `programs/generative/knot-*.fx`. Found while
+asking whether groups of generative types would be sound (`TODO.md` §374).
+
 [^cellular]: "Cellular" would be called "threaded" in the Forth community: code as
 a sequence of cells (references to routines, and their operands), run by an inner
 interpreter. This repository says "cellular" throughout (the user's decision,

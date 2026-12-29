@@ -341,14 +341,14 @@ fn the_standard_module_is_used_only_so() {
     }
 }
 
-/// The size and union programs that say, on their first line, that they
+/// The size, union and generative programs that say, on their first line, that they
 /// are `Rejected` or `Accepted` are so, by the Rust checker (the FX-26 one
 /// agrees, `every_test_program`).
 #[test]
 fn size_programs_as_they_say() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs");
     let mut wrong = Vec::new();
-    let paths = ["sizes", "unions"].iter().flat_map(|d| std::fs::read_dir(format!("{dir}/{d}")).unwrap().map(|e| e.unwrap().path()));
+    let paths = ["sizes", "unions", "generative"].iter().flat_map(|d| std::fs::read_dir(format!("{dir}/{d}")).unwrap().map(|e| e.unwrap().path()));
     for path in paths {
         let program = std::fs::read_to_string(&path).unwrap();
         let refused = rust_check(&program).is_err();

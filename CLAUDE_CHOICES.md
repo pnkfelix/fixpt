@@ -2659,3 +2659,13 @@ Decided without asking:
     reasons can be compared; a solver's yes reported as trusted, not
     proved; proposition symbols and sealing left for later. (325 is named
     in `ea03b377`'s message but is not in this file there; left free.)
+
+327. **A hole in the knot check, fixed before generative types are grouped**
+    (`TODO.md` §374, 2026-12-29). Asking which analyses must follow a cycle
+    through two generative names found one that did not follow two names at
+    all: `docs/research/soundness-findings.md`, A4. Fixed in both checkers
+    at once, by the general rule (what a representation hands to another
+    type is where it keeps things), in a commit of its own. It refuses
+    programs it accepted before, only those that keep a procedure where it
+    reads and do not say `spin`, as the rule always asked; none of the
+    repository's own programs did.

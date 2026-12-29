@@ -81,10 +81,20 @@
                 (ty-allof (ms) (walks ms))
                 (ty-tag (a h e r) (begin (walk a) (walk h)))
                 (ty-comp (b a e r once) (begin (walk b) (walk a)))
-                (ty-named (g ds) (begin (walk (extract (k-gen-of g) 4)) (walks (k-desc-types ds))))
+                ;; Its representation keeps what it is given at a region of
+                ;; its own parameters, which is the region given here.
+                (ty-named (g ds)
+                  (begin (k-storage-given (k-desc-regions ds) out)
+                         (walk (extract (k-gen-of g) 4)) (walks (k-ds-types ds))))
                 (ty-nlist (e z r) (walk e))
                 (ty-app (f ds) (walks (k-ds-types ds)))
                 (else x #u)))))))
+  (k-storage-given (->* (k-regions (ref k-kept @t)) unit)
+    (lambda (rs out)
+      (if (null? rs)
+          #u
+          (begin (if (k-frozen? (car rs)) #u (set out (k-kept-add (get out) (car rs))))
+                 (k-storage-given (cdr rs) out)))))
   (k-storage-walks (->* (k-ids int (ref k-kept @t)) unit)
     (lambda (ts seen out)
       (if (null? ts)
@@ -96,10 +106,20 @@
           #u
           (begin (k-storage-walk (extract (car ps) 2) seen out)
                  (k-storage-parts (cdr ps) seen out))))))
-(define k-storage-regions (->* (int) k-kept)
-  (lambda (t)
-    (let ((out (the (ref k-kept @t) (new nil))))
-      (begin (k-storage-walk t (k-new-epoch) out) (get out)))))
+;; Of representation `t`, given descriptions `ds`: a description function
+;; among them may keep what `t` applies it to.
+(define k-storage-regions (->* (int k-descs) k-kept)
+  (lambda (t ds)
+    (let ((out (the (ref k-kept @t) (new nil))) (seen (k-new-epoch)))
+      (begin (k-storage-walk t seen out) (k-storage-funs ds seen out) (get out)))))
+(define k-storage-funs (->* (k-descs int (ref k-kept @t)) unit)
+  (lambda (ds seen out)
+    (if (null? ds)
+        #u
+        (begin (tagcase (car ds)
+                 (df (f) (k-storage-walks (k-d-types (car ds)) seen out))
+                 (else y #u))
+               (k-storage-funs (cdr ds) seen out)))))
 ;; `kept`, and each of `rs` that is not a generative type's parameter nor
 ;; frozen.
 (define k-kept-extend (->* (k-kept k-regions) k-kept)
@@ -279,10 +299,10 @@
                 ;; keeps anything and in every region it was given.
                 (ty-named (g ds)
                   (let* ((rep (extract (k-gen-of g) 4))
-                         (held (k-storage-regions rep))
+                         (held (k-storage-regions rep ds))
                          (k (k-kept-extend kept (k-append-regions held (k-desc-regions ds))))
                          (x (k-knot-in rep kept seen)))
-                    (if (null? x) (k-knot-list (k-desc-types ds) k seen) x)))
+                    (if (null? x) (k-knot-list (k-ds-types ds) k seen) x)))
                 ;; A module's abstract type constructor applied: its
                 ;; representation, unseen, may keep what it was given
                 ;; anywhere. A `poly`'s variable applied is checked as it is

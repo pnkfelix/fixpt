@@ -1,0 +1,15 @@
+; Rejected: `keeper` keeps its parameter in a `cell` at `@c`, so a procedure
+; reading `@c` could reach itself through it (`tie` loops, saying no `spin`).
+(define-generative (cell (t type) (r region)) (ref t r) #:seal up-cell #:unseal down-cell)
+(define-generative (keeper (t type)) (cell t @c) #:seal up-keeper #:unseal down-keeper)
+(define* mk (poly ((t type)) (subr (alloc @c) (t) (keeper t)))
+  (lambda (x) (up-keeper (up-cell (new x)))))
+(define* rd (poly ((t type)) (subr (read @c) ((keeper t)) t))
+  (lambda (k) (get (down-cell (down-keeper k)))))
+(define* put (poly ((t type)) (subr (write @c) ((keeper t) t) unit))
+  (lambda (k x) (set (down-cell (down-keeper k)) x)))
+(define-type T (subr (maxeff (read @c) (read (globals down-cell down-keeper))) () int))
+(define* tie (subr (maxeff (alloc @c) (read @c) (write @c)) () int)
+  (lambda ()
+    (let* ((rd2 rd) (k (the (keeper T) (mk (the T (lambda () 1))))))
+      (begin (put k (the T (lambda () ((rd2 k))))) ((rd2 k))))))

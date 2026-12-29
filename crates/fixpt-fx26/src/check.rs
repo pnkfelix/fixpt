@@ -4438,10 +4438,18 @@ impl Checker {
             Ty::Product(ps, _) | Ty::Sum(ps, _) => ps.into_iter().map(|(_, x)| x).collect(),
             Ty::Union(ms) | Ty::AllOf(ms) => ms,
             Ty::PromptTag { answer: a, payload: b, .. } | Ty::Composable { arg: a, answer: b, .. } => vec![a, b],
-            Ty::Named { which, args } => [self.generatives[which as usize].rep]
-                .into_iter()
-                .chain(args.iter().flat_map(|d| self.d_types(d)))
-                .collect(),
+            // Its representation keeps what it is given at a region of its
+            // own parameters, which is the region given here.
+            Ty::Named { which, args } => {
+                for d in &args {
+                    if let D::Region(r) = d
+                        && !r.is_frozen()
+                    {
+                        add(*r, out);
+                    }
+                }
+                [self.generatives[which as usize].rep].into_iter().chain(args.iter().flat_map(|d| self.d_types(d))).collect()
+            }
             Ty::App { args, .. } => args.iter().flat_map(|d| self.d_types(d)).collect(),
             _ => vec![],
         };
@@ -5000,7 +5008,13 @@ impl Checker {
                 let rep = self.generatives[which as usize].rep;
                 let mut k = kept.to_vec();
                 let mut storage = Vec::new();
-                self.storage_regions(rep, &mut Default::default(), &mut storage);
+                let mut met = Default::default();
+                self.storage_regions(rep, &mut met, &mut storage);
+                // A description function given may keep what its
+                // representation applies it to.
+                for x in args.iter().filter(|d| matches!(d, D::Fun(_))).flat_map(|d| self.d_types(d)) {
+                    self.storage_regions(x, &mut met, &mut storage);
+                }
                 for r in storage.into_iter().chain(args.iter().filter_map(|d| match d {
                     D::Region(r) => Some(*r),
                     _ => None,
