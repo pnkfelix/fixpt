@@ -1,0 +1,23 @@
+;;; A representation that is, or holds, what a module's type gives, written
+;;; as a `select` of the module: read ahead of it, found at the conversions.
+(define m (module
+  (define-generative t int #:seal mk #:unseal get)
+  (define-generative (box (a type)) (productof (held a)) #:seal wrap #:unseal open)
+  (define-type pair (productof (l int) (r int)))
+  (define make (subr pure (int) t) (lambda (n) (mk n)))
+  (define value (subr pure (t) int) (lambda (x) (get x)))
+  (define boxed (subr pure (int) (box int)) (lambda (n) ((proj wrap int) (product (held n)))))
+  (define unboxed (subr pure ((box int)) int)
+    (lambda (b) (extract ((proj open int) b) held)))))
+(define-generative w (select m t) #:seal up-w #:unseal down-w)
+(define-generative ws (listof (select m t)) #:seal up-ws #:unseal down-ws)
+(define-generative b ((select m box) int) #:seal up-b #:unseal down-b)
+(define-generative (c (a type)) (productof (one ((select m box) a)) (two (select m pair)))
+  #:seal up-c #:unseal down-c)
+(define x w (up-w ((with m make) 3)))
+(define y ws (up-ws (list ((with m make) 4))))
+(define z b (up-b ((with m boxed) 5)))
+(define d (c int) ((proj up-c int) (product (one (down-b z)) (two (product (l 6) (r 7))))))
+(+ (+ ((with m value) (down-w x)) ((with m value) (car (down-ws y))))
+   (+ ((with m unboxed) (extract ((proj down-c int) d) one))
+      (extract (extract ((proj down-c int) d) two) r)))

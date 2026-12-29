@@ -115,6 +115,23 @@ fn a_conversion_defined_again_is_a_new_global() {
     assert!(out.iter().any(|o| o.contains("beyond what is expected, it has spin")), "{out:?}");
 }
 
+/// A generative type whose representation is what a module's type gives,
+/// `(select m t)`: declared ahead of the module, its conversions defined at
+/// their place, once it is bound; as a program, and form by form.
+#[test]
+fn a_generative_type_over_a_modules_type_runs() {
+    let program = include_str!("programs/generative/of-select.fx");
+    for strategy in [Strategy::Evaluate, Strategy::Cellular, Strategy::Lower] {
+        let mut s = session();
+        s.strategy = strategy;
+        assert_eq!(s.run_program(program).expect("checks").as_deref(), Ok("19"), "as a program, {strategy:?}");
+        let mut s = session();
+        s.strategy = strategy;
+        let out = run(&mut s, program);
+        assert!(out.last().expect("run").ends_with("19"), "form by form, {strategy:?}: {out:?}");
+    }
+}
+
 /// A redefinition that reaches itself through a procedure kept as it was
 /// is refused: calling it reads `f`, since calling the kept `h` does, and
 /// it does not say `spin` (`Checker::no_reaching_itself`).

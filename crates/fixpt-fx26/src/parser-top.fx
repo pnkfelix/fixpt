@@ -218,6 +218,8 @@
   (lambda (x)
     (tops-bindable! pfail-at x
      (cond ((generative? x) (parse-generative x))
+           ;; Its type alone, declared ahead by a session (`run_forms_expanded`).
+           ((form-of? x '§define-generative) (list (car (parse-generative x))))
            ((datatype? x) (parse-each-top (written-each (expand-datatype pfail-at x #f))))
            ((import? x) (parse-each-top (written-each (expand-import x))))
            ((form-of? x 'include) (cons (included-mark x) (include-made x)))

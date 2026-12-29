@@ -29,13 +29,14 @@ were one; the user took that wait away on 2026-12-29.
   (§5). And FX's contracts can also be *run*, by `fixpt test`, so models and
   ghost state can be tested before anyone proves anything.
 - **Settle `TODO.md` §375 first.** Every device here takes "no `spin`" to
-  mean "ends", and a module's abstract type can still hide a loop.
+  mean "ends", and a type put behind a name, by a module or a `poly`, can
+  still hide a loop.
 
 ## 1. What Rattle has
 
 | In Rattle | What it is | In FX-26 today | For FX27 |
 | --- | --- | --- | --- |
-| `impl Model for Tree { ghost Value = …; ghost Tree = λ key left right. … }` | the abstraction function: a contract sees the `Value` *in place of* the fields | a `pure` procedure used in a contract; the prover cannot see through a seal | `define-logic` (§2) |
+| `impl Model for Tree { ghost Value = …; ghost Tree = λ key left right. … }` | the abstraction function: a contract sees the `Value` *in place of* the fields | a procedure used in a contract, `pure` but for reading a seal, which the solver sees through (outside a `module`) | `define-logic` (§2) |
 | `ghost smaller: { P }` in a `struct` | a representation invariant, named: owed when a value is built or changed, known when a field is used | by hand (§3) | `#:invariant` (§3) |
 | `ghost value: { Self → ℕ };` in a `trait` | an abstraction function each implementation supplies | none | a `logic` member of a module's type (§2) |
 | `ghost limit: { ℕ }` on a function | a parameter only contracts see, given by the caller's proof | none; `poly` is near it | a `ghost` parameter (§4) |

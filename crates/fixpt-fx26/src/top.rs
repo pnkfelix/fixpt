@@ -2639,6 +2639,7 @@ impl Checker {
                 // A generative type's own `up-` and `down-` see inside it.
                 let inside = self.inside.iter().position(|(n, ..)| *n == name).map(|i| self.inside.remove(i));
                 if let Some((_, g, _)) = inside {
+                    self.settle_generative(g, written.span())?;
                     self.transparent.push(g);
                     self.saw_inside = Some(name);
                 }

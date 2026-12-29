@@ -5233,3 +5233,24 @@ not its definitions first.
 
 `docs/fx26.md`, "Specifications"; `programs/specs/sealed-*.fx`.
 CLAUDE_CHOICES.md 330.
+
+## 2026-12-29: a generative type over a module's type (found by §375's count)
+
+`(define-generative w (select m t) …)` was refused by both checkers, its
+conversions said to be of the wrong type, and with the `select` given a name
+by a `define-type` first it checked but did not run ("`m` is not bound
+here"). Types are declared ahead of the modules they name. Now a generative
+type's representation is settled at its first conversion, where its form
+stands (`Checker::settle_generative`, `k-settle-generative`): what the module
+gives is found, and the representation asked again for knots and variance,
+which a `select` hides until then. And a whole program's session declares
+only the type ahead, its conversions run at their place, as a
+`define-datatypes` group's already were; so what told a program's own
+definitions from the reader's (`run_forms_expanded`, CLAUDE_CHOICES.md 329)
+is gone. `programs/generative/of-select*.fx`. CLAUDE_CHOICES.md 331.
+
+And a program read from its `.fasl` had a generative datatype's conversions
+from there, which the checker written in FX-26 then took for procedures like
+any other: a lemma whose proof sees through them (`lemmas/datatype-up.fx`)
+was refused, the two checkers disagreeing. No conversion is kept in a
+program's `.fasl` now (`run_forms_expanded`).

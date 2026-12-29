@@ -723,7 +723,7 @@ count (`storage_regions`, `check.rs`; `k-storage-regions`,
 a function's body. Tests: `programs/generative/knot-*.fx`. Found while
 asking whether groups of generative types would be sound (`TODO.md` §374).
 
-**A5 — a module's abstract type hides a loop (found 2026-12-29; open,
+**A5 — a type behind a name hides a loop (found 2026-12-29; open,
 `TODO.md` §375).** The checks that a procedure which could reach itself says
 `spin` look at types. A module's abstract type shows nothing of its
 representation, so what it hides is not looked at, in the module or outside.
@@ -746,6 +746,25 @@ Both programs check in both checkers with no `spin`, and run without end:
   (begin (set r (mk (lambda () (run1 (get r))))) (run1 (get r)))))
 ```
 
+The second needs no `define-generative`: the same module, `k` a plain
+`(define-type k (subr (read @c) () int))`, ascribed a type that says `(abs k
+type)`, does it too. Nor a module: a `poly`'s body knows its variable only by
+name (found the same day, by asking what else hides a type):
+
+```
+(define-effect ce (maxeff (alloc @c) (read @c) (write @c)))
+(define go (poly ((k type)) (subr ce ((subr pure ((subr (read @c) () int)) k)
+                                      (subr (read @c) (k) int)) int))
+  (plambda ((k type)) (lambda (up run)
+    (let ((r (the (ref k @c) (new (up (lambda () 1))))))
+      (begin (set r (up (lambda () (run (get r))))) (run (get r)))))))
+((proj go (subr (read @c) () int)) (lambda (f) f) (lambda (x) (x)))
+```
+
+The first program's loop, by a type that takes itself, is caught through a
+`poly` (`Checker::spin_for_cyclic`), and through an abstract type
+constructor a type puts itself in for.
+
 At the top level, where a generative type is seen through, each is refused.
 A module's generative datatype (§374) is an abstract type, and has the same
 hole. Not a memory fault: what is wrong is a type that promises an end.
@@ -762,7 +781,7 @@ compiled before gave the old conversion's value. A whole program's own
 definition of the name was dropped, taken for the reader's. Now a conversion
 is never assigned (`Checker::fits_old`, `k-old-types`), its name is no
 conversion's once defined again (`k-bind-named-global`), and a program's
-conversions are known by where they stand (`run_forms_expanded`). Tests:
+conversions are run where they stand (`run_forms_expanded`). Tests:
 `programs/redefine/conversion*.fx`.
 
 **V1 — the verifier took a global defined again for the value it had (found

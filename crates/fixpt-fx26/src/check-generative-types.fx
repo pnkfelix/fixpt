@@ -29,6 +29,16 @@
                                spin)
                        (syn syn)
                        symbol))
+            (val k-settle-generative
+                 (subr (maxeff (alloc @t)
+                               (goto @z)
+                               (read @globals)
+                               (read @s)
+                               (read @t)
+                               (write @t)
+                               spin)
+                       (int int syn)
+                       unit))
             (val k-define-datatypes
                  (subr (maxeff (alloc @t)
                                (goto @z)

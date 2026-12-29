@@ -698,6 +698,10 @@
            (inside (k-take-inside name))
            ;; A datatype's constructor too; it is not the identity.
            (maker (k-take-maker name)) (seen (if (>= inside 0) inside maker))
+           (settled (if (>= seen 0)
+                        (k-settle-generative
+                          seen (k-select-syn (extract (k-gen-of seen) 4) written) written)
+                        #u))
            (opened (if (>= seen 0) (set k-transparent (cons seen (get k-transparent))) #u))
            ;; With `->*`, the `lambda` told its parameters and result and
            ;; its effect found, a call of itself standing for nothing more:

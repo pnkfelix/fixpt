@@ -281,6 +281,18 @@
                      (ask (cdr ts) (cdr rs) (+ g 1)))))))
         (let* ((names (make heads)) (named (name-each names first)) (ts (read reps first)))
           (begin (fill ts first) (ask ts reps first) names))))))
+;; The `g`th generative type's representation, read before any module was
+;; bound, now that a conversion, written at `s`, is defined, and with it all
+;; its form follows: `found`, what a module's type gives it (`(select m t)`)
+;; found; and what was asked of it asked again, as of a `select` it says
+;; nothing. As Rust's `Checker::settle_generative`.
+(define k-settle-generative (->* (int int syn) unit)
+  (lambda (g found0 s)
+    (let ((slot (extract (k-gen-of g) 4)) (found (k-resolve found0)))
+      (begin
+        (if (= found (k-resolve slot)) #u (k-set-link slot found))
+        (k-check-variance g s)
+        (k-no-knot found (syn-start s) (syn-end s))))))
 (define k-define-generative (->* (syn syn) symbol)
   (lambda (head rep)
     (car (k-define-generatives (the k-syns (cons head nil)) (the k-syns (cons rep nil))))))

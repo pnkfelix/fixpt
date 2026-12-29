@@ -2709,3 +2709,12 @@ Decided without asking:
     proof too, as there a client can unseal. What hides a representation
     from a proof is a module's type, left with the design of steps 2 to 5,
     which are the user's to settle.
+
+331. **A generative type's conversions run at their place in a program**
+    (2026-12-29). Found while probing §375: a generative type over a type a
+    module gives could not be run. Chosen without asking, as a fault with one
+    general rule behind it: only types go ahead of a program's values. The
+    session hands the pieces written in FX-26 a `define-generative` under a
+    head of the front end's own, `§define-generative`, which makes the type
+    alone. §375 itself is left for the user: its count refuses nothing, but
+    it is a rule of the language.

@@ -1952,6 +1952,23 @@ impl Checker {
         asked.map(|()| made.iter().map(|(n, _)| *n).collect())
     }
 
+    /// The `g`th generative type's representation, read before any module
+    /// was bound, now that a conversion is defined, and with it all its form
+    /// follows: what a module's type gives it (`(select m t)`) found, and
+    /// what was asked of it asked again, as of a `select` it says nothing.
+    /// As the FX-26 checker's `k-settle-generative`.
+    pub(crate) fn settle_generative(&mut self, g: u32, span: fixpt_read::Span) -> R<()> {
+        let slot = self.generatives[g as usize].rep;
+        let rep = self.arena.resolve(slot);
+        let found = self.resolve_selects(rep, span)?;
+        let found = self.arena.resolve(found);
+        if found != rep {
+            self.arena.set_link(slot, found);
+        }
+        self.check_variance(g, span)?;
+        self.no_knot(found, span)
+    }
+
     /// A generative type's head, `name` or `(name (param kind [+|-]) …)`:
     /// its name, its parameters, left in scope, and their variances.
     #[allow(clippy::type_complexity)]

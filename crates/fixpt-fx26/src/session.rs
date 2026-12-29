@@ -16,7 +16,7 @@ use crate::error::{FxError, R};
 use crate::lower::{Globals, lower};
 use crate::sx::{Code, Sx};
 use crate::top::Top;
-use crate::heap_syn::Form;
+use crate::heap_syn::{Form, Syn};
 use fixpt_read::{FileId, Span, Sym};
 use fixpt_heap::layout::cellular::{GLOBAL_VALUE, GLOBAL_WRITES};
 use fixpt_scheme::Session;
@@ -1635,7 +1635,24 @@ impl Fx26Session {
         // FX-26's too, first: all in one text, so that its checker declares
         // them ahead as well, and they may name each other.
         if self.strategy != Strategy::Lower {
-            let ahead: Vec<Form> = forms.iter().zip(&done).filter(|(_, d)| **d).map(|(f, _)| f.clone()).collect();
+            // A `define-generative`'s type alone, by a head of the front
+            // end's own (`parse-made`): its conversions follow among the
+            // program's forms, as the Rust reader made them, run at their
+            // place, where a module its representation names is bound.
+            let ahead: Vec<Form> = checking(&mut self.checker, &mut self.scheme, |c| {
+                let apart = |c: &mut Checker, f: &Form| {
+                    if c.head_of(f).is_none_or(|h| c.interner.name(h) != "define-generative") {
+                        return f.clone();
+                    }
+                    c.syn(|c| {
+                        let s = f.get();
+                        let mut items = s.list().unwrap_or_default();
+                        items[0] = Syn::named(items[0].span(), "§define-generative", &mut c.interner);
+                        Form::new(Syn::lst(s.span(), items))
+                    })
+                };
+                forms.iter().zip(&done).filter(|(_, d)| **d).map(|(f, _)| apart(c, f)).collect()
+            });
             if let Some(first) = ahead.first() {
                 let out = match self.strategy {
                     Strategy::Evaluate => self.eval_form(Input::Forms(&ahead))?,
@@ -1646,37 +1663,6 @@ impl Fx26Session {
                 }
             }
         }
-        // What the reader made of a `define-generative` declared ahead, its
-        // conversions, the pieces written in FX-26 made of it themselves,
-        // above, in its context: each the first definition of its name
-        // (`generative_parts`) after it, as a later one is the program's
-        // own, redefining it; not by their places in the text, which a
-        // macro's use gives every form it makes. (A datatype's constructors
-        // they are given as the reader made them.)
-        let conversions: Vec<bool> = checking(&mut self.checker, &mut self.scheme, |c| {
-            let generative = |c: &Checker, f: &Form| c.head_of(f).is_some_and(|h| c.interner.name(h) == "define-generative");
-            let defines = |c: &mut Checker, f: &Form| -> Option<Sym> {
-                let items = c.items_of(f)?;
-                let is_define = items.first().and_then(|h| c.sym_of(h)).is_some_and(|h| c.interner.name(h) == "define");
-                is_define.then(|| items.get(1).and_then(|n| c.sym_of(n))).flatten()
-            };
-            let mut awaited: Vec<Sym> = Vec::new();
-            let mut own = Vec::with_capacity(forms.len());
-            for (f, d) in forms.iter().zip(&done) {
-                if *d && generative(c, f) {
-                    let parts = c.syn(|c| {
-                        let items = f.get().list().unwrap_or_default();
-                        c.generative_parts(&items, f.span()).map(|(_, _, s, u)| (s.sym(), u.sym()))
-                    });
-                    if let Ok((Some(s), Some(u))) = parts {
-                        awaited.extend([s, u]);
-                    }
-                }
-                let at = if awaited.is_empty() { None } else { defines(c, f).and_then(|n| awaited.iter().position(|a| *a == n)) };
-                own.push(at.map(|k| awaited.remove(k)).is_some());
-            }
-            own
-        });
         // The program's `.fasl`, if it has a fresh one: its procedures'
         // definitions read from it, the rest of its forms run here.
         let fasl = match self.program_file.clone() {
@@ -1686,7 +1672,6 @@ impl Fx26Session {
         let mut outs = Vec::new();
         for (i, (f, done)) in forms.iter().zip(done).enumerate() {
             if !done {
-                self.own_made = self.strategy != Strategy::Lower && conversions[i];
                 let out = match fasl.as_ref().and_then(|p| Some((p, p.defs.get(&i)?))) {
                     // Told here unless it ran from its source (`run_each`).
                     Some((p, group)) => {
@@ -1704,12 +1689,13 @@ impl Fx26Session {
                         self.run_each(f)
                     }
                 };
-                // What the pieces written in FX-26 made themselves (a
-                // generative's conversions) is not the program's to keep.
-                if let (Some(r), Ok(each), false) = (self.program_record.as_mut(), &out, self.own_made) {
-                    r.extend(each.iter().map(|o| (i, o.top.clone(), o.printed.clone())));
+                // Not a generative type's conversion: read back, it would
+                // be to the pieces written in FX-26 a procedure as any
+                // other, not the identity a proof may call.
+                if let (Some(r), Ok(each)) = (self.program_record.as_mut(), &out) {
+                    let conversion = |o: &&Outcome| matches!(&o.top, Top::Define { name, .. } if self.checker.is_conversion(*name));
+                    r.extend(each.iter().filter(|o| !conversion(o)).map(|o| (i, o.top.clone(), o.printed.clone())));
                 }
-                self.own_made = false;
                 // Only a form refused ends the run; one that failed as it
                 // ran does not.
                 match out {
