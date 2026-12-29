@@ -345,11 +345,11 @@ A queue as two lists, with what it stands for. Proposed syntax:
 (define-type queue (productof (front (listof int acyclic))
                               (back (listof int acyclic))))
 
-(define-logic (abs (q : queue)) (list int)
+(define-logic (model (q : queue)) (list int)
   (append (extract q front) (reverse (extract q back))))
 
 (define push (subr pure ((q : queue) (x : int)) queue
-               (ensures r (= (abs r) (snoc (abs q) x))))
+               (ensures r (= (model r) (snoc (model q) x))))
   (lambda (q x)
     (product (front (extract q front)) (back (cons x (extract q back))))))
 ```

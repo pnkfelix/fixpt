@@ -26,8 +26,9 @@ were one; the user took that wait away on 2026-12-29.
   procedures with contracts (§3). FX27 should make it one word.
 - **Two things have no counterpart in Rattle.** FX has first-class
   continuations, so a procedure can return twice, which breaks a naive `old`
-  (§5). And FX's contracts can also be *run*, by `fixpt test`, so models and
-  ghost state can be tested before anyone proves anything.
+  (§5). And FX's contracts can also be *run*, by `fixpt test`, so models can
+  be tested before anyone proves anything, and so can ghost state written as
+  `tempest` (§4).
 - **"No `spin`" has to mean "ends".** Every device here takes it so. A type
   put behind a name, by a module or a `poly`, could hide a loop until
   2026-12-29 (`hidden-loops.md`); that no other loop is missed is argued, and
@@ -66,13 +67,14 @@ it finds what it added, from the contracts alone.
 `formica.md` §10.1 already proposes the form:
 
 ```scheme
-(define-logic (abs (q : queue)) (list int)
+(define-logic (model (q : queue)) (list int)
   (append (extract q front) (reverse (extract q back))))
 ```
 
-**Explicit, where Rattle is implicit** *(a recommendation)*. Rattle's
+**Explicit, where Rattle is implicit** (the user's decision, 2026-12-29:
+"Writing it out is good"). Rattle's
 contract says `result ≡ 0` and means the model. FX27's should say
-`(= (abs r) …)`. A type may then have more than one (its contents, its
+`(= (model r) …)`. A type may then have more than one (its contents, its
 length); the module's own proofs need both the fields and the model; and a
 run of the contract knows what to compute.
 
@@ -80,17 +82,21 @@ run of the contract knows what to compute.
 
 ```scheme
 (moduleof (type queue)
-          (logic abs (-> (queue) (list int)))
+          (logic model (-> (queue) (list int)))
           (val push (-> ((q : queue) (x : int)) queue
-                      (ensures r (= (abs r) (snoc (abs q) x))))))
+                      (ensures r (= (model r) (snoc (model q) x))))))
 ```
+
+`model` is a name the program chooses, not a keyword. This note first used
+`abs`, which is already the word for an abstract type in a `moduleof`, as the
+user pointed out; `model` is Rattle's word.
 
 This is Rattle's trait with a ghost member. A client proves things of any
 module of this type, never knowing which. A trait's *laws* become members
 that are proofs, as `(proves (<= A B))` members already are.
 
 **What the cubical features add.** Two implementations of this type can be
-related by "`abs` agrees". Angiuli, Cavallo, Mörtberg and Zeuner do so for
+related by "`model` agrees". Angiuli, Cavallo, Mörtberg and Zeuner do so for
 this very example, a list and a two-list queue. The two are not isomorphic,
 so univalence alone does not apply; they quotient both by the relation, with
 higher inductive types, and what is proved of one then holds of the other.
@@ -171,7 +177,7 @@ A ghost region holds what exists only for proofs:
    `comefrom` or wait, and no proof debt.
 3. A ghost region is read only inside `ghost` and contracts.
 4. A value bound by `(ghost e)` is of a type `(ghost T)`, which only ghost
-   code opens. So a snapshot is `(let ((before (ghost (abs q)))) …)`, and a
+   code opens. So a snapshot is `(let ((before (ghost (model q)))) …)`, and a
    ghost parameter is one of that type.
 5. The ghost effects stay in the procedure's type, so a caller knows which
    histories a call leaves alone.
@@ -195,9 +201,21 @@ is accepted as `pure`, and gives 5:
 `letregion` rightly masks the read, and the value escapes. So the rule is
 where a ghost region may be read, not which effect the whole has.
 
-**Kept in tests, erased in builds.** `fixpt test` would run the ghost code
-and check invariants against it; a build drops it. Rattle's clauses never
-run. That gives a history variable some use before there is a proof.
+**`ghost` never runs; `tempest` runs in tests** (the user's, 2026-12-29).
+Not all ghost code can be executed: it may quantify over every integer, or
+name a value only a proof knows. So `(ghost e)` is erased everywhere, as
+Rattle's is, and `fixpt test` skips a clause that needs it, and should say
+so. Ghost code that is meant to run is written `(tempest e)`: `fixpt test`
+runs it, and checks the clauses that mention it; a build erases it. The name
+is the user's: a *temp*orary for a *test*, and the play with a spirit in it.
+Its rules are the five above, and *(proposed)*:
+
+- a tempest expression is ordinary code that can be run, so it may not read
+  what is `ghost`;
+- `ghost` code and contracts may read what is tempest, and real code may
+  not, so erasing it changes nothing;
+- a region is of one kind: `(tempest-region @history)`, and then the
+  `deposits` above can be tested against `stash`.
 
 **With processes**, a ghost write must happen in one step with the real one
 it records. Rattle's `Half` shows the shape: one half under the lock, one
@@ -296,18 +314,18 @@ report that they proved hard to use in practice.
 | 2 | `#:invariant`, on frozen data | 1 |
 | 3 | `define-logic`, and `logic` members of a module's type | Formica K2a |
 | 4 | `old`, with frames from effects | nothing |
-| 5 | `ghost`, ghost regions, snapshots, histories | 4 |
+| 5 | `ghost` and `tempest`, their regions, snapshots, histories | 4 |
 | 6 | invariants of regions that are written | 4 |
 | 7 | regions that grow; ports' histories | 5 |
 | 8 | parts and processes; representation independence; prophecy, if ever | 5, and K3 |
 
 1 and 2 are useful in FX-26 with the prover it has. The queue wants 3.
 
-## 10. Questions for the user
+## 10. Settled by the user, 2026-12-29
 
-1. **Models named, `(abs q)`, or implied, as Rattle's?** Recommended: named.
-2. **Is ghost code kept by `fixpt test`?** Recommended: yes, and erased
-   everywhere else.
+1. **Models are named**, `(model q)`, not implied as Rattle's are.
+2. **`ghost` code is never run**; `tempest` code runs in `fixpt test`, and
+   is erased from a build (§4).
 
 ## Sources
 
