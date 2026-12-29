@@ -383,15 +383,49 @@ out from the two contracts alone.
 | `int`, `nat`, `bool`, `unit` | data types of the library | first |
 | `(listof T acyclic)` | `(list T)` | first |
 | `productof` | `productof` | first |
-| `sumof`, `mu`, datatypes | a data type for each | second: see below |
+| a generative type | a data type, one for one | second: see below |
+| `mu`, and datatypes that expand to it | through a generative type | second: see below |
 | a `pure` procedure that ends | a function | second |
 | `ref`, arrays, regions | §10.4 | third |
 | reals, continuations, processes | none yet: refused in a contract | |
 
-**The hard one** is `mu`. FX-26 compares recursive types as the infinite
-trees they unfold to, with subtyping; Formica's data types are equal only by
-name. Each FX type needs one canonical declaration, and subtyping a coercion
-proved to respect it. That wants its own note before it is built.
+**Nominal types are FX's generative types** (the user's, 2026-12-29).
+Formica's data types are equal only by name, and `mu` types are compared as
+the infinite trees they unfold to, so a `mu` type has no one declaration to
+be. A `define-generative` has: it is equal only to itself, may be recursive
+through its own name, and costs nothing at run time. So each generative type
+gives one `data`:
+
+```scheme
+(define-generative (tree (a type +))
+  (sumof (#:leaf a) (#:node (tupleof (tree a) (tree a))))
+  #:seal up-tree #:unseal down-tree)
+
+(data (tree) ((a : (Type 0))) () (Type 0)
+  (leaf (x : a) (target))
+  (node (l : tree) (r : tree) (target)))
+```
+
+The seal of a tagged value is the constructor, and `tagcase` of an unseal is
+the eliminator. Run on fixpt at `ea03b377`: a walk of a `(tree int)` is
+`pure`, needing no `spin`; two generative types of one shape are refused for
+each other; a `(tree nat)` is a `(tree int)` under `+`. What follows:
+
+- **Subtyping has its proof already.** `+` is checked against the
+  representation, and a `(proves (<= A B))` lemma is a structural identity,
+  so each gives Formica a coercion by recursion on the same shape.
+- **Not every generative type is data.** One may take itself to the left of
+  an arrow, `(sumof (#:mk (subr pure (bad) int)))`; FX accepts it, and gives
+  applying it to itself `spin`. Formica refuses it by its grammar (§7), so
+  such a type cannot stand in a contract. A non-regular one has to become an
+  index of the `data`, at a higher level.
+- **`mu` and `define-datatype`** are structural, so a program wraps one to
+  use it in a contract, or FX27 makes `define-datatype` generative (§13,
+  question 6). What is lost is subtyping between sums that no one declared,
+  as the README's `closed` below `open`; a lemma then says it.
+- **The seal is where an invariant is owed**, and the unseal where it is
+  known: step 2 of `docs/requests/abstraction-functions-and-math-types.md`
+  falls in the same place.
 
 A program's procedure may stand in a contract when it is `pure`, ends, and
 never fails: the condition of `specs-and-counterexamples.md`, §5.
@@ -480,6 +514,10 @@ not legal advice)*.
 5. **Are proofs written in the program's file**, beside the contract, or in
    one of their own? Rattle separates them. Recommended: either, with a file
    apart as the custom, since proofs are long and readers want contracts.
+6. **Should FX27's `define-datatype` make a generative type?** Then every
+   datatype could stand in a contract with no wrapping, and width subtyping
+   between datatypes would need a lemma. Recommended: yes, with `mu` and
+   `sumof` left structural for those who want them.
 
 ## 14. Next
 
