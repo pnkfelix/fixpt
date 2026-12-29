@@ -12575,3 +12575,42 @@ Only the note is written; its questions (§13) are the user's. In order:
 3. The kernel, in both: K1 (paths), K2a (plain data), K2b (path
    constructors, indices), K3 (the universe's compositions, univalence).
 4. Contracts (the note's §10), from K2a on: the two-list queue first.
+
+## 374. `define-datatype` with `#:generative` (the user's, 2026-12-29)
+
+`generative-types.md`'s G3, never built, asked for again for Formica
+(§373), whose data types are generative types. A keyword, so that no
+existing datatype changes. Proposed, for the user to approve:
+
+```
+(define-datatype (tree (a type +)) #:generative #:unseal tree-view
+  (leaf a)
+  (node (tree a) (tree a)))
+(tagcase (tree-view t) (leaf (x) …) (node (l r) …))
+```
+
+- **It stands for** a `define-generative` of the same sum of products, and
+  the constructors as now. Each constructor is let see inside the type, as
+  the two conversions are (`Checker::inside`), so it stays `pure`, reads no
+  global, and no seal need be named.
+- **`#:unseal` is required**: `tagcase` of the value itself is refused, as
+  of any generative type, and no name is made from the type's.
+- **Parameters may take `+` or `-`**, as `define-generative`'s do. Without
+  `#:generative` they are refused, as now.
+- **`#:structural`** says today's meaning aloud, for FX27's sake, where the
+  default may be the other.
+
+**First, mutual recursion.** Datatypes may refer to each other in any order,
+as `define-type`s are declared ahead; generative types may not. Two
+top-level `define-generative`s, `tree` over `forest` and back, are refused,
+"`forest` is not a type", and so are two in a module (run at `ea03b377`).
+So generative types need declaring ahead too, which `define-generative`
+gains by: the variance of a group checked together, and the safety analyses
+(regions, knots, size change) shown to follow a cycle through two names.
+
+Then both front ends' expansions (`expand_datatype`, `top.rs`;
+`expand-datatype`, `parser.fx`), the form's macro signature
+(`macros-kernel.fx`) and what a module gives of one (`module_item_names`,
+`item-names-one`: the unseal is no variant's constructor); the evaluator
+and compilers by the expansion alone. Tests: `programs/generative/`, both
+front ends, with a walk through the unseal that is `pure`.

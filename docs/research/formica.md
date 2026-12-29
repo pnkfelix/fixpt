@@ -420,8 +420,8 @@ each other; a `(tree nat)` is a `(tree int)` under `+`. What follows:
   such a type cannot stand in a contract. A non-regular one has to become an
   index of the `data`, at a higher level.
 - **`mu` and `define-datatype`** are structural, so a program wraps one to
-  use it in a contract, or FX27 makes `define-datatype` generative (§13,
-  question 6). What is lost is subtyping between sums that no one declared,
+  use it in a contract, or says `#:generative` (`TODO.md` §374; not built;
+  §13, question 6). What is lost is subtyping between sums that no one declared,
   as the README's `closed` below `open`; a lemma then says it.
 - **The seal is where an invariant is owed**, and the unseal where it is
   known: step 2 of `docs/requests/abstraction-functions-and-math-types.md`
@@ -514,10 +514,12 @@ not legal advice)*.
 5. **Are proofs written in the program's file**, beside the contract, or in
    one of their own? Rattle separates them. Recommended: either, with a file
    apart as the custom, since proofs are long and readers want contracts.
-6. **Should FX27's `define-datatype` make a generative type?** Then every
-   datatype could stand in a contract with no wrapping, and width subtyping
-   between datatypes would need a lemma. Recommended: yes, with `mu` and
-   `sumof` left structural for those who want them.
+6. **Which way does `define-datatype` lean in FX27?** A keyword chooses
+   (the user's, 2026-12-29: "That way existing uses don't break?"; `TODO.md`
+   §374): in FX-26 a datatype stays structural unless it says
+   `#:generative`. FX27 could lean the other way, `#:structural` keeping
+   today's meaning. Recommended: yes, once FX-26 takes both words, so that a
+   program can say which it means before the default changes.
 
 ## 14. Next
 
