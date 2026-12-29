@@ -173,6 +173,10 @@ pub struct Certs {
     /// The global cells the program writes more than once: a read of one
     /// is not the value another read of it is.
     pub rewritten: fixpt_hash::HashSet<u64>,
+    /// The names the program defines more than once, in one cell or in
+    /// several (`docs/fx26.md`, "Redefinition"): what a specification calls
+    /// by such a name is not one function (`Verifier::called`).
+    pub redefined: fixpt_hash::HashSet<Sym>,
 }
 
 impl Certs {
@@ -227,6 +231,13 @@ impl Certs {
         }
         let once = |cell: &u64| writes.get(cell).copied().unwrap_or(0) <= 1;
         self.rewritten = writes.iter().filter(|(_, n)| **n > 1).map(|(cell, _)| *cell).collect();
+        let mut names: HashMap<Sym, usize> = HashMap::default();
+        for (cell, n) in &writes {
+            if let Some(name) = global_name(c, heap, Value::from_raw(*cell)) {
+                *names.entry(name).or_default() += n;
+            }
+        }
+        self.redefined = names.into_iter().filter(|(_, n)| *n > 1).map(|(name, _)| name).collect();
         let mut binders: HashMap<crate::ast::DVar, Vec<u64>> = HashMap::default();
         for (cell, t) in &self.globals {
             if let Ty::Module { abs, .. } = c.arena.get(c.arena.resolve(*t)) {
@@ -468,12 +479,18 @@ fn prop_of(t: &Term) -> Formula<Term> {
     }
 }
 
+/// The name of global `cell`, if the program has one of that name.
+fn global_name(c: &Checker, heap: &Heap, cell: Value) -> Option<Sym> {
+    let n = heap.bloblet_slot(cell, GLOBAL_NAME);
+    if heap.is_a(n, ObjType::Symbol) { c.interner.get(&heap.symbol_name(n)) } else { None }
+}
+
 /// A specification's proposition, of a word or a call: each parameter the
-/// term given for it, and the result `r`.
-fn instance(c: &Checker, f: &Formula<crate::ast::Named>, args: &[Term], r: Option<&Term>) -> Formula<Term> {
+/// term given for it, and the result `r`; `called`, what each logic
+/// function's call is a call of (`Verifier::called`).
+fn instance(called: &impl Fn(Sym) -> std::rc::Rc<str>, f: &Formula<crate::ast::Named>, args: &[Term], r: Option<&Term>) -> Formula<Term> {
     use crate::ast::Named;
-    let arg = |i: usize| args.get(i).cloned().unwrap_or(Term::App("unnamed", Vec::new()));
-    fn term(c: &Checker, n: &Named, args: &[Term], r: Option<&Term>) -> Term {
+    fn term(called: &impl Fn(Sym) -> std::rc::Rc<str>, n: &Named, args: &[Term], r: Option<&Term>) -> Term {
         let arg = |i: usize| args.get(i).cloned().unwrap_or(Term::App("unnamed", Vec::new()));
         let t = match n {
             Named::Param(i) => args.get(*i),
@@ -488,14 +505,13 @@ fn instance(c: &Checker, f: &Formula<crate::ast::Named>, args: &[Term], r: Optio
             // A logic function's call: its arguments' terms (an integer's,
             // arithmetic of the logic).
             Named::Call(g, xs) => {
-                let xs = xs.iter().map(|x| term_of(&x.subst(&|n: &Named| Expr::Atom(term(c, n, args, r))))).collect();
-                return Term::Call(c.name(*g).into(), xs);
+                let xs = xs.iter().map(|x| term_of(&x.subst(&|n: &Named| Expr::Atom(term(called, n, args, r))))).collect();
+                return Term::Call(called(*g), xs);
             }
         };
         t.cloned().unwrap_or(Term::App("unnamed", Vec::new()))
     }
-    let _ = arg;
-    f.subst(&|n| expr_of(&term(c, n, args, r)), &|n| prop_of(&term(c, n, args, r)))
+    f.subst(&|n| expr_of(&term(called, n, args, r)), &|n| prop_of(&term(called, n, args, r)))
 }
 
 /// An integer of the logic as a term: arithmetic as `expr_of` takes it
@@ -550,7 +566,7 @@ fn marker(op: &str) -> bool {
 
 /// Verify `word` against `cert`, one of its certificate's variants.
 fn verify_as(c: &mut Checker, heap: &Heap, certs: &Certs, word: Value, cert: &Cert) -> Outcome {
-    let mut v = Verifier { c, heap, certs, out: Outcome::default(), made: 0, effect: Effect::pure(), proving: Vec::new(), latent_sizes: Vec::new(), joined: Vec::new(), path_reads: Vec::new(), masking: Vec::new(), contributed: Vec::new(), gen_effects: Vec::new(), frames: Vec::new(), region_closures: Vec::new(), relations: Vec::new(), nats: Vec::new(), paths_from: Vec::new(), claimed: Vec::new(), unpacked: Vec::new(), stable: Vec::new(), witnesses: Vec::new(), made_of: Vec::new(), closures_made: Vec::new(), cell: None };
+    let mut v = Verifier { c, heap, certs, out: Outcome::default(), made: 0, effect: Effect::pure(), proving: Vec::new(), latent_sizes: Vec::new(), joined: Vec::new(), path_reads: Vec::new(), masking: Vec::new(), contributed: Vec::new(), gen_effects: Vec::new(), frames: Vec::new(), region_closures: Vec::new(), relations: Vec::new(), nats: Vec::new(), paths_from: Vec::new(), claimed: Vec::new(), unpacked: Vec::new(), stable: Vec::new(), witnesses: Vec::new(), made_of: Vec::new(), closures_made: Vec::new(), cell: None, written: 0 };
     v.word(word, cert);
     v.finish()
 }
@@ -565,7 +581,7 @@ pub fn verify(c: &mut Checker, heap: &Heap, certs: &Certs, word: Value) -> Outco
 }
 
 fn verify_known(c: &mut Checker, heap: &Heap, certs: &Certs, word: Value) -> Outcome {
-    let mut v = Verifier { c, heap, certs, out: Outcome::default(), made: 0, effect: Effect::pure(), proving: Vec::new(), latent_sizes: Vec::new(), joined: Vec::new(), path_reads: Vec::new(), masking: Vec::new(), contributed: Vec::new(), gen_effects: Vec::new(), frames: Vec::new(), region_closures: Vec::new(), relations: Vec::new(), nats: Vec::new(), paths_from: Vec::new(), claimed: Vec::new(), unpacked: Vec::new(), stable: Vec::new(), witnesses: Vec::new(), made_of: Vec::new(), closures_made: Vec::new(), cell: None };
+    let mut v = Verifier { c, heap, certs, out: Outcome::default(), made: 0, effect: Effect::pure(), proving: Vec::new(), latent_sizes: Vec::new(), joined: Vec::new(), path_reads: Vec::new(), masking: Vec::new(), contributed: Vec::new(), gen_effects: Vec::new(), frames: Vec::new(), region_closures: Vec::new(), relations: Vec::new(), nats: Vec::new(), paths_from: Vec::new(), claimed: Vec::new(), unpacked: Vec::new(), stable: Vec::new(), witnesses: Vec::new(), made_of: Vec::new(), closures_made: Vec::new(), cell: None, written: 0 };
     match certs.words.get(&word.raw()) {
         // At each signature: the first that does not verify, else the
         // last, with what all of them discharged.
@@ -625,6 +641,10 @@ struct Verifier<'a> {
     c: &'a mut Checker,
     /// The cell being verified, if one is: what is said is said of it.
     cell: Option<usize>,
+    /// Which of the program's writes of its globals what follows may
+    /// follow: one more at each write here, and at each call that may
+    /// return again, after a write that comes after it.
+    written: usize,
     heap: &'a Heap,
     certs: &'a Certs,
     out: Outcome,
@@ -707,6 +727,33 @@ impl Verifier<'_> {
         let o = &mut self.out;
         o.open_at.resize(o.open.len(), self.cell);
         o.failed_at.resize(o.failed.len(), self.cell);
+    }
+
+    /// A specification's proposition (`instance`), as it holds here.
+    fn instance(&self, f: &Formula<crate::ast::Named>, args: &[Term], r: Option<&Term>) -> Formula<Term> {
+        instance(&|g| self.called(g), f, args, r)
+    }
+
+    /// What logic function `g`'s calls are calls of, here: `g`; or, if the
+    /// program defines `g` again, that and which of its globals' writes
+    /// this follows, as another definition is another function. (No
+    /// definition is the solver's of such a name: `Theory::of`.)
+    fn called(&self, g: Sym) -> std::rc::Rc<str> {
+        match self.certs.redefined.contains(&g) {
+            true => format!("{} as of {}", self.c.name(g), self.written).into(),
+            false => self.c.name(g).into(),
+        }
+    }
+
+    /// Global `cell`, as read here: one value wherever it is read, unless
+    /// the program writes it more than once; then, one until the next write
+    /// this may follow.
+    fn global_term(&self, cell: Value) -> Term {
+        let mut parts = vec![Term::Lit(cell)];
+        if self.certs.rewritten.contains(&cell.raw()) {
+            parts.push(Term::Lit(Value::fixnum(self.written as i64)));
+        }
+        Term::App("global", parts)
     }
 
     fn fresh(&mut self) -> Term {
@@ -1140,7 +1187,7 @@ impl Verifier<'_> {
         }
         let slots: Vec<Term> = (0..slot_types.len()).map(Term::Slot).collect();
         if let Some(spec) = &cert.spec {
-            entry.props.push(instance(self.c, &spec.requires, &slots, None));
+            entry.props.push(self.instance(&spec.requires, &slots, None));
         }
         for v in entry.stack.clone() {
             self.note_nat(&v);
@@ -2424,7 +2471,7 @@ impl Verifier<'_> {
                 let shared = self.heap.is_a(named, ObjType::Symbol)
                     && self.c.interner.get(&self.heap.symbol_name(named)).is_some_and(|g| self.c.shared_globals.contains(&g));
                 let ty = if shared { ty.map(|t| self.c.strengthened(t)) } else { ty };
-                let term = Term::App("global", vec![Term::Lit(ops[0])]);
+                let term = self.global_term(ops[0]);
                 if let Some((anchor, steps)) = self.certs.path_roots.get(&ops[0].raw()).cloned()
                     && !self.paths_from.iter().any(|(t, ..)| *t == term)
                 {
@@ -2439,6 +2486,7 @@ impl Verifier<'_> {
             }
             "global!" => {
                 let v = self.pop(s, at)?;
+                self.written += 1;
                 // A global that keeps a path's types holds that path's module.
                 if let Some((anchor, steps)) = self.certs.path_roots.get(&ops[0].raw())
                     && !steps.is_empty()
@@ -2816,24 +2864,25 @@ impl Verifier<'_> {
                 // known of one is known of the other.
                 let global = match &f.term {
                     Term::App("global", g) => match &g[..] {
-                        [Term::Lit(g)] => Some(self.heap.bloblet_slot(*g, GLOBAL_NAME)).filter(|n| self.heap.is_a(*n, ObjType::Symbol)).map(|n| self.heap.symbol_name(n).to_string()),
+                        [Term::Lit(g), ..] => global_name(self.c, self.heap, *g),
                         _ => None,
                     },
                     _ => None,
                 };
                 let logical = effect.is_pure() && (self.c.is_bool(result) || self.c.is_int(result));
                 let made = match &global {
-                    Some(g) if logical => Term::Call(g.as_str().into(), terms.clone()),
+                    Some(g) if logical => Term::Call(self.called(*g), terms.clone()),
                     _ => self.fresh(),
                 };
+                self.written += usize::from(!returns_once(&effect));
                 let mut after = s.clone();
                 if let Some(g) = &global {
-                    self.out.calls.push((made.clone(), g.clone(), terms.clone()));
+                    self.out.calls.push((made.clone(), self.c.name(*g).to_string(), terms.clone()));
                 }
                 if let Some(spec) = &spec {
-                    self.prove(s, &instance(self.c, &spec.requires, &terms, None), &format!("{at}: the callee's requires"));
+                    self.prove(s, &self.instance(&spec.requires, &terms, None), &format!("{at}: the callee's requires"));
                     if returns_once(&effect) {
-                        after.props.push(instance(self.c, &spec.ensures, &terms, Some(&made)));
+                        after.props.push(self.instance(&spec.ensures, &terms, Some(&made)));
                     }
                     self.latent(&made, spec, &args);
                 }
@@ -2847,7 +2896,7 @@ impl Verifier<'_> {
                     // call must entail the word's `ensures`.
                     if let Some(own) = &cert.spec {
                         let slots: Vec<Term> = (0..entry.stack.len()).map(Term::Slot).collect();
-                        self.prove(&after, &instance(self.c, &own.ensures, &slots, Some(&made)), &format!("{at}: the ensures, by a tail call"));
+                        self.prove(&after, &self.instance(&own.ensures, &slots, Some(&made)), &format!("{at}: the ensures, by a tail call"));
                     }
                     return Ok(None);
                 }
@@ -2863,7 +2912,7 @@ impl Verifier<'_> {
                 }
                 if let Some(spec) = &cert.spec {
                     let slots: Vec<Term> = (0..entry.stack.len()).map(Term::Slot).collect();
-                    self.prove(s, &instance(self.c, &spec.ensures, &slots, Some(&r.term)), &format!("{at}: the ensures"));
+                    self.prove(s, &self.instance(&spec.ensures, &slots, Some(&r.term)), &format!("{at}: the ensures"));
                 }
                 return Ok(None);
             }
@@ -2950,12 +2999,12 @@ impl Verifier<'_> {
                     // the word's, of any result (Hoare's loop rule).
                     if let Some(spec) = &cert.spec {
                         let args: Vec<Term> = taken.stack.iter().map(|v| v.term.clone()).collect();
-                        self.prove(&taken, &instance(self.c, &spec.requires, &args, None), &format!("{at}: the loop's requires"));
+                        self.prove(&taken, &self.instance(&spec.requires, &args, None), &format!("{at}: the loop's requires"));
                         let r = self.fresh();
                         let mut after = taken.clone();
-                        after.props.push(instance(self.c, &spec.ensures, &args, Some(&r)));
+                        after.props.push(self.instance(&spec.ensures, &args, Some(&r)));
                         let slots: Vec<Term> = (0..entry.stack.len()).map(Term::Slot).collect();
-                        self.prove(&after, &instance(self.c, &spec.ensures, &slots, Some(&r)), &format!("{at}: the loop's ensures"));
+                        self.prove(&after, &self.instance(&spec.ensures, &slots, Some(&r)), &format!("{at}: the loop's ensures"));
                     }
                 } else {
                     waiting.entry(to).or_default().push(taken);
@@ -3274,6 +3323,7 @@ impl Verifier<'_> {
                 };
                 let vals = args;
                 // A product, a term of the logic's.
+                self.written += usize::from(!returns_once(&effect));
                 let made = if op == "*" && terms.len() == 2 { Term::App("*", terms.clone()) } else { self.fresh() };
                 if op == "cons" && terms.len() == 2 {
                     self.out.conses.push((made.clone(), terms[0].clone(), terms[1].clone()));
@@ -3282,9 +3332,9 @@ impl Verifier<'_> {
                 // branch on it learns.
                 if let Some(spec) = self.op_spec(&op) {
                     // Its `requires` owed here (`assert`'s), then its `ensures`.
-                    self.prove(s, &instance(self.c, &spec.requires, &terms, None), &format!("{at}: `{op}`'s requires"));
+                    self.prove(s, &self.instance(&spec.requires, &terms, None), &format!("{at}: `{op}`'s requires"));
                     if returns_once(&effect) {
-                        s.props.push(instance(self.c, &spec.ensures, &terms, Some(&made)));
+                        s.props.push(self.instance(&spec.ensures, &terms, Some(&made)));
                     }
                     self.latent(&made, &spec, &vals);
                 }

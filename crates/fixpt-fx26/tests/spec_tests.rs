@@ -8,11 +8,13 @@ use fixpt_engine::Backend;
 use fixpt_fx26::session::Fx26Session;
 
 /// The programs a counterexample shows false.
-const FALSE: [&str; 6] = [
+const FALSE: [&str; 8] = [
     "harness-insert-wrong.fx",
     "logic-bools-wrong.fx",
     "logic-harness-wrong.fx",
     "logic-nested-wrong.fx",
+    "redefined-logic.fx",
+    "redefined-value.fx",
     "wrong-ensures.fx",
     "wrong-requires.fx",
 ];

@@ -393,11 +393,12 @@
       (ty-module (abs ds vs) (if (k-dependent-vals? vs) t -1))
       (else y -1))))
 ;; Bind `n`, at top level, to a value of type `t`: a global, a module's
-;; abstract types named for it.
+;; abstract types named for it. No conversion from here on, if it was one.
 (define k-bind-named-global (->* (symbol int) unit)
   (lambda (n t)
     (begin (set k-written-globals (cons (product (1 n) (2 (k-written-if-dependent t)))
                                         (get k-written-globals)))
+           (set k-conversions (k-named-without n (get k-conversions)))
            (k-bind-global n (k-name-module n t)) (k-link-aliases n (get k-dscope)))))
 (define k-rec-types (->* (k-rec-forms) k-ids)
   (lambda (bs)
@@ -512,18 +513,36 @@
 (define k-defined? (->* (symbol) bool)
   (lambda (n)
     (k-def-name? n)))
+;; Those of `ns` already globals, each with its type, -1 of a conversion.
 (define k-old-types (->* (k-names) k-olds)
   (lambda (ns)
     (cond ((null? ns) nil)
           ((k-defined? (car ns))
-           (the k-olds (cons (cons (car ns) (k-lookup-raw (car ns))) (k-old-types (cdr ns)))))
+           (the k-olds (cons (cons (car ns)
+                                   (if (k-has-named? (car ns) (get k-conversions))
+                                       -1
+                                       (k-lookup-raw (car ns))))
+                             (k-old-types (cdr ns)))))
           (else (k-old-types (cdr ns))))))
+;; Whether `cs` have a `n`, at any type.
+(define k-has-named? (->* (symbol k-named) bool)
+  (lambda (n cs)
+    (and (not (null? cs)) (or (symbol=? (car (car cs)) n) (k-has-named? n (cdr cs))))))
+;; `cs` without `n`'s.
+(define k-named-without (->* (symbol k-named) k-named)
+  (lambda (n cs)
+    (cond ((null? cs) nil)
+          ((symbol=? (car (car cs)) n) (k-named-without n (cdr cs)))
+          (else (the k-named (cons (car cs) (k-named-without n (cdr cs))))))))
 ;; Whether `o`'s global now has a type its old one's uses can take: never
 ;; one whose module has abstract types, which its binding named for its
-;; uses (`m..t`, `m.a..t`), and another module's are other types.
+;; uses (`m..t`, `m.a..t`), and another module's are other types; nor a
+;; generative type's conversion (-1), whose uses were checked, and
+;; compiled, as the identity, which its type does not say.
 (define k-fits-its-old? (->* ((pairof symbol int acyclic)) bool)
   (lambda (o)
-    (and (not (k-binds-abstract? (cdr o))) (k-subtype (k-lookup-raw (car o)) (cdr o)))))
+    (and (>= (cdr o) 0) (not (k-binds-abstract? (cdr o)))
+         (k-subtype (k-lookup-raw (car o)) (cdr o)))))
 ;; Whether each of them now has a type its old one's uses can take.
 (define k-fits-old? (->* (k-olds) bool)
   (lambda (os) (or (null? os) (and (k-fits-its-old? (car os)) (k-fits-old? (cdr os))))))

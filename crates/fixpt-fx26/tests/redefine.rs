@@ -89,6 +89,32 @@ fn the_same_compiled() {
     assert_eq!(out[2], "3", "{out:?}");
 }
 
+/// A generative type's conversion defined again is a new global, whatever
+/// its type: what used it, checked and compiled as the identity, is checked
+/// and compiled again (`soundness-findings.md`, A6). Form by form as at the
+/// REPL, and as a whole program, whose definition of the name is not taken
+/// for the reader's.
+#[test]
+fn a_conversion_defined_again_is_a_new_global() {
+    let program = include_str!("programs/redefine/conversion.fx");
+    let before_use = "(define-generative g int #:seal up #:unseal down)\n(define down (subr pure (g) int) (lambda (x) 7))\n(down (up 1))";
+    for strategy in [Strategy::Evaluate, Strategy::Cellular, Strategy::Lower] {
+        for text in [program, before_use] {
+            let mut s = session();
+            s.strategy = strategy;
+            let out = run(&mut s, text);
+            assert!(out.last().expect("run").ends_with('7'), "form by form, {strategy:?}: {out:?}");
+            let mut s = session();
+            s.strategy = strategy;
+            assert_eq!(s.run_program(text).expect("checks").as_deref(), Ok("7"), "as a program, {strategy:?}");
+        }
+    }
+    let out = run(&mut session(), include_str!("programs/redefine/conversion-loop.fx"));
+    assert!(out.last().expect("run").contains("`loop` is broken, since `down` was redefined"), "{out:?}");
+    let out = run(&mut session(), include_str!("programs/redefine/conversion-loop-after.fx"));
+    assert!(out.iter().any(|o| o.contains("beyond what is expected, it has spin")), "{out:?}");
+}
+
 /// A redefinition that reaches itself through a procedure kept as it was
 /// is refused: calling it reads `f`, since calling the kept `h` does, and
 /// it does not say `spin` (`Checker::no_reaching_itself`).

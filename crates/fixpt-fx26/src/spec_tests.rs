@@ -69,19 +69,35 @@ const EDGES: [i64; 13] = [0, 1, -1, 2, -2, 3, -3, 5, -5, 10, -10, 100, -100];
 /// (`instrumented`), then test each of its procedures that can be, `runs`
 /// inputs each. An error if the program does not check, or fails.
 pub fn test_program(session: &mut Fx26Session, text: &str, runs: usize) -> Result<Vec<Tested>, String> {
-    let (checked, defined) = instrumented(session, text)?;
+    let (checked, defined, redefines) = instrumented(session, text)?;
     // Its definitions, then each expression of its own, apart: one in which
     // a specification does not hold is a counterexample, the program's.
+    // (Of a name defined again, an expression sees the definition before
+    // it, so there each is run where it stands, the definitions between two
+    // as one.)
     let forms = definitions_of(session, &checked)?;
-    let piece = |(f, _): &(fixpt_read::Span, bool)| crate::chars::slice(&checked, *f);
-    let (defs, exps): (Vec<_>, Vec<_>) = forms.iter().partition(|(_, defines)| *defines);
-    let defs: String = defs.iter().map(|f| format!("{}\n", piece(f))).collect();
-    let exps: Vec<String> = exps.iter().map(|f| piece(f).to_string()).collect();
-    if let Err(e) = session.run_program(&defs).map_err(|e| e.message)? {
-        return Err(format!("the program's definitions fail: {e}"));
+    let mut steps: Vec<(bool, String)> = Vec::new();
+    for (f, defines) in &forms {
+        let piece = crate::chars::slice(&checked, *f);
+        match steps.last_mut() {
+            Some((true, defs)) if *defines => *defs += &format!("{piece}\n"),
+            _ => steps.push((*defines, format!("{piece}\n"))),
+        }
+    }
+    if !redefines {
+        let (defs, exps): (Vec<_>, Vec<_>) = steps.into_iter().partition(|(defines, _)| *defines);
+        steps = vec![(true, defs.into_iter().map(|(_, d)| d).collect())];
+        steps.extend(exps);
     }
     let mut out = Vec::new();
-    for e in exps {
+    for (defines, e) in steps {
+        if defines {
+            if let Err(e) = session.run_program(&e).map_err(|e| e.message)? {
+                return Err(format!("the program's definitions fail: {e}"));
+            }
+            continue;
+        }
+        let e = e.trim_end().to_string();
         let mut t = Tested { name: e.clone(), expression: true, runs: 1, passed_over: 0, unfinished: 0, counterexample: None, failure: None };
         match run(session, &e)? {
             Ran::Asserted => t.counterexample = Some("an `assert` does not hold".into()),
@@ -112,13 +128,14 @@ const PLAIN: &str = "%plain-";
 /// #u (error …)) (let ((%r (begin BODY …))) (begin (if ENSURES #u (error
 /// …)) %r)))`; and, after it, a copy of the definition as written, named
 /// `%plain-NAME`. With the names the program defines, in order, each with
-/// its `lambda`'s parameters' names, if it is one.
-fn instrumented(session: &mut Fx26Session, text: &str) -> Result<(String, Vec<(String, Vec<String>)>), String> {
+/// its `lambda`'s parameters' names, if it is one; and whether it defines
+/// any twice.
+fn instrumented(session: &mut Fx26Session, text: &str) -> Result<(String, Vec<(String, Vec<String>)>, bool), String> {
     session.fresh(|mut c| instrumented_by(&mut c, text))
 }
 
 /// [`instrumented`], checked by `c`.
-fn instrumented_by(c: &mut crate::check::Checker, text: &str) -> Result<(String, Vec<(String, Vec<String>)>), String> {
+fn instrumented_by(c: &mut crate::check::Checker, text: &str) -> Result<(String, Vec<(String, Vec<String>)>, bool), String> {
     let forms = c.read_in(FileId(0), text).map_err(|e| e.message)?;
     let done = c.declare_ahead(&forms).map_err(|e| e.message)?;
     for (f, done) in forms.iter().zip(done) {
@@ -127,6 +144,7 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str) -> Result<(String,
         }
     }
     let mut names: Vec<(String, Vec<String>)> = Vec::new();
+    let mut redefines = false;
     // Each body replaced, by where it is; each copy, after its form.
     let mut edits: Vec<(usize, usize, String)> = Vec::new();
     c.syn_ref(|c| for f in &forms {
@@ -137,7 +155,10 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str) -> Result<(String,
         let (Some(n), true) = (items.get(1).and_then(|n| n.sym()), matches!(head.as_str(), "define" | "define*")) else { continue };
         let name = c.interner.name(n).to_string();
         let k = match names.iter().position(|(m, _)| *m == name) {
-            Some(k) => k,
+            Some(k) => {
+                redefines = true;
+                k
+            }
             None => {
                 names.push((name.clone(), Vec::new()));
                 names.len() - 1
@@ -207,16 +228,19 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str) -> Result<(String,
     for (a, b, r) in edits {
         out.replace_range(a..b, &r);
     }
-    Ok((out, names))
+    Ok((out, names, redefines))
 }
 
 /// Each form of `text`, read in `session`: where it is, and whether it
-/// defines (its head a `define…`).
+/// defines (its head a `define…`). Once, one read as several, as a
+/// `define-generative` is, its conversions after it.
 fn definitions_of(session: &mut Fx26Session, text: &str) -> Result<Vec<(fixpt_read::Span, bool)>, String> {
     session
         .checking(|c| {
             let forms = c.read_in(FileId(0), text)?;
-            Ok(forms.iter().map(|f| (f.span(), c.syn_ref(|c| f.get().head().and_then(Syn::sym).is_some_and(|h| c.interner.name(h).starts_with("define"))))).collect())
+            let mut found: Vec<(fixpt_read::Span, bool)> = forms.iter().map(|f| (f.span(), c.syn_ref(|c| f.get().head().and_then(Syn::sym).is_some_and(|h| c.interner.name(h).starts_with("define"))))).collect();
+            found.dedup_by_key(|(at, _)| *at);
+            Ok(found)
         })
         .map_err(|e: crate::FxError| e.message.into())
 }
@@ -458,7 +482,7 @@ fn callable(session: &Fx26Session, name: &str, params: &[String]) -> Option<(Vec
 /// runs, its definitions only: for calls to replay (`replay`). The names
 /// it defines, each with its `lambda`'s parameters.
 pub fn replaying(session: &mut Fx26Session, text: &str) -> Result<Vec<(String, Vec<String>)>, String> {
-    let (checked, defined) = instrumented(session, text)?;
+    let (checked, defined, _) = instrumented(session, text)?;
     let forms = definitions_of(session, &checked)?;
     let defs: String = forms.iter().filter(|(_, defines)| *defines).map(|(f, _)| format!("{}\n", crate::chars::slice(&checked, *f))).collect();
     if let Err(e) = session.run_program(&defs).map_err(|e| e.message)? {

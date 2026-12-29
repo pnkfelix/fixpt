@@ -750,6 +750,31 @@ At the top level, where a generative type is seen through, each is refused.
 A module's generative datatype (§374) is an abstract type, and has the same
 hole. Not a memory fault: what is wrong is a type that promises an end.
 
+**A6 — a conversion defined again was still taken for the identity (found
+and fixed 2026-12-29).** The checkers see through a generative type's
+conversion when they ask whether a loop ends, and the compilers compile its
+call to nothing. A definition of its name again, at the same type, assigned
+the global, so what used it was not checked again: a loop that ended only as
+`down` was the identity then ran without end, its type not saying `spin`, in
+both checkers; one written after the new definition was refused by Rust's
+and accepted by FX-26's, which knew conversions by name and type; and calls
+compiled before gave the old conversion's value. A whole program's own
+definition of the name was dropped, taken for the reader's. Now a conversion
+is never assigned (`Checker::fits_old`, `k-old-types`), its name is no
+conversion's once defined again (`k-bind-named-global`), and a program's
+conversions are known by where they stand (`run_forms_expanded`). Tests:
+`programs/redefine/conversion*.fx`.
+
+**V1 — the verifier took a global defined again for the value it had (found
+and fixed 2026-12-29).** `fixpt verify` proved `(assert (= n 5))` after
+`(assume (= n 5))` and `(define n int 6)`; and of a logic function defined
+again, what was assumed of the first. Reads of one global were one term, and
+a logic function's call was known by its name. Now a global the program
+writes more than once is another term after each write it may follow, and
+after each call that may return again; so is a logic function defined more
+than once, whose definition the solver is not given (`Verifier::global_term`,
+`Verifier::called`, `Theory::of`). Tests: `programs/specs/redefined-*.fx`.
+
 [^cellular]: "Cellular" would be called "threaded" in the Forth community: code as
 a sequence of cells (references to routines, and their operands), run by an inner
 interpreter. This repository says "cellular" throughout (the user's decision,

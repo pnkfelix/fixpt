@@ -12392,9 +12392,6 @@ user (§10 there), to be settled before steps (2) to (5) are built.
 What the request found that is smaller, a fault each, not the challenge,
 and may be taken apart from it, when the user says:
 
-- `fixpt test` refuses the request's first program (`up` declared
-  `(subr pure (int) tally)`, "a tally is expected here, and this is a
-  int"): a generative type's conversions as `fixpt test` checks them.
 - `(lambda (c) (down c))` refused as a logic function's body for reading
   the global `down`, where `(let ((down down)) …)` is taken: a
   conversion's global read as an effect a contract cannot have.

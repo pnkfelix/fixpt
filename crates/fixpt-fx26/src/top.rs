@@ -610,8 +610,12 @@ impl Checker {
         // A global whose module has abstract types names them for its
         // binding, and its uses read them so (`m..t`, `m.a..t`): another
         // module's are other types, however its type is written, so it is
-        // a new global, and what used the old is checked again.
-        olds.iter().all(|(n, t)| !self.binds_abstract(*t) && news.iter().any(|(m, u)| m == n && self.subtype(*u, *t)))
+        // a new global, and what used the old is checked again. So too of a
+        // generative type's conversion: its uses were checked, and
+        // compiled, as the identity, which its type does not say
+        // (`docs/research/soundness-findings.md`, A6).
+        let relied = |c: &Self, n: Sym, t: TyId| c.binds_abstract(t) || c.conversions.contains(&(n, t));
+        olds.iter().all(|(n, t)| !relied(self, *n, *t) && news.iter().any(|(m, u)| m == n && self.subtype(*u, *t)))
     }
 
     /// Each name top-level `form` defines, a value's (`defined_names_syn`)

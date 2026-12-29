@@ -73,9 +73,20 @@ impl Theory {
     /// The logic functions of a program the checker `c` checked to `tops`.
     pub fn of(c: &Checker, tops: &[Top]) -> Theory {
         let mut th = Theory::default();
+        // One defined again is no one function, and is left undefined, as
+        // the verifier names its calls (`Verifier::called`).
+        let mut times: fixpt_hash::HashMap<Sym, usize> = Default::default();
+        for t in tops {
+            match t {
+                Top::Define { name, .. } => *times.entry(*name).or_default() += 1,
+                Top::DefineRec { bindings, .. } => bindings.iter().for_each(|(n, ..)| *times.entry(*n).or_default() += 1),
+                _ => {}
+            }
+        }
         for t in tops {
             let Top::Define { name, ty, exp, .. } = t else { continue };
-            if let Some(d) = th.define(c, *name, *ty, *exp) {
+            if times[name] == 1
+                && let Some(d) = th.define(c, *name, *ty, *exp) {
                 th.definitions.push(d);
             }
         }

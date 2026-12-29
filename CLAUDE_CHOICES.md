@@ -2686,3 +2686,14 @@ Decided without asking:
     it, the narrower choice, which can be widened. The hole found in
     modules' abstract types (§375) is written up and not patched, since
     every sound rule refuses programs that check today.
+
+329. **A conversion defined again is a new global** (`soundness-findings.md`,
+    A6 and V1, 2026-12-29). Found and fixed without asking, being faults of
+    soundness with one rule each and no program of this repository's
+    refused. Of the ways to mend A6: not refusing such a definition, which
+    the language allows of any name; nor forgetting what the checkers know
+    of conversions, which would refuse loops that end; but the rule a module
+    with abstract types already has, that what its type does not say of a
+    global makes its redefinition a new one. For the verifier, a fact is
+    kept until the next write it may not survive, rather than none being
+    known of a global written twice.

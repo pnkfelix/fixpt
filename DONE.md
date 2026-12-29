@@ -5204,3 +5204,18 @@ breaks used up the name's leave to see inside its type. Put back now whole
 (`Checker::put_back`). And §375. The verifier of cells (`typed_cells.rs`)
 knows a module's datatypes too: a value made by a constructor is of the
 datatype, and a `tagcase`'s reads are at its variants.
+
+## 2026-12-29: a conversion, and a verified fact, outlived by a redefinition
+
+Found while reading for `TODO.md` §362's step 1, and fixed
+(`docs/research/soundness-findings.md`, A6 and V1): a generative type's
+conversion defined again was still the identity to both checkers and the
+compilers; and `fixpt verify` proved of a global defined again what held of
+it before. A conversion defined again is a new global now, as a module with
+abstract types is (`docs/fx26.md`, "Redefinition"). CLAUDE_CHOICES.md 329.
+`fixpt test` runs a program that defines a name twice in the order written,
+not its definitions first.
+
+And of §362's small faults, the first: `fixpt test` takes a program with a
+`define-generative` or a datatype, whose form it ran once for each
+definition read of it (`specs/sealed-client.fx`).
