@@ -1,0 +1,327 @@
+# Models, invariants and ghost state: what FX27 could take from Rattle
+
+Status: research and proposals, 2026-12-29; nothing here is built. The
+user's question: Rattle has "features … oriented around writing specs and
+proving implementations meet those specs", abstraction functions, ghost
+variables for representation invariants, history variables, "maybe prophecy
+variables"; "what are analogues we could adopt in a hypothetical FX27".
+Rattle was read at `3237c1496`, its documents and examples, without building
+it. The FX-26 programs below were run on this branch, with z3 5.5.
+Building this is `TODO.md` §362, put off on 2026-12-17 until Kayak and fixpt
+were one; the user took that wait away on 2026-12-29.
+
+## 0. In brief
+
+- **Rattle's five devices**: a *model* (what contracts see of a type), an
+  *invariant* (a `ghost` field), *ghost parameters and members*, a
+  *snapshot* (`Seen`), and *ghost state* in an algebra the program defines.
+  The last two are its history variables.
+- **It offers no prophecy variables**, and says so: a `&mut`'s last value is
+  tracked by a ghost name, "with no prophecy".
+- **FX27 can have all five, and effects do much of the work.** An effect
+  already says what is unchanged, whether a call ends, and who can see an
+  invariant while it is broken. Rattle needs separate clauses, or unique
+  borrows, for each of those.
+- **An invariant works today by hand**, sealed and unsealed through two
+  procedures with contracts (§3). FX27 should make it one word.
+- **Two things have no counterpart in Rattle.** FX has first-class
+  continuations, so a procedure can return twice, which breaks a naive `old`
+  (§5). And FX's contracts can also be *run*, by `fixpt test`, so models and
+  ghost state can be tested before anyone proves anything.
+- **Settle `TODO.md` §375 first.** Every device here takes "no `spin`" to
+  mean "ends", and a module's abstract type can still hide a loop.
+
+## 1. What Rattle has
+
+| In Rattle | What it is | In FX-26 today | For FX27 |
+| --- | --- | --- | --- |
+| `impl Model for Tree { ghost Value = …; ghost Tree = λ key left right. … }` | the abstraction function: a contract sees the `Value` *in place of* the fields | a `pure` procedure used in a contract; the prover cannot see through a seal | `define-logic` (§2) |
+| `ghost smaller: { P }` in a `struct` | a representation invariant, named: owed when a value is built or changed, known when a field is used | by hand (§3) | `#:invariant` (§3) |
+| `ghost value: { Self → ℕ };` in a `trait` | an abstraction function each implementation supplies | none | a `logic` member of a module's type (§2) |
+| `ghost limit: { ℕ }` on a function | a parameter only contracts see, given by the caller's proof | none; `poly` is near it | a `ghost` parameter (§4) |
+| `x.old`, `x.new`, `x.now` | the state before and after | none | `old` (§5) |
+| `Seen<T>` | a snapshot of a value, taking no space | none | a `ghost` binding (§4) |
+| `std::algebra::Element`, `Half` | ghost state in parts that must agree; a count held half in a lock and half outside | none | ghost regions (§4); parts, with processes |
+| `io.old`, `io.new`, `always io` | the history of system calls | none | a history the runtime keeps (§6) |
+| `prove! { P }` | a claim inside a body | `assert` | as it is |
+| `#[total]`, `#[never_panics]` | it ends; it does not fail | no `spin`; proof debt (§86) | as they are |
+| `limited_to`, `specs/Allows.antt` | which operations a call, or a whole module, may do | the effect | as it is |
+
+Two warnings about words. In Rattle a `ghost` *field* is a claim, not a
+variable; in Verus or Dafny it would be data *(from memory)*. And a trait
+called `View` does occur there, in `tests/programs/lending`, but it is the
+program's own, for borrowed forms; the abstraction function is `Model`.
+Unsafe types say it with `Owns`, which adds what memory the value owns.
+
+`tests/programs/set` is the one to read first. A search tree has the
+invariants `smaller` and `larger`; its model is a set; `insert` promises
+`Adds key self.old self.new`; `contains` looks down one side only, "so it is
+right only because of the invariant". A client in another crate proves that
+it finds what it added, from the contracts alone.
+
+## 2. Abstraction functions
+
+`formica.md` §10.1 already proposes the form:
+
+```scheme
+(define-logic (abs (q : queue)) (list int)
+  (append (extract q front) (reverse (extract q back))))
+```
+
+**Explicit, where Rattle is implicit** *(a recommendation)*. Rattle's
+contract says `result ≡ 0` and means the model. FX27's should say
+`(= (abs r) …)`. A type may then have more than one (its contents, its
+length); the module's own proofs need both the fields and the model; and a
+run of the contract knows what to compute.
+
+**In a module's type it is a member**, seen by clients and erased:
+
+```scheme
+(moduleof (type queue)
+          (logic abs (-> (queue) (list int)))
+          (val push (-> ((q : queue) (x : int)) queue
+                      (ensures r (= (abs r) (snoc (abs q) x))))))
+```
+
+This is Rattle's trait with a ghost member. A client proves things of any
+module of this type, never knowing which. A trait's *laws* become members
+that are proofs, as `(proves (<= A B))` members already are.
+
+**What the cubical features add.** Two implementations of this type can be
+related by "`abs` agrees". Angiuli, Cavallo, Mörtberg and Zeuner do so for
+this very example, a list and a two-list queue. The two are not isomorphic,
+so univalence alone does not apply; they quotient both by the relation, with
+higher inductive types, and what is proved of one then holds of the other.
+In Formica that is K3 and path constructors, so late. It is about the models:
+running code is never transported.
+
+**Today** the client's half works and the module's own does not. With
+`count` an unseal and `inc` promising `(= (count r) (+ (count c) 1))`,
+`twice` verifies from `inc`'s contract. But `inc` itself, and a wrong `inc`
+that adds 2, get the same report: "not proved … when v2 = 2, (slot 0) = 4".
+
+## 3. Representation invariants
+
+This verifies today, all 8 words, and it is the discipline to build in:
+
+```scheme
+(define-generative purse ints #:seal up #:unseal down)
+(define close (subr (read (globals up)) ((xs : ints)) purse (requires (fair? xs)))
+  (lambda (xs) (up xs)))
+(define open (subr (read (globals down fair?)) ((p : purse)) ints (ensures r (fair? r)))
+  (lambda (p) (let ((r (down p))) (begin (assume (fair? r)) r))))
+```
+
+`fair?` says no element is negative. `drop-in`, which conses an `n` on,
+verifies with `(requires (<= 0 n))`; without it, it is refused at its
+`close`, with `(list -1)` as the example. The `assume` is justified only
+because nothing but `close` may use `up`, which nobody checks. FX27 would say
+
+```scheme
+(define-datatype purse #:generative #:invariant (fair? coins)
+  (purse-of (coins (listof int acyclic))))
+```
+
+with the obligation at each constructor and seal, and the fact at each
+`tagcase` arm and unseal. In Formica the type becomes a pair of the
+representation and a proof. The invariant must be a *proposition* (any two
+proofs of it equal), or equal representations could be unequal purses.
+
+**Frozen data needs nothing more**: what held when it was built still holds.
+
+**Data that can be written is the hard case.** Unsealing gives a `ref` that
+others may hold too. Rattle is saved by `&mut` being unique. FX has aliases,
+but it has effects, which suggests this rule:
+
+> An invariant about a region's contents is owed at each return, and before
+> each call whose effect may touch that region. Between those points it may
+> be broken.
+
+It answers the old problem of a callback run halfway through an update. Run
+today, with `mend!` breaking `@purse` and then calling its argument, whose
+declared effect is `(write @log)`: a callback that writes the log is
+accepted, and one that reads `@purse` is refused, "beyond what is expected,
+it has … (read @purse)". The type already forbids seeing the broken state.
+Two cases need care. An effect variable must count as touching every region
+its caller could name. And leaving by a continuation counts as a return.
+
+## 4. Ghost state
+
+A ghost region holds what exists only for proofs:
+
+```scheme
+(ghost-region @history)
+(define deposits (ref (list int) @history) (ghost (new nil)))
+(define deposit!
+  (subr (maxeff (read @vault) (write @vault) (write @history)) ((n : int)) unit
+        (ensures r (= (get deposits) (cons n (old (get deposits))))))
+  (lambda (n)
+    (begin (set stash (+ (get stash) n))
+           (ghost (set deposits (cons n (get deposits)))))))
+```
+
+`(ghost e)` is erased. For erasure to change nothing:
+
+1. `e` writes and allocates only in ghost regions. It may read anything.
+2. `e` ends, cannot fail, and has no control effect: no `spin`, `goto`,
+   `comefrom` or wait, and no proof debt.
+3. A ghost region is read only inside `ghost` and contracts.
+4. A value bound by `(ghost e)` is of a type `(ghost T)`, which only ghost
+   code opens. So a snapshot is `(let ((before (ghost (abs q)))) …)`, and a
+   ghost parameter is one of that type.
+5. The ghost effects stay in the procedure's type, so a caller knows which
+   histories a call leaves alone.
+
+1, 2 and 5 are effects as they are. This is close to Why3's design, whose
+ghost code is kept apart by "a type system with effects" (Filliâtre,
+Gondelman and Paskevich).
+
+**3 is needed because effects alone leak.** Tried today with an ordinary
+region standing for a ghost one: a procedure that returns the ghost total is
+refused for its undeclared `(read @ghost)`, which looks like enough. But this
+is accepted as `pure`, and gives 5:
+
+```scheme
+(define peek (subr pure ((n : int)) int)
+  (lambda (n) (letregion ghost
+    (let ((history (the (ref int ghost) (new n))))
+      (begin (set history (+ (get history) 1)) (get history))))))
+```
+
+`letregion` rightly masks the read, and the value escapes. So the rule is
+where a ghost region may be read, not which effect the whole has.
+
+**Kept in tests, erased in builds.** `fixpt test` would run the ghost code
+and check invariants against it; a build drops it. Rattle's clauses never
+run. That gives a history variable some use before there is a proof.
+
+**With processes**, a ghost write must happen in one step with the real one
+it records. Rattle's `Half` shows the shape: one half under the lock, one
+with the thread, and both change together. That waits for processes.
+
+## 5. `old`, and procedures that return twice
+
+`(old e)` is `e` read on entry, and the effect gives the frame: with no
+`(write @vault)`, `@vault` is unchanged and nobody has to say so.
+
+Rattle has no continuations. FX does, and this is accepted today:
+
+```scheme
+(define bump!
+  (poly ((e effect)) (subr (maxeff e (read @cell) (write @cell) (read (globals cell)))
+                           ((subr e () unit)) unit))
+  (plambda ((e effect)) (lambda (f) (begin (f) (set cell (+ (get cell) 1))))))
+```
+
+It looks as if `(= (get cell) (+ (old (get cell)) 1))` holds. Given an `f`
+that keeps its continuation, which the caller then calls until `cell` is 3,
+one call of `bump!` returns three times, with 1, 2 and 3. The claim is false
+of the last two. The effect shows it: `e` was `(comefrom @k)`. So a procedure
+whose `ensures` says `old` must have no unmasked `comefrom`, nor an effect
+variable that could be one.
+
+## 6. History variables
+
+Rattle has no one feature of this name. It has three:
+
+- **one value's past**: `Seen`, as in its sorting code, which keeps what the
+  items were at the start for later claims to name. Here, §4's snapshot;
+- **a run of events**: a ghost count or list under an invariant, as the
+  channel in `tests/programs/keyed/in_order`, proved to deliver each message
+  once and in order. Here, a ghost region with a list in it;
+- **the world's**: `io.old` and `io.new`, the calls made so far. Here, a
+  history of each port's region that the runtime appends to, so that
+  `(= (written @out) (append (old (written @out)) s))` is a contract.
+
+**One addition is worth it: a region that only grows.** A history is only
+useful if nobody can shorten it. Say so once, `(ghost-region @history
+#:grows prefix?)`; each write owes that the new value extends the old, and a
+fact that growth keeps ("`x` was deposited") may be noted once and used at
+any later time, with no invariant carrying it. That is F*'s monotonic state
+(Ahman et al.). It fits FX, since the order belongs to the region and not to
+one reference.
+
+## 7. Prophecy variables
+
+A history variable remembers; a prophecy variable is a guess at what the
+program will do, resolved when it does it. Abadi and Lamport showed that
+proving one specification implements another can need both.
+
+**Rattle has none for programs.** Where RustHornBelt uses prophecies, for the
+value a `&mut` will end with, Rattle uses ghost names; its README says "with
+no prophecy". The word does occur inside the proof of its own backend
+(`KeepsProphecy`, `Foresight.antt`), for the order in which a processor's
+buffered stores will land: the classic case, a choice made later than the
+specification makes it.
+
+**FX27 needs none for `&mut`'s reason**, having no borrows: whoever passes a
+`ref` reads it afterwards, and `old` says the rest. What would be left is
+concurrent code whose place in the order of events is settled by a later
+event, and matching a specification that chooses early.
+
+**Recommended: do not build them; leave room.** Were they wanted, §4 gives
+most of the soundness argument, in three rules:
+
+1. A prophecy is resolved only to a *real* value. Otherwise ghost code could
+   read the prophecy and resolve it to something else, a contradiction. By
+   §4 real values never depend on ghosts, so the real run, and with it every
+   resolution, is settled before any ghost code reads the guess.
+2. Reading it is a ghost effect, and resolving it is another.
+3. A prophecy foretells the *list* of its resolutions, not one value, since
+   by §5 a continuation may pass the same point twice.
+
+Jung et al. have them in Iris, with an erasure theorem, making the right to
+resolve something owned. Lamport and Merz, returning to the 1988 variables,
+report that they proved hard to use in practice.
+
+## 8. What is trusted, and what must come first
+
+- **§375.** A `pure` procedure that loops makes a contract that mentions it
+  inconsistent (`f(x) = 1 + f(x)`), and makes erasing it change a run. So
+  "no `spin`" has to mean "ends", through modules too.
+- **Failure.** A logic function or ghost code must not fail. Proof debt (§86)
+  knows, and the checkers do not ask yet (§120).
+- **Effects** become part of what is trusted: every frame rests on them.
+
+## 9. An order
+
+| | Step | Needs |
+| --- | --- | --- |
+| 1 | The prover sees through a seal; the three small faults in §362 | nothing |
+| 2 | `#:invariant`, on frozen data | 1 |
+| 3 | `define-logic`, and `logic` members of a module's type | Formica K2a, §375 |
+| 4 | `old`, with frames from effects | §375 |
+| 5 | `ghost`, ghost regions, snapshots, histories | 4 |
+| 6 | invariants of regions that are written | 4 |
+| 7 | regions that grow; ports' histories | 5 |
+| 8 | parts and processes; representation independence; prophecy, if ever | 5, and K3 |
+
+1 and 2 are useful in FX-26 with the prover it has. The queue wants 3.
+
+## 10. Questions for the user
+
+1. **Models named, `(abs q)`, or implied, as Rattle's?** Recommended: named.
+2. **Is ghost code kept by `fixpt test`?** Recommended: yes, and erased
+   everywhere else.
+
+## Sources
+
+Rattle at `3237c1496`: `docs/GUIDE.md` and `docs/REFERENCE.md` ("Invariants
+and models", "Empty slots and snapshots"); `compiler/proving/statements`,
+`logic` and `logic/typing` (READMEs); `library/core/src/algebra.rt` and
+`cell/keyed_cell.rt`; `tests/programs/set`, `keyed/in_order`, `counter`,
+`cat`. The papers were not read in full, only their abstracts and pages:
+
+- Abadi and Lamport, [*The Existence of Refinement
+  Mappings*](https://www.microsoft.com/en-us/research/?p=145187) (LICS 1988;
+  TCS 1991); Lamport and Merz, [*Prophecy Made
+  Simple*](https://lamport.azurewebsites.net/pubs/simple.pdf) (TOPLAS 2022).
+- Ahman et al., [*Recalling a Witness*](https://arxiv.org/abs/1707.02466)
+  (POPL 2018).
+- Angiuli, Cavallo, Mörtberg and Zeuner, [*Internalizing Representation
+  Independence with Univalence*](https://arxiv.org/abs/2009.05547) (POPL
+  2021).
+- Filliâtre, Gondelman and Paskevich, [*The Spirit of Ghost
+  Code*](https://hal.archives-ouvertes.fr/hal-00873187v1) (CAV 2014).
+- Jung et al., [*The Future is Ours*](https://plv.mpi-sws.org/prophecies/)
+  (POPL 2020).
