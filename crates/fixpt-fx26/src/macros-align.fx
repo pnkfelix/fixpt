@@ -10,7 +10,7 @@
 (define nodes-module (with worlds-module nodes-module))
 (define types-module (with nodes-module types-module))
 (define parser-module (with types-module parser-module))
-(define reader-types (with parser-module reader-types)) (import reader-types atom (type syn))
+(define reader-types (with parser-module reader-types)) (import reader-types atom lst (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-name syn-symbol len nth syn-string?
         (type syns-a names) (effect parses))
 (import types-module fail-at split syn-nil? syn-keyword? show-syn reserved-syn? reserved? unfold
@@ -513,6 +513,23 @@
         kids
         (unquoted-items fail ps (cdr items) (path+ path #f) depth
                         (unquoted-onto fail ps (car items) (path+ path #t) depth kids)))))
+;; Whether a `define-generative`, its parts `items`, says `#:invariant` (`TODO.md` §362).
+(define says-invariant? (->* (syns-a) bool)
+  (lambda (items)
+    (and (not (null? items))
+         (or (tagcase (car items)
+               (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) 'invariant)))
+               (else y #f))
+             (says-invariant? (cdr items))))))
+;; Whether a `define-generative`'s parts `ps`, whose signature's labels are `ls`, two, say
+;; `#:invariant` after them (`elaborate.rs`'s `labels_written`); `n` labels before.
+(define invariant-said? (->* (syns-a (listof bool acyclic) int) bool)
+  (lambda (ps ls n)
+    (cond ((or (null? ps) (null? ls)) #f)
+          ((null? (cdr ps))
+           (and (= n 2)
+                (tagcase (car ps) (lst (xs d a b x) (says-invariant? xs)) (else y #f))))
+          (else (invariant-said? (cdr ps) (cdr ls) (if (car ls) (+ n 1) n))))))
 (define falses (->* (addr int) addr)
   (lambda (path k) (if (= k 0) path (falses (path+ path #f) (- k 1)))))
 ;; A definition's form `s` at `at`, a template's (`mode` 1) or a program's
@@ -538,6 +555,8 @@
                    (fail-at fail rules-procedural t)
                    (operands-as fail mode ps at (define-syntax-sig (= (len items) 4))
                                 (nth parts 1)))))
+            ((and (not program) (symbol=? n 'define-generative) (says-invariant? items))
+             (fail-at fail "a template's `define-generative` has no `#:invariant` yet" s))
             ((and (not program) (symbol=? n 'define-generative) (= (len items) 3))
              (fail-at fail (string-append "a template's `define-generative` names its "
                                           "conversions, `#:seal` and `#:unseal`") s))

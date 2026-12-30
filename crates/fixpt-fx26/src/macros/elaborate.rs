@@ -2205,7 +2205,15 @@ impl Elab<'_, '_> {
     /// has it, the transcriber renaming the template's names and no
     /// keyword.
     fn labels_written(&self, t: &STy, parts: &[Syn]) -> Result<(), String> {
-        for (p, label) in parts.iter().zip(label_parts(t)) {
+        let labels = label_parts(t);
+        // What follows a `define-generative`'s two labels.
+        if labels.iter().filter(|l| **l).count() == 2
+            && let Some(rest) = parts.last().and_then(|p| p.list())
+            && rest.iter().any(|s| matches!(s.shape(), Shape::Keyword(k) if self.interner.name(k) == "invariant"))
+        {
+            return Err("refused: a template's `define-generative` has no `#:invariant` yet".into());
+        }
+        for (p, label) in parts.iter().zip(labels) {
             if !label {
                 continue;
             }

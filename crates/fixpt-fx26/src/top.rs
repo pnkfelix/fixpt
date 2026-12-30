@@ -754,9 +754,7 @@ impl Checker {
                 made -= 1;
                 continue;
             }
-            if f.list().as_deref().and_then(|l| l.first()).and_then(|h| h.sym()).is_some_and(|h| self.interner.name(h) == "define-generative") {
-                made = 2;
-            }
+            made = self.made_by(&f);
             let r = self.syn(|c| {
                 let mut macros = std::mem::take(&mut c.macros);
                 let mut interner = std::mem::take(&mut c.interner);
@@ -768,6 +766,18 @@ impl Checker {
             out.push(r?);
         }
         Ok(out)
+    }
+
+    /// How many forms follow `f` that reading it makes again: a
+    /// `define-generative`'s conversions, and the check of its witness
+    /// (`expand_generative`).
+    fn made_by(&self, f: &Syn) -> usize {
+        let listed = f.list();
+        let items = listed.as_deref().unwrap_or_default();
+        if items.first().and_then(|h| h.sym()).is_none_or(|h| self.interner.name(h) != "define-generative") {
+            return 0;
+        }
+        if items.iter().any(|s| matches!(s.view(), V::Keyword(k) if self.interner.name(k) == "invariant")) { 3 } else { 2 }
     }
 
     /// Program `text`, expanded (`read_in`), each form written as
@@ -787,9 +797,7 @@ impl Checker {
                 made -= 1;
                 continue;
             }
-            if f.list().as_deref().and_then(|l| l.first()).and_then(|h| h.sym()).is_some_and(|h| self.interner.name(h) == "define-generative") {
-                made = 2;
-            }
+            made = self.made_by(&f);
             out.push(f.written(&self.interner));
         }
         Ok(out)
@@ -2272,7 +2280,12 @@ impl Checker {
     /// alone reads, and its two conversions, each the identity:
     /// `(define seal (poly (param …) (subr pure (rep) (name p …))) (lambda (x) x))`
     /// and `unseal` the other way, named as the form names them
-    /// (`Checker::generative_parts`). `false` if `form` is something else.
+    /// (`Checker::generative_parts`). With `#:invariant (x p) #:witness e`,
+    /// the seal's type says `(requires p)` of its parameter `x`, the
+    /// unseal's `(ensures x p)`, and `(tempest (seal e))` follows: owed by
+    /// `fixpt verify`, as a type with no values would let a proof of ghost
+    /// code that fails show anything (`verified-specs.md`, §3). `false` if
+    /// `form` is something else.
     fn expand_generative(&mut self, form: &Syn, out: &mut Vec<Syn>) -> R<bool> {
         let listed = form.list();
         let items = listed.as_deref().unwrap_or_default();
@@ -2281,7 +2294,7 @@ impl Checker {
         }
         let span = form.span();
         let usage = "`(define-generative name type)` or `(define-generative (name (param kind) …) type)`";
-        let (head, rep, up, down) = self.generative_parts(items, span)?;
+        let crate::parse::GenerativeParts { head, rep, seal: up, unseal: down, invariant, .. } = self.generative_parts(items, span)?;
         let (head, rep) = (&head, &rep);
         let listed = head.list();
         let (name, params) = match listed.as_deref() {
@@ -2314,8 +2327,16 @@ impl Checker {
             }
             None => (None, name.clone()),
         };
-        let conv = |from: &Syn, to: &Syn| {
-            let t = list(vec![subr.clone(), pure.clone(), list(vec![from.clone()]), to.clone()]);
+        if invariant.is_some() && params.is_some() {
+            return Err(FxError::at(span, crate::parse::FAMILY_INVARIANT));
+        }
+        let (colon, requires, ensures, tempest) = (sym(":"), sym("requires"), sym("ensures"), sym("tempest"));
+        let conv = |from: &Syn, to: &Syn, seals: bool| {
+            let t = list(match &invariant {
+                Some((x, p, _)) if seals => vec![subr, pure, list(vec![list(vec![*x, colon, *from])]), *to, list(vec![requires, *p])],
+                Some((x, p, _)) => vec![subr, pure, list(vec![*from]), *to, list(vec![ensures, *x, *p])],
+                None => vec![subr, pure, list(vec![*from]), *to],
+            });
             match &binders {
                 Some(bs) => list(vec![poly.clone(), list(bs.clone()), t]),
                 None => t,
@@ -2323,8 +2344,11 @@ impl Checker {
         };
         let identity = list(vec![lambda.clone(), list(vec![x.clone()]), x.clone()]);
         out.push(form.clone());
-        out.push(list(vec![define.clone(), up, conv(rep, &used), identity.clone()]));
-        out.push(list(vec![define, down, conv(&used, rep), identity]));
+        out.push(list(vec![define.clone(), up, conv(rep, &used, true), identity]));
+        out.push(list(vec![define, down, conv(&used, rep, false), identity]));
+        if let Some((_, _, e)) = &invariant {
+            out.push(list(vec![tempest, list(vec![up, *e])]));
+        }
         Ok(true)
     }
 
@@ -2485,7 +2509,7 @@ impl Checker {
                 Ok(Top::DefineConvention { name })
             }
             Some("define-generative") => {
-                let (head, rep, seal, unseal, via_rep, show) = self.generative_parts_via(items, form.span())?;
+                let crate::parse::GenerativeParts { head, rep, seal, unseal, via_rep, show, .. } = self.generative_parts(items, form.span())?;
                 let name = self.define_generative(&head, &rep)?;
                 if let Some(s) = show {
                     let g = self.generatives.len() - 1;

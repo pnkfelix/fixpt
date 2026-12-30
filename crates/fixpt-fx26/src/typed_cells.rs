@@ -746,6 +746,15 @@ impl Verifier<'_> {
         o.failed_at.resize(o.failed.len(), self.cell);
     }
 
+    /// What each value of type `ty` satisfies, of what it is made of
+    /// (`Checker::invariant_of`).
+    fn invariant_of(&self, ty: Option<TyId>) -> Option<std::rc::Rc<crate::ast::Spec>> {
+        match self.c.arena.get(self.c.arena.resolve(ty?)) {
+            Ty::Named { which, .. } => self.c.invariant_of(*which),
+            _ => None,
+        }
+    }
+
     /// A specification's proposition (`instance`): of arguments `args`, each
     /// a term and its type, and result `r`; a cell's `(get c)` what it holds
     /// at `now`, and what is `old`, at `old`.
@@ -1334,6 +1343,13 @@ impl Verifier<'_> {
         }
         for v in entry.stack.clone() {
             self.note_nat(&v);
+            // One of a type with an invariant satisfies it: it was sealed,
+            // by the seal alone, which requires it (`TODO.md` §362). So an
+            // unseal's own `ensures` holds.
+            if let Some(spec) = self.invariant_of(v.ty) {
+                let p = self.instance(&spec.requires, &[v], None, &entry, &entry);
+                entry.props.push(p);
+            }
         }
         self.masking = cert.masks.iter().map(|(start, end)| Masking { start: *start, end: *end, base: None, visible: Default::default(), in_result: Default::default(), valid: true }).collect();
         for ins in code.iter().filter(|ins| matches!(ins.name, Some("branch" | "0branch"))) {

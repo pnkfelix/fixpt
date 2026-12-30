@@ -277,6 +277,28 @@ fn datatype_parse_errors_agree() {
     }
 }
 
+/// An `#:invariant` written wrong, or where there is none yet (`TODO.md`
+/// §362), which each parser refuses alike, at the same place: the programs
+/// of `programs/invariants` refused before they are checked, and more.
+#[test]
+fn invariant_parse_errors_agree() {
+    let mut s = common::front_end_session();
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/invariants");
+    let files = ["before-conversions", "family", "in-module", "in-template", "no-witness", "twice", "unnamed"];
+    let programs = files.map(|f| std::fs::read_to_string(format!("{dir}/{f}.fx")).unwrap());
+    let after = ["", "5", "(x)", "(5 #t) #:witness 1", "(x #t) #:witness", "(x #t) #:other 1", "(x #t) 1 #:witness", "(x #t #t) #:witness 1", "(x #t) #:witness 1 2"];
+    let written = after.map(|a| format!("(define-generative t int #:seal up #:unseal down #:invariant {a})"));
+    for text in programs.iter().chain(&written) {
+        let ours = s.parse_with_own_parser(text).err().unwrap_or_else(|| panic!("the FX-26 parser takes {text}"));
+        let mut c = Checker::new();
+        let rust = match c.read_in(FileId(0), text) {
+            Ok(forms) => forms.iter().find_map(|f| c.top(f).err()).expect("refused"),
+            Err(e) => e,
+        };
+        assert_eq!((ours.message, ours.span.start, ours.span.end), (rust.message, rust.span.start, rust.span.end), "{text}");
+    }
+}
+
 /// A `placing-in` of a value it does not build, or written wrong, which
 /// each parser refuses alike, where that value is; and a `place-of` of
 /// what is no region constant, or written wrong.

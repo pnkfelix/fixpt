@@ -128,13 +128,25 @@
       (x-var (s a b abk abkr)
         (let ((t (k-lookup s))) (and (>= t 0) (k-named-has? (get k-conversions) s t))))
       (else y #f))))
-;; `e` under ascriptions and conversions, which are the identity.
+;; Whether conversion `f` is of a type with an invariant (`TODO.md` §362).
+(define k-says-invariant? (->* (kx) bool)
+  (lambda (f)
+    (tagcase (k-under f)
+      (x-var (s a b abk abkr)
+        (tagcase (k-get (k-resolve (k-lookup s)))
+          (ty-subr (e ps r cv sp) (not (null? sp)))
+          (else y #f)))
+      (else y #f))))
+;; `e` under ascriptions and conversions, which are the identity; but not those of a type with an
+;; invariant, whose seal takes only what satisfies it.
 (define k-strip-conv (->* (kx) kx)
   (lambda (e)
     (tagcase e
       (x-the (t x a b abk abkr) (k-strip-conv x))
       (x-app (f args a b abk abkr)
-        (if (and (k-sc-one? args) (k-names-conversion? f)) (k-strip-conv (car args)) e))
+        (if (and (k-sc-one? args) (k-names-conversion? f) (not (k-says-invariant? f)))
+            (k-strip-conv (car args))
+            e))
       (else y e))))
 ;; The place `e` names, if it names one (none or one).
 (define k-place-of (->* (kx) (listof k-pos acyclic))

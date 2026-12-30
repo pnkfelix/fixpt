@@ -39,7 +39,7 @@ were one; the user took that wait away on 2026-12-29.
 | In Rattle | What it is | In FX-26 today | For FX27 |
 | --- | --- | --- | --- |
 | `impl Model for Tree { ghost Value = …; ghost Tree = λ key left right. … }` | the abstraction function: a contract sees the `Value` *in place of* the fields | a procedure used in a contract, `pure` but for reading a seal, which the solver sees through (outside a `module`) | `define-logic` (§2) |
-| `ghost smaller: { P }` in a `struct` | a representation invariant, named: owed when a value is built or changed, known when a field is used | by hand (§3) | `#:invariant` (§3) |
+| `ghost smaller: { P }` in a `struct` | a representation invariant, named: owed when a value is built or changed, known when a field is used | by hand (§3) | `#:invariant` (§3, built) |
 | `ghost value: { Self → ℕ };` in a `trait` | an abstraction function each implementation supplies | none | a `logic` member of a module's type (§2) |
 | `ghost limit: { ℕ }` on a function | a parameter only contracts see, given by the caller's proof | none; `poly` is near it | a `ghost` parameter (§4) |
 | `x.old`, `x.new`, `x.now` | the state before and after | none | `old` (§5) |
@@ -136,6 +136,27 @@ with the obligation at each constructor and seal, and the fact at each
 `tagcase` arm and unseal. In Formica the type becomes a pair of the
 representation and a proof. The invariant must be a *proposition* (any two
 proofs of it equal), or equal representations could be unequal purses.
+
+**Built in FX-26, of a `define-generative`** (2026-12-30; `docs/fx26.md`,
+"Invariants"): `#:invariant (xs (fair? xs)) #:witness nil`. The seal
+`requires` it and the unseal `ensures` it, so `drop-in` above is proved with
+no `assume`. What the verifier adds is one rule: a parameter of such a type
+satisfies the invariant. It is sound as only the seal makes a value of the
+type (every other way was tried: the seal as a plain procedure, a `proves`
+coercion through it, the seal or `fair?` defined again), and as the
+invariant may read nothing that changes.
+
+*Why a witness.* A type that no value satisfies would prove anything: given
+one, `#f` is known. In code that runs this is harmless, as there is never
+one to be given. But ghost code may fail and be passed over (§4), and a
+proof takes what failed to give *some* value of its type; so there must be
+one. With no witness, `(ghost (down (the none (error "none"))))` and then
+`(assert #f)` verified, every word of it, and failed when run. So the type
+owes one value, as Dafny's subset types do *(from memory)*, and
+`specs/invariant-empty.fx` is not verified.
+
+Left: a datatype's, as above, with the fact at each `tagcase` arm; a type
+with parameters; and a module's, which waits for step 3.
 
 **Frozen data needs nothing more**: what held when it was built still holds.
 
@@ -259,8 +280,9 @@ hold that they agree on everything but ghost cells:
    and the code after it is proved for every one (tried 2026-12-30: `error`,
    `car` of `nil`, a division by zero, an index out of range, and a
    procedure whose body fails and whose `ensures` is false, which is then
-   not verified). So what is proved is of a kept program that goes on, as
-   the build does.
+   not verified). There is such a value, as a type with an invariant owes
+   one (§3). So what is proved is of a kept program that goes on, as the
+   build does.
 
 This rests on 4 staying so: a verifier made to take `(if p #u (error …))` as
 showing `p` would have to be kept from it in ghost code. That is why
@@ -387,7 +409,7 @@ report that they proved hard to use in practice.
 | | Step | Needs |
 | --- | --- | --- |
 | 1 | The prover sees through a seal (built, outside a `module`) | nothing |
-| 2 | `#:invariant`, on frozen data | 1 |
+| 2 | `#:invariant`, on frozen data (built, of a `define-generative`) | 1 |
 | 3 | `define-logic`, and `logic` members of a module's type | Formica K2a |
 | 4 | `old`, with frames from effects (built, for `ref`s named) | nothing |
 | 5 | `ghost`, its regions, snapshots, histories (built, a snapshot as a cell) | 4 |

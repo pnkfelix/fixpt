@@ -1827,22 +1827,15 @@ impl Checker {
     /// `define-generative` form `items`'s parts: its head, its
     /// representation, and its conversions' names, `#:seal mk #:unseal get`
     /// (`docs/research/generative-types.md` §7), which it must name: no
-    /// name is made from the type's.
-    pub(crate) fn generative_parts(&mut self, items: &[Syn], span: fixpt_read::Span) -> R<(Syn, Syn, Syn, Syn)> {
-        self.generative_parts_via(items, span).map(|(h, r, s, u, _, _)| (h, r, s, u))
-    }
-
-    /// The same, and whether it says `#:identity-via-rep` (`TODO.md` §324):
-    /// that its values compare, as a mapping's keys and by `eqv?`, as its
-    /// representation's do, wherever the type is seen; and the text it
-    /// shows, `#:show "…"` (§359), if any.
-    pub(crate) fn generative_parts_via(&mut self, items: &[Syn], span: fixpt_read::Span) -> R<(Syn, Syn, Syn, Syn, bool, Option<String>)> {
-        let usage = "`(define-generative name type #:seal name #:unseal name)`, or `(define-generative (name (param kind) …) type …)`, `#:identity-via-rep` or `#:show \"text\"` after";
+    /// name is made from the type's. After them, what else it says
+    /// ([`GenerativeParts`]).
+    pub(crate) fn generative_parts(&mut self, items: &[Syn], span: fixpt_read::Span) -> R<GenerativeParts> {
+        let usage = "`(define-generative name type #:seal name #:unseal name)`, or `(define-generative (name (param kind) …) type …)`, `#:invariant (x p) #:witness e`, `#:identity-via-rep` or `#:show \"text\"` after";
         let (head, rep, rest) = match items {
             [_, head, rep, rest @ ..] => (head, rep, rest),
             _ => return Err(FxError::at(span, usage)),
         };
-        let (mut seal, mut unseal, mut via, mut show) = (None, None, false, None);
+        let (mut seal, mut unseal, mut via, mut show, mut invariant) = (None, None, false, None, None);
         let mut rest = rest.iter();
         while let Some(k) = rest.next() {
             // After both conversions, as the kernel reads the form's shape
@@ -1867,6 +1860,21 @@ impl Checker {
                 }
                 continue;
             }
+            // What each of its values satisfies, and one that does.
+            if let V::Keyword(w) = k.view()
+                && self.interner.name(w) == "invariant"
+                && invariant.is_none()
+                && named
+            {
+                let said = rest.next().and_then(|s| s.list());
+                let word = rest.next().map(|s| s.view());
+                let witnessed = matches!(word, Some(V::Keyword(w)) if self.interner.name(w) == "witness");
+                match (said.as_deref(), rest.next()) {
+                    (Some([x, p]), Some(e)) if x.sym().is_some() && witnessed => invariant = Some((*x, *p, *e)),
+                    _ => return Err(FxError::at(k.span(), INVARIANT_USAGE)),
+                }
+                continue;
+            }
             let slot = match k.view() {
                 V::Keyword(w) if self.interner.name(w) == "seal" => &mut seal,
                 V::Keyword(w) if self.interner.name(w) == "unseal" => &mut unseal,
@@ -1878,7 +1886,7 @@ impl Checker {
             }
         }
         match (seal, unseal) {
-            (Some(s), Some(u)) => Ok((head.clone(), rep.clone(), s, u, via, show)),
+            (Some(s), Some(u)) => Ok(GenerativeParts { head: *head, rep: *rep, seal: s, unseal: u, via_rep: via, show, invariant }),
             (None, None) => {
                 let listed = head.list();
                 let name = match listed.as_deref() {
@@ -4941,7 +4949,10 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             }
             match (self.head(&parts), &parts[..]) {
                 (Some("define-generative"), [_, _, _, ..]) => {
-                    let (head, rep, seal, unseal, via_rep, show) = self.generative_parts_via(&parts, f.span())?;
+                    let GenerativeParts { head, rep, seal, unseal, via_rep, show, invariant } = self.generative_parts(&parts, f.span())?;
+                    if invariant.is_some() {
+                        return Err(FxError::at(f.span(), MODULE_INVARIANT));
+                    }
                     let (up, down) = (seal.sym().expect("a name"), unseal.sym().expect("a name"));
                     let made = self.abstract_head(f.span(), &head)?;
                     if let Some(s) = show {
@@ -5781,6 +5792,28 @@ mod takes_modules_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// A `define-generative`'s parts (`Checker::generative_parts`).
+pub(crate) struct GenerativeParts {
+    pub head: Syn,
+    pub rep: Syn,
+    pub seal: Syn,
+    pub unseal: Syn,
+    /// `#:identity-via-rep` (`TODO.md` §324): its values compare, as a
+    /// mapping's keys and by `eqv?`, as its representation's do, wherever
+    /// the type is seen.
+    pub via_rep: bool,
+    /// The text it shows, `#:show "…"` (§359).
+    pub show: Option<String>,
+    /// `#:invariant (x p) #:witness e` (§362): `x`, `p`, which holds of
+    /// what each of its values is made of, and `e`, of which it holds.
+    pub invariant: Option<(Syn, Syn, Syn)>,
+}
+
+const INVARIANT_USAGE: &str = "an invariant is `#:invariant (x p) #:witness e`: `p` what holds of `x`, what a value is made of, and `e` one it holds of";
+/// A specification calls globals only, so not a module's own (§362).
+const MODULE_INVARIANT: &str = "a module's type has no `#:invariant` yet: only a program's own `define-generative`";
+pub(crate) const FAMILY_INVARIANT: &str = "a type with parameters has no `#:invariant` yet";
 
 /// What a `define-generative` naming no conversions is refused with
 /// (`docs/research/generative-types.md` §7): how to name them as they were.

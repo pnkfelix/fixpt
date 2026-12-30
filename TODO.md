@@ -12389,6 +12389,11 @@ reference platform"). What Rattle has of each step, what FX27 could take,
 and an order: `docs/research/verified-specs.md`, with two questions for the
 user (§10 there), to be settled before steps (2) to (5) are built.
 
+Step (2) is built of a program's own `define-generative` (`DONE.md`,
+2026-12-30). Left of it: a generative datatype's invariant, owed by each
+constructor and known in each `tagcase` arm; one of a type with parameters;
+and a module's, which waits as step (1)'s does.
+
 Step (1) is built outside a `module` (`DONE.md`, 2026-12-29): `inc` is
 proved and a wrong one shown false, with its input. Left of it:
 
@@ -12578,8 +12583,8 @@ Only the note is written; its questions (§13) are the user's. In order:
    constructors, indices), K3 (the universe's compositions, univalence).
 4. Contracts (the note's §10), from K2a on: the two-list queue first.
    Models, invariants, ghost state and histories, and which need what:
-   `docs/research/verified-specs.md` (§362; `tempest`, `old` and `ghost` are
-   built, DONE.md).
+   `docs/research/verified-specs.md` (§362; `tempest`, `old`, `ghost` and
+   `#:invariant` are built, DONE.md).
 
 ## 374. Generative datatypes: what is left (the user's, 2026-12-29)
 

@@ -8,13 +8,16 @@ use fixpt_engine::Backend;
 use fixpt_fx26::session::Fx26Session;
 
 /// The programs a counterexample shows false.
-const FALSE: [&str; 17] = [
+const FALSE: [&str; 20] = [
     "eq-lists.fx",
     "ghost-fails.fx",
     "harness-insert-wrong.fx",
     "held-array.fx",
     "held-pair.fx",
     "held-ref.fx",
+    "invariant-empty.fx",
+    "invariant-redefined.fx",
+    "invariant-wrong.fx",
     "logic-bools-wrong.fx",
     "logic-harness-wrong.fx",
     "logic-nested-wrong.fx",
@@ -178,4 +181,16 @@ fn a_test_reads_no_builds_code() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(made);
     assert_eq!(tested.expect("checks").iter().filter(|t| t.counterexample.is_some()).count(), 1);
+}
+
+/// No input drawn is a value that a type's invariant does not hold of, of a
+/// type made of it too: `f` is run of counts alone.
+#[test]
+fn values_drawn_satisfy_their_invariants() {
+    let program = include_str!("invariants-drawn.fx");
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let tested = fixpt_fx26::spec_tests::test_program(&mut s, program, 100).unwrap_or_else(|e| panic!("{e}"));
+    let f = tested.iter().find(|t| t.name == "f").expect("tested");
+    assert_eq!((f.runs, f.counterexample.as_deref()), (100, None));
+    assert!(f.passed_over > 0 && f.passed_over < 100, "{f:?}");
 }

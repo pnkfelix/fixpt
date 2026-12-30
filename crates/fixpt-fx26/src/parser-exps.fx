@@ -15,12 +15,13 @@
 (define forms-module ((proj (load-module "fx26:parser-forms.fx") rs re rm rc rp)))
 (import forms-module process-form given-form processes module-file module-member module-with?
         input-items item-form? run-item run-count syntax-item
-        datum-form fresh-name written-relied relied-word? generative-conversions with-module
-        via-rep-wrapped placing-in-exp type-loads? exp-bindable!
+        datum-form fresh-name written-relied relied-word? with-module
+        placing-in-exp type-loads? exp-bindable!
         place-of-form placing-place opened-stack opened-binder?)
 ;; Datatypes, expanded (`parser-datatypes.fx`).
 (define datatypes-module ((proj (load-module "fx26:parser-datatypes.fx") rs re rm rc rp)))
-(import datatypes-module datatype? expand-datatype datatypes-form? group-items)
+(import datatypes-module datatype? expand-datatype datatypes-form? group-items module-conversions
+        via-rep-wrapped)
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type data syn))
 (define syn->datum (with parser-module syn->datum))
@@ -821,8 +822,7 @@
         (cond ((and (symbol=? head 'define-generative) (>= n 3))
                ;; `(define-generative (t (p k) …) T)`: a type constructor, its
                ;; head kept after its representation for the checker to read.
-               ;; Its names: the type's, then its conversions'
-               ;; (`generative-conversions`).
+               ;; Its names: the type's, then its conversions' (`module-conversions`).
                (let* ((head (nth parts 1))
                       (hs (tagcase head (lst (xs d a b xpn) xs) (else x (the syns-a nil))))
                       (params? (and (not (null? hs)) (not (null? (cdr hs)))))
@@ -832,8 +832,8 @@
                       (rep (via-rep-wrapped (drop parts 3) (nth parts 2)))
                       (ts (if params? (the syns-a (list rep head)) (one-syn rep))))
                  (product (1 0)
-                          (2 (the names (cons name (generative-conversions pfail-at (drop parts 3)
-                                                                           name f))))
+                          (2 (the names (cons name (module-conversions pfail-at (drop parts 3) name
+                                                                       f))))
                           (3 ts) (4 (the exp-list (list up down))))))
               ((and (symbol=? head 'define-type) (= n 3) (param-head? (nth parts 1)))
                (param-desc-item (syn-start f) (syn-end f) (nth parts 1) (nth parts 2)))

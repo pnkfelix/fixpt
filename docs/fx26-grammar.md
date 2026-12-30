@@ -68,6 +68,8 @@ top-form   ::= definition
              | "(" "define-type" name dlambda ")"                    ; a description function
              | "(" "define-generative" name type ")"
              | "(" "define-generative" "(" name gen-param+ ")" type ")"
+             | "(" "define-generative" name type "#:seal" name "#:unseal" name
+                   "#:invariant" "(" name expression ")" "#:witness" expression ")"
              | "(" "define-datatype" dt-head "#:structural"? variant+ ")"
              | "(" "define-datatype" gen-head "#:generative" conversion* variant+ ")"
              | "(" "define-datatypes" "#:structural"? "(" dt-head variant+ ")"+ ")"

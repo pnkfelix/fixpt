@@ -192,11 +192,20 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str, kept: Kept) -> Res
     let mut redefines = false;
     // Each body replaced, by where it is; each copy, after its form.
     let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    // Where the last `define-generative` is: so are its conversions, made of
+    // it, whose bodies are not in the text.
+    let mut made = None;
     c.syn_ref(|c| for f in &forms {
         let f = f.get();
         let V::List { items, .. } = f.view() else { continue };
         let Some(head) = items.first().and_then(|h| h.sym()) else { continue };
         let head = c.interner.name(head).to_string();
+        if head == "define-generative" {
+            let end = crate::chars::byte_at(text, f.span().end as usize);
+            made = Some(f.span());
+            edits.extend(seal_checked(c, text, &items).map(|checked| (end, end, checked)));
+            continue;
+        }
         let (Some(n), true) = (items.get(1).and_then(|n| n.sym()), matches!(head.as_str(), "define" | "define*")) else { continue };
         let name = c.interner.name(n).to_string();
         let k = match names.iter().position(|(m, _)| *m == name) {
@@ -229,6 +238,9 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str, kept: Kept) -> Res
             _ => continue,
         };
         names[k].1 = ps.clone();
+        if made == Some(f.span()) {
+            continue;
+        }
         let Some(spec) = c.global_type(n).and_then(|t| run_spec(c, t, kept)) else { continue };
         if ps.len() != spec.params.len() {
             continue;
@@ -284,6 +296,35 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str, kept: Kept) -> Res
     }
     Ok((out, names, redefines))
 }
+
+/// After a `define-generative` `items` with an invariant, its seal again,
+/// checking that it holds of what it is given; and what it says one holds
+/// of, given to it.
+fn seal_checked(c: &crate::Checker, text: &str, items: &[Syn]) -> Option<String> {
+    let after = |word: &str| {
+        let i = items.iter().position(|s| matches!(s.view(), V::Keyword(k) if c.interner.name(k) == word))?;
+        items.get(i + 1)
+    };
+    let (seal, witness) = (after("seal")?.sym()?, after("witness")?);
+    let t = c.global_type(seal)?;
+    let crate::ast::Ty::Subr { spec: Some(spec), .. } = c.arena.get(c.arena.resolve(t)) else { return None };
+    let (up, x) = (c.name(seal), c.name(spec.params.first().copied().flatten()?).to_string());
+    let mut called = Vec::new();
+    calls_in(&spec.requires, &mut called);
+    let bound: String = called.iter().map(|g| format!(" ({0} {0})", c.interner.name(*g))).collect();
+    let holds = source(c, &spec.requires, std::slice::from_ref(&x));
+    let (of, given) = (items.get(1)?.sym()?, crate::chars::slice(text, witness.span()));
+    let (ty, of, plain) = (c.show_ty(t), c.name(of), format!("{UNCHECKED}{up}"));
+    let checked = format!("(begin (if {holds} #u (error \"the {INVARIANT}{of} does not hold\")) ({plain} {x}))");
+    Some(format!("\n(define {plain} {ty} (let (({up} {up})) (lambda ({x}) ({up} {x}))))")
+        + &format!("\n(define {up} {ty} (let (({plain} {plain}){bound}) (lambda ({x}) {checked})))\n(tempest ({up} {given}))"))
+}
+
+/// The prefix of a seal that does not check its type's invariant.
+const UNCHECKED: &str = "%seals-";
+/// What a value sealed that its type's invariant does not hold of is said
+/// to break.
+const INVARIANT: &str = "invariant of ";
 
 /// Each form of `text`, read in `session`: where it is, and whether it
 /// defines (its head a `define…`). Once, one read as several, as a
@@ -484,9 +525,13 @@ fn shown(names: &[String], args: &[String]) -> String {
 
 /// Whether `spec`'s `requires` does not hold of input `args`.
 fn not_an_input(session: &mut Fx26Session, spec: Option<&Spec>, names: &[String], args: &[String]) -> Result<bool, String> {
-    let Some(s) = spec.filter(|s| !s.requires.trivial()) else { return Ok(false) };
     // Each parameter's value, and what each cell the `requires` reads holds.
     let mut bound: Vec<String> = names.iter().enumerate().map(|(i, n)| format!("({n} {})", operand(args, i))).collect();
+    // One sealed that its type's invariant does not hold of is no value.
+    if !bound.is_empty() && session.checker.has_invariants() && matches!(run(session, &given(args, &format!("(let* ({}) #t)", bound.join(" "))))?, Ran::Failed(e) if e.contains(INVARIANT)) {
+        return Ok(true);
+    }
+    let Some(s) = spec.filter(|s| !s.requires.trivial()) else { return Ok(false) };
     for (cell, _) in crate::specs::gets(&s.requires) {
         bound.push(format!("({} (get {}))", old_name(&session.checker, cell, names), cell_name(&session.checker, cell, names)));
     }

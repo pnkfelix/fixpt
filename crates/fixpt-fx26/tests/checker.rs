@@ -148,7 +148,7 @@ fn probe_helpers() {
 fn every_test_program() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs");
     let (mut report, mut unparsed, mut agreed) = (Vec::new(), Vec::new(), 0);
-    for sub in ["bidirectional", "bloblet", "control", "run", "pldi89", "regions", "datum", "recursive", "terminate", "tempest", "ghost", "generative", "datatypes", "lemmas", "sizes", "conventions", "redefine", "modules", "higher-kinds", "unions", "io", "processes", "arrows", "specs", "allof", "anyof", "tuples", "listof"] {
+    for sub in ["bidirectional", "bloblet", "control", "run", "pldi89", "regions", "datum", "recursive", "terminate", "tempest", "ghost", "invariants", "generative", "datatypes", "lemmas", "sizes", "conventions", "redefine", "modules", "higher-kinds", "unions", "io", "processes", "arrows", "specs", "allof", "anyof", "tuples", "listof"] {
         let mut names: Vec<_> = std::fs::read_dir(format!("{dir}/{sub}")).unwrap().map(|e| e.unwrap().path()).collect();
         names.sort();
         for path in names {
@@ -186,8 +186,9 @@ fn every_test_program() {
     // does not build, `regions/placing-in-*.fx`, or a `place-of` of no
     // constant, `regions/place-of-variable.fx`, are not parsed either;
     // the parsers' refusals are compared in `tests/parser.rs`. Twelve are
-    // datatypes written wrong, `datatype_parse_errors_agree`.)
-    assert!(unparsed.len() <= 28 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
+    // datatypes written wrong, `datatype_parse_errors_agree`, and
+    // seven invariants, `invariant_parse_errors_agree`.)
+    assert!(unparsed.len() <= 35 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
 }
 
 /// What is wrong with a message's shape, if anything (`docs/fx26.md`,

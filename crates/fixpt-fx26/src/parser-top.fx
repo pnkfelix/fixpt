@@ -8,9 +8,10 @@
 (define parser-exps-module ((proj (load-module "fx26:parser-exps.fx") rs re rm rc rp)))
 (define parser-module (with parser-exps-module parser-module))
 (define forms-module (with parser-exps-module forms-module))
-(import forms-module generative-conversions via-rep-wrapped tops-bindable!)
+(import forms-module tops-bindable!)
 (define datatypes-module (with parser-exps-module datatypes-module))
-(import datatypes-module datatype? expand-datatype group-members)
+(import datatypes-module datatype? expand-datatype group-members generative-conversions
+        gen-invariant via-rep-wrapped gen-binders gen-names conversion-types witness-form)
 (define parser-ids-module (with parser-module parser-ids-module))
 (import parser-ids-module walk-of number-form walk-state walk-count walk-given walk-wrong
         walk-done! (type seen))
@@ -21,7 +22,7 @@
 (define reader-types (with parser-module reader-types))
 (import reader-types lst atom (type syn))
 (import parser-module parse-tag syn-start syn-end pfail syn-symbol? syn-symbol syn-items len nth
-        keep mk-list form-head form-of? mk-pure-subr mk-poly import? expand-import e-var e-lambda
+        keep mk-list form-head form-of? import? expand-import e-var e-lambda
         t-define t-define-rec t-define-type t-define-effect drop includes-given include-given-at
         mk-symbol syn-name loaded-error e-module pfail-at (type include-given) t-define-convention
         t-define-syscall t-define-generative t-define-datatypes t-exp p-ok p-err shared-taken
@@ -158,28 +159,11 @@
 
 ;; `(define-generative head rep …)`: the form, and its two conversions, each the identity, named as
 ;; the form names them (`generative-conversions`): `(define seal (poly (param …) (subr pure (rep)
-;; (name p …))) (lambda (x) x))`, and `unseal` the other way.
+;; (name p …))) (lambda (x) x))`, and `unseal` the other way. With `#:invariant (x p) #:witness e`,
+;; the seal `(requires p)` of its parameter `x`, the unseal `(ensures x p)`, and `(tempest (seal
+;; e))` after them (`Checker::expand_generative`).
 (define generative? (->* (syn) bool)
   (lambda (s) (form-of? s 'define-generative)))
-;; A parameter as a binder, its variance left out.
-(define gen-binder (->* (syn int int) syn)
-  (lambda (param a b)
-    (let ((p (syn-items param "a parameter")))
-      (if (>= (len p) 2)
-          (mk-list (list (car p) (nth p 1)) a b)
-          (pfail "a parameter is `(name kind)`, `(name kind +)` or `(name kind -)`" param)))))
-;; The parameters as binders, and their names.
-(define gen-binders (->* (syns-a int int) syns-a)
-  (lambda (ps a b)
-    (if (null? ps)
-        nil
-        (let ((binder (gen-binder (car ps) a b)))
-          (cons binder (gen-binders (cdr ps) a b))))))
-(define gen-names (->* (syns-a) syns-a)
-  (lambda (bs)
-    (if (null? bs)
-        nil
-        (cons (car (syn-items (car bs) "a parameter")) (gen-names (cdr bs))))))
 ;; A conversion, named `n`, of type `ty`: the identity.
 (define gen-conversion (->* (symbol syn exp int int) top)
   (lambda (n ty identity a b)
@@ -198,17 +182,19 @@
                  (name (if family? (car hs) head))
                  (n (if (syn-symbol? name) (syn-symbol name) (pfail usage s)))
                  (convs (generative-conversions pfail-at (drop items 3) n s))
-                 (binders (if family? (gen-binders (cdr hs) a b) (the syns-a nil)))
+                 (binders (if family? (gen-binders pfail-at (cdr hs) a b) (the syns-a nil)))
                  (used (if family? (mk-list (cons name (gen-names binders)) a b) name))
-                 (conv (lambda ((from syn) (to syn))
-                         (let ((t (mk-pure-subr (the syns-a (cons from nil)) to a b)))
-                           (if family? (mk-poly binders t a b) t))))
+                 (inv (gen-invariant (drop items 3)))
+                 (types (conversion-types pfail-at family? binders inv rep used s a b))
                  (x (product (1 'x) (2 (the syns-a nil))))
                  (identity (e-lambda (the param-list (cons x nil)) (e-var 'x a b 0 0) a b 0 0))
-                 (up (gen-conversion (car convs) (conv rep used) identity a b))
-                 (down (gen-conversion (car (cdr convs)) (conv used rep) identity a b)))
-            (list (t-define-generative head (via-rep-wrapped (drop items 3) rep) convs a b)
-                  up down))))))
+                 (up (gen-conversion (car convs) (car types) identity a b))
+                 (down (gen-conversion (car (cdr convs)) (car (cdr types)) identity a b))
+                 (shown (if (null? inv)
+                            (the top-list nil)
+                            (list (parse-top (witness-form (car convs) inv a b))))))
+            (cons (t-define-generative head (via-rep-wrapped (drop items 3) rep) convs a b)
+                  (cons up (cons down shown))))))))
 
 ;; Each of `xs`, parsed as a top-level form.
 (define parse-each-top (->* (syns-a) top-list)

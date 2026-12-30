@@ -11,8 +11,9 @@
 (define parser-module ((proj (load-module "fx26:parser.fx") rs re rm rc rp)))
 (define reader-types (with parser-module reader-types))
 (import reader-types atom lst dotted vec (type syn))
-(import parser-module syn-symbol? syn-symbol syn-name syn-start syn-end len drop form-of? mk-symbol
-        mk-list mk-form mk-pure-subr mk-poly dt-labelled mk-int one-syn identity-at hidden-marks
+(import parser-module syn-symbol? syn-symbol syn-string? syn-name syn-start syn-end len drop
+        form-of? mk-symbol mk-list mk-form mk-pure-subr mk-poly dt-labelled mk-int one-syn
+        identity-at hidden-marks
         (type syns-a names exp-list mod-item mod-items) (effect parses))
 
 ;; How a form here fails: the caller's `pfail-at`, as `parser-forms.fx`'s.
@@ -378,3 +379,144 @@
   (lambda (f hid? rest)
     (let ((its (members-items f (group-members f))))
       (append its (if hid? (members-marks f its rest) rest)))))
+
+;;; ------------------------------------------------------------ `define-generative`
+;; A `define-generative`'s conversions' names, from its parts after its type, `rest`, `#:seal mk
+;; #:unseal get` (`docs/research/generative-types.md` §7), which it must name. What is wrong said
+;; through `fail`, at `s`, the form, or at the part; as the Rust checker's `generative_parts`, its
+;; messages too.
+(define generative-conversions (->* (fails syns-a symbol syn) names)
+  (lambda (fail rest n s)
+    (let ((given (gen-named fail rest '§none '§none #f #f #f s)) (t (§symbol->string n)))
+      (if (null? given)
+          (begin (fail-at fail (string-append "a generative type names its conversions, "
+                                                  "`#:seal` and `#:unseal`: as they were, "
+                                                  "`(define-generative " t " … #:seal up-" t
+                                                  " #:unseal down-" t ")`")
+                              s)
+                 given)
+          given))))
+(define gen-usage
+  (string-append "`(define-generative name type #:seal name #:unseal name)`, or "
+                 "`(define-generative (name (param kind) …) type …)`, "
+                 "`#:invariant (x p) #:witness e`, `#:identity-via-rep` or "
+                 "`#:show \"text\"` after"))
+(define invariant-usage
+  (string-append "an invariant is `#:invariant (x p) #:witness e`: `p` what holds of `x`, "
+                 "what a value is made of, and `e` one it holds of"))
+(define gen-both? (->* (symbol symbol) bool)
+  (lambda (seal unseal) (not (or (symbol=? seal '§none) (symbol=? unseal '§none)))))
+;; The names `rest`'s pairs give, `seal` and `unseal` so far (`§none` if not): both, or none;
+;; after them, each once if at all, `#:identity-via-rep` (`via`), `#:show "text"` (`shown`), and
+;; `#:invariant (x p) #:witness e` (`inv`).
+(define gen-named (->* (fails syns-a symbol symbol bool bool bool syn) names)
+  (lambda (fail rest seal unseal via shown inv s)
+    (cond ((null? rest)
+           (cond ((and (symbol=? seal '§none) (symbol=? unseal '§none)) (the names nil))
+                 ((or (symbol=? seal '§none) (symbol=? unseal '§none))
+                  (fail-at fail (string-append "a generative type's conversions are named "
+                                                   "both, `#:seal` and `#:unseal`: one alone, "
+                                                   "not yet")
+                               s))
+                 (else (the names (list seal unseal)))))
+          ((and (word-is? (car rest) 'identity-via-rep) (not via) (gen-both? seal unseal))
+           (gen-named fail (cdr rest) seal unseal #t shown inv s))
+          ((and (word-is? (car rest) 'show) (not shown) (not (null? (cdr rest)))
+                (syn-string? (car (cdr rest))) (gen-both? seal unseal))
+           (gen-named fail (cdr (cdr rest)) seal unseal via #t inv s))
+          ((and (word-is? (car rest) 'invariant) (not inv) (gen-both? seal unseal))
+           (if (null? (gen-invariant rest))
+               (fail-at fail invariant-usage (car rest))
+               (gen-named fail (drop rest 4) seal unseal via shown #t s)))
+          ((or (null? (cdr rest)) (not (syn-symbol? (car (cdr rest)))))
+           (fail-at fail gen-usage (car rest)))
+          ((and (word-is? (car rest) 'seal) (symbol=? seal '§none))
+           (gen-named fail (cdr (cdr rest)) (syn-symbol (car (cdr rest))) unseal via shown inv s))
+          ((and (word-is? (car rest) 'unseal) (symbol=? unseal '§none))
+           (gen-named fail (cdr (cdr rest)) seal (syn-symbol (car (cdr rest))) via shown inv s))
+          (else (fail-at fail gen-usage (car rest))))))
+;; A generative type's representation `rep`, `(§identity-via-rep rep)` if its parts after
+;; it, `rest`, say `#:identity-via-rep` (`TODO.md` §324), that in `(§show "text" …)` if
+;; they say `#:show "text"` (§359): so the checker, which reads the representation, finds
+;; them said (`k-via-rep?`, `k-show-wrapped`), as the Rust parser's `generative_parts_via`.
+(define via-rep-wrapped (->* (syns-a syn) syn)
+  (lambda (rest rep)
+    (let* ((a (syn-start rep)) (b (syn-end rep)) (t (gen-show-text rest))
+           (r (if (gen-via-rep? rest)
+                  (mk-list (list (mk-symbol "§identity-via-rep" a b) rep) a b)
+                  rep)))
+      (if (null? t) r (mk-list (list (mk-symbol "§show" a b) (car t) r) a b)))))
+(define gen-show-text (->* (syns-a) syns-a)
+  (lambda (rest)
+    (cond ((or (null? rest) (null? (cdr rest))) nil)
+          ((word-is? (car rest) 'show) (the syns-a (list (car (cdr rest)))))
+          (else (gen-show-text (cdr rest))))))
+(define gen-via-rep? (->* (syns-a) bool)
+  (lambda (rest)
+    (and (not (null? rest))
+         (or (word-is? (car rest) 'identity-via-rep) (gen-via-rep? (cdr rest))))))
+;; What a `define-generative`'s parts after its type say each value satisfies, `#:invariant (x p)
+;; #:witness e` (`TODO.md` §362): `x`, `p` and `e`; none if they do not, or not so.
+(define gen-invariant (->* (syns-a) syns-a)
+  (lambda (rest)
+    (cond ((null? rest) nil)
+          ((not (word-is? (car rest) 'invariant)) (gen-invariant (cdr rest)))
+          ((< (len rest) 4) nil)
+          (else
+           (let ((said (listed (car (cdr rest)))) (more (cdr (cdr rest))))
+             (if (and (= (len said) 2) (syn-symbol? (car said)) (word-is? (car more) 'witness))
+                 (the syns-a (list (car said) (car (cdr said)) (car (cdr more))))
+                 nil))))))
+;; A module's `define-generative`'s conversions' names, as `generative-conversions`; which has no
+;; invariant yet, as a specification calls globals only.
+(define module-conversions (->* (fails syns-a symbol syn) names)
+  (lambda (fail rest n s)
+    (let ((ns (generative-conversions fail rest n s)))
+      (if (null? (gen-invariant rest))
+          ns
+          (fail-at fail (string-append "a module's type has no `#:invariant` yet: only a "
+                                       "program's own `define-generative`")
+                   s)))))
+;; A parameter as a binder, its variance left out.
+(define gen-binder (->* (fails syn int int) syn)
+  (lambda (fail param a b)
+    (let ((p (listed param)))
+      (if (>= (len p) 2)
+          (mk-list (list (car p) (car (cdr p))) a b)
+          (fail-at fail "a parameter is `(name kind)`, `(name kind +)` or `(name kind -)`"
+                   param)))))
+;; The parameters as binders, and their names.
+(define gen-binders (->* (fails syns-a int int) syns-a)
+  (lambda (fail ps a b)
+    (if (null? ps)
+        nil
+        (let ((binder (gen-binder fail (car ps) a b)))
+          (cons binder (gen-binders fail (cdr ps) a b))))))
+(define gen-names (->* (syns-a) syns-a)
+  (lambda (bs)
+    (if (null? bs)
+        nil
+        (cons (car (listed (car bs))) (gen-names (cdr bs))))))
+;; The types of its seal and its unseal, between `rep` and `used`, under `binders`, if it has
+;; parameters; what `inv`, its `gen-invariant`, says, required by the one and ensured by the other.
+(define conversion-types (->* (fails bool syns-a syns-a syn syn syn int int) syns-a)
+  (lambda (fail family? binders inv rep used s a b)
+    (let ((plain (lambda ((from syn) (to syn))
+                   (let ((t (mk-pure-subr (one from) to a b)))
+                     (if family? (mk-poly binders t a b) t))))
+          (says (lambda ((word string) (of syns-a) (from syn) (to syn))
+                  (mk-form "subr" (list (mk-symbol "pure" a b) (mk-list (one from) a b) to
+                                        (mk-form word of a b))
+                           a b))))
+      (cond ((null? inv) (the syns-a (list (plain rep used) (plain used rep))))
+            (family? (fail-at fail "a type with parameters has no `#:invariant` yet" s))
+            (else
+             (let* ((x (car inv)) (p (car (cdr inv)))
+                    (param (mk-list (list x (mk-symbol ":" a b) rep) a b)))
+               (the syns-a (list (says "requires" (one p) param used)
+                                 (says "ensures" (list x p) used rep)))))))))
+;; That the seal, named `up`, takes the value `inv` says it does, for a proof and a test.
+(define witness-form (->* (symbol syns-a int int) syn)
+  (lambda (up inv a b)
+    (let ((made (list (mk-symbol (§symbol->string up) a b) (car (cdr (cdr inv))))))
+      (mk-form "tempest" (one (mk-list made a b)) a b))))

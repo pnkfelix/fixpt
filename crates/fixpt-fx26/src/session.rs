@@ -1823,7 +1823,7 @@ impl Fx26Session {
                 let generative = c.head_of(form).is_some_and(|h| c.interner.name(h) == "define-generative");
                 generative.then(|| c.syn(|c| {
                     let items = form.get().list().unwrap_or_default();
-                    c.generative_parts(&items, form.span()).map(|(_, _, s, u)| (s.sym(), u.sym()))
+                    c.generative_parts(&items, form.span()).map(|p| (p.seal.sym(), p.unseal.sym()))
                 }))
             });
             if let Some(Ok((Some(s), Some(u)))) = parts {

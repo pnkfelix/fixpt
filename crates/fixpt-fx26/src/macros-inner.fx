@@ -33,6 +33,7 @@
 (import templates-module mac-word? mref-word? kernel-entries lib-type words-of inner (type entry))
 (define own-module (with terms-module own-module))
 (import own-module macro-binders)
+(import align-module invariant-said?)
 
 ;; Each `define-syntax` found, by its form's place: why its macro is not elaborated ("" if it is),
 ;; and its clauses, each kept as a clause of a macro is (`pending`), with its signature and
@@ -914,7 +915,11 @@
 ;; Parts `ps` of a form of signature `t`: each its signature says is a tag or label a keyword, or a
 ;; pattern variable, as Herman's aligner has it (`elaborate.rs`'s `labels_written`).
 (define labels-written! (->* (sty syns-a) unit)
-  (lambda (t ps) (labels-each! ps (label-flags t))))
+  (lambda (t ps)
+    (let ((ls (label-flags t)))
+      (if (invariant-said? ps ls 0)
+          (begin (no! "refused: a template's `define-generative` has no `#:invariant` yet") #u)
+          (labels-each! ps ls)))))
 (define labels-each! (->* (syns-a (listof bool acyclic)) unit)
   (lambda (ps ls)
     (cond ((or (null? ps) (null? ls) (not (el-ok?))) #u)

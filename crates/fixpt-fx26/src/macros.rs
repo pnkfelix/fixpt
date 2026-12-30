@@ -6133,6 +6133,10 @@ impl Aligner<'_> {
             Some((_, "define-generative")) if defn && self.mode == Mode::Template && items.len() == 3 && tail.is_none() => {
                 return Err(FxError::at(s.at(), "a template's `define-generative` names its conversions, `#:seal` and `#:unseal`"));
             }
+            // Its invariant, data to the kernel, would name the use's.
+            Some((_, "define-generative")) if defn && self.mode == Mode::Template && items.iter().any(|i| matches!(i.view(), V::Keyword(k) if self.name(k) == "invariant")) => {
+                return Err(FxError::at(s.at(), "a template's `define-generative` has no `#:invariant` yet"));
+            }
             // `(define-syntax name [σ] transformer)` an expansion makes: its
             // name a binder it exports, its signature a datum, its
             // transformer a template's macro (`STy::Rules`), a `syntax-rules`

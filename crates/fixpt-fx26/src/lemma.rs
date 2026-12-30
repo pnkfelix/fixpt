@@ -68,15 +68,22 @@ impl Checker {
     }
 
     /// `e` under ascriptions and generative types' conversions, which are
-    /// the identity.
+    /// the identity; but not those of a type with an invariant, whose seal
+    /// takes only what satisfies it (`TODO.md` §362).
     fn strip_conversions(&self, mut e: ExpId) -> ExpId {
         loop {
             match self.arena.exp_at(e) {
                 Exp::The { exp, .. } => e = *exp,
-                Exp::App { fun, args } if args.len() == 1 && self.names_conversion(*fun) => e = args[0],
+                Exp::App { fun, args } if args.len() == 1 && self.names_conversion(*fun) && !self.says_invariant(*fun) => e = args[0],
                 _ => return e,
             }
         }
+    }
+
+    /// Whether conversion `f` is of a type with an invariant.
+    fn says_invariant(&self, f: ExpId) -> bool {
+        let t = self.operator(f).and_then(|n| self.lookup(n));
+        t.is_some_and(|t| matches!(self.arena.get(self.arena.resolve(t)), Ty::Subr { spec: Some(_), .. }))
     }
 
     /// Whether global `n` is, now, a generative type's conversion.
@@ -87,10 +94,37 @@ impl Checker {
     /// The conversion that makes the `which`th generative type's values, of
     /// no parameters, and what it makes them of.
     pub(crate) fn seal_of(&self, which: u32) -> Option<(Sym, TyId)> {
-        self.conversions.iter().rev().filter(|(n, _)| self.is_conversion(*n)).find_map(|(n, t)| {
+        // Or defined again at its type, to check what it is given
+        // (`spec_tests::seal_checked`).
+        let now = |n: Sym, t: TyId| self.is_conversion(n) || self.global_type(n).is_some_and(|g| self.show_ty(g) == self.show_ty(t));
+        self.conversions.iter().rev().filter(|(n, t)| now(*n, *t)).find_map(|(n, t)| {
             let (_, ps, r) = self.arena.get(self.arena.resolve(*t)).as_subr()?;
             let made = matches!(self.arena.get(self.arena.resolve(r)), Ty::Named { which: w, .. } if *w == which);
-            (made && ps.len() == 1).then(|| (*n, ps[0]))
+            // Not an unseal that gives one, of a type made of this one.
+            let named = |t: TyId| match self.arena.get(self.arena.resolve(t)) {
+                Ty::Named { which, .. } => Some(*which),
+                _ => None,
+            };
+            let sealed = ps.len() == 1 && named(ps[0]).and_then(|w| named(self.generatives[w as usize].rep)) != Some(which);
+            (made && sealed).then(|| (*n, ps[0]))
+        })
+    }
+
+    /// Whether any generative type has an invariant.
+    pub(crate) fn has_invariants(&self) -> bool {
+        self.conversions.iter().any(|(_, t)| matches!(self.arena.get(self.arena.resolve(*t)), Ty::Subr { spec: Some(spec), .. } if !spec.requires.trivial()))
+    }
+
+    /// The invariant of the `which`th generative type (`#:invariant`,
+    /// `TODO.md` §362), as its seal's `requires`, of its one parameter. Of
+    /// the conversions that give one of the type, only its seal requires
+    /// anything: an unseal, of a type made of it, only ensures.
+    pub(crate) fn invariant_of(&self, which: u32) -> Option<std::rc::Rc<crate::ast::Spec>> {
+        self.conversions.iter().find_map(|(_, t)| match self.arena.get(self.arena.resolve(*t)) {
+            Ty::Subr { result, spec: Some(spec), .. } if !spec.requires.trivial() => {
+                matches!(self.arena.get(self.arena.resolve(*result)), Ty::Named { which: w, .. } if *w == which).then(|| spec.clone())
+            }
+            _ => None,
         })
     }
 

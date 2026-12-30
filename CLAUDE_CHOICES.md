@@ -2820,3 +2820,17 @@ Decided without asking:
 351. **A snapshot is a ghost cell, for now** (2026-12-30). A `(ghost T)`
     value would cost a build nothing, but is a type of its own in both
     checkers; it waits for a need.
+
+352. **A type with an invariant names a witness** (2026-12-30), and it is not
+    optional. Without one, a type with no values made a false `assert` after
+    failing ghost code verify. Forbidding ghost code to fail would do too,
+    and would refuse `car` (349).
+
+353. **An invariant is the conversions' `requires` and `ensures`**
+    (2026-12-30), not a new thing in types: the call rule, the messages, and
+    the comparing of procedure types are those of specifications. It is said
+    `(x p)`, as `(ensures r p)` is.
+
+354. **First of `define-generative`, not `define-datatype`** (2026-12-30),
+    where the design note had it. A datatype's needs a rule at each `tagcase`
+    arm; this needs none, and a sum may be a `define-generative`'s type.

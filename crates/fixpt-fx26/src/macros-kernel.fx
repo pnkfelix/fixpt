@@ -113,7 +113,8 @@
     ;; A generative type, its conversions named, `#:seal mk #:unseal get`,
     ;; values each (`docs/research/generative-types.md` §7); and after them
     ;; `#:identity-via-rep` (`TODO.md` §324) and `#:show "text"` (§359), or
-    ;; not, data the checkers read.
+    ;; not, data the checkers read; so `#:invariant (x p) #:witness e` (§362)
+    ;; too, which a template may not say, as nothing here would scope it.
     (definition define-generative
       (union (export (dvar (import desc (rho (A dvar))) label bvar label bvar . data)
                      (rho (A dvar) (ADDD var) (ADDDDD var)))

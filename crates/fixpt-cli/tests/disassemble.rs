@@ -61,7 +61,8 @@ fn a_machine_that_compiles_nothing_says_so() {
 }
 
 /// A build keeps nothing of a `(tempest …)` or a `(ghost …)`: the instructions are those of
-/// the `#u` it stands for, addresses aside.
+/// the `#u` it stands for, addresses aside; nor of a `define-generative`'s
+/// `#:invariant`.
 #[test]
 fn a_tempest_is_not_in_a_build() {
     let dir = std::env::temp_dir().join(format!("fixpt-disassemble-tempest-{}", std::process::id()));
@@ -76,9 +77,19 @@ fn a_tempest_is_not_in_a_build() {
         let bytes = |w: &&str| w.len() == 2 && w.chars().all(|c| c.is_ascii_hexdigit());
         text(&out.stdout).lines().filter_map(|l| l.trim().split_once(": ")).filter_map(|(at, l)| at.parse::<u32>().ok().and_then(|_| l.split_whitespace().find(|w| !bytes(w)).map(String::from))).collect()
     };
-    for with in [tempest.to_string(), tempest.replace("tempest", "ghost")] {
-        let word = if with == tempest { "tempest" } else { "ghost" };
-        let without = with.replace(&format!("({word} (set hist (+ (get hist) n)) (assert (= (get hist) (get real))))"), "#u");
+    let left_out = |with: String, form: &str, by: &str| {
+        let without = with.replace(form, by);
+        (with, without)
+    };
+    let form = |word: &str| format!("({word} (set hist (+ (get hist) n)) (assert (= (get hist) (get real))))");
+    // Nor of a type's invariant (`TODO.md` §362).
+    let counted = "(define-generative t int #:seal up #:unseal down #:invariant (x (<= 0 x)) #:witness 0)
+        (define bump! (subr (read (globals up down)) ((a : t)) t) (lambda (a) (up (+ (down a) 1))))";
+    for (with, without) in [
+        left_out(tempest.to_string(), &form("tempest"), "#u"),
+        left_out(tempest.replace("tempest", "ghost"), &form("ghost"), "#u"),
+        left_out(counted.to_string(), " #:invariant (x (<= 0 x)) #:witness 0", ""),
+    ] {
         assert_ne!(with, without);
         let (with, without) = (instructions("with.fx", &with), instructions("without.fx", &without));
         assert!(with.len() > 10, "{with:?}");

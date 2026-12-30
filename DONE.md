@@ -5360,3 +5360,24 @@ Tests: `ghost/*.fx`, `specs/ghost-*.fx`, `specifications_of_state_left_out`,
 `a_test_reads_no_builds_code`, `a_tempest_is_not_in_a_build`.
 CLAUDE_CHOICES.md 348 to 351. Left in the note's order: `#:invariant` (step
 2), and what waits for Formica.
+
+## 2026-12-30: `#:invariant`, what a type's values satisfy (§362, step 2)
+
+The user's "Go ahead". `(define-generative purse ints #:seal up #:unseal
+down #:invariant (xs (fair? xs)) #:witness nil)`: owed at each `up`, known
+at each `down`, checked by `fixpt test`, and nothing of it in a build
+(`docs/fx26.md`, "Invariants"; why it is sound, and why a witness,
+`verified-specs.md`, §3).
+
+- Both parsers write it into the conversions' types (`expand_generative`;
+  `conversion-types`, `parser-datatypes.fx`, where a `define-generative`'s
+  parts are now read). The verifier's one rule is `invariant_of`.
+- Refused, not yet: with parameters, in a module, in a template (by both of
+  the macros' checkers).
+- Found on the way, by reading: `seal_of` could take the unseal of a type
+  made of this one for this one's seal, and `fixpt test` then draw no value.
+
+Tests: `invariants/*.fx`, `specs/invariant-*.fx`,
+`values_drawn_satisfy_their_invariants`, `invariant_parse_errors_agree`,
+`a_tempest_is_not_in_a_build`.
+CLAUDE_CHOICES.md 352 to 354.

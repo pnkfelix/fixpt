@@ -200,74 +200,9 @@
   (lambda (s)
     (and (syn-symbol? s)
          (let ((n (syn-name s))) (and (> (string-length n) 0) (char=? (string-ref n 0) #\@))))))
-;; A `define-generative`'s conversions' names, from its parts after its type, `rest`, `#:seal mk
-;; #:unseal get` (`docs/research/generative-types.md` §7), which it must name. What is wrong said
-;; through `fail`, at `s`, the form, or at the part; as the Rust checker's `generative_parts`, its
-;; messages too.
-(define generative-conversions (->* (fails syns-a symbol syn) names)
-  (lambda (fail rest n s)
-    (let ((given (gen-named fail rest '§none '§none #f #f s)) (t (§symbol->string n)))
-      (if (null? given)
-          (begin (fail-at-syn fail (string-append "a generative type names its conversions, "
-                                                  "`#:seal` and `#:unseal`: as they were, "
-                                                  "`(define-generative " t " … #:seal up-" t
-                                                  " #:unseal down-" t ")`")
-                              s)
-                 given)
-          given))))
-(define gen-usage
-  (string-append "`(define-generative name type #:seal name #:unseal name)`, or "
-                 "`(define-generative (name (param kind) …) type …)`, "
-                 "`#:identity-via-rep` or `#:show \"text\"` after"))
-(define gen-both? (->* (symbol symbol) bool)
-  (lambda (seal unseal) (not (or (symbol=? seal '§none) (symbol=? unseal '§none)))))
 (define keyword-named? (->* (syn symbol) bool)
   (lambda (s k)
     (tagcase s (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) k))) (else y #f))))
-;; The names `rest`'s pairs give, `seal` and `unseal` so far (`§none` if not): both, or none;
-;; after them `#:identity-via-rep` once, if at all (`via`), and `#:show "text"` (`shown`).
-(define gen-named (->* (fails syns-a symbol symbol bool bool syn) names)
-  (lambda (fail rest seal unseal via shown s)
-    (cond ((null? rest)
-           (cond ((and (symbol=? seal '§none) (symbol=? unseal '§none)) (the names nil))
-                 ((or (symbol=? seal '§none) (symbol=? unseal '§none))
-                  (fail-at-syn fail (string-append "a generative type's conversions are named "
-                                                   "both, `#:seal` and `#:unseal`: one alone, "
-                                                   "not yet")
-                               s))
-                 (else (the names (list seal unseal)))))
-          ((and (keyword-named? (car rest) 'identity-via-rep) (not via) (gen-both? seal unseal))
-           (gen-named fail (cdr rest) seal unseal #t shown s))
-          ((and (keyword-named? (car rest) 'show) (not shown) (not (null? (cdr rest)))
-                (syn-string? (car (cdr rest))) (gen-both? seal unseal))
-           (gen-named fail (cdr (cdr rest)) seal unseal via #t s))
-          ((or (null? (cdr rest)) (not (syn-symbol? (car (cdr rest)))))
-           (fail-at-syn fail gen-usage (car rest)))
-          ((and (keyword-named? (car rest) 'seal) (symbol=? seal '§none))
-           (gen-named fail (cdr (cdr rest)) (syn-symbol (car (cdr rest))) unseal via shown s))
-          ((and (keyword-named? (car rest) 'unseal) (symbol=? unseal '§none))
-           (gen-named fail (cdr (cdr rest)) seal (syn-symbol (car (cdr rest))) via shown s))
-          (else (fail-at-syn fail gen-usage (car rest))))))
-;; A generative type's representation `rep`, `(§identity-via-rep rep)` if its parts after
-;; it, `rest`, say `#:identity-via-rep` (`TODO.md` §324), that in `(§show "text" …)` if
-;; they say `#:show "text"` (§359): so the checker, which reads the representation, finds
-;; them said (`k-via-rep?`, `k-show-wrapped`), as the Rust parser's `generative_parts_via`.
-(define via-rep-wrapped (->* (syns-a syn) syn)
-  (lambda (rest rep)
-    (let* ((a (syn-start rep)) (b (syn-end rep)) (t (gen-show-text rest))
-           (r (if (gen-via-rep? rest)
-                  (mk-list (list (mk-symbol "§identity-via-rep" a b) rep) a b)
-                  rep)))
-      (if (null? t) r (mk-list (list (mk-symbol "§show" a b) (car t) r) a b)))))
-(define gen-show-text (->* (syns-a) syns-a)
-  (lambda (rest)
-    (cond ((or (null? rest) (null? (cdr rest))) nil)
-          ((keyword-named? (car rest) 'show) (the syns-a (list (car (cdr rest)))))
-          (else (gen-show-text (cdr rest))))))
-(define gen-via-rep? (->* (syns-a) bool)
-  (lambda (rest)
-    (and (not (null? rest))
-         (or (keyword-named? (car rest) 'identity-via-rep) (gen-via-rep? (cdr rest))))))
 ;; `items` as long as `n`, or at least `n`; else `shape` said, through `fail`.
 (define arity (->* (fails syns-a int string int int) unit)
   (lambda (fail items n shape a b) (if (= (len items) n) #u (fail shape a b))))
