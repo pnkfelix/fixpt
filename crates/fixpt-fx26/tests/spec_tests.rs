@@ -8,13 +8,15 @@ use fixpt_engine::Backend;
 use fixpt_fx26::session::Fx26Session;
 
 /// The programs a counterexample shows false.
-const FALSE: [&str; 20] = [
+const FALSE: [&str; 22] = [
     "eq-lists.fx",
     "ghost-fails.fx",
     "harness-insert-wrong.fx",
     "held-array.fx",
     "held-pair.fx",
     "held-ref.fx",
+    "ghost-empty.fx",
+    "ghost-void.fx",
     "invariant-empty.fx",
     "invariant-redefined.fx",
     "invariant-wrong.fx",
@@ -193,4 +195,13 @@ fn values_drawn_satisfy_their_invariants() {
     let f = tested.iter().find(|t| t.name == "f").expect("tested");
     assert_eq!((f.runs, f.counterexample.as_deref()), (100, None));
     assert!(f.passed_over > 0 && f.passed_over < 100, "{f:?}");
+}
+
+/// A program with a generative datatype (`TODO.md` §374) is tested as any.
+#[test]
+fn a_program_with_a_generative_datatype_is_tested() {
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let tested = fixpt_fx26::spec_tests::test_program(&mut s, include_str!("generative-datatype-tested.fx"), 100).unwrap_or_else(|e| panic!("{e}"));
+    let twice = tested.iter().find(|t| t.name == "twice").expect("tested");
+    assert!(twice.counterexample.is_some());
 }

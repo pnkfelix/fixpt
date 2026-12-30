@@ -192,9 +192,10 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str, kept: Kept) -> Res
     let mut redefines = false;
     // Each body replaced, by where it is; each copy, after its form.
     let mut edits: Vec<(usize, usize, String)> = Vec::new();
-    // Where the last `define-generative` is: so are its conversions, made of
-    // it, whose bodies are not in the text.
-    let mut made = None;
+    // Where the last `define-generative` or datatypes are: so are the
+    // conversions and constructors made of them, whose bodies are not in the
+    // text.
+    let mut made: Option<fixpt_read::Span> = None;
     c.syn_ref(|c| for f in &forms {
         let f = f.get();
         let V::List { items, .. } = f.view() else { continue };
@@ -205,6 +206,9 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str, kept: Kept) -> Res
             made = Some(f.span());
             edits.extend(seal_checked(c, text, &items).map(|checked| (end, end, checked)));
             continue;
+        }
+        if head == crate::datatypes::GROUP {
+            made = Some(f.span());
         }
         let (Some(n), true) = (items.get(1).and_then(|n| n.sym()), matches!(head.as_str(), "define" | "define*")) else { continue };
         let name = c.interner.name(n).to_string();
@@ -238,7 +242,7 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str, kept: Kept) -> Res
             _ => continue,
         };
         names[k].1 = ps.clone();
-        if made == Some(f.span()) {
+        if made.is_some_and(|m| m.start <= f.span().start && f.span().end <= m.end) {
             continue;
         }
         let Some(spec) = c.global_type(n).and_then(|t| run_spec(c, t, kept)) else { continue };
@@ -327,14 +331,15 @@ const UNCHECKED: &str = "%seals-";
 const INVARIANT: &str = "invariant of ";
 
 /// Each form of `text`, read in `session`: where it is, and whether it
-/// defines (its head a `define…`). Once, one read as several, as a
-/// `define-generative` is, its conversions after it.
+/// defines (its head a `define…`, or a group of datatypes'). Once, one read
+/// as several, as a `define-generative` is, its conversions after it.
 fn definitions_of(session: &mut Fx26Session, text: &str) -> Result<Vec<(fixpt_read::Span, bool)>, String> {
     session
         .checking(|c| {
             let forms = c.read_in(FileId(0), text)?;
-            let mut found: Vec<(fixpt_read::Span, bool)> = forms.iter().map(|f| (f.span(), c.syn_ref(|c| f.get().head().and_then(Syn::sym).is_some_and(|h| c.interner.name(h).starts_with("define"))))).collect();
-            found.dedup_by_key(|(at, _)| *at);
+            let mut found: Vec<(fixpt_read::Span, bool)> = forms.iter().map(|f| (f.span(), c.syn_ref(|c| f.get().head().and_then(Syn::sym).is_some_and(|h| c.interner.name(h).starts_with("define") || c.interner.name(h) == crate::datatypes::GROUP)))).collect();
+            // What a form made is at it, or within it (a group's member's).
+            found.dedup_by(|(at, _), (of, _)| of.start <= at.start && at.end <= of.end);
             Ok(found)
         })
         .map_err(|e: crate::FxError| e.message.into())

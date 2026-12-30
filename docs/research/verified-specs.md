@@ -150,7 +150,7 @@ invariant may read nothing that changes.
 one, `#f` is known. In code that runs this is harmless, as there is never
 one to be given. But ghost code may fail and be passed over (§4), and a
 proof takes what failed to give *some* value of its type; so there must be
-one. With no witness, `(ghost (down (the none (error "none"))))` and then
+one. (Of a type empty with no invariant, §4.) With no witness, `(ghost (down (the none (error "none"))))` and then
 `(assert #f)` verified, every word of it, and failed when run. So the type
 owes one value, as Dafny's subset types do *(from memory)*, and
 `specs/invariant-empty.fx` is not verified.
@@ -280,9 +280,21 @@ hold that they agree on everything but ghost cells:
    and the code after it is proved for every one (tried 2026-12-30: `error`,
    `car` of `nil`, a division by zero, an index out of range, and a
    procedure whose body fails and whose `ensures` is false, which is then
-   not verified). There is such a value, as a type with an invariant owes
-   one (§3). So what is proved is of a kept program that goes on, as the
-   build does.
+   not verified). So what is proved is of a kept program that goes on, as
+   the build does; if there is such a value.
+
+   *There must be one.* This was missed at first, and `(assert #f)` was
+   verified (found 2026-12-30, the day it was built, and mended). Of a type
+   with no value, as `(define-datatype u #:generative (mk u))`, an induction
+   proves anything, and ghost code that fails to make a `u` could then use
+   it, itself or by a procedure it calls. So the verifier proves nothing of
+   a word that handles a value of a type not known to have one
+   (`inhabited.rs`): one is made in finitely many steps, a type variable's
+   type taken to have one, as whoever gives it another type handles its
+   values. A type with an invariant owes a value (§3). And `void`, the type
+   of what does not return, no longer shows that what follows it is not
+   reached: only a test shows that (`specs/ghost-empty.fx`,
+   `specs/ghost-void.fx`).
 
 This rests on 4 staying so: a verifier made to take `(if p #u (error …))` as
 showing `p` would have to be kept from it in ghost code. That is why

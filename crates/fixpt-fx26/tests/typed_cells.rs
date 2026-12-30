@@ -402,7 +402,14 @@ const KNOWN_GAPS: &[&str] = &[];
 /// `ensures`, and `deposit!` no `requires` that the stash was its history's
 /// sum before. A test finds them to hold (`specs/ghost-history.fx` is the
 /// second, proved).
-const ONLY_TESTED: &[&str] = &["tempest/helper.fx `program`", "tempest/history.fx `deposit!`"];
+const ONLY_TESTED: &[&str] = &[
+    // Of a type with no value, a frozen bloblet that holds one of itself
+    // (`Verifier::no_value`).
+    "recursive/frozenblob.fx `f`",
+    "recursive/frozenblob.fx `g`",
+    "tempest/helper.fx `program`",
+    "tempest/history.fx `deposit!`",
+];
 
 // Every word verified, a test for each shard of the programs
 // (`common::shard`), which nextest runs at once.

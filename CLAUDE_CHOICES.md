@@ -2834,3 +2834,9 @@ Decided without asking:
 354. **First of `define-generative`, not `define-datatype`** (2026-12-30),
     where the design note had it. A datatype's needs a rule at each `tagcase`
     arm; this needs none, and a sum may be a `define-generative`'s type.
+
+355. **A word that handles a value of a type with none is not verified**
+    (2026-12-30), whether ghost code reaches it or not. The alternatives were
+    to refuse such types, which are legal and harmless when run, or ghost
+    code that may fail, which no effect says (349). A constructor that takes
+    only its own type is so not verified, though nothing is wrong with it.

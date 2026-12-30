@@ -5381,3 +5381,17 @@ Tests: `invariants/*.fx`, `specs/invariant-*.fx`,
 `values_drawn_satisfy_their_invariants`, `invariant_parse_errors_agree`,
 `a_tempest_is_not_in_a_build`.
 CLAUDE_CHOICES.md 352 to 354.
+
+## 2026-12-30: ghost code that fails, of a type with no value (§362, step 5)
+
+A mistake in `ghost`, as built earlier the same day: `(ghost (absurd (error
+"none")))`, `absurd` of a type with no values, let `(assert #f)` be verified;
+so did a `void` tested in ghost code. The proofs took a failure to give some
+value of its type, and there was none. Now a word that handles one is not
+verified (`inhabited.rs`, `Verifier::no_value`), and only a test shows a way
+not taken (`unreached`). `verified-specs.md`, §4; CLAUDE_CHOICES.md 355.
+
+Tests: `specs/ghost-empty.fx`, `specs/ghost-void.fx`, `types_with_a_value`.
+Also: `fixpt test` refused every program with a generative datatype ("`u` is
+not a type"), taking the group for an expression
+(`a_program_with_a_generative_datatype_is_tested`).

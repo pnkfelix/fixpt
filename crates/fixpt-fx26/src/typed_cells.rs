@@ -173,6 +173,8 @@ pub struct Certs {
     /// The global cells the program writes more than once: a read of one
     /// is not the value another read of it is.
     pub rewritten: fixpt_hash::HashSet<u64>,
+    /// Types found to have a value (`Verifier::no_value`).
+    pub valued: std::cell::RefCell<crate::ast::TySet>,
     /// The names the program defines more than once, in one cell or in
     /// several (`docs/fx26.md`, "Redefinition"): what a specification calls
     /// by such a name is not one function (`Verifier::called`).
@@ -1417,6 +1419,11 @@ impl Verifier<'_> {
             for (_, (_, _, form, r)) in opening {
                 let before = std::mem::replace(&mut self.effect, Effect::pure());
                 self.frames.push((*r, *form, before));
+            }
+            if let Some(t) = self.no_value(&s) {
+                let msg = format!("{at}: `{}` is not known to have a value, and a proof about one would prove anything", self.show(t));
+                self.out.open.push(msg);
+                return;
             }
             // A value of a sum with no arm left (every tag tested, and none
             // was it): no way reaches here, so nothing here runs.
@@ -4523,8 +4530,35 @@ impl Verifier<'_> {
 
     /// Whether no run reaches `s`: a value there is of `void`, which has
     /// none.
+    ///
+    /// By a test alone, not as what gave it cannot return: ghost code that
+    /// fails is passed over (`verified-specs.md`, §4).
     fn unreached(&self, s: &State) -> bool {
-        s.stack.iter().any(|v| v.ty.is_some_and(|t| self.c.arena.resolve(t) == self.c.arena.resolve(self.c.void)))
+        let void = |t: TyId| self.c.arena.resolve(t) == self.c.arena.resolve(self.c.void);
+        s.stack.iter().any(|v| v.ty.is_some_and(void) && !v.made.is_some_and(void))
+    }
+
+    /// The type of a value at `s` that is not known to have one
+    /// (`Checker::inhabited`), if there is one: what follows is proved of
+    /// some value of each type, which there must be. `void` itself, of what
+    /// has failed, says nothing of what follows (`unreached`).
+    fn no_value(&mut self, s: &State) -> Option<TyId> {
+        for v in &s.stack {
+            let Some(t) = v.made.or(v.ty).map(|t| self.c.arena.resolve(t)) else { continue };
+            if self.certs.valued.borrow().contains(&t) || t == self.c.arena.resolve(self.c.void) {
+                continue;
+            }
+            let outer = std::mem::replace(&mut self.c.size_facts, s.facts.clone());
+            let (has, sized) = self.c.inhabited(t);
+            self.c.size_facts = outer;
+            if !has {
+                return Some(t);
+            }
+            if !sized {
+                self.certs.valued.borrow_mut().insert(t);
+            }
+        }
+        None
     }
 
     fn narrow(&mut self, flag: &Term, yes: bool, s: &mut State) {

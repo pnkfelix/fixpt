@@ -1270,6 +1270,7 @@ pub mod ids;
 mod hidden;
 mod tempest;
 mod infer;
+mod inhabited;
 pub mod keys;
 mod materialize;
 pub mod shown;
