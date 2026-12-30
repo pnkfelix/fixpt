@@ -164,7 +164,7 @@ A ghost region holds what exists only for proofs:
 (define deposits (ref (list int) @history) (ghost (new nil)))
 (define deposit!
   (subr (maxeff (read @vault) (write @vault) (write @history)) ((n : int)) unit
-        (ensures r (= (get deposits) (cons n (old (get deposits))))))
+        (ensures r (= (new (get deposits)) (cons n (old (get deposits))))))
   (lambda (n)
     (begin (set stash (+ (get stash) n))
            (ghost (set deposits (cons n (get deposits)))))))
@@ -229,6 +229,15 @@ mention a cell, so nothing could read it.
 it records. Rattle's `Half` shows the shape: one half under the lock, one
 with the thread, and both change together. That waits for processes.
 
+**What is proved is not what is built** (settled with the user, 2026-12-30).
+`fixpt verify` proves the words a build runs, and `ghost` code is not in
+them, so of `deposit!` it could prove nothing about `deposits`. So it
+compiles the program again with its ghost code kept, and its `tempest` code,
+and proves those words. That adds to what is trusted that erasing them
+changes nothing else, which the five rules are for: to be argued in writing,
+and checked, by the build's words being those compiled from the kept program
+with its ghost code cut out.
+
 ## 5. `old`, and procedures that return twice
 
 `(old e)` is `e` read on entry, and the effect gives the frame: with no
@@ -256,6 +265,28 @@ tested by `fixpt test`, and proved by `fixpt verify`. A `requires` and an
 `ensures` may be hypotheses together, when one procedure's type is compared
 with another's, and `(get c)` is of two times in them; so what a `requires`
 reads is kept as `old`, and shown without it.
+
+**`old` and `new` are both said** (the user's, 2026-12-30: Rattle's affine
+types guide where it says "old" and "new", and here effects do). Where a
+procedure's effect may change a cell, an `ensures` says `(old (get c))` or
+`(new (get c))`; where it cannot, the two are one value, and `(get c)` is
+enough. "May change" is more than "writes": a procedure with `comefrom` may
+write nothing, and by its second return others have. The user asked whether
+the two words are right at all with first-class continuations. They are:
+
+- `old` is of an activation, and an activation has one entry, however often
+  it returns. A continuation kept before the call, called again, makes
+  another activation, with its own `old`;
+- `new` is of a return, and is well defined at each;
+- what fails at a second return is a claim that relates them, which is why
+  `old` is refused there, and `new` is not.
+
+That a second return always shows in the type was tried: a continuation kept
+in a cell, the same behind a sealed type, and one given back as the result
+are each refused where the type leaves out `(comefrom @k)`. A procedure that
+goes back into its own middle, with a continuation nobody else has, returns
+once, and `fixpt verify` finds a claim of it false that forgets the second
+turn.
 
 ## 6. History variables
 

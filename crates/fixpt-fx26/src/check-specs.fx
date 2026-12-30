@@ -36,17 +36,19 @@
 (hide (include check-types) (include check-env) (include check-read) (include check-syntax)
       (include parser))
 (import check-read-helpers k-param-name k-no-name)
-(import check-effects k-effect-le?)
+(import check-effects k-effect-le? k-atom-region k-kills? k-open-regions)
 (import check-holds k-frozen?)
 (import check-print-parts k-show-effect)
 
 ;; `#t`, `#f` and `#u`, as the FX-26 reader gives them: symbols.
 ;; What a proposition may name: each name, what it names (`sx-param i`,
 ;; `sx-result`), and its type. With them, the procedure's effect; whether
-;; in an `ensures`; and whether what is read is as it was on entry, as in an
-;; `(old …)` there, and in all of a `requires` (`specs.rs`'s `Names`).
+;; in an `ensures`; whether what is read is as it was on entry, as in an
+;; `(old …)` there, and in all of a `requires`; and whether it has been said
+;; which, by `old` or `new`, or for being in a `requires` (`specs.rs`'s
+;; `Names`).
 (define-type k-sname-list (listof (productof (1 symbol) (2 k-sx) (3 int)) acyclic))
-(define-type k-snames (productof (1 k-sname-list) (2 k-eff) (3 bool) (4 bool)))
+(define-type k-snames (productof (1 k-sname-list) (2 k-eff) (3 bool) (4 bool) (5 bool)))
 (define k-sprop-usage string
   (string-append "a proposition: `(< a b)`, `(<= a b)`, `(= a b)`, `(> a b)`, `(>= a b)`, "
                  "`(not p)`, `(and p …)`, `(or p …)`, `(implies p q)`, `#t`, `#f`, "
@@ -108,17 +110,17 @@
   (lambda (items)
     (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) "")))
 
-;; Of `(get c)` or `(old (get c))`, what it names and the type of what the
-;; cell holds; none of another form (`Checker::spec_get`).
+;; Of `(get c)`, `(old (get c))` or `(new (get c))`, what it names and the
+;; type of what the cell holds; none of another form (`Checker::spec_get`).
 (define-type k-spec-got (listof (productof (1 k-sx) (2 int)) acyclic))
 (define k-spec-get (->* (syn k-snames) k-spec-got)
   (lambda (s names)
     (let* ((items (tagcase s (lst (items d a b xpn) items) (else x nil))) (hd (k-spec-head items)))
       (cond ((k-spec-callee? items) nil)
-            ((string=? hd "old")
+            ((k-spec-when-word? hd)
              (begin
-               (k-shape (= (k-length items) 2) "`(old e)`" s)
-               (k-spec-get (k-nth items 1) (k-spec-old s names))))
+               (k-shape (= (k-length items) 2) (k-cat3 "`(" hd " e)`") s)
+               (k-spec-get (k-nth items 1) (k-spec-when s hd names))))
             ((string=? hd "get")
              (begin
                (k-shape (= (k-length items) 2) "`(get c)`" s)
@@ -151,25 +153,48 @@
         (begin
           (k-spec-reads s c names reads)
           (k-spec-reads s c names (if (k-frozen? r) nil (k-one (a-read r))))
+          ;; One the procedure may change is of two moments.
+          (k-shape (or (extract names 5)
+                       (not (k-kills? (extract names 2) (k-spec-through r reads))))
+                   (k-cat5 "`" (syn-name c)
+                           "` may change while this procedure runs, so its specification says "
+                           "which it means: `(old (get c))`, as on entry, or "
+                           "`(new (get c))`, as on return")
+                   s)
           (product (1 x) (2 held))))
       (else z (k-sfail k-sget-usage s)))))
+;; The regions a cell at `r` is read through, those not frozen; `reads` of
+;; the global that is the cell, if it is one.
+(define k-spec-through (->* (k-region k-eff) k-regions)
+  (lambda (r reads)
+    (k-open-regions
+      (cons r (if (null? reads) nil (the k-regions (cons (k-atom-region (car reads)) nil)))))))
 (define k-spec-reads (->* (syn syn k-snames k-eff) unit)
   (lambda (s c names reads)
     (k-shape (k-effect-le? reads (extract names 2))
              (k-cat5 "a specification that reads `" (syn-name c)
                      "` is of a procedure whose effect says " (k-show-effect reads) "")
              s)))
-;; What `s`, `(old …)`, says its operand of: `names`, on entry.
-(define k-spec-old (->* (syn k-snames) k-snames)
-  (lambda (s names)
-    (begin
-      (k-shape (extract names 3)
-               "`old` is what was so on entry, so only an `ensures` says it" s)
-      (product (1 (extract names 1)) (2 (extract names 2)) (3 #t) (4 #t)))))
-;; Whether `items` is `(old e)`.
-(define k-spec-old? (->* (k-syns) bool)
+;; What `s`, `(old …)` or `(new …)` as `hd` says, says its operand of:
+;; `names`, on entry or on return.
+(define k-spec-when (->* (syn string k-snames) k-snames)
+  (lambda (s hd names)
+    (let ((old (string=? hd "old")))
+      (begin
+        (k-shape (extract names 3)
+                 (if old
+                     "`old` is what was so on entry, so only an `ensures` says it"
+                     "`new` is what is so on return, so only an `ensures` says it")
+                 s)
+        (k-shape (not (extract names 5))
+                 "`old` and `new` are each of one moment, so neither is said within one" s)
+        (product (1 (extract names 1)) (2 (extract names 2)) (3 #t) (4 old) (5 #t))))))
+(define k-spec-when-word? (->* (string) bool)
+  (lambda (hd) (or (string=? hd "old") (string=? hd "new"))))
+;; Whether `items` is `(old e)` or `(new e)`.
+(define k-spec-when? (->* (k-syns) bool)
   (lambda (items)
-    (and (= (k-length items) 2) (string=? (k-spec-head items) "old")
+    (and (= (k-length items) 2) (k-spec-when-word? (k-spec-head items))
          (not (k-spec-callee? items)))))
 ;; Whether a proposition says `old`: `specs.rs`'s `gets`.
 (define k-sx-old? (->* (k-sx) bool)
@@ -223,8 +248,9 @@
                (k-shape (k-spec-int? (extract got 2))
                         "this cell holds no `int` or `nat`, so is no integer" s)
                (extract got 1))))
-          ((k-spec-old? (k-spec-items s k-sexpr-usage))
-           (k-spec-expr (k-nth (k-spec-items s k-sexpr-usage) 1) (k-spec-old s names)))
+          ((k-spec-when? (k-spec-items s k-sexpr-usage))
+           (let ((items (k-spec-items s k-sexpr-usage)))
+             (k-spec-expr (k-nth items 1) (k-spec-when s (k-spec-head items) names))))
           ((k-spec-calls? (k-spec-items s k-sexpr-usage))
            (k-spec-call s (k-spec-items s k-sexpr-usage) names #f))
           (else
@@ -273,8 +299,9 @@
                (k-shape (k-spec-bool? (extract got 2))
                         "this cell holds no `bool`, so is no proposition" s)
                (sf-holds (extract got 1)))))
-          ((k-spec-old? (k-spec-items s k-sprop-usage))
-           (k-spec-prop (k-nth (k-spec-items s k-sprop-usage) 1) (k-spec-old s names)))
+          ((k-spec-when? (k-spec-items s k-sprop-usage))
+           (let ((items (k-spec-items s k-sprop-usage)))
+             (k-spec-prop (k-nth items 1) (k-spec-when s (k-spec-head items) names))))
           (else
            (let* ((items (k-spec-items s k-sprop-usage)) (hd (k-spec-head items))
                   (args (if (null? items) nil (cdr items))) (n (k-length args)))
@@ -412,7 +439,7 @@
                    (if (syn-symbol? r)
                        (let* ((named (product (1 (k-snames-snoc (extract names 1) (syn-head r)
                                                                 result))
-                                              (2 (extract names 2)) (3 #t) (4 #f)))
+                                              (2 (extract names 2)) (3 #t) (4 #f) (5 #f)))
                               (q (k-spec-prop (k-nth items 2) named)))
                          (k-shape (or (not (k-sf-old? q)) (k-once? (extract names 2)))
                                   k-once-usage c)
@@ -429,7 +456,8 @@
       (ty-subr (e ps r cv sp)
         (let* ((pnames (k-spec-pnames (k-items-or-nil params "parameter types")))
                (got (k-spec-clauses clauses
-                                    (product (1 (k-spec-snames pnames ps 0)) (2 e) (3 #f) (4 #t))
+                                    (product (1 (k-spec-snames pnames ps 0)) (2 e) (3 #f)
+                                             (4 #t) (5 #t))
                                     r nil nil k-no-name))
                ;; What a `(bool …)` result proves, first.
                (ens (cond ((null? sp) (k-sf-one (extract got 2)))

@@ -385,5 +385,49 @@
 (define k-one (->* (k-atom) k-eff) (lambda (a) (cons a nil)))
 (define k-allocates? (->* (k-eff) bool)
   (lambda (e) (cond ((null? e) #f) ((= (k-atom-rank (car e)) 2) #t) (else (k-allocates? (cdr e))))))
+;; Whether regions `p` and `q` are known not to overlap: one is distinct (a
+;; binder so marked, in whose scope we are, or a `letregion`'s), or both are
+;; constants, fresh, the heap or globals, and differ
+;; (`Checker::regions_distinct`).
+(define k-regions-distinct? (->* (k-region k-region) bool)
+  (lambda (p q)
+    (and (not (k-region=? p q))
+         (or (k-distinct-region? p) (k-distinct-region? q)
+             (and (k-constant-region? p) (k-constant-region? q))))))
+(define k-distinct-region? (->* (k-region) bool)
+  (lambda (r) (tagcase r (r-var (v) (k-distinct-var? v)) (else y #f))))
+(define k-constant-region? (->* (k-region) bool)
+  (lambda (r)
+    (tagcase r (r-const (n) #t) (r-heap () #t) (r-global (g) #t) (else y #f))))
+;; Whether an effect ends what is known of data read through regions `open`
+;; (`Checker::path_killed`): a write to one of them, or to one that may be it
+;; (a region variable may be any region), and any transfer of control or
+;; effect not known. Frozen data, and products' fields, are never written.
+(define k-may-alias? (->* (k-region k-region) bool)
+  (lambda (w r)
+    (and (not (k-regions-distinct? w r))
+         (or (k-region=? w r)
+             (tagcase w (r-var (v) #t) (else y #f))
+             (tagcase r (r-var (v) #t) (else y #f))))))
+(define k-hits? (->* (k-region k-regions) bool)
+  (lambda (w rs)
+    (and (not (null? rs)) (or (k-may-alias? w (car rs)) (k-hits? w (cdr rs))))))
+(define k-open-regions (->* (k-regions) k-regions)
+  (lambda (rs)
+    (cond ((null? rs) nil)
+          ((tagcase (car rs) (r-frozen (p f) #t) (else y #f)) (k-open-regions (cdr rs)))
+          (else (the k-regions (cons (car rs) (k-open-regions (cdr rs))))))))
+(define k-kills? (->* (k-eff k-regions) bool)
+  (lambda (e open)
+    (and (not (null? e))
+         (or (tagcase (car e)
+               (a-write (w) (k-hits? w open))
+               (a-init (w) (k-hits? w open))
+               ;; A process waits at each.
+               (a-send (r) #t) (a-receive (r) #t)
+               (a-goto (r) #t) (a-comefrom (r) #t) (a-await (r) #t) (a-var (v) #t)
+               (a-app (v ds) #t)
+               (else y #f))
+             (k-kills? (cdr e) open)))))
 ;; The module, the lambda given its modules, and the loads, closed.
 )))

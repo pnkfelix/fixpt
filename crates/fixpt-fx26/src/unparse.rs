@@ -230,7 +230,7 @@ impl Checker {
     pub fn show_spec(&self, spec: &crate::ast::Spec) -> String {
         use crate::ast::Named;
         let param = |i: usize| spec.params.get(i).copied().flatten().map_or(format!("${i}"), |s| self.interner.name(s).to_string());
-        // Of a `requires`, all is as it was on entry, so `old` unsaid.
+        // Of a `requires`, all is as it was on entry, so unsaid.
         fn name(u: &Checker, spec: &crate::ast::Spec, after: bool, n: &Named) -> String {
             let param = |i: usize| spec.params.get(i).copied().flatten().map_or(format!("${i}"), |s| u.interner.name(s).to_string());
             match *n {
@@ -246,7 +246,11 @@ impl Checker {
                     crate::ast::SpecCell::Param(i) => param(i),
                     crate::ast::SpecCell::Global(g) => u.interner.name(g).to_string(),
                 };
-                if old && after { format!("(old (get {c}))") } else { format!("(get {c})") }
+                match (after, old) {
+                    (false, _) => format!("(get {c})"),
+                    (true, true) => format!("(old (get {c}))"),
+                    (true, false) => format!("(new (get {c}))"),
+                }
             }
             Named::Call(g, ref xs) => {
                 let xs: String = xs.iter().map(|x| format!(" {}", crate::logic::show_expr(x, &|n: &Named| name(u, spec, after, n)))).collect();

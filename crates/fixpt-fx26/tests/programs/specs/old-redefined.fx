@@ -4,6 +4,7 @@
 (define c (ref int @c) (new 0))
 (define c (ref int @c) (new 7))
 (define f
-  (subr (maxeff (read @c) (write @c) (read (globals c))) () unit (ensures r (= (get c) 1)))
+  (subr (maxeff (read @c) (write @c) (read (globals c))) () unit
+        (ensures r (= (new (get c)) 1)))
   (lambda () (set c 1)))
 (f)

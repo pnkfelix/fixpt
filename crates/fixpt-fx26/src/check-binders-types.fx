@@ -42,8 +42,6 @@
             (val k-certified-has?
                  (subr (maxeff (read @globals) spin (read @t)) (k-named symbol int) bool))
             (val k-sc-one-arg? (subr (read @t) (kxs) bool))
-            (val k-regions-distinct?
-                 (subr (maxeff (read @globals) (read @t) spin) (k-region k-region) bool))
             (val k-check-distinct (subr (maxeff (alloc @t)
                                (goto @z)
                                (read @globals)

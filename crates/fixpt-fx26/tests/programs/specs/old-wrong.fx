@@ -3,5 +3,5 @@
 ;;; held.
 (define bump
   (subr (maxeff (read @a) (write @a)) ((x : (ref int @a))) int
-        (ensures r (= (get x) (+ (old (get x)) r))))
+        (ensures r (= (new (get x)) (+ (old (get x)) r))))
   (lambda (x) (begin (set x (+ (get x) 1)) 2)))

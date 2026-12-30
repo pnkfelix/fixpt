@@ -2790,3 +2790,15 @@ Decided without asking:
 344. **`fixpt test` gives two `ref`s of one type one cell on every other
     input** (2026-12-30): a contract that forgets they may be one is the
     likeliest false one, and new cells alone never show it.
+
+345. **Where a bare `(get c)` is enough is `path_killed`'s to say**
+    (2026-12-30). That `old` or `new` must be said where the region is
+    written is the user's; "may change" also counts a second return and an
+    effect not known, by the rule the checkers and the verifier have.
+
+346. **Types are shown with `new` said, though it was not** (2026-12-30): a
+    printer that left it out would have to ask the rule of an effect, and
+    what is shown reads back either way.
+
+347. **`old` and `new` are refused within one another** (2026-12-30): the
+    inner one could win, but whoever writes it has likely made a mistake.

@@ -42,7 +42,6 @@
 (hide (include check-types) (include check-env) (include check-print) (include check-print-parts)
       (include check-calls) (include check-effects) (include check-subtype))
 (import check-resolve k-start k-at-of k-kth k-reading k-end k-free-vars)
-(define k-regions-distinct? (with check-binders k-regions-distinct?))
 (define k-with-used (with check-synth k-with-used))
 (define k-comp-names (with check-module-rules k-comp-names))
 

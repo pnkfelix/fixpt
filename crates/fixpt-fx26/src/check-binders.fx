@@ -302,20 +302,6 @@
           (k-fail (k-cat5 (k-quote-dvar v) " must not outlive " (k-quote (k-region-show bound))
                           ", and " (k-cat3 (k-region-show r) " could outlive " (k-region-show c)))
                   a b)))))
-;; Whether regions `p` and `q` are known not to overlap: one is distinct (a
-;; binder so marked, in whose scope we are, or a `letregion`'s), or both are
-;; constants, fresh, the heap or globals, and differ
-;; (`Checker::regions_distinct`).
-(define k-regions-distinct? (->* (k-region k-region) bool)
-  (lambda (p q)
-    (and (not (k-region=? p q))
-         (or (k-distinct-region? p) (k-distinct-region? q)
-             (and (k-constant-region? p) (k-constant-region? q))))))
-(define k-distinct-region? (->* (k-region) bool)
-  (lambda (r) (tagcase r (r-var (v) (k-distinct-var? v)) (else y #f))))
-(define k-constant-region? (->* (k-region) bool)
-  (lambda (r)
-    (tagcase r (r-const (n) #t) (r-heap () #t) (r-global (g) #t) (else y #f))))
 ;; Each `distinct` region binder of `kinds`, as `m` instantiates it, given a
 ;; region known not to overlap any other binder's, nor any region `inner`
 ;; mentions besides its binders: Lucassen's rule, where it is asked for

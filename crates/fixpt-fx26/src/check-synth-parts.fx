@@ -828,36 +828,7 @@
   (lambda (xs ys)
     (if (null? xs) ys (the k-narrows (cons (car xs) (k-narrows-append (cdr xs) ys))))))
 ;; What effect `e`, of an expression just checked, ends of the paths' facts
-;; at this closure depth (`check.rs`'s `kill_paths`): a write to a region
-;; a path reads through, or to one that may be it (a region variable may be
-;; any region), and any transfer of control or effect not known. A path
-;; through frozen data, or products' fields alone, is never written.
-(define k-may-alias? (->* (k-region k-region) bool)
-  (lambda (w r)
-    (and (not (k-regions-distinct? w r))
-         (or (k-region=? w r)
-             (tagcase w (r-var (v) #t) (else y #f))
-             (tagcase r (r-var (v) #t) (else y #f))))))
-(define k-hits? (->* (k-region k-regions) bool)
-  (lambda (w rs)
-    (and (not (null? rs)) (or (k-may-alias? w (car rs)) (k-hits? w (cdr rs))))))
-(define k-open-regions (->* (k-regions) k-regions)
-  (lambda (rs)
-    (cond ((null? rs) nil)
-          ((tagcase (car rs) (r-frozen (p f) #t) (else y #f)) (k-open-regions (cdr rs)))
-          (else (the k-regions (cons (car rs) (k-open-regions (cdr rs))))))))
-(define k-kills? (->* (k-eff k-regions) bool)
-  (lambda (e open)
-    (and (not (null? e))
-         (or (tagcase (car e)
-               (a-write (w) (k-hits? w open))
-               (a-init (w) (k-hits? w open))
-               ;; A process waits at each.
-               (a-send (r) #t) (a-receive (r) #t)
-               (a-goto (r) #t) (a-comefrom (r) #t) (a-await (r) #t) (a-var (v) #t)
-               (a-app (v ds) #t)
-               (else y #f))
-             (k-kills? (cdr e) open)))))
+;; at this closure depth (`check.rs`'s `kill_paths`, `k-kills?`).
 (define k-kill-each
   (->* (k-path-facts k-eff int) k-path-facts)
   (lambda (fs e depth)

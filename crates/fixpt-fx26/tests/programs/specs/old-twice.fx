@@ -5,5 +5,5 @@
   (poly ((e effect))
     (subr (maxeff e (read @a) (write @a))
           ((f : (subr e () unit)) (x : (ref int @a))) unit
-          (ensures r (= (get x) (+ (old (get x)) 1)))))
+          (ensures r (= (new (get x)) (+ (old (get x)) 1)))))
   (plambda ((e effect)) (lambda (f x) (begin (f) (set x (+ (get x) 1))))))

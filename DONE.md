@@ -5327,3 +5327,14 @@ The user's "continue with the plan". A specification may say `(get c)` of a
 
 Tests: `specs/old*.fx`, `specs/held-*.fx`, `specs/eq-lists.fx`. Next in the
 note's order is `ghost` (step 5). CLAUDE_CHOICES.md 340 to 344.
+
+## 2026-12-30: `old` or `new` said where a cell may change (§362, step 4)
+
+The user's, asked whether effects should guide it ("yes I think so"). An
+`ensures` says `(new (get c))` or `(old (get c))` of a cell the procedure's
+effect may change; a bare `(get c)` is refused there (`docs/fx26.md`,
+"Specifications…"). Why the two words are right though a procedure may
+return twice: `verified-specs.md`, §5. In both checkers (`spec_when`,
+`k-spec-when`); `k-kills?` and what it uses moved to `check-effects.fx`, so
+that the types' reader has it. Tests: `specs/new-*.fx`. CLAUDE_CHOICES.md 345
+to 347.

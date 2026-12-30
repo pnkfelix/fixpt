@@ -87,7 +87,7 @@
         k-nars-append k-step=? k-steps=? k-steps-snoc k-path-step k-path-of k-path-fact-in
         k-path-fact-ty k-reached-of k-path-walk k-path-type k-path-ty k-path-te k-nars-of k-nars-put
         k-props-narrow k-latent-narrowing k-narrowings k-var-narrows k-push-paths k-put-narrowing
-        k-drop-facts k-cut-paths k-narrows-append k-may-alias? k-hits? k-open-regions k-kills?
+        k-drop-facts k-cut-paths k-narrows-append
         k-kill-each k-all-dead? k-kill-paths k-enter-then k-enter-else k-leave-test k-certified-arg?
         k-branch-join k-join-parts k-join-part)
 

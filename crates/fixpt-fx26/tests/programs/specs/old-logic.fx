@@ -11,5 +11,5 @@
 (define drop-in
   (subr (maxeff (read @v) (write @v) (read (globals up down)))
         ((n : int) (v : (ref purse @v))) unit
-        (ensures r (= (total (get v)) (+ n (old (total (get v)))))))
+        (ensures r (= (total (new (get v))) (+ n (old (total (get v)))))))
   (lambda (n v) (set v (up (cons n (down (get v)))))))

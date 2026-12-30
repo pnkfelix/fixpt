@@ -32,6 +32,9 @@ struct Names {
     /// may be hypotheses together (`crate::logic::spec_within`).
     after: bool,
     old: bool,
+    /// Whether it has been said which, by `old` or `new`, or for being in a
+    /// `requires`.
+    said: bool,
 }
 
 impl Names {
@@ -70,7 +73,7 @@ impl Checker {
         };
         let pnames: Vec<Option<Sym>> = written.iter().map(|p| self.named_param(p).map(|(n, _)| n)).collect();
         let list = pnames.iter().zip(&ps).enumerate().filter_map(|(i, (n, t))| Some(((*n)?, Named::Param(i), *t))).collect();
-        let names = Names { list, effect: effect.clone(), after: false, old: true };
+        let names = Names { list, effect: effect.clone(), after: false, old: true, said: true };
         let (mut requires, mut ensures, mut rname) = (None, None, None);
         for c in clauses {
             let listed = c.list();
@@ -84,7 +87,7 @@ impl Checker {
                     };
                     let mut with_result = names.clone();
                     with_result.list.push((r, Named::Result, result));
-                    (with_result.after, with_result.old) = (true, false);
+                    (with_result.after, with_result.old, with_result.said) = (true, false, false);
                     let q = self.spec_prop(q, &with_result)?;
                     self.old_returns_once(&q, &effect, c.span())?;
                     ensures = Some(q);
@@ -138,8 +141,8 @@ impl Checker {
                 false => Err(FxError::at(s.span(), "this cell holds no `bool`, so is no proposition")),
             };
         }
-        if self.is_old(&items) {
-            let names = self.spec_old(s, names)?;
+        if let Some(old) = self.is_when(&items) {
+            let names = self.spec_when(s, old, names)?;
             return self.spec_prop(&items[1], &names);
         }
         let head = items.first().and_then(|h| h.sym()).map(|h| self.name(h).to_string()).unwrap_or_default();
@@ -185,9 +188,9 @@ impl Checker {
         }
     }
 
-    /// Of `(get c)` or `(old (get c))`, what it names and the type of what
-    /// the cell holds; nothing of another form. `get` and `old` are a
-    /// specification's own words, unless the program defines them.
+    /// Of `(get c)`, `(old (get c))` or `(new (get c))`, what it names and
+    /// the type of what the cell holds; nothing of another form. `get`,
+    /// `old` and `new` are a specification's own words, unless the program defines them.
     fn spec_get(&mut self, s: &Syn, names: &Names) -> R<Option<(Named, TyId)>> {
         let Some(items) = s.list().map(|l| l.to_vec()) else { return Ok(None) };
         let Some(head) = items.first().and_then(|h| h.sym()) else { return Ok(None) };
@@ -195,9 +198,9 @@ impl Checker {
             return Ok(None);
         }
         match self.name(head) {
-            "old" => match &items[..] {
-                [_, e] => self.spec_get(e, &self.spec_old(s, names)?),
-                _ => Err(FxError::at(s.span(), "`(old e)`")),
+            word @ ("old" | "new") => match &items[..] {
+                [_, e] => self.spec_get(e, &self.spec_when(s, word == "old", names)?),
+                _ => Err(FxError::at(s.span(), format!("`({word} e)`"))),
             },
             "get" => {
                 let [_, c] = &items[..] else { return Err(FxError::at(s.span(), "`(get c)`")) };
@@ -226,23 +229,46 @@ impl Checker {
                         return Err(FxError::at(s.span(), format!("a specification that reads `{c}` is of a procedure whose effect says {read}")));
                     }
                 }
+                // One the procedure may change is of two moments.
+                let mut through = vec![r];
+                if let SpecCell::Global(g) = cell {
+                    through.push(Region::Global(g));
+                }
+                if !names.said && self.path_killed(&through, &names.effect) {
+                    let c = self.name(c);
+                    return Err(FxError::at(
+                        s.span(),
+                        format!("`{c}` may change while this procedure runs, so its specification says which it means: `(old (get c))`, as on entry, or `(new (get c))`, as on return"),
+                    ));
+                }
                 Ok(Some((Named::Get(cell, names.old), held)))
             }
             _ => Ok(None),
         }
     }
 
-    /// What `s`, `(old …)`, says its operand of: `names`, on entry.
-    fn spec_old(&self, s: &Syn, names: &Names) -> R<Names> {
+    /// What `s`, `(old …)` or `(new …)`, says its operand of: `names`, on
+    /// entry or on return.
+    fn spec_when(&self, s: &Syn, old: bool, names: &Names) -> R<Names> {
         if !names.after {
-            return Err(FxError::at(s.span(), "`old` is what was so on entry, so only an `ensures` says it"));
+            let why = if old { "`old` is what was so on entry" } else { "`new` is what is so on return" };
+            return Err(FxError::at(s.span(), format!("{why}, so only an `ensures` says it")));
         }
-        Ok(Names { old: true, ..names.clone() })
+        if names.said {
+            return Err(FxError::at(s.span(), "`old` and `new` are each of one moment, so neither is said within one"));
+        }
+        Ok(Names { old, said: true, ..names.clone() })
     }
 
-    /// Whether `items` is `(old e)`.
-    fn is_old(&self, items: &[Syn]) -> bool {
-        items.len() == 2 && items[0].sym().is_some_and(|h| self.name(h) == "old") && self.spec_callee(items).is_none()
+    /// Of `(old e)` or `(new e)`, whether it is `old`; nothing of another
+    /// form.
+    fn is_when(&self, items: &[Syn]) -> Option<bool> {
+        let old = match self.name(items.first()?.sym()?) {
+            "old" => true,
+            "new" => false,
+            _ => return None,
+        };
+        (items.len() == 2 && self.spec_callee(items).is_none()).then_some(old)
     }
 
     /// Of `(f a …)`, `f`, if its innermost binding is a global's (a
@@ -330,8 +356,8 @@ impl Checker {
                 false => Err(FxError::at(s.span(), "this cell holds no `int` or `nat`, so is no integer")),
             };
         }
-        if self.is_old(&items) {
-            let names = self.spec_old(s, names)?;
+        if let Some(old) = self.is_when(&items) {
+            let names = self.spec_when(s, old, names)?;
             return self.spec_expr(&items[1], &names);
         }
         let head = items.first().and_then(|h| h.sym()).map(|h| self.name(h).to_string()).unwrap_or_default();
