@@ -250,6 +250,13 @@ of the last two. The effect shows it: `e` was `(comefrom @k)`. So a procedure
 whose `ensures` says `old` must have no unmasked `comefrom`, nor an effect
 variable that could be one.
 
+Built in FX-26, 2026-12-30, for `ref`s that are parameters or top-level
+definitions (`docs/fx26.md`, "Specifications…"; `specs/old*.fx`): read,
+tested by `fixpt test`, and proved by `fixpt verify`. A `requires` and an
+`ensures` may be hypotheses together, when one procedure's type is compared
+with another's, and `(get c)` is of two times in them; so what a `requires`
+reads is kept as `old`, and shown without it.
+
 ## 6. History variables
 
 Rattle has no one feature of this name. It has three:
@@ -321,7 +328,7 @@ report that they proved hard to use in practice.
 | 1 | The prover sees through a seal (built, outside a `module`) | nothing |
 | 2 | `#:invariant`, on frozen data | 1 |
 | 3 | `define-logic`, and `logic` members of a module's type | Formica K2a |
-| 4 | `old`, with frames from effects | nothing |
+| 4 | `old`, with frames from effects (built, for `ref`s named) | nothing |
 | 5 | `ghost`, its regions, snapshots, histories (`tempest` is built) | 4 |
 | 6 | invariants of regions that are written | 4 |
 | 7 | regions that grow; ports' histories | 5 |

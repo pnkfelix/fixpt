@@ -117,7 +117,7 @@
          (check-specs
           ((load-input "fx26:check-specs.fx")
            check-types check-env check-read check-syntax check-read-helpers
-           parser-module))
+           check-effects check-holds check-print-parts parser-module))
          ;; The types of the modules files make, read.
          (check-read-made
           ((load-input "fx26:check-read-made.fx")

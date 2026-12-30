@@ -45,7 +45,7 @@
 //! in this checker's table: so within a session; its definition's stamp,
 //! which lasts across them, is step 3's.
 
-use crate::ast::{Atom, Conv, DVar, D, EArg, Effect, Kind, Named, Region, Size, Spec, Ty, TyId};
+use crate::ast::{Atom, Conv, DVar, D, EArg, Effect, Kind, Named, Region, Size, Spec, SpecCell, Ty, TyId};
 use crate::check::Checker;
 use crate::logic::{Expr, Formula};
 use fixpt_reps::{Arg, Builder, Const, Node, Rep};
@@ -552,6 +552,11 @@ impl Ex<'_> {
             Named::Acyclic(i) => self.node("acyclic", vec![int(*i)]),
             Named::Nat(i) => self.node("nat", vec![int(*i)]),
             Named::LengthIs(i, j) => self.node("length-is", vec![int(*i), int(*j)]),
+            Named::Get(SpecCell::Param(i), old) => self.node("get-param", vec![int(*i), int(*old as usize)]),
+            Named::Get(SpecCell::Global(g), old) => {
+                let g = self.sym(*g);
+                self.node("get-global", vec![g, int(*old as usize)])
+            }
             Named::Call(f, args) => {
                 let mut out = vec![self.sym(*f)];
                 for a in args.iter() {
@@ -1040,6 +1045,8 @@ impl Im<'_, '_> {
             "acyclic" => Named::Acyclic(at(0)?),
             "nat" => Named::Nat(at(0)?),
             "length-is" => Named::LengthIs(at(0)?, at(1)?),
+            "get-param" => Named::Get(SpecCell::Param(at(0)?), at(1)? == 1),
+            "get-global" => Named::Get(SpecCell::Global(self.sym(args[0])?), at(1)? == 1),
             "call" => {
                 let f = self.sym(args[0])?;
                 let es = args[1..].iter().map(|x| self.expr(*x)).collect::<Result<Vec<_>, _>>()?;

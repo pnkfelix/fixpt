@@ -77,7 +77,10 @@
   (sx-param int) (sx-result) (sx-lit int)
   (sx-add k-sx k-sx) (sx-sub k-sx k-sx) (sx-mul k-sx k-sx)
   (sx-length int) (sx-shape int int) (sx-acyclic int) (sx-nat int) (sx-length-is int int)
-  (sx-call symbol (listof k-sx acyclic)))
+  (sx-call symbol (listof k-sx acyclic))
+  ;; `(get c)`, `c` a parameter or a global (`Named::Get`): what it holds;
+  ;; `#t`, on entry.
+  (sx-get int bool) (sx-get-global symbol bool))
 (define-type k-sxs (listof k-sx acyclic))
 ;; A specification's proposition (`logic.rs`'s `Formula`): a relation, 0
 ;; `<`, 1 `<=`, 2 `=`, 3 not `=`; a `bool` named (`sx-param`, `sx-result`)

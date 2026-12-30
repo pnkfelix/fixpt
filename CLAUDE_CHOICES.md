@@ -2766,3 +2766,27 @@ Decided without asking:
 339. **An `assert` in a `tempest` is not proved by `fixpt verify`**
     (2026-12-29), which proves what a build runs. The word is still said to
     be verified; `docs/fx26.md` says what that leaves out.
+
+340. **A specification says `(get c)`, and only of a `ref` named** by a
+    parameter or a top-level definition (2026-12-30). `verified-specs.md`
+    settled `old` and that effects give the frame; how a contract names a
+    cell was open. The program's own word was chosen over a new one. A
+    pair's parts, an array's, and a cell read from a cell wait for a need.
+
+341. **A cell a specification reads must be one its procedure's effect says
+    it reads** (2026-12-30). A test checks the contract inside the
+    procedure, so its effect must have the read; and a contract about state
+    the type does not mention would be hard to find.
+
+342. **`old` is refused where an effect variable is, not only `comefrom`**
+    (2026-12-30), as the note said. It refuses `old` on every procedure that
+    runs a caller's of any effect. A `(get c)` that is not `old` may be said
+    there.
+
+343. **The verifier's two faults found on the way are fixed with this**
+    (2026-12-30; `soundness-findings.md`, V2 and V3), not apart: V2's fix,
+    what a cell held as of which write, is what `old` is made of.
+
+344. **`fixpt test` gives two `ref`s of one type one cell on every other
+    input** (2026-12-30): a contract that forgets they may be one is the
+    likeliest false one, and new cells alone never show it.

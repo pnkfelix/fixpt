@@ -36,7 +36,11 @@
       (sx-nat (i) (tagcase b (sx-nat (j) (= i j)) (else z #f)))
       (sx-length-is (i k) (tagcase b (sx-length-is (j l) (and (= i j) (= k l))) (else z #f)))
       (sx-call (f xs)
-        (tagcase b (sx-call (g ys) (and (symbol=? f g) (k-sxs=? xs ys))) (else z #f))))))
+        (tagcase b (sx-call (g ys) (and (symbol=? f g) (k-sxs=? xs ys))) (else z #f)))
+      (sx-get (i o) (tagcase b (sx-get (j p) (and (= i j) (k-same? o p))) (else z #f)))
+      (sx-get-global (f o)
+        (tagcase b (sx-get-global (g p) (and (symbol=? f g) (k-same? o p))) (else z #f))))))
+(define k-same? (->* (bool bool) bool) (lambda (a b) (if a b (not b))))
 (define k-sxs=? (->* (k-sxs k-sxs) bool)
   (lambda (xs ys)
     (if (null? xs)
@@ -102,8 +106,13 @@
       (sx-length-is (i j)
         (k-cat5 "(length-is " (k-spec-param spec i) " " (k-spec-param spec j) ")"))
       (sx-call (f xs) (k-cat3 "(" (§symbol->string f) (string-append (k-show-args spec xs) ")")))
+      (sx-get (i o) (k-show-get (k-spec-param spec i) o))
+      (sx-get-global (f o) (k-show-get (§symbol->string f) o))
       (else z
         (if (symbol=? (extract spec 2) '||) "result" (§symbol->string (extract spec 2)))))))
+;; `(get c)`, or of what was so on entry `(old (get c))`.
+(define k-show-get (->* (string bool) string)
+  (lambda (c old) (let ((g (k-cat3 "(get " c ")"))) (if old (k-cat3 "(old " g ")") g))))
 (define k-show-sx (->* (k-spec k-sx) string)
   (lambda (spec x)
     (tagcase x
@@ -139,13 +148,39 @@
       (sf-and (ps) (k-cat3 "(and" (k-show-sfs spec ps) ")"))
       (sf-or (ps) (k-cat3 "(or" (k-show-sfs spec ps) ")"))
       (sf-implies (p q) (k-cat5 "(implies " (k-show-sf spec p) " " (k-show-sf spec q) ")")))))
+;; `f`, a `requires`, as written: all it reads is as it was on entry, so
+;; `old` unsaid.
+(define k-sf-unold (->* (k-sf) k-sf)
+  (lambda (f)
+    (tagcase f
+      (sf-rel (r x y) (sf-rel r (k-sx-unold x) (k-sx-unold y)))
+      (sf-holds (a) (sf-holds (k-sx-unold a)))
+      (sf-not (p) (sf-not (k-sf-unold p)))
+      (sf-and (ps) (sf-and (k-sfs-unold ps)))
+      (sf-or (ps) (sf-or (k-sfs-unold ps)))
+      (sf-implies (p q) (sf-implies (k-sf-unold p) (k-sf-unold q)))
+      (else z f))))
+(define k-sfs-unold (->* (k-sfs) k-sfs)
+  (lambda (ps) (if (null? ps) nil (cons (k-sf-unold (car ps)) (k-sfs-unold (cdr ps))))))
+(define k-sx-unold (->* (k-sx) k-sx)
+  (lambda (x)
+    (tagcase x
+      (sx-add (a b) (sx-add (k-sx-unold a) (k-sx-unold b)))
+      (sx-sub (a b) (sx-sub (k-sx-unold a) (k-sx-unold b)))
+      (sx-mul (a b) (sx-mul (k-sx-unold a) (k-sx-unold b)))
+      (sx-call (f xs) (sx-call f (k-sxs-unold xs)))
+      (sx-get (i o) (sx-get i #f))
+      (sx-get-global (f o) (sx-get-global f #f))
+      (else z x))))
+(define k-sxs-unold (->* (k-sxs) k-sxs)
+  (lambda (xs) (if (null? xs) nil (cons (k-sx-unold (car xs)) (k-sxs-unold (cdr xs))))))
 ;; A specification's clauses, each after a space, those not `#t`
 ;; (`Checker::show_spec`).
 (define k-show-spec (->* (k-spec) string)
   (lambda (spec)
     (let ((req (if (k-sf-trivial? (extract spec 3))
                    ""
-                   (k-cat3 " (requires " (k-show-sf spec (extract spec 3)) ")")))
+                   (k-cat3 " (requires " (k-show-sf spec (k-sf-unold (extract spec 3))) ")")))
           (ens (if (k-sf-trivial? (extract spec 4))
                    ""
                    (k-cat5 " (ensures " (k-spec-name spec (sx-result)) " "

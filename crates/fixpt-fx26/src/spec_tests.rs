@@ -7,9 +7,10 @@
 //! specification (`instrumented`): its `requires` where it starts, its
 //! `ensures` of what it gives; one that does not hold fails, naming whose
 //! it is. Then each procedure that does nothing another run could see (no
-//! write, I/O or transfer of control in its effect) and takes only
-//! parameters whose values are drawn here (`int`, `nat`, `bool`, lists of
-//! those) is called on drawn inputs:
+//! I/O or transfer of control in its effect, nor a write but to a region of
+//! a `ref` it is given) and takes only parameters whose values are drawn
+//! here (`int`, `nat`, `bool`, lists of those, a new `ref` to one) is
+//! called on drawn inputs:
 //!
 //! - an input its own `requires` does not hold of, or that an `assume` it
 //!   makes does not take, is passed over;
@@ -25,7 +26,7 @@
 //! does not end within the session's step limit says nothing (correctness
 //! here is partial).
 
-use crate::ast::{Atom, Named, Spec, Ty, TyId};
+use crate::ast::{Atom, Named, Spec, SpecCell, Ty, TyId};
 use crate::logic::{Expr, Formula};
 use crate::session::Fx26Session;
 use crate::heap_syn::{Syn, V};
@@ -64,6 +65,9 @@ enum Draw {
     /// (At top level nothing hides the conversion, so any such value is one
     /// a program can make.)
     Sealed(String, Box<Draw>),
+    /// A new `ref` holding one of those, at the type to give it; or, where
+    /// an earlier parameter is of that type, that parameter's (`inputs`).
+    Ref(Box<Draw>, String),
 }
 
 /// How many generative types deep a value is drawn: one that stands for
@@ -227,8 +231,17 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str) -> Result<(String,
             crate::ast::Ty::Subr { result, .. } => c.show_ty(*result),
             _ => continue,
         };
+        // What each cell it reads held on entry, bound around all of it.
+        let mut held: Vec<String> = Vec::new();
+        for (cell, old) in crate::specs::gets(&spec.requires).into_iter().chain(crate::specs::gets(&spec.ensures)) {
+            let bound = format!("({} (get {}))", old_name(c, cell, &ps), cell_name(c, cell, &ps));
+            if old && !held.contains(&bound) {
+                held.push(bound);
+            }
+        }
+        let (open, close) = if held.is_empty() { (String::new(), "") } else { (format!("(let ({}) ", held.join(" ")), ")") };
         let wrapped = format!(
-            "(begin {} (let ((%r (the {result} (begin {})))) (begin {} %r)))",
+            "{open}(begin {} (let ((%r (the {result} (begin {})))) (begin {} %r))){close}",
             checks("requires", &spec.requires),
             &text[first..last],
             checks("ensures", &spec.ensures)
@@ -321,7 +334,8 @@ fn testable(session: &Fx26Session, t: TyId) -> Option<(Vec<Draw>, Option<Spec>)>
     // specifications as it runs.
     let c = &session.checker;
     let Ty::Subr { effect, params, result, spec, .. } = c.arena.get(c.arena.resolve(t)).clone() else { return None };
-    let seen = |a: &Atom| matches!(a, Atom::Write(_) | Atom::Init(_) | Atom::Send(_) | Atom::Receive(_) | Atom::Await(_) | Atom::Io(_) | Atom::Goto(_) | Atom::Comefrom(_) | Atom::Nondet | Atom::Stage | Atom::Var(_) | Atom::App(_));
+    let given: Vec<crate::ast::Region> = params.iter().filter_map(|p| if let Ty::Ref(_, r) = c.arena.get(c.arena.resolve(*p)) { Some(*r) } else { None }).collect();
+    let seen = |a: &Atom| matches!(a, Atom::Write(r) if !given.contains(r)) || matches!(a, Atom::Init(_) | Atom::Send(_) | Atom::Receive(_) | Atom::Await(_) | Atom::Io(_) | Atom::Goto(_) | Atom::Comefrom(_) | Atom::Nondet | Atom::Stage | Atom::Var(_) | Atom::App(_));
     if effect.0.iter().any(seen) {
         return None;
     }
@@ -341,6 +355,7 @@ fn draw_within(session: &Fx26Session, t: TyId, seals: usize) -> Option<Draw> {
     match c.arena.get(t).clone() {
         _ if t == c.int => Some(Draw::Int),
         _ if t == c.bool_ => Some(Draw::Bool),
+        Ty::Ref(held, crate::ast::Region::Const(_)) => Some(Draw::Ref(Box::new(draw_within(session, held, seals)?), c.show_ty(t))),
         Ty::Nat(crate::ast::Size::Finite) => Some(Draw::Nat),
         Ty::Nat(n) => n.as_lit().map(Draw::Exactly),
         Ty::Pair(e, tail, _, true) if c.arena.resolve(tail) == t => Some(Draw::List(Box::new(draw_within(session, e, seals)?), c.show_ty(t))),
@@ -371,6 +386,7 @@ fn value(d: &Draw, k: usize, j: usize, seq: &mut Seq) -> String {
         Draw::Nat => int(seq).abs().to_string(),
         Draw::Exactly(k) => k.to_string(),
         Draw::Sealed(n, d) => format!("({n} {})", value(d, k, j, seq)),
+        Draw::Ref(d, t) => format!("(the {t} (new {}))", value(d, k, j, seq)),
         Draw::Bool => if (k + j) % 2 == 0 { "#t" } else { "#f" }.to_string(),
         Draw::List(e, t) => {
             let n = if k < 5 { k } else { seq.next(6) as usize };
@@ -380,6 +396,65 @@ fn value(d: &Draw, k: usize, j: usize, seq: &mut Seq) -> String {
     }
 }
 
+/// The cell a specification reads, as its procedure's body names it; and
+/// what a checking copy calls what it held on entry.
+fn cell_name(c: &crate::Checker, cell: SpecCell, names: &[String]) -> String {
+    match cell {
+        SpecCell::Param(i) => names.get(i).cloned().unwrap_or_else(|| "?".into()),
+        SpecCell::Global(g) => c.name(g).to_string(),
+    }
+}
+
+fn old_name(c: &crate::Checker, cell: SpecCell, names: &[String]) -> String {
+    let of = if matches!(cell, SpecCell::Param(_)) { "" } else { "global-" };
+    format!("%old-{of}{}", cell_name(c, cell, names))
+}
+
+/// The `k`th input of parameters `draws`: each value as written; of two
+/// `ref`s of one type, on every other input the one, as `%in-I`, `I` the
+/// first's number, since a program may give one cell as both.
+fn inputs(draws: &[Draw], k: usize, seq: &mut Seq) -> Vec<String> {
+    let type_of = |d: &Draw| if let Draw::Ref(_, t) = d { Some(t.clone()) } else { None };
+    let twin = |j: usize| (0..j).find(|i| k % 2 == 1 && type_of(&draws[j]).is_some_and(|t| type_of(&draws[*i]) == Some(t)));
+    draws.iter().enumerate().map(|(j, d)| twin(j).map_or_else(|| value(d, k, j, seq), |i| format!("%in-{i}"))).collect()
+}
+
+/// Whether input `a` is a new cell (`value`'s, of a `Draw::Ref`).
+fn is_cell(a: &str) -> bool {
+    a.starts_with("(the (ref ")
+}
+
+/// `body` with each new cell of `args` bound, as `%in-I`.
+fn given(args: &[String], body: &str) -> String {
+    let bound: Vec<String> = args.iter().enumerate().filter(|(_, a)| is_cell(a)).map(|(i, a)| format!("(%in-{i} {a})")).collect();
+    if bound.is_empty() { body.to_string() } else { format!("(let* ({}) {body})", bound.join(" ")) }
+}
+
+/// Input `i` of `args`, within `given`: a cell by its name; any other as
+/// written, since a literal `2` is a `nat`, and a variable bound to it an
+/// `int`.
+fn operand(args: &[String], i: usize) -> String {
+    if is_cell(&args[i]) { format!("%in-{i}") } else { args[i].clone() }
+}
+
+/// `args` said, each by its parameter's name.
+fn shown(names: &[String], args: &[String]) -> String {
+    let said = |a: &String| a.strip_prefix("%in-").and_then(|i| names.get(i.parse::<usize>().ok()?)).unwrap_or(a).clone();
+    if args.is_empty() { "no input".into() } else { names.iter().zip(args).map(|(n, a)| format!("{n} = {}", said(a))).collect::<Vec<_>>().join(", ") }
+}
+
+/// Whether `spec`'s `requires` does not hold of input `args`.
+fn not_an_input(session: &mut Fx26Session, spec: Option<&Spec>, names: &[String], args: &[String]) -> Result<bool, String> {
+    let Some(s) = spec.filter(|s| !s.requires.trivial()) else { return Ok(false) };
+    // Each parameter's value, and what each cell the `requires` reads holds.
+    let mut bound: Vec<String> = names.iter().enumerate().map(|(i, n)| format!("({n} {})", operand(args, i))).collect();
+    for (cell, _) in crate::specs::gets(&s.requires) {
+        bound.push(format!("({} (get {}))", old_name(&session.checker, cell, names), cell_name(&session.checker, cell, names)));
+    }
+    let asked = given(args, &format!("(let* ({}) {})", bound.join(" "), source(&session.checker, &s.requires, names)));
+    Ok(matches!(run(session, &asked)?, Ran::Value(v) if v == "#f"))
+}
+
 /// A proposition of a specification as an expression of FX-26, each
 /// parameter by `names`, the result `%r`.
 fn source(c: &crate::Checker, f: &Formula<Named>, names: &[String]) -> String {
@@ -387,6 +462,9 @@ fn source(c: &crate::Checker, f: &Formula<Named>, names: &[String]) -> String {
         let p = |i: usize| names.get(i).cloned().unwrap_or_else(|| "?".into());
         match *n {
             Named::Param(i) => p(i),
+            Named::Get(cell, old) => {
+                if old { old_name(c, cell, names) } else { format!("(get {})", cell_name(c, cell, names)) }
+            }
             Named::Result => "%r".into(),
             Named::Length(i) => format!("(length {})", p(i)),
             Named::Shape(i, k) => format!("({} {})", crate::check::SHAPES[k].1, p(i)),
@@ -477,7 +555,7 @@ impl Broken {
 /// `name` called on `args`, in a session running its program
 /// `instrumented`.
 fn tried(session: &mut Fx26Session, name: &str, args: &[String], shown: &str) -> Result<Tried, String> {
-    let call = |f: &str| format!("({f} {})", args.join(" ")).replace(" )", ")");
+    let call = |f: &str| given(args, &format!("({f}{})", (0..args.len()).map(|i| format!(" {}", operand(args, i))).collect::<String>()));
     Ok(match run(session, &call(name))? {
         Ran::Value(v) => Tried::Kept(v),
         Ran::PassedOver => Tried::PassedOver,
@@ -549,20 +627,18 @@ pub fn replay(session: &mut Fx26Session, defined: &[(String, Vec<String>)], name
             Draw::List(_, t) if list => Some(format!("(the {t} {v})")),
             Draw::List(..) => None,
             _ if list => None,
+            // A cell's, what it holds.
+            Draw::Ref(_, t) => Some(format!("(the {t} (new {v}))")),
             _ => Some(v.clone()),
         };
         v.map(|v| seals.iter().rev().fold(v, |v, n| format!("({n} {v})")))
     };
     let args: Vec<String> = draws.iter().enumerate().map(|(j, d)| given_for(j, d).unwrap_or_else(|| value(d, 0, j, &mut seq))).collect();
     // Not an input of its own `requires`: passed over.
-    let bound = names.iter().zip(&args).map(|(n, a)| format!("({n} {a})")).collect::<Vec<_>>().join(" ");
-    if let Some(s) = &spec
-        && !s.requires.trivial()
-        && matches!(run(session, &format!("(let ({bound}) {})", source(&session.checker, &s.requires, &names)))?, Ran::Value(v) if v == "#f")
-    {
-        return Ok(Some((Tried::PassedOver, bound, args)));
+    let shown = shown(&names, &args);
+    if not_an_input(session, spec.as_ref(), &names, &args)? {
+        return Ok(Some((Tried::PassedOver, shown, args)));
     }
-    let shown = if args.is_empty() { "no input".to_string() } else { names.iter().zip(&args).map(|(n, a)| format!("{n} = {a}")).collect::<Vec<_>>().join(", ") };
     tried(session, name, &args, &shown).map(|t| Some((t, shown, args)))
 }
 
@@ -597,15 +673,11 @@ fn test_one(session: &mut Fx26Session, name: &str, params: &[String], draws: &[D
     let mut seq = Seq(0x5eed);
     // Of no parameters, one input.
     for k in 0..if draws.is_empty() { 1 } else { runs } {
-        let args: Vec<String> = draws.iter().enumerate().map(|(j, d)| value(d, k, j, &mut seq)).collect();
-        let bound = names.iter().zip(&args).map(|(n, a)| format!("({n} {a})")).collect::<Vec<_>>().join(" ");
-        let shown = if args.is_empty() { "no input".to_string() } else { names.iter().zip(&args).map(|(n, a)| format!("{n} = {a}")).collect::<Vec<_>>().join(", ") };
+        let args = inputs(draws, k, &mut seq);
+        let shown = shown(&names, &args);
         t.runs += 1;
         // Not an input of its own `requires`.
-        if let Some(s) = spec
-            && !s.requires.trivial()
-            && matches!(run(session, &format!("(let ({bound}) {})", source(&session.checker, &s.requires, &names)))?, Ran::Value(v) if v == "#f")
-        {
+        if not_an_input(session, spec, &names, &args)? {
             t.passed_over += 1;
             continue;
         }

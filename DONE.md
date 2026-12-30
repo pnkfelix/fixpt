@@ -5306,3 +5306,24 @@ Not built: `ghost`, which only contracts that mention cells could read, and
 those wait for `old` (`verified-specs.md`, step 4). Tests: `tempest/*.fx`,
 `tempest_code_runs_in_tests_alone`, `a_tempest_is_not_in_a_build`.
 CLAUDE_CHOICES.md 336 to 339.
+
+## 2026-12-30: contracts of cells, and `old` (§362, step 4)
+
+The user's "continue with the plan". A specification may say `(get c)` of a
+`ref`, and an `ensures` `(old e)` (`docs/fx26.md`, "Specifications…").
+
+- Both checkers read them alike (`specs.rs`, `check-specs.fx`): `Named::Get`,
+  `sx-get` and `sx-get-global`. A `requires` keeps its reads as `old`, so
+  that comparing two types does not take what held on entry for what holds
+  on return (`specs/old-subtype.fx`).
+- The verifier gives a read of mutable data a term that says which write it
+  follows (`Verifier::held`, `State::log`), knows what was just written, and
+  joins ways that wrote differently by cases (`agree`). The frame is
+  `path_killed`, the checkers' rule.
+- That fixed two faults of `fixpt verify` that were there before, each of
+  which proved an assertion that fails when run (`soundness-findings.md`, V2
+  and V3). The solver may now be asked of lists in words that write.
+- `fixpt test` saves what is `old` on entry, and draws `ref`s.
+
+Tests: `specs/old*.fx`, `specs/held-*.fx`, `specs/eq-lists.fx`. Next in the
+note's order is `ghost` (step 5). CLAUDE_CHOICES.md 340 to 344.

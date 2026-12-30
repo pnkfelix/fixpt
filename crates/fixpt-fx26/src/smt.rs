@@ -16,12 +16,11 @@
 //! integers (a value not an integer is a constant all the same: the
 //! solver compares, and nothing else, as congruence asks).
 //!
-//! Where the word writes nothing (`Context::lists`), a term the VC uses
-//! as a list is one of the theory's lists, of the sort its type gives
-//! (`Context::finite`): `(car x)` its head, `(cdr x)` its tail, `(eq x
-//! nil)` its being `nil`, and what `cons` made, the pair of its parts.
-//! (Where a pair may be written, what was read of it is not what it
-//! holds, and these say nothing.)
+//! A term the VC uses as a list is one of the theory's lists, of the sort
+//! its type gives (`Context::finite`): `(car x)` its head, `(cdr x)` its
+//! tail, `(eq x nil)` its being `nil`, and what `cons` made, the pair of
+//! its parts. (Of lists nothing writes, alone: a pair that may be written
+//! has other terms for its parts, `Verifier::held`, which say when.)
 //!
 //! The solver is z3, run as `z3 -in`, or what `FIXPT_SMT` names; none, and
 //! nothing is asked.
@@ -62,13 +61,12 @@ pub enum Solved {
     Unknown(String),
 }
 
-/// What a VC is asked in: the logic functions defined, and, if the word
-/// writes nothing, the pairs it made (`Outcome::conses`), its terms of
-/// lists the theory's.
+/// What a VC is asked in: the logic functions defined, and the pairs the
+/// word made that nothing writes (`Outcome::conses`), its terms of lists
+/// the theory's.
 #[derive(Clone, Copy, Default)]
 pub struct Context<'a> {
     pub theory: Option<&'a Theory>,
-    pub lists: bool,
     pub conses: &'a [(Term, Term, Term)],
     /// The terms of finite lists (`Outcome::finite`), each with its sort:
     /// only these, their tails, the lists their elements are, and `nil`
@@ -97,9 +95,7 @@ const TIMEOUT_MS: u32 = 2000;
 /// `vc` asked of `solver`, in `cx`.
 pub fn solve(solver: &str, vc: &Formula<Term>, cx: Context) -> Solved {
     let mut w = Writer { cx, ..Default::default() };
-    if cx.lists {
-        w.lists_of(vc);
-    }
+    w.lists_of(vc);
     let denied = format!("(not {})", w.formula(vc));
     // The pairs made, of those the VC has as lists, each its parts.
     let mut made = Vec::new();
@@ -114,9 +110,8 @@ pub fn solve(solver: &str, vc: &Formula<Term>, cx: Context) -> Solved {
     }
     let mut q = String::from("(set-option :produce-models true)\n(set-logic ALL)\n");
     match cx.theory {
-        Some(th) if cx.lists || !th.definitions.is_empty() => q += &th.prelude(),
-        None if cx.lists => q += &format!("{}\n", crate::smt_theory::LISTS),
-        _ => {}
+        Some(th) => q += &th.prelude(),
+        None => q += &format!("{}\n", crate::smt_theory::LISTS),
     }
     for (i, _) in w.ints.iter().enumerate() {
         q += &format!("(declare-const i{i} Int)\n");
@@ -373,13 +368,19 @@ impl Writer<'_> {
             Formula::Holds(Term::Lit(v)) if v.is_false() => "false".into(),
             Formula::Holds(Term::Lit(v)) if *v == fixpt_heap::Value::TRUE => "true".into(),
             Formula::Holds(Term::Call(f, xs)) => self.call(f, xs, true),
-            // Two lists the same: the same list, while nothing writes.
+            // Two lists the same: of the same elements, as nothing writes
+            // them. Two not the same may be of the same all the same
+            // (`eq?` is identity), but where one is `nil`.
             Formula::Holds(Term::App("eq", xs))
                 if xs.len() == 2
                     && let Some(l) = self.sort_in(&xs[0]).or_else(|| self.sort_in(&xs[1]))
                     && xs.iter().all(|x| self.fits(x, &l)) =>
             {
-                format!("(= {} {})", self.list_term(&xs[0], &l), self.list_term(&xs[1], &l))
+                let alike = format!("(= {} {})", self.list_term(&xs[0], &l), self.list_term(&xs[1], &l));
+                match xs.iter().any(is_nil) {
+                    true => alike,
+                    false => format!("(and b{} {alike})", Self::named(&mut self.bools, &Term::App("eq", xs.clone()))),
+                }
             }
             Formula::Holds(t) if let Some(l) = self.head(t, &Sort::Bool) => {
                 let l = self.sort_in(&l).map(|s| self.list_term(&l, &s)).expect("noted");

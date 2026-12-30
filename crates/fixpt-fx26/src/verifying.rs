@@ -148,7 +148,7 @@ pub fn report(scheme: &mut crate::front::Front, text: &str, file: Option<&str>, 
         };
         let sorted: Vec<(usize, Sorted)> = match &solver {
             Some(z) => {
-                let cx = crate::smt::Context { theory: Some(&theory), lists: !o.writes, conses: &o.conses, finite: &o.finite };
+                let cx = crate::smt::Context { theory: Some(&theory), conses: &o.conses, finite: &o.finite };
                 o.vcs.iter().map(|(i, what, vc)| (*i, sort(z, cx, &mut replayer, n.as_deref(), o, what, vc))).collect()
             }
             None => Vec::new(),
@@ -264,7 +264,18 @@ fn sort(solver: &str, cx: crate::smt::Context, r: &mut Replayer, word: Option<&s
     };
     let shown_model = model.iter().map(|(t, v)| format!("{} = {}", show_term(t), written(v))).collect::<Vec<_>>().join(", ");
     let refuted = || Sorted::Refuted(format!("The SMT solver finds it does not follow when {shown_model}."));
-    let given: Vec<(usize, String)> = model.iter().filter_map(|(t, v)| if let Term::Slot(i) = t { Some((*i, written(v))) } else { None }).collect();
+    let given: Vec<(usize, String)> = model
+        .iter()
+        .filter_map(|(t, v)| match t {
+            Term::Slot(i) => Some((*i, written(v))),
+            // What a `ref` given holds on entry.
+            Term::App("field", parts) => match &parts[..] {
+                [Term::Lit(two), Term::Slot(i), Term::Lit(entry)] if *two == fixpt_heap::Value::fixnum(2) && *entry == fixpt_heap::Value::fixnum(0) => Some((*i, written(v))),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
     let Some(word) = word else { return refuted() };
     match r.replay(word, &given) {
         // Its own `ensures` broken, the result said; anything else, whose.

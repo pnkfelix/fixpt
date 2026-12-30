@@ -6,7 +6,7 @@
 //! What a body or a call owes them, the cells' verifier proves
 //! (`crate::typed_cells`).
 
-use crate::ast::{Atom, Effect, Named, Prop, Region, Rel, Spec, Term, Ty, TyId};
+use crate::ast::{Atom, Effect, Named, Prop, Region, Rel, Spec, SpecCell, Term, Ty, TyId};
 use crate::check::Checker;
 use crate::error::{FxError, R};
 use crate::logic::{Expr, Formula};
@@ -21,7 +21,24 @@ pub(crate) fn clause(c: &Checker, s: &Syn) -> bool {
 }
 
 /// What a proposition may name: each name, what it names, and its type.
-type Names = Vec<(Sym, Named, TyId)>;
+#[derive(Clone)]
+struct Names {
+    list: Vec<(Sym, Named, TyId)>,
+    /// The procedure's effect: a cell it does not say it reads is not one a
+    /// specification of it does.
+    effect: Effect,
+    /// In an `ensures`; and whether what is read is as it was on entry: in
+    /// an `(old …)` there, and in all a `requires` says, so that the two
+    /// may be hypotheses together (`crate::logic::spec_within`).
+    after: bool,
+    old: bool,
+}
+
+impl Names {
+    fn iter(&self) -> std::slice::Iter<'_, (Sym, Named, TyId)> {
+        self.list.iter()
+    }
+}
 
 impl Checker {
     /// The specification of `t`, a `subr`, if it has one.
@@ -52,7 +69,8 @@ impl Checker {
             _ => params.list().as_deref().map(|l| l.to_vec()).unwrap_or_default(),
         };
         let pnames: Vec<Option<Sym>> = written.iter().map(|p| self.named_param(p).map(|(n, _)| n)).collect();
-        let names: Names = pnames.iter().zip(&ps).enumerate().filter_map(|(i, (n, t))| Some(((*n)?, Named::Param(i), *t))).collect();
+        let list = pnames.iter().zip(&ps).enumerate().filter_map(|(i, (n, t))| Some(((*n)?, Named::Param(i), *t))).collect();
+        let names = Names { list, effect: effect.clone(), after: false, old: true };
         let (mut requires, mut ensures, mut rname) = (None, None, None);
         for c in clauses {
             let listed = c.list();
@@ -65,8 +83,11 @@ impl Checker {
                         return Err(FxError::at(r.span(), "the result's name: `(ensures name proposition)`"));
                     };
                     let mut with_result = names.clone();
-                    with_result.push((r, Named::Result, result));
-                    ensures = Some(self.spec_prop(q, &with_result)?);
+                    with_result.list.push((r, Named::Result, result));
+                    (with_result.after, with_result.old) = (true, false);
+                    let q = self.spec_prop(q, &with_result)?;
+                    self.old_returns_once(&q, &effect, c.span())?;
+                    ensures = Some(q);
                     rname = Some(r);
                 }
                 _ => return Err(FxError::at(c.span(), "a specification is `(requires proposition)`, then `(ensures name proposition)`, each at most once")),
@@ -111,6 +132,16 @@ impl Checker {
         }
         let listed = s.list();
         let items = listed.as_deref().ok_or_else(|| FxError::at(s.span(), usage))?.to_vec();
+        if let Some((n, t)) = self.spec_get(s, names)? {
+            return match self.is_bool(t) {
+                true => Ok(Formula::Holds(n)),
+                false => Err(FxError::at(s.span(), "this cell holds no `bool`, so is no proposition")),
+            };
+        }
+        if self.is_old(&items) {
+            let names = self.spec_old(s, names)?;
+            return self.spec_prop(&items[1], &names);
+        }
         let head = items.first().and_then(|h| h.sym()).map(|h| self.name(h).to_string()).unwrap_or_default();
         let args = items.get(1..).unwrap_or_default();
         let rel = |c: &mut Self, r: Rel, swap: bool| -> R<Formula<Named>> {
@@ -139,6 +170,79 @@ impl Checker {
             _ if self.spec_callee(&items).is_some() => Ok(Formula::Holds(self.spec_call(s, &items, names, true)?)),
             _ => Err(FxError::at(s.span(), usage)),
         }
+    }
+
+    /// An `ensures` that says `old` is of a procedure that returns once: one
+    /// whose continuation is kept may return again later, when `old` is no
+    /// longer what was on entry (`docs/research/verified-specs.md`, §5).
+    fn old_returns_once(&self, q: &Formula<Named>, e: &Effect, at: fixpt_read::Span) -> R<()> {
+        if !gets(q).iter().any(|(_, old)| *old) {
+            return Ok(());
+        }
+        match e.0.iter().any(|a| matches!(a, Atom::Comefrom(_) | Atom::Var(_) | Atom::App(_))) {
+            false => Ok(()),
+            true => Err(FxError::at(at, "an `ensures` that says `old` is of a procedure that returns once: its effect may have no `comefrom`, nor an effect variable")),
+        }
+    }
+
+    /// Of `(get c)` or `(old (get c))`, what it names and the type of what
+    /// the cell holds; nothing of another form. `get` and `old` are a
+    /// specification's own words, unless the program defines them.
+    fn spec_get(&mut self, s: &Syn, names: &Names) -> R<Option<(Named, TyId)>> {
+        let Some(items) = s.list().map(|l| l.to_vec()) else { return Ok(None) };
+        let Some(head) = items.first().and_then(|h| h.sym()) else { return Ok(None) };
+        if self.spec_callee(&items).is_some() {
+            return Ok(None);
+        }
+        match self.name(head) {
+            "old" => match &items[..] {
+                [_, e] => self.spec_get(e, &self.spec_old(s, names)?),
+                _ => Err(FxError::at(s.span(), "`(old e)`")),
+            },
+            "get" => {
+                let [_, c] = &items[..] else { return Err(FxError::at(s.span(), "`(get c)`")) };
+                let usage = "a specification's `(get c)`: `c` a parameter or a top-level definition, named, that is a `ref`";
+                let c = c.sym().ok_or_else(|| FxError::at(c.span(), usage))?;
+                let (cell, t) = match names.iter().find(|(n, ..)| *n == c) {
+                    Some((_, Named::Param(i), t)) => (SpecCell::Param(*i), *t),
+                    Some(_) => return Err(FxError::at(s.span(), usage)),
+                    None => match self.env.rpos(c).filter(|i| self.global_slots.contains(i)) {
+                        Some(i) => (SpecCell::Global(c), self.env[i].1),
+                        None => return Err(FxError::at(s.span(), usage)),
+                    },
+                };
+                let Ty::Ref(held, r) = *self.arena.get(self.arena.resolve(t)) else { return Err(FxError::at(s.span(), usage)) };
+                let mut reads = Vec::new();
+                if let SpecCell::Global(g) = cell {
+                    reads.push(Atom::Read(Region::Global(g)));
+                }
+                if !r.is_frozen() {
+                    reads.push(Atom::Read(r));
+                }
+                for a in reads {
+                    let read = Effect::atom(a);
+                    if !self.effect_le(&read, &names.effect) {
+                        let (c, read) = (self.name(c), self.show_effect(&read));
+                        return Err(FxError::at(s.span(), format!("a specification that reads `{c}` is of a procedure whose effect says {read}")));
+                    }
+                }
+                Ok(Some((Named::Get(cell, names.old), held)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// What `s`, `(old …)`, says its operand of: `names`, on entry.
+    fn spec_old(&self, s: &Syn, names: &Names) -> R<Names> {
+        if !names.after {
+            return Err(FxError::at(s.span(), "`old` is what was so on entry, so only an `ensures` says it"));
+        }
+        Ok(Names { old: true, ..names.clone() })
+    }
+
+    /// Whether `items` is `(old e)`.
+    fn is_old(&self, items: &[Syn]) -> bool {
+        items.len() == 2 && items[0].sym().is_some_and(|h| self.name(h) == "old") && self.spec_callee(items).is_none()
     }
 
     /// Of `(f a …)`, `f`, if its innermost binding is a global's (a
@@ -190,9 +294,13 @@ impl Checker {
                 xs.push(self.spec_expr(a, names)?);
                 continue;
             }
+            if let Some((n, _)) = self.spec_get(a, names)? {
+                xs.push(Expr::Atom(n));
+                continue;
+            }
             let found = a.sym().and_then(|x| names.iter().find(|(n, ..)| *n == x));
             let Some((_, named, _)) = found.cloned() else {
-                return Err(FxError::at(a.span(), format!("an argument of `{fname}` in a specification: a parameter or the result, named")));
+                return Err(FxError::at(a.span(), format!("an argument of `{fname}` in a specification: a parameter or the result, named, or `(get c)`")));
             };
             xs.push(Expr::Atom(named));
         }
@@ -216,6 +324,16 @@ impl Checker {
         }
         let listed = s.list();
         let items = listed.as_deref().ok_or_else(|| FxError::at(s.span(), usage))?.to_vec();
+        if let Some((n, t)) = self.spec_get(s, names)? {
+            return match self.is_int(t) {
+                true => Ok(Expr::Atom(n)),
+                false => Err(FxError::at(s.span(), "this cell holds no `int` or `nat`, so is no integer")),
+            };
+        }
+        if self.is_old(&items) {
+            let names = self.spec_old(s, names)?;
+            return self.spec_expr(&items[1], &names);
+        }
         let head = items.first().and_then(|h| h.sym()).map(|h| self.name(h).to_string()).unwrap_or_default();
         if !matches!(head.as_str(), "+" | "-" | "*") && self.spec_callee(&items).is_some() {
             return Ok(Expr::Atom(self.spec_call(s, &items, names, false)?));
@@ -234,6 +352,26 @@ impl Checker {
             _ => Err(FxError::at(s.span(), usage)),
         }
     }
+}
+
+/// Each cell `f` reads, and whether as it was on entry, once.
+pub(crate) fn gets(f: &Formula<Named>) -> Vec<(SpecCell, bool)> {
+    fn atom(n: &Named, out: &std::cell::RefCell<Vec<(SpecCell, bool)>>) {
+        match n {
+            Named::Get(c, old) if !out.borrow().contains(&(*c, *old)) => out.borrow_mut().push((*c, *old)),
+            Named::Call(_, xs) => xs.iter().for_each(|x| all(&Formula::Rel(Rel::Eq, x.clone(), Expr::Lit(0)), out)),
+            _ => {}
+        }
+    }
+    fn all(f: &Formula<Named>, out: &std::cell::RefCell<Vec<(SpecCell, bool)>>) {
+        f.mentions(&|n| {
+            atom(n, out);
+            false
+        });
+    }
+    let out = std::cell::RefCell::new(Vec::new());
+    all(f, &out);
+    out.into_inner()
 }
 
 /// What a test proves, `(bool (then P …) (else Q …))`, as an `ensures` of

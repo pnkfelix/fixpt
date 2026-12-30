@@ -207,6 +207,8 @@
         (sx-nat (i) (rp-node "nat" (list (sum int i))))
         (sx-length-is (i j) (rp-node "length-is" (list (sum int i) (sum int j))))
         (sx-call (f xs) (rp-node "call" (cons (sum sym f) (rp-exprs xs))))
+        (sx-get (i o) (rp-node "get-param" (list (sum int i) (sum int (if o 1 0)))))
+        (sx-get-global (f o) (rp-node "get-global" (list (sum sym f) (sum int (if o 1 0)))))
         (else y (rp-node "atom" (list (rp-expr x))))))))
 
 ;; A specification: its names (parameters', then the result's) its binders'.
@@ -650,6 +652,10 @@
               ((string=? h "nat") (sx-nat (ri-int (ri-nth args 0))))
               ((string=? h "length-is")
                (sx-length-is (ri-int (ri-nth args 0)) (ri-int (ri-nth args 1))))
+              ((string=? h "get-param")
+               (sx-get (ri-int (ri-nth args 0)) (= (ri-int (ri-nth args 1)) 1)))
+              ((string=? h "get-global")
+               (sx-get-global (ri-sym (ri-nth args 0)) (= (ri-int (ri-nth args 1)) 1)))
               (else (sx-call (ri-sym (ri-nth args 0)) (ri-exprs (cdr args)))))))))
 
 ;; Node `k`'s binders made variables, bound; them and their kinds.

@@ -692,6 +692,17 @@ pub enum Named {
     Nat(usize),
     LengthIs(usize, usize),
     Call(Sym, std::rc::Rc<Vec<crate::logic::Expr<Named>>>),
+    /// `(get c)`: what cell `c` holds, when the procedure returns (in a
+    /// `requires`, is called); or, `old`, when it was called.
+    Get(SpecCell, bool),
+}
+
+/// The cell a specification reads: a parameter, by number from 0, or a
+/// global.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecCell {
+    Param(usize),
+    Global(Sym),
 }
 
 impl Named {
@@ -705,6 +716,8 @@ impl Named {
             Named::Acyclic(i) => Named::Acyclic(f(*i)),
             Named::Nat(i) => Named::Nat(f(*i)),
             Named::LengthIs(i, j) => Named::LengthIs(f(*i), f(*j)),
+            Named::Get(SpecCell::Param(i), old) => Named::Get(SpecCell::Param(f(*i)), *old),
+            Named::Get(c, old) => Named::Get(*c, *old),
             Named::Call(g, args) => Named::Call(*g, std::rc::Rc::new(args.iter().map(|a| a.subst(&|n: &Named| crate::logic::Expr::Atom(n.renumbered(f)))).collect())),
         }
     }

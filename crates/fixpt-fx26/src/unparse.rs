@@ -230,7 +230,8 @@ impl Checker {
     pub fn show_spec(&self, spec: &crate::ast::Spec) -> String {
         use crate::ast::Named;
         let param = |i: usize| spec.params.get(i).copied().flatten().map_or(format!("${i}"), |s| self.interner.name(s).to_string());
-        fn name(u: &Checker, spec: &crate::ast::Spec, n: &Named) -> String {
+        // Of a `requires`, all is as it was on entry, so `old` unsaid.
+        fn name(u: &Checker, spec: &crate::ast::Spec, after: bool, n: &Named) -> String {
             let param = |i: usize| spec.params.get(i).copied().flatten().map_or(format!("${i}"), |s| u.interner.name(s).to_string());
             match *n {
             Named::Param(i) => param(i),
@@ -240,17 +241,24 @@ impl Checker {
             Named::Acyclic(i) => format!("(acyclic {})", param(i)),
             Named::Nat(i) => format!("(nat {})", param(i)),
             Named::LengthIs(i, j) => format!("(length-is {} {})", param(i), param(j)),
+            Named::Get(c, old) => {
+                let c = match c {
+                    crate::ast::SpecCell::Param(i) => param(i),
+                    crate::ast::SpecCell::Global(g) => u.interner.name(g).to_string(),
+                };
+                if old && after { format!("(old (get {c}))") } else { format!("(get {c})") }
+            }
             Named::Call(g, ref xs) => {
-                let xs: String = xs.iter().map(|x| format!(" {}", crate::logic::show_expr(x, &|n: &Named| name(u, spec, n)))).collect();
+                let xs: String = xs.iter().map(|x| format!(" {}", crate::logic::show_expr(x, &|n: &Named| name(u, spec, after, n)))).collect();
                 format!("({}{xs})", u.interner.name(g))
             }
             }
         }
         let _ = param;
-        let name = |n: &Named| name(self, spec, n);
+        let (before, name) = (|n: &Named| name(self, spec, false, n), |n: &Named| name(self, spec, true, n));
         let mut out = String::new();
         if !spec.requires.trivial() {
-            out += &format!(" (requires {})", crate::logic::show(&spec.requires, &name));
+            out += &format!(" (requires {})", crate::logic::show(&spec.requires, &before));
         }
         if !spec.ensures.trivial() {
             out += &format!(" (ensures {} {})", name(&Named::Result), crate::logic::show(&spec.ensures, &name));

@@ -818,6 +818,24 @@ after each call that may return again; so is a logic function defined more
 than once, whose definition the solver is not given (`Verifier::global_term`,
 `Verifier::called`, `Theory::of`). Tests: `programs/specs/redefined-*.fx`.
 
+**V2 — the verifier took a field written for the value it had (found and
+fixed 2026-12-30, building `old`).** `fixpt verify` proved `(assert (= a b))`
+of `a` read from a `ref`, and `b` read from it after `(set c 2)`; and so of a
+pair's parts and an array's elements. Each read of one field was one term.
+Now a read of mutable data is of a term that says which step that may have
+written its region it follows (`Verifier::held`), by the checkers' own rule
+for when a path's fact ends (`path_killed`), so what a call does not write is
+known still. Data read as mutable and data read as frozen are never one term,
+as the one may become the other after a write. Tests:
+`programs/specs/held-*.fx`.
+
+**V3 — the solver took two lists not `eq?` for lists of other elements (found
+and fixed 2026-12-30).** `eq?` asks whether two lists are one list; told that
+they are not, the solver took them to differ in an element, and so proved
+`(assert #f)` where two lists of one element were alike. Now only their being
+`eq?` tells it of their elements, or either's being `nil`. Test:
+`programs/specs/eq-lists.fx`.
+
 [^cellular]: "Cellular" would be called "threaded" in the Forth community: code as
 a sequence of cells (references to routines, and their operands), run by an inner
 interpreter. This repository says "cellular" throughout (the user's decision,
