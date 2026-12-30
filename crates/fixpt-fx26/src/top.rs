@@ -2535,6 +2535,7 @@ impl Checker {
                 let names = self.define_generatives(&given)?;
                 for (i, m) in members.iter().enumerate() {
                     self.generatives[first + i].datatype = true;
+                    self.generatives[first + i].witness = m.witness;
                     // Its conversions and its constructors, which follow,
                     // see inside it; only the former are the identity.
                     let which = crate::ast::last_id(first + i + 1, "generative types");
@@ -2710,10 +2711,14 @@ impl Checker {
                     }
                     (_, c) => (c, ty),
                 };
-                if let Some((_, _, conversion)) = inside {
+                if let Some((_, which, conversion)) = inside {
                     self.transparent.pop();
                     if conversion {
                         self.conversions.push((name, ty));
+                    } else if let Some(spec) = self.spec_of(ty).filter(|s| !s.requires.trivial()) {
+                        let invariants = &mut self.generatives[which as usize].invariants;
+                        invariants.retain(|(tag, _)| *tag != name);
+                        invariants.push((name, spec));
                     }
                 }
                 self.recursive.truncate(rdepth);

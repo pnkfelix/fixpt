@@ -12389,10 +12389,9 @@ reference platform"). What Rattle has of each step, what FX27 could take,
 and an order: `docs/research/verified-specs.md`, with two questions for the
 user (§10 there), to be settled before steps (2) to (5) are built.
 
-Step (2) is built of a program's own `define-generative` (`DONE.md`,
-2026-12-30). Left of it: a generative datatype's invariant, owed by each
-constructor and known in each `tagcase` arm; one of a type with parameters;
-and a module's, which waits as step (1)'s does.
+Step (2) is built of a program's own `define-generative` and generative
+datatypes (`DONE.md`, 2026-12-30). Left of it: one of a type with
+parameters; and a module's, which waits as step (1)'s does.
 
 Step (1) is built outside a `module` (`DONE.md`, 2026-12-29): `inc` is
 proved and a wrong one shown false, with its input. Left of it:
@@ -12599,6 +12598,10 @@ Built (`DONE.md`, 2026-12-29; `docs/fx26.md`, "Generative datatypes"). Left:
   equations and hidden types belong to the variants recorded with the type,
   so `sumof` never carries one; a datatype with a hidden type is to take
   neither conversion; a parameter a variant refines is to be invariant.
+- **A program that defines a datatype's name twice** is refused by both
+  checkers, as documented, but in different words: `(define-datatype pos
+  #:generative (pos-of int))` and then the same of `bool` (found
+  2026-12-30). It should be refused as such, at the second.
 - **A datatype from a macro's template**, structural or generative: neither
   expander knows its shape there ("the prototype does not know
   `define-datatype`'s binding structure"), as before.
@@ -12625,3 +12628,11 @@ Neither is of the rules being checked: a build from before them does the same.
   module's items, named by nothing, is taken by the Rust checker, and refused
   by FX-26's as an item that only reads (`k-run-does`; `run_item_does` is not
   reached). A module file with a `(module …)` in it shows it the same way.
+
+## 378. A value that failed, taken apart where it stands, is said to fail (found 2026-12-30)
+
+`(extract (the (productof (a int)) (error "x")) a)`, or a `tagcase` of the
+like, is "fails: field 2 of void" to `fixpt verify`: the value's type is
+`void`, which has no fields. It refuses too much and proves nothing false.
+Reading a field of a `void` should give a `void`, which is to be thought
+through with what `void` proves (`verified-specs.md`, §4) before it is done.

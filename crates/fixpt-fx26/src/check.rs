@@ -380,6 +380,12 @@ pub struct Generative {
     /// A datatype's (`crate::datatypes`): its representation is its
     /// variants, a sum, which a `tagcase` takes apart.
     pub datatype: bool,
+    /// Each variant's `#:invariant` (`TODO.md` §362), a datatype's, by its
+    /// tag: its constructor's specification, whose `requires` it is. As its
+    /// constructors are checked.
+    pub invariants: Vec<(Sym, std::rc::Rc<crate::ast::Spec>)>,
+    /// The constructor that makes its `#:witness`, if it has one.
+    pub witness: Option<Sym>,
 }
 
 /// A binding's anchor (`Checker::name_module`), as a module type of it

@@ -701,7 +701,8 @@ pub struct Macros {
     k: Rc<Kernel>,
     /// Whether a `union` read is an ordered choice, its first member that
     /// fits taken, so that its members need not be told apart: the
-    /// kernel's `description-forms` alone, which the elaborator's library
+    /// kernel's `scope-forms` (a datatype's member, `(x : T)` or a type)
+    /// and `description-forms` alone, which the elaborator's library
     /// reads and no use is aligned with (a procedure type's parameter,
     /// `(x : T)` read before a description, as the checkers read it).
     ordered: bool,
@@ -1508,7 +1509,11 @@ impl Macros {
             let items = f.list().expect("a scope entry");
             let what = interner.name(items[0].sym().expect("a head")).to_string();
             let name = items[1].sym().expect("a name");
-            let t = self.sty(&items[2], interner, &named)?;
+            // A datatype's member, `(x : T)`, is read before a type.
+            self.ordered = true;
+            let t = self.sty(&items[2], interner, &named);
+            self.ordered = false;
+            let t = t?;
             match what.as_str() {
                 "define" => _ = named.insert(name, t),
                 "definition" => _ = k.scope_definitions.insert(interner.name(name).to_string(), t),

@@ -757,6 +757,51 @@ impl Verifier<'_> {
         }
     }
 
+    /// The invariant of variant `tag` of generative datatype `t`, if it has
+    /// one (`TODO.md` §362), with its members' types.
+    fn variant_invariant(&mut self, t: TyId, tag: Sym) -> Option<(std::rc::Rc<crate::ast::Spec>, Vec<TyId>)> {
+        let Ty::Named { which, .. } = *self.c.arena.get(self.c.arena.resolve(t)) else { return None };
+        let spec = self.c.generatives[which as usize].invariants.iter().find(|(l, _)| *l == tag)?.1.clone();
+        let view = self.c.datatype_view(t)?;
+        let Ty::Sum(arms, _) = self.c.arena.get(self.c.arena.resolve(view)) else { return None };
+        let of = arms.iter().find(|(l, _)| *l == tag)?.1;
+        let Ty::Product(fields, _) = self.c.arena.get(self.c.arena.resolve(of)) else { return None };
+        Some((spec, fields.iter().map(|(_, t)| *t).collect()))
+    }
+
+    /// What is known of `o`'s members, read of it as `term`, once its tag is
+    /// known: its variant's invariant, as its constructor alone made it,
+    /// which owed that (`invariant_owed`).
+    fn invariant_known(&mut self, s: &mut State, o: &V, term: &Term) {
+        let (Some(t), Some(ty)) = (o.made, o.ty) else { return };
+        let view = self.c.datatype_view(ty).unwrap_or(ty);
+        let Ty::Sum(arms, _) = self.c.arena.get(self.c.arena.resolve(view)) else { return };
+        let &[(tag, _)] = &arms[..] else { return };
+        let Some((spec, members)) = self.variant_invariant(t, tag) else { return };
+        let field = |i: usize| Term::App("field", vec![Term::Lit(Value::fixnum(i as i64 + 2)), term.clone()]);
+        let args: Vec<V> = members.iter().enumerate().map(|(i, t)| V::new(field(i), Some(*t))).collect();
+        for v in &args {
+            self.note_finite(v);
+            self.note_nat(v);
+        }
+        let now = s.clone();
+        let p = self.instance(&spec.requires, &args, None, &now, &now);
+        if !s.props.contains(&p) {
+            s.props.push(p);
+        }
+    }
+
+    /// A VC: a value of generative datatype `t` made of `tag` and `value`,
+    /// a product, satisfies that variant's invariant, if it has one.
+    fn invariant_owed(&mut self, s: &State, t: TyId, tag: Sym, value: &V, at: &str) {
+        let Some((spec, members)) = self.variant_invariant(t, tag) else { return };
+        let made = self.made_of.iter().find(|(m, _)| *m == value.term).map(|(_, vs)| vs.clone());
+        let field = |i: usize| Term::App("field", vec![Term::Lit(Value::fixnum(i as i64 + 2)), value.term.clone()]);
+        let args: Vec<V> = members.iter().enumerate().map(|(i, t)| V::new(made.as_ref().and_then(|vs| vs.get(i).cloned()).unwrap_or_else(|| field(i)), Some(*t))).collect();
+        let p = self.instance(&spec.requires, &args, None, s, s);
+        self.prove(s, &p, &format!("{at}: the invariant of {}", self.show(t)));
+    }
+
     /// A specification's proposition (`instance`): of arguments `args`, each
     /// a term and its type, and result `r`; a cell's `(get c)` what it holds
     /// at `now`, and what is `old`, at `old`.
@@ -2858,6 +2903,9 @@ impl Verifier<'_> {
                     Some(Ty::Product(..)) => self.read_path(s, &o, &term, ty, None),
                     _ => ty,
                 };
+                if k == 3 {
+                    self.invariant_known(s, &o, &term);
+                }
                 self.push_made(s, ty, Some(term));
             }
             "closure" | "nclosure" => {
@@ -3388,6 +3436,18 @@ impl Verifier<'_> {
                     cert.packs.iter().filter(|(k, _)| *k == here).flat_map(|(_, ps)| ps.iter().map(|(w, x)| (*w, crate::ast::D::Type(*x)))).collect();
                 self.packs_unpacked(&vals, layout, &mut packs);
                 self.packs_matched(&vals, &fields, layout, &mut packs);
+                if let ([tag, value], Ty::Named { which, .. }) = (&vals[..], self.c.arena.get(self.c.arena.resolve(own))) {
+                    // Of a tag not known, each variant's.
+                    let known = match tag.term {
+                        Term::Lit(l) if self.heap.is_a(l, ObjType::Symbol) => Some(self.heap.symbol_name(l)),
+                        _ => None,
+                    };
+                    let of = self.c.generatives[*which as usize].invariants.iter().map(|(tag, _)| *tag);
+                    let tags: Vec<Sym> = of.filter(|t| known.as_ref().is_none_or(|k| *k == self.c.interner.name(*t))).collect();
+                    for tag in tags {
+                        self.invariant_owed(s, own, tag, value, at);
+                    }
+                }
                 for (v, f) in vals.iter().zip(&fields) {
                     let f = if packs.is_empty() { *f } else { self.c.subst(*f, &packs) };
                     self.holds(v, f, at);

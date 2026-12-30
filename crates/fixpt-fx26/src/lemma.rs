@@ -112,7 +112,7 @@ impl Checker {
 
     /// Whether any generative type has an invariant.
     pub(crate) fn has_invariants(&self) -> bool {
-        self.conversions.iter().any(|(_, t)| matches!(self.arena.get(self.arena.resolve(*t)), Ty::Subr { spec: Some(spec), .. } if !spec.requires.trivial()))
+        self.generatives.iter().any(|g| !g.invariants.is_empty()) || self.conversions.iter().any(|(_, t)| matches!(self.arena.get(self.arena.resolve(*t)), Ty::Subr { spec: Some(spec), .. } if !spec.requires.trivial()))
     }
 
     /// The invariant of the `which`th generative type (`#:invariant`,

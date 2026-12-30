@@ -71,9 +71,9 @@ top-form   ::= definition
              | "(" "define-generative" name type "#:seal" name "#:unseal" name
                    "#:invariant" "(" name expression ")" "#:witness" expression ")"
              | "(" "define-datatype" dt-head "#:structural"? variant+ ")"
-             | "(" "define-datatype" gen-head "#:generative" conversion* variant+ ")"
+             | "(" "define-datatype" gen-head "#:generative" conversion* gen-variant+ ")"
              | "(" "define-datatypes" "#:structural"? "(" dt-head variant+ ")"+ ")"
-             | "(" "define-datatypes" "#:generative" "(" gen-head conversion* variant+ ")"+ ")"
+             | "(" "define-datatypes" "#:generative" "(" gen-head conversion* gen-variant+ ")"+ ")"
              | "(" "define-effect" name effect ")"
              | "(" "define-syscall" name string type ")"            ; a runtime's own code only
              | "(" "define-optional-syscall" name string type ")"   ; (`docs/fx26.md`, "Syscalls")
@@ -95,8 +95,12 @@ gen-param  ::= "(" name kind ")" | "(" name kind "+" ")" | "(" name kind "-" ")"
 
 dt-head    ::= name | "(" name param+ ")"
 gen-head   ::= name | "(" name gen-param+ ")"
-conversion ::= "#:seal" name | "#:unseal" name        { each at most once }
-variant    ::= "(" name type* ")"
+conversion ::= "#:seal" name | "#:unseal" name | "#:witness" expression
+               { each at most once; a witness, `(tag e …)`, where a variant has an invariant,
+                 and then no seal }
+variant    ::= "(" name member* ")"
+gen-variant ::= "(" name member* [ "#:invariant" expression ] ")"
+member     ::= type | "(" name ":" type ")"
 ```
 
 - `define-generative` also defines `up-name` and `down-name`, the

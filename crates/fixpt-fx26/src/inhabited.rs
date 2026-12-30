@@ -80,9 +80,16 @@ impl Checker {
                 if asking.named.contains(&which) {
                     return false;
                 }
+                // A datatype's variant with an invariant may have no value:
+                // but the one its witness is of has, if its members have,
+                // as whoever proves the witness shows (`TODO.md` §362).
+                let unsure: Vec<_> = g.invariants.iter().map(|(tag, _)| *tag).filter(|tag| Some(*tag) != g.witness).collect();
                 asking.named.push(which);
                 let rep = self.unfold(which, &args);
-                let has = self.has_value(rep, asking);
+                let has = match self.arena.get(self.arena.resolve(rep)).clone() {
+                    Ty::Sum(arms, _) if !unsure.is_empty() => arms.iter().any(|(tag, t)| !unsure.contains(tag) && self.has_value(*t, asking)),
+                    _ => self.has_value(rep, asking),
+                };
                 asking.named.pop();
                 has
             }
@@ -133,10 +140,7 @@ mod tests {
     /// Each type of these, by whether it has a value.
     #[test]
     fn types_with_a_value() {
-        let text = "(define-datatype u #:generative (mk u))
-            (define-datatypes #:generative (a (mk-a b)) (b (mk-b a)))
-            (define-datatype t #:generative (leaf) (node t t))
-            (define-datatype (box (a type)) #:generative (boxed a))";
+        let text = include_str!("../tests/inhabited-types.fx");
         for (ty, has) in [
             ("int", true),
             ("void", false),
@@ -144,6 +148,11 @@ mod tests {
             ("a", false),
             ("t", true),
             ("(box int)", true),
+            ("pos", true),
+            ("odd", false),
+            ("rest", false),
+            ("ping", false),
+            ("pong", false),
             ("(box u)", false),
             ("(listof u acyclic)", true),
             ("(pairof int u acyclic)", false),

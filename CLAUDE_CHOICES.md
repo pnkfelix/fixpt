@@ -2840,3 +2840,17 @@ Decided without asking:
     to refuse such types, which are legal and harmless when run, or ghost
     code that may fail, which no effect says (349). A constructor that takes
     only its own type is so not verified, though nothing is wrong with it.
+
+356. **A datatype's invariant is said of a variant, of its named members**
+    (2026-12-30): `(purse-of (coins : ints) #:invariant (fair? coins))`,
+    where the design note had one for the whole type, which could name only
+    the members of a type of one variant. Members are named as a `subr`'s
+    parameters are.
+
+357. **A datatype's witness is a call of one of its constructors, and owed
+    only if every variant has an invariant** (2026-12-30). Another
+    expression could fail and so owe nothing. With a variant that has none,
+    whether the type has a value is found as for any datatype (355).
+
+358. **A datatype with an invariant has no `#:seal`** (2026-12-30), rather
+    than one that requires each variant's: a proposition has no `tagcase`.

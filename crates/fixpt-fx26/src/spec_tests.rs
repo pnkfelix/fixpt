@@ -70,14 +70,19 @@ enum Draw {
     /// (At top level nothing hides the conversion, so any such value is one
     /// a program can make.)
     Sealed(String, Box<Draw>),
+    /// A generative datatype's, by one of its constructors, each with its
+    /// members' draws.
+    Made(Vec<(String, Vec<Draw>)>),
     /// A new `ref` holding one of those, at the type to give it; or, where
     /// an earlier parameter is of that type, that parameter's (`inputs`).
     Ref(Box<Draw>, String),
 }
 
 /// How many generative types deep a value is drawn: one that stands for
-/// lists of itself is not.
+/// lists of itself is not. And how many datatypes deep: a tree is drawn of
+/// that height at most.
 const SEALS: usize = 8;
+const DATATYPES: usize = 3;
 
 impl Draw {
     /// What is sealed, and the conversions that seal it, the outer first.
@@ -209,6 +214,17 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str, kept: Kept) -> Res
         }
         if head == crate::datatypes::GROUP {
             made = Some(f.span());
+            continue;
+        }
+        let within = made.filter(|m| m.start <= f.span().start && f.span().end <= m.end);
+        // A datatype's witness, made after them.
+        if let ("tempest", Some(m), [_, e]) = (head.as_str(), within, &items[..]) {
+            let end = crate::chars::byte_at(text, m.end as usize);
+            if let Some(given) = e.list().as_deref().and_then(|l| l.last().copied()) {
+                // Of what is put at one place, the first is last.
+                edits.insert(0, (end, end, format!("\n(tempest {})", crate::chars::slice(text, given.span()))));
+            }
+            continue;
         }
         let (Some(n), true) = (items.get(1).and_then(|n| n.sym()), matches!(head.as_str(), "define" | "define*")) else { continue };
         let name = c.interner.name(n).to_string();
@@ -242,7 +258,9 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str, kept: Kept) -> Res
             _ => continue,
         };
         names[k].1 = ps.clone();
-        if made.is_some_and(|m| m.start <= f.span().start && f.span().end <= m.end) {
+        if let Some(m) = within {
+            let end = crate::chars::byte_at(text, m.end as usize);
+            edits.extend(maker_checked(c, n).map(|checked| (end, end, checked)));
             continue;
         }
         let Some(spec) = c.global_type(n).and_then(|t| run_spec(c, t, kept)) else { continue };
@@ -313,15 +331,35 @@ fn seal_checked(c: &crate::Checker, text: &str, items: &[Syn]) -> Option<String>
     let t = c.global_type(seal)?;
     let crate::ast::Ty::Subr { spec: Some(spec), .. } = c.arena.get(c.arena.resolve(t)) else { return None };
     let (up, x) = (c.name(seal), c.name(spec.params.first().copied().flatten()?).to_string());
-    let mut called = Vec::new();
-    calls_in(&spec.requires, &mut called);
-    let bound: String = called.iter().map(|g| format!(" ({0} {0})", c.interner.name(*g))).collect();
     let holds = source(c, &spec.requires, std::slice::from_ref(&x));
     let (of, given) = (items.get(1)?.sym()?, crate::chars::slice(text, witness.span()));
-    let (ty, of, plain) = (c.show_ty(t), c.name(of), format!("{UNCHECKED}{up}"));
-    let checked = format!("(begin (if {holds} #u (error \"the {INVARIANT}{of} does not hold\")) ({plain} {x}))");
-    Some(format!("\n(define {plain} {ty} (let (({up} {up})) (lambda ({x}) ({up} {x}))))")
-        + &format!("\n(define {up} {ty} (let (({plain} {plain}){bound}) (lambda ({x}) {checked})))\n(tempest ({up} {given}))"))
+    let again = checked_again(c, up, t, &spec.requires, &[x], &format!("{INVARIANT}{}", c.name(of)), &holds);
+    Some(format!("{again}\n(tempest ({up} {given}))"))
+}
+
+/// A datatype's constructor `tag` again, if its variant has an invariant,
+/// checking that it holds of what it is given.
+fn maker_checked(c: &crate::Checker, tag: fixpt_read::Sym) -> Option<String> {
+    let t = c.global_type(tag)?;
+    let Ty::Subr { result, .. } = c.arena.get(c.arena.resolve(t)) else { return None };
+    let Ty::Named { which, .. } = *c.arena.get(c.arena.resolve(*result)) else { return None };
+    let spec = &c.generatives[which as usize].invariants.iter().find(|(n, _)| *n == tag)?.1;
+    let names: Vec<String> = spec.params.iter().enumerate().map(|(i, n)| n.map_or(format!("%x{i}"), |n| c.name(n).to_string())).collect();
+    let holds = source(c, &spec.requires, &names);
+    Some(checked_again(c, c.name(tag), t, &spec.requires, &names, &format!("{INVARIANT}{}", c.show_ty(*result)), &holds))
+}
+
+/// Global `name`, of type `t`, again: checking that `holds`, `requires` as
+/// written, of what it is given, `names`; else it fails, saying that `what`
+/// does not.
+fn checked_again(c: &crate::Checker, name: &str, t: TyId, requires: &Formula<Named>, names: &[String], what: &str, holds: &str) -> String {
+    let mut called = Vec::new();
+    calls_in(requires, &mut called);
+    let bound: String = called.iter().map(|g| format!(" ({0} {0})", c.interner.name(*g))).collect();
+    let (ty, plain, xs) = (c.show_ty(t), format!("{UNCHECKED}{name}"), names.join(" "));
+    let checked = format!("(begin (if {holds} #u (error \"the {what} does not hold\")) ({plain} {xs}))");
+    format!("\n(define {plain} {ty} (let (({name} {name})) (lambda ({xs}) ({name} {xs}))))")
+        + &format!("\n(define {name} {ty} (let (({plain} {plain}){bound}) (lambda ({xs}) {checked})))")
 }
 
 /// The prefix of a seal that does not check its type's invariant.
@@ -444,6 +482,18 @@ fn draw_within(session: &Fx26Session, t: TyId, seals: usize) -> Option<Draw> {
         Ty::Nat(crate::ast::Size::Finite) => Some(Draw::Nat),
         Ty::Nat(n) => n.as_lit().map(Draw::Exactly),
         Ty::Pair(e, tail, _, true) if c.arena.resolve(tail) == t => Some(Draw::List(Box::new(draw_within(session, e, seals)?), c.show_ty(t))),
+        Ty::Named { which, args } if args.is_empty() && seals > 0 && c.generatives[which as usize].datatype && c.seal_of(which).is_none() => {
+            let Ty::Sum(arms, _) = c.arena.get(c.arena.resolve(c.generatives[which as usize].rep)) else { return None };
+            // Each constructor, if its name is its own still, whose members
+            // can be drawn.
+            let by = arms.iter().filter_map(|(tag, _)| {
+                let Ty::Subr { params, result, .. } = c.arena.get(c.arena.resolve(c.global_type(*tag)?)) else { return None };
+                let makes = matches!(c.arena.get(c.arena.resolve(*result)), Ty::Named { which: w, .. } if *w == which);
+                let members = params.iter().map(|p| draw_within(session, *p, seals.min(DATATYPES) - 1)).collect::<Option<Vec<_>>>()?;
+                makes.then(|| (c.name(*tag).to_string(), members))
+            });
+            Some(by.collect::<Vec<_>>()).filter(|by| !by.is_empty()).map(Draw::Made)
+        }
         Ty::Named { which, args } if args.is_empty() && seals > 0 => {
             let (n, rep) = c.seal_of(which)?;
             Some(Draw::Sealed(c.name(n).to_string(), Box::new(draw_within(session, rep, seals - 1)?)))
@@ -472,6 +522,11 @@ fn value(d: &Draw, k: usize, j: usize, seq: &mut Seq) -> String {
         Draw::Exactly(k) => k.to_string(),
         Draw::Sealed(n, d) => format!("({n} {})", value(d, k, j, seq)),
         Draw::Ref(d, t) => format!("(the {t} (new {}))", value(d, k, j, seq)),
+        Draw::Made(by) => {
+            let (tag, members) = &by[if k < by.len() { k } else { seq.next(by.len() as u64) as usize }];
+            let members: String = members.iter().enumerate().map(|(i, d)| format!(" {}", value(d, k + i, j + i, seq))).collect();
+            format!("({tag}{members})")
+        }
         Draw::Bool => if (k + j) % 2 == 0 { "#t" } else { "#f" }.to_string(),
         Draw::List(e, t) => {
             let n = if k < 5 { k } else { seq.next(6) as usize };
@@ -678,7 +733,7 @@ fn callable(session: &Fx26Session, name: &str, params: &[String]) -> Option<(Vec
     let names = (0..draws.len())
         .map(|i| match spec.as_ref().and_then(|s| s.params.get(i).copied().flatten()) {
             Some(n) => session.checker.interner.name(n).to_string(),
-            None => params.get(i).cloned().unwrap_or(format!("%p{i}")),
+            None => own_name(params, i),
         })
         .collect();
     Some((names, draws, spec))
@@ -714,7 +769,7 @@ pub fn replay(session: &mut Fx26Session, defined: &[(String, Vec<String>)], name
         let (seals, d) = d.unsealed();
         let v = match d {
             Draw::List(_, t) if list => Some(format!("(the {t} {v})")),
-            Draw::List(..) => None,
+            Draw::List(..) | Draw::Made(_) => None,
             _ if list => None,
             // A cell's, what it holds.
             Draw::Ref(_, t) => Some(format!("(the {t} (new {v}))")),
@@ -750,12 +805,18 @@ pub fn written(v: &crate::smt::Val) -> String {
     }
 }
 
+/// Parameter `i` by its `lambda`'s name, of `params`: a constructor's are the
+/// front end's own, which no program writes.
+fn own_name(params: &[String], i: usize) -> String {
+    params.get(i).filter(|p| !p.starts_with('§')).cloned().unwrap_or(format!("%p{i}"))
+}
+
 fn test_one(session: &mut Fx26Session, name: &str, params: &[String], draws: &[Draw], spec: Option<&Spec>, runs: usize) -> Result<Tested, String> {
     // Each parameter by its specification's name, else its `lambda`'s.
     let names: Vec<String> = (0..draws.len())
         .map(|i| match spec.and_then(|s| s.params.get(i).copied().flatten()) {
             Some(n) => session.checker.interner.name(n).to_string(),
-            None => params.get(i).cloned().unwrap_or(format!("%p{i}")),
+            None => own_name(params, i),
         })
         .collect();
     let mut t = Tested { name: name.to_string(), expression: false, runs: 0, passed_over: 0, unfinished: 0, counterexample: None, failure: None, ghost: false };

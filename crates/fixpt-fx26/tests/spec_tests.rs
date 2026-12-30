@@ -8,7 +8,7 @@ use fixpt_engine::Backend;
 use fixpt_fx26::session::Fx26Session;
 
 /// The programs a counterexample shows false.
-const FALSE: [&str; 22] = [
+const FALSE: [&str; 26] = [
     "eq-lists.fx",
     "ghost-fails.fx",
     "harness-insert-wrong.fx",
@@ -17,6 +17,10 @@ const FALSE: [&str; 22] = [
     "held-ref.fx",
     "ghost-empty.fx",
     "ghost-void.fx",
+    "invariant-datatype-empty.fx",
+    "invariant-datatype-other.fx",
+    "invariant-datatype-redefined.fx",
+    "invariant-datatype-wrong.fx",
     "invariant-empty.fx",
     "invariant-redefined.fx",
     "invariant-wrong.fx",
@@ -190,6 +194,18 @@ fn a_test_reads_no_builds_code() {
 #[test]
 fn values_drawn_satisfy_their_invariants() {
     let program = include_str!("invariants-drawn.fx");
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let tested = fixpt_fx26::spec_tests::test_program(&mut s, program, 100).unwrap_or_else(|e| panic!("{e}"));
+    let f = tested.iter().find(|t| t.name == "f").expect("tested");
+    assert_eq!((f.runs, f.counterexample.as_deref()), (100, None));
+    assert!(f.passed_over > 0 && f.passed_over < 100, "{f:?}");
+}
+
+/// Nor of a datatype's, one of its variants' invariants (`TODO.md` §362),
+/// at any depth; and its trees are drawn, of more than one node.
+#[test]
+fn a_datatypes_values_drawn_satisfy_its_invariants() {
+    let program = include_str!("invariant-datatype-drawn.fx");
     let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
     let tested = fixpt_fx26::spec_tests::test_program(&mut s, program, 100).unwrap_or_else(|e| panic!("{e}"));
     let f = tested.iter().find(|t| t.name == "f").expect("tested");

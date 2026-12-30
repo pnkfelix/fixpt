@@ -128,12 +128,12 @@ verifies with `(requires (<= 0 n))`; without it, it is refused at its
 because nothing but `close` may use `up`, which nobody checks. FX27 would say
 
 ```scheme
-(define-datatype purse #:generative #:invariant (fair? coins)
-  (purse-of (coins (listof int acyclic))))
+(define-datatype purse #:generative #:witness (purse-of nil)
+  (purse-of (coins : (listof int acyclic)) #:invariant (fair? coins)))
 ```
 
-with the obligation at each constructor and seal, and the fact at each
-`tagcase` arm and unseal. In Formica the type becomes a pair of the
+with the obligation at each constructor, and the fact at each `tagcase`
+arm. In Formica the type becomes a pair of the
 representation and a proof. The invariant must be a *proposition* (any two
 proofs of it equal), or equal representations could be unequal purses.
 
@@ -155,8 +155,18 @@ one. (Of a type empty with no invariant, §4.) With no witness, `(ghost (down (t
 owes one value, as Dafny's subset types do *(from memory)*, and
 `specs/invariant-empty.fx` is not verified.
 
-Left: a datatype's, as above, with the fact at each `tagcase` arm; a type
-with parameters; and a module's, which waits for step 3.
+**And of a generative datatype, as above** (2026-12-30). The invariant is a
+variant's, not the type's: its names are that variant's members, and a
+variant with none says nothing. The constructor `requires` it. The fact is
+the verifier's, where it reads the members of a value whose tag a test has
+found, so it is there for a value inside others too, which a rule about
+parameters would miss. It is sound as making a value of tag `C` owes `C`'s
+invariant wherever that is done, not in `C` alone. A type with a variant
+that has none need name no witness, if that variant's members have values:
+`inhabited.rs` takes a variant with an invariant to give a value only if the
+witness is of it.
+
+Left: a type with parameters; and a module's, which waits for step 3.
 
 **Frozen data needs nothing more**: what held when it was built still holds.
 
@@ -421,7 +431,7 @@ report that they proved hard to use in practice.
 | | Step | Needs |
 | --- | --- | --- |
 | 1 | The prover sees through a seal (built, outside a `module`) | nothing |
-| 2 | `#:invariant`, on frozen data (built, of a `define-generative`) | 1 |
+| 2 | `#:invariant`, on frozen data (built, outside a `module`) | 1 |
 | 3 | `define-logic`, and `logic` members of a module's type | Formica K2a |
 | 4 | `old`, with frames from effects (built, for `ref`s named) | nothing |
 | 5 | `ghost`, its regions, snapshots, histories (built, a snapshot as a cell) | 4 |

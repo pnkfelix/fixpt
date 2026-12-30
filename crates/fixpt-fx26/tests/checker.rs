@@ -187,8 +187,8 @@ fn every_test_program() {
     // constant, `regions/place-of-variable.fx`, are not parsed either;
     // the parsers' refusals are compared in `tests/parser.rs`. Twelve are
     // datatypes written wrong, `datatype_parse_errors_agree`, and
-    // seven invariants, `invariant_parse_errors_agree`.)
-    assert!(unparsed.len() <= 35 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
+    // fourteen invariants, `invariant_parse_errors_agree`.)
+    assert!(unparsed.len() <= 42 && agreed >= 150, "only {agreed} compared; not parsed: {unparsed:?}");
 }
 
 /// What is wrong with a message's shape, if anything (`docs/fx26.md`,

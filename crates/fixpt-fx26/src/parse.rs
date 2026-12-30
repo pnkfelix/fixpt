@@ -1925,7 +1925,7 @@ impl Checker {
             let (name, params, variance) = r?;
             made.push((name, self.generatives.len() as u32));
             let rep = self.arena.ty(Ty::Link(None));
-            self.generatives.push(crate::check::Generative { name, params, variance, rep, via_rep: false, show: None, datatype: false });
+            self.generatives.push(crate::check::Generative { name, params, variance, rep, via_rep: false, show: None, datatype: false, invariants: Vec::new(), witness: None });
         }
         let names: Vec<_> = made.iter().map(|(n, g)| (*n, DScope::Generative(*g))).collect();
         self.dscope.extend(names.iter().cloned());
@@ -5812,7 +5812,7 @@ pub(crate) struct GenerativeParts {
 
 const INVARIANT_USAGE: &str = "an invariant is `#:invariant (x p) #:witness e`: `p` what holds of `x`, what a value is made of, and `e` one it holds of";
 /// A specification calls globals only, so not a module's own (§362).
-const MODULE_INVARIANT: &str = "a module's type has no `#:invariant` yet: only a program's own `define-generative`";
+pub(crate) const MODULE_INVARIANT: &str = "a module's type has no `#:invariant` yet: only a program's own";
 pub(crate) const FAMILY_INVARIANT: &str = "a type with parameters has no `#:invariant` yet";
 
 /// What a `define-generative` naming no conversions is refused with

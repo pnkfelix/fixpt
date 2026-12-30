@@ -148,16 +148,24 @@
                    (export (((literal effect) . dvars) . n) (rho (DA rib) (D rib))))))
     ;; A datatype's variants, after its words, if any: `#:generative`, then
     ;; `#:seal mk` and `#:unseal get`, each a value (`TODO.md` §374). By twos,
-    ;; as a `label` is a name too.
+    ;; as a `label` is a name too. And `#:witness e` (§362), one of its
+    ;; values; a member may be named, `(x : T)`, for its `#:invariant p`.
+    (define members (mu m (union (export () (rho))
+                                 (export (keyword spec) (rho))
+                                 (export ((bvar (literal :) desc) . (import m (rho (AA var))))
+                                         (rho))
+                                 (export (desc . m) (rho)))))
     (define variants (mu v (union (export () (rho))
                                   (export (label . (mu w (union
                                                           (export () (rho))
                                                           (export (label bvar . w)
                                                                   (rho (AD var) (DD rib)))
-                                                          (export ((bvar . descs) . v)
+                                                          (export (label (expr . exprs) . w)
+                                                                  (rho (DD rib)))
+                                                          (export ((bvar . members) . v)
                                                                   (rho (AA var) (D rib))))))
                                           (rho (D rib)))
-                                  (export ((bvar . descs) . v) (rho (AA var) (D rib))))))
+                                  (export ((bvar . members) . v) (rho (AA var) (D rib))))))
     ;; A group's members, every type in scope in each.
     (define datatypes
       (mu d (union (export () (rho))

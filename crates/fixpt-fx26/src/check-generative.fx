@@ -298,7 +298,7 @@
     (car (k-define-generatives (the k-syns (cons head nil)) (the k-syns (cons rep nil))))))
 ;; `(define-datatypes #:generative …)`'s types, its members `ms`, `(head rep word …)` each
 ;; (`parser-datatypes.fx`): each noted a datatype; the conversions and constructors its words
-;; name, which follow, see inside it.
+;; name, which follow, see inside it. What a `#:witness` names is one of its constructors.
 (define k-define-datatypes (->* (k-syns) unit)
   (lambda (ms)
     (let ((first (get k-ngens)))
@@ -312,7 +312,8 @@
            (words (subr (maxeff checks spin) (k-syns bool int) unit)
              (lambda (xs makes g)
                (cond ((null? xs) #u)
-                     ((not (syn-symbol? (car xs))) (words (cdr xs) (k-makes-word? (car xs)) g))
+                     ((k-word-of? (car xs) 'witness) (words (cdr (cdr xs)) #f g))
+                     ((not (syn-symbol? (car xs))) (words (cdr xs) (k-word-of? (car xs) 'makes) g))
                      (else
                       (let ((into (if makes k-makers k-inside))
                             (n (§string->symbol (syn-name (car xs)))))
@@ -326,7 +327,7 @@
                           (words (cdr (cdr (k-items (car ms) "a datatype"))) #f g)
                           (note (cdr ms) (+ g 1)))))))
         (let ((names (k-define-generatives (part ms 0) (part ms 1)))) (note ms first))))))
-(define k-makes-word? (->* (syn) bool)
-  (lambda (s)
-    (tagcase s (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) 'makes)))
+(define k-word-of? (->* (syn symbol) bool)
+  (lambda (s w)
+    (tagcase s (atom (d a b x) (and (keyword? d) (symbol=? (keyword->symbol d) w)))
              (else y #f)))))))

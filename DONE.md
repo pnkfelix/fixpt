@@ -5395,3 +5395,23 @@ Tests: `specs/ghost-empty.fx`, `specs/ghost-void.fx`, `types_with_a_value`.
 Also: `fixpt test` refused every program with a generative datatype ("`u` is
 not a type"), taking the group for an expression
 (`a_program_with_a_generative_datatype_is_tested`).
+
+## 2026-12-30: a datatype's `#:invariant` (§362, step 2)
+
+The user's "Go ahead with datatypes". `(define-datatype purse #:generative
+#:witness (purse-of nil) (purse-of (coins : ints) #:invariant (fair?
+coins)))`: owed by each constructor, known in each `tagcase` arm that has
+found the tag, checked by `fixpt test`, and nothing of it in a build
+(`docs/fx26.md`, "Invariants"). A member of any datatype may now be named.
+
+- Both parsers write it into the constructor's type (`datatypes.rs`;
+  `parser-datatypes.fx`). The checker keeps each with its type
+  (`Generative::invariants`); the verifier's two rules are
+  `invariant_known` and `invariant_owed`.
+- `fixpt test` draws generative datatypes' values, which it did not.
+- The macros' kernel reads `scope-forms` as ordered choices, as it did
+  `description-forms`: a member `(x : T)` before a type.
+
+Tests: `invariants/datatype-*.fx`, `specs/invariant-datatype*.fx`,
+`a_datatypes_values_drawn_satisfy_its_invariants`, and those of the entry
+for `define-generative`'s above. CLAUDE_CHOICES.md 356 to 358.

@@ -284,9 +284,8 @@
                     (else (s-mark (syn-symbol n)
                                   (trail-in (syn-symbol n) (get marks) (get syntax-types)))))))
            (else (read-pair fail s parts named scope))))))))
-;; The items of a list type ending in `σ ...`: the last `σ` repeated
-;; (`macros.rs`'s `seq`), read under its `mu`, after the ones before it,
-;; each once; `s` the whole.
+;; The items of a list type ending in `σ ...`: the last `σ` repeated (`macros.rs`'s `seq`), read
+;; under its `mu`, after the ones before it, each once; `s` the whole.
 (define read-seq-list (->* (fails syn syns-a named mu-scope) sty)
   (lambda (fail s items named scope)
     (if (null? (cdr (cdr items)))
@@ -295,9 +294,9 @@
                  s scope)
         (let ((first (read-sty fail (car items) named scope)))
           (s-pair first (read-seq-list fail s (cdr items) named scope))))))
-;; `mu` `t`, read at `s` under `scope`: if it is closed, each `oneof` in it
-;; whose members refer to a `mu` around them, which its reading left, its
-;; members closed, told apart by their shapes (`macros.rs`'s `mu_read`).
+;; `mu` `t`, read at `s` under `scope`: if it is closed, each `oneof` in it whose members refer to a
+;; `mu` around them, which its reading left, its members closed, told apart by their shapes
+;; (`macros.rs`'s `mu_read`).
 (define mu-read (->* (fails sty syn mu-scope) sty)
   (lambda (fail t s scope)
     (begin (if (and (null? scope) (not (oneofs-apart? t nil))) (fail-at fail oneof-apart s) #u)
@@ -305,8 +304,8 @@
 (define oneof-apart string
   (string-append "a syntax type: a `oneof`'s members must be told apart by their shapes in the "
                  "source (an `expr` may be anything)"))
-;; Whether, of `t` under the `mu`s `env` (closed, the innermost first),
-;; each `oneof` whose members refer to one of them has them apart.
+;; Whether, of `t` under the `mu`s `env` (closed, the innermost first), each `oneof` whose members
+;; refer to one of them has them apart.
 (define oneofs-apart? (->* (sty stys) bool)
   (lambda (t env)
     (tagcase t
@@ -324,9 +323,8 @@
   (lambda (ms) (and (not (null? ms)) (or (free-at? (car ms) 0) (any-free? (cdr ms))))))
 (define closed-each (->* (stys stys) stys)
   (lambda (ms env) (if (null? ms) nil (cons (closed-by (car ms) env) (closed-each (cdr ms) env)))))
-;; `(elem ...)`: `(mu l (union () (elem . l)))`, and if `elem` exports,
-;; each element's export together, as a `let`'s bindings do; a binder
-;; alone, `bvar` or `dvar`, exports itself.
+;; `(elem ...)`: `(mu l (union () (elem . l)))`, and if `elem` exports, each element's export
+;; together, as a `let`'s bindings do; a binder alone, `bvar` or `dvar`, exports itself.
 (define seq-type (->* (sty) sty)
   (lambda (elem0)
     (let ((elem (tagcase elem0
@@ -531,7 +529,7 @@
         nil
         (cons (read-sty fail (car xs) named scope) (read-each fail (cdr xs) named scope)))))
 ;; Whether a `union` read is an ordered choice, its members not told apart: the kernel's
-;; `description-forms` alone, for the library (`Macros::ordered`).
+;; `scope-forms` and `description-forms` alone (`Macros::ordered`).
 (define sty-ordered (ref bool rs) (new #f))
 (define read-sty-name (->* (fails syn named mu-scope) sty)
   (lambda (fail s named scope)
@@ -729,10 +727,9 @@
                                         (list (tuple 'defn (s-defn))) nil nil))
           #u)
       (get kernel-read))))
-;; Whether `s` is a word the kernel's signatures write, `(literal else)`,
-;; which its forms read by name where a label may be too: no use gives a
-;; label one, as no template's label fits one. Found once, the first time. As
-;; `Macros::literal_word`.
+;; Whether `s` is a word the kernel's signatures write, `(literal else)`, which its forms read by
+;; name where a label may be too: no use gives a label one, as no template's label fits one. Found
+;; once, the first time. As `Macros::literal_word`.
 (define kernel-literals (ref names rs) (new nil))
 (define kernel-literals-found (ref bool rs) (new #f))
 (define literal-word-syn? (->* (syn) bool)
@@ -757,9 +754,8 @@
       (else y out))))
 (define literals-each (->* (syns-a names) names)
   (lambda (xs out) (if (null? xs) out (literals-each (cdr xs) (literals-in (car xs) out)))))
-;; The binding structure of the forms the kernel's list has not, for a
-;; program's walk alone (`scope-forms`), its signatures and definitions,
-;; read with the kernel's abbreviations: read once, the first time.
+;; The binding structure of the forms the kernel's list has not, for a program's walk alone
+;; (`scope-forms`), its signatures and definitions, read once with the kernel's abbreviations.
 (define scope-read (ref (tupleof named named named) rs)
   (new (tuple (the named nil) (the named nil) (the named nil))))
 (define scope-sigs (->* (fails) named) (lambda (fail) (extract (scope-tables fail) 1)))
@@ -768,8 +764,11 @@
   (lambda (fail)
     (begin
       (if (null? (extract (get scope-read) 1))
-          (set scope-read (read-kernel fail (proper-items (datum->syn (with kernel scope-forms)))
-                                       (extract (kernel-tables fail) 3) nil nil))
+          (let ((forms (proper-items (datum->syn (with kernel scope-forms))))
+                (named (extract (kernel-tables fail) 3)))
+            (begin (set sty-ordered #t)
+                   (set scope-read (read-kernel fail forms named nil nil))
+                   (set sty-ordered #f)))
           #u)
       (get scope-read))))
 (define read-kernel (->* (fails syns-a named named named) (tupleof named named named))

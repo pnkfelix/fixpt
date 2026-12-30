@@ -284,11 +284,29 @@ fn datatype_parse_errors_agree() {
 fn invariant_parse_errors_agree() {
     let mut s = common::front_end_session();
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/invariants");
-    let files = ["before-conversions", "family", "in-module", "in-template", "no-witness", "twice", "unnamed"];
+    let files = [
+        "before-conversions", "family", "in-module", "in-template", "no-witness", "twice", "unnamed",
+        "datatype-structural", "datatype-no-witness", "datatype-sealed", "datatype-family", "datatype-in-module",
+        "datatype-witness-other", "datatype-witness-idle",
+    ];
     let programs = files.map(|f| std::fs::read_to_string(format!("{dir}/{f}.fx")).unwrap());
     let after = ["", "5", "(x)", "(5 #t) #:witness 1", "(x #t) #:witness", "(x #t) #:other 1", "(x #t) 1 #:witness", "(x #t #t) #:witness 1", "(x #t) #:witness 1 2"];
     let written = after.map(|a| format!("(define-generative t int #:seal up #:unseal down #:invariant {a})"));
-    for text in programs.iter().chain(&written) {
+    let of = "(pos-of (n : int) #:invariant (< 0 n))";
+    let datatypes = [
+        "(define-datatype pos #:generative #:witness)".to_string(),
+        "(define-datatype pos #:generative #:witness (pos-of 1))".to_string(),
+        format!("(define-datatype pos #:witness (pos-of 1) {of})"),
+        format!("(define-datatype pos #:generative #:witness (pos-of 1) #:witness (pos-of 1) {of})"),
+        format!("(define-datatype pos #:generative #:witness 1 {of})"),
+        format!("(define-datatype pos #:generative #:witness () {of})"),
+        "(define-datatype pos #:generative #:witness (pos-of 1) (pos-of (n : int) #:invariant))".to_string(),
+        "(define-datatype pos #:generative #:witness (pos-of 1) (pos-of (n : int) #:invariant #t #t))".to_string(),
+        "(define-datatype pos #:generative #:witness (pos-of 1) (pos-of #:invariant #t (n : int)))".to_string(),
+        format!("(define-datatypes #:generative (a (b)) (pos {of}))"),
+        format!("(define-datatypes (a (b)) (pos {of}))"),
+    ];
+    for text in programs.iter().chain(&written).chain(&datatypes) {
         let ours = s.parse_with_own_parser(text).err().unwrap_or_else(|| panic!("the FX-26 parser takes {text}"));
         let mut c = Checker::new();
         let rust = match c.read_in(FileId(0), text) {

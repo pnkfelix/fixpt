@@ -18,25 +18,34 @@ pub(crate) const GROUP: &str = "§datatypes";
 
 const USAGE: &str = "`(define-datatype name (tag type …) …)`";
 const GROUP_USAGE: &str = "`(define-datatypes #:generative (name (tag type …) …) …)`";
+const INVARIANT: &str = "an invariant ends its variant, `(tag (x : type) … #:invariant p)`: `p` what holds of its members, by their names";
+const NOT_GENERATIVE: &str = "an `#:invariant` is a generative datatype's: say `#:generative` before its variants";
+const NO_SEAL: &str = "a datatype with an `#:invariant` has no `#:seal`: its constructors alone make its values";
+const WITNESS: &str = "a `#:witness` is a value one of the type's constructors makes, `(tag e …)`";
+const NO_INVARIANT: &str = "a `#:witness` is of a type with an `#:invariant`";
+const NO_WITNESS: &str = "a datatype whose every variant has an `#:invariant` names a value there is, `#:witness (tag e …)`, before its variants";
 const PARAMETER: &str = "a parameter is `(name kind)`, `(name kind +)` or `(name kind -)`";
 
 /// A member of a [`GROUP`] form: its head, its representation, its
-/// conversions named, if they are, and its constructors.
+/// conversions named, if they are, and its constructors; and the one that
+/// makes its `#:witness`, if it has one.
 pub(crate) struct Member {
     pub head: Syn,
     pub rep: Syn,
     pub seal: Option<Sym>,
     pub unseal: Option<Sym>,
     pub makes: Vec<Sym>,
+    pub witness: Option<Sym>,
 }
 
 /// A datatype as written: its head, whether it is said generative, its
-/// conversions' names, and its variants; at its place.
+/// conversions' names, its witness, and its variants; at its place.
 struct Written {
     span: Span,
     head: Syn,
     seal: Option<Syn>,
     unseal: Option<Syn>,
+    witness: Option<Syn>,
     variants: Vec<Syn>,
 }
 
@@ -113,6 +122,7 @@ impl Checker {
         }
         let mut group = vec![Syn::named(span, GROUP, &mut self.interner)];
         let mut after = Vec::new();
+        let mut witnesses = Vec::new();
         let mut names: Vec<Sym> = Vec::new();
         let mut types: Vec<Sym> = Vec::new();
         for m in &members {
@@ -134,11 +144,16 @@ impl Checker {
                 _ => Made::Inside,
             };
             let (head, rep, ctors, tags) = self.datatype_forms(m, true, &made)?;
+            let witness = self.datatype_witness(m, &tags)?;
             let mut member = vec![head, rep];
             for (word, n) in [("seal", &seal), ("unseal", &unseal)] {
                 if let Some(n) = n {
                     member.extend([self.keyword_at(m.span, word), *n]);
                 }
+            }
+            if let Some((tag, of)) = witness {
+                member.extend([self.keyword_at(m.span, "witness"), tag]);
+                witnesses.push(of);
             }
             member.push(self.keyword_at(m.span, "makes"));
             member.extend(tags.iter().copied());
@@ -157,7 +172,56 @@ impl Checker {
         }
         out.push(Syn::lst(span, group));
         out.extend(after);
+        // Once every constructor there is, is defined.
+        out.extend(witnesses);
         Ok(())
+    }
+
+    /// Datatype `m`'s witness (`TODO.md` §362), of constructors `tags`: the
+    /// constructor that makes it, and `(tempest (the name e))`, which a
+    /// proof and a test owe; none if it has none, which is refused if none
+    /// of its variants is without an invariant.
+    fn datatype_witness(&mut self, m: &Written, tags: &[Syn]) -> R<Option<(Syn, Syn)>> {
+        let says = |c: &Self, v: &Syn| v.list().is_some_and(|l| c.invariant_at(&l).is_some());
+        let said = m.variants.iter().filter(|v| says(self, v)).count();
+        if let (Some(s), true) = (&m.seal, said > 0) {
+            return Err(FxError::at(s.span(), NO_SEAL));
+        }
+        let Some(e) = &m.witness else {
+            return if said == m.variants.len() { Err(FxError::at(m.head.span(), NO_WITNESS)) } else { Ok(None) };
+        };
+        if said == 0 {
+            return Err(FxError::at(e.span(), NO_INVARIANT));
+        }
+        let by = e.list().as_deref().and_then(|l| l.first()?.sym());
+        let Some(tag) = tags.iter().find(|t| t.sym() == by && by.is_some()) else { return Err(FxError::at(e.span(), WITNESS)) };
+        let mut sym = |s: &str| Syn::named(m.span, s, &mut self.interner);
+        let (tempest, the) = (sym("tempest"), sym("the"));
+        Ok(Some((*tag, Syn::lst(m.span, vec![tempest, Syn::lst(m.span, vec![the, m.head, *e])]))))
+    }
+
+    /// Where a variant, or its members, `parts`, say `#:invariant`.
+    fn invariant_at(&self, parts: &[Syn]) -> Option<usize> {
+        parts.iter().position(|p| matches!(p.view(), V::Keyword(k) if self.interner.name(k) == "invariant"))
+    }
+
+    /// A variant's members, before its `#:invariant p`, if it has one, and
+    /// `p`: of a datatype `generative` or not, with parameters or not, a
+    /// module's or not.
+    fn variant_parts<'s>(&self, members: &'s [Syn], generative: bool, family: bool, module: bool) -> R<(&'s [Syn], Option<&'s Syn>)> {
+        let Some(i) = self.invariant_at(members) else { return Ok((members, None)) };
+        let why = if !generative {
+            NOT_GENERATIVE
+        } else if i + 2 != members.len() {
+            INVARIANT
+        } else if family {
+            crate::parse::FAMILY_INVARIANT
+        } else if module {
+            crate::parse::MODULE_INVARIANT
+        } else {
+            return Ok((&members[..i], Some(&members[i + 1])));
+        };
+        Err(FxError::at(members[i].span(), why))
     }
 
     fn keyword_at(&mut self, span: Span, word: &str) -> Syn {
@@ -167,24 +231,29 @@ impl Checker {
 
     /// The datatype of head `head`, its words and variants `parts`.
     fn datatype_written(&mut self, span: Span, head: &Syn, parts: &[Syn], generative: bool, usage: &str) -> R<Written> {
-        let (mut seal, mut unseal) = (None, None);
+        let (mut seal, mut unseal, mut witness) = (None, None, None);
         let mut rest = parts;
         while let Some(V::Keyword(k)) = rest.first().map(|s| s.view()) {
             let slot = match self.interner.name(k) {
                 "seal" => &mut seal,
                 "unseal" => &mut unseal,
+                "witness" => &mut witness,
                 _ => return Err(FxError::at(rest[0].span(), usage)),
             };
+            let of_type = self.interner.name(k) == "witness";
+            if !generative && of_type {
+                return Err(FxError::at(rest[0].span(), NOT_GENERATIVE));
+            }
             if !generative {
                 return Err(FxError::at(rest[0].span(), "`#:seal` and `#:unseal` name a generative datatype's conversions: say `#:generative` before them"));
             }
             match rest.get(1) {
-                Some(n) if n.sym().is_some() && slot.is_none() => *slot = Some(*n),
+                Some(n) if (of_type || n.sym().is_some()) && slot.is_none() => *slot = Some(*n),
                 _ => return Err(FxError::at(rest[0].span(), usage)),
             }
             rest = &rest[2..];
         }
-        let w = Written { span, head: *head, seal, unseal, variants: rest.to_vec() };
+        let w = Written { span, head: *head, seal, unseal, witness, variants: rest.to_vec() };
         self.datatype_name(&w, usage)?;
         if w.variants.is_empty() {
             return Err(FxError::at(span, usage));
@@ -231,7 +300,7 @@ impl Checker {
     /// Datatype `m`'s conversions, those it names, onto `out`: each the
     /// identity, as a `define-generative`'s.
     fn datatype_conversions(&mut self, m: &Written, head: &Syn, rep: &Syn, out: &mut Vec<Syn>) {
-        let (binders, used) = self.datatype_used(&Written { span: m.span, head: *head, seal: None, unseal: None, variants: Vec::new() }, true).expect("read already");
+        let (binders, used) = self.datatype_used(&Written { span: m.span, head: *head, seal: None, unseal: None, witness: None, variants: Vec::new() }, true).expect("read already");
         for (name, from, to) in [(&m.seal, rep, &used), (&m.unseal, &used, rep)] {
             let Some(name) = name else { continue };
             let mut sym = |s: &str| Syn::named(m.span, s, &mut self.interner);
@@ -246,14 +315,14 @@ impl Checker {
     /// Datatype `m`'s head, its representation, a sum of products, its
     /// constructors' definitions, and their names: a constructor `tag` for
     /// each variant `(tag member …)`, whose members the product labels 1,
-    /// 2, …
+    /// 2, …; one that says `#:invariant p` requires `p`.
     fn datatype_forms(&mut self, m: &Written, generative: bool, made: &Made) -> R<(Syn, Syn, Vec<Syn>, Vec<Syn>)> {
         let span = m.span;
         let (binders, used) = self.datatype_used(m, generative)?;
         let name = self.datatype_name(m, USAGE)?;
         let mut sym = |s: &str| Syn::named(span, s, &mut self.interner);
         let (define, sumof, productof, subr, pure) = (sym("define"), sym("sumof"), sym("productof"), sym("subr"), sym("pure"));
-        let (lambda, sum, product) = (sym("lambda"), sym("sum"), sym("product"));
+        let (lambda, sum, product, requires) = (sym("lambda"), sym("sum"), sym("product"), sym("requires"));
         let int = |n: usize| Syn::datum(span, V::Number(fixpt_read::Num::Int(n as i64)));
         let list = |items: Vec<Syn>| {
             if items.is_empty() { Syn::nil(span) } else { Syn::lst(span, items) }
@@ -281,17 +350,20 @@ impl Checker {
             if generative && self.states_its_type(members) {
                 return Err(FxError::at(v.span(), "a variant that states its own result type, `(tag type … => (name type …))`, or binds types of its own, is not in the language yet"));
             }
+            let (members, invariant) = self.variant_parts(members, generative, binders.is_some(), matches!(made, Made::Sealed(_)))?;
             let mut prod = vec![productof];
             let mut params = Vec::new();
             let mut fields = vec![product];
             for (i, m) in members.iter().enumerate() {
-                prod.push(list(vec![int(i + 1), *m]));
+                prod.push(list(vec![int(i + 1), self.named_param(m).map_or(*m, |(_, t)| t)]));
                 let x = Syn::named(span, &format!("§x{}", i + 1), &mut self.interner);
                 params.push(x);
                 fields.push(list(vec![int(i + 1), x]));
             }
             arms.push(list(vec![*tag, list(prod)]));
-            let ty = list(vec![subr, pure, list(members.to_vec()), used]);
+            let mut ty = vec![subr, pure, list(members.to_vec()), used];
+            ty.extend(invariant.map(|p| list(vec![requires, *p])));
+            let ty = list(ty);
             let ty = self.datatype_poly(m, &binders, ty);
             // At its variant: no two constructors' bodies at one place, as
             // the compilers tell lambdas apart by where their bodies are.
@@ -320,13 +392,14 @@ impl Checker {
         for m in &items[1..] {
             let listed = m.list();
             let Some([head, rep, words @ ..]) = listed.as_deref() else { return Err(bad()) };
-            let mut member = Member { head: *head, rep: *rep, seal: None, unseal: None, makes: Vec::new() };
+            let mut member = Member { head: *head, rep: *rep, seal: None, unseal: None, makes: Vec::new(), witness: None };
             let mut words = words.iter();
             while let Some(w) = words.next() {
                 let V::Keyword(k) = w.view() else { return Err(bad()) };
                 match self.interner.name(k) {
                     "seal" => member.seal = Some(words.next().and_then(|n| n.sym()).ok_or_else(bad)?),
                     "unseal" => member.unseal = Some(words.next().and_then(|n| n.sym()).ok_or_else(bad)?),
+                    "witness" => member.witness = Some(words.next().and_then(|n| n.sym()).ok_or_else(bad)?),
                     "makes" => member.makes = words.by_ref().map(|n| n.sym().ok_or_else(bad)).collect::<R<_>>()?,
                     _ => return Err(bad()),
                 }

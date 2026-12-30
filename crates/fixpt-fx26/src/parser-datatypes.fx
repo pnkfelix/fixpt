@@ -40,10 +40,17 @@
 (define has-name? (->* ((listof symbol acyclic) symbol) bool)
   (lambda (ns n) (and (not (null? ns)) (or (symbol=? n (car ns)) (has-name? (cdr ns) n)))))
 
+;; What is said of an `#:invariant` (`TODO.md` §362) that is not one.
+(define module-invariant "a module's type has no `#:invariant` yet: only a program's own")
+(define family-invariant "a type with parameters has no `#:invariant` yet")
+(define not-generative
+  (string-append "an `#:invariant` is a generative datatype's: say `#:generative` before its "
+                 "variants"))
+
 ;; A datatype as written: its head; its conversions' names, `#:seal`'s and `#:unseal`'s, a list of
-;; none or one each; its variants; and where it is.
+;; none or one each; its variants; where it is; and its `#:witness`, a list of none or one.
 (define-type written
-  (productof (1 syn) (2 syns-a) (3 syns-a) (4 syns-a) (5 int) (6 int)))
+  (productof (1 syn) (2 syns-a) (3 syns-a) (4 syns-a) (5 int) (6 int) (7 syns-a)))
 (define-type writtens (listof written acyclic))
 ;; Its name: its head, or its head's first, in a list of one; none if it has none.
 (define name-of (->* (syn) syns-a)
@@ -59,14 +66,20 @@
 (define read-written (->* (fails syn syn syns-a bool string) written)
   (lambda (fail s head rest generative? how)
     (letrec
-        ((go (subr (maxeff parses spin) (syns-a syns-a syns-a) written)
-           (lambda (rest seal unseal)
+        ((go (subr (maxeff parses spin) (syns-a syns-a syns-a syns-a) written)
+           (lambda (rest seal unseal witness)
              (if (or (null? rest) (not (word? (car rest))))
                  (cond ((or (null? (name-of head)) (null? rest)) (fail-at fail how s))
                        (else (product (1 head) (2 seal) (3 unseal) (4 rest)
-                                      (5 (syn-start s)) (6 (syn-end s)))))
+                                      (5 (syn-start s)) (6 (syn-end s)) (7 witness))))
                  (let* ((w (car rest)) (seal? (word-is? w 'seal)) (more (cdr rest)))
-                   (cond ((not (or seal? (word-is? w 'unseal))) (fail-at fail how w))
+                   (cond ((and (word-is? w 'witness) (not generative?))
+                          (fail-at fail not-generative w))
+                         ((word-is? w 'witness)
+                          (if (or (null? more) (not (null? witness)))
+                              (fail-at fail how w)
+                              (go (cdr more) seal unseal (one (car more)))))
+                         ((not (or seal? (word-is? w 'unseal))) (fail-at fail how w))
                          ((not generative?)
                           (fail-at fail (string-append "`#:seal` and `#:unseal` name a generative "
                                                        "datatype's conversions: say "
@@ -75,9 +88,9 @@
                          ((or (null? more) (not (syn-symbol? (car more)))
                               (not (null? (if seal? seal unseal))))
                           (fail-at fail how w))
-                         (seal? (go (cdr more) (one (car more)) unseal))
-                         (else (go (cdr more) seal (one (car more))))))))))
-      (go rest nil nil))))
+                         (seal? (go (cdr more) (one (car more)) unseal witness))
+                         (else (go (cdr more) seal (one (car more)) witness))))))))
+      (go rest nil nil nil))))
 ;; Each member of a group, `(head variant …)`.
 (define read-members (->* (fails syns-a bool) writtens)
   (lambda (fail ms generative?)
@@ -149,9 +162,42 @@
           (and (not (null? members))
                (let ((l (listed (car members))))
                  (and (not (null? l)) (pair? (listed (car l))))))))))
+;; A variant's member as a type: `(x : T)`'s, `T`.
+(define member-type (->* (syn) syn)
+  (lambda (m)
+    (let ((l (listed m)))
+      (if (and (= (len l) 3) (syn-symbol? (car l)) (syn-symbol? (car (cdr l)))
+               (string=? (syn-name (car (cdr l))) ":"))
+          (car (cdr (cdr l)))
+          m))))
+(define member-types (->* (syns-a) syns-a)
+  (lambda (ms) (if (null? ms) nil (cons (member-type (car ms)) (member-types (cdr ms))))))
+;; Of a variant's parts: those before its `#:invariant`, and from it on, none if it has none.
+(define before-invariant (->* (syns-a) syns-a)
+  (lambda (ps)
+    (if (or (null? ps) (word-is? (car ps) 'invariant))
+        nil
+        (cons (car ps) (before-invariant (cdr ps))))))
+(define from-invariant (->* (syns-a) syns-a)
+  (lambda (ps)
+    (if (or (null? ps) (word-is? (car ps) 'invariant)) ps (from-invariant (cdr ps)))))
+;; #t, once `said`, a variant's parts from its `#:invariant` on, are ones that may be: of a
+;; datatype `generative?` or not, with parameters or not, a module's or not.
+(define invariant-fine (->* (fails syns-a bool bool bool) bool)
+  (lambda (fail said generative? family? module?)
+    (cond ((null? said) #t)
+          ((not generative?) (fail-at fail not-generative (car said)))
+          ((not (= (len said) 2))
+           (fail-at fail (string-append "an invariant ends its variant, `(tag (x : type) … "
+                                        "#:invariant p)`: `p` what holds of its members, by "
+                                        "their names")
+                    (car said)))
+          (family? (fail-at fail family-invariant (car said)))
+          (module? (fail-at fail module-invariant (car said)))
+          (else #t))))
 ;; #t, once variant `v` of datatype `name` is one that may be.
-(define variant-fine (->* (fails syn syn bool) bool)
-  (lambda (fail v name generative?)
+(define variant-fine (->* (fails syn syn bool bool bool) bool)
+  (lambda (fail v name generative? family? module?)
     (let ((parts (listed v)))
       (if (or (null? parts) (not (syn-symbol? (tag-of (car parts)))))
           (fail-at fail "a variant is `(tag type …)` or `(#:tag type …)`" v)
@@ -168,12 +214,57 @@
                                            " => (name type …))`, or binds types of its own, is not "
                                            "in the language yet")
                             v))
-                  (else #t)))))))
-(define variants-fine (->* (fails syns-a syn bool) bool)
-  (lambda (fail vs name generative?)
+                  (else (invariant-fine fail (from-invariant (cdr parts)) generative? family?
+                                        module?))))))))
+(define variants-fine (->* (fails syns-a syn bool bool bool) bool)
+  (lambda (fail vs name generative? family? module?)
     (or (null? vs)
-        (and (variant-fine fail (car vs) name generative?)
-             (variants-fine fail (cdr vs) name generative?)))))
+        (and (variant-fine fail (car vs) name generative? family? module?)
+             (variants-fine fail (cdr vs) name generative? family? module?)))))
+;; How many of variants `vs` have an invariant.
+(define invariants (->* (syns-a) int)
+  (lambda (vs)
+    (if (null? vs)
+        0
+        (+ (if (null? (from-invariant (listed (car vs)))) 0 1) (invariants (cdr vs))))))
+;; The constructor that makes datatype `m`'s witness (`datatypes.rs`'s `datatype_witness`), in a
+;; list of one; none if it has none, which is refused if none of its variants is without an
+;; invariant.
+(define witness-made (->* (fails written) syns-a)
+  (lambda (fail m)
+    (let ((said (invariants (extract m 4))) (seal (extract m 2)) (w (extract m 7)))
+      (cond ((and (> said 0) (not (null? seal)))
+             (fail-at fail (string-append "a datatype with an `#:invariant` has no `#:seal`: its "
+                                          "constructors alone make its values")
+                      (car seal)))
+            ((and (null? w) (= said (len (extract m 4))))
+             (fail-at fail (string-append "a datatype whose every variant has an `#:invariant` "
+                                          "names a value there is, `#:witness (tag e …)`, before "
+                                          "its variants")
+                      (extract m 1)))
+            ((null? w) nil)
+            ((= said 0)
+             (fail-at fail "a `#:witness` is of a type with an `#:invariant`" (car w)))
+            (else
+             (let ((tag (tag-among (listed (car w)) (tags (extract m 4)))))
+               (if (null? tag)
+                   (fail-at fail (string-append "a `#:witness` is a value one of the type's "
+                                                "constructors makes, `(tag e …)`")
+                            (car w))
+                   tag)))))))
+;; That of `tags` the first of `items` names, in a list of one; or none.
+(define tag-among (->* (syns-a syns-a) syns-a)
+  (lambda (items tags)
+    (cond ((or (null? items) (null? tags) (not (syn-symbol? (car items)))) nil)
+          ((symbol=? (syn-symbol (car items)) (syn-symbol (car tags))) (one (car tags)))
+          (else (tag-among items (cdr tags))))))
+;; `(tempest (the name e))`, `e` datatype `m`'s witness, which a proof and a test owe; or none.
+(define witness-owed (->* (written) syns-a)
+  (lambda (m)
+    (let ((a (extract m 5)) (b (extract m 6)) (w (extract m 7)))
+      (if (null? w)
+          w
+          (one (mk-form "tempest" (one (mk-form "the" (list (extract m 1) (car w)) a b)) a b))))))
 
 ;; Each variant's arm of the sum, `(tag (productof (1 T) …))`.
 (define arms (->* (syns-a int int) syns-a)
@@ -181,7 +272,8 @@
     (if (null? vs)
         nil
         (let* ((parts (listed (car vs)))
-               (prod (mk-form "productof" (dt-labelled (cdr parts) 1 a b) a b))
+               (types (member-types (before-invariant (cdr parts))))
+               (prod (mk-form "productof" (dt-labelled types 1 a b) a b))
                (arm (mk-list (list (tag-of (car parts)) prod) a b)))
           (cons arm (arms (cdr vs) a b))))))
 (define tags (->* (syns-a) syns-a)
@@ -194,8 +286,9 @@
         nil
         (let ((x (mk-symbol (string-append "§x" (int->string i)) a b)))
           (cons x (vars (cdr ms) (+ i 1) a b))))))
-;; Each constructor: of type `(subr pure (member …) used)`, polymorphic in the parameters if there
-;; are any; its value the sum, given to `seal`, if one is, a module's, whose types are abstract.
+;; Each constructor: of type `(subr pure (member …) used)`, and `(requires p)` if its variant says
+;; `#:invariant p`, polymorphic in the parameters if there are any; its value the sum, given to
+;; `seal`, if one is, a module's, whose types are abstract.
 (define constructors (->* (written syns-a syns-a syns-a) syns-a)
   (lambda (m bs vs seal)
     (if (null? vs)
@@ -203,8 +296,15 @@
         (let* ((a (extract m 5)) (b (extract m 6))
                (parts (listed (car vs)))
                (tag (tag-of (car parts)))
-               (ty (poly-of m bs (mk-pure-subr (cdr parts) (used-of m bs) a b)))
-               (xs (vars (cdr parts) 1 a b))
+               (members (before-invariant (cdr parts))) (said (from-invariant (cdr parts)))
+               (ty (poly-of m bs
+                            (if (null? said)
+                                (mk-pure-subr members (used-of m bs) a b)
+                                (mk-form "subr"
+                                         (list (mk-symbol "pure" a b) (mk-list members a b)
+                                               (used-of m bs) (mk-form "requires" (cdr said) a b))
+                                         a b))))
+               (xs (vars members 1 a b))
                (fields (mk-form "product" (dt-labelled xs 1 a b) a b))
                ;; At its variant: no two constructors' bodies at one place.
                (va (syn-start (car vs))) (vb (syn-end (car vs)))
@@ -217,19 +317,20 @@
   (lambda (m)
     (let ((a (extract m 5)) (b (extract m 6))) (mk-form "sumof" (arms (extract m 4) a b) a b))))
 ;; The binders of datatype `m`, once its variants are ones that may be.
-(define read-binders (->* (fails written bool) syns-a)
-  (lambda (fail m generative?)
+(define read-binders (->* (fails written bool bool) syns-a)
+  (lambda (fail m generative? module?)
     (let* ((bs (if (family? m)
                    (params-of fail (cdr (listed (extract m 1))) generative?)
                    (the syns-a nil)))
-           (fine (variants-fine fail (extract m 4) (written-name m) generative?)))
+           (fine (variants-fine fail (extract m 4) (written-name m) generative? (family? m)
+                                module?)))
       bs)))
 
 (define structural (->* (fails writtens) syns-a)
   (lambda (fail ms)
     (if (null? ms)
         nil
-        (let* ((m (car ms)) (a (extract m 5)) (b (extract m 6)) (bs (read-binders fail m #f))
+        (let* ((m (car ms)) (a (extract m 5)) (b (extract m 6)) (bs (read-binders fail m #f #f))
                (type (mk-form "define-type" (list (extract m 1) (rep-of-variants m)) a b)))
           (cons type (append (constructors m bs (extract m 4) nil)
                              (structural fail (cdr ms))))))))
@@ -260,13 +361,13 @@
            (fail-at fail (string-append "`" (syn-name (car ns))
                                         "` is defined twice in this group") (car ns)))
           (else (named-once fail (cons (syn-symbol (car ns)) names) (cdr ns))))))
-;; A group's members, `(head rep word …)` each, and what follows it.
-(define-type grouped (productof (1 syns-a) (2 syns-a)))
+;; A group's members, `(head rep word …)` each, what follows it, and the witnesses after that.
+(define-type grouped (productof (1 syns-a) (2 syns-a) (3 syns-a)))
 (define group
   (->* (fails writtens bool (listof symbol acyclic) (listof symbol acyclic)) grouped)
   (lambda (fail ms module? types names)
     (if (null? ms)
-        (product (1 (the syns-a nil)) (2 (the syns-a nil)))
+        (product (1 (the syns-a nil)) (2 (the syns-a nil)) (3 (the syns-a nil)))
         (let* ((m (car ms)) (a (extract m 5)) (b (extract m 6)) (name (written-name m))
                (once (if (has-name? types (syn-symbol name))
                          (fail (string-append "`" (syn-name name)
@@ -275,7 +376,7 @@
                          #u))
                (seal (conversion-name (extract m 2) "seal" m module?))
                (unseal (conversion-name (extract m 3) "unseal" m module?))
-               (bs (read-binders fail m #t))
+               (bs (read-binders fail m #t module?)) (witness (witness-made fail m))
                (rep (rep-of-variants m)) (makes (tags (extract m 4)))
                (word (lambda ((k symbol) (n syns-a))
                        (if (null? n) n (cons (word-at k a b) n))))
@@ -283,7 +384,9 @@
                                       (cons rep
                                             (append (word 'seal seal)
                                                     (append (word 'unseal unseal)
-                                                            (cons (word-at 'makes a b) makes)))))
+                                                            (append (word 'witness witness)
+                                                                    (cons (word-at 'makes a b)
+                                                                          makes))))))
                                 a b))
                (names (named-once fail names (append (extract m 2) (append (extract m 3) makes))))
                (after (append (if module? (the syns-a nil) (conversions m bs rep))
@@ -291,7 +394,8 @@
                                             (if module? seal (the syns-a nil)))))
                (rest (group fail (cdr ms) module? (cons (syn-symbol name) types) names)))
           (product (1 (the syns-a (cons member (extract rest 1))))
-                   (2 (the syns-a (append after (extract rest 2)))))))))
+                   (2 (the syns-a (append after (extract rest 2))))
+                   (3 (the syns-a (append (witness-owed m) (extract rest 3)))))))))
 
 ;; What a group is said to be: 1 `#:generative`, 0 `#:structural`, -1 no such word.
 (define said (->* (syns-a) int)
@@ -317,7 +421,7 @@
             (generative?
              (let ((g (group fail ms module? nil nil)))
                (cons (mk-form "§datatypes" (extract g 1) (syn-start s) (syn-end s))
-                     (extract g 2))))
+                     (append (extract g 2) (extract g 3)))))
             (else (structural fail ms))))))
 
 ;;; --------------------------------------------------- the group's form, read
@@ -474,9 +578,7 @@
     (let ((ns (generative-conversions fail rest n s)))
       (if (null? (gen-invariant rest))
           ns
-          (fail-at fail (string-append "a module's type has no `#:invariant` yet: only a "
-                                       "program's own `define-generative`")
-                   s)))))
+          (fail-at fail module-invariant s)))))
 ;; A parameter as a binder, its variance left out.
 (define gen-binder (->* (fails syn int int) syn)
   (lambda (fail param a b)
@@ -509,7 +611,7 @@
                                         (mk-form word of a b))
                            a b))))
       (cond ((null? inv) (the syns-a (list (plain rep used) (plain used rep))))
-            (family? (fail-at fail "a type with parameters has no `#:invariant` yet" s))
+            (family? (fail-at fail family-invariant s))
             (else
              (let* ((x (car inv)) (p (car (cdr inv)))
                     (param (mk-list (list x (mk-symbol ":" a b) rep) a b)))

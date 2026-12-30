@@ -61,8 +61,7 @@ fn a_machine_that_compiles_nothing_says_so() {
 }
 
 /// A build keeps nothing of a `(tempest …)` or a `(ghost …)`: the instructions are those of
-/// the `#u` it stands for, addresses aside; nor of a `define-generative`'s
-/// `#:invariant`.
+/// the `#u` it stands for, addresses aside; nor of a type's `#:invariant`.
 #[test]
 fn a_tempest_is_not_in_a_build() {
     let dir = std::env::temp_dir().join(format!("fixpt-disassemble-tempest-{}", std::process::id()));
@@ -85,10 +84,13 @@ fn a_tempest_is_not_in_a_build() {
     // Nor of a type's invariant (`TODO.md` §362).
     let counted = "(define-generative t int #:seal up #:unseal down #:invariant (x (<= 0 x)) #:witness 0)
         (define bump! (subr (read (globals up down)) ((a : t)) t) (lambda (a) (up (+ (down a) 1))))";
+    let made = "(define-datatype t #:generative (none) (some (n : int) #:invariant (<= 0 n)))
+        (define bump! (subr (read (globals some)) ((a : t)) t) (lambda (a) (tagcase a (none () a) (some (n) (some (+ n 1))))))";
     for (with, without) in [
         left_out(tempest.to_string(), &form("tempest"), "#u"),
         left_out(tempest.replace("tempest", "ghost"), &form("ghost"), "#u"),
         left_out(counted.to_string(), " #:invariant (x (<= 0 x)) #:witness 0", ""),
+        left_out(made.to_string(), " #:invariant (<= 0 n)", ""),
     ] {
         assert_ne!(with, without);
         let (with, without) = (instructions("with.fx", &with), instructions("without.fx", &without));
