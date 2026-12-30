@@ -154,7 +154,7 @@ impl Checker {
             Ok(eff) => eff,
             Err(err) => return Err(err.found_in(e)),
         };
-        if let Err(err) = self.tempest_kept(e, &eff) {
+        if let Err(err) = self.marked_kept(e, &eff) {
             return Err(err.found_in(e));
         }
         self.facts.effects.insert(e, eff.clone());

@@ -5338,3 +5338,25 @@ return twice: `verified-specs.md`, §5. In both checkers (`spec_when`,
 `k-spec-when`); `k-kills?` and what it uses moved to `check-effects.fx`, so
 that the types' reader has it. Tests: `specs/new-*.fx`. CLAUDE_CHOICES.md 345
 to 347.
+
+## 2026-12-30: `ghost`, code only proofs see (§362, step 5)
+
+The user's "continue with the plan", and "Yes A": `fixpt verify` proves a
+program with its ghost code kept. `(ghost e …)` never runs; contracts read
+its cells (`docs/fx26.md`, "Code only proofs see"; why leaving it out is
+sound, `verified-specs.md`, §4).
+
+- `tempest.rs` and `check-close.fx` hold both to one rule, by kind; the
+  parsers write `(if #f … #u)` for what is left out, and the code alone
+  where it is kept (`Kept`, `kept-code!`).
+- A specification may now say what a `@tempest` cell holds and be tested:
+  `fixpt test` refused the program before (since `old`, the same day).
+- Two faults found on the way: `fixpt test` read a build's `.fasl`, with no
+  `tempest` code in it (`soundness-findings.md`, T1); and the verifier forgot
+  a cell written on two ways and not read before they joined, so proved less
+  than it could (`specs/held-written.fx`).
+
+Tests: `ghost/*.fx`, `specs/ghost-*.fx`, `specifications_of_state_left_out`,
+`a_test_reads_no_builds_code`, `a_tempest_is_not_in_a_build`.
+CLAUDE_CHOICES.md 348 to 351. Left in the note's order: `#:invariant` (step
+2), and what waits for Formica.

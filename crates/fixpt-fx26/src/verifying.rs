@@ -20,6 +20,8 @@ pub fn checked_in(text: &str, base: Option<std::path::PathBuf>) -> Result<(Check
     let mut c = Checker::new();
     c.base_dir = base;
     c.record_types = true;
+    // The code a build leaves out is proved with the rest.
+    c.kept = crate::tempest::Kept::Both;
     let forms = c.read_in(FileId(0), text).map_err(|e| e.message)?;
     let done = c.declare_ahead(&forms).map_err(|e| e.message)?;
     let mut tops = Vec::new();
@@ -236,6 +238,7 @@ impl Replayer<'_> {
         let made = self.session.get_or_insert_with(|| {
             let mut s = crate::session::Fx26Session::with_backend(fixpt_engine::Backend::Bytecode).map_err(|e| e.message)?;
             s.checker.base_dir = base;
+            (s.checker.kept, s.checker.marked_open) = (crate::tempest::Kept::Both, true);
             let defined = crate::spec_tests::replaying(&mut s, text)?;
             Ok((s, defined))
         });

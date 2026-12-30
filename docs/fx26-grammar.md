@@ -332,6 +332,7 @@ expression ::= integer | real | string | char | boolean | unit
              | "(" "sum" label expression ")"
              | "(" "tagcase" expression arm* [else-arm] ")"
              | "(" "tempest" expression+ ")"        ; run by `fixpt test` alone
+             | "(" "ghost" expression+ ")"          ; run by nothing; `fixpt verify` proves it
              | "(" "acyclic" expression "(" name expression ")" expression ")"
              | "(" "confirm-nat" expression "(" name expression ")" expression ")"
              | "(" "syscall-available?" name ")"    ; asks the runtime's table
@@ -425,6 +426,7 @@ Derived forms, as the parser expands them:
 | `(and a b …)`                     | `(if a (and b …) #f)`; `(and)` is `#t`                                        |
 | `(or a b …)`                      | `(if a #t (or b …))`; `(or)` is `#f`                                          |
 | `(tempest e …)`                   | `(begin e … #u)` under `fixpt test`; else `#u`                                |
+| `(ghost e …)`                     | `(begin e … #u)` as `fixpt verify` proves it; else `#u`                       |
 | `(let* ((x e) …) body)`           | nested one-binding `let`s                                                     |
 | `(cond (t e …) … (else e …))`     | nested `if`s; the `else` is required (FX has no unspecified value)            |
 | `(vlambda (xs T) body)`           | `(%vlambda (lambda ((xs (listof T acyclic))) body))`, a `vsubr`               |

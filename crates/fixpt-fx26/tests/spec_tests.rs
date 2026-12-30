@@ -8,8 +8,9 @@ use fixpt_engine::Backend;
 use fixpt_fx26::session::Fx26Session;
 
 /// The programs a counterexample shows false.
-const FALSE: [&str; 16] = [
+const FALSE: [&str; 17] = [
     "eq-lists.fx",
+    "ghost-fails.fx",
     "harness-insert-wrong.fx",
     "held-array.fx",
     "held-pair.fx",
@@ -133,4 +134,48 @@ fn tempest_code_runs_in_tests_alone() {
         assert_eq!(s.run_program(text).expect("checks").as_deref(), Ok(total));
         assert_eq!(found(&mut s, text), says);
     }
+}
+
+/// A specification that reads a test's own cell is tested. What one says of
+/// ghost state is not, there being none in a run, and that is said; and
+/// where its `requires` does, the procedure is not run at all.
+#[test]
+fn specifications_of_state_left_out() {
+    let program = |region: &str, form: &str, clause: &str| {
+        format!(
+            "(define f (subr (maxeff (read @a) (write @a) (read {region}) (write {region})) ((x : (ref int @a)) (n : (ref int {region}))) unit {clause})
+               (lambda (x n) (begin (set x 1) ({form} (set n (+ (get n) 1))))))"
+        )
+    };
+    let counts = "(ensures r (and (= (new (get x)) 1) (= (new (get n)) (+ (old (get n)) 1))))";
+    let run = |text: &str| {
+        let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+        let t = fixpt_fx26::spec_tests::test_program(&mut s, text, 20).unwrap_or_else(|e| panic!("{e}")).remove(0);
+        (t.runs, t.ghost, t.counterexample.is_some())
+    };
+    assert_eq!(run(&program("@tempest", "tempest", counts)), (20, false, false));
+    assert_eq!(run(&program("@tempest", "tempest", &counts.replace("1))))", "2))))"))), (1, false, true));
+    assert_eq!(run(&program("@ghost", "ghost", counts)), (20, true, false));
+    assert_eq!(run(&program("@ghost", "ghost", &counts.replace("(get x)) 1", "(get x)) 2"))), (1, true, true));
+    assert_eq!(run(&program("@ghost", "ghost", "(requires (= (get n) 0)) (ensures r (= (new (get x)) 2))")), (0, true, false));
+}
+
+/// A module compiled to a `.fasl` has no `tempest` code in it, so a test
+/// loads its source.
+#[test]
+fn a_test_reads_no_builds_code() {
+    let dir = std::env::temp_dir().join(format!("fixpt-tempest-fasl-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("m.fx");
+    std::fs::write(&file, "(define* f (subr pure ((n : int)) int) (lambda (n) (begin (tempest (assert (< n 3))) (+ n 1))))").unwrap();
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    s.checker.base_dir = Some(dir.clone());
+    s.compile_file(file.to_str().unwrap(), false).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    s.checker.base_dir = Some(dir.clone());
+    let tested = fixpt_fx26::spec_tests::test_program(&mut s, "(define m (load-module \"m.fx\")) (with m (f 5))", 5);
+    let made = file.with_extension("fasl").exists();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(made);
+    assert_eq!(tested.expect("checks").iter().filter(|t| t.counterexample.is_some()).count(), 1);
 }

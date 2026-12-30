@@ -2802,3 +2802,21 @@ Decided without asking:
 
 347. **`old` and `new` are refused within one another** (2026-12-30): the
     inner one could win, but whoever writes it has likely made a mistake.
+
+348. **`ghost` shares `tempest`'s code and rules** (2026-12-30), with its own
+    regions and mark: two kinds of one thing, what a build leaves out. That
+    `fixpt verify` proves a program with both kept is the user's ("Yes A").
+
+349. **`ghost` code may fail** (2026-12-30), where the design note said it
+    must not. No effect says that code cannot, and a rule would refuse `car`.
+    It is sound because the verifier learns nothing from a failure, which
+    was tried first; `verified-specs.md`, §4, says what that rests on.
+
+350. **A specification that reads a `@tempest` cell is tested and proved, and
+    one that reads a ghost cell is proved only** (2026-12-30). `fixpt test`
+    says what it left out, and does not run a procedure whose `requires` it
+    cannot check, as each input might be one the procedure does not take.
+
+351. **A snapshot is a ghost cell, for now** (2026-12-30). A `(ghost T)`
+    value would cost a build nothing, but is a type of its own in both
+    checkers; it waits for a need.

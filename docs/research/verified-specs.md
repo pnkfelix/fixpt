@@ -222,21 +222,51 @@ tests run"), where `deposits` above is tested against `stash`. Real code is
 kept from it by one rule: outside a `tempest`, no variable is named whose
 type has storage at such a region. An effect would not do, as `letregion`
 masks a read; and every way real code has to a cell that tempest code can
-write starts from a variable. `ghost` is not built: FX-26's contracts cannot
-mention a cell, so nothing could read it.
+write starts from a variable.
 
 **With processes**, a ghost write must happen in one step with the real one
 it records. Rattle's `Half` shows the shape: one half under the lock, one
 with the thread, and both change together. That waits for processes.
 
+**`ghost` is built in FX-26** (2026-12-30; `docs/fx26.md`, "Code only proofs
+see"), as `tempest` is, by one rule for both (`tempest.rs`): regions `@ghost`
+and `@ghost/…`, and a variable with storage there named only in `ghost` code
+and contracts. `deposits` above is proved to sum to `stash`
+(`specs/ghost-history.fx`). Rule 4's `(ghost T)`, a value with no cell, is
+not built: a snapshot is a ghost cell, and costs a build the making of it.
+
 **What is proved is not what is built** (settled with the user, 2026-12-30).
 `fixpt verify` proves the words a build runs, and `ghost` code is not in
 them, so of `deposit!` it could prove nothing about `deposits`. So it
 compiles the program again with its ghost code kept, and its `tempest` code,
-and proves those words. That adds to what is trusted that erasing them
-changes nothing else, which the five rules are for: to be argued in writing,
-and checked, by the build's words being those compiled from the kept program
-with its ghost code cut out.
+and proves those words, the *kept* program. That what is proved of it is so
+of the build is argued here, and not proved. Run the two side by side, and
+hold that they agree on everything but ghost cells:
+
+1. *Outside ghost code* they take the same steps on the same values. Real
+   code names no variable with storage at a ghost region, and each way to a
+   cell that ghost code can write starts from a variable, so it reads none,
+   and decides nothing by one. (It may read a cell it has just made there and
+   not named, which is then no ghost code's.)
+2. *A ghost block* writes ghost regions only, by its effect, and gives `#u`,
+   as the build has in its place. So after it they agree still. A ghost
+   region is no other region: both are constants. A region variable may
+   stand for one, but then the write is in real code, which both run.
+3. *It ends*: no `spin`. And it does not leave, by its effect.
+4. *It may fail*, which no effect says; and here the kept program stops, and
+   the build does not. But the verifier never learns from a failure. An
+   operation that fails is taken to give some value of its type, not known,
+   and the code after it is proved for every one (tried 2026-12-30: `error`,
+   `car` of `nil`, a division by zero, an index out of range, and a
+   procedure whose body fails and whose `ensures` is false, which is then
+   not verified). So what is proved is of a kept program that goes on, as
+   the build does.
+
+This rests on 4 staying so: a verifier made to take `(if p #u (error …))` as
+showing `p` would have to be kept from it in ghost code. That is why
+`specs/ghost-fails.fx` is a test. And that the build is the kept program less
+its ghost code is checked by comparing instructions, of a procedure with a
+`ghost` and one with `#u` written there (`disassemble.rs`).
 
 ## 5. `old`, and procedures that return twice
 
@@ -348,8 +378,8 @@ report that they proved hard to use in practice.
   inconsistent (`f(x) = 1 + f(x)`), and makes erasing it change a run. So
   "no `spin`" has to mean "ends", through modules too: the rules are built
   (`hidden-loops.md`), the theorem behind them (T5) still conjectured.
-- **Failure.** A logic function or ghost code must not fail. Proof debt (§86)
-  knows, and the checkers do not ask yet (§120).
+- **Failure.** A logic function must not fail. Proof debt (§86) knows, and
+  the checkers do not ask yet (§120). Ghost code may (§4).
 - **Effects** become part of what is trusted: every frame rests on them.
 
 ## 9. An order
@@ -360,7 +390,7 @@ report that they proved hard to use in practice.
 | 2 | `#:invariant`, on frozen data | 1 |
 | 3 | `define-logic`, and `logic` members of a module's type | Formica K2a |
 | 4 | `old`, with frames from effects (built, for `ref`s named) | nothing |
-| 5 | `ghost`, its regions, snapshots, histories (`tempest` is built) | 4 |
+| 5 | `ghost`, its regions, snapshots, histories (built, a snapshot as a cell) | 4 |
 | 6 | invariants of regions that are written | 4 |
 | 7 | regions that grow; ports' histories | 5 |
 | 8 | parts and processes; representation independence; prophecy, if ever | 5, and K3 |

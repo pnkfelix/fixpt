@@ -15,24 +15,34 @@
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include check-types))
 
-;; Whether any region read was named as a test's own (`k-tempest-region?`):
-;; till one is, no variable's type is looked in for one (`k-tempest-kept`).
-(define k-tempests (ref bool @t) (new #f))
-;; Whether `r` is a test's own (`tempest.rs`): named `@tempest` or `@tempest/…`.
-(define k-tempest-region? (->* (k-region) bool)
+;; Whether any region read was named as a test's own or a proof's
+;; (`k-region-kind`): till one is, no variable's type is looked in for one
+;; (`k-marked-kept`); and whether any code may name what such regions hold,
+;; its program checked already (`tempest.rs`'s `marked_open`).
+(define k-marked-regions (ref bool @t) (new #f))
+(define k-marked-open (ref bool @t) (new #f))
+(define check-marked-open! (->* (bool) unit) (lambda (on) (set k-marked-open on)))
+;; Whose region `r` is (`tempest.rs`'s `Kind`): a test's own, 1, named
+;; `@tempest` or `@tempest/…`; a proof's, 2, `@ghost` or `@ghost/…`; or 0.
+(define k-region-kind (->* (k-region) int)
   (lambda (r)
     (tagcase r
       (r-const (n)
         (let ((s (§symbol->string n)))
-          (or (string=? s "@tempest")
-              (and (> (string-length s) 9) (string=? (substring s 0 9) "@tempest/")))))
-      (else y #f))))
+          (cond ((k-named-under? s "@tempest") 1) ((k-named-under? s "@ghost") 2) (else 0))))
+      (else y 0))))
+(define k-named-under? (->* (string string) bool)
+  (lambda (s p)
+    (let ((n (string-length p)))
+      (or (string=? s p)
+          (and (> (string-length s) n) (string=? (substring s 0 n) p)
+               (string=? (substring s n (+ n 1)) "/"))))))
 ;; The region `@name` stands for: the constant of that name, noted if a
-;; test's own.
+;; test's own or a proof's.
 (define k-constant (->* (symbol) k-region)
   (lambda (n)
     (let ((r (r-const n)))
-      (begin (if (k-tempest-region? r) (set k-tempests #t) #u) r))))
+      (begin (if (= (k-region-kind r) 0) #u (set k-marked-regions #t)) r))))
 ;; Booleans in order, false first.
 (define k-bool-cmp (->* (bool bool) int)
   (lambda (f g) (k-int-cmp (if f 1 0) (if g 1 0))))

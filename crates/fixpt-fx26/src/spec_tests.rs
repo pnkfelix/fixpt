@@ -26,6 +26,7 @@
 //! does not end within the session's step limit says nothing (correctness
 //! here is partial).
 
+use crate::tempest::Kept;
 use crate::ast::{Atom, Named, Spec, SpecCell, Ty, TyId};
 use crate::logic::{Expr, Formula};
 use crate::session::Fx26Session;
@@ -49,6 +50,10 @@ pub struct Tested {
     /// The first run that failed otherwise (`car` of `nil`, say), of an
     /// input it took.
     pub failure: Option<String>,
+    /// Whether some of what it says reads ghost state, so is `fixpt
+    /// verify`'s alone; and if its `requires` does, it is not run, as its
+    /// inputs cannot be told.
+    pub ghost: bool,
 }
 
 /// A parameter's values, as they are written: an integer, a natural, a
@@ -93,11 +98,12 @@ const EDGES: [i64; 13] = [0, 1, -1, 2, -2, 3, -3, 5, -5, 10, -10, 100, -100];
 /// (`instrumented`), then test each of its procedures that can be, `runs`
 /// inputs each. An error if the program does not check, or fails.
 ///
-/// Its `(tempest …)`s' code runs, here alone.
+/// Its `(tempest …)`s' code runs, here alone; its `(ghost …)`s' does not, so
+/// what a specification says of ghost state is not tested.
 pub fn test_program(session: &mut Fx26Session, text: &str, runs: usize) -> Result<Vec<Tested>, String> {
-    session.checker.tempest_runs = true;
+    (session.checker.kept, session.checker.marked_open) = (Kept::Tempest, true);
     let out = tested(session, text, runs);
-    session.checker.tempest_runs = false;
+    (session.checker.kept, session.checker.marked_open) = (Kept::None, false);
     out
 }
 
@@ -132,7 +138,7 @@ fn tested(session: &mut Fx26Session, text: &str, runs: usize) -> Result<Vec<Test
             continue;
         }
         let e = e.trim_end().to_string();
-        let mut t = Tested { name: e.clone(), expression: true, runs: 1, passed_over: 0, unfinished: 0, counterexample: None, failure: None };
+        let mut t = Tested { name: e.clone(), expression: true, runs: 1, passed_over: 0, unfinished: 0, counterexample: None, failure: None, ghost: false };
         match run(session, &e)? {
             Ran::Asserted => t.counterexample = Some("an `assert` does not hold".into()),
             Ran::Failed(m) if m.contains("does not hold") => t.counterexample = Some(m.rsplit_once(": ").map_or(m.as_str(), |(_, w)| w).to_string()),
@@ -146,8 +152,11 @@ fn tested(session: &mut Fx26Session, text: &str, runs: usize) -> Result<Vec<Test
     for (name, params) in defined {
         let Some(n) = session.checker.interner.get(&name) else { continue };
         let Some(t) = session.checker.global_type(n) else { continue };
+        let (ghost, untold) = says_of_ghosts(session, t);
         if let Some((draws, spec)) = testable(session, t) {
-            out.push(test_one(session, &name, &params, &draws, spec.as_ref(), runs)?);
+            let mut t = test_one(session, &name, &params, &draws, spec.as_ref(), if untold { 0 } else { runs })?;
+            t.ghost = ghost;
+            out.push(t);
         }
     }
     Ok(out)
@@ -165,11 +174,13 @@ const PLAIN: &str = "%plain-";
 /// its `lambda`'s parameters' names, if it is one; and whether it defines
 /// any twice.
 fn instrumented(session: &mut Fx26Session, text: &str) -> Result<(String, Vec<(String, Vec<String>)>, bool), String> {
-    session.fresh(|mut c| instrumented_by(&mut c, text))
+    let kept = session.checker.kept;
+    session.fresh(|mut c| instrumented_by(&mut c, text, kept))
 }
 
-/// [`instrumented`], checked by `c`.
-fn instrumented_by(c: &mut crate::check::Checker, text: &str) -> Result<(String, Vec<(String, Vec<String>)>, bool), String> {
+/// [`instrumented`], checked by `c`, `kept` of what a build leaves out being
+/// run.
+fn instrumented_by(c: &mut crate::check::Checker, text: &str, kept: Kept) -> Result<(String, Vec<(String, Vec<String>)>, bool), String> {
     let forms = c.read_in(FileId(0), text).map_err(|e| e.message)?;
     let done = c.declare_ahead(&forms).map_err(|e| e.message)?;
     for (f, done) in forms.iter().zip(done) {
@@ -218,7 +229,7 @@ fn instrumented_by(c: &mut crate::check::Checker, text: &str) -> Result<(String,
             _ => continue,
         };
         names[k].1 = ps.clone();
-        let Some(spec) = c.global_type(n).and_then(|t| c.spec_of(t)) else { continue };
+        let Some(spec) = c.global_type(n).and_then(|t| run_spec(c, t, kept)) else { continue };
         if ps.len() != spec.params.len() {
             continue;
         }
@@ -326,6 +337,35 @@ fn calls_in(f: &Formula<Named>, out: &mut Vec<fixpt_read::Sym>) {
     }
 }
 
+/// The specification of `t`, a global's type, as far as a run can check it,
+/// `kept` of what a build leaves out being run: where no ghost code runs,
+/// less what it says of ghost cells; and if its `requires` says anything of
+/// one, no `ensures`, which may follow from that alone.
+fn run_spec(c: &crate::Checker, t: TyId, kept: Kept) -> Option<Spec> {
+    let spec = c.spec_of(t)?;
+    let Ty::Subr { params, .. } = c.arena.get(c.arena.resolve(t)) else { return None };
+    if kept == Kept::Both {
+        return Some((*spec).clone());
+    }
+    let requires = c.less_ghost(&spec.requires, params);
+    let ensures = if ghosts_in(c, &spec.requires, params) { Formula::True } else { c.less_ghost(&spec.ensures, params) };
+    Some(Spec { requires, ensures, ..(*spec).clone() })
+}
+
+/// Whether `f` reads a ghost cell.
+fn ghosts_in(c: &crate::Checker, f: &Formula<Named>, params: &[TyId]) -> bool {
+    crate::specs::gets(&c.less_ghost(f, params)).len() != crate::specs::gets(f).len()
+}
+
+/// Whether the specification of `t` says anything of ghost state that no run
+/// checks, and whether its `requires` does.
+fn says_of_ghosts(session: &Fx26Session, t: TyId) -> (bool, bool) {
+    let c = &session.checker;
+    let (Some(spec), Ty::Subr { params, .. }) = (c.spec_of(t), c.arena.get(c.arena.resolve(t))) else { return (false, false) };
+    let [requires, ensures] = [&spec.requires, &spec.ensures].map(|f| ghosts_in(c, f, params));
+    (requires || ensures, requires)
+}
+
 /// What `t`, a global's type, is tested as, if it is a specified
 /// procedure's or a harness's: its parameters' draws, and its
 /// specification.
@@ -333,15 +373,14 @@ fn testable(session: &Fx26Session, t: TyId) -> Option<(Vec<Draw>, Option<Spec>)>
     // Every procedure is tested that can be: what it calls checks its
     // specifications as it runs.
     let c = &session.checker;
-    let Ty::Subr { effect, params, result, spec, .. } = c.arena.get(c.arena.resolve(t)).clone() else { return None };
+    let Ty::Subr { effect, params, .. } = c.arena.get(c.arena.resolve(t)).clone() else { return None };
     let given: Vec<crate::ast::Region> = params.iter().filter_map(|p| if let Ty::Ref(_, r) = c.arena.get(c.arena.resolve(*p)) { Some(*r) } else { None }).collect();
-    let seen = |a: &Atom| matches!(a, Atom::Write(r) if !given.contains(r)) || matches!(a, Atom::Init(_) | Atom::Send(_) | Atom::Receive(_) | Atom::Await(_) | Atom::Io(_) | Atom::Goto(_) | Atom::Comefrom(_) | Atom::Nondet | Atom::Stage | Atom::Var(_) | Atom::App(_));
+    let seen = |a: &Atom| matches!(a, Atom::Write(r) if !given.contains(r) && !c.at_ghost(*r)) || matches!(a, Atom::Init(_) | Atom::Send(_) | Atom::Receive(_) | Atom::Await(_) | Atom::Io(_) | Atom::Goto(_) | Atom::Comefrom(_) | Atom::Nondet | Atom::Stage | Atom::Var(_) | Atom::App(_));
     if effect.0.iter().any(seen) {
         return None;
     }
     let draws = params.iter().map(|p| draw_of(session, *p)).collect::<Option<Vec<_>>>()?;
-    let _ = result;
-    let spec = spec.map(|s| (*s).clone()).filter(|s| !s.requires.trivial() || !s.ensures.trivial());
+    let spec = run_spec(c, t, c.kept).filter(|s| !s.requires.trivial() || !s.ensures.trivial());
     Some((draws, spec))
 }
 
@@ -669,10 +708,10 @@ fn test_one(session: &mut Fx26Session, name: &str, params: &[String], draws: &[D
             None => params.get(i).cloned().unwrap_or(format!("%p{i}")),
         })
         .collect();
-    let mut t = Tested { name: name.to_string(), expression: false, runs: 0, passed_over: 0, unfinished: 0, counterexample: None, failure: None };
+    let mut t = Tested { name: name.to_string(), expression: false, runs: 0, passed_over: 0, unfinished: 0, counterexample: None, failure: None, ghost: false };
     let mut seq = Seq(0x5eed);
     // Of no parameters, one input.
-    for k in 0..if draws.is_empty() { 1 } else { runs } {
+    for k in 0..if draws.is_empty() { runs.min(1) } else { runs } {
         let args = inputs(draws, k, &mut seq);
         let shown = shown(&names, &args);
         t.runs += 1;

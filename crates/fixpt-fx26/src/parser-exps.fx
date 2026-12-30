@@ -34,7 +34,7 @@
         t-exp p-ok p-err at-least vlambda-usage stage-usage parse-vparam
         region-form? confirm-length-k bloblet-form? syn-string? syn-string parse-params freeze-pair
         region-kind region-name-error one-let call-tmp standard-ref field-index bloblet-untagged?
-        tempest-exp
+        marked-exp marked-usage
         arm-else? arm-names identity-at one-syn param-head? param-desc-item mk-symbol mk-list quoted
         rec-names rec-types rec-inits module-usage loaded loaded-next-at in-loaded loaded-mark
         loaded-error loaded-params loaded-made mk-form dt-labelled without-syntax var-ref kw-head?
@@ -354,8 +354,8 @@
              (parse-confirm items 2 usage "§nat-value" 'nat? 'certify-nat nil a b))))
         ((and) (parse-and (cdr items) a b))
         ((or) (parse-or (cdr items) a b))
-        ((tempest) (begin (at-least items 2 "`(tempest expression …)`" a b)
-                          (tempest-exp (parse-body (cdr items) a b) a b)))
+        ((tempest ghost) (begin (at-least items 2 (marked-usage (car items)) a b)
+                                (marked-exp (car items) (parse-body (cdr items) a b) a b)))
         ((let*)
          (begin (at-least items 3 "`(let* ((name expression) …) body …)`" a b)
                 (parse-let* (syn-items (nth items 1) "let* bindings")

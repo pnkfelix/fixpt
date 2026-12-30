@@ -1423,6 +1423,10 @@ pub fn test(backend: Backend, name: &str, text: &str, runs: usize) -> i32 {
             }
             continue;
         }
+        if t.ghost && t.runs == 0 {
+            println!("{}: not tested: its `requires` is of ghost state, which only `fixpt verify` keeps", t.name);
+            continue;
+        }
         let taken = t.runs - t.passed_over - t.unfinished;
         let mut line = format!("{}: {} inputs, {taken} taken", t.name, t.runs);
         if t.unfinished > 0 {
@@ -1435,6 +1439,9 @@ pub fn test(backend: Backend, name: &str, text: &str, runs: usize) -> i32 {
             }
             (None, Some(f)) => line += &format!("; {f}"),
             (None, None) => line += "; no counterexample",
+        }
+        if t.ghost {
+            line += " (what it says of ghost state is not tested)";
         }
         println!("{line}");
     }

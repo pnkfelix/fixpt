@@ -60,6 +60,7 @@
     (form and exprs)
     (form or exprs)
     (form tempest exprs)
+    (form ghost exprs)
     (form quote (data))
     (form the (desc expr))
     (form sum (label expr))
@@ -364,7 +365,7 @@
     quasiquote letregion letfreeze spawn spawn-monitored par race attempt
     attempt-within pselect acyclic identity-of rep-of eqv? display
     data->bytes bytes->data mapping->file mmap-mapping-file mmap-mapping-store mapping-store-add!
-    mapping-store-merge! mapping-store-commit! tempest)))
+    mapping-store-merge! mapping-store-commit! tempest ghost)))
 
 ;; The words of descriptions (`typed-macros.md`, "Decided: a template's free
 ;; description names, one qualified name each"), which a template's

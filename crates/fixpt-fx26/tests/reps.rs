@@ -9,7 +9,7 @@ use fixpt_read::FileId;
 mod common;
 
 const DIRS: &[&str] = &[
-    "bidirectional", "bloblet", "control", "run", "pldi89", "regions", "datum", "recursive", "terminate", "tempest", "generative", "datatypes", "lemmas", "sizes",
+    "bidirectional", "bloblet", "control", "run", "pldi89", "regions", "datum", "recursive", "terminate", "tempest", "ghost", "generative", "datatypes", "lemmas", "sizes",
     "conventions", "redefine", "modules", "higher-kinds", "unions", "io", "processes", "arrows", "specs", "globals", "allof", "anyof", "tuples", "listof",
 ];
 

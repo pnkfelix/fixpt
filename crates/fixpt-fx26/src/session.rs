@@ -2450,9 +2450,10 @@ impl Fx26Session {
     }
 
     /// Whether a load reads a fresh `.fasl` (`fasls`): only compiled code
-    /// is kept in one, so not where the lowering or the evaluator runs.
+    /// is kept in one, so not where the lowering or the evaluator runs; and
+    /// a build's, so not where code it leaves out is kept (`tempest.rs`).
     fn reads_fasls(&self) -> bool {
-        self.fasls && self.strategy == Strategy::Cellular
+        self.fasls && self.strategy == Strategy::Cellular && self.checker.kept == crate::tempest::Kept::None
     }
 
     /// The hidden global `name` of a load read from `.fasl` file `fasl`
@@ -3910,11 +3911,11 @@ impl Fx26Session {
 
     /// The front end's entry points the Rust side calls by name
     /// (`READER_PREFIX`), each rebound by [`Self::front_end_as_register_code`].
-    pub const FRONT_ENTRIES: [&'static str; 78] = [
+    pub const FRONT_ENTRIES: [&'static str; 79] = [
         "read-text-at", "own-reading!", "stale-fasl-answer", "stale-fasl-policy!", "check-program", "check-more", "checked-tops", "checked-extracts", "checked-effects", "check-conv-native!", "checked-withs!", "checked-reshapes!",
         "check-globals-effects!", "check-defer-reruns!", "check-hold-breaks!", "check-break!", "check-lines!", "parse-program", "loaded-files!", "includes-given!", "standard-names!", "check-macro-uses!", "keys-mirrored!", "expansions-made", "macro-source", "run-checked", "run-checked-more", "compile-program", "compile-checked", "compile-registers!", "compile-conv-native!",
         "compile-global-cell", "compile-new-global", "compile-adopt-globals!", "compile-adopt-broken?", "compile-name-word!", "compile-defining!", "compile-keep-global!", "compile-note-inline!", "compile-note-loaded!", "compile-forget-globals!", "native-assemble", "eval-session!", "eval-session-sync!",
-        "check-built-in!", "check-syscalls!", "tempest-runs!", "checked-settings", "make-stage-check", "make-eval-stage!", "make-session-compiler",
+        "check-built-in!", "check-syscalls!", "kept-code!", "check-marked-open!", "checked-settings", "make-stage-check", "make-eval-stage!", "make-session-compiler",
         "native-assemble-x64", "native-assemble-x64-regs", "native-adapter-x64", "native-compile-x64-proc",
         "checked-reps", "checked-reps-again", "check-more-typed", "import-types", "check-text-typed",
         "native-assemble-arm64-regs", "native-adapter-arm64",
@@ -4273,8 +4274,10 @@ impl Fx26Session {
             crate::entries::call(&mut self.scheme, "check-defer-reruns!", &[on]).map_err(|e| fail(e.to_string()))?;
             let on = self.scheme.make(|_| fixpt_heap::Value::boolean(self.checker.syscalls));
             crate::entries::call(&mut self.scheme, "check-syscalls!", &[on]).map_err(|e| fail(e.to_string()))?;
-            let on = self.scheme.make(|_| fixpt_heap::Value::boolean(self.checker.tempest_runs));
-            crate::entries::call(&mut self.scheme, "tempest-runs!", &[on]).map_err(|e| fail(e.to_string()))?;
+            let on = self.scheme.make(|_| fixpt_heap::Value::fixnum(self.checker.kept as i64));
+            crate::entries::call(&mut self.scheme, "kept-code!", &[on]).map_err(|e| fail(e.to_string()))?;
+            let on = self.scheme.make(|_| fixpt_heap::Value::boolean(self.checker.marked_open));
+            crate::entries::call(&mut self.scheme, "check-marked-open!", &[on]).map_err(|e| fail(e.to_string()))?;
             self.stage_settings();
             Ok(())
         })();

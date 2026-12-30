@@ -108,7 +108,7 @@
         'attempt 'attempt-within 'pselect 'acyclic 'identity-of 'rep-of 'eqv? 'display
         'data->bytes 'bytes->data 'mapping->file 'mmap-mapping-file
         'mmap-mapping-store 'mapping-store-add! 'mapping-store-merge! 'mapping-store-commit!
-        'tempest))
+        'tempest 'ghost))
 (define k-no-name symbol '||)
 ;; Whether effect `e` is variable `v` alone.
 (define k-eff-is-var? (->* (k-eff int) bool)

@@ -732,7 +732,7 @@ struct Verifier<'a> {
     /// differ on (`agree`).
     places: Vec<(Place, TyId)>,
     /// What the step being taken wrote: each field, and its new value.
-    stored: Vec<(Place, Term)>,
+    stored: Vec<(Place, Term, TyId)>,
     /// Whether the step being taken put itself in the log (a call's, whose
     /// `ensures` is of what is so after it).
     logged: bool,
@@ -793,14 +793,20 @@ impl Verifier<'_> {
     /// the same until a step that may write its region. The two never one:
     /// data read as mutable may be frozen after a write.
     fn held(&mut self, s: &State, at: Place, ty: Option<TyId>) -> Term {
+        self.note_place(&at, ty);
+        let term = self.held_term(&s.log, &at);
+        s.known.iter().find(|(t, _)| *t == term).map_or(term, |(_, v)| v.clone())
+    }
+
+    /// Field `at`, of type `ty`, noted: what it holds is told where ways join
+    /// (`agree`).
+    fn note_place(&mut self, at: &Place, ty: Option<TyId>) {
         if !at.2.is_frozen()
             && let Some(t) = ty.filter(|t| self.c.is_int(*t) || self.c.is_bool(*t))
-            && !self.places.iter().any(|(p, _)| *p == at)
+            && !self.places.iter().any(|(p, _)| p == at)
         {
             self.places.push((at.clone(), t));
         }
-        let term = self.held_term(&s.log, &at);
-        s.known.iter().find(|(t, _)| *t == term).map_or(term, |(_, v)| v.clone())
     }
 
     fn held_term(&self, log: &Log, (f, of, region): &Place) -> Term {
@@ -1973,9 +1979,9 @@ impl Verifier<'_> {
         let mut terms: Vec<Term> = args.into_iter().map(|a| a.term).collect();
         let term = match (op.as_str(), array) {
             ("array-ref", Some(Ty::Array(_, _, r))) => Some(self.held(s, ("array-ref", terms, r), Some(result))),
-            ("array-set!", Some(Ty::Array(_, _, r))) => {
+            ("array-set!", Some(Ty::Array(t, _, r))) => {
                 let value = terms.pop().expect("three");
-                self.stored.push((("array-ref", terms, r), value));
+                self.stored.push((("array-ref", terms, r), value, t));
                 None
             }
             ("array-length", _) => Some(Term::App("array-length", terms)),
@@ -3211,12 +3217,12 @@ impl Verifier<'_> {
                 match self.ty_of(&o) {
                     Some(Ty::Ref(t, r)) if k == 2 => {
                         self.holds(&x, t, at);
-                        self.stored.push((("field", vec![Term::Lit(Value::fixnum(2)), o.term.clone()], r), x.term.clone()));
+                        self.stored.push((("field", vec![Term::Lit(Value::fixnum(2)), o.term.clone()], r), x.term.clone(), t));
                         self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Write(r)));
                     }
                     Some(Ty::Bloblet { fields, region }) if !region.is_frozen() && k >= 2 && k - 2 < fields.len() => {
                         self.holds(&x, fields[k - 2], at);
-                        self.stored.push((("field", vec![Term::Lit(Value::fixnum(k as i64)), o.term.clone()], region), x.term.clone()));
+                        self.stored.push((("field", vec![Term::Lit(Value::fixnum(k as i64)), o.term.clone()], region), x.term.clone(), fields[k - 2]));
                         self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Write(region)));
                     }
                     _ => {
@@ -3511,13 +3517,17 @@ impl Verifier<'_> {
                 let made = if op == "*" && terms.len() == 2 { Term::App("*", terms.clone()) } else { self.fresh() };
                 // Mutable data made or written, what it then holds.
                 match (op.as_str(), self.c.arena.get(self.c.arena.resolve(result)).clone(), vals.first().and_then(|v| self.ty_of(v))) {
-                    ("new", Ty::Ref(_, r), _) => self.stored.push((("field", vec![Term::Lit(Value::fixnum(2)), made.clone()], r), terms[0].clone())),
-                    ("cons", Ty::Pair(_, _, r, _), _) if !r.is_frozen() => {
-                        self.stored.push((("car", vec![made.clone()], r), terms[0].clone()));
-                        self.stored.push((("cdr", vec![made.clone()], r), terms[1].clone()));
+                    ("new", Ty::Ref(t, r), _) => self.stored.push((("field", vec![Term::Lit(Value::fixnum(2)), made.clone()], r), terms[0].clone(), t)),
+                    ("cons", Ty::Pair(a, d, r, _), _) if !r.is_frozen() => {
+                        self.stored.push((("car", vec![made.clone()], r), terms[0].clone(), a));
+                        self.stored.push((("cdr", vec![made.clone()], r), terms[1].clone(), d));
                     }
-                    ("set-car!" | "set-cdr!", _, Some(Ty::Pair(_, _, r, _) | Ty::NList { region: r, .. })) => {
-                        self.stored.push(((if op == "set-car!" { "car" } else { "cdr" }, vec![terms[0].clone()], r), terms[1].clone()));
+                    ("set-car!", _, Some(Ty::Pair(t, _, r, _) | Ty::NList { elem: t, region: r, .. })) => {
+                        self.stored.push((("car", vec![terms[0].clone()], r), terms[1].clone(), t));
+                    }
+                    // The rest of a counted list, no field `agree` tells of.
+                    ("set-cdr!", _, Some(Ty::Pair(_, t, r, _) | Ty::NList { elem: t, region: r, .. })) => {
+                        self.stored.push((("cdr", vec![terms[0].clone()], r), terms[1].clone(), t));
                     }
                     _ => {}
                 }
@@ -3782,7 +3792,8 @@ impl Verifier<'_> {
             self.wrote(s, eff);
         }
         // What it wrote itself, known.
-        for (place, value) in std::mem::take(&mut self.stored) {
+        for (place, value, ty) in std::mem::take(&mut self.stored) {
+            self.note_place(&place, Some(ty));
             let term = self.held_term(&s.log, &place);
             s.known.push((term, value));
         }

@@ -190,8 +190,8 @@ impl Checker {
 
     /// The region `@name` stands for: the constant of that name.
     pub(crate) fn region_constant(&self, sym: Sym) -> Region {
-        if crate::tempest::is_tempest(self.interner.name(sym)) {
-            self.tempest_regions.set(true);
+        if crate::tempest::Kind::of(self.interner.name(sym)).is_some() {
+            self.marked_regions.set(true);
         }
         Region::Const(sym)
     }
@@ -2494,7 +2494,8 @@ impl Checker {
             "confirm-nat" => self.parse_confirm_nat_form(span, items),
             "and" => self.parse_and_form(span, items),
             "or" => self.parse_or_form(span, items),
-            "tempest" => self.parse_tempest_form(span, items),
+            "tempest" => self.parse_marked_form(span, items, crate::tempest::Kind::Tempest),
+            "ghost" => self.parse_marked_form(span, items, crate::tempest::Kind::Ghost),
             "let*" => self.parse_let_star_form(span, items),
             "the" => self.parse_the_form(span, items),
             "convention" => self.parse_convention_form(span, items),
@@ -2910,20 +2911,24 @@ impl Checker {
         Ok(out)
     }
 
-    /// `(tempest e …)`, code run only in tests (`tempest.rs`): `(if #f (let
-    /// ((§tempest #u)) (begin e …) #u) #u)`, the test `#t` under `fixpt
-    /// test`. A program cannot write `§tempest`, so where it is bound is
-    /// tempest code.
-    fn parse_tempest_form(&mut self, span: fixpt_read::Span, items: &[Syn]) -> R<ExpId> {
+    /// `(tempest e …)` or `(ghost e …)`, code a build leaves out
+    /// (`tempest.rs`): `(if #f (let ((§tempest #u)) (begin e …) #u) #u)`, or
+    /// where such code is kept the `let` alone, so that what it leaves known
+    /// is not lost where two ways would join. A program cannot write
+    /// `§tempest`, so where it is bound is tempest code.
+    fn parse_marked_form(&mut self, span: fixpt_read::Span, items: &[Syn], kind: crate::tempest::Kind) -> R<ExpId> {
         if items.len() < 2 {
-            return Err(FxError::at(span, "`(tempest expression …)`"));
+            return Err(FxError::at(span, format!("`({} expression …)`", kind.word())));
         }
         let body = self.parse_body(span, &items[1..])?;
-        let name = self.interner.intern(crate::tempest::MARK);
+        let name = self.interner.intern(kind.mark());
         let [bound, last, els] = [(); 3].map(|()| self.arena.exp(span, Exp::Unit));
         let body = self.arena.exp(span, Exp::Begin(vec![body, last]));
         let then = self.arena.exp(span, Exp::Let { bindings: vec![(name, bound)], body });
-        let test = self.arena.exp(span, Exp::Bool(self.tempest_runs));
+        if kind.kept(self.kept) {
+            return Ok(then);
+        }
+        let test = self.arena.exp(span, Exp::Bool(false));
         Ok(self.arena.exp(span, Exp::If { test, then, els }))
     }
 

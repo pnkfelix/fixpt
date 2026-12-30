@@ -836,6 +836,12 @@ they are not, the solver took them to differ in an element, and so proved
 `eq?` tells it of their elements, or either's being `nil`. Test:
 `programs/specs/eq-lists.fx`.
 
+**T1 — `fixpt test` read a build's code (found and fixed 2026-12-30).** Of a
+module compiled to a `.fasl`, a test ran the code there, which has no
+`tempest` code in it, so an `assert` that does not hold was not found, and
+nothing said so. A session that keeps such code now reads and writes no
+`.fasl` (`Fx26Session::reads_fasls`). Test: `a_test_reads_no_builds_code`.
+
 [^cellular]: "Cellular" would be called "threaded" in the Forth community: code as
 a sequence of cells (references to routines, and their operands), run by an inner
 interpreter. This repository says "cellular" throughout (the user's decision,

@@ -171,63 +171,86 @@
           ;; data frozen into a place stays, until masking removes it.
           ((k-pure-on-const? (car e)) (k-drop-frozen (cdr e)))
           (else (cons (car e) (k-drop-frozen (cdr e)))))))
-;; `(tempest e …)`, code run only in tests (the Rust checker's `tempest.rs`):
-;; it may read and allocate, and write regions `@tempest` and `@tempest/…`,
-;; a test's own; and no other code names a variable whose type has storage at
-;; one. The parser binds `§tempest`, which no program can write, around it.
-(define k-tempest-may? (->* (k-atom) bool)
-  (lambda (a)
+;; `(tempest e …)` and `(ghost e …)`, code a build leaves out (the Rust
+;; checker's `tempest.rs`): it may read and allocate, and write its own
+;; regions, of its kind (`k-region-kind`: 1 or 2); and a variable whose type
+;; has storage at one is named only in code of its kind, a test's own in
+;; `ghost` code too. The parser binds `§tempest` or `§ghost`, which no
+;; program can write, around it.
+(define k-marked-may? (->* (k-atom int) bool)
+  (lambda (a kind)
     (tagcase a
       (a-read (r) #t) (a-alloc (r) #t) (a-gensym () #t)
-      (a-write (r) (k-tempest-region? r)) (a-init (r) (k-tempest-region? r))
+      (a-write (r) (= (k-region-kind r) kind)) (a-init (r) (= (k-region-kind r) kind))
       (else y #f))))
-(define k-tempest-effect (->* (k-eff int int) unit)
-  (lambda (e a b)
+(define k-marked-effect (->* (k-eff int int int) unit)
+  (lambda (e kind a b)
     (cond ((null? e) #u)
-          ((k-tempest-may? (car e)) (k-tempest-effect (cdr e) a b))
-          (else (k-fail (string-append
-                          "`tempest` code runs only in tests, so it may read, allocate, and write "
-                          "regions `@tempest` and `@tempest/…` alone; this has the effect "
-                          (k-show-effect (k-one (car e))))
-                        a b)))))
-(define k-tempest-in (->* (k-regions) k-regions)
-  (lambda (rs)
-    (if (or (null? rs) (k-tempest-region? (car rs))) rs (k-tempest-in (cdr rs)))))
-(define k-tempest-name (->* (symbol int int) unit)
+          ((k-marked-may? (car e) kind) (k-marked-effect (cdr e) kind a b))
+          (else
+           (let ((word (if (= kind 1) "tempest" "ghost")))
+             (k-fail (string-append
+                       "`" word "` code " (if (= kind 1) "runs only in tests" "never runs")
+                       ", so it may read, allocate, and write regions `@" word "` and `@" word
+                       "/…` alone; this has the effect " (k-show-effect (k-one (car e))))
+                     a b))))))
+;; The first of `rs` that is not to be named here, and those after: `ghost`
+;; and `tempest`, whether this is such code.
+(define k-unseen-in (->* (k-regions bool bool) k-regions)
+  (lambda (rs ghost tempest)
+    (if (or (null? rs)
+            (case (k-region-kind (car rs))
+              ((1) (not (or ghost tempest)))
+              ((2) (not ghost))
+              (else #f)))
+        rs
+        (k-unseen-in (cdr rs) ghost tempest))))
+(define k-marked-name (->* (symbol int int) unit)
   (lambda (s a b)
     (let ((t (k-lookup s)))
       (if (< t 0)
           #u
-          (let ((rs (k-tempest-in (k-storage-regions t nil))))
-            (if (or (null? rs) (>= (k-lookup '§tempest) 0))
+          (let ((rs (k-unseen-in (k-storage-regions t nil) (>= (k-lookup '§ghost) 0)
+                                 (>= (k-lookup '§tempest) 0))))
+            (if (null? rs)
                 #u
-                (k-fail (k-cat5 "`" (§symbol->string s) "` holds a test's own state, at `"
-                                (k-region-show (car rs)) "`, which only `tempest` code may name")
-                        a b)))))))
-;; Whether `x` is a `tempest`'s body, `§tempest` bound around it.
-(define k-tempest-body? (->* (kx) bool)
+                (let ((test (= (k-region-kind (car rs)) 1)))
+                  (k-fail (string-append
+                            "`" (§symbol->string s) "` holds "
+                            (if test "a test's own state" "ghost state") ", at `"
+                            (k-region-show (car rs)) "`, which only "
+                            (if test "`tempest` code" "`ghost` code and specifications")
+                            " may name")
+                          a b))))))))
+;; The kind of code `x` is the body of, its mark bound around it; or 0.
+(define k-marked-body (->* (kx) int)
   (lambda (x)
     (tagcase x
       (x-let (bs body a b abk abkr)
-        (and (pair? bs) (symbol=? (extract (car bs) 1) '§tempest)))
-      (else y #f))))
-(define k-tempest-kept (->* (kx k-eff) unit)
+        (cond ((null? bs) 0)
+              ((symbol=? (extract (car bs) 1) '§tempest) 1)
+              ((symbol=? (extract (car bs) 1) '§ghost) 2)
+              (else 0)))
+      (else y 0))))
+(define k-marked-kept (->* (kx k-eff) unit)
   (lambda (x e)
     (tagcase x
-      (x-let (bs body a b abk abkr) (if (k-tempest-body? x) (k-tempest-effect e a b) #u))
-      ;; One that does not run is compiled as the `#u` beside it (`n-plain-fx`).
+      (x-let (bs body a b abk abkr)
+        (let ((kind (k-marked-body x))) (if (= kind 0) #u (k-marked-effect e kind a b))))
+      ;; One not kept is compiled as the `#u` beside it (`n-plain-fx`).
       (x-if (p c d a b abk abkr)
-        (if (and (k-tempest-body? c)
+        (if (and (> (k-marked-body c) 0)
                  (tagcase p (x-const (t v pa pb pk pr) (= v 0)) (else y #f)))
             (set k-extracts
                  (the k-facts (cons (product (1 (k-at-of x)) (2 (n-plain-fx))) (get k-extracts))))
             #u))
-      (x-var (s a b abk abkr) (if (get k-tempests) (k-tempest-name s a b) #u))
+      (x-var (s a b abk abkr)
+        (if (and (get k-marked-regions) (not (get k-marked-open))) (k-marked-name s a b) #u))
       (else y #u))))
 ;; `x`'s effect `e`, noted, if it is one `x` may have.
 (define k-note-effect (->* (kx k-eff) unit)
   (lambda (x e)
-    (let ((kept (k-tempest-kept x e))
+    (let ((kept (k-marked-kept x e))
           (fact (product (1 (k-at-of x)) (2 (n-summary (k-summary e))))))
       (set k-effect-notes (the k-facts (cons fact (get k-effect-notes)))))))
 ;; `e`, the effect of `x`, with what it does to frozen data taken out; or an

@@ -159,7 +159,7 @@
         (e-plambda (d body a b abk abkr) (e-plambda d (c-plain-fx body) a b abk abkr))
         (e-proj (body ds a b abk abkr) (e-proj (c-plain-fx body) ds a b abk abkr))
         (e-if (t c el a b abk abkr)
-              ;; A `tempest` that does not run: its `#u`.
+              ;; A `tempest` or `ghost` not kept: its `#u`.
               (if (c-plain-fx-at a b abk abkr) el
                   (e-if (c-plain-fx t) (c-plain-fx c) (c-plain-fx el) a b abk abkr)))
         (e-letrec (bs body a b abk abkr)

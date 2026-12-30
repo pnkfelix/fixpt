@@ -268,16 +268,22 @@
 (define one-let (->* (symbol exp) let-list)
   (lambda (name e) (the let-list (cons (product (1 name) (2 e)) nil))))
 
-;; Whether `(tempest …)`'s code runs: under `fixpt test` alone.
-(define tempest-runs (ref bool rs) (new #f))
-(define tempest-runs! (->* (bool) unit) (lambda (on) (set tempest-runs on)))
-;; `(tempest …)`'s, of body `x` (the Rust parser's `parse_tempest_form`).
-(define tempest-exp (->* (exp int int) exp)
-  (lambda (x a b)
-    (let* ((none (e-unit a b 0 0))
-           (body (e-begin (the exp-list (list x none)) a b 0 0)))
-      (e-if (e-bool (get tempest-runs) a b 0 0) (e-let (one-let '§tempest none) body a b 0 0) none
-            a b 0 0))))
+;; Which of the code a build leaves out is kept (`tempest.rs`'s `Kept`):
+;; none, 0; `(tempest …)`'s, 1, under `fixpt test`; or `(ghost …)`'s too, 2.
+(define code-kept (ref int rs) (new 0))
+(define kept-code! (->* (int) unit) (lambda (n) (set code-kept n)))
+;; `(tempest …)`'s or `(ghost …)`'s, as `head` says, of body `x` (the Rust
+;; parser's `parse_marked_form`).
+(define marked-usage (->* (syn) string)
+  (lambda (head) (string-append "`(" (syn-name head) " expression …)`")))
+(define marked-exp (->* (syn exp int int) exp)
+  (lambda (head x a b)
+    (let* ((none (e-unit a b 0 0)) (ghost (string=? (syn-name head) "ghost"))
+           (body (e-begin (the exp-list (list x none)) a b 0 0))
+           (marked (e-let (one-let (if ghost '§ghost '§tempest) none) body a b 0 0)))
+      (if (>= (get code-kept) (if ghost 2 1))
+          marked
+          (e-if (e-bool #f a b 0 0) marked none a b 0 0)))))
 
 ;; Whether `head` is a bloblet form's; and whether `op` with `n` arguments
 ;; is one that takes no field index, with the right number.
