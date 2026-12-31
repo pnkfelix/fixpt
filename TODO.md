@@ -12641,7 +12641,8 @@ taken whole when the heap is made, about 820 MB a heap (`docs/web.md`,
   `MAP_NORESERVE` since 2026-12-19 (`fixpt-memmgmt`'s `words.rs`), which
   a strict policy (`overcommit_memory` 2) ignores.
 
-To design, discussed before built:
+To design, discussed before built (a proposal:
+`docs/research/heap-in-chunks.md`, 2026-12-31):
 1. **Areas that grow by what they hold**: a semispace taken larger and
    copied to, or made of chunks added as needed, not reserved at its
    largest. What machine code assumes of addresses (the cards, a
