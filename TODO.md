@@ -12622,3 +12622,37 @@ value holds and costs (1); one form for edits and places (2). Then:
 events and returning before done (4), the services by edit and from
 FX-26 (2), the page as a process (3), `<fx-snippet>`, environments as
 values (1).
+
+## 375. Memory management without large address spaces (the user's, 2026-12-31: "we may need to revisit the memory management strategy; it seems we can't assume such large addresses spaces")
+
+The heap reserves address space for each area at its largest and lets
+it fill: tens of gigabytes natively (`fixpt-heap`'s layout, a semispace
+growing in place), and on WebAssembly, which cannot reserve, each area
+taken whole when the heap is made, about 820 MB a heap (`docs/web.md`,
+"WebAssembly's memory: the heap on 32 bits"). What that has cost:
+- **It hid garbage.** Main's macro checker, run by the Rust checker
+  where nothing collects, made 35 M words of garbage checking the front
+  end (`DONE.md`, 2026-12-31); natively the semispace grew past it
+  unseen. In a 4 GB linear memory, three heaps of 820 MB alive while the
+  front end is checked, the largest semispace (2^25 words) was full,
+  and the web's distribution could not be built.
+- **It needs the system's consent.** Linux's overcommit heuristic
+  refused the reservation in a container of a few gigabytes; mapped
+  `MAP_NORESERVE` since 2026-12-19 (`fixpt-memmgmt`'s `words.rs`), which
+  a strict policy (`overcommit_memory` 2) ignores.
+
+To design, discussed before built:
+1. **Areas that grow by what they hold**: a semispace taken larger and
+   copied to, or made of chunks added as needed, not reserved at its
+   largest. What machine code assumes of addresses (the cards, a
+   nursery's bounds, `REGION_SLOTS`) says which.
+2. **A budget of memory in use, not of address space**: the collector's
+   thresholds against what is committed, and a limit a page or a
+   container sets.
+3. **Rust-side phases that make garbage**: either they reach a safepoint
+   (their values rooted, as the FX-26 front end's are), or they allocate
+   where it ends with them (an arena, `fixpt-heap`'s `regions.rs`), or
+   nowhere (Rust's own memory). Which phases there are, measured.
+4. **The same design on every target**: WebAssembly's twin
+   (`fixpt-memmgmt`'s `wasm/`) then differs in how it gets pages, not in
+   the layout.
