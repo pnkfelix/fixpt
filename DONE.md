@@ -5412,3 +5412,24 @@ checked on the machines of the FX-26 front end ("refused: …"). The Rust
 front end's session tries the form when it is checked now, as the FX-26
 one does, its checker and macros left as they were (`syntax_pending`).
 `stage/session-macros.fx`. CLAUDE_CHOICES.md 324.
+
+## 2026-12-31: the macro aligner takes lists apart without allocating (§375, 3, in part)
+
+The Rust checker's macro aligner (`macros.rs`, `Aligner`), run while
+the front end is checked, where nothing collects, made a heap syntax
+object for each list rest it took off (`Syn::split`) and, in a
+program's walk, an empty-list placeholder for each rest's node: 27.8 M
+words over a first start, which filled the 32-bit heap's largest
+semispace on the web. A rest is now a `heap_syn::Piece`, read where
+its list holds it; the steps a rest takes (`list_step`) and the checks
+of it (`fits_part` by `fits_rest`, `reads_word_part`,
+`clause_head_part`) read it so, and any other step or reader makes the
+rest on the spot (`Piece::syn`), as `split` made it; patterns and
+templates make rests as before. The aligner now allocates 1.3 M words
+over a first start; the native first start's peak before its second
+major collection went from 47.0 M words to 23.2 M; the web's
+distribution builds again (2,867 MB of its 4 GB at the first start),
+its tests passing. About 11 M words of garbage are still made in the
+Rust checker by other phases (§375, 3). An arena around the aligner
+was not added (CLAUDE_CHOICES.md 327).
+

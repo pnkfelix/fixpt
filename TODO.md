@@ -12652,7 +12652,11 @@ To design, discussed before built:
 3. **Rust-side phases that make garbage**: either they reach a safepoint
    (their values rooted, as the FX-26 front end's are), or they allocate
    where it ends with them (an arena, `fixpt-heap`'s `regions.rs`), or
-   nowhere (Rust's own memory). Which phases there are, measured.
+   nowhere (Rust's own memory). Which phases there are, measured. The
+   macro aligner's garbage is gone (`DONE.md`, 2026-12-31); about 11 M
+   words over a first start are still made by other phases (expansion,
+   rewriting forms), whose results are partly kept, so no arena fits
+   them whole.
 4. **The same design on every target**: WebAssembly's twin
    (`fixpt-memmgmt`'s `wasm/`) then differs in how it gets pages, not in
    the layout.

@@ -2661,3 +2661,20 @@ Decided without asking:
       is on the branch, so that the web's module does not carry them.
     - `map_shared_from` added to WebAssembly's `Words`, declining as its
       `map_from` does: the caller copies.
+
+327. **No arena around the macro aligner, beside the cursor** (`TODO.md`
+    §375, the user's "do your suggested B. After that, consider whether
+    we should still do A anyway as well", 2026-12-31). With list rests
+    read where their list holds them (`heap_syn::Piece`), the aligner
+    allocates 1.3 M words over a first start, of 27.8 M. An arena would
+    save those, but a reference out of it that escaped would be to freed
+    memory (the collector never follows one into an arena), and nothing
+    checks that none does; the cursor needs no such argument. The
+    garbage left in the Rust checker is other phases', whose results are
+    partly kept: §375, item 3.
+328. **`fixpt-web` turns on `fixpt-fx26/sources-outside` on WebAssembly
+    alone** (the same day). A workspace build unified the feature into
+    the native `fixpt`, which then could not read its own module files
+    (`prewarm` failed). A target-specific dependency's features are not
+    unified into another target's build.
+
