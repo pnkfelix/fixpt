@@ -18,7 +18,7 @@
 (import parser-types k-array-length k-array-size)
 ;; What it uses of the module it is given.
 (import values as-f32 as-f64 as-int as-other efail efail-expected ev-arg ev-eq? the-unit
-        as-bytesv as-strv as-bytes as-sym as-str as-utf8 as-bool)
+        as-bytesv as-strv as-bytes as-sym as-str as-utf8 as-bool apply-val)
 ;; Data as bytes (`eval-data.fx`).
 (import data ev-data! ed-mapping->bytes ed-mapping-of ed-store-open ed-store-add ed-store-merge
         ed-store-commit ed-store-publish ev-io-sum ev-io-error)
@@ -38,14 +38,15 @@
     (let* ((n (as-int (ev-arg xs 0))) (fields (cdr xs))
            (fs (the (arrayof val @v) (make-array (ev-vals-count fields) the-unit))))
       (begin (ev-fill-array fs fields 0)
-             (o-blob fs (the (arrayof int @v) (make-array n 0)))))))
+             (o-blob fs (the (arrayof int @v) (make-array n 0))
+                     (the (arrayof bool @v) (make-array 1 #f)))))))
 
 ;;; ------------------------------------------------------------ blobrefs
 ;; A blobref to byte `at` of `owner`'s suffix, checked to be one of it.
 (define ev-bref (->* (val int) val)
   (lambda (owner at)
     (tagcase (as-other owner "a bloblet")
-      (o-blob (fs bs)
+      (o-blob (fs bs fz)
         (if (and (>= at 0) (< at (array-length bs)))
             (o-bref owner at)
             (efail "suffix ref: the bloblet's suffix has no such byte")))
@@ -57,16 +58,26 @@
     (let ((p (ev-bref-bytes r)))
       (if (<= (+ (cdr p) size) (array-length (car p)))
           r
-          (efail "suffix ref: a flat runs past the end of the suffix")))))
+          (efail (string-append "suffix ref: a flat of " (int->string size) " bytes at byte "
+                                (int->string (cdr p)) " runs past the end of the suffix"))))))
 ;; Blobref `v`'s owner's suffix's bytes, and its offset.
 (define ev-bref-bytes (->* (val) (pairof (arrayof int @v) int @v))
   (lambda (v)
     (tagcase (as-other v "a blobref")
       (o-bref (o at)
         (tagcase (as-other o "a bloblet")
-          (o-blob (fs bs) (cons bs at))
+          (o-blob (fs bs fz) (cons bs at))
           (else y (efail "a bloblet"))))
       (else y (efail-expected "a blobref")))))
+;; The same, to write: refused if the owner is frozen.
+(define ev-bref-bytes-w (->* (val) (pairof (arrayof int @v) int @v))
+  (lambda (v)
+    (tagcase (as-other (ev-bref-owner v) "a bloblet")
+      (o-blob (fs bs fz)
+        (if (array-ref fz 0)
+            (efail "suffix ref: the bloblet's suffix is frozen")
+            (ev-bref-bytes v)))
+      (else y (efail "a bloblet")))))
 ;; 256 to the `w`, times `acc`.
 (define ev-pow256 (->* (int int) int)
   (lambda (w acc) (if (= w 0) acc (ev-pow256 (- w 1) (* 256 acc)))))
@@ -130,7 +141,7 @@
                        (efail "blobref-index: out of range"))))
                 ((blobref-get) (let ((p (ev-bref-bytes r))) (ev-scalar-get (car p) at i)))
                 ((blobref-variant!) (ev-flat-variant r i (ev-arg xs 1)))
-                (else (let ((p (ev-bref-bytes r)))
+                (else (let ((p (ev-bref-bytes-w r)))
                         (begin (ev-scalar-set! (car p) at i (ev-arg xs 1)) the-unit)))))
             (else y (efail-expected "a blobref")))))))
 
@@ -156,7 +167,7 @@
             (if (= (modulo (quotient k 8) 2) 1)
                 n
                 (tagcase (as-other (ev-bref-owner r) "a bloblet")
-                  (o-blob (fs gs)
+                  (o-blob (fs gs fz)
                     (if (< n (array-length fs))
                         (array-ref fs n)
                         (efail "flat sum: its tag names no field of its owner")))
@@ -166,7 +177,7 @@
 (define ev-label-is? (->* (val symbol int) bool)
   (lambda (t l k)
     (typecase t
-      (int n (and (= (modulo (quotient k 8) 2) 1) (string=? (int->string n) (symbol->string l))))
+      (int n (and (= (modulo (quotient k 8) 2) 1) (string=? (int->string n) (§symbol->string l))))
       (symbol s (and (= (modulo (quotient k 8) 2) 0) (symbol=? s l)))
       (else #f))))
 ;; `blobref-variant!` (`%fx26-flat-variant!`): the tag made `label`'s, a
@@ -174,11 +185,11 @@
 ;; blobref to the variant.
 (define ev-flat-variant (->* (val int val) val)
   (lambda (r k label)
-    (let* ((p (ev-bref-bytes r)) (bs (car p)) (at (cdr p)) (w (modulo k 8))
+    (let* ((p (ev-bref-bytes-w r)) (bs (car p)) (at (cdr p)) (w (modulo k 8))
            (n (if (= (modulo (quotient k 8) 2) 1)
                   (as-int label)
                   (tagcase (as-other (ev-bref-owner r) "a bloblet")
-                    (o-blob (fs gs) (ev-field-holding fs label 0))
+                    (o-blob (fs gs fz) (ev-field-holding fs label 0))
                     (else y (efail-expected "a bloblet"))))))
       (cond ((>= n (ev-pow256 w 1)) (efail "blobref-variant!: the tag does not fit its key"))
             ((> (+ at w) (array-length bs))
@@ -209,14 +220,20 @@
        (ev-blobref op i xs))
       (else
        (tagcase (as-other (ev-arg xs 0) "a bloblet")
-         (o-blob (fs bs)
+         (o-blob (fs bs fz)
            (case op
              ((bloblet-ref) (array-ref fs i))
-             ((bloblet-set!) (begin (array-set! fs i (ev-arg xs 1)) the-unit))
-             ((bloblet-freeze) (ev-arg xs 0))
+             ((bloblet-set!)
+              (if (array-ref fz 0)
+                  (efail "bloblet field: the bloblet's fields are frozen")
+                  (begin (array-set! fs i (ev-arg xs 1)) the-unit)))
+             ;; Frozen whole, its fields and its bytes.
+             ((bloblet-freeze) (begin (array-set! fz 0 #t) (ev-arg xs 0)))
              ((bloblet-byte) (array-ref bs (as-int (ev-arg xs 1))))
              ((bloblet-set-byte!)
-              (begin (array-set! bs (as-int (ev-arg xs 1)) (as-int (ev-arg xs 2))) the-unit))
+              (if (array-ref fz 0)
+                  (efail "bloblet byte: the bloblet's suffix is frozen")
+                  (begin (array-set! bs (as-int (ev-arg xs 1)) (as-int (ev-arg xs 2))) the-unit)))
              (else (array-length bs))))
          (else y (efail-expected "a bloblet")))))))
 
@@ -226,7 +243,7 @@
 ;; symbol `little` or `big`.
 (define ev-big? (->* (val) bool)
   (lambda (e)
-    (let ((n (symbol->string (as-sym e))))
+    (let ((n (§symbol->string (as-sym e))))
       (cond ((string=? n "big") #t)
             ((string=? n "little") #f)
             (else (efail "an endianness is `little` or `big`"))))))
@@ -283,7 +300,7 @@
   (lambda (prim!)
     (let ((one (lambda ((w string) (n int) (signed bool))
                  (let ((name (lambda ((pre string) (post string))
-                               (string->symbol (string-append pre (string-append w post))))))
+                               (§string->symbol (string-append pre (string-append w post))))))
                    (begin
                      (prim! (name "bytevector-" "-ref")
                             (lambda (xs) (ev-byte-int-ref (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2)
@@ -440,4 +457,40 @@
         (ev-byte-ints! prim!)
         (ev-files! prim!)
         (ev-fingerprints! prim!)
-        (ev-data! prim!))))))))
+        (ev-data! prim!)))))
+
+;;; ------------------------------------------------------------ syscalls declared
+;; The runtime's table of syscalls declared (`fixpt_runtime::syscall::declare`), the
+;; program's own, made as it begins: each name's host name and type. Given `prim!`, and
+;; `available`, the evaluator's `%syscall-available?`: a declaration's run, and whether a
+;; name is there, at a type the evaluator has.
+(define-type ev-declared (listof (productof (1 string) (2 string) (3 string)) acyclic))
+(define ev-declared-of (->* (string ev-declared) ev-declared)
+  (lambda (n ds)
+    (cond ((null? ds) nil) ((string=? (extract (car ds) 1) n) (the ev-declared (list (car ds))))
+          (else (ev-declared-of n (cdr ds))))))
+(define ev-declares! (->* ((subr (maxeff stores spin) (symbol vproc) unit) val) unit)
+  (lambda (prim! available)
+    (let ((ds (the (ref ev-declared @v) (new nil))))
+      (begin
+        (prim! '%syscall-declare
+               (lambda (xs)
+                 (let* ((s (lambda ((i int)) (as-str (ev-arg xs i))))
+                        (old (ev-declared-of (s 1) (get ds))))
+                   (cond ((null? old)
+                          (let ((d (product (1 (s 1)) (2 (s 2)) (3 (s 3)))))
+                            (begin (set ds (the ev-declared (cons d (get ds)))) the-unit)))
+                         ((and (string=? (extract (car old) 2) (s 2))
+                               (string=? (extract (car old) 3) (s 3)))
+                          the-unit)
+                         (else (efail (string-append (s 0) ": `" (s 1)
+                                                     "` is declared already, as \""
+                                                     (extract (car old) 2) "\" at "
+                                                     (extract (car old) 3))))))))
+        (prim! '%syscall-declared?
+               (lambda (xs)
+                 (let ((old (ev-declared-of (as-str (ev-arg xs 0)) (get ds))))
+                   (the val (and (not (null? old))
+                                 (let ((h (the val (extract (car old) 2)))
+                                       (t (the val (extract (car old) 3))))
+                                   (as-bool (apply-val available (list h t))))))))))))))))

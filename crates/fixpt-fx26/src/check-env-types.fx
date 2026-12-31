@@ -79,14 +79,13 @@
   ;; `allof`'s members: where two differ, the compiler runs it as itself.
   (n-equal int)
   ;; Of the `n-shown`, an `eqv?`'s, its witness one no program sees: the
-  ;; compilers make it its plan (`%keys-plan`, `TODO.md` §325); an
+  ;; compilers make it its plan (`§keys-plan`, `TODO.md` §325); an
   ;; `identity-of`'s is a value a program may show, and stays as it is.
   (n-eqv-plan)
-  ;; A call the compilers give a description first, which no program writes
-  ;; (`TODO.md` §357, §358): of the standard `display` or `write`, how its
-  ;; operand's type is printed (`k-note-shown`); of `rep-of`, its type's; of
-  ;; `identity-of`, `eqv?`, the data forms, a mapping's file's and store's, how
-  ;; keys compare or data is held (`k-identity-of`, `k-eqv-keys`).
+  ;; A value materialized, which no program writes (`TODO.md` §357, §358, §360):
+  ;; what it is made of, a rep's how values of its type print (`k-rep-made`), an
+  ;; identity's how keys compare, a data description's how data is held
+  ;; (`k-identity-made`, `k-eqv-keys`, `k-data-made`).
   (n-shown datum))
 ;; Each keyed by the expression (its identity, `k-at`).
 (define-type k-fact (productof (1 k-at) (2 k-noted)))
@@ -178,6 +177,7 @@
    (val k-std-dscope (ref k-scope @t))
    (val k-shared-name? (subr (maxeff (read @globals) spin) (symbol) bool))
    (val k-lookup-raw (subr (maxeff (read @globals) (read @t) spin) (symbol) int))
+   (val k-shared-twice (subr (maxeff (read @globals) spin) (symbol) string))
    (val k-shared-abs-named
         (subr (maxeff (read @globals) (read @t) (alloc @t) (write @t) spin) (symbol) int))
    (val k-bound-since? (subr (maxeff (read @globals) (read @t) spin) (symbol int) bool))

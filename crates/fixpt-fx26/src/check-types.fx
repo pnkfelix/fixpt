@@ -77,7 +77,7 @@
     (abort-current-continuation k-tag (k-err m a b (get k-now-kth) (get k-now-reading)))))
 ;; An error caught raised again, perhaps said otherwise: found where it was.
 (define k-fail-found (subr checks (string int int int int) void)
-  (lambda (m a b ok or) (abort-current-continuation k-tag (k-err m a b ok or))))
+  (lambda (m a b ok rd) (abort-current-continuation k-tag (k-err m a b ok rd))))
 ;; Where checking is, `(k-now)`, put back by `k-now-back` once a `prompt`
 ;; has caught an error raised deeper.
 (define k-now (subr kbuilds () (productof (1 int) (2 int)))
@@ -88,6 +88,26 @@
 ;;; ---------------------------------------------------------------- strings
 
 (define k-cat3 (subr pure (string string string) string) (lambda (a b c) (string-append a b c)))
+;; Member `x`'s part of path `path`'s name, `path.x`: `x` as written where it
+;; is not empty and has no `.`, `|` or `\`, else between bars, a `\` before
+;; each `|` or `\`, so a path's name gives its members back (`a.b` and `a`'s
+;; `b` two paths, `TODO.md` §366). As the Rust checker's `path_step`.
+(define k-path-joined (->* (string symbol) string)
+  (lambda (path x)
+    (let ((s (§symbol->string x)))
+      (k-cat3 path "." (if (k-plain-step? s) s (k-cat3 "|" (k-step-escaped s 0 "") "|"))))))
+(define k-plain-step? (->* (string) bool)
+  (lambda (s)
+    (and (> (string-length s) 0) (< (string-search s "." 0) 0) (< (string-search s "|" 0) 0)
+         (< (string-search s "\\" 0) 0))))
+(define k-step-escaped (->* (string int string) string)
+  (lambda (s i acc)
+    (if (= i (string-length s))
+        acc
+        (let ((c (substring s i (+ i 1))))
+          (k-step-escaped s (+ i 1) (string-append acc (if (or (string=? c "|") (string=? c "\\"))
+                                                           (string-append "\\" c)
+                                                           c)))))))
 (define k-cat4 (subr (maxeff (read @globals) spin) (string string string string) string)
   (lambda (a b c d) (string-append a (k-cat3 b c d))))
 (define k-cat5 (subr (maxeff (read @globals) spin) (string string string string string) string)
@@ -180,7 +200,7 @@
 ;; itself if `p` is none. As the Rust checker's `with_path`.
 (define k-with-path (subr (maxeff (read @globals) spin) (string k-names) string)
   (lambda (m p)
-    (if (null? p) m (k-with-path (k-cat5 "(with " m " " (symbol->string (car p)) ")") (cdr p)))))
+    (if (null? p) m (k-with-path (k-cat5 "(with " m " " (§symbol->string (car p)) ")") (cdr p)))))
 ;; Whether two paths of members' names, `(with $k m …)`'s, are one.
 (define k-path=? (subr (maxeff (read @globals) spin) (k-names k-names) bool)
   (lambda (p q)
@@ -812,13 +832,13 @@
     (if (or (null? abs) (null? fresh))
         #u
         (let ((t (k-keys-component
-                  ds (string-append "%keys-" (symbol->string (extract (car abs) 1))))))
+                  ds (string-append "%keys-" (§symbol->string (extract (car abs) 1))))))
           (begin (if (< t 0) #u (set k-keyed (cons (cons (extract (car fresh) 2) t) (get k-keyed))))
                  (k-keyed-renamed (cdr abs) (cdr fresh) ds))))))
 (define k-keys-component (subr kreads (k-parts string) int)
   (lambda (ds n)
     (cond ((null? ds) -1)
-          ((string=? (symbol->string (extract (car ds) 1)) n) (extract (car ds) 2))
+          ((string=? (§symbol->string (extract (car ds) 1)) n) (extract (car ds) 2))
           (else (k-keys-component (cdr ds) n)))))
 (define k-ngens (ref int @t) (new 0))
 (define k-gen-of (subr kreads (int) k-gen)

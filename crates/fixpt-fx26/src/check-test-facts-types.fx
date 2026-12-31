@@ -49,14 +49,11 @@
                                spin)
                        (kx k-te)
                        k-te))
-            (val k-identity-of
+            (val k-data-made
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
                                spin)
-                       (kx kx kxs (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t)
-                                             (read @s) (goto @z) spin)
-                                     (int int int)
-                                     int))
-                       k-eff))
+                       (kx string int int int)
+                       k-te))
             (val k-identity-made
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
                                spin)
@@ -75,7 +72,7 @@
             (val k-eqv-keys
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
                                spin)
-                       (kx int)
+                       (kx int int int)
                        int))
             (val k-latent-cert
                  (subr (maxeff (alloc @t) (read @globals) (read @t) spin) (kx int) k-named))

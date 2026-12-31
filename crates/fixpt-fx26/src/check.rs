@@ -50,9 +50,10 @@ pub(crate) fn fixed_range(name: &str) -> Option<(i128, i128)> {
 }
 
 /// A datum, what a reader reads: an atom, or a pair of datums, frozen and
-/// acyclic, or a vector or bytevector (TODO §51). The same text defines it
-/// in the checker written in FX-26 (`standard::standard_text`).
-pub const DATUM: &str = "(oneof int f64 char bool string symbol keyword nil (pairof datum datum acyclic) vector bytevector utf8)";
+/// acyclic, or a vector or bytevector (TODO §51); unit among its atoms,
+/// `#u`, a datum of its own (`TODO.md` §371). The same text defines it in
+/// the checker written in FX-26 (`standard::standard_text`).
+pub const DATUM: &str = "(oneof int f64 char bool string symbol keyword nil (pairof datum datum acyclic) vector bytevector utf8 unit)";
 /// What an I/O primitive gives when it fails (`TODO.md` §84): its kind, one
 /// of a fixed few as `tagcase` can check, and the system's description. A
 /// value the program sees, not a failure of the run.
@@ -76,7 +77,7 @@ pub const SESSION_DECISION: &str = "(sumof (shadow unit) (refuse unit) (rerun un
 /// Data at region `r` (`TODO.md` §321): `DATUM`'s union, its pairs at `r`.
 /// `datum` is of `(datumof acyclic)`; frozen data that may be cyclic,
 /// `(datumof const)`; data that may be written, `(datumof @r)`.
-pub const DATUMOF: &str = "(mu d (oneof int f64 char bool string symbol keyword nil (pairof d d r) vector bytevector utf8))";
+pub const DATUMOF: &str = "(mu d (oneof int f64 char bool string symbol keyword nil (pairof d d r) vector bytevector utf8 unit))";
 /// The standard type families, each its name, its parameters, its body.
 /// In both checkers (`standard_text`), after `STANDARD_TYPES`.
 pub const STANDARD_FAMILIES: [(&str, &str, &str); 1] = [("datumof", "((r region))", DATUMOF)];
@@ -140,6 +141,8 @@ pub const SHAPES: &[(&str, &str)] = &[
     ("keyword", "keyword?"),
     // UTF-8 text, `utf8` (`TODO.md` §306): after it, for the same reason.
     ("utf8", "utf8?"),
+    // Unit (`TODO.md` §371), a value of its own at run time: after it.
+    ("unit", "unit?"),
 ];
 /// How a mapping compares keys `k` (Q5, `TODO.md` §317, §324), generative
 /// type 3, which only `(identity-of k)` makes: at run time the keys'
@@ -178,6 +181,12 @@ pub const LISTENER: &str = "listener int";
 pub const REP: &str = "(rep (t type) (e effect +)) (mu d (oneof int symbol nil (pairof d d acyclic)))";
 pub(crate) const REP_INDEX: u32 = 29;
 pub(crate) const IDENTITY_INDEX: u32 = 3;
+/// How data of type `t` is written as bytes (`TODO.md` §337, 3; §360),
+/// generative type 30, which only a data form's materialized value makes:
+/// at run time the data description (`fixpt_runtime::data`), given the
+/// data forms' operations first. Invariant in `t`.
+pub const DATAREP: &str = "(datarep (t type)) (mu d (oneof int symbol nil (pairof d d acyclic)))";
+pub(crate) const DATAREP_INDEX: u32 = 30;
 /// A suffix ref (`TODO.md` §77), generative type 5: a pointer to a flat `f`
 /// in the suffix of a bloblet of type `b`, its owner, which it keeps alive.
 /// To safety's analyses it is its owner (its regions, its storage); `b`
@@ -286,7 +295,7 @@ pub(crate) const VIEWS: [(u32, u32); 2] = [(BYTEVECTOROF_INDEX, BYTESOF_INDEX), 
 /// call through the hidden global of its load (`Checker::library_type`).
 pub const PROCESSES: &str = "fx26:processes.fx";
 /// The standard names whose values a module file built in gives, each a
-/// member of the file's load, `(with %shared:FILE name)`, typed as the
+/// member of the file's load, `(with §shared:FILE name)`, typed as the
 /// standard binding of its name after the prefix (`Checker::library_type`):
 /// once forms only for that load (`TODO.md` §341, 3). A free reference to
 /// one is written `(with #%fx name)` (`Macros::kernel_heads_written`),
@@ -312,9 +321,12 @@ pub(crate) fn module_binding(name: &str) -> Option<(&'static str, &'static str)>
 /// see them. The runtime's part says nothing of what the tasks it is given
 /// do, so a program that could name it could hide an effect.
 pub(crate) fn built_in_only(name: &str) -> bool {
-    // What a syscall's declaration expands into, but `%syscall-available?`,
-    // which only asks.
-    name == "%sched" || name.starts_with("%processes:") || name.starts_with("%prelude:") || (name.starts_with("%syscall") && name != "%syscall-available?")
+    // What a syscall's declaration expands into, but `%syscall-available?`
+    // and `%syscall-declared?`, which only ask. And what the prelude's
+    // `session-commit!` and `mapping-update!` call, a built-in module read
+    // as a program's (`TODO.md` §366).
+    const PRELUDE_CALLS: [&str; 5] = ["%session-ready", "%session-committed!", "%mapping-entry", "%mapping-entry-set!", "%mapping-entry-value"];
+    name == "%sched" || name.starts_with("%processes:") || name.starts_with("%prelude:") || PRELUDE_CALLS.contains(&name) || (name.starts_with("%syscall") && name != "%syscall-available?" && name != "%syscall-declared?")
 }
 /// A scalar flat's layout (`fixpt_heap::layout::FLAT_*`), as the runtime
 /// reads and writes its bytes.
@@ -482,10 +494,13 @@ pub struct Checker {
     /// binding names it (`m..t`, or the module's own while it is checked):
     /// the type its values compare as (`keys.rs`, `TODO.md` §324).
     pub(crate) keyed: HashMap<DVar, TyId>,
-    /// Each `display`'s or `write`'s quote of its description, by its call
+    /// Each value materialized's quote of its datum, by its node
     /// (`shown.rs`): made once, so that a body checked under each member of
     /// an `allof`, its code facts put back between, notes one quote.
     pub(crate) shown_quotes: HashMap<ExpId, ExpId>,
+    /// Each `Exp::Materialize` of no type written, the type its call tells
+    /// it, while it is checked (`told_argument`, `TODO.md` §360).
+    pub(crate) told_materialize: HashMap<ExpId, TyId>,
     /// The generative types whose insides the definition being checked may
     /// see: its own `up-name` and `down-name`.
     pub(crate) transparent: Vec<u32>,
@@ -698,7 +713,7 @@ pub struct Checker {
     /// (`parse_with_form`).
     pub(crate) opened: Vec<Sym>,
     /// Each file loaded, by its path (`input:` before a `load-input`'s),
-    /// and the hidden global its one value is (`%shared:…`): every load of
+    /// and the hidden global its one value is (`§shared:…`): every load of
     /// a path is that value (`TODO.md` §68), made once, purely.
     pub(crate) shared_loads: HashMap<String, Sym>,
     /// Each file loaded, by its hidden global: what a `.fasl` of it keeps,
@@ -724,10 +739,10 @@ pub struct Checker {
     pub(crate) loading: Vec<(String, String)>,
     /// How many modules being read have `include`s (`TODO.md` §69): in
     /// one, a type name nothing else defines is the modules included's,
-    /// `(select %include t)`, found when they are typed.
+    /// `(select §include t)`, found when they are typed.
     pub(crate) include_scope: usize,
     /// How many expressions among the items of the module being read have
-    /// been made hidden definitions (`%run-N`, `parse_module_items`).
+    /// been made hidden definitions (`§run-N`, `parse_module_items`).
     pub(crate) run_items: usize,
     /// How many `with` bodies are being read (`Parser::with_types_of`):
     /// where none is, no type name is looked for among `with`s' modules.
@@ -915,7 +930,7 @@ pub struct NodeFacts {
     /// Each `proj`: the descriptions it gives, as checking took them,
     /// each as its binder's kind takes it and its `select`s resolved
     /// (`synth_node_proj`), where the module that resolves them is in
-    /// scope: a module file's `%include` is not, where its words are
+    /// scope: a module file's `§include` is not, where its words are
     /// verified (Heist's `fx26-surprises.md`, entry 50). With
     /// `record_types`, for the verifier (`%proj`).
     pub proj_args: HashMap<ExpId, Vec<D>>,
@@ -1030,19 +1045,17 @@ pub struct NodeFacts {
     /// reshape of it checked again is made onto, not the reshape itself.
     pub reshape_bases: HashMap<ExpId, Option<Vec<Pick>>>,
     /// Of the quotes `shown` gives, each `eqv?`'s witness (`n-eqv-plan`
-    /// at its call): one no program sees, which the compilers make its
+    /// at it): one no program sees, which the compilers make its
     /// plan (`fixpt_runtime::eqtable::plan_of`, `TODO.md` §325). An
     /// `(identity-of T)`'s is a value a program may show, so it stays its
     /// description, on every machine alike.
     pub eqv_plans: HashSet<ExpId>,
-    /// Each call the compilers give a description first, which no program
-    /// writes (`TODO.md` §357, §358): of the standard `display` or
-    /// `write`, how its operand's type is printed (`shown.rs`); of
-    /// `rep-of`, the same of its type; of `identity-of`, `eqv?`, the data
-    /// forms and a mapping's file's and store's, how keys compare or data
-    /// is held (`keys.rs`). Written out for the compiler written in FX-26
-    /// (`n-shown`), and the quote of it the Rust compilers give the call
-    /// first (`cellular::run_as`).
+    /// Each value materialized (`Exp::Materialize`, `TODO.md` §357, §358,
+    /// §360), which no program writes: what it is made of, a rep's how
+    /// values of its type print (`shown.rs`), an identity's how keys
+    /// compare, a data description's how data is held (`keys.rs`). Written
+    /// out for the compiler written in FX-26 (`n-shown`), and the quote of
+    /// it, which every Rust compiler runs the node as, `(%identity-of 'd)`.
     pub shown: HashMap<ExpId, (Vec<crate::keys::KeyTok>, ExpId)>,
 }
 
@@ -1581,7 +1594,7 @@ impl Checker {
         // Where the opaque `datum` was until `datum` became a union
         // (`DATUM`): kept, unnamed, so that type ids agree with
         // `check-types.fx`'s.
-        basic("%datum");
+        basic("§datum");
         // A symbol: interned, so compared by identity, and immutable.
         let symbol = basic("symbol");
         // Cellular code, for the compiler written in FX-26: a word (`tword`,
@@ -1659,6 +1672,7 @@ impl Checker {
             generatives: Vec::new(),
             keyed: HashMap::default(),
             shown_quotes: HashMap::default(),
+            told_materialize: HashMap::default(),
             transparent: Vec::new(),
             inside: Vec::new(),
             conversions: Vec::new(),
@@ -1793,7 +1807,7 @@ impl Checker {
             (BYTESOF_INDEX, c.interner.intern("bytes")),
             (STROF_INDEX, c.interner.intern("str")),
         ];
-        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY, MAPPING_WALK, ORDERED_MAPPING, SOCKET, LISTENER, REP] {
+        for decl in [VSUBR, FLATLAYOUT, FLATARRAYOF, IDENTITY, MAPPING, BLOBREF, FLAT_ARRAYOF, FLAT_KEYED, BYTEVECTOROF, ESCAPE_TAG, ADDR, INBOX, PROCESS, EVENT, STRINGOF, SESSIONOF, PENDING, EFFECTREP, REGIONREP, TYPEREP, EFFECTBOUND, TYPEBOUND, BYTESOF, STROF, MAPPING_ENTRY, MAPPING_WALK, ORDERED_MAPPING, SOCKET, LISTENER, REP, DATAREP] {
             c.syn(|c| {
                 let forms = c.read(decl).expect("reads");
                 c.define_generative(&forms[0], &forms[1]).unwrap_or_else(|e| panic!("`{decl}` is wrong: {e}"));
@@ -1868,7 +1882,7 @@ impl Checker {
     /// in, the code is the same: for a type `unit`, an effect `pure`, a
     /// region `@heap` (one bounded by a binder before it, that one's), a
     /// place one of the places named second, to be made around the
-    /// expression (`%p1`, …, by `letrena`), a size `0`, a convention the
+    /// expression (`p1`, …, by `letrena`, none the expression writes), a size `0`, a convention the
     /// program's, a description function one giving its result's. Checked
     /// in scratch: nothing is kept.
     pub fn stand_ins(&mut self, text: &str) -> R<(Vec<Vec<String>>, Vec<String>)> {
@@ -1884,8 +1898,12 @@ impl Checker {
                             given.iter().find(|(x, _)| *x == w).map_or_else(|| "@heap".to_string(), |(_, s)| s.clone())
                         }
                         (Kind::Region | Kind::Place, Some(r)) => c.show_region(r),
+                        // Written around `text`, a program's (the REPL's
+                        // `,disassemble`), so a name of the program's that
+                        // `text` does not write: none it names is bound.
                         (Kind::Place, None) => {
-                            places.push(format!("%p{}", places.len() + 1));
+                            let fresh = (places.len() + 1..).map(|n| format!("p{n}")).find(|p| !text.contains(p.as_str()) && !places.contains(p)).expect("one");
+                            places.push(fresh);
                             places.last().expect("pushed").clone()
                         }
                         _ => c.stand_in(k),
@@ -1991,7 +2009,8 @@ impl Checker {
                 "bool" => bit("bool"),
                 "string" => bit("string"),
                 // `unit` is the symbol `#u` at run time.
-                "symbol" | "unit" => bit("symbol"),
+                "symbol" => bit("symbol"),
+                "unit" => bit("unit"),
                 "vector" => bit("vector"),
                 "bytevector" => bit("bytevector"),
                 "keyword" => bit("keyword"),
@@ -3104,8 +3123,12 @@ impl Checker {
         if !eff.0.iter().any(|a| a.region().is_some_and(Region::is_frozen)) {
             return Ok(eff);
         }
-        if eff.0.iter().any(|a| matches!(a, Atom::Write(r) | Atom::Init(r) if r.is_frozen())) {
-            return Err(FxError::at(self.arena.span_of(e), "this writes frozen data, whose region is `const`"));
+        if let Some(r) = eff.0.iter().find_map(|a| match a {
+            Atom::Write(r) | Atom::Init(r) if r.is_frozen() => Some(*r),
+            _ => None,
+        }) {
+            let shown = self.show_region(r);
+            return Err(FxError::at(self.arena.span_of(e), format!("this writes frozen data, whose region is `{shown}`")));
         }
         let in_heap = |r: &Region| matches!(r, Region::Frozen(None, _));
         // An I-cell frozen in the heap cannot be filled after, so a wait on
@@ -3193,7 +3216,7 @@ impl Checker {
     /// there: named only as a call's operator, so that no other name, and
     /// no procedure given one, can call them unchecked (F15, F16).
     pub(crate) fn second_class(&self, s: Sym) -> bool {
-        matches!(self.interner.name(s), "cwcc" | "certify-length" | "certify-acyclic" | "certify-nat" | "native-procedure" | "%stage" | "%identity-of" | "%rep-of" | "%eqv?" | "%data->bytes" | "%bytes->data" | "%mapping->file" | "%mmap-mapping-file" | "%mmap-mapping-store" | "%mapping-store-add!" | "%mapping-store-merge!" | "%mapping-store-commit!")
+        matches!(self.interner.name(s), "cwcc" | "certify-length" | "certify-acyclic" | "certify-nat" | "native-procedure" | "%stage" | "%eqv?" | "%data->bytes" | "%bytes->data" | "%mapping->file" | "%mmap-mapping-file" | "%mmap-mapping-store" | "%mapping-store-add!" | "%mapping-store-merge!" | "%mapping-store-commit!")
     }
 
     pub(crate) fn named_only_to_call(&self, span: fixpt_read::Span, s: Sym) -> FxError {
@@ -3363,7 +3386,7 @@ impl Checker {
                 Some(t) => Ok((t, self.naming_effect(s, t))),
                 None => match self.broken_why(s) {
                     Some(why) => Err(FxError::at(span, format!("`{}` is broken, {why}: define it again to use it", self.interner.name(s)))),
-                    None => Err(FxError::at(span, format!("unbound variable `{}`", self.interner.name(s)))),
+                    None => Err(FxError::at(span, crate::top::unbound_says(self.interner.name(s)))),
                 },
             },
             Exp::Int(_) => Ok((self.int, Effect::pure())),
@@ -3373,7 +3396,7 @@ impl Checker {
             Exp::Float(_) => Ok((self.f64_, Effect::pure())),
             Exp::Symbol(_) => Ok((self.symbol, Effect::pure())),
             Exp::Quote { ty, .. } => Ok((ty, Effect::pure())),
-            Exp::Materialize { kind, ty } => self.synth_materialize(e, kind, ty),
+            Exp::Materialize { kind, ty, form } => self.synth_materialize(e, kind, ty, form),
             Exp::Unit => Ok((self.unit, Effect::pure())),
             Exp::Lambda { .. } => self.synth_lambda(e, None),
             Exp::RLambda { region, lambda } => self.synth_rlambda(e, region, lambda, None),
@@ -4220,7 +4243,7 @@ impl Checker {
         let hidden: Vec<&str> = items
             .iter()
             .filter_map(|it| match it {
-                ModItem::Desc { name, .. } => self.interner.name(*name).strip_prefix("%hiddenv:"),
+                ModItem::Desc { name, .. } => self.interner.name(*name).strip_prefix("§hiddenv:"),
                 _ => None,
             })
             .collect();
@@ -4233,10 +4256,10 @@ impl Checker {
             };
             for n in names {
                 let shown = self.interner.name(n);
-                if shown.starts_with("%include") {
+                if shown.starts_with("§include") {
                     return None;
                 }
-                if !shown.starts_with('%') && !hidden.contains(&shown) {
+                if !shown.starts_with(fixpt_read::INTERNAL) && !hidden.contains(&shown) {
                     vals.push(n);
                 }
             }
@@ -4403,8 +4426,8 @@ impl Checker {
                 }
                 vec![a, b]
             }
-            Ty::Bloblet { fields, frozen, region } => {
-                if !frozen {
+            Ty::Bloblet { fields, region } => {
+                if !region.is_frozen() {
                     add(region, out);
                 }
                 fields
@@ -4471,8 +4494,8 @@ impl Checker {
             Ty::Pair(a, b, r, _) => {
                 r.is_frozen() && here(Self::data_place(r)) && self.data_walk(a, seen, place) && self.data_walk(b, seen, place)
             }
-            Ty::Bloblet { fields, frozen, region } => {
-                frozen && here(Self::data_place(region)) && fields.iter().all(|f| self.data_walk(*f, seen, place))
+            Ty::Bloblet { fields, region } => {
+                region.is_frozen() && here(Self::data_place(region)) && fields.iter().all(|f| self.data_walk(*f, seen, place))
             }
             Ty::NList { elem, region, .. } => here(Self::data_place(region)) && self.data_walk(elem, seen, place),
             _ => false,
@@ -4513,8 +4536,8 @@ impl Checker {
             Ty::Pair(a, b, q, _) => {
                 (if q.is_frozen() { near(q) } else { q == r }) && self.forget_walk(a, r, seen) && self.forget_walk(b, r, seen)
             }
-            Ty::Bloblet { fields, frozen, region: q } => {
-                (if frozen { near(q) } else { q == r }) && fields.iter().all(|f| self.forget_walk(*f, r, seen))
+            Ty::Bloblet { fields, region: q } => {
+                (if q.is_frozen() { near(q) } else { q == r }) && fields.iter().all(|f| self.forget_walk(*f, r, seen))
             }
             Ty::Product(ps, q) | Ty::Sum(ps, q) => (if q.is_frozen() { near(q) } else { q == r }) && ps.iter().all(|(_, x)| self.forget_walk(*x, r, seen)),
             Ty::Union(ms) | Ty::AllOf(ms) => ms.iter().all(|x| self.forget_walk(*x, r, seen)),
@@ -4637,9 +4660,8 @@ impl Checker {
             Ty::Product(ps, r) => Ty::Product(ps.into_iter().map(|(l, x)| (l, self.finitize_memo(x, memo))).collect(), fin(r)),
             Ty::Sum(ps, r) => Ty::Sum(ps.into_iter().map(|(l, x)| (l, self.finitize_memo(x, memo))).collect(), fin(r)),
             Ty::Union(ms) => Ty::Union(ms.into_iter().map(|x| self.finitize_memo(x, memo)).collect()),
-            Ty::Bloblet { fields, frozen, region } => Ty::Bloblet {
+            Ty::Bloblet { fields, region } => Ty::Bloblet {
                 fields: fields.into_iter().map(|f| self.finitize_memo(f, memo)).collect(),
-                frozen,
                 region: fin(region),
             },
             other => other,
@@ -4760,10 +4782,10 @@ impl Checker {
                 self.polarity(a, v, p, seen, found);
                 self.polarity(b, v, p, seen, found);
             }
-            Ty::Bloblet { fields, frozen, region } => {
+            Ty::Bloblet { fields, region } => {
                 reg(region, found);
                 for f in fields {
-                    self.polarity(f, v, if frozen { at } else { Variance::Inv }, seen, found);
+                    self.polarity(f, v, if region.is_frozen() { at } else { Variance::Inv }, seen, found);
                 }
             }
             Ty::Product(parts, r) | Ty::Sum(parts, r) => {
@@ -4954,8 +4976,8 @@ impl Checker {
                 let k = if r.is_frozen() { kept.to_vec() } else { with(r) };
                 self.knot_in(a, &k, seen).or_else(|| self.knot_in(b, &k, seen))
             }
-            Ty::Bloblet { fields, frozen, region } => {
-                let k = if frozen { kept.to_vec() } else { with(region) };
+            Ty::Bloblet { fields, region } => {
+                let k = if region.is_frozen() { kept.to_vec() } else { with(region) };
                 fields.iter().find_map(|f| self.knot_in(*f, &k, seen))
             }
             Ty::Product(parts, _) | Ty::Sum(parts, _) => parts.iter().find_map(|(_, x)| self.knot_in(*x, kept, seen)),
@@ -5591,11 +5613,13 @@ impl Checker {
             // as frozen through one name could still be written through
             // another.
             (
-                Ty::Bloblet { fields: fa, frozen: za, region: r },
-                Ty::Bloblet { fields: fb, frozen: zb, region: s },
+                Ty::Bloblet { fields: fa, region: r },
+                Ty::Bloblet { fields: fb, region: s },
             ) => {
+                // Frozen where its region is `(const r)` (TODO.md §367).
+                let za = r.is_frozen();
                 (ra(r) == rb(s) || (za && self.frozen_le(ra(r), rb(s))))
-                    && za == zb
+                    && za == s.is_frozen()
                     && fa.len() >= fb.len()
                     && fa.iter().zip(&fb).all(|(x, y)| self.sub(*x, *y, env, st) && (za || self.sub(*y, *x, &flip, st)))
                     // Fields past the wider type's are forgotten: only
@@ -5761,9 +5785,9 @@ impl Checker {
     }
 
     /// `n`, without the mark `restrict` gives an abstract type it keeps
-    /// unnamed (`%hidden:t` is `t`).
+    /// unnamed (`§hidden:t` is `t`).
     pub(crate) fn bare_name(&mut self, n: Sym) -> Sym {
-        match self.interner.name(n).strip_prefix("%hidden:") {
+        match self.interner.name(n).strip_prefix("§hidden:") {
             Some(m) => {
                 let m = m.to_string();
                 self.interner.intern(&m)
@@ -5773,11 +5797,11 @@ impl Checker {
     }
 
     /// Whether value `a` of one module type is value `b` of another: the
-    /// same name, or `b` the one `restrict` keeps unnamed (`%hidden:a`), a
+    /// same name, or `b` the one `restrict` keeps unnamed (`§hidden:a`), a
     /// member a kept one's type names. Not the other way: a member kept
     /// unnamed is named by no client.
     pub(crate) fn val_fits_name(&self, a: Sym, b: Sym) -> bool {
-        a == b || self.interner.name(b).strip_prefix("%hidden:") == Some(self.interner.name(a))
+        a == b || self.interner.name(b).strip_prefix("§hidden:") == Some(self.interner.name(a))
     }
 
     /// Module type `a` ≤ `b`: each abstract type of `b`'s an abstract type
@@ -5804,7 +5828,7 @@ impl Checker {
             (va, vb)
         };
         // An abstract type a type restricted to other names keeps unnamed,
-        // `%hidden:t` (`restrict`), is still `t`'s.
+        // `§hidden:t` (`restrict`), is still `t`'s.
         let bare = |c: &mut Self, ps: &[(Sym, DVar)]| -> Vec<(Sym, DVar)> { ps.iter().map(|(n, v)| (c.bare_name(*n), *v)).collect() };
         let (aa, ab) = (&bare(self, aa), &bare(self, ab));
         let mut inner = env.clone();
@@ -6012,9 +6036,8 @@ impl Checker {
                 descs: descs.iter().map(|(l, t)| (*l, self.subst_memo(*t, map, memo))).collect(),
                 vals: vals.iter().map(|(l, t)| (*l, self.subst_memo(*t, map, memo))).collect(),
             },
-            Ty::Bloblet { fields, frozen, region: r } => Ty::Bloblet {
+            Ty::Bloblet { fields, region: r } => Ty::Bloblet {
                 fields: fields.iter().map(|f| self.subst_memo(*f, map, memo)).collect(),
-                frozen,
                 region: region(r),
             },
             Ty::NList { elem, size, region: r } => {
@@ -6653,8 +6676,8 @@ impl Checker {
             let (bytes, fields) = args.split_first().expect("parsed");
             eff = eff.union(&self.check(*bytes, int)?);
             let want = expected.and_then(|t| match self.arena.get(t).clone() {
-                Ty::Bloblet { fields: fs, frozen: false, region }
-                    if fs.len() == fields.len() && given.is_none_or(|g| g == region) =>
+                Ty::Bloblet { fields: fs, region }
+                    if !region.is_frozen() && fs.len() == fields.len() && given.is_none_or(|g| g == region) =>
                 {
                     Some((fs, region))
                 }
@@ -6678,7 +6701,7 @@ impl Checker {
                 }
             };
             eff.0.insert(Atom::Alloc(region));
-            let t = self.arena.ty(Ty::Bloblet { fields: tys, frozen: false, region });
+            let t = self.arena.ty(Ty::Bloblet { fields: tys, region });
             self.no_knot(t, span)?;
             let eff = self.mask(e, &eff, t);
             return Ok((t, eff));
@@ -6702,9 +6725,12 @@ impl Checker {
         }
         let (b, rest) = args.split_first().expect("parsed");
         let (bt, mut eff) = self.synth(*b)?;
-        let Ty::Bloblet { fields, frozen, region } = self.arena.get(bt).clone() else {
+        let Ty::Bloblet { fields, region } = self.arena.get(bt).clone() else {
             return Err(FxError::at(self.arena.span_of(*b), format!("a bloblet is expected here, and this is a {}", self.show_ty(bt))));
         };
+        // Frozen where its region is `(const r)`, the part of `r` that is
+        // (TODO.md §367): reading it is `(read (const r))`, pure in the heap.
+        let frozen = region.is_frozen();
         let field = |c: &Self, i: usize| -> R<TyId> {
             fields.get(i).copied().ok_or_else(|| {
                 FxError::at(span, format!("a {} has no field {i}: its fields are 0 to {}", c.show_ty(bt), fields.len() as i64 - 1))
@@ -6723,9 +6749,7 @@ impl Checker {
             | BlobletOp::RefVariant => unreachable!("synth_blobref"),
             BlobletOp::Ref(i) => {
                 let t = field(self, i)?;
-                if !frozen {
-                    eff.0.insert(Atom::Read(region));
-                }
+                eff.0.insert(Atom::Read(region));
                 t
             }
             BlobletOp::Set(i) => {
@@ -6737,16 +6761,29 @@ impl Checker {
                 eff.0.insert(Atom::Write(region));
                 self.unit
             }
-            BlobletOp::Freeze => {
-                eff.0.insert(Atom::Write(region));
-                self.arena.ty(Ty::Bloblet { fields: fields.clone(), frozen: true, region })
-            }
+            // Into the part of its region that is frozen; a frozen one is as
+            // it was.
+            BlobletOp::Freeze => match region {
+                Region::Frozen(..) => bt,
+                Region::Var(v) => {
+                    eff.0.insert(Atom::Write(region));
+                    self.arena.ty(Ty::Bloblet { fields: fields.clone(), region: Region::Frozen(Some(v), false) })
+                }
+                _ => {
+                    eff.0.insert(Atom::Write(region));
+                    self.arena.ty(Ty::Bloblet { fields: fields.clone(), region: Region::Frozen(None, false) })
+                }
+            },
+            // A frozen bloblet is frozen whole, its bytes with its fields.
             BlobletOp::Byte => {
                 eff = eff.union(&self.check(rest[0], int)?);
                 eff.0.insert(Atom::Read(region));
                 int
             }
             BlobletOp::SetByte => {
+                if frozen {
+                    return Err(FxError::at(span, format!("a {} cannot be changed: its bytes are frozen", self.show_ty(bt))));
+                }
                 eff = eff.union(&self.check(rest[0], int)?);
                 eff = eff.union(&self.check(rest[1], int)?);
                 eff.0.insert(Atom::Write(region));

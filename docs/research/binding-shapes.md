@@ -540,7 +540,7 @@ then what is outside it, the standard names too (a `with`'s, the same).
 The parser read a type name in a module with `include`s from the
 `include`s last, after what is outside, and a standard type (`int`)
 before any `with`'s; values were read innermost first already, through
-`(with %include …)`. No program of the suite, nor Heist's, reads a type
+`(with §include …)`. No program of the suite, nor Heist's, reads a type
 otherwise than before; Heist includes its own `keyword?`, `parse-number`
 and `make-session`, values over standard ones, as it did. The walk takes a
 part's own binders before the modules it opens, as the checkers do.
@@ -733,7 +733,7 @@ before the file's shape is found (`Checker::file_own_expanded`;
 read, before they are shaped). Their definition environment is the
 file's items (`DefEnv::Within`, kind 2): a free alias becomes the plain
 name, and a binder at the use that the plain name would reach, other
-than the item's own definitions, is renamed `%x~N` with each reference to
+than the item's own definitions, is renamed `§x~N` with each reference to
 it (counted apart from a template's fresh names, `%x:N`, in both front
 ends alike). A `with` or `include` around the use, whose names may
 include it, is refused for now (stage 5), and so is a typed hole in a

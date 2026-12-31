@@ -317,7 +317,7 @@ pub struct Compiler<'a> {
     /// position, its arguments collecting nothing, counts as no call
     /// (`regcode::r_leaf_tail_call`).
     tail_calls_leave: bool,
-    /// The `(with %include …)`s of modules' items whose names the module
+    /// The `(with §include …)`s of modules' items whose names the module
     /// binds once, where it is made (`included_names`): they bind nothing.
     included_withs: fixpt_hash::HashSet<ExpId>,
 }
@@ -486,8 +486,9 @@ impl<'a> Compiler<'a> {
     fn field(&self, code: &mut Vec<Item>, k: i64) {
         self.op1(code, "field", Value::fixnum(k));
     }
+    /// FX-26's unit: the heap's own value, no symbol's.
     fn unit(&mut self) -> Value {
-        self.heap.intern("#u")
+        Value::UNIT
     }
     fn prim(&self, code: &mut Vec<Item>, name: &str, n: usize) -> R<()> {
         let p = fixpt_engine::cellular::runtime_primitive(name).ok_or_else(|| format!("no runtime primitive {name}"))?;
@@ -703,7 +704,7 @@ impl<'a> Compiler<'a> {
             // the top level's: nothing free.
             Exp::With { module, .. } if self.c.is_named_module(module) => {}
             // A module's included names, bound where it is made, from inside
-            // the item (outside, `%include` is bound, and the names bound in
+            // the item (outside, `§include` is bound, and the names bound in
             // it are as good).
             Exp::With { module, body } if self.included_withs.contains(&x) && !bound.contains(&module) => self.free(body, bound, acc),
             // The module, then the body, the module's values bound in it.
@@ -1113,7 +1114,7 @@ impl<'a> Compiler<'a> {
             Exp::Module(items) => {
                 let lambdas = self.c.module_lambdas(&items);
                 let is_lambda = |n: Sym, i: usize| lambdas.iter().any(|(m, _, _, at)| *m == n && *at == i);
-                // The included names, in slots after `%include`'s.
+                // The included names, in slots after `§include`'s.
                 let pre = self.note_included(&items);
                 // Each name's slot, in written order.
                 let mut slots: Vec<(Sym, usize)> = Vec::new();
@@ -1982,17 +1983,17 @@ impl<'a> Compiler<'a> {
     }
 
     /// A module's included values (`TODO.md` §69): the names its items'
-    /// `(with %include …)`s use (`Checker::with_includes`), each with its
-    /// position in `%include`, to be bound once where the module is made,
-    /// after `%include`, as an import line's were; and those `with`s, which
+    /// `(with §include …)`s use (`Checker::with_includes`), each with its
+    /// position in `§include`, to be bound once where the module is made,
+    /// after `§include`, as an import line's were; and those `with`s, which
     /// then bind nothing, so that a lambda captures the names it uses rather
-    /// than loading each from `%include` at every call. A parameter of the
+    /// than loading each from `§include` at every call. A parameter of the
     /// item's lambda shadows them, and its `with` binds none of its names
     /// (`Checker::with_as`).
     fn included_names(&self, items: &[ModItem]) -> (Vec<(Sym, usize)>, Vec<ExpId>) {
         let (mut names, mut withs): (Vec<(Sym, usize)>, Vec<ExpId>) = (Vec::new(), Vec::new());
         let Some(ModItem::Val { name: inc, .. }) = items.first() else { return (names, withs) };
-        if self.name(*inc) != "%include" {
+        if self.name(*inc) != "§include" {
             return (names, withs);
         }
         for item in &items[1..] {
@@ -2145,12 +2146,7 @@ impl<'a> Compiler<'a> {
             self.op1(code, if tail { "ttailcall" } else { "tcall" }, Value::fixnum((added.len() + n) as i64));
             return Ok(());
         }
-        // `(rep-of T)`, `((proj %rep-of T))`: as `run_as` says, though
-        // under its instantiation.
-        let name = self.standard_name(f, e).or_else(|| match *self.exp_at(f) {
-            Exp::Proj { body, .. } if self.c.facts.shown.contains_key(&x) => self.standard_name(body, e),
-            _ => None,
-        });
+        let name = self.standard_name(f, e);
         let (standard, ran) = match name.map(|s| run_as(self.c, x, s, args)) {
             Some((s, ran)) => (Some(s), ran),
             None => (None, std::borrow::Cow::Borrowed(args)),
@@ -2250,7 +2246,7 @@ impl<'a> Compiler<'a> {
     /// The standard `vsubr`s, `list`, `append` and `string-append`, each
     /// with the operation of one list that its value applies: a call is
     /// the runtime's primitive of any count (`list` made in line in
-    /// register code), and its value `%vlambda`'s closure over a procedure
+    /// register code), and its value `§vlambda`'s closure over a procedure
     /// of the list of arguments (`standard_value`).
     pub(crate) fn vsubr_list_op(name: &str) -> Option<&'static str> {
         match name {
@@ -2262,7 +2258,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// A standard operation as a value: a closure of its arity whose body
-    /// applies it to its parameters. A `vsubr` is `%vlambda`'s closure over
+    /// applies it to its parameters. A `vsubr` is `§vlambda`'s closure over
     /// a procedure of one list, its operation's on that list
     /// (`vsubr_list_op`), whose register code is that operation's. `list`'s
     /// copies it, as `datum-list` does: a copy, not the list itself, as
@@ -2582,11 +2578,10 @@ impl<'a> Compiler<'a> {
             let inst = if own { Vec::new() } else { self.c.facts.insts.get(&x).cloned().unwrap_or_default() };
             let inst = self.eqv_run_inst(x, name).unwrap_or(inst);
             // A value materialized (`TODO.md` §360), run as `%identity-of`
-            // on its datum: said as made, at the node's type.
-            let (name, inst) = match (self.exp_at(x), self.c.facts.types.get(&x)) {
-                (Exp::Materialize { .. }, Some(&t)) => ("%materialize", vec![crate::ast::D::Type(t)]),
-                _ => (name, inst),
-            };
+            // on its datum: said as made, at the type it was made at, its
+            // instantiation (`synth_materialize`), so an `allof`'s body's at
+            // each member's.
+            let name = if matches!(self.exp_at(x), Exp::Materialize { .. }) { "%materialize" } else { name };
             self.ops.push((name.to_string(), inst));
             self.fact_of.insert((true, self.ops.len() - 1), (x, Fact::Insts));
             code.push(Item::Op(self.ops.len() - 1));
@@ -2695,7 +2690,7 @@ impl<'a> Compiler<'a> {
                 self.prim(code, "%bloblet-set!", 3)?;
                 self.unit_after(code);
             }
-            // `(apply f xs)`: `f` is a `vsubr`, a closure of `%vlambda`'s
+            // `(apply f xs)`: `f` is a `vsubr`, a closure of `§vlambda`'s
             // over the procedure of one list, free value 0; that procedure,
             // called with `xs`, by the call that looks at its kind: a
             // `vsubr`'s type says no convention.
@@ -2781,11 +2776,12 @@ impl<'a> Compiler<'a> {
                 self.prim(code, "%bloblet-set!", 3)?;
                 self.unit_after(code);
             }
+            // Frozen whole, its fields and its bytes.
             BlobletOp::Freeze => {
                 self.exps(args, e, depth, code)?;
                 self.op(code, "dup");
                 self.lit(code, Value::TRUE);
-                self.lit(code, Value::FALSE);
+                self.lit(code, Value::TRUE);
                 self.prim(code, "%bloblet-freeze!", 3)?;
                 self.op(code, "drop");
             }
@@ -3102,15 +3098,15 @@ impl<'a> Compiler<'a> {
     fn lambda_cert(&self, params: &[Sym], body: ExpId, fv: &[Sym], sig: &crate::check::LambdaSig) -> Option<crate::typed_cells::Cert> {
         // A name its lambda does not bind or see: a lifted procedure's added
         // parameter (free in a sibling), or a module's member (seen through
-        // `%include`); its type as another lambda saw it, or a global's.
+        // `§include`); its type as another lambda saw it, or a global's.
         // The certificate is not trusted, so a wrong guess only fails.
         let c = self.c;
         // A name a module's item uses from what the module includes: the
-        // lambda's body is `(with %include …)`, its free variable
-        // `%include`, whose module type has the name among its values
+        // lambda's body is `(with §include …)`, its free variable
+        // `§include`, whose module type has the name among its values
         // (`Compiler::included_names` captures them).
         let included = |n: &Sym| {
-            sig.frees.iter().filter(|(m, _)| c.interner.name(*m) == "%include").find_map(|(_, t)| match c.arena.get(c.arena.resolve(*t)) {
+            sig.frees.iter().filter(|(m, _)| c.interner.name(*m) == "§include").find_map(|(_, t)| match c.arena.get(c.arena.resolve(*t)) {
                 crate::ast::Ty::Module { vals, .. } => vals.iter().find(|(v, _)| v == n).map(|(_, t)| *t),
                 _ => None,
             })
@@ -3258,6 +3254,7 @@ impl<'a> Compiler<'a> {
         use crate::sx::Sx;
         match x {
             Sx::Bool(b) => Value::boolean(*b),
+            Sx::Unit => Value::UNIT,
             Sx::Char(c) => Value::char(*c),
             Sx::Int(n) => Value::fixnum(i64::try_from(*n).expect("a reader's integer")),
             Sx::Float(f) => self.heap.make_flonum(*f),
@@ -3476,8 +3473,13 @@ impl<'a> Compiler<'a> {
                         self.defining = None;
                         // Small enough, and not calling itself: inlined
                         // where it is called. Not one that stays cellular
-                        // (`stay-cellular`), which would make its callers so.
-                        let stays = |c: &Self, body| c.c.interner.get("stay-cellular").is_some_and(|s| c.mentions(body, s));
+                        // (`stay-cellular`), which would make its callers so;
+                        // nor, for the same reason, one the register
+                        // compiler made no register code of (`TODO.md` §369).
+                        let stays = |c: &Self, body| {
+                            c.c.interner.get("stay-cellular").is_some_and(|s| c.mentions(body, s))
+                                || (c.registers && c.last_word.is_bloblet() && !c.heap.is_register_word(c.heap.bloblet_slot(c.last_word, WORD_TWIN)))
+                        };
                         if let Some((params, body, None)) = self.lambda_of(*exp)
                             && self.inline_room(body, INLINE_LIMIT) >= 0
                             && !self.mentions(body, *name)
@@ -3582,13 +3584,20 @@ pub(crate) fn app_op(arena: &crate::ast::Arena, s: ExpId) -> ExpId {
     }
 }
 
-/// The name of the symbol `name` applied to `args` makes, if it is
+/// The text of the symbol `name` applied to `args` makes, if it is
 /// `(string->symbol "name")` (`TODO.md` §326, 2; `c-symbol-literal`): a
 /// string's symbol is the interned one of its name, a quote's, and a
 /// literal's text never changes, so the call is that quote, made once.
+/// The text as the name is held (`TODO.md` §366): a program's as
+/// `fixpt_read::ordinary_text` holds it, the front end's
+/// `§string->symbol`'s as it is.
 pub(crate) fn symbol_literal(c: &Checker, name: &str, args: &[ExpId]) -> Option<String> {
     match (name, args) {
         ("string->symbol", [a]) => match c.arena.exp_at(*a) {
+            Exp::Str(t) => Some(fixpt_read::ordinary_text(t).into_owned()),
+            _ => None,
+        },
+        ("§string->symbol", [a]) => match c.arena.exp_at(*a) {
             Exp::Str(t) => Some(t.clone()),
             _ => None,
         },
@@ -3603,46 +3612,15 @@ pub(crate) fn symbol_literal(c: &Checker, name: &str, args: &[ExpId]) -> Option<
 /// tested here (the parsers write a larger one as arithmetic, but that is
 /// theirs to keep, not this rule's to assume); else what its operands'
 /// types say it runs as (`NodeFacts::equal_as`). And `(eqv? a b)`, read
-/// `(%eqv? w a b)`, as its witness's description says, on `a` and `b`
-/// alone. And `(display e)`, `(write e)` as `(display/type d e)`,
-/// `(write/type d e)`, `d` the quote of how `e`'s type is printed
-/// (`NodeFacts::shown`, `TODO.md` §357), and `(rep-of T)`, `((proj %rep-of
-/// T))`, as `(%identity-of d)`, its value that description; and each other
-/// call given a description, `identity-of`'s and the rest (`keys.rs`,
-/// §358), on it first, an `eqv?`'s witness made its plan (`quote_at`). With
-/// the operands it runs on.
-/// The standard operations whose calls the checkers note a description
-/// at, which the compilers give them first, a constant no program writes
-/// (`keys.rs`, `TODO.md` §358): their types say the operands after it.
-pub(crate) const DESCRIBED: [&str; 10] = [
-    "%identity-of",
-    "%eqv?",
-    "%data->bytes",
-    "%bytes->data",
-    "%mapping->file",
-    "%mmap-mapping-file",
-    "%mmap-mapping-store",
-    "%mapping-store-add!",
-    "%mapping-store-merge!",
-    "%mapping-store-commit!",
-];
-
+/// `(%eqv? w a b)`, as its witness `w` says, noted at it (`keys.rs`,
+/// §360), on `a` and `b` alone. With the operands it runs on.
 pub(crate) fn run_as<'a>(c: &Checker, x: ExpId, name: String, args: &'a [ExpId]) -> (String, std::borrow::Cow<'a, [ExpId]>) {
     use std::borrow::Cow;
     if name == "%eqv?"
-        && args.len() == 2
-        && let Some(Some(k)) = c.facts.equal_as.get(&x)
+        && let [w, a, b] = args
+        && let Some(Some(k)) = c.facts.equal_as.get(w)
     {
-        return (k.name().to_string(), Cow::Borrowed(args));
-    }
-    if let Some((_, q)) = c.facts.shown.get(&x) {
-        let given = |name: String| (name, Cow::Owned([*q].into_iter().chain(args.iter().copied()).collect()));
-        match (name.as_str(), args) {
-            ("display" | "write", [_]) => return given(format!("{name}/type")),
-            ("%rep-of", []) => return given("%identity-of".to_string()),
-            (n, _) if DESCRIBED.contains(&n) => return given(name),
-            _ => {}
-        }
+        return (k.name().to_string(), Cow::Owned(vec![*a, *b]));
     }
     if name != "equal?" || args.len() != 2 {
         return (name, Cow::Borrowed(args));

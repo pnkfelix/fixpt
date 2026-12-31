@@ -10,7 +10,7 @@
 //! room to grow: a VC the verifier cannot discharge is kept, open, for a
 //! prover outside.
 
-use crate::ast::{Effect, Size, Ty, TyId};
+use crate::ast::{Effect, Region, Size, Ty, TyId};
 use fixpt_read::Sym;
 use crate::check::Checker;
 use crate::logic::{Expr, Formula};
@@ -935,14 +935,10 @@ impl Verifier<'_> {
             Ty::Base(b) if self.c.interner.name(b) == "utf8" => self.heap.is_utf8(x),
             _ if t == self.c.bool_ => x.is_boolean(),
             _ if t == self.c.char_ => x.is_char(),
-            _ if t == self.c.unit => self.symbol_named(x, "#u"),
+            _ if t == self.c.unit => x.is_unit(),
             _ if t == self.c.symbol => self.heap.is_a(x, ObjType::Symbol),
             _ => false,
         }
-    }
-
-    fn symbol_named(&self, x: Value, name: &str) -> bool {
-        self.heap.is_a(x, ObjType::Symbol) && self.heap.symbol_name(x) == name
     }
 
     /// A literal's type, where one is plain from the value.
@@ -957,7 +953,7 @@ impl Verifier<'_> {
             Some(self.c.arena.ty(Ty::Nil))
         } else if x.is_char() {
             Some(self.c.char_)
-        } else if self.symbol_named(x, "#u") {
+        } else if x.is_unit() {
             Some(self.c.unit)
         } else if self.heap.is_a(x, ObjType::Symbol) {
             Some(self.c.symbol)
@@ -1690,8 +1686,7 @@ impl Verifier<'_> {
         let prim = |p: &'static str, n: i64| {
             move |ins: &Ins| ins.name == Some("prim") && ins.ops[1].as_fixnum() == n && fixpt_runtime::PRIMITIVES.get(ins.ops[0].as_fixnum() as usize).is_some_and(|d| d.name == p)
         };
-        let heap = self.heap;
-        let unit = move |ins: &Ins| ins.name == Some("lit") && heap.is_a(ins.ops[0], ObjType::Symbol) && heap.symbol_name(ins.ops[0]) == "#u";
+        let unit = move |ins: &Ins| ins.name == Some("lit") && ins.ops[0].is_unit();
         type Is<'a> = Box<dyn Fn(&Ins) -> bool + 'a>;
         // Each idiom's cells, and how many values the operation takes off
         // the stack beyond its arguments (`make-array`'s 0, pushed first).
@@ -1791,6 +1786,7 @@ impl Verifier<'_> {
             ("%bloblet-set-byte!", 3) => BlobletOp::SetByte,
             ("%bloblet-bytes", 1) => BlobletOp::Bytes,
             ("%bloblet-set!", 3) => BlobletOp::Set(0),
+            ("%bloblet-freeze!", 3) => BlobletOp::Freeze,
             ("%fx26-flat-tag", 2) => return Some(self.flat_tag(s, at).map(|()| 1)),
             // A flat sum's tag that no arm has: an error at run time.
             ("%fx26-flat-no-arm", 1) => {
@@ -1812,18 +1808,50 @@ impl Verifier<'_> {
             Some(Err(()))
         };
         // A bloblet's own: its suffix's bytes, or a field written.
-        if matches!(op, BlobletOp::Byte | BlobletOp::SetByte | BlobletOp::Bytes | BlobletOp::Set(_)) {
-            let Some(Ty::Bloblet { fields, frozen, region }) = self.ty_of(&vals[0]) else {
+        // `bloblet-freeze` (`dup`, `#t`, `#t`, the primitive, `drop`): the
+        // bloblet frozen whole, its fields and its bytes, and the copy left
+        // under it, the same term, of the frozen type. Its other names keep
+        // theirs, whose writes the header's bits refuse.
+        if op == BlobletOp::Freeze {
+            let Some(Ty::Bloblet { fields, region, .. }) = self.ty_of(&vals[0]) else {
                 return fail(self, format!("{pname} of no bloblet"));
             };
+            let whole = |v: &V| matches!(v.term, Term::Lit(k) if k == Value::TRUE);
+            if !(whole(&vals[1]) && whole(&vals[2])) || s.stack.last().is_none_or(|v| v.term != vals[0].term) {
+                return fail(self, "a bloblet frozen but not whole, or its copy not under it".into());
+            }
+            // Into the part of its region that is frozen (TODO.md §367).
+            let frozen = match region {
+                Region::Frozen(..) => region,
+                Region::Var(v) => Region::Frozen(Some(v), false),
+                _ => Region::Frozen(None, false),
+            };
+            if !region.is_frozen() {
+                self.effect = self.effect.union(&Effect::atom(Atom::Write(region)));
+            }
+            let t = self.c.arena.ty(Ty::Bloblet { fields, region: frozen });
+            let copy = s.stack.pop().expect("under it");
+            self.push_made(s, Some(t), Some(copy.term));
+            self.push_made(s, None, None);
+            return Some(Ok(1));
+        }
+        if matches!(op, BlobletOp::Byte | BlobletOp::SetByte | BlobletOp::Bytes | BlobletOp::Set(_)) {
+            let Some(Ty::Bloblet { fields, region }) = self.ty_of(&vals[0]) else {
+                return fail(self, format!("{pname} of no bloblet"));
+            };
+            let frozen = region.is_frozen();
             let result = match op {
                 BlobletOp::Bytes => Some(int),
+                // A frozen bloblet's bytes frozen with its fields.
                 BlobletOp::Byte => {
                     self.holds(&vals[1], int, at);
-                    self.effect = self.effect.union(&Effect::atom(Atom::Read(region)));
+                    self.reads(region);
                     Some(int)
                 }
                 BlobletOp::SetByte => {
+                    if frozen {
+                        return fail(self, "a frozen bloblet's byte written".into());
+                    }
                     self.holds(&vals[1], int, at);
                     self.holds(&vals[2], int, at);
                     self.effect = self.effect.union(&Effect::atom(Atom::Write(region)));
@@ -2269,7 +2297,9 @@ impl Verifier<'_> {
 
     /// The effect of reading region `r`, unless it is frozen.
     fn reads(&mut self, r: crate::ast::Region) {
-        if !matches!(r, crate::ast::Region::Frozen(..)) {
+        // Pure of data frozen in the heap alone: one frozen into a region
+        // that ends ties a closure to it (soundness-findings.md, F2).
+        if !matches!(r, crate::ast::Region::Frozen(None, _)) {
             self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Read(r)));
         }
     }
@@ -2547,7 +2577,7 @@ impl Verifier<'_> {
                     (_, ty) => ty,
                 };
                 let ty = ty.map(|t| self.unpack(&o, t));
-                let fixed = matches!(o.ty.map(|t| self.c.arena.get(self.c.arena.resolve(t)).clone()), Some(Ty::Module { .. } | Ty::Product(..) | Ty::Bloblet { frozen: true, .. }));
+                let fixed = matches!(o.ty.map(|t| self.c.arena.get(self.c.arena.resolve(t)).clone()), Some(Ty::Module { .. } | Ty::Product(..) | Ty::Bloblet { region: Region::Frozen(..), .. }));
                 if fixed && self.is_stable(&o.term) && !self.stable.contains(&term) {
                     self.stable.push(term.clone());
                 }
@@ -2927,7 +2957,7 @@ impl Verifier<'_> {
                         self.holds(&x, t, at);
                         self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Write(r)));
                     }
-                    Some(Ty::Bloblet { fields, frozen: false, region }) if k >= 2 && k - 2 < fields.len() => {
+                    Some(Ty::Bloblet { fields, region }) if !region.is_frozen() && k >= 2 && k - 2 < fields.len() => {
                         self.holds(&x, fields[k - 2], at);
                         self.effect = self.effect.union(&Effect::atom(crate::ast::Atom::Write(region)));
                     }
@@ -3141,7 +3171,7 @@ impl Verifier<'_> {
                             | ("mapping-lookup", "%fx26-mapping-entry")
                             // A value materialized (`TODO.md` §360): its
                             // datum (`op_type`).
-                            | ("%rep-of" | "%materialize", "%fx26-identity-of")
+                            | ("%materialize", "%fx26-identity-of")
                     );
                 if !runs {
                     self.out.failed.push(format!("{at}: said to run `{op}`, and runs {pname}"));
@@ -3578,7 +3608,7 @@ impl Verifier<'_> {
             for x in steps {
                 let Ty::Module { vals, .. } = self.c.arena.get(self.c.arena.resolve(at)) else { break };
                 // The member the path names, or the one `restrict` keeps
-                // unnamed as it (`%hidden:base`, `Checker::val_fits_name`).
+                // unnamed as it (`§hidden:base`, `Checker::val_fits_name`).
                 let Some((_, y)) = vals.iter().find(|(m, _)| self.c.val_fits_name(*m, *x)) else { break };
                 at = *y;
             }
@@ -3998,28 +4028,10 @@ impl Verifier<'_> {
     }
 
     fn op_type(&mut self, op: &str, inst: &[crate::ast::D], n: usize, own: bool) -> Option<(Vec<TyId>, TyId, Effect)> {
-        // Run as the checker described them (`cellular::run_as`, `TODO.md`
-        // §357): `(display e)` at `(t)` as `display/type` on its
-        // description first, a constant the compiler gives, which is
-        // `display`'s own type with a datum before; `(rep-of T)` as
-        // `%rep-of` on it, at the call's type `(rep T E)`. The description
-        // is the checker's, taken as `eqv?`'s witness is; so is each other
-        // call given a description first (`cellular::DESCRIBED`, `TODO.md`
-        // §358), whose type says the operands after it.
         match (op, inst) {
-            (op, _) if !own && crate::cellular::DESCRIBED.contains(&op) => {
-                let (mut params, result, effect) = self.op_type_of(op, inst, n, own)?;
-                params.insert(0, self.c.standard_datum()?);
-                return Some((params, result, effect));
-            }
-            ("display/type" | "write/type", [_]) if !own => {
-                let (mut params, result, effect) = self.op_type(op.split_once('/').expect("a name").0, inst, n, own)?;
-                params.insert(0, self.c.standard_datum()?);
-                return Some((params, result, effect));
-            }
             // A value materialized (`TODO.md` §360): of its datum, at the
             // type it was made at, which only the checker makes.
-            ("%rep-of" | "%materialize", [crate::ast::D::Type(t)]) => {
+            ("%materialize", [crate::ast::D::Type(t)]) => {
                 return Some((vec![self.c.standard_datum()?], *t, Effect::pure()));
             }
             _ => {}
@@ -4027,8 +4039,8 @@ impl Verifier<'_> {
         self.op_type_of(op, inst, n, own)
     }
 
-    /// Standard operation `op`'s type, at `inst`, as `op_type` but for
-    /// those run as the checker described them.
+    /// Standard operation `op`'s type, at `inst`, as `op_type` but for a
+    /// value materialized.
     fn op_type_of(&mut self, op: &str, inst: &[crate::ast::D], n: usize, own: bool) -> Option<(Vec<TyId>, TyId, Effect)> {
         let sym = self.c.interner.intern(op);
         let t = self.c.standard_type(sym)?;
@@ -4059,7 +4071,11 @@ impl Verifier<'_> {
     /// suffix's bytes then its fields; `rmake-bloblet`'s, a place first,
     /// whose region is the bloblet's.
     fn bloblet_made(&mut self, vals: &[V], t: TyId, at: &str) -> Result<(), ()> {
-        let Ty::Bloblet { fields, frozen: false, region } = self.c.arena.get(self.c.arena.resolve(t)).clone() else {
+        let Ty::Bloblet { fields, region } = self.c.arena.get(self.c.arena.resolve(t)).clone() else {
+            self.out.failed.push(format!("{at}: a bloblet made frozen"));
+            return Err(());
+        };
+        if region.is_frozen() {
             self.out.failed.push(format!("{at}: a bloblet made frozen"));
             return Err(());
         };
@@ -4120,14 +4136,12 @@ impl Verifier<'_> {
                 self.reads(r);
                 Ok(Some(t))
             }
-            Ty::Bloblet { fields, frozen, region } if k >= 2 && k - 2 < fields.len() => {
-                if !frozen {
-                    self.reads(region);
-                }
+            Ty::Bloblet { fields, region } if k >= 2 && k - 2 < fields.len() => {
+                self.reads(region);
                 Ok(Some(fields[k - 2]))
             }
             Ty::Module { vals, .. } if k >= 2 && k - 2 < vals.len() => Ok(Some(vals[k - 2].1)),
-            // A `vsubr`, `%vlambda`'s closure: its free value the procedure
+            // A `vsubr`, `§vlambda`'s closure: its free value the procedure
             // of one list it applies (`apply`'s idiom).
             Ty::Named { which: 0, .. } if k == CLOSURE_FREE0 => Ok(unfolded(self.c, o.ty.expect("known"))),
             _ => {

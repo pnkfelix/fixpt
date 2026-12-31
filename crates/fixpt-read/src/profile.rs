@@ -54,10 +54,11 @@ pub enum UnitSyntax {
     Bytevector,
     /// `#u` reads as the symbol named by [`SyntaxProfile::unit_name`].
     Symbol,
-    /// Both: `#u` on its own is the unit symbol, and `#u8(` opens a
-    /// bytevector. They do not collide, since R7RS spells bytevectors with
-    /// the `8`.
-    SymbolOrBytevector,
+    /// Both, FX-26's: `#u` on its own is unit, a datum of its own
+    /// ([`Datum::Unit`](crate::Datum::Unit), not a symbol: `|#u|` is a
+    /// symbol, `TODO.md` §371), and `#u8(` opens a bytevector. They do not
+    /// collide, since R7RS spells bytevectors with the `8`.
+    UnitOrBytevector,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -91,6 +92,47 @@ pub struct SyntaxProfile {
     /// An exact ratio, `1/2`, a number (`Num::Ratio`); off, a read error
     /// where it is written (FX-26 has none; `TODO.md` §320).
     pub ratios: bool,
+    /// The front end's own texts (FX-26's files, and what it writes to read
+    /// again; `TODO.md` §366): a name whose first character is written
+    /// bare is held as its text is, so `§x` is the front end's own name.
+    /// Off, a program's: a name starting with a bare [`INTERNAL`] is
+    /// refused, and every name is held as [`ordinary_text`]'s, never the
+    /// front end's. In either, a name whose first character is written in
+    /// `|…|` or `\c` is held as [`ordinary_text`]'s: `|§x|` is a program's.
+    pub internal_names: bool,
+}
+
+/// The character of the front end's own names (`TODO.md` §366; the user's
+/// choice, 2026-12-25): a symbol whose text starts with it is the front
+/// end's. A program's name may start with it too, written `|§x|` or made
+/// by `string->symbol "§x"`, but its text is then [`ordinary_text`]'s,
+/// which never starts with it: a program has its names and the front end
+/// its own, by how a name is held, not by a refusal (the user's, 2026-12-26:
+/// "nonforgeability be part of the underlying representation of symbols").
+pub const INTERNAL: char = '§';
+
+/// What starts the text of a program's name that starts with [`INTERNAL`]
+/// or with this, so that no program's text starts with [`INTERNAL`]
+/// (`TODO.md` §366).
+pub const ESCAPE: char = '¤';
+
+/// The text a program's name `name` is held as: `name`, or, if it starts
+/// with [`INTERNAL`] or [`ESCAPE`], [`ESCAPE`] then `name`. One to one,
+/// and never starting with [`INTERNAL`].
+pub fn ordinary_text(name: &str) -> std::borrow::Cow<'_, str> {
+    if name.starts_with([INTERNAL, ESCAPE]) { format!("{ESCAPE}{name}").into() } else { name.into() }
+}
+
+/// Whether text `text` is the front end's own name's.
+pub fn internal_text(text: &str) -> bool {
+    text.starts_with(INTERNAL)
+}
+
+/// The name text `text` holds, as `symbol->string` gives it: a program's
+/// name as it was written (undoing [`ordinary_text`]), the front end's as
+/// its text is.
+pub fn shown_name(text: &str) -> &str {
+    text.strip_prefix(ESCAPE).unwrap_or(text)
 }
 
 impl SyntaxProfile {
@@ -110,6 +152,7 @@ impl SyntaxProfile {
         keywords: false,
         utf8_literals: false,
         ratios: true,
+        internal_names: true,
     };
 
     pub const FX87: SyntaxProfile = SyntaxProfile {
@@ -127,6 +170,7 @@ impl SyntaxProfile {
         keywords: false,
         utf8_literals: false,
         ratios: true,
+        internal_names: true,
     };
 
     pub const FX91: SyntaxProfile = SyntaxProfile {
@@ -145,6 +189,7 @@ impl SyntaxProfile {
         keywords: false,
         utf8_literals: false,
         ratios: true,
+        internal_names: true,
     };
 
     /// FX-26: Scheme's lexical syntax, with `#u` as unit beside `#u8(`, and
@@ -154,7 +199,7 @@ impl SyntaxProfile {
         case_fold: false,
         brackets: Brackets::Reserved,
         booleans_are_symbols: false,
-        unit: UnitSyntax::SymbolOrBytevector,
+        unit: UnitSyntax::UnitOrBytevector,
         unit_name: "#u",
         datum_comments: true,
         block_comments: true,
@@ -165,7 +210,12 @@ impl SyntaxProfile {
         keywords: true,
         utf8_literals: true,
         ratios: false,
+        internal_names: false,
     };
+
+    /// FX-26's, in the front end's own texts: its names read too
+    /// ([`SyntaxProfile::internal_names`]).
+    pub const FX26_TRUSTED: SyntaxProfile = SyntaxProfile { internal_names: true, ..SyntaxProfile::FX26 };
 
     pub fn by_name(name: &str) -> Option<SyntaxProfile> {
         match name {

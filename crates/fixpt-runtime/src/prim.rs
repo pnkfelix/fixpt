@@ -705,6 +705,8 @@ pub fn never_collects(name: &str) -> bool {
         || name == "%fx26-keyword->symbol"
         // UTF-8 text looked at, never made (`TODO.md` §306): its predicate,
         // its lengths, a character and the offset after it, two compared.
+        // Unit's shape (`TODO.md` §371): its tag looked at.
+        || name == "%fx26-unit?"
         || matches!(name, "%fx26-utf8?" | "%fx26-utf8-length" | "%fx26-utf8-byte-length" | "%fx26-utf8-ref" | "%fx26-utf8-next" | "%fx26-utf8=?")
         // Two data compared (`TODO.md` §321): read, no heap allocated.
         || name == "%fx26-equal?"
@@ -1434,12 +1436,24 @@ prims! {
     });
 
     // ---- symbols ----
+    // A name as a program has it (`TODO.md` §366): `string->symbol` holds
+    // one starting with `§` or `¤` behind `¤` (`fixpt_read::ordinary_text`),
+    // so that no program makes the front end's own name, and
+    // `symbol->string` gives it back as it was made.
     "symbol->string", 1, Some(1), simple!(|rt, a| {
         if !rt.heap.is_a(a[0], ObjType::Symbol) { return rt.type_error("a symbol", a[0]); }
+        let text = rt.heap.symbol_name(a[0]);
+        if text.starts_with(fixpt_read::ESCAPE) {
+            return Ok(rt.heap.make_string(fixpt_read::shown_name(&text)));
+        }
         Ok(rt.heap.symbol_to_string(a[0]))
     });
     "string->symbol", 1, Some(1), simple!(|rt, a| {
         if !rt.heap.is_a(a[0], ObjType::String) { return rt.type_error("a string", a[0]); }
+        let name = get_string(rt, a[0])?;
+        if name.starts_with([fixpt_read::INTERNAL, fixpt_read::ESCAPE]) {
+            return Ok(rt.heap.intern(&fixpt_read::ordinary_text(&name)));
+        }
         Ok(rt.heap.intern_string(a[0]))
     });
 
@@ -1841,7 +1855,7 @@ prims! {
     // cellular machines' trampoline's (`sched::preempt_done`).
     "%fx26-preempt-done", 0, Some(0), simple!(|rt, _a| {
         crate::sched::preempt_done(rt);
-        Ok(rt.heap.intern_static("#u"))
+        Ok(Value::UNIT)
     });
     "%fx26-sleep-until", 1, Some(1), simple!(|rt, a| {
         let t = fixed_in(rt, a[0], Width::I64)?;
@@ -2383,7 +2397,7 @@ prims! {
     "%fx26-u64-not", 1, Some(1), simple!(|rt, a| fixed_op(rt, a, "not", Width::U64));
     "%fx26-int->u64", 1, Some(1), simple!(|rt, a| fixed_op(rt, a, "from", Width::U64));
     "%fx26-u64->int", 1, Some(1), simple!(|rt, a| fixed_op(rt, a, "to", Width::U64));
-    // FX-26's `vlambda` (`%vlambda`): `f`, a procedure of one list, as a
+    // FX-26's `vlambda` (`§vlambda`): `f`, a procedure of one list, as a
     // variadic one, a cellular closure over `f` of the word `rest; free 0;
     // tailcall 1` (`f` of either convention): however many arguments it is
     // called with (the frame's count), their list, given to `f` in its
@@ -2545,7 +2559,7 @@ prims! {
     "%fx26-fixnum?", 1, Some(1), simple!(|_rt, a| Ok(Value::boolean(a[0].is_fixnum())));
     // FX-26's `nat?`: an integer no less than 0.
     "%fx26-nat?", 1, Some(1), simple!(|_rt, a| Ok(Value::boolean(a[0].is_fixnum() && a[0].as_fixnum() >= 0)));
-    "%fx26-unit-cell", 0, Some(0), simple!(|rt, _a| Ok(rt.heap.intern("#u")));
+    "%fx26-unit-cell", 0, Some(0), simple!(|_rt, _a| Ok(Value::UNIT));
     // FX-26's shape predicates beyond Scheme's (`fixpt-fx26`, `check::SHAPES`):
     // a procedure of any machine's, and a plain bloblet, as an array is.
     "%fx26-procedure?", 1, Some(1), simple!(|rt, a| Ok(Value::boolean(fx26_procedure(rt, a[0]))));
@@ -2563,7 +2577,7 @@ prims! {
     "%fx26-closure-cell", 0, Some(0), simple!(|rt, _a| Ok(rt.heap.closure_over_nothing()));
     "%fx26-close-over-word!", 2, Some(2), simple!(|rt, a| {
         rt.heap.set_bloblet_slot(a[0], fixpt_heap::layout::cellular::CLOSURE_WORD, a[1]);
-        Ok(rt.heap.intern("#u"))
+        Ok(Value::UNIT)
     });
     // A procedure converted to a convention (`docs/research/native-conventions.md`):
     // `a[1]` is its arity times `convert::ARITY`, plus what it is converted
@@ -3259,8 +3273,8 @@ prims! {
     // §4): `#u` where their argument is true, and otherwise a failure each
     // its own, so that a harness's runner can tell an assertion that does
     // not hold from an input that a harness does not take.
-    "%fx26-assert", 1, Some(1), simple!(|rt, a| if a[0].is_false() { rt.fail("assertion failed", &[]) } else { Ok(rt.heap.intern_static("#u")) });
-    "%fx26-assume", 1, Some(1), simple!(|rt, a| if a[0].is_false() { rt.fail("assumption not met", &[]) } else { Ok(rt.heap.intern_static("#u")) });
+    "%fx26-assert", 1, Some(1), simple!(|rt, a| if a[0].is_false() { rt.fail("assertion failed", &[]) } else { Ok(Value::UNIT) });
+    "%fx26-assume", 1, Some(1), simple!(|rt, a| if a[0].is_false() { rt.fail("assumption not met", &[]) } else { Ok(Value::UNIT) });
     // Syscalls (`docs/research/syscalls.md`): a required one's check as its
     // declaration runs; whether one is there; a call of one. Each given its
     // label for messages, its host name and its type in canonical form.
@@ -3356,6 +3370,12 @@ prims! {
     "%fx26-gensym", 2, Some(2), simple!(|rt, a| {
         if !rt.heap.is_a(a[0], ObjType::String) { return rt.type_error("a string", a[0]); }
         if !rt.heap.is_a(a[1], ObjType::Symbol) { return rt.type_error("a symbol", a[1]); }
+        // Its prefix held as a program's name is (`string->symbol`,
+        // `TODO.md` §366).
+        let prefix = get_string(rt, a[0])?;
+        if prefix.starts_with([fixpt_read::INTERNAL, fixpt_read::ESCAPE]) {
+            return Ok(rt.heap.make_gensym(&fixpt_read::ordinary_text(&prefix), a[1]));
+        }
         Ok(rt.heap.make_gensym_of_string(a[0], a[1]))
     });
     // Files (Heist's, `FIXPT-CHANGES.md` F5), as SRFI 170 names them: what
@@ -3572,7 +3592,7 @@ prims! {
         }
     });
     // A procedural macro's transformer run, for the expander written in
-    // FX-26 (`%macros:expand-procedural`; `TODO.md` §228): the program,
+    // FX-26 (`§macros:expand-procedural`; `TODO.md` §228): the program,
     // FX-26 text; its answer, `=` and the last form's value as `write`
     // prints it, or `!` and why not. Run by the transformers' own session,
     // the one the Rust front end's expander runs them in, so both expand
@@ -3615,7 +3635,7 @@ prims! {
         Ok(Value::UNSPECIFIED)
     });
     // A limit of macro expansion, for the expander written in FX-26
-    // (`%macros:limit`; `crate::syscall::macro_limit`, which the Rust
+    // (`§macros:limit`; `crate::syscall::macro_limit`, which the Rust
     // expander reads too): `=` and the number, or `!` and why the value
     // set is none.
     "%fx26-macro-limit", 1, Some(1), simple!(|rt, a| {
@@ -3627,7 +3647,7 @@ prims! {
         Ok(rt.heap.make_string(&answer))
     });
     // A procedural macro's transformer called, for the expander written in
-    // FX-26 (`%macros:call-procedural`; `TODO.md` §278): its style, its
+    // FX-26 (`§macros:call-procedural`; `TODO.md` §278): its style, its
     // text, the use's datum, the expansion and the phase-1 forms in force
     // where it was defined; in the expansion's phase-1
     // namespace, which the Rust expander calls it in too, so both run the
@@ -3813,14 +3833,14 @@ prims! {
     // `eqv?`'s, the description first.
     "%fx26-eqv-by?", 3, Some(3), simple!(|rt, a| Ok(Value::boolean(crate::eqtable::same_key(&rt.heap, a[0], a[1], a[2]))));
     // A key description made its plan, once, as code is compiled
-    // (`eqtable::plan_of`, `%keys-plan`, `TODO.md` §325). Last, so
+    // (`eqtable::plan_of`, `§keys-plan`, `TODO.md` §325). Last, so
     // that no primitive's number moves.
     "%fx26-keys-plan", 1, Some(1), simple!(|rt, a| Ok(crate::eqtable::plan_of(&mut rt.heap, a[0])));
     // A datum as `write` writes it, as a string: for the evaluator written
     // in FX-26 (`eval-values.fx`'s `show-val`), so that it and the machines
     // write a value with one writer.
     "%fx26-written", 1, Some(1), simple!(|rt, a| {
-        let s = write_value(&rt.heap, a[0]);
+        let s = crate::print::write_value_fx26(&rt.heap, a[0]);
         Ok(rt.heap.make_string(&s))
     });
     // A flat array's element read and written, the element's layout a
@@ -4062,13 +4082,13 @@ prims! {
         if let Some(n) = rt.world.sockets.number(&rt.heap, a[0], false) {
             rt.world.sockets.close(n);
         }
-        Ok(rt.heap.intern_static("#u"))
+        Ok(Value::UNIT)
     });
     "%fx26-listener-close", 1, Some(1), simple!(|rt, a| {
         if let Some(n) = rt.world.sockets.number(&rt.heap, a[0], true) {
             rt.world.sockets.close(n);
         }
-        Ok(rt.heap.intern_static("#u"))
+        Ok(Value::UNIT)
     });
     "%fx26-sockets-reclaim!", 0, Some(0), simple!(|rt, _a| {
         let n = rt.world.sockets.reclaim(&mut rt.heap);
@@ -4186,6 +4206,41 @@ prims! {
         let tail = rt.heap.cons(a[0], tail);
         Ok(rt.heap.cons(Value::fixnum(15), tail))
     });
+    // A report of a clause's worlds, by the expander written in FX-26
+    // (`§macros:worlds`; `crate::syscall::worlds_said`, which the Rust
+    // expander's go to too). After the rest, so that no primitive's number moves.
+    "%fx26-macro-worlds", 1, Some(1), simple!(|rt, a| {
+        crate::syscall::worlds_said(&get_string(rt, a[0])?);
+        Ok(Value::UNIT)
+    });
+    // Syscalls (`docs/research/syscalls.md`, "The runtime's table"): a
+    // declaration's run, its label, name, host name and type in canonical
+    // form, noted in the runtime's table; and whether the name is there,
+    // at a type the runtime has (`syscall-available?`).
+    "%fx26-syscall-declare", 4, Some(4), simple!(|rt, a| {
+        let (label, name) = (get_string(rt, a[0])?, get_string(rt, a[1])?);
+        let (host, canonical) = (get_string(rt, a[2])?, get_string(rt, a[3])?);
+        crate::syscall::declare(rt, &label, &name, &host, &canonical)
+    });
+    "%fx26-syscall-declared?", 1, Some(1), simple!(|rt, a| {
+        let name = get_string(rt, a[0])?;
+        Ok(Value::boolean(crate::syscall::declared_available(rt, &name)))
+    });
+    // The front end's `§string->symbol` and `§symbol->string` (`TODO.md`
+    // §366): a symbol of the text given, the front end's own name if it
+    // starts with `§`, and a symbol's text as it is held, a program's name
+    // starting with `§` or `¤` behind `¤` (`fixpt_read::ordinary_text`).
+    "%text->symbol", 1, Some(1), simple!(|rt, a| {
+        if !rt.heap.is_a(a[0], ObjType::String) { return rt.type_error("a string", a[0]); }
+        Ok(rt.heap.intern_string(a[0]))
+    });
+    "%symbol->text", 1, Some(1), simple!(|rt, a| {
+        if !rt.heap.is_a(a[0], ObjType::Symbol) { return rt.type_error("a symbol", a[0]); }
+        Ok(rt.heap.symbol_to_string(a[0]))
+    });
+    // FX-26's `unit?`: unit's own shape (`TODO.md` §371), the heap's value,
+    // no symbol's.
+    "%fx26-unit?", 1, Some(1), simple!(|_rt, a| Ok(Value::boolean(a[0].is_unit())));
 }
 
 /// `v` printed as description `d` says, on the standard output: unit, or
@@ -4277,7 +4332,7 @@ fn socket_read_result(rt: &mut Runtime, r: crate::sockets::Read) -> Value {
             fx26_sum(rt, "data", bv)
         }
         crate::sockets::Read::End => {
-            let u = rt.heap.intern_static("#u");
+            let u = Value::UNIT;
             fx26_sum(rt, "eof", u)
         }
         crate::sockets::Read::Failed(e) => fx26_io_result(rt, Err(e)),

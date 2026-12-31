@@ -806,7 +806,6 @@ reordering, the rule enforced downstream. Found on the way: `sexp-edit
 move` put a top-level definition moved before a `define-rec`'s member
 inside the group; it goes before the group now.
 
-
 ## 52. Deep recursion in native code: a copying stack cache (2026-10-07)
 
 The native convention ran on one fixed stack of 2^26 words and trapped
@@ -2336,7 +2335,6 @@ same answers and times. Test: `programs/native/raw-args-across-forms.fx`
 fewer raw, the same call then through the cell; a caller compiled after,
 binding the new one), in `native_session_adapters_aborts_and_stack_maps`.
 
-
 ## 92. Concurrency: processes and `par` (kayak's request, 2026-10-13)
 
 The first of kayak's three stages (`TODO.md` §92). A region's handle was
@@ -2792,7 +2790,6 @@ of every form are kept together. A whole program
 io.rs`, `each_form_runs_once` (`programs/io/once.fx`: a definition and an
 expression that write, a process a definition spawned, then `main`), on
 five machines; the old evaluator wrote `define x` seven times.
-
 
 ## 97. Code bloblets a program makes and runs (kayak's request, 2026-10-14)
 
@@ -3310,7 +3307,6 @@ Fixpt does", records what differs from it and the open questions decided.
   checked (`compile-program`, `fixpt compile`'s comparison) refuses a
   declaration, having no canonical form to expand it with.
 
-
 ## 128. Every procedure's code runs (kayak's request, 2026-10-26)
 
 Native code calls any procedure as it calls native code, with no test of
@@ -3337,7 +3333,6 @@ Fixpt does", records what differs from it and the open questions decided.
   continuation refused by `foreign`); the stub's bytes against both
   assemblers; words and images in `code_area.rs`.
 
-
 ## 129. `attempt`: a failure caught at a cancellable body (Heist's request, 2026-10-26)
 
 Heist, the editor on FX-26 (`~/Dev/LangPlay/heist`), needs a command that
@@ -3361,7 +3356,6 @@ carried this in its subtree of Fixpt (`FIXPT-CHANGES.md` there, F1).
 - **Not yet**: a richer failure value than the message; heap exhaustion
   caught; an `attempt` cancelled from outside (`C-g`, §106).
 
-
 ## 130. The evaluator's failed task kept quiet (Heist's request, 2026-10-26: a bug)
 
 Heist's F2. On `fx-ast-eval` only, a monitored task that fails stays the
@@ -3371,7 +3365,6 @@ was just left: "no prompt for this tag". It is older than `attempt`:
 `race` branches and monitored processes fail the same way. Now
 `op::TASK_FAILED` (`sched.rs`) makes the failed task quiet when the tag is
 returned. The reproduction is `programs/attempt/evaluator-after-failure.fx`.
-
 
 ## 131. `type-at`: the checker's type at a place in a program text (Heist's request, 2026-10-26)
 
@@ -3393,7 +3386,6 @@ Heist's F3, for the editor's `C-c t`: `type-at : (subr (io fs-read)
   Heist's own program (220 KB): 69 ms near its start, 0.5 s near its end.
 - **Not yet**: text past an error; the instantiations and effects at a
   place (R10's flow analysis).
-
 
 ## 132. Programs run beside this one: `(io process)` (Heist's request, 2026-10-26)
 
@@ -4459,7 +4451,6 @@ everything as before and refuses a stamp that differs. s7st's warm start
 text (abbreviations are text's sharing); and entering a definition
 unchecked would have saved 10 ms more, so it is checked.
 
-
 ## 2026-11-01: heap types, step 6: the text paths removed
 
 What a `stage` or a session's step is checked against, and a `reify-…`'s
@@ -4550,7 +4541,7 @@ which allocates it in the arena; tests in `regions.rs`, `register_code.rs`
 and `programs/regions/data-*.fx`. Found on the way: the FX-26 checker's
 interning compared a sum's parts and not its region.
 
-## 2026-12-17: FX-26 in a web page (the user's; what is left is `TODO.md` §364)
+## 2026-12-17: FX-26 in a web page (the user's; what is left is `TODO.md` §373)
 
 The toolchain builds for `wasm32-wasip1`. A page embeds it as
 `<fx-repl>`, or drives it through `Fixpt` (`docs/web.md`). The work:
@@ -4570,7 +4561,7 @@ What it does: the README's examples give the same output as the command
 line, in Node and in headless Chromium. `fx-cells-rsinterp` is ready
 0.9 s after loading, from the image. A page of another origin embeds it.
 
-## 2026-12-18: cellular words compiled to WebAssembly, `fx-cells-wasmjit` (the user's; what is left is `TODO.md` §364)
+## 2026-12-18: cellular words compiled to WebAssembly, `fx-cells-wasmjit` (the user's; what is left is `TODO.md` §373)
 
 A Stage B for the web: `fixpt_native::wasm` compiles a word the cellular
 machine runs often into a WebAssembly function, which the page
@@ -4658,7 +4649,7 @@ have. Off by default, since nothing on the web runs it yet. On, 99% to
 100% of the cells the benchmarks run are in words with register code,
 against 9% to 73% off, for 0.1% to 0.9% more cells (`docs/web.md`,
 "Register code"). So a WebAssembly backend for register code is all
-that is missing (`TODO.md` §364). All 403 programs gave the same events
+that is missing (`TODO.md` §373). All 403 programs gave the same events
 with it off and on.
 
 Then, the same day, register code compiled to WebAssembly
@@ -4779,7 +4770,7 @@ indexes before it walks a body. The answers are the same: a list does
 not change. A `let*` of 500 bindings, natively: 3.0 billion cells to
 compile on the Rust machine, now 1.1; 1000 bindings, 4.4 s to run, now
 1.4. On `fx-cells-wasmjit` under Node, 2000 bindings took 96 s, now 39;
-500, 4.9 s, now 2.6-3.8. What is left is quadratic (`TODO.md` §364).
+500, 4.9 s, now 2.6-3.8. What is left is quadratic (`TODO.md` §373).
 The compile phase's profile (`probe_phases_as_register_code`) now runs
 on a program given with `FIXPT_PROBE_FILE` too.
 
@@ -4790,3 +4781,634 @@ a word's name says its file. But in a REPL session of 66 programs, the
 switches between words within a file would save under 3% of its 4.1 s.
 The engine's profile counts the switches now (`FIXPT_PROFILE_SWITCHES`;
 `docs/web.md`, "Calls between procedures").
+## 2026-12-21: one checker for macros, the corpora measured and the refused programs sorted (§364, item 4's steps 1 and 2)
+
+Over `programs/macros`, the Kayak snapshot (`b88c3c8e26`) and Heist
+(`737ddc08c0`): no disagreement left but the probe's own (a use's
+refusal blamed on the macro) and the two decided (`with2`, `less?`). Two
+elaborator bugs found in Heist's `kit/macros.fx` and fixed, both front
+ends: a use's binder in the template's own `letrec`'s `lambda`
+(`do-each`, `map-each`; the worlds the rest of the bindings say found
+first, `tail_worlds`), and a loop over a use's binders under the
+template's own `let` (`let-fields`; not elaborated, as a list passed
+whole there is not). Not elaborated, about a dozen pieces of work by
+reason; of the refused programs' 34 clauses, 10 refusals about binding
+shape the one checker must say, the rest the walk's or other steps'.
+`docs/research/macros-one-checker.md`, "Before the flip". Tests:
+`programs/macros/letrec-own-use-binder.fx`,
+`ellipsis-own-use-binders.fx`.
+
+## 2026-12-22: one checker for macros, the template's own binders under an ellipsis (§364, item 4's list, 1)
+
+The elaborator makes a template's own binder in each repetition of an
+ellipsis, both front ends (`Elab::own_loop`, `own-loop`): a loop rank 2
+in the world where its repetition is, each repetition's binder the world
+the next is at (polymorphic recursion), told what to make of the list
+and the world where it ends; the references to the binders made so far a
+list of code, each weakened past the binders after it, which the form's
+parts after the list place as `t ...`. `let`, `let*` and `lambda`
+parameters taken, one binder in each repetition; else "not yet". A
+binder referred to outside its repetitions (`ellipsis-outside`), or in
+its own repetition before it is bound (`ellipsis-earlier`), is refused,
+in Herman's words. `listed`, `listed*`, `last` and `summed` agree in
+each corpus, no disagreement new; `define-data` goes on to a use's
+description binder in a loop over the use's binders (step 3's), `pairs`
+to two lists repeated together. The FX-26 elaborator's helpers that do
+not elaborate moved to a module of their own, `macros-elaborate-lib.fx`,
+for room. `docs/research/macros-one-checker.md`, "Own binders under an
+ellipsis"; test `own_binders_under_an_ellipsis_elaborated_check_and_run`
+(`macros_both.rs`).
+
+## 2026-12-22: one checker for macros, parts under the template's own binder that are not code (§364, item 4's list, 2)
+
+Both front ends. A list by ellipsis passed whole under the template's own
+binder, or a family's part there (`my-or`, `or*`, `and-then`,
+`let-fields`'s labels, Heist's `string-case`), is weakened by its
+family's map, `m-famK-weaken`, written beside the clause: the value taken
+apart by the family's eliminator and made again, its code weakened
+(`m-weaken`), its binders placed past the own binder
+(`m-weaken-binder`), its descriptions moved, its family parts by their
+maps; checked as the clause is, so nothing new is trusted. A loop over a
+list of one world placed there weakens the list's parts. A use's binder
+whose start no signature says starts before the own binders and is
+placed past them (`define-counter`, `define-via`, Kayak's
+`define-clamped`, `define-twice`). A use's binders by ellipsis placed
+under the own binder (Heist's `let-fields`, in 13 files): a loop that
+takes the first element apart, its binder placed past the own binder,
+the rest an ordinary loop, and tells the form around it where the list
+ends, which with no element is where it starts: code of where the group
+ends cast there by the eliminator's word (`m-code-cast`, new in the
+library's prelude, as each family's cast is). Agree now: 7 more in
+`programs/macros`, 9 in the Kayak snapshot (`b88c3c8e26`), 23 in Heist
+(`737ddc08c0`); no disagreement new, none lost. `macros-elaborate.fx`'s
+and `macros-inner.fx`'s parts that do not elaborate moved to
+`macros-elaborate-lib.fx`, for room. `docs/research/macros-one-checker.md`,
+"Parts under an own binder"; test
+`parts_under_an_own_binder_elaborated_check_and_run` (`macros_both.rs`),
+`programs/macros/ellipsis-own-use-binders-placed.fx`.
+
+## 2026-12-22: one checker for macros, description and place binders a template makes itself (§364, item 4's list, 3)
+
+Both front ends. A template's own description binder (`plambda`'s,
+`letregion`'s, `define-type`'s and its family's parameters,
+`define-effect`'s, `define-generative`'s type) and place binder
+(`letrena`'s, which `rlambda` names) are made fresh by `m-fresh`, as a
+value's are, and of the same token, `m-own`: code of the world before one
+is weakened under it as under any own binder. Bound by `m-own-dbinder` or
+`m-own-pbinder`, new in the library's prelude beside `m-own-binder`;
+named in a description by `m-own-dref`, new too, of the world where it is
+named, by the evidence (`m-in`) that it is in scope there, and not moved,
+so that one named outside its scope is refused by FX-26's checker; a
+place named in an expression as a value's binder is. The elaborator reads
+a template's names by their namespaces (`Elab::scope`'s `desc`,
+`scope-of`'s `d`): a description names a description's or a place's
+binder, an expression a value's or a place's, a binder of the other only
+a step. Agree now: 9 more in `programs/macros`, 10 in the Kayak snapshot
+(`b88c3c8e26`), 10 in Heist (`737ddc08c0`), the step's every case (both
+corpora's are copies of Fixpt's tests); no disagreement new, none lost.
+`docs/research/macros-one-checker.md`, "Own description and place
+binders"; test `own_description_binders_elaborated_check_and_run`
+(`macros_both.rs`).
+
+## 2026-12-22: one checker for macros, kernel parts the library lacked (§364, item 4's list, 4)
+
+Both front ends. A part of a literal kind (`symbol`, `integer`,
+`string`, `char`, `boolean`, `real`, `keyword`, `utf8`, `bytevector`) is
+a datum to the library, as a label is (`worlds::datum_type`,
+`datum-type?`), not the value type of its kind's name, which a bignum
+literal is not; its kind stays the walk's to check. A family of data
+alone (literals, `()`, trailmarks, pairs and choices of them) placed where
+a datum is wanted is made its datum by a map written beside the clause
+when used (`m-famK-datum`, `Elab::quoted`, `el-quoted`), which unseals it
+as a family's cast does; an expression or binder part there stays
+refused. A description the template writes that binds or names values
+around a part (`poly`, `moduleof`, a procedure type's `(x : T)`) is
+elaborated as one without binders is when every part it mentions is a
+description part (`only_desc_parts`, `only-desc-parts?`): what it binds
+is the template's own, fresh. An alias of a kernel's form is the form's
+constructors (`Lib::with_aliases`, `use-aliases`). CLAUDE_CHOICES.md
+292. Agree now: 12 more in `programs/macros`, 16 in the Kayak snapshot
+(`b88c3c8e26`), 18 in Heist (`737ddc08c0`): `leaf-kinds`' five,
+`narrow-covered`, `alias-kernel-form`'s `pick`, `counter-sig`,
+`import-with-syntax`'s `swapped`, `kept` and `ident`, Heist's `vq`, and
+four programs both refuse (`leaf-as-expr`, `leaf-trailmark`,
+`leaf-wrong-kind`, `narrow-uncovered`); no disagreement new, none lost.
+`docs/research/macros-one-checker.md`, "Kernel parts the library
+lacked"; test `kernel_parts_elaborated_check_and_run` (`macros_both.rs`).
+
+## 2026-12-23: a definition's value binds its type's names itself, for macros (§364, item 4)
+
+The user's word: for macros and syntax, assume the `plambda`. The
+kernel's signatures for `define`, `define*` and `define-rec`
+(`macros-kernel.fx`, shared by both front ends) no longer put the binders
+of the type's top `poly`s in scope in the value; a value naming them binds
+them by its own `plambda`. 12f833cd (a description macro saying what its
+`poly`s bind, a template's use of one held at each use) reverted, its
+`program-walk` fix kept. One verdict changed over the 1206 files
+measured (`programs/macros`, the Kayak snapshot `b88c3c8e26`, Heist
+`737ddc08c0`): `desc-define-poly`, now written with a `plambda`;
+`desc-define-poly-unbound` new. `docs/research/macros-one-checker.md`,
+"A definition's value binds its type's names itself".
+
+## 2026-12-23: one checker for macros, descriptions' forms (§364, item 4's list, 4)
+
+Both front ends. A use's binder bound in a description the template
+writes, or a part it names a value of: the forms of descriptions that bind
+or name values (`subr`, `->`, `->*`, `moduleof`, `poly`, `dlambda`, `mu`,
+`dletrec`, `select`, `globals`) have signatures in the kernel's notation,
+a table of their own, `description-forms`, read by the elaborator's
+library alone, whose constructors place such a description's parts by
+their scopes. Its unions are ordered choices; a specification's
+proposition is read as an expression (CLAUDE_CHOICES.md 293). Agree now:
+`box-sig` and `define-sum` in `programs/macros`, the Kayak snapshot
+(`b88c3c8e26`) and Heist (`737ddc08c0`), and Heist's `define-poly`, which
+both refuse. `docs/research/macros-one-checker.md`, "Descriptions'
+forms"; tests `desc-forms-given`, `desc-forms-out-of-scope`,
+`description_forms_elaborated_check_and_run`.
+
+## 2026-12-23: one checker for macros, every form of descriptions by its constructor (§364, item 4's list, 4)
+
+Both front ends. Every description a template writes with parts whose head
+the kernel's `description-forms` has is elaborated by that form's
+constructor, whatever its parts, not only where it binds a use's binder:
+no test decides which path a description takes. The table gains
+`restrict` (a description, then names written as they are) and a
+`select`'s module a path, `(with module name)`, of any depth. Four things
+it needed (CLAUDE_CHOICES.md 294): a pattern variable of a sort where a
+family is wanted is the member it is (a procedure type's parameter `t`,
+a description); the library's constructors take a part where a name or a
+list may be as either (`Macros::library`, `pvar-library`), as a clause's
+pattern does not; an identifier is a name, as a binder is, where the
+library fits a part; and a name the template does not bind, where an
+identifier is wanted, is one of any world (`m-free-ident`), as `m-free`
+is code. Measured over `programs/macros`, the Kayak snapshot
+(`b88c3c8e26`) and Heist (`737ddc08c0`): no verdict changed (278, 300 and
+542 agree). Tests `desc-forms-path-restrict`, and `path`, `named` and
+`cut` in `description_forms_elaborated_check_and_run`.
+
+## 2026-12-23: one checker for macros, Herman's walk reads the descriptions' table (§364, item 4's list, 4)
+
+Both front ends. Herman's walk aligns a form of descriptions with its
+signature in the kernel's `description-forms`, as it aligns a macro's use
+with its signature, in templates and programs alike; its rules by hand are
+gone, so what it scopes and what the elaborator's library elaborates are
+one table's (CLAUDE_CHOICES.md 295). The table became the forms' whole
+grammar (a convention, `#:show`, `productof`, `sumof`, `io`, `(bool …)`, a
+`poly` of several descriptions), with a sort of its own for a
+specification's proposition, `spec`. Measured: `fixpt check` over the 1206
+files of `programs/macros`, the Kayak snapshot (`b88c3c8e26`) and Heist
+(`737ddc08c0`), against the walk by hand: no verdict changed on a macro
+(the only differences are Heist's copies of fixpt's own `.fx` sources,
+which load the embedded modules and named `bind-earlier`, now gone); the
+probe of the one checker against Herman: 278, 300 and 542 agree, as
+before. A case the rules by hand missed falls out: an `abs` with its
+`#:show` text binds its name over the items after it
+(`desc-forms-one-table`, which the walk by hand refused).
+
+## 2026-12-23: one checker for macros, a macro a template defines, its signature inferred (§364, item 4's list, 6)
+
+Both front ends. A macro a template defines with no signature written has
+one inferred from its clauses, as a top-level macro's is, where the macro
+that defines it is defined: each name of the patterns around it an opaque
+part, as a free name is to the inference, so the signature is one for
+every use; where a part a use gives is written in its pattern or heads a
+list in its template, which could change its shape, not yet
+(`Macros::inner_inferred`, `inner-inferred`). The one checker's alone:
+Herman's walk still holds the defined macro to its signature where a use
+defines it. A use's part in the defined macro's transformer is placed
+where it may be placed more than once, refused unless its signature says
+`many`, as Herman refuses it (CLAUDE_CHOICES.md 296). Measured by the
+probe over `programs/macros`, the Kayak snapshot (`b88c3c8e26`) and Heist
+(`737ddc08c0`): agree 284, 310 and 552 (from 278, 300 and 542), no
+disagreement new. Test `an_inner_macros_inferred_signature_elaborated_checks`.
+
+## 2026-12-23: one checker for macros, a procedural macro's use in a template (§364, item 4's list, 5)
+
+Both front ends. A procedural macro of a contract, used in a template, is
+elaborated by its signature, as any macro's use; one of none is refused,
+as Herman refuses it, in his words (CLAUDE_CHOICES.md 297). A library
+entry's name keeps its own `/`s, a file's macro's
+(`%syntax:../kit/records.fx:product-with`), only a member's `/i` cut.
+Measured by the probe: Kayak's snapshot (`b88c3c8e26`) 310 → 314 agree,
+Heist (`737ddc08c0`) 552 → 565 (its editor's `…-but` macros among them),
+no disagreement new;
+`programs/macros` as before (its procedural programs are in
+`programs/procedural`, which Kayak and Heist copy).
+
+## 2026-12-23: a user's name the user's alone in the witness (§366, 1)
+
+A pattern variable or a template's own binder named as a library global
+(`m-ref`) or a name the witness makes (`q0`, `%g`, a group's `%g0`) was
+captured in the witness, so the one checker refused what Herman accepted.
+Each user-derived name is now written `%:` before it, escaped as the
+writer escapes a symbol, in both front ends; a group's parameter `%gN`
+avoids parts' names. CLAUDE_CHOICES.md 299; `names-user-apart.fx`,
+`names_with_slashes_are_names`.
+
+## 2026-12-23: a bloblet frozen whole (§367, phase 1; kayak's request)
+
+`bloblet-freeze` freezes a bloblet's bytes with its fields
+(`(%bloblet-freeze! b #t #t)`) in all three compilers; `bloblet-byte` of a
+frozen bloblet pure, `bloblet-set-byte!` of one refused, in both checkers;
+the FX-26 evaluator freezes too, refusing writes through names from before
+the freeze in the machines' words (it froze nothing before). `docs/fx26.md`,
+"Bloblets". CLAUDE_CHOICES.md 300; bloblet/frozen-bytes*,
+bloblet-errors/frozen-*-old-name, the evaluator test over bloblet-errors.
+
+## 2026-12-24: whether a syscall is there, asked of the runtime (§366, 2)
+
+`(define %syscall-available:frobnicate bool #t)`, or a `let` of that name,
+made `(syscall-available? frobnicate)` answer `#t`; a name defined again
+after its declaration was asked of the old one. The declaration no longer
+defines a global: its run notes the name in the runtime's own table
+(`%syscall-declare`), and `(syscall-available? NAME)` asks it
+(`((with #%fx %syscall-declared?) "NAME")`), in both front ends, every
+machine and the evaluator; the table kept by a dump. `docs/fx26.md`,
+"The runtime's table"; `docs/research/syscalls.md`. CLAUDE_CHOICES.md 301;
+syscalls/forged, declared-again, dump/syscalls.
+
+## 2026-12-24: `#%toplevel` in a type definition's body (§368, the first ask; kayak's request)
+
+The FX-26 checker refused `(define-type u (listof #%toplevel:t acyclic))`
+("`t` is not a type") where the Rust checker read the top level's `t`:
+the top level's description scope was noted as a value's form began
+(`k-top-lines`) and never as a type's, so a type definition read
+`#%toplevel` against a scope no form had set, or one another form left.
+`k-declare` notes it too. Both checkers now read it where the type is
+defined, as a plain name, the definition's parameters hidden (the user's
+"Yes put in the fix now", 2026-12-24). Tests:
+`modules/toplevel-qualified-type-body{,-early}.fx`.
+
+## 2026-12-24: a frozen bloblet at `(const R)`, `const` of any region (§367, phase 2; kayak's request, the user's design)
+
+kayak asked (`docs/requests/fixpt-bloblet-freeze-const.md` in kayak,
+`8f7089ee25`) that a frozen bloblet's region be `(const p)`, `p` its
+region's place. The user evolved it (2026-12-24): "const is something you
+intersect with a region, rather than its own region", frozen, as the
+bloblet's runtime tag makes it. So `(const R)` is the part of any region
+`R` that is frozen, its lifetime `R`'s (before, `R` had to be a place),
+and `bloblet-freeze : (bloblet (fields T …) R) → (bloblet (fields T …)
+(const R))`; `(bloblet (frozen T …) R)` is gone, the type's flag with it.
+Reading a frozen bloblet is `(read (const R))`, pure where `R` never ends.
+
+It closes a hole found while weighing the design: a frozen bloblet's reads
+were pure at any region, so a closure reading one left `letrena r` typed
+`(subr pure () int)` (accepted by both checkers; every machine gave the
+value, bloblets perhaps being made in the heap). Now refused. The cell
+verifier had the same gap for every frozen read, and keeps them now. The
+soundness note's C2 restated: frozen data never seen to change, by
+`letfreeze` statically and the header's bits dynamically.
+
+kayak's questions: a region of no known place, and escape at `(const p)`,
+gone, the value naming `R`; the refused write stays a checked error;
+`acyclic` not asked for. CLAUDE_CHOICES.md 302. Tests:
+`bloblet/frozen-region{,-escape}.fx`, `regions/const-of-region-escape.fx`;
+`(frozen …)` moved to `(fields …) const` in the others.
+
+## 2026-12-24: a load's hidden global defined only as a load (§366, 3)
+
+`(define %shared:lib.fx (module (define m string "forged")))`, then
+`(with (load-module "lib.fx") m)`: the Rust checker took the user's module
+for every later load of `lib.fx` (`string`, and `rs-scheme-vm` gave
+"forged"), the FX-26 one the file (`int`, 1 on its machines), and hid the
+definition's line, as it hides any `%shared:` name's: one program meaning
+two things. Both parsers now refuse a definition of `%shared:key` but as a
+load writes it, `(%loaded "key" "path")`, the same key (the value then that
+file's module, which a program may write too), and any `define-rec`
+binding of one: so every global of that name is a load's, and what told
+them apart by the prefix (what a loaded file sees, a load's abstract types'
+names, the lines `fixpt check` hides, in both checkers) is right by
+construction. The Rust comparison hides a written load's line too, as the
+FX-26 checker did. `parser-shared.fx`, `hidden_global_defined`
+(CLAUDE_CHOICES.md 303). Tests: `modules/shared-forged{,-rec}.fx`.
+
+## 2026-12-25: names made of parts give their parts back (§366, the rest by structure)
+
+Probed by running at 55f93df7, then fixed in both front ends:
+
+- A module's member `a.b` and member `b` of member `a` were one path,
+  `outer.a.b`, so two generative types were one: accepted by both
+  checkers, and the default machine segfaulted. A member's name with `.`,
+  `|` or `\` is now barred in a path (`m.|a.b|..t`), both checkers
+  (`path_step`, `k-path-joined`). `modules/path-dotted-member.fx`.
+- Instances `a` and `a:b` of one file gave `a`'s macro `b:c` and `a:b`'s
+  `c` one internal name; `a`'s `d` ticked `a:b`'s counter. The instance
+  and the macro's name are barred where they have `:` (`name_part`,
+  `name-part`, `syntax-member`). `modules/colon-instances.fx`.
+- A string `"x %fasl-dep:0 y"` of an inlined member read `x
+  %shared:lib.fx y` from the `.fasl`: routes are resolved in its type
+  alone. `a_fasls_inlined_string_naming_a_route_is_as_written`.
+- `a/abstracts.fx` and `b/abstracts.fx` made `abstracts.fx..t` the first
+  load's to the Rust checker and the last's to the FX-26 one; refused now
+  by both. And the FX-26 checker took a short basename in a directory
+  past its end (`k-file-shown`), its front end failing on any `..` type
+  name. `run_loads.rs`'s two tests.
+- On `rs-scheme-vm`, a session's 998 steps then a refused load hung: its
+  texts were numbered from 1, its loads from 1001. File numbers are in
+  ranges by kind, each refused when full (`heap_syn::numbered`).
+  `stage/session-many-steps.fx`.
+- A macro named `|my: id|` gave a false shadow line: the report writes and
+  reads the name as a symbol is written. `macros/name-with-colon-space.fx`.
+- `fixpt dump` took a last value `'!!done` for a failure.
+  `dump/bang-value.fx`.
+
+CLAUDE_CHOICES.md 304.
+
+## 2026-12-25: `§`, the front end's own character (§366, first stage)
+
+No program's name holds `§`: both readers refuse it in a program's text,
+`string->symbol` (now `%fx26-string->symbol`) and `gensym` as they run,
+and a literal's `(string->symbol "…")` of one is not compiled as a quote.
+The front end reads it in its own texts (`heap_syn::own_texts`, the flag
+`own-reading!` for the reader written in FX-26), and makes one by
+`§string->symbol`, a name no program writes. A front-end file a program
+loads reads as the program's. Fixed on the way: `call_procedural`'s
+fallback read the use's datum unrooted. CLAUDE_CHOICES.md 305; test
+`a_name_of_the_front_ends_is_read_in_its_texts_alone`.
+
+## 2026-12-25: the front end's module bindings named with `§` (§366)
+
+A module bound to a `%` name was never renamed `m..t` (`name_module`'s
+exemption for the front end's own bindings), so its abstract type left
+its scope: with `letrena`, lists of an ended region were read after reuse
+(all three `(5000 5001)`), accepted by both checkers. The front end's
+bindings are named with `§` now (`§include`, `§hinclude-k`, `§frame:…`,
+`§extend-k`, `§included`), the exemption theirs alone, in both front
+ends. CLAUDE_CHOICES.md 306; `regions/percent-module-escape.fx`.
+
+## 2026-12-25: `%keys-t` said only of a module type's own `t` (§366)
+
+A sealed `(moduleof (desc %keys-t int))`, or a module hiding its
+identity-via-rep `t`, kept how `t` compares with no `t` of its own, and an
+`include` of it beside another `t` (over `string`) made that one compare
+as an `int` (a table's lookups `(0 0)` for `(10 0)`, and a rep
+`#:identity-via-rep` refuses taken), both checkers accepting. A written
+`moduleof` refuses a `%keys-N` with no `(abs N …)` before it, and hiding
+`N` hides `%keys-N`, in both. CLAUDE_CHOICES.md 307;
+`datum/identity-via-rep-{orphan,hidden}.fx`.
+
+## 2026-12-25: hygiene's renamed binders spelled with `§` (§366)
+
+A binder hygiene renamed in a module's macro use was `%x~K.N`, which a
+program could spell: an er-macro's raw `'%x~K.N` was captured by it (6
+for 1001). Renamed binders are `§x~K.N` in both expanders; and the last
+four of the front end's `string->symbol`s written over a line break, which
+the script of CLAUDE_CHOICES.md 306 missed, are `§string->symbol` too.
+`macros/captor-spelling.fx`.
+
+## 2026-12-25: what `hide` hides marked with `§` (§366)
+
+A program's `(define-type %hiddenv:f unit)` hid `f`, as `hide` does, its
+name read as the mark `hide` makes. The marks are `§hidden:` and
+`§hiddenv:` now, in both checkers, so a program's `%hidden:t` is a name of
+its own. `modules/dependent-moduleof-restrict-hidden.fx` names its marker
+as a program may now, an unbound name.
+
+## 2026-12-26: a program's names held apart from the front end's (§366)
+
+The reserved character by how a name is held, not by refusals (the user's,
+2026-12-26). A symbol whose text starts with `§` is the front end's. A
+program's name that starts with `§` (or `¤`) is held behind `¤`
+(`fixpt_read::ordinary_text`), so `string->symbol` and `gensym` refuse
+nothing and no program makes the front end's name: `(string->symbol "§x")`
+is `'|§x|`, which `symbol->string` gives back as `"§x"`. The readers refuse
+only a bare `§` first in a program's text; `|§x|` is a program's name in
+either. The front end reads and makes names by their held text
+(`§string->symbol`, `§symbol->string`, `%text->symbol`, `%symbol->text`).
+The writers write `|§x|` for a program's, `§x` for the front end's. The
+attacks of the stages before, spelled `|§m|`, `|§hidden:base|`,
+`|§x~K.N|`, `|§hiddenv:f|` and an er-macro's `(string->symbol "§include")`,
+each stay a program's own name, both checkers agreeing. The eager reader's
+character helpers moved to `eager-reader-chars.fx`. CLAUDE_CHOICES.md 308;
+test `a_programs_name_with_the_front_ends_character_is_held_apart`.
+
+## 2026-12-26: the binding names read as a path's or a load's, `§` (§366)
+
+`%with:`, `%opened:`, `%shared:` and `%path:`, names a binding of a module
+may have that both checkers read as a path's or a load's, are `§with:`,
+`§opened:`, `§shared:` and `§path:` (the user's "Move them", 2026-12-26),
+and the Rust parser's description scope mark `§with`; no program can write
+them. The rule refusing a program's definition of a `%shared:` name not a
+load's (CLAUDE_CHOICES.md 303) is gone with its reason, `parser-shared.fx`
+too: a program's `%shared:key` or `|§shared:key|` is its own global, and a
+later load of the file is the file's module
+(`modules/shared-forged.fx`, `modules/shared-forged-rec.fx`,
+`a_programs_name_spelled_as_a_hidden_global_is_its_own`). The FX-26
+checker shows names by held text, as the Rust one does (an effect's
+`(globals ¤§shared:f)` was shown decoded). CLAUDE_CHOICES.md 309.
+
+## 2026-12-26: macro names and `.fasl` routes, `§` (§366)
+
+`%syntax:` and `%fasl-dep:` are `§syntax:` and `§fasl-dep:` (the user's
+"Keep going", 2026-12-26). A file's macro is `§syntax:f{key}:name`, a
+module's `§syntax:m…`, so the two spaces never meet; a key with `@` is
+barred, so the file `at-macros.fx@x` and the instance `x` of `at-macros.fx`
+are apart (`g`'s `e` wrote `x`'s `c` before, `modules/at-key-instances.fx`).
+The FX-26 expander reads a key back out of a name by parsing it
+(`member-key`). A `.fasl`'s route is found only as a symbol of its own, so a
+program's type `%fasl-dep:0` or `|§fasl-dep:0|` is its own
+(`a_fasls_routes_are_apart_from_a_programs_type_names`). CLAUDE_CHOICES.md
+310.
+
+## 2026-12-26: a procedural macro's alias made only by `rename` (§366)
+
+A procedural macro's alias is `§~K.N:x` (the user's "(a)", 2026-12-26):
+the prelude's `rename`, read as the front end's own text, makes `§~:x`,
+and only the expander tags it, so a transformer's `'%~3.2:x` or
+`(string->symbol "§~3.2:x")` is its own name. Before, a written
+`%~K.N:x` was taken for that expansion's alias and captured
+(`procedural/alias-forged.fx`, `(1 2000)` for `(1000 2000)`). `%sc`,
+`%env:use` and `%env:macro` moved to `§` too. CLAUDE_CHOICES.md 311.
+
+## 2026-12-26: a session's syntax step defines nothing else (§366)
+
+A staged session's step that defines syntax is no longer padded with
+`(define %syntax-N #u)` (the user's "do all that", 2026-12-26): a commit
+takes a step that leaves no form, keeping its state and running nothing
+(the Rust checker's needed it; the FX-26 one's took one already). A program's own `%syntax-0` was taken over before
+(`a_sessions_syntax_step_defines_no_global`). An import's hidden module is
+`§import-N`, its step's text read as the front end's own. CLAUDE_CHOICES.md
+312.
+
+## 2026-12-26: a template's binders' fresh names, `§` (§366)
+
+A `syntax-rules` template's own binder is renamed `§x:K.N`, not `%x:K.N`
+(the user's "Go", 2026-12-26), in both expanders: a program's
+`%seen:41807190.1` was taken over by a macro's `define` before, and a raw
+`'%tmp:1669246730.1` captured by a macro's `let` (`macros/fresh-forged.fx`,
+`procedural/fresh-forged-local.fx`). CLAUDE_CHOICES.md 316.
+
+## 2026-12-26: a wrapping's names and the template checker's, `§` (§366)
+
+The names a stage's and a session's wrapping give the code's types are
+`§stage-type` and its kin (the user's "Lets finish §366", 2026-12-26):
+staged code's `%stage-type` was the stage's type, and a session step's
+`%stage-result-type` the session's, on every staging machine. A wrapping
+is read as the front end's own text, the code in it written out from its
+datum; what it loads, as a program's (`Checker::read_own_in`, `read-as`,
+`step-loaded`, `loads_given`'s `own`); `own_step` gone. `stage-module`
+kept, the code's to name. The template checker's names, `§template:`,
+`§h:`, `§a:`, `§KIND-of-n`, a contract's renamed binders, `§contract:K:x`,
+and the FX-26 checker's "none", `§none`, moved too: a program's
+`%template:x` had no line, a body's `%contract:0:x` was refused as
+spelling-dependent, and `#:seal %none` refused by the FX-26 checker alone.
+Found on the way, each a program's held name `¤¤k` read wrong: a type
+text a session's trial wrote, read back as `¤¤¤k` (now the front end's
+own text); the FX-26 expander's names a module gives, held again
+(`macros-shapes.fx`'s `given-names`); the evaluator's code written with
+shown names (`ev-code-pieces`, now `%written`). A type named `%pt` is
+shown by its name. `a_wrappings_names_are_the_front_ends_own`,
+`a_programs_names_spelled_as_the_front_ends_were_are_its_own`,
+`procedural/contract-forged.fx`. CLAUDE_CHOICES.md 317, 318.
+
+## 2026-12-27: the front end's standard bindings, `§` (§366, group D)
+
+The standard bindings only the front end names are its own, `§` (the
+user's "Yes", 2026-12-26): a program's `(the int %fasl-value)` checked
+before, as a value of any type (each machine refused it at run), and is
+unbound now, as `%written` is
+(`the_front_ends_standard_bindings_are_its_own`). The prelude's five stay
+`%`, a built-in module's alone. A `.fasl`'s texts are read as the front
+end's own everywhere they are read, what they load as a program's.
+`stage/commit.fx` and `stage/session-knot.fx` use `session-commit!`.
+CLAUDE_CHOICES.md 319.
+
+## 2026-12-27: every name of the front end's own, `§`; §366 closed
+
+The last of §366 (the user's "Let's finish §366, I want to stop having to
+come back to it", 2026-12-27): every name the front end makes for itself,
+in FX-26's namespace or beside a program's names, starts with `§`, so no
+filter tells the front end's names by `%` (each `%` half lifted). Group C
+(`§session-check`, `§reify-*`); the kernel's and parser's forms (`§app`,
+`§datum`, `§identity-via-rep`, …); the expander's, phase 1's (every
+phase-1 step read as the front end's own text, written out from syntax),
+the macro elaborator's and the witness's (`§:x`, was `%:x`), the
+compiler's `§if`. The FX-26 front end, compilers and evaluator's own work
+by a name's text as held, as the Rust side does; messages name a form from
+a table, not by stripping a prefix. A program's `%` names left on purpose:
+group A, group B, `%syscall-available?`, `%syscall-declared?`,
+`%mapping-store-publish!`, `%loaded`, `%keys-t`. Tests:
+`run/spelled-as-standard.fx`, the `§` spellings in `macros_both`.
+CLAUDE_CHOICES.md 320. The section as it stood:
+
+
+The scan after the macro library's `name/i` fault looked for the same
+mistake elsewhere: something internal told apart from user code by a name
+prefix or by text packed into a name, where user code can write that name
+or that text. No namespace is reserved: user code may write names that
+start with `%`, and generated code shares a scope with user names. The
+general fix is that internal names live where source cannot reach (names
+the reader cannot produce, or a flag or field on the item, not a prefix),
+and outcomes travel as values, not as message prefixes.
+
+Confirmed by running: the first three done (the witness's names,
+`%syscall-available:`, a load's hidden global), and of those run
+2026-12-25 at 55f93df7, the seven fixed by structure (module paths, file
+macro instances, `.fasl` routes, basename keys, file numbers, shadow
+lines, `fixpt dump`'s `!!`; `DONE.md`). Left, for the reserved character
+agreed that day, `§` (done, `DONE.md`: a name whose text starts with it is
+the front end's, and a program's name starting with it is held behind `¤`,
+so no program makes one; the front end's internal names moved to it,
+the template checker's and a wrapping's last, 2026-12-26). Left, read
+beside them (2026-12-26):
+
+- The standard environment's 76 `%` bindings, sorted (2026-12-26; the
+  user's "Yes", the user having guessed them all the front end's, or
+  macros' helpers from before macros were kept hygienically in modules):
+  - A, closed to programs already, a built-in module's alone
+    (`check.rs`'s `built_in_only`, `k-built-in-only?`): `%sched`,
+    `%processes:*` (24), `%prelude:*` (2, CLAUDE_CHOICES.md 309),
+    `%syscall-require`, `%syscall-declare`, `%syscall0`…`6`. Left.
+  - B, a program's, each call checked by a rule (`second_class`, named
+    only as an operator): `%stage`, `%eqv?`, `%data->bytes`,
+    `%bytes->data`, `%mapping->file`, `%mmap-mapping-file`,
+    `%mmap-mapping-store`, `%mapping-store-add!`, `%mapping-store-merge!`,
+    `%mapping-store-commit!` (`datum/data-forged.fx`,
+    `datum/eqv-forged.fx`). Left.
+  - C, each call checked by a rule (`infer.rs`) but not second class, so
+    they may be named apart from a call: `%session-check`,
+    `%reify-effect`, `%reify-region`, `%reify-type`. Both checkers take
+    `(let ((f (proj (proj %reify-type t) int))) …)` in a `plambda`, as
+    they take the call; whether the evidence a call notes is missed so
+    is not run. To be second class, or `§`.
+  - D, the front end's alone, open to programs: done (`DONE.md`,
+    2026-12-27), `§`, and the prelude's five a built-in module's alone.
+  - And `%syscall-available?`, `%syscall-declared?` (left out of A, as
+    they only ask; `syscall-available?` expands to them) and
+    `%mapping-store-publish!` (the evaluator's, and
+    `mapping-store-commit.fx` calls it): not decided.
+- The `%` half of the filters `starts_with(['%', INTERNAL])`, each made
+  while the front end's names began with `%`: `check.rs` (a module's
+  values), `macros.rs` (four), `modules.rs` (two), `query.rs`,
+  `session.rs` (the REPL's lines), `top.rs:322`. Each to be lifted where
+  no `%` name of the front end's still reaches it, as the type names'
+  was (CLAUDE_CHOICES.md 318).
+- `%p0`, `%p1`, …: a constructor's parameters in a shape the checker
+  makes from a type (`top.rs`, `check.rs`): not read.
+- Names keyed by their shown text (`macros-inner.fx`'s and
+  `macros-elaborate-lib.fx`'s `param-of`, `readings.fx`'s folds): the
+  front end's `§x` and a program's `|§x|` show alike. Not run.
+- A type naming a program's held name shows its held text, `(val ¤¤k
+  int)`, not `|¤k|`, in both checkers.
+
+Not reproduced or out of reach (2026-12-25): `"!! check:"` against a
+user's `(error "check: …")`; the `"!! "` strip (the writer bars or quotes
+every such value); `"bound at two places"`; `shapes.rs:643`'s `%` members;
+the `input:` keys; `m-own18446744073709551615` (user names enter the
+library quoted); `usize::MAX` sentinels and `k*1e9+offset` places (2^64
+entries, 10^9 characters). Not read as faults, by reading only:
+`"refused: "`, `"not elaborated:"`, `"not translated"` (each a literal
+prefix before generated text).
+
+Tested, not reproduced: the prelude's trusted types for a forged module
+name (`check-processes.fx`); `x:2` against a second `(define x …)`
+(`lower.rs:713`, outside the REPL); an `%include` not first in a module
+(`modules.rs:148`), its runtime layout.
+
+## 2026-12-27: unit a value of its own at run time (§371, its first half)
+
+Unit is the heap's own value everywhere at run time, written or made by a
+primitive (the user's "Yes", 2026-12-27): `(symbol? #u)` was `#t` on every
+machine, the literal compiled to the symbol `#u`. And a shape of its own,
+`unit?`, `typecase`'s `unit`, in both checkers (unit had the symbol's,
+which `symbol?`'s narrowing relied on). `run/unit-not-symbol.fx`;
+`unions.fx` tells unit by `unit?`. CLAUDE_CHOICES.md 321.
+
+## 2026-12-27: booleans and unit told by datum (§371, the rest)
+
+`#t`, `#f` and `#u` are told by datum, not by name (Kayak's request, the
+user's "Yes", 2026-12-27): `#u` reads as unit's own datum, and `|#t|`,
+`|#f|` and `|#u|` are names like any, a variable in code and a symbol
+quoted, alone or in a list, written between bars, on every machine
+(`run/literals-by-datum.fx`; before, a quoted list's `|#t|` was the boolean
+and `(define |#t| int 5) (+ |#t| 1)` refused). `datum` includes `unit`.
+CLAUDE_CHOICES.md 322.
+
+## 2026-12-27: a session's imported macro naming its file's value (§370)
+
+A macro a session's step imports from a module file, naming the file's
+value (`(define k 5) (define-syntax getk (syntax-rules ((_) k)))`), was
+refused where it was used on `fx-cells-rsinterp` and `fx-ast-eval`, "the
+names this module gives are not known before it is checked": the FX-26
+front end told the expander the shapes of the globals a step's text names,
+and the expansion opens the file's hidden global, `§shared:key`, which no
+text names. Now the shapes of the front end's own globals too, as the Rust
+expander asks the checker for any name's. And seven `%` filters §366 left
+in the FX-26 front end (a name's first character tested against `%§`)
+test `§` alone. `stage/session-macros.fx`. CLAUDE_CHOICES.md 323.
+
+Found by it, the heap's count of words allocated lost, at each minor
+collection, what went straight to the old space since the last collection
+(a large object's): the kept run of `mapping_lookup`'s allocation test,
+given a minor collection by the front end's few more words, said 0.9 M
+words where 1.1 were. Counted now (`collect_minor`);
+`a_minor_collection_keeps_the_old_spaces_allocation_counted`.
+
+## 2026-12-27: a session's syntax step refused when checked, on every machine (§372)
+
+A session's step defining syntax that its macro's checks refuse was
+refused when committed on `rs-scheme-vm` ("not defined: …") and when
+checked on the machines of the FX-26 front end ("refused: …"). The Rust
+front end's session tries the form when it is checked now, as the FX-26
+one does, its checker and macros left as they were (`syntax_pending`).
+`stage/session-macros.fx`. CLAUDE_CHOICES.md 324.

@@ -34,7 +34,7 @@
 (define k-base (ref (listof (pairof symbol int @t) acyclic) @t) (new nil))
 (define k-basic (->* (string) unit)
   (lambda (name)
-    (let* ((s (string->symbol name)) (t (k-ty-new (ty-base s))))
+    (let* ((s (§string->symbol name)) (t (k-ty-new (ty-base s))))
       (set k-base (cons (cons s t) (get k-base))))))
 
 (define k-find (->* (k-bindings symbol) int)
@@ -139,10 +139,13 @@
          '%processes:self
          '%processes:spawn-monitored '%processes:make-local-icell
          '%prelude:mapping-update! '%prelude:session-commit!
+         ;; What the prelude's `session-commit!` and `mapping-update!` call.
+         '%session-ready '%session-committed! '%mapping-entry '%mapping-entry-set!
+         '%mapping-entry-value
          ;; What a syscall's declaration expands into
          ;; (`docs/research/syscalls.md`).
-         '%syscall-require '%syscall0 '%syscall1 '%syscall2 '%syscall3 '%syscall4 '%syscall5
-         '%syscall6)))
+         '%syscall-require '%syscall-declare '%syscall0 '%syscall1 '%syscall2 '%syscall3
+         '%syscall4 '%syscall5 '%syscall6)))
 (define k-built-in-only? (->* (symbol) bool)
   (lambda (s) (table-ref k-built-in-only-table s #f)))
 ;; Whether the innermost binding of `s` was made at depth `mark` or after.
@@ -156,12 +159,12 @@
           ((k-bound-since? (car ns) mark) (k-bound-before (cdr ns) mark))
           (else (the k-names (cons (car ns) (k-bound-before (cdr ns) mark)))))))
 ;; `free`, the names a `(with m …)`'s body uses, less those bound since `m`
-;; is, where `m` is `%include`: an include's names are the module's own,
+;; is, where `m` is `§include`: an include's names are the module's own,
 ;; and the item's lambda's parameter shadows them (`TODO.md` §69).
 (define k-include-free (->* (symbol k-names) k-names)
   (lambda (m free)
     (let ((ds (table-ref (get k-depths) m nil)))
-      (if (or (null? ds) (not (symbol=? m '%include)))
+      (if (or (null? ds) (not (symbol=? m '§include)))
           free
           (k-bound-before free (+ (car ds) 1))))))
 ;; The type a test narrowed binding `d` of `s` to (the innermost), or `t`.
@@ -174,8 +177,8 @@
 ;; (`parse-loaded`; `TODO.md` §68).
 (define k-shared-name? (->* (symbol) bool)
   (lambda (name)
-    (let ((n (symbol->string name)))
-      (and (>= (string-length n) 8) (string=? (substring n 0 8) "%shared:")))))
+    (let ((n (§symbol->string name)))
+      (and (>= (string-length n) 8) (string=? (substring n 0 8) "§shared:")))))
 ;; What `s` is where it is used: its innermost binding, as a test may have
 ;; narrowed it; none, if that is broken. While a module read from a file is
 ;; checked, a binding made before it began only if it is a standard one, or
@@ -228,29 +231,42 @@
 ;; module type of a load bound now, of file `x.fx`, gives for `t`; -1 if none.
 (define k-shared-abs-named (->* (symbol) int)
   (lambda (sym)
-    (let* ((n (symbol->string sym)) (i (k-last-dots n 0 -1)))
+    (let* ((n (§symbol->string sym)) (i (k-last-dots n 0 -1)))
       (if (< i 0)
           -1
           (k-shared-abs-in (get k-trail) (substring n 0 i)
-                           (string->symbol (substring n (+ i 2) (string-length n))))))))
+                           (§string->symbol (substring n (+ i 2) (string-length n))) -1 sym)))))
 (define k-last-dots (->* (string int int) int)
   (lambda (n from last)
     (let ((i (string-search n ".." from))) (if (< i 0) last (k-last-dots n (+ i 1) i)))))
-(define k-shared-abs-in (->* (k-names string symbol) int)
-  (lambda (ss file t)
-    (cond ((null? ss) -1)
-          ((and (k-shared-name? (car ss)) (string=? (k-file-shown (symbol->string (car ss))) file))
+;; The variable of `t` of the load of `ss` of a file shown as `file`, `found`
+;; that of `g`'s if one was: -2 if a load of another has a `t` too, which
+;; `file..t` does not tell apart (`TODO.md` §366, `k-shared-twice`).
+(define k-shared-abs-in (->* (k-names string symbol int symbol) int)
+  (lambda (ss file t found g)
+    (cond ((null? ss) found)
+          ((and (k-shared-name? (car ss)) (not (eq? (car ss) g))
+                (string=? (k-file-shown (§symbol->string (car ss))) file))
            (let ((v (k-abs-var-of (k-lookup-raw (car ss)) t)))
-             (if (< v 0) (k-shared-abs-in (cdr ss) file t) v)))
-          (else (k-shared-abs-in (cdr ss) file t)))))
-;; A hidden global's name, `%shared:key`, as its file is shown: after the
-;; key's last `/`.
+             (cond ((< v 0) (k-shared-abs-in (cdr ss) file t found g))
+                   ((< found 0) (k-shared-abs-in (cdr ss) file t v (car ss)))
+                   (else -2))))
+          (else (k-shared-abs-in (cdr ss) file t found g)))))
+(define k-shared-twice (->* (symbol) string)
+  (lambda (sym) (string-append (k-quote (§symbol->string sym))
+                               " is a type of loads of more than one file of that name")))
+;; A hidden global's name, `§shared:key` (`k-shared-name?`), as its file is
+;; shown: after the key's last `/`, an `input:` dropped (`k-binding-shown`).
 (define k-file-shown (->* (string) string)
   (lambda (n)
-    (let ((i (string-search n "/" 0)))
-      (if (< i 0)
-          (if (string=? (substring n 0 8) "%shared:") (substring n 8 (string-length n)) n)
-          (k-file-shown (substring n (+ i 1) (string-length n)))))))
+    (let ((f (k-after-last-slash (substring n 8 (string-length n)))))
+      (if (and (>= (string-length f) 6) (string=? (substring f 0 6) "input:"))
+          (substring f 6 (string-length f))
+          f))))
+(define k-after-last-slash (->* (string) string)
+  (lambda (key)
+    (let ((i (string-search key "/" 0)))
+      (if (< i 0) key (k-after-last-slash (substring key (+ i 1) (string-length key)))))))
 ;; Abstract type `t` of module type `ty`, its variable; -1 if none.
 (define k-abs-var-of (->* (int symbol) int)
   (lambda (ty t)
@@ -273,13 +289,14 @@
 ;; What an unbound name's use says: why, if it is broken.
 (define k-unbound (->* (symbol) string)
   (lambda (s)
-    (let ((why (k-broken-why s)) (n (symbol->string s)))
+    (let ((why (k-broken-why s)) (n (§symbol->string s)))
       (if (null? why)
-          (if (or (string=? n "syscall-available?")
-                  (and (>= (string-length n) 19)
-                   (string=? (substring n 0 19) "%syscall-available:")))
-              "`syscall-available?` takes the name of a syscall declared"
-              (k-cat3 "unbound variable `" n "`"))
+          (if (string=? n "syscall-available?")
+              "`(syscall-available? name)`"
+              (if (or (string=? n "display") (string=? n "write") (string=? n "eqv?")) ; Rust's
+                  (k-cat3 "`" n (string-append "` is a form, named only to call it; a `lambda` "
+                                                "whose body calls it is a procedure"))
+                  (k-cat3 "unbound variable `" n "`")))
           (k-cat5 "`" n "` is broken, " (car why) ": define it again to use it")))))
 ;; Whether `at` is the identity `a`, `b`, `k`.
 (define k-at-is? (->* (k-at int int int int) bool)
@@ -291,10 +308,9 @@
 ;; given one, can call them unchecked.
 (define k-second-class? (->* (symbol) bool)
   (lambda (s)
-    (let ((n (symbol->string s)))
+    (let ((n (§symbol->string s)))
       (or (string=? n "cwcc") (string=? n "certify-length") (string=? n "certify-acyclic")
           (string=? n "certify-nat") (string=? n "native-procedure") (string=? n "%stage")
-          (string=? n "%identity-of") (string=? n "%rep-of")
           (string=? n "%eqv?") (string=? n "%data->bytes")
           (string=? n "%bytes->data") (string=? n "%mapping->file")
           (string=? n "%mmap-mapping-file") (string=? n "%mmap-mapping-store")
@@ -306,19 +322,19 @@
       (and (symbol=? (extract o 1) s) (k-at-is? (extract o 2) a b k kr)))))
 (define k-named-only (->* (symbol) string)
   (lambda (s)
-    (string-append "`" (symbol->string s)
+    (string-append "`" (§symbol->string s)
                    "` is named only to call it: its calls are checked where it is named")))
 ;; Whether `m` is `#%fx`, the module of the standard bindings, which
 ;; nothing binds: `(with #%fx n)` is the standard `n` wherever it is,
 ;; shadowed or redefined (`TODO.md` §46).
 (define k-fx-module? (->* (symbol) bool)
-  (lambda (m) (string=? (symbol->string m) "#%fx")))
+  (lambda (m) (string=? (§symbol->string m) "#%fx")))
 ;; Whether `m` is `#%toplevel`, the top level's module, which nothing binds:
 ;; `(with #%toplevel n)` is the top level's `n` as it is where it is named,
 ;; whatever binds `n` between: what a template's free name expands to
 ;; (`typed-macros.md`, item 5). And whether `m` is a module only a name is.
 (define k-toplevel-module? (->* (symbol) bool)
-  (lambda (m) (string=? (symbol->string m) "#%toplevel")))
+  (lambda (m) (string=? (§symbol->string m) "#%toplevel")))
 (define k-named-module? (->* (symbol) bool)
   (lambda (m) (or (k-fx-module? m) (k-toplevel-module? m))))
 ;; Which of `s`'s bindings the top level's is, the innermost 0: the newest
@@ -364,7 +380,7 @@
 (define k-toplevel-qualified (->* (symbol) symbol)
   (lambda (m)
     (if (get k-toplevel-reading)
-        (string->symbol (string-append "#%toplevel:" (symbol->string m)))
+        (§string->symbol (string-append "#%toplevel:" (§symbol->string m)))
         m)))
 ;; Reading as the top level reads, as `(select #%toplevel T)` reads `T`
 ;; (`k-read-scoped`): what was, for `k-toplevel-leave` to put back.
@@ -378,9 +394,9 @@
 ;; or, qualified, the top level's binding of it.
 (define k-lookup-module (->* (symbol) int)
   (lambda (m)
-    (let ((n (symbol->string m)))
+    (let ((n (§symbol->string m)))
       (if (and (> (string-length n) 11) (string=? (substring n 0 11) "#%toplevel:"))
-          (let* ((s (string->symbol (substring n 11 (string-length n)))) (i (k-toplevel-index s)))
+          (let* ((s (§string->symbol (substring n 11 (string-length n)))) (i (k-toplevel-index s)))
             (if (or (< i 0) (not (null? (k-toplevel-broken s i)))) -1 (k-toplevel-type s i)))
           (k-lookup m)))))
 ;; The name a `(with #%fx n)`'s body names, `||` if none.
@@ -489,7 +505,7 @@
   (lambda (n) (let ((st (table-ref (get k-fixed) n nil))) (and (not (null? st)) (car st)))))
 
 (define k-dscope (ref k-scope @t) (new nil))
-;; The names the `with`s of expressions being read bind their modules to, `%opened:start.end`,
+;; The names the `with`s of expressions being read bind their modules to, `§opened:start.end`,
 ;; innermost first: what `#%opened` names (`parse.rs`'s `opened_named`).
 (define k-opened-stack (ref k-names @t) (new nil))
 (define k-find-desc (->* (k-scope symbol) (listof k-ds acyclic))
@@ -506,7 +522,7 @@
 ;; How many `with` bodies are being read (`k-with-mark`): where none is, no
 ;; type name is looked for among `with`s' modules.
 (define k-with-depth (ref int @t) (new 0))
-;; In a `(with m …)` body, a mark in the description scope, `%with:m`, so
+;; In a `(with m …)` body, a mark in the description scope, `§with:m`, so
 ;; that a type name bound before it is `m`'s, if `m` gives it: `with`
 ;; shadows (FX-91 §2.3.19). `#%fx`'s are the standard's.
 (define k-with-mark (->* (symbol k-record) int)
@@ -517,7 +533,7 @@
           (begin (set k-with-depth (+ (get k-with-depth) 1))
                  ;; Its frame, if its record was written: what the module
                  ;; was relied on for, and what is read past it.
-                 (k-push-desc (string->symbol (string-append "%with:" (symbol->string m)))
+                 (k-push-desc (§string->symbol (string-append "§with:" (§symbol->string m)))
                               (ds-var f 0))
                  f)))))
 ;; The end of a `with` body that `k-with-mark` marked, its frame `f` (its
@@ -573,10 +589,10 @@
   (lambda (s ds out)
     (if (null? ds)
         (product (1 (reverse out)) (2 nil))
-        (let ((n (symbol->string (car (car ds)))))
+        (let ((n (§symbol->string (car (car ds)))))
           (cond ((symbol=? (car (car ds)) s) (product (1 (reverse out)) (2 nil)))
-                ((and (> (string-length n) 6) (string=? (substring n 0 6) "%with:"))
-                 (let* ((m (string->symbol (substring n 6 (string-length n))))
+                ((and (> (string-length n) 6) (string=? (substring n 0 6) "§with:"))
+                 (let* ((m (§string->symbol (substring n 6 (string-length n))))
                         (f (tagcase (cdr (car ds)) (ds-var (v k) v) (else y -1)))
                         (fr (if (< f 0) nil (k-frame-of f (get k-frames)))))
                    (cond ((null? fr) (k-reading-in s (cdr ds) (cons m out)))
@@ -628,17 +644,17 @@
 ;; for each such module).
 (define k-include-frames (ref (listof (productof (1 int) (2 k-record)) acyclic) @t) (new nil))
 ;; A module's `include`s' record, `rec`: in scope outside its own types and
-;; inside what is outside it, as a `with` of `%include`'s.
+;; inside what is outside it, as a `with` of `§include`'s.
 (define k-include-frame! (->* (k-record) unit)
   (lambda (rec)
-    (set k-include-frames (cons (product (1 (k-with-mark '%include rec)) (2 rec))
+    (set k-include-frames (cons (product (1 (k-with-mark '§include rec)) (2 rec))
                                 (get k-include-frames)))))
 (define k-include-frame-end! (->* () unit)
   (lambda ()
     (let ((fs (get k-include-frames)))
       (if (null? fs)
           #u
-          (begin (k-with-unmark '%include (extract (car fs) 1)) (set k-include-frames (cdr fs)))))))
+          (begin (k-with-unmark '§include (extract (car fs) 1)) (set k-include-frames (cdr fs)))))))
 ;; The innermost module's with `include`s: its frame and record; -1 and none
 ;; if there is none.
 (define k-include-record (->* () (productof (1 int) (2 k-record)))
@@ -653,9 +669,10 @@
   (lambda (a b m mt rec used past)
     (tagcase (k-get (k-resolve mt))
       (ty-module (abs ds vs)
-        (let ((shown (if (or (symbol=? m '||) (string=? (substring (symbol->string m) 0 1) "%"))
+        (let ((shown (if (or (symbol=? m '||)
+                             (>= (string-search "§" (substring (§symbol->string m) 0 1) 0) 0))
                          "this module"
-                         (string-append "`" (symbol->string m) "`"))))
+                         (string-append "`" (§symbol->string m) "`"))))
           (if (= (extract rec 1) 1)
               (k-fail (string-append "the names " shown " gives are not known before it is "
                                      "checked: give it a type where it is bound, `(the (moduleof "
@@ -710,8 +727,8 @@
 (define k-quoted-names (->* (k-names) string)
   (lambda (ns)
     (cond ((null? ns) "")
-          ((null? (cdr ns)) (string-append "`" (symbol->string (car ns)) "`"))
-          (else (string-append "`" (symbol->string (car ns)) "`, " (k-quoted-names (cdr ns)))))))
+          ((null? (cdr ns)) (string-append "`" (§symbol->string (car ns)) "`"))
+          (else (string-append "`" (§symbol->string (car ns)) "`, " (k-quoted-names (cdr ns)))))))
 ;; The modules of the `with`s whose bodies `s` is read in since it was last
 ;; bound, innermost first: each shadows what `s` was before it. As
 ;; `parse.rs`'s `withs_over`.
@@ -721,10 +738,10 @@
                 (lambda (ds)
                   (if (null? ds)
                       nil
-                      (let ((n (symbol->string (car (car ds)))))
+                      (let ((n (§symbol->string (car (car ds)))))
                         (cond ((symbol=? (car (car ds)) s) nil)
-                              ((and (> (string-length n) 6) (string=? (substring n 0 6) "%with:"))
-                               (cons (string->symbol (substring n 6 (string-length n)))
+                              ((and (> (string-length n) 6) (string=? (substring n 0 6) "§with:"))
+                               (cons (§string->symbol (substring n 6 (string-length n)))
                                      (walk (cdr ds))))
                               (else (walk (cdr ds)))))))))
       (if (= (get k-with-depth) 0) nil (walk (get k-dscope))))))
@@ -800,7 +817,7 @@
   (->* (symbol int (productof (1 k-names) (2 k-names)) (subr checks () int)) int)
   (lambda (sym base r read)
     (let ((withs (extract r 1)) (here (or (not (null? (k-lookup-desc sym)))
-                                          (not (null? (k-lookup-desc '%include-scope))))))
+                                          (not (null? (k-lookup-desc '§include-scope))))))
       (cond ((not (null? (extract r 2)))
              (k-with-selected withs sym (k-ty-new (ty-select (car (extract r 2)) sym))))
             ((and (>= base 0) (null? (k-lookup-desc sym))) base)
@@ -835,7 +852,7 @@
   (lambda (base)
     (let* ((n (+ (get k-fresh) 1)) (scope (get k-fresh-scope))
            (at (if (string=? scope "") base (k-cat3 base "." scope))))
-      (begin (set k-fresh n) (r-const (string->symbol (k-cat3 at "." (int->string n))))))))
+      (begin (set k-fresh n) (r-const (§string->symbol (k-cat3 at "." (int->string n))))))))
 
 ;; How deep in abbreviations' expansions reading is.
 (define k-expanding (ref int @t) (new 0))

@@ -772,6 +772,16 @@ to are possible (`(pairof (ref τ ρ′) … (finite π))`): `finite` promises
 nothing about them, and size-change never descends through a mutable
 object, so termination is not affected.
 
+*Since 2026-12-24 (`TODO.md` §367):* `(const ρ)` is of any region ρ, the
+part of ρ that is frozen, and a bloblet comes to be at it by
+`bloblet-freeze`, which leaves its other names at ρ. C2 still holds, by
+two arguments rather than one: data `letfreeze` freezes has no name that
+could write it (the proof above); a frozen bloblet's writes through a name
+from before are refused by the header's bits at run time, a checked error
+of the kind T1 allows, so no write happens. What C2 promises is that
+frozen data is never *seen* to change; pairs, with no header, reach a
+frozen region only the first way.
+
 **Corollary C3 (sizes). Proved for K26:** by (I6). In the checkers it is
 false, because they instantiate size binders with `finite` (§4.9, §6 F4).
 
@@ -787,7 +797,9 @@ with the domain of the store when it was entered; an access to an older
 location inside `priv r̂` or `adopt` is at a region other than `r̂`, since
 `r̂` is fresh, so its atom reaches the frame's result. The **frozen part is
 now proved rather than assumed**: after the F2 fix, reading data frozen
-into a place `p` is the atom `read (const p)`/`read (finite p)`, kept by
+into a place `p` (since 2026-12-24, any region `ρ`: a frozen bloblet's
+reads were pure at any region before, a closure reading one leaving its
+`letrena`) is the atom `read (const p)`/`read (finite p)`, kept by
 `frozen` and masked exactly as `p` is (visible or in the result), so a
 closure that reads such data has `p` in its latent effect — the effect,
 not only the escape rule, records the access (verified: a closure over

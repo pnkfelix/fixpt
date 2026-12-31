@@ -240,7 +240,7 @@
            (n (if (and (not (null? xs)) (syn-symbol? (car xs))) (syn-name (car xs)) ""))
            (k (string-length n)))
       (if (and (> k 6) (string=? (substring n 0 6) "#%fx::")
-               (reserved-sym? (string->symbol (substring n 6 k))))
+               (reserved-sym? (§string->symbol (substring n 6 k))))
           (substring n 6 k)
           n))))
 (define defining? (->* (syn) bool)

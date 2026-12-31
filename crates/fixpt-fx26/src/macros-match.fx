@@ -6,7 +6,8 @@
 ;;; the rest), so that `macros.fx` takes one instance of each through it.
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
-(define scopes-module ((proj (load-module "fx26:macros-scopes.fx") rs re rm rc rp)))
+(define groups-module ((proj (load-module "fx26:macros-groups.fx") rs re rm rc rp)))
+(define scopes-module (with groups-module scopes-module))
 (define align-module (with scopes-module align-module))
 (define types-module (with align-module types-module))
 (define parser-module (with types-module parser-module))

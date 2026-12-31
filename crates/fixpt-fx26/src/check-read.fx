@@ -40,6 +40,20 @@
 
 (define k-sfail (->* (string syn) void)
   (lambda (m s) (k-fail m (syn-start s) (syn-end s))))
+;; A `moduleof`'s `(desc %keys-t R)`, component `c`, how its abstract type `t`
+;; compares, which `#:identity-via-rep` gives: refused unless `t` is among
+;; `abs`, those declared before it (`TODO.md` §366: one with no `t` of its
+;; own was included beside another's `t`). As `parse.rs`'s `parse_moduleof`.
+(define k-keys-of-own (->* (string k-parts symbol syn) unit)
+  (lambda (head abs n c)
+    (let* ((s (§symbol->string n)) (k (string-length "%keys-")))
+      (if (and (string=? head "desc") (> (string-length s) k) (string=? (substring s 0 k) "%keys-")
+               (< (k-part-find abs (§string->symbol (substring s k (string-length s)))) 0))
+          (let ((t (substring s k (string-length s))))
+            (k-sfail (string-append "`" s "` says how `" t "` compares: this module type "
+                                    "has no abstract type `" t "` before it")
+                     c))
+          #u))))
 ;; `#:show "text"` (`TODO.md` §359; the Rust parser's `SHOW_TYPE_ONLY`): what a
 ;; type given it prints as, refused anywhere but a type.
 (define k-show-type-only string
@@ -196,7 +210,7 @@
 ;; The region a name stands for.
 (define k-region-named (->* (syn) k-region)
   (lambda (s)
-    (let* ((n (syn-name s)) (sym (string->symbol n)))
+    (let* ((n (syn-name s)) (sym (§string->symbol n)))
       (cond ((k-at-name? n) (k-region-constant sym))
             ((string=? n "const") (r-frozen -1 #f))
             ((string=? n "acyclic") (r-frozen -1 #t))
@@ -229,14 +243,18 @@
                       s))
             ((syn-symbol? s) (k-region-named s))
             (else (k-parse-frozen s)))))
-  ;; `(const p)`: data frozen into place `p`; `(acyclic p)`, and never
-  ;; written, so with no cycle through it.
+  ;; `(const r)`: the part of region `r` that is frozen, its lifetime
+  ;; `r`'s (`TODO.md` §367); `(acyclic r)`, and never written, so with no
+  ;; cycle through it. Of a region that never ends, the heap's.
   (k-parse-frozen (->* (syn) k-region)
     (lambda (s)
       (let* ((items (k-items-or-nil s "a region")) (head (k-symbol-head items)))
         (if (and (= (k-length items) 2) (or (string=? head "const") (string=? head "acyclic")))
-            (let ((p (k-parse-place (k-nth items 1))) (f (string=? head "acyclic")))
-              (k-frozen-into p f))
+            (let* ((rs (k-nth items 1)) (r (k-parse-region rs)) (f (string=? head "acyclic")))
+              (tagcase r
+                (r-frozen (v g)
+                  (k-sfail (string-append (k-quote (k-region-show r)) " is frozen already") rs))
+                (else y (k-frozen-into r f))))
             (k-sfail "expected a region" s)))))
   ;; A place: a region that is one.
   (k-parse-place (->* (syn) k-region)
@@ -317,7 +335,7 @@
 ;; `bindable`; `TODO.md` §218).
 (define k-bindable (->* (symbol syn) unit)
   (lambda (n s)
-    (let ((t (symbol->string n)))
+    (let ((t (§symbol->string n)))
       (if (and (>= (string-length t) 2) (string=? (substring t 0 2) "#%"))
           (k-sfail (string-append "`" t "` may not be bound or defined: "
                                   "a `#%` name is the language's")
@@ -399,8 +417,8 @@
 (define k-effect-unknown
   (->* (symbol syn (subr (maxeff checks spin) () string)) k-eff)
   (lambda (sym s no)
-    (if (not (null? (k-lookup-desc '%include-scope)))
-        (k-one (a-var (k-effect-select '%include sym)))
+    (if (not (null? (k-lookup-desc '§include-scope)))
+        (k-one (a-var (k-effect-select '§include sym)))
         (k-sfail (no) s))))
 ;; Whether `s` is a name `#%toplevel:n`, the top level's `n`, whatever binds
 ;; `n` where it is written (`typed-macros.md`, "Decided: a template's free
@@ -416,7 +434,7 @@
 (define k-unqualified (->* (syn) syn)
   (lambda (s)
     (let ((n (syn-name s)))
-      (atom (string->symbol (substring n 11 (string-length n))) (syn-start s) (syn-end s) 0))))
+      (atom (§string->symbol (substring n 11 (string-length n))) (syn-start s) (syn-end s) 0))))
 ;; The effect a name stands for: in `with` bodies, the modules' first
 ;; (`k-with-effect-selected`); `#%toplevel:n`, the top level's `n`.
 (define k-effect-named (->* (syn) k-eff)
@@ -424,7 +442,7 @@
     (if (k-qualified? s)
         (let* ((was (k-toplevel-enter)) (e (k-effect-named (k-unqualified s))))
           (begin (k-toplevel-leave was) e))
-        (let* ((n (syn-name s)) (sym (string->symbol n)))
+        (let* ((n (syn-name s)) (sym (§string->symbol n)))
           (case n (("pure") nil)
                   (("spin") (k-one (a-spin)))
                   (("nondet") (k-one (a-nondet)))
@@ -435,7 +453,7 @@
                   (else
                    (let* ((r (k-withs-reading sym)) (withs (extract r 1))
                           (has (or (not (null? (k-lookup-desc sym)))
-                                   (not (null? (k-lookup-desc '%include-scope))))))
+                                   (not (null? (k-lookup-desc '§include-scope))))))
                      (cond ((not (null? (extract r 2)))
                             (let ((e (k-one (a-var (k-effect-select (car (extract r 2)) sym)))))
                               (if (null? withs) e (k-with-effect-selected withs sym #t e))))
@@ -446,10 +464,10 @@
 ;; Effect name `n`, written `s`, as the description scope and `include`s say.
 (define k-effect-name-read (->* (syn string) k-eff)
   (lambda (s n)
-    (let ((d (k-lookup-desc (string->symbol n)))
+    (let ((d (k-lookup-desc (§string->symbol n)))
           (no (lambda () (string-append (k-quote n) " is not an effect"))))
       (if (null? d)
-          (k-effect-unknown (string->symbol n) s no)
+          (k-effect-unknown (§string->symbol n) s no)
           (tagcase (car d)
             (ds-var (v k) (if (= k 1) (k-one (a-var v)) (k-sfail (no) s)))
             (ds-eff (e) e)
@@ -478,8 +496,8 @@
         (let* ((inner (k-with-effect-selected (cdr withs) sym has outer))
                (falls (or has (not (null? (cdr withs)))))
                (m (car withs))
-               (v (k-new-dvar-of (string->symbol (k-cat5 "(select " (symbol->string m) " "
-                                                         (symbol->string sym) ")"))
+               (v (k-new-dvar-of (§string->symbol (k-cat5 "(select " (§symbol->string m) " "
+                                                         (§symbol->string sym) ")"))
                                  1)))
           (begin
             (set k-effect-selects (cons (product (1 m) (2 sym) (3 v)) (get k-effect-selects)))
@@ -520,8 +538,8 @@
   (lambda (m e)
     (let ((found (k-effect-sel-find (get k-effect-selects) m e)))
       (if (null? found)
-          (let* ((shown (k-cat5 "(select " (symbol->string m) " " (symbol->string e) ")"))
-                 (v (k-new-dvar-of (string->symbol shown) 1)))
+          (let* ((shown (k-cat5 "(select " (§symbol->string m) " " (§symbol->string e) ")"))
+                 (v (k-new-dvar-of (§string->symbol shown) 1)))
             (begin (set k-effect-selects (cons (product (1 m) (2 e) (3 v)) (get k-effect-selects)))
                    v))
           (extract (car found) 3)))))

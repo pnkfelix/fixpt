@@ -171,7 +171,7 @@ fn every_field_placed(c: &Checker) {
         // Each read only for an error inside its span: one a check thrown
         // away left is what the same text did. Cleared by `scratch`.
         waits_spun: _,
-        generatives: _, keyed: _, shown_quotes: _, transparent: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
+        generatives: _, keyed: _, shown_quotes: _, told_materialize: _, transparent: _, inside: _, conversions: _, lemmas: _, pending_lemma: _, certified: _,
         certified_nats: _, certified_lengths: _, narrowed: _, path_narrowed: _, closure_depth: _, pending_unions: _,
         checked_call: _, skolems: _, to_end_sizes: _, module_vars: _, module_anchors: _, module_paths: _, anchored_vars: _, path_steps: _, path_members: _, abstract_funs: _, effect_selects: _,
         with_effect_fallback: _, subst_keep: _, select_map: _, param_map: _, member_map: _, size_facts: _, operator_at: _,
@@ -319,7 +319,7 @@ impl Checker {
         let crate::ast::Ty::Module { abs, descs, vals } = self.arena.get(self.arena.resolve(t)).clone() else {
             return Err(FxError::at(m.span(), format!("`include` includes a module, and `{}` is a {}", self.interner.name(name), self.show_ty(t))));
         };
-        let shown = |c: &Self, n: &Sym| !c.interner.name(*n).starts_with('%');
+        let shown = |c: &Self, n: &Sym| !c.interner.name(*n).starts_with(fixpt_read::INTERNAL);
         let mut types: Vec<Sym> = abs.iter().map(|(n, _)| *n).filter(|n| shown(self, n)).collect();
         let mut effects = Vec::new();
         for (n, d) in &descs {
@@ -782,13 +782,24 @@ impl Checker {
     /// `text`: a REPL's entry, in the session's text
     /// (`Fx26Session::read_entry`).
     pub(crate) fn read_in_from_syn(&mut self, file: FileId, text: &str, start: usize) -> R<Vec<Syn>> {
+        self.read_in_as_syn(file, text, start, false)
+    }
+
+    /// [`read_in_from_syn`](Self::read_in_from_syn), `text` read as the
+    /// front end's own if `own` (`heap_syn::own_texts`, `TODO.md` §366): a
+    /// stage's or a session's wrapping, the code in it written out from its
+    /// datum (`stage::stage_wrapped`). Its expansion not: what it loads, and
+    /// the files whose macros it imports, read as it reads them, a
+    /// program's.
+    fn read_in_as_syn(&mut self, file: FileId, text: &str, start: usize, own: bool) -> R<Vec<Syn>> {
         // Its phase (`TODO.md` §252).
         let _phase = fixpt_memmgmt::phases::enter("rust-front");
         // Where its spans are, for what is said of the checks when the stack
         // runs low (`debug_stack`).
         #[cfg(debug_assertions)]
         fixpt_read::note_source(file, if file.0 == 0 { "<program>" } else { "<text>" }, text.into());
-        let r = crate::heap_syn::read_syn_from(text, file, start, &mut self.interner);
+        let mut read = || crate::heap_syn::read_syn_from(text, file, start, &mut self.interner);
+        let r = if own { crate::heap_syn::own_texts(read) } else { read() };
         let forms = r.map_err(|e| FxError::at(e.span, e.message))?;
         // The text, for the macros defined in it (their templates' places).
         self.macros.reading = Some(std::sync::Arc::from(text));
@@ -802,9 +813,13 @@ impl Checker {
     /// `define-generative`s left as they are, a module's own. Its macros,
     /// `define-syntax`es (hidden or not), are no items: what
     /// `import-with-syntax` brings (`import_file_macros`); a use of one
-    /// left, before its definition, is refused.
-    pub(crate) fn read_module_file(&mut self, file: FileId, text: &str) -> R<Vec<Syn>> {
-        self.read_module_file_at(file, text, None)
+    /// left, before its definition, is refused. Of a text the front end
+    /// wrote (a `.fasl`'s, `TODO.md` §366): read as its own, made a module's
+    /// forms as any; what it loads read where it is parsed, as a program's.
+    pub(crate) fn read_module_file_own(&mut self, file: FileId, text: &str) -> R<Vec<Syn>> {
+        let r = crate::heap_syn::own_texts(|| crate::heap_syn::read_syn(text, file, &mut self.interner));
+        let forms = r.map_err(|e| FxError::at(e.span, e.message))?;
+        self.module_file_forms_of(forms, text, None)
     }
 
     /// `read_module_file`, of the file at `at` (an `input`'s, or not): its
@@ -841,7 +856,7 @@ impl Checker {
     /// its own macros' uses expanded, read from directory `dir` (`TODO.md`
     /// §300), as the text of one more item after its own, if any of its
     /// forms defines a macro and its macros may reach hidden values:
-    /// `(define %frame:F (let ((%fr:x x) …) (module (define x %fr:x) …)))`,
+    /// `(define §frame:F (let ((%fr:x x) …) (module (define x %fr:x) …)))`,
     /// a shown member of a name of the file's own (`shapes::frame_name`),
     /// holding the values its expansions may reach that the file does not
     /// show. Every one if a macro of it is procedural, whose transformer may
@@ -976,14 +991,14 @@ impl Checker {
         }
         let mut kept: Vec<String> = Vec::new();
         for n in bound {
-            if !n.starts_with('%') && (procedural || written.contains(&n)) && !kept.contains(&n) {
+            if !n.starts_with(fixpt_read::INTERNAL) && (procedural || written.contains(&n)) && !kept.contains(&n) {
                 kept.push(n);
             }
         }
         let mut aliases: Vec<String> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
         for (n, alias) in descs {
-            if !n.starts_with('%') && (procedural || written.contains(&n)) && !seen.contains(&n) {
+            if !n.starts_with(fixpt_read::INTERNAL) && (procedural || written.contains(&n)) && !seen.contains(&n) {
                 seen.push(n);
                 aliases.push(alias);
             }
@@ -1011,7 +1026,7 @@ impl Checker {
     }
 
     /// The description definition `x` defines, if it is one, with the item
-    /// that aliases it in a frame (`TODO.md` §300), named `%ft:name` (a
+    /// that aliases it in a frame (`TODO.md` §300), named `§ft:name` (a
     /// module's `define-type` names itself): `(define-type %ft:t t)`, of a
     /// type; `(define-effect %ft:e e)`, of an effect; and of a function of
     /// descriptions, `(define-type (%ft:f (p k) …) (f p …))`. An
@@ -1035,14 +1050,14 @@ impl Checker {
         };
         let n = self.interner.name(n).to_string();
         if params.is_empty() {
-            return Some((n.clone(), format!("({define} %ft:{n} {n})")));
+            return Some((n.clone(), format!("({define} §ft:{n} {n})")));
         }
         let mut names = Vec::new();
         for p in &params {
             names.push(self.interner.name(p.list()?.first()?.sym()?).to_string());
         }
         let ps: Vec<String> = params.iter().map(|p| p.written(&self.interner)).collect();
-        Some((n.clone(), format!("({define} (%ft:{n} {}) ({n} {}))", ps.join(" "), names.join(" "))))
+        Some((n.clone(), format!("({define} (§ft:{n} {}) ({n} {}))", ps.join(" "), names.join(" "))))
     }
 
     /// Module file `at`'s forms, `forms`, of text `text`, with its frame
@@ -1060,7 +1075,8 @@ impl Checker {
         crate::syn::frame_made(at, text, frame.clone());
         let whole = format!("{text}\n{frame}");
         let start = text.len() + 1;
-        let read = self.syn(|c| crate::heap_syn::read_syn_side_from(&whole, start, &mut c.interner));
+        // The frame the front end wrote: its own text, its names with `§`.
+        let read = crate::heap_syn::own_texts(|| self.syn(|c| crate::heap_syn::read_syn_side_from(&whole, start, &mut c.interner)));
         if let Ok(frame) = read {
             forms.extend(frame.iter().map(|f| match file {
                 Some(file) => placed_in(f, file),
@@ -1215,7 +1231,7 @@ impl Checker {
             self.interner.intern(w);
         }
         for k in 0..self.arena.arrow_arity() {
-            self.interner.intern(&format!("%p{k}"));
+            self.interner.intern(&format!("§p{k}"));
         }
     }
 
@@ -1246,7 +1262,7 @@ impl Checker {
             Kind::Type | Kind::Data | Kind::Sendable | Kind::Flat => false,
             _ => return None,
         };
-        let named = params.iter().enumerate().map(|(i, p)| Some((self.interner.get(&format!("%p{i}"))?, self.kind_form(*p)?)));
+        let named = params.iter().enumerate().map(|(i, p)| Some((self.interner.get(&format!("§p{i}"))?, self.kind_form(*p)?)));
         Some(crate::macros::shapes::DescKind { effect, params: named.collect::<Option<_>>()? })
     }
 
@@ -1814,8 +1830,9 @@ impl Checker {
         for step in whole.split("::").skip(1) {
             let (at, _) = crate::macros::shapes::load_key(dir.as_deref(), &path, false);
             let text = module_text(&path, &at, site)?;
+            use crate::heap_syn::{numbered, MACRO_FILES, SESSION_TEXTS};
+            let file = numbered(MACRO_FILES, self.macro_files as usize + 1, SESSION_TEXTS).map_err(|why| FxError::at(site, why))?;
             self.macro_files += 1;
-            let file = FileId(2_000_000 + self.macro_files);
             self.load_sites.insert(file, (site, path.clone(), text.as_str().into()));
             #[cfg(debug_assertions)]
             fixpt_read::note_source(file, &path, text.as_str().into());
@@ -1957,8 +1974,9 @@ impl Checker {
             return Err(FxError::at(site, format!("`{path}` takes module parameters: import the macros of an instance of it, `(define name ((proj (load-module \"{path}\") arg …)))`")));
         }
         let text = module_text(path, &at, site)?;
+        use crate::heap_syn::{numbered, MACRO_FILES, SESSION_TEXTS};
+        let file = numbered(MACRO_FILES, self.macro_files as usize + 1, SESSION_TEXTS).map_err(|why| FxError::at(site, why))?;
         self.macro_files += 1;
-        let file = FileId(2_000_000 + self.macro_files);
         self.load_sites.insert(file, (site, path.to_string(), text.as_str().into()));
         #[cfg(debug_assertions)]
         fixpt_read::note_source(file, path, text.as_str().into());
@@ -2013,7 +2031,7 @@ impl Checker {
             let (values, descs) = (set(vals), set(descs));
             Rc::new(crate::macros::FrameOf { name: self.interner.intern(&n), values, descs })
         });
-        let shared = self.interner.intern(&format!("%shared:{key}"));
+        let shared = self.interner.intern(&format!("§shared:{key}"));
         let text: std::sync::Arc<str> = text.as_str().into();
         Ok(Rc::new(crate::macros::FileMacros { shared, values, types, frame, prefix: crate::macros::file_prefix(&key, true), key, text, entries }))
     }
@@ -2358,7 +2376,7 @@ impl Checker {
             let mut fields = vec![product.clone()];
             for (i, m) in members.iter().enumerate() {
                 prod.push(list(vec![int(i + 1), m.clone()]));
-                let x = Syn::named(span, &format!("%x{}", i + 1), &mut self.interner);
+                let x = Syn::named(span, &format!("§x{}", i + 1), &mut self.interner);
                 params.push(x.clone());
                 fields.push(list(vec![int(i + 1), x]));
             }
@@ -2612,12 +2630,12 @@ impl Checker {
     /// `(define* name type lambda)`: the globals the procedure reads, which
     /// its type leaves out, are found, precisely, and put in its type's
     /// latent effect.
-    /// A definition, which if of a hidden global, `%shared:` and a file's
+    /// A definition, which if of a hidden global, `§shared:` and a file's
     /// key (`parse_load`'s, or one the session gives alone), makes every
     /// later load of that key that global.
     fn sharing(&mut self, items: &[Syn], f: impl FnOnce(&mut Self) -> R<Top>) -> R<Top> {
         let name = items.get(1).and_then(|n| n.sym());
-        let key = name.and_then(|n| self.interner.name(n).strip_prefix("%shared:").map(str::to_string));
+        let key = name.and_then(|n| self.interner.name(n).strip_prefix("§shared:").map(str::to_string));
         let r = f(self);
         if let (Ok(_), Some(key)) = (&r, key) {
             let name = name.expect("named");
@@ -3144,12 +3162,14 @@ impl Checker {
     }
 
     /// Every type abbreviation in scope.
-    /// Not a name the machinery gives a type for a step (`%stage-type` and its
-    /// kin, `stage.rs`), which no type is shown by.
+    /// Not a name the machinery gives a type for a step (`§stage-type` and its
+    /// kin, `stage.rs`), nor any of the front end's own, which no type is
+    /// shown by; a program's `%t` is one (it was not, while the step's were
+    /// `%stage-type`'s kin, `TODO.md` §366).
     pub fn type_names(&self) -> Vec<Sym> {
         self.dscope
             .iter()
-            .filter(|(n, d)| matches!(d, crate::parse::DScope::Rec(_)) && !self.interner.name(*n).starts_with('%'))
+            .filter(|(n, d)| matches!(d, crate::parse::DScope::Rec(_)) && !fixpt_read::internal_text(self.interner.name(*n)))
             .map(|(n, _)| *n)
             .collect()
     }
@@ -3426,10 +3446,10 @@ impl Checker {
     /// else the narrowest refusal around the hole, of all of them.
     pub(crate) fn describe_hole_syn(&mut self, forms: &[Syn]) -> Option<String> {
         let holes = Holes {
-            exp: self.interner.intern("%hole"),
-            arm: self.interner.intern("%hole-arm"),
-            arm_var: self.interner.intern("%arm"),
-            tag: self.interner.intern("%hole-tag"),
+            exp: self.interner.intern("§hole"),
+            arm: self.interner.intern("§hole-arm"),
+            arm_var: self.interner.intern("§arm"),
+            tag: self.interner.intern("§hole-tag"),
         };
         let mut around: Option<FxError> = None;
         for form in forms {
@@ -3494,9 +3514,21 @@ pub const KEYWORDS: &[&str] = &[
     "vlambda", "stage", "session-check", "typecase", "reify-type", "reify-effect", "reify-region",
     "confirm-length", "confirm-nat", "convention", "extend", "load-input", "quasiquote", "letregion", "letfreeze",
     "spawn", "spawn-monitored", "par", "race", "attempt", "attempt-within", "pselect", "acyclic",
-    "identity-of", "rep-of", "eqv?", "data->bytes", "bytes->data", "mapping->file", "mmap-mapping-file",
+    "identity-of", "rep-of", "eqv?", "display", "data->bytes", "bytes->data", "mapping->file", "mmap-mapping-file",
     "mmap-mapping-store", "mapping-store-add!", "mapping-store-merge!", "mapping-store-commit!",
 ];
+
+/// What a use of `name`, bound to nothing, says (both checkers': `k-unbound`):
+/// of a form that is no operation (`display`, `write`, `eqv?`: `TODO.md`
+/// §360), how to have a procedure of it.
+pub fn unbound_says(name: &str) -> String {
+    match name {
+        "display" | "write" | "eqv?" => {
+            format!("`{name}` is a form, named only to call it; a `lambda` whose body calls it is a procedure")
+        }
+        _ => format!("unbound variable `{name}`"),
+    }
+}
 
 /// What `fixpt` says of type abbreviation `name`, which a whole program
 /// defines more than once (`Checker::types_defined_again`): a line of
@@ -3649,6 +3681,11 @@ impl Checker {
     /// [`Checker::read_in_syn`], held.
     pub fn read_in(&mut self, file: FileId, text: &str) -> R<Vec<Form>> {
         self.syn(|c| Ok(c.read_in_syn(file, text)?.into_iter().map(Form::new).collect()))
+    }
+
+    /// [`Checker::read_in_as_syn`], the front end's own text, held.
+    pub(crate) fn read_own_in(&mut self, file: FileId, text: &str) -> R<Vec<Form>> {
+        self.syn(|c| Ok(c.read_in_as_syn(file, text, 0, true)?.into_iter().map(Form::new).collect()))
     }
 
     /// [`Checker::read_in_from_syn`], held.

@@ -29,8 +29,9 @@
                ;; And a name's global, in a list, if it has one: what a phase-1
                ;; namespace's definition made (`phase1.rs`); and the names a file's macro may name.
                (cell (extract fe compile-global-cell)) (names (extract fe standard-names!))
-               ;; And how far the program's front end has numbered trees, which its go past.
-               (walk (extract fe session-walk!))))))
+               ;; And how far the program's front end has numbered trees, which its go past;
+               ;; and whether its steps are the front end's own text (phase 1's prelude).
+               (walk (extract fe session-walk!)) (own (extract fe own-reading!))))))
 ;; A session's front end on the evaluator, given by number, which it runs
 ;; the steps of as that front end checked them (`eval-sessions.fx`); and
 ;; told, before each step, how far this one has numbered trees.
@@ -39,6 +40,7 @@
 
 (define parse-program (extract front-end-entries parse-program))
 (define read-text-at (extract front-end-entries read-text-at))
+(define own-reading! (extract front-end-entries own-reading!))
 (define stale-fasl-answer (extract front-end-entries stale-fasl-answer))
 (define stale-fasl-policy! (extract front-end-entries stale-fasl-policy!))
 (define loaded-files! (extract front-end-entries loaded-files!))
@@ -48,6 +50,7 @@
 (define macro-source (extract front-end-entries macro-source))
 (define program-walked (extract front-end-entries program-walked))
 (define program-shaped (extract front-end-entries program-shaped))
+(define elaborator-said (extract front-end-entries elaborator-said))
 (define run-checked (extract front-end-entries run-checked))
 (define run-checked-more (extract front-end-entries run-checked-more))
 (define run-program (extract front-end-entries run-program))

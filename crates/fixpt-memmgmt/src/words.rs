@@ -156,6 +156,23 @@ impl Words {
     /// (Words::set_writable)). False, and nothing changed, where it cannot
     /// be: copy then.
     pub fn map_from(&mut self, at: usize, file: &crate::Mapped, part: &[u8], writable: bool) -> bool {
+        let prot = if writable { libc::PROT_READ | libc::PROT_WRITE } else { libc::PROT_READ };
+        self.map_part(at, file, part, prot, crate::mapped::Share::Private)
+    }
+
+    /// The words from `at` on made `file`'s bytes `part`, as
+    /// [`map_from`](Words::map_from) makes them read-only, but the file's
+    /// own pages, shared, on every system: a read past the end another
+    /// program cut the file to is the kernel's `SIGBUS`, not the bytes it
+    /// held, which a private mapping keeps on macOS (`mmap-file`,
+    /// `crate::bus`). Never made writable ([`set_writable`]
+    /// (Words::set_writable) would fail). False, and nothing changed,
+    /// where it cannot be: copy then.
+    pub fn map_shared_from(&mut self, at: usize, file: &crate::Mapped, part: &[u8]) -> bool {
+        self.map_part(at, file, part, libc::PROT_READ, crate::mapped::Share::Shared)
+    }
+
+    fn map_part(&mut self, at: usize, file: &crate::Mapped, part: &[u8], prot: libc::c_int, share: crate::mapped::Share) -> bool {
         let page = crate::reserve::probe::page();
         let words = part.len().div_ceil(8);
         let bytes = part.len().div_ceil(page) * page;
@@ -165,8 +182,7 @@ impl Words {
         // SAFETY: whole pages inside this mapping (checked above), which
         // `&mut self` holds no reference into while they are replaced; they
         // stay mapped and readable, so the slice over them stays valid.
-        let prot = if writable { libc::PROT_READ | libc::PROT_WRITE } else { libc::PROT_READ };
-        unsafe { file.map_over(part, self.base.add(at) as *mut u8, prot) }
+        unsafe { file.map_over(part, self.base.add(at) as *mut u8, prot, share) }
     }
 
     /// The pages wholly within `range`, a file's ([`map_from`](Words::map_from)),

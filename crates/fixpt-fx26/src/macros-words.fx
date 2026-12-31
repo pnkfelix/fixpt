@@ -20,7 +20,7 @@
   (lambda (n)
     (let ((k (string-length n)))
       (if (and (> k 6) (string=? (substring n 0 6) "#%fx::")
-               (reserved-sym? (string->symbol (substring n 6 k))))
+               (reserved-sym? (§string->symbol (substring n 6 k))))
           (substring n 6 k)
           n))))
 ;; `w` of a list `(#%fx::w …)`, `w` a kernel's word; else "".
@@ -251,16 +251,16 @@
                            rs)
   (new nil))
 (define module-outside (ref (listof (tupleof symbol symbol) acyclic) rs) (new nil))
-;; A `module`'s macro's name as its items have it, `%syntax:T.in:x`, made the name what opens the
-;; module has it by, `%syntax:T:x`, as the shapes read it (`Withs::module_outside`); else itself.
+;; A `module`'s macro's name as its items have it, `§syntax:T.in:x`, made the name what opens the
+;; module has it by, `§syntax:T:x`, as the shapes read it (`Withs::module_outside`); else itself.
 (define outside-of (->* (symbol) symbol)
   (lambda (i)
-    (let* ((n (symbol->string i))
-           (k (if (and (> (string-length n) 9) (string=? (substring n 0 9) "%syntax:m"))
+    (let* ((n (§symbol->string i))
+           (k (if (and (> (string-length n) 9) (string=? (substring n 0 9) "§syntax:m"))
                   (string-search n ":" 9)
                   -1)))
       (if (and (> k 12) (string=? (substring n (- k 3) k) ".in"))
-          (string->symbol (string-append (substring n 0 (- k 3))
+          (§string->symbol (string-append (substring n 0 (- k 3))
                                          (substring n k (string-length n))))
           i))))
 ;; A `module`'s macro's used where its module is opened (`hygiene.rs`'s `DefEnv::Module`'s rest):
@@ -336,7 +336,7 @@
             (let ((xs (heads-fixed-each fail items made named)))
               (lst (if (and (kernel-head? fail (car xs) made)
                             (name-in? (syn-symbol (car xs)) named))
-                       (cons (atom (string->symbol (string-append "#%fx::" (syn-name (car xs))))
+                       (cons (atom (§string->symbol (string-append "#%fx::" (syn-name (car xs))))
                                    (syn-start (car xs)) (syn-end (car xs)) made)
                              (cdr xs))
                        xs)
@@ -566,10 +566,11 @@
 (define-datatype part (pt-use names names (listof (tupleof symbol symbol) acyclic) openeds)
   (pt-path bool) (pt-app))
 (define-type uses (listof (tupleof ixs part) acyclic))
-;; Whether `n` is a path, `a::b::c`: a program's, not a name of the expander's own (`%…`).
+;; Whether `n` is a path, `a::b::c`: a program's, not a name of the expander's own (`%…`, `§…`).
 (define path-named? (->* (string) bool)
   (lambda (n)
-    (and (> (string-length n) 0) (not (char=? (string-ref n 0) #\%))
+    (and (> (string-length n) 0)
+         (not (char=? (string-ref n 0) #\§))
          (>= (string-search n "::" 0) 0))))
 ;; The part found here, of uses `us` from here: in a list of one.
 (define part-here (->* (uses) (listof part acyclic))
@@ -717,7 +718,7 @@
                     (else "")))
            (w (lambda ((x string)) (mk-symbol x a b)))
            (define (w (if (string=? kind "effect") "#%fx::define-effect" "#%fx::define-type")))
-           (alias (w (string-append "%ft:" n))))
+           (alias (w (string-append "§ft:" n))))
       (cond ((or (string=? n "") (not (or (string=? kind "type") (string=? kind "effect")))) nil)
             ((null? params) (list (mk-list (list define alias (w n)) a b)))
             ((not (params-named? params)) nil)

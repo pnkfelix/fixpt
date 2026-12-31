@@ -13,12 +13,13 @@
 (import reader-types atom lst dotted vec (type syn))
 (import parser-module syn-start syn-end syn-symbol? syn-symbol syn-expansion syn-name syn-datums
         syn->datum (type syns-a names))
-(import types-module fail-at kind-of unfold simple-kind? sub? atm-var atm-rib-of atm-lit show-syn
+(import types-module fail-at kind-of unfold simple-kind? sub? s-union atm-var atm-rib-of atm-lit
+        show-syn
         split syn-nil? name-in? addr=? reserved-sym?
-        bind-rib bind-cage bind-direct bind-earlier bind-shape ring-rib ring-at ring-shape
+        bind-rib bind-cage bind-direct bind-shape ring-rib ring-at ring-shape
         s-expr s-defn s-literal s-mark
-        (type fails addr entries rings bind sty atm atms))
-(import align-module sorted-strings
+        (type fails addr entries rings bind sty stys atm atms))
+(import align-module union-placed sorted-strings
         node-export node-imports node-syn node-core node-kids node-many? repeated?
         seq-depths
         cage-seq? program-walk lv-rib lv-cage lv-earlier lv-shape k-pair k-pvar k-binder k-ref
@@ -45,8 +46,7 @@
 ;; The tree under `at`, walked with environment `env`, under `depth0`
 ;; ellipses: what it finds, in the order a walk finds them; each node an
 ;; ellipsis follows noted in `seq-depths`.
-(define walk (->* (fails int env bool int) found)
-  (lambda (fail at env many0 depth0)
+(define walk (->* (fails int env bool int) found) (lambda (fail at env many0 depth0)
     (let* ((many (or many0 (node-many? at)))
            (depth (if (repeated? at) (+ depth0 1) depth0))
            (noted (if (repeated? at) (set seq-depths (cons (tuple at depth) (get seq-depths))) #u))
@@ -74,26 +74,22 @@
           (append first (walk-each fail (cdr xs) env many depth))))))
 ;; `env` with what the repetitions of element `x` before each bound, which
 ;; its binders' names cannot tell from its own.
-(define earlier (->* (fails int env) env)
-  (lambda (fail x env)
+(define earlier (->* (fails int env) env) (lambda (fail x env)
     (let ((ls (levels-of fail x (node-syn x))))
       (env-within env (cons (lv-earlier (earlier-atoms ls)) (earlier-cages ls)) binder-name))))
-(define earlier-atoms (->* (levels) atms)
-  (lambda (ls)
+(define earlier-atoms (->* (levels) atms) (lambda (ls)
     (if (null? ls)
         nil
         (append (tagcase (car ls)
                   (lv-rib (as) as) (lv-earlier (as) as) (lv-cage (n) nil) (lv-shape (m) nil))
                 (earlier-atoms (cdr ls))))))
-(define earlier-cages (->* (levels) levels)
-  (lambda (ls)
+(define earlier-cages (->* (levels) levels) (lambda (ls)
     (cond ((null? ls) nil)
           ((tagcase (car ls) (lv-cage (n) #t) (lv-shape (m) #t) (else y #f))
            (cons (car ls) (earlier-cages (cdr ls))))
           (else (earlier-cages (cdr ls))))))
 ;; `env` with what each import binds before it, the last import innermost.
-(define imported (->* (fails rooted env syn) env)
-  (lambda (fail is env s)
+(define imported (->* (fails rooted env syn) env) (lambda (fail is env s)
     (if (null? is)
         env
         (imported fail (cdr is)
@@ -105,8 +101,7 @@
 ;; In a program's walk, what one import binds of its own before the modules
 ;; it opens: a module's items before what its `include`s give, as the
 ;; checkers read them (`macros/shapes.rs`'s `segments_of`).
-(define own-first (->* (levels) levels)
-  (lambda (ls)
+(define own-first (->* (levels) levels) (lambda (ls)
     (if (get program-walk)
         (append (levels-shaped #f ls) (levels-shaped #t ls))
         ls)))
@@ -123,7 +118,6 @@
       (bind-rib (es) (list (lv-rib (rib fail es root s))))
       (bind-cage (rings) (cage fail rings root s))
       (bind-direct (as) (list (lv-rib as)))
-      (bind-earlier (as) (list (lv-earlier as)))
       (bind-shape (a) (list (lv-shape (nav fail root a s)))))))
 (define cage (->* (fails rings int syn) levels)
   (lambda (fail rings root s)
@@ -265,7 +259,7 @@
           (k-pair (x y) (nav fail (if (car a) x y) (cdr a) s))
           (k-pvar (n)
             (begin (fail-at fail (string-append "an address into pattern variable `"
-                                                (symbol->string n) "`: the prototype names a part "
+                                                (§symbol->string n) "`: the prototype names a part "
                                                 "only where the pattern names it")
                             s)
                    root))
@@ -275,11 +269,15 @@
 ;; `want` is, in environment `env`: Herman's rules. `ps`, the pattern's.
 (define placed (->* (fails symbol pinfo sty levels syn pvars) unit)
   (lambda (fail n info want env s ps)
-    (let* ((name (symbol->string n)) (have (extract info 1)) (kh (kind-of have))
+    (let* ((name (§symbol->string n)) (have (extract info 1)) (kh (kind-of have))
            (kw (kind-of (unfold want)))
            (said (lambda ((why string)) (fail-at fail (string-append "`" name "` " why) s)))
            (simple? (lambda ((k int)) (simple-kind? k))))
       (cond
+        ;; Where a `union` is wanted (a procedure type's parameter, `(x : T)` or a description): as
+        ;; the first member its syntax type may be.
+        ((not (null? (union-placed have want)))
+         (placed fail n info (car (union-placed have want)) env s ps))
         ((or (and (= kh 1) (= kw 1)) (and (= kh 12) (= kw 12))) #u)
         ;; A pattern's binder referred to, a value's or a description's: in
         ;; its scope, and where no other of the pattern's binders of its
@@ -344,7 +342,7 @@
             (lv-rib (as) (cons (atms-said as) rest))
             (lv-earlier (as)
               (cons (string-append "the earlier repetitions' " (atms-said as)) rest))
-            (lv-cage (n) (cons (string-append "what `" (symbol->string n) "` gives") rest))
+            (lv-cage (n) (cons (string-append "what `" (§symbol->string n) "` gives") rest))
             (lv-shape (m) rest))))))
 (define atms-said (->* (atms) string)
   (lambda (as) (and-joined (sorted-strings (atm-names as) nil))))
@@ -357,9 +355,9 @@
             ;; Gathered by `k` lists, `((x ...) ...)`; a description's binder
             ;; said so.
             (atm-var (n d k)
-              (let ((s (string-append "`" (with-lists (symbol->string n) k) "`")))
+              (let ((s (string-append "`" (with-lists (§symbol->string n) k) "`")))
                 (cons (if d (string-append s ", a description") s) rest)))
-            (atm-rib-of (n) (cons (string-append "`(" (symbol->string n) " ...)`") rest))
+            (atm-rib-of (n) (cons (string-append "`(" (§symbol->string n) " ...)`") rest))
             (atm-lit (t d) rest))))))
 (define with-lists (->* (string int) string)
   (lambda (s k) (if (<= k 0) s (with-lists (string-append "(" s " ...)") (- k 1)))))
@@ -406,7 +404,7 @@
           (lv-earlier (as)
             (if (null? (lit-binding n d as))
                 (binder-of fail n d (cdr env) s)
-                (begin (fail-at fail (string-append "`" (symbol->string n) "` " repeats-said) s)
+                (begin (fail-at fail (string-append "`" (§symbol->string n) "` " repeats-said) s)
                        nil)))
           (else y (binder-of fail n d (cdr env) s))))))
 (define lit-binding (->* (symbol bool atms) (listof int acyclic))
@@ -498,81 +496,56 @@
 
 ;;; ------------------------------------------------------------ heads read by scope
 
-;; Template `template`, of type `made`, aligned and walked, each pending list
-;; read by its scope, to a fixed point (`typed-macros.md`, "Decided: a
-;; template's heads read by their scope, to a fixed point"; `clause`'s): its
-;; root, what the walk found, and each pending list's reading (`heads-read`).
-;; Each macro reading kept (`heads`); one an application may become a macro
-;; in a later round, never the other way: refused.
+;; Each pending list's reading (`macros-groups.fx`'s `aligned-heads`), and each decided so far
+;; by its place (`new-heads`).
 (define-type head-reading (tupleof int (listof int acyclic) (listof int acyclic)))
 (define-type head-readings (listof head-reading acyclic))
-(define aligned-heads (->* (fails pvars sty syn) (tupleof int found head-readings))
-  (lambda (fail ps made template)
-    (let* ((root (begin (nodes-reset!) (align fail 1 ps made template -1 nil)))
-           (found (walk fail root env-empty #f 0))
-           (read (if (null? (get pending)) (the head-readings nil) (heads-read fail found)))
-           (new (new-heads fail read)))
-      (if (null? new)
-          (begin (template-words-said fail) (tuple root found read))
-          (begin (set heads (append (get heads) new)) (aligned-heads fail ps made template))))))
-;; A kernel's word, a macro's name or a trailmark the template binds and
-;; writes where a form or macro reads it by name: read by its spelling, not
-;; as its binder, so refused (`macros.rs`'s `clause`, `TODO.md` §341, 2).
-(define template-words-said (->* (fails) unit)
-  (lambda (fail)
-    (let ((ws (bound-words 0 (get nnodes) nil)))
-      (if (null? ws) #u (words-read-said fail ws 0 (get nnodes))))))
-(define bound-words (->* (int int names) names)
-  (lambda (i n out)
-    (if (>= i n)
-        out
-        (bound-words (+ i 1) n (tagcase (node-kids i)
-                                 (k-binder (w d) (if (or d (not (spelt-word? w))) out (cons w out)))
-                                 (else y out))))))
-(define words-read-said (->* (fails names int int) unit)
-  (lambda (fail ws i n)
-    (cond ((>= i n) #u)
-          ((null? (word-read-at i ws)) (words-read-said fail ws (+ i 1) n))
-          (else (let ((w (symbol->string (car (word-read-at i ws)))))
-                  (fail-at fail (string-append "this template binds `" w "` and writes it where a "
-                                               "form or a macro reads it by its name, which a "
-                                               "template reads by its spelling, not as its "
-                                               "binder: rename the binder") (node-syn i)))))))
-(define word-read-at (->* (int names) names)
-  (lambda (i ws)
-    (let ((one (lambda ((n symbol)) (if (name-in? n ws) (list n) (the names nil)))))
-      (tagcase (node-core i)
-        (s-expr () (head-word (node-syn i) one)) (s-defn () (head-word (node-syn i) one))
-        (s-literal (n) (one n)) (s-mark (n k) (one n)) (else y nil)))))
-(define head-word (->* (syn (subr pure (symbol) names)) names)
-  (lambda (s one)
-    (let ((p (split s)))
-      (if (and (not (null? p)) (syn-symbol? (car p))) (one (syn-symbol (car p))) nil))))
-(define spelt-word? (->* (symbol) bool)
-  (lambda (w) (or (reserved-sym? w) (macro? w) (> (mark-now w) 0))))
-;; The macro readings of `rs` not yet kept, each by its list's place; a
-;; reading kept that is now another, refused.
+(define heads-decided (ref (listof (tupleof int int (listof int acyclic)) acyclic) rs) (new nil))
+;; The readings `rs`, first to last as written (a list starts before those in it, after those
+;; before it), each decided once: the first a use of a macro not decided before, in a list of
+;; one; a reading decided that is now another, by a binder a use after it makes, refused.
 (define new-heads (->* (fails head-readings) (listof (tupleof int int int) acyclic))
   (lambda (fail rs)
     (if (null? rs)
         nil
-        (let* ((s (node-syn (extract (car rs) 1))) (was (head-read s)) (now (extract (car rs) 2))
+        (let* ((rs (by-start rs)) (s (node-syn (extract (car rs) 1))) (now (extract (car rs) 2))
+               (was (decided-at (syn-start s) (syn-end s) (get heads-decided)))
                (said (lambda ((r (listof int acyclic)))
                        (if (null? r)
                            "an application"
-                           "a use of the macro a use before it defines")))
-               (rest (new-heads fail (cdr rs))))
-          (cond ((and (null? was) (null? now)) rest)
-                ((null? was) (cons (tuple (syn-start s) (syn-end s) (car now)) rest))
-                ((and (not (null? now)) (= (car was) (car now))) rest)
+                           "a use of the macro a use before it defines"))))
+          (cond ((null? was)
+                 (begin (set heads-decided (cons (tuple (syn-start s) (syn-end s) now)
+                                                 (get heads-decided)))
+                        (if (null? now)
+                            (new-heads fail (cdr rs))
+                            (list (tuple (syn-start s) (syn-end s) (car now))))))
+                ((same-reading? (car was) now) (new-heads fail (cdr rs)))
                 (else
-                 (begin (fail-at fail (string-append "this template's scopes have no one reading: `"
-                                                     (show-syn s) "`, headed by `"
-                                                     (symbol->string (syn-symbol (car (split s))))
-                                                     "`, is read as " (said was) " and then as "
-                                                     (said now))
+                 (begin (fail-at fail (string-append "this template's scopes have no reading in "
+                                                     "order: `" (show-syn s) "`, headed by `"
+                                                     (§symbol->string (syn-symbol (car (split s))))
+                                                     "`, is read as " (said (car was))
+                                                     " and then, by a binder a use after it "
+                                                     "makes, as " (said now))
                                  s)
-                        rest)))))))
+                        nil)))))))
+(define by-start (->* (head-readings) head-readings)
+  (lambda (rs) (if (null? rs) nil (start-placed (car rs) (by-start (cdr rs))))))
+(define start-placed (->* (head-reading head-readings) head-readings)
+  (lambda (r rs)
+    (if (or (null? rs) (<= (syn-start (node-syn (extract r 1)))
+                           (syn-start (node-syn (extract (car rs) 1)))))
+        (cons r rs)
+        (cons (car rs) (start-placed r (cdr rs))))))
+(define decided-at (->* (int int (listof (tupleof int int (listof int acyclic)) acyclic))
+                        (listof (listof int acyclic) acyclic))
+  (lambda (a b ds)
+    (cond ((null? ds) nil)
+          ((and (= a (extract (car ds) 1)) (= b (extract (car ds) 2))) (list (extract (car ds) 3)))
+          (else (decided-at a b (cdr ds))))))
+(define same-reading? (->* ((listof int acyclic) (listof int acyclic)) bool)
+  (lambda (a b) (if (null? a) (null? b) (and (not (null? b)) (= (car a) (car b))))))
 ;; How each pending list is read by the scopes the walk found, `fs`
 ;; (`Aligner::heads_read`), the first found first: a use of a macro if its
 ;; head's innermost binder is what a `(macro σ made)` entry binds, a pattern
@@ -689,6 +662,11 @@
   (lambda (s bound)
     (let ((w (written-twice s (tuple nil nil))))
       (reserved-onto bound (extract w 1) (with-words-on s (extract w 2))))))
+;; Whether a form of `xs` may both bind a kernel's word and write it at a
+;; list's head (`scoped-words-of`, no binder around it; `TODO.md` §341, 1).
+(define any-scoped-words? (->* (syns-a) bool)
+  (lambda (xs) (and (not (null? xs)) (or (not (null? (scoped-words-of (car xs) nil)))
+                                         (any-scoped-words? (cdr xs))))))
 ;; The kernel's words written in `s`, once at least.
 (define words-in (->* (syn) names)
   (lambda (s) (append (extract (written-twice s (tuple nil nil)) 1) (standards-in s nil))))
@@ -888,13 +866,13 @@
         (path-parts fail (+ i 1) n
                     (tagcase (node-kids i)
                       (k-ref (x d free)
-                        (if (path-named? (symbol->string x))
+                        (if (path-named? (§symbol->string x))
                             (cons (tuple (index-path (node-path i)) (pt-path d)) out)
                             out))
                       (k-binder (x d)
-                        (if (path-named? (symbol->string x))
+                        (if (path-named? (§symbol->string x))
                             (begin
-                              (fail-at fail (string-append "`" (symbol->string x) "` is a path, "
+                              (fail-at fail (string-append "`" (§symbol->string x) "` is a path, "
                                                            "`module::name`, not a name that may "
                                                            "be bound")
                                        (node-syn i))
@@ -922,7 +900,7 @@
                                                by g ops))
                                 out))
                          ((word-list? at) out)
-                         ;; Read as an application: `(%app name …)` (`Part::App`).
+                         ;; Read as an application: `(§app name …)` (`Part::App`).
                          ((extract (car rs) 2)
                           (if (program-wrote? (node-head at))
                               (cons (tuple (index-path (node-path at)) (pt-app)) out)
@@ -993,6 +971,6 @@
         (and (syn-symbol? s)
              (or (macro? (syn-symbol s)) (std-alias? (syn-symbol s))
                  (given-macro-name? (syn-symbol s))
-                 (path-named? (symbol->string (syn-symbol s)))))))))
+                 (path-named? (§symbol->string (syn-symbol s)))))))))
 (define any-names-macro? (->* (syns-a) bool)
   (lambda (xs) (and (not (null? xs)) (or (names-macro? (car xs)) (any-names-macro? (cdr xs))))))

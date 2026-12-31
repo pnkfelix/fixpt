@@ -59,7 +59,7 @@
                (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) te)
-        (k-err (m ea eb ok or)
+        (k-err (m ea eb ok rd)
           ;; Its second line, an effect's delta, apart, and put back last.
           (let* ((nl (string-search m k-newline 0))
                  (first (if (< nl 0) m (substring m 0 nl)))
@@ -68,8 +68,8 @@
             (if (and (= ea a) (= eb b) (not (string=? rest "")) (>= at 0))
                 (let ((w (substring rest 0 at))
                       (g (substring rest (+ at (string-length k-sep)) (string-length rest))))
-                  (k-fail-found (string-append (say m w g) delta) ea eb ok or))
-                (k-fail-found m ea eb ok or))))
+                  (k-fail-found (string-append (say m w g) delta) ea eb ok rd))
+                (k-fail-found m ea eb ok rd))))
         (k-ok (xs) (k-fail "k-ok inside" a b))))))
 ;; The same, for any error at `a`..`b`.
 (define k-prefixing (->* ((subr checks () k-te) int int (subr checks () string)) k-te)
@@ -79,10 +79,10 @@
                (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) te)
-        (k-err (m ea eb ok or)
+        (k-err (m ea eb ok rd)
           (if (and (= ea a) (= eb b))
-              (k-fail-found (string-append (prefix) m) ea eb ok or)
-              (k-fail-found m ea eb ok or)))
+              (k-fail-found (string-append (prefix) m) ea eb ok rd)
+              (k-fail-found m ea eb ok rd)))
         (k-ok (xs) (k-fail "k-ok inside" a b))))))
 
 ;; The convention `want` asks of `got`, where a procedure differs from what
@@ -380,13 +380,13 @@
   (lambda (x e) (or (k-only-global-reads? e) (and (k-rlambda-under? x) (k-only-alloc? e)))))
 (define k-letrec-not-lambda (->* (symbol) string)
   (lambda (n)
-    (k-cat3 (k-quote (symbol->string n))
+    (k-cat3 (k-quote (§symbol->string n))
             " is bound recursively, so it must be a lambda: "
             "nothing may run before every binding exists")))
 
 ;; Binder `v`'s name, quoted.
 (define k-quote-dvar (->* (int) string)
-  (lambda (v) (k-quote (symbol->string (k-dvar-name v)))))
+  (lambda (v) (k-quote (§symbol->string (k-dvar-name v)))))
 ;; Effect `e`, its `select`s resolved: as a subroutine's latent effect.
 (define k-effect-resolved (->* (k-eff int int) k-eff)
   (lambda (e a b)
@@ -442,8 +442,9 @@
         (let* ((n (extract (car ps) 1)) (t (extract (car ps) 2))
                (ty (cond ((not (null? t)) (car t))
                          ((not (null? hint)) (car hint))
-                         (else (k-fail (k-cat5 "the type of parameter " (k-quote (symbol->string n))
-                                               " cannot be known here: write `(" (symbol->string n)
+                         (else (k-fail (k-cat5 "the type of parameter "
+                                               (k-quote (§symbol->string n))
+                                               " cannot be known here: write `(" (§symbol->string n)
                                                " type)`, or check the `lambda` against a type")
                                        a b))))
                (rest (k-param-types (cdr ps) (if (null? hint) hint (cdr hint)) a b)))
@@ -458,8 +459,12 @@
 
 (define k-unannotated? (->* (kx) bool)
   (lambda (x) (tagcase x (x-lambda (ps body a b abk abkr) (k-some-untyped? ps)) (else y #f))))
-;; A `lambda` missing parameter types, or a thunk: better told than asked.
+;; A `lambda` missing parameter types, or a thunk, or a value materialized of the
+;; type its call tells it (`k-told-made?`): better told than asked.
 (define k-needs-telling? (->* (kx) bool)
   (lambda (x)
     (tagcase x (x-lambda (ps body a b abk abkr) (or (null? ps) (k-some-untyped? ps)))
-             (else y #f)))))))
+             (else y (k-told-made? x)))))
+;; A value materialized of no type written, `_` (`TODO.md` §360): `display`'s rep.
+(define k-told-made? (->* (kx) bool)
+  (lambda (x) (tagcase x (x-materialize (kd t a b abk abkr) (< t 0)) (else y #f)))))))

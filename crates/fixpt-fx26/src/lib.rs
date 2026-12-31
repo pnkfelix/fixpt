@@ -81,6 +81,9 @@ pub const ARM64_TYPES: &str = module_text!("arm64-types.fx");
 
 /// The types of `convention.fx`: a module file of no state (`TODO.md` §97).
 pub const CONVENTION_TYPES: &str = module_text!("convention-types.fx");
+/// FX-26's standard core of a native convention, by target: generated from
+/// fixpt's tables (`tests/layout.rs`).
+pub const CONVENTION_STANDARD: &str = module_text!("convention-standard.fx");
 
 /// The types of `x86_64.fx`: a module file of no state (`TODO.md` §68).
 pub const X86_64_TYPES: &str = module_text!("x86_64-types.fx");
@@ -481,6 +484,10 @@ pub const EAGER_READER_TYPES: &str = module_text!("eager-reader-types.fx");
 /// load mention no continuation.
 pub const EAGER_READER_STATES: &str = module_text!("eager-reader-states.fx");
 
+/// The eager reader's characters: what each is to the reader, and a
+/// string's escapes; a module file of no state, which only the reader loads.
+pub const EAGER_READER_CHARS: &str = module_text!("eager-reader-chars.fx");
+
 /// `syn->datum`, apart from the reader: a module file of no state, which the
 /// reader and the parser load, so that the parser loads no reader.
 pub const SYN: &str = module_text!("syn.fx");
@@ -527,7 +534,30 @@ pub const MACROS_ENV_INDEXED: &str = module_text!("macros-env-indexed.fx");
 
 pub const MACROS_WORDS: &str = module_text!("macros-words.fx");
 pub const MACROS_PARAMS: &str = module_text!("macros-params.fx");
+pub const MACROS_WORLDS: &str = module_text!("macros-worlds.fx");
+/// A shape's family keyed by its graph (`macros/graph.rs`'s twin).
+pub const MACROS_GRAPH: &str = module_text!("macros-graph.fx");
+/// The library's constructors that no signature gives (step 2b), put after
+/// what both front ends write of it.
+pub const MACROS_LIBRARY_PRELUDE: &str = include_str!("macros-library-prelude.fx");
+pub const MACROS_ELABORATE: &str = module_text!("macros-elaborate.fx");
+/// The elaborator's worlds, types and terms (step 2b), below it.
+pub const MACROS_ELABORATE_TERMS: &str = module_text!("macros-elaborate-terms.fx");
+/// One checker for macros, step 2f: the macros a template defines, each clause aligned with the
+/// defined macro's signature, and the elaborator's state (`macros-elaborate.fx` loads it).
+pub const MACROS_INNER: &str = module_text!("macros-inner.fx");
+/// The elaborator's view of the library: its entries indexed, whether a part fits a signature, a
+/// family member's arm (`macros-elaborate.fx` loads it, and it `macros-inner.fx`).
+pub const MACROS_ELABORATE_LIB: &str = module_text!("macros-elaborate-lib.fx");
+/// One checker for macros, step 2b: a macro's own library, the macros its template uses and its
+/// own families, after the kernel's (step 2g: the binders of macros of signatures).
+pub const MACROS_LIBRARY_OWN: &str = module_text!("macros-library-own.fx");
+/// One checker for macros, step 2f, B: the macros a template defines, held to their signatures
+/// where the macro whose template defines them is defined (`macros.fx` loads it).
+pub const MACROS_DEFINES: &str = module_text!("macros-defines.fx");
 pub const MACROS_NODES: &str = module_text!("macros-nodes.fx");
+/// A clause's pattern's lists by ellipsis, its groups (step 2b).
+pub const MACROS_GROUPS: &str = module_text!("macros-groups.fx");
 
 /// The expander's aligning of syntax with syntax types (`macros.rs`'s
 /// second half).
@@ -892,9 +922,10 @@ pub const READER_ALONE: &str = include_str!("reader-alone.fx");
 /// The module files built in, each loaded by the one after
 /// (`(load-module "fx26:name")`, [`built_in_module`]), the last by
 /// [`READER`]: the reader and the parser, of the reader's regions.
-pub const FRONT_END_MODULES: [(&str, &str); 239] = [
+pub const FRONT_END_MODULES: [(&str, &str); 250] = [
     ("eager-reader-types.fx", EAGER_READER_TYPES),
     ("eager-reader-states.fx", EAGER_READER_STATES),
+    ("eager-reader-chars.fx", EAGER_READER_CHARS),
     ("syn.fx", SYN),
     ("table-types.fx", TABLE_TYPES),
     ("table.fx", TABLE),
@@ -927,6 +958,7 @@ pub const FRONT_END_MODULES: [(&str, &str); 239] = [
     ("arm64-types.fx", ARM64_TYPES),
     ("native-arm64-regs-types.fx", NATIVE_ARM64_REGS_TYPES),
     ("convention-types.fx", CONVENTION_TYPES),
+    ("convention-standard.fx", CONVENTION_STANDARD),
     ("x86_64-types.fx", X86_64_TYPES),
     ("native-x64-types.fx", NATIVE_X64_TYPES),
     ("layout-types.fx", LAYOUT_TYPES),
@@ -959,8 +991,11 @@ pub const FRONT_END_MODULES: [(&str, &str); 239] = [
     ("macros-params.fx", MACROS_PARAMS),
     ("macros-words.fx", MACROS_WORDS),
     ("macros-nodes.fx", MACROS_NODES),
+    ("macros-graph.fx", MACROS_GRAPH),
+    ("macros-worlds.fx", MACROS_WORLDS),
     ("macros-align.fx", MACROS_ALIGN),
     ("macros-scopes.fx", MACROS_SCOPES),
+    ("macros-groups.fx", MACROS_GROUPS),
     ("macros-walk.fx", MACROS_WALK),
     ("macros-tree.fx", MACROS_TREE),
     ("macros-shaper.fx", MACROS_SHAPER),
@@ -976,8 +1011,14 @@ pub const FRONT_END_MODULES: [(&str, &str); 239] = [
     ("macros-solve.fx", MACROS_SOLVE),
     ("macros-procedural.fx", MACROS_PROCEDURAL),
     ("macros-contracts.fx", MACROS_CONTRACTS),
+    ("macros-defines.fx", MACROS_DEFINES),
     ("macros.fx", MACROS),
     ("macros-templates.fx", MACROS_TEMPLATES),
+    ("macros-elaborate-terms.fx", MACROS_ELABORATE_TERMS),
+    ("macros-inner.fx", MACROS_INNER),
+    ("macros-elaborate-lib.fx", MACROS_ELABORATE_LIB),
+    ("macros-library-own.fx", MACROS_LIBRARY_OWN),
+    ("macros-elaborate.fx", MACROS_ELABORATE),
     ("macros-fresh.fx", MACROS_FRESH),
     ("macros-modules.fx", MACROS_MODULES),
     ("macros-imports.fx", MACROS_IMPORTS),

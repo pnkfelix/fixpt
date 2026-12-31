@@ -59,7 +59,7 @@ fn test_programs() {
 }
 
 /// An atom with text, written by the evaluator as by the machines: one
-/// writer, theirs (`%written`).
+/// writer, theirs (`§written`).
 #[test]
 fn atoms_are_written_as_the_machines_write_them() {
     let shown = both(include_str!("programs/run/written-atoms.fx"));
@@ -97,7 +97,7 @@ fn the_long_programs() {
 fn every_program(wanted: impl Fn(&str) -> bool) {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs");
     let mut report = Vec::new();
-    for sub in ["bidirectional", "control", "run", "pldi89", "modules", "bloblet", "processes"] {
+    for sub in ["bidirectional", "control", "run", "pldi89", "modules", "bloblet", "bloblet-errors", "processes"] {
         let mut names: Vec<_> = std::fs::read_dir(format!("{dir}/{sub}")).unwrap().map(|e| e.unwrap().path()).collect();
         names.sort();
         for path in names {

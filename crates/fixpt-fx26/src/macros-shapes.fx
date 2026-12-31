@@ -163,7 +163,7 @@
   (lambda (xs d a b)
     (cond ((null? xs) nil)
           ((and (eq? d (extract (car xs) 2)) (extract (car xs) 3))
-           (cons (mk-symbol (symbol->string (extract (car xs) 1)) a b)
+           (cons (atom (extract (car xs) 1) a b 0)
                  (given-names (cdr xs) d a b)))
           (else (given-names (cdr xs) d a b)))))
 ;; `s` with each of `ws` written into the form at its path, after its
@@ -222,7 +222,7 @@
     (let ((record (if (null? here)
                       (the syns-a nil)
                       (list (atom (symbol->keyword 'relied) a b 0)
-                            (if (null? (car here)) (mk-symbol "#f" a b) (car (car here)))))))
+                            (if (null? (car here)) (atom #f a b 0) (car (car here)))))))
       (cond ((null? items) (if (= k 2) record nil))
             ((and (= k 2) (not (null? here)))
              (append record (written-items items ws nil k a b)))
@@ -356,7 +356,7 @@
            (the loaded-files (list (car fs))))
           (else (file-read-keyed key (cdr fs))))))
 ;; A file read from its `.fasl`, its forms the one expression the Rust
-;; checker read it as (`(the T %fasl-value)`; a file of parameters', a
+;; checker read it as (`(the T §fasl-value)`; a file of parameters', a
 ;; function of them; an input's, a module of the item `input`): its shape
 ;; that expression's (an input's, its `input`'s); its module's, what a
 ;; function makes.
@@ -383,7 +383,7 @@
         (tagcase (car m) (sh-module (vs ds x) (list (sh-module vs ds ms))) (else y m)))))
 ;; The macros the module of a file of forms `xs`, of key `key`, gives: each
 ;; shown `define-syntax`'s and `define-syntax-rec`'s name, with the name the
-;; expander has it by, `%syntax:key:name` (`TODO.md` §341, 5, C); a shape's,
+;; expander has it by, `§syntax:key:name` (`TODO.md` §341, 5, C); a shape's,
 ;; `(define-syntax s (modnames …))`, none (`Checker::file_macros_shaped`).
 (define file-macro-members (->* (string syns-a) macro-members)
   (lambda (key xs)
@@ -396,7 +396,8 @@
                           (list (syn-symbol (nth items 1))))
                          ((string=? h "define-syntax-rec") (rec-heads (cdr items)))
                          (else nil))))
-          (append (internal-members key ns) (file-macro-members key (cdr xs)))))))
+          (append (internal-members ((with types-module name-part) key "@") ns)
+                  (file-macro-members key (cdr xs)))))))
 (define rec-heads (->* (syns-a) names)
   (lambda (ms)
     (cond ((null? ms) nil)
@@ -407,8 +408,7 @@
   (lambda (key ns)
     (if (null? ns)
         nil
-        (cons (tuple (car ns) (string->symbol (string-append "%syntax:" key ":"
-                                                             (symbol->string (car ns)))))
+        (cons (tuple (car ns) ((with types-module syntax-member) key (car ns)))
               (internal-members key (cdr ns))))))
 (define file-kept! (->* (string syns-a bool) unit)
   (lambda (key forms0 input?)
@@ -558,9 +558,9 @@
       (lst (items d a b x)
         (let ((h (head-sym s)))
           (cond
-            ((or (symbol=? h 'quote) (symbol=? h 'quasiquote) (symbol=? h '%datum)) s)
+            ((or (symbol=? h 'quote) (symbol=? h 'quasiquote) (symbol=? h '§datum)) s)
             ((and (not (symbol=? h no-head)) (not (null? (shape-named h))))
-             (begin (fail (string-append "`" (symbol->string h) "` is a shape, not a macro: it is "
+             (begin (fail (string-append "`" (§symbol->string h) "` is a shape, not a macro: it is "
                                          "written as a `define`'s or `the`'s type")
                           a b)
                     s))
@@ -609,11 +609,11 @@
   (lambda () (shapes-count (get file-shapes) 0)))
 (define shapes-count (->* ((listof file-shape acyclic) int) int)
   (lambda (fs n) (if (null? fs) n (shapes-count (cdr fs) (+ n 1)))))
-;; Hidden global `n`, `%shared:key`, defined as its file's module: its
+;; Hidden global `n`, `§shared:key`, defined as its file's module: its
 ;; shape the file's, for the forms after (as the Rust checker finds it from
 ;; its type), whose own parses forget the files'.
 ;; Of tree `t`, onto `out`, the hidden globals of files loaded,
-;; `%shared:key`: a module file's items read alone, their top level's own,
+;; `§shared:key`: a module file's items read alone, their top level's own,
 ;; reach the files the program loaded through them (`load-shape`).
 (define shared-only (->* (name-tree name-tree) name-tree)
   (lambda (t out)
@@ -623,11 +623,11 @@
       (else y out))))
 (define shared-name? (->* (symbol) bool)
   (lambda (n)
-    (let ((s (symbol->string n)))
-      (and (> (string-length s) 8) (string=? (substring s 0 8) "%shared:")))))
+    (let ((s (§symbol->string n)))
+      (and (> (string-length s) 8) (string=? (substring s 0 8) "§shared:")))))
 (define shared-shaped! (->* (symbol) unit)
   (lambda (n)
-    (let* ((name (symbol->string n))
+    (let* ((name (§symbol->string n))
            (f (if (> (string-length name) 8)
                   (file-shape-keyed (substring name 8 (string-length name)) (get file-shapes))
                   nil)))

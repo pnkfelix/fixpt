@@ -126,8 +126,8 @@
         (let ((pair (k-items (car ps) "`(label flat)`")))
           (if (= (k-length pair) 2)
               (let ((l (k-syn-label (car pair))))
-                (cond ((k-has-label? done l) (k-sfail (k-twice (symbol->string l)) (car ps)))
-                      ((and (> w 0) (not (k-digits-below? (symbol->string l) 0 0 (k-key-limit w))))
+                (cond ((k-has-label? done l) (k-sfail (k-twice (§symbol->string l)) (car ps)))
+                      ((and (> w 0) (not (k-digits-below? (§symbol->string l) 0 0 (k-key-limit w))))
                        (k-sfail (k-cat5 "a label of a sum keyed by `u" (int->string (* 8 w))
                                         "` is a number below 2^" (int->string (* 8 w)) "")
                                 (car pair)))
@@ -207,7 +207,7 @@
 ;; A scalar flat's layout (`fixpt_heap::layout::FLAT_*`), or -1.
 (define k-flat-code (->* (symbol) int)
   (lambda (s)
-    (case (symbol->string s)
+    (case (§symbol->string s)
       (("i32") 0) (("u32") 1) (("i64") 2) (("u64") 3) (("f32") 4) (("f64") 5) (else -1))))
 (define-type k-int-pair (pairof int int @t))
 ;; `n` rounded up to a multiple of `a`.
@@ -219,7 +219,7 @@
   (lambda (t)
     (tagcase (k-get (k-resolve t))
       (ty-base (s)
-        (case (symbol->string s)
+        (case (§symbol->string s)
           (("i32" "u32" "f32") (cons 4 4)) (("i64" "u64" "f64") (cons 8 8)) (else (cons -1 -1))))
       (ty-product (ps prg) (k-flat-parts-layout ps 0 1))
       (ty-sum (ps prg) (k-flat-sum-size t))
@@ -418,7 +418,7 @@
 (define k-owner-region (->* (int int int int) k-region)
   (lambda (a z xt b)
     (tagcase (k-get (k-resolve b))
-      (ty-bloblet (fs fz r) r)
+      (ty-bloblet (fs r) r)
       (else y (k-fail (k-cat3 "the region of a " (k-show-ty xt) "'s owner is not known") a z)))))
 ;; `body`'s type and effect with `y` bound to `t`, by `synth-as` (the
 ;; checker's knot), against `expected` if given (≥ 0).
@@ -453,8 +453,8 @@
                (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) te)
-        (k-err (m ea eb ok or)
-          (if (and (= ea a) (= eb b)) (k-fail-found m ta tb ok or) (k-fail-found m ea eb ok or)))
+        (k-err (m ea eb ok rd)
+          (if (and (= ea a) (= eb b)) (k-fail-found m ta tb ok rd) (k-fail-found m ea eb ok rd)))
         (k-ok (xs) (k-fail "k-ok inside" a b))))))
 (define k-bind-each (->* (k-parts) unit)
   (lambda (ps)
@@ -475,7 +475,7 @@
                   la lz)
           (let ((g (k-part-find (extract l 4) (car label))))
             (if (< g 0)
-                (k-fail (k-cat5 "a " (k-show-ty f) " has no variant `" (symbol->string (car label))
+                (k-fail (k-cat5 "a " (k-show-ty f) " has no variant `" (§symbol->string (car label))
                                 "`")
                         la lz)
                 (let ((r (k-owner-region a z xt b)))
@@ -494,7 +494,7 @@
     (tagcase lx
       (x-const (t n c d cdk cdkr)
         (cond ((= (modulo (quotient code 8) 2) 1)
-               (if (= t k-int) (list (string->symbol (int->string n))) nil))
+               (if (= t k-int) (list (§string->symbol (int->string n))) nil))
               ((or (= t k-int) (not (= n -1))) nil)
               (else (tagcase (k-get t) (ty-base (s) (list s)) (else y nil)))))
       (else y nil))))

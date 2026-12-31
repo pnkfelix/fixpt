@@ -25,8 +25,9 @@ pub struct Source {
 }
 
 /// The first source's file number: past those of the files a program loads
-/// (`Checker::files_read`, from 1001), so that a place says which.
-const SOURCE0: u32 = 1 << 24;
+/// (`Checker::files_read`, from 1001), so that a place says which; a range
+/// of its own (`heap_syn::numbered`).
+const SOURCE0: u32 = crate::heap_syn::SOURCES;
 
 /// A question. Of a procedure, it *gives* a `T` if the type mentions `T`
 /// where a value comes out (its result, a field of that, what a callback
@@ -191,8 +192,8 @@ fn definitions(c: &mut Checker, tops: &[(Top, Option<Span>)]) -> Vec<Def> {
     for (name, exp, span) in named {
         let Some(ty) = c.global_type(name) else { continue };
         let text = c.interner.name(name).to_string();
-        let shared = text.strip_prefix("%shared:").map(str::to_string);
-        if text.starts_with('%') && shared.is_none() {
+        let shared = text.strip_prefix("§shared:").map(str::to_string);
+        if text.starts_with(fixpt_read::INTERNAL) && shared.is_none() {
             continue;
         }
         if shared.is_none() {
@@ -200,7 +201,7 @@ fn definitions(c: &mut Checker, tops: &[(Top, Option<Span>)]) -> Vec<Def> {
         }
         // A module's items, each where its module has it.
         let module = match c.arena.exp_at(exp).clone() {
-            Exp::Var(v) => c.interner.name(v).starts_with("%shared:").then(|| loaded_module(c, v)).flatten(),
+            Exp::Var(v) => c.interner.name(v).starts_with("§shared:").then(|| loaded_module(c, v)).flatten(),
             Exp::Module(_) => Some(exp),
             _ => loaded_module_of(c, exp),
         };
@@ -217,7 +218,7 @@ fn definitions(c: &mut Checker, tops: &[(Top, Option<Span>)]) -> Vec<Def> {
 
 /// The module expression a load's hidden global `v` was made from.
 fn loaded_module(c: &Checker, v: Sym) -> Option<ExpId> {
-    let key = c.interner.name(v).strip_prefix("%shared:")?.to_string();
+    let key = c.interner.name(v).strip_prefix("§shared:")?.to_string();
     c.loaded.iter().find(|(_, (p, _, _))| key.ends_with(p.as_str()) || *p == key).map(|(e, _)| *e)
 }
 
@@ -781,7 +782,7 @@ fn children(ty: &Ty) -> Vec<(TyId, Side)> {
         Ty::PromptTag { answer, payload, .. } => vec![(*answer, Both), (*payload, Both)],
         Ty::Composable { arg, answer, .. } => vec![(*arg, Flip), (*answer, Same)],
         Ty::Product(fs, _) | Ty::Sum(fs, _) => fs.iter().map(|(_, t)| (*t, Same)).collect(),
-        Ty::Bloblet { fields, frozen, .. } => fields.iter().map(|f| (*f, if *frozen { Same } else { Both })).collect(),
+        Ty::Bloblet { fields, region } => fields.iter().map(|f| (*f, if region.is_frozen() { Same } else { Both })).collect(),
         Ty::Named { args, .. } => ds(args),
         Ty::NList { elem, .. } => vec![(*elem, Same)],
         Ty::Module { descs, vals, .. } => descs.iter().chain(vals).map(|(_, t)| (*t, Same)).collect(),
@@ -807,7 +808,7 @@ fn mutable_regions(c: &Checker, t: TyId) -> HashSet<Region> {
             Ty::Ref(_, r) | Ty::Array(_, _, r) | Ty::ICell(_, r) | Ty::Pair(_, _, r, _) => {
                 out.insert(*r);
             }
-            Ty::Bloblet { frozen: false, region, .. } => {
+            Ty::Bloblet { region, .. } if !region.is_frozen() => {
                 out.insert(*region);
             }
             Ty::Subr { .. } | Ty::Composable { .. } | Ty::PromptTag { .. } => continue,

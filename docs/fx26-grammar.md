@@ -325,7 +325,7 @@ expression ::= integer | real | string | char | boolean | unit
              | "(" "tagcase" expression arm* [else-arm] ")"
              | "(" "acyclic" expression "(" name expression ")" expression ")"
              | "(" "confirm-nat" expression "(" name expression ")" expression ")"
-             | "(" "syscall-available?" name ")"    ; `name` a syscall declared
+             | "(" "syscall-available?" name ")"    ; asks the runtime's table
              | "(" "confirm-length" expression (natural-integer | name)
                    "(" name expression ")" expression ")"
              | "(" "prompt" expression expression expression ")"   ; tag body handler

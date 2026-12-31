@@ -849,7 +849,7 @@ impl Machine {
         let Some(tag) = fixpt_runtime::sched::task_failed(rt, &t.to_string(), |_, tag| Self::find_marked(rs, floor, PROMPT_MARK, tag).is_some()) else {
             return Err(t);
         };
-        let unit = rt.heap.intern_static("#u");
+        let unit = fixpt_heap::Value::UNIT;
         self.abort(cx, r, tag, unit, "abort")
     }
 

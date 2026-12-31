@@ -109,45 +109,46 @@
 (define cut-record (->* (syns-a) syns-a)
   (lambda (xs)
     (cons (car xs) (cons (nth xs 1) (if (> (len xs) 3) (cdr (cdr (cdr (cdr xs)))) nil)))))
-;; What is written of the modules `s`'s forms open (`#:relied …`), each
-;; form's place with its keyword and value, onto `out` (`shapes.rs`'s
-;; `relied_of`).
-(define-type relieds (listof (tupleof int int syn syn) acyclic))
-(define relied-of (->* (syn relieds) relieds)
-  (lambda (s out)
+;; `new`, what `kernel-heads-bare` made of `s` `unshaped`, with what `s`
+;; writes of the modules it opens (`#:relied …`) written back, each at its
+;; form's: found by walking the two alike, not by place, as the forms of one
+;; expansion may share one (`shapes.rs`'s `relied_back`). The walk only puts
+;; `§app` before a list's items, renames a head and writes a name as a list.
+(define relied-back (->* (syn syn) syn)
+  (lambda (s new)
     (tagcase s
-      (lst (items d a b x) (relied-each items (relied-here s items out)))
-      (dotted (items t d a b x) (relied-of t (relied-each items (relied-here s items out))))
-      (else y out))))
-(define relied-here (->* (syn syns-a relieds) relieds)
-  (lambda (s items out)
-    (if (relied-at-2? items)
-        (cons (tuple (syn-start s) (syn-end s) (nth items 2) (nth items 3)) out)
-        out)))
-(define relied-each (->* (syns-a relieds) relieds)
-  (lambda (xs out) (if (null? xs) out (relied-each (cdr xs) (relied-of (car xs) out)))))
-;; `s`, `unshaped` made of one, what `relied-of` found of it, `rs`, written
-;; back, each at the form of its place (`shapes.rs`'s `relied_put`).
-(define relied-put (->* (syn relieds) syn)
-  (lambda (s rs)
-    (tagcase s
-      (lst (items d a b x) (rebuilt s (relied-at s (relied-items items rs) rs) nil))
-      (dotted (items t d a b x)
-        (rebuilt s (relied-at s (relied-items items rs) rs) (list (relied-put t rs))))
-      (else y s))))
-(define relied-items (->* (syns-a relieds) syns-a)
-  (lambda (xs rs) (if (null? xs) nil (cons (relied-put (car xs) rs) (relied-items (cdr xs) rs)))))
-(define relied-at (->* (syn syns-a relieds) syns-a)
-  (lambda (s xs rs)
-    (cond ((null? rs) xs)
-          ((and (= (syn-start s) (extract (car rs) 1)) (= (syn-end s) (extract (car rs) 2))
-                (> (len xs) 1))
-           (cons (car xs) (cons (nth xs 1) (cons (extract (car rs) 3)
-                                                 (cons (extract (car rs) 4) (cdr (cdr xs)))))))
-          (else (relied-at s xs (cdr rs))))))
+      (lst (items d a b x) (relied-list items nil new))
+      (dotted (items t d a b x) (relied-list items (list t) new))
+      (else y new))))
+(define relied-list (->* (syns-a syns-a syn) syn)
+  (lambda (old ot new)
+    (let* ((record (and (> (len old) 3) (relied-at-2? old)))
+           (bare (if record (cut-record old) old))
+           (items (items-of new)) (t (tail-of new))
+           (app (and (= (len items) (+ (len bare) 1)) (syn-symbol? (car items))
+                     (string=? (syn-name (car items)) "§app")))
+           (rest (if app (cdr items) items)))
+      (if (or (not (= (len rest) (len bare))) (null? items))
+          new
+          (let* ((xs (relied-zip bare rest))
+                 (xs2 (if record
+                          (cons (car xs) (cons (nth xs 1) (cons (nth old 2)
+                                                                (cons (nth old 3) (cdr (cdr xs))))))
+                          xs)))
+            (rebuilt new (if app (cons (car items) xs2) xs2)
+                     (if (or (null? ot) (null? t)) t (list (relied-back (car ot) (car t))))))))))
+;; A list's items, and its tail (none, or one); none of what is no list.
+(define items-of (->* (syn) syns-a)
+  (lambda (s)
+    (tagcase s (lst (items d a b x) items) (dotted (items t d a b x) items) (else y nil))))
+(define tail-of (->* (syn) syns-a)
+  (lambda (s) (tagcase s (dotted (items t d a b x) (list t)) (else y nil))))
+(define relied-zip (->* (syns-a syns-a) syns-a)
+  (lambda (os ns)
+    (if (null? os) nil (cons (relied-back (car os) (car ns)) (relied-zip (cdr os) (cdr ns))))))
 ;; Top-level form `s`, after expansion, each list a kernel's word heads that
 ;; a binder around it binds, or its top level defines (`top-words`), written
-;; `(%app word e …)`: an application of the word's value, as the walk reads
+;; `(§app word e …)`: an application of the word's value, as the walk reads
 ;; it by its scope, which the parsers then read so
 ;; (`Macros::kernel_heads_written`, `TODO.md` §341, 1 and 2). A form that
 ;; writes no kernel's word twice, and none its top level defines, binds none
@@ -158,7 +159,7 @@
     ;; A module file's item, the shapes of what it opens written in already:
     ;; read without them, which no walk aligns, and they put back after.
     (if (relied-in? s)
-        (relied-put (kernel-heads-bare fail (unshaped s)) (relied-of s nil))
+        (relied-back s (kernel-heads-bare fail (unshaped s)))
         (kernel-heads-bare fail s))))
 (define kernel-heads-bare (->* (fails syn) syn)
   (lambda (fail s)
@@ -264,8 +265,8 @@
   (lambda (h)
     (let* ((n (if (syn-symbol? h) (syn-name h) "")) (k (string-length n))
            (w (if (> k 6) (substring n 6 k) "")))
-      (if (and (> k 6) (string=? (substring n 0 6) "#%fx::") (reserved-sym? (string->symbol w)))
-          (atom (string->symbol w) (syn-start h) (syn-end h) (syn-expansion h))
+      (if (and (> k 6) (string=? (substring n 0 6) "#%fx::") (reserved-sym? (§string->symbol w)))
+          (atom (§string->symbol w) (syn-start h) (syn-end h) (syn-expansion h))
           h))))
 ;; `s`, which the walk refuses, each list `(#%fx::w …)` outside a quoted
 ;; datum written `(w …)`, for the parser to refuse as it does `(w …)`.
@@ -298,7 +299,7 @@
            (cons (node-path (extract (car rs) 1)) (app-paths (cdr rs))))
           (else (app-paths (cdr rs))))))
 ;; `s`, at path `p` (a program walk's, innermost step first), with each list
-;; at `ps` written `(%app . list)`.
+;; at `ps` written `(§app . list)`.
 (define apps-written (->* (syn (listof addr acyclic) addr) syn)
   (lambda (s ps p)
     (tagcase s
@@ -320,7 +321,7 @@
                    (cons (kernel-plain (car ys)) (cdr ys))
                    ys)))
       (if (and (not (null? items)) (addr-in? p ps) (not (addr-in? p (get clauses-out))))
-          (cons (mk-symbol "%app" (syn-start (car items)) (syn-end (car items))) xs)
+          (cons (mk-symbol "§app" (syn-start (car items)) (syn-end (car items))) xs)
           xs))))
 (define apps-each (->* (syns-a (listof addr acyclic) addr) syns-a)
   (lambda (xs ps p)
@@ -496,7 +497,7 @@
         (cond ((string? dt) (atom "" a b x))
               ((syn-symbol? s)
                (let ((nm (name-at path rs)))
-                 (if (null? nm) s (atom (string->symbol (car nm)) a b x))))
+                 (if (null? nm) s (atom (§string->symbol (car nm)) a b x))))
               (else s)))
       (else y s))))
 (define renamed-items (->* (syns-a addr renames) syns-a)

@@ -49,11 +49,11 @@
 ;;; ------------------------------------------------------------ aliases resolved
 
 ;; Hygiene, one mechanism (`binding-shapes.md`, step 3; `macros/hygiene.rs`): top-level form `x`,
-;; after expansion, each alias an expansion left free, `%~K.N:x`, made the name it stands for where
+;; after expansion, each alias an expansion left free, `§~K.N:x`, made the name it stands for where
 ;; its macro is defined (`def-env-of`): a top-level macro's the top level's, written so (`(with
-;; #%toplevel x)`, `#%toplevel:x`); a file's macro's the file's value, `(with %shared:key x)`, else
+;; #%toplevel x)`, `#%toplevel:x`); a file's macro's the file's value, `(with §shared:key x)`, else
 ;; the standard one, `(with #%fx x)`; a module file's own macro's the plain name, a binder at the
-;; use that would capture it renamed, `%x~N`, and each reference to that binder; an alias the
+;; use that would capture it renamed, `§x~N`, and each reference to that binder; an alias the
 ;; expansion bound, here or at the top level before, a name of its own. Itself if it has no alias.
 ;; No alias reaches the checker. A captor's tag is `tag`'s, the expander's (`macros-fresh.fx`'s
 ;; `captor-tag`), whose instance this one is not.
@@ -62,7 +62,8 @@
   (lambda (fail x hs tag)
     (if (not (alias-in? x))
         x
-        (let* ((w (walked fail x #t)) (root (extract w 1)) (found (extract w 2))
+        (let* ((c (confirm-read fail x)) (w (walked fail x #t)) (root (extract w 1))
+               (found (extract w 2))
                (made (aliases-written fail found hs (root-binders fail root x) x
                                       (tuple (the parts nil) (the ints nil))))
                (fresh (captors-named (extract made 2) nil tag))
@@ -78,7 +79,7 @@
       (atom (d a b x) (and (syn-symbol? s) (not (string=? (alias-base (syn-name s)) ""))))
       (lst (items d a b x)
         (let ((h (head-sym s)))
-          (and (not (or (symbol=? h 'quote) (symbol=? h 'quasiquote) (symbol=? h '%datum)))
+          (and (not (or (symbol=? h 'quote) (symbol=? h 'quasiquote) (symbol=? h '§datum)))
                (aliases-in? items))))
       (dotted (items t d a b x) (or (aliases-in? items) (alias-in? t)))
       (else y #f))))
@@ -99,22 +100,23 @@
           (let ((at (extract (car fs) 1)) (env (extract (car fs) 2)))
             (tagcase (node-kids at)
               (k-ref (n d free)
-                (let* ((base (alias-base (symbol->string n)))
-                       (h (def-env-of (alias-made (symbol->string n)) hs))
+                (let* ((base (alias-base (§symbol->string n)))
+                       (h (def-env-of (alias-made (§symbol->string n)) hs))
                        (within (or (= (extract h 1) 2) (= (extract h 1) 5)))
                        (inst (or (instance-named? base free h) (member-named? base free d h)
                                  (desc-member? base free d h))))
                   (if (or (string=? base "") (bound-in? n d env)
                           (and (not within) (alias-defined? n d)))
                       out
-                      (let ((parts (cons (tuple (node-path at)
-                                                (alias-written fail base d free h (node-syn at)))
-                                         (extract out 1))))
+                      (let* ((u (confirmed! fail n base h hs (node-syn at)))
+                             (parts (cons (tuple (node-path at)
+                                                 (alias-written fail base d free h (node-syn at)))
+                                          (extract out 1))))
                         (cond
                           ;; Every binder nearer than the one meant: a top-level module's
                           ;; macro's item of the module's, the item's (kind 5).
                           (within
-                           (let ((cs (captors-but (string->symbol base) d h env top x)))
+                           (let ((cs (captors-but (§string->symbol base) d h env top x)))
                              (tuple parts (captors-noted fail cs top base #f (node-syn at) x
                                                          (extract out 2)))))
                           ;; Through `#%opened`, the innermost `with` of an expression's module,
@@ -128,7 +130,7 @@
                                     (tuple parts (extract out 2)))))
                           ;; Through the path a `module`'s macro's use came by.
                           ((and inst (opened? h))
-                           (let ((root (symbol->string (module-root (car (opened-names h))))))
+                           (let ((root (§symbol->string (module-root (car (opened-names h))))))
                              (tuple parts (captors-noted fail (opened-checked fail (opened-captors
                                                                                     h env)
                                                                               root base
@@ -137,7 +139,7 @@
                                                          (extract out 2)))))
                           (inst
                            (tuple parts (captors-noted fail (inst-captors h env) top
-                                                       (symbol->string (extract h 2)) #t x x
+                                                       (§symbol->string (extract h 2)) #t x x
                                                        (extract out 2))))
                           (else (tuple parts (extract out 2))))))))
               (else y out)))))))
@@ -225,26 +227,26 @@
 (define member-named? (->* (string int bool def-env) bool)
   (lambda (base free d h)
     (and (= (extract h 1) 4) (not d) (or (= free 0) (= free 3))
-         (or (name-in? (string->symbol base) (extract h 3))
-             (name-in? (string->symbol base) (extract (extract h 8) 6))))))
+         (or (name-in? (§string->symbol base) (extract h 3))
+             (name-in? (§string->symbol base) (extract (extract h 8) 6))))))
 ;; Whether `base`, a description the template names as a type is named (free 1), is one the
 ;; module whose macro's `h` is shows, or its frame holds (`def-more`'s seventh and eighth).
 (define desc-member? (->* (string int bool def-env) bool)
   (lambda (base free d h)
     (and (= (extract h 1) 4) d (= free 1)
-         (or (name-in? (string->symbol base) (extract (extract h 8) 7))
-             (name-in? (string->symbol base) (extract (extract h 8) 8))))))
+         (or (name-in? (§string->symbol base) (extract (extract h 8) 7))
+             (name-in? (§string->symbol base) (extract (extract h 8) 8))))))
 ;; The frame description `base` is reached through, `h`'s, in a list of one; none if shown.
 (define desc-framed-by (->* (string def-env) names)
   (lambda (base h)
-    (if (and (not (name-in? (string->symbol base) (extract (extract h 8) 7)))
-             (name-in? (string->symbol base) (extract (extract h 8) 8)))
+    (if (and (not (name-in? (§string->symbol base) (extract (extract h 8) 7)))
+             (name-in? (§string->symbol base) (extract (extract h 8) 8)))
         (list (extract (extract h 8) 5))
         nil)))
 ;; The frame `base` is reached through, `h`'s, in a list of one; none if the module shows it.
 (define framed-by (->* (string def-env) names)
   (lambda (base h)
-    (if (name-in? (string->symbol base) (extract (extract h 8) 6))
+    (if (name-in? (§string->symbol base) (extract (extract h 8) 6))
         (list (extract (extract h 8) 5))
         nil)))
 ;; Every binder of `n` in `env` but, where the module whose macro's `h` is used in its items (kind
@@ -331,9 +333,9 @@
 (define instance-named? (->* (string int def-env) bool)
   (lambda (base free h)
     (and (= (extract h 1) 3)
-         (or (and (= free 0) (name-in? (string->symbol base) (extract h 3)))
-             (and (= free 0) (name-in? (string->symbol base) (extract h 6)))
-             (and (= free 1) (string=? base (symbol->string (extract h 2))))))))
+         (or (and (= free 0) (name-in? (§string->symbol base) (extract h 3)))
+             (and (= free 0) (name-in? (§string->symbol base) (extract h 6)))
+             (and (= free 1) (string=? base (§symbol->string (extract h 2))))))))
 ;; Binder `c` (`captor-of`'s) onto `cs`, if it captures `base`, which a
 ;; module file's own macro introduces at `s`, or the instance an imported
 ;; macro names, if `inst`, in form `s`: not if it is none, or one of `top`;
@@ -440,7 +442,7 @@
         nil
         (append (tagcase (car as) (atm-lit (b d) (list b)) (else y nil))
                 (atms-binders (cdr as))))))
-;; Each captor, `cs`, with its fresh name, `%x~K.N`: spelled apart from a
+;; Each captor, `cs`, with its fresh name, `§x~K.N`: spelled apart from a
 ;; template's fresh names, which another count makes (`captor-tag`).
 (define-type captors (listof (tupleof int symbol) acyclic))
 (define captors-named (->* (ints captors tagger) captors)
@@ -451,8 +453,8 @@
           (k-binder (n e)
             (captors-named (cdr cs)
                            (cons (tuple (car cs)
-                                        (string->symbol
-                                         (string-append "%" (symbol->string n) "~" (tag))))
+                                        (§string->symbol
+                                         (string-append "§" (§symbol->string n) "~" (tag))))
                                  out)
                            tag))
           (else y (captors-named (cdr cs) out tag))))))
@@ -477,7 +479,7 @@
           (let ((at (extract (car fs) 1)))
             (tagcase (node-kids at)
               (k-ref (n d free)
-                (let ((f (if (string=? (alias-base (symbol->string n)) "")
+                (let ((f (if (string=? (alias-base (§symbol->string n)) "")
                              (captor-name (captor-of n d (extract (car fs) 2)) fresh)
                              nil)))
                   (if (null? f)
@@ -491,7 +493,7 @@
           (else (captor-name b (cdr fresh))))))
 (define renamed-at (->* (symbol syn) syn)
   (lambda (n s)
-    (let ((ab (syn-span s))) (mk-symbol (symbol->string n) (extract ab 1) (extract ab 2)))))
+    (let ((ab (syn-span s))) (mk-symbol (§symbol->string n) (extract ab 1) (extract ab 2)))))
 ;; Alias `base`, of a description's if `d`, written as `free` says (0 a
 ;; value, 1 qualified, 2 as written, 3 a `with`'s module) where its macro
 ;; is defined, `h`, at `s`'s place (`macros/hygiene.rs`'s `top_made`).
@@ -513,13 +515,13 @@
         ;; its frame holds, through its frame, a description by its alias; one it hides otherwise,
         ;; or a name bound around it, refused; any other the top level's (`macros/hygiene.rs`'s).
         ((4)
-          (let* ((x (string->symbol base)) (m (symbol->string (extract h 2))) (more (extract h 8))
+          (let* ((x (§string->symbol base)) (m (§symbol->string (extract h 2))) (more (extract h 8))
                  (dm (desc-member? base free d h)) (vm (member-named? base free d h))
                  (fr (if dm (desc-framed-by base h) (framed-by base h)))
                  (made (lambda ((p syn))
                          (mk-list (list (mk-symbol (if dm "select" "with") a b) p
                                         (mk-symbol (if (and dm (not (null? fr)))
-                                                       (string-append "%ft:" base)
+                                                       (string-append "§ft:" base)
                                                        base)
                                                    a b))
                                   a b)))
@@ -558,14 +560,14 @@
                   ((or (= free 0) (and (= free 3) (not d))) (with-of "#%toplevel"))
                   (else (mk-symbol (string-append "#%toplevel:" base) a b)))))
         (else
-          (cond ((and (= free 0) (name-in? (string->symbol base) (extract h 3)))
-                 (with-of (symbol->string (extract h 2))))
+          (cond ((and (= free 0) (name-in? (§string->symbol base) (extract h 3)))
+                 (with-of (§symbol->string (extract h 2))))
                 ;; One of its frame's, through its frame (`TODO.md` §300).
-                ((and (= free 0) (name-in? (string->symbol base) (extract h 6)))
+                ((and (= free 0) (name-in? (§string->symbol base) (extract h 6)))
                  (mk-list (list (mk-symbol "with" a b)
                                 (mk-list (list (mk-symbol "with" a b)
-                                               (module-named (symbol->string (extract h 2)) a b)
-                                               (mk-symbol (symbol->string (extract h 5)) a b))
+                                               (module-named (§symbol->string (extract h 2)) a b)
+                                               (mk-symbol (§symbol->string (extract h 5)) a b))
                                          a b)
                                 (mk-symbol base a b))
                           a b))
@@ -581,15 +583,55 @@
                         s))))))))
 ;; A module, path `ns` (`opened`'s), as an expression at `a`..`b`: `(with (with a b) c)`.
 (define opened-path (->* (names int int) syn)
-  (lambda (ns a b) (path-from (module-named (symbol->string (car ns)) a b) (cdr ns) a b)))
+  (lambda (ns a b) (path-from (module-named (§symbol->string (car ns)) a b) (cdr ns) a b)))
 (define path-from (->* (syn names int int) syn)
   (lambda (m ns a b)
     (if (null? ns)
         m
         (path-from (mk-list (list (mk-symbol "with" a b) m
-                                  (mk-symbol (symbol->string (car ns)) a b))
+                                  (mk-symbol (§symbol->string (car ns)) a b))
                             a b)
                    (cdr ns) a b))))
+;; The one checker's assumption about a macro a template defines (`m-from-def`, step 2f),
+;; confirmed unless `FIXPT_MACRO_CONFIRM=0` (`hygiene.rs`'s): alias `n`, of base `base`, an alias
+;; of an alias, a name an expansion wrote into the macro it defines, is read where the macro that
+;; wrote it is defined, which is where the macro it defined is, `h`.
+(define confirmed! (->* (fails symbol string def-env def-envs syn) unit)
+  (lambda (fail n base h hs s)
+    (let ((first (alias-first (§symbol->string n))))
+      (if (and (string=? (§macros:limit "CONFIRM") "=1") (not (string=? first ""))
+               (not (string=? first (alias-made (§symbol->string n))))
+               (not (same-place? h (def-env-of first hs))))
+          (fail-at fail (string-append "`" base "`, which an expansion wrote into a macro it "
+                                       "defines, would be read where that macro is defined, not "
+                                       "where the macro that wrote it is: the definition-site "
+                                       "assumption fails (`FIXPT_MACRO_CONFIRM=0` turns this "
+                                       "check off)")
+                   s)
+          #u))))
+;; `FIXPT_MACRO_CONFIRM` read, once a form with aliases, a value that is none refused at `x`, as
+;; `hygiene.rs` reads it.
+(define confirm-read (->* (fails syn) unit)
+  (lambda (fail x)
+    (let ((a (§macros:limit "CONFIRM")))
+      (if (char=? (string-ref a 0) #\=) #u (fail-at fail (substring a 1 (string-length a)) x)))))
+;; Where macros are defined, told apart as `hygiene.rs`'s `place_of` tells them: the top level,
+;; within, a module's inside, each one place; a file by its hidden global, a module by its tag.
+(define same-place? (->* (def-env def-env) bool)
+  (lambda (g h)
+    (and (= (extract g 1) (extract h 1))
+         (cond ((or (= (extract g 1) 1) (= (extract g 1) 3))
+                (symbol=? (extract g 2) (extract h 2)))
+               ((= (extract g 1) 4) (symbol=? (extract g 5) (extract h 5)))
+               (else #t)))))
+;; The tag of the expansion that first made alias `x`, its innermost `§~T:`'s `T`; else "".
+(define alias-first (->* (string) string)
+  (lambda (x)
+    (let ((k (alias-made x)))
+      (if (string=? k "")
+          ""
+          (let ((inner (alias-first (substring x (+ 3 (string-length k)) (string-length x)))))
+            (if (string=? inner "") k inner))))))
 ;; Where the expansion of tag `k` had its macro defined, of `hs`: the top
 ;; level if none is said.
 (define def-env-of (->* (string def-envs) def-env)
@@ -597,11 +639,11 @@
     (cond ((null? hs) (def-env-top))
           ((string=? k (extract (car hs) 1)) (extract (car hs) 2))
           (else (def-env-of k (cdr hs))))))
-;; The tag of the expansion that made alias `x`, its outermost `%~T:`'s
+;; The tag of the expansion that made alias `x`, its outermost `§~T:`'s
 ;; `T`; else "".
 (define alias-made (->* (string) string)
   (lambda (x)
-    (let ((c (if (and (> (string-length x) 2) (string=? (substring x 0 2) "%~"))
+    (let ((c (if (and (> (string-length x) 2) (string=? (substring x 0 2) "§~"))
                  (digits-end x 2)
                  -1)))
       (if (and (> c 2) (< c (string-length x)) (char=? (string-ref x c) #\:))
@@ -649,7 +691,7 @@
             (atm-lit (b d)
               (tagcase (node-kids b)
                 (k-binder (n e)
-                  (if (string=? (alias-base (symbol->string n)) "")
+                  (if (string=? (alias-base (§symbol->string n)) "")
                       #u
                       (set aliases-defined (cons (tuple n d) (get aliases-defined)))))
                 (else y #u)))
@@ -701,12 +743,12 @@
           ((addr=? p (extract (car ws) 1)) (list (extract (car ws) 2)))
           (else (part-at p (cdr ws))))))
 ;; `x`'s name as where its alias's macro was defined, if it is an alias
-;; (`%~K.N:x`): every `%~K.N:` taken off; else "" (`macros-procedural.fx`'s).
+;; (`§~K.N:x`): every `§~K.N:` taken off; else "" (`macros-procedural.fx`'s).
 (define alias-base (->* (string) string)
   (lambda (n) (alias-base-from n #f)))
 (define alias-base-from (->* (string bool) string)
   (lambda (n any)
-    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "%~"))
+    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "§~"))
                  (digits-end n 2)
                  -1)))
       (if (and (> c 2) (< c (string-length n)) (char=? (string-ref n c) #\:))

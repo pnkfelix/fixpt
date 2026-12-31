@@ -27,6 +27,8 @@ impl Num {
 #[derive(Clone, PartialEq, Debug)]
 pub enum Datum {
     Bool(bool),
+    /// `#u`, unit (FX-26's profile): a datum of its own, no symbol's.
+    Unit,
     Number(Num),
     Char(char),
     Str(String),

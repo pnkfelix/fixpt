@@ -29,7 +29,7 @@ use std::rc::Rc;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Shape {
     /// A module's: and the macros it gives, each name with the name the
-    /// expander has that macro by, `%syntax:key:name`, which no program
+    /// expander has that macro by, `§syntax:key:name`, which no program
     /// writes: a macro member is identified by its definition (`TODO.md`
     /// §341, 5, C), so two shapes of one name for different macros differ.
     /// Each description with its kind, where it is known (`DescKind`).
@@ -142,7 +142,7 @@ impl DescKind {
     /// a type; `(define-effect %ft:e e)`, of an effect; of a function of
     /// descriptions, `(define-type (%ft:f (p k) …) (f p …))`.
     pub(crate) fn alias(&self, n: Sym, at: At, interner: &mut Interner) -> Syn {
-        let alias = interner.intern(&format!("%ft:{}", interner.name(n)));
+        let alias = interner.intern(&format!("§ft:{}", interner.name(n)));
         let w = Syn::named(at, if self.effect { "#%fx::define-effect" } else { "#%fx::define-type" }, interner);
         let name = Syn::symbol(at, n, interner);
         if self.params.is_empty() {
@@ -299,7 +299,7 @@ pub(crate) struct Known {
     /// Each top-level form before and after its shapes were written, if
     /// they are kept (`Checker::keep_shapes_seen`).
     seen: Option<Vec<(String, String)>>,
-    /// Each alias an expansion defined at the top level (`(define %~K.N:x
+    /// Each alias an expansion defined at the top level (`(define §~K.N:x
     /// …)`), a description's if marked: a name of its own wherever later
     /// forms name it (`Macros::aliases_resolved`).
     pub(crate) aliases_defined: fixpt_hash::HashSet<(Sym, bool)>,
@@ -431,12 +431,13 @@ pub(crate) fn load_key(dir: Option<&std::path::Path>, path: &str, input: bool) -
 
 /// The frame named in `frame`, a frame's text (`Checker::frame_text`):
 /// its name, the values it keeps, and the descriptions, by their own names
-/// (each kept as `%ft:name`).
+/// (each kept as `§ft:name`).
 pub(crate) fn frame_names(frame: &str) -> Option<(String, Vec<String>, Vec<String>)> {
     use fixpt_read::Datum;
     let mut interner = Interner::new();
     let mut sources = fixpt_read::SourceMap::default();
-    let read = fixpt_read::read_string(&mut sources, &mut interner, "frame", frame, fixpt_read::SyntaxProfile::FX26).ok()?;
+    // The front end's own text, its frame's name `§frame:…` (`TODO.md` §366).
+    let read = fixpt_read::read_string(&mut sources, &mut interner, "frame", frame, fixpt_read::SyntaxProfile::FX26_TRUSTED).ok()?;
     let items = |d: &Datum| match d {
         Datum::List { items, .. } => items.clone(),
         _ => Vec::new(),
@@ -452,11 +453,11 @@ pub(crate) fn frame_names(frame: &str) -> Option<(String, Vec<String>, Vec<Strin
     for d in &module[1..] {
         let parts = items(&d.datum);
         let head = parts.first().and_then(|h| name(&h.datum));
-        // A description's alias names it `%ft:name`, or `(%ft:name (p k) …)`.
+        // A description's alias names it `§ft:name`, or `(%ft:name (p k) …)`.
         let named = parts.get(1).and_then(|x| name(&x.datum).or_else(|| items(&x.datum).first().and_then(|y| name(&y.datum))));
         match (head.as_deref(), named) {
             (Some("define"), Some(x)) => vals.push(x),
-            (Some("define-type" | "define-effect"), Some(x)) => descs.extend(x.strip_prefix("%ft:").map(str::to_string)),
+            (Some("define-type" | "define-effect"), Some(x)) => descs.extend(x.strip_prefix("§ft:").map(str::to_string)),
             _ => {}
         }
     }
@@ -468,7 +469,7 @@ pub(crate) fn frame_names(frame: &str) -> Option<(String, Vec<String>, Vec<Strin
 /// `include` brings them; and of its text, not of where it is read from, so
 /// that it is the same from its source and from its `.fasl`, wherever.
 pub(crate) fn frame_name(text: &str) -> String {
-    format!("%frame:{:016x}", crate::fasl::digest(text))
+    format!("§frame:{:016x}", crate::fasl::digest(text))
 }
 
 /// The paths each `load-module`, `load-input`, `load-moduleof` and
@@ -510,32 +511,41 @@ pub(crate) fn unshaped(s: &Syn, interner: &Interner) -> Syn {
     s.with_parts((items, *tail), &out, tail.as_ref().map(|t| unshaped(t, interner)))
 }
 
-/// What is written of the modules `s`'s forms open (`#:relied …`), by each
-/// form's place: its keyword and its value, onto `out`.
-pub(crate) fn relied_of(s: &Syn, interner: &Interner, out: &mut HashMap<At, (Syn, Syn)>) {
-    let V::List { items, tail } = &s.view() else { return };
-    if items.len() > 3 && matches!(&items[2].view(), V::Keyword(w) if interner.name(*w) == "relied") {
-        out.insert(s.at(), (items[2], items[3]));
-    }
-    for i in items.iter() {
-        relied_of(i, interner, out);
-    }
-    if let Some(t) = tail {
-        relied_of(t, interner, out);
-    }
+/// Whether `s` writes what a module a form of it opens gives (`#:relied …`).
+pub(crate) fn relied_in(s: &Syn, interner: &Interner) -> bool {
+    let V::List { items, tail } = &s.view() else { return false };
+    (items.len() > 3 && matches!(&items[2].view(), V::Keyword(w) if interner.name(*w) == "relied"))
+        || items.iter().any(|i| relied_in(i, interner))
+        || tail.as_ref().is_some_and(|t| relied_in(t, interner))
 }
 
-/// `s`, a form `unshaped` made of one, what `relied_of` found of it written
-/// back, each at the form of its place.
-pub(crate) fn relied_put(s: &Syn, relied: &HashMap<At, (Syn, Syn)>) -> Syn {
-    let V::List { items, tail } = &s.view() else { return s.clone() };
-    let mut out: Vec<Syn> = items.iter().map(|i| relied_put(i, relied)).collect();
-    if let Some((k, v)) = relied.get(&s.at())
-        && out.len() >= 2
-    {
-        out.splice(2..2, [*k, *v]);
+/// `new`, what `kernel_heads_written` made of `s` `unshaped`, with what `s`
+/// writes of the modules it opens (`#:relied …`) written back, each at its
+/// form's: found by walking the two alike, not by place, as the forms of
+/// one expansion share a place (nested `with`s a template writes). The
+/// walk only puts `§app` before a list's items, renames a list's head and
+/// writes a name as a list (`apps_written`), so the lists match, but for
+/// `§app`.
+pub(crate) fn relied_back(s: &Syn, new: &Syn, interner: &Interner) -> Syn {
+    let (V::List { items: old, tail: old_tail }, V::List { items, tail }) = (&s.view(), &new.view()) else { return new.clone() };
+    let record = old.len() > 3 && matches!(&old[2].view(), V::Keyword(w) if interner.name(*w) == "relied");
+    let bare: Vec<Syn> = old.iter().enumerate().filter(|(k, _)| !record || !(2..4).contains(k)).map(|(_, x)| *x).collect();
+    let app = items.len() == bare.len() + 1 && items[0].sym().is_some_and(|h| interner.name(h) == "§app");
+    let skip = usize::from(app);
+    if items.len() != bare.len() + skip {
+        debug_assert!(false, "kernel_heads_written changed a list's length");
+        return new.clone();
     }
-    s.with_parts((items, *tail), &out, tail.as_ref().map(|t| relied_put(t, relied)))
+    let mut out: Vec<Syn> = items[..skip].to_vec();
+    out.extend(bare.iter().zip(&items[skip..]).map(|(o, n)| relied_back(o, n, interner)));
+    if record {
+        out.splice(skip + 2..skip + 2, [old[2], old[3]]);
+    }
+    let t = match (old_tail, tail) {
+        (Some(o), Some(n)) => Some(relied_back(o, n, interner)),
+        (_, n) => *n,
+    };
+    new.with_parts((items, *tail), &out, t)
 }
 
 /// The forms that bind what the module at their first operand gives.
@@ -609,11 +619,11 @@ impl<'a, 'm> Shaper<'a, 'm> {
 
     /// What the checker's types say of `n` (`Global`), without its own
     /// names.
-    /// The shape of a file's hidden global, `%shared:key`, which a file's
+    /// The shape of a file's hidden global, `§shared:key`, which a file's
     /// macro names its file's values through, where no top level has it (a
     /// module file's own walk): its file's (FX-26's `shared-shaped!`).
     fn shared(&self, n: Sym) -> Option<Rc<Shape>> {
-        let key = self.name(n).strip_prefix("%shared:")?;
+        let key = self.name(n).strip_prefix("§shared:")?;
         self.files.get(key)?.value.clone()
     }
 
@@ -622,7 +632,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
     }
 
     /// Shape `s` without the checkers' own names (`%…`), which no program
-    /// reads, as a type has them; but a file's frame (`%frame:…`, `TODO.md`
+    /// reads, as a type has them; but a file's frame (`§frame:…`, `TODO.md`
     /// §300), which its macros' expansions read.
     fn own(&self, s: &Rc<Shape>) -> Rc<Shape> {
         match &**s {
@@ -631,7 +641,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
                 result: result.as_ref().map(|r| self.own(r)),
             }),
             Shape::Module { vals, descs, macros } => {
-                let mine = |n: &Sym| !self.name(*n).starts_with('%') || self.name(*n).starts_with("%frame:");
+                let mine = |n: &Sym| !self.name(*n).starts_with(fixpt_read::INTERNAL) || self.name(*n).starts_with("§frame:");
                 Rc::new(Shape::Module {
                     vals: vals.iter().filter(|(n, _)| mine(n)).map(|(n, x)| (*n, x.as_ref().map(|x| self.own(x)))).collect(),
                     descs: descs.iter().filter(|(n, ..)| mine(n)).cloned().collect(),
@@ -1111,7 +1121,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
             // (`Macros::module_syntax_written`), its items' name made that
             // where the form is expanded still (`Withs::module_outside`),
             // none of a hidden one.
-            if head == Some("%module-syntax") {
+            if head == Some("§module-syntax") {
                 let l = a.nodes[x].syn.list().unwrap_or_default();
                 if let [_, n, i] = &l[..]
                     && let (Some(n), Some(i)) = (n.sym(), i.sym())
@@ -1372,7 +1382,7 @@ impl Aligner<'_> {
             return out;
         }
         // A parameter's of a procedure type the checker has by name (a
-        // stage's wrapping's `%stage-type`): its shape's, as the FX-26
+        // stage's wrapping's `§stage-type`): its shape's, as the FX-26
         // shaper's `param-of`.
         let global = |n: Sym, ns: Ns, k: Option<usize>| match k {
             None => globals.get(&(n, ns)).cloned(),
@@ -1729,7 +1739,6 @@ impl Macros {
     /// kernel read, and the names it writes interned.
     pub(crate) fn shapes_prepared(&mut self, interner: &mut Interner) -> R<()> {
         interner.intern("relied");
-        interner.intern("#f");
         self.ensure_kernel(interner)
     }
 
@@ -1775,7 +1784,7 @@ impl Macros {
         let V::List { items, tail } = &s.view() else { return Ok(s.clone()) };
         let head = items.first().and_then(|h| h.sym());
         let name = head.map(|h| interner.name(h).to_string()).unwrap_or_default();
-        if matches!(name.as_str(), "quote" | "quasiquote" | "%datum") {
+        if matches!(name.as_str(), "quote" | "quasiquote" | "§datum") {
             return Ok(s.clone());
         }
         if let Some(h) = head.filter(|h| self.is_shape(*h)) {
@@ -1838,12 +1847,12 @@ impl Known {
 /// `s`, at `path`, with each shape of `written` written into the form at
 /// its path, after its first operand.
 fn with_written(s: &Syn, path: Path, written: &Written, interner: &Interner) -> Syn {
-    let words = (interner.get("relied").expect("interned"), interner.get("#f").expect("interned"));
+    let words = interner.get("relied").expect("interned");
     with_written_in(s, path, written, interner, words)
 }
 
-fn with_written_in(s: &Syn, path: Path, written: &Written, interner: &Interner, words: (Sym, Sym)) -> Syn {
-    let (shape, no) = words;
+fn with_written_in(s: &Syn, path: Path, written: &Written, interner: &Interner, words: Sym) -> Syn {
+    let shape = words;
     let V::List { items, tail } = &s.view() else { return s.clone() };
     let mut out = Vec::with_capacity(items.len() + 2);
     let opening = items.first().and_then(|h| h.sym()).is_some_and(|h| opens(interner.name(h)));
@@ -1855,7 +1864,7 @@ fn with_written_in(s: &Syn, path: Path, written: &Written, interner: &Interner, 
             && let Some(w) = &written_here
         {
             out.push(Syn::new(s.at(), V::Keyword(shape), interner));
-            out.push(w.clone().unwrap_or_else(|| Syn::symbol(s.at(), no, interner)));
+            out.push(w.clone().unwrap_or_else(|| Syn::false_(s.at(), interner)));
         }
         out.push(with_written_in(i, rest.push(true), written, interner, words));
         rest = rest.push(false);
@@ -1864,7 +1873,7 @@ fn with_written_in(s: &Syn, path: Path, written: &Written, interner: &Interner, 
         && let Some(w) = &written_here
     {
         out.push(Syn::new(s.at(), V::Keyword(shape), interner));
-        out.push(w.clone().unwrap_or_else(|| Syn::symbol(s.at(), no, interner)));
+        out.push(w.clone().unwrap_or_else(|| Syn::false_(s.at(), interner)));
     }
     let new_tail = tail.as_ref().map(|t| with_written_in(t, rest, written, interner, words));
     s.with_parts((items, *tail), &out, new_tail)
@@ -1953,7 +1962,7 @@ mod tests {
             c.written(&s)
         }).collect();
         assert!(shown[1].contains("(with m #:relied ((x) ()) x)"), "{}", shown[1]);
-        assert!(shown[2].contains("(with m #:relied |#f| x)"), "{}", shown[2]);
+        assert!(shown[2].contains("(with m #:relied #f x)"), "{}", shown[2]);
         c.top(&forms[0]).expect("checks");
         c.top(&forms[1]).expect("checks");
         let e = c.top(&forms[2]).expect_err("refused");

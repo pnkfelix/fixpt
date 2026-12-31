@@ -75,6 +75,52 @@ fn a_reading_error_says_where() {
     assert!(err.message.contains("middle of a form"), "{}", err.message);
 }
 
+/// A name starting with `§`, the front end's own character (`TODO.md`
+/// §366): neither reader reads one written bare in a program's text, after
+/// `#%toplevel:` or as a keyword's; both read one in the front end's own
+/// (`heap_syn::own_texts`).
+#[test]
+fn a_name_of_the_front_ends_is_read_in_its_texts_alone() {
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    for text in ["(a §b)", "#%toplevel:§x", "(f #:§k)"] {
+        let refused = |m: &str| m.contains("`§` is kept for the front end's own names") || m.contains("unknown `#` syntax: `#%toplevel:§x`");
+        let err = s.read_with_own_reader(text).expect_err("refused");
+        assert!(refused(&err.message), "{text}: {}", err.message);
+        let mut c = fixpt_fx26::Checker::new();
+        let err = c.read_in(FileId(0), text).expect_err("refused");
+        assert!(refused(&err.message), "{text}: {}", err.message);
+    }
+    // The FX-26 reader's own texts are the front end's files, which it
+    // reads so wherever it builds itself (`fixpt prewarm`).
+    let mut c = fixpt_fx26::Checker::new();
+    let read = fixpt_fx26::heap_syn::own_texts(|| c.read_in(FileId(0), "(quote (a b§c §d))"));
+    assert_eq!(read.expect("reads").len(), 1);
+}
+
+/// A program's name starting with `§` (`TODO.md` §366; the user's,
+/// 2026-12-26): written `|§x|` or made by `string->symbol` or `gensym`,
+/// held behind `¤`, so never the front end's own, and given back as it was
+/// made; both readers, both front ends' runs.
+#[test]
+fn a_programs_name_with_the_front_ends_character_is_held_apart() {
+    let mut s = Fx26Session::with_backend(Backend::Bytecode).expect("starts");
+    let cases = [
+        ("(eq? (string->symbol \"§x\") '|§x|)", "#t"),
+        ("(symbol->string '|§x|)", "\"§x\""),
+        ("(symbol->string (string->symbol \"¤y\"))", "\"¤y\""),
+        ("(define f (lambda ((s string)) (string->symbol s)))\n(symbol->string (f \"a§b\"))", "\"a§b\""),
+        ("(eq? 'a§b '|a§b|)", "#t"),
+        ("(symbol->string (gensym \"§g\" 'seed))", "\"§gseed\""),
+        ("'(|§x| |¤y| x\\§y)", "(|§x| |¤y| x§y)"),
+    ];
+    for (program, shown) in cases {
+        let v = s.run_program_read_by_fx26(program).expect("checks");
+        assert_eq!(v.as_deref(), Ok(shown), "{program}");
+        let v = s.run_program(program).expect("checks");
+        assert_eq!(v.as_deref(), Ok(shown), "{program}");
+    }
+}
+
 /// Both front ends' `syn` (`docs/research/heap-syntax.md`): what the Rust
 /// reader builds in the heap as it reads (`heap_syn::HeapSyn`) is what the
 /// reader written in FX-26 makes of the same text, field for field: each
@@ -193,6 +239,7 @@ fn the_heap_syn_reads_back_as_the_rust_syntax() {
             }
             (V::Nil, Datum::Nil) => {}
             (V::Bool(a), Datum::Bool(b)) => assert_eq!(a, *b),
+            (V::Unit, Datum::Unit) => {}
             (V::Char(a), Datum::Char(b)) => assert_eq!(a, *b),
             (V::Str(a), Datum::Str(b)) | (V::Utf8(a), Datum::Utf8(b)) => assert_eq!(&a, b),
             (V::Symbol(a), Datum::Symbol(b)) | (V::Keyword(a), Datum::Keyword(b)) => assert_eq!(a, *b, "{name}"),

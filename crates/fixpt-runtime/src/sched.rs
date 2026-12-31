@@ -327,7 +327,7 @@ fn shared(heap: &Heap, v: Value) -> bool {
 /// to be what the operation takes, so that no call of it can break the
 /// heap; only the scheduler calls it, which the checkers make so.
 pub fn run_op(rt: &mut Runtime, n: i64, a: Value, b: Value) -> Outcome<Value> {
-    let unit = rt.heap.intern_static("#u");
+    let unit = Value::UNIT;
     let is = |rt: &Runtime, v: Value, k: u8| v.is_bloblet() && rt.heap.bloblet_kind(v) == k;
     match n {
         op::TASK_SWITCH | op::TASK_END | op::TASK_CANCEL | op::MONITOR | op::INHERIT | op::BRANCH_GROUP | op::WAITING if !a.is_fixnum() || !rt.heap.task_live(a.as_fixnum() as usize) => {
@@ -391,14 +391,14 @@ pub fn run_op(rt: &mut Runtime, n: i64, a: Value, b: Value) -> Outcome<Value> {
         // Out of what `QUIET` began (`preempt_done`).
         op::PREEMPT_DONE => {
             preempt_done(rt);
-            return Ok(rt.heap.intern_static("#u"));
+            return Ok(Value::UNIT);
         }
         // The current task not to be preempted until `PREEMPT_DONE`: from
         // when it hands its waker over until it has left (`suspend`), lest
         // a preemption between leave two ways to resume it.
         op::QUIET => {
             rt.heap.quiet_enter();
-            return Ok(rt.heap.intern_static("#u"));
+            return Ok(Value::UNIT);
         }
         _ => {}
     }
@@ -820,7 +820,7 @@ fn timer_add(rt: &mut Runtime, t: i64, w: Value) -> Value {
     let heap = &mut rt.heap;
     if crate::world::clock_ns() >= t {
         push(heap, w);
-        return heap.intern_static("#u");
+        return Value::UNIT;
     }
     let t = Value::fixnum(t.clamp(fixpt_heap::value::FIXNUM_MIN, fixpt_heap::value::FIXNUM_MAX));
     let entry = heap.cons(t, w);
@@ -828,7 +828,7 @@ fn timer_add(rt: &mut Runtime, t: i64, w: Value) -> Value {
     let ts = heap.obj_ref(s, TIMERS);
     let ts = heap.cons(entry, ts);
     heap.obj_set(s, TIMERS, ts);
-    heap.intern_static("#u")
+    Value::UNIT
 }
 
 /// When no task can run and the first waits: `#f` if no timer is set and
@@ -1182,7 +1182,7 @@ pub fn icell_put(rt: &mut Runtime, c: Value, v: Value) -> Outcome<Value> {
     for w in order.into_iter().rev() {
         push(heap, w);
     }
-    Ok(heap.intern_static("#u"))
+    Ok(Value::UNIT)
 }
 
 #[cfg(test)]

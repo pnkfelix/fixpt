@@ -265,10 +265,7 @@
     (lambda (x)
       (tagcase x
         (atom (d a b xpn)
-          (cond ((not (symbol? d)) d)
-                ((string=? (symbol->string d) "#t") #t)
-                ((string=? (symbol->string d) "#f") #f)
-                (else d)))
+          d)
         (lst (items d a b xpn) (datum-list (exp-quote-datums items)))
         (dotted (items tail d a b xpn)
           (datum-dotted (exp-quote-datums items) (exp-quote-datum tail)))
@@ -323,7 +320,7 @@
 ;; heap's, `(place-of @c)`), or a place in scope.
 (define k-resolve-place (->* (symbol int int) k-region)
   (lambda (n a b)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (cond
         ((symbol=? n 'heap) (r-heap))
         ((and (> (string-length s) 0) (char=? (string-ref s 0) #\@)) (r-const n))
@@ -578,7 +575,7 @@
       (set k-with-effect-falls nil)
       (set k-operator k-no-operator)
       (k-basic "int") (k-basic "bool") (k-basic "string") (k-basic "unit") (k-basic "char")
-      (k-basic "%datum") (k-basic "symbol") (k-basic "tword") (k-basic "wcell") (k-basic "wglobal")
+      (k-basic "§datum") (k-basic "symbol") (k-basic "tword") (k-basic "wcell") (k-basic "wglobal")
       ;; 10 to 15; `void` 16, `k-void`.
       (k-basic "i32") (k-basic "u32") (k-basic "i64") (k-basic "u64")
       (k-basic "f64") (k-basic "f32")
@@ -642,7 +639,7 @@
                   (ty-comp (b a e r once)
                     (begin (add r) (k-walk-add-eff out e) (walk a) (walk b)))
                   (ty-markkey (a r) (begin (add r) (walk a)))
-                  (ty-bloblet (fs z r) (begin (add r) (walks fs)))
+                  (ty-bloblet (fs r) (begin (add r) (walks fs)))
                   ;; Placed, its region; the heap's frozen data's, none.
                   (ty-product (ps prg)
                     (begin (if (k-data-region? prg) #u (add prg)) (k-regions-parts ps seen out)))
@@ -796,11 +793,11 @@
   (lambda (items out)
     (if (null? items)
         out
-        (let* ((it (car items)) (n (symbol->string (car (extract it 2)))))
+        (let* ((it (car items)) (n (§symbol->string (car (extract it 2)))))
           (k-hidden-values (cdr items)
                            (if (and (= (extract it 1) 1) (> (string-length n) 9)
-                                    (string=? (substring n 0 9) "%hiddenv:"))
-                               (cons (string->symbol (substring n 9 (string-length n))) out)
+                                    (string=? (substring n 0 9) "§hiddenv:"))
+                               (cons (§string->symbol (substring n 9 (string-length n))) out)
                                out))))))
 ;; Whether item `it` defines values: a `define` or a `define-rec`.
 (define k-value-item? (->* (k-item) bool)
@@ -813,8 +810,8 @@
 (define k-include-name? (->* (k-names) bool)
   (lambda (ns)
     (and (not (null? ns))
-         (let ((n (symbol->string (car ns))))
-           (or (and (>= (string-length n) 8) (string=? (substring n 0 8) "%include"))
+         (let ((n (§symbol->string (car ns))))
+           (or (and (>= (string-length n) 8) (string=? (substring n 0 8) "§include"))
                (k-include-name? (cdr ns)))))))
 (define k-shown-values (->* (k-items k-names k-names) k-names)
   (lambda (items hidden out)
@@ -830,7 +827,8 @@
         out
         (k-shown-onto (cdr ns) hidden
                       (if (or (k-has-name? hidden (car ns))
-                              (string=? (substring (symbol->string (car ns)) 0 1) "%"))
+                              (>= (string-search "§" (substring (§symbol->string (car ns)) 0 1) 0)
+                                  0))
                           out
                           (cons (car ns) out))))))
 
@@ -935,7 +933,7 @@
       (ty-base (s) 0) (ty-void () 1) (ty-var (v) 2) (ty-subr (e ps r cv spc) 3) (ty-poly (bs x) 4)
       (ty-ref (x r) 5) (ty-pair (x y r nl) 6) (ty-tag (x y e r) 7) (ty-comp (x y e r once) 8)
       (ty-markkey (x r) 9) (ty-product (ps prg) 10) (ty-sum (ps prg) 11) (ty-array (x nz r) 12)
-      (ty-bloblet (fs z r) 13) (ty-link (x) 14) (ty-icell (x r) 15) (ty-place (r) 16)
+      (ty-bloblet (fs r) 13) (ty-link (x) 14) (ty-icell (x r) 15) (ty-place (r) 16)
       (ty-named (g ds) 17) (ty-nlist (e z r) 18) (ty-nat (z) 19)
       (ty-module (abs ds vs) 20) (ty-select (m n) 21) (ty-param (k n p) 22)
       (ty-member (k x n) 27)

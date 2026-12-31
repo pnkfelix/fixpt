@@ -39,7 +39,7 @@
 (define c-flat-label (->* (symbol int) wcell)
   (lambda (l k)
     (if (= (modulo (quotient k 8) 2) 1)
-        (wcell-int (c-digits-value (symbol->string l) 0 0))
+        (wcell-int (c-digits-value (§symbol->string l) 0 0))
         (wcell-symbol l))))
 ;; Of `s`, a call of the standard `mapping-lookup` (`name` its operator's
 ;; standard name, as the compiler finds it), its arguments, in a list of one,
@@ -119,9 +119,9 @@
           (let ((l (c-where e n)))
             (begin
               (if (null? l)
-                  (if (std-nil-name? (symbol->string n))
+                  (if (std-nil-name? (§symbol->string n))
                       (c-lit c (wcell-nil))
-                      (c-standard-value (symbol->string n) c))
+                      (c-standard-value (§symbol->string n) c))
                   (c-load c (car l)))
               (c-done c tail))))
         (e-int (n a b abk abkr) (begin (c-int c n) (c-done c tail)))
@@ -194,7 +194,7 @@
           ;; A `blobref-get` or `-set!`'s index is its scalar's layout, as
           ;; the checker found it.
           (let ((i (if (< i 0) (k-datum-operand (c-datum-of got a b abk abkr)) i)))
-            (begin (c-bloblet (symbol->string op) i args e depth c) (c-done c tail))))
+            (begin (c-bloblet (§symbol->string op) i args e depth c) (c-done c tail))))
         (e-product (fs a b abk abkr)
           (begin (c-int c 37)
                  (c-prim c "%make-frozen" (+ 1 (c-exps (c-bound-exps fs) e (+ depth 1) c)))
@@ -224,7 +224,7 @@
   (c-module (->* (mod-items cenv int code bool) unit)
     (lambda (items e depth c tail)
       (let* ((vs (c-module-values items))
-             ;; The included names, in slots after `%include`'s.
+             ;; The included names, in slots after `§include`'s.
              (inc (c-note-included! items))
              (np (c-length (extract inc 1)))
              (slots (if (null? vs)
@@ -290,7 +290,7 @@
               ;; `(with #%toplevel n)` where `n` is shadowed: the program's
               ;; global `n`, whatever binds `n` here (`typed-macros.md`,
               ;; item 5).
-              ((string=? (symbol->string m) "#%toplevel")
+              ((string=? (§symbol->string m) "#%toplevel")
                (tagcase body
                  (e-var (n va vb vk vkr)
                    (let ((g (c-toplevel-global n)))
@@ -488,7 +488,7 @@
           (c-app-other x f args e depth c tail))))
   (c-app-other (->* (exp exp exps cenv int code bool) unit)
     (lambda (x f args e depth c tail)
-      (let* ((std (c-shown-name f e (exp-start x) (exp-end x) (exp-kth x) (exp-reading x)))
+      (let* ((std (c-standard-name f e))
              (k (c-lifted-at f e)) (standard (c-run-as-of std args x))
              (args (c-run-args-of std args x)))
         (cond ((>= k 0) (c-app-lifted k args e depth c tail))
@@ -498,7 +498,7 @@
                         ;; In the callee's convention, as its type says
                         ;; (`c-call-conv`).
                         (c-call-in c n tail (c-call-conv f)))))
-              ;; `(string->symbol "name")`: the quote `'name`.
+              ;; `(§string->symbol "name")`: the quote `'name`.
               ((not (null? (c-symbol-literal standard args)))
                (c-exp (car (c-symbol-literal standard args)) e depth c tail))
               ;; In tail position, the mark replaces this frame's: a loop
@@ -561,7 +561,7 @@
                        (c-prim c "%bloblet-set!" 3) (c-unit-after c)))
                (("bloblet-freeze")
                 (begin (c-exps args e depth c) (c-op c routine-dup)
-                       (c-lit c (wcell-bool #t)) (c-lit c (wcell-bool #f))
+                       (c-lit c (wcell-bool #t)) (c-lit c (wcell-bool #t))
                        (c-prim c "%bloblet-freeze!" 3) (c-op c routine-drop)))
                (("bloblet-byte") (c-prim c "%bloblet-byte" (c-exps args e depth c)))
                (("bloblet-set-byte!")

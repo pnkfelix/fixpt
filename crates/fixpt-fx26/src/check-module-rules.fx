@@ -145,7 +145,7 @@
            (more (k-not-within (k-latent-1 found) said)))
       (if (null? more)
           #u
-          (k-fail-at (k-cat5 "`define*` `" (symbol->string n)
+          (k-fail-at (k-cat5 "`define*` `" (§symbol->string n)
                              "` is a value another item uses as the module is made, at its type "
                              "as written, and it reads "
                              (string-append ((with check-print-parts k-show-effect) more)
@@ -199,14 +199,14 @@
                (k-now-back k-at-now k-caught))))
       (tagcase r
         (k-done (te) te)
-        (k-err (m ea eb ok or) (k-fail-found (say m) ea eb ok or))
+        (k-err (m ea eb ok rd) (k-fail-found (say m) ea eb ok rd))
         (k-ok (xs) (k-fail "k-ok inside" 0 0))))))
 ;; What `define*` says when `name`, found to be a `tf`, does not check at
 ;; it, as `m` says: the program's error, since only that check sees a call
 ;; of `name` as recursion.
 (define k-star-mistake (->* (string symbol int string) string)
   (lambda (how name tf m)
-    (k-cat5 (k-cat3 how " found `" (symbol->string name)) "` to be a " (k-show-ty tf)
+    (k-cat5 (k-cat3 how " found `" (§symbol->string name)) "` to be a " (k-show-ty tf)
             ": " m)))
 
 (define k-made-of (->* (k-parts k-parts k-parts k-eff) k-made)
@@ -298,15 +298,15 @@
     (if (null? ns)
         out
         (let ((t (k-bs-type bs (car ns)))) (k-bs-parts (cdr ns) bs (k-part-onto (car ns) t out))))))
-;; An expression among a module's items (`%run-N`, the parsers' `run-item`)
+;; An expression among a module's items (`§run-N`, the parsers' `run-item`)
 ;; is run for what it does as the module is made: refused, at `init`, if
 ;; effect `e` only reads, so that it does nothing (`Checker::run_item_does`).
 ;; `e` again.
 (define k-run-does (->* (symbol k-eff kx) k-eff)
   (lambda (n e init)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (begin
-        (if (and (> (string-length s) 5) (string=? (substring s 0 5) "%run-") (k-only-reads? e))
+        (if (and (> (string-length s) 5) (string=? (substring s 0 5) "§run-") (k-only-reads? e))
             (k-fail-at k-run-pure init)
             #u)
         e))))
@@ -340,7 +340,7 @@
     (if (null? vs)
         out
         (let* ((x (extract (car vs) 1))
-               (own (and (not (string=? (substring (symbol->string x) 0 1) "%"))
+               (own (and (not (>= (string-search "§" (substring (§symbol->string x) 0 1) 0) 0))
                          (k-bound-since? x mark)))
                (bt (if own (k-lookup-raw x) -1))
                (more (if (< bt 0)
@@ -393,7 +393,7 @@
           (else (k-owned-unnamed t (cdr owned) n a b)))))
 (define k-owned-unknown (->* (symbol int int int) unit)
   (lambda (n w a b)
-    (k-fail (k-cat5 "`" (symbol->string n) "`'s type mentions `" (k-dvar-string w)
+    (k-fail (k-cat5 "`" (§symbol->string n) "`'s type mentions `" (k-dvar-string w)
                     "`, which is not known outside the module")
             a b)))
 (define k-vals-named (->* (k-parts k-parts k-owned int int int) k-parts)
@@ -425,20 +425,20 @@
         (let ((v (k-first-mentioned (extract (car vs) 2) (k-with-anchored inner))))
           (if (< v 0)
               (k-vals-known (cdr vs) inner a b)
-              (k-fail (k-cat5 "`" (symbol->string (extract (car vs) 1)) "`'s type mentions `"
+              (k-fail (k-cat5 "`" (§symbol->string (extract (car vs) 1)) "`'s type mentions `"
                               (k-dvar-string v) "`, which is not known outside the module")
                       a b))))))
 
 ;;; ------------------------------------------------------------ extend
 
 ;; Whether a module is an `(extend e0 e1)` as the parser makes it (`TODO.md`
-;; §69): of just `%extend-0` and `%extend-1`.
+;; §69): of just `§extend-0` and `§extend-1`.
 (define k-extend-item? (->* (k-item symbol) bool)
   (lambda (it n) (and (= (extract it 1) 2) (symbol=? (car (extract it 2)) n))))
 (define k-extend-items? (->* (k-items) bool)
   (lambda (items)
     (and (not (null? items)) (not (null? (cdr items))) (null? (cdr (cdr items)))
-         (k-extend-item? (car items) '%extend-0) (k-extend-item? (car (cdr items)) '%extend-1))))
+         (k-extend-item? (car items) '§extend-0) (k-extend-item? (car (cdr items)) '§extend-1))))
 ;; One side of an `extend`, of type `t`, its own abstract types `own` and
 ;; `m` for all the sides' (`k-taken-abs`): a module, a bound one's abstract
 ;; types its descriptions, aliases.
@@ -533,8 +533,8 @@
         (let ((h (k-first-mentioning (extract (car ps) 2) gone)))
           (if (null? h)
               (k-replaced-check (cdr ps) gone a b)
-              (let ((h (symbol->string (extract (car h) 1))))
-                (k-fail (k-cat5 "`" (symbol->string (extract (car ps) 1))
+              (let ((h (§symbol->string (extract (car h) 1))))
+                (k-fail (k-cat5 "`" (§symbol->string (extract (car ps) 1))
                                 "`'s type mentions the first module's `"
                                 h (k-cat3 "`, which the second's `" h "` replaces"))
                         a b)))))))
@@ -555,15 +555,15 @@
 (define k-incs-of (->* (k-parts k-parts k-picks k-incs) k-incs)
   (lambda (d v p acc) (product (1 d) (2 v) (3 p) (4 (extract acc 4)) (5 (extract acc 5)))))
 ;; Whether a module is an `include`s' bucket, as the parser makes one: of
-;; values `%include-0`, … only.
+;; values `§include-0`, … only.
 (define k-bucket-items? (->* (k-items) bool)
   (lambda (items)
     (letrec ((all (subr (maxeff (read @globals) spin) (k-items) bool)
                 (lambda (its)
                   (or (null? its)
-                      (let ((s (symbol->string (car (extract (car its) 2)))))
+                      (let ((s (§symbol->string (car (extract (car its) 2)))))
                         (and (= (extract (car its) 1) 2)
-                             (or (k-prefix? "%include-" s) (k-prefix? "%hinclude-" s))
+                             (or (k-prefix? "§include-" s) (k-prefix? "§hinclude-" s))
                              (all (cdr its))))))))
       (and (not (null? items)) (all items)))))
 ;; Whether `s` begins with `p`.
@@ -601,7 +601,8 @@
              (product (1 (the k-parts (cons (product (1 a) (2 w)) (extract rest 1))))
                       (2 (the k-map (cons (cons (extract (car abs) 2) to) (extract rest 2))))))))))
 (define k-twice (->* (symbol int int) void)
-  (lambda (n a b) (k-fail (k-cat3 "`" (symbol->string n) "` is defined twice in this module") a b)))
+  (lambda (n a b)
+    (k-fail (k-cat3 "`" (§symbol->string n) "` is defined twice in this module") a b)))
 ;; Module type `t`, an `include`'s, or an error.
 (define k-inc-module (->* (int int int) int)
   (lambda (t a b)
@@ -639,7 +640,7 @@
                (same (and (>= prior 0)
                           (or (= (k-resolve prior) (k-resolve t))
                               (and (k-subtype prior t) (k-subtype t prior))))))
-          (cond ((and (not (k-prefix? "%hidden" (symbol->string n)))
+          (cond ((and (not (k-prefix? "§hidden" (§symbol->string n)))
                       (or (and (>= prior 0) (not same))
                           (k-named-in? n own-abs (extract acc 4) nil nil)))
                  (k-twice n a b))
@@ -694,20 +695,20 @@
                    (r (k-inc-vals vs (if (< at 0) k at) 0 (k-inc-descs ds acc own-abs dseen a b)
                                   vseen a b)))
               (k-inc-all (cdr from) (+ k 1) at
-                         ;; A hidden `include`'s (`%hinclude-k`): each name marked
+                         ;; A hidden `include`'s (`§hinclude-k`): each name marked
                          ;; hidden, for the module's type to leave out (`k-hiding`).
-                         (if (k-prefix? "%hinclude-" (symbol->string (extract (car from) 1)))
+                         (if (k-prefix? "§hinclude-" (§symbol->string (extract (car from) 1)))
                              (k-incs-of (k-hidden-marks
-                                         "%hiddenv:" vs dseen
-                                         (k-hidden-marks "%hidden:" ds dseen
-                                                         (k-hidden-marks "%hidden:" (extract o 1)
+                                         "§hiddenv:" vs dseen
+                                         (k-hidden-marks "§hidden:" ds dseen
+                                                         (k-hidden-marks "§hidden:" (extract o 1)
                                                                           dseen (extract r 1))))
                                         (extract r 2) (extract r 3) r)
                              r)
                          own-abs own-ds dseen vseen a b)))
           (else z acc)))))
 ;; A `prefix`ed type for each of `ps`, onto `acc` (newest first): a type's
-;; `%hidden:name`, a value's `%hiddenv:name`.
+;; `§hidden:name`, a value's `§hiddenv:name`.
 (define k-hidden-marks
   (->* (string k-parts k-saw k-parts) k-parts)
   (lambda (prefix ps seen acc)
@@ -718,8 +719,8 @@
                  (k-hidden-marks prefix (cdr ps) seen
                                  (cons (product (1 n) (2 k-unit)) acc)))))))
 (define k-hidden-name (->* (string symbol) symbol)
-  (lambda (prefix n) (string->symbol (string-append prefix (symbol->string n)))))
-;; The positions of a module's own values `own`, past `%include`'s, at `k`.
+  (lambda (prefix n) (§string->symbol (string-append prefix (§symbol->string n)))))
+;; The positions of a module's own values `own`, past `§include`'s, at `k`.
 (define k-own-at (->* (k-parts int int) k-picks)
   (lambda (own k i)
     (if (or (null? own) (< k 0))
@@ -733,7 +734,7 @@
           (else (the k-parts (cons (car vs) (k-parts-but (cdr vs) k (+ i 1))))))))
 ;; The modules `from` included, their values and types with `abs`, `ds` and
 ;; `own`, the module's own: one bucket, a name given twice refused. Made of
-;; theirs by path, from value `at` if it is a module's own `%include` (its
+;; theirs by path, from value `at` if it is a module's own `§include` (its
 ;; values then after it), else from each of `from`. As Rust's
 ;; `Checker::included`.
 (define k-included
@@ -759,14 +760,14 @@
 ;;; ------------------------------------------------------------ hide
 
 ;; The names `(hide item …)` hid (`TODO.md` §69): each a `prefix`ed type
-;; marks (types `%hidden:`, values `%hiddenv:`), in order.
+;; marks (types `§hidden:`, values `§hiddenv:`), in order.
 (define k-hidden-in (->* (k-parts string) k-names)
   (lambda (ds prefix)
     (cond ((null? ds) nil)
-          ((k-prefix? prefix (symbol->string (extract (car ds) 1)))
-           (cons (string->symbol (substring (symbol->string (extract (car ds) 1))
+          ((k-prefix? prefix (§symbol->string (extract (car ds) 1)))
+           (cons (§string->symbol (substring (§symbol->string (extract (car ds) 1))
                                             (string-length prefix)
-                                            (string-length (symbol->string (extract (car ds) 1)))))
+                                            (string-length (§symbol->string (extract (car ds) 1)))))
                  (k-hidden-in (cdr ds) prefix)))
           (else (k-hidden-in (cdr ds) prefix)))))
 ;; Whether `n` is not among the names `hs` hides (a table: a module's
@@ -784,9 +785,19 @@
   (lambda (ps hs)
     (cond ((null? ps) nil)
           ((or (not (k-shown? hs (extract (car ps) 1)))
-               (k-prefix? "%hidden" (symbol->string (extract (car ps) 1))))
+               (k-prefix? "§hidden" (§symbol->string (extract (car ps) 1))))
            (k-parts-shown (cdr ps) hs))
           (else (the k-parts (cons (car ps) (k-parts-shown (cdr ps) hs)))))))
+;; Descriptions `ds` but how each abstract type hidden by `hs` compares,
+;; `%keys-t` (`TODO.md` §366). As Rust's `Checker::hiding`.
+(define k-keys-shown (->* (k-parts k-saw) k-parts)
+  (lambda (ds hs)
+    (cond ((null? ds) nil)
+          ((let ((s (§symbol->string (extract (car ds) 1))))
+             (and (k-prefix? "%keys-" s)
+                  (not (k-shown? hs (§string->symbol (substring s 6 (string-length s)))))))
+           (k-keys-shown (cdr ds) hs))
+          (else (the k-parts (cons (car ds) (k-keys-shown (cdr ds) hs)))))))
 ;; The positions `at` of the values of `vs` shown.
 (define k-at-shown
   (->* (k-parts k-picks k-saw) k-picks)
@@ -807,7 +818,7 @@
 ;; The first of `ps`, the parts shown, whose type mentions one of `gone`,
 ;; the abstract types hidden: refused (the user's, 2026-10-09; kept so,
 ;; 2026-11-13, `TODO.md` §69), the error saying the two ways out; but a
-;; frame's (`%frame:…`, `TODO.md` §341, C's rest, step 3), whose are kept.
+;; frame's (`§frame:…`, `TODO.md` §341, C's rest, step 3), whose are kept.
 (define k-hidden-escape (->* (k-parts k-parts int int) unit)
   (lambda (ps gone a b)
     (if (null? ps)
@@ -817,8 +828,8 @@
                      (k-first-mentioned (extract (car ps) 2) (k-part-ids gone)))))
           (if (< v 0)
               (k-hidden-escape (cdr ps) gone a b)
-              (let ((n (symbol->string (extract (car ps) 1)))
-                    (h (symbol->string (k-part-named gone v))))
+              (let ((n (§symbol->string (extract (car ps) 1)))
+                    (h (§symbol->string (k-part-named gone v))))
                 (k-fail (k-cat5 (k-cat5 "`" n "`'s type mentions `" h
                                         "`, which is hidden in this module")
                                 ": show `" h "`, or hide `" (string-append n "` as well"))
@@ -830,8 +841,8 @@
     (cond ((null? ps) '?) ((= (extract (car ps) 2) v) (extract (car ps) 1))
           (else (k-part-named (cdr ps) v)))))
 ;; Whether `n` is a module's frame's.
-(define k-framed? (->* (symbol) bool) (lambda (n) (k-prefix? "%frame:" (symbol->string n))))
-;; The abstract types of `abs` shown, and, unnamed, `%hidden:t`, each hidden that a frame of `vs`
+(define k-framed? (->* (symbol) bool) (lambda (n) (k-prefix? "§frame:" (§symbol->string n))))
+;; The abstract types of `abs` shown, and, unnamed, `§hidden:t`, each hidden that a frame of `vs`
 ;; mentions, as `restrict` keeps one (`Checker::hiding`).
 (define k-abs-kept (->* (k-parts k-saw k-parts) k-parts)
   (lambda (abs hs vs)
@@ -839,9 +850,9 @@
           ((k-shown? hs (extract (car abs) 1))
            (the k-parts (cons (car abs) (k-abs-kept (cdr abs) hs vs))))
           ((k-frame-mentions? vs (extract (car abs) 2))
-           (the k-parts (cons (product (1 (string->symbol
-                                           (string-append "%hidden:"
-                                                          (symbol->string (extract (car abs) 1)))))
+           (the k-parts (cons (product (1 (§string->symbol
+                                           (string-append "§hidden:"
+                                                          (§symbol->string (extract (car abs) 1)))))
                                        (2 (extract (car abs) 2)))
                               (k-abs-kept (cdr abs) hs vs))))
           (else (k-abs-kept (cdr abs) hs vs)))))
@@ -860,13 +871,13 @@
           (else (the k-parts (cons (car abs) (k-abs-split (cdr abs) hs gone?)))))))
 ;; Module type `t`, at `a`..`b`, the `which`th there, without what `(hide
 ;; item …)` hid: each name
-;; a `%hidden:name` type marks, the markers too; made of the values left
+;; a `§hidden:name` type marks, the markers too; made of the values left
 ;; by position (a reshape, on any it has). As Rust's `Checker::hiding`.
 (define k-hiding (->* (int int int int int) int)
   (lambda (t a b which whichr)
     (tagcase (k-get t)
       (ty-module (abs ds vs)
-        (let ((hs0 (k-hidden-in ds "%hidden:")) (hv0 (k-hidden-in ds "%hiddenv:")))
+        (let ((hs0 (k-hidden-in ds "§hidden:")) (hv0 (k-hidden-in ds "§hiddenv:")))
           (if (and (null? hs0) (null? hv0))
               t
               (let* ((hs (k-saw-of hs0)) (hv (k-saw-of hv0))
@@ -874,7 +885,7 @@
                      (mine (and (not (null? rs)) (k-at-is? (extract (car rs) 1) a b which whichr)))
                      (at (if mine (extract (car rs) 2) (k-upto (k-length vs) nil)))
                      (out (k-parts-shown vs hv))
-                     (shown (k-parts-shown ds hs))
+                     (shown (k-keys-shown (k-parts-shown ds hs) hs))
                      (gone (k-abs-split abs hs #t))
                      (checked (k-hidden-escape (append out shown) gone a b))
                      (path (k-at-shown vs at hv)))
@@ -894,7 +905,7 @@
 ;; those and its own. As Rust's `Checker::module_type`.
 (define k-module-type (->* (k-items k-parts k-parts k-parts k-at) int)
   (lambda (items abs ds vs at)
-    (let ((k (k-part-position vs '%include 0)) (a (extract at 1)) (b (extract at 2))
+    (let ((k (k-part-position vs '§include 0)) (a (extract at 1)) (b (extract at 2))
           (which (extract at 3)) (whichr (extract at 4)))
       (cond ((k-extend-items? items) (k-extended vs a b which whichr))
             ((k-bucket-items? items) (k-included vs nil nil nil -1 a b which whichr))

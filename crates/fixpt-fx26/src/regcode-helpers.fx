@@ -155,7 +155,7 @@
           ((r-assume (car cs)) (r-guard-all g (cdr cs) call any))
           (else (begin (r-guard g (car cs) call) (r-guard-all g (cdr cs) call #t))))))
 ;; What the call is, in a list, if `name` applied to `args` is one of these:
-;; the quote `(string->symbol "name")` is (`c-symbol-literal`); or the operand
+;; the quote `(§string->symbol "name")` is (`c-symbol-literal`); or the operand
 ;; an identity leaves, `x` of `x + 0`, `0 + x`, `x - 0`, `x * 1` or `1 * x`. As
 ;; the Rust compiler's `symbol_literal` and `r_identity_arg`.
 (define r-identity-arg (->* (renv string exps) (listof exp @k))
@@ -188,7 +188,7 @@
 (define r-knowing (->* (renv exp bool) renv)
   (lambda (env t v)
     (let ((d (r-test-desc env t)))
-      (if (null? d) env (r-bind '%if (rl-test (car (car d)) (cdr (car d)) v) env)))))
+      (if (null? d) env (r-bind '§if (rl-test (car (car d)) (cdr (car d)) v) env)))))
 (define-rec
   ;; `x` as `core + k`: `core` the one operand of a chain of `+`, and of `-`
   ;; of constants, that is not a constant (none if all are), and `k` the
@@ -279,9 +279,9 @@
 (define r-var-value (->* (rgen rlocs symbol bool) unit)
   (lambda (g l n tail)
     (if (null? l)
-        (if (std-nil-name? (symbol->string n))
+        (if (std-nil-name? (§symbol->string n))
             (r-op1 g rop-const (wcell-nil))
-            (r-standard-value g (symbol->string n) tail))
+            (r-standard-value g (§symbol->string n) tail))
         (tagcase (car l)
           (rl-reg (k) (r-opn g rop-reg k))
           (rl-slot (s) (r-opn g rop-stack s))
@@ -296,7 +296,7 @@
 ;; `with` the checker did not see: declined.
 (define r-fx-value (->* (rgen symbol exp bool) unit)
   (lambda (g m body tail)
-    (let* ((top (if (string=? (symbol->string m) "#%toplevel")
+    (let* ((top (if (string=? (§symbol->string m) "#%toplevel")
                     (tagcase body (e-var (v a b abk abkr) (c-toplevel-global v)) (else y nil))
                     nil))
            (n (c-fx-name m body)))
@@ -305,7 +305,7 @@
                (at-global (w) (begin (r-op1 g rop-global (wcell-global w)) (r-done g tail)))
                (else y (r-decline))))
             ((string=? n "") (r-decline))
-            (else (begin (r-var-value g (the rlocs nil) (string->symbol n) tail)
+            (else (begin (r-var-value g (the rlocs nil) (§string->symbol n) tail)
                          (r-done g tail)))))))
 ;; Whether `x` is an integer, boolean or character literal.
 (define r-literal? (->* (exp) bool)
@@ -399,7 +399,7 @@
     (tagcase x
       (e-bloblet (sop fi args got a b abk abkr)
         (begin
-         (r-bloblet-op g (symbol->string sop) (if (< fi 0) (r-datum-operand got a b abk abkr) fi)
+         (r-bloblet-op g (§symbol->string sop) (if (< fi 0) (r-datum-operand got a b abk abkr) fi)
                              args env te r-exp r-prim)
                (r-done g tail)))
       (else y (r-decline)))))
@@ -692,8 +692,8 @@
   (lambda (e)
     (tagcase e
       (e-sym (v a b abk abkr)
-        (cond ((string=? (symbol->string v) "little") 0)
-              ((string=? (symbol->string v) "big") 8)
+        (cond ((string=? (§symbol->string v) "little") 0)
+              ((string=? (§symbol->string v) "big") 8)
               (else -1)))
       (else y -1))))
 ;; A multi-byte integer of bytes read or written, `name` of `args`, whose

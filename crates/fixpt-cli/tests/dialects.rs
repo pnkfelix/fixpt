@@ -244,7 +244,7 @@ fn the_fx26_repl_disassembles_a_polymorphic_value_projected() {
     for line in [
         "; as (proj (proj cons @heap) unit unit)",
         "word cons",
-        "; as (proj app %p1 %p1 pure (dlambda ((a1 type)) unit))",
+        "; as (proj app p1 p1 pure (dlambda ((a1 type)) unit))",
         "word app",
     ] {
         assert!(out.contains(line), "no `{line}` in:\n{out}\n{err}");
@@ -275,7 +275,7 @@ fn the_fx26_repl_names_where_each_procedure_was_written() {
     let out = child.wait_with_output().expect("finishes");
     let (out, err) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(out.contains("procedure define m/f@"), "{out}\n{err}");
-    assert!(out.contains("procedure define %shared:lib.fx/g@"), "{out}\n{err}");
+    assert!(out.contains("procedure define §shared:lib.fx/g@"), "{out}\n{err}");
     assert!(out.contains("of register code, lib.fx:2):"), "{out}\n{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -856,4 +856,39 @@ fn a_type_defined_twice_is_warned_of() {
     // `t` is `bool`'s alias, which abbreviates nothing: `bool` is shown.
     assert!(out.status.success() && shows(&stdout, "#t", "bool"), "{stdout}\n{stderr}");
     assert_eq!(stderr, format!("fixpt: <stdin>:2:1: {warning}\n"));
+}
+
+/// A program's names spelled as the front end's were (`TODO.md` §366),
+/// each the program's own, by both checkers: a global `%template:x`,
+/// shown (a template's check was named so, its line left out); a
+/// generative type's `#:seal %none` and a `moduleof`'s binder `%none`
+/// (the FX-26 checker's "none", refused there); a type `%pt`, shown by
+/// its name (the step's types were named so, which no type was shown by);
+/// and a file's `¤k`, which its macro names, imported (the FX-26 checker
+/// took it to be `¤k`, held again). `programs/spelled-as-own.fx`.
+#[test]
+fn a_programs_names_spelled_as_the_front_ends_were_are_its_own() {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/spelled-as-own.fx");
+    let (ok, out) = fixpt(&["check", file], "");
+    let want = "define %template:x : int ! pure\ndefine z : int ! (read (globals %template:x))\n\
+                define %none : (subr pure (int) t) ! pure\ndefine un : (subr pure (t) int) ! pure\n\
+                define v : int ! (read (globals %none un))\n\
+                define h : (subr pure ((moduleof (abs t type) (val zero t))) int) ! pure\n\
+                define p : %pt ! (alloc @heap)\n; both checkers agree\n";
+    assert!(ok && out == want, "{out}");
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/stage/held-import.fx");
+    let (ok, out) = fixpt(&["check", file], "");
+    assert!(ok && out.contains("define v : int") && out.ends_with("; both checkers agree\n"), "{out}");
+}
+
+/// The standard bindings the front end alone names are its own, `§`
+/// (`TODO.md` §366): a program's `%fasl-value`, which both checkers took
+/// for a value of any type (each machine refused it only at run), and
+/// `%written`, are unbound, by both checkers.
+#[test]
+fn the_front_ends_standard_bindings_are_its_own() {
+    for (program, name) in [("(+ 1 (the int %fasl-value))", "%fasl-value"), ("(%written 'a)", "%written")] {
+        let (ok, out) = fixpt(&["check", "-"], program);
+        assert!(!ok && out.contains(&format!("unbound variable `{name}`")) && out.contains("; both checkers agree"), "{out}");
+    }
 }

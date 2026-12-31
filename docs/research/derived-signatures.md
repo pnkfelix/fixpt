@@ -281,7 +281,7 @@ needed:
   `moduleof`.
 
 **Printing:** an unnamed binder can always go first in the `moduleof`,
-with a hidden name (`%hidden:t`, the mark `hide` already uses). So every
+with a hidden name (`§hidden:t`, the mark `hide` already uses). So every
 narrowed type prints; it just isn't all writable by hand, which is the
 point.
 

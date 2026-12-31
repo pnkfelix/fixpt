@@ -61,7 +61,7 @@
 (import check-specs k-spec-clause? k-specified k-spec-pnames)
 
 ;; Whether top-level `form` is a `define-type` that names a file, its type
-;; `(%type-made …)` or `(%input-made …)` (`load-moduleof`): read in order,
+;; `(§type-made …)` or `(§input-made …)` (`load-moduleof`): read in order,
 ;; not ahead, as its file's hidden global is defined before it
 ;; (`declare_each`).
 (define k-read-in-order? (->* (top) bool)
@@ -74,7 +74,7 @@
         (let ((h (if (and (not (null? items)) (syn-symbol? (car items)))
                      (syn-name (car items))
                      "")))
-          (or (string=? h "%type-made") (string=? h "%input-made") (string=? h "restrict")
+          (or (string=? h "§type-made") (string=? h "§input-made") (string=? h "restrict")
               (k-any-names-a-file? items))))
       (else y #f))))
 (define k-any-names-a-file? (->* (k-syns) bool)
@@ -95,7 +95,7 @@
            (t-define-type (name def a b)
              (if (and (syn-symbol? name) (not (string=? (k-list-head def) "dlambda"))
                       (not (k-names-a-file? def)))
-                 (cons (string->symbol (syn-name name)) acc)
+                 (cons (§string->symbol (syn-name name)) acc)
                  acc))
            (else y acc))
          stop?))))
@@ -113,7 +113,7 @@
   (lambda (ns)
     (if (null? ns)
         nil
-        (cons (k-cat3 "warning: `" (symbol->string (car ns))
+        (cons (k-cat3 "warning: `" (§symbol->string (car ns))
                       "` is defined as a type more than once; every value sees the last")
               (k-again-lines (cdr ns))))))
 ;; Where a top-level `include` ended what is declared ahead (`k-included?`),
@@ -124,7 +124,7 @@
   (lambda (form)
     (tagcase form
       (t-define-effect (name def a b)
-        (and (syn-symbol? name) (string=? (syn-name name) "%included")))
+        (and (syn-symbol? name) (string=? (syn-name name) "§included")))
       (else y #f))))
 ;; Where a type's or an effect's definition starts; -1 for any other form.
 (define k-type-top-start (->* (top) int)

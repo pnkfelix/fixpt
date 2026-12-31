@@ -39,7 +39,7 @@
 ;; The error that a `t` has no `what` `l` (a part or a tag), at `a`..`b`.
 (define k-fail-no-part (->* (int string symbol int int) void)
   (lambda (t what l a b)
-    (k-fail (k-cat4 "a " (k-show-ty t) what (k-quote (symbol->string l))) a b)))
+    (k-fail (k-cat4 "a " (k-show-ty t) what (k-quote (§symbol->string l))) a b)))
 ;; The error that a subroutine of `want` parameters is expected, and this `form` has `n`.
 (define k-fail-arity (->* (int string int int int) void)
   (lambda (want form n a b)
@@ -82,10 +82,10 @@
     (k-cat5 "this `poly` binds " (int->string (k-length bs)) " description(s); `proj` gave "
             (int->string (k-length ds)) "")))
 ;; What `(with m …)` is told of an `m` that is a `what`, not a module; of
-;; `extend`'s `(with %extend-0 e1)` (`parser-exps.fx`), as `extend`'s.
+;; `extend`'s `(with §extend-0 e1)` (`parser-exps.fx`), as `extend`'s.
 (define k-with-not-module (->* (string string) string)
   (lambda (shown what)
-    (if (string=? shown "%extend-0")
+    (if (string=? shown "§extend-0")
         (k-cat3 "`extend` extends a module by a module, and its first is a " what "")
         (k-cat4 "`with` opens a module, and `" shown "` is a " what))))
 ;; What a prompt's body is, a `got`, where the tag's prompts deliver a `want`.

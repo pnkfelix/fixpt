@@ -158,7 +158,7 @@ pub fn forms_state(s: i64, settings: &Settings, text: &str, loads: &[Vec<(String
 /// state before; the text of this build's (`standard::standard_text`).
 pub fn standard_state() -> i64 {
     static STATE: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
-    *STATE.get_or_init(|| reading_of(0, &crate::standard::standard_text()).unwrap_or(0))
+    *STATE.get_or_init(|| crate::heap_syn::own_texts(|| reading_of(0, &crate::standard::standard_text())).unwrap_or(0))
 }
 
 /// The state `s`, as a staged step's text is read in it: with the type it
@@ -234,11 +234,11 @@ fn fold_tree(h: i64, t: Syn, names: &Interner) -> i64 {
         _ => crate::heap_syn::rd(|r| {
             let (heap, d) = (r.heap, crate::heap_syn::datum_of(r.heap, r.value(t)));
             if d.is_fixnum() || heap.is_a(d, ObjType::Bignum) {
-                fold_run(h, 10, &fixpt_runtime::write_value(heap, d))
+                fold_run(h, 10, &fixpt_runtime::write_value_fx26(heap, d))
             } else if heap.is_a(d, ObjType::Flonum) {
                 fold_run(h, 11, &heap.flonum_value(d).to_bits().to_string())
             } else if heap.is_a(d, ObjType::Ratnum) {
-                let w = fixpt_runtime::write_value(heap, d);
+                let w = fixpt_runtime::write_value_fx26(heap, d);
                 let (a, b) = w.split_once('/').expect("a ratio written `a/b`");
                 fold_run(fold_run(h, 15, a), 15, b)
             } else if heap.is_a(d, ObjType::String) {
@@ -364,13 +364,13 @@ impl Kth {
 
 /// The files the hidden globals `hoisted` are, which a form loads first,
 /// each by its key and its text, as [`form_reading`] takes them: a hidden
-/// global is `%shared:` and its key, its value the file's module, which
+/// global is `§shared:` and its key, its value the file's module, which
 /// the checker read (`Checker::loaded`).
 pub fn form_loads(c: &Checker, hoisted: &[&Top]) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for t in hoisted {
         let Top::Define { name, exp, .. } = t else { continue };
-        let Some(key) = c.interner.name(*name).strip_prefix("%shared:") else { continue };
+        let Some(key) = c.interner.name(*name).strip_prefix("§shared:") else { continue };
         let inside = subtrees(c, &[*exp]);
         if let Some((_, text, _)) = inside.iter().find_map(|x| c.loaded.get(x)) {
             out.push((key.to_string(), text.clone()));

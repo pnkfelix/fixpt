@@ -51,8 +51,9 @@ impl Mapped {
     }
 
     /// The part `part` of these bytes (a slice of them) mapped over the
-    /// memory at `to`, privately: what is written there afterwards is the
-    /// process's own copy, page by page, and the file is not written. The
+    /// memory at `to`, as `share` says: privately, what is written there
+    /// afterwards the process's own copy, page by page, and the file not
+    /// written; or shared, read-only, the file's own pages. The
     /// whole pages that hold it, `part` from a page's start, `to` on one;
     /// what the last page holds past `part` is the file's too (zeros, where
     /// the file is laid out for it). Protected as `prot` says. False, and
@@ -65,7 +66,7 @@ impl Mapped {
     /// The memory at `to`, the pages `part` spans, must be this process's,
     /// mapped already (a reservation's), and nothing may hold a reference
     /// into it while it is replaced.
-    pub(crate) unsafe fn map_over(&self, part: &[u8], to: *mut u8, prot: libc::c_int) -> bool {
+    pub(crate) unsafe fn map_over(&self, part: &[u8], to: *mut u8, prot: libc::c_int, share: Share) -> bool {
         use std::os::fd::AsRawFd as _;
         let Some(f) = &self.file else { return false };
         if !self.can_map(part) || !(to as usize).is_multiple_of(crate::reserve::probe::page()) {
@@ -75,7 +76,11 @@ impl Mapped {
         let len = part.len().div_ceil(crate::reserve::probe::page()) * crate::reserve::probe::page();
         // SAFETY: the caller's: `to` is this process's mapped memory, which
         // a fixed mapping replaces; the file is open, `offset` a page's.
-        let p = unsafe { libc::mmap(to as *mut libc::c_void, len, prot, libc::MAP_PRIVATE | libc::MAP_FIXED, f.as_raw_fd(), offset as libc::off_t) };
+        let flags = match share {
+            Share::Private => libc::MAP_PRIVATE,
+            Share::Shared => libc::MAP_SHARED,
+        };
+        let p = unsafe { libc::mmap(to as *mut libc::c_void, len, prot, flags | libc::MAP_FIXED, f.as_raw_fd(), offset as libc::off_t) };
         p == to as *mut libc::c_void
     }
 
@@ -87,6 +92,19 @@ impl Mapped {
         let inside = offset <= self.len && part.len() <= self.len - offset;
         self.file.is_some() && inside && !part.is_empty() && offset.is_multiple_of(crate::reserve::probe::page())
     }
+}
+
+/// How [`map_over`](Mapped::map_over) maps a file's part.
+#[derive(Clone, Copy)]
+pub(crate) enum Share {
+    /// Copy-on-write: a page written is the process's own. On macOS, the
+    /// file's bytes as they were, whatever another program does to it
+    /// afterwards; on Linux, a page not yet written sees its changes.
+    Private,
+    /// Read-only, the file's own pages, on every system: another
+    /// program's writes are seen, and a read past the end it cut the file
+    /// to is the kernel's `SIGBUS` (`crate::bus`).
+    Shared,
 }
 
 impl std::ops::Deref for Mapped {

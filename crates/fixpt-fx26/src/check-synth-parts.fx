@@ -104,8 +104,8 @@
 ;; called through an adapter, `f` converted to `native` (`TODO.md` §352,
 ;; Rust's `note_call_conv`); whether it is `apply` of a
 ;; list at `acyclic` (below); and, of `equal?`, what it runs as (`k-note-equal`),
-;; its operands' types those synthesized (`done`). The reads of a `display`'s or
-;; a `write`'s printing (`k-note-shown`), else none.
+;; its operands' types those synthesized (`done`). No effect of its own (a
+;; `display`'s reads are its rep's: `k-rep-made`).
 (define k-note-call (->* (kx kx int k-ids k-done) k-eff)
   (lambda (x f ft params done)
     (begin (tagcase (k-get (k-resolve ft))
@@ -119,33 +119,37 @@
            (k-note-apply-shares x f params)
            (k-note-equal x f done)
            (k-note-flat-at x f ft)
-           ;; `(eqv? a b)`: its operands' type described (`k-eqv-keys`), and
-           ;; what it runs as (`k-note-eqv`).
-           (if (and (string=? (k-std-op (k-under f)) "%eqv?") (= (k-length params) 2))
-               (k-note-eqv x (car params) (k-eqv-keys x (car params)))
-               #u)
-           (k-note-shown x f params))))
+           (the k-eff nil))))
 
-;;; ------------------------------------------------------------ display, write
-
-;; `(display e)`, `(write e)` (`TODO.md` §357), call `x` of `f` on `params`: how
-;; its operand's type, as the call is instantiated, is printed, noted for the
-;; compilers (`n-shown`); and the reads printing it does. Else none. As Rust's
-;; `note_shown` (`shown.rs`, whose comment says what is printed), and alike.
-(define k-note-shown (->* (kx kx k-ids) k-eff)
-  (lambda (x f params)
-    (let ((op (k-std-op f)))
-      (if (and (or (string=? op "display") (string=? op "write")) (= (k-length params) 1))
-          (let ((p (begin (set k-shown-read nil) (k-shown (car params) nil))))
-            (begin
-              (set k-extracts
-                   (cons (product (1 (k-at-of x)) (2 (n-shown (extract p 1)))) (get k-extracts)))
-              (k-shown-reads (get k-shown-read))))
-          nil))))
-;; A value made of type `t` where it is checked, `x`, of kind `kd` (`TODO.md`
-;; §360): an identity (`k-identity-made`) or a rep. As Rust's `synth_materialize`.
+;; A value made of type `t` where it is checked, `x`, by form `fm` (`TODO.md` §360),
+;; of its kind: a rep (`k-rep-made`), an identity (`k-identity-made`; `eqv?`'s, its
+;; plan and what the call runs as noted at it, `k-note-eqv`, and no writes), or a
+;; data description (`k-data-made`). As Rust's `synth_materialize`.
 (define k-materialized (->* (kx symbol int int int) k-te)
-  (lambda (x kd t a b) (if (symbol=? kd 'rep) (k-rep-made x t) (k-identity-made x t a b))))
+  (lambda (x fm t a b)
+    (let ((f (§symbol->string fm)))
+      (cond ((< t 0) (k-fail (string-append "what `" f "` describes is not known here") a b))
+            ((or (string=? f "rep-of") (string=? f "display") (string=? f "write"))
+             (k-rep-made x t))
+            ((string=? f "identity-of") (k-identity-made x t a b))
+            ((string=? f "eqv?")
+             (begin (k-note-eqv x t (k-eqv-keys x t a b))
+                    (k-te (k-ty-new (ty-named 3 (list (dt t)))) nil)))
+            (else (k-data-made x f t a b))))))
+;; `x`, argument `i` of a call, `_` (`k-told-made?`): made of the type its parameter
+;; `p`'s first type argument is, solved by now, as Rust's `told_argument`.
+(define k-made-told (->* (kx int int k-binders k-solved) k-te)
+  (lambda (x i p kinds solved)
+    (let ((t (tagcase (k-get (k-resolve p))
+               (ty-named (g ds)
+                 (if (null? ds) -1 (tagcase (car ds) (dt (u) u) (else y -1))))
+               (else y -1))))
+      (tagcase x
+        (x-materialize (kd t0 a b abk abkr)
+          (if (or (< t 0) (k-mentions-unknown-type? t kinds solved))
+              (k-fail-not-known x i p)
+              (k-materialized x kd t a b)))
+        (else y (k-fail-not-known x i p))))))
 ;; `(rep-of T)`, materialized at `x` (`TODO.md` §360), `t` `T`: how values of it
 ;; print, noted at `x` (`n-shown`), which every machine runs it as; its type `(rep T
 ;; E)`, `E` the reads printing through it does. As Rust's `synth_materialize`.
@@ -174,7 +178,7 @@
   (lambda () (product (1 (the datum 1)) (2 (the k-ids nil)))))
 (define k-shown-opaque (->* (string) k-shown-part)
   (lambda (s)
-    (product (1 (k-shown-list 2 (list (the datum (string->symbol s))))) (2 (the k-ids nil)))))
+    (product (1 (k-shown-list 2 (list (the datum (§string->symbol s))))) (2 (the k-ids nil)))))
 (define k-shown-wrap (->* (int k-shown-part) k-shown-part)
   (lambda (c p) (product (1 (k-shown-list c (list (extract p 1)))) (2 (extract p 2)))))
 ;; Values of type `t0`, inside the types `inside`, innermost first.
@@ -193,7 +197,7 @@
 (define k-shown-of (->* (int k-ids) k-shown-part)
   (lambda (t inside)
     (tagcase (k-get t)
-      (ty-base (s) (let ((n (symbol->string s)))
+      (ty-base (s) (let ((n (§symbol->string s)))
                      (if (k-shown-atom? n) (k-shown-whole) (k-shown-opaque n))))
       (ty-nat (z) (k-shown-whole))
       (ty-nil () (k-shown-whole))
@@ -205,7 +209,7 @@
             (begin (if (null? ds) #u (tagcase (car ds) (dr (r) (k-shown-at! r)) (else y #u)))
                    (k-shown-whole))
             (let ((s (k-show-in (get k-gen-shows) g)))   ; its `#:show` (§359), else its name
-              (k-shown-opaque (if (null? s) (symbol->string (extract (k-gen-of g) 1)) (car s))))))
+              (k-shown-opaque (if (null? s) (§symbol->string (extract (k-gen-of g) 1)) (car s))))))
       (ty-ref (e r) (begin (k-shown-at! r) (k-shown-wrap 11 (k-shown e inside))))
       (ty-array (e z r) (begin (k-shown-at! r) (k-shown-wrap 12 (k-shown e inside))))
       (ty-pair (h tl r n) (begin (k-shown-at! r) (k-shown-compound 7 t (list h tl) nil inside)))
@@ -224,12 +228,12 @@
       (ty-tag (a b e r) (k-shown-opaque "prompt-tag"))
       (ty-markkey (e r) (k-shown-opaque "mark-key"))
       (ty-place (r) (k-shown-opaque "place"))
-      (ty-bloblet (fs fr r) (k-shown-opaque "bloblet"))
+      (ty-bloblet (fs r) (k-shown-opaque "bloblet"))
       ;; A type variable or an abstract type given `#:show` (§359): that text. A
       ;; module's abstract type, outside it, `m..t`: by its label `t`, never a
       ;; binder's name; a type variable, `?`.
       (ty-var (v) (let ((s (k-show-of v)))
-                    (k-shown-opaque (if (null? s) (k-shown-label (symbol->string (k-dvar-name v)))
+                    (k-shown-opaque (if (null? s) (k-shown-label (§symbol->string (k-dvar-name v)))
                                         (car s)))))
       (else y (k-shown-opaque "?")))))
 (define k-shown-atom? (->* (string) bool)
@@ -392,7 +396,7 @@
   (lambda (t)
     (tagcase (k-get (k-resolve t))
       (ty-base (s)
-        (let ((n (symbol->string s)))
+        (let ((n (§symbol->string s)))
           (cond ((or (string=? n "symbol") (string=? n "bool") (string=? n "char")
                      (string=? n "unit") (string=? n "i8") (string=? n "u8")
                      (string=? n "i32") (string=? n "u32"))

@@ -32,9 +32,6 @@
 (import check-read-helpers k-param-name k-no-name)
 
 ;; `#t`, `#f` and `#u`, as the FX-26 reader gives them: symbols.
-(define k-sym-true symbol (string->symbol "#t"))
-(define k-sym-false symbol (string->symbol "#f"))
-(define k-sym-unit symbol (string->symbol "#u"))
 ;; What a proposition may name: each name, what it names (`sx-param i`,
 ;; `sx-result`), and its type.
 (define-type k-snames (listof (productof (1 symbol) (2 k-sx) (3 int)) acyclic))
@@ -75,13 +72,6 @@
           (else (k-sname-find (cdr ns) x)))))
 (define k-sname-missing (->* (syn) void)
   (lambda (s) (k-sfail (k-cat3 "`" (syn-name s) "` names no parameter or result here") s)))
-;; Whether `s` is `#t`, `#f` or `#u`, which the FX-26 reader gives as symbols
-;; and the Rust one as literals.
-(define k-syn-literal-symbol? (->* (syn) bool)
-  (lambda (s)
-    (and (syn-symbol? s)
-         (or (symbol=? (syn-head s) k-sym-true) (symbol=? (syn-head s) k-sym-false)
-             (symbol=? (syn-head s) k-sym-unit)))))
 ;; `s` as a boolean literal, read as one or as `#t` or `#f`: 1, 0, or -1 if
 ;; it is none (the parser's `case-bool`).
 (define k-syn-bool (->* (syn) int)
@@ -90,7 +80,6 @@
       (atom (d a b xpn)
         (typecase d
           (bool x (if x 1 0))
-          (symbol n (cond ((symbol=? n k-sym-true) 1) ((symbol=? n k-sym-false) 0) (else -1)))
           (else y -1)))
       (else x -1))))
 (define k-syn-literal-int? (->* (syn) bool)
@@ -110,7 +99,6 @@
 (define k-spec-expr (->* (syn k-snames) k-sx)
   (lambda (s names)
     (cond ((k-syn-literal-int? s) (sx-lit (k-syn-literal-int s)))
-          ((k-syn-literal-symbol? s) (k-sfail k-sexpr-usage s))
           ((syn-symbol? s)
            (let ((found (k-sname-find names (syn-head s))))
              (cond ((null? found) (k-sname-missing s))
@@ -151,7 +139,6 @@
   (lambda (s names)
     (cond ((= (k-syn-bool s) 1) (sf-true))
           ((= (k-syn-bool s) 0) (sf-false))
-          ((k-syn-literal-symbol? s) (k-sfail k-sprop-usage s))
           ((syn-symbol? s)
            (let ((found (k-sname-find names (syn-head s))))
              (cond ((null? found) (k-sname-missing s))
@@ -189,7 +176,7 @@
 ;; definition's) (`Checker::spec_callee`).
 (define k-spec-callee? (->* (k-syns) bool)
   (lambda (items)
-    (and (not (null? items)) (syn-symbol? (car items)) (not (k-syn-literal-symbol? (car items)))
+    (and (not (null? items)) (syn-symbol? (car items))
          (>= (k-lookup-raw (syn-head (car items))) 0) (k-global? (syn-head (car items))))))
 ;; `(f a …)`, a logic function's value at its arguments (`Checker::spec_call`):
 ;; `f` a global procedure, `pure`, of a `bool` result (`want-bool`) or an
@@ -197,7 +184,7 @@
 ;; a parameter or the result, named.
 (define k-spec-call (->* (syn k-syns k-snames bool) k-sx)
   (lambda (s items names want-bool)
-    (let* ((f (syn-head (car items))) (fname (symbol->string f)) (args (cdr items)))
+    (let* ((f (syn-head (car items))) (fname (§symbol->string f)) (args (cdr items)))
       (tagcase (k-get (k-resolve (k-lookup-raw f)))
         (ty-subr (e ps r cv sp)
           (begin
@@ -226,7 +213,7 @@
   (lambda (a p names fname)
     (if (k-spec-int? p)
         (k-spec-expr a names)
-        (let ((found (if (and (syn-symbol? a) (not (k-syn-literal-symbol? a)))
+        (let ((found (if (syn-symbol? a)
                          (k-sname-find names (syn-head a))
                          nil)))
           (if (null? found)
@@ -280,7 +267,7 @@
                    (k-spec-clauses (cdr cs) names result (cons p nil) ens rn)))
                 ((and (string=? hd "ensures") (= n 2) (null? ens))
                  (let ((r (k-nth items 1)))
-                   (if (and (syn-symbol? r) (not (k-syn-literal-symbol? r)))
+                   (if (syn-symbol? r)
                        (let* ((named (k-snames-snoc names (syn-head r) result))
                               (q (k-spec-prop (k-nth items 2) named)))
                          (k-spec-clauses (cdr cs) names result req (cons q nil) (syn-head r)))

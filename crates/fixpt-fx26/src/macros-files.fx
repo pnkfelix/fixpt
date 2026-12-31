@@ -237,7 +237,7 @@
            (list (syn-symbol (car (proper s)))))
           (else nil))))
 ;; A module file's frame (`Checker::frame_text`, `TODO.md` §300), of its
-;; forms `forms`: the last of them, if it is one, `(define %frame:F (let
+;; forms `forms`: the last of them, if it is one, `(define §frame:F (let
 ;; (…) (module (define x %fr:x) …)))`, as its name and the values it
 ;; holds; else `'-` and none.
 (define frame-of (->* (syns-a) (tupleof symbol names names))
@@ -247,9 +247,9 @@
           (else
            (let* ((items (proper (car forms)))
                   (named (if (< (len items) 3) nil (defined-name (nth items 1))))
-                  (s (if (null? named) "" (symbol->string (car named)))))
+                  (s (if (null? named) "" (§symbol->string (car named)))))
              (if (and (string=? (head-name (car forms)) "define") (> (string-length s) 7)
-                      (string=? (substring s 0 7) "%frame:"))
+                      (string=? (substring s 0 7) "§frame:"))
                  (let ((inner (proper (nth items 2))))
                    (if (< (len inner) 3)
                        (tuple (car named) (the names nil) (the names nil))
@@ -274,9 +274,9 @@
   (lambda (ns)
     (if (null? ns)
         nil
-        (let ((s (symbol->string (car ns))))
-          (if (and (> (string-length s) 4) (string=? (substring s 0 4) "%ft:"))
-              (cons (string->symbol (substring s 4 (string-length s))) (unaliased (cdr ns)))
+        (let ((s (§symbol->string (car ns))))
+          (if (and (> (string-length s) 4) (string=? (substring s 0 4) "§ft:"))
+              (cons (§string->symbol (substring s 4 (string-length s))) (unaliased (cdr ns)))
               (unaliased (cdr ns)))))))
 (define rec-names (->* (syns-a) names)
   (lambda (bs)
@@ -307,8 +307,7 @@
   (lambda (key ns)
     (if (null? ns)
         nil
-        (cons (tuple (car ns) (string->symbol (string-append "%syntax:" key ":"
-                                                             (symbol->string (car ns)))))
+        (cons (tuple (car ns) ((with types-module syntax-member) key (car ns)))
               (internal-names key (cdr ns))))))
 (define taken? (->* (symbol (listof filter acyclic)) bool)
   (lambda (n filter)
@@ -523,7 +522,7 @@
               (begin (fail-at fail rec-usage (car ms)) nil)
               (let ((w (written-one fail (car parts) (cdr parts) (car ms) rec-usage)))
                 (if (written-in? (extract w 1) out)
-                    (begin (fail-at fail (string-append "`" (symbol->string (extract w 1))
+                    (begin (fail-at fail (string-append "`" (§symbol->string (extract w 1))
                                                         "` is defined twice in this "
                                                         "`define-syntax-rec`")
                                     (car parts))
@@ -548,11 +547,11 @@
            (let ((w (syn-name name)) (by (writer-of (get defined) (syn-symbol name))))
              (if (null? by)
                  ""
-                 (let ((m (own-name (symbol->string (car by)))))
+                 (let ((m (own-name (§symbol->string (car by)))))
                    (string-append "`" w "` is written by `" m "`'s template, where it is the "
                                   "kernel's `" w "`: a macro of that name would change what `" m
                                   "` makes"))))))))
-;; A macro's name as the program has it: a top-level module's, `%syntax:mK:x`, `x`.
+;; A macro's name as the program has it: a top-level module's, `§syntax:mK:x`, `x`.
 (define own-name (->* (string) string)
   (lambda (x) (if (internal-name? x) (after-colon x (- (string-length x) 1)) x)))
 (define after-colon (->* (string int) string)
@@ -561,7 +560,7 @@
           ((char=? (string-ref x k) #\:) (substring x (+ k 1) (string-length x)))
           (else (after-colon x (- k 1))))))
 (define internal-name? (->* (string) bool)
-  (lambda (x) (and (> (string-length x) 8) (string=? (substring x 0 8) "%syntax:"))))
+  (lambda (x) (and (> (string-length x) 8) (string=? (substring x 0 8) "§syntax:"))))
 ;; The names macros of `ms` are by.
 (define env-names (->* (macro-env) names)
   (lambda (ms) (if (null? ms) nil (cons (extract (car ms) 1) (env-names (cdr ms))))))
@@ -572,7 +571,7 @@
 (define writer-of (->* (macro-env symbol) names)
   (lambda (ms n)
     (cond ((null? ms) nil)
-          ((and (internal-name? (symbol->string (extract (car ms) 1)))
+          ((and (internal-name? (§symbol->string (extract (car ms) 1)))
                 (let ((cs (extract (extract (car ms) 2) 2)))
                   (or (null? cs) (< (extract (extract (car cs) 6) 1) 4))))
            (writer-of (cdr ms) n))
@@ -592,7 +591,7 @@
   (lambda (xs n) (and (not (null? xs)) (or (writes? (car xs) n) (any-writes? (cdr xs) n)))))
 (define written-one (->* (fails syn syns-a syn string) written)
   (lambda (fail name rest at usage)
-    (let ((none (tuple (string->symbol "") (the syns-a nil) (the names nil) (the syns-a nil) at)))
+    (let ((none (tuple (§string->symbol "") (the syns-a nil) (the names nil) (the syns-a nil) at)))
       (cond
         ((not (string=? (macro-name-said name usage) ""))
          (begin (fail-at fail (macro-name-said name usage) name) none))
@@ -622,7 +621,7 @@
         ;; Each of its `#:trailmarks` bound to one where it is defined.
         (if (null? unbound)
             #u
-            (fail-at fail (no-trailmark (symbol->string (car unbound))) at))
+            (fail-at fail (no-trailmark (§symbol->string (car unbound))) at))
         (tuple n sig lits (extract rp 2) at)))))
 (define names-only-unmarked (->* (names) names)
   (lambda (ns)
@@ -709,7 +708,7 @@
   (lambda (fail form)
     (let* ((name (nth (proper form) 1)) (old (nth (proper form) 2))
            (n (syn-symbol name)) (o (syn-symbol old)) (w (fx-word (syn-name old)))
-           (ws (string->symbol w)) (path (not (string=? w (syn-name old))))
+           (ws (§string->symbol w)) (path (not (string=? w (syn-name old))))
            (m (macro-of-env o (get defined)))
            (k (max (if (or path (not (null? m))) 0 (mark-in o (get marks)))
                    (if (reserved? w) (std-mark ws) 0)))
@@ -792,7 +791,7 @@
 (define builtin-sty? (->* (string) bool) (lambda (n) (string-in? n builtin-stys)))
 (define builtin-stys (listof string acyclic)
   (list "expr" "lambda" "bvar" "id" "data" "desc" "type" "label" "dvar" "kind" "item" "defn"
-        "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real"))
+        "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real" "unit"))
 (define string-in? (->* (string (listof string acyclic)) bool)
   (lambda (n ns) (and (not (null? ns)) (or (string=? n (car ns)) (string-in? n (cdr ns))))))
 ;; Macros `ns` defined: a trailmark of a name of theirs no longer is one.

@@ -74,7 +74,9 @@
                   (ty-markkey (a r) (begin (reg r) (go a 2)))
                   (ty-pair (a b r nl)
                     (let ((p (if (k-frozen? r) at 2))) (begin (reg r) (go a p) (go b p))))
-                  (ty-bloblet (fs z r) (begin (reg r) (gos fs (if z at 2))))
+                  (ty-bloblet (fs r)
+                    (let ((z (tagcase r (r-frozen (p0 f0) #t) (else y0 #f))))
+                      (begin (reg r) (gos fs (if z at 2)))))
                   (ty-product (ps prg) (begin (reg prg) (k-polarity-parts ps v at seen found)))
                   (ty-sum (ps prg) (begin (reg prg) (k-polarity-parts ps v at seen found)))
                   ;; Immutable, as a sum: covariant in its members.
@@ -145,7 +147,7 @@
   (lambda (v want name)
     (k-cat4 (k-quote (k-dvar-string v)) " is declared "
             (if (= want 0) "covariant (+)" "contravariant (-)")
-            (k-cat3 " in " (k-quote (symbol->string name)) ", but occurs where it may not"))))
+            (k-cat3 " in " (k-quote (§symbol->string name)) ", but occurs where it may not"))))
 ;; Whether parameter `v` of `gen`, declared of variance `want` (0 or 1),
 ;; occurs in its representation only so.
 (define k-check-param-variance (->* (k-gen int int syn) unit)

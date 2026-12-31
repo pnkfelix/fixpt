@@ -129,7 +129,8 @@
         (x-the (t0 e a b abk abkr)
           (if (pair? (k-sealed-members t0)) (k-the-sealed e t0 k-synth k-expect)
               (let ((t (k-resolve-selects t0 a b))) (k-sized e (k-te t (k-check e t))))))
-        (x-materialize (kd t a b abk abkr) (k-materialized x kd (k-resolve-selects t a b) a b))
+        (x-materialize (kd t a b abk abkr)          ; `_`'s, -1, told it (`k-made-told`)
+          (k-materialized x kd (if (< t 0) t (k-resolve-selects t a b)) a b))
         (x-convention (c e a b abk abkr)
           (let* ((r (k-synth e)) (t (k-resolve (extract r 1))))
             (tagcase (k-get t)
@@ -287,7 +288,7 @@
         (else y (k-fail-at "a lambda" x)))))
   ;;; ------------------------------------------------------------ application
   (k-synth-app (->* (kx kx kxs int) k-te)
-    (lambda (x f args expected) (let ((w (k-identity-of x f args k-resolve-selects)))
+    (lambda (x f args expected)
       (let ((op (begin (k-note-fx-plain-op f) (k-std-op f))) (lop (k-library-op f args)))
         (cond
           ((string=? lop "spawn-process") (k-spawn-te x f args expected k-synth))
@@ -299,8 +300,7 @@
           (("cons")
            (let ((r (k-nlist-cons x args expected)))
              (if (null? r) (k-synth-app-plain x f args expected) (car r))))
-          (else (let ((te (k-path-te x (k-sized x (k-synth-app-plain x f args expected)))))
-                  (if (null? w) te (k-te (extract te 1) (k-union w (extract te 2)))))))))))))
+          (else (k-path-te x (k-sized x (k-synth-app-plain x f args expected))))))))))
   ;; `+` and `-` of naturals: a natural, of a size when both are known. Only what has a type of its
   ;; own is asked for it; anything else is told it is an int, a wrong one named, as for any call.
   (k-nat-arith (->* (kx string kxs) k-te)
@@ -409,7 +409,7 @@
           ((not (= (k-length (extract (car callee) 2)) n))
            (k-fail-arg-count (k-length (extract (car callee) 2)) n a b))
           (else
-           ;; Noted after its arguments; a `display`'s reads (`k-note-shown`).
+           ;; Noted after its arguments (`k-note-call`).
            (let* ((c (car callee)) (e (k-app-args args (extract c 2) 0 done (extract rf 2)))
                   (shown (k-note-call x f ft (extract c 2) done)))
              (k-app-result x f ft args (k-union e shown) (extract c 1) (extract c 3))))))))
@@ -468,11 +468,9 @@
   ;; What the arguments are, except the ones that need to be told.
   (k-inst-asked (->* (kxs k-ids int k-binders k-solved k-done) unit)
     (lambda (args params i kinds solved done)
-      (if (null? args)
-          #u
+      (if (null? args) #u
           (begin
-            (if (k-needs-telling? (car args))
-                #u
+            (if (k-needs-telling? (car args)) #u
                 (let ((p (k-subst (car params) (get solved))))
                   (if (not (k-mentions-any-unknown? p kinds solved))
                       (k-bounded-arg (car args) (car params) p kinds solved done i k-check k-synth)
@@ -485,15 +483,16 @@
   ;; as solved so far, and what it turns out to be solves more.
   (k-inst-told (->* (kxs k-ids int k-binders k-solved k-done k-ids) unit)
     (lambda (args params i kinds solved done keep)
-      (if (null? args)
-          #u
+      (if (null? args) #u
           (begin
-            (if (>= (array-ref (extract done 1) i) 0)
-                #u
+            (if (>= (array-ref (extract done 1) i) 0) #u
                 (let* ((arg (car args))
                        (defaulted (k-default-regions kinds solved keep))
                        (p (k-subst (car params) (get solved))))
                   (cond
+                    ((k-told-made? arg)          ; `_`: the type its parameter says (§360)
+                     (k-arg-unified (car params) kinds solved done i
+                                    (k-made-told arg i p kinds solved)))
                     ;; A thunk has no parameters to be told: told nothing, it
                     ;; says what it is, as any argument does.
                     ((and (k-needs-telling? arg) (null? (k-as-subr p)) (k-thunk-lambda? arg))
@@ -611,7 +610,7 @@
             (let ((t (k-lookup s)))
               (cond
                ;; `nil` is a `nlist` of no elements, or of some.
-               ((and (string=? (symbol->string s) "nil") (>= t 0) (k-std-binding? s t)
+               ((and (string=? (§symbol->string s) "nil") (>= t 0) (k-std-binding? s t)
                      (k-may-be-empty? et)) nil)
                ((and (>= t 0) (tagcase (k-get t) (ty-poly (bs body) #t) (else y #f)))
                 (let ((inst (k-instantiate-against t expected a b)))
@@ -721,7 +720,7 @@
   ;;; ------------------------------------------------------------ bloblets
   (k-synth-bloblet (->* (kx symbol int kxs int) k-te)
     (lambda (x op i args expected)
-      (let ((name (symbol->string op)))
+      (let ((name (§symbol->string op)))
         (if (k-op-either? name "make-bloblet" "rmake-bloblet")
             ;; `rmake-bloblet`'s region is its first operand's; `make-bloblet`'s
             ;; the type it is checked against, or a fresh one.
@@ -744,11 +743,11 @@
                          (product (1 (extract r 1)) (2 (extract r 2))
                                   (3 (if (null? given) (k-fresh-region "bloblet") (car given)))))
                        (tagcase (car want)
-                         (ty-bloblet (fs z r) (product (1 fs) (2 (k-check-each fields fs)) (3 r)))
+                         (ty-bloblet (fs r) (product (1 fs) (2 (k-check-each fields fs)) (3 r)))
                          (else y (k-fail "a bloblet" a b)))))
              (region (extract made 3))
              (e (k-insert (a-alloc region) (k-union e (extract made 2))))
-             (t (k-ty-new (ty-bloblet (extract made 1) #f region)))
+             (t (k-ty-new (ty-bloblet (extract made 1) region)))
              (unknotted (k-no-knot t a b)))
         (k-te-masked x t e))))
   (k-synth-each (->* (kxs) k-types-eff)
@@ -868,9 +867,9 @@
     (lambda (n w init decl group why)
       (let ((other (k-other-member group n)))
         (if (not (null? other))
-            (begin (k-fail-at (k-cat5 "`define*` `" (symbol->string n)
+            (begin (k-fail-at (k-cat5 "`define*` `" (§symbol->string n)
                                       "` is in a recursive group with `"
-                                      (symbol->string (extract (car other) 1)) "`: use `define`")
+                                      (§symbol->string (extract (car other) 1)) "`: use `define`")
                               init)
                    (product (1 (the k-eff nil)) (2 w)))
             (let* ((rsaved (get k-recursive))
@@ -980,7 +979,7 @@
   ;; types for `m`; checked against `expected` if given (≥ 0).
   (k-synth-with (->* (kx symbol kx int int int) k-te)
     (lambda (x m body a b expected)
-      (let ((mt (k-lookup m)) (shown (symbol->string m)) (lt (k-library-type m body)))
+      (let ((mt (k-lookup m)) (shown (§symbol->string m)) (lt (k-library-type m body)))
         (if (k-named-module? m)
             ((if (k-fx-module? m) k-synth-fx k-synth-toplevel) x mt body a b)
         (if (and (>= lt 0) (>= mt 0))

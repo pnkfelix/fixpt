@@ -42,7 +42,7 @@
         efail-expected ev-eq? eval-tag show-val the-unit ev-intern ev-datum-val
         ev-shown ev-arg)
 (import prims prim! standard)
-(import bloblets ev-bloblet ev-bref ev-blobref ev-flat-tag ev-label-is? ev-views!)
+(import bloblets ev-bloblet ev-bref ev-blobref ev-flat-tag ev-label-is? ev-views! ev-declares!)
 ;; What it uses of the modules it is given: all of each, hidden.
 (hide (include env) (include resolve))
 
@@ -83,11 +83,15 @@
       (bool b (sum text (cons (if b "#t" "#f") acc)))
       (string s (sum text (cons (ev-string-text s) acc)))
       (char c (sum text (cons (string-append "#\\x" (ev-hex (char->integer c))) acc)))
-      (symbol s (sum text (cons (symbol->string s) acc)))
+      ;; As the runtime writes it, barred where it must be: a program's name
+      ;; held behind `¤` (`TODO.md` §366) read back the same.
+      (symbol s (sum text (cons (§written s) acc)))
       (keyword k (sum text (cons (string-append "#:" (symbol->string (keyword->symbol k))) acc)))
       (nil z (sum text (cons "()" acc)))
       (f64 x (sum text (cons (f64->string x) acc)))
       (pair p (ev-code-list p (cons "(" acc)))
+      ;; Unit, `#u`: its own datum (`TODO.md` §371).
+      (sum o (tagcase o (o-unit () (sum text (cons "#u" acc))) (else y (sum not-code #u))))
       (else y (sum not-code #u)))))
 (define ev-code-list (->* ((pairof val val @v) (listof string acyclic)) ev-code)
   (lambda (p acc)
@@ -158,7 +162,7 @@
 (define ev-bound? (->* (env symbol) bool)
   (lambda (e n) (and (not (null? e)) (or (symbol=? (car (car e)) n) (ev-bound? (cdr e) n)))))
 ;; Whether `f`, in `e`, is `stage`'s operator, `(proj %stage E R)`, the
-;; standard `%stage`; or `session-check`'s, of `%session-check`: `op`.
+;; standard `%stage`; or `session-check`'s, of `§session-check`: `op`.
 (define ev-stage-op? (->* (exp env symbol) bool)
   (lambda (f e op)
     (tagcase f
@@ -345,12 +349,12 @@
                          (if (or (= k 2) (= k 3)) (rec-values (extract (car items) 2) e vs) vs))))))
 
 ;; A quote's constant, `e-quote`'s `x`, as values, which `cons`es built
-;; before it was one (TODO §229): `#t` and `#f` the booleans the reader
-;; leaves as symbols in it (`exp-quote-datum`).
+;; before it was one (TODO §229): unit its own datum, the evaluator's unit
+;; (`TODO.md` §371).
 (define ev-atom (->* (datum) val)
   (lambda (d)
     (cond ((int? d) d) ((f64? d) d) ((char? d) d) ((bool? d) d) ((string? d) d)
-          ((symbol? d) d) ((keyword? d) d) ((utf8? d) d)
+          ((symbol? d) d) ((keyword? d) d) ((utf8? d) d) ((unit? d) the-unit)
           ;; A bytevector, the evaluator's own: a copy, interned by its
           ;; bytes (`ev-intern`), so one object each time, as elsewhere.
           ((bytevector? d) (the val (o-bytes (bytevector-copy d 0 (bytevector-length d)))))
@@ -419,12 +423,12 @@
         (e-lambda (ps body a b abk abkr) (lambda ((xs vals)) (eval body (bind ps xs e))))
         (e-app (f args a b abk abkr)
           (cond ((ev-stage-op? f e '%stage) (ev-stage args e))
-                ((ev-stage-op? f e '%session-check) (ev-session-check args e))
-                ((ev-stage-op? f e '%reify-effect) (ev-reify #t args e))
-                ((ev-stage-op? f e '%reify-region) (ev-reify #t args e))
-                ((ev-stage-op? f e '%reify-type) (ev-reify #f args e))
+                ((ev-stage-op? f e '§session-check) (ev-session-check args e))
+                ((ev-stage-op? f e '§reify-effect) (ev-reify #t args e))
+                ((ev-stage-op? f e '§reify-region) (ev-reify #t args e))
+                ((ev-stage-op? f e '§reify-type) (ev-reify #f args e))
                 (else (let* ((fv (eval f e)) (xs (eval-all args e)))
-                        (begin (ev-poll) (apply-val fv (ev-shown-args f xs a b abk abkr)))))))
+                        (begin (ev-poll) (apply-val fv xs))))))
         (e-plambda (d body a b abk abkr) (eval body e))
         ;; Regions and places are erased: a `letrena`'s or `letreap`'s
         ;; allocation is the heap's, and its name, the place as a value, is
@@ -478,7 +482,7 @@
       (ev-staged args e
                  (lambda ((m val) (text string) (ns string)
                           (gr (listof (bytevectorof @v) acyclic)) (rp wcell))
-                   (tagcase ((proj %stage-wrap @v @t) text ns rp gr)
+                   (tagcase ((proj §stage-wrap @v @t) text ns rp gr)
                      (failed f (ev-stage-failure f))
                      (wrapped w (ev-stage-run w m)))))))
   ;; A `reify-…`'s call, of the evidence it is given: what the checker
@@ -494,7 +498,7 @@
             ;; (`docs/research/heap-types.md`, step 6): its binary form,
             ;; empty if none.
             (let* ((n (car noted)) (given (eval x e)))
-              (the val (o-bytes (%reify-rep (extract n 1) (extract n 3) (extract n 2)
+              (the val (o-bytes (§reify-rep (extract n 1) (extract n 3) (extract n 2)
                                             (ev-given-reps given)))))))))
   ;; Evidence given, a product of pieces of it, as their reps: each its
   ;; rep's binary form, empty if it has none.
@@ -535,14 +539,14 @@
                     (k m (ev-joined rev "") (extract n 2) (ev-given-reps given)
                        (extract n 3))))))))))
   ;; `session-check`'s call: checked by the session's checker
-  ;; (`%session-eval-check`); an expression's forms run in the session,
+  ;; (`§session-eval-check`); an expression's forms run in the session,
   ;; the last's value its procedure; a definition, pending.
   (ev-session-check (->* ((listof exp acyclic) env) val)
     (lambda (args e)
       (ev-staged args e
                  (lambda ((s val) (text string) (ns string)
                           (gr (listof (bytevectorof @v) acyclic)) (rp wcell))
-                   (tagcase (%session-eval-check (ev-host s) text ns rp gr)
+                   (tagcase (§session-eval-check (ev-host s) text ns rp gr)
                      (run n (ev-session-ran s n (lambda ((go ev-go))
                                                   (ev-sum2 'ok 'expression (go)))))
                      (ok d (tagcase d
@@ -863,17 +867,17 @@
    (begin
     ;; Where a staged `load-module`'s path is from.
     (prim! 'stage-directory!
-           (lambda (xs) (begin (%stage-eval-directory! (as-str (car xs))) the-unit)))
+           (lambda (xs) (begin (§stage-eval-directory! (as-str (car xs))) the-unit)))
     ;; Where a session's loads' paths are from.
     (prim! 'session-directory!
            (lambda (xs)
-             (begin (%session-eval-directory! (ev-host (car xs)) (as-str (car (cdr xs))))
+             (begin (§session-eval-directory! (ev-host (car xs)) (as-str (car (cdr xs))))
                     the-unit)))
     ;; A session of module `m`.
     (prim! 'make-session
            (lambda (xs)
              (let* ((m (car xs))
-                    (s (the val (o-host (%session-eval-make m)))))
+                    (s (the val (o-host (§session-eval-make m)))))
                (begin (set ev-sessions
                            (cons (cons s
                                        (the vglobals (new (list (cons 'stage-module (cell m))))))
@@ -881,7 +885,7 @@
                       s))))
     (prim! 'session-redefines
            (lambda (xs)
-             (tagcase (%session-eval-redefines (ev-host (car xs)) (ev-host (car (cdr xs))))
+             (tagcase (§session-eval-redefines (ev-host (car xs)) (ev-host (car (cdr xs))))
                (fresh u (the val (o-sum 'fresh the-unit)))
                (redefines r
                  (the val
@@ -900,14 +904,14 @@
                     (tag (tagcase (as-other (car (cdr (cdr xs))) "a `session-decision`")
                            (o-sum (t v) (symbol->string t))
                            (else y ""))))
-               (tagcase (%session-eval-ready (ev-host s) (ev-host (car (cdr xs))) tag)
+               (tagcase (§session-eval-ready (ev-host s) (ev-host (car (cdr xs))) tag)
                  (run n (ev-session-ran s n (lambda ((go ev-go))
                                               (the val (o-sum 'go (the val (lambda ((ys vals))
                                                                              (go))))))))
                  (failed f (ev-stage-failure f))))))
     (prim! '%session-committed!
            (lambda (xs)
-             (tagcase (%session-eval-committed! (ev-host (car xs)) (ev-host (car (cdr xs))))
+             (tagcase (§session-eval-committed! (ev-host (car xs)) (ev-host (car (cdr xs))))
                (defined n (the val (o-sum 'defined (the val n))))
                (failed f (ev-stage-failure f))))))))
 
@@ -916,16 +920,13 @@
   (lambda (rs ws fs)
     (begin (set genv nil) (set ev-keep nil) (set ev-reshapes rs) (set ev-withs ws)
            (set ev-facts fs) (set ev-sessions nil) (ev-session-prims!) (ev-views! prim!)
-           (ev-show-prims!))))
-;; `(display e)` and `(write e)` (`TODO.md` §357): run with the description of
-;; `e`'s type first (`ev-shown-args`), printed as it says (`ev-shown`); unit.
+           (ev-show-prims!) (ev-declares! prim! (standard '%syscall-available?)))))
+;; `(display e)` and `(write e)` (`TODO.md` §357), `display/type` and `write/type`
+;; given a rep made of `e`'s type (§360), printed as it says (`ev-shown`); unit.
 (define ev-show-prims! (->* () unit)
   (lambda ()
     (let ((shown (lambda ((xs vals) (w bool)) (ev-shown (ev-arg xs 0) (ev-arg xs 1) w))))
-      (begin (prim! 'display (lambda (xs) (ev-show-out "display" (shown xs #f))))
-             (prim! 'write (lambda (xs) (ev-show-out "write" (shown xs #t))))
-             ;; By a rep, its value the description (`TODO.md` §357).
-             (prim! 'display/type (lambda (xs) (ev-show-out "display" (shown xs #f))))
+      (begin (prim! 'display/type (lambda (xs) (ev-show-out "display" (shown xs #f))))
              (prim! 'write/type (lambda (xs) (ev-show-out "write" (shown xs #t))))
              (prim! 'rep-named
                     (lambda (xs) ; cons-chain: `val`'s own pairs, written (§361)
@@ -934,30 +935,7 @@
   (lambda (op s)
     (tagcase (write-out s) (done u the-unit)
       (failed f (efail (string-append op ": the standard output"))))))
-;; A call of the standard `display` or `write`, `f` on `xs`, at `a` `b` `k` `kr`, or
-;; another given a description (`c-described?`, §358): its operands, its
-;; description (`n-shown`) first; any other call's as they are.
-(define ev-shown-args (->* (exp vals int int int int) vals)
-  (lambda (f xs a b k kr)
-    (if (ev-show-op? f)
-        (let ((d (ev-shown-in (get ev-facts) a b k kr)))
-          (if (null? d) xs (cons (ev-datum-val (car d)) xs)))
-        xs)))
-(define ev-show-op? (->* (exp) bool)
-  (lambda (f)
-    (tagcase f
-      (e-var (n a b k kr) (ev-described? (symbol->string n)))
-      (e-proj (body ds a b k kr) (ev-show-op? body))
-      (e-with (m body a b k kr rl) (ev-show-op? body))
-      (else y #f))))
-;; The standard operations given a description first (`cellular::DESCRIBED`).
-(define ev-described? (->* (string) bool)
-  (lambda (n)
-    (case n
-      (("display" "write" "%eqv?" "%data->bytes" "%bytes->data"
-        "%mapping->file" "%mmap-mapping-file" "%mmap-mapping-store" "%mapping-store-add!"
-        "%mapping-store-merge!" "%mapping-store-commit!") #t)
-      (else #f))))
+;; The datum noted at `a` `b` `k` `kr` (`n-shown`): a value materialized there's (§360).
 (define ev-shown-in (->* (k-facts int int int int) (listof datum acyclic))
   (lambda (fs a b k kr)
     (cond ((null? fs) nil)

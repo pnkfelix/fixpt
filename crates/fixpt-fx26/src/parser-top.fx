@@ -18,7 +18,7 @@
 (define parser-types ((proj (load-module "fx26:parser-types.fx") rs re rm rc rp)))
 (import parser-types (type keys keyed loaded-file loaded-files))
 (define reader-types (with parser-module reader-types))
-(import reader-types lst (type syn))
+(import reader-types lst atom (type syn))
 (import parser-module parse-tag syn-start syn-end pfail syn-symbol? syn-symbol syn-items len nth
         keep mk-list form-head form-of? datatype? mk-pure-subr mk-poly expand-datatype import?
         expand-import e-var e-lambda t-define t-define-rec t-define-type t-define-effect drop
@@ -49,7 +49,7 @@
                   (get (with (with macros-module types-module) marks)))))
 (define scopes-module (with walk-module scopes-module))
 (import scopes-module words-in reserved-sym? reserved-only names-among syn-defined-names top-words
-        standards-in)
+        standards-in any-scoped-words?)
 (define any-reserved? (->* (names) bool)
   (lambda (ns) (and (not (null? ns)) (or (not (null? (reserved-only (list (car ns)))))
                                          (any-reserved? (cdr ns))))))
@@ -133,7 +133,8 @@
                   (let ((items (syn-items s "a group of definitions")))
                     (if (null? (cdr items))
                         (pfail "`(define-rec (name type lambda) …)`" s)
-                        (t-define-rec (parse-rec-bindings (cdr items)) (syn-start s) (syn-end s)))))
+                        (t-define-rec (parse-rec-bindings (cdr items))
+                                      (syn-start s) (syn-end s)))))
                  ((define-type)
                   (let ((items (syn-items s "a type definition")))
                     (if (= (len items) 3)
@@ -228,7 +229,7 @@
 (define included-mark (->* (syn) top)
   (lambda (x)
     (let ((a (syn-start x)) (b (syn-end x)))
-      (t-define-effect (mk-symbol "%included" a b) (mk-symbol "pure" a b) a b))))
+      (t-define-effect (atom '§included a b 0) (mk-symbol "pure" a b) a b))))
 ;; What a top-level `include`, `x`, makes: the forms of the `import` the driver says it is
 ;; (`include-import`); or, refused, a form refused where it is checked, so that what is before it is
 ;; checked first, as the Rust checker checks it.
@@ -263,7 +264,7 @@
 ;; Names `ns` as symbols at `a`..`b`.
 (define names-at (->* (names int int) syns-a)
   (lambda (ns a b)
-    (if (null? ns) nil (cons (mk-symbol (symbol->string (car ns)) a b) (names-at (cdr ns) a b)))))
+    (if (null? ns) nil (cons (mk-symbol (§symbol->string (car ns)) a b) (names-at (cdr ns) a b)))))
 ;; `(word n …)` at `a`..`b`, in a list of one; none if `ns` is.
 (define group-at (->* (string names int int) syns-a)
   (lambda (word ns a b)
@@ -507,7 +508,7 @@
   (lambda (ns s)
     (cond ((null? ns) #u)
           ((global-before? (car ns))
-           (pfail (string-append "`" (symbol->string (car ns))
+           (pfail (string-append "`" (§symbol->string (car ns))
                                  "` is defined already: a macro may not take its name")
                   s))
           (else (globals-taken (cdr ns) s)))))
@@ -517,7 +518,7 @@
   (lambda (ns s)
     (cond ((null? ns) #u)
           ((global-now? (car ns))
-           (pfail (string-append "`" (symbol->string (car ns))
+           (pfail (string-append "`" (§symbol->string (car ns))
                                  "` is defined already: a macro may not take its name")
                   s))
           (else (globals-taken-now (cdr ns) s)))))
@@ -533,7 +534,7 @@
           (if (null? bad)
               (begin (globals! (top-names (car ts)))
                      (cons (car ts) (guard-defs (cdr ts) later)))
-              (let* ((n (symbol->string (extract (car bad) 1))) (site (extract (car bad) 2))
+              (let* ((n (§symbol->string (extract (car bad) 1))) (site (extract (car bad) 2))
                      (why (if (null? site)
                               (string-append "`" n "` is a macro's name, which is not defined "
                                              "again")
@@ -584,7 +585,7 @@
         nil
         (tagcase (car ts)
           (t-define (n ty e a b)
-            (let* ((name (symbol->string n)) (key (substring name 8 (string-length name)))
+            (let* ((name (§symbol->string n)) (key (substring name 8 (string-length name)))
                    (f (loaded-keyed (get loaded) key)))
               (if (null? f)
                   (loads-of (cdr ts))
@@ -605,13 +606,13 @@
 ;;; ------------------------------------------------------------ aliases
 
 ;; A procedural macro's aliases (`macros-procedural.fx`; `TODO.md` §228), decided where both the
-;; checker and the compiler read them: `%~K.N:x`, which an expansion bound, is a name of its own;
+;; checker and the compiler read them: `§~K.N:x`, which an expansion bound, is a name of its own;
 ;; one it left free is the top level's `x`, `(with #%toplevel x)` (`aliases.rs`). The aliases the
 ;; top level defined so far, in the session: each read alone, as a REPL's entry or `fixpt eval`'s
 ;; form; an alias is spelled once in a session.
 (define alias-defs (ref names rs) (new nil))
 (define alias? (->* (symbol) bool)
-  (lambda (n) (not (string=? (label-name (symbol->string n)) (symbol->string n)))))
+  (lambda (n) (not (string=? (label-name (§symbol->string n)) (§symbol->string n)))))
 (define name-in? (->* (symbol names) bool)
   (lambda (n ns) (and (not (null? ns)) (or (symbol=? n (car ns)) (name-in? n (cdr ns))))))
 (define unalias-tops (->* (top-list) top-list)
@@ -636,7 +637,7 @@
       (e-var (s a b k kr)
         (if (or (not (alias? s)) (name-in? s bound) (name-in? s (get alias-defs)))
             e
-            (e-with '#%toplevel (e-var (string->symbol (label-name (symbol->string s))) a b k kr)
+            (e-with '#%toplevel (e-var (§string->symbol (label-name (§symbol->string s))) a b k kr)
                     a b k kr (rl-none))))
       (e-lambda (ps body a b k kr) (e-lambda ps (unalias body (param-names ps bound)) a b k kr))
       (e-app (f xs a b k kr) (e-app (unalias f bound) (unalias-each xs bound) a b k kr))
@@ -786,8 +787,7 @@
             ;; error said where it is loaded (`parse-load-file`).
             (p-err (m x y)
               (product (1 (extract f 1)) (2 (extract f 2))
-                       ;; At its place in the file, an expansion's part's
-                       ;; where its template has it.
+                       ;; At its place in the file, an expansion's part's where its template has it.
                        (3 (in-loaded-as (get loaded) (extract f 2) (extract f 4) m
                                         (extract (source-of x) 1)))
                        (4 (extract f 4)) (5 (extract f 5)) (6 (extract f 6)) (7 (extract f 7))
@@ -802,13 +802,13 @@
 ;; File `f`, of no macro of its own, each item's lists a kernel's word heads
 ;; that a binder around it binds or an item before it defines, applications
 ;; (`own-headed`), as every module file's items are in the Rust checker
-;; (`items_heads_written`): if an item defines such a word or names a
-;; standard procedure a file built in gives, else itself.
+;; (`items_heads_written`): if an item binds and heads a list with such a word, defines one or
+;; names a standard procedure a file built in gives, else itself.
 (define words-headed (->* (loaded-file) loaded-file)
   (lambda (f)
     (if (or (<= (extract f 2) 0) (extract f 8)
-            (not (or (any-defines-word? (extract f 5)) (any-standards? (extract f 5))
-                     (any-with-heads? (extract f 5)))))
+            (not (or (any-scoped-words? (extract f 5)) (any-defines-word? (extract f 5))
+                     (any-standards? (extract f 5)) (any-with-heads? (extract f 5)))))
         f
         (let* ((outer (get own-words)) (fgiven (file-given-begun! (extract f 5)))
                (xs (begin (set own-words nil) (headed-each (extract f 5)))))
@@ -850,8 +850,7 @@
 ;; (`params-loaded`), and whether the form read is in a `hide`.
 (define own-params (ref file-loads rs) (new nil))
 (define own-hidden (ref bool rs) (new #f))
-;; Whether forms `xs` import a file's macros (`import-with-syntax`), hidden
-;; or not.
+;; Whether forms `xs` import a file's macros (`import-with-syntax`), hidden or not.
 (define imports-syntax-in? (->* (syns-a) bool)
   (lambda (xs) (and (not (null? xs))
                     (or (form-of? (car xs) 'import-with-syntax)
@@ -870,8 +869,9 @@
       (vec (items d a b x) #f)
       (atom (d a b x)
         (and (syn-symbol? s)
-             (let ((n (symbol->string (syn-symbol s))))
-               (and (> (string-length n) 0) (not (char=? (string-ref n 0) #\%))
+             (let ((n (§symbol->string (syn-symbol s))))
+               (and (> (string-length n) 0)
+                    (not (char=? (string-ref n 0) #\§))
                     (>= (string-search n "::" 0) 0))))))))
 ;; Whether forms `xs` define a macro, hidden or not.
 (define own-macros? (->* (syns-a) bool)
@@ -881,8 +881,7 @@
              (and (form-of? (car xs) 'hide) (own-macros? (cdr (syn-items (car xs) ""))))
              (own-macros? (cdr xs))))))
 ;; Where the loads of a module file's phase-1 form `x` are from: its file's
-;; directory, by its key (`key-dir`; `top.rs`'s `own_dir`), `""` the
-;; program's.
+;; directory, by its key (`key-dir`; `top.rs`'s `own_dir`), `""` the program's.
 (define phase1-dir (->* (syn) string)
   (lambda (x)
     (let* ((a (syn-start x))
@@ -931,8 +930,7 @@
           (cons x (own-expanded (cdr xs)))))))
 ;; A module file's item `x`, each list a kernel's word heads that a binder
 ;; around it binds, or an item before it defines (`own-words`), an
-;; application (`Checker::items_heads_written`, `TODO.md` §341, 2); what
-;; it defines of them noted.
+;; application (`Checker::items_heads_written`, `TODO.md` §341, 2); what it defines of them noted.
 (define own-words (ref names rs) (new nil))
 (define own-headed (->* (syn) syn)
   (lambda (x)

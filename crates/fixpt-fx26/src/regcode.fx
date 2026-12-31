@@ -349,7 +349,7 @@
   (lambda (x)
     (and (not (c-changed? x))
          (tagcase x
-           (e-var (n a b abk abkr) (not (c-has-standard-value? (symbol->string n))))
+           (e-var (n a b abk abkr) (not (c-has-standard-value? (§symbol->string n))))
            (e-int (n a b abk abkr) #t) (e-bool (v a b abk abkr) #t) (e-char (v a b abk abkr) #t)
            (e-sym (v a b abk abkr) #t) (e-unit (a b abk abkr) #t) (e-str (v a b abk abkr) #t)
            (e-float (v a b abk abkr) #t) (e-quote (v a b abk abkr) #t)
@@ -563,7 +563,7 @@
         "%suffix-ref" "%fx26-flat-tag" "%fx26-flat-no-arm" "bytevector-length" "bytevector-u8-ref"
         "%fx26-suffix-ref-length" "%fx26-suffix-fits"
         ;; UTF-8 text looked at (`TODO.md` §306), as `never_collects` has it.
-        "%fx26-utf8?" "%fx26-utf8-length" "%fx26-utf8-byte-length" "%fx26-utf8-ref"
+        "%fx26-unit?" "%fx26-utf8?" "%fx26-utf8-length" "%fx26-utf8-byte-length" "%fx26-utf8-ref"
         "%fx26-utf8-next" "%fx26-utf8=?"
         ;; Views read (`TODO.md` §310).
         "%fx26-bytes-length" "%fx26-bytes-u8-ref" "%fx26-bytes=?" "%fx26-str-length"
@@ -663,7 +663,7 @@
 (define r-standard-name (->* (renv exp) string)
   (lambda (env f)
     (tagcase (r-operator f)
-      (e-var (n a b abk abkr) (if (null? (r-where env n)) (symbol->string n) ""))
+      (e-var (n a b abk abkr) (if (null? (r-where env n)) (§symbol->string n) ""))
       (e-with (m body a b abk abkr wrl) (c-fx-name m body))
       (else y ""))))
 ;; Whether `e` is a `+` or `-` of two.
@@ -749,7 +749,7 @@
         (e-var (n a b abk abkr)
           (let ((l (r-where env n)))
             (if (null? l)
-                (if (std-nil-name? (symbol->string n)) (r-known-as (rc-nil)) nil)
+                (if (std-nil-name? (§symbol->string n)) (r-known-as (rc-nil)) nil)
                 (tagcase (car l) (rl-const (c) (r-known-as c)) (else y nil)))))
         (e-the (d body a b abk abkr) (r-known env body))
         (e-plambda (d body a b abk abkr) (r-known env body))

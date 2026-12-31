@@ -53,7 +53,7 @@
   (lambda (xs) (if (null? xs) nil (cons (ed-int (car xs)) (ed-ints (cdr xs))))))
 ;; A sum's arms, `(tag d)`, in the order of their names.
 (define ed-arms (->* (val) vals) (lambda (d) (ed-sort-arms (cdr (ed-items d)) nil)))
-(define ed-name (->* (val) string) (lambda (arm) (symbol->string (as-sym (ed-nth arm 0)))))
+(define ed-name (->* (val) string) (lambda (arm) (§symbol->string (as-sym (ed-nth arm 0)))))
 (define ed-sort-arms (->* (vals vals) vals)
   (lambda (xs out) (if (null? xs) out (ed-sort-arms (cdr xs) (ed-insert-arm (car xs) out)))))
 (define ed-insert-arm (->* (val vals) vals)
@@ -163,13 +163,10 @@
   (lambda (v) (tagcase (as-other v "data") (o-product (fs) fs) (else y nil))))
 (define ed-field (->* (dfields symbol) val)
   (lambda (fs l) (if (symbol=? (car (car fs)) l) (cdr (car fs)) (ed-field (cdr fs) l))))
-;; Whether a reference may stand for `v`. Not the symbol `#u`, which compiled
-;; code has as unit, never referred to; numbered, as each symbol is.
+;; Whether a reference may stand for `v`: numbered, as each symbol is.
 (define ed-node? (->* (val) bool)
-  (lambda (v) (or (pair? v) (string? v) (and (symbol? v) (not (ed-unit-sym? v))) (keyword? v)
+  (lambda (v) (or (pair? v) (string? v) (symbol? v) (keyword? v)
                   (utf8? v) (ed-product? v) (ed-sum? v) (ed-bv? v))))
-(define ed-unit-sym? (->* (val) bool)
-  (lambda (v) (and (symbol? v) (string=? (symbol->string (as-sym v)) "#u"))))
 ;; Whether `a` and `b` are equal in structure, as the runtime numbers them.
 (define ed-same? (->* (val val) bool)
   (lambda (a b)
@@ -213,7 +210,7 @@
     (tagcase st
       (ed-st (o s n g)
         (if (not (ed-node? v))
-            (begin (if (ed-unit-sym? v) (set n (+ (get n) 1)) #u) #f)
+            #f
             (let ((k (ed-seen-as (get s) v)))
               (if (>= k 0)
                   (begin (set o (ed-uleb k (cons 0 (get o)))) #t)
@@ -239,7 +236,7 @@
 (define ed-name-of (->* (ed-st int symbol ints) ints)
   (lambda (st tag s out)
     (begin (if (gensym? s) (ed-gensym! st) #u)
-           (ed-text tag (ed-text-bytes (symbol->string s)) out))))
+           (ed-text tag (ed-text-bytes (§symbol->string s)) out))))
 ;; `v` written as `d` (names `ns`) describes it.
 (define ed-put (->* (ed-st val dnames val) unit)
   (lambda (st d0 ns0 v)
@@ -497,8 +494,8 @@
                 the-unit
                 (ed-done cell
                   (case tag
-                    ((10) (the val (string->symbol (utf8->string (car u)))))
-                    ((11) (the val (symbol->keyword (string->symbol (utf8->string (car u))))))
+                    ((10) (the val (§string->symbol (utf8->string (car u)))))
+                    ((11) (the val (symbol->keyword (§string->symbol (utf8->string (car u))))))
                     ((12) (the val (utf8->string (car u))))
                     (else (the val (car u)))))))))))
 ;; `%bytes->data`: bytes `b` as description `d` describes, or the offset of the

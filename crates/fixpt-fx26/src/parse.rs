@@ -293,7 +293,7 @@ impl Checker {
             return read(self).map(|t| (t, Vec::new()));
         }
         let depth = self.dscope.len();
-        let mark = self.interner.intern("%with");
+        let mark = self.interner.intern("§with");
         let frame = relied.map(|r| {
             self.arena.withs.frames.push((r, Vec::new()));
             self.arena.withs.frames.len() - 1
@@ -530,17 +530,19 @@ impl Checker {
         if self.globals_region(s)?.is_some() {
             return Err(FxError::at(s.span(), "globals are a region only in effects: `(read @globals)`, `(write (globals g))`"));
         }
-        // `(const p)`: data frozen into place `p`; `(acyclic p)`, and never
-        // written, so with no cycle through it.
-        if let Some([head, p]) = s.list().as_deref()
+        // `(const r)`: the part of region `r` that is frozen, its lifetime
+        // `r`'s (TODO.md §367); `(acyclic r)`, and never written, so with
+        // no cycle through it. Of a region that never ends, the heap's.
+        if let Some([head, r]) = s.list().as_deref()
             && let Some(h) = head.sym()
             && matches!(self.name(h), "const" | "acyclic")
         {
             let acyclic = self.name(h) == "acyclic";
-            return Ok(match self.parse_place(p)? {
-                Region::Var(v) => Region::Frozen(Some(v), acyclic),
-                _ => Region::Frozen(None, acyclic),
-            });
+            return match self.parse_region(r)? {
+                Region::Var(v) => Ok(Region::Frozen(Some(v), acyclic)),
+                Region::Heap | Region::Const(_) => Ok(Region::Frozen(None, acyclic)),
+                f => Err(FxError::at(r.span(), format!("`{}` is frozen already", self.show_region(f)))),
+            };
         }
         let Some(sym) = s.sym() else {
             return Err(FxError::at(s.span(), "expected a region"));
@@ -698,7 +700,7 @@ impl Checker {
             // In a module with `include`s, the modules included's, as a
             // type's (`include_scope`).
             _ if self.include_scope > 0 => {
-                let inc = self.interner.intern("%include");
+                let inc = self.interner.intern("§include");
                 Ok(Effect::atom(Atom::Var(self.effect_select(inc, sym))))
             }
             _ => Err(FxError::at(s.span(), format!("`{}` is not an effect", self.name(sym)))),
@@ -929,10 +931,14 @@ impl Checker {
             // In a module with `include`s, the modules included's, found
             // when they are typed (`TODO.md` §69).
             _ if self.include_scope > 0 => {
-                let inc = self.interner.intern("%include");
+                let inc = self.interner.intern("§include");
                 Ok(self.arena.ty(Ty::Select(inc, sym)))
             }
-            _ => self.shared_abs_named(sym).ok_or_else(|| FxError::at(s.span(), format!("`{}` is not a type", self.name(sym)))),
+            _ => match self.shared_abs_named(sym) {
+                Ok(Some(t)) => Ok(t),
+                Ok(None) => Err(FxError::at(s.span(), format!("`{}` is not a type", self.name(sym)))),
+                Err(why) => Err(FxError::at(s.span(), why)),
+            },
         }
     }
 
@@ -940,14 +946,17 @@ impl Checker {
     /// which nothing else binds: as a session's step writes a definition's
     /// type found by a trial (`sessions.rs`). The variable the module type of
     /// a load bound now, of file `x.fx` (its key after the last `/`), gives
-    /// for `t`; none if no such load is bound. As `k-shared-abs-named`.
-    fn shared_abs_named(&mut self, sym: Sym) -> Option<TyId> {
+    /// for `t`; none if no such load is bound; refused if loads of two
+    /// files of that name (`a/x.fx`, `b/x.fx`) both have a `t`, which the
+    /// name does not tell apart (`TODO.md` §366). As `k-shared-abs-named`.
+    fn shared_abs_named(&mut self, sym: Sym) -> Result<Option<TyId>, String> {
         let name = self.name(sym).to_string();
-        let (file, t) = name.rsplit_once("..")?;
-        let t = self.interner.get(t)?;
+        let Some((file, t)) = name.rsplit_once("..") else { return Ok(None) };
+        let Some(t) = self.interner.get(t) else { return Ok(None) };
         let globals: Vec<Sym> = self.shared_globals.iter().copied().collect();
+        let mut found = None;
         for g in globals {
-            let key = self.name(g).strip_prefix("%shared:").unwrap_or_default();
+            let key = self.name(g).strip_prefix("§shared:").unwrap_or_default();
             let shown = key.rsplit_once('/').map_or(key.strip_prefix("input:").unwrap_or(key), |(_, f)| f);
             if shown != file {
                 continue;
@@ -956,10 +965,13 @@ impl Checker {
             if let Ty::Module { abs, .. } = self.arena.get(self.arena.resolve(ty)).clone()
                 && let Some((_, v)) = abs.iter().find(|(n, _)| *n == t)
             {
-                return Some(self.arena.ty(Ty::Var(*v)));
+                if found.is_some() {
+                    return Err(format!("`{name}` is a type of loads of more than one file of that name"));
+                }
+                found = Some(self.arena.ty(Ty::Var(*v)));
             }
         }
-        None
+        Ok(found)
     }
 
     fn parse_type_list(&mut self, s: &Syn) -> R<TyId> {
@@ -1109,7 +1121,7 @@ impl Checker {
             // as a type's name is (`TODO.md` §69).
             _ => match items.first().and_then(|h| h.sym()) {
                 Some(h) if !toplevel && self.include_scope > 0 && self.lookup_desc(h).is_none() => {
-                    let inc = self.interner.intern("%include");
+                    let inc = self.interner.intern("§include");
                     let f = self.arena.ty(Ty::Select(inc, h));
                     self.parse_app(s, f, &items[1..])
                 }
@@ -1337,17 +1349,15 @@ impl Checker {
     /// `(bloblet …)`, of `parse_type_list_found`.
     fn parse_type_bloblet(&mut self, s: &Syn, items: &[Syn]) -> R<TyId> {
         let [_, fields, r] = &items[..] else {
-            return Err(FxError::at(s.span(), "`(bloblet (fields type …) region)`, or `(frozen type …)`"));
+            return Err(FxError::at(s.span(), "`(bloblet (fields type …) region)`"));
         };
         let parts = self.items(fields, "`(fields type …)`")?.to_vec();
-        let frozen = match parts.first().and_then(|h| h.sym()).map(|h| self.name(h)) {
-            Some("fields") => false,
-            Some("frozen") => true,
-            _ => return Err(FxError::at(fields.span(), "`(fields type …)` or `(frozen type …)`")),
-        };
+        if parts.first().and_then(|h| h.sym()).map(|h| self.name(h)) != Some("fields") {
+            return Err(FxError::at(fields.span(), "`(fields type …)`; a frozen bloblet's region is `(const r)`"));
+        }
         let fields = parts[1..].iter().map(|t| self.parse_type_syn(t)).collect::<R<Vec<_>>>()?;
         let region = self.parse_region(r)?;
-        Ok(self.arena.ty(Ty::Bloblet { fields, frozen, region }))
+        Ok(self.arena.ty(Ty::Bloblet { fields, region }))
     }
 
     /// A sum's, a product's or a tuple's items, less a last `#:at R`, and
@@ -1467,7 +1477,7 @@ impl Checker {
         };
         // A file of module parameters is loaded as a `load-input`
         // file is (`modules_made`), its global's key so.
-        let input = input || self.name(name).starts_with("%shared:input:");
+        let input = input || self.name(name).starts_with("§shared:input:");
         let made = if input { self.module_val(made, "input").expect("a `load-input` file's module gives `input`") } else { made };
         self.type_made(made, &items[2..], s.span(), &path)
     }
@@ -2198,17 +2208,10 @@ impl Checker {
                 let whole = Syn::lst(span, vec![Syn::symbol(span, with, &self.interner), Syn::symbol(span, top, &self.interner), Syn::symbol(span, n, &self.interner)]);
                 return self.parse_exp_syn(&whole);
             }
-            V::Symbol(sym) => {
-                // `#u` reads as a symbol; `#t` and `#f` did too in FX-87's
-                // profile, which FX-26 used to be read with.
-                let e = match self.name(*sym) {
-                    "#t" => Exp::Bool(true),
-                    "#f" => Exp::Bool(false),
-                    "#u" => Exp::Unit,
-                    _ => Exp::Var(*sym),
-                };
-                return Ok(self.arena.exp(span, e));
-            }
+            // A name, whatever it is: `|#t|` a variable, as `#t` a boolean
+            // and `#u` unit, each its own datum (`TODO.md` §371).
+            V::Symbol(sym) => return Ok(self.arena.exp(span, Exp::Var(*sym))),
+            V::Unit => return Ok(self.arena.exp(span, Exp::Unit)),
             // `()` none, as the FX-26 parser says.
             V::List { items, .. } if !items.is_empty() => {}
             _ => return Err(FxError::at(span, "not an expression in the FX-26 kernel")),
@@ -2221,7 +2224,7 @@ impl Checker {
         if matches!(items[0].view(), V::Keyword(_)) {
             let sym = |p: &mut Self, n: &str| Syn::named(span, n, &mut p.interner);
             let payload = match &items[1..] {
-                [] => sym(self, "#u"),
+                [] => Syn::unit(span, &self.interner),
                 [e] => e.clone(),
                 es => Syn::lst(span, std::iter::once(sym(self, "tuple")).chain(es.iter().cloned()).collect()),
             };
@@ -2235,7 +2238,7 @@ impl Checker {
             "lambda" => self.parse_lambda_form(span, items),
             // A variadic procedure, FX-87's: `(vlambda xs body …)`, or with
             // the arguments' type, `(vlambda (xs T) body …)`, is
-            // `(%vlambda (lambda ((xs (listof T acyclic))) body …))`, the
+            // `(§vlambda (lambda ((xs (listof T acyclic))) body …))`, the
             // procedure of the list of its arguments made a `vsubr`.
             "vlambda" => self.parse_vlambda_form(span, items),
             // Code a running program gives (`docs/research/eval.md`):
@@ -2243,14 +2246,14 @@ impl Checker {
             // ((proj %stage E R) m code) (ok p body …) (failed why else
             // …))`, `%stage` checked at its call as `m`'s type says; so is a
             // session's, `(session-check s E R code (c …) (why …))` over
-            // `%session-check`, `c` an expression's procedure or a pending
+            // `§session-check`, `c` an expression's procedure or a pending
             // definition.
             head @ ("stage" | "session-check") => {
                 let head = head.to_string();
                 self.parse_stage_form(span, items, &head)
             }
             // Evidence (`docs/research/eval.md`, "Evidence"): `(reify-effect
-            // E (given g …))` is `((proj %reify-effect E) (product (1 g)
+            // E (given g …))` is `((proj §reify-effect E) (product (1 g)
             // …))`, the operand where what it is of is noted; `reify-region`
             // and `reify-type` alike.
             // `(identity-of T)`, how a table compares keys of type `T`
@@ -2258,25 +2261,27 @@ impl Checker {
             // print (§357): each a value made of `T` where it is checked,
             // which no program writes (`materialize.rs`, §360).
             head @ ("identity-of" | "rep-of") => {
-                let (kind, usage) = match head {
-                    "identity-of" => (crate::ast::MatKind::Identity, "`(identity-of type)`"),
-                    _ => (crate::ast::MatKind::Rep, "`(rep-of type)`"),
-                };
+                let (form, kind) = crate::materialize::form_of(head).expect("a form");
+                let usage = format!("`({form} type)`");
                 let [_, t] = items else {
                     return Err(FxError::at(span, usage));
                 };
-                let ty = self.parse_type_syn(t)?;
-                Ok(self.arena.exp(span, Exp::Materialize { kind, ty }))
+                // `_` is the parsers' own, a type a call tells the node.
+                if t.sym().is_some_and(|s| self.interner.name(s) == "_") {
+                    return Err(FxError::at(span, usage));
+                }
+                let ty = Some(self.parse_type_syn(t)?);
+                Ok(self.arena.exp(span, Exp::Materialize { kind, ty, form }))
             }
             // `(data->bytes T x)` and `(bytes->data T b)`, data of type `T`
             // as bytes and back (`TODO.md` §337, 3): `((proj %data->bytes T)
-            // x)`, `T`'s data description noted at the call, as
-            // `identity-of`'s is.
+            // d x)`, `d` a `(datarep T)` made where it is checked (§360).
             // A mapping's file (§337, 5): `(mapping->file K V m path)` and
-            // `(mmap-mapping-file K V path)`, of two types, so; a mapping's
-            // store's three too.
+            // `(mmap-mapping-file K V path)`, of two types, so, `d` a
+            // `(datarep (pairof K V const))`; a mapping's store's three too.
             head @ ("data->bytes" | "bytes->data" | "mapping->file" | "mmap-mapping-file" | "mmap-mapping-store" | "mapping-store-add!" | "mapping-store-merge!" | "mapping-store-commit!") => {
-                let (types, arity, usage) = match head {
+                let (form, kind) = crate::materialize::form_of(head).expect("a form");
+                let (types, arity, usage) = match form {
                     "data->bytes" => (1, 3, "`(data->bytes type value)`"),
                     "bytes->data" => (1, 3, "`(bytes->data type bytes)`"),
                     "mmap-mapping-file" => (2, 4, "`(mmap-mapping-file key-type value-type path)`"),
@@ -2289,23 +2294,44 @@ impl Checker {
                 if items.len() != arity {
                     return Err(FxError::at(span, usage));
                 }
-                let op = format!("%{head}");
+                let op = format!("%{form}");
                 let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
                 let mut proj = vec![sym(self, "proj"), sym(self, &op)];
                 proj.extend(items[1..=types].iter().cloned());
-                let mut call = vec![Syn::lst(span, proj)];
-                call.extend(items[types + 1..].iter().cloned());
-                self.parse_exp_syn(&Syn::lst(span, call))
-            }
-            // `(eqv? a b)`, two values compared as a table of their type
-            // compares its keys (`TODO.md` §322): `(%eqv? a b)`, their
-            // type's description noted at the call where it is checked.
-            "eqv?" => {
-                let [_, x, y] = items else {
-                    return Err(FxError::at(span, "`(eqv? a b)`"));
+                let fun = self.parse_exp_syn(&Syn::lst(span, proj))?;
+                let described = match types {
+                    1 => items[1].clone(),
+                    _ => Syn::lst(span, vec![sym(self, "pairof"), items[1].clone(), items[2].clone(), sym(self, "const")]),
                 };
-                let op = Syn::named(span, "%eqv?", &mut self.interner);
-                self.parse_exp_syn(&Syn::lst(span, vec![op, x.clone(), y.clone()]))
+                let ty = Some(self.parse_type_syn(&described)?);
+                let mut args = vec![self.arena.exp(span, Exp::Materialize { kind, ty, form })];
+                for x in &items[types + 1..] {
+                    args.push(self.parse_exp_syn(x)?);
+                }
+                Ok(self.arena.exp(span, Exp::App { fun, args }))
+            }
+            // `(display e)` and `(write e)` (`TODO.md` §357): how values
+            // of `e`'s type print, a rep made where the call tells what
+            // that type is, given to `display/type` (§360). The standard
+            // one, whatever the program names so: `(with #%fx
+            // display/type)`. `(eqv? a b)`, two values compared as a table
+            // of their type compares its keys (§322): `(%eqv? w a b)`, `w`
+            // an identity made where the call tells what that type is.
+            head @ ("display" | "write" | "eqv?") => {
+                let (form, kind) = crate::materialize::form_of(head).expect("a form");
+                let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
+                let (fun, operands) = match (form, items) {
+                    ("eqv?", [_, x, y]) => (sym(self, "%eqv?"), vec![x.clone(), y.clone()]),
+                    ("eqv?", _) => return Err(FxError::at(span, "`(eqv? a b)`")),
+                    (_, [_, x]) => (Syn::lst(span, vec![sym(self, "with"), sym(self, "#%fx"), sym(self, &format!("{form}/type"))]), vec![x.clone()]),
+                    _ => return Err(FxError::at(span, format!("`({form} expression)`"))),
+                };
+                let fun = self.parse_exp_syn(&fun)?;
+                let mut args = vec![self.arena.exp(span, Exp::Materialize { kind, ty: None, form })];
+                for x in &operands {
+                    args.push(self.parse_exp_syn(x)?);
+                }
+                Ok(self.arena.exp(span, Exp::App { fun, args }))
             }
             head @ ("reify-effect" | "reify-region" | "reify-type") => {
                 let head = head.to_string();
@@ -2325,8 +2351,8 @@ impl Checker {
             "letrec" => self.parse_letrec_form(span, items),
             "let" => self.parse_let_form(span, items),
             "begin" => self.parse_body(span, &items[1..]),
-            // A syscall declared (`syscall.rs`): its hidden global, whether
-            // the runtime has it.
+            // Whether the runtime's own code declared a syscall of the name
+            // (`syscall.rs`).
             "syscall-available?" => {
                 let asked = self.syscall_available_form(s, items)?;
                 self.parse_exp_syn(&asked)
@@ -2339,16 +2365,16 @@ impl Checker {
             "cond" => self.parse_cond(span, &items[1..]),
             "case" => self.parse_case(span, &items[1..]),
             "typecase" => self.parse_typecase(span, &items),
-            // `(acyclic e (x body) else)`: `(let ((%acyclic-value e)) (if
-            // (acyclic? %acyclic-value) (let ((x (certify-acyclic
-            // %acyclic-value))) body) else))`.
-            // `(confirm-length e k (x body) else)`: `(let ((%confirm-value
-            // e)) (if (length-is? %confirm-value k) (let ((x (certify-length
-            // %confirm-value k))) body) else))`.
+            // `(acyclic e (x body) else)`: `(let ((§acyclic-value e)) (if
+            // (acyclic? §acyclic-value) (let ((x (certify-acyclic
+            // §acyclic-value))) body) else))`.
+            // `(confirm-length e k (x body) else)`: `(let ((§confirm-value
+            // e)) (if (length-is? §confirm-value k) (let ((x (certify-length
+            // §confirm-value k))) body) else))`.
             "confirm-length" => self.parse_confirm_length_form(span, items),
             "acyclic" => self.parse_acyclic_form(span, items),
-            // `(confirm-nat e (n body) else)`: `(let ((%nat-value e)) (if
-            // (nat? %nat-value) (let ((n (certify-nat %nat-value))) body)
+            // `(confirm-nat e (n body) else)`: `(let ((§nat-value e)) (if
+            // (nat? §nat-value) (let ((n (certify-nat §nat-value))) body)
             // else))`.
             "confirm-nat" => self.parse_confirm_nat_form(span, items),
             "and" => self.parse_and_form(span, items),
@@ -2362,9 +2388,9 @@ impl Checker {
             }
             "module" => self.parse_module(span, &items[1..]),
             // `(extend e0 e1)` (FX-91's, `TODO.md` §69): a module of the two,
-            // `%extend-0` and `%extend-1`, whose values the checker makes it
+            // `§extend-0` and `§extend-1`, whose values the checker makes it
             // of, `e1`'s where both have a name (`Checker::extended`). `e1`
-            // sees `e0`'s bindings, `(with %extend-0 e1)`, as FX-91's.
+            // sees `e0`'s bindings, `(with §extend-0 e1)`, as FX-91's.
             "extend" => self.parse_extend_form(span, items),
             // `(load-module "file")`: the file's forms, a module's items,
             // seeing only the standard environment (M7). `(load-input
@@ -2387,16 +2413,16 @@ impl Checker {
             "sum" => self.parse_sum_form(span, items),
             "tagcase" => self.parse_tagcase(span, &items[1..]),
             "quote" => self.parse_quote_form(span, items, None),
-            "%datum" => self.parse_datum_form(span, items),
+            "§datum" => self.parse_datum_form(span, items),
             "quasiquote" => self.parse_quote_form(span, items, Some(1)),
             form @ ("letregion" | "letfreeze" | "letrena" | "letreap") => {
                 let form = form.to_string();
                 self.parse_letregion_form(span, items, &form)
             }
             "prompt" => self.parse_prompt_form(span, items),
-            // `(%app f e …)`: an application, where a binder around it binds
+            // `(§app f e …)`: an application, where a binder around it binds
             // the kernel's word `f` (`Macros::kernel_heads_written`).
-            "%app" if items.len() >= 2 => self.parse_application_form(span, &items[1..]),
+            "§app" if items.len() >= 2 => self.parse_application_form(span, &items[1..]),
             _ => self.parse_application_form(span, items),
         }
     }
@@ -2426,7 +2452,7 @@ impl Checker {
         };
         let mut lambda = vec![sym(self, "lambda"), Syn::lst(span, vec![param])];
         lambda.extend(body.iter().cloned());
-        let call = Syn::lst(span, vec![sym(self, "%vlambda"), Syn::lst(span, lambda)]);
+        let call = Syn::lst(span, vec![sym(self, "§vlambda"), Syn::lst(span, lambda)]);
         self.parse_exp_syn(&call)
     }
 
@@ -2434,7 +2460,7 @@ impl Checker {
     fn parse_stage_form(&mut self, span: fixpt_read::Span, items: &[Syn], head: &str) -> R<ExpId> {
         let (op, usage) = match head {
             "stage" => ("%stage", "`(stage module effect type code (procedure body …) (failure else …) (given evidence …))`, the last if any"),
-            _ => ("%session-check", "`(session-check session effect type code (checked body …) (failure else …) (given evidence …))`, the last if any"),
+            _ => ("§session-check", "`(session-check session effect type code (checked body …) (failure else …) (given evidence …))`, the last if any"),
         };
         let (rest, given) = match &items[..] {
             [rest @ .., last] if items.len() == 8 => (rest, Some(last)),
@@ -2470,8 +2496,8 @@ impl Checker {
 
     /// `(reify-effect …)` / `(reify-region …)` / `(reify-type …)`, of `parse_exp`.
     fn parse_reify_form(&mut self, span: fixpt_read::Span, items: &[Syn], head: &str) -> R<ExpId> {
-        let op = format!("%{head}");
-        let usage = format!("`({} description (given evidence …))`, the last if any", &op[1..]);
+        let op = format!("§{head}");
+        let usage = format!("`({head} description (given evidence …))`, the last if any");
         let (d, given) = match &items[..] {
             [_, d] => (d, None),
             [_, d, g] => (d, Some(g)),
@@ -2485,7 +2511,7 @@ impl Checker {
     }
 
     /// `(placing-in p e)` (`docs/fx26.md`, "Sums and products in a place"):
-    /// `(let ((%placing-in p)) e')`, `e'` being `e` with each sum, product
+    /// `(let ((§placing-in p)) e')`, `e'` being `e` with each sum, product
     /// or `cons` it builds made in the place (`BlobletOp::Placed`; a pair
     /// only where its type is the place's, `Checker::synth_placed_pair`): each that is its
     /// value, through `if`, `let`, `letrec`, `begin`, `tagcase` and `the`; and
@@ -2502,14 +2528,14 @@ impl Checker {
             false => self.parse_exp_syn(place)?,
         };
         let body = self.parse_exp_syn(body)?;
-        let name = self.interner.intern("%placing-in");
+        let name = self.interner.intern("§placing-in");
         let body = self.placed(name, body, true)?;
         Ok(self.arena.exp(span, Exp::Let { bindings: vec![(name, place)], body }))
     }
 
     /// `(place-of @c)`, region constant `@c`'s place as a value (Kayak's,
     /// 2026-12-08; `docs/fx26.md`, "A region constant's place"):
-    /// `((proj %place-of @c))`. A constant never ends, so its place may go
+    /// `((proj §place-of @c))`. A constant never ends, so its place may go
     /// anywhere; what is allocated at it is the heap's. Only a constant: a
     /// place variable is its place's value already.
     fn parse_place_of(&mut self, span: fixpt_read::Span, r: &Syn) -> R<ExpId> {
@@ -2518,7 +2544,7 @@ impl Checker {
             return Err(FxError::at(r.span(), why));
         }
         let sym = |p: &mut Self, s: &str| Syn::named(span, s, &mut p.interner);
-        let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "%place-of"), r.clone()]);
+        let proj = Syn::lst(span, vec![sym(self, "proj"), sym(self, "§place-of"), r.clone()]);
         self.parse_exp_syn(&Syn::lst(span, vec![proj]))
     }
 
@@ -2694,7 +2720,7 @@ impl Checker {
         let x = x.sym().ok_or_else(|| FxError::at(x.span(), "a name"))?;
         let (e, body, els) = (self.parse_exp_syn(e)?, self.parse_exp_syn(body)?, self.parse_exp_syn(els)?);
         let var = |c: &mut Checker, n: &str| c.standard_ref_at(span, n);
-        let tmp = self.fresh_name("%confirm-value", &items);
+        let tmp = self.fresh_name("§confirm-value", &items);
         let a = self.arena.exp(span, Exp::Var(tmp));
         let (f, l) = (var(self, "length-is?"), self.arena.exp(span, k.clone()));
         let test = self.arena.exp(span, Exp::App { fun: f, args: vec![a, l] });
@@ -2719,7 +2745,7 @@ impl Checker {
         let x = x.sym().ok_or_else(|| FxError::at(x.span(), "a name"))?;
         let (e, body, els) = (self.parse_exp_syn(e)?, self.parse_exp_syn(body)?, self.parse_exp_syn(els)?);
         let var = |c: &mut Checker, n: &str| c.standard_ref_at(span, n);
-        let tmp = self.fresh_name("%acyclic-value", &items);
+        let tmp = self.fresh_name("§acyclic-value", &items);
         let (test_f, test_a) = (var(self, "acyclic?"), self.arena.exp(span, Exp::Var(tmp)));
         let test = self.arena.exp(span, Exp::App { fun: test_f, args: vec![test_a] });
         let (cert_f, cert_a) = (var(self, "certify-acyclic"), self.arena.exp(span, Exp::Var(tmp)));
@@ -2742,7 +2768,7 @@ impl Checker {
         let x = x.sym().ok_or_else(|| FxError::at(x.span(), "a name"))?;
         let (e, body, els) = (self.parse_exp_syn(e)?, self.parse_exp_syn(body)?, self.parse_exp_syn(els)?);
         let var = |c: &mut Checker, n: &str| c.standard_ref_at(span, n);
-        let tmp = self.fresh_name("%nat-value", &items);
+        let tmp = self.fresh_name("§nat-value", &items);
         let (test_f, test_a) = (var(self, "nat?"), self.arena.exp(span, Exp::Var(tmp)));
         let test = self.arena.exp(span, Exp::App { fun: test_f, args: vec![test_a] });
         let (cert_f, cert_a) = (var(self, "certify-nat"), self.arena.exp(span, Exp::Var(tmp)));
@@ -2879,7 +2905,7 @@ impl Checker {
         let [_, e0, rest @ ..] = &items[..] else { return Err(usage()) };
         let (shape, rest) = self.written_shape(rest)?;
         let [e1] = rest else { return Err(usage()) };
-        let names = [self.interner.intern("%extend-0"), self.interner.intern("%extend-1")];
+        let names = [self.interner.intern("§extend-0"), self.interner.intern("§extend-1")];
         let e0 = self.parse_exp_syn(e0)?;
         if let Some(s) = shape.clone() {
             self.arena.withs.shaped.insert(e0, s);
@@ -2922,7 +2948,7 @@ impl Checker {
     }
 
     /// `(with …)`, of `parse_exp`. Its module a variable, or a path to a
-    /// module, `(with m x)`: a `let` of it, its binder `%with:(with m x)`,
+    /// module, `(with m x)`: a `let` of it, its binder `§with:(with m x)`,
     /// around the `with` of that, the binding keeping the path's types
     /// (`Checker::module_path_type`).
     fn parse_with_form(&mut self, span: fixpt_read::Span, at: crate::heap_syn::At, items: &[Syn]) -> R<ExpId> {
@@ -2943,17 +2969,17 @@ impl Checker {
             return self.parse_exp_syn(&member);
         }
         // A module a path names, or an expression: bound by a `let`
-        // around the `with`, to `%with:path`, or to `%opened:place`, which
+        // around the `with`, to `§with:path`, or to `§opened:place`, which
         // `#%opened` names in its body, as a macro's template reaches the
         // module (`hygiene::Made::Opened`).
         let path = match m.sym() {
             Some(_) => None,
             None => match self.module_named(m)? {
-                Some(p) => Some(self.interner.intern(&format!("%with:{}", self.path_shown(p)))),
-                None => Some(self.interner.intern(&format!("%opened:{}.{}", m.at().start, m.at().end))),
+                Some(p) => Some(self.interner.intern(&format!("§with:{}", self.path_shown(p)))),
+                None => Some(self.interner.intern(&format!("§opened:{}.{}", m.at().start, m.at().end))),
             },
         };
-        let opened = path.filter(|p| self.name(*p).starts_with("%opened:"));
+        let opened = path.filter(|p| self.name(*p).starts_with("§opened:"));
         let module = match (path, m.sym()) {
             (Some(p), _) => p,
             (None, Some(n)) => self.opened_named(n, m.span())?,
@@ -2995,7 +3021,7 @@ impl Checker {
     }
 
     /// A module named by a path, `(with m x)`, `m` a variable or a path,
-    /// `x` a value of it: the path's own name, `%path:(with m x)`, kept
+    /// `x` a value of it: the path's own name, `§path:(with m x)`, kept
     /// with its parts (`WithTables::paths`); none if `s` is a variable or
     /// no path. A path's every module is a value bound once, so each is
     /// the same module wherever the path is read in its base's scope.
@@ -3021,12 +3047,12 @@ impl Checker {
             },
         };
         let shown = format!("(with {} {})", self.path_shown(m), self.name(x));
-        let p = self.interner.intern(&format!("%path:{shown}"));
+        let p = self.interner.intern(&format!("§path:{shown}"));
         self.arena.withs.paths.insert(p, (m, x));
         Ok(Some(p))
     }
 
-    /// A path's name, `%path:(with (with m a) b)`, as its first name and
+    /// A path's name, `§path:(with (with m a) b)`, as its first name and
     /// its members', `(m, [a, b])`; a variable's, itself and none.
     pub(crate) fn path_steps_of(&self, m: Sym) -> (Sym, Vec<Sym>) {
         match self.arena.withs.paths.get(&m).copied() {
@@ -3039,14 +3065,14 @@ impl Checker {
         }
     }
 
-    /// The name of path `(with … x)` from `m`, `%path:(with m x)`, noted
+    /// The name of path `(with … x)` from `m`, `§path:(with m x)`, noted
     /// (`WithTables::paths`), as `module_named` makes it; `m` itself if
     /// `path` is empty.
     pub(crate) fn path_named(&mut self, m: Sym, path: &[Sym]) -> Sym {
         let mut out = m;
         for x in path {
             let shown = format!("(with {} {})", self.path_shown(out), self.name(*x));
-            let p = self.interner.intern(&format!("%path:{shown}"));
+            let p = self.interner.intern(&format!("§path:{shown}"));
             self.arena.withs.paths.insert(p, (out, *x));
             out = p;
         }
@@ -3068,7 +3094,7 @@ impl Checker {
     /// itself.
     pub(crate) fn path_shown(&self, m: Sym) -> String {
         let n = self.name(m);
-        n.strip_prefix("%path:").or_else(|| n.strip_prefix("%with:")).unwrap_or(n).to_string()
+        n.strip_prefix("§path:").or_else(|| n.strip_prefix("§with:")).unwrap_or(n).to_string()
     }
 
     /// Whether `f` is `(include m)`, its shape written or not.
@@ -3098,7 +3124,7 @@ impl Checker {
         if !matches!(&k.view(), V::Keyword(w) if self.name(*w) == "relied") {
             return Ok((None, rest));
         }
-        if s.sym().is_some_and(|f| self.name(f) == "#f") {
+        if matches!(s.view(), V::Bool(false)) {
             return Ok((Some(None), after));
         }
         let shape = self.shape_read(s).ok_or_else(|| FxError::at(s.span(), "a module's shape: `((value …) (description …))`, the names it gives that the program asked of it"))?;
@@ -3260,8 +3286,8 @@ impl Checker {
     }
 
     /// `(typecase e (shape name body) … (else name body))` on a union's members
-    /// (`docs/research/logical-types.md`, L1): `(let ((%typecase-value e))
-    /// (if (int? %typecase-value) (let ((name %typecase-value)) body) …
+    /// (`docs/research/logical-types.md`, L1): `(let ((§typecase-value e))
+    /// (if (int? §typecase-value) (let ((name §typecase-value)) body) …
     /// else))`, each arm's test its shape's standard predicate, which narrows
     /// the value for the arm and for those after it (a variable tested as it
     /// is). The `else` is required, as `case`'s is.
@@ -3276,10 +3302,10 @@ impl Checker {
         // A variable, which nothing assigns, is tested as it is, so that
         // what each test narrows it to holds of it in the arms after; any
         // other expression is bound once.
-        let direct = e.sym().filter(|s| !matches!(self.name(*s), "#t" | "#f" | "#u"));
+        let direct = e.sym();
         let (tmp, e) = match direct {
             Some(s) => (s, None),
-            None => (self.fresh_name("%typecase-value", items), Some(self.parse_exp_syn(e)?)),
+            None => (self.fresh_name("§typecase-value", items), Some(self.parse_exp_syn(e)?)),
         };
         let mut tests = Vec::new();
         for arm in init {
@@ -3462,7 +3488,7 @@ const CASE_TREE_INTS_INDEXED: usize = 32;
 const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
 
     /// `(case key ((datum …) e …) … (else e …))` on atoms (`TODO.md` §46):
-    /// `(let ((%case-key key)) …)` and a chain of `if`s, each datum compared
+    /// `(let ((§case-key key)) …)` and a chain of `if`s, each datum compared
     /// by its kind's equality: `=` on integers, `char=?`, `string=?`,
     /// `symbol=?`, `bool=?`. The data are of one kind and distinct, and the
     /// `else` is required, as `cond`'s is.
@@ -3481,10 +3507,10 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         // A variable, which nothing assigns, is compared as it is; any other
         // key is bound once.
         let key_span = key.span();
-        let direct = key.sym().filter(|s| !matches!(self.name(*s), "#t" | "#f" | "#u")).filter(|_| !init.is_empty());
+        let direct = key.sym().filter(|_| !init.is_empty());
         let (tmp, key) = match direct {
             Some(s) => (s, None),
-            None => (self.fresh_name("%case-key", items), Some(self.parse_exp_syn(key)?)),
+            None => (self.fresh_name("§case-key", items), Some(self.parse_exp_syn(key)?)),
         };
         let (mut kind, mut seen) = (None, fixpt_hash::HashSet::default());
         let mut arms = Vec::new();
@@ -3595,7 +3621,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     ) -> R<ExpId> {
         entries.sort_by_key(|e| e.1);
         let m = bodies.len() - 1;
-        let (hash, index) = (self.fresh_name("%case-hash", items), self.fresh_name("%case-index", items));
+        let (hash, index) = (self.fresh_name("§case-hash", items), self.fresh_name("§case-index", items));
         let (by, by_span) = if hash_op.is_some() { (hash, span) } else { (key, key_span) };
         let tree = match &direct {
             Some(els) => {
@@ -3690,16 +3716,11 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             V::Char(c) => (1, "char=?", format!("{c}")),
             V::Str(t) => (2, "string=?", t.clone()),
             V::Bool(b) => (4, "bool=?", format!("{b}")),
-            V::Symbol(sym) => match self.name(*sym) {
-                "#t" => (4, "bool=?", "true".to_string()),
-                "#f" => (4, "bool=?", "false".to_string()),
-                "#u" => return Err(FxError::at(d.span(), bad)),
-                n => {
-                    let text = n.to_string();
-                    let lit = self.arena.exp(d.span(), Exp::Symbol(*sym));
-                    return Ok((3, "symbol=?", lit, text));
-                }
-            },
+            V::Symbol(sym) => {
+                let text = self.name(*sym).to_string();
+                let lit = self.arena.exp(d.span(), Exp::Symbol(*sym));
+                return Ok((3, "symbol=?", lit, text));
+            }
             _ => return Err(FxError::at(d.span(), bad)),
         };
         Ok((kind, eq, self.parse_exp_syn(d)?, text))
@@ -3867,6 +3888,18 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                 }
                 seen.push(*n);
             }
+            // `(desc %keys-t R)`, how abstract type `t` compares, which
+            // `#:identity-via-rep` gives: of an abstract type of this module
+            // type, declared before it (`TODO.md` §366: one with no `t` of
+            // its own was included beside another's `t`, which then
+            // compared as it said, whatever `t` was).
+            if self.head(&parts) == Some("desc")
+                && let Some(t) = self.name(names[0]).strip_prefix(crate::keys::KEYS_PREFIX)
+                && !abs.iter().any(|(a, _)| self.name(*a) == t)
+            {
+                let msg = format!("`{}` says how `{t}` compares: this module type has no abstract type `{t}` before it", self.name(names[0]));
+                return Err(FxError::at(c.span(), msg));
+            }
             match self.head(&parts) {
                 Some("abs") => {
                     // A type, or a type constructor: a description function
@@ -3969,7 +4002,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     /// load of a path is one value, made once (`TODO.md` §68). A load is its
     /// key, the path resolved (`input:` before it, for a `load-input`), as
     /// Sheldon's `(input "file")` is the file it names; its value the hidden
-    /// global `%shared:key`, which the first defines, `(define %shared:key
+    /// global `§shared:key`, which the first defines, `(define §shared:key
     /// (%loaded "key" "path"))`, checked so, alone, its definition running
     /// before the form that loads it (`hoisted`). Making it must be pure: a
     /// file's state is made by applying what it makes, so that two loads
@@ -3997,7 +4030,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         let name = match self.shared_loads.get(&key) {
             Some(n) => *n,
             None => {
-                let name = self.interner.intern(&format!("%shared:{key}"));
+                let name = self.interner.intern(&format!("§shared:{key}"));
                 let sym = |c: &mut Self, s: &str| Syn::named(span, s, &mut c.interner);
                 let str = |s: &str| Syn::datum(span, V::Str(s.to_string()));
                 let loaded = Syn::lst(span, vec![sym(self, "%loaded"), str(&key), str(path)]);
@@ -4051,7 +4084,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     /// `(restrict T name …)`, `items`: module type `T` with only the values,
     /// types and effects named. It drops names, not types: a description
     /// not named is spelt out where a type kept uses it; an abstract type
-    /// not named that a type kept mentions stays, unnamed, `%hidden:t`,
+    /// not named that a type kept mentions stays, unnamed, `§hidden:t`,
     /// so a module of `T` fits it (`bare_name`), and a client may pass its
     /// values but not name its type. `T` must be known as a module's type
     /// where it is read: a `define-type` of one is read in order.
@@ -4093,7 +4126,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             if kept.contains(&n) {
                 out.push((n, v));
             } else if descs.iter().chain(&vals).any(|(_, t)| self.mentions_var(*t, v)) {
-                let hidden = format!("%hidden:{}", self.name(n));
+                let hidden = format!("§hidden:{}", self.name(n));
                 out.push((self.interner.intern(&hidden), v));
             }
         }
@@ -4101,7 +4134,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     }
 
     /// The values `vals` of a module type that `restrict` keeps: those
-    /// named in `kept`, and, unnamed, `%hidden:x`, each left out that one
+    /// named in `kept`, and, unnamed, `§hidden:x`, each left out that one
     /// kept names, or one so kept does (a dependent module type's,
     /// `Ty::MemberSel`), so that what is kept means what it meant: its types
     /// the same member's (`docs/research/dependent-moduleof.md`, §4.5). Each
@@ -4137,7 +4170,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             if !at[i] {
                 continue;
             }
-            let n = if kept.contains(n) { *n } else { self.interner.intern(&format!("%hidden:{}", self.name(*n))) };
+            let n = if kept.contains(n) { *n } else { self.interner.intern(&format!("§hidden:{}", self.name(*n))) };
             out.push((n, self.instantiate_members(*t, &map)));
         }
         out
@@ -4267,7 +4300,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             None => crate::reads::read_file(at).map_err(|e| FxError::at(span, format!("cannot read `{path}`: {e}")))?,
         };
         let source = crate::fasl::digest(&text);
-        let name = self.interner.intern(&format!("%shared:{key}"));
+        let name = self.interner.intern(&format!("§shared:{key}"));
         // Its loads its own, read from source or from its `.fasl`: never the
         // file's that reads it (`TODO.md` §294), whose `.fasl` names a load's
         // loads by their routes (`fasl::route_name`).
@@ -4293,8 +4326,9 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     /// forms a module's items; or, `input`, its one form an expression, the
     /// one item, `input`, of the module made.
     fn parse_load_file(&mut self, span: fixpt_read::Span, path: &str, at: &std::path::Path, input: bool, text: String) -> R<ExpId> {
+        use crate::heap_syn::{numbered, LOADS, MACRO_FILES};
+        let file = numbered(LOADS, self.files_read as usize + 1, MACRO_FILES).map_err(|why| FxError::at(span, why))?;
         self.files_read += 1;
-        let file = fixpt_read::FileId(self.files_read + 1000);
         self.load_sites.insert(file, (span, path.to_string(), text.as_str().into()));
         #[cfg(debug_assertions)]
         fixpt_read::note_source(file, path, text.as_str().into());
@@ -4317,35 +4351,48 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
         if crate::built_in_module(path).is_none() {
             warn_bare_labels(path, &text);
         }
-        let made = if input { self.modules_made(&forms) } else { None };
-        let r = if input {
-            match &forms[..] {
-                _ if made.is_some() => {
-                    let one = made.expect("made");
-                    let item = Syn::lst(
-                        one.span(),
-                        vec![Syn::named(span, "define", &mut self.interner), Syn::named(span, "input", &mut self.interner), one],
-                    );
-                    self.parse_module_in(&[item]).map(|items| (None, items))
-                }
-                [one] => {
-                    let item = Syn::lst(
-                        one.span(),
-                        vec![Syn::named(span, "define", &mut self.interner), Syn::named(span, "input", &mut self.interner), one.clone()],
-                    );
-                    self.parse_module_in(&[item]).map(|items| (None, items))
-                }
-                _ => Err(FxError::at(span, "a `load-input` file is one expression")),
+        // Its items, each list a kernel's word heads that a binder around it
+        // binds, or an item before it defines, an application, as a
+        // program's (`TODO.md` §341, 1 and 2); a `load-input` file's one
+        // expression too, the item `(define input e)` (Kayak's request,
+        // 2026-12-21, `docs/requests/fixpt-load-input-kernel-shadow.md`).
+        // What a module an item opens gives read from the items before it
+        // (§341, 5).
+        let headed = |c: &mut Self, items: &[Syn]| {
+            let opens = items.iter().any(|f| crate::macros::opens_word_heads(f, &c.interner));
+            let was = c.macros.items_given_begun(opens, c.base_dir.clone());
+            let r = c.items_heads_written(items, &mut fixpt_hash::HashSet::default());
+            c.macros.items_given_ended(was);
+            r
+        };
+        // A file of module parameters' items walked as a module file's,
+        // before the module they are made into (`modules_made`), whose
+        // frame is the front end's.
+        let made = if !input || forms.len() < 2 || module_parameters_of(&forms[0], &self.interner).is_none() {
+            None
+        } else {
+            match headed(self, &forms[1..]) {
+                Ok(items) => self.modules_made(&[&forms[..1], &items[..]].concat()).map(Ok),
+                Err(e) => Some(Err(e)),
             }
+        };
+        let r = if input {
+            let one = match (&forms[..], made) {
+                (_, Some(made)) => made.map(|m| (m, true)),
+                ([one], None) => Ok((one.clone(), false)),
+                _ => Err(FxError::at(span, "a `load-input` file is one expression")),
+            };
+            one.and_then(|(one, walked)| {
+                let at = one.span();
+                let item = vec![Syn::named(span, "define", &mut self.interner), Syn::named(span, "input", &mut self.interner), one];
+                let item = [Syn::lst(at, item)];
+                let items = if walked { item.to_vec() } else { headed(self, &item)? };
+                self.parse_module_in(&items).map(|items| (None, items))
+            })
         } else {
             self.module_parameters(&forms).and_then(|(params, rest)| {
-                // What a module an item opens gives read from the items
-                // before it (`TODO.md` §341, 5).
-                let opens = rest.iter().any(|f| crate::macros::opens_word_heads(f, &self.interner));
-                let was = self.macros.items_given_begun(opens, self.base_dir.clone());
-                let rest = self.items_heads_written(rest, &mut fixpt_hash::HashSet::default());
-                self.macros.items_given_ended(was);
-                Ok((params, self.parse_module_in(&rest?)?))
+                let rest = headed(self, rest)?;
+                Ok((params, self.parse_module_in(&rest)?))
             })
         };
         self.base_dir = outer_dir;
@@ -4553,12 +4600,12 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     fn parse_module_in(&mut self, forms: &[Syn]) -> R<Vec<ModItem>> {
         // What its `include`s give, as the expander found, in scope outside
         // its own types (declared ahead, below) and inside what is outside
-        // it: `(with %include …)`'s, as its values are (`with_includes`).
+        // it: `(with §include …)`'s, as its values are (`with_includes`).
         let includes = forms.iter().any(|f| self.includes_in(f));
         let frame = self.includes_relied(forms).map(|r| {
             self.arena.withs.frames.push((r, Vec::new()));
             let f = self.arena.withs.frames.len() - 1;
-            let (mark, inc) = (self.interner.intern("%with"), self.interner.intern("%include"));
+            let (mark, inc) = (self.interner.intern("§with"), self.interner.intern("§include"));
             self.dscope.push((mark, DScope::With(inc, Some(f))));
             self.with_depth += 1;
             f
@@ -4712,7 +4759,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             // A macro's name and the name what opens the module has it by,
             // which its shape reads (`Macros::module_syntax_written`).
             match self.head(&f.list().unwrap_or_default()) {
-                Some("%module-syntax") => continue,
+                Some("§module-syntax") => continue,
                 Some("define-syntax" | "define-syntax-rec") => {
                     return Err(FxError::at(f.span(), "a `module`'s `define-syntax` that a macro's expansion makes: not yet, only in a `module` the program writes"));
                 }
@@ -4725,7 +4772,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                 let n = self.run_items;
                 self.run_items += 1;
                 let sym = |c: &mut Self, s: &str| Syn::named(f.span(), s, &mut c.interner);
-                let define = Syn::lst(f.span(), vec![sym(self, "define"), sym(self, &format!("%run-{n}")), f.clone()]);
+                let define = Syn::lst(f.span(), vec![sym(self, "define"), sym(self, &format!("§run-{n}")), f.clone()]);
                 work.push((std::borrow::Cow::Owned(Syn::lst(f.span(), vec![sym(self, "hide"), define])), hidden));
                 continue;
             }
@@ -4884,7 +4931,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             }
             spans.resize(out.len(), vec![f.span()]);
             // Each name a hidden item defines, marked by a type of its own:
-            // a type's `%hidden:name`, a value's `%hiddenv:name`, as a type
+            // a type's `§hidden:name`, a value's `§hiddenv:name`, as a type
             // and a value may share a name; types, so that no compiler makes
             // a value of them. The checkers leave them out of the module's
             // type.
@@ -4899,7 +4946,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
                     }
                 }
                 for (n, value) in names {
-                    let name = self.interner.intern(&format!("{}{}", if value { "%hiddenv:" } else { "%hidden:" }, self.name(n)));
+                    let name = self.interner.intern(&format!("{}{}", if value { "§hiddenv:" } else { "§hidden:" }, self.name(n)));
                     out.push(ModItem::Desc { name, ty: self.unit });
                 }
                 spans.resize(out.len(), vec![f.span()]);
@@ -4909,23 +4956,23 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
     }
 
     /// A module's `(include m)`s (`TODO.md` §69): one hidden item first,
-    /// `%include`, a module of hidden items `%include-0`, … that are the
+    /// `§include`, a module of hidden items `§include-0`, … that are the
     /// modules included, made before the module's own items and seeing
-    /// none of them; each own item's value in a `(with %include …)` (a
+    /// none of them; each own item's value in a `(with §include …)` (a
     /// lambda's body, so that it stays a lambda), its place the item's, as
     /// the compilers find facts by place. The checkers make the module's
     /// type of its own values and those (`Checker::included`).
     fn with_includes(&mut self, out: &mut Vec<ModItem>, spans: &[Vec<fixpt_read::Span>], includes: Vec<(fixpt_read::Span, ExpId, bool)>) {
-        let inc = self.interner.intern("%include");
+        let inc = self.interner.intern("§include");
         let first = includes[0].0;
-        // A hidden one's, `%hinclude-k`: its values in scope, not in the
+        // A hidden one's, `§hinclude-k`: its values in scope, not in the
         // module's type.
         let included: Vec<ExpId> = includes.iter().map(|(_, m, _)| *m).collect();
         let bucket = includes
             .into_iter()
             .enumerate()
             .map(|(k, (_, m, hidden))| {
-                let name = self.interner.intern(&format!("%{}include-{k}", if hidden { "h" } else { "" }));
+                let name = self.interner.intern(&format!("§{}include-{k}", if hidden { "h" } else { "" }));
                 ModItem::Val { name, ty: None, init: m, infer: false }
             })
             .collect();
@@ -4943,7 +4990,7 @@ const CASE_TREE_SYMBOLS_INDEXED: usize = 64;
             }
         }
         // What the expander relied on of the modules included, all of them:
-        // each `(with %include …)` held to it (the values its items name),
+        // each `(with §include …)` held to it (the values its items name),
         // and each module included to the descriptions read past them.
         if let Some(&Some(f)) = self.arena.withs.include_frames.last() {
             let (all, past) = self.arena.withs.frames[f].clone();
@@ -5206,20 +5253,20 @@ impl Checker {
         }
     }
 
-    /// `(%datum x)`: list or vector `x` as a constant (`parse_datum_form`).
+    /// `(§datum x)`: list or vector `x` as a constant (`parse_datum_form`).
     fn datum_node(&mut self, x: &Syn) -> Syn {
-        let d = self.named(x.span(), "%datum");
+        let d = self.named(x.span(), "§datum");
         Syn::lst(x.span(), vec![d, x.clone()])
     }
 
-    /// `(%datum x)`, which the quote rewrites make of a list or vector
+    /// `(§datum x)`, which the quote rewrites make of a list or vector
     /// (`quoted_in`): one constant, made once and interned, not a `cons`
     /// at each pair, so that no phase recurses as deep as the list is long
     /// (TODO §229). Of the standard `(listof datum acyclic)` if `x` is a
     /// proper list, else of the standard `datum`, whatever the program
     /// binds those names to. As `datum-form` in `parser-forms.fx`.
     fn parse_datum_form(&mut self, span: fixpt_read::Span, items: &[Syn]) -> R<ExpId> {
-        let usage = "`(%datum list-or-vector)`";
+        let usage = "`(§datum list-or-vector)`";
         let [_, x] = items else {
             return Err(FxError::at(span, usage));
         };
@@ -5333,23 +5380,21 @@ impl Checker {
             return e.clone();
         }
         // A list or vector a quote makes, or no unquote of a quasiquote
-        // reaches, is a constant (`%datum`).
+        // reaches, is a constant (`§datum`).
         if matches!(&x.view(), V::List { items, .. } if !items.is_empty()) || matches!(x.view(), V::Vector(_)) {
             if depth.is_none() || self.unquote_free(x, depth) {
                 return self.datum_node(x);
             }
         }
         match &x.view() {
-            V::Symbol(s) => match self.name(*s) {
-                // `#t` and `#f` are literals, as the FX-26 reader gives them.
-                "#t" | "#f" => x.clone(),
-                _ => {
-                    let q = self.named(span, "quote");
-                    Syn::lst(span, vec![q, x.clone()])
-                }
-            },
+            // A symbol whatever its name: `|#t|` a symbol, as `#t` a boolean
+            // (`TODO.md` §371).
+            V::Symbol(_) => {
+                let q = self.named(span, "quote");
+                Syn::lst(span, vec![q, x.clone()])
+            }
             V::Nil => self.named(span, "nil"),
-            V::Bool(_) | V::Number(_) | V::Char(_) | V::Str(_) | V::Keyword(_) | V::Utf8(_) | V::Bytevector(_) => x.clone(),
+            V::Bool(_) | V::Unit | V::Number(_) | V::Char(_) | V::Str(_) | V::Keyword(_) | V::Utf8(_) | V::Bytevector(_) => x.clone(),
             V::List { items, tail } => {
                 let inner = self.quasi_inner(items, depth);
                 // Under a quasiquote, the items after the last that an
@@ -5362,7 +5407,7 @@ impl Checker {
                     }
                 }
                 // `nil` at the list, each `cons` from its item, a constant
-                // suffix one `%datum` from its first item to the end.
+                // suffix one `§datum` from its first item to the end.
                 let mut acc = if k < items.len() {
                     let rest = Syn::of_list(fixpt_read::Span { start: items[k].span().start, ..span }, &items[k..], *tail);
                     self.datum_node(&rest)
@@ -5419,6 +5464,7 @@ const TYPECASE_SHAPES: &[(&str, &str)] = &[
     ("bytevector", "bytevector?"),
     ("keyword", "keyword?"),
     ("utf8", "utf8?"),
+    ("unit", "unit?"),
 ];
 
 fn typecase_predicate(shape: &str) -> Option<&'static str> {

@@ -306,7 +306,7 @@
                   (ty-icell (x r) (or (reg r) (go (cons x rest))))
                   (ty-place (r) (or (reg r) (go rest)))
                   (ty-pair (x y r nl) (or (reg r) (go (cons x (cons y rest)))))
-                  (ty-bloblet (fs z r) (or (reg r) (go (k-push-ids fs rest))))
+                  (ty-bloblet (fs r) (or (reg r) (go (k-push-ids fs rest))))
                   (ty-product (ps prg) (or (reg prg) (go (k-push-parts ps rest))))
                   (ty-sum (ps prg) (or (reg prg) (go (k-push-parts ps rest))))
                   (ty-union (ms) (go (k-push-ids ms rest)))
@@ -344,7 +344,7 @@
                   (ty-markkey (a r) (w a))
                   (ty-array (a nz r) (w a))
                   (ty-icell (a r) (w a))
-                  (ty-bloblet (fs z r) (ws fs))
+                  (ty-bloblet (fs r) (ws fs))
                   (ty-product (ps prg) (ws (k-push-parts ps nil)))
                   (ty-sum (ps prg) (ws (k-push-parts ps nil)))
                   (ty-union (ms) (ws ms))
@@ -571,9 +571,9 @@
                     (let ((y (k-greatest-of (k-member-holding a pp))))
                       (if (< y 0) #u (k-unify y a kinds solved trail)))
                     #u))))
-          (ty-bloblet (fp zp r)
+          (ty-bloblet (fp r)
             (tagcase at
-              (ty-bloblet (fa za s)
+              (ty-bloblet (fa s)
                 ;; The fields the pattern lists, of an actual bloblet of
                 ;; at least as many.
                 (if (<= (k-length fp) (k-length fa))
@@ -714,7 +714,7 @@
     (cond ((null? xs) #t)
           ((k-same-show? (extract (car xs) 1) (extract (car ys) 1))
            (k-shows-held (cdr xs) (cdr ys) a b))
-          (else (k-fail (k-cat3 "`" (symbol->string (k-dvar-name (extract (car xs) 1)))
+          (else (k-fail (k-cat3 "`" (§symbol->string (k-dvar-name (extract (car xs) 1)))
                                 (string-append "` shows differently from the `poly` it is checked "
                                                "against: `#:show` is part of the type"))
                         a b)))))
@@ -745,7 +745,7 @@
   (lambda (ms) (k-upper-bound ms ms)))
 (define k-part-names (->* (k-parts) (listof string acyclic))
   (lambda (ps)
-    (if (null? ps) nil (cons (symbol->string (extract (car ps) 1)) (k-part-names (cdr ps))))))
+    (if (null? ps) nil (cons (§symbol->string (extract (car ps) 1)) (k-part-names (cdr ps))))))
 (define k-arm-named? (->* (k-arms symbol) bool)
   (lambda (arms l)
     (cond ((null? arms) #f)
@@ -761,7 +761,7 @@
 (define k-positional? (->* (k-parts int) bool)
   (lambda (fs i)
     (cond ((null? fs) #t)
-          ((string=? (symbol->string (extract (car fs) 1)) (int->string i))
+          ((string=? (§symbol->string (extract (car fs) 1)) (int->string i))
            (k-positional? (cdr fs) (+ i 1)))
           (else #f))))
 ;; Whether an arm's `names` bind the fields `fs`, one each, by position.
@@ -775,7 +775,7 @@
     (let ((named (tagcase (k-get t)
                    (ty-product (fs prg) (if (k-positional? fs 1) "" k-not-positional))
                    (else y ""))))
-      (k-fail (k-cat5 (k-quote (symbol->string tag)) " carries a " (k-show-ty t)
+      (k-fail (k-cat5 (k-quote (§symbol->string tag)) " carries a " (k-show-ty t)
                       ", which cannot be taken apart into "
                       (string-append (int->string (k-length names)) " name(s)" named))
               (k-start body) (k-end body)))))

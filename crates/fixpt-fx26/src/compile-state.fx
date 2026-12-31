@@ -89,7 +89,7 @@
   (lambda (named)
     (let ((d (c-take c-defining (the (listof symbol @k) nil))) (n (get c-defining-named)))
       (if (and (null? d) (not (null? n)) (not (null? named))
-               (string=? (car named) (symbol->string (car n))))
+               (string=? (car named) (§symbol->string (car n))))
           (begin (set c-defining-named (the (listof symbol @k) nil)) n)
           d))))
 
@@ -117,6 +117,10 @@
 (define c-last-word (ref (listof tword @k) @k) (new nil))
 
 (define c-prev-word (ref (listof tword @k) @k) (new nil))
+;; The words of the form compiled last that the register compiler made no
+;; register code of (`c-twin!`): not inlined, which would make their callers
+;; so (`c-record-inline`, `TODO.md` §369).
+(define c-twinless (ref (listof tword @k) @k) (new nil))
 
 ;;; ---------------------------------------------------------- modules
 ;;; A module's items are made in slots in order, as a `letrec*`'s
@@ -303,8 +307,8 @@
 (define c-word-base (->* ((listof string @k) syms (listof symbol @k)) string)
   (lambda (named own bound)
     (if (null? named)
-        (let ((inner (cond ((not (null? own)) (symbol->string (car own)))
-                           ((not (null? bound)) (symbol->string (car bound)))
+        (let ((inner (cond ((not (null? own)) (§symbol->string (car own)))
+                           ((not (null? bound)) (§symbol->string (car bound)))
                            (else "lambda")))
               (scope (get c-scope-name)))
           (if (null? scope) inner (string-append (car scope) "/" inner)))
@@ -313,7 +317,7 @@
 ;; its body starts, so that a profile can say which.
 (define c-word-symbol (->* (string (listof string @k) exp) symbol)
   (lambda (base named body)
-    (string->symbol
+    (§string->symbol
       (if (null? named)
           (string-append base "@" (c-place-name (exp-start body)))
           (car named)))))
@@ -365,9 +369,9 @@
   (lambda (m body)
     (tagcase body
       (e-var (n a b abk abkr)
-        (cond ((string=? (symbol->string m) "#%fx") (symbol->string n))
-              ((and (string=? (symbol->string m) "#%toplevel") (null? (c-toplevel-global n)))
-               (symbol->string n))
+        (cond ((string=? (§symbol->string m) "#%fx") (§symbol->string n))
+              ((and (string=? (§symbol->string m) "#%toplevel") (null? (c-toplevel-global n)))
+               (§symbol->string n))
               (else "")))
       (else y ""))))
 ;; The standard operation `f` names, if it is a name bound nowhere else;
@@ -375,7 +379,7 @@
 (define c-standard-name (->* (exp cenv) string)
   (lambda (f e)
     (tagcase f
-      (e-var (n a b abk abkr) (if (null? (c-where e n)) (symbol->string n) ""))
+      (e-var (n a b abk abkr) (if (null? (c-where e n)) (§symbol->string n) ""))
       ;; `(with #%fx n)` where `n` is shadowed: the standard `n`.
       (e-with (m body a b abk abkr wrl) (c-fx-name m body))
       (else y ""))))
@@ -386,83 +390,56 @@
 ;; integer that is a fixnum, tested here (`c-fixnum?`: the parsers write a
 ;; larger one as arithmetic, but that is theirs to keep, not this rule's to
 ;; assume); else what its operands' types say it runs as (`c-equal-at`, the
-;; checker's `n-equal`). And `(eqv? a b)`, read `(%eqv? a b)`, as its
-;; description says. And `(display e)`, `(write e)` as `(display/type d e)`,
-;; `(write/type d e)`, `d` how `e`'s type is printed (`n-shown`, `TODO.md` §357;
-;; `cellular::run_as`), and `(rep-of T)`, `((proj %rep-of T))`, as
-;; `(%identity-of d)`; each other call given a description (§358), on it first.
+;; checker's `n-equal`). And `(eqv? a b)`, read `(%eqv? w a b)`, as its witness
+;; `w` says (`n-equal` noted at it, §360), on `a` and `b` alone.
 (define c-run-as (->* (string exps int int int int) string)
   (lambda (name args a b k kr)
-    (cond ((c-eqv-ran? name args a b k kr) (c-equal-name (c-equal-at a b k kr)))
-          ((c-shown-ran? name args a b k kr)
-           (cond ((string=? name "%rep-of") "%identity-of")
-                 ((or (string=? name "display") (string=? name "write"))
-                  (string-append name "/type"))
-                 (else name)))
+    (cond ((c-eqv-ran? name args) (c-equal-name (c-witness-equal args)))
           ((not (and (string=? name "equal?") (= (c-count-exps args) 2))) name)
           ((c-atom-among? args) "eq?")
           (else (c-equal-name (c-equal-at a b k kr))))))
 ;; The operands `name`, called on `args` at `a` `b` `k` `kr`, runs on, as
-;; `c-run-as` says it runs: an `eqv?`'s run as another on `a` and `b`; a call
-;; given a description, it first, an `eqv?`'s witness made its plan (`c-keyed`).
+;; `c-run-as` says it runs: an `eqv?`'s run as another on `a` and `b`.
 (define c-run-args (->* (string exps int int int int) exps)
-  (lambda (name args a b k kr)
-    (cond ((c-eqv-ran? name args a b k kr) args)
-          ((c-shown-ran? name args a b k kr)
-           (cons (e-quote (atom (c-keyed (extract (car (c-shown-at a b k kr)) 2) a b k kr) a b 0)
-                          a b k kr)
-                 args))
-          (else args))))
+  (lambda (name args a b k kr) (if (c-eqv-ran? name args) (cdr args) args)))
 ;; A value materialized at `a` `b` `k` `kr` (`TODO.md` §360): `(%identity-of 'd)`,
-;; `d` its datum noted there (`n-shown`), as every machine runs it.
+;; `d` its datum noted there (`n-shown`), as every machine runs it; an `eqv?`'s
+;; witness made its plan (`c-keyed`).
 (define c-materialized (->* (int int int int) exp)
   (lambda (a b k kr)
     (e-app (e-with '#%fx (e-var '%identity-of a b 0 0) a b 0 0 (rl-none))
            (list (e-quote (atom (c-keyed (extract (car (c-shown-at a b k kr)) 2) a b k kr) a b 0)
                           a b k kr))
            a b k kr)))
-(define c-shown-ran? (->* (string exps int int int int) bool)
-  (lambda (name args a b k kr)
-    (and (or (and (or (string=? name "display") (string=? name "write"))
-                  (= (c-count-exps args) 1))
-             (or (and (string=? name "%rep-of") (null? args)) (c-described? name)))
-         (not (null? (c-shown-at a b k kr))))))
-;; The standard operations given a description first (`cellular::DESCRIBED`).
-(define c-described? (->* (string) bool)
-  (lambda (n)
-    (case n
-      (("%eqv?" "%data->bytes" "%bytes->data" "%mapping->file"
-        "%mmap-mapping-file" "%mmap-mapping-store" "%mapping-store-add!"
-        "%mapping-store-merge!" "%mapping-store-commit!")
-       #t)
-      (else #f))))
-;; The standard operation a call at `a` `b` `k` `kr` of `f` names, as
-;; `c-standard-name`; or, `(rep-of T)`'s, under its instantiation, where its
-;; description is noted (`n-shown`).
-(define c-shown-name (->* (exp cenv int int int int) string)
-  (lambda (f e a b k kr)
-    (tagcase f
-      (e-proj (body ds c d ck ckr) (if (null? (c-shown-at a b k kr)) "" (c-standard-name body e)))
-      (else y (c-standard-name f e)))))
-(define c-eqv-ran? (->* (string exps int int int int) bool)
-  (lambda (name args a b k kr)
-    (and (string=? name "%eqv?") (and (= (c-count-exps args) 2) (> (c-equal-at a b k kr) 0)))))
+;; What `%eqv?` on `args` runs as, noted at its witness, the first (`n-equal`).
+(define c-witness-equal (->* (exps) int)
+  (lambda (args)
+    (let ((w (car args))) (c-equal-at (exp-start w) (exp-end w) (exp-kth w) (exp-reading w)))))
+;; Whether `name` on `args` is an `eqv?` that runs as another operation.
+(define c-eqv-ran? (->* (string exps) bool)
+  (lambda (name args)
+    (and (string=? name "%eqv?") (= (c-count-exps args) 3) (> (c-witness-equal args) 0))))
 ;; The same of the call `x`.
 (define c-run-as-of (->* (string exps exp) string)
   (lambda (name args x) (c-run-as name args (exp-start x) (exp-end x) (exp-kth x) (exp-reading x))))
 (define c-run-args-of (->* (string exps exp) exps)
   (lambda (name args x)
     (c-run-args name args (exp-start x) (exp-end x) (exp-kth x) (exp-reading x))))
-;; `(string->symbol "name")`, `name` applied to `args`: the quote `'name`, at
+;; `(§string->symbol "name")`, `name` applied to `args`: the quote `'name`, at
 ;; the string's place, in a list (`TODO.md` §326, 2; the Rust compilers'
 ;; `symbol_literal`), which each compiler makes as it makes a quote: a
 ;; string's symbol is the interned one of its name, and a literal's text
 ;; never changes. Else nil.
 (define c-symbol-literal (->* (string exps) (listof exp @k))
   (lambda (name args)
-    (if (and (string=? name "string->symbol") (= (c-count-exps args) 1))
+    (if (and (or (string=? name "string->symbol") (string=? name "§string->symbol"))
+             (= (c-count-exps args) 1))
         (tagcase (car args)
-          (e-str (v a b abk abkr) (cons (e-sym (string->symbol v) a b abk abkr) nil))
+          ;; Held as each holds it (`TODO.md` §366): a program's name as
+          ;; `string->symbol` holds it, the front end's own as it is.
+          (e-str (v a b abk abkr)
+            (let ((s (if (string=? name "§string->symbol") (§string->symbol v) (string->symbol v))))
+              (cons (e-sym s a b abk abkr) nil)))
           (else y nil))
         nil)))
 ;; The standard operation of the checker's code `k` (`n-equal`).

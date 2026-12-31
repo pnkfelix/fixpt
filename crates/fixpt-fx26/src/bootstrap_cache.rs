@@ -68,6 +68,11 @@ pub fn bootstrap_compiled(sc: &mut crate::front::Front, registers: bool) -> fixp
 
 /// The compile itself.
 fn compiled(sc: &mut crate::front::Front, registers: bool) -> fixpt_scheme::Handle {
+    crate::heap_syn::own_texts(|| compiled_own(sc, registers))
+}
+
+/// [`compiled`], its texts the front end's own (`heap_syn::own_texts`).
+fn compiled_own(sc: &mut crate::front::Front, registers: bool) -> fixpt_scheme::Handle {
     let text = crate::bootstrap_program();
     let facts = crate::syn::rust_facts(sc, FileId(0), &text).expect("checks");
     let compile = if registers { crate::syn::compile_to_word_with_registers } else { crate::syn::compile_to_word };

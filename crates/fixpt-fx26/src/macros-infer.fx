@@ -27,7 +27,7 @@
         name-in? show-syn kind-of sty=? type-form? kernel-sigs seq-body
         s-expr s-bvar s-id s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu s-var
         s-many s-union s-typed s-lambda s-defn s-dvar s-kind bind-rib bind-cage ring-rib ring-at
-        bind-direct bind-earlier atm-var atm-rib-of atm-lit
+        bind-direct atm-var atm-rib-of atm-lit
         (type fails addr entries ring rings bind sty stys atm atms))
 (import align-module defined macro-of nodes-reset! align node-core node-kids k-pvar lv-rib
         lv-cage lv-earlier
@@ -401,7 +401,7 @@
   (lambda (sh)
     (tagcase sh
       (sh-nil () "n") (sh-pair (a d) (string-append "p" (int->string a) "," (int->string d)))
-      (sh-seq (e) (string-append "s" (int->string e))) (sh-lit (n) (symbol->string n))
+      (sh-seq (e) (string-append "s" (int->string e))) (sh-lit (n) (§symbol->string n))
       (sh-leaf () "l") (sh-union (ms) (string-append "u" (ints-text ms))))))
 (define ints-text (->* (ints) string)
   (lambda (is) (if (null? is) "." (string-append (int->string (car is)) " " (ints-text (cdr is))))))
@@ -553,7 +553,7 @@
                     (begin
                       (fail-at fail (string-append "this template makes " (made-said (car k))
                                                    ", and another of `"
-                                                   (symbol->string (extract u 1)) "`'s "
+                                                   (§symbol->string (extract u 1)) "`'s "
                                                    (made-said (car j)))
                                t)
                       next)
@@ -581,8 +581,7 @@
 (define makes-of (->* (syn names unsigneds makes-known) ints)
   (lambda (t pv us known)
     (cond
-      ((syn-symbol? t)
-       (if (or (string=? (syn-name t) "#t") (string=? (syn-name t) "#f")) (list 0) nil))
+      ((syn-symbol? t) nil)
       ((syn-nil? t) nil)
       ((null? (split t)) (list 0))
       (else
@@ -626,7 +625,7 @@
         nil
         (append (makes-of (car xs) pv us known) (each-makes (cdr xs) pv us known)))))
 (define kernel-form? (->* (string) bool)
-  (lambda (n) (named-in? (string->symbol n) (kernel-sigs pfail-at))))
+  (lambda (n) (named-in? (§string->symbol n) (kernel-sigs pfail-at))))
 (define named-in? (->* (symbol (listof (tupleof symbol sty) acyclic)) bool)
   (lambda (n xs)
    (and (not (null? xs)) (or (symbol=? n (extract (car xs) 1)) (named-in? n (cdr xs))))))

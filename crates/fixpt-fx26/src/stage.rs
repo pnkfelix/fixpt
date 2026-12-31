@@ -95,12 +95,16 @@ impl Wrapped {
     }
 }
 
-/// `stage`'s: `(the %stage-type (lambda (stage-module) (lambda () (with
-/// stage-module code))))`, `%stage-type` the name the rep of what the code
+/// `stage`'s: `(the §stage-type (lambda (stage-module) (lambda () (with
+/// stage-module code))))`, `§stage-type` the name the rep of what the code
 /// is checked as, `(subr pure (M) (subr E () R))`, is imported by
 /// (`check-staged-program`): the type not written out, nor read again.
+/// A name no program writes (`TODO.md` §366), as the wrapping is read as
+/// the front end's own text, which the code is too, written out by the
+/// front end from its datum (a program's `§` names barred, `|§x|`); the
+/// module's name, `stage-module`, the code's to name.
 fn stage_wrapped(code: &str) -> Wrapped {
-    let prefix = "(the %stage-type\n(lambda (stage-module)\n(lambda () (with stage-module\n".to_string();
+    let prefix = "(the §stage-type\n(lambda (stage-module)\n(lambda () (with stage-module\n".to_string();
     Wrapped::of(prefix, code, "\n))))\n", code, 0)
 }
 
@@ -161,7 +165,7 @@ fn stage_front_end(rt: &mut Runtime) -> Result<Value, String> {
 }
 
 /// `w` checked and compiled by that front end, `rep` the type `w` names
-/// `%stage-type` (empty if none): the word that makes the procedure the
+/// `§stage-type` (empty if none): the word that makes the procedure the
 /// wrapping is; or the refusal, `(sum failed why)`.
 fn compiled(rt: &mut Runtime, w: &Wrapped, rep: &[u8]) -> Result<Result<Value, Value>, String> {
     let settings = global(rt, SETTINGS).ok_or("this machine cannot stage code")?;
@@ -235,7 +239,7 @@ fn stage(rt: &mut Runtime, m: Value, staged: Value, given: Value) -> Result<Valu
     let (parts, code) = staged_parts(rt, staged, given).ok_or("this machine cannot stage code")?;
     // The code, a datum, as the checker reads it: written out. A refusal is
     // placed in what is written.
-    let text = fixpt_runtime::print::write_value(&rt.heap, code);
+    let text = fixpt_runtime::write_value_fx26(&rt.heap, code);
     let Some(rep) = parts.rep else { return Ok(no_rep(rt)) };
     let base = rt.heap.push_root(m);
     let out = made(rt, &stage_wrapped(&text), &rep, base, 1);
@@ -253,7 +257,7 @@ fn stage(rt: &mut Runtime, m: Value, staged: Value, given: Value) -> Result<Valu
 /// of one, which the runtime gives `eval`; or the refusal.
 pub fn lower_staged(rt: &mut Runtime, staged: Value, given: Value) -> Result<Value, String> {
     let (parts, code) = staged_parts(rt, staged, given).ok_or("this machine cannot stage code")?;
-    let text = fixpt_runtime::print::write_value(&rt.heap, code);
+    let text = fixpt_runtime::write_value_fx26(&rt.heap, code);
     let Some(rep) = parts.rep else { return Ok(no_rep(rt)) };
     let (c, top) = match checked(rt, &stage_wrapped(&text), &rep) {
         Ok(done) => done,
@@ -286,7 +290,7 @@ pub fn lower_staged(rt: &mut Runtime, staged: Value, given: Value) -> Result<Val
 /// the program's of the same file (`docs/research/eval.md`, "Decided (the
 /// user's, 2026-11-26)").
 fn staged_loads(rt: &mut Runtime, whole: &str) -> Value {
-    let mut loads = crate::syn::loads_given(whole, rt.stage_dir.clone());
+    let mut loads = crate::syn::loads_given(whole, rt.stage_dir.clone(), true);
     let n = STAGINGS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     for l in &mut loads {
         l.key = format!("{}~stage{n}", l.key);
@@ -353,7 +357,7 @@ fn eval_stage_given(rt: &mut Runtime) -> Result<(), String> {
 }
 
 /// `w` checked by a checker written in Rust of the standard environment
-/// alone, the name `%stage-type` the type of `rep` (a rep's binary form)
+/// alone, the name `§stage-type` the type of `rep` (a rep's binary form)
 /// imported, as the wrapping names it (`stage_wrapped`): the checker and
 /// the form; or the refusal, `(sum failed why)`, placed in the code.
 pub(crate) fn checked(rt: &mut Runtime, w: &Wrapped, rep: &[u8]) -> Result<(crate::check::Checker, crate::top::Top), Value> {
@@ -368,12 +372,14 @@ pub(crate) fn checked(rt: &mut Runtime, w: &Wrapped, rep: &[u8]) -> Result<(crat
     let t = fixpt_reps::binary::decode(rep, fixpt_reps::heap::validate_all()).and_then(|r| c.import_rep(&r, &[]));
     match t {
         Ok(t) => {
-            let name = c.interner.intern("%stage-type");
+            let name = c.interner.intern("§stage-type");
             c.dscope.push((name, crate::parse::DScope::Rec(t)));
         }
         Err(why) => return Err(failed(rt, "refused", &format!("a rep: {why}"), 0, w.len)),
     }
-    let forms = match c.read_in(fixpt_read::FileId(0), &w.whole) {
+    // The front end's own text ([`stage_wrapped`]); what it loads, a
+    // program's (`Checker::read_own_in`).
+    let forms = match c.read_own_in(fixpt_read::FileId(0), &w.whole) {
         Ok(f) if f.len() == 1 => f,
         Ok(_) => return Err(failed(rt, "unread", "the code is not one whole expression", 0, w.len)),
         Err(e) => return Err(failed(rt, "unread", &e.message, w.place(e.span.start), w.place(e.span.end))),
@@ -394,6 +400,7 @@ pub(crate) fn sx_value(rt: &mut Runtime, x: &crate::sx::Sx) -> Value {
         Sx::Str(s) => rt.heap.make_string(s),
         Sx::Char(c) => Value::char(*c),
         Sx::Bool(b) => Value::boolean(*b),
+        Sx::Unit => Value::UNIT,
         Sx::List(items) => {
             let vs: Vec<Value> = items.iter().map(|i| sx_value(rt, i)).collect();
             rt.heap.list_from(&vs)
@@ -433,10 +440,12 @@ pub(crate) struct StepReps {
     pub descs: Vec<(String, bool)>,
 }
 
-/// The names a step's text gives its types (`StepReps`).
-pub(crate) const MODULE_TYPE: &str = "%stage-module-type";
-pub(crate) const RESULT_TYPE: &str = "%stage-result-type";
-pub(crate) const EFFECT: &str = "%stage-effect";
+/// The names a step's text gives its types (`StepReps`), which no program
+/// writes (`TODO.md` §366): a step's text, wrapped, is read as the front
+/// end's own ([`stage_wrapped`]).
+pub(crate) const MODULE_TYPE: &str = "§stage-module-type";
+pub(crate) const RESULT_TYPE: &str = "§stage-result-type";
+pub(crate) const EFFECT: &str = "§stage-effect";
 
 /// [`StepReps`] of `bytes`, a rep's binary form; none if it is not of that
 /// shape. Kept by the rep, which a session's every step has alike, a few.

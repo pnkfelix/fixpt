@@ -32,9 +32,9 @@ fn parse_origin(arg: &str) -> Option<(String, usize, usize)> {
 }
 
 /// A macro's name as the program has it: a module's or a file's, which the
-/// expander has by `%syntax:key:name` (`TODO.md` §341, 5, C), by `name`.
+/// expander has by `§syntax:key:name` (`TODO.md` §341, 5, C), by `name`.
 fn macro_shown(n: &str) -> &str {
-    if n.starts_with("%syntax:") { n.rsplit(':').next().unwrap_or(n) } else { n }
+    if n.starts_with("§syntax:") { n.rsplit(':').next().unwrap_or(n) } else { n }
 }
 
 fn located(name: &str, text: &str, e: &fixpt_fx26::FxError) -> String {
@@ -1012,8 +1012,10 @@ pub fn dump_files(backend: Backend, image: &str, files: &[String], machine: &str
     let joined: String = sources.iter().map(|(_, t)| format!("{t}\n")).collect();
     session.checker.base_dir = files.first().and_then(|f| std::path::Path::new(f).parent().map(|d| d.to_path_buf()));
     match session.compile_with_own_compiler_showing(&joined, false) {
-        Ok((out, _)) if out.starts_with("!!") => {
-            eprintln!("fixpt: {}", out.trim_start_matches("!! "));
+        // A failure, `!! ` and why: no value is written so, a symbol of a
+        // space written in bars (`TODO.md` §366: `'!!done` was taken for one).
+        Ok((out, _)) if out.starts_with("!! ") => {
+            eprintln!("fixpt: {}", &out[3..]);
             return 1;
         }
         Ok(_) => {}
@@ -1435,6 +1437,20 @@ pub fn test(backend: Backend, name: &str, text: &str, runs: usize) -> i32 {
 }
 
 pub fn check(backend: Backend, name: &str, text: &str, module: bool) -> i32 {
+    // Shadow mode's verdicts (`fixpt_fx26::macros::shadow`), each said once,
+    // after: the Rust checker runs twice here, and the FX-26 one says the same.
+    fixpt_runtime::syscall::shadow_collect(true);
+    let code = check_both(backend, name, text, module);
+    let mut said = fixpt_runtime::syscall::shadow_collect(false);
+    let mut seen = fixpt_hash::HashSet::default();
+    said.retain(|l| seen.insert(l.clone()));
+    for l in said {
+        eprintln!("fixpt: {l}");
+    }
+    code
+}
+
+fn check_both(backend: Backend, name: &str, text: &str, module: bool) -> i32 {
     let mut session = match start(backend) {
         Ok(s) => s,
         Err(code) => return code,
@@ -1894,7 +1910,7 @@ mod tests {
         let s: String = (0u32..0x80).chain([0xe9, 0x2026, 0x1f600]).filter_map(char::from_u32).collect();
         let mut heap = fixpt_heap::Heap::new();
         let v = heap.make_string(&s);
-        let w = fixpt_runtime::print::write_value(&heap, v);
+        let w = fixpt_runtime::write_value_fx26(&heap, v);
         assert_eq!(super::unwrite_string(&w).as_deref(), Some(s.as_str()), "{w}");
     }
 }
@@ -2359,7 +2375,7 @@ fn native(session: &mut Fx26Session, rest: &str, call: bool) -> bool {
             let r = fixpt_native::direct::with_machine(|m| {
                 let procs = m.compile(&mut rt.heap, closure)?;
                 out.push_str(&listing(m, &rt.heap, &procs, "E"));
-                Ok::<_, String>(m.call(rt, procs[0].1, &[], limit).map(|v| fixpt_runtime::write_value(&rt.heap, v)))
+                Ok::<_, String>(m.call(rt, procs[0].1, &[], limit).map(|v| fixpt_runtime::write_value_fx26(&rt.heap, v)))
             })??;
             match r {
                 Ok(v) => out.push_str(&format!("{v}\n")),
@@ -2418,7 +2434,7 @@ fn native(session: &mut Fx26Session, rest: &str, call: bool) -> bool {
             let r = m.call(rt, p, &vals, limit);
             let ms = 1e3 * start.elapsed().as_secs_f64();
             match r {
-                Ok(v) => out.push_str(&format!("{}\n; ({ms:.3} ms)\n", fixpt_runtime::write_value(&rt.heap, v))),
+                Ok(v) => out.push_str(&format!("{}\n; ({ms:.3} ms)\n", fixpt_runtime::write_value_fx26(&rt.heap, v))),
                 Err(t) => out.push_str(&format!("! {} ({ms:.3} ms)\n", t.what)),
             }
         }

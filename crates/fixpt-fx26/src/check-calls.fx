@@ -66,7 +66,7 @@
                    (ty-icell (a r) (k-cyclic-at? a #f p d))
                    (ty-markkey (a r) (k-cyclic-at? a #f p d))
                    (ty-pair (a b r nl) (or (k-cyclic-at? a #f p d) (k-cyclic-at? b #f p d)))
-                   (ty-bloblet (fs z r) (k-cyclic-list? fs #f p d))
+                   (ty-bloblet (fs r) (k-cyclic-list? fs #f p d))
                    (ty-product (ps prg) (k-cyclic-parts? ps p d))
                    (ty-sum (ps prg) (k-cyclic-parts? ps p d))
                    (ty-union (ms) (k-cyclic-list? ms #f p d))
@@ -337,7 +337,7 @@
     (tagcase x
       (x-var (s a b abk abkr)
         (let ((t (k-lookup s)))
-          (if (k-std-binding? s t) (symbol->string s) "")))
+          (if (k-std-binding? s t) (§symbol->string s) "")))
       (x-with (m body a b abk abkr)
         (tagcase body
           (x-var (n c d cdk cdkr)
@@ -345,7 +345,7 @@
                     (and (k-toplevel-module? m)
                          (k-std-binding? n (let ((i (k-toplevel-index n)))
                                              (if (< i 0) -1 (k-toplevel-type n i))))))
-                (symbol->string n)
+                (§symbol->string n)
                 ""))
           (else y "")))
       (else y ""))))

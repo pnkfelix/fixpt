@@ -6,7 +6,11 @@
 ;;; its own program's (`conductor.fx`).
 
 (define parser-top-module ((proj make-reader @s @e @m @c @p)))
-(define read-text-at (with eager-reader-module read-text-at))
+(define own-reading (ref bool @s) (new #f))
+(define read-text-at
+  (lambda ((text string) (at int))
+    ((with eager-reader-module read-text-at) text at (get own-reading))))
+(define own-reading! (lambda ((own bool)) (set own-reading own)))
 (define parse-program (with parser-top-module parse-program))
 (define parser-exps-module (with parser-top-module parser-exps-module))
 (define parser-of-top (with parser-exps-module parser-module))
@@ -20,15 +24,17 @@
 (define macro-source (with macros-module source-of))
 (define shapes-module (with parser-top-module shapes-module))
 (define walk-module (with shapes-module walk-module))
+(define elaborator-said
+  (lambda ((text string)) ((with (with imports-module templates-module) elaborator-said) text)))
 (define program-walked
   (lambda ((text string))
-    (let ((read (read-text text)))
+    (let ((read (read-text-at text 0)))
       (if (null? read)
           (the (listof string acyclic) nil)
           ((with walk-module walked-forms) (car read))))))
 (define program-shaped
   (lambda ((text string))
-    (let ((read (read-text text)))
+    (let ((read (read-text-at text 0)))
       (if (null? read)
           (the (listof string acyclic) nil)
           ((with shapes-module shaped-forms) (car read) (get loaded))))))

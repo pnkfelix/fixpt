@@ -57,6 +57,7 @@ fn put_datum(out: &mut String, s: &Syntax, interner: &Interner, write: bool, map
     match &s.datum {
         Datum::Bool(true) => out.push_str("#t"),
         Datum::Bool(false) => out.push_str("#f"),
+        Datum::Unit => out.push_str("#u"),
         Datum::Nil => out.push_str("()"),
         Datum::Number(n) => put_num(out, n),
         Datum::Char(c) => {
@@ -91,7 +92,7 @@ fn put_datum(out: &mut String, s: &Syntax, interner: &Interner, write: bool, map
             if write {
                 put_symbol(out, interner.name(*sym))
             } else {
-                out.push_str(interner.name(*sym))
+                out.push_str(crate::profile::shown_name(interner.name(*sym)))
             }
         }
         // A keyword is written as it reads, by `write` and `display` alike.
@@ -229,8 +230,11 @@ fn put_string(out: &mut String, s: &str) {
     out.push('"');
 }
 
-/// Render a symbol name the way `write` does, adding `|…|` when the bare text
-/// would not read back as the same symbol.
+/// Render a symbol, held as text `name`, the way `write` does, adding `|…|`
+/// when the bare text would not read back as the same symbol: the front
+/// end's own name `§` then the rest, as read in its own texts; a program's
+/// as it was written, in `|…|` if it starts with `§` or `¤` (`TODO.md`
+/// §366, `profile::ordinary_text`).
 ///
 /// Exposed because the FX front ends print symbols through their own
 /// unparsers, and their goldens were produced by Racket's `write`: a `productof`
@@ -259,8 +263,21 @@ fn symbol_needs_bars(name: &str) -> bool {
     name == "." || crate::reader::parse_number(name, 10, None).is_some()
 }
 
-fn put_symbol(out: &mut String, name: &str) {
-    if !symbol_needs_bars(name) {
+fn put_symbol(out: &mut String, text: &str) {
+    use crate::profile::{ESCAPE, INTERNAL};
+    if let Some(rest) = text.strip_prefix(INTERNAL) {
+        if !symbol_needs_bars(text) {
+            return out.push_str(text);
+        }
+        out.push(INTERNAL);
+        return put_name(out, rest, true);
+    }
+    let name = crate::profile::shown_name(text);
+    put_name(out, name, name.starts_with([INTERNAL, ESCAPE]));
+}
+
+fn put_name(out: &mut String, name: &str, bars: bool) {
+    if !bars && !symbol_needs_bars(name) {
         out.push_str(name);
         return;
     }

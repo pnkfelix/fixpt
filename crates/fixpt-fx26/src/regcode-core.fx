@@ -316,7 +316,7 @@
       ;; Never reached (the call-out goes on in the thunk): register code
       ;; ends each path so.
       (r-op0 g rop-return))))
-  ;; `(apply f xs)`: `f` a `vsubr`, a closure of `%vlambda`'s over the
+  ;; `(apply f xs)`: `f` a `vsubr`, a closure of `§vlambda`'s over the
   ;; procedure of one list, free value 0; that procedure, called with `xs`.
   ;; `f` and `xs` in order; `f`'s procedure kept in a slot while `xs` moves
   ;; to REG1.

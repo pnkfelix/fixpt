@@ -44,6 +44,9 @@ const E_TAKE: usize = 8;
 const E_NAMES: usize = 10;
 /// How far another front end has numbered trees, which its numbers go past.
 const E_WALK: usize = 11;
+/// Whether the steps are the front end's own text (`own-reading!`): each
+/// is ([`step_making`]).
+const E_OWN: usize = 12;
 /// The program's front end's entries for a session on the evaluator: one
 /// given the session's front end, by number; and one called before each of
 /// its steps (`eval-sessions.fx`).
@@ -107,7 +110,7 @@ fn named_list(rt: &mut Runtime, named: &[(String, Vec<u8>)]) -> Value {
     l
 }
 
-/// An expression step's code wrapped, its type named (`%stage-result-type`,
+/// An expression step's code wrapped, its type named (`§stage-result-type`,
 /// `(subr E () R)`).
 fn step_expression(code: &str) -> Wrapped {
     let r = crate::stage::RESULT_TYPE;
@@ -177,7 +180,7 @@ fn front_end(rt: &mut Runtime, base: usize, evaluated: bool) -> Result<Result<Va
     rt.heap.set_bloblet_slot(cell, fixpt_heap::layout::cellular::GLOBAL_VALUE, m);
     // The module's type named, not written (`StepNamed`).
     let mt = crate::stage::MODULE_TYPE;
-    let seed = format!("(define stage-module (the {mt} %fasl-value))\n");
+    let seed = format!("(define stage-module (the {mt} §fasl-value))\n");
     if let Err(refused) = step(rt, base, &Wrapped::of(String::new(), &seed, "", &seed, 0), FIRST, "", false)? {
         return Ok(Err(refused));
     }
@@ -237,7 +240,7 @@ fn step(rt: &mut Runtime, base: usize, w: &Wrapped, how: i64, name: &str, deferr
 }
 
 /// The same, the type of `rep` (a rep's binary form) the name `w` gives
-/// `%stage-type` (`check-more-with`), not read again from text
+/// `§stage-type` (`check-more-with`), not read again from text
 /// (`docs/research/heap-types.md`, step 4).
 fn step_by_rep(rt: &mut Runtime, base: usize, w: &Wrapped, how: i64, name: &str, deferred: bool, rep: &[u8]) -> Result<Result<Value, Value>, String> {
     step_making(rt, base, w, how, name, deferred, how != TRY, rep)
@@ -256,7 +259,7 @@ fn step_making(rt: &mut Runtime, base: usize, w: &Wrapped, how: i64, name: &str,
     let mark = rt.heap.push_root(standard);
     let whole = rt.heap.make_string(&w.whole);
     rt.heap.push_root(whole);
-    let name = rt.heap.intern(if name.is_empty() { "%none" } else { name });
+    let name = rt.heap.intern(if name.is_empty() { "§none" } else { name });
     rt.heap.push_root(name);
     let rep = rt.heap.make_bytevector(rep);
     rt.heap.push_root(rep);
@@ -279,9 +282,19 @@ fn step_making(rt: &mut Runtime, base: usize, w: &Wrapped, how: i64, name: &str,
         let n = rt.heap.obj_ref(rt.heap.root_at(base), fixpt_runtime::prim::SESSION_NUMBER);
         fixpt_runtime::prim::call_front_end(rt, sync, &[n])?;
     }
+    // `w` read as the front end's own text, which it is: the step's code
+    // written out from its datum, wrapped (`stage::stage_wrapped`; `TODO.md`
+    // §366); the files it loads, a program's (`step-loaded`).
+    call(rt, base, E_OWN, &[Value::TRUE])?;
     let args: Vec<Value> = (0..args.len()).map(|i| rt.heap.root_at(mark + 1 + i)).collect();
     rt.heap.pop_roots_to(mark);
-    let out = call(rt, base, E_STEP, &args)?;
+    let out = call(rt, base, E_STEP, &args);
+    let at = rt.heap.push_root(out.as_ref().copied().unwrap_or(Value::FALSE));
+    let own = call(rt, base, E_OWN, &[Value::FALSE]);
+    let out = out.map(|_| rt.heap.root_at(at));
+    rt.heap.pop_roots_to(at);
+    own?;
+    let out = out?;
     let tag = rt.heap.symbol_name(rt.heap.sum_tag(out));
     let payload = rt.heap.sum_payload(out);
     let ok = matches!(tag.as_str(), "made" | "typed" | "checked");
@@ -306,7 +319,7 @@ fn step_loads(rt: &mut Runtime, base: usize, whole: &str) -> (Value, Vec<String>
     let s = rt.heap.root_at(base);
     let n = rt.heap.obj_ref(s, SESSION_NUMBER).as_fixnum();
     let made: Vec<String> = rt.heap.list_to_vec(rt.heap.obj_ref(s, SESSION_MADE)).unwrap_or_default().into_iter().map(|k| rt.heap.string_to_rust(k)).collect();
-    let mut loads = crate::syn::loads_given(whole, session_dir(rt, s));
+    let mut loads = crate::syn::loads_given(whole, session_dir(rt, s), true);
     let mut read = Vec::new();
     let mut texts = Vec::new();
     for l in &mut loads {
@@ -340,7 +353,7 @@ fn make_loads(rt: &mut Runtime, base: usize, text: &str, evaluated: bool) -> Res
     let dir = session_dir(rt, s);
     // The text's own loads (a file's are below the first file's base).
     let mut loads: Vec<String> = Vec::new();
-    for l in crate::syn::loads_given(text, dir.clone()) {
+    for l in crate::syn::loads_given(text, dir.clone(), true) {
         if l.here >= crate::syn::LOAD_BASE_STEP || made.contains(&format!("{}~session{n}", l.key)) {
             continue;
         }
@@ -397,7 +410,7 @@ pub(crate) fn check(rt: &mut Runtime, base: usize, staged: Value, given: Value) 
     // step 6).
     let Some(reps) = parts.rep.as_deref().and_then(crate::stage::step_reps) else { return Ok(crate::stage::no_rep(rt)) };
     let _named = StepNamed::set(Some(reps));
-    let code_text = fixpt_runtime::print::write_value(&rt.heap, code);
+    let code_text = fixpt_runtime::write_value_fx26(&rt.heap, code);
     // Rooted while the session's front end is made, which collects.
     let mark = rt.heap.push_root(code);
     let made = front_end(rt, base, false);
@@ -433,11 +446,14 @@ pub(crate) fn check(rt: &mut Runtime, base: usize, staged: Value, given: Value) 
 
 /// A step that defines syntax, `text`, defining `name`: its form tried, so
 /// that a macro refused is refused here; pending, the syntax the session's
-/// only once committed (`sessions::syntax_form`).
+/// only once committed. Read as the front end's own text, as every step
+/// is ([`step_making`]): the front end wrote it, from the code's datum
+/// (whose names a program made are barred, `|§x|`), with a hidden module
+/// of its own, `§import-N` (`imported`), a name no program writes
+/// (`TODO.md` §366).
 fn syntax_pending(rt: &mut Runtime, base: usize, name: &str, text: &str) -> Result<Value, String> {
-    let form = crate::sessions::syntax_form(&imported(rt, base, name, text));
-    let global = crate::sessions::syntax_global(&form).trim_start_matches("(define ").split(' ').next().unwrap_or("").to_string();
-    if let Err(refused) = step(rt, base, &Wrapped::of(String::new(), &form, "\n", &form, 0), TRY, &global, false)? {
+    let form = imported(rt, base, name, text);
+    if let Err(refused) = step(rt, base, &Wrapped::of(String::new(), &form, "\n", &form, 0), TRY, "", false)? {
         return Ok(refused);
     }
     let d = crate::sessions::pending(rt, base, generation(rt, base), name, "syntax", &form, None);
@@ -456,7 +472,7 @@ fn imported(rt: &Runtime, base: usize, m: &str, text: &str) -> String {
     let path = loads.iter().find(|e| self::text(rt, rt.heap.car(**e)) == m).map(|e| self::text(rt, rt.heap.cdr(*e)));
     match path {
         Some(p) if text.starts_with(&head) => {
-            let hidden = format!("%import-{}", crate::sessions::syntax_number());
+            let hidden = format!("§import-{}", crate::sessions::syntax_number());
             let p = p.replace('\\', "\\\\").replace('"', "\\\"");
             format!("(define {hidden} (load-module \"{p}\"))\n(import-with-syntax {hidden} {}", &text[head.len()..])
         }
@@ -479,7 +495,7 @@ fn check_define(rt: &mut Runtime, base: usize, code: Value, text: &str) -> Resul
         [d, n, t, init] if is(d, "define") && symbol(n) => (n, Some(t), init),
         _ => return Ok(fixpt_runtime::prim::stage_failed(rt, "malformed", usage, 0, len)),
     };
-    let write = |rt: &Runtime, v: Value| fixpt_runtime::print::write_value(&rt.heap, v);
+    let write = |rt: &Runtime, v: Value| fixpt_runtime::write_value_fx26(&rt.heap, v);
     let name = rt.heap.symbol_name(name);
     let shown = fixpt_read::escape_symbol(&name);
     let init_text = write(rt, init);
@@ -500,7 +516,7 @@ fn check_define(rt: &mut Runtime, base: usize, code: Value, text: &str) -> Resul
             Err(refused) => return Ok(refused),
         },
     };
-    let named = if rep.is_empty() { ty.as_str() } else { "%stage-type" };
+    let named = if rep.is_empty() { ty.as_str() } else { "§stage-type" };
     let e = crate::stage::EFFECT;
     let at = text.find(&init_text).map_or(0, |i| text[..i].chars().count());
     let bounded = Wrapped::of(format!("(the (subr {e} () {named})\n(lambda ()\n"), &init_text, "\n))\n", text, at);

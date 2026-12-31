@@ -79,7 +79,7 @@
                                 (string=? (head-name (nth items 2)) "modnames"))))))
              (shown-macro? (cdr ms))))))
 ;; The macros of `ms`, each a name and the name the expander has it by,
-;; `%syntax:key:name`, that a module a form opens gives (`TODO.md` §341, 5, C):
+;; `§syntax:key:name`, that a module a form opens gives (`TODO.md` §341, 5, C):
 ;; each file's defined by those names, none by its own, where not so defined
 ;; already (`Checker::file_macros_shaped`). Of `fs`, the files the driver read.
 ;; A file whose macros are refused gives none here: its load says why.
@@ -88,8 +88,8 @@
   (lambda (fail form ms fs)
     (if (null? ms)
         #u
-        (let* ((n (symbol->string (extract (car ms) 1))) (i (symbol->string (extract (car ms) 2)))
-               (key (substring i 8 (- (string-length i) (+ (string-length n) 1))))
+        (let* ((n (§symbol->string (extract (car ms) 1))) (i (§symbol->string (extract (car ms) 2)))
+               (key ((with (with (with files-module types-module) syntax-module) member-key) i n))
                (f (if (or (macro? (extract (car ms) 2))
                           (> (own-mark (extract (car ms) 2) (get marks)) 0))
                       nil
@@ -176,7 +176,7 @@
            (named (if (or (= (len items) 2) (= (len items) 3)) (import-named (nth items 1)) "")))
       (if (string=? named "")
           (begin (fail-at fail import-usage form) nil)
-          (let* ((lib (string->symbol named)) (root (module-root lib))
+          (let* ((lib (§string->symbol named)) (root (module-root lib))
                  (filter (if (= (len items) 3)
                              (the (listof filter acyclic) (list (name-filter fail (nth items 2))))
                              nil))
@@ -211,7 +211,7 @@
   (lambda (fail form lib f start fs)
     (let* ((k (string-search lib "::" start)) (end (if (< k 0) (string-length lib) k))
            (step (substring lib start end))
-           (load (step-load (string->symbol step) (raw-forms f) nil))
+           (load (step-load (§string->symbol step) (raw-forms f) nil))
            (g (if (null? load) nil (read-at (syn-start (car load)) fs))))
       (cond ((null? load) (begin (fail-at fail (no-step lib (extract f 4) step) form) nil))
             ((null? g) (begin (fail-at fail (string-append "cannot read `" step "`'s file") form)
@@ -247,7 +247,7 @@
 (define not-load (->* (symbol) string)
   (lambda (lib)
     (string-append "`import-with-syntax` takes a name defined as `(load-module \"path\")`, "
-                   "and `" (symbol->string lib) "` is not one")))
+                   "and `" (§symbol->string lib) "` is not one")))
 ;; An `import-with-syntax`, `form`, in a module file, of loads `ls`, the
 ;; file's so far (`file-loads`): its file's macros defined, each as the
 ;; file means it, and the rest the `include` of the hidden global every
@@ -259,7 +259,7 @@
            (named (if (or (= (len items) 2) (= (len items) 3)) (import-named (nth items 1)) "")))
       (cond
         ((string=? named "") (begin (fail-at fail import-usage form) nil))
-        ((not (symbol=? (module-root (string->symbol named)) (string->symbol named)))
+        ((not (symbol=? (module-root (§string->symbol named)) (§string->symbol named)))
          (begin (import-path-in-file fail form named ls fs ps hidden) nil))
         (else
           (let* ((filter (if (= (len items) 3)
@@ -280,7 +280,7 @@
                (begin (fail-at fail (instance-in-file (syn-symbol (nth items 1))) form) nil))
               ((null? f) (begin (fail-at fail (not-load (syn-symbol (nth items 1))) form) nil))
               (else
-               (include-of (mk-symbol (string-append "%shared:" (extract (car f) 7)) a b) filter
+               (include-of (mk-symbol (string-append "§shared:" (extract (car f) 7)) a b) filter
                            (given-names (file-macros-of fail form (car f) filter fs nil))
                            a b)))))))))
 ;; `import-in-file` of a path, `lib`, `env::m`, from a module parameter `env`:
@@ -292,7 +292,7 @@
            (filter (if (= (len items) 3)
                        (the (listof filter acyclic) (list (name-filter fail (nth items 2))))
                        nil))
-           (root (module-root (string->symbol lib)))
+           (root (module-root (§string->symbol lib)))
            (param (if (null? (load-of-file root ls)) (load-of-file root ps) nil))
            (f (if (or (null? param) (not hidden)) nil (read-at (syn-start (car param)) fs)))
            (g (if (null? f) nil (path-file fail form lib (car f) (+ (path-at lib) 2) fs))))
@@ -304,17 +304,17 @@
                       form))
             ((null? f) (fail-at fail (not-load root) form))
             ((null? g) #u)
-            (else (begin (file-macros-of fail form (car g) filter fs (list (string->symbol lib)))
+            (else (begin (file-macros-of fail form (car g) filter fs (list (§string->symbol lib)))
                          #u))))))
 (define path-not-param (->* (string symbol) string)
   (lambda (lib root)
     (string-append "`" lib "`: `import-with-syntax` of a path in a module file takes one from a "
-                   "module parameter, `(m (load-moduleof \"path\"))`, and `" (symbol->string root)
+                   "module parameter, `(m (load-moduleof \"path\"))`, and `" (§symbol->string root)
                    "` is not one")))
 ;; Why a module parameter's macros are imported in a `hide` alone.
 (define param-not-hidden (->* (symbol) string)
   (lambda (m)
-    (let ((s (symbol->string m)))
+    (let ((s (§symbol->string m)))
       (string-append "`" s "` is a module parameter of this file, which no importer of it "
                      "sees: import its macros in a `hide`, `(hide (import-with-syntax " s "))`"))))
 ;; A module file's module parameters given an instance of a file, `(m
@@ -342,7 +342,7 @@
       (if (and (not (null? l)) (not (null? (instance-path (car l))))) l nil))))
 (define instance-in-file (->* (symbol) string)
   (lambda (lib)
-    (string-append "`" (symbol->string lib) "` is an instance of a file with module parameters: "
+    (string-append "`" (§symbol->string lib) "` is an instance of a file with module parameters: "
                    "a module file cannot import its macros, not yet")))
 ;; A module file's `(define name (load-module "path"))`s so far, the last
 ;; first, each with its load, which the driver read it by where it starts.
@@ -421,13 +421,17 @@
                  (shown (names-shown (file-items forms) nil nil))
                  ;; An instance's macros by names of their own, and its uses'
                  ;; keys (`instance-prefix`), so that two instances' are apart.
-                 (ikey (if (null? inst) key (string-append key "@" (symbol->string (car inst)))))
+                 (ikey (if (null? inst)
+                           (key-part key)
+                           (string-append (key-part key) "@"
+                                          ((with (with files-module types-module) name-part)
+                                           (§symbol->string (car inst)) ":@"))))
                  (prefix (if (null? inst)
                              (file-prefix key #t)
                              (instance-prefix (file-prefix key #t) (car inst))))
                  (internal (internal-names ikey (macro-names ms)))
                  (shared (if (null? inst)
-                             (string->symbol (string-append "%shared:" key))
+                             (§string->symbol (string-append "§shared:" key))
                              (car inst)))
                  (frame (frame-of forms))
                  (scope (tuple shared (extract shown 1) (extract shown 2) internal
@@ -523,7 +527,7 @@
          (let* ((s (use-begin!))
                 (ns (begin (form-begin! x) (expand-top fail x) (made-syntax-taken!)))
                 (back (use-end! s))
-                (more (internal-names key ns)))
+                (more (internal-names (key-part key) ns)))
            (begin (by-internal-each ns more)
                   (tuple (append more internal) (onto-mades ns h made) ls))))
         (else st)))))
@@ -555,10 +559,14 @@
                   (else #u))
             (by-internal-each (cdr ns) internal))))))
 ;; Of a file's macros, `own`, those by the name the importer has them by.
+;; A file's key as its macros' internal names have it, barred if it has
+;; an `@`, which joins an instance's name to it (`TODO.md` §366).
+(define key-part (->* (string) string)
+  (lambda (key) ((with (with files-module types-module) name-part) key "@")))
 (define internal-name? (->* (symbol) bool)
   (lambda (n)
-    (let ((s (symbol->string n)))
-      (and (> (string-length s) 8) (string=? (substring s 0 8) "%syntax:")))))
+    (let ((s (§symbol->string n)))
+      (and (> (string-length s) 8) (string=? (substring s 0 8) "§syntax:")))))
 (define internal-macros (->* (macro-env) macro-env)
   (lambda (own)
     (cond ((null? own) nil)
@@ -578,7 +586,7 @@
         nil
         (let* ((n (extract (car made) 1))
                (twice (if (name-in? n seen)
-                          (fail-at fail (string-append "`" (symbol->string n) "` is a macro this "
+                          (fail-at fail (string-append "`" (§symbol->string n) "` is a macro this "
                                                        "file gives twice")
                                    first)
                           #u))
@@ -599,12 +607,12 @@
             (if (> k 0)
                 ;; A trailmark of the file's: bound as its macros are.
                 (if (or (macro? n) (> (own-mark n (get marks)) 0))
-                    (fail-at fail (string-append "`" (symbol->string n) "` is defined already: "
+                    (fail-at fail (string-append "`" (§symbol->string n) "` is defined already: "
                                                  "a file's trailmark may not be defined again")
                              first)
                     (set marks (cons (tuple n k) (get marks))))
                 (if (macro? n)
-                    (fail-at fail (string-append "`" (symbol->string n) "` is a macro defined "
+                    (fail-at fail (string-append "`" (§symbol->string n) "` is a macro defined "
                                                  "already: a file's may not be defined again")
                              first)
                     (set defined (cons (tuple n (car (macro-of n own))) (get defined)))))

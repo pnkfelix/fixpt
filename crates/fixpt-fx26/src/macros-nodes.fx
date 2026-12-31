@@ -16,7 +16,7 @@
         reserved-sym? literal-of literal-word-syn?
         sub? kind-of simple-kind? lambda-shaped? proper? kernel-sigs kernel-definitions
         syn-number? s-mark s-lambda s-defn scope-definitions scope-sigs
-        bind-rib bind-cage bind-direct bind-earlier
+        bind-rib bind-cage bind-direct
         ring-rib ring-at s-expr s-bvar s-id s-dvar s-kind
         s-data s-type s-label s-nil s-literal s-pair s-import s-export s-mu s-many s-union s-typed
         ring-shape s-rules s-leaf syn-leaf leaf-said peel-export bind=?
@@ -51,7 +51,7 @@
 
 ;; What becomes of one of a template's parts where it is transcribed
 ;; (`macros.rs`'s `Action`): a name made fresh, one for the binder at a
-;; path and each reference to it; a free name its alias, `%~K.N:n`, which
+;; path and each reference to it; a free name its alias, `§~K.N:n`, which
 ;; the resolution after expansion makes the name where the macro is defined
 ;; (`macros-shapes.fx`'s `aliases-resolved`); a file's macro's description read whole through
 ;; the file's module or the standard environment, by `select`, or an instance's, its
@@ -69,9 +69,9 @@
 (define-type actions (listof (tupleof addr action) acyclic))
 ;; Where a macro is defined, what its expansions' aliases are read in (`macros/hygiene.rs`'s
 ;; `DefEnv`), by its kind: the top level (0); a file as its importer has it (1), its hidden global
-;; `%shared:key` and the values its module shows (its other names the standard environment's); or a
+;; `§shared:key` and the values its module shows (its other names the standard environment's); or a
 ;; module file's items, as its own macros see them (2); or a file as an importer of an instance of
-;; it has it (3), the instance's name in place of `%shared:key`, which a binder at a use is kept
+;; it has it (3), the instance's name in place of `§shared:key`, which a binder at a use is kept
 ;; from capturing. Then each of the file's macros' names and the name the importer has it by; and
 ;; its frame (`TODO.md` §300), its name and the values it holds, which a name it does not show
 ;; reaches before the standard environment's (`'-` and none, if it has none); a `module`'s
@@ -101,8 +101,7 @@
 ;; The macros defined, each by the name it is used by, the last defined
 ;; first (`macros.fx`).
 (define defined (ref macro-env rs) (new nil))
-(define macro-of (->* (symbol macro-env) (listof macro acyclic))
-  (lambda (n env)
+(define macro-of (->* (symbol macro-env) (listof macro acyclic)) (lambda (n env)
     (cond ((null? env) nil)
           ((symbol=? n (extract (car env) 1)) (list (extract (car env) 2)))
           (else (macro-of n (cdr env))))))
@@ -115,8 +114,7 @@
 (define makes-top-defns? (->* (symbol) bool) (lambda (n) (or (= (makes n) 1) (= (makes n) 3))))
 ;; Whether `n` is a macro that makes a description.
 (define makes-desc? (->* (symbol) bool) (lambda (n) (= (makes n) 2)))
-(define makes (->* (symbol) int)
-  (lambda (n)
+(define makes (->* (symbol) int) (lambda (n)
     (let ((m (macro-of n (get defined)))) (if (null? m) -1 (extract (car m) 4)))))
 
 ;; What a file's macros are defined in (`macros.rs`'s `FileScope`): the
@@ -132,14 +130,12 @@
 (define-type strings (listof string acyclic))
 (define sorted-strings (->* (strings strings) strings)
   (lambda (xs out) (if (null? xs) out (sorted-strings (cdr xs) (inserted (car xs) out)))))
-(define inserted (->* (string strings) strings)
-  (lambda (x ys)
+(define inserted (->* (string strings) strings) (lambda (x ys)
     (cond ((null? ys) (list x))
           ((string<? x (car ys)) (cons x ys))
           ((string=? x (car ys)) ys)
           (else (cons (car ys) (inserted x (cdr ys)))))))
-(define joined (->* (strings) string)
-  (lambda (ss)
+(define joined (->* (strings) string) (lambda (ss)
     (if (null? (cdr ss)) (car ss) (string-append (car ss) ", " (joined (cdr ss))))))
 
 ;;; ------------------------------------------------------------ matching
@@ -167,9 +163,9 @@
     (let* ((u (unfold t)) (ms (tagcase u (s-union (ms) ms) (else y (the stys nil))))
            (on (and (get earlier-on) (not (null? (get earlier-pats))) (not (null? ms))))
            (left (if on (uncovered ms (node-path at)) ms)))
-      (if (or (not on) (null? left) (not (some-covered? ms (node-path at))))
-          (name-fit-of u)
-          (list (narrowed at left root))))))
+      (cond ((get pvar-library) nil)
+            ((or (not on) (null? left) (not (some-covered? ms (node-path at)))) (name-fit-of u))
+            (else (list (narrowed at left root)))))))
 (define narrowed (->* (int stys int) sty)
   (lambda (at left root)
     (let ((b (tagcase (car left)
@@ -244,6 +240,9 @@
 (define earlier-on (ref bool rs) (new #f))
 (define earlier-saved (->* () earlier-state)
   (lambda () (tuple (get earlier-sig) (get earlier-pats))))
+;; Whether the pattern aligned is a library constructor's (`Macros::library`): a part where a name
+;; or a list may be either, its variable narrowed to neither.
+(define pvar-library (ref bool rs) (new #f))
 (define earlier-begin! (->* (sty) unit)
   (lambda (sig) (begin (set earlier-sig (list sig)) (set earlier-pats nil))))
 (define earlier-restore! (->* (earlier-state) unit)
@@ -261,10 +260,9 @@
   (lambda (b)
     (tagcase b
       (bind-rib (es) (null? es)) (bind-cage (rs) (null? rs)) (bind-direct (as) (null? as))
-      (bind-earlier (as) (null? as)) (else y #f))))
+      (else y #f))))
 ;; Whether kind `k` is a name's: `bvar`, `dvar`, `id`, `label`.
-(define name-kind? (->* (int) bool)
-  (lambda (k) (or (= k 1) (= k 12) (= k 2) (= k 5))))
+(define name-kind? (->* (int) bool) (lambda (k) (or (= k 1) (= k 12) (= k 2) (= k 5))))
 
 ;;; ------------------------------------------------------------ nodes
 
@@ -375,6 +373,9 @@
 ;; walk cannot place, written where an address reaches no part (inside a
 ;; quasiquoted vector, a `load-moduleof`'s arguments).
 (define program-walk (ref bool rs) (new #f))
+;; Where a form of descriptions is aligned (`macros-align.fx`'s `desc-form`): how a value's name in
+;; it is written, the top level's in the description namespace's way (1) or as it is (2); else 0.
+(define desc-free (ref int rs) (new 0))
 (define unplaced (ref names rs) (new nil))
 ;; A program's form read by its scopes (`macros-scopes.fx`'s
 ;; `program-scoped`; `macros.rs`'s `Aligner::program`, `TODO.md` §295):
@@ -415,7 +416,7 @@
           s
           (begin
             (if (get scoped-on) (set scoped-kernel (cons (node-path at) (get scoped-kernel))) #u)
-            (headed-by s (atom (string->symbol w) (syn-start hd) (syn-end hd)
+            (headed-by s (atom (§string->symbol w) (syn-start hd) (syn-end hd)
                                (syn-expansion hd))))))))
 (define headed-by (->* (syn syn) syn)
   (lambda (s h)
@@ -439,7 +440,7 @@
 (define literal-at! (->* (int syn symbol) bool)
   (lambda (at s n)
     (and (syn-symbol? s)
-         (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (symbol->string n)))
+         (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (§symbol->string n)))
              (lit-named? (syn-symbol s) (mark-now (syn-symbol s)) n))
          (begin (if (and (get scoped-on) (not (symbol=? (syn-symbol s) n)))
                     (set scoped-words-at (cons (tuple (node-path at) n) (get scoped-words-at)))
@@ -505,10 +506,10 @@
 (define whole-use? (->* (syn) bool)
   (lambda (s) (and (get scoped-whole) (macro? (syn-symbol (car (split s)))))))
 ;; Whether a program's walk aligns the list `n` heads by the kernel's
-;; signature `k` has of it: not one the expander writes, but `%app`, written
+;; signature `k` has of it: not one the expander writes, but `§app`, written
 ;; where a kernel's word heads a list bound there (`kernel-heads-written`).
 (define program-sig? (->* (symbol named) bool)
-  (lambda (n k) (or (symbol=? n '%app) (not (name-in? n (percent-named k))))))
+  (lambda (n k) (or (symbol=? n '§app) (not (name-in? n (percent-named k))))))
 ;; Whether list `s`, a kernel's word's or a macro's use where an expression
 ;; is, fits not the signature a program's walk aligns it with, as far as
 ;; `fits?` looks: an application till its scope says (`Aligner::misfits`).
@@ -529,7 +530,7 @@
     (begin (set nnodes 0) (set desc-roots nil) (set repeated nil) (set seq-depths nil)
            (set cage-seqs nil) (set pending nil) (set scoped-on #f) (set earlier-on #f)
            (set scoped-kernel nil) (set scoped-words-at nil) (set scoped-clauses nil)
-           (set scoped-refused nil))))
+           (set scoped-refused nil) (set program-walk #f) (set desc-free 0))))
 ;; The nodes an ellipsis follows, so that each is repeated; and, as a walk
 ;; finds them, each with how many ellipses it is under, itself counted, the
 ;; last found first (`macros.rs`'s `Node::repeated`, `walk`'s `seqs`).
@@ -675,7 +676,7 @@
 ;; definition's, a macro's or a trailmark's name (`Aligner::rules`).
 (define rules-word? (->* (fails symbol) bool)
   (lambda (fail n)
-    (let ((name (symbol->string n)))
+    (let ((name (§symbol->string n)))
       (or (string=? name "_") (reserved? name)
           (not (null? (sig-of-name n (kernel-sigs fail))))
           (not (null? (sig-of-name n (kernel-definitions fail))))
@@ -769,7 +770,7 @@
             ;; `#%fx::else` the kernel's `else` (`fx-word`).
             (s-literal (n)
               (and (syn-symbol? s)
-                   (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (symbol->string n)))
+                   (or (and (fx-path? s) (string=? (fx-word (syn-name s)) (§symbol->string n)))
                        (lit-named? (syn-symbol s) (- 0 (pvar? (use-named s))) n))))
             (s-mark (n i) (and (syn-symbol? s) (= i (- 0 (pvar? (use-named s))))))
             ;; A program's binder: any name the checkers let it bind.
@@ -828,7 +829,7 @@
     (cond ((null? named) nil)
           ((symbol=? n (extract (car named) 1)) (list (extract (car named) 2)))
           (else (sig-of n (cdr named))))))
-;; The names of `kernel`'s forms that start with `%`, found once.
+;; The names of `kernel`'s forms that are the front end's own (`§…`), found once.
 (define percent-named (->* (named) names)
   (lambda (kernel)
     (begin
@@ -840,8 +841,8 @@
 (define percent-of (->* (named) names)
   (lambda (ns)
     (cond ((null? ns) nil)
-          ((let ((h (symbol->string (extract (car ns) 1))))
-             (and (> (string-length h) 0) (string=? (substring h 0 1) "%")))
+          ((let ((h (§symbol->string (extract (car ns) 1))))
+             (and (> (string-length h) 0) (>= (string-search "§" (substring h 0 1) 0) 0)))
            (cons (extract (car ns) 1) (percent-of (cdr ns))))
           (else (percent-of (cdr ns))))))
 ;; Whether one of `xs` has an `unquote` or `unquote-splicing` in it.
@@ -872,7 +873,7 @@
                      "")))
       (cond ((string=? head "") #f)
             ((string=? head "begin") (and (not (null? (cdr items))) (all-define? fail (cdr items))))
-            (else (let ((n (string->symbol head)))
+            (else (let ((n (§string->symbol head)))
                     (or (not (null? (sig-of n (kernel-definitions fail))))
                         (not (null? (sig-of n (scope-definitions fail)))))))))))
 (define all-define? (->* (fails syns-a) bool)
@@ -884,7 +885,7 @@
 ;; (`Aligner::heads`); how each list read so far as a use of one is, by its
 ;; place, with that `(macro σ made)` entry's δ; and the lists found pending,
 ;; each with whether a definition is there, the first found last
-;; (`Aligner::pending`). `macros-scopes.fx`'s `aligned-heads` reads them.
+;; (`Aligner::pending`). `macros-groups.fx`'s `aligned-heads` reads them.
 (define heads-on (ref bool rs) (new #f))
 (define heads (ref (listof (tupleof int int int) acyclic) rs) (new nil))
 (define pending (ref (listof (tupleof int bool) acyclic) rs) (new nil))
@@ -922,7 +923,7 @@
   (lambda (fail h ps)
     (if (pvar? h ps)
         (= (kind-of (extract (car (pvar-of h ps)) 1)) 1)
-        (not (or (reserved? (symbol->string h)) (macro? h) (> (mark-now h) 0)
+        (not (or (reserved? (§symbol->string h)) (macro? h) (> (mark-now h) 0)
                  (not (null? (sig-of h (kernel-sigs fail))))
                  (not (null? (sig-of h (kernel-definitions fail))))
                  (not (null? (sig-of h (scope-sigs fail))))
@@ -976,7 +977,7 @@
                 ((and (> (extract (car fs) 4) 0) (not (null? (node-hole at))))
                  (begin (fail-at fail "a typed part under an ellipsis: not yet" (node-syn at)) ps))
                 ((pvar? n ps)
-                  (begin (fail-at fail (string-append "`" (symbol->string n) "` is a pattern "
+                  (begin (fail-at fail (string-append "`" (§symbol->string n) "` is a pattern "
                                                       "variable twice")
                                   (node-syn at))
                          ps))

@@ -10,8 +10,8 @@
 ;;; with an `fx:` prefix, so the two can never meet.
 
 ;;; ---- unit ----
-;;; Written `#u`, as FX-87 writes it; the symbol `|#u|` prints that way.
-(define %fx26-unit (string->symbol "#u"))
+;;; Written `#u`: the heap's own value, no symbol's (`TODO.md` §371).
+(define %fx26-unit (%fx26-unit-cell))
 
 ;;; ---- references ----
 (define (%fx26-new v) (%make-box v))
@@ -23,7 +23,8 @@
 ;;; FX-26 result differs from Scheme's.
 (define (%fx26-bloblet-set! b k v) (%bloblet-set! b k v) %fx26-unit)
 (define (%fx26-bloblet-set-byte! b i n) (%bloblet-set-byte! b i n) %fx26-unit)
-(define (%fx26-bloblet-freeze b) (%bloblet-freeze! b #t #f) b)
+;;; Freezing a bloblet freezes it whole, its fields and its bytes.
+(define (%fx26-bloblet-freeze b) (%bloblet-freeze! b #t #t) b)
 
 
 ;;; ---- products and sums ----

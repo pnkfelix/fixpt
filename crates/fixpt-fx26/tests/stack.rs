@@ -21,7 +21,7 @@ fn the_front_end_checks_in_three_mib() {
     // The measure (2026-11-09): a debug build needs some 2.2 MiB, a release
     // build much less.
     let budget = if cfg!(debug_assertions) { 3 * MIB } else { MIB };
-    let r = in_stack(budget, || compile_program_as(&fixpt_fx26::front_end(), "fx:").map(|_| ()).map_err(|e| String::from(e.message)));
+    let r = in_stack(budget, || fixpt_fx26::heap_syn::own_texts(|| compile_program_as(&fixpt_fx26::front_end(), "fx:")).map(|_| ()).map_err(|e| String::from(e.message)));
     assert_eq!(r, Ok(()));
 }
 

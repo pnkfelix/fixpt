@@ -139,7 +139,7 @@
   ;; The place a region is allocated in, as a value: what `letrena` and
   ;; `letreap` bind.
   (ty-place k-region)
-  (ty-bloblet k-ids bool k-region)
+  (ty-bloblet k-ids k-region)
   ;; A forwarding slot: none or one.
   (ty-link k-ids)
   ;; A generative type applied to its descriptions: the `n`th
@@ -363,6 +363,7 @@
    (val k-now-back (subr kstate ((productof (1 int) (2 int)) k-result) k-result))
    (val k-cat4 (subr (maxeff (read @globals) spin) (string string string string) string))
    (val k-quote (subr (maxeff (read @globals) spin) (string) string))
+   (val k-path-joined (subr (maxeff (read @globals) spin) (string symbol) string))
    (val k-join
         (subr (maxeff (read @globals) spin (read @t)) ((listof string acyclic) string) string))
    (val k-has-name? (subr (maxeff (read @globals) spin (read @t)) (k-names symbol) bool))

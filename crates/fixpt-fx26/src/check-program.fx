@@ -147,7 +147,7 @@
            (m (k-first-read reads ns))
            (a (k-top-start form))
            (b (k-top-end form)))
-      (cond ((not (null? m)) (k-fail (k-reads-itself name (symbol->string (car m))) a b))
+      (cond ((not (null? m)) (k-fail (k-reads-itself name (§symbol->string (car m))) a b))
             ((k-has-region-in? reads (r-globals)) (k-fail (k-reads-any name) a b))
             (else #u)))))
 ;; Defining a global writes it: a procedure stored in global `f` whose calls
@@ -166,7 +166,7 @@
                      (let* ((n (car ms)) (t (k-lookup-raw n)))
                        (if (k-type-spins? t)
                            (each (cdr ms))
-                           (begin (k-not-reaching form (symbol->string n) t ns)
+                           (begin (k-not-reaching form (§symbol->string n) t ns)
                                   (each (cdr ms))))))))
              ;; What a global that is no procedure holds (`no_reaching_itself`).
              (kept (subr (maxeff checks spin) (k-names) unit)
@@ -177,7 +177,7 @@
                             (found (if (k-procedure? t) nil (extract (k-kept-reading t ns nil) 1))))
                        (if (null? found)
                            (kept (cdr ms))
-                           (k-fail (k-kept-message (symbol->string n) (extract (car found) 2)
+                           (k-fail (k-kept-message (§symbol->string n) (extract (car found) 2)
                                                    (k-show-ty (extract (car found) 1)))
                                    (k-top-start form) (k-top-end form))))))))
       (begin (each ns) (kept ns)))))
@@ -201,7 +201,7 @@
                         "")))
           (if (string=? why "")
               (k-relied-defined form (cdr ns))
-              (k-fail (k-cat5 (k-quote (symbol->string n)) k-relied-message
+              (k-fail (k-cat5 (k-quote (§symbol->string n)) k-relied-message
                               (k-show-ty t) " is not: " why)
                       (k-top-start form) (k-top-end form)))))))
 ;; Whether `t` is a procedure, under any `poly`.
@@ -247,7 +247,7 @@
                 (ty-markkey (a r) (k-kept-reading a ns seen))
                 (ty-nlist (a z r) (k-kept-reading a ns seen))
                 (ty-pair (a b r nl) (k-kept-in (the k-ids (cons a (one b))) ns seen))
-                (ty-bloblet (fs z r) (k-kept-in fs ns seen))
+                (ty-bloblet (fs r) (k-kept-in fs ns seen))
                 (ty-product (ps prg) (k-kept-in (k-parts-types ps) ns seen))
                 (ty-sum (ps prg) (k-kept-in (k-parts-types ps) ns seen))
                 (ty-union (ms) (k-kept-in ms ns seen))
@@ -271,7 +271,7 @@
     (if (k-has-spin? e)
         (the k-kept-found nil)
         (let* ((reads (k-atoms-globals e)) (m (k-first-read reads ns)))
-          (cond ((not (null? m)) (list (product (1 t) (2 (symbol->string (car m))))))
+          (cond ((not (null? m)) (list (product (1 t) (2 (§symbol->string (car m))))))
                 ((k-has-region-in? reads (r-globals))
                  (list (product (1 t) (2 "@globals"))))
                 (else (the k-kept-found nil)))))))
@@ -317,7 +317,7 @@
                      (recorded (k-record form (extract u 1)))
                      (ran (k-note-run form assigns)))
                 (k-rerun (cdr users) ns (k-lines-append lines ls))))
-            (k-err (msg a b ok or)
+            (k-err (msg a b ok rd)
               (begin (k-unbind-to m)
                      (let ((why (k-cat5 "since " (k-shown ns) " was redefined (" msg ")")))
                        (k-break-all (extract u 1) why))
@@ -409,10 +409,10 @@
       (if (or (null? olds) assigns defer) lines (k-rerun users ns lines)))))
 
 ;;; Syscalls (`docs/research/syscalls.md`; `syscall.rs`, word for word): a
-;;; declaration checked alone, then expanded into two definitions, each
-;;; checked as any is: `%syscall-available:NAME`, whether the runtime has
-;;; it, its line not shown, and `NAME`, which may name what a module file
-;;; built in may.
+;;; declaration checked alone, then expanded into two forms, each checked
+;;; as any is: its run, which notes `NAME` in the runtime's own table, its
+;;; line not shown, and `NAME`'s definition; each may name what a module
+;;; file built in may.
 (define k-sys-host-msg string "a syscall's host name is a string, `namespace:name/version`")
 (define k-sys-part-char? (->* (char) bool)
   (lambda (c)
@@ -446,28 +446,28 @@
     (if (= i 0)
         acc
         (k-sys-xs (- i 1) a b k r
-                  (cons (e-var (string->symbol (string-append "x" (int->string i))) a b (+ k i) r)
+                  (cons (e-var (§string->symbol (string-append "x" (int->string i))) a b (+ k i) r)
                         acc)))))
 (define k-sys-params (->* (int (listof syn acyclic)) param-list)
   (lambda (i ps)
     (if (null? ps)
         nil
-        (cons (product (1 (string->symbol (string-append "x" (int->string i))))
+        (cons (product (1 (§string->symbol (string-append "x" (int->string i))))
                        (2 (the syns-a (list (car ps)))))
               (k-sys-params (+ i 1) (cdr ps))))))
 (define k-sys-items (->* (syn) (listof syn acyclic))
   (lambda (s) (tagcase s (lst (items d a b xpn) items) (else x nil))))
 ;; A reading's digest (`readings.fx`).
 (define readings ((proj (load-module "fx26:readings.fx") @s @e @m @c)))
-;; The two definitions declaration `name` at `a`..`b` is, its type
-;; `canonical`, `text` printed: whether the runtime has it, for a required
-;; one checked as it is made; and itself, each of its expressions an
-;; identity of its own. A `poly`'s binders are in scope in its definition,
+;; The two forms declaration `name` at `a`..`b` is, its type `canonical`,
+;; `text` printed: its run, `name` noted in the runtime's table, for a
+;; required one after its check; and its definition, each of its
+;; expressions an identity of its own. A `poly`'s binders are in scope in its definition,
 ;; which is checked against its body.
 (define k-sys-defs (->* (symbol string syn string bool int int) (productof (1 top) (2 top)))
   (lambda (name host canonical text required a b)
     (let*
-     ((label (string-append "syscall " (symbol->string name) " (\"" host "\")"))
+     ((label (string-append "syscall " (§symbol->string name) " (\"" host "\")"))
            ;; A reading of their own, what they are made of, in no session's
            ;; state (-1: apart from every text read).
            (r ((with readings text-reading-of) -1
@@ -489,21 +489,22 @@
                           (lst (cons str (cons str (cons str ps))) nil a b 0)
                           (car (cdr (cdr (cdr ss)))))
                     nil a b 0))
-           (call (tagcase (asks (string->symbol (string-append "%syscall" (int->string n))) 1010)
+           (call (tagcase (asks (§string->symbol (string-append "%syscall" (int->string n))) 1010)
                    (e-app (f xs a2 b2 k2 k2r)
                      (e-app (e-the at f a b 1016 r) (append xs (k-sys-xs n a b 1020 r nil)) a b k2
                             k2r))
                    (else x x)))
            (body (e-lambda (k-sys-params 1 ps) (e-the (car (cdr (cdr (cdr ss)))) call a b 1030 r)
                            a b 1031 r))
-           (available
-            (if required
-                (e-begin (list (asks '%syscall-require 1040) (e-bool #t a b 1045 r)) a b 1046 r)
-                (e-app (e-var '%syscall-available? a b 1050 r)
-                       (list (k-sys-str host a b 1051 r) (k-sys-str text a b 1052 r)) a b 1053 r)))
-           (companion (string->symbol (string-append "%syscall-available:" (symbol->string name)))))
-      (product (1 (t-define companion (the syns-a (list (atom 'bool a b 0))) available a b))
-               (2 (t-define name (the syns-a (list canonical)) body a b))))))
+           (declare (e-app (e-var '%syscall-declare a b 1050 r)
+                           (list (k-sys-str label a b 1051 r)
+                                 (k-sys-str (§symbol->string name) a b 1052 r)
+                                 (k-sys-str host a b 1053 r) (k-sys-str text a b 1054 r))
+                           a b 1055 r))
+           (run (if required
+                    (e-begin (list (asks '%syscall-require 1040) declare) a b 1046 r)
+                    declare)))
+      (product (1 (t-exp run)) (2 (t-define name (the syns-a (list canonical)) body a b))))))
 ;; `(define-syscall name "host" type)` (`required`), or
 ;; `(define-optional-syscall …)`, at `a`..`b`: its line, its definition's.
 (define k-define-syscall (->* (bool syn int int) k-out)
@@ -558,11 +559,22 @@
 ;; `Global`): the shapes of the top level's names that `forms` name, values'
 ;; and descriptions', as this checker has their types, a step's named too
 ;; (`set-step-named!`): what no form the expander reads defines (a
-;; definition read from a `.fasl`, a stage's module).
+;; definition read from a `.fasl`, a stage's module). And of each global of the front end's
+;; own (`§…`), which no form's text names but an expansion may: a file's hidden global,
+;; `§shared:key`, which its macros open (`TODO.md` §370).
 (define k-global-shapes (->* (syns-a) (productof (1 members) (2 members)))
   (lambda (forms)
-    (let ((ns (k-syn-names-in forms nil)))
+    (let ((ns (k-syn-names-in forms (k-own-bound (get k-trail) nil))))
       (product (1 (k-shapes-of ns #f)) (2 (k-shapes-of ns #t))))))
+;; Of names `ns`, the front end's own (`§…`), each once, onto `out`.
+(define k-own-bound (->* (k-names k-names) k-names)
+  (lambda (ns out)
+    (cond ((null? ns) out)
+          ((and (let ((s (§symbol->string (car ns))))
+                  (and (> (string-length s) 0) (char=? (string-ref s 0) #\§)))
+                (not (k-has-name? out (car ns))))
+           (k-own-bound (cdr ns) (cons (car ns) out)))
+          (else (k-own-bound (cdr ns) out)))))
 (define k-shapes-of (->* (k-names bool) members)
   (lambda (ns d)
     (if (null? ns)
@@ -632,7 +644,7 @@
 (define k-kinded (->* (k-parts bool) members)
   (lambda (ps abs)
     (cond ((null? ps) nil)
-          ((k-own-name? (extract (car ps) 1))
+          ((k-programs-name? (extract (car ps) 1))
            (let ((n (extract (car ps) 1)) (x (extract (car ps) 2)))
              (cons (tuple n (the shapes nil)
                           (if abs (k-abs-kind n (k-dvar-kind x)) (k-desc-kind n x)))
@@ -662,7 +674,7 @@
     (if (null? bs)
         (reverse out)
         (let ((b (car bs)))
-          (k-binder-params (cdr bs) (cons (k-param-syn (symbol->string (k-dvar-name (extract b 1)))
+          (k-binder-params (cdr bs) (cons (k-param-syn (§symbol->string (k-dvar-name (extract b 1)))
                                                        (extract b 2))
                                           out))))))
 (define k-param-syn (->* (string int) syn)
@@ -671,7 +683,7 @@
 (define k-kind-def (->* (bool symbol syns-a) syns-a)
   (lambda (effect n ps)
     (let ((w (k-syn-word (if effect "define-effect" "define-type")))
-          (x (k-syn-word (symbol->string n))))
+          (x (k-syn-word (§symbol->string n))))
       (list (k-syn-list (list w (if (null? ps) x (k-syn-list (cons x ps)))))))))
 (define-rec
   ;; Kind `k` as written, `type` or `(=> (type) type)`, at no place.
@@ -684,7 +696,7 @@
                               (k-kind-syn (cdr (car a)))))))))
   (k-kinds-syn (->* (k-ids) syns-a)
     (lambda (ks) (if (null? ks) nil (cons (k-kind-syn (car ks)) (k-kinds-syn (cdr ks)))))))
-(define k-syn-word (->* (string) syn) (lambda (w) (atom (string->symbol w) 0 0 0)))
+(define k-syn-word (->* (string) syn) (lambda (w) (atom (§string->symbol w) 0 0 0)))
 (define k-syn-list (->* (syns-a) syn) (lambda (xs) (lst xs (k-syn-datums xs) 0 0 0)))
 (define k-syn-datums (->* (syns-a) (listof datum acyclic))
   (lambda (xs)
@@ -699,12 +711,12 @@
         (let ((s (k-type-shape (extract (car ps) 2) depth))
               (rest (k-fields-shapes (cdr ps) depth)))
           (if (null? s) rest (cons (tuple (extract (car ps) 1) s (the syns-a nil)) rest))))))
-(define k-own-name? (->* (symbol) bool)
-  (lambda (n) (not (string=? (substring (symbol->string n) 0 1) "%"))))
+(define k-programs-name? (->* (symbol) bool)
+  (lambda (n) (not (>= (string-search "§" (substring (§symbol->string n) 0 1) 0) 0))))
 (define k-parts-shapes (->* (k-parts int) members)
   (lambda (ps depth)
     (cond ((null? ps) nil)
-          ((k-own-name? (extract (car ps) 1))
+          ((k-programs-name? (extract (car ps) 1))
            (cons (tuple (extract (car ps) 1) (k-type-shape (extract (car ps) 2) depth)
                         (the syns-a nil))
                  (k-parts-shapes (cdr ps) depth)))
@@ -738,7 +750,7 @@
                            (else (cons (car ds) (drop (cdr ds))))))))
       (if (null? ns) #u (set k-dscope (drop (get k-dscope)))))))
 ;; For `stage` (`stage.rs`, `docs/research/heap-types.md`, step 3): `forms`
-;; checked as `check-program` checks them, the name `%stage-type` the type of
+;; checked as `check-program` checks them, the name `§stage-type` the type of
 ;; `rep` imported (`k-rep-ty`), what the code is checked as, which the text
 ;; then names, not spells out; nothing bound if `rep` is empty.
 (define check-staged-program (->* (syns-a k-tops (bytevectorof @t)) k-result)
@@ -763,7 +775,7 @@
 ;; forms', whose positions are in their own text.
 (define check-more (->* (k-tops) k-result)
   (lambda (forms) (check-more-with forms (the (bytevectorof @t) (make-bytevector 0 0)))))
-;; The same, the name `%stage-type` first the type of rep `rep` imported
+;; The same, the name `§stage-type` first the type of rep `rep` imported
 ;; (`k-rep-ty`), if not empty: as `check-staged-program` binds it.
 (define check-more-with (->* (k-tops (bytevectorof @t)) k-result)
   (lambda (forms rep)
@@ -826,13 +838,13 @@
                            (else (cons (car ds) (gone (cdr ds))))))))
       (let ((r (begin (bind named) (check-more forms))))
         (begin (set k-dscope (gone (get k-dscope))) r)))))
-;; `%stage-type` bound to rep `rep` imported, if it is not empty.
+;; `§stage-type` bound to rep `rep` imported, if it is not empty.
 (define k-stage-type! (->* ((bytevectorof @t)) unit)
   (lambda (rep)
     (begin
       (if (= (bytevector-length rep) 0)
           #u
-          (k-push-desc '%stage-type (ds-rec ((with check-reps k-rep-ty) rep nil))))
+          (k-push-desc '§stage-type (ds-rec ((with check-reps k-rep-ty) rep nil))))
       (k-bind-step-named! (get k-step-named)))))
 ;; And unbound again, its innermost binding taken out of the description
 ;; scope (what a session's definition bound after it stays); and the
@@ -842,7 +854,7 @@
     (letrec ((drop (->* (k-scope) k-scope)
                    (lambda (ds)
                      (cond ((null? ds) nil)
-                           ((symbol=? (car (car ds)) '%stage-type) (cdr ds))
+                           ((symbol=? (car (car ds)) '§stage-type) (cdr ds))
                            (else (cons (car ds) (drop (cdr ds))))))))
       (begin (if (= (bytevector-length rep) 0) #u (set k-dscope (drop (get k-dscope))))
              (k-unbind-step-named! (get k-step-named))))))
@@ -985,4 +997,4 @@
   (lambda (n ns) (and (not (null? ns)) (or (symbol=? (car ns) n) (k-name-in? n (cdr ns))))))
 (define k-names-strings (->* (k-names (listof string acyclic)) (listof string acyclic))
   (lambda (ns rest)
-    (if (null? ns) rest (cons (symbol->string (car ns)) (k-names-strings (cdr ns) rest)))))))))
+    (if (null? ns) rest (cons (§symbol->string (car ns)) (k-names-strings (cdr ns) rest)))))))))

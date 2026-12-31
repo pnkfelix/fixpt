@@ -124,15 +124,15 @@ impl Checker {
         let params = Syn::lst(span, vec![Syn::lst(span, vec![b.clone(), inbox_t]), Syn::lst(span, vec![r.clone(), place_t])]);
         let mut lam = vec![lambda, params];
         lam.extend(body.iter().cloned());
-        lam.push(sym(self, "#u"));
+        lam.push(Syn::unit(span, &self.interner));
         let binder = Syn::lst(span, vec![Syn::lst(span, vec![r.clone(), place])]);
         let lam = Syn::lst(span, lam);
         Ok(Syn::lst(span, vec![plambda, binder, lam]))
     }
 
-    /// `(par ((x1 e1) … (xn en)) body …)`: `(let ((%par tree)) (let ((x1
-    /// (extract %par 1)) (%par (extract %par 2))) … (let ((xn-1 (extract
-    /// %par 1)) (xn (extract %par 2))) body …)))`, `tree` the branches as
+    /// `(par ((x1 e1) … (xn en)) body …)`: `(let ((§par tree)) (let ((x1
+    /// (extract §par 1)) (§par (extract §par 2))) … (let ((xn-1 (extract
+    /// §par 1)) (xn (extract §par 2))) body …)))`, `tree` the branches as
     /// nested `par2`s, `(par2 (lambda () e1) (lambda () rest))`, so that
     /// each branch is checked against all the others. What is made for a
     /// binding (its thunk, its `extract`s) is at the binding; the rest at
@@ -156,7 +156,7 @@ impl Checker {
                 tree = thunk(self, span, tree);
             }
         }
-        let p = Syn::named(span, "%par", &mut self.interner);
+        let p = Syn::named(span, "§par", &mut self.interner);
         let extract = |c: &mut Self, sp: fixpt_read::Span, k: i64| {
             let e = sym(c, sp, "extract");
             Syn::lst(sp, vec![e, p.clone(), Syn::datum(sp, V::Number(fixpt_read::Num::Int(k)))])
@@ -204,8 +204,8 @@ impl Checker {
     /// `(pselect (W0 x0 body0 …) … (Wn xn bodyn …))`, each `W` `(icell-get
     /// c)`, `(receive box)`, `(sleep-until t)` or `(read-byte)` (whose `c`
     /// is `#u`, at `W`, and which is called with none): `(let ((%sel-0 c0) …
-    /// (%sel-n cn)) (let ((%sel (sync (or-event E0 (or-event E1 … En)))))
-    /// (if (= %sel 0) (let ((x0 (icell-get %sel-0))) body0 …) … (let ((xn
+    /// (%sel-n cn)) (let ((§sel (sync (or-event E0 (or-event E1 … En)))))
+    /// (if (= §sel 0) (let ((x0 (icell-get %sel-0))) body0 …) … (let ((xn
     /// …)) bodyn …))))`, each `E` `(cell-event %sel-i)`, `(mailbox-event
     /// %sel-i)`, `(clock-event %sel-i)` or `(stdin-event %sel-i)`, through
     /// `lib`. An arm's event, test and `let` at the arm, its `W` at the
@@ -239,7 +239,7 @@ impl Checker {
             };
             let operand = match ws.get(1) {
                 Some(c) => c.clone(),
-                None => sym(self, w.span(), "#u"),
+                None => Syn::unit(w.span(), &self.interner),
             };
             parts.push((arm.span(), w.clone(), x.clone(), body.to_vec(), event, operand));
         }
@@ -249,7 +249,7 @@ impl Checker {
             Syn::lst(sp, vec![with, Syn::symbol(sp, lib, &c.interner), name])
         };
         let n = parts.len();
-        let names: Vec<Syn> = (0..n).map(|i| sym(self, span, &format!("%sel-{i}"))).collect();
+        let names: Vec<Syn> = (0..n).map(|i| sym(self, span, &format!("§sel-{i}"))).collect();
         // The events, joined from the last.
         let mut events = None;
         for (i, (arm, ..)) in parts.iter().enumerate().rev() {
@@ -260,7 +260,7 @@ impl Checker {
             });
         }
         let sync = Syn::lst(span, vec![lib_op(self, span, "sync"), events.expect("an arm")]);
-        let sel = sym(self, span, "%sel");
+        let sel = sym(self, span, "§sel");
         // The arms, the last first.
         let mut out = None;
         for (i, (arm, w, x, body, ..)) in parts.iter().enumerate().rev() {
@@ -296,7 +296,7 @@ impl Checker {
     }
 
     /// The procedure of the scheduler's that `fun` names, if it names one:
-    /// `(with %shared:fx26:processes.fx name)`.
+    /// `(with §shared:fx26:processes.fx name)`.
     pub(crate) fn library_op(&self, fun: ExpId) -> Option<&str> {
         let Exp::With { module, body } = *self.arena.exp_at(fun) else { return None };
         self.library_type(module, body)?;
@@ -351,8 +351,8 @@ impl Checker {
             Ty::NList { elem, region, .. } => data_at(self, region, bound, "list").or_else(|| self.untransmissible_in(elem, seen, bound)),
             Ty::Array(a, _, r) => data_at(self, r, bound, "array").or_else(|| self.untransmissible_in(a, seen, bound)),
             Ty::Ref(a, r) => data_at(self, r, bound, "reference").or_else(|| self.untransmissible_in(a, seen, bound)),
-            Ty::Bloblet { fields, frozen, region } => {
-                let r = if frozen { None } else { data_at(self, region, bound, "bloblet") };
+            Ty::Bloblet { fields, region } => {
+                let r = if region.is_frozen() { None } else { data_at(self, region, bound, "bloblet") };
                 r.or_else(|| fields.iter().find_map(|f| self.untransmissible_in(*f, seen, bound)))
             }
             Ty::ICell(a, _) => self.untransmissible_in(a, seen, bound),

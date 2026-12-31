@@ -1,6 +1,8 @@
-//! `(display e)` and `(write e)` (`TODO.md` §357): how a value of the type
-//! `T` the call is instantiated at is printed, derived from `T` where it is
-//! checked, as `eqv?`'s operands' type is described (`keys.rs`).
+//! A rep (`TODO.md` §357, §360): how a value of type `T` is printed,
+//! derived from `T` where it is checked, made by `(rep-of T)` and by
+//! `(display e)` and `(write e)`, `T` there the type the call is
+//! instantiated at (`materialize.rs`), as a key's description is
+//! (`keys.rs`).
 //!
 //! What is printed depends on the value and on the labels of its type,
 //! never on a binder's name: reader data as Scheme writes it, by the
@@ -76,27 +78,25 @@ const ATOMS: [&str; 18] = [
 ];
 
 impl Checker {
-    /// A call `e` of the standard `display` or `write`, its operand `arg`
-    /// of type `t` as the call is instantiated: `t`'s description, a
-    /// quote, made the call's first operand where the compilers run it
-    /// (`facts.shown`, `cellular::run_as`), and noted for the compiler
-    /// written in FX-26 (`n-shown`). The regions printing it reads.
+    /// A rep of type `t` made at `e` (`materialize.rs`): `t`'s
+    /// description noted at it (`note_materialized`). The regions printing
+    /// through it reads.
     pub(crate) fn note_shown(&mut self, e: ExpId, t: TyId, span: Span) -> R<Vec<Region>> {
         let mut walk = Walk { inside: Vec::new(), regions: Vec::new() };
         let d = self.shown_desc(t, &mut walk);
         let datum = self.shown_syn(&d, span);
         let mut toks = Vec::new();
         self.shown_toks(&d, &mut toks);
-        self.note_described(e, datum, toks, span);
+        self.note_materialized(e, datum, toks, span);
         Ok(walk.regions)
     }
 
-    /// Call `e` given a description first by the compilers, `datum`, `toks`
-    /// written out (`NodeFacts::shown`): `display`'s, `rep-of`'s, and
-    /// `identity-of`'s and the rest of `keys.rs` (`TODO.md` §358). Checked
-    /// again (an `allof`'s body, under each member): the quote made once
-    /// (`shown_quotes`), its description the last. The quote.
-    pub(crate) fn note_described(&mut self, e: ExpId, datum: Syn, toks: Vec<crate::keys::KeyTok>, span: Span) -> ExpId {
+    /// Value `e` materialized of `datum`, `toks` it written out
+    /// (`NodeFacts::shown`, `TODO.md` §360): a rep's, and an identity's and
+    /// a data description's (`keys.rs`). Checked again (an `allof`'s body,
+    /// under each member): the quote made once (`shown_quotes`), its datum
+    /// the last. The quote.
+    pub(crate) fn note_materialized(&mut self, e: ExpId, datum: Syn, toks: Vec<crate::keys::KeyTok>, span: Span) -> ExpId {
         let Some(ty) = self.standard_datum() else { unreachable!("`datum` is standard") };
         let q = match self.shown_quotes.get(&e) {
             Some(q) => {

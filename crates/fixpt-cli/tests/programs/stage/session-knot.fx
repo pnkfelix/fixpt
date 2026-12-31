@@ -15,12 +15,8 @@
       (c (tagcase c
            (expression p (begin (line "running") (p)))
            (definition d
-             (tagcase (%session-ready s d (sum shadow #u))
-               (go run
-                 (begin (run)
-                        (tagcase (%session-committed! s d)
-                          (defined n (begin (line (string-append "defined " n)) 0))
-                          (failed why (begin (line (extract why message)) 2)))))
+             (tagcase (session-commit! s d (sum #:shadow #u))
+               (defined n (begin (line (string-append "defined " n)) 0))
                (failed why (begin (line (extract why message)) 3))))))
       (why (begin (line (string-append "refused: " (extract why message))) 4)))))
 (define main

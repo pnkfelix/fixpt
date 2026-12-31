@@ -4,16 +4,14 @@
 ;;; takes, each typed by its signature; the modules of the files not
 ;;; converted yet are the top-level ones of the files before this. Every
 ;;; load of a file is one value, so loading it here costs nothing more.
-;;; Last of the front end. The modules are made inside one `let*`, so that
-;;; only what Rust calls of them is named at top level: a module bound at
-;;; top level has its whole type shown, and the types of modules are large.
+;;; Last of the front end. The modules are made inside one `let*`, so that only
+;;; what Rust calls of them is named at top level (a module's type is large).
 
 ;; What a `.fasl` not used is answered (`TODO.md` §299): its file read from
-;; source, or its load refused, saying why. A policy is given the `.fasl`,
-;; its file, why it is not used, whether that says it is not as a build left
-;; it (a bug's, or a build's damage) rather than out of date, and what the
-;; driver's setting answers (`fasl.rs`'s `StaleAnswer`); stderr is all it
-;; may write (the user's, 2026-11-18).
+;; source, or its load refused, saying why. A policy is given the `.fasl`, its
+;; file, why it is not used, whether that says it is not as a build left it (a
+;; bug's, or a build's damage) rather than out of date, and what the driver's
+;; setting answers (`fasl.rs`'s `StaleAnswer`); stderr is all it may write.
 (define-type stale-answer (sumof (source unit) (refuse unit)))
 (define-type stale-policy (subr (io stderr) (string string string bool bool) stale-answer))
 ;; The files a phase-1 form's or staged code's text loads (`loads_list`): where
@@ -33,7 +31,12 @@
          ;; inside another's (a phase-1 namespace's, `phase1.rs`), leaves the
          ;; other's as it was.
          (eager-reader ((proj make-eager-reader @s @e @m @c)))
-         (read-text-at (with eager-reader read-text-at))
+         ;; Whether the texts read now are the front end's own (`own-reading!`;
+         ;; `heap_syn::own_texts`, `TODO.md` §366): names with `§` read in them.
+         (own-reading (the (ref bool @s) (new #f)))
+         (read-as (lambda ((own bool) (text string) (at int))
+                    ((with eager-reader read-text-at) text at own)))
+         (read-text-at (lambda ((text string) (at int)) (read-as (get own-reading) text at)))
          (parser-top ((proj make-reader @s @e @m @c @p)))
          (parse-program (with parser-top parse-program))
          (parser-exps (with parser-top parser-exps-module))
@@ -247,8 +250,7 @@
           ((load-input "fx26:check-facts.fx")
            check-env check-test-facts check-infer check-calls
            check-binders))
-         ;; The checker, blobrefs: their forms' types, and what the compilers
-         ;; are told.
+         ;; The checker, blobrefs: their forms' types, and what the compilers are told.
          (check-blobrefs
           ((load-input "fx26:check-blobrefs.fx")
            check-types check-env check-print check-read-helpers))
@@ -392,7 +394,7 @@
          ;; The expander told the shapes of the globals `forms` name, as the
          ;; checker has their types (`k-global-shapes`); if `fresh`, the parse
          ;; beginning the standard environment's again, none but the types
-         ;; named by reps, `named` (a stage's `%stage-type`).
+         ;; named by reps, `named` (a stage's `§stage-type`).
          (global-shapes
           (lambda ((forms (listof syn acyclic)) (fresh bool)
                    (named (listof (productof (1 symbol) (2 (bytevectorof @t))) acyclic)))
@@ -439,7 +441,7 @@
             (let ((p (begin (global-shapes forms (not globals) named) (parse-program keys forms))))
               (begin ((with check-synth k-macro-uses!) (with-macro-uses)) (keys-mirrored!) p))))
          ;; The files a phase-1 step's or staged code's text loads (`loads-given`),
-         ;; each read by this front end's reader at its base: as
+         ;; each read by this front end's reader at its base, as a program's: as
          ;; `loaded-files!` takes a program's, the last read first.
          (step-loaded
           (lambda ((given loads-given))
@@ -451,7 +453,7 @@
                          (if (null? gs)
                              nil
                              (let* ((g (car gs)) (base (extract g 2)) (path (extract g 4))
-                                    (read (if (> base 0) (read-text-at (extract g 5) base) nil))
+                                    (read (if (> base 0) (read-as #f (extract g 5) base) nil))
                                     (ok (not (null? read))) (kept (or ok (< base 0))) ; -1: made
                                     (why (cond (kept "") ((= base 0) (extract g 3))
                                                (else (string-append "`" path "` does not read")))))
@@ -574,9 +576,8 @@
          ;; each standard environment given.
          (standard-made
           (the (ref (listof (productof (1 (listof syn acyclic)) (2 int)) acyclic) @t) (new nil)))
-         ;; The policy in force: at first, what the driver's setting
-         ;; answers; a REPL's, or a driver's, once one is given
-         ;; (`stale-fasl-policy!`).
+         ;; The policy in force: at first, what the driver's setting answers;
+         ;; a REPL's, or a driver's, once one is given (`stale-fasl-policy!`).
          (stale-fasl-policy
           (the (ref stale-policy @t)
                (new (lambda ((fasl string) (file string) (why string) (suspicious bool)
@@ -617,7 +618,7 @@
                       ((with regcode-entry compile-registers!) registers)
                       (let ((out
                              (tagcase ((with check-program check-staged) standard tops rep)
-                               (k-err (m a b ok or)
+                               (k-err (m a b ok rd)
                                  (fail (sum refused #u) m (clamp a k len) (clamp b k len)))
                                (k-done (t) (fail (sum refused #u) "not an expression" 0 len))
                                (k-ok (ls)
@@ -637,14 +638,14 @@
                         (begin ((with check-program check-staged-undo!)) out))))))
             ;; The code wrapped (`stage.rs`'s `wrapped`), `whole`, the code
             ;; `len` characters at `k` of it; and the type it is checked as,
-            ;; as a rep, which `whole` names `%stage-type`, if not empty
+            ;; as a rep, which `whole` names `§stage-type`, if not empty
             ;; (`check-staged-program`). Read in no session's state but the
             ;; standard environment's (`begun`), with `rep` (`with-reps`),
-            ;; under its convention, by `mode` (`keys-in`), at `at`.
+            ;; under its convention, by `mode` (`keys-in`), at `at`; as its own text.
             (lambda ((standard (listof syn acyclic)) (whole string) (k0 int) (len int)
                      (native bool) (registers bool) (rep (bytevectorof @t)) (mode int)
                      (given loads-given) (at int) (run bool))
-              (let ((read (read-text-at whole at)) (k (+ at k0)))
+              (let ((read (read-as #t whole at)) (k (+ at k0)))
                 (if (null? read)
                     (fail (sum unread #u) "the code is not one whole expression" 0 len)
                     (begin
@@ -656,7 +657,7 @@
                                  (extract (parse-checked (keys-in mode s) (car read) #f
                                                 (if (= (bytevector-length rep) 0)
                                                     nil
-                                                    (list (product (1 '%stage-type) (2 rep)))))
+                                                    (list (product (1 '§stage-type) (2 rep)))))
                                  1))
                         (p-err (m a b)
                           (fail (sum malformed #u) m (clamp a k len) (clamp b k len)))
@@ -744,7 +745,7 @@
                         (p-err (m a b) (said m s))
                         (p-ok (tops)
                           (tagcase ((with check-program check-more-typed) tops named)
-                            (k-err (m a b ok or) (said m s))
+                            (k-err (m a b ok rd) (said m s))
                             (else y (said "" (extract p 2))))))))))))
          ;; The state a session's checker is in (this instance's, a session's
          ;; own: `make-session-compiler`), as a step reads its text in it: the
@@ -762,7 +763,7 @@
          ;; more, kept, and compiled (if `make`), into the procedure that
          ;; runs it (if `deferred`, a commit's) or the word; 2, tried, not
          ;; kept, the type `name` then has given, as text and as a rep. And
-         ;; `rep`, if not empty, the type the code names `%stage-type`
+         ;; `rep`, if not empty, the type the code names `§stage-type`
          ;; (`check-more-with`); and `named`, the names its text gives its
          ;; types, each a rep (`set-step-named!`). What each gives, or why
          ;; not, placed in the code.
@@ -795,15 +796,15 @@
                           ((= how 2)
                            (let ((t ((with check-program check-try) tops name rep)))
                              (tagcase (extract t 1)
-                               (k-err (m a b ok or) (refused m a b))
+                               (k-err (m a b ok rd) (refused m a b))
                                (else y (sum typed (product (1 (extract t 2)) (2 (extract t 3))))))))
                           ((= how 0)
                            (tagcase ((with check-program check-program) standard tops)
-                             (k-err (m a b ok or) (refused m a b))
+                             (k-err (m a b ok rd) (refused m a b))
                              (else y (begin (set step-state r) (sum checked #u)))))
                           (else
                            (tagcase ((with check-program check-more-with) tops rep)
-                             (k-err (m a b ok or) (refused m a b))
+                             (k-err (m a b ok rd) (refused m a b))
                              (k-done (t) (refused "not a form" 0 len))
                              (k-ok (ls)
                               (begin
@@ -883,6 +884,7 @@
     ;; What Rust and `bootstrap.fx` call of them (`syn.rs`, `session.rs`).
     (product (parse-program parse-program)
              (read-text-at read-text-at)
+             (own-reading! (lambda ((own bool)) (set own-reading own)))
              ;; A stale `.fasl`'s answer, by the policy in force; and that
              ;; policy replaced (`fasl.rs`'s `fasl_load`, `TODO.md` §299).
              (stale-fasl-answer
@@ -900,7 +902,7 @@
              ;; the walk to the Rust expander's.
              (program-walked
               (lambda ((text string))
-                (let ((read (read-text text)))
+                (let ((read (read-text-at text 0)))
                   (if (null? read)
                       (the (listof string acyclic) nil)
                       ((with walk-module walked-forms) (car read))))))
@@ -910,10 +912,17 @@
              ;; expander's.
              (program-shaped
               (lambda ((text string))
-                (let ((read (read-text text)))
+                (let ((read (read-text-at text 0)))
                   (if (null? read)
                       (the (listof string acyclic) nil)
                       ((with shapes-module shaped-forms) (car read) (get loaded))))))
+             ;; Each kernel form as its constructor's type over worlds; of
+             ;; `text` "library", the library; "refused", the clauses of the
+             ;; definitions Herman's checker refused, elaborated, for shadow
+             ;; mode (`macros-elaborate.fx`'s `elaborator-said`).
+             (elaborator-said
+              (lambda ((text string))
+                ((with (with imports-module templates-module) elaborator-said) text)))
              (run-checked (with eval-core run-checked))
              (run-checked-more (with eval-core run-checked-more))
              (run-program (with eval-core run-program))

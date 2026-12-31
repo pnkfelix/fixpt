@@ -3,7 +3,7 @@
 ;;; renaming, `(er-macro-transformer proc)`, and syntactic closures,
 ;;; `(sc-macro-transformer proc)` and `(rsc-macro-transformer proc)`. The
 ;;; transformer, FX-26 text, is checked and run by the runtime's own session
-;;; for them (`%macros:expand-procedural`), the one the Rust expander uses;
+;;; for them (`§macros:expand-procedural`), the one the Rust expander uses;
 ;;; what is decided of its answer is decided here, as there: its syntactic
 ;;; closures opened, its aliases that name keywords made the keywords, and
 ;;; quoted ones their names. On top of `macros-solve.fx`, which it loads and
@@ -40,7 +40,7 @@
 (import types-module proper-items)
 (import contracts-module contract-renames renamed-use contract-held defined-held syn-same?
         file-macros made-syntax-reset! made-syntax-add! made-syntax-count made-syntax-taken!
-        syntax-held
+        syntax-held rib-repeated?
         (type renames))
 (import types-module fail-at)
 (import match-module same-atom?)
@@ -90,7 +90,7 @@
 ;; in a sum.
 (define run (->* (string) (sumof (ok string) (failed string)))
   (lambda (code)
-    (let ((a (%macros:expand-procedural code)))
+    (let ((a (§macros:expand-procedural code)))
       (if (and (> (string-length a) 0) (char=? (string-ref a 0) #\=))
           (sum ok (substring a 1 (string-length a)))
           (sum failed (if (> (string-length a) 0) (substring a 1 (string-length a)) a))))))
@@ -149,7 +149,7 @@
 ;; renamed as any other.
 (define procedural-expanded (->* (fails symbol syn int) syn)
   (lambda (fail name s made)
-    (let* ((shown (string-append "a use of `" (symbol->string name) "`: "))
+    (let* ((shown (string-append "a use of `" (§symbol->string name) "`: "))
            (in-use (lambda ((m string) (a int) (b int)) (fail (string-append shown m) a b)))
            (at-use (lambda ((m string) (a int) (b int))
                      (fail (string-append shown m) (syn-start s) (syn-end s))))
@@ -346,12 +346,13 @@
       (list (tuple (atom (cond ((not (null? n)) (car n))
                                ((string=? t "#t") #t)
                                ((string=? t "#f") #f)
+                               ((string=? t "#u") #u)
                                ((and (> (string-length t) 2) (string=? (substring t 0 2) "#\\"))
                                 (char-named (substring t 2 (string-length t))))
                                ((and (> (string-length t) 2) (string=? (substring t 0 2) "#:"))
                                 (symbol->keyword
-                                 (string->symbol (substring t 2 (string-length t)))))
-                               (else (string->symbol t)))
+                                 (§string->symbol (substring t 2 (string-length t)))))
+                               (else (§string->symbol t)))
                          a b x)
                    j)))))
 (define char-named (->* (string) datum)
@@ -402,12 +403,12 @@
 ;;; ------------------------------------------------------------ aliases
 
 ;; `x`'s name as where its alias's macro was defined, if it is an alias
-;; (`%~T:x`, `T` its expansion's tag): every `%~T:` taken off; else "".
+;; (`§~T:x`, `T` its expansion's tag): every `§~T:` taken off; else "".
 (define alias-base (->* (string) string)
   (lambda (n) (alias-base-from n #f)))
 (define alias-base-from (->* (string bool) string)
   (lambda (n any)
-    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "%~"))
+    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "§~"))
                  (digits-end n 2)
                  -1)))
       (if (and (> c 2) (< c (string-length n)) (char=? (string-ref n c) #\:))
@@ -418,7 +419,7 @@
     (if (and (< i (string-length s)) (tag-char? (string-ref s i))) (digits-end s (+ i 1)) i)))
 ;; `n`'s alias, of expansion `made`, by its tag.
 (define alias (->* (string int) string)
-  (lambda (n made) (string-append "%~" (tag-of made) ":" n)))
+  (lambda (n made) (string-append "§~" (tag-of made) ":" n)))
 
 ;; What a syntactic-closure transformer gave, `s`, its closures opened: in
 ;; the macro's environment (`macro-env`), each name an alias of expansion
@@ -430,12 +431,12 @@
     (tagcase s
       (atom (d a b x)
         (if (and macro-env (symbol? d))
-            (atom (string->symbol (alias (symbol->string d) made)) a b x)
+            (atom (§string->symbol (alias (§symbol->string d) made)) a b x)
             s))
       (lst (items d a b x)
         (let ((head (head-of items)))
           (cond ((string=? head "quote") s)
-                ((string=? head "%sc") (opened-closure fail s items macro-env made))
+                ((string=? head "§sc") (opened-closure fail s items macro-env made))
                 (else (let ((xs (closed-each fail items macro-env made)))
                         (lst xs (syn-datums xs) a b x))))))
       (dotted (items tail d a b x)
@@ -449,22 +450,22 @@
 (define head-of (->* (syns-a) string)
   (lambda (items)
     (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) "")))
-;; A closure, `(%sc env (free …) form)`, placed where names are in
+;; A closure, `(§sc env (free …) form)`, placed where names are in
 ;; `outer`'s environment.
 (define opened-closure (->* (fails syn syns-a bool int) syn)
   (lambda (fail s items outer made)
     (if (not (= (len items) 4))
-        (begin (fail (string-append "a syntactic closure is `(%sc env (free …) form)`")
+        (begin (fail (string-append "a syntactic closure is `(§sc env (free …) form)`")
                      (syn-start s) (syn-end s))
                s)
         (let* ((env (car (cdr items))) (free (car (cdr (cdr items))))
                (form (car (cdr (cdr (cdr items)))))
                (e (if (syn-symbol? env) (syn-name env) "")))
-          (cond ((not (or (string=? e "%env:use") (string=? e "%env:macro")))
+          (cond ((not (or (string=? e "§env:use") (string=? e "§env:macro")))
                  (begin (fail "a syntactic closure's environment is one a transformer was given"
                               (syn-start env) (syn-end env))
                         s))
-                (else (opened fail form (string=? e "%env:macro") outer (free-names free)
+                (else (opened fail form (string=? e "§env:macro") outer (free-names free)
                               made)))))))
 (define free-names (->* (syn) (listof symbol acyclic))
   (lambda (s)
@@ -488,7 +489,7 @@
             (closed fail s inner made)))
       (lst (items d a b x)
         (let ((head (head-of items)))
-          (if (or (string=? head "quote") (string=? head "%sc"))
+          (if (or (string=? head "quote") (string=? head "§sc"))
               (closed fail s inner made)
               (let ((xs (opened-each fail items inner outer free made)))
                 (lst xs (syn-datums xs) a b x)))))
@@ -515,11 +516,11 @@
         (string=? n "unquote") (string=? n "unquote-splicing")
         ;; A macro's definition's words (`transformer_word`).
         (string=? n "syntax-rules") (string=? n "trailmark") (>= (style-named n) 0)
-        (macro? (string->symbol n)))))
+        (macro? (§string->symbol n)))))
 (define named? (->* (string (listof (tupleof symbol sty) acyclic)) bool)
   (lambda (n ns)
     (and (not (null? ns))
-         (or (string=? n (symbol->string (extract (car ns) 1))) (named? n (cdr ns))))))
+         (or (string=? n (§symbol->string (extract (car ns) 1))) (named? n (cdr ns))))))
 ;; What a transformer gave, `s`, each alias that is a keyword's name made
 ;; the keyword, and every alias quoted made its name (`procedural::
 ;; keywords`).
@@ -528,9 +529,9 @@
     (tagcase s
       (atom (d a b x)
         (if (symbol? d)
-            (let ((base (alias-base (symbol->string d))))
+            (let ((base (alias-base (§symbol->string d))))
               (if (and (not (string=? base "")) (keyword-name? fail base))
-                  (atom (string->symbol base) a b x)
+                  (atom (§string->symbol base) a b x)
                   s))
             s))
       (lst (items d a b x)
@@ -554,8 +555,8 @@
     (tagcase s
       (atom (d a b x)
         (if (symbol? d)
-            (let ((base (alias-base (symbol->string d))))
-              (if (string=? base "") s (atom (string->symbol base) a b x)))
+            (let ((base (alias-base (§symbol->string d))))
+              (if (string=? base "") s (atom (§string->symbol base) a b x)))
             s))
       (lst (items d a b x) (let ((xs (unaliased-each items))) (lst xs (syn-datums xs) a b x)))
       (dotted (items tail d a b x)
@@ -697,7 +698,7 @@
     (let* ((p (car (procedural-of name))) (style (extract p 1))
            (a (syn-start s)) (b (syn-end s))
            (in-use (lambda ((m string))
-                    (fail (string-append "a use of `" (symbol->string name) "`: " m) a b)))
+                    (fail (string-append "a use of `" (§symbol->string name) "`: " m) a b)))
            (opened (lambda ((at syn))
                      (keywords fail (file-macros (cond ((= style 1) (closed fail at #t made))
                                                        ((= style 2) (closed fail at #f made))
@@ -707,7 +708,7 @@
       ;; the Rust expander calls it in (`phase1.rs`): what it gives made
       ;; syntax at the use's place, no text between; apart, by text, where
       ;; the runtime has none.
-      (tagcase (%macros:call-procedural style (extract p 2) (syn->datum s) (tag-of made)
+      (tagcase (§macros:call-procedural style (extract p 2) (syn->datum s) (tag-of made)
                                         (extract p 5))
         (ok d (opened (syn-of-datum d (new-source-key a made) (new-source-key b made) made)))
         (failed why (begin (in-use (string-append "its transformer: " why)) s))
@@ -792,8 +793,8 @@
 (define internal-entries (->* (macro-env) macro-env)
   (lambda (ms)
     (cond ((null? ms) nil)
-          ((let ((n (symbol->string (extract (car ms) 1))))
-             (and (> (string-length n) 8) (string=? (substring n 0 8) "%syntax:")))
+          ((let ((n (§symbol->string (extract (car ms) 1))))
+             (and (> (string-length n) 8) (string=? (substring n 0 8) "§syntax:")))
            (cons (car ms) (internal-entries (cdr ms))))
           (else (internal-entries (cdr ms))))))
 ;; Where the macro each expansion's aliases are of was defined, by the
@@ -841,9 +842,9 @@
           (act-frame-type (m f i)
             (let* ((a (source-key (syn-start t) made)) (b (source-key (syn-end t) made))
                    (at (lambda ((s symbol)) (atom s a b made)))
-                   (lib (at (if i (string->symbol (alias (symbol->string m) made)) m)))
+                   (lib (at (if i (§string->symbol (alias (§symbol->string m) made)) m)))
                    (w (list-at a b made (list (at 'with) lib (at f)) nil))
-                   (ft (at (string->symbol (string-append "%ft:" (syn-name t))))))
+                   (ft (at (§string->symbol (string-append "§ft:" (syn-name t))))))
               (list (list-at a b made (list (at 'select) w ft) nil))))
           (else y nil)))))
 (define each-in (->* (syns-a int) syns-a)
@@ -874,7 +875,7 @@
 ;; value set is none, said at `s`.
 (define limit-of (->* (fails syn string) int)
   (lambda (fail s name)
-    (let* ((a (%macros:limit name)) (rest (substring a 1 (string-length a))))
+    (let* ((a (§macros:limit name)) (rest (substring a 1 (string-length a))))
       (if (char=? (string-ref a 0) #\=)
           (parse-nat rest 10)
           (begin (fail-at fail rest s) -1)))))
@@ -896,7 +897,7 @@
 ;; (`Macros::enter`, `TODO.md` §231). Whether it is entered.
 (define use-entered? (->* (fails symbol syn int) bool)
   (lambda (fail n s fuel)
-    (let ((ls (get chain)) (shown (string-append "`" (symbol->string n) "`")))
+    (let ((ls (get chain)) (shown (string-append "`" (§symbol->string n) "`")))
       (cond
         ((= fuel 0)
          (limit-failed fail n s ls (string-append "this macro's expansion does not end: "
@@ -923,7 +924,7 @@
       (begin
         (if (null? r)
             (fail-at fail why s)
-            (fail-at fail (string-append "this use of `" (symbol->string (extract (car r) 2))
+            (fail-at fail (string-append "this use of `" (§symbol->string (extract (car r) 2))
                                          "` is one it was expanded from, unchanged"
                                          (through-said (extract (car r) 3))
                                          ": its expansion would never end")
@@ -978,8 +979,8 @@
 (define names-said (->* (names) string)
   (lambda (ns)
     (if (null? (cdr ns))
-        (string-append "`" (symbol->string (car ns)) "`")
-        (string-append "`" (symbol->string (car ns)) "`, " (names-said (cdr ns))))))
+        (string-append "`" (§symbol->string (car ns)) "`")
+        (string-append "`" (§symbol->string (car ns)) "`, " (names-said (cdr ns))))))
 ;; `, inside `a`, `b``: the macros of the `k` innermost uses of `ls`.
 (define inside-said (->* ((listof link acyclic) int string) string)
   (lambda (ls k out)
@@ -987,7 +988,7 @@
         out
         (inside-said (cdr ls) (- k 1)
                      (string-append out (if (string=? out "") ", inside " ", ") "`"
-                                    (symbol->string (extract (car ls) 1)) "`")))))
+                                    (§symbol->string (extract (car ls) 1)) "`")))))
 ;; How many parts syntax `s` has, each list, pair's tail and atom one.
 (define syn-size (->* (syn) int)
   (lambda (s)

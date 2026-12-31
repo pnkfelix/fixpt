@@ -111,7 +111,7 @@ enum Std {
     Special(&'static str),
     /// `(list x …)`: the pairs made in line (`r_cons_list`).
     List,
-    /// `(apply f xs)`: `f` a `vsubr`, a closure of `%vlambda`'s over the
+    /// `(apply f xs)`: `f` a `vsubr`, a closure of `§vlambda`'s over the
     /// procedure of one list, free value 0; that procedure, called with `xs`.
     Apply,
 }
@@ -686,8 +686,7 @@ impl Compiler<'_> {
                 !tail || Self::vsubr_list_op(self.name(n)).is_some()
             }
             Exp::Var(_) | Exp::Int(_) | Exp::Bool(_) | Exp::Str(_) | Exp::Char(_) | Exp::Float(_) | Exp::Symbol(_) | Exp::Quote { .. } | Exp::Unit => false,
-            // `(%identity-of 'd)`, a call-out, as `run_as` runs a described
-            // call.
+            // `(%identity-of 'd)`, a call-out.
             Exp::Materialize { .. } => true,
             // A closure made as the value: its call-out may collect, but
             // nothing is used after it (`r_lambda`); past `REGS` free
@@ -723,8 +722,6 @@ impl Compiler<'_> {
                     || arms.iter().any(|a| self.r_collects(a.body, e, this, tail))
                     || els.is_some_and(|(_, b)| self.r_collects(b, e, this, tail))
             }
-            // `(display e)`, `(write e)`: run as a call-out (`run_as`).
-            Exp::App { .. } if self.c.facts.shown.contains_key(&x) => true,
             Exp::App { fun, args } => {
                 let args_collect = args.iter().any(|y| self.r_collects(*y, e, this, false));
                 // A loop: a call of the procedure itself, in tail position.
@@ -1382,7 +1379,7 @@ impl Compiler<'_> {
                 self.r_adapted(g)?;
                 g.op("setfield", &[Value::fixnum((super::CLOSURE_FREE0 + j) as i64), Gen::n(1)]);
             }
-            // The included names, once `%include`, the first item, is made,
+            // The included names, once `§include`, the first item, is made,
             // each into a slot of its own (`Compiler::included_names`).
             if k == 0 {
                 for (n, i) in self.note_included(items) {

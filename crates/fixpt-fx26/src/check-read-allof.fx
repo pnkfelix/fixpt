@@ -138,7 +138,7 @@
             (ty-allof (ms) (append ms (k-allof-flat (cdr ts) t0 at l s)))
             (ty-subr (e ps r cv spc) (the k-ids (cons t (k-allof-flat (cdr ts) t0 at l s))))
             (ty-product (fs prg) (the k-ids (cons t (k-allof-flat (cdr ts) t0 at l s))))
-            (else y (k-sfail (k-cat5 "an `allof`'s members differ at `" (symbol->string l) "`, a "
+            (else y (k-sfail (k-cat5 "an `allof`'s members differ at `" (§symbol->string l) "`, a "
                                      (k-show-ty t0)
                                      (string-append " and a " (k-show-ty (k-first-not-same t0 at t))
                                                     ": only procedures, and products of them, may"))

@@ -65,13 +65,13 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("f64?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 f64)) (else (not (shape 0 f64))))))"),
     // A loaded file's value read from its `.fasl` (`docs/research/fasl.md`):
     // what a load of it is checked as, at the type the `.fasl` says,
-    // `(the T %fasl-value)`. Never compiled: the driver gives the load's
+    // `(the T §fasl-value)`. Never compiled: the driver gives the load's
     // hidden global the value itself. Not a procedure, so that a type `T`
     // that is a dependent one's asks nothing of a call.
-    ("%fasl-value", "(poly ((t type)) t)"),
+    ("§fasl-value", "(poly ((t type)) t)"),
     // And a maker's result, made with its effect, in a `lambda` of the
-    // parameters as its source wrote them: `((the (subr E () R) %fasl-effects))`.
-    ("%fasl-effects", "(poly ((e effect) (t type)) (subr e () t))"),
+    // parameters as its source wrote them: `((the (subr E () R) §fasl-effects))`.
+    ("§fasl-effects", "(poly ((e effect) (t type)) (subr e () t))"),
     ("vector?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 vector)) (else (not (shape 0 vector))))))"),
     ("bytevector?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 bytevector)) (else (not (shape 0 bytevector))))))"),
     ("symbol?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 symbol)) (else (not (shape 0 symbol))))))"),
@@ -278,12 +278,14 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // FX-26 (`macros-procedural.fx`; `TODO.md` §228): FX-26 text in, `=` and
     // its last form's value or `!` and why not out. It only computes, and
     // gives the same for the same text.
-    ("%macros:expand-procedural", "(subr spin (string) string)"),
+    ("§macros:expand-procedural", "(subr spin (string) string)"),
     // A transformer called on a use's datum in the expansion's phase-1
     // namespace (`phase1.rs`): its style, text, the datum, the expansion, and
     // the phase-1 forms in force where it was defined.
-    ("%macros:call-procedural", "(subr spin (int string datum string (listof string acyclic)) (sumof (ok datum) (failed string) (apart unit)))"),
-    ("%macros:limit", "(subr spin (string) string)"),
+    ("§macros:call-procedural", "(subr spin (int string datum string (listof string acyclic)) (sumof (ok datum) (failed string) (apart unit)))"),
+    ("§macros:limit", "(subr spin (string) string)"),
+    // A report of a clause's worlds (`macros-worlds.fx`).
+    ("§macros:worlds", "(subr spin (string) unit)"),
     ("list-dir", "(poly ((r region)) (subr (maxeff (io fs-read) (alloc r)) (string) (sumof (names (listof string r)) (failed io-error))))"),
     // Heist's (`FIXPT-CHANGES.md` F3): the checker's type of the innermost
     // expression of a program text at a character (`typeat.rs`). Reading the
@@ -302,9 +304,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // "Evidence"): the forms `reify-effect`, `reify-region` and
     // `reify-type`, each called with the evidence `given` it, a product,
     // where what it is of is noted.
-    ("%reify-effect", "(poly ((e effect)) (poly ((g type)) (subr pure (g) (effectrep e))))"),
-    ("%reify-region", "(poly ((r region)) (poly ((g type)) (subr pure (g) (regionrep r))))"),
-    ("%reify-type", "(poly ((t type)) (poly ((g type)) (subr pure (g) (typerep t))))"),
+    ("§reify-effect", "(poly ((e effect)) (poly ((g type)) (subr pure (g) (effectrep e))))"),
+    ("§reify-region", "(poly ((r region)) (poly ((g type)) (subr pure (g) (regionrep r))))"),
+    ("§reify-type", "(poly ((t type)) (poly ((g type)) (subr pure (g) (typerep t))))"),
     // The same on the evaluator written in FX-26, which keeps evidence as
     // the text it is: what is noted (`fresh` or not, and what it is of),
     // given the names and their evidence.
@@ -314,9 +316,9 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("type-bound", "(poly ((t type)) (subr pure ((typerep t)) (typebound t)))"),
     // A `reify-…`'s rep, on the evaluator (`fixpt_runtime::evidence::reified_rep`),
     // empty if none.
-    ("%reify-rep", "(poly ((r region)) (subr (maxeff (alloc r) (read r)) (string wcell string (listof (bytevectorof r) acyclic)) (bytevectorof r)))"),
+    ("§reify-rep", "(poly ((r region)) (subr (maxeff (alloc r) (read r)) (string wcell string (listof (bytevectorof r) acyclic)) (bytevectorof r)))"),
     (
-        "%stage-wrap",
+        "§stage-wrap",
         concat!(
             "(poly ((r region) (o region)) (subr (maxeff spin (io fs-read) (read r) (alloc o)) (string string wcell ",
             "(listof (bytevectorof r) acyclic)) (sumof (wrapped (productof (1 string) (2 int) (3 int) (4 (bytevectorof o)) ",
@@ -332,30 +334,30 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // decision's tag; whether one redefines. A session, made, and a
     // pending definition are the runtime's, never looked in.
     (
-        "%session-eval-check",
+        "§session-eval-check",
         concat!(
             "(poly ((r region) (t type) (s region)) (subr (maxeff spin (io fs-read) (read s)) ((arrayof t r) string string ",
             "wcell (listof (bytevectorof s) acyclic)) (sumof (run int) (ok (sumof (definition (arrayof t r)))) (failed stage-failure))))",
         ),
     ),
-    ("%session-eval-ready", "(poly ((r region)) (poly ((t type)) (subr (maxeff spin (io fs-read) (read r) (write r)) ((arrayof t r) (arrayof t r) string) (sumof (run int) (failed stage-failure)))))"),
-    ("%session-eval-make", "(poly ((r region)) (poly ((t type)) (subr (alloc r) (t) (arrayof t r))))"),
-    ("%session-eval-committed!", "(poly ((r region)) (poly ((t type)) (subr (maxeff (read r) (write r)) ((arrayof t r) (arrayof t r)) (sumof (defined string) (failed stage-failure)))))"),
-    ("%session-eval-redefines", "(poly ((r region)) (poly ((t type)) (subr (read r) ((arrayof t r) (arrayof t r)) (sumof (fresh unit) (redefines session-redefinition)))))"),
+    ("§session-eval-ready", "(poly ((r region)) (poly ((t type)) (subr (maxeff spin (io fs-read) (read r) (write r)) ((arrayof t r) (arrayof t r) string) (sumof (run int) (failed stage-failure)))))"),
+    ("§session-eval-make", "(poly ((r region)) (poly ((t type)) (subr (alloc r) (t) (arrayof t r))))"),
+    ("§session-eval-committed!", "(poly ((r region)) (poly ((t type)) (subr (maxeff (read r) (write r)) ((arrayof t r) (arrayof t r)) (sumof (defined string) (failed stage-failure)))))"),
+    ("§session-eval-redefines", "(poly ((r region)) (poly ((t type)) (subr (read r) ((arrayof t r) (arrayof t r)) (sumof (fresh unit) (redefines session-redefinition)))))"),
     // Sessions (`docs/research/eval.md`, "Sessions"): a module's code's
     // definitions, which last. `session-check` is a form over
-    // `%session-check`, checked at each call as `stage` is: an expression,
+    // `§session-check`, checked at each call as `stage` is: an expression,
     // the procedure that evaluates it, or a definition, pending;
     // `session-commit!` one over `%session-ready`, the initializer the
     // program runs, then `%session-committed!`.
     // Where a path a staged `load-module` names is from, if relative; the
     // evaluator's (`fx-ast-eval`), whose own effects have no `stage`.
     ("stage-directory!", "(subr stage (string) unit)"),
-    ("%stage-eval-directory!", "(subr (io fs-read) (string) unit)"),
+    ("§stage-eval-directory!", "(subr (io fs-read) (string) unit)"),
     ("session-directory!", "(poly ((m type) (r region)) (subr (write r) ((sessionof m r) string) unit))"),
-    ("%session-eval-directory!", "(poly ((r region)) (poly ((t type)) (subr (write r) ((arrayof t r) string) unit)))"),
+    ("§session-eval-directory!", "(poly ((r region)) (poly ((t type)) (subr (write r) ((arrayof t r) string) unit)))"),
     ("make-session", "(poly ((r region)) (poly ((m type)) (subr (alloc r) (m) (sessionof m r))))"),
-    ("%session-check", "(poly ((e effect) (t type)) (poly ((m type) (r region) (g type)) (subr (maxeff stage spin (read r)) ((sessionof m r) datum g) (sumof (ok (sumof (expression (subr e () t)) (definition (pending e r)))) (failed stage-failure)))))"),
+    ("§session-check", "(poly ((e effect) (t type)) (poly ((m type) (r region) (g type)) (subr (maxeff stage spin (read r)) ((sessionof m r) datum g) (sumof (ok (sumof (expression (subr e () t)) (definition (pending e r)))) (failed stage-failure)))))"),
     ("session-redefines", "(poly ((m type) (r region) (e effect)) (subr (read r) ((sessionof m r) (pending e r)) (sumof (fresh unit) (redefines session-redefinition))))"),
     ("%session-ready", "(poly ((m type) (r region) (e effect)) (subr (read r) ((sessionof m r) (pending e r) session-decision) (sumof (go (subr (maxeff e (write r)) () unit)) (failed stage-failure))))"),
     ("%session-committed!", "(poly ((m type) (r region) (e effect)) (subr (maxeff (read r) (write r)) ((sessionof m r) (pending e r)) (sumof (defined string) (failed stage-failure))))"),
@@ -453,6 +455,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // text as a `utf8`, and back, a copy each; bytes as UTF-8, validated
     // (not UTF-8: the offset they are valid up to), and a `utf8`'s bytes.
     ("utf8?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 utf8)) (else (not (shape 0 utf8))))))"),
+    ("unit?", "(poly ((t type)) (subr pure (t) (bool (then (shape 0 unit)) (else (not (shape 0 unit))))))"),
     ("utf8-length", "(subr pure (utf8) nat)"),
     ("utf8-byte-length", "(subr pure (utf8) nat)"),
     ("utf8-ref", "(subr pure (utf8 int) char)"),
@@ -594,7 +597,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // `(list x …)`: a fresh list of its arguments, at any region, as a
     // `cons` chain may be; a `vsubr` as a value.
     ("list", "(poly ((t type) (r region)) (vsubr (alloc r) t (listof t r)))"),
-    ("%vlambda", "(poly ((e effect) (t type) (r type)) (subr pure ((subr e ((listof t acyclic)) r)) (vsubr e t r)))"),
+    ("§vlambda", "(poly ((e effect) (t type) (r type)) (subr pure ((subr e ((listof t acyclic)) r)) (vsubr e t r)))"),
     ("apply", "(poly ((e effect) (t type) (r type) (g region)) (subr (maxeff e (read g)) ((vsubr e t r) (listof t g)) r))"),
     ("string-compare", "(subr pure (string string) int)"),
     ("string-search", "(subr pure (string string int) int)"),
@@ -683,6 +686,12 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("datum-int?", "(subr pure (datum) (bool (then (shape 0 int)) (else)))"),
     ("int->string", "(subr pure (int) string)"),
     ("string->symbol", "(subr pure (string) symbol)"),
+    // The front end's own (`TODO.md` §366), names no program's text can
+    // write: a symbol of a text as it is held, the front end's own name if
+    // it starts with `§`, and a symbol's text as it is held (a program's
+    // name starting with `§` or `¤` behind `¤`; `fixpt_read::ordinary_text`).
+    ("§string->symbol", "(subr pure (string) symbol)"),
+    ("§symbol->string", "(subr pure (symbol) string)"),
     // A symbol equal to itself alone, its name `prefix` then the seed's
     // (`TODO.md` §292): its own effect, so no compiler makes two of one
     // call, or one of two.
@@ -737,11 +746,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // no witness compares frozen data by identity, whose answers would
     // depend on what the compilers shared: the one place that is guarded,
     // so that a mapping's operations need not be.
-    // `(place-of @c)`, read as `((proj %place-of @c))` (Kayak's,
+    // `(place-of @c)`, read as `((proj §place-of @c))` (Kayak's,
     // 2026-12-08): a place's value, the heap's at run time, which may stand
     // for any place, since what is allocated in the heap never ends. The
     // parser gives it only a constant.
-    ("%place-of", "(poly ((p place)) (subr pure () (place p)))"),
+    ("§place-of", "(poly ((p place)) (subr pure () (place p)))"),
     // A blobref's bloblet and offset: standard procedures, once forms
     // (`TODO.md` §341, 3).
     // What `fx26:prelude.fx`'s members are, as their standard names see
@@ -757,27 +766,34 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("blobref-owner", "(poly ((b type) (f flat)) (subr pure ((blobref b f)) b))"),
     ("blobref-offset", "(poly ((b type) (f flat)) (subr pure ((blobref b f)) int))"),
     // `(data->bytes T x)` and `(bytes->data T b)` (`TODO.md` §337, 3), read
-    // as `((proj %data->bytes T) x)`: the checker notes `T`'s data
-    // description at the call, given first, as `%identity-of`'s.
+    // as `((proj %data->bytes T) d x)`, `d` a `(datarep T)` made where the
+    // form is checked (`materialize.rs`, §360), which nothing else makes.
     // Frozen data, so pure: no part of `T` is mutable. `bad`, the offset of
     // the first byte found wrong.
-    ("%data->bytes", "(poly ((t type)) (subr pure (t) (sumof (data bytes) (cyclic unit) (gensym unit))))"),
-    ("%bytes->data", "(poly ((t type)) (poly ((r region)) (subr (read r) ((bytesof r)) (sumof (data t) (bad int)))))"),
+    ("%data->bytes", "(poly ((t type)) (subr pure ((datarep t) t) (sumof (data bytes) (cyclic unit) (gensym unit))))"),
+    ("%bytes->data", "(poly ((t type)) (poly ((r region)) (subr (read r) ((datarep t) (bytesof r)) (sumof (data t) (bad int)))))"),
     // A mapping whose table lives in a file (`TODO.md` §337, 5): `(mapping->file
     // K V m path)` and `(mmap-mapping-file K V path)`, read as `((proj
-    // %mapping->file K V) m path)`, the pair of `K`'s and `V`'s data
-    // descriptions noted at the call and given first (`keys.rs`). The mapping mapped is at `const`,
+    // %mapping->file K V) d m path)`, `d` a `(datarep (pairof K V const))`
+    // made where the form is checked, the pair of `K`'s and `V`'s data
+    // descriptions (`keys.rs`). The mapping mapped is at `const`,
     // which nothing writes; `bad`, the offset of its header's byte found wrong.
-    ("%mapping->file", "(poly ((k type) (v type)) (poly ((r region)) (subr (maxeff (io fs-write) (read r)) ((mapping k v r) string) (sumof (done unit) (cyclic unit) (gensym unit) (failed io-error)))))"),
-    ("%mmap-mapping-file", "(poly ((k type) (v type)) (subr (io fs-read) (string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
+    ("%mapping->file", "(poly ((k type) (v type)) (poly ((r region)) (subr (maxeff (io fs-write) (read r)) ((datarep (pairof k v const)) (mapping k v r) string) (sumof (done unit) (cyclic unit) (gensym unit) (failed io-error)))))"),
+    ("%mmap-mapping-file", "(poly ((k type) (v type)) (subr (io fs-read) ((datarep (pairof k v const)) string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
     // A mapping's store (the user's, 2026-12-07): a directory of layers,
     // `(mmap-mapping-store K V dir)` one mapping, `(mapping-store-add! K V
     // dir changes removed)` a layer added, `(mapping-store-merge! K V dir)`
     // all made one; read as the two above are. `bad`, the offset of the
     // field found wrong, in the manifest or a layer's header.
-    ("%mmap-mapping-store", "(poly ((k type) (v type)) (subr (io fs-read) (string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
-    ("%mapping-store-add!", "(poly ((k type) (v type)) (poly ((r region) (s region)) (subr (maxeff (io fs-read) (io fs-write) (read r) (read s)) (string (mapping k v r) (listof k s)) (sumof (done unit) (cyclic unit) (gensym unit) (bad int) (failed io-error)))))"),
-    ("%mapping-store-merge!", "(poly ((k type) (v type)) (subr (maxeff (io fs-read) (io fs-write)) (string) (sumof (done unit) (bad int) (failed io-error))))"),
+    ("%mmap-mapping-store", "(poly ((k type) (v type)) (subr (io fs-read) ((datarep (pairof k v const)) string) (sumof (data (mapping k v const)) (bad int) (full unit) (failed io-error))))"),
+    (
+        "%mapping-store-add!",
+        concat!(
+            "(poly ((k type) (v type)) (poly ((r region) (s region)) (subr (maxeff (io fs-read) (io fs-write) (read r) (read s)) ",
+            "((datarep (pairof k v const)) string (mapping k v r) (listof k s)) (sumof (done unit) (cyclic unit) (gensym unit) (bad int) (failed io-error)))))"
+        ),
+    ),
+    ("%mapping-store-merge!", "(poly ((k type) (v type)) (subr (maxeff (io fs-read) (io fs-write)) ((datarep (pairof k v const)) string) (sumof (done unit) (bad int) (failed io-error))))"),
     // Its transactions, optimistic (the user's, 2026-12-07): `(mapping-store-
     // commit! K V snapshot changes removed)`, a layer committed against the
     // snapshot an opening gave, `conflict` if the store moved since,
@@ -788,7 +804,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
         "%mapping-store-commit!",
         concat!(
             "(poly ((k type) (v type)) (poly ((q region) (r region) (s region)) (subr (maxeff (io fs-read) (io fs-write) (read q) (read r) (read s)) ",
-            "((mapping k v q) (mapping k v r) (listof k s)) (sumof (done unit) (conflict unit) (cyclic unit) (gensym unit) (bad int) (unstored unit) (failed io-error)))))"
+            "((datarep (pairof k v const)) (mapping k v q) (mapping k v r) (listof k s)) (sumof (done unit) (conflict unit) (cyclic unit) (gensym unit) (bad int) (unstored unit) (failed io-error)))))"
         ),
     ),
     ("%mapping-store-publish!", "(poly ((r region)) (subr (maxeff (io fs-read) (io fs-write) (read r)) (string (bytesof r) int bool) (sumof (done unit) (conflict unit) (bad int) (failed io-error))))"),
@@ -800,10 +816,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // by identity. Pure: what is compared by identity is mutable, whose
     // identity never changes, and the rest is frozen.
     ("eqv-by?", "(poly ((k type)) (subr pure ((identity k) k k) bool))"),
-    // `(eqv? a b)`, read as `(%eqv? a b)`: the same, the description of
-    // the type the call is instantiated at noted at the call (`keys.rs`)
-    // and given first, as `%identity-of`'s (§358).
-    ("%eqv?", "(poly ((k type)) (subr pure (k k) bool))"),
+    // `(eqv? a b)`, read as `(%eqv? w a b)`: the same, `w` the identity of
+    // the type the call is instantiated at, made where the call tells it
+    // (`materialize.rs`, §360), which runs as that description says
+    // (`cellular::run_as`).
+    ("%eqv?", "(poly ((k type)) (subr pure ((identity k) k k) bool))"),
     // Mappings (`TODO.md` §324): keys `k` compared as the witness says,
     // values `v`, the mapping at `r`. A lookup reads `r` alone: a mapping
     // whose keys' hashes hold an address relinks its entries after a
@@ -898,10 +915,10 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("wcell-interned", "(subr pure (wcell) wcell)"),
     // A key description made its plan, a datum (`TODO.md` §325); anything
     // else as it is.
-    ("%keys-plan", "(subr pure (datum) datum)"),
+    ("§keys-plan", "(subr pure (datum) datum)"),
     // A datum as `write` writes it: the machines' writer, for the
     // evaluator's (`eval-values.fx`).
-    ("%written", "(subr pure (datum) string)"),
+    ("§written", "(subr pure (datum) string)"),
     // A datum as a constant's cell, as it is: a quote's (TODO §229).
     ("wcell-datum", "(subr pure (datum) wcell)"),
     // A lambda-lifted procedure's closure, over nothing, its word to come;
@@ -1043,9 +1060,14 @@ pub const ENTRIES: &[(&str, &str)] = &[
     // `define-syscall` or `define-optional-syscall` expands into name; each
     // given its label for messages, its host name and its type in canonical
     // form. Trusted, as `native-procedure` is: the declaration's type is the
-    // call's. And whether one is there, which `syscall-available?` asks.
+    // call's. Whether a host name is there at a type. A declaration's run,
+    // its name noted in the runtime's own table, and whether a name is
+    // there (`syscall-available?`): `(io sys)`, as the runtime's state that
+    // the declarations change, in the order they run.
     ("%syscall-require", "(subr (io sys) (string string string) unit)"),
     ("%syscall-available?", "(subr pure (string string) bool)"),
+    ("%syscall-declare", "(subr (io sys) (string string string string) unit)"),
+    ("%syscall-declared?", "(subr (io sys) (string) bool)"),
     ("%syscall0", "(poly ((e effect) (t type)) (subr e (string string string) t))"),
     ("%syscall1", "(poly ((e effect) (a1 type) (t type)) (subr e (string string string a1) t))"),
     ("%syscall2", "(poly ((e effect) (a1 type) (a2 type) (t type)) (subr e (string string string a1 a2) t))"),
@@ -1053,13 +1075,11 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("%syscall4", "(poly ((e effect) (a1 type) (a2 type) (a3 type) (a4 type) (t type)) (subr e (string string string a1 a2 a3 a4) t))"),
     ("%syscall5", "(poly ((e effect) (a1 type) (a2 type) (a3 type) (a4 type) (a5 type) (t type)) (subr e (string string string a1 a2 a3 a4 a5) t))"),
     ("%syscall6", "(poly ((e effect) (a1 type) (a2 type) (a3 type) (a4 type) (a5 type) (a6 type) (t type)) (subr e (string string string a1 a2 a3 a4 a5 a6) t))"),
-    // `(display e)` and `(write e)` (`TODO.md` §357): `e` printed on the
-    // standard output by its type where the call is checked, which each
-    // checker describes (`shown.rs`), reading each region printing it
-    // reads; a failed write ends the run. Run as `(display/type d e)` and
-    // `(write/type d e)`, `d` the description, a constant (`cellular::run_as`).
-    ("display", "(poly ((t type)) (subr (io stdout) (t) unit))"),
-    ("write", "(poly ((t type)) (subr (io stdout) (t) unit))"),
+    // `(display e)` and `(write e)` (`TODO.md` §357) are forms, no
+    // operations: `e` printed on the standard output by its type where the
+    // call is checked, read as `(display/type (%materialize rep _) e)`, the
+    // rep made of the type the call tells it (§360), reading each region
+    // printing it reads; a failed write ends the run.
     // A rep (`TODO.md` §357): `(rep-of T)`, a value made of `T` where it
     // is checked (`materialize.rs`, §360), a `(rep T E)`, `E` the reads of
     // `T`'s regions, which nothing else makes. `display/type` and
@@ -1110,6 +1130,7 @@ pub fn standard_text() -> String {
         crate::check::SOCKET,
         crate::check::LISTENER,
         crate::check::REP,
+        crate::check::DATAREP,
     ]
         .iter()
         // Its conversions named as they were (`docs/research/generative-types.md`

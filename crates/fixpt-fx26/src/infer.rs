@@ -269,7 +269,7 @@ impl Checker {
             // it (`library_type`).
             Exp::With { module, body } if self.library_type(module, body).is_some() => self.check_node_library(e, expected),
             // `(with m e)` checked as its body is, `m`'s values in scope:
-            // so an `include`'s module item, `(with %include e)`, is checked
+            // so an `include`'s module item, `(with §include e)`, is checked
             // against the type the item declares (`TODO.md` §69).
             Exp::With { module, body } if !self.is_named_module(module) => Ok(self.with_as(e, module, body, Some(expected))?.1),
             Exp::Var(s) if self.lookup(s).is_some_and(|t| matches!(self.arena.get(t), Ty::Poly { .. })) => self.check_node_var(e, expected),
@@ -993,7 +993,9 @@ impl Checker {
     /// missing parameter types, or a thunk, whose body may need to know the
     /// result it must produce.
     fn needs_telling(&self, e: ExpId) -> bool {
-        self.unannotated_lambda(e) || matches!(self.arena.exp_at(e), Exp::Lambda { params, .. } if params.is_empty())
+        self.unannotated_lambda(e)
+            || matches!(self.arena.exp_at(e), Exp::Lambda { params, .. } if params.is_empty())
+            || matches!(self.arena.exp_at(e), Exp::Materialize { ty: None, .. })
     }
 
     // ----------------------------------------------------------- application
@@ -1002,15 +1004,7 @@ impl Checker {
     /// polymorphic. `expected` is the type the application should have, when
     /// that is known; it helps solve the operator's binders.
     pub(crate) fn synth_app(&mut self, e: ExpId, fun: ExpId, args: &[ExpId], expected: Option<TyId>) -> R<(TyId, Effect)> {
-        // The data forms: `T`'s description noted at the call (`keys.rs`).
-        let (writes, given) = self.identity_of_call(e, fun, args)?;
         let (t, eff) = self.synth_app_split(e, fun, args, expected)?;
-        self.described_inst(e, given);
-        let eff = if writes.is_empty() {
-            eff
-        } else {
-            eff.union(&crate::ast::Effect(writes.into_iter().map(crate::ast::Atom::Write).collect()))
-        };
         let t = self.array_sized(e, fun, args, t);
         // `native-procedure` (`TODO.md` §97) makes a native closure: the
         // type stated is of the native convention, or `fx`.
@@ -1024,7 +1018,7 @@ impl Checker {
         // by its name, `M` from the session's type.
         if let Exp::Proj { body, .. } = self.arena.exp_at(fun).clone()
             && let Some(op) = self.standard_ref(body).map(|op| self.interner.name(op).to_string())
-            && matches!(op.as_str(), "%stage" | "%session-check")
+            && matches!(op.as_str(), "%stage" | "§session-check")
             && let Some(&target) = args.first()
         {
             self.note_staged(&op, target, args.get(1).copied(), args.get(2).copied(), t)?;
@@ -1034,7 +1028,7 @@ impl Checker {
         // that names.
         if let Exp::Proj { body, .. } = self.arena.exp_at(fun).clone()
             && let Some(op) = self.standard_ref(body).map(|op| self.interner.name(op).to_string())
-            && matches!(op.as_str(), "%reify-effect" | "%reify-region" | "%reify-type")
+            && matches!(op.as_str(), "§reify-effect" | "§reify-region" | "§reify-type")
             && let Some(&arg) = args.first()
         {
             self.note_reified(&op, arg, t)?;
@@ -1206,7 +1200,7 @@ impl Checker {
         let span = self.arena.span_of(target);
         let what = if op == "%stage" { "a module" } else { "a session" };
         let Exp::Var(_) = self.arena.exp_at(target) else {
-            return Err(FxError::at(span, format!("`{}` takes {what} by its name", op.trim_start_matches('%'))));
+            return Err(FxError::at(span, format!("`{}` takes {what} by its name", form_of(op))));
         };
         let (tt, _) = self.synth(target)?;
         let tt = self.arena.resolve(tt);
@@ -1216,7 +1210,7 @@ impl Checker {
                 Some(D::Type(m)) => *m,
                 _ => return Err(FxError::at(span, "a session's module type")),
             },
-            _ => return Err(FxError::at(span, format!("`{}` takes {what}, not a {}", op.trim_start_matches('%'), self.show_ty(tt)))),
+            _ => return Err(FxError::at(span, format!("`{}` takes {what}, not a {}", form_of(op), self.show_ty(tt)))),
         };
         // `(sumof (ok X) …)`: `X` `(subr E () R)`; a session's, `(sumof
         // (expression (subr E () R)) (definition …))`.
@@ -1225,7 +1219,7 @@ impl Checker {
             _ => None,
         };
         let Some(ok) = part(self, t, "ok") else { return Ok(()) };
-        let ok = if op == "%session-check" { part(self, ok, "expression") } else { Some(ok) };
+        let ok = if op == "§session-check" { part(self, ok, "expression") } else { Some(ok) };
         let Some(Ty::Subr { conv, effect, result, .. }) = ok.map(|ok| self.arena.get(self.arena.resolve(ok)).clone()) else { return Ok(()) };
         if let Some(code) = code {
             // What the code is checked as, `(subr pure (M) (subr E () R))`.
@@ -1238,7 +1232,7 @@ impl Checker {
                 Some(ex) => ex.holes.clone(),
                 None => self.free_in_shown(|c| vec![c.show_ty(mt), c.show_effect(&effect), c.show_ty(result)]),
             };
-            let evidence = self.evidence(&free, Some(checked), given, true, op.trim_start_matches('%'), span)?;
+            let evidence = self.evidence(&free, Some(checked), given, true, form_of(op), span)?;
             let rep = exported.map(|ex| fixpt_reps::binary::encode(&ex.rep));
             let staged = crate::check::Staged { fresh: false, evidence, rep };
             self.facts.staged.insert(code, staged);
@@ -1256,17 +1250,17 @@ impl Checker {
         let Ty::Named { args, .. } = self.arena.get(self.arena.resolve(t)).clone() else { return Ok(()) };
         let mut staged = crate::check::Staged::default();
         let shown = match (op, args.first()) {
-            ("%reify-effect", Some(D::Effect(e))) => self.free_in_shown(|c| vec![c.show_effect(e)]),
-            ("%reify-type", Some(D::Type(x))) => self.free_in_shown(|c| vec![c.show_ty(*x)]),
-            ("%reify-region", Some(D::Region(r))) => self.free_in_shown(|c| vec![c.show_region(*r)]),
+            ("§reify-effect", Some(D::Effect(e))) => self.free_in_shown(|c| vec![c.show_effect(e)]),
+            ("§reify-type", Some(D::Type(x))) => self.free_in_shown(|c| vec![c.show_ty(*x)]),
+            ("§reify-region", Some(D::Region(r))) => self.free_in_shown(|c| vec![c.show_region(*r)]),
             _ => return Ok(()),
         };
         let exported = args.first().and_then(|d| self.export_evidence(d).ok());
         // The variables it names, its rep's holes (as with `note_staged`).
         let free = exported.as_ref().map_or(shown, |ex| ex.holes.clone());
-        staged.evidence = self.evidence(&free, None, Some(arg), op != "%reify-region", op.trim_start_matches('%'), span)?;
+        staged.evidence = self.evidence(&free, None, Some(arg), op != "§reify-region", form_of(op), span)?;
         // A region a variable names, of no evidence: one of its own.
-        if op == "%reify-region" && !free.is_empty() && staged.evidence.is_empty() {
+        if op == "§reify-region" && !free.is_empty() && staged.evidence.is_empty() {
             staged.fresh = true;
         } else {
             staged.rep = exported.map(|ex| fixpt_reps::binary::encode(&ex.rep));
@@ -1664,22 +1658,22 @@ impl Checker {
         {
             self.facts.apply_shares.insert(e);
         }
-        // `(eqv? a b)`: its operands' type, as instantiated, described at
-        // the call (`keys.rs`), whether `%eqv?` is named alone or under a
-        // `proj`: no call of it goes undescribed (`TODO.md` §358).
+        // `(eqv? a b)`, read `(%eqv? w a b)`, `w` its operands' type's
+        // identity (`keys.rs`, `TODO.md` §360): the call noted as `%eqv?`'s
+        // at `k`, for what it runs as (`cellular::run_as`), whether `%eqv?`
+        // is named alone or under a `proj`.
         let mut op = fun;
         while let Exp::Proj { body, .. } | Exp::The { exp: body, .. } = self.arena.exp_at(op) {
             op = *body;
         }
         if let Some(s) = self.standard_ref(op).filter(|s| self.interner.name(*s) == "%eqv?")
-            && let [k, ..] = params[..]
+            && let [_, k, ..] = params[..]
         {
             self.facts.standard_operator.insert(e, s);
             // Under a `proj`, instantiated there: so at the call too.
             if self.record_types && op != fun {
                 self.facts.insts.insert(e, vec![D::Type(k)]);
             }
-            self.eqv_keys(e, k, span)?;
         }
         // Called in its callee's convention, which the compilers read
         // (`NodeFacts::call_conv`), noted at the operator, which every
@@ -1696,15 +1690,6 @@ impl Checker {
             effect = effect.union(&self.argument(*a, i, *p, found)?);
         }
         let mut effect = effect.union(&latent);
-        // `(display e)`, `(write e)`: its operand's type, as instantiated
-        // and its operand checked, described for the compilers, and a read
-        // of each region printing it reads (`shown.rs`).
-        if matches!(self.facts.standard_operator.get(&e), Some(s) if matches!(self.interner.name(*s), "display" | "write"))
-            && let [p] = params[..]
-        {
-            let reads = self.note_shown(e, p, span)?;
-            effect = effect.union(&crate::ast::Effect(reads.into_iter().map(Atom::Read).collect()));
-        }
         if self.may_spin(fun, ft, args) {
             effect.0.insert(Atom::Spin);
         }
@@ -2010,6 +1995,24 @@ impl Checker {
                 ),
             )
         };
+        // A value materialized of the type its parameter's first type
+        // argument is, known by now (`TODO.md` §360): `display`'s rep, of
+        // its operand's type.
+        if let Exp::Materialize { ty: None, .. } = self.arena.exp_at(a) {
+            let t = match self.arena.get(self.arena.resolve(p)).clone() {
+                Ty::Named { args, .. } => match args.first() {
+                    Some(D::Type(t)) if !self.mentions_unknown_type(*t, u) => *t,
+                    _ => return Err(not_known(self, p)),
+                },
+                _ => return Err(not_known(self, p)),
+            };
+            self.told_materialize.insert(a, t);
+            let made = self.synth(a);
+            self.told_materialize.remove(&a);
+            let (t, eff) = made?;
+            self.unify(param, t, u, &mut HashSet::default());
+            return Ok((t, eff));
+        }
         if self.needs_telling(a) {
             // The parameter types must be known; the result helps if it
             // is, and otherwise the body says what it is.
@@ -3198,5 +3201,19 @@ impl Checker {
                 }
             }
         }
+    }
+}
+
+/// The form a program wrote whose call to the standard operation `op` a
+/// rule checks (`note_staged`, `note_reified`): what a message names. Said,
+/// not made of `op`'s spelling (`TODO.md` §366).
+fn form_of(op: &str) -> &'static str {
+    match op {
+        "%stage" => "stage",
+        "§session-check" => "session-check",
+        "§reify-effect" => "reify-effect",
+        "§reify-region" => "reify-region",
+        "§reify-type" => "reify-type",
+        _ => unreachable!("not a staging or evidence operation: {op}"),
     }
 }

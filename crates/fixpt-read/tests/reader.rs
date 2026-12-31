@@ -561,9 +561,11 @@ mod fx26_profile {
 
     #[test]
     fn unit_and_bytevectors_both_read() {
-        // The unit symbol, which the writer escapes.
-        assert_eq!(show(P, "#u"), "|#u|");
-        assert_eq!(show(P, "(f #u)"), "(f |#u|)");
+        // Unit, a datum of its own (`TODO.md` §371); the symbol `|#u|` a
+        // symbol, which the writer escapes.
+        assert_eq!(show(P, "#u"), "#u");
+        assert_eq!(show(P, "(f #u)"), "(f #u)");
+        assert_eq!(show(P, "(f |#u|)"), "(f |#u|)");
         assert_eq!(show(P, "#u8(1 2)"), "#u8(1 2)");
         assert!(err(P, "#uv").contains("unknown `#` syntax"), "{}", err(P, "#uv"));
     }

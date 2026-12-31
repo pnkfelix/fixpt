@@ -84,12 +84,12 @@ impl Checker {
     /// Each value of `vals` of a module being made bound in it, at `depth`
     /// or after, to a module of abstract types (`name_module`): each type's
     /// variable, `base..t`, the item and the type's name; a name of the
-    /// checkers' own (`%…`) none. What a later item's type may name as that
+    /// checkers' own (`§…`) none. What a later item's type may name as that
     /// member's (`members_named`).
     fn items_own_types(&self, vals: &[(Sym, TyId)], depth: usize) -> Vec<(DVar, Sym, Sym)> {
         let mut out = Vec::new();
         for (x, _) in vals {
-            if self.interner.name(*x).starts_with('%') {
+            if self.interner.name(*x).starts_with(fixpt_read::INTERNAL) {
                 continue;
             }
             let Some(i) = self.env.positions(*x).find(|i| *i >= depth) else { continue };
@@ -147,12 +147,12 @@ impl Checker {
         }
         let bucket = |c: &Self, n: Sym| {
             let n = c.interner.name(n);
-            n.starts_with("%include-") || n.starts_with("%hinclude-")
+            n.starts_with("§include-") || n.starts_with("§hinclude-")
         };
         if !items.is_empty() && items.iter().all(|it| matches!(it, ModItem::Val { name, .. } if bucket(self, *name))) {
             return self.included(e, span, Vec::new(), Vec::new(), Vec::new(), &vals, None);
         }
-        let t = if let Some(k) = vals.iter().position(|(n, _)| self.interner.name(*n) == "%include") {
+        let t = if let Some(k) = vals.iter().position(|(n, _)| self.interner.name(*n) == "§include") {
             let own: Vec<(Sym, TyId)> = vals.iter().enumerate().filter(|(i, _)| *i != k).map(|(_, v)| *v).collect();
             self.included(e, span, abs, descs, own, &vals[k..=k], Some(k))?
         } else {
@@ -162,11 +162,11 @@ impl Checker {
     }
 
     /// Module type `t` without what `(hide item …)` hid (`TODO.md` §69):
-    /// each name a `%hidden:name` type marks (the parser's, or `included`'s
+    /// each name a `§hidden:name` type marks (the parser's, or `included`'s
     /// for a hidden `include`), the markers too. A hidden abstract type an
     /// exported type mentions is refused, for now (the user's, 2026-10-09),
-    /// but one its frame's does (`%frame:…`, `TODO.md` §341, C's rest, step
-    /// 3), kept unnamed, `%hidden:t`, as `restrict` keeps one: abstract,
+    /// but one its frame's does (`§frame:…`, `TODO.md` §341, C's rest, step
+    /// 3), kept unnamed, `§hidden:t`, as `restrict` keeps one: abstract,
     /// the existential's (the user's, 2026-12-10); a hidden abbreviation is
     /// in what it abbreviates already. Made of the values left by position
     /// (a reshape, on any it has).
@@ -174,12 +174,12 @@ impl Checker {
         let Ty::Module { abs, descs, vals } = self.arena.get(t).clone() else {
             return Ok(t);
         };
-        // Types and values marked apart (`%hidden:`, `%hiddenv:`): a type
+        // Types and values marked apart (`§hidden:`, `§hiddenv:`): a type
         // and a value may share a name.
         let marked = |c: &Self, prefix: &str| -> Vec<String> {
             descs.iter().filter_map(|(n, _)| c.interner.name(*n).strip_prefix(prefix).map(str::to_string)).collect()
         };
-        let (hidden, hidden_vals) = (marked(self, "%hidden:"), marked(self, "%hiddenv:"));
+        let (hidden, hidden_vals) = (marked(self, "§hidden:"), marked(self, "§hiddenv:"));
         if hidden.is_empty() && hidden_vals.is_empty() {
             return Ok(t);
         }
@@ -188,9 +188,13 @@ impl Checker {
         let hidden_vals: HashSet<Sym> = hidden_vals.iter().map(|h| self.interner.intern(h)).collect();
         let shown = |_: &Self, n: Sym| !hidden.contains(&n);
         let shown_val = |_: &Self, n: Sym| !hidden_vals.contains(&n);
-        let marker = |c: &Self, n: Sym| c.interner.name(n).starts_with("%hidden:") || c.interner.name(n).starts_with("%hiddenv:");
+        let marker = |c: &Self, n: Sym| c.interner.name(n).starts_with("§hidden:") || c.interner.name(n).starts_with("§hiddenv:");
         let gone: Vec<(Sym, DVar)> = abs.iter().filter(|(n, _)| !shown(self, *n)).copied().collect();
-        let descs: Vec<(Sym, TyId)> = descs.into_iter().filter(|(n, _)| !marker(self, *n) && shown(self, *n)).collect();
+        // And how a hidden abstract type compares, `%keys-t`, which says so
+        // of the module's `t` alone (`TODO.md` §366: kept, it was included
+        // beside another `t`, which then compared as it said).
+        let keys_of_hidden = |c: &Self, n: Sym| c.interner.name(n).strip_prefix(crate::keys::KEYS_PREFIX).and_then(|t| c.interner.get(t)).is_some_and(|t| hidden.contains(&t));
+        let descs: Vec<(Sym, TyId)> = descs.into_iter().filter(|(n, _)| !marker(self, *n) && shown(self, *n) && !keys_of_hidden(self, *n)).collect();
         let at: Vec<Pick> = self.facts.reshaped.get(&e).cloned().unwrap_or_else(|| (0..vals.len()).map(Pick::Value).collect());
         let (mut out, mut path) = (Vec::new(), Vec::new());
         for (v, p) in vals.iter().zip(at) {
@@ -199,7 +203,7 @@ impl Checker {
                 path.push(p);
             }
         }
-        let framed = |c: &Self, n: Sym| c.interner.name(n).starts_with("%frame:");
+        let framed = |c: &Self, n: Sym| c.interner.name(n).starts_with("§frame:");
         for (n, t) in out.iter().chain(&descs) {
             if framed(self, *n) {
                 continue;
@@ -215,7 +219,7 @@ impl Checker {
             if shown(self, n) {
                 kept_abs.push((n, v));
             } else if frames.iter().any(|t| self.mentions_var(*t, v)) {
-                let hidden = format!("%hidden:{}", self.interner.name(n));
+                let hidden = format!("§hidden:{}", self.interner.name(n));
                 kept_abs.push((self.interner.intern(&hidden), v));
             }
         }
@@ -228,7 +232,7 @@ impl Checker {
     /// The modules `from` included (`TODO.md` §69), their values and types
     /// with `abs`, `descs` and `vals`, the module's own: one bucket, a name
     /// given twice refused. Made of theirs by path, from the modules of
-    /// value `at` if it is a module's own `%include` (its values then
+    /// value `at` if it is a module's own `§include` (its values then
     /// after it), else from each of `from`, values `0`, `1`, ….
     #[allow(clippy::too_many_arguments)]
     fn included(&mut self, e: ExpId, span: Span, abs: Vec<(Sym, DVar)>, mut descs: Vec<(Sym, TyId)>, own: Vec<(Sym, TyId)>, from: &[(Sym, TyId)], at: Option<usize>) -> R<TyId> {
@@ -255,9 +259,9 @@ impl Checker {
                 }
                 _ => return Err(FxError::at(span, format!("`include` includes a module, and this is a {}", self.show_ty(*t)))),
             };
-            // A hidden `include`'s (`%hinclude-k`): each name marked hidden,
+            // A hidden `include`'s (`§hinclude-k`): each name marked hidden,
             // for the module's type to leave out (`hiding`).
-            let marks: Vec<(Sym, bool)> = if self.interner.name(*name).starts_with("%hinclude-") {
+            let marks: Vec<(Sym, bool)> = if self.interner.name(*name).starts_with("§hinclude-") {
                 taken.into_iter().chain(ds.iter().map(|(n, _)| *n)).map(|n| (n, false)).chain(vs.iter().map(|(n, _)| (*n, true))).collect()
             } else {
                 Vec::new()
@@ -269,7 +273,7 @@ impl Checker {
                 let prior = desc_at.get(&d.0).copied();
                 let same = prior.is_some_and(|t| self.arena.resolve(t) == self.arena.resolve(d.1) || (self.subtype(t, d.1) && self.subtype(d.1, t)));
                 let twice = (prior.is_some() && !same) || abs.iter().chain(&fresh).any(|(n, _)| *n == d.0);
-                if !self.interner.name(d.0).starts_with("%hidden") && twice {
+                if !self.interner.name(d.0).starts_with("§hidden") && twice {
                     return Err(FxError::at(span, format!("`{}` is defined twice in this module", self.interner.name(d.0))));
                 }
                 if !same {
@@ -285,14 +289,14 @@ impl Checker {
                 path.push(Pick::Path(at.unwrap_or(k), j));
             }
             for (n, value) in marks {
-                let name = self.interner.intern(&format!("{}{}", if value { "%hiddenv:" } else { "%hidden:" }, self.interner.name(n)));
+                let name = self.interner.intern(&format!("{}{}", if value { "§hiddenv:" } else { "§hidden:" }, self.interner.name(n)));
                 desc_at.entry(name).or_insert(self.unit);
                 descs.push((name, self.unit));
             }
         }
         descs.append(&mut own_descs);
         // The module's own values after the included, by position, past
-        // `%include`'s.
+        // `§include`'s.
         if let Some(k) = at {
             for (i, v) in own.iter().enumerate() {
                 out.push(*v);
@@ -365,7 +369,7 @@ impl Checker {
     /// Whether a module is an `(extend e0 e1)`, as the parser makes one.
     fn is_extend(&self, items: &[ModItem]) -> bool {
         matches!(items, [ModItem::Val { name: a, .. }, ModItem::Val { name: b, .. }]
-                 if self.interner.name(*a) == "%extend-0" && self.interner.name(*b) == "%extend-1")
+                 if self.interner.name(*a) == "§extend-0" && self.interner.name(*b) == "§extend-1")
     }
 
     /// `(extend e0 e1)`, its values `vals` the two modules: one of the values
@@ -903,7 +907,7 @@ impl Checker {
             if kept.contains(&n) {
                 out.push((n, v));
             } else if descs.iter().chain(&out_vals).any(|(_, t)| self.mentions_var(*t, v)) {
-                let hidden = format!("%hidden:{}", self.interner.name(n));
+                let hidden = format!("§hidden:{}", self.interner.name(n));
                 out.push((self.interner.intern(&hidden), v));
             }
         }
@@ -915,11 +919,11 @@ impl Checker {
     /// (`binding-shapes.md`): what it gives, by namespace, exactly the
     /// shape's names, so that what the expander took a `with` or an
     /// `include` to bind is what it binds. A name of the checkers' own
-    /// (`%…`) is no name a program reads.
+    /// (`§…`) is no name a program reads.
     pub(crate) fn shape_held(&self, span: Span, m: Option<Sym>, mt: TyId, shape: &Option<crate::ast::Relied>, used: &[Sym], past: &[Sym]) -> R<()> {
         let Ty::Module { vals, abs, descs } = self.arena.get(self.arena.resolve(mt)) else { return Ok(()) };
         let shown = match m.map(|m| self.interner.name(m)) {
-            Some(m) if !m.starts_with('%') => format!("`{m}`"),
+            Some(m) if !m.starts_with(fixpt_read::INTERNAL) => format!("`{m}`"),
             _ => "this module".to_string(),
         };
         // A module whose names the program does not say before it is
@@ -981,8 +985,8 @@ impl Checker {
         };
         let Ty::Module { vals, .. } = self.arena.get(self.arena.resolve(mt)).clone() else {
             let msg = match self.interner.name(m) {
-                // `extend`'s `(with %extend-0 e1)` (`parse.rs`).
-                "%extend-0" => format!("`extend` extends a module by a module, and its first is a {}", self.show_ty(mt)),
+                // `extend`'s `(with §extend-0 e1)` (`parse.rs`).
+                "§extend-0" => format!("`extend` extends a module by a module, and its first is a {}", self.show_ty(mt)),
                 _ => format!("`with` opens a module, and `{}` is a {}", self.path_shown(m), self.show_ty(mt)),
             };
             return Err(FxError::at(span, msg));
@@ -1019,10 +1023,10 @@ impl Checker {
             }
         }
         let mut free = self.free_vars(body);
-        // An include's names are the module's own, bound where `%include`
+        // An include's names are the module's own, bound where `§include`
         // is: one bound since (the item's lambda's parameter) shadows them
         // (`TODO.md` §69).
-        if self.interner.name(m) == "%include"
+        if self.interner.name(m) == "§include"
             && let Some(at) = self.env.rpos(m)
         {
             free.retain(|n| self.env.rpos(*n).is_none_or(|i| i < at));
@@ -1135,27 +1139,27 @@ impl Checker {
     /// each caller makes it.
     pub(crate) fn name_module(&mut self, name: Sym, t: TyId) -> TyId {
         let Ty::Module { abs, descs, vals } = self.arena.get(self.arena.resolve(t)).clone() else { return t };
-        // A hidden item's (`%extend-0`, …), the module's own making, keeps
+        // A hidden item's (`§extend-0`, …), the module's own making, keeps
         // the names its module has (`TODO.md` §69); a load's hidden global
         // names them for its file, `x.fx..t`, which every binding of a load
         // of it shares (`strengthened`); a path's, by the path; an
-        // expression's a `with` opens, `%opened:place`, as `opened:place`,
+        // expression's a `with` opens, `§opened:place`, as `opened:place`,
         // a binding as a `let`'s, its types named and kept in its scope.
         let n = self.interner.name(name);
-        let n = match (n.strip_prefix("%shared:"), n.strip_prefix("%with:")) {
+        let n = match (n.strip_prefix("§shared:"), n.strip_prefix("§with:")) {
             (Some(key), _) => key.rsplit('/').next().unwrap_or(key).trim_start_matches("input:").to_string(),
             (_, Some(path)) => path.to_string(),
-            _ => n.strip_prefix("%opened:").map_or_else(|| n.to_string(), |p| format!("opened:{p}")),
+            _ => n.strip_prefix("§opened:").map_or_else(|| n.to_string(), |p| format!("opened:{p}")),
         };
         let holds = self.holds_abstract(&vals);
         // A dependent module type's members naming earlier ones' types
         // (`Ty::MemberSel`): a binding of no path its own, as a module's own
         // making keeps the names its module has.
-        if n.starts_with('%') && !self.named_members(&vals).is_empty() {
+        if n.starts_with(fixpt_read::INTERNAL) && !self.named_members(&vals).is_empty() {
             let vals = self.members_closed(&vals);
             return self.arena.ty(Ty::Module { abs, descs, vals });
         }
-        if n.starts_with('%') || (abs.is_empty() && !holds) {
+        if n.starts_with(fixpt_read::INTERNAL) || (abs.is_empty() && !holds) {
             return t;
         }
         let mut map: HashMap<DVar, D> = HashMap::default();
@@ -1181,7 +1185,7 @@ impl Checker {
         // path's from this binding (`m.base..t`), as `component` reads it:
         // every file given this module agrees on them by path.
         let vals = match anchor {
-            Some(anchor) => self.members_closed_by(&vals, &mut |c, x, t| c.path_opened(anchor, &format!("{n}.{}", c.interner.name(x)), &[x], t)),
+            Some(anchor) => self.members_closed_by(&vals, &mut |c, x, t| c.path_opened(anchor, &path_step(&n, c.interner.name(x)), &[x], t)),
             None => self.members_closed(&vals),
         };
         let named = self.arena.ty(Ty::Module { abs: fresh, descs, vals });
@@ -1250,7 +1254,7 @@ impl Checker {
 
     /// What a binding of `e` keeps, if `e` is a path to a module, a
     /// variable bound to one or `(with p x)` of a path `p` (as the parser
-    /// makes one, `(let ((%with:p p)) (with %with:p x))` for a longer):
+    /// makes one, `(let ((§with:p p)) (with §with:p x))` for a longer):
     /// its type with its abstract types the ones the path's base was bound
     /// with (`m..t`, `m.x..t`), transparent, so that the binding names the
     /// same types the path does. None for anything else, which a binding
@@ -1343,7 +1347,7 @@ impl Checker {
         }
         let _ = (descs, vals);
         let (anchor, base) = at?;
-        let path = format!("{base}.{}", self.interner.name(x));
+        let path = path_step(&base, self.interner.name(x));
         // Its members' names from the binding: the base's, and `x`.
         let mut steps = self.path_steps.get(&(anchor, base)).cloned().unwrap_or_default();
         steps.push(x);
@@ -1363,7 +1367,7 @@ impl Checker {
     }
 
     /// The module type `select`'s `m` names: a variable's as it is bound,
-    /// or a path's (`%path:(with p x)`, `WithTables::paths`), its abstract
+    /// or a path's (`§path:(with p x)`, `WithTables::paths`), its abstract
     /// types its base's (`module_path_type`), found from the base as bound
     /// here.
     pub(crate) fn module_at(&mut self, m: Sym) -> Option<TyId> {
@@ -1411,8 +1415,8 @@ impl Checker {
             let shown = |c: &Checker| format!("`(select {} {})`", c.path_shown(m), c.interner.name(n));
             // A type name in a module with `include`s that nothing else
             // defines (`include_scope`): said of the name, not of the
-            // hidden `%include`.
-            let included = self.interner.name(m) == "%include";
+            // hidden `§include`.
+            let included = self.interner.name(m) == "§include";
             let not_included = |c: &Checker| format!("`{}` is not a type, nor one a module included gives", c.interner.name(n));
             let Some(mt) = self.module_at(m) else {
                 if included {
@@ -1598,7 +1602,7 @@ impl Checker {
         // An effect name in a module with `include`s that nothing else
         // defines (`include_scope`): said of the name.
         let not_included = |c: &Checker| format!("`{}` is not an effect, nor one a module included gives", c.interner.name(e));
-        let included = self.interner.name(m) == "%include";
+        let included = self.interner.name(m) == "§include";
         let Some(mt) = self.module_at(m) else {
             if included {
                 return Err(FxError::at(span, not_included(self)));
@@ -2105,7 +2109,7 @@ impl Checker {
         let vals = self.members_closed_by(&vals, &mut |c, x, t| {
             let mut deeper = steps.to_vec();
             deeper.push(x);
-            c.path_opened(anchor, &format!("{path}.{}", c.interner.name(x)), &deeper, t)
+            c.path_opened(anchor, &path_step(path, c.interner.name(x)), &deeper, t)
         });
         let opened = self.arena.ty(Ty::Module { abs: Vec::new(), descs: shown.clone(), vals });
         (opened, shown)
@@ -2176,11 +2180,11 @@ impl Checker {
 }
 
 impl Checker {
-    /// An expression among a module's items (`%run-N`, `parse_module_items`)
+    /// An expression among a module's items (`§run-N`, `parse_module_items`)
     /// is run for what it does as the module is made: refused if its effect
     /// `e` only reads, so that it does nothing (`k-run-does`).
     fn run_item_does(&self, name: Sym, e: &Effect, init: ExpId) -> R<()> {
-        if self.interner.name(name).starts_with("%run-") && e.0.iter().all(|a| matches!(a, Atom::Read(_))) {
+        if self.interner.name(name).starts_with("§run-") && e.0.iter().all(|a| matches!(a, Atom::Read(_))) {
             return Err(FxError::at(
                 self.arena.span_of(init),
                 "an expression among a module's items is run for what it does as the module is made, and this one only reads: name its value with `define`",
@@ -2214,3 +2218,34 @@ impl Checker {
         ))
     }
 }
+
+/// Member `x`'s part of path `path`'s name, `path.x`: `x` as written where it
+/// is not empty and has no `.`, `|` or `\`, else between bars, a `\` before
+/// each `|` or `\`, so that a path's name gives its members back (`a.b` and
+/// `a`'s `b` are two paths, keyed apart in `module_paths`; `TODO.md` §366).
+pub(crate) fn path_step(path: &str, x: &str) -> String {
+    if x.is_empty() {
+        return format!("{path}.||");
+    }
+    format!("{path}.{}", name_part(x, &['.']))
+}
+
+/// `x` as written where it has no character of `cs`, `|` or `\\`, else
+/// between bars, a `\\` before each `|` or `\\`: one part of a name made of
+/// several (a path's, `m.a.b`; a file's macro's, `§syntax:key@instance:name`),
+/// so that the name gives its parts back (`TODO.md` §366).
+pub(crate) fn name_part(x: &str, cs: &[char]) -> String {
+    if !x.contains(|c: char| c == '|' || c == '\\' || cs.contains(&c)) {
+        return x.to_string();
+    }
+    let mut out = String::from("|");
+    for c in x.chars() {
+        if c == '|' || c == '\\' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('|');
+    out
+}
+

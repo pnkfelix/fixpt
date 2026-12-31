@@ -140,15 +140,27 @@
                 (else (k-array-sized op args te)))))
       (else y te))))
 ;; Which of `stage`'s operators `f` is, `(proj %stage E R)` or a session's:
-;; `%stage` or `%session-check`; or evidence's, `%reify-effect`,
-;; `%reify-region` or `%reify-type`; or "".
+;; `%stage` or `§session-check`; or evidence's, `§reify-effect`,
+;; `§reify-region` or `§reify-type`; or "".
 (define k-stage-op (->* (kx) string)
   (lambda (f)
     (let ((op (tagcase f (x-proj (body ds a b abk abkr) (k-std-op body)) (else y (k-std-op f)))))
-      (if (or (string=? op "%stage") (string=? op "%session-check") (string=? op "%reify-effect")
-              (string=? op "%reify-region") (string=? op "%reify-type"))
+      (if (or (string=? op "%stage") (string=? op "§session-check") (string=? op "§reify-effect")
+              (string=? op "§reify-region") (string=? op "§reify-type"))
           op
           ""))))
+;; The form a program wrote whose call is to `op`, a `k-stage-op`'s: what a
+;; message names, said, not made of `op`'s spelling (`TODO.md` §366).
+(define k-form-of (->* (string) string)
+  (lambda (op)
+    (cond ((string=? op "%stage") "stage") ((string=? op "§session-check") "session-check")
+          ((string=? op "§reify-effect") "reify-effect")
+          ((string=? op "§reify-region") "reify-region")
+          (else "reify-type"))))
+;; Whether `op`, a `k-stage-op`'s, is evidence's.
+(define k-reify-op? (->* (string) bool)
+  (lambda (op)
+    (or (string=? op "§reify-effect") (string=? op "§reify-region") (string=? op "§reify-type"))))
 ;; `stage` (`docs/research/eval.md`): `((proj %stage E R) m code)`, `m` a
 ;; module's name, its call's type `te`, `(sumof (ok (subr E () R)) …)`; or
 ;; a session's, `s` a session's name, `M` its type's, and a definition's
@@ -157,13 +169,13 @@
 ;; compilers to give the checker that runs then (`n-staged`).
 (define k-staged (->* (string kxs k-te) k-te)
   (lambda (op args te)
-    (if (string=? (substring op 0 2) "%r")
+    (if (k-reify-op? op)
         (k-reified op (car args) te)
         (k-staged-code op args te))))
 (define k-staged-code (->* (string kxs k-te) k-te)
   (lambda (op args te)
     (let* ((m (car args)) (code (car (cdr args))) (given (car (cdr (cdr args))))
-           (form (substring op 1 (string-length op)))
+           (form (k-form-of op))
            (what (if (string=? op "%stage") "a module" "a session")))
       (tagcase m
         (x-var (n a b abk abkr)
@@ -236,8 +248,8 @@
                    (bytes ((with check-reps k-evidence-rep) d))
                    (declined ((with check-reps k-rep-declined?)))
                    (free ((with check-reps k-rep-holes)))
-                   (region (string=? op "%reify-region"))
-                   (form (substring op 1 (string-length op)))
+                   (region (string=? op "§reify-region"))
+                   (form (k-form-of op))
                    (names (k-given-names given free -1 (not region) form))
                    (fresh (if (and region (string=? names "")
                                    (not (null? free)))
@@ -315,7 +327,7 @@
   (lambda (t)
     (let* ((g (tagcase (k-get (k-resolve t)) (ty-named (g ds) g) (else y -1)))
            (var (lambda ((v int))
-                  (list (product (1 v) (2 (symbol->string (k-dvar-name v))) (3 (>= g 20)))))))
+                  (list (product (1 v) (2 (§symbol->string (k-dvar-name v))) (3 (>= g 20)))))))
       (tagcase (k-get (k-resolve t))
         (ty-named (g ds)
           (if (or (null? ds) (< g 17) (> g 21))
@@ -335,7 +347,7 @@
     (cond ((null? free) #u)
           ((k-given-member? (car free) of) (k-given-all (cdr free) of form given))
           (else
-           (let* ((v (car free)) (n (symbol->string (k-dvar-name v)))
+           (let* ((v (car free)) (n (§symbol->string (k-dvar-name v)))
                   (k (k-dvar-kind v))
                   (rep (cond ((= k 0) "regionrep") ((= k 1) "effectrep") (else "typerep")))
                   (make (cond ((= k 0) "reify-region") ((= k 1) "reify-effect")
@@ -415,7 +427,7 @@
         (let* ((g (k-under f)) (op (k-std-op g))
                (t (if (string=? op "")
                       (tagcase g (x-var (s sa sb sasbk sasbkr) (k-lookup s)) (else y -1))
-                      (k-std-type (string->symbol op)))))
+                      (k-std-type (§string->symbol op)))))
           (if (< t 0)
               nil
               (tagcase (k-get (extract (k-binders-of t) 2))
@@ -600,70 +612,26 @@
 ;;; ------------------------------------------------------------ identity-of
 
 ;; How a table compares keys of type `T` (`TODO.md` §317), a description
-;; (`fixpt_runtime::eqtable` says how it is written): made by `(identity-of T)`
-;; (`k-identity-made`), and by the data forms at their calls (`k-identity-of`),
-;; noted where it is made, which the compilers give (`n-shown`), so that no
-;; program writes it (§358, §360). As Rust's `keys.rs`, and alike.
-(define-type k-resolver
-  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z) spin)
-        (int int int)
-        int))
-(define k-identity-of (->* (kx kx kxs k-resolver) k-eff)
-  (lambda (x f args resolve)
-    (tagcase f
-      (x-proj (body ds a b abk abkr)
-        (let ((op (k-std-op body)) (n (k-length ds)) (at (k-at-of x)))
-          (cond ((and (= n 1) (or (string=? op "%data->bytes") (string=? op "%bytes->data")))
-                 (k-data-made op ds 1 at args resolve a b))
-                ((and (= n 2) (string=? op "%mmap-mapping-file"))
-                 (k-data-made op ds 1 at args resolve a b))
-                ((and (= n 2) (string=? op "%mapping->file"))
-                 (k-data-made op ds 2 at args resolve a b))
-                ((and (= n 2) (or (string=? op "%mapping-store-add!")
-                                  (string=? op "%mapping-store-commit!")))
-                 (k-data-made op ds 3 at args resolve a b))
-                ((and (= n 2) (or (string=? op "%mmap-mapping-store")
-                                  (string=? op "%mapping-store-merge!")))
-                 (k-data-made op ds 1 at args resolve a b))
-                (else nil))))
-      (else y nil))))
-;; `(data->bytes T x)`, `(bytes->data T b)` (`TODO.md` §337, 3), read as
-;; `((proj %data->bytes T) x)`: `T`'s data description noted at the call, `at`,
-;; as `k-identity-made` notes a description; no writes. A mapping's file (§337,
-;; 5), of `K` and `V`: the pair of theirs, `(7 k v)`. `n` operands. As `keys.rs`.
-(define k-data-made (->* (string k-descs int k-at kxs k-resolver int int) k-eff)
-  (lambda (op ds n at args resolve a b)
-    (if (not (= (k-length args) n))
-        (k-fail (k-data-usage op) a b)
-        (let* ((what (set k-key-what (substring op 1 (string-length op))))
-               (ps (k-data-parts ds resolve a b)))
-          (begin
-            (set k-extracts
-                 (cons (product (1 at)
-                                (2 (n-shown (if (null? (cdr ps)) (car ps) (k-key-list 7 ps a b)))))
-                       (get k-extracts)))
-            nil)))))
-(define k-data-parts (->* (k-descs k-resolver int int) (listof datum acyclic))
-  (lambda (ds resolve a b)
-    (if (null? ds)
-        nil
-        (tagcase (car ds)
-          (dt (t0) (let* ((t (resolve t0 a b)) (p (k-key-desc t t nil nil a b)))
-                     (cons (extract p 1) (k-data-parts (cdr ds) resolve a b))))
-          (else y (k-data-parts (cdr ds) resolve a b))))))
-(define k-data-usage (->* (string) string)
-  (lambda (op)
-    (case op
-      (("%data->bytes") "`(data->bytes type value)`")
-      (("%bytes->data") "`(bytes->data type bytes)`")
-      (("%mmap-mapping-file") "`(mmap-mapping-file key-type value-type path)`")
-      (("%mmap-mapping-store") "`(mmap-mapping-store key-type value-type directory)`")
-      (("%mapping-store-add!")
-       "`(mapping-store-add! key-type value-type directory changes removed)`")
-      (("%mapping-store-merge!") "`(mapping-store-merge! key-type value-type directory)`")
-      (("%mapping-store-commit!")
-       "`(mapping-store-commit! key-type value-type snapshot changes removed)`")
-      (else "`(mapping->file key-type value-type mapping path)`"))))
+;; (`fixpt_runtime::eqtable` says how it is written), and how data of it is held
+;; as bytes (§337): made by `identity-of` and `eqv?` (`k-identity-made`,
+;; `k-eqv-keys`) and the data forms (`k-data-made`), each a value made where it is
+;; checked (§360), noted there, which every machine runs it as (`n-shown`), so that
+;; no program writes it. As Rust's `keys.rs`, and alike.
+;; A value of kind `data` made at `x` by form `f` (`TODO.md` §337, §360), `t` its type:
+;; its data description noted at `x`; of a mapping's file's or store's form, `t` the
+;; `(pairof K V const)` the parsers write, the pair of `K`'s and `V`'s, `(7 k v)`, each
+;; refused as itself. A `(datarep T)`. As Rust's `data_desc`, and alike.
+(define k-data-made (->* (kx string int int int) k-te)
+  (lambda (x f t a b)
+    (let* ((what (set k-key-what f))
+           (whole (lambda ((u int)) (extract (k-key-desc u u nil nil a b) 1)))
+           (d (if (or (string=? f "data->bytes") (string=? f "bytes->data"))
+                  (whole t)
+                  (tagcase (k-get (k-resolve t))
+                    (ty-pair (h tl r fr) (k-key-list 7 (list (whole h) (whole tl)) a b))
+                    (else y (whole t))))))
+      (begin (set k-extracts (cons (product (1 (k-at-of x)) (2 (n-shown d))) (get k-extracts)))
+             (k-te (k-ty-new (ty-named 30 (list (dt t)))) nil)))))
 ;; Whether a data description is being derived: atoms by kind, nothing mutable or
 ;; abstract, a product's fields labeled.
 (define k-key-data? (->* () bool)
@@ -682,21 +650,16 @@
 (define k-key-kind-in (->* (string (listof string @t) int) int)
   (lambda (n ks k)
     (cond ((null? ks) -1) ((string=? (car ks) n) k) (else (k-key-kind-in n (cdr ks) (+ k 1))))))
-;; `(eqv? a b)`, read as `(%eqv? a b)`, call `x`: noted at it the description of
-;; `k`, the type the call is instantiated at, given first as `identity-of`'s
-;; (§358), made its plan; the code it compares whole by, -1 a compound's. As
-;; Rust's `eqv_keys`.
-(define k-eqv-keys (->* (kx int) int)
-  (lambda (x k)
-    (tagcase x
-      (x-app (f args a b abk abkr)
-        (let ((p (begin (set k-key-what "eqv?") (k-key-desc k k nil nil a b)))
-              (at (k-at-of x)))
-          (begin
-            (set k-extracts (cons (product (1 at) (2 (n-shown (extract p 1))))
-                                  (cons (product (1 at) (2 (n-eqv-plan))) (get k-extracts))))
-            (extract p 4))))
-      (else y -1))))
+;; `(eqv? a b)`, read as `(%eqv? w a b)`, `w` an identity made at `x` of `k`, the type
+;; the call tells it (`TODO.md` §360): noted at it `k`'s description, made its plan; the
+;; code it compares whole by, -1 a compound's. As Rust's `identity_desc`.
+(define k-eqv-keys (->* (kx int int int) int)
+  (lambda (x k a b)
+    (let ((p (begin (set k-key-what "eqv?") (k-key-desc k k nil nil a b))) (at (k-at-of x)))
+      (begin
+        (set k-extracts (cons (product (1 at) (2 (n-shown (extract p 1))))
+                              (cons (product (1 at) (2 (n-eqv-plan))) (get k-extracts))))
+        (extract p 4)))))
 ;; What a description is derived for, as its refusals name it.
 (define k-key-what (ref string @t) (new "identity-of"))
 ;; `(identity-of T)`, materialized at `x` (`TODO.md` §360), `t` `T`: an `(identity
@@ -738,7 +701,7 @@
                   (ty-lam (bs body)
                     (k-fail "`#:identity-via-rep`: a generative type of parameters, not yet" a b))
                   (else y (k-via-rep-checked r a b)))
-                (cons (product (1 (string->symbol (string-append "%keys-" (symbol->string
+                (cons (product (1 (§string->symbol (string-append "%keys-" (§symbol->string
                                                                            (extract (car abs) 1)))))
                                (2 r))
                       rest)))))))
@@ -854,8 +817,8 @@
   (lambda (ps) (if (null? ps) nil (cons (extract (car ps) 1) (k-key-tags (cdr ps))))))
 (define k-key-base (->* (int symbol int k-key-region int int) k-key-part)
   (lambda (t s whole rg a b)
-    (case (if (and (k-key-data?) (>= (k-key-kind (symbol->string s)) 0)) "" (symbol->string s))
-      (("") (k-key-whole (k-key-kind (symbol->string s)) rg a b))
+    (case (if (and (k-key-data?) (>= (k-key-kind (§symbol->string s)) 0)) "" (§symbol->string s))
+      (("") (k-key-whole (k-key-kind (§symbol->string s)) rg a b))
       (("int" "bool" "char" "unit" "symbol" "keyword" "f64" "f32" "i8" "u8" "i32" "u32" "i64"
         "u64")
        (k-key-whole 1 rg a b))

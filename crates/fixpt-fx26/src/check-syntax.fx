@@ -58,18 +58,18 @@
 ;; its name (`parser.fx`'s `label`).
 (define k-syn-label (->* (syn) symbol)
   (lambda (s)
-    (cond ((syn-symbol? s) (string->symbol (k-label-name (symbol->string (syn-head s)))))
-          ((>= (syn-int s) 0) (string->symbol (int->string (syn-int s))))
+    (cond ((syn-symbol? s) (§string->symbol (k-label-name (§symbol->string (syn-head s)))))
+          ((>= (syn-int s) 0) (§string->symbol (int->string (syn-int s))))
           (else
            (tagcase s
              (atom (d a b xpn)
                (if (keyword? d) (keyword->symbol d) (k-sfail k-label-usage s)))
              (else x (k-sfail k-label-usage s)))))))
 (define k-label-usage string "a label is a keyword, a name or a natural number")
-;; Name `n`, a procedural macro's alias `%~K.N:x` its name `x`.
+;; Name `n`, a procedural macro's alias `§~K.N:x` its name `x`.
 (define k-label-name (->* (string) string)
   (lambda (n)
-    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "%~"))
+    (let ((c (if (and (> (string-length n) 2) (string=? (substring n 0 2) "§~"))
                  (k-label-digits-end n 2)
                  -1)))
       (if (and (> c 2) (< c (string-length n)) (char=? (string-ref n c) #\:))
@@ -286,7 +286,7 @@
                  (("native") (cv-native))
                  (("fx") (cv-fx))
                  (else
-                  (let ((d (k-lookup-desc (string->symbol n))))
+                  (let ((d (k-lookup-desc (§string->symbol n))))
                     (if (null? d)
                         (k-sfail no s)
                         (tagcase (car d)
@@ -325,7 +325,7 @@
   (lambda (s usage)
     (if (string=? (syn-name s) "finite")
         (sz-finite)
-        (let ((d (k-lookup-desc (string->symbol (syn-name s)))))
+        (let ((d (k-lookup-desc (§string->symbol (syn-name s)))))
           (if (null? d)
               (k-sfail usage s)
               (tagcase (car d)
@@ -345,7 +345,7 @@
 ;; What a use of `name` with `have` descriptions, not `want`, says.
 (define k-arity-message (->* (symbol int int) string)
   (lambda (name want have)
-    (k-cat5 (k-quote (symbol->string name)) " takes " (int->string want)
+    (k-cat5 (k-quote (§symbol->string name)) " takes " (int->string want)
             " description(s), and has " (int->string have))))
 ;; Whether a name meaning `d` stands for a type when applied to
 ;; descriptions: a type family, or a generative type.
@@ -376,7 +376,7 @@
 ;; Type family `name`, used at `s`, expanding without end.
 (define k-endless (->* (syn symbol) void)
   (lambda (s name)
-    (k-sfail (k-cat3 (k-quote (symbol->string name))
+    (k-sfail (k-cat3 (k-quote (§symbol->string name))
                      " expands without end: "
                      "a type family may mention itself only with the same descriptions")
              s)))

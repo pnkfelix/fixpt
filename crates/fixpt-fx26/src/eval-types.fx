@@ -110,7 +110,8 @@
   (o-sum symbol val)
   ;; The machines' own, which the scheduler's tasks can wait for.
   (o-icell (icell val @v))
-  (o-blob (arrayof val @v) (arrayof int @v))
+  ;; Its one element whether the bloblet is frozen, whole (`bloblet-freeze`).
+  (o-blob (arrayof val @v) (arrayof int @v) (arrayof bool @v))
   ;; A blobref (`TODO.md` §77): its owner, a bloblet, and a byte of its
   ;; suffix.
   (o-bref val int)
@@ -251,7 +252,9 @@
    (val ev-flat-tag (subr (maxeff evals spin) (val int) val))
    (val ev-label-is? (subr (maxeff (read @globals) spin) (val symbol int) bool))
    (val ev-views!
-        (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit)) unit))))
+        (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit)) unit))
+   (val ev-declares!
+        (subr (maxeff stores spin) ((subr (maxeff stores spin) (symbol vproc) unit) val) unit))))
 ;; Data as bytes, as `eval-bloblets.fx` uses it (`eval-data.fx`).
 (define-type eval-data-sig
   (moduleof

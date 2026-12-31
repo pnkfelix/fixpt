@@ -571,16 +571,16 @@
               (tagcase tb
                 (ty-markkey (y s) (and (k-benv-region=? r s ea eb) (k-inv x y ea eb trail labels)))
                 (else z #f)))
-            (ty-bloblet (fa za r)
+            (ty-bloblet (fa r) (let ((za (tagcase r (r-frozen (p0 f0) #t) (else y0 #f))))
               (tagcase tb
-                (ty-bloblet (fb zb s)
+                (ty-bloblet (fb s) (let ((zb (tagcase s (r-frozen (p0 f0) #t) (else y0 #f))))
                   ;; At least its fields: those past the wider type's
                   ;; forgotten, if no analysis of it needed them.
                   (and (if za (k-benv-frozen-le? r s ea eb) (k-benv-region=? r s ea eb))
                        (k-bool=? za zb) (>= (k-length fa) (k-length fb))
                        (k-sub-fields fa fb za ea eb trail labels)
-                       (k-forgettable-past? fa (k-length fb) r za)))
-                (else z #f)))
+                       (k-forgettable-past? fa (k-length fb) r za))))
+                (else z #f))))
             ;; Covariant, and in its region as frozen data is
             ;; (`Checker::frozen_le`): the heap's where a place's is expected.
             (ty-product (pa r)
@@ -739,12 +739,12 @@
 ;;; ------------------------------------------------- modules compared
 ;;; (`check-module-rules.fx` has the rest of their rules.)
 ;; `n`, without the mark `restrict` gives an abstract type it keeps
-;; unnamed (`%hidden:t` is `t`: `bare_name`).
+;; unnamed (`§hidden:t` is `t`: `bare_name`).
 (define k-bare-name (->* (symbol) symbol)
   (lambda (n)
-    (let ((s (symbol->string n)))
-      (if (and (> (string-length s) 8) (string=? (substring s 0 8) "%hidden:"))
-          (string->symbol (substring s 8 (string-length s)))
+    (let ((s (§symbol->string n)))
+      (if (and (> (string-length s) 8) (string=? (substring s 0 8) "§hidden:"))
+          (§string->symbol (substring s 8 (string-length s)))
           n))))
 ;; The part of `ps` named `n`, its mark left out (`k-bare-name`); or -1.
 (define k-bare-part-of (->* (k-parts symbol) int)
@@ -766,15 +766,15 @@
              (k-val-fits-name? (extract (car xs) 1) (extract (car ys) 1))
              (k-val-names-fit? (cdr xs) (cdr ys))))))
 ;; Whether value `a` of one module type is value `b` of another: the same
-;; name, or `b` the one `restrict` keeps unnamed (`%hidden:a`), a member a
+;; name, or `b` the one `restrict` keeps unnamed (`§hidden:a`), a member a
 ;; kept one's type names. Not the other way: a member kept unnamed is named
 ;; by no client. As `Checker::val_fits_name`.
 (define k-val-fits-name? (->* (symbol symbol) bool)
   (lambda (a b)
     (or (symbol=? a b)
-        (let ((s (symbol->string b)))
-          (and (> (string-length s) 8) (string=? (substring s 0 8) "%hidden:")
-               (string=? (substring s 8 (string-length s)) (symbol->string a)))))))
+        (let ((s (§symbol->string b)))
+          (and (> (string-length s) 8) (string=? (substring s 0 8) "§hidden:")
+               (string=? (substring s 8 (string-length s)) (§symbol->string a)))))))
 ;; The position in `ps` of the value that fits `n` (`k-val-fits-name?`), from
 ;; `i`; or -1.
 (define k-val-position (->* (k-parts symbol int) int)

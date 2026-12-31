@@ -65,7 +65,7 @@
 (import check-read k-at-name? k-atom-head? k-ctor-params k-effect-desc k-effect-named
         k-effect-selected k-frozen-into k-head k-items k-items-or-nil k-name-of k-not-applied
         k-parse-binders k-parse-place k-parse-region k-region-constant k-sfail k-symbol-head
-        k-settle-withins k-qualified? k-unqualified k-at-made)
+        k-settle-withins k-qualified? k-unqualified k-at-made k-keys-of-own)
 (import check-effects k-one k-union)
 (import check-specs k-spec-clause? k-specified k-spec-pnames)
 
@@ -115,7 +115,7 @@
           (if (= (k-length pair) 2)
               (let ((l (k-syn-label (car pair))))
                 (if (k-has-label? done l)
-                    (k-sfail (k-twice (symbol->string l)) (car ps))
+                    (k-sfail (k-twice (§symbol->string l)) (car ps))
                     (let ((t (k-parse-type (k-nth pair 1))))
                       (k-parse-parts (cdr ps) (cons (product (1 l) (2 t)) done)))))
               (k-sfail "`(label type)`" (car ps)))))))
@@ -125,7 +125,7 @@
     (if (null? ts)
         nil
         (let ((t (k-parse-type (car ts))))
-          (cons (product (1 (string->symbol (int->string i))) (2 t))
+          (cons (product (1 (§string->symbol (int->string i))) (2 t))
                 (k-tuple-parts (cdr ts) (+ i 1)))))))
 ;; Storage written: a procedure kept there may not reach itself unsaid
 ;; (`spin`).
@@ -196,19 +196,19 @@
                         (else (de (k-parse-effect (car args))))))
                (rest (k-gen-args (cdr ps) (cdr args))))
           (cons d rest)))))
-;; A type name nothing defines: in a module with `include`s (marked by
-;; `k-include-mark`), the modules included's, found when they are typed (`TODO.md`
-;; §69), as `parse.rs`; else what `no` says.
+;; A type name nothing defines: in a module with `include`s (`k-include-mark`), the
+;; modules included's, found when typed (`TODO.md` §69), as `parse.rs`; else a load's.
 (define k-type-unknown
   (->* (symbol syn (subr (maxeff checks spin) () string)) int)
   (lambda (sym s no)
-    (if (not (null? (k-lookup-desc '%include-scope)))
-        (k-ty-new (ty-select '%include sym))
-        (let ((v (k-shared-abs-named sym))) (if (< v 0) (k-sfail (no) s) v)))))
+    (if (not (null? (k-lookup-desc '§include-scope)))
+        (k-ty-new (ty-select '§include sym))
+        (let ((v (k-shared-abs-named sym)))
+          (if (< v 0) (k-sfail (if (= v -2) (k-shared-twice sym) (no)) s) v)))))
 ;; The type a name stands for.
 (define k-type-named (->* (syn) int)
   (lambda (s)
-    (let* ((n (syn-name s)) (sym (string->symbol n)) (base (k-find (get k-base) sym)))
+    (let* ((n (syn-name s)) (sym (§string->symbol n)) (base (k-find (get k-base) sym)))
       (cond ((string=? n "void") k-void)
             ;; The empty list's own type (`docs/research/logical-types.md`, L1).
             ((and (string=? n "nil") (null? (k-lookup-desc sym))) (k-ty-new (ty-nil)))
@@ -246,7 +246,7 @@
       ((syn-symbol? s) (k-type-named s))
       (else
        (let* ((items (k-items s "a type"))
-              (hd (if (null? items) '|()| (string->symbol (k-type-word (syn-name (car items))))))
+              (hd (if (null? items) '|()| (§string->symbol (k-type-word (syn-name (car items))))))
               ;; In `with` bodies, `(f d …)` is the modules' `f` first, as
               ;; names alone (`k-type-by-withs`).
               (r (if (or (symbol=? hd '|()|) (k-type-form? hd) (k-qualified? (car items)))
@@ -393,8 +393,8 @@
         ((subr) (if (k-specified? items) (k-parse-specified s items) (k-parse-subr s items nil)))
         ((->) (if (k-specified? items) (k-parse-specified s items) (k-parse-arrow s items nil)))
         ((->*) (k-sfail k-arrow-star-only s))
-        ((%type-made) (k-type-made-by s items #f k-parse-d))
-        ((%input-made) (k-type-made-by s items #t k-parse-d))
+        ((§type-made) (k-type-made-by s items #f k-parse-d))
+        ((§input-made) (k-type-made-by s items #t k-parse-d))
         ((restrict) (k-restrict-by s items k-parse-type))
         ((modnames) (k-sfail k-modnames-where s))
         ((proves) (k-parse-proves-type s items))
@@ -462,14 +462,16 @@
                (k-ty-new (ty-comp t a e r once))))))
         ((bloblet)
          (begin
-           (k-shape (= n 3) "`(bloblet (fields type …) region)`, or `(frozen type …)`" s)
+           (k-shape (= n 3) "`(bloblet (fields type …) region)`" s)
            (let* ((fields (k-nth items 1))
                   (parts (k-items fields "`(fields type …)`"))
                   (which (k-head parts)))
-             (if (or (string=? which "fields") (string=? which "frozen"))
+             (if (string=? which "fields")
                  (let* ((fs (k-parse-types (cdr parts))) (r (k-parse-region (k-nth items 2))))
-                   (k-ty-new (ty-bloblet fs (string=? which "frozen") r)))
-                 (k-sfail "`(fields type …)` or `(frozen type …)`" fields)))))
+                   (k-ty-new (ty-bloblet fs r)))
+                 (k-sfail (string-append "`(fields type …)`; a frozen bloblet's region is "
+                                         "`(const r)`")
+                          fields)))))
         ((productof) (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-parse-parts xs nil)) #f)))
         ((tupleof) (k-ty-new (k-at-made items (lambda ((xs k-syns)) (k-tuple-parts xs 1)) #f)))
         ;; With a key, a flat sum (`TODO.md` §77).
@@ -510,9 +512,9 @@
          (cond ((k-module-type-head? hd) (k-read-module-type s items hd))
                ;; In a module with `include`s, an unbound name applied: the
                ;; modules included's family (`TODO.md` §69), as `parse.rs`.
-               ((and (not (symbol=? hd '|()|)) (not (null? (k-lookup-desc '%include-scope)))
+               ((and (not (symbol=? hd '|()|)) (not (null? (k-lookup-desc '§include-scope)))
                      (null? (k-lookup-desc hd)))
-                (k-parse-app s (k-ty-new (ty-select '%include hd)) (cdr items)))
+                (k-parse-app s (k-ty-new (ty-select '§include hd)) (cdr items)))
                (else (k-sfail (k-not-type-list hd) s))))))))
 ;; `(dletrec ((name type) …) type)`: each name gets a forwarding slot
 ;; before any body is read, so the bodies can refer to it and each other.
@@ -680,7 +682,7 @@
 ;; A `proj` argument that is a name.
 (define k-parse-d-name (->* (syn) k-desc)
   (lambda (s)
-    (let* ((n (syn-name s)) (sym (string->symbol n)))
+    (let* ((n (syn-name s)) (sym (§string->symbol n)))
       (cond ((k-at-name? n) (dr (k-region-constant sym)))
             ((string=? n "pure") (de nil))
             ((string=? n "spin") (de (k-one (a-spin))))
@@ -793,7 +795,7 @@
     (if (k-qualified? s)
         (let* ((was (k-toplevel-enter)) (f (k-fun-named (k-unqualified s))))
           (begin (k-toplevel-leave was) f))
-        (let* ((n (syn-name s)) (sym (string->symbol n)) (d (k-lookup-desc sym))
+        (let* ((n (syn-name s)) (sym (§string->symbol n)) (d (k-lookup-desc sym))
                (no (k-cat3 (k-quote n) " is not a description function" "")))
           (if (null? d)
               (let ((ctor (k-ctor-params n)))
@@ -881,14 +883,14 @@
         (let* ((c (car cs))
                (parts (k-comp-parts c))
                (binder (k-comp-binder parts))
-               (shaped (k-shape (or (= (k-length parts) 3) (not (symbol=? binder '%none)))
+               (shaped (k-shape (or (= (k-length parts) 3) (not (symbol=? binder '§none)))
                                 k-moduleof-usage c))
                (head (k-symbol-head parts))
                (names (k-component-names (k-nth parts 1) head))
-               (val? (string=? head "val"))
+               (val? (begin (k-keys-of-own head abs (car names) c) (string=? head "val")))
                (seen (if val? seen (k-names-once names seen c)))
                (vseen (if val? (k-names-once names vseen c) vseen))
-               (what (k-nth parts (if (symbol=? binder '%none) 2 3))))
+               (what (k-nth parts (if (symbol=? binder '§none) 2 3))))
           (case head
             (("abs")
              (let ((k (k-abs-kind (k-nth parts 1) what)))
@@ -897,7 +899,7 @@
                                      seen vseen)
                    (k-sfail k-abs-usage what))))
             (("desc")
-             (let ((d (k-moduleof-desc (if (symbol=? binder '%none) (car names) binder) what)))
+             (let ((d (k-moduleof-desc (if (symbol=? binder '§none) (car names) binder) what)))
                (k-moduleof-comps (cdr cs) abs (k-part-onto (car names) d ds) vs seen vseen)))
             (("val")
              (let ((t (k-select-members (k-parse-type what) (k-parts-reversed vs nil) what)))

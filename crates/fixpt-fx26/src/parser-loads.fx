@@ -47,7 +47,7 @@
 (define load-base int 1000000000)
 
 ;; Every load of a path is one value, made once (`TODO.md` §68): the first
-;; defines a hidden global, `%shared:` and its key (`loaded-key`), as the
+;; defines a hidden global, `§shared:` and its key (`loaded-key`), as the
 ;; file loaded, before the form that loads it; every load is that global.
 ;; The keys loaded, and the definitions not yet placed before their form.
 (define shared-keys (ref (listof string acyclic) rs) (new nil))

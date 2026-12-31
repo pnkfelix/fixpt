@@ -320,6 +320,7 @@ impl Expander<'_> {
     fn syntax_to_heap(&mut self, s: &Syntax, c: &mut Conv) -> Value {
         match &s.datum {
             Datum::Bool(b) => Value::boolean(*b),
+            Datum::Unit => Value::UNIT,
             Datum::Char(ch) => Value::char(*ch),
             Datum::Nil => Value::NULL,
             Datum::Number(n) => fixpt_runtime::num_from_literal(self.rt, n),

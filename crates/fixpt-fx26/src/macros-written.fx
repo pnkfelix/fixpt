@@ -32,14 +32,15 @@
 (define datum-text (->* (datum) string)
   (lambda (d)
     (cond ((null? d) "()")
-          ;; As the machines write it, by their writer (`%written`): a
+          ;; As the machines write it, by their writer (`§written`): a
           ;; symbol between bars where it would not read back bare, a `utf8`
           ;; `#utf8"…"`, a bytevector `#u8(…)`.
           ((or (symbol? d) (keyword? d) (string? d) (char? d) (utf8? d) (bytevector? d))
-           (%written d))
+           (§written d))
           ((int? d) (int->string d))
           ((f64? d) (f64->string d))
           ((bool? d) (if d "#t" "#f"))
+          ((unit? d) "#u")
           (else (error "datum-text: an atom of no kind the reader reads")))))
 
 ;;; ------------------------------------------------------------ phase 1

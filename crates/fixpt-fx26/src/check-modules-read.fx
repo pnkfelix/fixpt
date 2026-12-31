@@ -87,10 +87,10 @@
                 (k-now-back k-at-now k-caught)))
            (out (set k-in-built-in (- (get k-in-built-in) n))))
       (tagcase r
-        (k-err (m ea eb ok or)
+        (k-err (m ea eb ok rd)
           (if (and (>= ea base) (< ea (+ base load-base)))
-              (k-fail-placed-found m ea ok or)
-              (k-fail-found m ea eb ok or)))
+              (k-fail-placed-found m ea ok rd)
+              (k-fail-found m ea eb ok rd)))
         (else y #u)))))
 ;; Error `m` at `at`, in a file read, said in each file on the way out to
 ;; the program (`loaded-placed`), there.
@@ -100,14 +100,14 @@
       (k-fail (extract p 1) (extract p 2) (extract p 2)))))
 ;; The same, of an error caught, found in `ok` of reading `or`.
 (define k-fail-placed-found (->* (string int int int) void)
-  (lambda (m at ok or)
+  (lambda (m at ok rd)
     (let ((p (loaded-placed (get loaded) m at)))
-      (k-fail-found (extract p 1) (extract p 2) (extract p 2) ok or))))
+      (k-fail-found (extract p 1) (extract p 2) (extract p 2) ok rd))))
 ;; What a module's first item says of where it was read: from its file, at
 ;; a base (> 3); not, and why (-1); or not from a file (0 to 3).
 (define k-items-kind (->* (mod-items) int)
   (lambda (items) (if (null? items) 0 (extract (car items) 1))))
-;; Whether representation `s` is `(%identity-via-rep T)`, and `T`: a
+;; Whether representation `s` is `(§identity-via-rep T)`, and `T`: a
 ;; generative type said `#:identity-via-rep` (`TODO.md` §324, the parser's
 ;; `via-rep-wrapped`).
 (define k-via-rep? (->* (syn) bool)
@@ -115,18 +115,18 @@
     (tagcase s
       (lst (xs d a b xpn)
         (and (not (null? xs)) (not (null? (cdr xs))) (null? (cdr (cdr xs)))
-             (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '%identity-via-rep)))
+             (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '§identity-via-rep)))
       (else y #f))))
 (define k-via-rep-inner (->* (syn) syn)
   (lambda (s) (tagcase s (lst (xs d a b xpn) (car (cdr xs))) (else y s))))
-;; Of representation `s`, `(%show "text" T)` (a generative type said `#:show
+;; Of representation `s`, `(§show "text" T)` (a generative type said `#:show
 ;; "text"`, `TODO.md` §359, the parser's `via-rep-wrapped`): the text, in a list,
 ;; else none; and `T`.
 (define k-show-wrapped (->* (syn) (listof string acyclic))
   (lambda (s)
     (tagcase s
       (lst (xs d a b xpn)
-        (if (and (= (k-length xs) 3) (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '%show))
+        (if (and (= (k-length xs) 3) (syn-symbol? (car xs)) (symbol=? (syn-head (car xs)) '§show))
             (tagcase (car (cdr xs))
               (atom (t c e x) (typecase t (string u (list u)) (else nil)))
               (else y nil))
@@ -137,7 +137,7 @@
 ;; Whether `n` is a name `#:identity-via-rep` gives, `%keys-t`.
 (define k-keys-name? (->* (symbol) bool)
   (lambda (n)
-    (let ((s (symbol->string n)))
+    (let ((s (§symbol->string n)))
       (and (> (string-length s) 6) (string=? (substring s 0 6) "%keys-")))))
 ;; The names a module's item defines as descriptions (`types`), or as values:
 ;; a generative type's name is one, its two conversions (the names after
@@ -188,17 +188,17 @@
 (define k-scope-newest (->* (int k-scope k-scope) k-scope)
   (lambda (n s onto)
     (if (or (<= n 0) (null? s)) onto (cons (car s) (k-scope-newest (- n 1) (cdr s) onto)))))
-;; Whether names `ns` are an included module's item's, `%include-k` or
-;; `%hinclude-k` (`include-items`).
+;; Whether names `ns` are an included module's item's, `§include-k` or
+;; `§hinclude-k` (`include-items`).
 (define k-included-item? (->* (k-names) bool)
   (lambda (ns)
     (and (not (null? ns))
-         (let ((n (symbol->string (car ns))))
-           (or (and (> (string-length n) 9) (string=? (substring n 0 9) "%include-"))
-               (and (> (string-length n) 10) (string=? (substring n 0 10) "%hinclude-")))))))
-;; In a module with `include`s (its first item `%include`; a file's, after
+         (let ((n (§symbol->string (car ns))))
+           (or (and (> (string-length n) 9) (string=? (substring n 0 9) "§include-"))
+               (and (> (string-length n) 10) (string=? (substring n 0 10) "§hinclude-")))))))
+;; In a module with `include`s (its first item `§include`; a file's, after
 ;; the item that says the file), a mark in the description scope,
-;; `%include-scope`, so that a type name nothing else defines is the modules
+;; `§include-scope`, so that a type name nothing else defines is the modules
 ;; included's (`k-type-unknown`, `TODO.md` §69); gone with the module's scope.
 ;; And what the `include`s give, as the expander found (`#:relied`, all of
 ;; them), in scope outside its own types (declared ahead, after) and inside
@@ -206,13 +206,13 @@
 ;; Whether it has `include`s.
 (define k-include-mark (->* (mod-items) bool)
   (lambda (items)
-    (if (and (not (null? items)) (symbol=? (car (extract (car items) 2)) '%include))
-        (begin (k-push-desc '%include-scope (ds-var -1 0))
+    (if (and (not (null? items)) (symbol=? (car (extract (car items) 2)) '§include))
+        (begin (k-push-desc '§include-scope (ds-var -1 0))
                (k-include-frame! (k-includes-record (extract (car items) 4)))
                #t)
         #f)))
 ;; What the modules included give, as the expander found, together, from
-;; the `%include` item's expressions `xs` (the modules included, each with
+;; the `§include` item's expressions `xs` (the modules included, each with
 ;; its `include` form, `include-items`); none if one of them has no record
 ;; (`parse.rs`'s `includes_relied`).
 (define k-includes-record (->* (exp-list) k-record)
@@ -237,8 +237,9 @@
     (let ((items (k-items f "an `include`")))
       (if (< (k-length items) 4)
           k-no-record
+          ;; `#f`, the only atom `written-relied` takes there: not known.
           (let ((s (k-nth items 3)))
-            (if (syn-symbol? s)
+            (if (tagcase s (atom (d a b x) #t) (else y #f))
                 (product (1 1) (2 nil) (3 nil))
                 (let ((parts (k-items s "a record")))
                   (product (1 2) (2 (k-syn-names (k-nth parts 0)))
@@ -326,7 +327,7 @@
 ;; relied on of it, written on the `with` of it, `xs` the items resolved.
 (define k-extend-held (->* (mod-items k-items) unit)
   (lambda (items xs)
-    (if (and (= (k-length-items items) 2) (symbol=? (car (extract (car items) 2)) '%extend-0))
+    (if (and (= (k-length-items items) 2) (symbol=? (car (extract (car items) 2)) '§extend-0))
         (tagcase (car (extract (car (cdr items)) 4))
           (e-with (m body a b abk abkr wrl)
             (k-hold-exp (car (extract (car xs) 5)) (k-record-of wrl) (k-frame-past -1)))
@@ -334,8 +335,8 @@
         #u)))
 (define k-opened-binder? (->* (symbol) bool)
   (lambda (m)
-    (let ((n (symbol->string m)))
-      (and (> (string-length n) 8) (string=? (substring n 0 8) "%opened:")))))
+    (let ((n (§symbol->string m)))
+      (and (> (string-length n) 8) (string=? (substring n 0 8) "§opened:")))))
 (define k-length-items (->* (mod-items) int)
   (lambda (xs) (if (null? xs) 0 (+ 1 (k-length-items (cdr xs))))))
 ;; A quote's constant `x`'s type: the standard `(listof datum acyclic)` if
@@ -441,7 +442,10 @@
             (x-the t x a b abk abkr)))
         (e-convention (c body a b abk abkr)
           (let* ((cv (k-parse-conv c)) (x (k-resolve-exp body))) (x-convention cv x a b abk abkr)))
-        (e-materialize (k ty a b abk abkr) (x-materialize k (k-parse-type ty) a b abk abkr))
+        ;; `_`, the parsers' own: the type its call tells it (`k-inst-told`), -1 here.
+        (e-materialize (k ty a b abk abkr)
+          (let ((told? (and (syn-symbol? ty) (symbol=? (syn-head ty) '_))))
+            (x-materialize k (if told? -1 (k-parse-type ty)) a b abk abkr)))
         (e-bloblet (op i args got a b abk abkr)
           (x-bloblet op i (k-label-const op args (k-resolve-all args)) a b abk abkr))
         (e-product (fs a b abk abkr) (x-product (k-resolve-fields fs nil a b) a b abk abkr))
@@ -454,11 +458,11 @@
                  (rels (k-resolve-let els)))
             (x-tagcase sx rarms rels a b abk abkr)))
         (e-module (items a b abk abkr) (k-resolve-module-items items a b abk abkr))
-        ;; `(with %include …)`, made after a module's items are read: no mark
+        ;; `(with §include …)`, made after a module's items are read: no mark
         ;; of its own; held to what its module's `include`s were relied on
         ;; for (`with_includes`).
         (e-with (m body a b abk abkr wrl)
-          (if (symbol=? m '%include)
+          (if (symbol=? m '§include)
               (let ((x (k-resolve-exp body)) (ir (k-include-record)))
                 (begin
                   (if (= (extract (extract ir 2) 1) 2)
@@ -471,7 +475,7 @@
   ;; (`k-with-mark`), by its record (`rec`), where the expander wrote it,
   ;; and held to it where it is checked, with what is read past it; an
   ;; `extend`'s, its first module's (`k-extend-held`). An expression's,
-  ;; `%opened:start.end`, what `#%opened` names in it (`k-opened-stack`).
+  ;; `§opened:start.end`, what `#%opened` names in it (`k-opened-stack`).
   (k-resolve-with (->* (symbol exp int int int int k-record) kx)
     (lambda (m body a b abk abkr rec)
       (let* ((saved (get k-dscope)) (f (k-with-mark m rec)) (past (k-frame-past f))
@@ -479,7 +483,7 @@
              (x (begin (if (k-opened-binder? m) (set k-opened-stack (cons m opened)) #u)
                        (k-resolve-exp body))))
         (begin (set k-dscope saved) (k-with-unmark m f) (set k-opened-stack opened)
-               (if (or (= (extract rec 1) 0) (symbol=? m '%extend-0))
+               (if (or (= (extract rec 1) 0) (symbol=? m '§extend-0))
                    #u
                    (k-note-opened! (product (1 (product (1 a) (2 b) (3 abk) (4 abkr))) (2 rec)
                                             (3 past) (4 m))))
@@ -505,7 +509,7 @@
           nil
           (let ((l (extract (car fs) 1)))
             (if (k-has-name? seen l)
-                (k-fail (string-append (k-quote (symbol->string l)) " appears twice") a b)
+                (k-fail (string-append (k-quote (§symbol->string l)) " appears twice") a b)
                 (let* ((x (k-resolve-exp (extract (car fs) 2)))
                        (rest (k-resolve-fields (cdr fs) (cons l seen) a b)))
                   (cons (product (1 l) (2 x)) rest)))))))
@@ -515,7 +519,7 @@
           nil
           (let* ((arm (car arms)) (tag (extract arm 1)))
             (if (k-has-name? seen tag)
-                (k-fail (string-append (k-quote (symbol->string tag)) " has two arms")
+                (k-fail (string-append (k-quote (§symbol->string tag)) " has two arms")
                         (exp-start (extract arm 4)) (exp-end (extract arm 4)))
                 (let* ((x (k-resolve-exp (extract arm 4)))
                        (rest (k-resolve-arms (cdr arms) (cons tag seen)))
@@ -657,7 +661,7 @@
         (begin (set k-ahead-names outer-names)
                (set k-ahead-filled outer-filled)
                (tagcase r
-                 (k-err (m a b ok or) (k-fail-found m a b ok or))
+                 (k-err (m a b ok rd) (k-fail-found m a b ok rd))
                  (else y (begin (k-ground-filled (k-filled-reversed filled nil))
                                 (k-note-closed-filled filled))))
                (get got)))))
@@ -671,11 +675,11 @@
           ;; Said in each file on the way out, if loaded in a file read.
           ((< k 0)
            (if (>= a load-base)
-               (k-fail-placed (symbol->string (car (extract (car items) 2))) a)
-               (k-fail (symbol->string (car (extract (car items) 2))) a b)))
+               (k-fail-placed (§symbol->string (car (extract (car items) 2))) a)
+               (k-fail (§symbol->string (car (extract (car items) 2))) a b)))
           ;; From a file, said at its start, as the file is the module.
           ((not (null? (k-defined-twice items nil nil)))
-           (let ((m (string-append (k-quote (symbol->string (car (k-defined-twice items nil nil))))
+           (let ((m (string-append (k-quote (§symbol->string (car (k-defined-twice items nil nil))))
                                    " is defined twice in this module")))
              (if (> k 3) (k-fail-placed m k) (k-fail m a b))))
           ((> k 3)

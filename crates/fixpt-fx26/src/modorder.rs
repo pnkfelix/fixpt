@@ -187,7 +187,7 @@ impl Checker {
     /// made yet, and bound outside it too.
     fn capture_said(&self, x: Sym, c: Sym) -> String {
         let c = self.interner.name(c);
-        let when = if self.interner.name(x) == "%include" {
+        let when = if self.interner.name(x) == "§include" {
             "made after the modules included".to_string()
         } else if self.interner.name(x) == c {
             "this one".to_string()
@@ -198,12 +198,12 @@ impl Checker {
     }
 
     /// What is said of `x`, whose value reaches `chain`'s last name, not
-    /// made yet, through the lambdas before it. Of `%include` (the modules
+    /// made yet, through the lambdas before it. Of `§include` (the modules
     /// a module includes, `with_includes`), what an `include` is.
     fn too_soon(&self, x: Sym, chain: &[Sym]) -> String {
         let name = |n: &Sym| format!("`{}`", self.interner.name(*n));
         let last = chain.last().expect("a chain");
-        let include = self.interner.name(x) == "%include";
+        let include = self.interner.name(x) == "§include";
         let mut s = if include { format!("an `include` uses {}", name(&chain[0])) } else { format!("{} uses {}", name(&x), name(&chain[0])) };
         for n in &chain[1..] {
             s.push_str(&format!(", which uses {}", name(n)));

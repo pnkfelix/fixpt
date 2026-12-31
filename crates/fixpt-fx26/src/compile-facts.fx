@@ -150,7 +150,7 @@
   (lambda (h d)
     (typecase d
       (int n (c-fold (c-fold h 1) n))
-      (symbol s ((with c-readings fold-text) (c-fold h 2) (symbol->string s)))
+      (symbol s ((with c-readings fold-text) (c-fold h 2) (§symbol->string s)))
       (pair p (c-datum-digest (c-datum-digest (c-fold h 3) (car p)) (cdr p)))
       (else (c-fold h 4)))))
 ;; One handoff's keys, each its facts' digests summed, as they come in no
@@ -179,7 +179,7 @@
   (lambda (h ns)
     (if (null? ns)
         h
-        (c-names-digest ((with c-readings fold-run) h 6 (symbol->string (car ns))) (cdr ns)))))
+        (c-names-digest ((with c-readings fold-run) h 6 (§symbol->string (car ns))) (cdr ns)))))
 (define c-ints-digest (->* (int (listof int acyclic)) int)
   (lambda (h is) (if (null? is) h (c-ints-digest (c-fold h (car is)) (cdr is)))))
 (define c-picks-digest (->* (int k-picks) int)
@@ -324,10 +324,10 @@
     (cond ((null? l) nil)
           ((c-at-is? (extract (car l) 1) a b k kr) (the c-staged-list (cons (car l) nil)))
           (else (c-staged-find (cdr l) a b k kr)))))
-;; Each call given a description (`n-shown`, `TODO.md` §357, §358): the first of
-;; what is at `a` `b` `k` `kr`, if any, which `c-run-args` gives it first, an
+;; Each value materialized (`n-shown`, `TODO.md` §360): the first of what is at
+;; `a` `b` `k` `kr`, if any, its datum, which `c-materialized` runs it as, an
 ;; `eqv?`'s witness (`n-eqv-plan`, at `c-plan-ats`) made its plan, a datum, once
-;; (`%keys-plan`, `TODO.md` §325).
+;; (`§keys-plan`, `TODO.md` §325).
 (define c-shown-texts (ref c-keys-list @k) (new nil))
 (define c-shown-at (->* (int int int int) c-keys-list)
   (lambda (a b k kr) (c-keys-at (get c-shown-texts) a b k kr)))
@@ -339,7 +339,7 @@
 ;; Description `d`, at `a` `b` `k` `kr`: its plan if an `eqv?`'s witness
 ;; is there, else itself.
 (define c-keyed (->* (datum int int int int) datum)
-  (lambda (d a b k kr) (if (c-plan-at? (get c-plan-ats) a b k kr) (%keys-plan d) d)))
+  (lambda (d a b k kr) (if (c-plan-at? (get c-plan-ats) a b k kr) (§keys-plan d) d)))
 (define c-plan-at? (->* ((listof k-at acyclic) int int int int) bool)
   (lambda (l a b k kr)
     (cond ((null? l) #f) ((c-at-is? (car l) a b k kr) #t) (else (c-plan-at? (cdr l) a b k kr)))))

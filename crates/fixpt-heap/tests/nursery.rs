@@ -237,3 +237,22 @@ fn an_arenas_scanned_objects_are_found_by_their_cards() {
     h.verify().unwrap();
     h.region_exit(r);
 }
+
+/// What a minor collection leaves `allocated` counting: the nursery's
+/// words, and those an object too large for it took in the old space
+/// straight away. Before, the minor collection lost the latter (it moved
+/// the old space's mark up past them uncounted), so a run's summary said
+/// less was allocated once a minor collection came.
+#[test]
+fn a_minor_collection_keeps_the_old_spaces_allocation_counted() {
+    let mut h = heap();
+    let start = h.allocated();
+    let mut root = [h.make_vector(5000, Value::NULL)];
+    let _garbage = list(&mut h, 1000);
+    let before = h.allocated();
+    assert!(before - start >= 5000 + 2000, "{}", before - start);
+    h.collect_due(&mut [&mut root]);
+    assert_eq!(h.minor_count, 1, "a minor collection");
+    assert_eq!(h.allocated(), before, "nothing allocated by the collection, nothing lost");
+    h.verify().unwrap();
+}

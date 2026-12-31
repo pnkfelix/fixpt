@@ -80,6 +80,11 @@ impl Words {
         false
     }
 
+    /// Nor shared from one: the caller copies.
+    pub fn map_shared_from(&mut self, _at: usize, _file: &crate::Mapped, _part: &[u8]) -> bool {
+        false
+    }
+
     /// The words in `range` zero again.
     pub fn map_anonymous(&mut self, range: std::ops::Range<usize>) -> bool {
         assert!(range.start <= range.end && range.end <= self.len, "within the words");

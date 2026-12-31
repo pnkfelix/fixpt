@@ -64,7 +64,7 @@
   (lambda (hd)
     (if (symbol=? hd '|()|)
         "expected a type"
-        (string-append (k-quote (symbol->string hd)) " is not a description function"))))
+        (string-append (k-quote (§symbol->string hd)) " is not a description function"))))
 ;; The heads of the type forms a type is read from, and every keyword: no
 ;; parameter's name.
 (define k-type-forms k-names
@@ -79,8 +79,8 @@
     (let ((w (if (and (> (string-length n) 6) (string=? (substring n 0 6) "#%fx::"))
                  (substring n 6 (string-length n))
                  "")))
-      (if (and (not (string=? w "")) (k-type-form? (string->symbol w))
-               (k-keyword? (string->symbol w)))
+      (if (and (not (string=? w "")) (k-type-form? (§string->symbol w))
+               (k-keyword? (§string->symbol w)))
           w
           n))))
 ;; Whether `hd` heads a type form: not a name a `with` shadows.
@@ -104,7 +104,7 @@
         'placing-in 'place-of 'vlambda 'stage 'session-check 'typecase 'reify-type
         'reify-effect 'reify-region 'confirm-length 'confirm-nat 'convention 'extend 'load-input
         'quasiquote 'letregion 'letfreeze 'spawn 'spawn-monitored 'par 'race
-        'attempt 'attempt-within 'pselect 'acyclic 'identity-of 'rep-of 'eqv?
+        'attempt 'attempt-within 'pselect 'acyclic 'identity-of 'rep-of 'eqv? 'display
         'data->bytes 'bytes->data 'mapping->file 'mmap-mapping-file
         'mmap-mapping-store 'mapping-store-add! 'mapping-store-merge! 'mapping-store-commit!))
 (define k-no-name symbol '||)
@@ -208,7 +208,7 @@
         ;; `#%toplevel:f`: the top level's `f`.
         (let* ((was (k-toplevel-enter)) (b (k-fun-bound? (substring n 11 (string-length n)))))
           (begin (k-toplevel-leave was) b))
-        (let ((d (k-lookup-desc (string->symbol n))))
+        (let ((d (k-lookup-desc (§string->symbol n))))
           (and (not (null? d))
                (tagcase (car d) (ds-var (v k) (k-arrow-kind? k)) (ds-fun (f) #t) (else y #f)))))))
 ;; What binds `hd`, a type's head: none if it is a type form's name, read
@@ -248,7 +248,7 @@
         (car (get k-opened-stack))
         n)))
 ;; Each module path a `select` names, by the name it is given,
-;; `%path:(with m x)`: its module and the value of it taken.
+;; `§path:(with m x)`: its module and the value of it taken.
 (define k-select-paths (ref k-path-entries @t) (new nil))
 ;; The module and value of path `p`, in a list; none if `p` is no path.
 (define k-module-path-of (->* (symbol) (listof k-sym-pair acyclic))
@@ -258,7 +258,7 @@
     (cond ((null? es) nil)
           ((symbol=? (car (car es)) p) (list (cdr (car es))))
           (else (k-select-path-find (cdr es) p)))))
-;; A path's name, `%path:(with (with m a) b)`, as its first name and its
+;; A path's name, `§path:(with (with m a) b)`, as its first name and its
 ;; members', `m` and `(a b)`; a variable's, itself and none. As the Rust
 ;; parser's `path_steps_of`.
 (define k-path-steps (->* (symbol) (productof (1 symbol) (2 k-names)))
@@ -275,8 +275,8 @@
   (lambda (m path)
     (if (null? path)
         m
-        (let ((p (string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
-                                         (symbol->string (car path)) ")"))))
+        (let ((p (§string->symbol (k-cat5 "§path:(with " (k-module-path-shown m) " "
+                                         (§symbol->string (car path)) ")"))))
           (begin (if (null? (k-module-path-of p))
                      (set k-select-paths (cons (cons p (cons m (car path))) (get k-select-paths)))
                      #u)
@@ -292,13 +292,13 @@
 ;; A module's name as written: a path's `(with m x)`, a variable's itself.
 (define k-module-path-shown (->* (symbol) string)
   (lambda (m)
-    (let ((n (symbol->string m)))
+    (let ((n (§symbol->string m)))
       (if (and (> (string-length n) 6)
-               (or (string=? (substring n 0 6) "%path:") (string=? (substring n 0 6) "%with:")))
+               (or (string=? (substring n 0 6) "§path:") (string=? (substring n 0 6) "§with:")))
           (substring n 6 (string-length n))
           n))))
 ;; A module named by a path, `(with m x)`, `m` a variable or a path, `x` a
-;; value of it: the path's own name, `%path:(with m x)`, kept with its parts
+;; value of it: the path's own name, `§path:(with m x)`, kept with its parts
 ;; (`k-select-paths`); `||` if `s` is no path. A path's every module is a value
 ;; bound once, so each is the same module wherever the path is read in its
 ;; base's scope. As the Rust parser's `module_named`.
@@ -318,8 +318,8 @@
                 (if (symbol=? m '||)
                     '||
                     (let* ((x (syn-head (k-nth items 2)))
-                           (p (string->symbol (k-cat5 "%path:(with " (k-module-path-shown m) " "
-                                                      (symbol->string x) ")"))))
+                           (p (§string->symbol (k-cat5 "§path:(with " (k-module-path-shown m) " "
+                                                      (§symbol->string x) ")"))))
                       (begin (if (null? (k-module-path-of p))
                                  (set k-select-paths
                                       (cons (cons p (cons m x)) (get k-select-paths)))
@@ -421,10 +421,10 @@
 (define k-names-once (->* (k-names k-names syn) k-names)
   (lambda (names seen c)
     (cond ((null? names) seen)
-          ((k-has-name? seen (car names)) (k-sfail (k-twice (symbol->string (car names))) c))
+          ((k-has-name? seen (car names)) (k-sfail (k-twice (§symbol->string (car names))) c))
           (else (k-names-once (cdr names) (cons (car names) seen) c)))))
 ;; Abstract types `names`, each a variable of kind `k`, in scope from here
-;; by its name, or by `binder` if it is one (not `%none`), onto `abs`; a type
+;; by its name, or by `binder` if it is one (not `§none`), onto `abs`; a type
 ;; constructor among `k-abstract-funs`.
 ;; A component `c`'s items, an `abs`'s `#:show "text"` stripped (`TODO.md` §359);
 ;; and, as `k-abs-bound`, its names bound, the one type's variable showing that.
@@ -450,18 +450,18 @@
         abs
         (let* ((n (car names)) (v (k-new-dvar-of n k)))
           (begin (if (= k 2) #u (set k-abstract-funs (cons v (get k-abstract-funs))))
-                 (k-push-desc (if (symbol=? binder '%none) n binder) (ds-var v k))
+                 (k-push-desc (if (symbol=? binder '§none) n binder) (ds-var v k))
                  (k-abs-bound (cdr names) k (cons (product (1 n) (2 v)) abs) binder))))))
 ;; A component's binder written apart from its label, `(abs #:t u type)`,
 ;; `(desc #:d u D)` (`docs/research/typed-macros.md`, "a `moduleof`'s label
-;; and binder written apart"): `u`; else `%none`, its name both.
+;; and binder written apart"): `u`; else `§none`, its name both.
 (define k-comp-binder (->* (k-syns) symbol)
   (lambda (parts)
     (if (and (= (k-length parts) 4) (not (string=? (k-symbol-head parts) "val"))
              (tagcase (k-nth parts 1) (atom (d a b xpn) (keyword? d)) (else x #f))
              (syn-symbol? (k-nth parts 2)))
         (syn-head (k-nth parts 2))
-        '%none)))
+        '§none)))
 ;; `(name type)` onto `ps`.
 (define k-part-onto (->* (symbol int k-parts) k-parts)
   (lambda (n t ps) (cons (product (1 n) (2 t)) ps)))
@@ -473,7 +473,7 @@
         (let ((n (syn-name s)))
           (or (string=? n "pure") (string=? n "spin") (string=? n "nondet") (string=? n "stage")
               (string=? n "gensym") (string=? n "flush")
-              (let ((d (k-lookup-desc (string->symbol n))))
+              (let ((d (k-lookup-desc (§string->symbol n))))
                 (and (not (null? d))
                      (tagcase (car d) (ds-eff (e) #t) (ds-var (v k) (= k 1)) (else x #f))))))
         (let ((h (k-list-head s))) (or (k-atom-head? h) (string=? h "maxeff"))))))
@@ -510,7 +510,7 @@
     (tagcase p
       (lst (items d a b xpn)
         (if (and (= (k-length items) 2) (syn-symbol? (car items)))
-            (let* ((h (syn-head (car items))) (name (symbol->string h)))
+            (let* ((h (syn-head (car items))) (name (§symbol->string h)))
               (if (or (k-has-name? k-type-forms h) (k-has-name? k-keywords h)
                       (not (null? (k-lookup-desc h))) (>= (k-find (get k-base) h) 0))
                   #u
@@ -524,7 +524,7 @@
                                          (k-cat3 "`" used "` after it"))
                                      (k-cat5 " names `" name "`: " fix ""))
                              p))
-                          ((and (null? (k-lookup-desc '%include-scope)) (null? (k-withs-over h)))
+                          ((and (null? (k-lookup-desc '§include-scope)) (null? (k-withs-over h)))
                            (k-sfail (k-cat5 "`" name "` is not a description function: " fix "") p))
                           (else #u)))))
             #u))
@@ -554,7 +554,7 @@
   (lambda (xs) (or (null? xs) (and (syn-symbol? (car xs)) (k-all-names? (cdr xs))))))
 (define k-names-shown (->* (k-syns) string)
   (lambda (xs)
-    (let ((n (symbol->string (syn-head (car xs)))))
+    (let ((n (§symbol->string (syn-head (car xs)))))
       (if (null? (cdr xs)) n (k-cat3 n " " (k-names-shown (cdr xs)))))))
 ;; Where `m` last is among `names` (each a name, or `||` for none), from
 ;; `i`; or -1.
@@ -632,10 +632,10 @@
 ;; (`Checker::literal_in_range`).
 (define k-in-fixed-range? (->* (symbol int int int) bool)
   (lambda (t k a b)
-    (let ((r (k-fixed-range (symbol->string t))))
+    (let ((r (k-fixed-range (§symbol->string t))))
       (cond ((null? r) #f)
             ((and (>= k (car (car r))) (<= k (cdr (car r)))) #t)
-            (else (k-fail (k-cat5 (int->string k) " is not a " (symbol->string t)
+            (else (k-fail (k-cat5 (int->string k) " is not a " (§symbol->string t)
                                   ": its range is "
                                   (k-cat3 (int->string (car (car r))) " to "
                                           (int->string (cdr (car r)))))
@@ -673,7 +673,7 @@
             (tagcase f
               (x-var (s fa fb fafbk fafbkr)
                 (if (and (= fa a) (= fb b) (k-std-binding? s (k-lookup s)))
-                    (k-literal-op (symbol->string s) (k-literal-value (car args) a b)
+                    (k-literal-op (§symbol->string s) (k-literal-value (car args) a b)
                                   (k-literal-value (car (cdr args)) a b))
                     nil))
               (else y nil))

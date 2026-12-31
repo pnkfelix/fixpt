@@ -28,11 +28,11 @@
     ;; Each bound to a lambda, as the checkers take one.
     (define letrec-bindings (mu b (union (export () (rho))
                                          (export ((bvar desc lambda) . b) (rho (AA var) (D rib))))))
-    ;; A `define-rec`'s, each lambda in the scope of its type's `poly`s'
-    ;; binders, as a definition's is (`Checker::bind_signature`).
+    ;; A `define-rec`'s, each lambda's type's `poly`s binding nothing in it,
+    ;; as a definition's.
     (define defrec-bindings
       (mu b (union (export () (rho))
-                   (export ((bvar desc (import lambda (rho (ADA rib)))) . b)
+                   (export ((bvar desc lambda) . b)
                            (rho (AA var) (D rib))))))
     ;; A description's binders, `((name kind) …)`, a third the binder's place
     ;; or `distinct`; each in the scope of those before it.
@@ -79,26 +79,27 @@
     (form letrena (dvar . (import exprs (rho (A place)))))
     (form letreap (dvar . (import exprs (rho (A place)))))
     (form rlambda (expr formals . (import exprs (rho (AD rib)))))
-    (form %app (expr . exprs))
+    (form §app (expr . exprs))
     ;; A keyword's construction, `(#:tag e …)`, its tag written or a
     ;; pattern variable's (a `label`).
-    (form %construct (label . exprs))
+    (form §construct (label . exprs))
     ;; The definitions a template may make, a macro's whose signature says
     ;; `(macro σ defn)`, each exporting what it defines: a value, seeing those
     ;; before it, `(define x T lambda)` and `define*` itself, a `define-rec`
     ;; group the whole group; a `begin`'s, each in the scope of those before
     ;; it. The address `()` is the part the annotation is on. A definition's
-    ;; type's `poly`s' binders are in scope in what it is defined as.
+    ;; type's `poly`s bind nothing in what it is defined as, for macros: a
+    ;; value names them by its own `plambda` (the user's, 2026-12-23).
     (define defns (mu d (union (export () (cage))
                                (export (defn . (import d (cage (at A)))) (cage (at D) (at A))))))
     (definition define (union (export (bvar expr) (rho (A var)))
-                              (export (bvar desc (import expr (rho (A var) (AD rib))))
+                              (export (bvar desc (import expr (rho (A var))))
                                       (rho (A var)))))
     ;; `define*` with no type, `(define* name e)`, is refused by the
     ;; checkers (TODO §309): its shape here as `define`'s, so that a macro's
     ;; use in `e` is expanded and the refusal is that one.
     (definition define* (union (export (bvar expr) (rho (A var)))
-                               (export (bvar desc (import lambda (rho (A var) (AD rib))))
+                               (export (bvar desc (import lambda (rho (A var))))
                                        (rho (A var)))))
     (definition define-rec (import defrec-bindings (rho (() rib))))
     ;; A type, its name in scope in itself (types are declared ahead), a
@@ -167,6 +168,8 @@
     (form identity-of (desc))
     (form rep-of (desc))
     (form eqv? (expr expr))
+    (form display (expr))
+    (form write (expr))
     (form data->bytes (desc expr))
     (form bytes->data (desc expr))
     (form mapping->file (desc desc expr expr))
@@ -220,7 +223,7 @@
     (form load-input (data))
     (form %loaded (data data))
     (form with (expr . (import exprs (shape A))))
-    (form %datum (data))
+    (form §datum (data))
     (form prompt (expr expr expr))
     (definition define-datatype
       (union (export (dvar . (import variants (rho (A dvar)))) (rho (A dvar) (D rib)))
@@ -236,7 +239,91 @@
     (definition import-with-syntax (union (export (expr) (shape A)) (export (expr data) (shape A))))
     (definition define-syntax data)
     (definition define-syntax-rec data)
-    (definition %module-syntax data))))
+    (definition §module-syntax data))))
+
+;; The forms a template writes otherwise than a program, for the elaborator's library alone
+;; (`macros-one-checker.md`, step 3): a template's `(with module name)`, the value `name` of the
+;; module, the name a label looked up in the module alone, in no scope of the template's; the
+;; module's being a name, a binder's or a use's, is Herman's walk's to say.
+(define template-forms datum
+  (quote
+   (
+    (form with (expr data)))))
+
+;; The forms of descriptions, by the binding structure of their parts (`macros-one-checker.md`,
+;; "Descriptions' forms"): read by Herman's walk, which aligns a description a template or a
+;; program writes with them as it aligns a macro's use with its signature, and by the elaborator's
+;; library, whose constructors place such a description's parts by these scopes; so what one
+;; scopes the other elaborates. Where shapes alone overlap (a parameter `(x : T)`, or a
+;; description), the member that reads a word by name is taken, by Herman's walk as by the
+;; library, which takes the first that fits. A specification's proposition is a `spec`, its names
+;; values', a call's head the top level's, the logic's words as they are (`Aligner::spec`); to the
+;; library, code.
+(define description-forms datum
+  (quote
+   (
+    ;; A procedure type's parameter, named first, `(x : T)`, each in scope in
+    ;; those after it, the result and the clauses.
+    (define dparam (union (export (bvar (literal :) desc) (rho (A var)))
+                          (export desc (rho))))
+    (define dforms (mu f (union (export () (rho))
+                                (export (dparam . (import f (rho (A rib))))
+                                        (rho (A rib) (D rib))))))
+    (define dclauses (mu c (union ()
+                                  (((literal requires) spec) . c)
+                                  (((literal ensures) bvar . (import (spec) (rho (ADA var))))
+                                   . c))))
+    ;; A module type's items: each `abs` or `desc` in scope in the items after it, its label
+    ;; written apart, `(abs #:t t kind)`, or one name; an `abs`'s `#:show` text; a program's
+    ;; `(abs (t …) type)` and `(abs (f (a kind) …) type)`, binding none.
+    (define mitems (mu m (union ()
+                                (((literal val) label desc) . m)
+                                (((literal abs) dvar kind) . (import m (rho (ADA dvar))))
+                                (((literal abs) label dvar kind) . (import m (rho (ADDA dvar))))
+                                (((literal abs) dvar kind keyword string)
+                                 . (import m (rho (ADA dvar))))
+                                (((literal abs) label dvar kind keyword string)
+                                 . (import m (rho (ADDA dvar))))
+                                (((literal abs) (data . data) kind) . m)
+                                (((literal desc) dvar desc) . (import m (rho (ADA dvar))))
+                                (((literal desc) label dvar desc) . (import m (rho (ADDA dvar)))))))
+    (define ddbinders (mu b (union (export () (rho))
+                                   (export ((dvar kind) . b) (rho (AA dvar) (D rib)))
+                                   (export ((dvar kind desc) . b) (rho (AA dvar) (D rib)))
+                                   (export ((dvar kind keyword string) . b)
+                                           (rho (AA dvar) (D rib))))))
+    (define dletrec-bindings (mu b (union (export () (rho))
+                                          (export ((dvar desc) . b) (rho (AA dvar) (D rib))))))
+    (define gids (mu g (union () (id . g))))
+    ;; A product's or a sum's items: `(label type)`s; a flat sum's key, a name, which the checkers
+    ;; read first; a place's last, `#:at r` or `#:at (acyclic r)`, its region's name as it is, a
+    ;; list's as an item's.
+    (define dfields (mu f (union () ((union (label desc) keyword symbol) . f))))
+    (define mpath (mu p (union id ((literal with) p data))))
+    ;; `(subr effect (param …) result)`, a convention first, `(subr (conv C) …)`, or not.
+    (form subr (union (desc dforms . (import (desc . dclauses) (rho (AD rib))))
+                      (((literal conv) . data) desc dforms
+                       . (import (desc . dclauses) (rho (ADD rib))))))
+    (form -> (dforms . (import (desc . dclauses) (rho (A rib)))))
+    (form ->* (dforms . (import (desc . dclauses) (rho (A rib)))))
+    (form moduleof mitems)
+    ;; A program's `poly` of several descriptions after its binders, a template's too.
+    (form poly (ddbinders . (import (desc . descs) (rho (A rib)))))
+    (form dlambda (ddbinders . (import (desc . descs) (rho (A rib)))))
+    (form mu (dvar . (import (desc) (rho (A dvar)))))
+    (form dletrec ((import dletrec-bindings (rho (A rib))) . (import (desc) (rho (A rib)))))
+    (form productof dfields)
+    (form sumof dfields)
+    ;; A module's type by its label, written as it is, as `with`'s (`template-forms`); the module
+    ;; a name, or a path to one, `(with module name)`.
+    (form select (mpath data))
+    (form globals gids)
+    ;; A description, its names written as they are.
+    (form restrict (desc . data))
+    ;; Written as they are: an `io` effect's kind; a test's result, `(bool (then …) (else …))`,
+    ;; its propositions of the parameters by their places.
+    (form io data)
+    (form bool data))))
 
 ;; The kernel's keywords (`top::KEYWORDS`, which a test holds this to); with
 ;; `#%fx`, `#%toplevel` and `define-syntax`, the names that are reserved.
@@ -255,7 +342,7 @@
     blobref-variant! placing-in place-of vlambda stage session-check typecase
     reify-type reify-effect reify-region confirm-length confirm-nat convention extend load-input
     quasiquote letregion letfreeze spawn spawn-monitored par race attempt
-    attempt-within pselect acyclic identity-of rep-of eqv?
+    attempt-within pselect acyclic identity-of rep-of eqv? display
     data->bytes bytes->data mapping->file mmap-mapping-file mmap-mapping-store mapping-store-add!
     mapping-store-merge! mapping-store-commit!)))
 

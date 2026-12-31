@@ -47,11 +47,11 @@ pub(crate) fn total_operation(name: &str) -> bool {
     const TOTAL: &[&str] = &[
         "+", "-", "*", "<", ">", "=", "<=", ">=", "not", "eq?", "bool=?", "cons", "max", "min", "zero?", "null?",
         "pair?", "int?", "f64?", "f32?", "char?", "bool?", "string?", "symbol?", "procedure?", "array?", "ref?",
-        "sum?", "product?", "vector?", "bytevector?", "keyword?", "utf8?", "utf8-length", "utf8-byte-length", "utf8=?", "utf8->string",
+        "sum?", "product?", "vector?", "bytevector?", "keyword?", "utf8?", "unit?", "utf8-length", "utf8-byte-length", "utf8=?", "utf8->string",
         "bytes-length", "bytes=?", "bytes->bytevector", "str-length", "str=?", "str<?", "str->string", "bytes-fingerprint", "utf8-fingerprint", "string-fingerprint", "bitwise-and", "bitwise-ior", "bitwise-xor", "bitwise-not",
         "string-append", "string-length", "string=?", "string<?", "string<=?", "string>?", "string>=?", "char=?",
         "char<?", "char<=?", "char>?", "char>=?", "char->integer", "char-upcase", "char-downcase", "symbol->string",
-        "string->symbol", "gensym", "gensym?", "symbol=?", "symbol->keyword", "keyword->symbol", "int->f64", "int->f32", "f64->string", "f32->string", "f32->f64", "f64->f32",
+        "string->symbol", "§string->symbol", "§symbol->string", "gensym", "gensym?", "symbol=?", "symbol->keyword", "keyword->symbol", "int->f64", "int->f32", "f64->string", "f32->string", "f32->f64", "f64->f32",
         "string-hash", "char-in?", "wcell-nil", "wcell-unit", "wglobal=?", "equal?", "eqv-by?", "%eqv?",
     ];
     // What is lowered to the identity (`wcell-int` and its kin) does nothing.
@@ -83,7 +83,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("car", "car", true),
     ("cdr", "cdr", true),
     ("null?", "null?", true),
-    // The shape predicates (`check::SHAPES`); `unit` is a symbol at run time.
+    // The shape predicates (`check::SHAPES`).
     ("pair?", "pair?", true),
     ("int?", "exact-integer?", true),
     ("char?", "char?", true),
@@ -241,28 +241,29 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("bytes-fingerprint", "%fx26-bytes-fingerprint", true),
     ("utf8-fingerprint", "%fx26-utf8-fingerprint", true),
     ("string-fingerprint", "%fx26-string-fingerprint", true),
-    ("%macros:expand-procedural", "%fx26-expand-procedural", true),
-    ("%macros:call-procedural", "%fx26-call-procedural", true),
-    ("%macros:limit", "%fx26-macro-limit", true),
+    ("§macros:expand-procedural", "%fx26-expand-procedural", true),
+    ("§macros:call-procedural", "%fx26-call-procedural", true),
+    ("§macros:limit", "%fx26-macro-limit", true),
+    ("§macros:worlds", "%fx26-macro-worlds", true),
     ("type-at", "%fx26-type-at", true),
     ("%stage", "%fx26-stage", false),
-    ("%stage-wrap", "%fx26-stage-wrap", false),
-    ("%reify-effect", "%fx26-reify-effect", false),
-    ("%reify-region", "%fx26-reify-region", false),
-    ("%reify-type", "%fx26-reify-type", false),
+    ("§stage-wrap", "%fx26-stage-wrap", false),
+    ("§reify-effect", "%fx26-reify-effect", false),
+    ("§reify-region", "%fx26-reify-region", false),
+    ("§reify-type", "%fx26-reify-type", false),
     ("effect-bound", "%fx26-evidence-bound", false),
     ("type-bound", "%fx26-evidence-bound", false),
-    ("%session-eval-check", "%fx26-session-eval-check", false),
-    ("%session-eval-ready", "%fx26-session-eval-ready", false),
-    ("%session-eval-redefines", "%fx26-session-redefines", false),
-    ("%session-eval-make", "%fx26-make-session", false),
-    ("%session-eval-committed!", "%fx26-session-committed!", false),
+    ("§session-eval-check", "%fx26-session-eval-check", false),
+    ("§session-eval-ready", "%fx26-session-eval-ready", false),
+    ("§session-eval-redefines", "%fx26-session-redefines", false),
+    ("§session-eval-make", "%fx26-make-session", false),
+    ("§session-eval-committed!", "%fx26-session-committed!", false),
     ("make-session", "%fx26-make-session", false),
     ("stage-directory!", "%fx26-stage-directory!", false),
-    ("%stage-eval-directory!", "%fx26-stage-directory!", false),
+    ("§stage-eval-directory!", "%fx26-stage-directory!", false),
     ("session-directory!", "%fx26-session-directory!", false),
-    ("%session-eval-directory!", "%fx26-session-directory!", false),
-    ("%session-check", "%fx26-session-check", false),
+    ("§session-eval-directory!", "%fx26-session-directory!", false),
+    ("§session-check", "%fx26-session-check", false),
     ("session-redefines", "%fx26-session-redefines", false),
     ("%session-ready", "%fx26-session-ready", false),
     ("%session-committed!", "%fx26-session-committed!", false),
@@ -316,6 +317,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("utf8->string", "%fx26-utf8->string", true),
     // UTF-8 text (`TODO.md` §306).
     ("utf8?", "%fx26-utf8?", false),
+    ("unit?", "%fx26-unit?", false),
     ("utf8-length", "%fx26-utf8-length", true),
     ("utf8-byte-length", "%fx26-utf8-byte-length", true),
     ("utf8-ref", "%fx26-utf8-ref", true),
@@ -451,7 +453,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("u64-not", "%fx26-u64-not", true),
     ("int->u64", "%fx26-int->u64", true),
     ("u64->int", "%fx26-u64->int", true),
-    ("%vlambda", "%fx26-vlambda", false),
+    ("§vlambda", "%fx26-vlambda", false),
     ("list", "list", true),
     ("apply", "%fx26-apply", false),
     ("string-compare", "%fx26-string-compare", true),
@@ -511,14 +513,16 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("datum-int?", "%fx26-fixnum?", false),
     ("int->string", "number->string", false),
     ("string->symbol", "string->symbol", true),
+    ("§string->symbol", "%text->symbol", true),
     ("symbol->string", "symbol->string", true),
+    ("§symbol->string", "%symbol->text", true),
     ("gensym", "%fx26-gensym", false),
     ("gensym?", "%fx26-gensym?", true),
     ("symbol=?", "eq?", false),
     ("symbol->keyword", "%fx26-symbol->keyword", false),
     ("keyword->symbol", "%fx26-keyword->symbol", false),
     ("%identity-of", "%fx26-identity-of", false),
-    ("%place-of", "%fx26-heap-place", false),
+    ("§place-of", "%fx26-heap-place", false),
     ("blobref-owner", "%suffix-ref-owner", true),
     ("blobref-offset", "%suffix-ref-offset", true),
     ("%data->bytes", "%fx26-data->bytes", false),
@@ -589,8 +593,8 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("wcell-sum", "%fx26-sum-cell", false),
     ("wcell-pair", "%fx26-pair-cell", false),
     ("wcell-interned", "%fx26-intern-datum", false),
-    ("%keys-plan", "%fx26-keys-plan", false),
-    ("%written", "%fx26-written", false),
+    ("§keys-plan", "%fx26-keys-plan", false),
+    ("§written", "%fx26-written", false),
     ("wcell-datum", "%fx26-identity", false),
     ("wcell-closure", "%fx26-closure-cell", false),
     ("close-over-word!", "%fx26-close-over-word!", false),
@@ -616,6 +620,8 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("marks-of", "%fx26-marks-of", false),
     ("%syscall-require", "%fx26-syscall-require", true),
     ("%syscall-available?", "%fx26-syscall-available?", true),
+    ("%syscall-declare", "%fx26-syscall-declare", true),
+    ("%syscall-declared?", "%fx26-syscall-declared?", true),
     ("%syscall0", "%fx26-syscall", true),
     ("%syscall1", "%fx26-syscall", true),
     ("%syscall2", "%fx26-syscall", true),
@@ -627,7 +633,7 @@ pub const STANDARD: &[(&str, &str, bool)] = &[
     ("rep-of-nodes", "%fx26-rep-of-nodes", false),
     ("rep-nodes", "%fx26-rep-nodes", false),
     ("rep-cell", "%fx26-rep-cell", false),
-    ("%reify-rep", "%fx26-reify-rep", false),
+    ("§reify-rep", "%fx26-reify-rep", false),
 ];
 
 /// The FX-26 copy of what [`STANDARD`] says the compiler written in FX-26
@@ -764,7 +770,7 @@ impl Lowerer<'_> {
             // `stage` lowered checks and lowers its code itself (`stage.rs`),
             // and a session's steps (`sessions.rs`).
             Some(("%stage", _, _)) => Sx::sym("%fx26-stage-lowered"),
-            Some(("%session-check", _, _)) => Sx::sym("%fx26-session-check-lowered"),
+            Some(("§session-check", _, _)) => Sx::sym("%fx26-session-check-lowered"),
             Some(("%session-ready", _, _)) => Sx::sym("%fx26-session-ready-lowered"),
             Some(("%session-committed!", _, _)) => Sx::sym("%fx26-session-committed-lowered"),
             Some((_, scheme, _)) => Sx::sym(*scheme),
@@ -862,12 +868,10 @@ impl Lowerer<'_> {
                 }
                 // `equal?` and `eqv?` as their operands say they run
                 // (`cellular::run_as`): `eq?`, `=`, `string=?` and so on,
-                // as each is lowered, `eqv?`'s witness left out; and a call
-                // given its description first (`TODO.md` §357, §358).
+                // as each is lowered, `eqv?`'s witness left out.
                 let run_as = self.c.facts.standard_operator.get(&e).and_then(|s| {
                     let name = self.c.interner.name(*s).to_string();
-                    let ran = (matches!(name.as_str(), "equal?" | "display" | "write" | "%rep-of") || crate::cellular::DESCRIBED.contains(&name.as_str()))
-                        .then(|| crate::cellular::run_as(self.c, e, name.clone(), &args));
+                    let ran = matches!(name.as_str(), "equal?" | "%eqv?").then(|| crate::cellular::run_as(self.c, e, name.clone(), &args));
                     ran.filter(|(r, ran)| *r != name || ran.len() != args.len())
                 });
                 let lowered = run_as.as_ref().and_then(|(n, ran)| STANDARD.iter().find(|(m, _, _)| m == n).map(|(_, l, _)| (Sx::sym(*l), ran.to_vec())));

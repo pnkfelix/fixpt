@@ -12,7 +12,7 @@
 //! a list and a vector by its elements. Mutable data may hold a cycle: past `FUEL`
 //! values the rest is `…`.
 
-use crate::print::{display_value, write_value};
+use crate::print::{display_value, write_value_fx26};
 use fixpt_heap::{Heap, ObjType, Value};
 
 /// How many values a print walks, at most.
@@ -65,7 +65,7 @@ impl Printer<'_> {
     }
 
     fn name(&self, sym: Value) -> String {
-        self.heap.symbol_name(sym)
+        fixpt_read::shown_name(&self.heap.symbol_name(sym)).to_string()
     }
 
     /// `d` with each `(10 n)` and `(9 n d)` looked through, the names in
@@ -105,7 +105,7 @@ impl Printer<'_> {
 
     fn put_unnamed(&mut self, d: Value, v: Value) {
         if !d.is_pair() {
-            let s = if self.write { write_value(self.heap, v) } else { display_value(self.heap, v) };
+            let s = if self.write { write_value_fx26(self.heap, v) } else { display_value(self.heap, v) };
             self.out.push_str(&s);
             return;
         }
@@ -173,7 +173,7 @@ impl Printer<'_> {
                     }
                     self.out.push(')');
                 } else {
-                    let s = if self.write { write_value(self.heap, v) } else { display_value(self.heap, v) };
+                    let s = if self.write { write_value_fx26(self.heap, v) } else { display_value(self.heap, v) };
                     self.out.push_str(&s);
                 }
             }

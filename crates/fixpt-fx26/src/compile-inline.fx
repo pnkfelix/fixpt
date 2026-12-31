@@ -32,6 +32,10 @@
 (define c-arity-merge (->* (int int) int)
   (lambda (a b) (cond ((or (= a -2) (= b -2)) -2) ((= a -1) b) ((= b -1) a) ((= a b) a) (else -2))))
 
+;; Whether `ws` has word `w`.
+(define c-twinless? (->* (tword (listof tword @k)) bool)
+  (lambda (w ws) (and (not (null? ws)) (or (eq? (car ws) w) (c-twinless? w (cdr ws))))))
+
 ;; Whether `ns` has `n`.
 (define c-names-have? (->* (names symbol) bool)
   (lambda (ns n) (and (not (null? ns)) (or (symbol=? (car ns) n) (c-names-have? (cdr ns) n)))))
@@ -230,7 +234,7 @@
 (define c-shown-op (->* (exp) string)
   (lambda (f)
     (tagcase f
-      (e-var (n a b k kr) (symbol->string n))
+      (e-var (n a b k kr) (§symbol->string n))
       (e-proj (body ds a b k kr) (c-shown-op body))
       (e-the (d body a b k kr) (c-shown-op body))
       (e-plambda (d body a b k kr) (c-shown-op body))
@@ -247,12 +251,13 @@
     (lambda (x)
       (tagcase x
         (e-lambda (ps body a b abk abkr) (e-lambda ps (c-resolve-extracts body) a b abk abkr))
-        ;; `(display e)`, `(write e)`, `(rep-of T)`: as it runs, `((with #%fx
-        ;; display/type) 'd e)`, its description `d` in it (`n-shown`, `c-run-args`).
+        ;; `(eqv? a b)` run as another operation (its witness's `n-equal`): as it
+        ;; runs, `((with #%fx eq?) a b)`, while the witness's facts are here.
         (e-app (f args a b abk abkr)
           (let ((n (c-shown-op f)) (xs (c-resolve-all args)))
-            (if (c-shown-ran? n args a b abk abkr)
-                (e-app (e-with '#%fx (e-var (string->symbol (c-run-as n args a b abk abkr)) a b 0 0)
+            (if (c-eqv-ran? n args)
+                (e-app (e-with '#%fx
+                               (e-var (§string->symbol (c-run-as n args a b abk abkr)) a b 0 0)
                                a b 0 0 (rl-none))
                        (c-run-args n xs a b abk abkr) a b abk abkr)
                 (e-app (c-resolve-extracts f) xs a b abk abkr))))
@@ -335,7 +340,8 @@
 ;; A definition of `n` as a lambda just compiled: inlined where it is
 ;; called, if small enough and not calling itself; else, with a parameter it
 ;; only calls, specialized where it is called with a lambda there. Neither
-;; if it calls `stay-cellular`.
+;; if it calls `stay-cellular`, nor if the register compiler made no register
+;; code of it (`c-twinless`), either of which would make its callers so.
 (define c-record-inline
   (->* (symbol c-params exp) unit)
   (lambda (n ps unresolved)
@@ -343,6 +349,7 @@
       (cond ((null? (get c-last-word)) #u)
             ;; Not one that stays cellular, which would make its callers so.
             ((c-mentions? body 'stay-cellular) #u)
+            ((c-twinless? (car (get c-last-word)) (get c-twinless)) #u)
             ((and (>= (c-inline-room body c-inline-limit) 0) (not (c-mentions? body n)))
              (c-note-inline! (c-inline-of n ps body)))
             ((>= (c-inline-room body c-special-limit) 0)
@@ -359,6 +366,7 @@
 (define c-note-unroll! (->* (symbol c-params exp) unit)
   (lambda (n ps body)
     (if (and (not (null? (get c-last-word)))
+             (not (c-twinless? (car (get c-last-word)) (get c-twinless)))
              (and (c-mentions? body n)
                   (and (>= (c-inline-room body c-inline-limit) 0)
                        (not (c-mentions? body 'stay-cellular)))))

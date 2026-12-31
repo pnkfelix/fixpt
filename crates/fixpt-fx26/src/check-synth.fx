@@ -78,8 +78,8 @@
 
 ;; Given on, all `check-synth-parts.fx` defines.
 (import check-synth-parts k-fail-no-arm k-acyclic-list? k-note-frozen-define k-note-call
-        k-materialized k-note-apply-shares k-partial-pair-arg k-union-pairs k-te-masked k-masked
-        k-app-result k-te-onto
+        k-materialized k-made-told k-note-apply-shares k-partial-pair-arg k-union-pairs k-te-masked
+        k-masked k-app-result k-te-onto
         k-as-expected k-claims-proved k-new-subr k-new-subr-spec k-nlist-te k-new-trail k-bind-place
         k-region-form k-note-extract k-note-field k-subst-checked k-projected k-nil-if-any
         k-nils-if-any k-nil-pair k-nil-pairs k-any-nil? k-join-with-nil k-parts-known? k-fold-join
@@ -131,13 +131,13 @@
           ;; the name for the name, `TODO.md` §296): a value `m` gives,
           ;; never what `name` is where the macro or the path is.
           ((and (= (extract (car us) 1) a) (= (extract (car us) 2) b) (> (extract (car us) 6) 0)
-                (not (k-part-named? ps (string->symbol (k-said-name (car us))))))
+                (not (k-part-named? ps (§string->symbol (k-said-name (car us))))))
            (k-fail (k-projection-said (car us) m) (extract (car us) 4) (extract (car us) 5)))
           ((and (= (extract (car us) 1) a) (= (extract (car us) 2) b) (> (extract (car us) 6) 0))
            (k-macro-clash ps (cdr us) a b m))
           ((and (= (extract (car us) 1) a) (= (extract (car us) 2) b)
                 (k-part-named? ps (extract (car us) 3)))
-           (let ((n (symbol->string (extract (car us) 3))) (shown (symbol->string m)))
+           (let ((n (§symbol->string (extract (car us) 3))) (shown (§symbol->string m)))
              (k-fail (if (k-keyword? (extract (car us) 3))
                          (string-append "`" n "` is the kernel's form here, as outside this "
                                         "`with`, and `" shown "` gives a value of that name, "
@@ -150,7 +150,7 @@
 ;; The name a projection `u` takes: a path's last (after its last `::`).
 (define k-said-name (->* ((tupleof int int symbol int int int)) string)
   (lambda (u)
-    (let ((n (symbol->string (extract u 3))))
+    (let ((n (§symbol->string (extract u 3))))
       (if (= (extract u 6) 2) (substring n (+ (k-last-colons n 0 -1) 2) (string-length n)) n))))
 (define k-last-colons (->* (string int int) int)
   (lambda (n i found)
@@ -158,12 +158,12 @@
 ;; Why projection `u`, of module `m`, is refused.
 (define k-projection-said (->* ((tupleof int int symbol int int int) symbol) string)
   (lambda (u m)
-    (let ((n (k-said-name u)) (whole (symbol->string (extract u 3))))
+    (let ((n (k-said-name u)) (whole (§symbol->string (extract u 3))))
       (if (= (extract u 6) 2)
           (string-append "`" (substring whole 0 (k-last-colons whole 0 -1)) "` gives no value `" n
                          "`, which the path `" whole "` takes from it alone")
-          (string-append "`" (symbol->string m) "` gives no value `" n "`, which a template's "
-                         "`(with " (symbol->string m) " " n ")` takes from it alone")))))
+          (string-append "`" (§symbol->string m) "` gives no value `" n "`, which a template's "
+                         "`(with " (§symbol->string m) " " n ")` takes from it alone")))))
 (define k-part-named? (->* (k-parts symbol) bool)
   (lambda (ps n)
     (and (not (null? ps)) (or (symbol=? n (extract (car ps) 1)) (k-part-named? (cdr ps) n)))))
@@ -386,11 +386,11 @@
     (if (< expected 0)
         nil
         (tagcase (k-get expected)
-          (ty-bloblet (fs z r)
+          (ty-bloblet (fs r) (let ((z (tagcase r (r-frozen (p0 f0) #t) (else y0 #f))))
             (if (and (not z) (= (k-length fs) (k-length fields))
                      (or (null? given) (k-region=? r (car given))))
                 (cons (k-get expected) nil)
-                nil))
+                nil)))
           (else y nil)))))
 ;; Field `i`'s type, of a bloblet of type `bt` whose fields are `fields`; an error if none.
 (define k-bloblet-field (->* (int k-ids int int int) int)
@@ -428,7 +428,7 @@
   (lambda (x name ox xt)
     (if (string=? name "blobref-at")
         (tagcase (k-get (k-resolve xt))
-          (ty-bloblet (fs z r) k-int)
+          (ty-bloblet (fs r) k-int)
           (else y (k-fail-ty-at "a bloblet is expected here, and this is a " xt ox)))
         (let ((p (k-blobref-parts xt)))
           (cond ((null? p) (k-fail-ty-at "a blobref is expected here, and this is a " xt ox))
@@ -477,7 +477,7 @@
           (k-fail-ty-at "a product is expected here, and this is a " pt ex)
           (let ((fld (k-flat-field (cdr (car p)) l)))
             (if (< (car fld) 0)
-                (k-fail (k-cat5 "a " (k-show-ty pt) " has no `" (symbol->string l) "` laid out")
+                (k-fail (k-cat5 "a " (k-show-ty pt) " has no `" (§symbol->string l) "` laid out")
                         a z)
                 (begin (k-note-extract (k-at-of x) (datum-blobref-field (car fld)))
                        (k-te-masked x (k-blobref-of (car (car p)) (cdr fld)) (extract r 2)))))))))
@@ -493,27 +493,40 @@
     (let* ((a (k-start x)) (b (k-end x))
            (bx (car args)) (rest (cdr args)) (rb (synth bx)) (bt (extract rb 1)))
       (tagcase (k-get bt)
-        (ty-bloblet (fields frozen region)
+        (ty-bloblet (fields region)
+          (let ((frozen (tagcase region (r-frozen (p0 f0) #t) (else y0 #f))))
           (let* ((e (extract rb 2))
                  (te
                   (case name
                     (("bloblet-ref")
-                     (let ((t (k-bloblet-field bt fields i a b)))
-                       (if frozen (k-te t e) (k-te-reading t region e))))
+                     (k-te-reading (k-bloblet-field bt fields i a b) region e))
                     (("bloblet-set!")
                      (let ((t (k-bloblet-field bt fields i a b)))
                        (if frozen
                            (k-fail-frozen bt a b)
                            (k-te-writing k-unit region (k-union e (check (car rest) t))))))
+                    ;; Into `(const r)`, the part of its region that is
+                    ;; frozen (`TODO.md` §367); a frozen one is as it was.
                     (("bloblet-freeze")
-                     (k-te-writing (k-ty-new (ty-bloblet fields #t region)) region e))
+                     (tagcase region
+                       (r-frozen (p0 f0) (k-te bt e))
+                       (r-var (v)
+                         (k-te-writing (k-ty-new (ty-bloblet fields (r-frozen v #f))) region e))
+                       (else y
+                         (k-te-writing (k-ty-new (ty-bloblet fields (r-frozen -1 #f))) region e))))
+                    ;; A frozen bloblet is frozen whole, its bytes with its fields.
                     (("bloblet-byte")
-                     (k-te-reading k-int region (k-union e (check (car rest) k-int))))
+                     (let ((e1 (k-union e (check (car rest) k-int))))
+                       (k-te-reading k-int region e1)))
                     (("bloblet-set-byte!")
-                     (let* ((e1 (check (car rest) k-int)) (e2 (check (car (cdr rest)) k-int)))
-                       (k-te-writing k-unit region (k-union e (k-union e1 e2)))))
+                     (if frozen
+                         (k-fail (k-cat3 "a " (k-show-ty bt)
+                                         " cannot be changed: its bytes are frozen")
+                                 a b)
+                         (let* ((e1 (check (car rest) k-int)) (e2 (check (car (cdr rest)) k-int)))
+                           (k-te-writing k-unit region (k-union e (k-union e1 e2))))))
                     (else (k-te k-int e)))))
-            (k-masked x te)))
+            (k-masked x te))))
         (else y (k-fail-ty-at "a bloblet is expected here, and this is a " bt bx))))))
 ;; Sum or product `d` made in place `p` (`placed`, `placing-in`'s), at `(acyclic p)` (the
 ;; heap's frozen data, for the heap), allocating in `p`. Checked against a sum or product, `d`

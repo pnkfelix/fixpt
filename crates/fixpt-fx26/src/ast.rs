@@ -621,7 +621,7 @@ pub enum Ty {
     /// the types `T…`, with a suffix of bytes (`docs/object-model.md`).
     /// `(bloblet (frozen T…) R)` is one whose fields have been frozen: they
     /// cannot change, so reading one is pure.
-    Bloblet { fields: Vec<TyId>, frozen: bool, region: Region },
+    Bloblet { fields: Vec<TyId>, region: Region },
     /// A forwarding slot, for building recursive types: `dletrec` allocates
     /// one per name, parses the bodies against them, then fills them in.
     Link(Option<TyId>),
@@ -843,7 +843,7 @@ pub struct WithTables {
     /// `None` where the expander did not know the shape (`#:relied #f`).
     pub opened: fixpt_hash::HashMap<ExpId, Option<Relied>>,
     pub shaped: fixpt_hash::HashMap<ExpId, Option<Relied>>,
-    /// Of each `extend`, by the `(with %extend-0 …)` it makes, what the
+    /// Of each `extend`, by the `(with §extend-0 …)` it makes, what the
     /// expander relied on of its first module (that module's, `shaped`):
     /// as the FX-26 parser keeps it, on the `with`, for writing the tree.
     pub extended: fixpt_hash::HashMap<ExpId, Option<Relied>>,
@@ -872,7 +872,7 @@ pub struct WithTables {
     pub include_frames: Vec<Option<usize>>,
     /// Each module path a `select` or `with` names (`(with m x)`, `m` a
     /// variable or a path), by the name the parser gives it,
-    /// `%path:(with m x)`: its module and the value of it taken
+    /// `§path:(with m x)`: its module and the value of it taken
     /// (`Checker::path_module`).
     pub paths: fixpt_hash::HashMap<Sym, (Sym, Sym)>,
 }
@@ -905,21 +905,13 @@ pub enum ShapeMember {
 pub struct ExpId(pub u32);
 
 /// What a `Materialize` makes (`TODO.md` §360): how keys of its type
-/// compare, an `(identity T)`; how values of it print, a `(rep T E)`.
+/// compare, an `(identity T)`; how values of it print, a `(rep T E)`; how
+/// data of it is written as bytes, a `(datarep T)`.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum MatKind {
     Identity,
     Rep,
-}
-
-impl MatKind {
-    /// Its name, as the node is written (`sexp.rs`) and refused.
-    pub fn name(self) -> &'static str {
-        match self {
-            MatKind::Identity => "identity",
-            MatKind::Rep => "rep",
-        }
-    }
+    Data,
 }
 
 #[derive(Clone, Debug)]
@@ -933,7 +925,7 @@ pub enum Exp {
     Float(f64),
     /// `'name`: a symbol.
     Symbol(Sym),
-    /// A quoted list or vector (`%datum`, which the quote rewrites make):
+    /// A quoted list or vector (`§datum`, which the quote rewrites make):
     /// a constant, made once and interned, of type `ty`, `(listof datum
     /// acyclic)` for a proper list and `datum` else (TODO §229). Its atoms
     /// are literals, symbols and keywords, its integers fixnums.
@@ -975,8 +967,13 @@ pub enum Exp {
     /// as this node of kind `identity` and `rep`. What it is made of, a
     /// constant, is noted at the node (`NodeFacts::shown`), and every
     /// machine runs it as that, `(%identity-of 'd)`; its type, which
-    /// nothing else makes, says what it describes.
-    Materialize { kind: MatKind, ty: TyId },
+    /// nothing else makes, says what it describes. `ty` none where the
+    /// parsers make the node of a form, `(display e)` read as
+    /// `(display/type (%materialize rep _) e)`: its type the one its call
+    /// tells it, as its parameter is instantiated.
+    /// `form` the one written, as refusals name it and the FX-26 parser
+    /// keeps it (its kind follows from it: `materialize::FORMS`).
+    Materialize { kind: MatKind, ty: Option<TyId>, form: &'static str },
     /// The bloblet forms, which are syntax because a field's index must be
     /// known to know its type.
     Bloblet { op: BlobletOp, args: Vec<ExpId> },

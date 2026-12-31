@@ -451,6 +451,11 @@ fn reader_text() -> String {
 /// Once a build: a mark kept in the cache directory once it holds (none
 /// with `FIXPT_NO_CACHE`, when it is checked each time).
 pub fn reader_licensed() -> Result<(), String> {
+    crate::heap_syn::own_texts(reader_licensed_own)
+}
+
+/// [`reader_licensed`], its texts the front end's own (`heap_syn::own_texts`).
+fn reader_licensed_own() -> Result<(), String> {
     use std::hash::{Hash, Hasher};
     let text = reader_text();
     let mark = (std::env::var_os("FIXPT_NO_CACHE").is_none())
@@ -498,6 +503,11 @@ fn entry_defines(entries: &[&str], native: &str, prefix: &str) -> String {
 /// licence is checked, and read from there by the next process of this
 /// build, which neither checks nor lowers it again (`TODO.md` §237).
 fn load_lowered(scheme: &mut Session, text: &str) -> Result<(), String> {
+    crate::heap_syn::own_texts(|| load_lowered_own(scheme, text))
+}
+
+/// [`load_lowered`], its texts the front end's own (`heap_syn::own_texts`).
+fn load_lowered_own(scheme: &mut Session, text: &str) -> Result<(), String> {
     let cache = lowered_cache(text);
     let cached = cache.as_ref().and_then(|(path, key)| read_lowered(path, *key));
     let code = match cached {
@@ -651,16 +661,19 @@ fn save_front_end(heap: &fixpt_heap::Heap, w: fixpt_heap::Value, path: &std::pat
 fn save_native_front_end(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fixpt_heap::Value, path: &std::path::Path, key: u64) {
     let mut bytes = key.to_le_bytes().to_vec();
     bytes.resize(CACHE_IMAGE_AT, 0);
-    bytes.extend(native_image(heap, pieces, standard, fixpt_heap::Value::FALSE, crate::phase1::saving(heap)));
+    let none = fixpt_heap::Value::FALSE;
+    bytes.extend(native_image(heap, pieces, standard, none, crate::phase1::saving(heap), none));
     write_cache(path, &bytes);
 }
 
 /// The image of what [`save_native_front_end`] keeps: `pieces` and their
 /// native code, the adapter, `standard`, `start` (a dump's, `dump_image`,
-/// or `#f`), and `ready` (a phase-1 namespace made ahead, `(front-end .
-/// mode)`, `phase1::READY`, or `#f`), copied out of `heap` into a heap of
-/// their own: its root `(pieces codes adapter standard start ready)`.
-fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fixpt_heap::Value, start: fixpt_heap::Value, ready: fixpt_heap::Value) -> Vec<u8> {
+/// or `#f`), `ready` (a phase-1 namespace made ahead, `(front-end .
+/// mode)`, `phase1::READY`, or `#f`), and `declared` (a dump's runtime's
+/// table of syscalls declared, `fixpt_runtime::syscall::declared_table`,
+/// or `#f`), copied out of `heap` into a heap of their own: its root
+/// `(pieces codes adapter standard start ready declared)`.
+fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fixpt_heap::Value, start: fixpt_heap::Value, ready: fixpt_heap::Value, declared: fixpt_heap::Value) -> Vec<u8> {
     use fixpt_heap::Value;
     let mut alone = fixpt_heap::Heap::new();
     // The shared stub first, where a session's heap has it when the image
@@ -710,7 +723,10 @@ fn native_image(heap: &fixpt_heap::Heap, pieces: fixpt_heap::Value, standard: fi
     // The standard environment as the reader written in FX-26 reads it
     // (`standard26`): the same at every start, read once (`TODO.md` §177).
     let (standard, _) = alone.copy_graph_with(heap, standard, |_| false, &let_go);
-    let rest = alone.cons(ready, Value::NULL);
+    // Strings in lists, sharing nothing.
+    let declared = if declared == Value::FALSE { declared } else { alone.copy_graph_from(heap, declared) };
+    let rest = alone.cons(declared, Value::NULL);
+    let rest = alone.cons(ready, rest);
     let rest = alone.cons(start, rest);
     let rest = alone.cons(standard, rest);
     let rest = alone.cons(adapter, rest);
@@ -785,13 +801,17 @@ fn load_native_front_end_keeping(k: &NativeKeeping, heap: &mut fixpt_heap::Heap,
         }
         // What follows the standard environment: a dump's start, `#f` if
         // none; then a phase-1 namespace made ahead, the runtime's
-        // (`phase1::READY`), `#f` if none.
+        // (`phase1::READY`), `#f` if none; then a dump's table of syscalls
+        // declared, the runtime's, `#f` if none.
         let rest = heap.cdr(heap.cdr(heap.cdr(root)));
         if rest.is_pair() && heap.cdr(rest).is_pair() {
             kept = heap.car(heap.cdr(rest));
             let after = heap.cdr(heap.cdr(rest));
             let ready = if after.is_pair() { heap.car(after) } else { Value::FALSE };
             crate::phase1::ready(heap, ready);
+            let after = if after.is_pair() { heap.cdr(after) } else { Value::NULL };
+            let declared = if after.is_pair() { heap.car(after) } else { Value::FALSE };
+            fixpt_runtime::syscall::restore_declared(heap, declared);
         }
         (heap.car(root), standard_of(heap, root), list(heap, heap.car(heap.cdr(root))))
     };
@@ -923,7 +943,8 @@ fn dump_bytes(heap: &mut fixpt_heap::Heap, standard: fixpt_heap::Value, start: f
     let pieces = heap.make_frozen(fixpt_heap::layout::kind("product"), &entries);
     let (standard, start) = (heap.root_at(base), heap.root_at(base + 1));
     heap.pop_roots_to(base);
-    header.extend(native_image(heap, pieces, standard, start, fixpt_heap::Value::FALSE));
+    let declared = fixpt_runtime::syscall::declared_table(heap);
+    header.extend(native_image(heap, pieces, standard, start, fixpt_heap::Value::FALSE, declared));
     Ok(header)
 }
 
@@ -1073,7 +1094,7 @@ pub const BOOTSTRAP_PREFIX: &str = "fx26-boot:";
 /// [`BOOTSTRAP_PREFIX`], so that each piece can be run and timed lowered,
 /// as the compiled ones are.
 pub fn load_bootstrap_program(scheme: &mut Session) -> Result<(), String> {
-    let compiled = compile_program_as(&crate::bootstrap_program(), BOOTSTRAP_PREFIX).map_err(|e| e.to_string())?;
+    let compiled = crate::heap_syn::own_texts(|| compile_program_as(&crate::bootstrap_program(), BOOTSTRAP_PREFIX)).map_err(|e| e.to_string())?;
     compiled.load_into(scheme)
 }
 
@@ -1554,7 +1575,7 @@ impl Fx26Session {
         if let (Some(run), Strategy::Cellular) = (self.native_runner, self.strategy) {
             let fuel = self.step_limit.unwrap_or(u64::MAX >> 1);
             let written = |rt: &mut fixpt_runtime::Runtime, clo| match run(rt, clo, fuel) {
-                NativeRun::Ran(v) => Ok(v.map(|v| fixpt_runtime::write_value(&rt.heap, v))),
+                NativeRun::Ran(v) => Ok(v.map(|v| fixpt_runtime::write_value_fx26(&rt.heap, v))),
                 NativeRun::Declined(why) => Err(why),
             };
             if let Ok(Ok(value)) = self.with_native_thunk(&Exp::Form(form.clone()), written)? {
@@ -1932,14 +1953,15 @@ impl Fx26Session {
         let mut first = String::new();
         for (top, f) in done.hoisted {
             let shared = match &top {
-                Top::Define { name, .. } => self.checker.interner.name(*name).strip_prefix("%shared:").map(str::to_string),
+                Top::Define { name, .. } => self.checker.interner.name(*name).strip_prefix("§shared:").map(str::to_string),
                 _ => None,
             };
-            // A syscall's hidden global, whether the runtime has it: the
-            // front end written in FX-26 makes it itself, from the
-            // declaration (`syscall.rs`), as the Rust lowering does not.
-            let syscall = matches!(&top, Top::Define { name, .. }
-                if self.checker.interner.name(*name).starts_with(crate::syscall::AVAILABLE));
+            // A syscall declaration's run, its name noted in the runtime's
+            // table (`syscall.rs`): what is hoisted that is no definition, a
+            // load's being its file's module, defined. The front end
+            // written in FX-26 makes it itself, from the declaration, as
+            // the Rust lowering does not.
+            let syscall = matches!(&top, Top::Exp(_));
             if syscall && self.strategy != Strategy::Lower {
                 continue;
             }
@@ -2249,7 +2271,7 @@ impl Fx26Session {
                     // One that only reads globals whose definitions ran runs
                     // too: making it does nothing else (a module of
                     // procedures, say).
-                    Top::Define { name, exp, effect, .. } if !Self::names_its_word(&self.checker, *exp) && !self.checker.interner.name(*name).starts_with('%') => {
+                    Top::Define { name, exp, effect, .. } if !Self::names_its_word(&self.checker, *exp) && !self.checker.interner.name(*name).starts_with(fixpt_read::INTERNAL) => {
                         if !self.only_reads_ran(effect) {
                             self.declare_only(form)?;
                             return Ok(Outcome { top, code: Made::Nothing, printed: String::new(), value: Ok(None) });
@@ -2296,7 +2318,7 @@ impl Fx26Session {
                     let ran = run(rt, clo, fuel);
                     rt.run_nanos += (start.elapsed().as_nanos() as u64).saturating_sub(rt.compile_nanos - compiled);
                     match ran {
-                        NativeRun::Ran(v) => Ok(v.map(|v| fixpt_runtime::write_value(&rt.heap, v))),
+                        NativeRun::Ran(v) => Ok(v.map(|v| fixpt_runtime::write_value_fx26(&rt.heap, v))),
                         NativeRun::Declined(why) => Err(why),
                     }
                 };
@@ -2440,7 +2462,7 @@ impl Fx26Session {
     }
 
     /// The hidden global `name` of a load read from `.fasl` file `fasl`
-    /// defined, as `form` (`(define %shared:key (%loaded …))`) says: checked
+    /// defined, as `form` (`(define §shared:key (%loaded …))`) says: checked
     /// by the checker written in FX-26 as the next form, as the Rust
     /// checker checked it, its global made by the compiler written in
     /// FX-26, and given the value kept, linked to this session (`crate::fasl`):
@@ -2457,7 +2479,7 @@ impl Fx26Session {
         let shown = self.checker.interner.name(name).to_string();
         let mut state = self.read_state(&standard);
         // The members it keeps to be inlined, the module its load binds as
-        // `%fasl-inlines`, kept by the compiler (`compile-note-loaded!`).
+        // `§fasl-inlines`, kept by the compiler (`compile-note-loaded!`).
         let checked = crate::syn::check_only_noting(&mut self.scheme, standard, &mut state, FileId(0), given, "compile-note-loaded!")?;
         self.keep_state(state);
         if let Err(why) = checked {
@@ -3080,7 +3102,7 @@ impl Fx26Session {
 
     /// `form`, a program's definition of a procedure, read from its `.fasl`
     /// (`program_fasl`): checked, by both checkers, as `(define name T
-    /// %fasl-value)` (`fasl_value_at`), then made what `form` would have
+    /// §fasl-value)` (`fasl_value_at`), then made what `form` would have
     /// made of it for a redefinition (`Checker::fasl_defined`); its global
     /// given the value kept: spliced and linked already (`splice_program`),
     /// its global the one made ahead for it, if code names it; or copied
@@ -3117,7 +3139,7 @@ impl Fx26Session {
         // By rep where each of the group has a type in the file's rep, which
         // imports here, at its first definition, finding the generative
         // types it names (`docs/research/heap-types.md`, step 5): its type
-        // named `%fasl-type-k`, not read again.
+        // named `§fasl-type-k`, not read again.
         if p.rust_rep.borrow().is_none() {
             let rep = p.reps.as_ref().and_then(|b| fixpt_reps::binary::decode(b, fixpt_reps::heap::validate_all()).ok());
             *p.rust_rep.borrow_mut() = Some(rep);
@@ -3144,7 +3166,7 @@ impl Fx26Session {
         };
         drop(held);
         let named: Vec<String> = match &imported {
-            Some(_) => (0..group.len()).map(|k| format!("%fasl-type-{k}")).collect(),
+            Some(_) => (0..group.len()).map(|k| format!("§fasl-type-{k}")).collect(),
             None => Vec::new(),
         };
         let named_text = match &group[..] {
@@ -3157,7 +3179,8 @@ impl Fx26Session {
             let n = self.checker.interner.intern(n);
             self.checker.dscope.push((n, crate::parse::DScope::Rec(*t)));
         }
-        let decl = checking(&mut self.checker, &mut self.scheme, |c| c.read_in(form.span().file, &named_text));
+        // The front end's own text (`kept_binding`'s, `§fasl-value`).
+        let decl = checking(&mut self.checker, &mut self.scheme, |c| c.read_own_in(form.span().file, &named_text));
         let done = decl.and_then(|mut d| d.pop().ok_or_else(|| fail("a definition".into()))).and_then(|decl| checking(&mut self.checker, &mut self.scheme, |c| c.top_defining(&decl)));
         self.checker.dscope.truncate(depth);
         let done = done?;
@@ -3225,7 +3248,9 @@ impl Fx26Session {
                 Err(_) => {
                     let text = format!("{text}\n");
                     let mut state = s.read_state(&standard);
-                    let checked = crate::syn::check_only(&mut s.scheme, standard, &mut state, FileId(0), crate::syn::Given::Text(&text, 0))?;
+                    // The front end's own text, which loads nothing (`kept_binding`).
+                    let given = crate::syn::Given::Text(&text, 0);
+                    let checked = crate::heap_syn::own_texts(|| crate::syn::told_own(&mut s.scheme, |sc| crate::syn::check_only(sc, standard, &mut state, FileId(0), given)))?;
                     s.keep_state(state);
                     checked
                 }
@@ -3438,7 +3463,8 @@ impl Fx26Session {
             // a variable).
             let mut reps: Vec<Option<Vec<u8>>> = Vec::new();
             let mut digests: Vec<u64> = Vec::new();
-            let checks = match checking(&mut self.checker, &mut self.scheme, |c| c.read_in(FileId(0), &decl)).ok().and_then(|mut v| v.pop()) {
+            // The front end's own text, its initializers `§fasl-value`.
+            let checks = match checking(&mut self.checker, &mut self.scheme, |c| c.read_own_in(FileId(0), &decl)).ok().and_then(|mut v| v.pop()) {
                 Some(d) => checking(&mut self.checker, &mut self.scheme, |c| c.try_defining(&d)).is_ok_and(|done| {
                     let tys: Vec<crate::ast::TyId> = match done.run.first() {
                         Some((Top::Define { ty, .. }, _)) => vec![*ty],
@@ -3554,7 +3580,7 @@ impl Fx26Session {
             return None;
         }
         let used = self.checker.uses_of(name);
-        if used.iter().any(|u| self.checker.interner.name(*u).starts_with("%shared:")) {
+        if used.iter().any(|u| self.checker.interner.name(*u).starts_with("§shared:")) {
             return None;
         }
         let uses = self.checker.with_fasl_selects(|c| {
@@ -3890,15 +3916,15 @@ impl Fx26Session {
 
     /// The front end's entry points the Rust side calls by name
     /// (`READER_PREFIX`), each rebound by [`Self::front_end_as_register_code`].
-    pub const FRONT_ENTRIES: [&'static str; 75] = [
-        "read-text-at", "stale-fasl-answer", "stale-fasl-policy!", "check-program", "check-more", "checked-tops", "checked-extracts", "checked-effects", "check-conv-native!", "checked-withs!", "checked-reshapes!",
+    pub const FRONT_ENTRIES: [&'static str; 77] = [
+        "read-text-at", "own-reading!", "stale-fasl-answer", "stale-fasl-policy!", "check-program", "check-more", "checked-tops", "checked-extracts", "checked-effects", "check-conv-native!", "checked-withs!", "checked-reshapes!",
         "check-globals-effects!", "check-defer-reruns!", "check-hold-breaks!", "check-break!", "check-lines!", "parse-program", "loaded-files!", "includes-given!", "standard-names!", "check-macro-uses!", "keys-mirrored!", "expansions-made", "macro-source", "run-checked", "run-checked-more", "compile-program", "compile-checked", "compile-registers!", "compile-conv-native!",
         "compile-global-cell", "compile-new-global", "compile-adopt-globals!", "compile-adopt-broken?", "compile-name-word!", "compile-defining!", "compile-keep-global!", "compile-note-inline!", "compile-note-loaded!", "compile-forget-globals!", "native-assemble", "eval-session!", "eval-session-sync!",
         "check-built-in!", "check-syscalls!", "checked-settings", "make-stage-check", "make-eval-stage!", "make-session-compiler",
         "native-assemble-x64", "native-assemble-x64-regs", "native-adapter-x64", "native-compile-x64-proc",
         "checked-reps", "checked-reps-again", "check-more-typed", "import-types", "check-text-typed",
         "native-assemble-arm64-regs", "native-adapter-arm64",
-        "native-compile-arm64-proc", "program-walked", "program-shaped", "check-global-shapes!",
+        "native-compile-arm64-proc", "program-walked", "program-shaped", "elaborator-said", "check-global-shapes!",
         // The eager reader's (`crate::eager`), run compiled with the rest.
         "eager-start-fx26", "eager-feed", "eager-feed-string", "eager-status", "eager-state-kind", "eager-state-position",
         "eager-state-message", "eager-state-data", "eager-context", "eager-hole-closers", "eager-state-syntax",
@@ -3908,7 +3934,7 @@ impl Fx26Session {
     /// lowered Scheme on the engine (about 28 times as fast): the front
     /// end compiled by the Rust compiler, with register code, and run once
     /// to give its entry points; each `READER_PREFIX` global the Rust side
-    /// calls then calls its entry point by `%run-front-end` (the runtime's
+    /// calls then calls its entry point by `§run-front-end` (the runtime's
     /// `front_end_run_word`, which the caller installs: a machine that
     /// runs register code). The reader lowered is loaded only for an eager
     /// reader (`load_own_reader`).
@@ -3939,6 +3965,22 @@ impl Fx26Session {
     /// `{prefix}{name}`.
     #[allow(clippy::too_many_arguments)]
     fn as_register_code(
+        &mut self,
+        what: &str,
+        text: &str,
+        entries: &[&str],
+        native: &str,
+        prefix: &str,
+        keep: bool,
+        read_error: fn(FxError) -> FxError,
+    ) -> Result<(), String> {
+        crate::heap_syn::own_texts(|| self.as_register_code_own(what, text, entries, native, prefix, keep, read_error))
+    }
+
+    /// [`Self::as_register_code`], its texts the front end's own
+    /// (`heap_syn::own_texts`).
+    #[allow(clippy::too_many_arguments)]
+    fn as_register_code_own(
         &mut self,
         what: &str,
         text: &str,
@@ -4203,7 +4245,7 @@ impl Fx26Session {
         }
         let rt = self.scheme.runtime_unrooted();
         let v = fixpt_runtime::prim::call_closure(rt, start, &[])?;
-        Ok(fixpt_runtime::print::write_value(&rt.heap, v))
+        Ok(fixpt_runtime::write_value_fx26(&rt.heap, v))
     }
 
     /// The pieces written in FX-26, loaded if they are not yet, and told the
@@ -4725,12 +4767,29 @@ fn names_its_word(c: &Checker, mut x: crate::ast::ExpId) -> bool {
         self.own_strings_of("program-shaped", text)
     }
 
+    /// One checker for macros, step 2b: the kernel's forms as constructors
+    /// over worlds, as the FX-26 expander says them (`macros-templates.fx`'s
+    /// `kernel-worlds`), for holding them to the Rust one's.
+    pub fn own_kernel_worlds(&mut self) -> R<Vec<String>> {
+        self.own_strings_of("elaborator-said", "")
+    }
+
+    /// The library of step 2b as the FX-26 expander writes it
+    /// (`macros-templates.fx`'s `kernel-library`), and each constructor it
+    /// cannot write yet, and why.
+    pub fn own_kernel_library(&mut self) -> R<(String, Vec<String>)> {
+        let mut out = self.own_strings_of("elaborator-said", "library")?;
+        let lib = if out.is_empty() { String::new() } else { out.remove(0) };
+        Ok((lib, out))
+    }
+
     /// What FX-26 global `entry` makes of `text`: a list of strings.
     fn own_strings_of(&mut self, entry: &str, text: &str) -> R<Vec<String>> {
         self.own_pieces()?;
         let mark = self.scheme.root_mark();
         let t = self.scheme.make(|m| m.heap().make_string(text));
-        let r = crate::entries::call(&mut self.scheme, entry, &[t]);
+        // Told whether `text` is the front end's own (`syn::told_own`).
+        let r = crate::syn::told_own(&mut self.scheme, |s| Ok(crate::entries::call(s, entry, &[t])))?;
         let out = r.map(|r| {
             self.scheme.view(|v| v.get(r).list().unwrap_or_default().into_iter().map(|x| x.string().unwrap_or_default()).collect::<Vec<String>>())
         });

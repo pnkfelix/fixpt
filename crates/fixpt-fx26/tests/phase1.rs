@@ -29,19 +29,19 @@ fn a_transformer_defined_in_phase_1_is_called_on_a_datum_of_the_heap() {
     let rt = s.scheme.runtime_unrooted();
     p.define(rt, "inc", SC, "(lambda (form env) `(+ ,(car (cdr form)) 1))").unwrap_or_else(|e| panic!("defined: {e}"));
     let form = use_of(rt, "inc");
-    let env = rt.heap.intern("%env:use");
+    let env = rt.heap.intern("§env:use");
     let out = p.call(rt, "inc", &[form, env]).unwrap_or_else(|e| panic!("called: {e}"));
     assert_eq!(fixpt_runtime::write_value(&rt.heap, out), "(+ 5 1)");
     // The prelude's procedures are there for a transformer to use: bound
     // around its `lambda`, as `procedural::helpers` binds them, read where it
     // is defined, so that its type reads no global.
-    let closes = "(let ((make-syntactic-closure %make-syntactic-closure))\n\
+    let closes = "(let ((make-syntactic-closure §make-syntactic-closure))\n\
                   (lambda (form env) (make-syntactic-closure env '() (car (cdr form)))))";
     p.define(rt, "closes", SC, closes).unwrap_or_else(|e| panic!("defined: {e}"));
     let form = use_of(rt, "closes");
-    let env = rt.heap.intern("%env:use");
+    let env = rt.heap.intern("§env:use");
     let out = p.call(rt, "closes", &[form, env]).unwrap_or_else(|e| panic!("called: {e}"));
-    assert!(fixpt_runtime::write_value(&rt.heap, out).starts_with("(%sc "), "a syntactic closure");
+    assert!(fixpt_runtime::write_value(&rt.heap, out).starts_with("(§sc "), "a syntactic closure");
     p.end(rt);
 }
 
@@ -54,10 +54,10 @@ fn a_definition_phase_1_refuses_says_why() {
     assert!(!e.is_empty(), "a message");
     // Naming a global reads it, as in a program: not of a `spin` type, but
     // of a transformer's, which may read phase 1's globals.
-    let e = p.define(rt, "reads", SC, "(lambda (form env) (%make-syntactic-closure env '() form))").expect_err("reads a global");
-    assert!(e.contains("(read (globals %make-syntactic-closure))"), "{e}");
+    let e = p.define(rt, "reads", SC, "(lambda (form env) (§make-syntactic-closure env '() form))").expect_err("reads a global");
+    assert!(e.contains("(read (globals §make-syntactic-closure))"), "{e}");
     let style = "(subr (maxeff (read @globals) spin) (datum symbol) datum)";
-    p.define(rt, "reads", style, "(lambda (form env) (%make-syntactic-closure env '() form))").unwrap_or_else(|e| panic!("defined: {e}"));
+    p.define(rt, "reads", style, "(lambda (form env) (§make-syntactic-closure env '() form))").unwrap_or_else(|e| panic!("defined: {e}"));
     p.end(rt);
 }
 
@@ -199,7 +199,7 @@ fn the_first_namespace_is_the_one_made_ahead_and_the_next_is_made() {
     for p in [&one, &two] {
         p.define(rt, "inc", SC, "(lambda (form env) `(+ ,(car (cdr form)) 1))").unwrap_or_else(|e| panic!("defined: {e}"));
         let form = use_of(rt, "inc");
-        let env = rt.heap.intern("%env:use");
+        let env = rt.heap.intern("§env:use");
         let out = p.call(rt, "inc", &[form, env]).unwrap_or_else(|e| panic!("called: {e}"));
         assert_eq!(fixpt_runtime::write_value(&rt.heap, out), "(+ 5 1)");
     }

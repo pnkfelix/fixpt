@@ -24,11 +24,27 @@ MASK = (1 << 64) - 1
 MAP_BITS = 48
 
 
+def call(frame, name, arg):
+    """The C string the runtime's function `name` returns for `arg`, called
+    through its symbol's address: by name, with the debugging information
+    of a debug build, the expression's lookup finds the function twice and
+    refuses it as ambiguous."""
+    target = frame.GetThread().GetProcess().GetTarget()
+    addrs = {c.GetSymbol().GetStartAddress().GetLoadAddress(target) for c in target.FindSymbols(name)}
+    addrs.discard(lldb.LLDB_INVALID_ADDRESS)
+    if len(addrs) != 1:
+        return None, "%s: %d addresses" % (name, len(addrs))
+    v = frame.EvaluateExpression("(char *)((char *(*)(unsigned long)) %#x)(%dUL)" % (addrs.pop(), arg & MASK))
+    if not v.GetError().Success():
+        return None, v.GetError().GetCString()
+    return v, None
+
+
 def show(frame, word):
     """Word `word` as FX-26 writes the value it is."""
-    v = frame.EvaluateExpression("(char *)((char *(*)(unsigned long)) fixpt_debug_show)(%dUL)" % (word & MASK))
-    if not v.GetError().Success():
-        return "(not shown: %s)" % v.GetError().GetCString()
+    v, why = call(frame, "fixpt_debug_show", word)
+    if v is None:
+        return "(not shown: %s)" % why
     err = lldb.SBError()
     text = frame.GetThread().GetProcess().ReadCStringFromMemory(v.GetValueAsUnsigned(), 8192, err)
     return text if err.Success() else "(not shown: %s)" % err.GetCString()
@@ -89,7 +105,8 @@ def fx_frame(debugger, command, result, internal_dict):
     frame = debugger.GetSelectedTarget().GetProcess().GetSelectedThread().GetSelectedFrame()
     # Code a macro made: its template and each use, the line table having
     # the use (`fixpt_place_at`, `docs/research/macro-provenance.md`).
-    made = frame.EvaluateExpression("(char *)((char *(*)(unsigned long)) fixpt_place_at)(%dUL)" % frame.GetPC()).GetSummary()
+    v, _ = call(frame, "fixpt_place_at", frame.GetPC())
+    made = v.GetSummary() if v is not None else None
     if made and made.strip('"'):
         result.AppendMessage("  " + made.strip('"'))
     got = frame_values(frame)

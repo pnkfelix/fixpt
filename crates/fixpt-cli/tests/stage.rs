@@ -202,14 +202,66 @@ fn a_sessions_steps_load_files() {
     }
 }
 
+/// A session's step that loads a file refused, after 998 others
+/// (`programs/stage/session-many-steps.fx`; `TODO.md` §366): the refusal
+/// placed in the file. Before, on `rs-scheme-vm`, a session's texts were
+/// numbered from 1 and its loads from 1001, so the text of the step's loads
+/// and its first load were one, and placing the refusal never ended.
+#[test]
+fn a_session_of_many_steps_places_a_loads_refusal() {
+    let want = "refused: in `loads/refused.fx`, 2:15: a int is expected here, and this is a string\n";
+    let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "session-many-steps.fx")))).collect();
+    for (m, t) in runs {
+        let (status, out, err) = t.join().expect("ran");
+        assert_eq!((status, out.as_str()), (Some(0), want), "{m}: {err}");
+    }
+}
+
 /// A session's macros (`programs/stage/session-macros.fx`): a
 /// `define-syntax` step, pending, then committed, which the steps after
 /// read with, a redefinition the new one after; and a file's macros,
-/// imported from a module a step loaded, only those named.
+/// imported from a module a step loaded, only those named; one naming its
+/// file's value, which the FX-26 front end refused before (`TODO.md` §370):
+/// the expander had the shapes of the globals a step's text names, not of
+/// the file's hidden global its expansion opens. A malformed syntax step
+/// refused when checked, on every machine (`TODO.md` §372): before, the
+/// Rust front end's session read it only when it was committed.
 #[test]
 fn a_sessions_steps_define_syntax() {
-    let want = "defined twice\n42\ndefined four\n6\ndefined twice\n20\ndefined kit\ndefined kit\n15\nrefused: unbound variable `unless-zero`\n";
+    let want = "defined twice\n42\ndefined four\n6\ndefined twice\n20\ndefined kit\ndefined kit\n15\nrefused: unbound variable `unless-zero`\ndefined kv\ndefined kv\n5\nrefused: `(define-syntax name [signature] (syntax-rules [#:trailmarks (name …)] ((_ . pattern) template) …))`\nrefused: unbound variable `bad`\n";
     let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "session-macros.fx")))).collect();
+    for (m, t) in runs {
+        let (status, out, err) = t.join().expect("ran");
+        assert_eq!((status, out.as_str()), (Some(0), want), "{m}: {err}");
+    }
+}
+
+/// A session's step that defines syntax defines nothing else
+/// (`programs/stage/session-names.fx`, `TODO.md` §366): the program's own
+/// `%syntax-0`, `%syntax-1` and `%import-1` kept, on every staging machine.
+/// Before, each syntax step committed `(define %syntax-N #u)` too, over the
+/// program's: "argument 1 is a unit, where a int is expected".
+#[test]
+fn a_sessions_syntax_step_defines_no_global() {
+    let want = "defined %syntax-0\ndefined %syntax-1\ndefined %import-1\ndefined twice\ndefined kit\ndefined kit\n30\n";
+    let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "session-names.fx")))).collect();
+    for (m, t) in runs {
+        let (status, out, err) = t.join().expect("ran");
+        assert_eq!((status, out.as_str()), (Some(0), want), "{m}: {err}");
+    }
+}
+
+/// The names a stage's and a session's wrapping give the code's types are
+/// the front end's own (`programs/stage/held-names.fx`, `TODO.md` §366):
+/// the code's `%stage-type` and `%stage-result-type` unbound, the module's
+/// `stage-module` the code's still; and a file's `¤k`, which the code
+/// loads, read as the program's, on every staging machine. Before, the
+/// first two were the stage's type and the session's, and the file's name
+/// read as `¤¤¤k` in the type a trial wrote.
+#[test]
+fn a_wrappings_names_are_the_front_ends_own() {
+    let want = "refused: `%stage-type` is not a type\n1\nrefused: `%stage-result-type` is not a type\ndefined kit\n5\n";
+    let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "held-names.fx")))).collect();
     for (m, t) in runs {
         let (status, out, err) = t.join().expect("ran");
         assert_eq!((status, out.as_str()), (Some(0), want), "{m}: {err}");
@@ -404,14 +456,14 @@ defined b
 32
 ";
 
-/// A commit's initializer runs as the program calls `go`, the procedure
-/// readying it gives, not as it is readied: alike on every machine.
+/// A commit's initializer runs as the program commits the definition, not
+/// as it is checked: alike on every machine.
 #[test]
 fn a_commit_runs_as_the_program_calls_it() {
     let runs: Vec<_> = STAGING.iter().filter(|m| runs_here(m)).map(|m| (*m, std::thread::spawn(move || run(m, "commit.fx")))).collect();
     for (m, t) in runs {
         let (status, out, err) = t.join().expect("ran");
-        assert_eq!((status, out.as_str()), (Some(0), "readied\ninitializer\ndefined k\n"), "{m}: {err}");
+        assert_eq!((status, out.as_str()), (Some(0), "checked\ninitializer\ndefined k\n"), "{m}: {err}");
     }
 }
 

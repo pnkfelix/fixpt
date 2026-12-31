@@ -97,6 +97,11 @@
                                spin)
                        (k-parts kx)
                        void))
+            (val k-made-told
+                 (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
+                               spin)
+                       (kx int int k-binders k-solved)
+                       k-te))
             (val k-materialized
                  (subr (maxeff (alloc @t) (read @globals) (read @t) (write @t) (read @s) (goto @z)
                                spin)

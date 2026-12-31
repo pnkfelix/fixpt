@@ -107,6 +107,8 @@ impl At {
 #[derive(Clone, Debug, PartialEq)]
 pub enum V {
     Bool(bool),
+    /// `#u`, unit: its own datum, no symbol's (`TODO.md` §371).
+    Unit,
     Number(Num),
     Char(char),
     Str(String),
@@ -135,7 +137,7 @@ pub struct SymTable {
     /// last copy dropped, let go at the next lending, and those let go.
     forms: std::rc::Rc<FormSlots>,
     /// Which vector its held syntax is in ([`Kept`], [`Form`]): 0 the
-    /// heap's own, `%syntax-kept`; else one of its own, `%syntax-kept:N`,
+    /// heap's own, `§syntax-kept`; else one of its own, `%syntax-kept:N`,
     /// which [`kept_release`] lets go whole (a fresh checker's in its
     /// session's heap, `Fx26Session::fresh`).
     kept: u32,
@@ -189,12 +191,84 @@ fn of_heaps(heap: &Heap, interner: &Interner) {
 thread_local! {
     /// The side texts read so far ([`side_base`]).
     static SIDES: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+    /// Whether what is read now is the front end's own ([`own_texts`]).
+    static OWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// The base of file `file`'s places: the program's 0; a module file's, its
-/// number past 1000 times a billion (`syn.rs`'s `LOAD_BASE_STEP`).
+/// `f`, every text it reads the front end's own (`TODO.md` §366): its
+/// files, built in it, as it builds itself, and what it writes to read
+/// again; names with `fixpt_read::INTERNAL` read in them. Anything else
+/// read is a program's, whose names never have it, whatever file it is
+/// (a program may load a file of the front end's; it reads as the
+/// program's).
+pub fn own_texts<R>(f: impl FnOnce() -> R) -> R {
+    let outer = OWN.with(|o| o.replace(true));
+    let r = f();
+    OWN.with(|o| o.set(outer));
+    r
+}
+
+/// `f`, every text it reads a program's, inside [`own_texts`] too: the
+/// files a text of the front end's loads (`syn::loads_given`), which are
+/// the program's whoever names them.
+pub fn program_texts<R>(f: impl FnOnce() -> R) -> R {
+    let outer = OWN.with(|o| o.replace(false));
+    let r = f();
+    OWN.with(|o| o.set(outer));
+    r
+}
+
+/// [`own_texts`] until it is dropped: for a test of the front end's parts,
+/// which reads them as the front end does.
+pub struct OwnTexts(bool);
+
+impl OwnTexts {
+    pub fn begin() -> OwnTexts {
+        OwnTexts(OWN.with(|o| o.replace(true)))
+    }
+}
+
+impl Drop for OwnTexts {
+    fn drop(&mut self) {
+        OWN.with(|o| o.set(self.0));
+    }
+}
+
+/// Whether what is read now is the front end's own ([`own_texts`]).
+pub fn reading_own() -> bool {
+    OWN.with(|o| o.get())
+}
+
+/// The profile a text is read in now ([`own_texts`]).
+pub fn profile() -> fixpt_read::SyntaxProfile {
+    if OWN.with(|o| o.get()) { fixpt_read::SyntaxProfile::FX26_TRUSTED } else { fixpt_read::SyntaxProfile::FX26 }
+}
+
+/// File numbers by what is read, in ranges apart (`TODO.md` §366): file 0
+/// the program; a load's `LOADS + k`, its `k`th (`Checker::files_read`); a
+/// file's whose macros are imported by a path of steps, `MACRO_FILES + k`;
+/// a session's texts, `SESSION_TEXTS + k`; a query's sources, `SOURCES + k`
+/// (`query.rs`). Each is given by [`numbered`], which refuses one past its
+/// range rather than give the next range's.
+pub const LOADS: u32 = 1000;
+pub const MACRO_FILES: u32 = 2_000_000;
+pub const SESSION_TEXTS: u32 = 3_000_000;
+pub const SOURCES: u32 = 1 << 24;
+
+/// The `k`th file of the range from `start` to `end` (`LOADS`, …), `k`
+/// from 1; or why there is none.
+pub fn numbered(start: u32, k: usize, end: u32) -> Result<FileId, String> {
+    match u32::try_from(k).ok().and_then(|k| start.checked_add(k)) {
+        Some(n) if k > 0 && n < end => Ok(FileId(n)),
+        _ => Err(format!("more files read than {} of this kind", end - start - 1)),
+    }
+}
+
+/// The base of file `file`'s places: the program's 0, and a session's
+/// text's; any other's, its number past 1000 times a billion (`syn.rs`'s
+/// `LOAD_BASE_STEP`).
 pub fn base_of(file: FileId) -> i64 {
-    if file.0 > 1000 { (file.0 as i64 - 1000) * 1_000_000_000 } else { 0 }
+    if file.0 > LOADS && !(SESSION_TEXTS < file.0 && file.0 < SOURCES) { (file.0 as i64 - 1000) * 1_000_000_000 } else { 0 }
 }
 
 /// How far apart side texts' bases are, below every file's and below
@@ -389,6 +463,8 @@ impl<'a> Rd<'a> {
         let h = self.heap;
         if d == Value::TRUE || d == Value::FALSE {
             V::Bool(d == Value::TRUE)
+        } else if d.is_unit() {
+            V::Unit
         } else if d.is_char() {
             V::Char(d.as_char())
         } else if d.is_fixnum() {
@@ -404,7 +480,7 @@ impl<'a> Rd<'a> {
         } else if h.is_a(d, ObjType::Bignum) {
             // As the Rust reader has an integer: a word's if it
             // fits one, a fixnum's or not.
-            let w = fixpt_runtime::write_value(h, d);
+            let w = fixpt_runtime::write_value_fx26(h, d);
             if let Ok(n) = w.parse::<i64>() {
                 return V::Number(Num::Int(n));
             }
@@ -418,7 +494,7 @@ impl<'a> Rd<'a> {
         } else if h.is_utf8(d) {
             V::Utf8(h.utf8_string(d))
         } else {
-            unreachable!("an atom FX-26 does not read: {}", fixpt_runtime::write_value(h, d))
+            unreachable!("an atom FX-26 does not read: {}", fixpt_runtime::write_value_fx26(h, d))
         }
     }
 }
@@ -595,7 +671,7 @@ pub fn copy_datum(from: &Heap, v: Value, to: &mut Heap) -> Result<Value, String>
         return Ok(v);
     }
     if !is_read_atom(from, v) {
-        return Err(format!("`{}` is no datum", fixpt_runtime::write_value(from, v)));
+        return Err(format!("`{}` is no datum", fixpt_runtime::write_value_fx26(from, v)));
     }
     Ok(if from.is_a(v, ObjType::Symbol) {
         to.intern(&from.symbol_name(v))
@@ -612,7 +688,7 @@ pub fn copy_datum(from: &Heap, v: Value, to: &mut Heap) -> Result<Value, String>
         fixpt_runtime::num_in_heap(to, &Num::Real(from.flonum_value(v)))
     } else {
         // A bignum, by its digits, as the reader makes one.
-        let w = fixpt_runtime::write_value(from, v);
+        let w = fixpt_runtime::write_value_fx26(from, v);
         let (negative, digits) = match w.strip_prefix('-') {
             Some(x) => (true, x.to_string()),
             None => (false, w.clone()),
@@ -643,7 +719,7 @@ pub fn syn_of_datum(v: Value, at: At, interner: &mut Interner) -> Result<Syn, St
                 return Ok(());
             }
             if !is_read_atom(heap, v) {
-                return Err(format!("`{}` is no datum", fixpt_runtime::write_value(heap, v)));
+                return Err(format!("`{}` is no datum", fixpt_runtime::write_value_fx26(heap, v)));
             }
             if heap.is_a(v, ObjType::Symbol) {
                 syms.note(heap, v, interner);
@@ -733,6 +809,7 @@ impl<'a> Mk<'a> {
     pub fn atom(&mut self, at: At, v: &V) -> Syn {
         let d = match v {
             V::Bool(b) => Value::boolean(*b),
+            V::Unit => Value::UNIT,
             V::Char(c) => Value::char(*c),
             V::Number(n) => fixpt_runtime::num_in_heap(self.heap, n),
             V::Str(s) => self.heap.make_string(s),
@@ -975,6 +1052,7 @@ impl Build for HeapSyn<'_> {
         let at = self.at(at);
         let v = match datum {
             Datum::Bool(b) => V::Bool(*b),
+            Datum::Unit => V::Unit,
             Datum::Number(n) => V::Number(n.clone()),
             Datum::Char(c) => V::Char(*c),
             Datum::Str(s) => V::Str(s.clone()),
@@ -1221,6 +1299,16 @@ impl Syn {
         mk(interner, |m| m.sym(at.into(), s))
     }
 
+    /// `#u`, unit, its own datum (`TODO.md` §371), at `at`.
+    pub fn unit(at: impl Into<At>, interner: &Interner) -> Syn {
+        mk(interner, |m| m.atom(at.into(), &V::Unit))
+    }
+
+    /// `#f`, at `at`.
+    pub fn false_(at: impl Into<At>, interner: &Interner) -> Syn {
+        mk(interner, |m| m.atom(at.into(), &V::Bool(false)))
+    }
+
     /// The symbol named `name`, interned, at `at`.
     pub fn named(at: impl Into<At>, name: &str, interner: &mut Interner) -> Syn {
         let s = interner.intern(name);
@@ -1320,6 +1408,7 @@ impl Syn {
                 return out.push(')');
             }
             V::Bool(b) => Datum::Bool(b),
+            V::Unit => Datum::Unit,
             V::Number(n) => Datum::Number(n),
             V::Char(c) => Datum::Char(c),
             V::Str(s) => Datum::Str(s),
@@ -1341,12 +1430,12 @@ pub fn at_of(s: Span) -> At {
 }
 
 /// A piece of syntax held past code that runs: its place in a vector the
-/// heap holds as a global, `%syntax-kept` (or its table's own, `SymTable`'s
+/// heap holds as a global, `§syntax-kept` (or its table's own, `SymTable`'s
 /// `kept`, which it says), which a collection updates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Kept(usize, u32);
 
-const KEPT: &str = "%syntax-kept";
+const KEPT: &str = "§syntax-kept";
 
 impl Kept {
     /// `s`, held.
@@ -1422,7 +1511,7 @@ fn kept_push(heap: &mut Heap, id: u32, x: Value) -> usize {
 }
 
 /// A form held past code that runs, as long as a copy of it is: a slot
-/// of `%syntax-kept` ([`Kept`]), which a collection updates, let go when
+/// of `§syntax-kept` ([`Kept`]), which a collection updates, let go when
 /// the last copy drops, at its heap's next lending ([`with_syntax`]); and
 /// where it is, which needs no heap to say (`docs/research/heap-syntax.md`).
 #[derive(Clone)]
@@ -1512,12 +1601,12 @@ pub fn adopted(v: Value, interner: &mut Interner) -> Result<Syn, String> {
                     } else {
                         None
                     };
-                    let read = d.is_fixnum() || d == Value::TRUE || d == Value::FALSE || d.is_char() || heap.is_utf8(d)
+                    let read = d.is_fixnum() || d == Value::TRUE || d == Value::FALSE || d.is_unit() || d.is_char() || heap.is_utf8(d)
                         || [ObjType::String, ObjType::Bytevector, ObjType::Flonum, ObjType::Bignum].iter().any(|t| heap.is_a(d, *t));
                     match sym {
                         Some(v) => syms.note(heap, v, interner),
                         None if read => {}
-                        None => return Err(format!("a datum FX-26 does not read: {}", fixpt_runtime::write_value(heap, d))),
+                        None => return Err(format!("a datum FX-26 does not read: {}", fixpt_runtime::write_value_fx26(heap, d))),
                     }
                 }
             }
@@ -1549,7 +1638,7 @@ pub fn read_syn_from(text: &str, file: FileId, start: usize, interner: &mut Inte
 /// or why not, where, in its characters (`crate::chars`).
 fn read_at(text: &str, base: i64, file: FileId, start: usize, interner: &mut Interner) -> fixpt_read::ReadResult<Vec<Syn>> {
     fixpt_memmgmt::lend::with_lent_pair::<Heap, SymTable, _>(|heap, syms| {
-        let mut r = fixpt_read::Reader::with_builder(text, file, fixpt_read::SyntaxProfile::FX26, interner, HeapSyn::new(heap, syms, base));
+        let mut r = fixpt_read::Reader::with_builder(text, file, profile(), interner, HeapSyn::new(heap, syms, base));
         r.seek(start);
         r.read_all_built()
     })
@@ -1621,7 +1710,7 @@ pub fn read_syn_passing_mut<T>(text: &str, interner: &mut Interner, f: impl FnOn
 pub fn read_syn_first(text: &str, interner: &mut Interner) -> fixpt_read::ReadResult<Option<Syn>> {
     let base = side_base();
     fixpt_memmgmt::lend::with_lent_pair::<Heap, SymTable, _>(|heap, syms| {
-        let mut r = fixpt_read::Reader::with_builder(text, FileId(0), fixpt_read::SyntaxProfile::FX26, interner, HeapSyn::new(heap, syms, base));
+        let mut r = fixpt_read::Reader::with_builder(text, FileId(0), profile(), interner, HeapSyn::new(heap, syms, base));
         r.read_built()
     })
     .map(|first| first.map(|f| first_unnoted(f, interner)))
@@ -1642,7 +1731,7 @@ pub fn aside<R>(f: impl FnOnce(&mut Interner) -> R) -> R {
 /// program's text: the macros' kernel's tables).
 pub fn read_syn_unplaced(text: &str, interner: &mut Interner) -> fixpt_read::ReadResult<Vec<Syn>> {
     fixpt_memmgmt::lend::with_lent_pair::<Heap, SymTable, _>(|heap, syms| {
-        let mut r = fixpt_read::Reader::with_builder(text, FileId(0), fixpt_read::SyntaxProfile::FX26, interner, HeapSyn::new(heap, syms, UNPLACED));
+        let mut r = fixpt_read::Reader::with_builder(text, FileId(0), profile(), interner, HeapSyn::new(heap, syms, UNPLACED));
         r.read_all_built()
     })
     .map_err(|e| in_chars(text, e))

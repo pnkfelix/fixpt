@@ -267,6 +267,28 @@ fn placing_in_parse_errors_agree() {
     }
 }
 
+/// A program's names spelled as a load's hidden global was, `%shared:…`,
+/// or as the front end's is, `|§shared:…|` (held apart from it): its own,
+/// which each parser takes alike, and which no later load takes for the
+/// file's (`TODO.md` §366; the rule refusing them gone with the reason).
+#[test]
+fn a_programs_name_spelled_as_a_hidden_global_is_its_own() {
+    let mut s = common::front_end_session();
+    let written = [
+        "(define %shared:x int 5)",
+        "(define |§shared:x| int 5)",
+        "(define* |§shared:f| (subr pure () int) (lambda () 1))",
+        "(define-rec (|§shared:f| (subr pure () int) (lambda () 1)))",
+        "(define-datatype t (|§shared:mk| int))",
+    ];
+    for text in written {
+        s.parse_with_own_parser(text).unwrap_or_else(|e| panic!("{text}: {}", e.message));
+        let mut c = Checker::new();
+        let forms = c.read_in(FileId(0), text).expect("reads");
+        assert!(forms.iter().all(|f| c.top(f).is_ok()), "{text}");
+    }
+}
+
 /// `()` where an expression is wanted, which each parser refuses alike
 /// (the Rust one indexed an empty list: Heist's).
 #[test]
@@ -409,9 +431,10 @@ fn a_reading_is_not_of_how_its_text_is_written() {
 /// agree (`readings.fx`, `ids::reading_of`).
 #[test]
 fn the_readings_agree() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     let texts = ["", "(+ 1 2)", "λx → ü #\\ü", "'(a . b) #(1 \"s\") #:k", "(-1.5 1e300 123456789012345678901234567890 -7)", "'(#x10 -3 #u8(1 2 255))"];
     let cases: Vec<(i64, &str)> = texts.iter().zip([0, -1, 987_654_321_012, 5, 0, 3]).map(|(t, s)| (s, *t)).collect();
-    let read = |t: &str| format!("(car ((with er read-text-at) {t:?} 0))");
+    let read = |t: &str| format!("(car ((with er read-text-at) {t:?} 0 #f))");
     let calls: Vec<String> = cases.iter().map(|(s, t)| format!("((with r reading-of) {s} {})", read(t))).collect();
     let load = |f: &str| format!("((proj (load-module \"fx26:{f}.fx\") @s @e @m @c))");
     let program = format!("(define er {})\n(define r {})\n(list {})\n", load("eager-reader"), load("readings"), calls.join(" "));
@@ -429,7 +452,7 @@ fn the_readings_agree() {
     assert_eq!(ours, fixpt_fx26::ids::forms_state(4, &native, form, &[loads]).expect("reads").to_string());
     // The standard environment's state, and a staged step's reps.
     let standard = fixpt_fx26::standard::standard_text();
-    let call = format!("((with r standard-state) {})", read(&standard));
+    let call = format!("((with r standard-state) {})", read(&standard).replace(" 0 #f))", " 0 #t))"));
     let ours = s.run_program(&format!("(define er {})\n(define r {})\n{call}\n", load("eager-reader"), load("readings"))).expect("runs").expect("checks");
     assert_eq!(ours, fixpt_fx26::ids::standard_state().to_string());
     let bytes = |n: i64, b: u8| format!("(the (bytevectorof @t) (make-bytevector {n} (int->u8 {b})))");

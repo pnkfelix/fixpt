@@ -50,12 +50,12 @@ fn reading_and_writing_fields_are_effects_on_the_region() {
 
 #[test]
 fn frozen_fields_read_purely_and_cannot_be_written() {
-    let b = "(define b (bloblet (frozen int) @r) (bloblet-freeze (the (bloblet (fields int) @r) (make-bloblet 0 1))))";
+    let b = "(define b (bloblet (fields int) const) (bloblet-freeze (the (bloblet (fields int) @r) (make-bloblet 0 1))))";
     assert_eq!(check(&format!("{b} (bloblet-ref b 0)")), "int ! (read (globals b))");
     let err = rejects(&format!("{b} (bloblet-set! b 0 2)"));
     assert!(err.contains("its fields are frozen"), "{err}");
     // Freezing is a change of type, not a subtype.
-    let err = rejects("(the (bloblet (frozen int) @r) (the (bloblet (fields int) @r) (make-bloblet 0 1)))");
+    let err = rejects("(the (bloblet (fields int) const) (the (bloblet (fields int) @r) (make-bloblet 0 1)))");
     assert!(err.contains("is expected here"), "{err}");
 }
 

@@ -200,7 +200,7 @@
         (typecase p
           (sum y
             (tagcase x
-              (o-blob (fs bs) (tagcase y (o-blob (gs cs) (eq? fs gs)) (else z #f)))
+              (o-blob (fs bs fz) (tagcase y (o-blob (gs cs gz) (eq? fs gs)) (else z #f)))
               (else z #f)))
           (else #f)))
       (else #f))))
@@ -212,7 +212,7 @@
     (tagcase a
       (o-unit () (tagcase b (o-unit () #t) (else y #f)))
       (o-icell (c) (tagcase b (o-icell (d) (eq? c d)) (else y #f)))
-      (o-blob (fs bs) (tagcase b (o-blob (gs cs) (eq? fs gs)) (else y #f)))
+      (o-blob (fs bs fz) (tagcase b (o-blob (gs cs gz) (eq? fs gs)) (else y #f)))
       ;; Owner and offset, as the machines' one word.
       (o-bref (o i) (tagcase b (o-bref (p j) (and (= i j) (ev-same-blob? o p))) (else y #f)))
       (o-bytes (x) (tagcase b (o-bytes (y) (eq? x y)) (else y #f)))
@@ -741,7 +741,7 @@
       (o-product (fs) (k-cat3 "#<product of " (int->string (ev-count fs)) ">"))
       (o-sum (t x) (k-cat3 "#<sum " (symbol->string t) ">"))
       (o-icell (c) "#<icell 4 fields 0 bytes>")
-      (o-blob (fs bs) (show-bloblet (+ 1 (array-length fs)) (array-length bs)))
+      (o-blob (fs bs fz) (show-bloblet (+ 1 (array-length fs)) (array-length bs)))
       (o-bref (o i) (k-cat3 "#<suffix-ref bloblet +" (int->string i) ">"))
       (o-bytes (b) (k-cat3 "#u8(" (show-bytes b (- (bytevector-length b) 1) "") ")"))
       (o-socket (s) "#<socket>")
@@ -749,11 +749,11 @@
       (o-vec (xs) (k-cat3 "#(" (show-vec xs (- (array-length xs) 1) "") ")"))
       (o-eqt (es d n o s) "#<mapping>")
       (o-walk (t n p) "#<mapping-walk>")
-      (o-mstr (m) (let ((t (list->string (string->list m)))) (if (get ev-writing) (%written t) t)))
+      (o-mstr (m) (let ((t (list->string (string->list m)))) (if (get ev-writing) (§written t) t)))
       (o-bytesv (s)
         (let ((b (the (bytevectorof @v) (bytes->bytevector s))))
           (k-cat3 "#u8(" (show-bytes b (- (bytevector-length b) 1) "") ")")))
-      (o-strv (s) (if (get ev-writing) (%written (str->string s)) (str->string s)))
+      (o-strv (s) (if (get ev-writing) (§written (str->string s)) (str->string s)))
       (o-tag (t) "#<prompt-tag>")
       (o-cont (k) "#<continuation>")
       (o-once (k s) "#<continuation>")
@@ -777,7 +777,7 @@
   (lambda (h u)
     (let ((n (string-length h)))
       (if (and (> n 8) (string=? (substring h 0 8) "literal:") (tag-chars? h 8))
-          (k-cat3 "#L" (substring h 8 n) (%written (utf8->string u)))
+          (k-cat3 "#L" (substring h 8 n) (§written (utf8->string u)))
           ""))))
 ;; Whether `s`'s characters from `i` are a tag's: ASCII letters, digits and
 ;; `-` (the reader's `tag-chars?`).
@@ -805,12 +805,12 @@
         (bool b (if b "#t" "#f"))
         ;; An atom with text, as the machines write it, by their writer.
         ;; Displayed (`ev-writing` false, `ev-show-whole`): text as itself.
-        (string s (if (get ev-writing) (%written s) s))
-        (char c (if (get ev-writing) (%written c) (list->string (list c))))
-        (symbol s (if (get ev-writing) (%written s) (symbol->string s)))
-        (keyword k (if (get ev-writing) (%written k)
+        (string s (if (get ev-writing) (§written s) s))
+        (char c (if (get ev-writing) (§written c) (list->string (list c))))
+        (symbol s (if (get ev-writing) (§written s) (symbol->string s)))
+        (keyword k (if (get ev-writing) (§written k)
                        (string-append "#:" (symbol->string (keyword->symbol k)))))
-        (utf8 u (if (get ev-writing) (%written u) (utf8->string u)))
+        (utf8 u (if (get ev-writing) (§written u) (utf8->string u)))
         (nil z "()")
         (pair p (let ((t (if (get ev-writing) (show-tagged p) "")))
                   (cond ((not (string=? t "")) t)

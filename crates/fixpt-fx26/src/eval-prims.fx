@@ -135,7 +135,7 @@
 
 ;; The operation `op` of width `w`: `w` and `op` run together.
 (define fw-name (->* (string string) symbol)
-  (lambda (w op) (string->symbol (string-append w op))))
+  (lambda (w op) (§string->symbol (string-append w op))))
 
 (define* ev-width-prims! (subr (maxeff stores spin) (string int bool) unit)
   (lambda (w bits signed)
@@ -205,8 +205,7 @@
       (prim! 'assume
              (lambda (xs) (if (as-bool (ev-arg xs 0)) the-unit (efail "assumption not met")))))))
 
-(define ev-symbol? (->* (val) bool)
-  (lambda (v) (typecase v (symbol s #t) (sum o (tagcase o (o-unit () #t) (else y #f))) (else #f))))
+(define ev-symbol? (->* (val) bool) (lambda (v) (typecase v (symbol s #t) (else #f))))
 
 (define ev-procedure? (->* (val) bool)
   (lambda (v)
@@ -217,7 +216,7 @@
 
 (define ev-array? (->* (val) bool)
   (lambda (v)
-    (typecase v (bloblet a #t) (sum o (tagcase o (o-blob (fs bs) #t) (else y #f))) (else #f))))
+    (typecase v (bloblet a #t) (sum o (tagcase o (o-blob (fs bs fz) #t) (else y #f))) (else #f))))
 
 (define ev-sum? (->* (val) bool)
   (lambda (v) (typecase v (sum o (tagcase o (o-sum (t x) #t) (else y #f))) (else #f))))
@@ -367,6 +366,8 @@
         (prim! 'string->utf8 (lambda (xs) (string->utf8 (as-str (ev-arg xs 0)))))
         (prim! 'utf8->string (lambda (xs) (utf8->string (u xs 0))))
         (prim! 'utf8? (lambda (xs) (utf8? (ev-arg xs 0))))
+        (prim! 'unit? (lambda (xs) (typecase (ev-arg xs 0)
+                                      (sum o (tagcase o (o-unit () #t) (else y #f))) (else #f))))
         (prim! 'utf8-length (lambda (xs) (utf8-length (u xs 0))))
         (prim! 'utf8-byte-length (lambda (xs) (utf8-byte-length (u xs 0))))
         (prim! 'utf8-ref (lambda (xs) (utf8-ref (u xs 0) (n xs 1))))
@@ -495,11 +496,12 @@
                  (eof u (the val (o-sum 'eof the-unit)))
                  (failed e (ev-io-failed e)))))
       (prim! 'stdin-ready? (lambda (xs) (stdin-ready?)))
-      (prim! '%macros:expand-procedural
-             (lambda (xs) (%macros:expand-procedural (as-str (ev-arg xs 0)))))
+      (prim! '§macros:expand-procedural
+             (lambda (xs) (§macros:expand-procedural (as-str (ev-arg xs 0)))))
       ;; No phase-1 namespace here: its expander's transformers run apart.
-      (prim! '%macros:call-procedural (lambda (xs) (the val (o-sum 'apart the-unit))))
-      (prim! '%macros:limit (lambda (xs) (%macros:limit (as-str (ev-arg xs 0)))))
+      (prim! '§macros:call-procedural (lambda (xs) (the val (o-sum 'apart the-unit))))
+      (prim! '§macros:limit (lambda (xs) (§macros:limit (as-str (ev-arg xs 0)))))
+      (prim! '§macros:worlds (lambda (xs) (begin (§macros:worlds (as-str (ev-arg xs 0))) the-unit)))
       (prim! 'terminal-raw (lambda (xs) (ev-terminal-result (terminal-raw))))
       (prim! 'terminal-restore (lambda (xs) (ev-terminal-result (terminal-restore))))
       (prim! 'terminal-size
@@ -535,12 +537,12 @@
       ;; A bound made of exact evidence (`docs/fx26.md`, "Evidence"): the same text.
       (prim! 'effect-bound (lambda (xs) (ev-arg xs 0)))
       (prim! 'type-bound (lambda (xs) (ev-arg xs 0)))
-      ;; Sessions: `eval-core.fx`'s, but `%session-check`, named only as
+      ;; Sessions: `eval-core.fx`'s, but `§session-check`, named only as
       ;; `session-check`'s operator (`ev-session-check`).
-      (prim! '%session-check
+      (prim! '§session-check
              (lambda (xs)
                (the val (o-sum 'failed (ev-stage-refused
-                                        "`%session-check` is called only as `session-check`")))))
+                                        "`§session-check` is called only as `session-check`")))))
       (prim! 'clock (lambda (xs) (clock)))
       (prim! 'sleep-until
              (lambda (xs) (begin (sleep-until (int->i64 (as-int (ev-arg xs 0)))) the-unit)))
@@ -666,14 +668,13 @@
       (prim! 'array-ref (lambda (xs) (array-ref (as-array (ev-arg xs 0)) (as-int (ev-arg xs 1)))))
       (prim! 'array-set! (lambda (xs) (ev-array-set! xs)))
       (prim! 'array-length (lambda (xs) (array-length (as-array (ev-arg xs 0)))))
-      ;; Allocating in a region it is given: the region erased, its place
-      ;; the first argument.
+      ;; Allocating in a region it is given: the region erased, its place the first argument.
       (prim! 'rcons (lambda (xs) (cons (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'rnew (lambda (xs) (the vcell (new (ev-arg xs 1)))))
       (prim! 'rmake-array (lambda (xs) (ev-make-array (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'rmake-string (lambda (xs) (ev-make-string (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'rmake-icell (lambda (xs) (ev-make-icell)))
-      (prim! '%place-of (lambda (xs) the-unit))
+      (prim! '§place-of (lambda (xs) the-unit))
       ;; Flat arrays: here, arrays of their values; a layout, its number.
       (prim! 'make-flatarray (lambda (xs) (ev-make-array (ev-arg xs 1) (ev-arg xs 2))))
       (prim! 'flatarray-ref
@@ -788,7 +789,7 @@
 (define* ev-control-prims! (subr (maxeff stores spin) () unit)
   (lambda ()
     (begin
-      (prim! '%vlambda
+      (prim! '§vlambda
              (lambda (xs) (let ((f (ev-arg xs 0))) (lambda ((ys vals)) (apply1 f (vals->val ys))))))
       (prim! 'apply (lambda (xs) (ev-apply xs)))
       (prim! 'make-continuation-prompt-tag (lambda (xs) (o-tag (make-continuation-prompt-tag))))
@@ -942,7 +943,7 @@
                                 (make-bytevector (ev-list-length v 0) (int->u8 0)))))
                    (begin (ev-fill-bytes b v 0) (the val (o-bytes b))))))
         ;; Mappings (`eval-values.fx`), each given its keys' description:
-        ;; `%identity-of`'s operand, that constant (`TODO.md` §317).
+        ;; an `(identity-of T)`'s value, that constant (`TODO.md` §317, §360).
         (prim! 'make-mapping (lambda (xs) (ev-make-eqt (ev-arg xs 0) #f)))
         (prim! 'make-ordered-mapping (lambda (xs) (ev-make-eqt (ev-arg xs 0) #t)))
         (prim! 'ordered-mapping->mapping (lambda (xs) (ev-arg xs 0)))
@@ -963,7 +964,6 @@
         (prim! '%mapping-entry-value (lambda (xs) (ev-eqt-entry-value (ev-arg xs 0) (ev-arg xs 1))))
         (prim! '%mapping-entry-set!
                (lambda (xs) (ev-eqt-set! (ev-arg xs 0) (ev-arg xs 2) (ev-arg xs 3))))
-        (prim! '%identity-of (lambda (xs) (ev-arg xs 0)))
         (prim! 'eqv-by? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))
         (prim! '%eqv? (lambda (xs) (ev-eqv? (ev-arg xs 0) (ev-arg xs 1) (ev-arg xs 2))))))))
 
@@ -990,9 +990,9 @@
 ;; A standard name's value: `nil`, or a primitive.
 (define standard (->* (symbol) val)
   (lambda (name)
-    (if (std-nil-name? (symbol->string name))
+    (if (std-nil-name? (§symbol->string name))
         nil
-        (let ((p (table-ref ev-prims name nil)) (n (symbol->string name)))
+        (let ((p (table-ref ev-prims name nil)) (n (§symbol->string name)))
           (cond ((not (null? p)) p)
                 ((ev-compilers-own? n)
                  (efail (k-cat3 "`" n (string-append "` is the compilers', of machine code and "

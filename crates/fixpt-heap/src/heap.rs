@@ -1784,7 +1784,7 @@ impl Heap {
         let addr = self.mem.words().as_ptr() as usize + at * 8;
         let page = fixpt_memmgmt::reserve::probe::page();
         let watched = fixpt_memmgmt::bus::watch(addr, addr + n.div_ceil(page) * page);
-        if !watched || !self.mem.map_from(at, file, file, false) {
+        if !watched || !self.mem.map_shared_from(at, file, file) {
             if watched {
                 fixpt_memmgmt::bus::unwatch(addr);
             }

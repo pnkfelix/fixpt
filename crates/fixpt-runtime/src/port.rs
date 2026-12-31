@@ -121,6 +121,7 @@ pub fn write_string(rt: &mut Runtime, port: Value, text: &str) -> Outcome<Value>
 pub fn syntax_to_value(rt: &mut Runtime, s: &Syntax) -> Value {
     match &s.datum {
         Datum::Bool(b) => Value::boolean(*b),
+        Datum::Unit => Value::UNIT,
         Datum::Char(c) => Value::char(*c),
         Datum::Nil => Value::NULL,
         Datum::Number(n) => number(rt, n),

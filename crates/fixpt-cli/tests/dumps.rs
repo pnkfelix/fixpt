@@ -73,6 +73,33 @@ fn what_a_dump_keeps_is_written_and_found_after_a_resume() {
     }
 }
 
+/// The runtime's table of syscalls declared, kept: a syscall the load
+/// declared is there after a resume, on the default machine and where the
+/// compiler written in FX-26 makes the code.
+#[test]
+fn a_dump_keeps_the_syscalls_declared() {
+    let dir = scratch("syscalls");
+    for m in ["fx-regs-rsjit-nativecc", "fx-regs-fxjit-nativecc"] {
+        let machine = ["--machine", m];
+        let (code, _, err) = fixpt(&dir, &[&machine[..], &["--syscalls", "dump", "syscalls.img", "syscalls.fx"]].concat());
+        assert_eq!(code, Some(0), "{m}: {err}");
+        let (code, out, err) = fixpt(&dir, &[&machine[..], &["resume", "syscalls.img"]].concat());
+        assert_eq!((code, out.as_str()), (Some(0), "#t"), "{m}: {err}");
+    }
+}
+
+/// A program whose last value is written `!!done` is dumped (`TODO.md`
+/// §366): a failure is `!! ` and why, which no value is written as; before,
+/// any output beginning `!!` was taken for one, and no image was written.
+#[test]
+fn a_last_value_written_with_bangs_is_no_failure() {
+    let dir = scratch("bangs");
+    let (code, _, err) = fixpt(&dir, &["dump", "bang-value.img", "bang-value.fx"]);
+    assert_eq!(code, Some(0), "{err}");
+    let (code, _, err) = fixpt(&dir, &["resume", "bang-value.img"]);
+    assert_eq!(code, Some(7), "{err}");
+}
+
 #[test]
 fn a_resumed_program_is_extended_by_more_files() {
     let dir = scratch("more");

@@ -1,15 +1,15 @@
 //! Hygiene, one mechanism (`docs/research/binding-shapes.md`, step 3):
 //! after a form is expanded, each name an expansion introduced and left
-//! free, an alias `%~K.N:x` (`procedural::alias_base`), made the name it
+//! free, an alias `§~K.N:x` (`procedural::alias_base`), made the name it
 //! stands for where its macro is defined (`DefEnv`), by the program's walk:
 //! a top-level macro's, the top level's `x`, written so (`(with #%toplevel
 //! x)`, `#%toplevel:x`); a file's macro's, the file's value `(with
-//! %shared:key x)` or else the standard one, `(with #%fx x)`: none of
+//! §shared:key x)` or else the standard one, `(with #%fx x)`: none of
 //! which anything around it captures. An alias the expansion bound, here
 //! or at the top level before, is a name of its own, and stays. No alias
 //! reaches the checkers.
 
-use super::procedural::{alias_base, alias_made};
+use super::procedural::{alias_base, alias_first, alias_made};
 use super::{Aligner, Atom, Env, Free, Kids, Level, Macros, Ns, STy};
 use super::paths::Path;
 use crate::error::R;
@@ -19,10 +19,10 @@ use fixpt_hash::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Where a macro is defined, what its expansions' aliases are read in: the
-/// top level; a file, `%shared:key` the hidden global every load of it is
+/// top level; a file, `§shared:key` the hidden global every load of it is
 /// and the values its module shows (its other names the standard
 /// environment's, which a file's macro's check has held them to); or, if
-/// `instance`, the importer's instance of the file in place of `%shared:key`
+/// `instance`, the importer's instance of the file in place of `§shared:key`
 /// (`binding-shapes.md`, step 4 (c)), a binder at the use that would
 /// capture its name renamed, as for a module file's items below; an
 /// instance a path names, `env::m` (`import-with-syntax` of one), is
@@ -36,7 +36,7 @@ pub(crate) enum DefEnv {
     #[default]
     Top,
     /// And, `internal`, each of the file's macros, by its name there, as
-    /// its importer has it (`%syntax:key:name`): what a transformer's
+    /// its importer has it (`§syntax:key:name`): what a transformer's
     /// renamed name that is one means (`Macros::procedural_opened`).
     /// And `frame`, the file's frame, whose values a name it does not show
     /// that its macros write reaches, `(with (with shared frame) x)`, before
@@ -55,7 +55,7 @@ pub(crate) enum DefEnv {
     /// any if a module opened around it may give it (`around_unknown`);
     /// any other name the top level's. `tag`, the module's, which no other
     /// has (`Withs::openings`). And `frame`, the module's frame (C's rest,
-    /// step 3), a shown item, `%frame:tag`, of the values and descriptions
+    /// step 3), a shown item, `§frame:tag`, of the values and descriptions
     /// its macros' text names that it hides or that are bound around it: one
     /// of them is `(with (with P frame) x)`, as a shown one is `(with P x)`,
     /// a description `(select (with P frame) %ft:t)`.
@@ -149,6 +149,7 @@ impl Macros {
         let mut made: Vec<(usize, Made)> = Vec::new();
         let mut defined = Vec::new();
         let mut next_fresh = self.withs.captors;
+        let confirm = fixpt_runtime::syscall::macro_limit("CONFIRM").map_err(|why| crate::error::FxError::at(form.at(), why))? == 1;
         let key = self.withs.form_key.clone();
         {
             let (a, root, found, _) = Aligner::program(self, interner, &none, &Rc::new(STy::Item), form, false, &HashSet::default())?;
@@ -232,6 +233,17 @@ impl Macros {
                 if bound || global {
                     continue;
                 }
+                // The one checker's assumption about a macro a template
+                // defines (`m-from-def`, step 2f), confirmed: a name an
+                // expansion wrote into the macro it defines, an alias of
+                // its alias, is read where the macro that wrote it is
+                // defined, which is where the macro it defined is.
+                if confirm
+                    && let Some(first) = alias_first(a.name(n)).filter(|k| Some(*k) != alias_made(a.name(n)))
+                    && place_of(def_env) != place_of(a.m.withs.def_envs.get(first))
+                {
+                    return Err(crate::error::FxError::at(a.nodes[*at].syn.at(), format!("`{base}`, which an expansion wrote into a macro it defines, would be read where that macro is defined, not where the macro that wrote it is: the definition-site assumption fails (`FIXPT_MACRO_CONFIRM=0` turns this check off)")));
+                }
                 // Where its macro is defined: so written, which nothing
                 // around it captures; in a file's own, the plain name, its
                 // captor at the use renamed.
@@ -297,7 +309,7 @@ impl Macros {
                             })
                             .map(|f| f.name);
                         let reached = framed.is_some() || if desc { of(shown_descs) } else { ns == Ns::Value && of(shown) };
-                        let member = if desc && framed.is_some() { format!("%ft:{base}") } else { base.to_string() };
+                        let member = if desc && framed.is_some() { format!("§ft:{base}") } else { base.to_string() };
                         let selected = |m: Made| if desc { Made::Select(Box::new(m)) } else { m };
                         let at = a.nodes[*at].syn.at();
                         match (free, ns) {
@@ -423,9 +435,11 @@ impl Macros {
                 for b in sorted {
                     let Kids::Binder(n, _) = a.nodes[b].kids else { unreachable!("a binder") };
                     next_fresh += 1;
-                    // Spelled apart from a template's fresh names, `%x:K.N`,
-                    // and counted apart, as the FX-26 one counts them.
-                    fresh.insert(b, format!("%{}~{key}.{next_fresh}", a.name(n)));
+                    // Spelled apart from a template's fresh names, `§x:K.N`,
+                    // and counted apart, as the FX-26 one counts them; with
+                    // `§`, so no program's name is one (`TODO.md` §366: a
+                    // raw symbol of the spelling was captured).
+                    fresh.insert(b, format!("§{}~{key}.{next_fresh}", a.name(n)));
                 }
                 for (at, env, _, _) in &found {
                     let Kids::Ref(n, ns, _) = a.nodes[*at].kids else { continue };
@@ -452,6 +466,20 @@ impl Macros {
             written.insert(p, s);
         }
         Ok(written_at(form, Path::ROOT, &written))
+    }
+}
+
+/// Where a macro is defined, as [`Macros::aliases_resolved`]'s
+/// confirmation tells places apart (`macros-hygiene.fx`'s `place-of`): the
+/// top level, within, a module's inside, each one place; a file by its
+/// hidden global, a module by its tag.
+fn place_of(e: Option<&DefEnv>) -> (u8, Option<Sym>) {
+    match e {
+        None | Some(DefEnv::Top) => (0, None),
+        Some(DefEnv::File { shared, instance, .. }) => (if *instance { 3 } else { 1 }, Some(*shared)),
+        Some(DefEnv::Within) => (2, None),
+        Some(DefEnv::Module { tag, .. }) => (4, Some(*tag)),
+        Some(DefEnv::ModuleInside { .. }) => (5, None),
     }
 }
 
@@ -518,7 +546,7 @@ fn has_alias(s: &Syn, interner: &Interner) -> bool {
     match &s.view() {
         V::Symbol(x) => alias_base(interner.name(*x)).is_some(),
         V::List { items, tail } => {
-            let quoted = items.first().and_then(|h| h.sym()).is_some_and(|h| matches!(interner.name(h), "quote" | "quasiquote" | "%datum"));
+            let quoted = items.first().and_then(|h| h.sym()).is_some_and(|h| matches!(interner.name(h), "quote" | "quasiquote" | "§datum"));
             !quoted && (items.iter().any(|i| has_alias(i, interner)) || tail.as_ref().is_some_and(|t| has_alias(t, interner)))
         }
         _ => false,

@@ -254,7 +254,7 @@ fn a_files_macro_expanding_to_its_procedural_one() {
 }
 
 /// A module file that defines macros has a frame (`TODO.md` §300), a shown
-/// member of its own name, `%frame:…`, holding the values its expansions may
+/// member of its own name, `§frame:…`, holding the values its expansions may
 /// reach that it does not show: its `hide`n ones and those its module
 /// parameters bring. Those its `syntax-rules` templates name, if its macros
 /// are all such; every one, if one is procedural. A file of no macros has
@@ -270,7 +270,7 @@ fn a_module_files_frame_holds_what_its_macros_may_reach() {
     for name in ["core.fx", "rules.fx", "er.fx", "plain.fx", "param.fx", "main.fx"] {
         std::fs::copy(from.join(name), dir.join(name)).expect("copied");
     }
-    let frame = |l: &str| l.split("(val %frame:").nth(1).map(|r| r.split_once(' ').map(|(_, f)| f.to_string()).unwrap_or_default());
+    let frame = |l: &str| l.split("(val §frame:").nth(1).map(|r| r.split_once(' ').map(|(_, f)| f.to_string()).unwrap_or_default());
     for round in ["source", "fasl"] {
         if round == "fasl" {
             for name in ["rules.fx", "er.fx", "plain.fx", "core.fx", "param.fx"] {
@@ -449,4 +449,28 @@ fn an_imported_macros_expansion_may_hold_an_empty_list() {
     let out = Command::new(FIXPT).args(["compile-file", "empty-list-module.fx"]).current_dir(&dir).output().expect("runs");
     assert!(out.status.success() && dir.join("empty-list-module.fasl").exists(), "{}", String::from_utf8_lossy(&out.stderr));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `FIXPT_MACRO_CONFIRM` (`docs/research/macros-one-checker.md`, step 2f),
+/// on an expander broken on purpose (`FIXPT_MACRO_TEST_REALIAS=1`): a file's
+/// macro that defines one, whose names the expander would read as the
+/// importer's (its `limit` 3, not the file's 10), refused where the
+/// assumption is confirmed, as it is unless 0; taken, wrongly, where not.
+#[test]
+fn a_made_macros_names_are_confirmed() {
+    let path = format!("{}/tests/programs/import-with-syntax/main-defines-macro.fx", env!("CARGO_MANIFEST_DIR"));
+    for m in MACHINES {
+        let run = |env: &[(&str, &str)]| {
+            let out = Command::new(FIXPT).args(["--machine", m, "eval", &path]).envs(env.iter().copied()).output().expect("runs");
+            (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
+        };
+        let (out, err) = run(&[]);
+        assert!(ends_with(&out, "13", ""), "{m}: {out}{err}");
+        let (out, err) = run(&[("FIXPT_MACRO_TEST_REALIAS", "1")]);
+        assert!(err.contains("the definition-site assumption fails"), "{m}: {out}{err}");
+        let (out, err) = run(&[("FIXPT_MACRO_TEST_REALIAS", "1"), ("FIXPT_MACRO_CONFIRM", "0")]);
+        assert!(ends_with(&out, "6", ""), "{m}: {out}{err}");
+        let (out, err) = run(&[("FIXPT_MACRO_CONFIRM", "yes")]);
+        assert!(err.contains("`FIXPT_MACRO_CONFIRM` is `yes`: it is 0 or 1"), "{m}: {out}{err}");
+    }
 }

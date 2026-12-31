@@ -207,7 +207,7 @@ impl ExecView {
         }
         // SAFETY: whole pages of this view, which is mapped while it lives;
         // what runs there is replaced by the same bytes (the caller's).
-        unsafe { file.map_over(part, self.exec_address(rw) as *mut u8, libc::PROT_READ | libc::PROT_EXEC) }
+        unsafe { file.map_over(part, self.exec_address(rw) as *mut u8, libc::PROT_READ | libc::PROT_EXEC, crate::mapped::Share::Private) }
     }
 
     /// After instructions are written at `rw..rw + len` (heap addresses):

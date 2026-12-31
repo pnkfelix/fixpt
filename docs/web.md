@@ -391,7 +391,7 @@ converts each one with `>>> 0`.
 
 ## Editors in a page: the primitives (design, 2026-12-20)
 
-Not built yet; `TODO.md` §365. The aim is primitives enough to build any
+Not built yet; `TODO.md` §374. The aim is primitives enough to build any
 editing experience in a page on: a snippet of code to change and run in
 a blog post, a notebook whose cells build on each other, or a whole
 editor written in FX-26, Heist's say. Which of those to build is for

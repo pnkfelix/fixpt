@@ -42,6 +42,27 @@ pub fn macro_limit(name: &str) -> Result<usize, String> {
         // contract, 1 (the default) or 0 (`typed-macros.md`, "Decided:
         // procedural macros checked by their contracts").
         "CONTRACTS" => (1, 0, 1),
+        // `CONFIRM`: whether the expander confirms, as it resolves an
+        // expansion's aliases, the one checker's assumption about a macro a
+        // template defines, 1 (the default) or 0: a name an expansion wrote
+        // into the macro it defines is read where the macro that wrote it
+        // is defined (`docs/research/macros-one-checker.md`, step 2f).
+        "CONFIRM" => (1, 0, 1),
+        // `TEST_REALIAS`: for a test of `CONFIRM` alone, an expander broken
+        // on purpose, 0 (the default) or 1: an alias in a template aliased
+        // again, which moves what it names to where that macro is defined.
+        "TEST_REALIAS" => (0, 0, 1),
+        // `WORLDS`: whether each `syntax-rules` clause's pattern variables
+        // are reported as FX-26 types over worlds, 0 (the default) or 1
+        // (`docs/research/macros-one-checker.md`, step 2); 1 while a
+        // thread collects the reports (`worlds_collect`).
+        "WORLDS" if WORLDS.with(|w| w.borrow().is_some()) => return Ok(1),
+        "WORLDS" => (0, 0, 1),
+        // `SHADOW`: whether each `syntax-rules` clause is elaborated too, and
+        // checked by FX-26's checker, Herman's checker deciding, each macro
+        // the two judge differently said (`shadow_said`), 1 (the default)
+        // or 0 (`docs/research/macros-one-checker.md`, step 3).
+        "SHADOW" => (1, 0, 1),
         _ => return Err(format!("no limit of macro expansion is named `{name}`")),
     };
     let var = format!("FIXPT_MACRO_{name}");
@@ -50,10 +71,87 @@ pub fn macro_limit(name: &str) -> Result<usize, String> {
         Some(v) if v.to_str().is_some_and(|s| s.trim().is_empty()) => Ok(default),
         Some(v) => match v.to_str().map(str::trim).and_then(|s| s.parse::<usize>().ok()) {
             Some(n) if (least..=most).contains(&n) => Ok(n),
-            _ if matches!(name, "RECHECK" | "CONTRACTS") => Err(format!("`{var}` is `{}`: it is 0 or 1", v.to_string_lossy())),
+            _ if matches!(name, "RECHECK" | "CONTRACTS" | "CONFIRM" | "TEST_REALIAS" | "WORLDS" | "SHADOW") => Err(format!("`{var}` is `{}`: it is 0 or 1", v.to_string_lossy())),
             _ => Err(format!("`{var}` is `{}`: a limit of macro expansion is a whole number from 1 to 1000000000", v.to_string_lossy())),
         },
     }
+}
+
+thread_local! {
+    /// The reports of worlds collected on this thread, if a caller collects
+    /// them (`worlds_collect`); else they are written on standard error.
+    static WORLDS: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// One report of a clause's worlds, by either front end (`FIXPT_MACRO_WORLDS`;
+/// `§macros:worlds`): collected, or on standard error. Where only shadow mode
+/// asked for it (`FIXPT_MACRO_SHADOW`), a clause's elaboration kept for its
+/// check (`shadow_kept`), the rest dropped.
+pub fn worlds_said(line: &str) {
+    let kept = WORLDS.with(|w| w.borrow_mut().as_mut().map(|v| v.push(line.to_string())).is_some());
+    if kept {
+        return;
+    }
+    if macro_limit("WORLDS") == Ok(1) {
+        eprintln!("{line}");
+    } else if line.starts_with("elaborated: ") {
+        SHADOW.with(|s| s.borrow_mut().push(line.to_string()));
+    }
+}
+
+thread_local! {
+    /// Shadow mode's elaborations not yet checked, on this thread.
+    static SHADOW: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Shadow mode's verdicts collected on this thread, if a caller collects
+    /// them (`shadow_collect`); else they are written on standard error.
+    static SHADOW_SAID: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Whether each clause is elaborated: reported (`FIXPT_MACRO_WORLDS`) or
+/// checked in shadow mode (`FIXPT_MACRO_SHADOW`).
+pub fn elaborating() -> bool {
+    macro_limit("WORLDS") == Ok(1) || macro_limit("SHADOW") == Ok(1)
+}
+
+/// Whether shadow mode is on: `FIXPT_MACRO_SHADOW=1` (the default), and the
+/// clauses not reported instead (`FIXPT_MACRO_WORLDS`).
+pub fn shadowing() -> bool {
+    macro_limit("SHADOW") == Ok(1) && macro_limit("WORLDS") != Ok(1)
+}
+
+/// How many of shadow mode's elaborations wait on this thread: a mark for
+/// [`shadow_kept`].
+pub fn shadow_waiting() -> usize {
+    SHADOW.with(|s| s.borrow().len())
+}
+
+/// Shadow mode's elaborations kept since `mark` ([`shadow_waiting`]), taken.
+pub fn shadow_kept(mark: usize) -> Vec<String> {
+    SHADOW.with(|s| {
+        let mut s = s.borrow_mut();
+        let at = mark.min(s.len());
+        s.split_off(at)
+    })
+}
+
+/// One of shadow mode's verdicts: collected, or on standard error.
+pub fn shadow_said(line: &str) {
+    let kept = SHADOW_SAID.with(|w| w.borrow_mut().as_mut().map(|v| v.push(line.to_string())).is_some());
+    if !kept {
+        eprintln!("fixpt: {line}");
+    }
+}
+
+/// Shadow mode's verdicts on this thread collected from now on, if `on`; or
+/// no longer. What was collected so far.
+pub fn shadow_collect(on: bool) -> Vec<String> {
+    SHADOW_SAID.with(|w| std::mem::replace(&mut *w.borrow_mut(), on.then(Vec::new)).unwrap_or_default())
+}
+
+/// The reports of worlds on this thread collected from now on, if `on`, as
+/// if `FIXPT_MACRO_WORLDS=1`; or no longer. What was collected so far.
+pub fn worlds_collect(on: bool) -> Vec<String> {
+    WORLDS.with(|w| std::mem::replace(&mut *w.borrow_mut(), on.then(Vec::new)).unwrap_or_default())
 }
 
 /// The most arguments a syscall takes.
@@ -122,6 +220,80 @@ pub fn require(rt: &mut Runtime, label: &str, host: &str, canonical: &str) -> Ou
 /// Whether this runtime has `host` at the type `canonical`.
 pub fn available(host: &str, canonical: &str) -> bool {
     find(host, canonical).is_ok()
+}
+
+/// The global holding the syscalls a runtime's own code declared, by name
+/// (`declare`): one the runtime names, never an FX-26 program's, whose
+/// globals are each under a prefix of its own (`fx:`, `lower::Globals`),
+/// so that no program can write or shadow it; and, a global, kept with the
+/// heap in an image, as `%fx26-adapter-code` is.
+const DECLARED: &str = "%fx26-syscalls-declared";
+
+/// The syscalls declared so far, in the order declared, each its name, host
+/// name and type in canonical form: a list of lists of three strings.
+fn declared(rt: &mut Runtime) -> Vec<[String; 3]> {
+    let sym = rt.heap.intern(DECLARED);
+    let table = rt.heap.global_of(sym);
+    let entries = if table == Value::UNBOUND { Vec::new() } else { rt.heap.list_to_vec(table).expect("a list") };
+    let field = |rt: &Runtime, v: Value| rt.heap.string_to_rust(v);
+    entries
+        .into_iter()
+        .map(|e| {
+            let fs = rt.heap.list_to_vec(e).expect("an entry");
+            [field(rt, fs[0]), field(rt, fs[1]), field(rt, fs[2])]
+        })
+        .collect()
+}
+
+/// A declaration's run, after its check if it is required: `name` noted as
+/// declared, `host` at `canonical`, in the runtime's own table, which only
+/// a runtime's own code adds to (the checker lets only it name
+/// `%syscall-declare`, as it does `%syscallN`). Declared again alike, as a
+/// module file built in loaded again is, nothing; at another host name or
+/// type, a failure: the runtime's own code is to keep its names apart.
+pub fn declare(rt: &mut Runtime, label: &str, name: &str, host: &str, canonical: &str) -> Outcome<Value> {
+    match declared(rt).into_iter().find(|[n, ..]| n == name) {
+        Some([_, h, c]) if h == host && c == canonical => return Ok(Value::UNIT),
+        Some([_, h, c]) => return rt.fail(&format!("{label}: `{name}` is declared already, as \"{h}\" at {c}"), &[]),
+        None => {}
+    }
+    let base = rt.heap.root_count();
+    let sym = rt.heap.intern(DECLARED);
+    let table = rt.heap.global_of(sym);
+    rt.heap.push_root(if table == Value::UNBOUND { Value::NULL } else { table });
+    let entry = rt.heap.push_root(Value::NULL);
+    for s in [canonical, host, name] {
+        let v = rt.heap.make_string(s);
+        let e = rt.heap.cons(v, rt.heap.root_at(entry));
+        rt.heap.set_root_at(entry, e);
+    }
+    let table = rt.heap.cons(rt.heap.root_at(entry), rt.heap.root_at(base));
+    rt.heap.pop_roots_to(base);
+    let sym = rt.heap.intern(DECLARED);
+    rt.heap.set_global_of(sym, table);
+    Ok(Value::UNIT)
+}
+
+/// The table, for a dump of the heap to keep (`fixpt dump`, `dump-heap!`),
+/// which keeps what its roots reach and no global by its name: `#f` if
+/// nothing was declared.
+pub fn declared_table(heap: &fixpt_heap::Heap) -> Value {
+    let table = heap.interned(DECLARED).map_or(Value::UNBOUND, |s| heap.global_of(s));
+    if table == Value::UNBOUND { Value::FALSE } else { table }
+}
+
+/// A dump's table read back (`declared_table`), the runtime's own again.
+pub fn restore_declared(heap: &mut fixpt_heap::Heap, table: Value) {
+    if table != Value::FALSE {
+        let sym = heap.intern(DECLARED);
+        heap.set_global_of(sym, table);
+    }
+}
+
+/// `(syscall-available? name)`: whether the runtime's own code declared
+/// `name` (`declare`), and this runtime has it at the type declared.
+pub fn declared_available(rt: &mut Runtime, name: &str) -> bool {
+    declared(rt).into_iter().any(|[n, h, c]| n == name && available(&h, &c))
 }
 
 /// A call of a syscall, with its arguments.

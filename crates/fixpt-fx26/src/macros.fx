@@ -1,25 +1,29 @@
-;;; Typed hygienic macros, in FX-26: the expander of the front end written
-;;; in FX-26, as the Rust one is (`macros.rs`, `docs/research/typed-macros.md`):
-;;; a `define-syntax` checked against its signature (Herman's rules) and
-;;; defined, and each use of a macro expanded by transcription, the
-;;; template's binders made fresh, its free names the top level's, through
-;;; `#%toplevel`. Its parts: `macros-types.fx`, the syntax types;
-;;; `macros-align.fx`, syntax aligned with them and the macros defined;
-;;; `macros-files.fx`, what it reads of files and the forms ahead. The
-;;; parser runs it on each top-level form before anything else sees it
-;;; (`parse-tops`); how it fails is the parser's (`fails`).
+;;; Typed hygienic macros, in FX-26: the expander of the front end written in FX-26, as the Rust one
+;;; is (`macros.rs`, `docs/research/typed-macros.md`): a `define-syntax` checked against its
+;;; signature (Herman's rules) and defined, and each use of a macro expanded by transcription, the
+;;; template's binders made fresh, its free names the top level's, through `#%toplevel`. Its parts:
+;;; `macros-types.fx`, the syntax types; `macros-align.fx`, syntax aligned with them and the macros
+;;; defined; `macros-files.fx`, what it reads of files and the forms ahead. The parser runs it on
+;;; each top-level form before anything else sees it (`parse-tops`); how it fails is the parser's
+;;; (`fails`).
 
 (module-parameters ((rs region) (re region) (rm region) (rc region) (rp region)))
 ;; Signatures inferred (`macros-solve.fx`, on `macros-infer.fx`), which loads the rest.
-(define procedural-module ((proj (load-module "fx26:macros-procedural.fx") rs re rm rc rp)))
+(define defines-module ((proj (load-module "fx26:macros-defines.fx") rs re rm rc rp)))
+(define procedural-module (with defines-module procedural-module))
+(import defines-module inner-fit! syn-names syntax-kept!)
 (define solve-module (with procedural-module solve-module))
 (define infer-module (with solve-module infer-module))
 (define files-module (with infer-module files-module))
 (define exports-module (with files-module exports-module))
 (define match-module (with exports-module match-module))
+(define groups-module (with match-module groups-module))
+(import groups-module groups-of aligned-heads)
 (define scopes-module (with exports-module scopes-module))
 (define align-module (with files-module align-module))
 (define nodes-module (with align-module nodes-module))
+(define worlds-module (with align-module worlds-module))
+(import worlds-module worlds-report! worlds-begin! worlds-refused! pending-count (type groups))
 (import nodes-module earlier-on! clause-aligned earlier-saved earlier-begin! earlier-restore!
         use-bound with-kernel-heads? given-places given-on given-around kernel-heads-fixed
         module-internal module-macro-names use-given opened-by openings opened-around
@@ -38,7 +42,7 @@
         (type fails addr sty marked))
 (import match-module bound-of matched pattern-names list-items odd-length nth-name nth-list marks-of
         len-ints addr-under? ints=? all-ints? ints-prefix name-pvars holed? (type binds))
-(import scopes-module walk placed evaluate levels-of binder-of aligned-heads uses-found names-macro?
+(import scopes-module walk placed evaluate levels-of binder-of uses-found names-macro?
         uses-in uses-past list-at rebuilt at-place at-places part-here pt-use pt-path pt-app
         macro-tag (type uses))
 (import align-module defined macro-of macro? makes-defns? makes-top-defns? makes-desc? nodes-reset!
@@ -61,7 +65,8 @@
         source-key source-of sources-made alias alias-base respanned in-expansion use-entered?
         use-left! frame-selected (type phase1-state)
         chain-begun! checked-uses trust-if! use-aligned! procedural-expanded made-syntax-reset!
-        made-syntax-add! made-syntax-count made-syntax-taken! syntax-held alias-defined!)
+        made-syntax-add! made-syntax-count made-syntax-taken! syntax-held alias-defined!
+        rib-repeated?)
 (import infer-module (type unsigned unsigneds))
 (import files-module written-of signature-of written-names literals-said binder-names names-any?
         said-fail signed-each syntax-names trailmark-form define-trailmark hide-marks!
@@ -92,11 +97,19 @@
                 (begin (fail-at fail clause-usage (car two)) (stub c))
                 (let* ((pattern (nth whole 1))
                        (pv (pattern-vars fail sig pattern defn lits)) (ps (extract pv 1))
+                       ;; One checker for macros, step 2a: `ps` as FX-26 types over worlds.
+                       (root (if (syn-symbol? pattern) (list (syn-symbol pattern)) nil))
                        (template (nth two 1))
-                       (acts (template-actions fail ps template defn (extract pv 2) file)))
-                  (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)
-                         (clause-def-env fail c ps poly file) (marks-of lits)
-                         (checked-uses name sig ps)))))))))
+                       (u (worlds-report! name pv defn root template sig pattern))
+                       (acts (template-actions fail ps template defn (extract pv 2) file))
+                       (kept (syntax-kept! fail sig pattern))
+                       (r (tuple pattern template acts ps (contracts-of ps (binder-names poly) file)
+                                 (clause-def-env fail c ps poly file) (marks-of lits)
+                                 (checked-uses name sig ps))))
+                  ;; Step 2f, B: each macro its template defines held to its signature.
+                  (begin (inner-fit! fail template pattern sig (syn-names pattern nil)
+                                     (lambda (f s p d l) (begin (pattern-vars f s p d l) #u)))
+                         r))))))))
 ;; Where clause `c`'s macro is defined (`def-env-of-file`): refused where a module file uses its own
 ;; macro with a typed hole, whose contract is read by a qualifier, which names no file's own items.
 (define clause-def-env (->* (fails syn pvars syns-a scopes) def-env)
@@ -104,7 +117,7 @@
     (let ((e (def-env-of-file file)) (cs (contracts-of ps (binder-names poly) file)))
       (begin
         (if (and (= (extract e 1) 2) (not (null? cs)))
-            (fail-at fail (string-append "`" (symbol->string (extract (car cs) 1)) "`: a typed "
+            (fail-at fail (string-append "`" (§symbol->string (extract (car cs) 1)) "`: a typed "
                                          "hole in a macro a file uses itself, not yet")
                      c)
             #u)
@@ -129,7 +142,7 @@
                               ((and (syn-symbol? ty)
                                     (not (name-in? (syn-symbol ty) (extract (car file) 3))))
                                "#%fx")
-                              (else (symbol->string (extract (car file) 1))))))
+                              (else (§symbol->string (extract (car file) 1))))))
                 (cons (tuple n (mk-list (list (mk-symbol "select" a b) (module-named m a b) ty)
                                         a b))
                       rest)))))))
@@ -139,7 +152,8 @@
 ;; that makes definitions (`defn`) has no typed parts: what each use defines is checked where it is.
 ;; And what such a macro's uses define, if its signature says (`(macro (export σ β) defn)`), in a
 ;; list of one: what a template using it sees, and what its own template is held to.
-(define pattern-vars (->* (fails sty syn int names) (tupleof pvars (listof exported acyclic)))
+(define pattern-vars
+  (->* (fails sty syn int names) (tupleof pvars (listof exported acyclic) groups))
   (lambda (fail sig pattern defn lits)
     (begin
       (nodes-reset!)
@@ -154,7 +168,8 @@
                                 (list (exports-of (evaluate fail (extract (car e) 1)
                                                             (extract (car e) 2) pattern))))
                            nil)))
-        (tuple (pvars-of fail found nil defn) declared)))))
+        (let ((ps (pvars-of fail found nil defn)))
+          (tuple ps declared (groups-of fail root ps)))))))
 ;; What pattern variable `at` is, as the walk found it (`f`). The template, an expression or
 ;; definitions (`defn`), aligned with the kernel's forms' signatures and the macros', its pattern
 ;; variables placed by the rules, and what is done to each of its names where it is transcribed.
@@ -176,8 +191,7 @@
           ;; a reference to a binder of the template's repeated as deep.
           (repeats-said fail (the (listof (tupleof int int) acyclic) (reverse (get seq-depths)))
                         ps named)
-          ;; What the template defines of what its uses give, what its
-          ;; signature says.
+          ;; What the template defines of what its uses give, what its signature says.
           (if (null? declared)
               #u
               (let ((made (exports-of (levels-of fail root template))))
@@ -221,7 +235,7 @@
                (depth (extract (car fs) 4)) (s (node-syn at)) (path (node-path at)))
           (tagcase (node-kids at)
             (k-pvar (n)
-              (let* ((info (car (pvar-of n ps))) (name (symbol->string n))
+              (let* ((info (car (pvar-of n ps))) (name (§symbol->string n))
                      ;; Anything with an expression in it, placed twice, runs
                      ;; twice: placed once, unless its signature says `many`,
                      ;; or it is a typed hole of no effect, `pure`.
@@ -280,14 +294,14 @@
   (lambda (fail n b free file s bd)
     (cond ((not (null? b)) (list (act-rename (node-path (car b)) (depth-of (car b) bd))))
           ((= free 2) nil)
-          ;; A name a macro's template defined this one with, an alias
-          ;; already: what it names where that macro is defined, kept.
-          ((and (not (= free 3)) (not (string=? (alias-base (symbol->string n)) ""))) nil)
+          ;; An alias already: kept (but where `FIXPT_MACRO_TEST_REALIAS=1`, `macros.rs`'s).
+          ((and (not (= free 3)) (not (string=? (alias-base (§symbol->string n)) ""))
+                (not (string=? (§macros:limit "TEST_REALIAS") "=1"))) nil)
           ;; A name in a macro the template defines (`s-rules`): its alias.
           ((= free 4) (list (act-alias)))
           ((= free 3)
            (begin
-             (fail-at fail (string-append "`" (symbol->string n) "`, the module a template's "
+             (fail-at fail (string-append "`" (§symbol->string n) "`, the module a template's "
                                           "`(with module name)` takes from, is bound by the "
                                           "template or given by a use: a top level's, not yet")
                       s)
@@ -309,7 +323,7 @@
            (list (act-alias)))
           (else
            (begin
-             (fail-at fail (string-append "`" (symbol->string n) "` is neither a value the file "
+             (fail-at fail (string-append "`" (§symbol->string n) "` is neither a value the file "
                                           "defines nor a standard binding: a file's macro "
                                           "names only those, as they are where it is imported")
                       s)
@@ -350,9 +364,9 @@
 ;; another of its `define-syntax-rec`; what was defined before put back if one fails.
 (define define-macro (->* (fails syn scopes) names)
   (lambda (fail form file)
-    (let* ((before (get defined))
+    (let* ((before (get defined)) (waited (pending-count))
            (undo (lambda ((m string) (a int) (b int))
-                   (begin (set defined before) (fail m a b)))))
+                   (begin (set defined before) (worlds-refused! waited) (fail m a b)))))
       (cond ((alias-form? form) (alias-defined! fail form))
             ((not (null? (trailmark-form form))) (define-trailmark fail form))
             ((not (null? (syntax-type-form form))) (define-syntax-type fail form))
@@ -394,7 +408,7 @@
        (cons (tuple (car written) (the (listof string acyclic) nil))
              (inferred-each fail (cdr ws) (cdr written) inferred)))
       (else
-       (let* ((n (symbol->string (extract (car ws) 1))) (cs (extract (car ws) 4))
+       (let* ((n (§symbol->string (extract (car ws) 1))) (cs (extract (car ws) 4))
               ;; Not a signature: the union of its clauses' shapes whole,
               ;; if that is one (`macros.rs`'s).
               (alt (if (null? (tried-sig (car inferred))) (alt-sig (car ws)) nil))
@@ -449,7 +463,7 @@
     (if (null? ws)
         nil
         (let* ((w (car ws)) (s0 (car (extract (car sigs) 1))) (shown (extract (car sigs) 2))
-               (f (if (null? shown) fail (said-fail fail (symbol->string (extract w 1))
+               (f (if (null? shown) fail (said-fail fail (§symbol->string (extract w 1))
                                                     (car shown))))
                (empty (if (null? (extract w 4))
                           (fail-at fail "a macro has at least one clause" (extract w 5))
@@ -501,7 +515,7 @@
   (lambda (s)
     (let ((at (state-at s (get by-state))))
       (begin
-        (set with-uses nil)
+        (set with-uses nil) (worlds-begin!)
         (if (null? at)
             (begin (set defined nil) (set loads nil) (set globals nil) (seen! nil)
                    (set marks nil) (phase1-state! (tuple nil nil)))
@@ -630,7 +644,7 @@
            (pt-path (d) (path-written fail s d))
            ;; A macro's name read as an application (`macros.rs`'s `Part::App`).
            (pt-app ()
-             (rebuilt s (cons (mk-symbol "%app" (syn-start hd) (syn-end hd))
+             (rebuilt s (cons (mk-symbol "§app" (syn-start hd) (syn-end hd))
                               (expand-items fail items 0 us #f s withs))
                       (expand-tail fail s (len items) us withs)))))
         ((null? items) s)
@@ -669,8 +683,7 @@
         ((use-entered? fail h s (get budget))
          (begin
            (set budget (- (get budget) 1))
-           ;; A name the program wrote (a template's is the macro, by
-           ;; hygiene), in a `with`'s body.
+           ;; A name the program wrote (a template's is the macro, by hygiene), in a `with`'s body.
            (if (and (= (syn-expansion hd) 0) (null? by)) (note-uses h hd withs) #u)
            ;; A name bound around the use a variable in it, no trailmark.
            (let* ((was (get use-bound)) (was-g (get use-given)) (was-o (get openings))
@@ -710,11 +723,12 @@
   (lambda (fail name s)
     (let* ((m (car (macro-of name (get defined))))
            (operands (nth (split s) 1))
-           (shown (symbol->string name))
+           (shown (§symbol->string name))
            (in-use (lambda ((msg string) (a int) (b int))
                      (fail (string-append "a use of `" shown "`: " msg) a b))))
       (cond
         ((aliased? m) (alias-use s m))
+        ((rib-repeated? fail name s) s)
         ((not (null? (procedural-of name)))
           (let ((made (record-expansion name s #f)))
             (begin (def-env! made (extract (car (procedural-of name)) 3))
@@ -727,7 +741,7 @@
 (define first-match (->* (fails symbol syn syn clauses) syn)
   (lambda (fail name s operands cs)
     (if (null? cs)
-        (begin (fail-at fail (string-append "a use of `" (symbol->string name) "` that no clause "
+        (begin (fail-at fail (string-append "a use of `" (§symbol->string name) "` that no clause "
                                             "of it matches")
                         s)
                s)
@@ -736,7 +750,7 @@
           (if (null? binds)
               (first-match fail name s operands (cdr cs))
               (let* ((made (record-expansion name s (holed? (extract (car cs) 4))))
-                     (shown (symbol->string name))
+                     (shown (§symbol->string name))
                      (noted (def-env! made (opened-filled (extract (car cs) 6))))
                      (in-use (lambda ((msg string) (a int) (b int))
                                (fail (string-append "a use of `" shown "`: " msg)
@@ -748,10 +762,9 @@
                   (if (or (= k 1) (= k 3)) (kernel-heads-fixed fail out made ns) out))))))))
 
 
-;; Each binder's fresh name, by its path and the repetitions it is in; how
-;; many times each repeated binder was repeated, by its path and the
-;; repetitions around that; and the repetition of each ellipsis
-;; transcription is under, outermost first (`macros.rs`'s `Made`).
+;; Each binder's fresh name, by its path and the repetitions it is in; how many times each repeated
+;; binder was repeated, by its path and the repetitions around that; and the repetition of each
+;; ellipsis transcription is under, outermost first (`macros.rs`'s `Made`).
 (define-type freshes (listof (tupleof addr (listof int acyclic) symbol) acyclic))
 (define fresh (ref freshes rs) (new nil))
 (define-type counts (listof (tupleof addr (listof int acyclic) int) acyclic))
@@ -762,10 +775,9 @@
     (cond ((null? as) nil)
           (((with types-module addr=?) path (extract (car as) 1)) (list (extract (car as) 2)))
           (else (action-at path (cdr as))))))
-;; Template `t` of clause `c`, at `path` in it, transcribed by expansion
-;; `made`: each part the template makes at its own place in the
-;; `define-syntax`, of that expansion, each pattern variable's what the
-;; use gave.
+;; Template `t` of clause `c`, at `path` in it, transcribed by expansion `made`: each part the
+;; template makes at its own place in the `define-syntax`, of that expansion, each pattern
+;; variable's what the use gave.
 (define transcribe (->* (fails clause syn addr binds int) syn)
   (lambda (fail c t path bs made)
     (begin
@@ -778,12 +790,12 @@
                       ""
                       (tagcase (car act)
                         (act-standard-type () "#%fx")
-                        (act-module-type (m) (symbol->string m))
-                        (act-instance-type (m) (alias (symbol->string m) made))
+                        (act-module-type (m) (§symbol->string m))
+                        (act-instance-type (m) (alias (§symbol->string m) made))
                         (else y ""))))
            (framed (frame-selected act t made)))
       (cond
-        ((not (string=? typed "")) (selected (string->symbol typed) t made))
+        ((not (string=? typed "")) (selected (§string->symbol typed) t made))
         ((not (null? framed)) (car framed))
         ((syn-symbol? t)
          (let* ((a (source-key ta made)) (b (source-key tb made)))
@@ -792,7 +804,7 @@
         ((tagcase t
            (lst (xs d a b x) (and (= (len xs) 2) (ellipsis? (car xs)) (ellipsis? (nth xs 1))))
            (else y #f))
-         (atom (string->symbol "...") (source-key ta made) (source-key tb made) made))
+         (atom (§string->symbol "...") (source-key ta made) (source-key tb made) made))
         ((not (null? (list-items t)))
          (let* ((a (source-key ta made)) (tr (trust-if! c ta a made))
                 (xs (transcribe-items fail c (list-items t) path bs made))
@@ -861,10 +873,9 @@
               (set counts (cons (tuple (extract (car under) 1) (get iters) n) (get counts)))
               #u)
           (note-counts (cdr under) n)))))
-;; Type `t`, which a template writes, read in module `m` (`#%toplevel`,
-;; `#%fx` or a file's), in expansion `made`: `(select m t)`; of a
-;; definition's `(->* (param …) result)`, which is no type, each of its
-;; types so (`macros.rs`'s `selected`).
+;; Type `t`, which a template writes, read in module `m` (`#%toplevel`, `#%fx` or a file's), in
+;; expansion `made`: `(select m t)`; of a definition's `(->* (param …) result)`, which is no type,
+;; each of its types so (`macros.rs`'s `selected`).
 (define selected (->* (symbol syn int) syn)
   (lambda (m t made)
     (let ((items (proper t)) (a (source-key (syn-start t) made)))
@@ -884,8 +895,7 @@
 ;; `n` `#f`s, onto `out`.
 (define falses (->* (int addr) addr)
   (lambda (n out) (if (= n 0) out (falses (- n 1) (cons #f out)))))
-;; The items of a template's list, the `k`th at `path`, `k` `#f`s and a `#t`
-;; past it.
+;; The items of a template's list, the `k`th at `path`, `k` `#f`s and a `#t` past it.
 (define transcribe-items (->* (fails clause syns-a addr binds int) syns-a)
   (lambda (fail c xs path bs made)
     (cond
@@ -914,8 +924,8 @@
                               (list (len (car lists)))))))
       (cond
         ((>= odd 0)
-         (begin (fail-at fail (string-append "`" (symbol->string (car drivers)) "` and `"
-                                             (symbol->string (nth-name drivers odd))
+         (begin (fail-at fail (string-append "`" (§symbol->string (car drivers)) "` and `"
+                                             (§symbol->string (nth-name drivers odd))
                                              "`, repeated together, are given "
                                              (int->string (len (car lists))) " and "
                                              (int->string (len (nth-list lists odd))) " times")
@@ -952,7 +962,7 @@
               (tagcase (car act)
                 (act-rename (binder d) (atom (fresh-name n binder d) a b made))
                 (act-alias ()
-                  (atom (string->symbol (alias (symbol->string n) made)) a b made))
+                  (atom (§string->symbol (alias (§symbol->string n) made)) a b made))
                 (act-mark (i) (atom i a b made))
                 (else y (atom n a b made))))))))
 ;; The fresh name of the binder at `binder`, under `d` ellipses, in the
@@ -961,7 +971,7 @@
   (lambda (n binder d)
     (let* ((is (ints-prefix (get iters) d)) (known (fresh-of binder is (get fresh))))
       (if (null? known)
-          (let ((f (string->symbol (string-append "%" (symbol->string n) ":" (fresh-tag)))))
+          (let ((f (§string->symbol (string-append "§" (§symbol->string n) ":" (fresh-tag)))))
             (begin (set fresh (cons (tuple binder is f) (get fresh))) f))
           (car known)))))
 (define fresh-of (->* (addr (listof int acyclic) freshes) (listof symbol acyclic))
@@ -983,9 +993,8 @@
 
 ;;; ------------------------------------------------------------ macros' names
 
-;; Where the last of forms `xs` after this one makes `n` a macro, by
-;; `define-syntax` or `import-with-syntax`, in a list of one: as the Rust
-;; checker sees it, every macro of the program defined before any
-;; definition is checked (`Macros::defined_before`). `fs`, the files read.
+;; Where the last of forms `xs` after this one makes `n` a macro, by `define-syntax` or
+;; `import-with-syntax`, in a list of one: as the Rust checker sees it, every macro of the program
+;; defined before any definition is checked (`Macros::defined_before`). `fs`, the files read.
 (define later-macro-site (->* (symbol syns-a files) places)
   (lambda (n xs fs) (macro-sites n xs fs (get loads) nil)))

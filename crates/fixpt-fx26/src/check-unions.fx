@@ -28,7 +28,7 @@
 ;; The shapes, by number in `check.rs`'s `SHAPES` order (`k-run-shape`,
 ;; `check-print-parts.fx`): a mask, bit `k` shape `k`'s, or -1 if they are
 ;; not known.
-(define k-shape-count int 18)
+(define k-shape-count int 19)
 (define k-shape-nil int 5)
 (define k-shape-pair int 6)
 ;; The standard predicate that tests for shape `k`.
@@ -38,7 +38,7 @@
       ((0) "int?") ((1) "f64?") ((2) "f32?") ((3) "char?") ((4) "bool?") ((5) "null?")
       ((6) "pair?") ((7) "string?") ((8) "symbol?") ((9) "procedure?") ((10) "array?")
       ((11) "ref?") ((12) "sum?") ((13) "product?") ((14) "vector?") ((15) "bytevector?")
-      ((16) "keyword?") (else "utf8?"))))
+      ((16) "keyword?") ((17) "utf8?") (else "unit?"))))
 (define k-one-id (->* (int) k-ids)
   (lambda (m) (the k-ids (cons m nil))))
 (define k-ids-append (->* (k-ids k-ids) k-ids)
@@ -194,7 +194,7 @@
                 ((k-both-sums? m o)
                  (k-fail (k-cat5 "a `oneof`'s sums must have no tag in common: a " (k-show-ty m)
                                  " and a " (k-show-ty o)
-                                 (k-cat3 " both have `" (symbol->string (car (k-sums-share m o)))
+                                 (k-cat3 " both have `" (§symbol->string (car (k-sums-share m o)))
                                          "`"))
                          start end))
                 (else
@@ -388,7 +388,7 @@
     (letrec ((thawed? (subr pure (k-region) bool)
                (lambda (r) (tagcase r (r-frozen (p f) #f) (else y #t)))))
       (tagcase (k-get (k-resolve t))
-        (ty-ref (a r) #t) (ty-array (a z r) #t) (ty-bloblet (fs z r) #t)
+        (ty-ref (a r) #t) (ty-array (a z r) #t) (ty-bloblet (fs r) #t)
         (ty-icell (a r) #t) (ty-markkey (a r) #t) (ty-place (r) #t)
         (ty-pair (a b r nl) (thawed? r))
         (ty-nlist (e z r) (thawed? r))

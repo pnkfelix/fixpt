@@ -119,6 +119,7 @@ fn a_speculative_run_has_a_budget() {
 /// owns — so it may run on every keystroke.
 #[test]
 fn the_eager_reader_is_licensed() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     let mut compiled = compile_program(&fixpt_fx26::front_end()).expect("checks");
     compiled.checker.reader_licence().expect("licensed");
 }
@@ -127,6 +128,7 @@ fn the_eager_reader_is_licensed() {
 /// and the refusal says what it would have done.
 #[test]
 fn a_reader_that_reaches_outside_is_refused() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     let doctored = format!(
         "{}\n(define shared (ref int @user) (new 0))
          (define* eager-feed (subr (write @user) (state char) state)
@@ -160,6 +162,7 @@ fn a_reader_that_names_a_region_of_its_own_is_refused() {
 /// reader drives the line editor as the Scheme one does.
 #[test]
 fn the_fx26_reader_loads_into_a_scheme_session() {
+    let _own = fixpt_fx26::heap_syn::OwnTexts::begin();
     let compiled = compile_program(&fixpt_fx26::front_end()).expect("checks");
     let mut scheme = fixpt_scheme::Session::with_backend(Backend::Bytecode);
     compiled.load_into(&mut scheme).expect("loads");

@@ -477,9 +477,9 @@ impl Checker {
                 self.size_walk(x, p, v, bad, seen);
                 self.size_walk(y, p, v, bad, seen);
             }
-            Ty::Bloblet { fields, frozen, .. } => {
+            Ty::Bloblet { fields, region } => {
                 for f in fields {
-                    self.size_walk(f, if frozen { pol } else { Polarity::Inv }, v, bad, seen);
+                    self.size_walk(f, if region.is_frozen() { pol } else { Polarity::Inv }, v, bad, seen);
                 }
             }
             Ty::Product(ps, _) | Ty::Sum(ps, _) => {

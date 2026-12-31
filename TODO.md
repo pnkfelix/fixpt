@@ -1565,7 +1565,6 @@ Left:
   collect (discussed with `never_collects`) must count a frame-making entry
   as allocating.
 
-
 ## 54. Propositions in procedure types (the user's, 2026-10-07)
 
 What a test's result says of its arguments is not an effect (what a call
@@ -2327,6 +2326,30 @@ evaluator (`docs/research/examples/gadts/`), whose `eval` could then be
 typed precisely, and perhaps the FX-26 evaluator's `val` (`eval-values.fx`);
 E5's sized `head`, a size guard, which would want N5.
 
+**A third candidate, and a debt it would pay: §364's one checker for
+macros** (2026-12-19, the user's, for prioritization). Without
+refinement, a family's eliminator (`m-famK-case`) cannot teach an arm
+that a member's shared world is the scrutinee's, so it hands the arm a
+token, `(m-same a b)`, sealed over `unit` and made by the library
+itself, and a cast per family (`m-famK-cast`) moves a value along it
+(CLAUDE_CHOICES.md 248). A Leibniz equality was no way out: FX-26 checks
+one as a parameter's type, but no code can build `∀f. f a → f b` at two
+distinct variables without a cast or refinement. The token is only as
+sound as `up-m-same` is private, which it is not until the library is
+sealed in a module. With N4, a family is a GADT whose constructors share
+the world variable, an arm learns the equation by matching, and
+`m-same`, the casts and the generated eliminators go away: soundness by
+the checker, not by a promise of the elaborator. What it would take
+besides: a family's value today is the use's datum sealed unchecked, so
+`up-m-famK` would become a typed parser from datum to the GADT (no cast
+needed, the constructors being polymorphic in their inner worlds), at
+some cost at expansion. Not solved by N4: the zip of two groups still
+refuses at expansion, and when worlds get inclusion, refinement meets
+subsumption (the question above). The generator of `m-same` and the casts
+is one function per front end (`worlds.rs`'s `family_tools`,
+`macros-templates.fx`'s `family-tools`), so the switch would not touch
+the elaborator's loops.
+
 **After it:** N5, size indices as their own sort with their own decision
 procedure, for `confirm` (CF1, CF3), where a variant's type would say its
 size.
@@ -2546,7 +2569,6 @@ frame slots, as the suffix. Left:
   `docs/performance.md`: capture is a small cost today). A uniqueness bit
   in every pointer is a separate, later question: no tag is free, and the
   mutator would mark a pointer shared at every copy that stays live.
-
 
 ## 92. Concurrency: processes and `par` (kayak's request, 2026-10-13)
 
@@ -2938,7 +2960,6 @@ agree on (`every_test_program`). Left:
 - Total correctness: termination, by the size-change check or a ranking
   function in the certificate.
 
-
 ## 117. The verifier over every test directory: what is left (the user's, 2026-10-23)
 
 `every_test_programs_words_verified` now verifies every directory's
@@ -3075,7 +3096,6 @@ and z3 an uninterpreted function. Not yet:
 - A logic function's own word is its `letrec`'s (`s@159`), not the
   global's name: the verifier links a call in the cells by the global's
   name, which a redefinition at another type would mislead (§117).
-
 
 ## 121. Kayak's stage 0, to run faster (the user's, 2026-10-24; target met the same day: 610 s to 17 s; 9.5 s on kayak `bce2244`, 2026-11-13)
 
@@ -5441,7 +5461,6 @@ in it with the forms that use it, and a use of a macro that makes several
 definitions from one text is taken once. Test: `dialects.rs`'s
 `verify_at_the_repl_keeps_a_macro` ("unbound variable `twice`" before).
 
-
 ## 217. Lang items: the standard library's special names, tagged (the user's, 2026-11-08)
 `listof`, `pairof`, `int` and the other built-in type constructors are a
 fixed list the parser reads by name in head position (`TYPE_FORMS`), while
@@ -6022,7 +6041,6 @@ a file's shaping, its shape and its records by path, keyed by its text,
 how it is loaded, its loads' shapes and the build (the FX parse forgets
 every file's shapes at each parse, `shapes-at!`, and the suite shapes the
 front end's files in every process that compiles it).
-
 
 ## 239. The FX-26 shaping pass at a program's scale (the Mac team's, 2026-11-11; 3.59 s to 2.20 s; deferred: doing less of it, or caching it)
 
@@ -7521,7 +7539,6 @@ counted within one handing of forms from 1, where the session's sources
 session-wide: two numberings, which agree only where a session reads its
 files in one handing. One numbering, the same in both parsers and kept by
 a `.fasl` (a table of its files), is what §294's places wait on.
-
 
 ## 291. An instance's macros given on, and a module item's label apart from its binder (found 2026-11-17, building `binding-shapes.md`'s step 4 (c))
 
@@ -10350,7 +10367,6 @@ Test: `fasl.rs`, `an_imported_member_that_reads_a_field_keeps_its_caller_native`
 (`fixpt-cli/tests/programs/member-extract/`): from source and from the
 `.fasl`, no note, nothing on standard output.
 
-
 ## 332. kayak's `docs/requests/fixpt-icell-sendable.md`: every I-cell of what may cross, and a procedure reading a global that may not is not transmissible (2026-12-02, the user's decisions)
 
 kayak will run processes on several workers, each with a heap of its own,
@@ -11098,6 +11114,13 @@ before choosing the twice-written gate: aligning every form costs about a
 tenth of the Rust checker's time over the macro-free test programs.
 Choices made unasked: `CLAUDE_CHOICES.md`. Test: `run/kernel-words-bound.fx`
 (the same on all twelve machines), three same-trees cases.
+Fixed (2026-12-21, Kayak's request `fixpt-load-input-kernel-shadow.md`):
+a `load-input` file's one expression is walked too, as the item `(define
+input e)` (`parse_load_file`), and the FX-26 front end walks a loaded
+file whose items bind and head a list with a word (`any-scoped-words?`),
+not only one whose items define one; Fixpt's own files' `or` (a walk's
+reading) renamed `rd`, and the native compilers' `cond` `cc`. Tests:
+`modules/kernel-bound-files.fx`, `modules/kernel-bound-input-refused.fx`.
 
 Built (2026-12-08), step 2's top-level part, both front ends: a word a
 top level defines (`define`, `define*`, `define-rec`, a syscall) is bound
@@ -12037,7 +12060,6 @@ read (`datum` of bloblet operations, `n-keys` and `n-eqv-plan`, `n-equal`,
 for each, whether its absence makes the code wrong or only slower; resolve
 the first kind into the body as extracts are, or keep the body whole.
 
-
 ## 355. The FX-26 expander's writer wrote a `utf8` and a bytevector as `#u` (Kayak's report, 2026-12-15) — Done
 
 `macros-written.fx`'s `datum-text`, which writes an atom as text the
@@ -12269,12 +12291,37 @@ commits, each through the release suite:
    `(%identity-of 'd)` everywhere, register code included, the verifier
    taking the cell at the node's type (`%materialize`). `%identity-of`
    and `%rep-of` name nothing now (`CLAUDE_CHOICES.md` 197–200).
-2. `display` and `write` as `display/type` on a `rep` node.
-3. `eqv?` and the data and mapping file forms, each given an `identity`
-   node as an ordinary operand, its type filled in at the call.
-4. The old machinery removed: `DESCRIBED`, `run_as`'s described branch,
-   `described_inst`, the second-class names, `c-described?`,
-   `ev-described?`.
+2. Done: `display` and `write` forms, as `eqv?` is, read as
+   `((with #%fx display/type) (%materialize rep _) e)`, `_` told its type
+   as an argument needing telling is (`told_materialize`, `k-made-told`);
+   named as a value refused, the user's choice (a value of either was
+   taken and failed on every machine) (`CLAUDE_CHOICES.md` 201–203).
+3. Done: `eqv?` given an `identity` node told its type, `(%eqv? w a b)`;
+   the data and mapping file forms a `data` node, a `(datarep T)`
+   (generative type 30; a mapping's of `(pairof K V const)`), not an
+   identity, their description being data's. Each operation takes its
+   witness as an ordinary operand of its type, so a datum given for one is
+   refused by type. Nothing is given a description first any more, so the
+   old machinery went with it: `DESCRIBED`, `run_as`'s described branch,
+   `identity_of_call`, `described_inst`, `eqv_keys`, `k-identity-of`,
+   `k-note-shown`, `c-described?`, `c-shown-ran?`, `ev-described?`,
+   `ev-shown-args` (`CLAUDE_CHOICES.md` 204–208).
+4. Done: `%identity-of` kept as the runtime primitive's name only (the
+   compilers', `lower::STANDARD`, `standard.fx`); the evaluator's
+   unreachable `%identity-of` prim gone; `note_described` now
+   `note_materialized`; the comments that said "given a description
+   first" say what is made.
+
+So step 1 of this item (within) is done, 2026-12-17. Closed there, the
+user's "Okay" (2026-12-17), what was left looked at: `place-of` makes
+nothing from what a phase knows (it runs as the heap's place), `reify-…`
+takes run-time evidence, and `stage` runs code at run time, so none is a
+kind, and each stays an operation. The written form `(materialize KIND
+T…)` adds nothing over `identity-of` and `rep-of`, and would let a program
+make a `datarep`, which nothing needs: not built, unless asked. The
+expander's kinds (quoted syntax and the like) go with
+`docs/requests/macros-as-typed-procedures.md`'s quotation, designed with
+it.
 
 ## 361. A `listof` where a recursive union of `nil` and pairs is expected (found 2026-12-16, §359; the user's "Yes") — Done: a mistaken finding; the refusal says why now
 
@@ -12352,7 +12399,165 @@ small nursery, as it should. Before d3e9ab8a's change too (`fixpt run`,
 which it does not touch, panics alike). A root not kept across native
 code made at run time, likely; to be found with `rr`.
 
-## 364. FX-26 in a web page: what is left (the user's, 2026-12-17)
+## 364. A macro as a typed procedure over scoped terms (The Effectful Fixer's request, `docs/requests/macros-as-typed-procedures.md`; the user's, 2026-12-17)
+
+A second way to write a transformer, between `syntax-rules` with a
+signature and a `datum` transformer: an ordinary procedure over terms
+indexed by the scope of their free variables, so that its type is its
+signature and the checker proves its scoping once, at the definition
+(`poly ((v type))` the hygiene). What Fixpt would add, the bridge: (1) a
+term type for FX-26's core syntax indexed by scope, descriptions' binders
+included; (2) a use read by the transformer's type; (3) quotation, a
+template elaborated to the constructors (where §360's expander kinds go);
+(4) a written signature elaborated to such a type, so `define-syntax`
+prints one. Layer 3 (terms that know their type) needs GADT refinement
+(`docs/research/gadts.md`). So does an equality of worlds proved rather
+than promised: until GADTs (§83, N4), a family's eliminator says two
+worlds equal by `m-same`, a token the library makes, and casts per
+family, sound only while `up-m-same` is private (§83 says what N4 would
+change; CLAUDE_CHOICES.md 248). Its separate small report, a walk of a
+generative tree of `(pairof tree tree acyclic)` refused as not ending, is
+done: the type a conversion gives is kept past it
+(`terminate.rs`'s `conversion_result`, `k-sc-converted`;
+`programs/terminate/generative-pair-tree.fx`). Next, the user's: a design
+for item 4, discussed first.
+
+**Item 4, one checker for macros** (`docs/research/macros-one-checker.md`):
+steps 2 and 3 built, shadow mode on by default. What is left before the
+flip (step 4: Herman's binding-shape verdicts retired, his walk kept as the
+expander's resolver), as of 2026-12-21: over `programs/macros`, the
+Kayak snapshot and Heist, no disagreement left but the decided ones, and
+about a dozen pieces of work for what is not elaborated (`DONE.md`,
+2026-12-21; the research note's "Before the flip"; counts there):
+
+1. **The template's own binders under an ellipsis**: done for `let`,
+   `let*` and `lambda`, one binder in each repetition (`DONE.md`,
+   2026-12-22). Left: two binders in a repetition, `letrec`'s bindings
+   (they refer to binders made after them), a part after the
+   repetitions, a group that binds; none met in the corpora.
+2. **A use's binder, a list by ellipsis passed whole, or a part not code,
+   under an own binder**: done for every case the corpora meet (`DONE.md`,
+   2026-12-22). Left: a family's value of three worlds passed whole there
+   (its map would change the world its parts are at, not where its
+   binders start: checkable, not written), a family whose parts have no
+   weakening (`ident`, `lambda-code`, `form`, a binder of a description or
+   place), and code from before a list of a use's binders placed past
+   them (`my-do`'s `loop`, which Herman refuses); none met but `my-do`.
+3. **Description and place binders a template makes itself**: done for
+   every case the corpora meet (`DONE.md`, 2026-12-22). Left: one under an
+   ellipsis, one named in a description before its binder is elaborated
+   (said "not yet", not read as free), and a step back over a use's
+   description binder in the walk to it (`m-in` has none: the checker is
+   left to judge it, as it refuses or accepts); none met.
+4. **Kernel parts the library lacks**: literal parts, families of data,
+   own binders in a description around its parts and aliases of kernel
+   forms done (`DONE.md`, 2026-12-22), and a use's binder bound in a
+   description the template writes, by the kernel's `description-forms`
+   (`DONE.md`, 2026-12-23), every such form by its constructor, `restrict`
+   and a `select` of a path too, and Herman's walk reading the same table,
+   its rules by hand gone (`DONE.md`, 2026-12-23). A `moduleof`'s list of
+   names in a template is refused by both, in the same words, a rule of
+   labels each holds (`moduleof_labels`). `define` and `typecase` in
+   a template (no signature; the walk refuses both) stay not elaborated.
+   A family of three worlds passed whole under an own binder (item 2) is
+   now what stops `match` (Heist's `kit/match.fx` and its copies) and
+   `vmatch`. Not met: a part not data where a datum is wanted (an
+   expression or binder under `quote`, which Herman accepts).
+5. **A use of a procedural macro in a template**: one of a contract
+   elaborated by its signature, one of none refused (`DONE.md`,
+   2026-12-23). Left, Heist's records kit (`kit/records.fx`'s
+   `define-updater`, and its copies): a use's data part, `fs`, placed in
+   the macro its template defines, where
+   the defined macro's witness takes every name from outside it as code;
+   typing those by the outer parts' own types is the step.
+6. **A macro a template defines without a signature**: inferred
+   (`DONE.md`, 2026-12-23). Left: one whose transformer writes `...` as
+   the template's (`defn-defines-macro-dots`, which Herman refuses), and
+   Heist's `label-many-data` (a use's list of labels in the inner
+   template, where no expression is wanted).
+7. **Odds and ends** (4): `defn-rec`'s mutually referring binders, a rib
+   case, `define-data-family`, `ellipsis-every-scope`'s family.
+8. **The flip** (step 4), decisions first: whose message when both
+   refuse (Herman's recommended: it is in the macro's terms, and the
+   tests compare messages); a partial swap now (the one checker decides
+   where it elaborates) or the full one after 1 to 7; `with2` flips to
+   accepted (decided 2026-12-18), `less?` stays refused by the walk.
+   Then Herman's binding-shape checks go, and `FIXPT_MACRO_SHADOW` with
+   shadow mode, `macro_trust`'s tests with it.
+
+## 365. A convention's core apart from its variants (kayak's request, `docs/requests/fixpt-convention-core.md` in kayak, `0eaf17fd7c`; the user's "Sure go ahead", 2026-12-18) — Done
+
+Kayak asked for two primitives, `(native-convention-core)` and
+`(native-convention-variants)`, so that its `modules/barrier-read.fx` could
+test the clauses every implementation shares, and pass on kc as on Fixpt.
+The core they named was the roles that do not vary today.
+
+**The change made instead**: which roles are shared is the language's
+statement, not each runtime's answer, and `(native-conventions)` already
+carries every clause. So `docs/fx26.md` ("A convention's core") states that
+FX-26 fixes `target`, `values`, `closures`, `code`, `frames` and `fuel` for
+every implementation, the rest each one's to choose; and
+`fx26:convention.fx` splits by those roles: `cv-core` (the core, or why a
+supported convention's differs), `cv-variants`, `cv-core-roles`. No new
+primitive: no change to the checkers, the runtime or the evaluator written
+in FX-26, and kc gets the same split from the same library.
+
+And conformity (the user's "Go ahead", after "They're trying to test their
+conformity with your implementation", 2026-12-18): since FX-26 fixes the
+core, its contents are the language's too. `cv-standard-core` is FX-26's
+core for the machine's target, generated from fixpt's tables into
+`fx26:convention-standard.fx` (`tests/layout.rs`, `FIXPT_BLESS=1`). Test:
+`programs/modules/convention-core.fx`: the implementation's core is the
+standard one, clause for clause; each variant holds no core role; each
+convention reads whole. It holds on any conforming implementation,
+whatever conventions it supports, and on no other: the first version held
+of any implementation consistent with itself, which tested nothing of
+conformity. Also fixed: `docs/fx26.md` said Fixpt gives two
+conventions; on x86_64 it gives three.
+
+Not done: the finer split kayak raised, the argument and closure registers
+in the core. It would split the `registers` clause, a change to the
+convention's text; a later decision of its own.
+
+## 368. A type name read late, at each use (kayak's request, `docs/requests/fixpt-toplevel-type-late.md` in kayak, branch `work/c929`, `be76769ac1`, a draft; the user's idea, passed on 2026-12-24)
+
+The first ask, the two checkers disagreeing on `#%toplevel` in a type
+definition's body, is done (DONE.md §368): it is read where the type is
+defined. Left, for the user's review: `docs/research/type-redefinition.md`
+(2026-12-24, after the user asked whether a type definition should follow
+a redefinition "like a spreadsheet cell", or modules and `dlambda` serve).
+It proposes no construct. A type defined again comes under the value
+redefinition rule: each form sees the type in force at it, and a
+redefinition re-reads the type definitions that name it, then checks again
+the definitions that name those (broken where they no longer check, out of
+date at the REPL). Code meant for several types uses `dlambda` or modules.
+kayak's per-use late mark, `(global-type t)`, is left out, since it gives
+a name two meanings at once. The note's "Steps, if taken" are the work.
+
+Small, apart: `fixpt check` drops the "defined as a type more than once"
+warning when the program is refused, though it explains the refusal (h3).
+
+## 369. A note lost from a `.fasl`: a top-level form calling a procedure with no register code (found 2026-12-24, by `programs_give_the_same_from_fasls`)
+
+Run from source, a top-level form that calls a global with no register code
+(today, one whose body has `bloblet-freeze`) says "; not in the native
+convention yet, so `v` runs as cellular code: `define v` has no register
+code" (or `lambda@N`, for an expression); run from its `.fasl`, the line is
+missing. The callee's own line is in both. Seen with:
+
+```
+(define b (bloblet (fields int) @b) (make-bloblet 1 5))
+(define g (subr (maxeff (read (globals b)) (write @b)) () int)
+  (lambda () (bloblet-ref (bloblet-freeze b) 0)))
+(define v int (g))
+```
+
+`compile-file --program`, then `eval` with `FIXPT_NO_FASL=1` and without.
+Not run against the build before §367's second phase, which touched no
+compiler or note; no test program had the shape before
+(`bloblet/frozen-region.fx` was written around it).
+
+## 373. FX-26 in a web page: what is left (the user's, 2026-12-17)
 
 What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
 - **A smaller download, further.** A first visit downloads 6.8 MB
@@ -12387,7 +12592,7 @@ What is built: `DONE.md`, 2026-12-17, and `docs/web.md`. What is left:
      and `runs`, by word; and code cached by shape, which a module's
      group would not be.
 
-## 365. Editors in a page: the primitives (the user's, 2026-12-20)
+## 374. Editors in a page: the primitives (the user's, 2026-12-20)
 
 Primitives enough to build any editing experience in a page on, from a
 snippet to change and run in a blog post to a whole editor written in

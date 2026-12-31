@@ -162,7 +162,7 @@
           ((= a (extract (car fs) 1)) (list (car fs)))
           (else (file-given-at a (cdr fs))))))
 ;; The key of file `f`, loaded as an input's if `input?`, as `parse-loaded`
-;; makes it: what its hidden global is named by, `%shared:key`.
+;; makes it: what its hidden global is named by, `§shared:key`.
 (define file-key (->* (loaded-file bool) string)
   (lambda (f input?)
     (let ((raw (extract f 7)))
@@ -177,7 +177,7 @@
                                           (get file-shapes))))))
 ;; What the load at `a` makes, or (`module?`) the module it describes: its
 ;; file's shape; or, its file made by a form before and not read for this
-;; one, its hidden global's, `%shared:key`, as the top level has it.
+;; one, its hidden global's, `§shared:key`, as the top level has it.
 (define load-shape (->* (int bool) shapes)
   (lambda (a module?)
     (let* ((f (file-at a))
@@ -190,8 +190,8 @@
                    ;; The module it describes, of a value that is a function
                    ;; (a file of module parameters', an input's of modules):
                    ;; what that makes, as `file-kept!` keeps it.
-                   (let* ((v (names-find (string->symbol
-                                          (string-append "%shared:"
+                   (let* ((v (names-find (§string->symbol
+                                          (string-append "§shared:"
                                                          (file-key (car g) (load-input-at? a))))
                                          (get top-vals)))
                           (s (if (null? v) nil (extract (car v) 2)))
@@ -297,7 +297,7 @@
       (if (and (not (null? items)) (syn-symbol? (car items))) (syn-name (car items)) ""))))
 ;; The name at the head of list `s`, or `no-head`: asked of every list a
 ;; pass reaches, its name not made a string (`head-of`).
-(define no-head symbol (string->symbol ""))
+(define no-head symbol (§string->symbol ""))
 (define head-sym (->* (syn) symbol)
   (lambda (s)
     (let ((items (proper-items s)))
@@ -517,9 +517,9 @@
 ;; A top-level name's shape; a file's hidden global's, its file's.
 (define top-shape (->* (symbol bool) shapes)
   (lambda (n d)
-    (let* ((name (symbol->string n))
+    (let* ((name (§symbol->string n))
            (shared (and (not d) (> (string-length name) 8)
-                        (string=? (substring name 0 8) "%shared:")))
+                        (string=? (substring name 0 8) "§shared:")))
            (m (if (get shaping-top) (names-find n (get (if d top-descs top-vals))) nil)))
       (cond ((and (not (null? m)) (not (null? (extract (car m) 2)))) (extract (car m) 2))
             (shared
@@ -706,14 +706,14 @@
       (if (or (null? s) (null? ms))
           s
           (tagcase (car s) (sh-module (vs ds n) (one (sh-module vs ds ms))) (else y s))))))
-;; A module's macros, its items `items`' `(%module-syntax name made)`s, by the names what opens it
+;; A module's macros, its items `items`' `(§module-syntax name made)`s, by the names what opens it
 ;; has them by (`macros.rs`'s `module_syntax_written`, `outside-of`).
 (define syntax-members (->* ((listof int acyclic)) macro-members)
   (lambda (items)
     (if (null? items)
         nil
         (let ((x (car items)) (rest (syntax-members (cdr items))))
-          (if (and (>= x 0) (string=? (head-of (node-syn x)) "%module-syntax"))
+          (if (and (>= x 0) (string=? (head-of (node-syn x)) "§module-syntax"))
               (let ((l (proper-items (node-syn x))))
                 (if (and (= (len l) 3) (syn-symbol? (nth l 1)) (syn-symbol? (nth l 2)))
                     (cons (tuple (syn-symbol (nth l 1)) (outside-of (syn-symbol (nth l 2)))) rest)
@@ -821,7 +821,7 @@
             ;; A template's free description name, the top level's, qualified.
             ((and (syn-symbol? s) (> (string-length (syn-name s)) 11)
                   (string=? (substring (syn-name s) 0 11) "#%toplevel:"))
-             (let ((m (names-find (string->symbol (substring (syn-name s) 11
+             (let ((m (names-find (§string->symbol (substring (syn-name s) 11
                                                              (string-length (syn-name s))))
                                   (get top-descs))))
                (if (null? m) nil (extract (car m) 2))))
@@ -968,7 +968,7 @@
         ds
         (abs-onto (cdr ns) ps k
                   (cons (tuple (car ns) (the shapes nil)
-                               (if (null? k) nil (abs-kind (symbol->string (car ns)) ps (car k))))
+                               (if (null? k) nil (abs-kind (§symbol->string (car ns)) ps (car k))))
                         ds)))))
 ;; What exports `ex` bind: levels, innermost first.
 (define exported (->* (fails rooted syn) levels)

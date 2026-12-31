@@ -441,6 +441,11 @@ impl Checker {
             Datum::Utf8(_) => {
                 return Err(FxError::fatal(span, "a `utf8` is not an FX-91 datum"));
             }
+            // FX-91's reader reads `#U` as its symbol; FX-26's datum is no
+            // FX-91 datum.
+            Datum::Unit => {
+                return Err(FxError::fatal(span, "FX-26's unit datum is not an FX-91 datum"));
+            }
         })
     }
 }

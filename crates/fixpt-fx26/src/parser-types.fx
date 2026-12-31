@@ -36,7 +36,7 @@
   (sh-fun (listof shapes acyclic) shapes) (sh-cell shapes) (sh-product members))
 (define-type shapes (listof shape acyclic))
 ;; A module's macros: each name with the name the expander has the macro by,
-;; `%syntax:key:name`, which identifies it (`TODO.md` §341, 5, C).
+;; `§syntax:key:name`, which identifies it (`TODO.md` §341, 5, C).
 (define-type macro-members (listof (tupleof symbol symbol) acyclic))
 (define-type members (listof (tupleof symbol shapes syns-a) acyclic))
 
@@ -87,7 +87,7 @@
   (e-char char int int int int)
   (e-float f64 int int int int)
   (e-sym symbol int int int int)
-  ;; A quoted list or vector, `(%datum x)`, as the quote rewrites make it:
+  ;; A quoted list or vector, `(§datum x)`, as the quote rewrites make it:
   ;; one constant, made once and interned (TODO §229).
   (e-quote syn int int int int)
   (e-unit int int int int)

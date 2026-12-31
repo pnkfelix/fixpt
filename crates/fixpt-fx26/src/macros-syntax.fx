@@ -95,14 +95,14 @@
       (atom (hd a b x)
         (tagcase t
           (atom (td c e y)
-            (if (symbol? hd) (if (utf8? td) (tagged-text (symbol->string hd) td) "") ""))
+            (if (symbol? hd) (if (utf8? td) (tagged-text (§symbol->string hd) td) "") ""))
           (else z "")))
       (else z ""))))
 (define tagged-text (->* (string utf8) string)
   (lambda (h u)
     (let ((n (string-length h)))
       (if (and (> n 8) (string=? (substring h 0 8) "literal:") (tag-chars? h 8))
-          (string-append "#L" (substring h 8 n) (%written (utf8->string u)))
+          (string-append "#L" (substring h 8 n) (§written (utf8->string u)))
           ""))))
 ;; Whether `s`'s characters from `i` are a tag's: ASCII letters, digits and
 ;; `-` (the reader's `tag-chars?`).
@@ -124,14 +124,15 @@
 (define show-datum (->* (datum) string)
   (lambda (d)
     (cond ((null? d) "()")
-          ;; As the machines write it, by their writer (`%written`): a
+          ;; As the machines write it, by their writer (`§written`): a
           ;; symbol between bars where it would not read back bare.
-          ((or (symbol? d) (keyword? d) (string? d) (utf8? d) (char? d)) (%written d))
+          ((or (symbol? d) (keyword? d) (string? d) (utf8? d) (char? d)) (§written d))
           ((bytevector? d)
            (string-append "#u8(" (string-append (show-bytes d (- (bytevector-length d) 1) "") ")")))
           ((int? d) (int->string d))
           ((f64? d) (f64->string d))
           ((bool? d) (if d "#t" "#f"))
+          ((unit? d) "#u")
           (else "…"))))
 
 ;;; ------------------------------------------------------------ names
@@ -158,7 +159,7 @@
 ;; Whether `name` is a form's, `#%fx`, `#%toplevel` or `define-syntax`: never
 ;; bound, so never a binder or a variable.
 (define reserved? (->* (string) bool)
-  (lambda (name) (reserved-sym? (string->symbol name))))
+  (lambda (name) (reserved-sym? (§string->symbol name))))
 (define reserved-sym? (->* (symbol) bool) (lambda (n) (table-ref reserved-table n #f)))
 ;; Whether `name` is a word of descriptions (the kernel's): one read
 ;; anywhere (`pure`, `heap`, a region constant `@r`, or a name already
@@ -167,12 +168,12 @@
   (lambda (name head)
     (or (and (> (string-length name) 0) (char=? (string-ref name 0) #\@))
         (and (> (string-length name) 1) (string=? (substring name 0 2) "#%"))
-        (let ((n (string->symbol name)))
+        (let ((n (§string->symbol name)))
           (or (table-ref description-words n #f) (and head (table-ref description-heads n #f)))))))
 ;; Whether `name` is a type form's head (the kernel's `type-forms`), whose
 ;; template makes a description.
 (define type-form? (->* (string) bool)
-  (lambda (name) (table-ref type-forms (string->symbol name) #f)))
+  (lambda (name) (table-ref type-forms (§string->symbol name) #f)))
 ;; Whether `s` is a name, and a reserved one.
 (define reserved-syn? (->* (syn) bool)
   (lambda (s) (and (syn-symbol? s) (reserved-sym? (syn-symbol s)))))
@@ -211,7 +212,7 @@
 (define keyword-name (->* (syn) string)
   (lambda (s)
     (tagcase s
-      (atom (d a b x) (if (keyword? d) (symbol->string (keyword->symbol d)) ""))
+      (atom (d a b x) (if (keyword? d) (§symbol->string (keyword->symbol d)) ""))
       (else y ""))))
 ;; Whether `s`'s letters from `i` on are each `A` or `D`.
 (define a-or-d? (->* (string int) bool)
@@ -230,10 +231,10 @@
 
 ;; The kinds of literal a syntax type names (`macros.rs`'s `Leaf`, `TODO.md`
 ;; §319), by number: 0 a symbol, 1 a keyword, 2 a string, 3 a `utf8`, 4 a
-;; bytevector, 5 a character, 6 a boolean, 7 an integer, 8 a real. No two
-;; overlap; none is a list or `()`.
+;; bytevector, 5 a character, 6 a boolean, 7 an integer, 8 a real, 9 unit
+;; (`#u`, `TODO.md` §371). No two overlap; none is a list or `()`.
 (define leaf-names (listof string acyclic)
-  (list "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real"))
+  (list "symbol" "keyword" "string" "utf8" "bytevector" "char" "boolean" "integer" "real" "unit"))
 ;; The number of the kind named `n`, -1 if none is.
 (define leaf-named (->* (string) int) (lambda (n) (leaf-index n leaf-names 0)))
 (define leaf-index (->* (string (listof string acyclic) int) int)
@@ -253,7 +254,7 @@
       (atom (d a b x)
         (cond ((symbol? d) 0) ((keyword? d) 1) ((string? d) 2) ((utf8? d) 3)
               ((bytevector? d) 4) ((char? d) 5) ((bool? d) 6) ((int? d) 7) ((f64? d) 8)
-              (else -1)))
+              ((unit? d) 9) (else -1)))
       (else y -1))))
 ;; Whether a literal of kind `c` may be of a syntax type of kind `k` too
 ;; (`macros-types.fx`'s `kind-of` numbers; `macros.rs`'s `overlap`): a
@@ -266,3 +267,45 @@
           ((= k 5) (or (= c 0) (= c 1) (= c 7)))
           ((or (= k 6) (= k 8) (= k 10) (= k 15) (= k 16)) #f)
           (else #t))))
+;; `s` as written where it has no character of `cs`, `|` or `\`, else between
+;; bars, a `\` before each `|` or `\`: one part of a name made of several,
+;; `§syntax:fkey@instance:name`, so that the name gives its parts back
+;; (`TODO.md` §366). As the Rust checker's `name_part`.
+(define name-part (->* (string string) string)
+  (lambda (s cs)
+    (if (part-plain? s (string-append cs "|\\") 0)
+        s
+        (string-append "|" (part-escaped s 0 "") "|"))))
+(define part-plain? (->* (string string int) bool)
+  (lambda (s cs i)
+    (or (= i (string-length cs))
+        (and (< (string-search s (substring cs i (+ i 1)) 0) 0) (part-plain? s cs (+ i 1))))))
+(define part-escaped (->* (string int string) string)
+  (lambda (s i acc)
+    (if (= i (string-length s))
+        acc
+        (let ((c (substring s i (+ i 1))))
+          (part-escaped s (+ i 1) (string-append acc (if (or (string=? c "|") (string=? c "\\"))
+                                                         (string-append "\\" c)
+                                                         c)))))))
+;; The name the importer has macro `n` of the file or instance `key` by.
+(define syntax-member (->* (string symbol) symbol)
+  (lambda (key n)
+    (§string->symbol (string-append "§syntax:f" key ":" (name-part (§symbol->string n) ":")))))
+;; The key of the file whose macro `n` internal name `i` is (`syntax-member`), its bars
+;; taken off; for an instance's, its key and the instance's name, `key@instance`.
+(define member-key (->* (string string) string)
+  (lambda (i n)
+    (part-read (substring i 9 (- (string-length i) (+ (string-length (name-part n ":")) 1))))))
+;; Part `s` as `name-part` wrote it, its bars and their `\`s taken off.
+(define part-read (->* (string) string)
+  (lambda (s)
+    (if (and (> (string-length s) 1) (string=? (substring s 0 1) "|"))
+        (part-unescaped s 1 (- (string-length s) 1) "")
+        s)))
+(define part-unescaped (->* (string int int string) string)
+  (lambda (s i end acc)
+    (cond ((>= i end) acc)
+          ((string=? (substring s i (+ i 1)) "\\")
+           (part-unescaped s (+ i 2) end (string-append acc (substring s (+ i 1) (+ i 2)))))
+          (else (part-unescaped s (+ i 1) end (string-append acc (substring s i (+ i 1))))))))

@@ -280,7 +280,7 @@ fn a_region_made_up_is_one_from_source_or_a_fasl() {
     let main = "(define x (load-module \"other.fx\"))\n(define u (load-module \"user.fx\"))\n(define d (load-module \"dep.fx\"))\n(+ (with u (peek)) (with d (get (extract (g) #:c))))\n";
     std::fs::write(dir.join("main.fx"), main).expect("written");
     let (_, out, err) = fixpt(&dir, &["eval", "main.fx"], &[("FIXPT_NO_FASL", "1")]);
-    assert!(shows(&out, "10", "int ! (maxeff (read @r.%shared:dep.fx.2) (alloc @r.%shared:dep.fx.2) (read (globals d u)))"), "{out}{err}");
+    assert!(shows(&out, "10", "int ! (maxeff (read @r.§shared:dep.fx.2) (alloc @r.§shared:dep.fx.2) (read (globals d u)))"), "{out}{err}");
     for f in ["other.fx", "dep.fx", "user.fx"] {
         let (ok, fout, ferr) = fixpt(&dir, &["compile-file", f], &[]);
         assert!(ok, "{fout}{ferr}");
@@ -363,6 +363,27 @@ fn a_fasls_utf8_text_is_as_written() {
         assert!(ok && err.contains("`u.fx` is read from `u.fasl`"), "{envs:?}: {out}{err}");
         assert!(values(&out), "{envs:?}: {out}{err}");
     }
+}
+
+/// A string of an inlined member that names a route as text, `§fasl-dep:0`,
+/// is as written read from the `.fasl` (`TODO.md` §366): routes are resolved
+/// in the `.fasl`'s type alone, which the members kept to be inlined never
+/// need. Before, every `§fasl-dep:0` of the text was replaced, the string's
+/// too, so the inlined call gave `x §shared:lib.fx y` and the others `x
+/// §fasl-dep:0 y`.
+#[test]
+fn a_fasls_inlined_string_naming_a_route_is_as_written() {
+    let dir = scratch("route-text");
+    std::fs::write(dir.join("lib.fx"), "(define k int 7)\n").expect("written");
+    let m = "(define l (load-module \"lib.fx\"))\n(define greet (subr pure () string) (lambda () \"x §fasl-dep:0 y\"))\n";
+    std::fs::write(dir.join("m.fx"), m).expect("written");
+    let main = "(define m (load-module \"m.fx\"))\n(import m greet)\n(list (greet) ((with m greet)))\n";
+    std::fs::write(dir.join("main.fx"), main).expect("written");
+    let (ok, out, err) = fixpt(&dir, &["compile-file", "m.fx"], &[]);
+    assert!(ok, "{out}{err}");
+    let (ok, out, err) = fixpt(&dir, &["eval", "main.fx"], &[("FIXPT_FASL_SAY", "1")]);
+    assert!(ok && err.contains("`m.fx` is read from `m.fasl`"), "{out}{err}");
+    assert!(ends_with(&out, "(\"x §fasl-dep:0 y\" \"x §fasl-dep:0 y\")", ""), "{out}{err}");
 }
 
 /// A small library: `a.fx`, and `b.fx`, which loads it, and a program of
@@ -467,7 +488,7 @@ fn a_fasl_keeps_its_maker_whatever_was_compiled_before_it() {
 }
 
 /// A type that names a load's load (`layer3.fx`'s names `layer1.fx`'s,
-/// which `layer2.fx` loads) names it by its route, `%fasl-dep:0.0`, never
+/// which `layer2.fx` loads) names it by its route, `§fasl-dep:0.0`, never
 /// by its key where it was compiled (TODO §294): `layer3.fasl` the same
 /// compiled alone or after the files it loads, and the program that loads
 /// it, read from it, the same.
@@ -483,8 +504,8 @@ fn a_load_of_a_load_is_named_by_its_route() {
     let (ok, out, err) = fixpt(&dir, &["compile-file", "layer3.fx"], &[]);
     assert!(ok, "{out}{err}");
     let alone = header();
-    assert!(alone.iter().any(|l| l.starts_with("type ") && l.contains("%fasl-dep:0.0")), "{alone:?}");
-    assert!(!alone.iter().any(|l| l.contains("%shared:")), "{alone:?}");
+    assert!(alone.iter().any(|l| l.starts_with("type ") && l.contains("§fasl-dep:0.0")), "{alone:?}");
+    assert!(!alone.iter().any(|l| l.contains("§shared:")), "{alone:?}");
     for f in ["layer3.fasl"] {
         std::fs::remove_file(dir.join(f)).expect("removed");
     }
@@ -690,7 +711,7 @@ fn a_clients_fasl_links_what_it_includes() {
     let (ok, out, err) = fixpt(&dir, &["compile-file", "counter.fx", "client.fx"], &[]);
     assert!(ok, "{out}{err}");
     let client = std::fs::read(dir.join("client.fasl")).expect("compiled");
-    let copied = String::from_utf8_lossy(&client).matches("define %shared:counter.fx/").count();
+    let copied = String::from_utf8_lossy(&client).matches("define §shared:counter.fx/").count();
     assert_eq!(copied, 0, "the client's `.fasl` copies the load's procedures");
     let (ok, out, err) = fixpt(&dir, &["eval", "--raw", "drive.fx"], &[("FIXPT_FASL_SAY", "1")]);
     assert!(ok && out.trim() == "23", "{out}{err}");
@@ -770,4 +791,27 @@ fn a_fasl_keeps_small_members_to_inline() {
             assert!(out.contains(&format!("; no global's code inlines `{n}`")), "{n}, read from a `.fasl` {read}:\n{out}{err}");
         }
     }
+}
+
+/// A `.fasl`'s type names each load by its route, `§fasl-dep:i`, a symbol
+/// of the front end's own, which no type of a program's is named: a
+/// program's `%fasl-dep:0` or `|§fasl-dep:0|` (held `¤§fasl-dep:0`) is its
+/// own type, never taken for a route (`TODO.md` §366). Before, the route
+/// was `%fasl-dep:0`, found anywhere in the text, a program's type of that
+/// name too.
+#[test]
+fn a_fasls_routes_are_apart_from_a_programs_type_names() {
+    let dir = scratch("route-names");
+    std::fs::write(dir.join("dep.fx"), include_str!("programs/route-names/dep.fx")).expect("written");
+    std::fs::write(dir.join("user.fx"), "(define d (load-module \"dep.fx\"))\n(define v (with d five))\n(define w (with d seven))\n").expect("written");
+    std::fs::write(dir.join("main.fx"), include_str!("programs/route-names/main.fx")).expect("written");
+    let (_, out, err) = fixpt(&dir, &["eval", "main.fx"], &[("FIXPT_NO_FASL", "1")]);
+    assert!(ends_with(&out, "12", "int ! (read (globals d u))"), "{out}{err}");
+    for f in ["dep.fx", "user.fx"] {
+        let (ok, fout, ferr) = fixpt(&dir, &["compile-file", f], &[]);
+        assert!(ok, "{fout}{ferr}");
+    }
+    let (_, fout, ferr) = fixpt(&dir, &["eval", "main.fx"], &[("FIXPT_FASL_SAY", "1")]);
+    assert!(ferr.contains("`user.fx` is read from `user.fasl`"), "{fout}{ferr}");
+    assert_eq!(out, fout, "{err}{ferr}");
 }

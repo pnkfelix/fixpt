@@ -69,7 +69,7 @@
                           (k-show-ty f) "")
                   a z)
           (tagcase (k-get (k-resolve b))
-            (ty-bloblet (fs fz r)
+            (ty-bloblet (fs r)
               (let ((fact (product (1 (product (1 a) (2 z) (3 k) (4 kr)))
                                    (2 (n-datum (datum-layout code))))))
                 (begin (if note (set k-extracts (cons fact (get k-extracts))) #u) r)))

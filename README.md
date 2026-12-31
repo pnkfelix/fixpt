@@ -219,7 +219,7 @@ whose type depends on the module it is given:
 (with counter (+ zero 1))
 ```
 ```
-counter : (moduleof (desc t counter.fx..t) (val zero counter.fx..t) (val inc (subr pure (counter.fx..t) counter.fx..t)) (val value (subr pure (counter.fx..t) int))) ! (read (globals %shared:counter.fx))
+counter : (moduleof (desc t counter.fx..t) (val zero counter.fx..t) (val inc (subr pure (counter.fx..t) counter.fx..t)) (val value (subr pure (counter.fx..t) int))) ! (read (globals §shared:counter.fx))
 : int ! (read (globals counter))
 2
 twice : (subr pure ((moduleof (abs t type) (val inc (subr pure (t) t))) (select $1 t)) (select $1 t)) ! pure
