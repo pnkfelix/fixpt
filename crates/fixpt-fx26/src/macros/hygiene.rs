@@ -99,10 +99,10 @@ impl Opened {
 /// Whether node `m` is the module a `with` opens that an expression makes,
 /// no name or path, which `#%opened` names in its body (`parse_with_form`).
 pub(super) fn with_opened(nodes: &[super::Node], m: usize, interner: &Interner) -> bool {
-    let s = nodes[m].syn;
+    let s = nodes[m].syn();
     Opened::of(&s, interner).path.is_none()
         && nodes.iter().any(|n| {
-            let items = n.syn.list().unwrap_or_default();
+            let items = n.part.list().unwrap_or_default();
             items.len() > 2 && items[1].at() == s.at() && items[0].sym().is_some_and(|h| super::kernel_path(interner.name(h)).unwrap_or(interner.name(h)) == "with")
         })
 }
@@ -242,7 +242,7 @@ impl Macros {
                     && let Some(first) = alias_first(a.name(n)).filter(|k| Some(*k) != alias_made(a.name(n)))
                     && place_of(def_env) != place_of(a.m.withs.def_envs.get(first))
                 {
-                    return Err(crate::error::FxError::at(a.nodes[*at].syn.at(), format!("`{base}`, which an expansion wrote into a macro it defines, would be read where that macro is defined, not where the macro that wrote it is: the definition-site assumption fails (`FIXPT_MACRO_CONFIRM=0` turns this check off)")));
+                    return Err(crate::error::FxError::at(a.nodes[*at].at(), format!("`{base}`, which an expansion wrote into a macro it defines, would be read where that macro is defined, not where the macro that wrote it is: the definition-site assumption fails (`FIXPT_MACRO_CONFIRM=0` turns this check off)")));
                 }
                 // Where its macro is defined: so written, which nothing
                 // around it captures; in a file's own, the plain name, its
@@ -258,7 +258,7 @@ impl Macros {
                 // none nearer than `keep` binds `x` once another is.
                 let mut captured = |x: Sym, ns: Ns, inst: bool, keep: Option<usize>| -> R<()> {
                     let Ok(bs) = every(env, x, ns, keep) else {
-                        let (span, what) = if inst { (form.at(), "the instance an imported macro names") } else { (a.nodes[*at].syn.at(), "which a macro of this file names") };
+                        let (span, what) = if inst { (form.at(), "the instance an imported macro names") } else { (a.nodes[*at].at(), "which a macro of this file names") };
                         return Err(crate::error::FxError::at(span, format!("`{}`, {what}, where a `with` or `include` around its use may give it: not yet", a.interner.name(x))));
                     };
                     for b in bs {
@@ -268,7 +268,7 @@ impl Macros {
                         // A `module`'s item, whose name is its label too, is
                         // not renamed: that would change what the module gives.
                         if module_item_named(form, &a.nodes[b].path.steps(), a.interner) {
-                            let span = if inst { form.at() } else { a.nodes[*at].syn.at() };
+                            let span = if inst { form.at() } else { a.nodes[*at].at() };
                             return Err(crate::error::FxError::at(span, format!("`{}`, which an expansion here names as its macro has it, is an item of a `module` around the use, whose name is what the module gives, which renaming would change: not yet", a.interner.name(x))));
                         }
                         captors.insert(b);
@@ -311,7 +311,7 @@ impl Macros {
                         let reached = framed.is_some() || if desc { of(shown_descs) } else { ns == Ns::Value && of(shown) };
                         let member = if desc && framed.is_some() { format!("§ft:{base}") } else { base.to_string() };
                         let selected = |m: Made| if desc { Made::Select(Box::new(m)) } else { m };
-                        let at = a.nodes[*at].syn.at();
+                        let at = a.nodes[*at].at();
                         match (free, ns) {
                             (Free::Plain, _) => Made::Plain(base.to_string()),
                             // Through the path the use came by: each binder
@@ -325,7 +325,7 @@ impl Macros {
                                 let mut reached = false;
                                 for level in env.levels() {
                                     let Level::Shape(m) = level else { continue };
-                                    if a.nodes[*m].syn.at() == o.at {
+                                    if a.nodes[*m].at() == o.at {
                                         if !with_opened(&a.nodes, *m, a.interner) {
                                             return Err(crate::error::FxError::at(at, format!("`{base}`, which a macro of a `module` names, where the module is opened by an expression no name holds, not a `with`'s: not yet, bind the module to a name and open that")));
                                         }
@@ -357,7 +357,7 @@ impl Macros {
                                             }
                                             captors.insert(b);
                                         }
-                                        Level::Shape(m) if a.nodes[*m].syn.at() == o.at => {
+                                        Level::Shape(m) if a.nodes[*m].at() == o.at => {
                                             reached = true;
                                             break;
                                         }
@@ -422,7 +422,7 @@ impl Macros {
                         Free::Plain => Made::Plain(base.to_string()),
                         // A file's macro writes its descriptions through
                         // its module whole (`Action::ModuleType`).
-                        _ => return Err(crate::error::FxError::at(a.nodes[*at].syn.at(), format!("`{base}`: a file's macro's description named apart from its module, not yet"))),
+                        _ => return Err(crate::error::FxError::at(a.nodes[*at].at(), format!("`{base}`: a file's macro's description named apart from its module, not yet"))),
                     },
                 };
                 made.push((*at, m));
@@ -452,7 +452,7 @@ impl Macros {
                 }
                 made.extend(fresh.into_iter().map(|(b, f)| (b, Made::Plain(f))));
             }
-            let at = |k: usize| (a.nodes[k].path, a.nodes[k].syn.at());
+            let at = |k: usize| (a.nodes[k].path, a.nodes[k].at());
             for (r, m) in made {
                 let (p, sp) = at(r);
                 parts.push((p, sp, m));
@@ -588,8 +588,8 @@ fn module_item_named(form: &Syn, path: &[bool], interner: &Interner) -> bool {
 /// means it: the innermost binder of `x` that is one of the module's items
 /// or is around the module, none if no such binder (the top level's).
 fn inside_meant(a: &Aligner, env: &Env, x: Sym, ns: Ns, place: At) -> Option<usize> {
-    let module = a.nodes.iter().find(|n| n.syn.at() == place && n.syn.head_sym().is_some_and(|h| a.interner.name(h) == "module"))?;
-    let (mpath, msyn) = (module.path, module.syn);
+    let module = a.nodes.iter().find(|n| n.at() == place && n.syn().head_sym().is_some_and(|h| a.interner.name(h) == "module"))?;
+    let (mpath, msyn) = (module.path, module.syn());
     let depth = mpath.steps().len();
     for level in env.levels() {
         let (Level::Rib(atoms) | Level::Earlier(atoms)) = level else { continue };

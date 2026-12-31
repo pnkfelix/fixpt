@@ -599,6 +599,135 @@ impl Iterator for Items {
     }
 }
 
+/// A part of a list being taken apart, a part at a time (the macros'
+/// aligner, `macros.rs`): syntax; or a list's rest, read where the list
+/// holds it, as [`Mk::split`] would make it but with nothing allocated
+/// (`TODO.md` §375); or `()` at a place, standing for a rest whose syntax
+/// is not kept. Within the lending it is read in, as any syntax.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Piece {
+    Whole(Syn),
+    Rest(Rest),
+    Nil(At),
+}
+
+/// A list's rest ([`Piece::Rest`]): the list, and its conses and its
+/// datum's left. Never a dotted list's tail alone, which is
+/// [`Piece::Whole`] of it, as `Mk::split` gives it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Rest {
+    list: Syn,
+    dotted: bool,
+    /// The conses left, and the datum's, held as syntax is (`Items`).
+    conses: Syn,
+    datum: Syn,
+}
+
+impl Piece {
+    /// Where it is: a rest is where its list is.
+    pub fn at(self) -> At {
+        match self {
+            Piece::Whole(s) => s.at(),
+            Piece::Rest(r) => r.list.at(),
+            Piece::Nil(at) => at,
+        }
+    }
+
+    /// What it is, looked at no deeper ([`Syn::shape`]).
+    pub fn shape(self) -> Shape {
+        match self {
+            Piece::Whole(s) => s.shape(),
+            Piece::Rest(r) if !heap(|h| r.conses.value(h).is_pair()) => Shape::Nil,
+            Piece::Rest(r) if r.dotted => Shape::Dotted,
+            Piece::Rest(_) => Shape::List,
+            Piece::Nil(_) => Shape::Nil,
+        }
+    }
+
+    /// Its symbol, if it is one.
+    pub fn sym(self) -> Option<Sym> {
+        match self {
+            Piece::Whole(s) => s.sym(),
+            Piece::Rest(_) | Piece::Nil(_) => None,
+        }
+    }
+
+    /// Its parts and its tail, if it is a list, proper or dotted
+    /// ([`Syn::parts`]).
+    pub fn parts(self) -> Option<(Items, Option<Syn>)> {
+        match self {
+            Piece::Whole(s) => s.parts(),
+            Piece::Rest(r) => Some((Items { rest: r.conses }, r.dotted.then(|| rd(|d| Syn::of(d.heap, d.heap.product_field(d.heap.sum_payload(r.list.value(d.heap)), 2)))))),
+            Piece::Nil(_) => Some((Items { rest: heap(|h| Syn::of(h, Value::NULL)) }, None)),
+        }
+    }
+
+    /// A proper list's items (none for `()`), or none ([`Syn::list`]).
+    pub fn list(self) -> Option<Vec<Syn>> {
+        if let Piece::Whole(s) = self {
+            return s.list();
+        }
+        match self.parts()? {
+            (items, None) => Some(items.collect()),
+            _ => None,
+        }
+    }
+
+    /// Its first part and its rest, as [`Mk::split`] gives them, the rest
+    /// a [`Piece::Rest`]: nothing allocated.
+    pub fn split(self) -> Option<(Syn, Piece)> {
+        let r = match self {
+            Piece::Whole(s) => rd(|d| {
+                let (k, p) = d.variant(s);
+                let at = |i| Syn::of(d.heap, d.heap.product_field(p, i));
+                match k {
+                    Variant::Lst => Some(Rest { list: s, dotted: false, conses: at(1), datum: at(2) }),
+                    Variant::Dotted => Some(Rest { list: s, dotted: true, conses: at(1), datum: at(3) }),
+                    Variant::Atom | Variant::Vec => None,
+                }
+            })?,
+            Piece::Rest(r) => r,
+            Piece::Nil(_) => return None,
+        };
+        rd(|d| {
+            let h = d.heap;
+            let l = r.conses.value(h);
+            if !l.is_pair() {
+                // A dotted list's conses are never left empty (below).
+                return None;
+            }
+            let first = Syn::of(h, h.car(l));
+            let rest = h.cdr(l);
+            let part = if r.dotted && !rest.is_pair() {
+                Piece::Whole(Syn::of(h, h.product_field(h.sum_payload(r.list.value(h)), 2)))
+            } else {
+                Piece::Rest(Rest { list: r.list, dotted: r.dotted, conses: Syn::of(h, rest), datum: Syn::of(h, h.cdr(r.datum.value(h))) })
+            };
+            Some((first, part))
+        })
+    }
+
+    /// It as syntax: a rest made as [`Mk::split`] makes it, `()` at its
+    /// place made. Allocates, for a rest or `()`.
+    pub fn syn(self) -> Syn {
+        match self {
+            Piece::Whole(s) => s,
+            Piece::Rest(r) => fixpt_memmgmt::lend::with_lent_pair::<Heap, SymTable, _>(|heap, syms| {
+                let mut m = Mk::with(heap, None, syms);
+                let at = m.rd().at(r.list);
+                let (conses, datum) = (r.conses.value(m.heap), r.datum.value(m.heap));
+                if r.dotted {
+                    let t = m.heap.product_field(m.heap.sum_payload(r.list.value(m.heap)), 2);
+                    m.syn(DOTTED, at, &[conses, t, datum])
+                } else {
+                    m.syn(LST, at, &[conses, datum])
+                }
+            }),
+            Piece::Nil(at) => Syn::nil(at),
+        }
+    }
+}
+
 /// One of `syn`'s variants ([`Rd::variant`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Variant {

@@ -62,7 +62,7 @@
 
 use crate::error::{FxError, R};
 use fixpt_read::{Interner, Span, Sym};
-use crate::heap_syn::{At, Kept, Shape, Syn, V};
+use crate::heap_syn::{At, Kept, Piece, Shape, Syn, V};
 use fixpt_hash::{HashMap, HashSet};
 use std::rc::Rc;
 use paths::Path;
@@ -740,7 +740,7 @@ pub(crate) type MadeSyntax = (Sym, At, Option<Rc<Macro>>);
 #[derive(Clone, Default)]
 pub(crate) struct Withs {
     /// Whether a trailmark fits only as a trailmark, not as a binder or an
-    /// expression, as where a union's members are told apart (`fits_strictly`).
+    /// expression, as where a union's members are told apart (`fits_strictly_part`).
     pub(crate) strict_marks: std::cell::Cell<bool>,
     /// The names a binder around the use being aligned and matched binds
     /// (`Part::Use`): a name the program wrote there of one of them is a
@@ -997,7 +997,9 @@ enum Mode {
 
 /// One node of syntax aligned with a syntax type.
 struct Node {
-    syn: Syn,
+    /// Its syntax: a list's rest read where the list holds it, not made,
+    /// and a program's rest only its place (`Aligner::fill_step`).
+    part: Piece,
     /// Its path from the template's (or pattern's) root.
     path: Path,
     /// The type at it, its annotations taken off.
@@ -1018,6 +1020,18 @@ struct Node {
     /// by its scope (`Aligner::pending`): its environment found.
     head: bool,
     kids: Kids,
+}
+
+impl Node {
+    /// Where it is.
+    fn at(&self) -> At {
+        self.part.at()
+    }
+
+    /// Its syntax, made if it is a rest's (`Piece::syn`).
+    fn syn(&self) -> Syn {
+        self.part.syn()
+    }
 }
 
 enum Kids {
@@ -1196,7 +1210,7 @@ pub(crate) enum Head {
 
 /// A part to fill: its node, its type, its syntax, and the node its
 /// addresses are from.
-type Step = (usize, Rc<STy>, Syn, usize);
+type Step = (usize, Rc<STy>, Piece, usize);
 
 impl Macros {
     /// Whether `n` is a word the kernel's signatures write, `(literal
@@ -2046,8 +2060,14 @@ impl Macros {
     /// Whether `t`, which `s` fits, reads a word in it by name, `(literal
     /// w)`, along the lists `s` is made of.
     fn reads_word(&self, t: &Rc<STy>, s: &Syn) -> bool {
+        self.reads_word_part(t, Piece::Whole(*s))
+    }
+
+    /// [`reads_word`](Self::reads_word) of a piece, a list's rest taken
+    /// apart where the list holds it.
+    fn reads_word_part(&self, t: &Rc<STy>, s: Piece) -> bool {
         match &*self.unfold(t) {
-            STy::Pair(a, d) => s.split().is_some_and(|(x, y)| self.reads_word(a, &x) || self.reads_word(d, &y)),
+            STy::Pair(a, d) => s.split().is_some_and(|(x, y)| self.reads_word(a, &x) || self.reads_word_part(d, y)),
             STy::Literal(_) => true,
             _ => false,
         }
@@ -2055,12 +2075,26 @@ impl Macros {
 
     /// `fits` in a use, a trailmark only a trailmark: a form's word or a
     /// macro's mark read by name before any name a binder may bind
-    /// (`TODO.md` §341, 2).
-    fn fits_strictly(&self, t: &Rc<STy>, s: &Syn, interner: &Interner, pvars: &HashMap<Sym, PInfo>) -> bool {
+    /// (`TODO.md` §341, 2). Of a piece: a list's rest where the list holds
+    /// it too.
+    fn fits_strictly_part(&self, t: &Rc<STy>, s: Piece, interner: &Interner, pvars: &HashMap<Sym, PInfo>) -> bool {
         let was = self.withs.strict_marks.replace(true);
-        let fits = self.fits(t, s, Mode::Use, interner, pvars);
+        let fits = self.fits_part(t, s, Mode::Use, interner, pvars);
         self.withs.strict_marks.set(was);
         fits
+    }
+
+    /// [`fits`](Self::fits) of a piece: a list's rest looked at where the
+    /// list holds it (`fits_rest`), as `fits` looks at the rest made; in a
+    /// pattern or a template, made (`fits_rest`'s, which reads it whole).
+    fn fits_part(&self, t: &Rc<STy>, s: Piece, mode: Mode, interner: &Interner, pvars: &HashMap<Sym, PInfo>) -> bool {
+        match s {
+            Piece::Whole(x) => self.fits(t, &x, mode, interner, pvars),
+            Piece::Rest(_) | Piece::Nil(_) => {
+                let (items, tail) = s.parts().expect("a list's rest");
+                self.fits_rest(t, items, tail, s.at(), mode, interner, pvars, FITS_DEPTH)
+            }
+        }
     }
 
     fn fits(&self, t: &Rc<STy>, s: &Syn, mode: Mode, interner: &Interner, pvars: &HashMap<Sym, PInfo>) -> bool {
@@ -3655,13 +3689,13 @@ impl Macros {
         // as it is, `(literal name)`, where the pattern has it; and no other.
         {
             for node in &p.nodes {
-                let Some(n) = node.syn.sym() else { continue };
+                let Some(n) = node.part.sym() else { continue };
                 let lit = matches!(&*node.core, STy::Literal(_) | STy::Mark(..));
                 if matches!(&*node.core, STy::Mark(..)) && !lits.contains(&n) {
-                    return Err(FxError::at(node.syn.at(), format!("`{}` is the trailmark the signature writes here, `(trailmark {0})`, and is not among the `syntax-rules`' `#:trailmarks`", interner.name(n))));
+                    return Err(FxError::at(node.at(), format!("`{}` is the trailmark the signature writes here, `(trailmark {0})`, and is not among the `syntax-rules`' `#:trailmarks`", interner.name(n))));
                 }
                 if !lit && matches!(node.kids, Kids::PVar(_)) && lits.contains(&n) {
-                    return Err(FxError::at(node.syn.at(), format!("`{}` is among the `syntax-rules`' `#:trailmarks`, and the signature has a part here, not `(trailmark {0})`", interner.name(n))));
+                    return Err(FxError::at(node.at(), format!("`{}` is among the `syntax-rules`' `#:trailmarks`, and the signature has a part here, not `(trailmark {0})`", interner.name(n))));
                 }
             }
         }
@@ -3680,18 +3714,18 @@ impl Macros {
             let Kids::PVar(n) = p.nodes[at].kids else { continue };
             order.push(n);
             if depth > 0 && p.nodes[at].hole.is_some() {
-                return Err(FxError::at(p.nodes[at].syn.at(), "a typed part under an ellipsis: not yet"));
+                return Err(FxError::at(p.nodes[at].at(), "a typed part under an ellipsis: not yet"));
             }
             if pvars.insert(n, PInfo { core: p.nodes[at].core.clone(), declared: env.to_vec(), many, hole: p.nodes[at].hole.clone(), depth }).is_some() {
-                return Err(FxError::at(p.nodes[at].syn.at(), format!("`{}` is a pattern variable twice", interner.name(n))));
+                return Err(FxError::at(p.nodes[at].at(), format!("`{}` is a pattern variable twice", interner.name(n))));
             }
             // Its uses' definitions are checked where each is (the first
             // tier): a template of definitions is not checked once, yet.
             if defn && p.nodes[at].hole.is_some() {
-                return Err(FxError::at(p.nodes[at].syn.at(), "a macro that makes definitions has no typed parts, not yet: what each use defines is checked where it is"));
+                return Err(FxError::at(p.nodes[at].at(), "a macro that makes definitions has no typed parts, not yet: what each use defines is checked where it is"));
             }
             if desc && p.nodes[at].hole.is_some() {
-                return Err(FxError::at(p.nodes[at].syn.at(), "a macro that makes a description has no typed parts"));
+                return Err(FxError::at(p.nodes[at].at(), "a macro that makes a description has no typed parts"));
             }
         }
         // Its lists by ellipsis under none, each one value of the
@@ -3701,7 +3735,7 @@ impl Macros {
         p.groups_under(root, &Env::default(), &mut seqs)?;
         let groups = seqs.into_iter().map(|(at, env)| {
             let Kids::Seq(e, _) = p.nodes[at].kids else { unreachable!("a list by ellipsis") };
-            let elem = p.nodes[e].syn;
+            let elem = p.nodes[e].syn();
             let mut vars = Vec::new();
             syms_of(&elem, &mut |n| {
                 if pvars.contains_key(&n) && !vars.contains(&n) {
@@ -3828,10 +3862,10 @@ impl Macros {
             // First to last as written: a list starts before the lists in
             // it, and after those before it.
             let mut order: Vec<&(usize, Head, Option<usize>)> = read.iter().collect();
-            order.sort_by_key(|(at, ..)| t.nodes[*at].syn.at().start);
+            order.sort_by_key(|(at, ..)| t.nodes[*at].at().start);
             let mut new = None;
             for (at, h, _) in order {
-                let syn = t.nodes[*at].syn;
+                let syn = t.nodes[*at].syn();
                 match decided.get(&syn.0.raw()) {
                     None => {
                         decided.insert(syn.0.raw(), *h);
@@ -3862,8 +3896,8 @@ impl Macros {
         // are read by their spelling too.
         let words: HashSet<Sym> = t.nodes.iter().filter_map(|n| if let Kids::Binder(w, Ns::Value) = n.kids { Some(w) } else { None }).filter(|w| reserved(t.name(*w)) || t.m.defined.contains_key(w) || t.m.mark_of(*w).is_some()).collect();
         let read_by = |n: &Node| match &*n.core {
-            STy::Expr | STy::Defn => n.syn.list().and_then(|l| l.first().and_then(|h| h.sym())).filter(|h| words.contains(h)).map(|h| (h, n.syn.at())),
-            STy::Literal(w) | STy::Mark(w, _) if words.contains(w) => Some((*w, n.syn.at())),
+            STy::Expr | STy::Defn => n.part.list().and_then(|l| l.first().and_then(|h| h.sym())).filter(|h| words.contains(h)).map(|h| (h, n.at())),
+            STy::Literal(w) | STy::Mark(w, _) if words.contains(w) => Some((*w, n.at())),
             _ => None,
         };
         if let Some((w, at)) = t.nodes.iter().find_map(read_by) {
@@ -3874,7 +3908,7 @@ impl Macros {
         // definition.
         for (at, h, _) in &read {
             if matches!(h, Head::Application) && t.pending.iter().any(|(p, d)| p == at && *d) {
-                let syn = t.nodes[*at].syn;
+                let syn = t.nodes[*at].syn();
                 return Err(FxError::at(syn.at(), format!("`{}` is not a definition: a macro that makes definitions makes `define`, `define*`, `define-rec`, a `begin` of them, or a use of another such", t.show(&syn))));
             }
         }
@@ -3887,7 +3921,7 @@ impl Macros {
         let mut nested = Vec::new();
         for node in &t.nodes {
             if let Kids::Form(x) = node.kids
-                && let Some(h) = node.syn.list().and_then(|l| l.first().copied()).and_then(|h| h.sym())
+                && let Some(h) = node.part.list().and_then(|l| l.first().copied()).and_then(|h| h.sym())
                 && !pvars.contains_key(&h)
                 && self.defined.get(&h).is_some_and(|m| m.defn)
             {
@@ -3898,7 +3932,7 @@ impl Macros {
         let mut uses: HashMap<Sym, usize> = HashMap::default();
         for (at, env, many, depth) in found {
             let node = &t.nodes[at];
-            let span = node.syn.at();
+            let span = node.at();
             match &node.kids {
                 Kids::PVar(n) => {
                     let info = &pvars[n];
@@ -4020,7 +4054,7 @@ impl Macros {
                 _ => false,
             };
             if !t.under(r).iter().any(says) {
-                return Err(FxError::at(t.nodes[r].syn.at(), "`...` follows a part with no pattern variable in it under as many ellipses in the pattern, nor a binder repeated as deep, to say how many times"));
+                return Err(FxError::at(t.nodes[r].at(), "`...` follows a part with no pattern variable in it under as many ellipses in the pattern, nor a binder repeated as deep, to say how many times"));
             }
         }
         // What the template defines of what its uses give, what its
@@ -4045,7 +4079,7 @@ impl Macros {
             if !promised.is_empty() {
                 // A use's operands, its signature's part, by its head.
                 let heads: HashMap<usize, Sym> = t.nodes.iter().filter_map(|x| match x.kids {
-                    Kids::Form(o) => Some((o, split(&x.syn)?.0.sym()?)),
+                    Kids::Form(o) => Some((o, split(&x.syn())?.0.sym()?)),
                     _ => None,
                 }).collect();
                 for (i, node) in t.nodes.iter().enumerate() {
@@ -4053,7 +4087,7 @@ impl Macros {
                     let head = heads.get(&i).copied();
                     let by_syntax = head.is_some_and(|h| t.name(h) == "define-syntax");
                     for (addr, d) in xs {
-                        let b = t.nav(*at, addr, node.syn.at())?;
+                        let b = t.nav(*at, addr, node.at())?;
                         let Kids::PVar(n) = t.nodes[b].kids else { continue };
                         let Some(k) = promised.get(&n) else { continue };
                         let kept = match d {
@@ -4064,7 +4098,7 @@ impl Macros {
                         if !kept {
                             let shown = k.get().written(t.interner);
                             let by = head.map(|h| t.name(h).to_string()).unwrap_or_default();
-                            return Err(FxError::at(node.syn.at(), format!("`{}`, which its signature says a use defines as a macro of `{shown}`, bound by `{by}` as no such macro", t.name(n))));
+                            return Err(FxError::at(node.at(), format!("`{}`, which its signature says a use defines as a macro of `{shown}`, bound by `{by}` as no such macro", t.name(n))));
                         }
                     }
                 }
@@ -4076,7 +4110,7 @@ impl Macros {
         // template's binder, renamed with it.
         for (at, h, b) in &read {
             if let Head::Macro(_) = h {
-                checked_uses.insert(t.nodes[*at].syn.at().start);
+                checked_uses.insert(t.nodes[*at].at().start);
                 if let Some(b) = b {
                     let head = t.nodes[*at].path.push(true);
                     actions.insert(head, Action::Rename(t.nodes[*b].path.clone(), binder_depth.get(b).copied().unwrap_or(0)));
@@ -4087,17 +4121,17 @@ impl Macros {
             // A use of a macro, its operands aligned with its signature: a
             // checked use (`Clause::checked_uses`).
             if let Kids::Form(_) = &node.kids
-                && let Some(h) = split(&node.syn).and_then(|(h, _)| h.sym())
+                && let Some(h) = split(&node.syn()).and_then(|(h, _)| h.sym())
                 && !pvars.contains_key(&h)
                 && self.defined.get(&h).is_some_and(|m| m.procedural.is_none() && !m.desc)
             {
-                checked_uses.insert(node.syn.at().start);
+                checked_uses.insert(node.at().start);
             }
             // A trailmark of the file's the template writes: by the name the
             // importer has it by; of a top-level module's, by the name the
             // place it is used has it by.
             if let (Some(internal), STy::Mark(..) | STy::Rules) = (file.map(|f| &f.internal).or(self.withs.module_internal.as_deref()), &*node.core)
-                && let Some(n) = node.syn.sym()
+                && let Some(n) = node.part.sym()
                 && let Some(i) = internal.get(&n)
             {
                 actions.insert(node.path.clone(), Action::Mark(*i));
@@ -4106,7 +4140,7 @@ impl Macros {
             // name the importer has it by; of a top-level module's, by the
             // name the place it is used has it by (`Withs::module_internal`).
             if let (Some(internal), Kids::Form(_)) = (file.map(|f| &f.internal).or(self.withs.module_internal.as_deref()), &node.kids)
-                && let Some(h) = node.syn.list().and_then(|l| l.first().copied()).and_then(|h| h.sym())
+                && let Some(h) = node.part.list().and_then(|l| l.first().copied()).and_then(|h| h.sym())
                 && let Some(i) = internal.get(&h)
             {
                 actions.insert(node.path.clone(), Action::MacroHead(*i));
@@ -4120,13 +4154,13 @@ impl Macros {
         // aligned again").
         for node in t.nodes.iter() {
             if let Kids::Form(_) = &node.kids
-                && let Some((h, operands)) = split(&node.syn)
+                && let Some((h, operands)) = split(&node.syn())
                 && h.sym() == Some(name)
                 && !pvars.contains_key(&name)
             {
                 let mut a = Aligner { m: self, interner, mode: Mode::Template, pvars: &pvars, nodes: Vec::new(), unplaced: Vec::new(), work: Vec::new(), heads: None, pending: Vec::new(), apps: None, whole: false, earlier: None, desc_values: None };
                 if a.align(sig, &operands, None, Path::ROOT).is_ok() {
-                    checked_uses.insert(node.syn.at().start);
+                    checked_uses.insert(node.at().start);
                 }
             }
         }
@@ -4426,9 +4460,9 @@ impl Macros {
         let apps = &scoped.apps;
         // A kernel's word's list, not read as an application, is its form;
         // a clause read by its word (`Scoped::clauses`), the form's.
-        let used = |at: usize| !scoped.clauses.contains_key(&a.nodes[at].path) && a.nodes[at].syn.list().and_then(|l| l.first().and_then(|h| h.sym())).is_some_and(|h| self.defined.contains_key(&h));
+        let used = |at: usize| !scoped.clauses.contains_key(&a.nodes[at].path) && a.nodes[at].part.list().and_then(|l| l.first().and_then(|h| h.sym())).is_some_and(|h| self.defined.contains_key(&h));
         // A list a macro's name heads read as an application.
-        let app = |at: usize| a.nodes[at].syn.list().and_then(|l| l.first().copied()).is_some_and(|h| program_wrote(h.at()) && h.sym().is_some_and(|h| self.defined.contains_key(&h)));
+        let app = |at: usize| a.nodes[at].part.list().and_then(|l| l.first().copied()).is_some_and(|h| program_wrote(h.at()) && h.sym().is_some_and(|h| self.defined.contains_key(&h)));
         let app_paths: Vec<Path> = read.iter().filter(|(at, _)| apps.contains(&a.nodes[*at].path) && !scoped.clauses.contains_key(&a.nodes[*at].path) && app(*at) && !scoped.given_uses.contains_key(&a.nodes[*at].path)).map(|(at, _)| a.nodes[*at].path).collect();
         // A module's macro's (`TODO.md` §341, 5, C).
         let given_use = |at: usize| scoped.given_uses.get(&a.nodes[at].path).copied();
@@ -4455,7 +4489,7 @@ impl Macros {
             match node.kids {
                 Kids::Ref(n, ns, _) if path_named(a.name(n)) => _ = out.insert(node.path, Part::Path(ns)),
                 Kids::Binder(n, _) if path_named(a.name(n)) => {
-                    return Err(FxError::at(node.syn.at(), format!("`{}` is a path, `module::name`, not a name that may be bound", a.name(n))));
+                    return Err(FxError::at(node.at(), format!("`{}` is a path, `module::name`, not a name that may be bound", a.name(n))));
                 }
                 _ => {}
             }
@@ -4673,7 +4707,7 @@ impl Macros {
             if let Some(e) = &scoped.refused {
                 return Err(e.clone());
             }
-            let head = |at: usize| scoped.clauses.get(&a.nodes[at].path).copied().or_else(|| clause_word(&a.nodes[at].syn));
+            let head = |at: usize| scoped.clauses.get(&a.nodes[at].path).copied().or_else(|| clause_word(&a.nodes[at].syn()));
             // A macro's name read as an application is one, the parsers
             // reading no macro's name; but one named as a kernel's word,
             // which they would read as the form (`TODO.md` §341, 2).
@@ -4683,7 +4717,7 @@ impl Macros {
             // module gives a value of its name (`TODO.md` §341, 5): no
             // form's, so no refusal of one there (`Withs::with_uses`).
             if opened {
-                let head_of = |n: &Node| scoped.clauses.get(&n.path).map(|w| w.span()).or_else(|| n.syn.list().and_then(|l| l.first().map(|h| h.span())));
+                let head_of = |n: &Node| scoped.clauses.get(&n.path).map(|w| w.span()).or_else(|| n.part.list().and_then(|l| l.first().map(|h| h.span())));
                 app_heads = a.nodes.iter().filter(|n| read.contains(&n.path)).filter_map(head_of).collect();
             }
             // A clause read so, `(else e …)` where `else` is bound, is no
@@ -4721,7 +4755,7 @@ impl Macros {
                 if let (STy::Item | STy::Defn, Kids::Form(x)) = (&*node.core, &node.kids)
                     && let Some((b, r)) = &a.nodes[*x].export
                 {
-                    for level in a.eval(b, *r, node.syn.at())? {
+                    for level in a.eval(b, *r, node.at())? {
                         if let Level::Rib(atoms) = level {
                             defined.extend(atoms.iter().filter_map(|x| if let Atom::Lit(t, _) = x { Some(*t) } else { None }));
                         }
@@ -4960,7 +4994,7 @@ impl Macros {
                 && let Some(to) = renames.get(&n)
                 && a.bound_by(env, n, ns).is_none()
             {
-                at.insert(a.nodes[*i].syn.0.raw(), *to);
+                at.insert(a.nodes[*i].syn().0.raw(), *to);
             }
         }
         Ok(renamed_at(part, &at, interner))
@@ -4979,7 +5013,7 @@ impl Macros {
             .map(|(i, n)| match &n.kids {
                 Kids::Pair(x, y) => AlphaNode::Pair(*x, *y),
                 Kids::Nil => AlphaNode::Nil,
-                Kids::PVar(_) => AlphaNode::Other(n.syn),
+                Kids::PVar(_) => AlphaNode::Other(n.syn()),
                 Kids::Binder(_, ns) => AlphaNode::Binder(*ns == Ns::Desc),
                 Kids::Ref(x, ns, _) => match envs.get(&i).and_then(|env| a.bound_by(env, *x, *ns)) {
                     Some(b) => AlphaNode::Bound(b),
@@ -4988,7 +5022,7 @@ impl Macros {
                 Kids::Desc(xs) => AlphaNode::Desc(xs.clone()),
                 Kids::Seq(x, m) => AlphaNode::Seq(*x, *m),
                 Kids::Form(x) => AlphaNode::Form(*x),
-                Kids::Other => AlphaNode::Other(n.syn),
+                Kids::Other => AlphaNode::Other(n.syn()),
             })
             .collect())
     }
@@ -5102,7 +5136,7 @@ impl Macros {
             for i in 0..a.nodes.len() {
                 let (STy::Item | STy::Defn, Kids::Form(x)) = (&*a.nodes[i].core, &a.nodes[i].kids) else { continue };
                 let Some((b, r)) = a.nodes[*x].export.clone() else { continue };
-                for level in a.eval(&b, r, a.nodes[i].syn.at()).map_err(ours)? {
+                for level in a.eval(&b, r, a.nodes[i].at()).map_err(ours)? {
                     let Level::Rib(atoms) = level else { continue };
                     for t in atoms.iter() {
                         if let Atom::Lit(t, ns) = t
@@ -5136,10 +5170,10 @@ impl Macros {
         let mut leaves: HashSet<u64> = HashSet::default();
         for n in &u.nodes {
             if n.hole.is_some() {
-                return Err(FxError::at(n.syn.at(), "a procedural macro's contract of typed parts: not yet"));
+                return Err(FxError::at(n.at(), "a procedural macro's contract of typed parts: not yet"));
             }
             if leaf(&n.core) {
-                leaves.insert(n.syn.0.raw());
+                leaves.insert(n.syn().0.raw());
             }
         }
         drop(u);
@@ -5485,16 +5519,16 @@ impl Aligner<'_> {
                     return Err(fail(dots));
                 }
                 if items[0].sym().is_some_and(|h| self.name(h) == "quote") {
-                    return Ok(Some((at, Rc::new(STy::Data), s_owned, root)));
+                    return Ok(Some((at, Rc::new(STy::Data), Piece::Whole(s_owned), root)));
                 }
                 let r = Rc::new(STy::Rules);
                 // A `define-syntax` in it: its signature a datum.
                 if items.len() == 4 && tail.is_none() && items[0].sym().is_some_and(|h| self.name(h) == "define-syntax") {
                     let nil = Rc::new(STy::Nil);
                     let rest = Rc::new(STy::Pair(Rc::new(STy::Data), Rc::new(STy::Pair(r.clone(), nil))));
-                    return Ok(Some((at, Rc::new(STy::Pair(r.clone(), Rc::new(STy::Pair(r, rest)))), s_owned, root)));
+                    return Ok(Some((at, Rc::new(STy::Pair(r.clone(), Rc::new(STy::Pair(r, rest)))), Piece::Whole(s_owned), root)));
                 }
-                Ok(Some((at, Rc::new(STy::Pair(r.clone(), r)), s_owned, root)))
+                Ok(Some((at, Rc::new(STy::Pair(r.clone(), r)), Piece::Whole(s_owned), root)))
             }
             V::Nil => {
                 self.nodes[at].kids = Kids::Nil;
@@ -5508,12 +5542,12 @@ impl Aligner<'_> {
     fn node_new(&mut self, t: &Rc<STy>, s: &Syn, path: Path) -> usize {
         let at = self.nodes.len();
         // The node's syntax is the form's own, shared, not a copy.
-        self.nodes.push(Node { syn: *s, path, core: t.clone(), imports: Vec::new(), export: None, many: false, hole: None, desc: false, repeated: false, head: false, kids: Kids::Other });
+        self.nodes.push(Node { part: Piece::Whole(*s), path, core: t.clone(), imports: Vec::new(), export: None, many: false, hole: None, desc: false, repeated: false, head: false, kids: Kids::Other });
         at
     }
 
     fn fill(&mut self, at: usize, t: &Rc<STy>, s: &Syn, root: usize) -> R<()> {
-        self.run((at, t.clone(), s.clone(), root))
+        self.run((at, t.clone(), Piece::Whole(*s), root))
     }
 
     /// Step `first` filled, and every part it leaves to fill after it
@@ -5542,33 +5576,44 @@ impl Aligner<'_> {
 
     /// One step of `fill`: what is left to fill, a list's rest or the same
     /// part at a type unfolded, so that a long list takes no stack.
-    fn fill_step(&mut self, at: usize, t: Rc<STy>, s_owned: Syn, root: usize) -> R<Option<Step>> {
-        let s = &s_owned;
+    fn fill_step(&mut self, at: usize, t: Rc<STy>, part: Piece, root: usize) -> R<Option<Step>> {
         let t = &t;
-        let fail = |why: String| FxError::at(s.at(), why);
         match &**t {
             STy::Import(body, b) => {
                 self.nodes[at].imports.push((b.clone(), root));
-                return Ok(Some((at, body.clone(), s_owned, root)));
+                return Ok(Some((at, body.clone(), part, root)));
             }
             STy::Many(body) => {
                 self.nodes[at].many = true;
-                return Ok(Some((at, body.clone(), s_owned, root)));
+                return Ok(Some((at, body.clone(), part, root)));
             }
             STy::Typed(body, h) => {
                 self.nodes[at].hole = Some(h.clone());
-                return Ok(Some((at, body.clone(), s_owned, root)));
+                return Ok(Some((at, body.clone(), part, root)));
             }
             STy::Export(body, b) => {
                 if self.nodes[at].export.is_some() {
-                    return Err(fail("two exports at one part".into()));
+                    return Err(FxError::at(part.at(), "two exports at one part".to_string()));
                 }
                 self.nodes[at].export = Some((b.clone(), root));
-                return Ok(Some((at, body.clone(), s_owned, root)));
+                return Ok(Some((at, body.clone(), part, root)));
             }
             _ => {}
         }
         self.nodes[at].core = t.clone();
+        // A list's rest, read where its list holds it (`TODO.md` §375): a
+        // program's or a use's, at a type a rest may be of, stepped so;
+        // any other made (`Piece::syn`), and aligned as syntax is. Nothing
+        // below but `list_step` reads a list's rest of those modes there.
+        let s_owned = match part {
+            Piece::Whole(s) => s,
+            _ if matches!(self.mode, Mode::Program | Mode::Use) && matches!(&**t, STy::Mu(..) | STy::Union(_) | STy::Pair(..) | STy::Nil) => {
+                return self.list_step(at, t, part, root);
+            }
+            _ => part.syn(),
+        };
+        let s = &s_owned;
+        let fail = |why: String| FxError::at(s.at(), why);
         // What it is, looked at once.
         let shape = s.shape();
         // A pattern's variable, or one placed in a template: at any type.
@@ -5613,7 +5658,7 @@ impl Aligner<'_> {
                             }
                             _ => Rc::new(STy::Union(left)),
                         };
-                        return Ok(Some((at, narrowed, s_owned, root)));
+                        return Ok(Some((at, narrowed, Piece::Whole(s_owned), root)));
                     }
                 }
                 // A pattern's variable where a name or a list may be: the
@@ -5625,7 +5670,7 @@ impl Aligner<'_> {
                     let names: Vec<&Rc<STy>> = ms.iter().filter(|m| matches!(&*self.m.unfold(m), STy::Bvar | STy::Dvar | STy::Id | STy::Label)).collect();
                     if let [one] = &names[..] {
                         let one = (*one).clone();
-                        return Ok(Some((at, one, s_owned, root)));
+                        return Ok(Some((at, one, Piece::Whole(s_owned), root)));
                     }
                 }
                 // A template's where a `union` is (a procedure type's
@@ -5640,7 +5685,7 @@ impl Aligner<'_> {
                         STy::Export(b, _) if self.nodes[at].export.is_some() => b.clone(),
                         _ => m,
                     };
-                    return Ok(Some((at, m, s_owned, root)));
+                    return Ok(Some((at, m, Piece::Whole(s_owned), root)));
                 }
                 self.nodes[at].kids = Kids::PVar(n);
                 return Ok(None);
@@ -5683,102 +5728,7 @@ impl Aligner<'_> {
         match &**t {
             STy::Rules => unreachable!("taken above"),
             STy::Var(_) => unreachable!("a signature closed"),
-            STy::Mu(..) => Ok(Some((at, unfold_mu(t), s_owned, at))),
-            STy::Union(ms) => {
-                let mut fit: Vec<&Rc<STy>> = ms.iter().filter(|m| self.m.fits(m, s, self.mode, self.interner, self.pvars)).collect();
-                // A program's name that a form's word may be too, `else`
-                // or a variable bound to `else`: the form's word, if a
-                // member writes it, unless the list's head is a word a
-                // binder around it binds (`TODO.md` §341, 2), read by its
-                // scope as a kernel's word's list is, then a list of
-                // another shape, if any.
-                let clause = self.mode == Mode::Program && self.clause_head(s, &fit);
-                let bound = clause && self.apps.as_ref().is_some_and(|sc| sc.apps.contains(&self.nodes[at].path));
-                if clause {
-                    self.nodes[at].head = true;
-                    self.pending.push((at, false));
-                    let path = self.nodes[at].path;
-                    let word = clause_word(s).expect("a clause's word");
-                    self.apps.as_mut().expect("read by scope").clauses.insert(path, word);
-                }
-                let other: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| !self.m.fits_strictly(m, s, self.interner, self.pvars)).collect();
-                if bound && other.is_empty() {
-                    // None: refused once the form is read (`refused`), and
-                    // read as the form's clause till then.
-                    let w = self.show(&clause_word(s).expect("a clause's word"));
-                    let at = clause_word(s).expect("a clause's word").at();
-                    let e = FxError::at(at, format!("`{w}` is bound here, so this is no clause the form reads by `{w}`: write `#%fx::{w}` for the form's"));
-                    self.apps.as_mut().expect("read by scope").refused.get_or_insert(e);
-                } else if bound {
-                    fit = other;
-                }
-                // Of more than one, those that read a word by name, if any.
-                if !bound && fit.len() > 1 {
-                    let strict: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| self.m.fits_strictly(m, s, self.interner, self.pvars)).collect();
-                    if !strict.is_empty() {
-                        fit = strict;
-                    }
-                }
-                // Still more than one, which only shapes the kernel's
-                // descriptions' table does not tell apart may be (a
-                // parameter `(x : T)`, or a description): those that read a
-                // word the signature writes, `(literal :)`, if any.
-                if fit.len() > 1 {
-                    let worded: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| self.m.reads_word(m, s)).collect();
-                    if !worded.is_empty() {
-                        fit = worded;
-                    }
-                }
-                match &fit[..] {
-                    [one] => {
-                        let mut one = (*one).clone();
-                        // A list's element that exports its own rib (`seq_of`):
-                        // what the member it is exports.
-                        if let STy::Export(b, bind) = &*one
-                            && matches!(&self.nodes[at].export, Some((Bind::Rib(es), _)) if matches!(&es[..], [(here, Delta::Rib)] if here.is_empty()))
-                        {
-                            self.nodes[at].export = Some((bind.clone(), at));
-                            one = b.clone();
-                        }
-                        Ok(Some((at, one, s_owned, at)))
-                    }
-                    [] => Err(fail(format!("`{}` is of none of the shapes this part may have", self.show(s)))),
-                    _ => Err(fail(format!("`{}` could be of more than one of this part's shapes", self.show(s)))),
-                }
-            }
-            STy::Pair(a, d) => {
-                if !matches!(shape, Shape::List | Shape::Dotted) {
-                    return Err(fail(format!("`{}` is not a list as this part must be", self.show(s))));
-                }
-                // Taken apart, not copied: a long list's rest is not made
-                // again at each of its parts.
-                let (x, y) = split_owned(s_owned).expect("a list");
-                // A use's paths none: only its fit is wanted, and a list's
-                // part's path is as long as where it is (`TODO.md` §231).
-                let (ap, dp) = if self.mode == Mode::Use {
-                    (Path::ROOT, Path::ROOT)
-                } else {
-                    let path = self.nodes[at].path;
-                    (path.push(true), path.push(false))
-                };
-                let x_at = self.node_new(a, &x, ap);
-                // The rest, its node made here and filled after the first
-                // part; a program's keeps only its place (what a rest is,
-                // its parts say).
-                let rest = self.nodes.len();
-                let syn = if self.mode == Mode::Program { Syn::nil(y.at()) } else { y.clone() };
-                self.nodes.push(Node { syn, path: dp, core: d.clone(), imports: Vec::new(), export: None, many: false, hole: None, desc: false, repeated: false, head: false, kids: Kids::Other });
-                self.nodes[at].kids = Kids::Pair(x_at, rest);
-                self.work.push((rest, d.clone(), y, root));
-                Ok(Some((x_at, a.clone(), x, root)))
-            }
-            STy::Nil => match shape {
-                Shape::Nil => {
-                    self.nodes[at].kids = Kids::Nil;
-                    Ok(None)
-                }
-                _ => Err(fail(format!("`{}` is more than this part may have", self.show(s)))),
-            },
+            STy::Mu(..) | STy::Union(_) | STy::Pair(..) | STy::Nil => self.list_step(at, t, Piece::Whole(s_owned), root),
             STy::Literal(n) => match shape.sym() {
                 Some(m) if m == *n => Ok(None),
                 // `#%fx::else`, or an alias of `else` (`TODO.md` §341, 2,
@@ -5888,7 +5838,7 @@ impl Aligner<'_> {
             // A template writes a lambda (its form aligned as any of the
             // kernel's); a use gives one, of the shape the checkers take.
             // A program's lambda, as any expression of one.
-            STy::Lambda if self.mode == Mode::Program => Ok(Some((at, Rc::new(STy::Expr), s_owned, root))),
+            STy::Lambda if self.mode == Mode::Program => Ok(Some((at, Rc::new(STy::Expr), Piece::Whole(s_owned), root))),
             STy::Lambda => match (shape, self.mode) {
                 (Shape::List, Mode::Template) if s.head_sym().is_some_and(|h| self.name(h) == "lambda") => self.form_owned(at, s_owned, false),
                 _ if self.mode != Mode::Template && lambda_shaped(s, self.interner) => Ok(None),
@@ -5925,11 +5875,121 @@ impl Aligner<'_> {
                     self.nodes[at].export = Some((Bind::Rib(Vec::new()), at));
                     return Ok(None);
                 }
-                Ok(Some((at, Rc::new(STy::Expr), s_owned, root)))
+                Ok(Some((at, Rc::new(STy::Expr), Piece::Whole(s_owned), root)))
             }
             STy::Import(..) | STy::Export(..) | STy::Many(_) | STy::Typed(..) => unreachable!("taken off"),
         }
     }
+
+    /// One step of `fill` at a type a list's rest may be of, `μ`, a
+    /// `union`, a pair or `()`, of `part`, whole or a rest
+    /// (`Piece::Rest`), which nothing here makes (`TODO.md` §375).
+    fn list_step(&mut self, at: usize, t: &Rc<STy>, part: Piece, root: usize) -> R<Option<Step>> {
+        let fail = |why: String| FxError::at(part.at(), why);
+        let shape = part.shape();
+        match &**t {
+            STy::Mu(..) => Ok(Some((at, unfold_mu(t), part, at))),
+            STy::Union(ms) => {
+                let mut fit: Vec<&Rc<STy>> = ms.iter().filter(|m| self.m.fits_part(m, part, self.mode, self.interner, self.pvars)).collect();
+                // A program's name that a form's word may be too, `else`
+                // or a variable bound to `else`: the form's word, if a
+                // member writes it, unless the list's head is a word a
+                // binder around it binds (`TODO.md` §341, 2), read by its
+                // scope as a kernel's word's list is, then a list of
+                // another shape, if any.
+                let clause = self.mode == Mode::Program && self.clause_head_part(part, &fit);
+                let bound = clause && self.apps.as_ref().is_some_and(|sc| sc.apps.contains(&self.nodes[at].path));
+                if clause {
+                    self.nodes[at].head = true;
+                    self.pending.push((at, false));
+                    let path = self.nodes[at].path;
+                    let word = part_clause_word(part).expect("a clause's word");
+                    self.apps.as_mut().expect("read by scope").clauses.insert(path, word);
+                }
+                let other: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| !self.m.fits_strictly_part(m, part, self.interner, self.pvars)).collect();
+                if bound && other.is_empty() {
+                    // None: refused once the form is read (`refused`), and
+                    // read as the form's clause till then.
+                    let w = self.show(&part_clause_word(part).expect("a clause's word"));
+                    let at = part_clause_word(part).expect("a clause's word").at();
+                    let e = FxError::at(at, format!("`{w}` is bound here, so this is no clause the form reads by `{w}`: write `#%fx::{w}` for the form's"));
+                    self.apps.as_mut().expect("read by scope").refused.get_or_insert(e);
+                } else if bound {
+                    fit = other;
+                }
+                // Of more than one, those that read a word by name, if any.
+                if !bound && fit.len() > 1 {
+                    let strict: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| self.m.fits_strictly_part(m, part, self.interner, self.pvars)).collect();
+                    if !strict.is_empty() {
+                        fit = strict;
+                    }
+                }
+                // Still more than one, which only shapes the kernel's
+                // descriptions' table does not tell apart may be (a
+                // parameter `(x : T)`, or a description): those that read a
+                // word the signature writes, `(literal :)`, if any.
+                if fit.len() > 1 {
+                    let worded: Vec<&Rc<STy>> = fit.iter().copied().filter(|m| self.m.reads_word_part(m, part)).collect();
+                    if !worded.is_empty() {
+                        fit = worded;
+                    }
+                }
+                match &fit[..] {
+                    [one] => {
+                        let mut one = (*one).clone();
+                        // A list's element that exports its own rib (`seq_of`):
+                        // what the member it is exports.
+                        if let STy::Export(b, bind) = &*one
+                            && matches!(&self.nodes[at].export, Some((Bind::Rib(es), _)) if matches!(&es[..], [(here, Delta::Rib)] if here.is_empty()))
+                        {
+                            self.nodes[at].export = Some((bind.clone(), at));
+                            one = b.clone();
+                        }
+                        Ok(Some((at, one, part, at)))
+                    }
+                    [] => Err(fail(format!("`{}` is of none of the shapes this part may have", self.show(&part.syn())))),
+                    _ => Err(fail(format!("`{}` could be of more than one of this part's shapes", self.show(&part.syn())))),
+                }
+            }
+            STy::Pair(a, d) => {
+                if !matches!(shape, Shape::List | Shape::Dotted) {
+                    return Err(fail(format!("`{}` is not a list as this part must be", self.show(&part.syn()))));
+                }
+                // Taken apart, not copied: a list's rest is read where the
+                // list holds it (`Piece::Rest`), not made (`TODO.md` §375);
+                // a pattern's or a template's made, as it is read whole.
+                let (x, y) = part.split().expect("a list");
+                let y = if matches!(self.mode, Mode::Pattern | Mode::Template) { Piece::Whole(y.syn()) } else { y };
+                // A use's paths none: only its fit is wanted, and a list's
+                // part's path is as long as where it is (`TODO.md` §231).
+                let (ap, dp) = if self.mode == Mode::Use {
+                    (Path::ROOT, Path::ROOT)
+                } else {
+                    let path = self.nodes[at].path;
+                    (path.push(true), path.push(false))
+                };
+                let x_at = self.node_new(a, &x, ap);
+                // The rest, its node made here and filled after the first
+                // part; a program's keeps only its place (what a rest is,
+                // its parts say).
+                let rest = self.nodes.len();
+                let part = if self.mode == Mode::Program { Piece::Nil(y.at()) } else { y };
+                self.nodes.push(Node { part, path: dp, core: d.clone(), imports: Vec::new(), export: None, many: false, hole: None, desc: false, repeated: false, head: false, kids: Kids::Other });
+                self.nodes[at].kids = Kids::Pair(x_at, rest);
+                self.work.push((rest, d.clone(), y, root));
+                Ok(Some((x_at, a.clone(), Piece::Whole(x), root)))
+            }
+            STy::Nil => match shape {
+                Shape::Nil => {
+                    self.nodes[at].kids = Kids::Nil;
+                    Ok(None)
+                }
+                _ => Err(fail(format!("`{}` is more than this part may have", self.show(&part.syn())))),
+            },
+            _ => unreachable!("a list's rest's type"),
+        }
+    }
+
 
     /// The expressions a quasiquote's datum `s`, at `path`, unquotes at
     /// `depth` 1, each aligned, onto `kids`: a nested `quasiquote` deepens,
@@ -6258,9 +6318,10 @@ impl Aligner<'_> {
 
     /// Whether list `s`, of the members `fit` of a union it fits, is headed
     /// by a kernel's word the form may bind (`Scoped::words`) that a member
-    /// reads by name, `(else e …)`: read by its scope.
-    fn clause_head(&self, s: &Syn, fit: &[&Rc<STy>]) -> bool {
-        let Some(h) = clause_word(s).and_then(|h| h.sym()) else { return false };
+    /// reads by name, `(else e …)`: read by its scope. Of a piece: a list's
+    /// rest where the list holds it too.
+    fn clause_head_part(&self, s: Piece, fit: &[&Rc<STy>]) -> bool {
+        let Some(h) = part_clause_word(s).and_then(|h| h.sym()) else { return false };
         let at_head = s.list().is_some_and(|l| l[0].sym().is_some());
         self.apps.as_ref().is_some_and(|sc| sc.words.contains(&h)) && fit.iter().any(|m| self.reads_word(m, h, at_head))
     }
@@ -6339,7 +6400,7 @@ impl Aligner<'_> {
             // is that macro's use (`TODO.md` §341, 5, C); else as before.
             let changed: Vec<(Path, Option<Option<Sym>>)> = read.iter().filter_map(|(at, here)| {
                 let node = &a.nodes[*at];
-                let head = apps_now.clauses.get(&node.path).copied().or_else(|| clause_word(&node.syn)).expect("a list a name heads");
+                let head = apps_now.clauses.get(&node.path).copied().or_else(|| clause_word(&node.syn())).expect("a list a name heads");
                 let h = head.sym().expect("a macro's name or a kernel's word");
                 let g = given_at.get(at).and_then(|g| g.get(&h).copied()).filter(|_| program_wrote(head.at()) && !apps_now.clauses.contains_key(&node.path));
                 if g != apps_now.given_uses.get(&node.path).copied() {
@@ -6391,8 +6452,8 @@ impl Aligner<'_> {
         let mut scopes: Vec<(Path, Rc<HashMap<Sym, Sym>>)> = Vec::new();
         if !self.m.withs.module_scopes.is_empty() {
             for node in &self.nodes {
-                if let Some(inside) = self.m.withs.module_scopes.get(&node.syn.at())
-                    && head_named(&node.syn, self.interner) == Some("module")
+                if let Some(inside) = self.m.withs.module_scopes.get(&node.at())
+                    && head_named(&node.syn(), self.interner) == Some("module")
                     && !scopes.iter().any(|(p, _)| *p == node.path)
                 {
                     scopes.push((node.path, inside.clone()));
@@ -6425,7 +6486,7 @@ impl Aligner<'_> {
                         for (n, i) in ms {
                             if decided.insert(*n) {
                                 macros.insert(*n, *i);
-                                opened.insert(*n, hygiene::Opened::of(&self.nodes[*m].syn, self.interner));
+                                opened.insert(*n, hygiene::Opened::of(&self.nodes[*m].syn(), self.interner));
                             }
                         }
                         continue;
@@ -6492,8 +6553,16 @@ impl Aligner<'_> {
     /// moved out of it, not copied, at every form a program nests.
     fn form_owned(&mut self, at: usize, s: Syn, defn: bool) -> R<Option<Step>> {
         let Some((t, path, operands)) = self.form(at, &s, defn)? else { return Ok(None) };
-        let s = if operands { split_owned(s).expect("a list").1 } else { s };
-        let x = self.node_new(&t, &s, path);
+        // Its operands read where the form holds them (`Piece::Rest`), not
+        // made; a pattern's or a template's made, as it is read whole.
+        let s = match Piece::Whole(s).split() {
+            Some((_, y)) if operands && matches!(self.mode, Mode::Pattern | Mode::Template) => Piece::Whole(y.syn()),
+            Some((_, y)) if operands => y,
+            _ if operands => unreachable!("a list"),
+            _ => Piece::Whole(s),
+        };
+        let x = self.nodes.len();
+        self.nodes.push(Node { part: s, path, core: t.clone(), imports: Vec::new(), export: None, many: false, hole: None, desc: false, repeated: false, head: false, kids: Kids::Other });
         self.nodes[at].kids = Kids::Form(x);
         Ok(Some((x, t, s, x)))
     }
@@ -6687,7 +6756,7 @@ impl Aligner<'_> {
         let items = if repeated { &items[..items.len() - 1] } else { items };
         for i in items {
             kids.push(self.nodes.len());
-            self.nodes.push(Node { syn: i.clone(), path: path.push(true), core: Rc::new(STy::Type), imports: Vec::new(), export: None, many: false, hole: None, desc: false, repeated: false, head: false, kids: Kids::Other });
+            self.nodes.push(Node { part: Piece::Whole(i.clone()), path: path.push(true), core: Rc::new(STy::Type), imports: Vec::new(), export: None, many: false, hole: None, desc: false, repeated: false, head: false, kids: Kids::Other });
             path = path.push(false);
         }
         if repeated && let Some(&k) = kids.last() {
@@ -6746,7 +6815,7 @@ impl Aligner<'_> {
             let Some((Bind::Rib(es), root)) = &node.export else { continue };
             for (addr, d) in es {
                 let Delta::Syntax(k) = d else { continue };
-                let t = self.nav(*root, addr, node.syn.at())?;
+                let t = self.nav(*root, addr, node.at())?;
                 match self.nodes[t].kids {
                     Kids::PVar(n) => _ = by_pvar.insert(n, *k),
                     Kids::Binder(_, Ns::Value) => _ = by_node.insert(t, *k),
@@ -6757,7 +6826,7 @@ impl Aligner<'_> {
         let envs: HashMap<usize, &Env> = found.iter().map(|(i, env, ..)| (*i, env)).collect();
         let mut out = Vec::new();
         for (at, _) in &self.pending {
-            let h = self.nodes[*at].syn.list().and_then(|l| l.first().and_then(|h| h.sym())).expect("a head");
+            let h = self.nodes[*at].part.list().and_then(|l| l.first().and_then(|h| h.sym())).expect("a head");
             let mut read = (Head::Application, None);
             'levels: for level in envs[at].levels() {
                 let (Level::Rib(atoms) | Level::Earlier(atoms)) = level else { continue };
@@ -6808,7 +6877,7 @@ impl Aligner<'_> {
                 seqs.push((at, depth));
             }
             for (b, root) in &node.imports {
-                env = env.within(self.eval(b, *root, node.syn.at())?);
+                env = env.within(self.eval(b, *root, node.at())?);
             }
             if node.head {
                 found.push((at, env.clone(), many, depth));
@@ -6824,7 +6893,7 @@ impl Aligner<'_> {
                 Kids::Seq(x, true) => {
                     let mut levels: Vec<Level> = Vec::new();
                     let mut earlier = Vec::new();
-                    for l in self.levels_of(*x, node.syn.at())? {
+                    for l in self.levels_of(*x, node.at())? {
                         match l {
                             Level::Rib(atoms) | Level::Earlier(atoms) => earlier.extend(atoms.iter().cloned()),
                             Level::Cage(n) => levels.push(Level::Cage(n)),
@@ -6857,7 +6926,7 @@ impl Aligner<'_> {
         loop {
             let node = &self.nodes[at];
             for (b, root) in &node.imports {
-                env = env.within(self.eval(b, *root, node.syn.at())?);
+                env = env.within(self.eval(b, *root, node.at())?);
             }
             match &node.kids {
                 Kids::Pair(x, y) => {
@@ -6926,7 +6995,7 @@ impl Aligner<'_> {
                 (Delta::None, _) => {}
                 (Delta::Var | Delta::Syntax(_), Kids::PVar(n)) if value => out.push(Atom::Var(*n, Ns::Value, 0)),
                 (Delta::Var | Delta::Syntax(_), Kids::Binder(_, Ns::Value)) => out.push(Atom::Lit(t, Ns::Value)),
-                (Delta::Var | Delta::Syntax(_), _) => return Err(FxError::at(node.syn.at(), "the signature says a value's binder is here")),
+                (Delta::Var | Delta::Syntax(_), _) => return Err(FxError::at(node.at(), "the signature says a value's binder is here")),
                 (Delta::Dvar | Delta::Place, Kids::PVar(n)) if !value => {
                     out.push(Atom::Var(*n, Ns::Desc, 0));
                     if *delta == Delta::Place {
@@ -6939,7 +7008,7 @@ impl Aligner<'_> {
                         out.push(Atom::Lit(t, Ns::Value));
                     }
                 }
-                (Delta::Dvar | Delta::Place, _) => return Err(FxError::at(node.syn.at(), "the signature says a description's binder is here")),
+                (Delta::Dvar | Delta::Place, _) => return Err(FxError::at(node.at(), "the signature says a description's binder is here")),
                 // A use's description: what its own `poly`s bind is the
                 // use's, which nothing the template writes can name.
                 (Delta::Rib, Kids::PVar(_)) if matches!(&*node.core, STy::Type) => {}
@@ -6948,7 +7017,7 @@ impl Aligner<'_> {
                 (Delta::Rib, Kids::Seq(..)) => match &self.exported(t).export {
                     Some((Bind::Rib(es), r)) => out.extend(self.gathered(t, self.rib(es, *r, span)?)),
                     Some((Bind::Direct(atoms), _)) => out.extend(atoms.iter().cloned()),
-                    _ => return Err(FxError::at(node.syn.at(), "the signature says what is here exports a rib, and it exports none")),
+                    _ => return Err(FxError::at(node.at(), "the signature says what is here exports a rib, and it exports none")),
                 },
                 (Delta::Rib, _) => match &self.exported(t).export {
                     Some((Bind::Rib(es), r)) => work.push((es, *r)),
@@ -6956,9 +7025,9 @@ impl Aligner<'_> {
                     // A use of a macro that makes definitions: none the
                     // template sees.
                     None if matches!(node.kids, Kids::Form(_)) => {}
-                    _ => return Err(FxError::at(node.syn.at(), "the signature says what is here exports a rib, and it exports none")),
+                    _ => return Err(FxError::at(node.at(), "the signature says what is here exports a rib, and it exports none")),
                 },
-                (Delta::Env, _) => return Err(FxError::at(node.syn.at(), "a ribcage (`env`) in a rib: write it `(at ℓ)` in a `cage`")),
+                (Delta::Env, _) => return Err(FxError::at(node.at(), "a ribcage (`env`) in a rib: write it `(at ℓ)` in a `cage`")),
             }
         }
         Ok(out)
@@ -6975,7 +7044,7 @@ impl Aligner<'_> {
             // A ribcage's list by ellipsis: what each element exports.
             (Kids::Seq(e, true), None) => Ok(self.gathered_levels(t, self.levels_of(*e, span)?)),
             (Kids::Form(_), None) => Ok(Vec::new()),
-            _ => Err(FxError::at(node.syn.at(), "the signature says what is here exports a ribcage, and it exports none")),
+            _ => Err(FxError::at(node.at(), "the signature says what is here exports a ribcage, and it exports none")),
         }
     }
 
@@ -8496,6 +8565,11 @@ fn rib_once(name: Sym, sig: &STy, s: &Syn, interner: &Interner) -> R<()> {
 }
 
 fn clause_word(s: &Syn) -> Option<Syn> {
+    part_clause_word(Piece::Whole(*s))
+}
+
+/// [`clause_word`] of a piece.
+fn part_clause_word(s: Piece) -> Option<Syn> {
     let l = s.list()?;
     let first = *l.first()?;
     if first.sym().is_some() {
@@ -8632,11 +8706,6 @@ fn kernel_paths_plain(s: &Syn, interner: &mut Interner) -> Syn {
 /// procedural transformer's style, a trailmark's.
 fn transformer_word(name: &str) -> bool {
     matches!(name, "syntax-rules" | "trailmark") || procedural::Style::named(name).is_some()
-}
-
-/// `split` of `s`, which is taken: its rest shared, not copied.
-fn split_owned(s: Syn) -> Option<(Syn, Syn)> {
-    s.split()
 }
 
 /// Whether `b` binds nothing: an empty rib or ribcage.

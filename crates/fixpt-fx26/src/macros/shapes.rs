@@ -784,7 +784,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
         let mut marked = vec![false; nodes.len()];
         let mut work = Vec::new();
         for (k, node) in nodes.iter().enumerate() {
-            if matches!(node.kids, Kids::Form(_)) && self.head(&node.syn) == Some("include")
+            if matches!(node.kids, Kids::Form(_)) && self.head(&node.syn()) == Some("include")
                 && let Some(m) = self.elem(k, 1)
             {
                 work.push(m);
@@ -806,7 +806,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
 
     /// Whether node `m` is the module an `include` includes.
     fn included(&self, m: usize) -> bool {
-        self.position(m).is_some_and(|(f, i)| i == 1 && self.head(&self.a.nodes[f].syn) == Some("include"))
+        self.position(m).is_some_and(|(f, i)| i == 1 && self.head(&self.a.nodes[f].syn()) == Some("include"))
     }
 
     /// Top-level description `n`'s shape, its form read again now that
@@ -829,18 +829,18 @@ impl<'a, 'm> Shaper<'a, 'm> {
         // A lambda's parameter of no type of its own: the procedure type
         // the lambda is declared at says it.
         if let Some((f, 1)) = self.position(q)
-            && self.head(&self.a.nodes[f].syn) == Some("lambda")
+            && self.head(&self.a.nodes[f].syn()) == Some("lambda")
         {
             return self.declared_param(f, i).or_else(|| self.argument_param(f, i));
         }
         // A description function's name, `(define-type (f (a kind) …) T)`:
         // `T`, whatever it is given.
         if let (0, Some((d, 1))) = (i, self.position(q))
-            && self.head(&self.a.nodes[d].syn) == Some("define-type")
+            && self.head(&self.a.nodes[d].syn()) == Some("define-type")
         {
             return Some(Source::Typed(self.elem(d, 2)?));
         }
-        let list = &self.a.nodes[q].syn;
+        let list = &self.a.nodes[q].syn();
         let items = list.list()?;
         match (self.head(list), i, items.len()) {
             (Some("define"), 1, 3) => Some(Source::Value(self.elem(q, 2)?)),
@@ -855,7 +855,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
             (_, 0, 2..=3) => {
                 let (r, _) = self.position(q)?;
                 let (f, k) = self.position(r)?;
-                let form = &self.a.nodes[f].syn;
+                let form = &self.a.nodes[f].syn();
                 let second = self.elem(q, 1)?;
                 match (self.head(form), k) {
                     (Some("let" | "let*" | "par"), 1) => Some(Source::Value(second)),
@@ -883,7 +883,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
         let mut at = f;
         let t = loop {
             let (p, i) = self.position(at)?;
-            match (self.head(&self.a.nodes[p].syn), i) {
+            match (self.head(&self.a.nodes[p].syn()), i) {
                 (Some("plambda"), 2) => at = p,
                 (Some("define" | "define*"), 3) => break self.elem(p, 2)?,
                 (Some("the"), 2) => break self.elem(p, 1)?,
@@ -892,7 +892,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
         };
         let mut t = t;
         loop {
-            let syn = &self.a.nodes[t].syn;
+            let syn = &self.a.nodes[t].syn();
             // A procedure type by its name: its parameter, as the checker
             // has the type.
             if let Some(n) = syn.sym() {
@@ -916,7 +916,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
             };
             let p = self.elem(params, k)?;
             // A dependent parameter, `(c : T)`: its type.
-            return match self.a.nodes[p].syn.list().as_deref() {
+            return match self.a.nodes[p].part.list().as_deref() {
                 Some([_, c, _]) if c.sym().is_some_and(|c| self.name(c) == ":") => self.elem(p, 2).map(Source::Typed),
                 _ => Some(Source::Typed(p)),
             };
@@ -938,7 +938,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
     /// (`DescKind::of`; as `around_desc_def`): none of another.
     fn binder_kind(&self, b: usize) -> Option<DescKind> {
         let a = self.a;
-        let defining = |d: usize| self.head(&a.nodes[d].syn).is_some_and(|h| matches!(super::kernel_path(h).unwrap_or(h), "define-type" | "define-effect" | "define-generative" | "define-datatype"));
+        let defining = |d: usize| self.head(&a.nodes[d].syn()).is_some_and(|h| matches!(super::kernel_path(h).unwrap_or(h), "define-type" | "define-effect" | "define-generative" | "define-datatype"));
         let (q, i) = self.position(b)?;
         let (d, param) = match (i, self.position(q)) {
             (1, _) if defining(q) => (q, false),
@@ -947,7 +947,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
             // A `plambda`'s parameter, `(t k)`, of the list its second is.
             (0, Some((ps, _))) => {
                 let (l, 1) = self.position(ps)? else { return None };
-                let h = self.head(&a.nodes[l].syn)?;
+                let h = self.head(&a.nodes[l].syn())?;
                 if super::kernel_path(h).unwrap_or(h) != "plambda" {
                     return None;
                 }
@@ -955,7 +955,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
             }
             _ => return None,
         };
-        DescKind::of(&a.nodes[d].syn, param, a.interner).map(|(_, k)| k)
+        DescKind::of(&a.nodes[d].syn(), param, a.interner).map(|(_, k)| k)
     }
 
     /// The shape of what a reference, at `at`, of `n` refers to.
@@ -1004,7 +1004,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
             Kids::Binder(..) => return self.binder(at),
             _ => {}
         }
-        let syn = &node.syn;
+        let syn = &node.syn();
         let items = syn.list()?;
         let e = self.elems(at);
         let last = e.last().copied().flatten().filter(|_| items.len() > 1);
@@ -1076,7 +1076,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
         let a = self.a;
         let mut out = Vec::new();
         for p in self.elems(ps) {
-            let t = p.and_then(|p| match a.nodes[p].syn.list().as_deref() {
+            let t = p.and_then(|p| match a.nodes[p].part.list().as_deref() {
                 Some([_, c, _]) if c.sym().is_some_and(|c| self.name(c) == ":") => self.elem(p, 2),
                 _ => Some(p),
             });
@@ -1116,13 +1116,13 @@ impl<'a, 'm> Shaper<'a, 'm> {
         let a = self.a;
         for x in items {
             let x = (*x)?;
-            let head = self.head(&a.nodes[x].syn);
+            let head = self.head(&a.nodes[x].syn());
             // A module's macro, by the name what opens the module has it by
             // (`Macros::module_syntax_written`), its items' name made that
             // where the form is expanded still (`Withs::module_outside`),
             // none of a hidden one.
             if head == Some("§module-syntax") {
-                let l = a.nodes[x].syn.list().unwrap_or_default();
+                let l = a.nodes[x].part.list().unwrap_or_default();
                 if let [_, n, i] = &l[..]
                     && let (Some(n), Some(i)) = (n.sym(), i.sym())
                 {
@@ -1142,7 +1142,7 @@ impl<'a, 'm> Shaper<'a, 'm> {
             }
             let Kids::Form(f) = a.nodes[x].kids else { continue };
             let Some((b, r)) = &a.nodes[f].export else { continue };
-            let levels = a.eval(b, *r, a.nodes[x].syn.at()).ok()?;
+            let levels = a.eval(b, *r, a.nodes[x].at()).ok()?;
             let mut got = Members::default();
             for level in levels {
                 match level {
@@ -1215,13 +1215,13 @@ impl<'a, 'm> Shaper<'a, 'm> {
             return self.reference(at, n, Ns::Desc);
         }
         // A template's free description name, the top level's, qualified.
-        if let Some(n) = node.syn.sym()
+        if let Some(n) = node.part.sym()
             && let Some(x) = self.name(n).strip_prefix("#%toplevel:")
         {
             let x = self.a.interner.get(x)?;
             return self.top.descs.get(&x).cloned().flatten().or_else(|| self.desc_again(x));
         }
-        let syn = &node.syn;
+        let syn = &node.syn();
         let items = syn.list()?;
         let e = self.elems(at);
         match self.head(syn)? {
@@ -1587,16 +1587,16 @@ impl Macros {
         }
         for (k, node) in a.nodes.iter().enumerate() {
             let Kids::Form(_) = node.kids else { continue };
-            if !c.head(&node.syn).is_some_and(opens) || out.written.contains_key(&node.path) {
+            if !c.head(&node.syn()).is_some_and(opens) || out.written.contains_key(&node.path) {
                 continue;
             }
-            let items = node.syn.list().expect("a form");
+            let items = node.part.list().expect("a form");
             if items.get(1).and_then(|m| m.sym()).is_some_and(|m| matches!(c.name(m), "#%fx" | "#%toplevel")) {
                 continue;
             }
             let Some(m) = c.elem(k, 1) else { continue };
             let asked = c.asked.get(&m).cloned().unwrap_or_default();
-            let s = (!asked.unknown).then(|| asked.written(node.syn.at(), interner));
+            let s = (!asked.unknown).then(|| asked.written(node.at(), interner));
             out.written.insert(node.path, s);
         }
         if !top {

@@ -1197,7 +1197,7 @@ pub fn built_in_module(path: &str) -> Option<&'static str> {
 /// once: kept for the rest of the run.
 #[cfg(feature = "sources-outside")]
 fn module_outside(name: &str) -> Option<&'static str> {
-    use std::collections::HashMap;
+    use fixpt_hash::HashMap;
     use std::sync::{Mutex, OnceLock};
     static READ: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
     let mut read = READ.get_or_init(Default::default).lock().ok()?;

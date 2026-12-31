@@ -12,11 +12,17 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 fixpt-engine = { path = "../fixpt-engine" }
-fixpt-fx26 = { path = "../fixpt-fx26", features = ["sources-outside"] }
+fixpt-fx26 = { path = "../fixpt-fx26" }
 fixpt-heap = { path = "../fixpt-heap" }
 fixpt-native = { path = "../fixpt-native", features = ["wasm-jit"] }
 fixpt-read = { path = "../fixpt-read" }
 fixpt-runtime = { path = "../fixpt-runtime" }
+
+# The module's front-end sources read from outside it (`module_text!`),
+# on WebAssembly alone: a target's features are not unified into another's,
+# so a workspace build's native `fixpt` keeps them in.
+[target.'cfg(target_family = "wasm")'.dependencies]
+fixpt-fx26 = { path = "../fixpt-fx26", features = ["sources-outside"] }
 
 [lints]
 workspace = true
